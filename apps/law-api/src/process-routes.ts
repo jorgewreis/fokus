@@ -82,18 +82,31 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
 
   registerSectorMoveRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
 
-  app.get<{ Querystring: { q?: string; limit?: number; sector?: string; class?: string; priority?: LawLegalPriorityCode } }>('/processes', {
+  app.get<{ Querystring: {
+    q?: string; limit?: number; sector?: string; class?: string; priority?: LawLegalPriorityCode;
+    hasNews?: boolean; restricted?: boolean; situation?: string;
+  } }>('/processes', {
     schema: {
       querystring: { type: 'object', additionalProperties: false, properties: {
         q: { type: 'string', maxLength: 30 }, sector: { type: 'string', maxLength: 64 },
-        class: { type: 'string', minLength: 1, maxLength: 255 }, priority: { type: 'string', enum: [...LAW_LEGAL_PRIORITY_CODES] }, limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
+        class: { type: 'string', minLength: 1, maxLength: 255 }, priority: { type: 'string', enum: [...LAW_LEGAL_PRIORITY_CODES] },
+        // Drill-down dos KPIs do painel (REI-849): mesmos critérios do summary.
+        hasNews: { type: 'boolean' }, restricted: { type: 'boolean' },
+        situation: { type: 'string', minLength: 1, maxLength: 120 },
+        limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
       } },
       response: { 200: lawProcessListSchema },
     },
     config: { permission: 'process.read' },
   }, async (request) => {
     const { session, authorization } = lawContext(request);
-    const processesList = await lists.list(session, authorization.role, { query: request.query.q, limit: request.query.limit ?? 50, sector: request.query.sector, className: request.query.class, priority: request.query.priority });
+    const processesList = await lists.list(session, authorization.role, {
+      query: request.query.q, limit: request.query.limit ?? 50, sector: request.query.sector,
+      className: request.query.class, priority: request.query.priority,
+      ...(request.query.hasNews === true ? { hasNews: true } : {}),
+      ...(request.query.restricted === true ? { restricted: true } : {}),
+      ...(request.query.situation !== undefined ? { situation: request.query.situation } : {}),
+    });
     return { processes: processesList };
   });
 

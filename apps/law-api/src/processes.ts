@@ -522,7 +522,11 @@ export class ProcessListService {
     return summarizeProcesses(rows, now, filter);
   }
 
-  async list(session: LawSession, role: LawRole, options: { query?: string; limit: number; sector?: string; className?: string; priority?: LawLegalPriorityCode }): Promise<LawProcessListItem[]> {
+  async list(session: LawSession, role: LawRole, options: {
+    query?: string; limit: number; sector?: string; className?: string; priority?: LawLegalPriorityCode;
+    /** Drill-down dos KPIs do painel (REI-849): mesmos critérios do summary. */
+    hasNews?: boolean; restricted?: boolean; situation?: string;
+  }): Promise<LawProcessListItem[]> {
     const moves = new SectorMoveService(this.pool);
     const resolved = await moves.resolve(session.tenant);
     // Quem nunca foi movido está no Cartório: o filtro por Cartório inclui os processos sem registro.
@@ -538,6 +542,19 @@ export class ProcessListService {
     const byClass = options.className ? { sql: ' AND p.class_name = ?', values: [options.className] } : { sql: '', values: [] as string[] };
     const byPriority = options.priority
       ? { sql: ' AND EXISTS (SELECT 1 FROM law_process_legal_priorities lp WHERE lp.organization_id = p.organization_id AND lp.unit_id = p.unit_id AND lp.process_id = p.process_id AND lp.priority_code = ?)', values: [options.priority] }
+      : { sql: '', values: [] as string[] };
+    // KPIs do painel (REI-849): novidade, restritos (sigilo ≥ 2) e situação — `none` = sem situação manual nem andamento DataJud utilizável.
+    const byNews = options.hasNews
+      ? { sql: ` AND EXISTS (SELECT 1 FROM law_court_consultations c WHERE c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.has_news = TRUE)`, values: [] as string[] }
+      : { sql: '', values: [] as string[] };
+    const byRestricted = options.restricted
+      ? { sql: ' AND p.confidentiality_level >= 2', values: [] as string[] }
+      : { sql: '', values: [] as string[] };
+    const datajudDone = `(SELECT c.result_entries FROM law_court_consultations c WHERE c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud' AND c.status = 'done')`;
+    const hasUsableDatajud = `(${datajudDone} IS NOT NULL AND JSON_VALID(${datajudDone}) AND JSON_TYPE(${datajudDone}) = 'ARRAY' AND JSON_LENGTH(${datajudDone}) > 0)`;
+    // Só `none` neste PR (KPI “Sem situação”); demais valores de situação ficam para o filtro do Acervo (REI-850).
+    const bySituation = options.situation === 'none'
+      ? { sql: ` AND p.manual_situation IS NULL AND NOT ${hasUsableDatajud}`, values: [] as string[] }
       : { sql: '', values: [] as string[] };
     const [rows] = await this.pool.execute<ListRow[]>(`
       SELECT p.process_id AS processId, p.cnj_digits AS cnjDigits, p.class_name AS className,
@@ -555,10 +572,10 @@ export class ProcessListService {
         EXISTS (SELECT 1 FROM law_court_consultations c WHERE c.organization_id = p.organization_id
           AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.has_news = TRUE) AS hasNews
       FROM law_processes p
-      WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}${search}${bySector.sql}${byClass.sql}${byPriority.sql}
+      WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}${search}${bySector.sql}${byClass.sql}${byPriority.sql}${byNews.sql}${byRestricted.sql}${bySituation.sql}
       ORDER BY p.created_at DESC, p.process_id
       LIMIT ${Math.trunc(options.limit)}
-    `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...(digits ? [`${digits}%`] : []), ...bySector.values, ...byClass.values, ...byPriority.values]);
+    `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...(digits ? [`${digits}%`] : []), ...bySector.values, ...byClass.values, ...byPriority.values, ...byNews.values, ...byRestricted.values, ...bySituation.values]);
     const sectors = await moves.currentFor(session.tenant, rows.map((row) => row.processId));
     return rows.map((row) => {
       const movement = latestMovement(row.datajudEntries);

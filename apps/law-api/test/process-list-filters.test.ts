@@ -35,3 +35,26 @@ describe('filtros do Acervo (REI-736)', () => {
     expect(sql).not.toContain('law_process_legal_priorities lp');
   });
 });
+
+describe('drill-down dos KPIs do painel (REI-849)', () => {
+  it('filtra novidade, restritos e sem situação com os mesmos critérios do summary', async () => {
+    const { pool, calls } = recordingPool();
+    await new ProcessListService(pool).list(session, 'lead', { limit: 50, hasNews: true, restricted: true, situation: 'none' });
+    const { sql } = listQuery(calls);
+    // A coluna hasNews já usa `has_news = TRUE`; o filtro acrescenta um segundo EXISTS no WHERE.
+    expect(sql.match(/c\.has_news = TRUE/g)?.length).toBe(2);
+    expect(sql).toContain('p.confidentiality_level >= 2');
+    expect(sql).toContain('p.manual_situation IS NULL');
+    expect(sql).toContain('JSON_TYPE(');
+  });
+
+  it('não aplica os filtros de KPI quando omitidos', async () => {
+    const { pool, calls } = recordingPool();
+    await new ProcessListService(pool).list(session, 'lead', { limit: 50, situation: 'Suspenso' });
+    const { sql } = listQuery(calls);
+    // Só a coluna hasNews; a visibilidade já menciona confidentiality_level >= 2.
+    expect(sql.match(/c\.has_news = TRUE/g)?.length).toBe(1);
+    expect(sql).not.toContain('p.manual_situation IS NULL');
+    expect(sql).not.toContain('JSON_TYPE(');
+  });
+});
