@@ -92,7 +92,9 @@ integration('sectors in isolated MySQL', { timeout: 30_000 }, () => {
       phones: [{ number: '73999990000', label: 'Celular' }], emails: [{ address: 'ana@exemplo.test' }],
     });
     expect(ana).toMatchObject({ birthDate: '1990-05-17', birthplace: 'Salvador/BA', phones: [{ number: '73999990000', label: 'Celular' }] });
-    expect(ana.documents.map((document) => document.number)).toEqual(['52998224725', '1234567']);
+    // Desde a REI-842 a ficha devolve o documento mascarado; o número inteiro só sai pela revelação auditada.
+    expect(ana.documents.map((document) => document.number)).toEqual(['***.***.*47-25', '***67']);
+    expect((await people.revealDocuments(lead, ana.id, 'lead')).map((document) => document.number)).toEqual(['52998224725', '1234567']);
     const [stored] = await pool.execute<RowDataPacket[]>(
       `SELECT number_ciphertext AS sealed, tax_id_hmac AS hmac FROM law_person_documents WHERE person_id = ? ORDER BY position`, [ana.id]);
     expect(Buffer.from(stored[0]!.sealed as Buffer).toString('latin1')).not.toContain('52998224725');

@@ -12,7 +12,9 @@ import {
 } from '@fokus/auth';
 import type { CloudOidcVerifier } from '@fokus/auth/oidc';
 import type { LawProfileStore, MysqlTenantScopedRepository, TenantContextResolver } from './tenancy.js';
-import { FixedWindowLimiter, type RateLimit } from './rate-limit.js';
+import { FixedWindowLimiter, type RateLimit, type RateLimiter } from './rate-limit.js';
+import { recordAudit, summarizeUserAgent } from './audit-log.js';
+import { displayIp, type SessionDescriber } from './session-devices.js';
 
 /**
  * `config.auth` das rotas. 'public' dispensa a sessão (login, saúde); o restante exige. Declarado no módulo do Fastify para
@@ -61,6 +63,10 @@ export type AuthOptions = {
   rateLimits?: AuthRateLimits;
   /** Prazos da sessão comum. Sem valor, vale `DEFAULT_SESSION_TTL`. A sessão de suporte segue com seus 30 min (ADR-0003). */
   sessionTtl?: SessionTtl;
+  /** Cria os limitadores do login (REI-845): o do MySQL em produção, compartilhado entre instâncias. Sem valor, em memória. */
+  rateLimiter?: (scope: 'auth-ip' | 'auth-account', limit: RateLimit) => RateLimiter;
+  /** Grava o evento de login na auditoria, com o IP completo (REI-845, Decisão 7). Sem banco (testes), nada é gravado. */
+  auditDatabase?: Parameters<typeof recordAudit>[0];
 };
 
 export type AuthRateLimits = { perIp: RateLimit; perAccount: RateLimit };
@@ -129,6 +135,7 @@ function clearedCookie(name: string, secure: boolean, httpOnly: boolean): string
 }
 
 export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cpfIdentitySecret, sessionTtl = DEFAULT_SESSION_TTL }: AuthOptions) {
+  const describer = store as SessionStore & Partial<SessionDescriber>;
   if (Buffer.byteLength(csrfSecret) < 32) {
     throw new Error('LAW_CSRF_SECRET deve conter ao menos 32 bytes.');
   }
@@ -167,6 +174,13 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
       };
 
       await store.put(sha256(sessionId), session);
+      // Minhas sessões (REI-845): navegador e sistema resumidos e IP mascarado. A assinatura completa e o IP inteiro não ficam aqui.
+      if (!support && describer.describe) {
+        await describer.describe(sha256(sessionId), {
+          clientSummary: summarizeUserAgent(reply.request?.headers['user-agent'])?.slice(0, 80) ?? null,
+          ipMasked: displayIp(reply.request?.ip), lastSeenAt: now,
+        });
+      }
       const maxAge = support ? Math.ceil(SUPPORT_SESSION_MS / 1000) : cookieMaxAgeSeconds;
       reply.header('Set-Cookie', [
         cookieHeader(names.session, sessionId, secureCookies, true, maxAge),
@@ -211,6 +225,12 @@ export function createLawSessionAuthority({ store, csrfSecret, secureCookies, cp
       if (sessionId && sessionId.length <= SESSION_COOKIE_MAX_LENGTH && /^[A-Za-z0-9_-]+$/.test(sessionId)) {
         await store.delete(sha256(sessionId));
       }
+    },
+
+    /** Hash da sessão desta requisição, para Minhas sessões marcar a atual (REI-845). */
+    currentHash(request: FastifyRequest): string | null {
+      const id = parseCookies(request.headers.cookie)?.get(names.session);
+      return id && id.length <= SESSION_COOKIE_MAX_LENGTH && /^[A-Za-z0-9_-]+$/.test(id) ? sha256(id) : null;
     },
 
     async revokeSubject(issuer: string, subject: string): Promise<void> {
@@ -285,8 +305,9 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
   app.decorate('lawSessionAuthority', authority);
 
   const limits = options.rateLimits ?? DEFAULT_AUTH_RATE_LIMITS;
-  const ipLimiter = new FixedWindowLimiter(limits.perIp);
-  const accountLimiter = new FixedWindowLimiter(limits.perAccount);
+  const limiterFor = options.rateLimiter ?? ((_scope: string, limit: RateLimit) => new FixedWindowLimiter(limit));
+  const ipLimiter = limiterFor('auth-ip', limits.perIp);
+  const accountLimiter = limiterFor('auth-account', limits.perAccount);
   const tooManyRequests = (request: FastifyRequest, reply: FastifyReply, scope: 'ip' | 'account', retryAfterSeconds: number) => {
     // Sem tenant não há trilha de auditoria da unidade; o registro vai para o log estruturado, sem token nem cookie.
     request.log.warn({ event: 'auth_rate_limited', scope, route: request.routeOptions.url }, 'auth attempts limited');
@@ -294,11 +315,11 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
   };
   // Roda antes de ler o corpo e de validar o token: recusar barato é o ponto.
   const limitByAddress = async (request: FastifyRequest, reply: FastifyReply) => {
-    const decision = ipLimiter.hit(request.ip);
+    const decision = await ipLimiter.hit(request.ip);
     if (!decision.allowed) return tooManyRequests(request, reply, 'ip', decision.retryAfterSeconds);
   };
-  const limitByAccount = (request: FastifyRequest, reply: FastifyReply, identity: { issuer: string; subject: string }) => {
-    const decision = accountLimiter.hit(`${identity.issuer}|${identity.subject}`);
+  const limitByAccount = async (request: FastifyRequest, reply: FastifyReply, identity: { issuer: string; subject: string }) => {
+    const decision = await accountLimiter.hit(`${identity.issuer}|${identity.subject}`);
     return decision.allowed ? null : tooManyRequests(request, reply, 'account', decision.retryAfterSeconds);
   };
 
@@ -322,7 +343,7 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
     } catch {
       return reply.header('Cache-Control', 'no-store').code(401).send({ error: 'invalid_identity_token' });
     }
-    const limited = limitByAccount(request, reply, identity);
+    const limited = await limitByAccount(request, reply, identity);
     if (limited) return limited;
     try {
       const resolver = options.tenantContextResolver;
@@ -349,6 +370,11 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
         await options.profileStore.saveDisplayName(identity.issuer, identity.subject, tenant, identity.displayName);
       }
       await authority.issue(identity, tenant, reply);
+      // O IP completo vai só para este evento (REI-845, Decisão 7), com a retenção da auditoria (REI-839).
+      if (options.auditDatabase) {
+        await recordAudit(options.auditDatabase, { ...tenant, issuer: identity.issuer, subject: identity.subject },
+          { action: 'auth.session.opened', resourceType: 'law_session', resourceId: identity.subject, data: { ip: request.ip } });
+      }
       return reply.code(204).send();
     } catch (error) {
       request.log.error({ err: error }, 'Law identity context or session store is unavailable');
@@ -383,7 +409,7 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
     }
     // Só o claim assinado do Cloud abre sessão de suporte: nunca um parâmetro do cliente.
     if (identity.platformSupport !== true) return reply.code(403).send({ error: 'support_not_authorized' });
-    const limited = limitByAccount(request, reply, identity);
+    const limited = await limitByAccount(request, reply, identity);
     if (limited) return limited;
     const reason = request.body.reason.trim();
     if (reason.length < 10) return reply.code(422).send({ error: 'support_reason_required' });

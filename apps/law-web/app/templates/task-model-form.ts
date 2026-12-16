@@ -1,4 +1,4 @@
-import type { LawTaskModelInput, LawTaskModelStageNature, LawTaskModelStageNotify, LawTaskModelRule, LawTaskModelVersion, LawTaskPriority } from '@fokus/contracts';
+import type { LawDeadlineRule, LawTaskModelInput, LawTaskModelStageNature, LawTaskModelStageNotify, LawTaskModelRule, LawTaskModelVersion, LawTaskPriority } from '@fokus/contracts';
 
 export const PRIORITY_NAMES: Record<LawTaskPriority, string> = {
   low: 'Baixa', medium: 'Média', high: 'Alta', urgent: 'Urgente', critical: 'Crítica',
@@ -28,6 +28,8 @@ export const NATURE_OPTIONS = Object.keys(NATURE_NAMES) as LawTaskModelStageNatu
 export interface ModelDraft {
   name: string; points: string; minimumPriority: LawTaskPriority; maximumDays: string; overdueDaysPerLevel: string; rules: RuleDraft[];
   stages: StageDraft[];
+  /** Como o prazo máximo é contado (REI-841). Ausente vale dias corridos (CPP_798). */
+  deadlineRule?: LawDeadlineRule;
 }
 export const NOTIFY_NAMES: Record<LawTaskModelStageNotify, string> = {
   assignee: 'Responsável', lead: 'Chefia', both: 'Chefia e responsável', nobody: 'Ninguém',
@@ -83,6 +85,7 @@ export function draftStages(stored: LawTaskModelVersion['stages']): StageDraft[]
 export const draftFromVersion = (name: string, version: LawTaskModelVersion): ModelDraft => ({
   name, points: String(version.points), minimumPriority: version.minimumPriority, maximumDays: String(version.maximumDays),
   overdueDaysPerLevel: String(version.overdueDaysPerLevel),
+  ...(version.deadlineRule && version.deadlineRule !== 'CPP_798' ? { deadlineRule: version.deadlineRule } : {}),
   stages: draftStages(version.stages ?? []),
   rules: version.rules.map((rule) => ({
     criterion: rule.criterion, assigneeSubject: rule.assigneeSubject ?? '', role: rule.role ?? 'server',
@@ -130,6 +133,7 @@ export function inputFromDraft(draft: ModelDraft): LawTaskModelInput {
   return {
     name: draft.name.trim(), points: Number(draft.points), minimumPriority: draft.minimumPriority,
     maximumDays: Number(draft.maximumDays), overdueDaysPerLevel: Number(draft.overdueDaysPerLevel),
+    ...(draft.deadlineRule ? { deadlineRule: draft.deadlineRule } : {}),
     stages: draft.stages.map((stage) => ({
       name: stage.name.trim(), maximumDays: Number(stage.maximumDays), notify: stage.notify,
       nature: stage.nature,

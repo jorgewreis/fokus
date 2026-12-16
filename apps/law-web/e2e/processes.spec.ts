@@ -813,18 +813,17 @@ test('filters the Acervo by class, sector and priority on the server and clears 
   await expect(page.getByRole('combobox', { name: 'Filtrar por classe' })).toHaveValue('');
 });
 
-test('the old process page address opens the process card in the Acervo', async ({ page }) => {
+// Desde a REI-843 o processo tem página própria: o endereço antigo leva a ela, e a capa volta ao card do Acervo.
+test('the old process page address opens the process page, which links back to the Acervo card', async ({ page }) => {
   await mockApi(page, {
     ...both, ...detailReads,
     'GET /processes': { status: 200, body: { processes: items } },
     [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
   });
   await page.goto(`/processos/acervo/${cnj}`);
-  await expect(page).toHaveURL(new RegExp(`/processos/acervo\\?cnj=${encodeURIComponent(cnj).replaceAll('.', '\\.')}`));
-  const panel = page.getByRole('dialog', { name: 'Detalhe do processo' });
-  await expect(panel.getByRole('heading', { name: cnj })).toBeVisible();
-  await expect(panel.getByRole('link', { name: 'Abrir página' })).toHaveCount(0);
-  await expect(panel.getByRole('heading', { name: 'Processo' })).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/processos/${encodeURIComponent(cnj).replaceAll('.', '\\.')}$`));
+  await expect(page.getByRole('heading', { level: 1, name: cnj })).toBeVisible();
+  await expect(page.locator('.process-page__crumb').getByRole('link', { name: 'Acervo', exact: true })).toHaveAttribute('href', `/processos/acervo?cnj=${encodeURIComponent(cnj)}`);
 });
 
 test('the non-modal process card and its modal keep separate keyboard behavior (REI-824)', async ({ page }) => {

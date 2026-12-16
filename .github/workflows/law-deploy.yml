@@ -117,6 +117,8 @@ jobs:
         env:
           NEXT_PUBLIC_LAW_API_BASE_URL: /api
           LAW_WEB_FRAME_ANCESTORS: ${{ vars.LAW_FRAME_ANCESTORS || vars.LAW_DEV_FRAME_ANCESTORS }}
+          # REI-836: origens https dos logotipos das unidades (opcional; vazia, a marca da unidade fica só no nome).
+          LAW_WEB_BRAND_IMAGE_ORIGINS: ${{ vars.LAW_BRAND_IMAGE_ORIGINS }}
           LEGACY_ORIGIN: ${{ vars.LAW_LEGACY_SITE_ORIGIN || vars.LAW_DEV_LEGACY_SITE_ORIGIN }}
         run: |
           set -euo pipefail

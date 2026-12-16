@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Pool } from 'mysql2/promise';
-import { bahiaDay, bahiaDayBounds, msUntilBahiaTime } from '../src/central-snapshots.js';
+import { msUntilZonedTime as zonedWait, zonedDay as dayIn, zonedDayBounds as boundsIn } from '../src/unit-time-zone.js';
 import { historyRange } from '../src/central-history.js';
 import {
   addCivilDays, civilDaysBetween, DEFAULT_UNIT_TIME_ZONE, isValidTimeZone, msUntilZonedTime, namedZonedDayBounds, safeTimeZone,
@@ -40,8 +40,8 @@ describe('unit time zone', () => {
       const start = legacyBahiaStart(now);
       expect(iso(localDayBounds(now).start)).toBe(iso(start));
       expect(iso(localDayBounds(now).end)).toBe(iso(new Date(start.getTime() + DAY)));
-      expect(bahiaDay(now)).toBe(legacyBahiaDay(now));
-      expect(iso(bahiaDayBounds(now).start)).toBe(iso(start));
+      expect(dayIn(now, 'America/Bahia')).toBe(legacyBahiaDay(now));
+      expect(iso(boundsIn(now, 'America/Bahia').start)).toBe(iso(start));
       const due = new Date(time + 29 * HOUR);
       expect(describeDue(due, false, now).daysUntilDue).toBe(Math.floor((due.getTime() - start.getTime()) / DAY));
     }
@@ -105,7 +105,8 @@ describe('unit time zone', () => {
 
   it('schedules the next wall-clock time of any zone', () => {
     const now = new Date('2026-12-08T14:47:00Z');
-    expect(msUntilZonedTime(now, 'America/Bahia', 0, 5)).toBe(msUntilBahiaTime(now, 0, 5));
+    expect(msUntilZonedTime(now, 'America/Bahia', 0, 5)).toBe(zonedWait(now, 'America/Bahia', 0, 5));
+    expect(iso(new Date(now.getTime() + msUntilZonedTime(now, 'America/Bahia', 0, 5)))).toBe('2026-12-09T03:05:00.000Z');
     expect(iso(new Date(now.getTime() + msUntilZonedTime(now, 'America/Manaus', 0, 5)))).toBe('2026-12-09T04:05:00.000Z');
     // Na véspera da troca, as 24 h do relógio da zona não são 24 h corridas.
     const eve = new Date('2026-03-07T12:00:00Z');

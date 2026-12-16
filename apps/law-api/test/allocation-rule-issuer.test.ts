@@ -17,6 +17,7 @@ function fixture(rule: Rule | null, options: { memberActive?: boolean; included?
   const execute = vi.fn(async (sql: string) => {
     if (sql.includes('FROM law_allocation_rules')) return [rule ? [rule] : [], []];
     if (sql.includes('FROM law_staff_absences')) return [(options.absent ?? []).map((subject) => ({ subject })), []];
+    if (sql.includes('SELECT time_zone AS timeZone FROM law_units')) return [[{ timeZone: 'America/Bahia' }], []];
     if (sql.includes('FROM law_work_item_types WHERE')) return [[{ subject: 'default-person' }], []];
     if (sql.includes('SELECT r.subject') && sql.includes('LEFT JOIN')) return [[{ subject: 'role-person' }], []];
     if (sql.includes('SELECT r.role_code AS role')) return [options.memberActive === false ? [] : [{ role: 'server' }], []];

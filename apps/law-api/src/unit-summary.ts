@@ -18,7 +18,11 @@ export type ModuleStatus = (typeof MODULE_STATUSES)[number];
 
 export type UnitSummary = {
   updatedAt: string;
-  unit: { name: string; publicName: string | null; organizationName: string | null; document: string | null; address: string | null; city: string | null; contact: string | null };
+  unit: {
+    name: string; publicName: string | null; organizationName: string | null; document: string | null; address: string | null; city: string | null; contact: string | null;
+    /** Identidade institucional (REI-836): opcional no contrato, ausente vale nulo. */
+    court: string | null; comarca: string | null; division: string | null; cnjOrganCode: string | null; logoUrl: string | null; email: string | null;
+  };
   subscription: {
     planCode: string | null; planName: string | null; status: SubscriptionStatus; startedOn: string | null; validUntil: string | null; graceUntil: string | null;
     modules: Array<{ code: string; name: string | null; status: ModuleStatus; validUntil: string | null }>;
@@ -77,6 +81,24 @@ const day = (value: unknown): string | null | undefined => {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : undefined;
 };
 
+/** Logotipo: só endereço https absoluto, sem credenciais, até 500 caracteres. */
+const logo = (value: unknown): string | null | undefined => {
+  const raw = text(value, 500);
+  if (!raw) return raw;
+  try {
+    const url = new URL(raw);
+    return url.protocol === 'https:' && !url.username && !url.password && /^[\x21-\x7e]+$/.test(raw) ? url.toString() : undefined;
+  } catch { return undefined; }
+};
+const email = (value: unknown): string | null | undefined => {
+  const raw = text(value, 200);
+  return raw && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) ? undefined : raw;
+};
+const organCode = (value: unknown): string | null | undefined => {
+  const raw = text(value, 16);
+  return raw && !/^\d{1,16}$/.test(raw) ? undefined : raw;
+};
+
 /** Valida o conteúdo; devolve nulo se qualquer campo fugir do contrato. */
 export function parseSummaryPayload(encoded: string): UnitSummary | null {
   let raw: unknown;
@@ -91,6 +113,8 @@ export function parseSummaryPayload(encoded: string): UnitSummary | null {
   const parsedUnit = {
     name: name ?? '', publicName: text(u.public_name, 160), organizationName: text(u.organization_name, 200), document: text(u.document, 32),
     address: text(u.address, 300), city: text(u.city, 120), contact: text(u.contact, 200),
+    court: text(u.court, 160), comarca: text(u.comarca, 120), division: text(u.division, 160), cnjOrganCode: organCode(u.cnj_organ_code),
+    logoUrl: logo(u.logo_url), email: email(u.email),
   };
   if (!parsedUnit.name || Object.values(parsedUnit).includes(undefined)) return null;
   const status = s.status;
@@ -152,11 +176,15 @@ export async function storeUnitSummary(pool: Pool, scope: { organizationId: stri
     const sentAt = new Date(summary.updatedAt);
     if (current[0] && new Date(current[0].sourceUpdatedAt).getTime() > sentAt.getTime()) { await connection.rollback(); return 'stale'; }
     const u = summary.unit; const s = summary.subscription;
-    await connection.execute(`INSERT INTO law_unit_profile (organization_id, unit_id, name, public_name, organization_name, document, address, city, contact, source_updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), public_name = VALUES(public_name),
+    await connection.execute(`INSERT INTO law_unit_profile (organization_id, unit_id, name, public_name, organization_name, document, address, city, contact,
+        court_name, comarca, court_division, cnj_organ_code, logo_url, institutional_email, source_updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), public_name = VALUES(public_name),
         organization_name = VALUES(organization_name), document = VALUES(document), address = VALUES(address), city = VALUES(city),
-        contact = VALUES(contact), source_updated_at = VALUES(source_updated_at), synced_at = CURRENT_TIMESTAMP(3)`,
-    [scope.organizationId, scope.unitId, u.name, u.publicName, u.organizationName, u.document, u.address, u.city, u.contact, sentAt]);
+        contact = VALUES(contact), court_name = VALUES(court_name), comarca = VALUES(comarca), court_division = VALUES(court_division),
+        cnj_organ_code = VALUES(cnj_organ_code), logo_url = VALUES(logo_url), institutional_email = VALUES(institutional_email),
+        source_updated_at = VALUES(source_updated_at), synced_at = CURRENT_TIMESTAMP(3)`,
+    [scope.organizationId, scope.unitId, u.name, u.publicName, u.organizationName, u.document, u.address, u.city, u.contact,
+      u.court, u.comarca, u.division, u.cnjOrganCode, u.logoUrl, u.email, sentAt]);
     await connection.execute(`INSERT INTO law_unit_subscription (organization_id, unit_id, plan_code, plan_name, status, started_on, valid_until, grace_until, offers, source_updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE plan_code = VALUES(plan_code), plan_name = VALUES(plan_name), status = VALUES(status),
         started_on = VALUES(started_on), valid_until = VALUES(valid_until), grace_until = VALUES(grace_until), offers = VALUES(offers),
@@ -176,7 +204,8 @@ export async function storeUnitSummary(pool: Pool, scope: { organizationId: stri
 }
 
 type ProfileRow = RowDataPacket & { name: string; publicName: string | null; organizationName: string | null; document: string | null; address: string | null;
-  city: string | null; contact: string | null; syncedAt: Date };
+  city: string | null; contact: string | null; court?: string | null; comarca?: string | null; division?: string | null; cnjOrganCode?: string | null;
+  logoUrl?: string | null; email?: string | null; syncedAt: Date };
 type SubscriptionRow = RowDataPacket & { planCode: string | null; planName: string | null; status: SubscriptionStatus; startedOn: string | null; validUntil: string | null; graceUntil: string | null; offers?: unknown };
 type ModuleRow = RowDataPacket & { code: string; name: string | null; status: ModuleStatus; validUntil: string | null };
 
@@ -186,6 +215,7 @@ export type UnitSummaryView = { synced: boolean; syncedAt: string | null; portal
 
 export async function readUnitSummary(pool: Pool, scope: { organizationId: string; unitId: string }, portalUrl: string | null): Promise<UnitSummaryView> {
   const [profiles] = await pool.execute<ProfileRow[]>(`SELECT name, public_name AS publicName, organization_name AS organizationName, document, address, city, contact,
+      court_name AS court, comarca, court_division AS division, cnj_organ_code AS cnjOrganCode, logo_url AS logoUrl, institutional_email AS email,
       synced_at AS syncedAt FROM law_unit_profile WHERE organization_id = ? AND unit_id = ?`, [scope.organizationId, scope.unitId]);
   if (!profiles[0]) return { synced: false, syncedAt: null, portalUrl };
   const [subscriptions] = await pool.execute<SubscriptionRow[]>(`SELECT plan_code AS planCode, plan_name AS planName, status,
@@ -196,7 +226,8 @@ export async function readUnitSummary(pool: Pool, scope: { organizationId: strin
   const p = profiles[0]; const s = subscriptions[0];
   return {
     synced: true, syncedAt: new Date(p.syncedAt).toISOString(), portalUrl,
-    unit: { name: p.name, publicName: p.publicName, organizationName: p.organizationName, document: p.document, address: p.address, city: p.city, contact: p.contact },
+    unit: { name: p.name, publicName: p.publicName, organizationName: p.organizationName, document: p.document, address: p.address, city: p.city, contact: p.contact,
+      court: p.court ?? null, comarca: p.comarca ?? null, division: p.division ?? null, cnjOrganCode: p.cnjOrganCode ?? null, logoUrl: p.logoUrl ?? null, email: p.email ?? null },
     subscription: {
       planCode: s?.planCode ?? null, planName: s?.planName ?? null, status: s?.status ?? 'none', startedOn: s?.startedOn ?? null,
       validUntil: s?.validUntil ?? null, graceUntil: s?.graceUntil ?? null, offers: parseOffers(typeof s?.offers === 'string' ? safeJson(s.offers) : s?.offers) ?? {},

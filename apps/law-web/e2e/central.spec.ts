@@ -29,6 +29,11 @@ const withReplies = (stored: unknown): Replies => ({
   [SAVE]: { status: 204 },
   'GET /workspaces/all/notifications': { status: 200, body: { items: [{ id: 'n1' }], unread: 2 } },
   'GET /workspaces/all/signatures': { status: 200, body: [] },
+  // Shell novo (REI-840 / REI-836): sem mock, o sino e a marca da unidade batem 404 e atrasam o React controlado.
+  'GET /notices': { status: 200, body: { unread: 0, notices: [], tasksUnread: 0 } },
+  'GET /me/notice-preferences': { status: 200, body: [] },
+  'GET /unit/summary': { status: 200, body: { synced: true, syncedAt: '2026-12-11T12:00:00.000Z', portalUrl: null,
+    unit: { name: 'Vara sintética', publicName: null, organizationName: 'Órgão sintético', document: null, address: null, city: 'Ilhéus', contact: null } } },
 });
 
 const savedLayouts = (calls: Call[]) => calls.filter((call) => call.key === SAVE).map((call) => call.body as typeof defaults);
@@ -44,7 +49,11 @@ test('shows the widgets of the stored layout and saves a widget hidden from the 
   await expect(page.getByRole('heading', { name: 'Prazos dos últimos 15 dias', level: 2 })).toBeVisible();
 
   await page.getByRole('button', { name: 'Exibir' }).click();
-  await page.getByRole('checkbox', { name: 'Pendências' }).uncheck();
+  const pendencias = page.getByRole('checkbox', { name: 'Pendências' });
+  await expect(pendencias).toBeChecked();
+  // Checkbox React controlado: uncheck() do Playwright pode validar o DOM antes do commit; click + expect evita a corrida.
+  await pendencias.click();
+  await expect(pendencias).not.toBeChecked();
   await expect(page.getByRole('heading', { name: 'Pendências', level: 2 })).toHaveCount(0);
 
   await expect.poll(() => savedLayouts(calls).length).toBe(1);

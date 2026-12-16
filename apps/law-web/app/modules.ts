@@ -7,9 +7,14 @@
  * com a separação das chaves (REI-703).
  */
 
+import { LAW_CORE_MODULE, LAW_MODULE_MANIFEST, lawModulePlanDecision, type LawModuleManifestEntry } from '@fokus/contracts';
 import { legacyHref, legacyKeyForPath, legacyPages } from './legacy';
 
-export type ModuleId = 'inicio' | 'expedicoes' | 'processos' | 'pessoas' | 'sistema' | 'antigo';
+/**
+ * Os módulos de negócio vêm do manifesto único em @fokus/contracts (REI-837): nome, letra, rota base, permissão de leitura,
+ * códigos de plano e dependências. Aqui fica só o que é da tela: os itens do painel de cada módulo.
+ */
+export type ModuleId = 'inicio' | 'sistema' | 'antigo' | (string & {});
 
 export type ModuleLink = {
   href: string;
@@ -46,23 +51,14 @@ export type LawModule = {
   legacyOnly?: boolean;
 };
 
-export const lawModules: readonly LawModule[] = [
-  {
-    // Painel geral: a página inicial, com o resumo dos módulos (cartões que cada usuário organiza).
-    id: 'inicio',
-    name: 'Início',
-    mark: '',
-    color: 'var(--law-module-inicio)',
-    base: '/',
-    items: [{ href: '/', label: 'Painel geral', anyPermission: ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'], exact: true }],
-    settings: [],
-  },
-  {
-    id: 'expedicoes',
-    name: 'Gestão de Expedições',
-    mark: 'E',
-    color: 'var(--law-module-expedicoes)',
-    base: '/expedicoes',
+/** Leitura que abre o Painel geral e as telas de consulta da unidade: qualquer módulo do manifesto, perfis ou auditoria. */
+const ANY_READ: readonly string[] = [...new Set([...LAW_MODULE_MANIFEST.filter((entry) => !entry.addon).map((entry) => entry.readPermission), 'profiles.read', 'audit.read'])];
+
+type ModuleScreens = Pick<LawModule, 'items' | 'settings' | 'action'>;
+
+/** Telas de cada módulo do manifesto. Um módulo sem entrada aqui abre só o Painel, com a permissão de leitura dele. */
+const moduleScreens: Readonly<Record<string, ModuleScreens>> = {
+  expedicoes: {
     items: [
       { href: '/expedicoes', label: 'Painel', permission: 'work.read', exact: true },
       { href: '/expedicoes/tarefas', label: 'Tarefas e expedições', permission: 'work.read', exact: true },
@@ -78,12 +74,7 @@ export const lawModules: readonly LawModule[] = [
     ],
     action: { href: '/expedicoes/tarefas?nova=expedicao', label: 'Nova expedição', permission: 'work.create' },
   },
-  {
-    id: 'processos',
-    name: 'Gestão de Processos',
-    mark: 'P',
-    color: 'var(--law-module-processos)',
-    base: '/processos',
+  processos: {
     items: [
       { href: '/processos', label: 'Painel', permission: 'process.read', exact: true },
       { href: '/processos/acervo', label: 'Acervo', permission: 'process.read' },
@@ -91,12 +82,7 @@ export const lawModules: readonly LawModule[] = [
     settings: [],
     action: { href: '/processos/novo', label: 'Novo processo', permission: 'process.create' },
   },
-  {
-    id: 'pessoas',
-    name: 'Gestão de Contatos',
-    mark: 'C',
-    color: 'var(--law-module-pessoas)',
-    base: '/pessoas',
+  pessoas: {
     items: [
       { href: '/pessoas', label: 'Painel', permission: 'person.read', exact: true },
       { href: '/pessoas/lista', label: 'Contatos', permission: 'person.read' },
@@ -104,41 +90,65 @@ export const lawModules: readonly LawModule[] = [
     settings: [],
     action: { href: '/pessoas/lista?nova=pessoa', label: 'Nova pessoa', permission: 'person.manage' },
   },
-  {
-    id: 'sistema',
-    name: 'Gestão do Sistema',
-    mark: 'S',
-    color: 'var(--law-module-sistema)',
-    base: '/sistema',
-    footer: true,
-    items: [
-      // Sem Painel (decisão do Jorge, 11/12/2026): o módulo abre em Usuários. Unidade e Assinatura
-      // entram aqui, nesta ordem, à medida que forem entregues (REI-711). A Agenda é de consulta para
-      // todos da unidade, por isso aparece para quem lê qualquer coisa.
-      { href: '/sistema/usuarios', label: 'Usuários', permission: 'profiles.read' },
-      { href: '/sistema/perfis', label: 'Perfis', permission: 'profiles.read' },
-      { href: '/sistema/agenda', label: 'Agenda', anyPermission: ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'] },
-      // Unidade é de consulta para quem tem perfil ativo; só gerencia as políticas quem tem unit.policies.manage.
-      { href: '/sistema/unidade', label: 'Unidade', anyPermission: ['work.read', 'process.read', 'person.read', 'profiles.read', 'audit.read'] },
-      // Setores é a estrutura da unidade (lotação, permissões, sigilo), usada por Expedições e Tarefas; Processos só o consome.
-      { href: '/sistema/setores', label: 'Setores', permission: 'process.catalog.manage' },
-      { href: '/sistema/assinatura', label: 'Assinatura', permission: 'subscription.read' },
-      { href: '/sistema/auditoria', label: 'Auditoria', permission: 'audit.read' },
-    ],
-    settings: [],
-  },
-  {
-    // Telas do site antigo da Vara, agrupadas pelas seções do menu de lá (Etapa 1 da migração).
-    id: 'antigo',
-    name: 'Antigo',
-    mark: 'A',
-    color: 'var(--law-module-antigo)',
-    base: '/legado',
-    legacyOnly: true,
-    items: [],
-    settings: [],
-  },
-];
+};
+
+/** Monta a lista do trilho: Início, os módulos do manifesto na ordem dele, Gestão do Sistema e as telas antigas. */
+export function buildLawModules(manifest: readonly LawModuleManifestEntry<string>[] = LAW_MODULE_MANIFEST): readonly LawModule[] {
+  const business: LawModule[] = manifest.filter((entry) => !entry.addon).map((entry) => ({
+    id: entry.key, name: entry.name, mark: entry.mark, color: `var(--law-module-${entry.key})`, base: entry.webBase,
+    ...(moduleScreens[entry.key] ?? { items: [{ href: entry.webBase, label: 'Painel', permission: entry.readPermission, exact: true }], settings: [] }),
+  }));
+  return [
+    {
+      // Painel geral: a página inicial, com o resumo dos módulos (cartões que cada usuário organiza).
+      id: 'inicio', name: 'Início', mark: '', color: 'var(--law-module-inicio)', base: '/',
+      items: [{ href: '/', label: 'Painel geral', anyPermission: ANY_READ, exact: true }], settings: [],
+    },
+    ...business,
+    systemModule,
+    legacyModule,
+  ];
+}
+
+const systemModule: LawModule = {
+  id: LAW_CORE_MODULE.key,
+  name: LAW_CORE_MODULE.name,
+  mark: LAW_CORE_MODULE.mark,
+  color: 'var(--law-module-sistema)',
+  base: LAW_CORE_MODULE.webBase,
+  footer: true,
+  items: [
+    // Sem Painel (decisão do Jorge, 11/12/2026): o módulo abre em Usuários. Unidade e Assinatura
+    // entram aqui, nesta ordem, à medida que forem entregues (REI-711). A Agenda é de consulta para
+    // todos da unidade, por isso aparece para quem lê qualquer coisa.
+    { href: '/sistema/usuarios', label: 'Usuários', permission: 'profiles.read' },
+    { href: '/sistema/perfis', label: 'Perfis', permission: 'profiles.read' },
+    { href: '/sistema/agenda', label: 'Agenda', anyPermission: ANY_READ },
+    // Unidade é de consulta para quem tem perfil ativo; só gerencia as políticas quem tem unit.policies.manage.
+    { href: '/sistema/unidade', label: 'Unidade', anyPermission: ANY_READ },
+    // Setores é a estrutura da unidade (lotação, permissões, sigilo), usada por Expedições e Tarefas; Processos só o consome.
+    { href: '/sistema/setores', label: 'Setores', permission: 'process.catalog.manage' },
+    { href: '/sistema/assinatura', label: 'Assinatura', permission: 'subscription.read' },
+    { href: '/sistema/auditoria', label: 'Auditoria', permission: 'audit.read' },
+    // Integrações (REI-843): fila de consultas e TPU, para quem administra a unidade.
+    { href: '/sistema/integracoes', label: 'Integrações', permission: 'unit.policies.manage' },
+  ],
+  settings: [],
+};
+
+const legacyModule: LawModule = {
+  // Telas do site antigo da Vara, agrupadas pelas seções do menu de lá (Etapa 1 da migração).
+  id: 'antigo',
+  name: 'Antigo',
+  mark: 'A',
+  color: 'var(--law-module-antigo)',
+  base: '/legado',
+  legacyOnly: true,
+  items: [],
+  settings: [],
+};
+
+export const lawModules: readonly LawModule[] = buildLawModules();
 
 export type LegacyOptions = {
   /** A origem do site antigo está configurada nesta instalação. */
@@ -174,10 +184,6 @@ export type PlanAvailability = {
   offers: Readonly<Record<string, readonly string[]>>;
 } | null;
 
-/** Módulos do menu que o plano contrata, pelos códigos do catálogo do Cloud. Expedições inclui o módulo de tarefas. */
-const planCodes: Partial<Record<ModuleId, readonly string[]>> = {
-  processos: ['processos'], pessoas: ['contatos'], expedicoes: ['expedicoes', 'tarefas'],
-};
 
 const joinPlans = (names: readonly string[]) => (names.length <= 2 ? names.join(' ou ') : `${names.slice(0, -1).join(', ')} ou ${names[names.length - 1]}`);
 
@@ -185,31 +191,37 @@ const joinPlans = (names: readonly string[]) => (names.length <= 2 ? names.join(
  * Módulos que o plano da unidade não inclui, com o aviso de cada um. Sem dados do Cloud, ou com a assinatura fora de
  * situação normal, nada é bloqueado no menu: o acesso de verdade continua sendo decidido pelo servidor.
  */
-export function lockedModules(availability: PlanAvailability): ReadonlyMap<ModuleId, string> {
+export function lockedModules(availability: PlanAvailability, manifest: readonly LawModuleManifestEntry<string>[] = LAW_MODULE_MANIFEST): ReadonlyMap<ModuleId, string> {
   const locked = new Map<ModuleId, string>();
-  if (!availability || !['active', 'grace'].includes(availability.status) || availability.modules.length === 0) return locked;
-  for (const [id, codes] of Object.entries(planCodes) as Array<[ModuleId, readonly string[]]>) {
-    const owned = availability.modules.filter((entry) => codes.includes(entry.code));
-    if (owned.some((entry) => entry.status === 'active')) continue;
-    if (owned.length > 0) {
-      locked.set(id, `Este módulo está ${owned[0]?.status === 'expired' ? 'vencido' : 'suspenso'} na assinatura da unidade. Regularize pelo painel administrativo.`);
+  if (!availability) return locked;
+  const byKey = new Map(manifest.map((entry) => [entry.key, entry]));
+  // A mesma decisão da API (lawModulePlanDecision): primeiro o próprio módulo, depois os que ele exige (REI-703).
+  for (const entry of manifest.filter((candidate) => !candidate.addon)) {
+    const own = lawModulePlanDecision(availability, entry.key, [{ ...entry, requires: [] }]);
+    if (!own.allowed) {
+      if (own.reason === 'inactive') {
+        locked.set(entry.key, `Este módulo está ${own.status === 'expired' ? 'vencido' : 'suspenso'} na assinatura da unidade. Regularize pelo painel administrativo.`);
+        continue;
+      }
+      const plans = [...new Set(entry.planCodes.flatMap((code) => availability.offers[code] ?? []))];
+      locked.set(entry.key, plans.length > 0
+        ? `Este módulo não faz parte do plano ${availability.planName ?? 'da unidade'}. Está disponível no plano ${joinPlans(plans)} ou por contratação pelo painel administrativo.`
+        : `Este módulo não faz parte do plano ${availability.planName ?? 'da unidade'}. Está disponível em outros planos ou por contratação pelo painel administrativo.`);
       continue;
     }
-    const plans = [...new Set(codes.flatMap((code) => availability.offers[code] ?? []))];
-    locked.set(id, plans.length > 0
-      ? `Este módulo não faz parte do plano ${availability.planName ?? 'da unidade'}. Está disponível no plano ${joinPlans(plans)} ou por contratação pelo painel administrativo.`
-      : `Este módulo não faz parte do plano ${availability.planName ?? 'da unidade'}. Está disponível em outros planos ou por contratação pelo painel administrativo.`);
-  }
-  // Expedições depende de Processos (REI-703): sem Processos no plano, Expedições também fica fechado.
-  if (locked.has('processos') && planCodes.expedicoes && !locked.has('expedicoes')) {
-    locked.set('expedicoes', 'Expedições depende do módulo Processos, que não está ativo na assinatura da unidade. Regularize pelo painel administrativo.');
+    const full = lawModulePlanDecision(availability, entry.key, manifest);
+    if (!full.allowed) {
+      const needed = byKey.get(full.module);
+      locked.set(entry.key, `${entry.shortName} depende do módulo ${needed?.shortName ?? full.module}, que não está ativo na assinatura da unidade. Regularize pelo painel administrativo.`);
+    }
   }
   return locked;
 }
 
 /** Os módulos que o perfil pode abrir, cada um só com os itens que lhe são permitidos. Os fora do plano seguem na lista, marcados como `locked`. */
-export function visibleModules(permissions: readonly string[], legacy: LegacyOptions = NO_LEGACY, locks: ReadonlyMap<ModuleId, string> = new Map()): LawModule[] {
-  return lawModules
+export function visibleModules(permissions: readonly string[], legacy: LegacyOptions = NO_LEGACY, locks: ReadonlyMap<ModuleId, string> = new Map(),
+  modules: readonly LawModule[] = lawModules): LawModule[] {
+  return modules
     .map((module) => ({
       ...module,
       locked: locks.get(module.id),

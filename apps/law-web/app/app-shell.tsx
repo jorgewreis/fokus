@@ -21,6 +21,7 @@ import {
   type LawSessionView,
 } from '../lib/law-api';
 import { activeProfileLabel, ProfileSwitcher, ProfileSwitchNotice, releaseActiveProfile } from './profile-switcher';
+import { NoticeBell } from './notice-bell';
 import { LawSessionContext, type LawSessionContextValue } from './session-context';
 import { isCurrentLink, lockedModules, moduleForPath, moduleHome, visibleModules, type LawModule, type LegacyOptions, type ModuleId, type ModuleLink, type PlanAvailability } from './modules';
 import { legacyOrigin } from './legacy';
@@ -254,6 +255,9 @@ function SessionShell({ pathname, initialSession, children }: { pathname: string
       unit={ready ? ready.session.unitName ?? 'Unidade sem nome cadastrado' : null}
       user={ready && (
         <div className="app-topbar__user" role="group" aria-label="Sua sessão">
+          {/* Central de avisos (REI-840): no shell, independente de módulo, e junto do perfil para não se separar dele
+              quando a barra quebra em telas estreitas. A sessão de suporte não tem avisos próprios. */}
+          {!ready.session.support && <NoticeBell />}
           <ProfileSwitcher authorization={ready.authorization} onLogout={logout} leaving={leaving}>
             <span className="app-topbar__avatar" aria-hidden="true">{ready.session.displayName ? initials(ready.session.displayName) : '?'}</span>
             <span className="app-topbar__identity"><strong>{userName}</strong><small>{identifier ? `${role} · ${identifier}` : role}</small></span>
@@ -281,6 +285,19 @@ function SessionShell({ pathname, initialSession, children }: { pathname: string
 }
 
 /** Lê da API a disponibilidade dos módulos no plano da unidade; qualquer falha deixa o menu sem bloqueios. */
+type UnitBrand = { logoUrl?: string | null; publicName?: string | null };
+
+/** Marca da unidade (REI-836): o logotipo vem do Cloud no resumo da unidade; sem ele, fica só o nome. */
+export function useUnitBrand(enabled: boolean): UnitBrand | null {
+  const summary = useQuery({ ...unitSummaryQuery<{ unit?: UnitBrand }>(), enabled });
+  return enabled ? summary.data?.unit ?? null : null;
+}
+
+/** Só https vira imagem: a API já recusa outro esquema, e esta checagem evita depender disso. */
+const safeLogo = (value: string | null | undefined) => {
+  try { return value && new URL(value).protocol === 'https:' ? value : null; } catch { return null; }
+};
+
 export function useModuleLocks(enabled: boolean): ReadonlyMap<ModuleId, string> {
   // Sem dados do Cloud (falha na leitura), nada é esmaecido. Unidade e Assinatura atualizam este cache ao reler.
   const summary = useQuery({ ...unitSummaryQuery<{ availability?: PlanAvailability }>(), enabled });
@@ -295,6 +312,8 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
   const shell = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const locks = useModuleLocks(permissions.length > 0);
+  const brand = useUnitBrand(permissions.length > 0);
+  const logo = safeLogo(brand?.logoUrl);
   const paletteModules = visibleModules(permissions, LEGACY, locks);
   // O GSAP chega em paralelo com os dados: quando os painéis montam, ele já está pronto para os títulos e gráficos.
   useEffect(() => { void preloadGsap(); }, []);
@@ -324,8 +343,9 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
             </Link>
             {unit && (
               <div className="unit-context" role="group" aria-label="Contexto da unidade">
+                {logo && <img className="unit-context__logo" src={logo} alt="" width={28} height={28} referrerPolicy="no-referrer" />}
                 <span className="unit-context__label">UNIDADE ATIVA</span>
-                <strong>{unit}</strong>
+                <strong>{brand?.publicName || unit}</strong>
               </div>
             )}
             {permissions.length > 0 && <CommandPalette modules={paletteModules} permissions={permissions} />}

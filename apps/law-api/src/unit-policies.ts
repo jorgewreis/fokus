@@ -1,10 +1,10 @@
-import { randomUUID } from 'node:crypto';
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission } from './authorization.js';
 import { lawContext } from './permission-gate.js';
 import { lockOrganizationUnit } from './production-policy-lock.js';
+import { recordAudit } from './audit-log.js';
 
 /**
  * Políticas da unidade (REI-720). O código de cada política é o mesmo que as regras de distribuição já leem em
@@ -55,10 +55,7 @@ export async function changeUnitPolicy(pool: Pool, session: LawSession, code: Un
         ON DUPLICATE KEY UPDATE enabled = VALUES(enabled)`, [session.tenant.organizationId, session.tenant.unitId, code, enabled]);
     }
     if (previous !== enabled) {
-      await connection.execute<ResultSetHeader>(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-        'unit.policy.changed', 'unit_policy', code, JSON.stringify({ policy: code, name: policy.name, previous, enabled })]);
+      await recordAudit(connection, session, { action: 'unit.policy.changed', resourceType: 'unit_policy', resourceId: code, data: { policy: code, name: policy.name, previous, enabled } });
     }
     await connection.commit();
     return previous;

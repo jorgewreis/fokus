@@ -11,21 +11,32 @@ import { CnjTableService } from './cnj-tables.js';
 import { CourtConsultationService } from './court-consultations.js';
 import { parseCloudServiceConfig } from './unit-invitations.js';
 import { registerLawRoutes } from './law-routes.js';
+import { PersonDocumentHintBackfill } from './person-merge.js';
+import { courtRefreshPolicy } from './integrations.js';
 import { registerOpenApi } from './openapi.js';
 import { courtSourcesFromEnv } from './court-sources.js';
 import { CentralSnapshotService } from './central-snapshots.js';
+import { activeUnitZones } from './unit-time-zone.js';
 import { TaskEscalationService } from './task-escalation.js';
 import { lawFastifyOptions, parseTrustProxy, registerErrorBoundary, registerSecurityHeaders } from './observability.js';
-import { readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
+import { MysqlFixedWindowLimiter, mysqlRateLimitStore, pruneRateLimitBuckets, readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
+import { AccessExpiryNotifier } from './access-expiry.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { deleteExpiredInternalNonces } from './internal-request-nonce.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlLawProfileStore, MysqlTenantContextResolver } from './tenancy.js';
+import { registerAuditContext } from './audit-log.js';
+import { AuditArchiver } from './audit-retention.js';
+import { AuthorizationService } from './authorization.js';
+import { readMessagingConfig } from './channels.js';
+import { NoticeDispatcher } from './system-notices.js';
 
 const nodeEnv = process.env.NODE_ENV ?? 'development';
 const trustProxy = parseTrustProxy(process.env.LAW_TRUST_PROXY);
 const app = Fastify(lawFastifyOptions(true, trustProxy));
 registerErrorBoundary(app);
+// Request id, IP parcial e navegador resumido em cada evento de auditoria gravado durante a requisição (REI-839).
+registerAuditContext(app);
 registerSecurityHeaders(app, { strictTransportSecurity: nodeEnv === 'production' });
 // OpenAPI gerado dos schemas das rotas; /openapi.json e /docs só com LAW_API_DOCS=on (desenvolvimento e homologação).
 await registerOpenApi(app, { serveDocs: process.env.LAW_API_DOCS === 'on' });
@@ -83,7 +94,8 @@ await app.register(cors, {
   maxAge: 600,
 });
 // Teto global por endereço, antes de qualquer rota (REI-688). O login mantém o limite próprio por conta; /health fica fora.
-await registerGlobalRateLimit(app, readRateLimit(process.env.LAW_RATE_LIMIT_PER_MINUTE, { max: 600, windowMs: 60_000 }));
+// REI-845: os contadores ficam no MySQL, compartilhados por todas as instâncias.
+await registerGlobalRateLimit(app, readRateLimit(process.env.LAW_RATE_LIMIT_PER_MINUTE, { max: 600, windowMs: 60_000 }), mysqlRateLimitStore(database));
 const sessionStore = new MysqlLawSessionStore(database);
 registerLawAuthentication(app, {
   store: sessionStore,
@@ -98,6 +110,8 @@ registerLawAuthentication(app, {
     perAccount: readRateLimit(process.env.LAW_AUTH_RATE_LIMIT_PER_ACCOUNT, DEFAULT_AUTH_RATE_LIMITS.perAccount),
   },
   sessionTtl,
+  rateLimiter: (scope, limit) => new MysqlFixedWindowLimiter(database, scope, limit),
+  auditDatabase: database,
   oidcVerifier,
   supportUnitResolver: async (tenant) => {
     const [rows] = await database.execute<RowDataPacket[]>(`SELECT 1 FROM law_units AS u
@@ -122,8 +136,12 @@ if (unitProjectionSecret) {
   if (!oidcIssuer) throw new Error('CLOUD_OIDC_ISSUER é obrigatório para a projeção de lotação.');
 }
 
+// Consulta externa (REI-843): ligada por padrão em produção, com nova consulta diária dos processos ativos.
+const courtPolicy = courtRefreshPolicy(process.env, nodeEnv);
+
 registerLawRoutes(app, {
   database,
+  integrations: { tpuConfigured: Boolean(tpuUrl), refresh: courtPolicy },
   cpfIdentitySecret,
   courtService,
   cnjTables,
@@ -137,24 +155,44 @@ registerLawRoutes(app, {
   pingDatabase: () => database.query('SELECT 1'),
 });
 
-const courtIntervalMs = Number(process.env.LAW_COURT_WORKER_INTERVAL_MS ?? 0);
-if (Number.isInteger(courtIntervalMs) && courtIntervalMs >= 1000) {
-  jobs.every('court-consultations', courtIntervalMs, () => courtService.runDue());
+if (courtPolicy.workerIntervalMs > 0) {
+  jobs.every('court-consultations', courtPolicy.workerIntervalMs, () => courtService.runDue());
+}
+// A cada hora, até 200 consultas vencidas voltam à fila; o worker as drena 10 por ciclo, sem sobrepor a fila (REI-828).
+if (courtPolicy.enabled) {
+  jobs.every('court-refresh', 60 * 60 * 1000, () => courtService.scheduleRefresh(new Date(), courtPolicy.maxAgeHours * 60 * 60 * 1000));
 }
 if (tpuUrl) {
   jobs.after('tpu-sync-initial', 5000, () => cnjTables.syncDue());
   jobs.every('tpu-sync', Number(process.env.LAW_TPU_SYNC_INTERVAL_MS ?? 6 * 60 * 60 * 1000), () => cnjTables.syncDue());
 }
-// Retrato diário da Central: uma gravação por dia, às 00:05 de Salvador. Repetir no mesmo dia não duplica (ON DUPLICATE KEY).
+// Os jobs diários rodam no relógio de cada unidade (REI-836): uma vez por fuso em uso, no horário local pedido.
+const unitZones = () => activeUnitZones(database);
+// Retrato diário da Central: uma gravação por dia, às 00:05 do fuso da unidade. Repetir no mesmo dia não duplica (ON DUPLICATE KEY).
 const centralSnapshots = new CentralSnapshotService(database);
-jobs.dailyAtBahia('central-snapshot', 0, 5, () => centralSnapshots.runDaily(new Date()));
-// Subida de prioridade por atraso das tarefas de modelo: ao subir o servidor e depois todo dia às 00:10 de Salvador.
+jobs.dailyInZones('central-snapshot', 0, 5, unitZones, (zone) => centralSnapshots.runDaily(new Date(), zone));
+// Subida de prioridade por atraso das tarefas de modelo: ao subir o servidor e depois todo dia às 00:10 do fuso da unidade.
 const taskEscalation = new TaskEscalationService(database);
 jobs.after('task-escalation-initial', 20_000, () => taskEscalation.runDue());
-jobs.dailyAtBahia('task-escalation', 0, 10, () => taskEscalation.runDue());
-// Prazos e Agenda (REI-717): ao subir o servidor e depois todo dia às 00:05 de Salvador, leva ao dia útil as tarefas abertas que vencem em dia sem expediente.
+jobs.dailyInZones('task-escalation', 0, 10, unitZones, (zone) => taskEscalation.runDue(new Date(), zone));
+// Prazos e Agenda (REI-717): ao subir o servidor e depois todo dia às 00:05 do fuso da unidade, leva ao dia útil as tarefas abertas que vencem em dia sem expediente.
 jobs.after('deadline-adjustment-initial', 15_000, () => deadlineAdjuster.run());
-jobs.dailyAtBahia('deadline-adjustment', 0, 5, () => deadlineAdjuster.run());
+jobs.dailyInZones('deadline-adjustment', 0, 5, unitZones, (zone) => deadlineAdjuster.runInZone(zone));
+// Auditoria (REI-839): todo dia às 03:30 UTC copia para o arquivo frio os eventos que passaram da janela da tela, sem alterar o registro.
+const auditArchiver = new AuditArchiver(database);
+jobs.dailyInZones('audit-archive', 3, 30, async () => ['UTC'], () => auditArchiver.run());
+// Central de avisos (REI-840): os avisos "na hora" saem a cada 5 minutos e o resumo do dia às 07:00 do fuso de cada unidade,
+// com os avisos de tarefas que antes só saíam pelo botão. Sem canal configurado, os dois jobs não enviam nada.
+const noticeDispatcher = new NoticeDispatcher(database, new AuthorizationService(database, cpfIdentitySecret), readMessagingConfig(process.env).adapters);
+jobs.every('notice-immediate', Number(process.env.LAW_NOTICE_INTERVAL_MS ?? 5 * 60 * 1000), () => noticeDispatcher.runImmediate());
+// Avisos de vencimento da lotação (REI-845) antes do resumo diário, para entrarem no e-mail do mesmo dia.
+const accessExpiry = new AccessExpiryNotifier(database);
+jobs.dailyInZones('access-expiry-notices', 6, 30, unitZones, (zone) => accessExpiry.runInZone(zone));
+jobs.dailyInZones('notice-digest', 7, 0, unitZones, (zone) => noticeDispatcher.runDigest(zone));
+jobs.every('rate-limit-prune', 10 * 60 * 1000, () => pruneRateLimitBuckets(database));
+// Pessoa mestre (REI-842): sinal de documento parcial das linhas antigas, em lotes de 500 a cada 6 horas; sem linhas, não faz nada.
+const documentHints = new PersonDocumentHintBackfill(database, cpfIdentitySecret);
+jobs.every('person-document-hints', Number(process.env.LAW_PERSON_HINT_INTERVAL_MS ?? 6 * 60 * 60 * 1000), () => documentHints.run());
 // Sessões vencidas (prazo total ou inatividade), sessões de suporte vencidas e tokens OIDC consumidos saem do banco a cada 15 min.
 jobs.every('session-cleanup', Number(process.env.LAW_SESSION_CLEANUP_INTERVAL_MS ?? 15 * 60 * 1000), async () => {
   const removed = await sessionStore.deleteExpired(Date.now());

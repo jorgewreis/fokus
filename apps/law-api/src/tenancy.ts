@@ -1,8 +1,8 @@
-import { randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { ExecuteValues } from 'mysql2';
 import { createCpfIdentityHash, isLawSession, type LawSession, type TenantContext } from '@fokus/auth';
 import { safeTimeZone } from './unit-time-zone.js';
+import { recordAudit } from './audit-log.js';
 
 /** Unidade ativa a que a identidade está lotada, com os nomes para a tela de escolha. */
 export type LawUnitOption = TenantContext & { unitName: string; organizationName: string; roleCode: string };
@@ -55,9 +55,10 @@ export class MysqlTenantContextResolver implements TenantContextResolver {
       INNER JOIN law_units AS u
         ON u.organization_id = a.organization_id AND u.unit_id = a.unit_id AND u.status = 'active'
       WHERE a.issuer = ? AND a.subject = ? AND a.status = 'active'
+        AND (a.access_ends_at_ms IS NULL OR a.access_ends_at_ms > ?)
       ORDER BY o.display_name, u.display_name, a.organization_id, a.unit_id
       LIMIT 50
-    `, [issuer, subject]);
+    `, [issuer, subject, Date.now()]);
 
     if (!rows.length) return [];
     const first = rows[0]!;
@@ -95,11 +96,7 @@ export class MysqlTenantContextResolver implements TenantContextResolver {
         (issuer, subject, cpf_hash, cpf_last_four, organization_id, unit_id, linked_by_issuer, linked_by_subject)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [issuer, subject, cpfHash, cpfLastFour, tenant.organizationId, tenant.unitId, issuer, subject]);
-      await connection.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'authorization.member.identity.linked', 'law_user_identity_link', ?, ?)`,
-      [randomUUID(), tenant.organizationId, tenant.unitId, issuer, subject, subject,
-        JSON.stringify({ source: 'signed_oidc_cpf_claim', preauthorizedMembership: true })]);
+      await recordAudit(connection, { organizationId: tenant.organizationId, unitId: tenant.unitId, issuer: issuer, subject: subject }, { action: 'authorization.member.identity.linked', resourceType: 'law_user_identity_link', resourceId: subject, data: { source: 'signed_oidc_cpf_claim', preauthorizedMembership: true } });
       await connection.commit();
       return true;
     } catch (error) {

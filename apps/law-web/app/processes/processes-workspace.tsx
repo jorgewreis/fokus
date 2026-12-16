@@ -286,6 +286,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
                 <p>{[open.className ?? 'Classe não informada', ...open.subjects].join(' · ')}</p>
               </div>
               {open.situation && <span className="pd-chip pd-chip--status">{open.situation.text}</span>}
+              <Link className="pd-chip" href={`/processos/${encodeURIComponent(open.cnj)}`}>Abrir página do processo</Link>
             </header>
             <ProcessDetailBody
               canRegisterPeople={Boolean(authorization?.permissions.includes('person.manage'))}

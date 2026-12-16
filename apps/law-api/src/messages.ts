@@ -10,6 +10,7 @@ import { isAllSpaces } from './space-scope.js';
 import { lawContext } from './permission-gate.js';
 import { SignatureService } from './signatures.js';
 import { ChannelError, MESSAGE_CHANNELS, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
+import { recordAudit } from './audit-log.js';
 
 // REI-539: textos, planejamento e envio. Sem canal configurado (padrão) nada sai do sistema.
 
@@ -97,10 +98,7 @@ export class MessagePreviewService {
     const processes = new Map(rows.map((row) => [row.workItemId, row]));
     const secret = new Set(rows.filter((row) => row.confidentialityLevel >= 2).map((row) => row.processId));
     for (const processId of secret) {
-      await this.pool.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'message.preview'))`,
-      [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, processId]);
+      await recordAudit(this.pool, session, { action: 'process.content.accessed', resourceType: 'process', resourceId: processId, data: { source: 'message.preview' } });
     }
     return {
       sendingEnabled: this.sendingEnabled,
@@ -135,7 +133,8 @@ export type DispatchInput = {
   adapters: Partial<Record<MessageChannel, ChannelAdapter>>; now?: Date;
 };
 
-type Scope = { organizationId: string; unitId: string; spaceId: string; issuer: string; subject: string };
+export type DeliveryScope = { organizationId: string; unitId: string; spaceId: string; issuer: string; subject: string };
+type Scope = DeliveryScope;
 
 /** A claim not finished within this lease is reclaimed; the provider may then receive the message twice, which is preferred to losing it. */
 export const CLAIM_LEASE_MINUTES = 10;
@@ -144,7 +143,7 @@ const isDuplicate = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && 'code' in error && error.code === 'ER_DUP_ENTRY';
 
 /** Claims a delivery: a new row, a failed one still under the attempt limit, or a claim whose lease has expired. */
-async function claimDelivery(pool: Pool, scope: Scope, channel: MessageChannel, key: string): Promise<string | null> {
+export async function claimDelivery(pool: Pool, scope: Scope, channel: MessageChannel, key: string): Promise<string | null> {
   const where = 'organization_id = ? AND unit_id = ? AND space_id = ? AND issuer = ? AND subject = ? AND channel = ? AND notification_key = ?';
   const args = [scope.organizationId, scope.unitId, scope.spaceId, scope.issuer, scope.subject, channel, key];
   const deliveryId = randomUUID();
@@ -167,16 +166,12 @@ async function claimDelivery(pool: Pool, scope: Scope, channel: MessageChannel, 
   return rows[0]?.deliveryId ?? null;
 }
 
-async function recordDelivery(pool: Pool, scope: Scope, deliveryId: string, status: 'sent' | 'simulated' | 'failed',
+export async function recordDelivery(pool: Pool, scope: Scope, deliveryId: string, status: 'sent' | 'simulated' | 'failed',
   providerMessageId: string | null, failureCode: string | null): Promise<void> {
   await pool.execute(`UPDATE law_message_deliveries
     SET status = ?, provider_message_id = ?, failure_code = ?, finished_at = CURRENT_TIMESTAMP(3)
     WHERE delivery_id = ?`, [status, providerMessageId, failureCode, deliveryId]);
-  await pool.execute(`INSERT INTO law_audit_events
-    (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-    VALUES (?, ?, ?, ?, ?, 'message.sent', 'message_delivery', ?, ?)`,
-  [randomUUID(), scope.organizationId, scope.unitId, scope.issuer, scope.subject, deliveryId,
-    JSON.stringify({ status, failureCode })]);
+  await recordAudit(pool, { organizationId: scope.organizationId, unitId: scope.unitId, issuer: scope.issuer, subject: scope.subject }, { action: 'message.sent', resourceType: 'message_delivery', resourceId: deliveryId, data: { status, failureCode } });
 }
 
 /**

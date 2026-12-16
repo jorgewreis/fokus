@@ -131,7 +131,7 @@ test('lets the lead register an event and an absence with its reason', async ({ 
   await expect(page.getByRole('status').filter({ hasText: 'Evento criado e auditado' })).toContainText('Evento criado e auditado');
   await expect(page.getByRole('button', { name: 'Dois de Julho' })).toBeVisible();
   expect(calls.find((call) => call.key === 'POST /agenda/events')?.body)
-    .toEqual({ kind: 'state_holiday', startsOn: '2026-12-21', endsOn: '2026-12-21', description: 'Dois de Julho', coverage: 'full' });
+    .toEqual({ kind: 'state_holiday', startsOn: '2026-12-21', endsOn: '2026-12-21', description: 'Dois de Julho', coverage: 'full', suspendsDeadlines: null });
   expect(calls.find((call) => call.key === 'POST /agenda/events')?.csrf).toBeTruthy();
 
   await page.getByRole('button', { name: 'Novo afastamento' }).click();

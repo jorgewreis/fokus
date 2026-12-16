@@ -84,7 +84,7 @@ function fakePool(tasks: Array<{ taskId: string; dueAt: Date }>, events: Array<R
       return [{ affectedRows: 1 }, []];
     }
     if (sql.includes('INSERT INTO law_audit_events')) {
-      audits.push({ action: 'work.task.updated', subject: String(params[3]), data: JSON.parse(String(params[4])) });
+      audits.push({ action: String(params[5]), subject: String(params[7]), data: JSON.parse(String(params[8])) });
       return [{ affectedRows: 1 }, []];
     }
     return [[], []];

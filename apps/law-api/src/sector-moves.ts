@@ -6,6 +6,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { hasLawPermission } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { recordAudit } from './audit-log.js';
 
 /**
  * Movimentação do processo entre Gabinete e Cartório (REI-683).
@@ -201,9 +202,7 @@ export class SectorMoveService {
         origin, act, idempotency_key, moved_by_issuer, moved_by_subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), scope.organizationId,
         scope.unitId, processId, spaceId, fromId, toSectorId, origin, act, idempotencyKey, actor?.issuer ?? null, actor?.subject ?? null]);
       // Movimentação automática não tem usuário: o histórico do processo já a registra. A manual também vai à auditoria.
-      if (actor) await connection.execute(`INSERT INTO law_audit_events (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'process.sector.moved', 'process', ?, ?)`, [randomUUID(), scope.organizationId, scope.unitId, actor.issuer,
-        actor.subject, processId, JSON.stringify({ to: toSectorId, origin, act })]);
+      if (actor) await recordAudit(connection, { organizationId: scope.organizationId, unitId: scope.unitId, issuer: actor.issuer, subject: actor.subject }, { action: 'process.sector.moved', resourceType: 'process', resourceId: processId, data: { to: toSectorId, origin, act } });
       await connection.commit();
     } catch (error) {
       await connection.rollback();
@@ -214,9 +213,7 @@ export class SectorMoveService {
   }
 
   private async audit(connection: { execute: Pool['execute'] }, session: LawSession, action: string, resourceId: string, eventData: Record<string, unknown>): Promise<void> {
-    await connection.execute(`INSERT INTO law_audit_events (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, ?, 'sector_move_acts', ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-      action, resourceId, JSON.stringify(eventData)]);
+    await recordAudit(connection, session, { action: action, resourceType: 'sector_move_acts', resourceId: resourceId, data: eventData });
   }
 }
 

@@ -66,7 +66,7 @@ describe('isolated production policy versions', () => {
     expect(insert[1]).toEqual(['org', 'unit', created.id, 8, JSON.stringify(values.complexityWeightsTenths),
       JSON.stringify(values.taskPriorityWeightsTenths), 2, session.issuer, session.subject]);
     const audit = calls.find(([sql]) => sql.includes('INSERT INTO law_audit_events'))!;
-    expect(audit[1].slice(1)).toEqual(['org', 'unit', session.issuer, session.subject, created.id, JSON.stringify(values)]);
+    expect(audit[1].slice(1, 9)).toEqual(['org', 'unit', session.issuer, session.subject, 'work.production_policy.created', 'production_policy', created.id, JSON.stringify(values)]);
     expect(calls.some(([sql]) => /UPDATE law_production_policy_versions|law_production_policy_activation/.test(sql))).toBe(false);
     expect(connection.commit).toHaveBeenCalledOnce();
   });

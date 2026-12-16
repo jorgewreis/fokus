@@ -67,6 +67,13 @@ final class LawUnitSummaryProjection
                 'address' => null,
                 'city' => null,
                 'contact' => null,
+                // Identidade institucional do setor (REI-836); vazia até o administrador preencher no portal.
+                'court' => $unit->court_name ?? null,
+                'comarca' => $unit->comarca ?? null,
+                'division' => $unit->court_division ?? null,
+                'cnj_organ_code' => $unit->cnj_organ_code ?? null,
+                'logo_url' => $unit->logo_url ?? null,
+                'email' => $unit->institutional_email ?? null,
             ],
             'subscription' => $this->subscription((string) $unit->company_id),
         ];
@@ -84,6 +91,7 @@ final class LawUnitSummaryProjection
 
         return $query->get([
             'unit.id', 'unit.company_id', 'unit.name', 'unit.law_organization_id', 'unit.law_unit_id',
+            'unit.court_name', 'unit.comarca', 'unit.court_division', 'unit.cnj_organ_code', 'unit.logo_url', 'unit.institutional_email',
             'company.legal_name', 'company.document_number',
         ]);
     }

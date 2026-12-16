@@ -1,4 +1,4 @@
-import { createHash, randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { LawSession } from '@fokus/auth';
 import type { LawExpeditionTemplate } from '@fokus/contracts';
@@ -21,6 +21,7 @@ import {
   SectorInUseError, SectorInvalidError, SectorNameTakenError, SectorNotFoundError, SectorPersonInAnotherSectorError, SectorPersonNotFoundError, SectorService,
 } from './sectors.js';
 import { TaskCatalogAlreadyInitializedError, TaskCatalogService } from './task-catalog.js';
+import { recordAudit } from './audit-log.js';
 import {
   TaskModelAssigneeNotFoundError, TaskModelInvalidError, TaskModelNameTakenError, TaskModelNotFoundError, TaskModelService, type TaskModelInput,
 } from './task-models.js';
@@ -200,10 +201,9 @@ class InitialLoad {
   }
 
   private async audit(connection: Pool | PoolConnection, action: string, resourceType: string, resourceId: string, data: Record<string, unknown>) {
-    await connection.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), ...this.scope, this.input.issuer, INITIAL_LOAD_SUBJECT, action, resourceType, resourceId,
-      JSON.stringify({ source: 'initial_load', ...data })]);
+    const [organizationId, unitId] = this.scope;
+    await recordAudit(connection, { organizationId, unitId, issuer: this.input.issuer, subject: INITIAL_LOAD_SUBJECT },
+      { action, resourceType, resourceId, data: { source: 'initial_load', ...data } });
   }
 
   private async auditRun(inputSha256: string): Promise<void> {

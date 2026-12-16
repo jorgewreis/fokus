@@ -2,3 +2,8 @@
 # usado em apps/cloud/tests/browser/real/support/totp.mjs para conferir a implementação
 # de TOTP dos testes. Não é segredo. Exceção exata: só este commit, arquivo, regra e linha.
 48d51f6d3e705f3cb2e9cdae7291948b8f41a85f:apps/cloud/tests/browser/real/support/totp.mjs:generic-api-key:44
+
+# Segredo sintético de projeção no teste de integração do ciclo de vida de acesso (REI-845), só para assinar
+# projeções contra um MySQL descartável da CI. Não é segredo e foi trocado pelo valor sintético já usado nos
+# outros testes de integração. Exceção exata: só este commit, arquivo, regra e linha.
+fad23b1b3b7bc2e5be07e37042204871970913b2:apps/law-api/test/access-lifecycle.integration.test.ts:generic-api-key:21

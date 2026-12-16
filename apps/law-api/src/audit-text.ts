@@ -3,14 +3,20 @@
  * nomes já resolvidos, e devolve a frase, o assunto e, quando há, o antes e o depois. O motivo e a observação de um
  * afastamento nunca entram aqui: a auditoria só guarda quem se afasta e o período, e este módulo só lê esses campos.
  */
-export const AUDIT_TOPICS = ['access', 'profiles', 'substitutes', 'agenda', 'absences', 'policies'] as const;
+export const AUDIT_TOPICS = ['access', 'profiles', 'substitutes', 'agenda', 'absences', 'policies', 'processes', 'people', 'expeditions', 'work',
+  'messages', 'reports', 'initial_load'] as const;
 export type AuditTopic = (typeof AUDIT_TOPICS)[number];
 
 export const AUDIT_TOPIC_LABELS: Record<AuditTopic, string> = {
   access: 'Acessos', profiles: 'Perfis', substitutes: 'Substituições', agenda: 'Agenda', absences: 'Afastamentos', policies: 'Políticas da unidade',
+  processes: 'Processos', people: 'Pessoas', expeditions: 'Expedições e assinaturas', work: 'Tarefas e configuração', messages: 'Mensagens',
+  reports: 'Relatórios', initial_load: 'Carga inicial',
 };
 
-/** Padrões LIKE dos códigos de evento de cada assunto; a lista é fechada para a tela nunca expor outros eventos. */
+/**
+ * Padrões LIKE dos códigos de evento de cada assunto. A lista é fechada (a tela nunca expõe um código que não conhece), mas
+ * cobre todos os eventos gravados: `test/audit-topics.test.ts` falha se um código novo não cair em exatamente um assunto.
+ */
 export const AUDIT_TOPIC_PATTERNS: Record<AuditTopic, readonly string[]> = {
   access: ['authorization.member.%', 'authorization.active_profile.%', 'authorization.unit.projected'],
   profiles: ['authorization.profile.%'],
@@ -18,7 +24,23 @@ export const AUDIT_TOPIC_PATTERNS: Record<AuditTopic, readonly string[]> = {
   agenda: ['agenda.event.%'],
   absences: ['agenda.absence.%'],
   policies: ['unit.policy.%'],
+  processes: ['process.%'],
+  people: ['person.%'],
+  expeditions: ['work.expedition%', 'work.signature.%'],
+  work: ['work.task%', 'work.allocation%', 'work.assignment.%', 'work.configuration.%', 'work.hierarchy_rule.%', 'work.movement.%',
+    'work.ordering_weights.%', 'work.production_policy.%', 'work.sector%', 'work.space.%', 'work.type.%'],
+  messages: ['message.%'],
+  reports: ['analytics.%'],
+  initial_load: ['unit.initial_load.%'],
 };
+
+const likeToRegex = (pattern: string) => new RegExp(`^${pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll('%', '.*').replaceAll('_', '.')}$`);
+const TOPIC_MATCHERS = AUDIT_TOPICS.map((topic) => ({ topic, patterns: AUDIT_TOPIC_PATTERNS[topic].map(likeToRegex) }));
+
+/** Assuntos cujos padrões casam com o código: o esperado é exatamente um. */
+export function topicsOf(action: string): AuditTopic[] {
+  return TOPIC_MATCHERS.filter((matcher) => matcher.patterns.some((pattern) => pattern.test(action))).map((matcher) => matcher.topic);
+}
 
 export type AuditChange = { label: string; before: string; after: string };
 export type AuditText = { topic: AuditTopic; text: string; changes: AuditChange[] };
@@ -36,7 +58,64 @@ const period = (from: unknown, to: unknown): string => (from === to ? day(from) 
 const count = (value: unknown): string => { const n = Number(value ?? 0); return `${n} ${n === 1 ? 'permissão' : 'permissões'}`; };
 const record = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {});
 
-export function describeAudit(action: string, resourceId: string, data: Record<string, unknown>, names: AuditNames): AuditText | null {
+const VERBS: Record<string, string> = {
+  created: 'criou', created_standalone: 'criou', updated: 'alterou', changed: 'alterou', deleted: 'excluiu', archived: 'arquivou',
+  accessed: 'consultou o conteúdo de', cancelled: 'cancelou', completed: 'concluiu', linked: 'vinculou', unlinked: 'desvinculou',
+  added: 'incluiu', granted: 'concedeu acesso a', revoked: 'revogou o acesso a', autogranted: 'recebeu acesso automático a',
+  published: 'publicou', requested: 'pediu', withdrawn: 'retirou', moved: 'moveu de setor', export: 'exportou', sent: 'enviou',
+  replaced: 'substituiu', initialized: 'iniciou', migrated: 'migrou', migrated_template: 'migrou', started: 'iniciou', applied: 'aplicou',
+  renamed: 'renomeou', reused: 'reaproveitou', recorded: 'registrou', compliance_recorded: 'registrou o cumprimento de',
+  compliance_closed: 'encerrou o cumprimento de', closed: 'encerrou', stage_changed: 'mudou a etapa de', model_stage_changed: 'mudou a etapa de',
+  stage_added: 'incluiu uma etapa em', stage_renamed: 'renomeou uma etapa de', transitions_replaced: 'redefiniu as transições de',
+  custom_field_created: 'criou um campo em', custom_field_archived: 'arquivou um campo de', item_type_created: 'criou um tipo em',
+  item_type_updated: 'alterou um tipo de', item_type_archived: 'arquivou um tipo de', recipient_added: 'incluiu um destinatário em',
+  task_added: 'incluiu uma tarefa em', settings_changed: 'alterou a configuração de', movement: 'registrou um andamento em',
+};
+const RESOURCES: Record<string, string> = {
+  process: 'um processo', person: 'uma pessoa', work_item: 'uma tarefa', sector: 'um setor', task_model: 'um modelo de tarefa',
+  work_space: 'um espaço de trabalho', work_item_type: 'um tipo de tarefa', allocation_rule: 'uma regra de distribuição',
+  hierarchy_rule: 'uma regra de hierarquia', production_policy: 'uma política de produção', unit: 'a unidade', message_delivery: 'uma mensagem',
+  analytics_report: 'um relatório', sector_move_acts: 'os atos de movimentação de setor', unit_invitation: 'um convite',
+  law_user_unit_role: 'um acesso', law_user_identity_link: 'uma identidade', unit_policy: 'uma política da unidade',
+};
+const FIELDS: Record<string, string> = {
+  dueAt: 'Prazo', title: 'Título', name: 'Nome', status: 'Situação', description: 'Descrição', assigneeSubject: 'Responsável',
+  confidentialityLevel: 'Grau de sigilo', priority: 'Prioridade', stage: 'Etapa', sector: 'Setor', sectorId: 'Setor', active: 'Ativo',
+};
+
+function readable(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value === 'boolean') return value ? 'Sim' : 'Não';
+  if (typeof value === 'string') {
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return `${day(value)} ${value.slice(11, 16)} UTC`;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return day(value);
+    return value.length > 120 ? `${value.slice(0, 117)}...` : value;
+  }
+  if (Array.isArray(value)) return value.map(readable).join(', ') || '—';
+  const text = JSON.stringify(value);
+  return text.length > 120 ? `${text.slice(0, 117)}...` : text;
+}
+
+/** Antes e depois gravados por recordAudit (`changes`), já redigidos na gravação. */
+export function changesOf(data: Record<string, unknown>): AuditChange[] {
+  return Object.entries(record(data.changes)).map(([field, change]) => {
+    const pair = record(change);
+    return { label: FIELDS[field] ?? field.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').replace(/^./, (first) => first.toUpperCase()),
+      before: readable(pair.from), after: readable(pair.to) };
+  });
+}
+
+/** Texto para qualquer evento sem frase própria: o verbo vem do fim do código, o objeto do tipo de recurso. */
+function genericAudit(action: string, resourceType: string, data: Record<string, unknown>, who: string): AuditText | null {
+  const [topic] = topicsOf(action);
+  if (!topic) return null;
+  const last = action.split('.').at(-1) ?? '';
+  const verb = VERBS[last] ?? 'registrou uma ação em';
+  const object = action === 'process.content.accessed' ? 'um processo sigiloso' : RESOURCES[resourceType] ?? 'um registro';
+  return { topic, text: `${who} ${verb} ${object}.`, changes: changesOf(data) };
+}
+
+export function describeAudit(action: string, resourceId: string, data: Record<string, unknown>, names: AuditNames, resourceType = ''): AuditText | null {
   const who = names.actor;
   const target = names.affected ?? resourceId;
   switch (action) {
@@ -54,6 +133,12 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
     case 'authorization.member.profile.changed': {
       const codes = Array.isArray(data.profileCodes) ? data.profileCodes : [];
       return { topic: 'access', text: `${who} definiu os perfis de ${target}: ${codes.map(profileName).join(', ') || 'nenhum'}.`, changes: [] };
+    }
+    case 'authorization.member.sector_permissions.changed': {
+      const overrides = Array.isArray(data.overrides) ? data.overrides.length : 0;
+      return { topic: 'access', text: overrides
+        ? `${who} definiu ${overrides === 1 ? '1 ajuste' : `${overrides} ajustes`} de permissão de ${target} em um setor.`
+        : `${who} removeu os ajustes de permissão de ${target} em um setor.`, changes: [] };
     }
     case 'authorization.member.activated':
       return { topic: 'access', text: `${who} reativou o acesso de ${target}.`, changes: [{ label: 'Acesso', before: 'Suspenso', after: 'Ativo' }] };
@@ -111,6 +196,6 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
       };
     }
     default:
-      return null;
+      return genericAudit(action, resourceType, data, who);
   }
 }

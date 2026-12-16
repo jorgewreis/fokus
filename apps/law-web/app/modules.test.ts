@@ -25,7 +25,8 @@ describe('menu lateral por módulo', () => {
     expect(sistema(['work.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Unidade']);
     expect(moduleHome(sistema(['work.read'])!)).toBe('/sistema/agenda');
     expect(sistema(['subscription.read'])?.items.map((item) => item.label)).toEqual(['Assinatura']);
-    expect(sistema(['unit.policies.manage'])).toBeUndefined();
+    // Integrações (REI-843) é de quem administra a unidade: só com unit.policies.manage, o menu tem só ela.
+    expect(sistema(['unit.policies.manage'])?.items.map((item) => item.label)).toEqual(['Integrações']);
     // Setores fica entre Unidade e Assinatura e só aparece a quem gerencia os setores.
     expect(sistema(['work.read', 'process.catalog.manage', 'subscription.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Unidade', 'Setores', 'Assinatura']);
   });

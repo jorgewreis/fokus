@@ -61,7 +61,7 @@ cleanup() {
     tail -n 60 "$report_dir/compose-up.log" >&2
   fi
   if [ "$result" -ne 0 ]; then
-    for evidence_log in migration-preview.log migrations.log seed.log suite-migrations.log suite-seed.log mysql-tests.log; do
+    for evidence_log in migration-preview.log migrations.log schema-snapshot.log seed.log suite-migrations.log suite-seed.log mysql-tests.log; do
       if [ -s "$report_dir/$evidence_log" ]; then
         printf 'MySQL integration failed; %s follows:\n' "$evidence_log" >&2
         tail -n 100 "$report_dir/$evidence_log" >&2
@@ -161,6 +161,16 @@ check_migration_preview legacy "$legacy_database" "$report_dir/expected-legacy-m
 npm run db:migrate --workspace @fokus/law-api > "$report_dir/migrations.log" 2>&1
 cat "$report_dir/migrations.log"
 check_migration_preview current "$LAW_TEST_DATABASE" /dev/null
+# Snapshot versionado do schema (REI-844): o banco recém-migrado do zero tem de bater com database/schema.snapshot.txt.
+# Na divergência, o texto gerado vai inteiro para o log, entre marcas, para ser conferido e commitado junto da migração.
+if ! (cd apps/law-api && node --import tsx scripts/schema-snapshot.ts --output "$report_dir/schema.generated.txt") 2> "$report_dir/schema-snapshot.log"; then
+  cat "$report_dir/schema-snapshot.log" >&2
+  printf '=== BEGIN GENERATED SCHEMA SNAPSHOT ===\n' >&2
+  cat "$report_dir/schema.generated.txt" >&2
+  printf '=== END GENERATED SCHEMA SNAPSHOT ===\n' >&2
+  exit 1
+fi
+cat "$report_dir/schema-snapshot.log"
 node apps/law-api/scripts/seed-synthetic-test.mjs > "$report_dir/seed.log" 2>&1
 cat "$report_dir/seed.log"
 # A convenção cobre as suítes de integração. A marca de execução inclui também suítes híbridas com nome histórico.

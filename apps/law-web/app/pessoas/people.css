@@ -83,3 +83,11 @@
 .people-tree__legal { color: var(--law-ink-soft); font-size: 12px; font-weight: 400; }
 .people-tree__counts { color: var(--law-ink-soft); font-size: 12px; font-weight: 400; }
 .people-tree__here { margin-inline-start: auto; color: var(--law-primary); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+
+/* Pessoa mestre (REI-842): revelação, procedência, duplicatas e unificações. */
+.people-master__reveal, .people-master__revealed { display: grid; gap: 6px; justify-items: start; margin-top: 8px; }
+.people-master__revealed ul, .people-master__duplicates ul, .people-master__history ul { display: grid; gap: 6px; margin: 0; padding-left: 18px; color: var(--law-ink); font-size: 13px; }
+.people-master__provenance, .people-master__reason { color: var(--law-ink-soft); font-size: 12px; }
+.people-master__provenance--verified { color: var(--law-ink); }
+.people-master__merge { display: grid; gap: 8px; margin-top: 8px; }
+.people-master__merge textarea { width: 100%; }

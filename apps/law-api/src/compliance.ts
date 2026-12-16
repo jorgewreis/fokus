@@ -17,6 +17,7 @@ import { canReadProcessInScope, type LawRole } from './authorization.js';
 import { ExpeditionClosedError, ExpeditionItemNotFoundError } from './expeditions.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { recordAudit } from './audit-log.js';
 
 export type LawComplianceRecordKind = LawComplianceEventKind | typeof LAW_COMPLIANCE_CLOSURE;
 
@@ -87,10 +88,7 @@ export class ComplianceService {
     const access = await this.loadExpedition(this.pool, session, role, spaceId, expeditionId, false);
     if (!access) return null;
     const scope = this.scope(session, spaceId);
-    if (access.confidentialityLevel >= 2) await this.pool.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'expedition.compliance'))`,
-    [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, access.processId]);
+    if (access.confidentialityLevel >= 2) await recordAudit(this.pool, session, { action: 'process.content.accessed', resourceType: 'process', resourceId: access.processId, data: { source: 'expedition.compliance' } });
     const [recipients] = await this.pool.execute<Array<RowDataPacket & { recipientId: string; name: string }>>(`SELECT recipient_id AS recipientId, name
       FROM law_expedition_recipients WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ?
       ORDER BY name, recipient_id`, [...scope, expeditionId]);
@@ -226,10 +224,7 @@ export class ComplianceService {
 
   private async audit(connection: PoolConnection, session: LawSession, action: string, expeditionId: string,
     eventData: Record<string, unknown>): Promise<void> {
-    await connection.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, ?, 'work_item', ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
-      session.issuer, session.subject, action, expeditionId, JSON.stringify(eventData)]);
+    await recordAudit(connection, session, { action: action, resourceType: 'work_item', resourceId: expeditionId, data: eventData });
   }
 }
 

@@ -32,25 +32,41 @@ describe('agendador de trabalhos em segundo plano', () => {
     assert.equal((errors[0] as { job: string }).job, 'flaky');
   });
 
-  it('executa uma vez com after e todo dia no horário de Salvador', async () => {
+  it('executa uma vez com after e todo dia no horário de cada fuso das unidades (REI-836)', async () => {
     const calls: string[] = [];
-    // 02:59:30 UTC = 23:59:30 em Salvador (UTC-3): o próximo 00:05 está a 5 min 30 s.
+    // 02:59:30 UTC = 23:59:30 em Salvador (UTC-3) e 22:59:30 em Manaus (UTC-4).
     vi.setSystemTime(new Date('2026-12-15T02:59:30Z'));
     jobs.after('once', 500, async () => { calls.push('once'); });
-    jobs.dailyAtBahia('daily', 0, 5, async () => { calls.push('daily'); });
-    await vi.advanceTimersByTimeAsync(500);
+    jobs.dailyInZones('daily', 0, 5, async () => ['America/Bahia', 'America/Manaus'], async (zone) => { calls.push(zone); });
+    await vi.advanceTimersByTimeAsync(1000);
     assert.deepEqual(calls, ['once']);
-    await vi.advanceTimersByTimeAsync(5 * 60_000 + 30_000);
-    assert.deepEqual(calls, ['once', 'daily']);
+    // 00:05 de Salvador: só a Bahia roda.
+    await vi.advanceTimersByTimeAsync(7 * 60_000);
+    assert.deepEqual(calls, ['once', 'America/Bahia']);
+    // Uma hora depois, 00:05 de Manaus.
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    assert.deepEqual(calls, ['once', 'America/Bahia', 'America/Manaus']);
+    // No dia seguinte, de novo uma vez em cada zona.
     await vi.advanceTimersByTimeAsync(24 * 60 * 60_000);
-    assert.deepEqual(calls, ['once', 'daily', 'daily']);
+    assert.deepEqual(calls, ['once', 'America/Bahia', 'America/Manaus', 'America/Bahia', 'America/Manaus']);
+  });
+
+  it('não recupera ao subir: a zona cujo horário já passou hoje só roda amanhã', async () => {
+    const calls: string[] = [];
+    // 12:00 UTC = 09:00 em Salvador, depois da 00:05.
+    vi.setSystemTime(new Date('2026-12-15T12:00:00Z'));
+    jobs.dailyInZones('daily', 0, 5, async () => ['America/Bahia'], async (zone) => { calls.push(zone); });
+    await vi.advanceTimersByTimeAsync(10 * 60 * 60_000);
+    assert.deepEqual(calls, []);
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60_000);
+    assert.deepEqual(calls, ['America/Bahia']);
   });
 
   it('stop cancela tudo o que estava agendado e nada mais dispara', async () => {
     let runs = 0;
     jobs.every('tick', 1000, async () => { runs += 1; });
     jobs.after('once', 500, async () => { runs += 1; });
-    jobs.dailyAtBahia('daily', 0, 5, async () => { runs += 1; });
+    jobs.dailyInZones('daily', 0, 5, async () => ['America/Bahia'], async () => { runs += 1; });
     assert.equal(jobs.pending, 3);
     jobs.stop();
     assert.equal(jobs.pending, 0);

@@ -53,6 +53,14 @@ describe('conteúdo do resumo', () => {
     expect(parsed.unit).toMatchObject({ name: '1ª Vara Crime', city: 'Ilhéus', document: '00.000.000/0001-00' });
     expect(parsed.subscription).toMatchObject({ planCode: 'basico', status: 'active', validUntil: '2027-01-01', graceUntil: null });
     expect(parsed.subscription.modules).toEqual([{ code: 'law.expeditions', name: 'Expedições', status: 'active', validUntil: '2027-01-01' }]);
+    // Sem os campos institucionais (Cloud anterior), todos valem nulo.
+    expect(parsed.unit).toMatchObject({ court: null, comarca: null, division: null, cnjOrganCode: null, logoUrl: null, email: null });
+  });
+  it('lê a identidade institucional da unidade (REI-836)', () => {
+    const parsed = parseSummaryPayload(encode({ ...content, unit: { ...content.unit, court: 'Tribunal Sintético', comarca: 'Comarca Sintética',
+      division: '1ª Vara Sintética', cnj_organ_code: '0001', logo_url: 'https://assets.example.test/logo.png', email: 'vara@example.test' } }))!;
+    expect(parsed.unit).toMatchObject({ court: 'Tribunal Sintético', comarca: 'Comarca Sintética', division: '1ª Vara Sintética', cnjOrganCode: '0001',
+      logoUrl: 'https://assets.example.test/logo.png', email: 'vara@example.test' });
   });
   it('recusa o que foge do contrato', () => {
     const bad = (patch: (value: typeof content) => unknown) => parseSummaryPayload(encode(patch(structuredClone(content))));
@@ -63,6 +71,11 @@ describe('conteúdo do resumo', () => {
     expect(bad((value) => ({ ...value, subscription: { ...value.subscription, valid_until: '2026-02-30' } }))).toBeNull();
     expect(bad((value) => ({ ...value, updated_at: 'ontem' }))).toBeNull();
     expect(bad((value) => ({ ...value, unit: { ...value.unit, city: 'x'.repeat(121) } }))).toBeNull();
+    // Identidade institucional (REI-836): logotipo só https, e-mail e código do órgão no formato.
+    expect(bad((value) => ({ ...value, unit: { ...value.unit, logo_url: 'http://example.test/logo.png' } }))).toBeNull();
+    expect(bad((value) => ({ ...value, unit: { ...value.unit, logo_url: 'https://user:senha@example.test/logo.png' } }))).toBeNull();
+    expect(bad((value) => ({ ...value, unit: { ...value.unit, email: 'sem-arroba' } }))).toBeNull();
+    expect(bad((value) => ({ ...value, unit: { ...value.unit, cnj_organ_code: 'A12' } }))).toBeNull();
     expect(bad((value) => ({ ...value, subscription: { ...value.subscription, modules: [{ code: 'law x', status: 'active' }] } }))).toBeNull();
     expect(bad((value) => ({ ...value, subscription: { ...value.subscription, modules: Array.from({ length: 51 }, (_, index) => ({ code: `m${index}`, status: 'active' })) } }))).toBeNull();
   });

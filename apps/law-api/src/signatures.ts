@@ -19,6 +19,7 @@ import { recordConfidentialAccess } from './access-audit.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { readSpaceScope, spaceScopeSql } from './space-scope.js';
+import { recordAudit } from './audit-log.js';
 
 export class SignatureWorkspaceNotFoundError extends Error {}
 export class SignerNotFoundError extends Error {}
@@ -73,10 +74,7 @@ async function storedSettings(db: Querier, session: LawSession, spaceId: string)
 
 async function audit(db: Querier, session: LawSession, action: string, resourceType: string, resourceId: string,
   data: Readonly<Record<string, unknown>>): Promise<void> {
-  await db.execute(`INSERT INTO law_audit_events
-    (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
-    session.issuer, session.subject, action, resourceType, resourceId, JSON.stringify(data)]);
+  await recordAudit(db, session, { action: action, resourceType: resourceType, resourceId: resourceId, data: data });
 }
 
 /**

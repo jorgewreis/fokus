@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\BackofficeController;
 use App\Http\Controllers\Api\CompanyIdempotencyController;
 use App\Http\Controllers\Api\CompanyUserController;
 use App\Http\Controllers\Api\LawAccessController;
+use App\Http\Controllers\Api\LawAccessReviewController;
 use App\Http\Controllers\Api\LawAdministrativeProcessController;
 use App\Http\Controllers\Api\LawBetaApplicationController;
 use App\Http\Controllers\Api\LawCaseController;
@@ -213,6 +214,11 @@ Route::middleware('auth')->group(function () {
         Route::post('/users/{membership}/law-access/restore', [CompanyUserController::class, 'restoreLawAccess']);
         Route::post('/transfer-admin', [CompanyUserController::class, 'transferAdmin']);
         Route::get('/audit-history', [CompanyUserController::class, 'auditHistory']);
+        // REI-845: revisão semestral de acessos do Law.
+        Route::get('/law-access-reviews', [LawAccessReviewController::class, 'index']);
+        Route::get('/law-access-reviews/{review}', [LawAccessReviewController::class, 'show']);
+        Route::post('/law-access-reviews/{review}/items/{item}/decision', [LawAccessReviewController::class, 'decide']);
+        Route::get('/law-access-reviews/{review}/export', [LawAccessReviewController::class, 'export']);
     });
 });
 

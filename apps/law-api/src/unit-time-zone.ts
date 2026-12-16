@@ -158,6 +158,20 @@ export class UnitTimeZoneResolver implements UnitTimeZoneSource {
   }
 }
 
+/** Fusos (válidos, sem repetição) das unidades ativas: os jobs diários rodam uma vez em cada um. */
+export async function activeUnitZones(pool: Pick<Pool, 'execute'>): Promise<string[]> {
+  const [rows] = await pool.execute<Array<RowDataPacket & { timeZone: string | null }>>(
+    "SELECT DISTINCT time_zone AS timeZone FROM law_units WHERE status = 'active'");
+  return [...new Set(rows.map((row) => safeTimeZone(row.timeZone)))].sort();
+}
+
+/** Unidades ativas cujo fuso (validado) é `zone`. */
+export async function activeUnitsIn(pool: Pick<Pool, 'execute'>, zone: string): Promise<Array<{ organizationId: string; unitId: string }>> {
+  const [rows] = await pool.execute<Array<RowDataPacket & { organizationId: string; unitId: string; timeZone: string | null }>>(
+    "SELECT organization_id AS organizationId, unit_id AS unitId, time_zone AS timeZone FROM law_units WHERE status = 'active'");
+  return rows.filter((row) => safeTimeZone(row.timeZone) === zone).map(({ organizationId, unitId }) => ({ organizationId, unitId }));
+}
+
 const shared = new WeakMap<Pool, UnitTimeZoneResolver>();
 
 /** Um leitor de fuso por pool, para os serviços dividirem o mesmo cache. */

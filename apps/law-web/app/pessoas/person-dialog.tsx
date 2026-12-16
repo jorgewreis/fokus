@@ -25,6 +25,8 @@ import {
 
 import { phoneDigitsOf, usePersonProcesses, placeholders, COMPANY_LIMIT, useCompanies, companyChoices, useParentOptions, organLabel, Section, EntryBox, EntryItems, EntryItem } from './person-parts';
 import { OrganStructurePanel } from './organ-tree';
+import { DuplicatesNotice, MergeHistory, ProvenanceFields, ProvenanceTag, RevealDocuments } from './person-master';
+import { canSetConfidentiality } from './person-master-model';
 import { addDays, todayInCourt } from '../../lib/dates';
 import { useLawSession } from '../session-context';
 
@@ -69,7 +71,8 @@ export function PersonDialog({ target, canManage, canDelete = false, onCancel, o
   onDeleted?: (person: LawPersonDetail) => void;
 }) {
   const busy = useRef(false);
-  // A ficha é lida a cada abertura (gcTime 0): o formulário parte dela, então não pode nascer de uma cópia velha.
+  // Depois de unificar, desfazer ou conferir um contato (REI-842), a ficha é relida e o formulário renasce dela.
+  const [version, setVersion] = useState(0);
   const opened = target.mode === 'open' ? target.personId : null;
   const detail = useQuery({
     ...lawQuery<{ person: LawPersonDetail }>(`/people/${encodeURIComponent(opened ?? '')}`),
@@ -91,15 +94,17 @@ export function PersonDialog({ target, canManage, canDelete = false, onCancel, o
         </div>
       )}
       {loaded.status === 'ready' && (
-        <PersonForm key={target.mode === 'open' ? target.personId : `new-${target.parent?.id ?? ''}`} title={title} person={loaded.person} parentPreset={target.mode === 'create' ? target.parent ?? null : null} editable={canManage} canDelete={canDelete}
+        <PersonForm key={target.mode === 'open' ? `${target.personId}-${version}` : `new-${target.parent?.id ?? ''}`} title={title}
+          onReload={() => void detail.refetch().then(() => setVersion((current) => current + 1))} person={loaded.person} parentPreset={target.mode === 'create' ? target.parent ?? null : null} editable={canManage} canDelete={canDelete}
           onCancel={onCancel} onSaved={onSaved} onDeleted={onDeleted} onNavigate={onNavigate} onBusy={(value) => { busy.current = value; }} />
       )}
     </Dialog>
   );
 }
 
-function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel, onSaved, onDeleted, onNavigate, onBusy }: {
+function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete, onCancel, onSaved, onDeleted, onNavigate, onBusy, onReload }: {
   title: string;
+  onReload: () => void;
   person: LawPersonDetail | null;
   parentPreset: { id: string; label: string } | null;
   onNavigate?: (target: PersonDialogTarget) => void;
@@ -118,6 +123,12 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
   // Pessoas de mesmo nome apontadas pela API; o cadastro só segue com a confirmação (REI-705).
   const [homonyms, setHomonyms] = useState<ReadonlyArray<{ id: string; fullName: string }> | null>(null);
   const { authorization } = useLawSession();
+  // Sigilo da pessoa (REI-842): fora do grau, a ficha mostra só o nome e os vínculos, sem edição.
+  const restricted = person?.restricted === true;
+  const editable = canEdit && !restricted;
+  const canReveal = Boolean(authorization?.permissions.includes('person.document.reveal'));
+  const canMerge = Boolean(authorization?.permissions.includes('person.merge'));
+  const canLevel = canSetConfidentiality(authorization?.role);
   const canReadProcesses = Boolean(authorization?.permissions.includes('process.read'));
   const processes = usePersonProcesses(canReadProcesses ? person?.id ?? null : null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -220,6 +231,21 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
 
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => ({ ...current, [key]: value }));
   const busy = (value: boolean) => { setSaving(value); onBusy(value); };
+  // Conferir um contato é pela rota do item (REI-842): a posição só bate com a gravada se nada mudou na ficha.
+  const canVerify = editable && person !== null && !dirty;
+  async function verifyContact(kind: 'addresses' | 'phones' | 'whatsapps' | 'emails', index: number) {
+    if (!person || saving) return;
+    busy(true);
+    setProblem(null);
+    try {
+      await lawSend('POST', `/people/${encodeURIComponent(person.id)}/${kind}/${index}/verify`);
+      onBusy(false);
+      onReload();
+    } catch {
+      setProblem('Não foi possível marcar o contato como conferido. Tente de novo.');
+      busy(false);
+    }
+  }
 
   const setEntry = <K extends EntryList>(list: K, patch: Partial<Entries[K]>) => {
     setEntries((current) => ({ ...current, [list]: { ...current[list], ...patch } }));
@@ -336,6 +362,9 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
     <div id="person-panel-cadastro" role={hasStructure ? 'tabpanel' : undefined} aria-labelledby={hasStructure ? 'person-tab-cadastro' : undefined} hidden={tab !== 'cadastro'}>
     <form onSubmit={(event) => void submit(event)} noValidate>
       <p className="panel-note">Dados da própria pessoa. O papel em cada processo (réu, vítima, testemunha…) é definido no vínculo com o processo.</p>
+      {restricted && (
+        <p className="panel-error" role="status">Esta pessoa está sob sigilo de grau acima do seu perfil. Os documentos e os contatos ficam ocultos e a ficha não pode ser alterada.</p>
+      )}
       <fieldset className="people-form" disabled={!editable || saving}>
         {person ? (
           <p className="people-form__nature">{text.label}</p>
@@ -392,6 +421,16 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
             </div>
           )}
           {error('birthplace')}
+          {canLevel && (
+            <label>Sigilo da pessoa
+              <select value={draft.confidentialityLevel} {...invalid('confidentialityLevel')} onChange={(event) => set('confidentialityLevel', Number(event.target.value))}>
+                <option value={0}>Sem sigilo</option>
+                {[1, 2, 3, 4, 5].map((level) => <option key={level} value={level}>Grau {level}</option>)}
+              </select>
+            </label>
+          )}
+          {canLevel && <p className="panel-note">Com sigilo, quem não lê o grau vê só o nome: documentos e contatos ficam ocultos, como nos processos.</p>}
+          {error('confidentialityLevel')}
         </Section>
 
         {legal && (
@@ -431,7 +470,8 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
                 <label>Tipo
                   <select value={entries.documents.type} onChange={(event) => {
                     const type = event.target.value as LawPersonDocumentType;
-                    setEntry('documents', { type, number: formatDocumentNumber(type, entries.documents.number) });
+                    // Trocar o tipo de um mascarado pede o número de novo.
+                    setEntry('documents', entries.documents.masked ? { type, number: '', masked: false } : { type, number: formatDocumentNumber(type, entries.documents.number) });
                   }}>
                     {LAW_PERSON_DOCUMENT_TYPES_BY_NATURE[draft.nature].map((type) => <option key={type} value={type}>{documentLabels[type]}</option>)}
                   </select>
@@ -440,7 +480,8 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
                   <input type="text" value={entries.documents.number} maxLength={40}
                     inputMode={entries.documents.type === 'cpf' || entries.documents.type === 'cnpj' ? 'numeric' : undefined}
                     placeholder={placeholders[entries.documents.type]}
-                    onChange={(event) => setEntry('documents', { number: formatDocumentNumber(entries.documents.type, event.target.value) })} />
+                    onFocus={(event) => { if (entries.documents.masked) event.target.select(); }}
+                    onChange={(event) => setEntry('documents', { number: formatDocumentNumber(entries.documents.type, event.target.value), masked: false })} />
                 </label>
                 <label>Órgão emissor
                   <input type="text" value={entries.documents.issuer} maxLength={60} placeholder="SSP/BA" onChange={(event) => setEntry('documents', { issuer: event.target.value })} />
@@ -456,6 +497,7 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
               </EntryItem>
             ))}
           </EntryItems>
+          {person && canReveal && draft.documents.some((document) => document.masked) && <RevealDocuments personId={person.id} />}
         </Section>
 
         <Section title="Endereços" empty="Nenhum endereço informado." count={draft.addresses.length}
@@ -489,6 +531,7 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
                   </select>
                 </label>
               </div>
+              <ProvenanceFields value={entries.addresses} today={today} onChange={(patch) => setEntry('addresses', patch)} />
             </EntryBox>
           )}
           <EntryItems label="Endereços informados">
@@ -497,6 +540,8 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
                 onEdit={() => editEntry('addresses', index)} onRemove={() => removeEntry('addresses', index)}>
                 {[address.street + (address.number ? `, ${address.number}` : ''), address.complement, address.district, `${address.city}/${address.state}`, address.postalCode]
                   .filter(Boolean).join(' · ')}
+                <ProvenanceTag value={address} />
+                {canVerify && address.source && !address.verifiedAt ? <Button appearance="subtle" onClick={() => void verifyContact('addresses', index)} isDisabled={saving}>Marcar como conferido</Button> : null}
               </EntryItem>
             ))}
           </EntryItems>
@@ -524,6 +569,7 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
                 <label>Descrição<input type="text" value={entries.phones.label} maxLength={40} placeholder="Recado, trabalho…"
                   onChange={(event) => setEntry('phones', { label: event.target.value })} /></label>
               </div>
+              <ProvenanceFields value={entries.phones} today={today} onChange={(patch) => setEntry('phones', patch)} />
               <Checkbox label="Telefone principal" isChecked={entries.phones.primary} onChange={(event) => setEntry('phones', { primary: event.target.checked })} />
             </EntryBox>
           )}
@@ -532,6 +578,8 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
               <EntryItem key={index} name={`Telefone ${index + 1}`} editable={editable} error={shown[`phones.${index}`]} primary={phone.primary}
                 onPrimary={() => makePrimary('phones', index)} onEdit={() => editEntry('phones', index)} onRemove={() => removeEntry('phones', index)}>
                 <strong>{phone.number}</strong>{phone.category ? <span> · {phone.category === 'mobile' ? 'Celular' : 'Fixo'}</span> : null}{phone.label ? <span> · {phone.label}</span> : null}
+                <ProvenanceTag value={phone} />
+                {canVerify && phone.source && !phone.verifiedAt ? <Button appearance="subtle" onClick={() => void verifyContact('phones', index)} isDisabled={saving}>Marcar como conferido</Button> : null}
               </EntryItem>
             ))}
           </EntryItems>
@@ -548,6 +596,7 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
                 <label>Descrição<input type="text" value={entries.whatsapps.label} maxLength={40} placeholder="Pessoal, trabalho…"
                   onChange={(event) => setEntry('whatsapps', { label: event.target.value })} /></label>
               </div>
+              <ProvenanceFields value={entries.whatsapps} today={today} onChange={(patch) => setEntry('whatsapps', patch)} />
               <Checkbox label="Canal principal" isChecked={entries.whatsapps.primary} onChange={(event) => setEntry('whatsapps', { primary: event.target.checked })} />
             </EntryBox>
           )}
@@ -556,6 +605,8 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
               <EntryItem key={index} name={`Canal WhatsApp ${index + 1}`} editable={editable} error={shown[`whatsapps.${index}`]} primary={channel.primary}
                 onPrimary={() => makePrimary('whatsapps', index)} onEdit={() => editEntry('whatsapps', index)} onRemove={() => removeEntry('whatsapps', index)}>
                 <strong>{channel.number}</strong>{categoryOfNumber(phoneDigitsOf(channel.number)) === 'mobile' ? <span> · celular</span> : null}{channel.label ? <span> · {channel.label}</span> : null}
+                <ProvenanceTag value={channel} />
+                {canVerify && channel.source && !channel.verifiedAt ? <Button appearance="subtle" onClick={() => void verifyContact('whatsapps', index)} isDisabled={saving}>Marcar como conferido</Button> : null}
               </EntryItem>
             ))}
           </EntryItems>
@@ -568,6 +619,7 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
             <EntryBox label="Novo e-mail" addLabel="Adicionar e-mail" updateLabel="Atualizar e-mail" editing={editingAt.emails !== undefined} error={entryError.emails}
               full={draft.emails.length >= LAW_PERSON_LIST_MAX && editingAt.emails === undefined} onAdd={() => addEntry('emails')} onCancel={() => clearEntry('emails', draft)}>
               <label>E-mail<input type="email" value={entries.emails.address} maxLength={254} onChange={(event) => setEntry('emails', { address: event.target.value })} /></label>
+              <ProvenanceFields value={entries.emails} today={today} onChange={(patch) => setEntry('emails', patch)} />
             </EntryBox>
           )}
           <EntryItems label="E-mails informados">
@@ -575,6 +627,8 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
               <EntryItem key={index} name={`E-mail ${index + 1}`} editable={editable} error={shown[`emails.${index}`]}
                 onEdit={() => editEntry('emails', index)} onRemove={() => removeEntry('emails', index)}>
                 {email.address}
+                <ProvenanceTag value={email} />
+                {canVerify && email.source && !email.verifiedAt ? <Button appearance="subtle" onClick={() => void verifyContact('emails', index)} isDisabled={saving}>Marcar como conferido</Button> : null}
               </EntryItem>
             ))}
           </EntryItems>
@@ -658,6 +712,8 @@ function PersonForm({ title, person, parentPreset, editable, canDelete, onCancel
           )}
         </section>
       )}
+      {person && !restricted && <DuplicatesNotice person={person} canMerge={canMerge && editable} onChanged={onReload} />}
+      {person && canMerge && <MergeHistory personId={person.id} onChanged={onReload} />}
       {homonyms && (
         <div className="panel-error" role="alert">
           <p>Já existe {homonyms.length === 1 ? 'uma pessoa cadastrada' : 'mais de uma pessoa cadastrada'} com este nome na unidade. Confira antes de cadastrar de novo para não duplicar o cadastro.</p>

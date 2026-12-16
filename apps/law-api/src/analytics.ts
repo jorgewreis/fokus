@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -19,6 +18,7 @@ import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js'
 import { lawContext } from './permission-gate.js';
 import { localDayBounds, namedDayBounds } from './work-listing.js';
 import { addCivilDays, unitTimeZones, zonedDay, zonedDayStart, type UnitTimeZoneSource } from './unit-time-zone.js';
+import { recordAudit } from './audit-log.js';
 
 /** Grupos menores que este número de tarefas não expõem contagens, para evitar inferência sobre poucos casos. */
 export const ANALYTICS_MINIMUM_GROUP_SIZE = 3;
@@ -189,11 +189,7 @@ export class AnalyticsService {
   }
 
   async recordExport(connection: PoolConnection | Pool, session: LawSession, filter: AnalyticsFilter): Promise<void> {
-    await connection.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, 'analytics.report.export', 'analytics_report', ?, ?)`,
-    [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-      filter.dimension ?? 'totals', JSON.stringify({ dimension: filter.dimension, createdFrom: filter.createdFrom, createdTo: filter.createdTo })]);
+    await recordAudit(connection, session, { action: 'analytics.report.export', resourceType: 'analytics_report', resourceId: filter.dimension ?? 'totals', data: { dimension: filter.dimension, createdFrom: filter.createdFrom, createdTo: filter.createdTo } });
   }
 
   async readLayout(session: LawSession): Promise<LawAnalyticsLayout> {

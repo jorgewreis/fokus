@@ -11,7 +11,10 @@ import '../sistema.css';
 import './agenda.css';
 import { addDays, civilDay, courtMidnight, daysInMonth, monthStart, todayInCourt, weekdayOf } from '../../../lib/dates';
 
-type CalendarEvent = { id: string; kind: EventKind; startsOn: string; endsOn: string; description: string; coverage: Coverage };
+type CalendarEvent = { id: string; kind: EventKind; startsOn: string; endsOn: string; description: string; coverage: Coverage; suspendsDeadlines?: boolean | null };
+/** Política de suspensão dos prazos (REI-841): padrão pela abrangência, ou a decisão gravada no evento. */
+type Suspension = 'default' | 'yes' | 'no';
+const suspensionOf = (value: boolean | null | undefined): Suspension => (value === true ? 'yes' : value === false ? 'no' : 'default');
 type AbsenceKind = 'vacation' | 'medical_leave' | 'license' | 'training' | 'travel' | 'other';
 /** Quem só consulta recebe pessoa e período; tipo, motivo e observação existem só para quem gerencia afastamentos. */
 type Absence = { id: string; subject: string; displayName: string | null; startsOn: string; endsOn: string; kind?: AbsenceKind; reason?: string | null; note?: string | null };
@@ -457,6 +460,7 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
   const [endsOn, setEndsOn] = useState(event?.endsOn ?? '');
   const [description, setDescription] = useState(event?.description ?? '');
   const [coverage, setCoverage] = useState<Coverage>(event?.coverage ?? 'full');
+  const [suspension, setSuspension] = useState<Suspension>(suspensionOf(event?.suspendsDeadlines));
 
   if (!canManage && event) {
     return <Drawer title={event.description} subtitle={eventKindLabels[event.kind]} onClose={onClose}>
@@ -466,7 +470,8 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
 
   function submit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
-    onSave({ kind, startsOn, endsOn: endsOn || startsOn, description: description.trim(), coverage });
+    onSave({ kind, startsOn, endsOn: endsOn || startsOn, description: description.trim(), coverage,
+      suspendsDeadlines: suspension === 'default' ? null : suspension === 'yes' });
   }
 
   return <Drawer title={event ? 'Editar evento' : 'Novo evento'} subtitle="Feriado, ponto facultativo, recesso ou dia sem expediente." onClose={onClose}>
@@ -482,6 +487,11 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
       <Field className="permissions-field" label="Abrangência">{(control) => <select {...control} value={coverage} onChange={(changed) => setCoverage(changed.target.value as Coverage)}>
           <option value="full">Expediente integral (sem expediente)</option>
           <option value="half">Meio expediente (continua dia útil)</option>
+        </select>}</Field>
+      <Field className="permissions-field" label="Prazos">{(control) => <select {...control} value={suspension} onChange={(changed) => setSuspension(changed.target.value as Suspension)}>
+          <option value="default">{coverage === 'full' ? 'Padrão: suspende os prazos' : 'Padrão: os prazos correm'}</option>
+          <option value="yes">Suspende os prazos</option>
+          <option value="no">Os prazos correm</option>
         </select>}</Field>
       <div className="permissions-form-actions">
         {onDelete && <button type="button" className="fs-btn ag-danger" disabled={saving} onClick={onDelete}>Excluir</button>}
@@ -594,7 +604,7 @@ function HolidaysPanel({ year, existing, saving, onClose, onSave }: {
     });
   }
 
-  return <Drawer title="Carregar feriados nacionais" subtitle="Revise a lista antes de salvar. Estaduais da Bahia e municipais de Ilhéus se cadastram à mão." onClose={onClose}>
+  return <Drawer title="Carregar feriados nacionais" subtitle="Revise a lista antes de salvar. Feriados estaduais e municipais da comarca se cadastram à mão." onClose={onClose}>
     <Field className="permissions-field" label="Ano">{(control) => <input {...control} type="number" min={2000} max={2100} value={targetYear} onChange={(changed) => { setTargetYear(Number(changed.target.value) || year); setUnchecked(new Set()); }} />}</Field>
     <ul className="ag-suggestions">
       {suggestions.map((item) => <li key={key(item)}>

@@ -1,5 +1,6 @@
-import type { LawHomeCardId } from '@fokus/contracts';
+import { LAW_CORE_MODULE, LAW_MODULE_MANIFEST, type LawHomeCardId } from '@fokus/contracts';
 
+/** Rótulo curto do módulo no cartão: o `shortName` do manifesto (REI-837). */
 export type HomeModuleTag = 'Expedições' | 'Processos' | 'Pessoas' | 'Sistema';
 
 export type HomeCardInfo = {
@@ -37,4 +38,8 @@ export const HOME_CARDS: Readonly<Record<LawHomeCardId, HomeCardInfo>> = {
   'sis.accessChanges': { title: 'Alterações de acesso', sub: 'Perfis e usuários, últimos 7 dias', module: 'Sistema', permission: 'audit.read', kpi: true },
 };
 
-export const HOME_MODULE_ORDER: readonly HomeModuleTag[] = ['Expedições', 'Processos', 'Pessoas', 'Sistema'];
+/** Ordem dos grupos no catálogo: a do manifesto, com Gestão do Sistema por último. */
+export const HOME_MODULE_ORDER: readonly HomeModuleTag[] = [
+  ...LAW_MODULE_MANIFEST.filter((entry) => !entry.addon).map((entry) => entry.shortName),
+  LAW_CORE_MODULE.shortName,
+].filter((tag): tag is HomeModuleTag => Object.values(HOME_CARDS).some((card) => card.module === tag));

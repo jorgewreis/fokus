@@ -8,14 +8,18 @@ import '../sistema.css';
 import './unidade.css';
 import { formatCourtMoment } from '../../../lib/dates';
 
-type UnitData = { name: string; publicName: string | null; organizationName: string | null; document: string | null; address: string | null; city: string | null; contact: string | null };
+type UnitData = {
+  name: string; publicName: string | null; organizationName: string | null; document: string | null; address: string | null; city: string | null; contact: string | null;
+  court?: string | null; comarca?: string | null; division?: string | null; cnjOrganCode?: string | null; logoUrl?: string | null; email?: string | null;
+};
 type UnitSummary = { synced: boolean; syncedAt: string | null; portalUrl: string | null; unit?: UnitData };
 type Policy = { code: string; name: string; description: string; enabled: boolean };
 type PolicyList = { policies: Policy[]; canManage: boolean };
 
 const fields: Array<[keyof UnitData, string]> = [
   ['name', 'Nome da unidade'], ['publicName', 'Nome público'], ['organizationName', 'Órgão ou empresa'],
-  ['address', 'Endereço'], ['city', 'Comarca ou cidade'], ['contact', 'Contato institucional'],
+  ['court', 'Tribunal'], ['comarca', 'Comarca'], ['division', 'Vara ou serventia'], ['cnjOrganCode', 'Código do órgão no CNJ'],
+  ['address', 'Endereço'], ['city', 'Cidade'], ['contact', 'Contato institucional'], ['email', 'E-mail institucional'],
 ];
 
 const syncedLabel = (iso: string) => formatCourtMoment(iso);
