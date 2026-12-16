@@ -9,9 +9,9 @@
 
 | Item | Evidência esperada | Estado |
 |---|---|---|
-| Credenciais da REI-327 revogadas | Confirmação do Jorge, data | Pendente |
+| Credenciais da REI-327 revogadas | Confirmação do Jorge, data | Feito, por declaração do Jorge em 15/12/2026: senha do banco, `JWT_SECRET` e SMTP do site legado trocados; Mailgun, GitLab e Builder.io não fazem parte do sistema e a chave SSH de deploy já havia sido trocada (comentários de 01/12/2026 na REI-327) |
 | `LAW_CSRF_SECRET`, `LAW_CPF_IDENTITY_SECRET` próprios de produção, nunca copiados do DEV | `shared/api.env` de produção gerado por `prepare-server.sh` | Pendente (script pronto) |
-| Contas MySQL de produção (`fokus_app`, `fokus_migr`, `fokus_backup`) sem host curinga (`%`) | `SELECT user, host FROM mysql.user` | Pendente |
+| Contas MySQL de produção (`fokus_app`, `fokus_migr`, `fokus_backup`) sem host curinga (`%`) | `SELECT user, host FROM mysql.user` | Pendente. O Jorge confere e corrige no próprio servidor (host `localhost`/`127.0.0.1`; o IP dele não entra na regra) e declara "feito" |
 | Sessão expira (12 h / 60 min) e limpeza roda | Teste de integração e log `expired sessions removed` em produção | Em código (REI-778) |
 | Limite global de requisições e limite de login por conta | 429 em teste de carga leve; `LAW_RATE_LIMIT_PER_MINUTE` definido | Em código (REI-688) |
 | HSTS no vhost, na API e no Next | Passo "Conferir publicação" sem aviso | Em código; vhost pendente |
@@ -26,7 +26,7 @@
 | Item | Evidência esperada | Estado |
 |---|---|---|
 | Revisão dos dados do processo: sigilo, graus 2 a 5, auditoria de leitura | Ata da revisão com o Jorge | Pendente (ata). Em código: visibilidade nos vínculos e agregados de Contatos (REI-820) e desvinculação de pessoa auditada na mesma transação (REI-822), ambos no commit `90986bd9`, no Law DEV |
-| Dados do TJBA não saem do VPS (observabilidade, backup) | Backup off-site cifrado com chave fora do servidor; nenhum SDK externo ligado | Em código (backup); observabilidade: decisão pendente |
+| Dados do TJBA não saem do VPS (observabilidade, backup). Decisão de 15/12/2026: logs ficam só no VPS, com rotação, e o backup sai apenas cifrado | Backup off-site cifrado com chave fora do servidor; nenhum SDK externo ligado | Em código (backup); observabilidade: decisão pendente |
 | Logs sem cookies, CSRF, CPF, identificadores processuais ou conteúdo de processo | `lawLoggerOptions` (serializador de erro sem mensagem nem stack) e log de requisição só com método, rota, status e tempo (REI-821, commit `90986bd9`); amostra do log de produção | Em código e no Law DEV (15/12/2026); amostra de produção pendente |
 
 ## Operação
@@ -36,11 +36,11 @@
 | Esteira de produção manual com revisor obrigatório | Environment `law-prod` com required reviewers; run aprovado; proteção da branch `main` e revisão independente da publicação | Em código; restrição do environment e proteção da `main` pendentes (do Jorge) |
 | Reversão ensaiada | Run com `rollback_to` no DEV voltando à release anterior, com `/health/ready` verde | Pendente (workflow pronto; REI-823) |
 | Migrações: lista antes de aplicar; checksum e trava; prévia sem DDL e reversão ensaiada (REI-823) | Log do deploy mostrando "Migrações pendentes" e `Applied`; run de #550 no DEV com migrações desativadas | Em código (#550, `23a4bd58`); publicado no Law DEV em 15/12/2026 |
-| Backup agendado com retenção (local 14 dias, off-site 90) | `systemctl list-timers fokus-law-backup.timer`; objetos no bucket | Em código; servidor pendente |
+| Backup agendado com retenção (local 14 dias, off-site 90) | `systemctl list-timers fokus-law-backup.timer`; objetos no bucket | Em código; servidor pendente. Decisão de 15/12/2026: cópia off-site no Google Drive do Jorge, cifrada antes do envio (`rclone` com escopo `drive.file`), chave de cifra só com o Jorge |
 | Ensaio de restauração no próprio servidor, local e a partir do off-site | Saída de `restore-dev-database.sh` com contagens iguais | Pendente |
 | Exceções do Fastify visíveis no log de erro do PM2 | `pm2 logs --err fokus-law-api` após erro forçado | Em código |
 | Rotação de logs | `pm2 conf pm2-logrotate` | Em código |
-| Alerta de queda e de rotinas (escalonamento, consultas, backup) | Monitor em `/health/ready`; monitor "push" do backup recebendo o toque diário | Pendente: decidir hospedagem (Uptime Kuma no VPS ou serviço externo sem dados sensíveis) |
+| Alerta de queda e de rotinas (escalonamento, consultas, backup) | Monitor em `/health/ready`; monitor "push" do backup recebendo o toque diário | Pendente. Decisão de 15/12/2026: monitor externo gratuito que testa `/health/ready` de fora e recebe o toque diário do backup e das rotinas, sem dados de processo; alertas por e-mail para a caixa pessoal do Jorge |
 | Erros com rastro (Sentry/GlitchTip self-host) e métricas (OTel) | Alerta chegando num erro forçado no DEV | Pendente: decisão de hospedagem (o VPS de 1 vCPU pode não comportar) |
 | Ensaio no DEV (dados sintéticos) com o mesmo commit que vai a produção | Run de `law-dev-deploy.yml` com o SHA promovido, antes do run de `law-prod-deploy.yml`; o workflow de produção confere o artefato `law-dev-rehearsal-<sha>` e o CI aplicável (REI-819) | Em código (#550). Pendente o ensaio do SHA que for promovido (não há staging, decisão de 13/12/2026) |
 
@@ -54,7 +54,7 @@
 
 ## Pendências que dependem do Jorge (15/12/2026)
 
-Não são código e não podem ser fechadas pelo repositório: confirmar a revogação das credenciais da REI-327; ensaiar a restauração no próprio servidor; agendar o backup com retenção; configurar o alerta de queda e de falha das rotinas; revisar as contas MySQL com host curinga e aplicar e verificar a configuração de logs no vhost efetivo do CloudPanel; conferir o destino dos logs; registrar de forma reservada o alcance da autorização institucional (que fica fora do Linear e do repositório); validar a homologação cross-browser (REI-691); e assinar este checklist. Para a entrada de dados reais, confirmar também, por release, OIDC/MFA e revogação, contas MySQL e vhost, CSP e isolamento, destino de logs, trilha e restauração.
+Não são código e não podem ser fechadas pelo repositório. Decisões tomadas em 15/12/2026 estão nas linhas das tabelas acima. Falta executar: restaurar no próprio servidor, local e a partir do off-site; agendar o backup com a cópia cifrada no Google Drive; instalar o monitor externo e o toque diário; conferir e corrigir as contas MySQL; aplicar e verificar a configuração de logs no vhost efetivo do CloudPanel (logs só no VPS); configurar o environment `law-prod` com revisor obrigatório e a proteção da branch `main`; validar a homologação cross-browser (REI-691); e assinar este checklist. A autorização institucional existe e não é anexada; o registro do seu alcance fica com o Jorge, fora do repositório e do Linear. Para a entrada de dados reais, confirmar também, por release, OIDC/MFA e revogação, contas MySQL e vhost, CSP e isolamento, destino de logs, trilha e restauração.
 
 ## Assinatura
 
