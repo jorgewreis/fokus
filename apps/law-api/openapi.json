@@ -261,6 +261,138 @@
         }
       }
     },
+    "/authorization/members/{subject}/sector-permissions": {
+      "get": {
+        "tags": [
+          "Sessão e autorização"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "in": "path",
+            "name": "subject",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/authorization/members/{subject}/sector-permissions/{spaceId}/{sectorId}": {
+      "put": {
+        "tags": [
+          "Sessão e autorização"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "overrides"
+                ],
+                "properties": {
+                  "overrides": {
+                    "type": "array",
+                    "maxItems": 22,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "permission",
+                        "effect"
+                      ],
+                      "properties": {
+                        "permission": {
+                          "type": "string",
+                          "enum": [
+                            "work.read",
+                            "work.create",
+                            "work.update",
+                            "work.assign",
+                            "work.confirm_assignment",
+                            "work.catalog.manage",
+                            "process.read",
+                            "process.create",
+                            "process.catalog.manage",
+                            "person.delete",
+                            "person.read",
+                            "person.manage",
+                            "process.inclusions.manage",
+                            "profiles.read",
+                            "profiles.manage",
+                            "unit.policies.manage",
+                            "subscription.read",
+                            "members.invite",
+                            "substitutes.manage",
+                            "audit.read",
+                            "agenda.manage",
+                            "absences.manage"
+                          ]
+                        },
+                        "effect": {
+                          "type": "string",
+                          "enum": [
+                            "grant",
+                            "deny"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "in": "path",
+            "name": "subject",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "spaceId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 36
+            },
+            "in": "path",
+            "name": "sectorId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/authorization/members/{subject}/identity": {
       "put": {
         "tags": [

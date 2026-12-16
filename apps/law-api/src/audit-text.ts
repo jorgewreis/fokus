@@ -55,6 +55,12 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
       const codes = Array.isArray(data.profileCodes) ? data.profileCodes : [];
       return { topic: 'access', text: `${who} definiu os perfis de ${target}: ${codes.map(profileName).join(', ') || 'nenhum'}.`, changes: [] };
     }
+    case 'authorization.member.sector_permissions.changed': {
+      const overrides = Array.isArray(data.overrides) ? data.overrides.length : 0;
+      return { topic: 'access', text: overrides
+        ? `${who} definiu ${overrides === 1 ? '1 ajuste' : `${overrides} ajustes`} de permissão de ${target} em um setor.`
+        : `${who} removeu os ajustes de permissão de ${target} em um setor.`, changes: [] };
+    }
     case 'authorization.member.activated':
       return { topic: 'access', text: `${who} reativou o acesso de ${target}.`, changes: [{ label: 'Acesso', before: 'Suspenso', after: 'Ativo' }] };
     case 'authorization.member.suspended':

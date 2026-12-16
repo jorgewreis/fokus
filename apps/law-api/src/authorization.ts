@@ -2,13 +2,17 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { LawSession } from '@fokus/auth';
 import { createCpfIdentityHash, isValidCpf } from '@fokus/auth';
-import { LAW_PERMISSION_IDS, type LawSystemSummary } from '@fokus/contracts';
+import {
+  LAW_PERMISSION_IDS, LAW_PERMISSION_LOCKS, LAW_ROLE_CATALOG, LAW_ROLE_CODES, lawPermissionLockAllows, lawProfileMayHold,
+  type LawPermissionId, type LawSystemSummary,
+} from '@fokus/contracts';
 import { lockOrganizationUnit } from './production-policy-lock.js';
-import { AuthorizationDeniedError, UnitPolicyDeniedError, InvalidAssignmentError, WorkItemNotFoundError, WorkItemClosedError, ProcessInclusionTargetNotFoundError, InvalidRoleProfileError, RoleProfileNotFoundError, UnitMemberNotFoundError, ActiveProfileUnavailableError, LastAdministratorError, InvalidMemberCpfError, MemberCpfAlreadyLinkedError } from './authorization-errors.js';
+import { AuthorizationDeniedError, UnitPolicyDeniedError, InvalidAssignmentError, WorkItemNotFoundError, WorkItemClosedError, ProcessInclusionTargetNotFoundError, InvalidRoleProfileError, RoleProfileNotFoundError, UnitMemberNotFoundError, ActiveProfileUnavailableError, LastAdministratorError, InvalidMemberCpfError, MemberCpfAlreadyLinkedError, InvalidSectorPermissionsError, SectorScopeNotFoundError } from './authorization-errors.js';
 import { activeSectorNamesOf, ProfileLeavesManySectorsError, sectorsBlockingProfileChange } from './profile-sectors.js';
 export * from './authorization-errors.js';
 
-export const LAW_ROLES = ['administrator', 'judge', 'lead', 'server'] as const;
+/** Papéis do Law: o vocabulário único com o Cloud fica em @fokus/contracts (REI-838). */
+export const LAW_ROLES = LAW_ROLE_CODES;
 export type LawRole = typeof LAW_ROLES[number];
 /** Permissões do Law: a lista e os rótulos vêm do catálogo único em @fokus/contracts (REI-837). */
 export const LAW_PERMISSIONS = LAW_PERMISSION_IDS;
@@ -46,19 +50,9 @@ export type LawUnitMember = {
   updatedAt: string;
 };
 
-const rolePermissions: Record<LawRole, readonly LawPermission[]> = {
-  administrator: LAW_PERMISSIONS.filter((permission) => permission !== 'process.inclusions.manage' && permission !== 'absences.manage' && permission !== 'person.delete'),
-  judge: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
-    'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage', 'audit.read',
-    'agenda.manage', 'absences.manage', 'process.catalog.manage', 'person.delete'],
-  lead: ['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
-    'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage', 'audit.read',
-    'agenda.manage', 'absences.manage', 'members.invite', 'process.catalog.manage', 'person.delete'],
-  server: ['work.read', 'work.create', 'work.update', 'process.read', 'process.create', 'person.read', 'person.manage'],
-};
-const roleDisplayNames: Record<LawRole, string> = {
-  administrator: 'Administrador', judge: 'Magistrada', lead: 'Chefia', server: 'Servidor',
-};
+/** Permissões do perfil padrão de cada papel, do catálogo de papéis (REI-838). */
+const rolePermissions = Object.fromEntries(LAW_ROLE_CATALOG.map((role) => [role.code, role.defaultPermissions])) as Record<LawRole, readonly LawPermission[]>;
+const roleDisplayNames = Object.fromEntries(LAW_ROLE_CATALOG.map((role) => [role.code, role.label])) as Record<LawRole, string>;
 
 export type ProcessAccess = {
   confidentialityLevel: number;
@@ -129,6 +123,31 @@ export function hasLawPermission(snapshot: AuthorizationSnapshot, permission: La
   return snapshot.moduleEnabled && snapshot.permissions.includes(permission);
 }
 
+export type SectorPermissionOverride = { permission: LawPermission; effect: 'grant' | 'deny' };
+
+/**
+ * Permissões da pessoa dentro de um setor (REI-838): os ajustes do setor valem só nele, sobre a autorização da unidade,
+ * e as travas do catálogo são reaplicadas depois, para nenhum ajuste de setor abrir o que o papel não pode ter.
+ */
+export function applySectorOverrides(snapshot: AuthorizationSnapshot, overrides: readonly SectorPermissionOverride[]): AuthorizationSnapshot {
+  if (!overrides.length) return snapshot;
+  const permissions = new Set<LawPermission>(snapshot.permissions);
+  for (const override of overrides) {
+    if (override.effect === 'grant') permissions.add(override.permission);
+    else permissions.delete(override.permission);
+  }
+  applyPermissionLocks(permissions, snapshot.role, snapshot.roles);
+  return { ...snapshot, permissions: [...permissions] };
+}
+
+/** Aplica as travas do catálogo ao conjunto: tira o que o papel não pode ter e põe o que ele sempre tem. */
+export function applyPermissionLocks(permissions: Set<LawPermission>, role: LawRole, roles: readonly LawRole[]): void {
+  for (const [permission, lock] of Object.entries(LAW_PERMISSION_LOCKS) as Array<[LawPermissionId, NonNullable<(typeof LAW_PERMISSION_LOCKS)[LawPermissionId]>]>) {
+    if (lock.alwaysFor?.some((always) => roles.includes(always))) { permissions.add(permission); continue; }
+    if (!lawPermissionLockAllows(permission, role, roles, [...permissions])) permissions.delete(permission);
+  }
+}
+
 /** Precedência para o papel de leitura: quem lê toda a unidade vence, depois os demais. */
 export const ROLE_PRECEDENCE: readonly LawRole[] = ['judge', 'lead', 'server', 'administrator'];
 
@@ -176,24 +195,11 @@ export function resolveLawAuthorization(input: {
       if (!input.overrides.some((override) => override.permission === permission && override.effect === 'deny')) permissions.add(permission);
     }
   }
-  // Capacidades de alto impacto ficam presas aos perfis que as devem ter, mesmo com ajustes na união.
-  if (!readsEveryGrade(role)) {
-    permissions.delete('process.inclusions.manage');
-    // O motivo de um afastamento é dado sensível: só a magistrada e a chefia o gerenciam (REI-715).
-    permissions.delete('absences.manage');
-  }
-  // Uma tentativa de exclusão distinguiria contatos com vínculos invisíveis dos demais (REI-820).
-  if (!readsEveryGrade(role) || !permissions.has('process.read')) permissions.delete('person.delete');
-  // Convidar e cadastrar pessoas (REI-727) é da chefia e do administrador; o magistrado e o servidor não herdam.
-  if (!roles.some((role) => ['administrator', 'lead'].includes(role))) permissions.delete('members.invite');
-  if (!roles.includes('administrator')) {
-    permissions.delete('profiles.manage');
-    permissions.delete('unit.policies.manage');
-    // A assinatura da unidade (plano, validade, módulos) é consulta só do administrador (REI-721).
-    permissions.delete('subscription.read');
-  } else {
-    permissions.add('profiles.manage');
-  }
+  // Capacidades de alto impacto ficam presas aos papéis que as devem ter, mesmo com ajustes na união. As travas são
+  // metadados do catálogo (LAW_PERMISSION_LOCKS, REI-838): sigilo e afastamentos (REI-715) só para quem lê toda a
+  // unidade, exclusão de contato (REI-820) junto com a leitura de processos, convite (REI-727) da chefia e do
+  // administrador, e perfis, políticas e assinatura (REI-721) só do administrador, que sempre gerencia perfis.
+  applyPermissionLocks(permissions, role, roles);
   return {
     role,
     roles,
@@ -367,6 +373,69 @@ export class AuthorizationService {
         activeProfileCode,
       } : {}),
     };
+  }
+
+  /**
+   * Autorização da pessoa dentro de um setor (REI-838): a da unidade com os ajustes daquele setor. A sessão de suporte não
+   * recebe ajuste de setor. Rotas com `config.sectorScoped` resolvem por aqui.
+   */
+  async resolveForSector(session: LawSession, spaceId: string, sectorId: string, database: Pool | PoolConnection = this.pool): Promise<AuthorizationSnapshot | null> {
+    const snapshot = await this.resolve(session, database);
+    if (!snapshot || session.support) return snapshot;
+    const [rows] = await database.execute<OverrideRow[]>(`SELECT permission_code AS permission, effect FROM law_user_sector_permission_overrides
+      WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND space_id = ? AND sector_id = ?`,
+    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, spaceId, sectorId]);
+    return applySectorOverrides(snapshot, rows.filter((row) => LAW_PERMISSIONS.includes(row.permission)));
+  }
+
+  /** Ajustes por setor de uma pessoa da unidade, para a tela de Usuários. Só o administrador consulta. */
+  async listMemberSectorPermissions(session: LawSession, subject: string): Promise<Array<SectorPermissionOverride & { spaceId: string; sectorId: string }>> {
+    await this.requireProfileManager(session);
+    const [rows] = await this.pool.execute<Array<OverrideRow & { spaceId: string; sectorId: string }>>(
+      `SELECT space_id AS spaceId, sector_id AS sectorId, permission_code AS permission, effect FROM law_user_sector_permission_overrides
+       WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? ORDER BY space_id, sector_id, permission_code`,
+      [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
+    return rows.map((row) => ({ spaceId: row.spaceId, sectorId: row.sectorId, permission: row.permission, effect: row.effect }));
+  }
+
+  /**
+   * Substitui os ajustes de uma pessoa em um setor (REI-838). Concessão de permissão com trava (`nonDelegable`) é recusada:
+   * sigilo, afastamentos, exclusão de contato, convite, perfis, políticas e assinatura seguem presos ao papel. Restringir
+   * sempre pode. A troca fica na auditoria com o antes e o depois.
+   */
+  async setMemberSectorPermissions(session: LawSession, subject: string, spaceId: string, sectorId: string,
+    overrides: readonly SectorPermissionOverride[]): Promise<void> {
+    await this.requireProfileManager(session);
+    const permissions = overrides.map((override) => override.permission);
+    if (new Set(permissions).size !== permissions.length || permissions.some((permission) => !LAW_PERMISSIONS.includes(permission))
+      || overrides.some((override) => override.effect === 'grant' && LAW_PERMISSION_LOCKS[override.permission as LawPermissionId]?.nonDelegable)) {
+      throw new InvalidSectorPermissionsError();
+    }
+    const sorted = [...overrides].sort((a, b) => a.permission.localeCompare(b.permission));
+    const change: Record<string, unknown> = { spaceId, sectorId, overrides: sorted };
+    await this.withAudit(session, 'authorization.member.sector_permissions.changed', 'law_user_unit_role', subject,
+      change, async (connection) => {
+        await this.requireProfileManagerLocked(session, connection);
+        const scope = [session.tenant.organizationId, session.tenant.unitId] as const;
+        const [members] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_user_unit_roles
+          WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? LIMIT 1 FOR UPDATE`, [session.issuer, subject, ...scope]);
+        if (!members.length) throw new UnitMemberNotFoundError();
+        const [sectors] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_sectors
+          WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND sector_id = ? LIMIT 1`, [...scope, spaceId, sectorId]);
+        if (!sectors.length) throw new SectorScopeNotFoundError();
+        const [previous] = await connection.execute<OverrideRow[]>(`SELECT permission_code AS permission, effect FROM law_user_sector_permission_overrides
+          WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND space_id = ? AND sector_id = ?
+          ORDER BY permission_code FOR UPDATE`, [session.issuer, subject, ...scope, spaceId, sectorId]);
+        change.previousOverrides = previous.map((row) => ({ permission: row.permission, effect: row.effect }));
+        await connection.execute(`DELETE FROM law_user_sector_permission_overrides
+          WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ? AND space_id = ? AND sector_id = ?`,
+        [session.issuer, subject, ...scope, spaceId, sectorId]);
+        for (const override of sorted) {
+          await connection.execute(`INSERT INTO law_user_sector_permission_overrides
+            (issuer, subject, organization_id, unit_id, space_id, sector_id, permission_code, effect) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [session.issuer, subject, ...scope, spaceId, sectorId, override.permission, override.effect]);
+        }
+      });
   }
 
   /**
@@ -759,10 +828,11 @@ export class AuthorizationService {
     if (!Array.isArray(permissions) || permissions.some((permission) => !LAW_PERMISSIONS.includes(permission))) return false;
     const values = new Set(permissions);
     if (values.size !== permissions.length) return false;
-    if (!['judge', 'lead'].includes(baseRole) && (values.has('process.inclusions.manage') || values.has('absences.manage'))) return false;
-    if (!['administrator', 'lead'].includes(baseRole) && values.has('members.invite')) return false;
-    if (baseRole !== 'administrator' && (values.has('profiles.manage') || values.has('unit.policies.manage') || values.has('subscription.read'))) return false;
-    if (baseRole === 'administrator' && !values.has('profiles.manage')) return false;
+    // Travas do catálogo (REI-838): o perfil só traz o que o papel base pode ter, e o que o papel sempre tem não sai.
+    if (permissions.some((permission) => !lawProfileMayHold(baseRole, permission))) return false;
+    for (const [permission, lock] of Object.entries(LAW_PERMISSION_LOCKS) as Array<[LawPermission, { alwaysFor?: readonly LawRole[] }]>) {
+      if (lock.alwaysFor?.includes(baseRole) && !values.has(permission)) return false;
+    }
     return true;
   }
 

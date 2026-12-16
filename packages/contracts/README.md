@@ -12,6 +12,10 @@ para esses códigos. `LawTaskWorkItem` exige responsável e prazo; campos
 personalizados são associados ao tipo do item. O pacote não implementa
 autorização.
 
+## Papéis e travas (REI-838)
+
+`LAW_ROLE_CATALOG` lista os papéis do Law com o rótulo, os perfis do Cloud projetados para cada um (`cloudRoles`; a Magistrada é `lawOnly`) e as permissões do perfil padrão. `LAW_CLOUD_ROLE_MAP`, `LAW_PROJECTED_ROLES` e `LAW_CLOUD_ROLES_WITHOUT_ACCESS` derivam dele. `LAW_CLOUD_CAPABILITY_MAP` liga cada capacidade `law.*` do Cloud à permissão do Law, ou a `null` quando é só do portal. `LAW_PERMISSION_LOCKS` descreve as travas de alto impacto; `lawPermissionLockAllows` e `lawProfileMayHold` as aplicam. A paridade com o Cloud é conferida em `apps/law-api/test/role-parity.test.ts`.
+
 ## Manifesto de módulos (REI-837)
 
 `LAW_MODULE_MANIFEST` é a única lista dos módulos assináveis do Law: nome, letra

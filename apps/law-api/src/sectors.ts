@@ -322,10 +322,10 @@ export function registerSectorRoutes(app: FastifyInstance, pool: Pool): void {
     schema: { params: spaceParams, body: bodySchema }, config: { permission: 'process.catalog.manage' },
   }, async (request, reply) => reply.code(201).send(await service.create(lawContext(request).session, request.params.spaceId, request.body)));
   app.put<{ Params: { spaceId: string; sectorId: string }; Body: SectorInput }>('/workspaces/:spaceId/sectors/:sectorId', {
-    schema: { params: sectorParams, body: bodySchema }, config: { permission: 'process.catalog.manage' },
+    schema: { params: sectorParams, body: bodySchema }, config: { permission: 'process.catalog.manage', sectorScoped: true },
   }, async (request) => service.update(lawContext(request).session, request.params.spaceId, request.params.sectorId, request.body));
   app.delete<{ Params: { spaceId: string; sectorId: string } }>('/workspaces/:spaceId/sectors/:sectorId', {
-    schema: { params: sectorParams }, config: { permission: 'process.catalog.manage' },
+    schema: { params: sectorParams }, config: { permission: 'process.catalog.manage', sectorScoped: true },
   }, async (request, reply) => {
     await service.archive(lawContext(request).session, request.params.spaceId, request.params.sectorId);
     return reply.code(204).send();

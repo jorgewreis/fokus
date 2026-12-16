@@ -1892,3 +1892,84 @@ export const LAW_PERMISSION_GROUPS = Object.freeze([
   Object.freeze({ id: 'governance', title: 'Acesso e governança' }),
   Object.freeze({ id: 'agenda', title: 'Agenda da unidade' }),
 ]);
+
+/**
+ * Papéis do Law e correspondência com o Cloud (REI-838). O Cloud decide quem tem acesso e com qual papel; o Law aplica.
+ * `cloudRoles`: perfis do Cloud projetados para o papel. A Magistrada (`judge`) é exclusiva do Law (decisão de 16/12/2026,
+ * REI-838): atribuída pelo administrador da unidade nos perfis do Law, não vem da projeção. `viewer` do Cloud não recebe
+ * acesso ao Law (decisão de 06/12/2026).
+ * `defaultPermissions`: as permissões do perfil padrão de cada papel.
+ */
+export const LAW_ROLE_CATALOG = Object.freeze([
+  Object.freeze({ code: 'administrator', label: 'Administrador', cloudRoles: Object.freeze(['unit_admin']),
+    defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
+      'process.read', 'process.create', 'person.read', 'person.manage', 'profiles.read', 'profiles.manage', 'unit.policies.manage',
+      'substitutes.manage', 'audit.read', 'agenda.manage', 'subscription.read', 'members.invite', 'process.catalog.manage']) }),
+  Object.freeze({ code: 'judge', label: 'Magistrada', cloudRoles: Object.freeze([]), lawOnly: true,
+    defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
+      'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage',
+      'audit.read', 'agenda.manage', 'absences.manage', 'process.catalog.manage', 'person.delete']) }),
+  Object.freeze({ code: 'lead', label: 'Chefia', cloudRoles: Object.freeze(['chief_clerk']),
+    defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
+      'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage',
+      'audit.read', 'agenda.manage', 'absences.manage', 'members.invite', 'process.catalog.manage', 'person.delete']) }),
+  Object.freeze({ code: 'server', label: 'Servidor', cloudRoles: Object.freeze(['operator']),
+    defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'process.read', 'process.create', 'person.read', 'person.manage']) }),
+]);
+export const LAW_ROLE_CODES = Object.freeze(LAW_ROLE_CATALOG.map((role) => role.code));
+/** Perfis do Cloud sem acesso ao Law: a projeção os manda como suspensos. */
+export const LAW_CLOUD_ROLES_WITHOUT_ACCESS = Object.freeze(['viewer']);
+/** Perfil do Cloud → papel do Law, derivado do catálogo (igual ao ROLE_MAP de LawUnitProjection.php, conferido em teste). */
+export const LAW_CLOUD_ROLE_MAP = Object.freeze(Object.fromEntries(LAW_ROLE_CATALOG.flatMap((role) => role.cloudRoles.map((cloud) => [cloud, role.code]))));
+/** Papéis do Law que a projeção do Cloud pode conceder. */
+export const LAW_PROJECTED_ROLES = Object.freeze(LAW_ROLE_CATALOG.filter((role) => role.cloudRoles.length > 0).map((role) => role.code));
+
+/**
+ * Capacidades do portal do Cloud (`law.*`) e a permissão do Law correspondente. `null`: a capacidade é só do portal do
+ * Cloud (dados da empresa, audiências do legado, notificações) e não vira permissão no Law.
+ */
+export const LAW_CLOUD_CAPABILITY_MAP = Object.freeze({
+  'law.company.view': null, 'law.company.update': null, 'law.units.view': null, 'law.units.manage': null,
+  'law.notifications.view': null, 'law.notifications.update': null,
+  'law.subscription.view': 'subscription.read', 'law.subscription.manage': null,
+  'law.contacts.view': 'person.read', 'law.contacts.create': 'person.manage', 'law.contacts.update': 'person.manage',
+  'law.contacts.delete': 'person.delete', 'law.contacts.sensitive.view': null, 'law.contacts.merge': null,
+  'law.contacts.shared.view': null, 'law.contacts.share.manage': null,
+  'law.cases.view': 'process.read', 'law.cases.create': 'process.create', 'law.cases.update': null, 'law.cases.archive': null,
+  'law.cases.reopen': null, 'law.cases.configure': 'process.catalog.manage', 'law.cases.access.manage': 'process.inclusions.manage',
+  'law.hearings.view': null, 'law.hearings.create': null, 'law.hearings.update': null, 'law.hearings.delete': null,
+  'law.hearings.status.update': null, 'law.hearings.external_access.manage': null,
+  'law.users.view': 'profiles.read', 'law.users.manage': 'members.invite', 'law.roles.view': 'profiles.read', 'law.roles.manage': 'profiles.manage',
+});
+
+/**
+ * Travas de alto impacto como metadado da permissão (REI-838), aplicadas na resolução da autorização, na gravação de
+ * perfis, nos ajustes por setor e na matriz de perfis:
+ * - `roles` + `match`: só vale para quem tem um desses papéis (`primary`: o papel de leitura; `any`: qualquer perfil).
+ * - `requires`: só vale junto com esta outra permissão.
+ * - `nonDelegable`: não se concede por ajuste individual nem por setor fora dos papéis da trava.
+ * - `alwaysFor`: papéis que sempre a têm (o administrador sempre gerencia perfis).
+ */
+export const LAW_PERMISSION_LOCKS = Object.freeze({
+  'process.inclusions.manage': Object.freeze({ roles: Object.freeze(['judge', 'lead']), match: 'primary', nonDelegable: true }),
+  'absences.manage': Object.freeze({ roles: Object.freeze(['judge', 'lead']), match: 'primary', nonDelegable: true }),
+  'person.delete': Object.freeze({ roles: Object.freeze(['judge', 'lead']), match: 'primary', requires: 'process.read', nonDelegable: true }),
+  'members.invite': Object.freeze({ roles: Object.freeze(['administrator', 'lead']), match: 'any', nonDelegable: true }),
+  'profiles.manage': Object.freeze({ roles: Object.freeze(['administrator']), match: 'any', nonDelegable: true, alwaysFor: Object.freeze(['administrator']) }),
+  'unit.policies.manage': Object.freeze({ roles: Object.freeze(['administrator']), match: 'any', nonDelegable: true }),
+  'subscription.read': Object.freeze({ roles: Object.freeze(['administrator']), match: 'any', nonDelegable: true }),
+});
+
+/** Se a trava deixa a permissão valer para estes papéis (`primary`, o papel de leitura; `roles`, todos os da pessoa). */
+export function lawPermissionLockAllows(permission, primary, roles, permissions = []) {
+  const lock = LAW_PERMISSION_LOCKS[permission];
+  if (!lock) return true;
+  const roleOk = lock.match === 'primary' ? lock.roles.includes(primary) : roles.some((role) => lock.roles.includes(role));
+  return roleOk && (!lock.requires || permissions.includes(lock.requires));
+}
+
+/** Se um perfil com este papel base pode trazer a permissão (gravação de perfis e matriz da tela). */
+export function lawProfileMayHold(baseRole, permission) {
+  const lock = LAW_PERMISSION_LOCKS[permission];
+  return !lock || lock.roles.includes(baseRole);
+}

@@ -2,10 +2,14 @@ import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import { INTERNAL_NONCE_PATTERN, mysqlInternalNonceRegistry, type InternalNonceRegistry } from './internal-request-nonce.js';
+import { LAW_PROJECTED_ROLES } from '@fokus/contracts';
 import { lockOrganizationUnit } from './production-policy-lock.js';
 
-/** Papéis do Law aceitos na projeção. A correspondência com os perfis do Cloud fica no próprio Cloud. */
-export const PROJECTED_LAW_ROLES = ['administrator', 'lead', 'server'] as const;
+/**
+ * Papéis do Law aceitos na projeção, do catálogo de papéis (REI-838): os que têm perfil correspondente no Cloud. A
+ * Magistrada é exclusiva do Law e não vem da projeção; o mapa do Cloud (LawUnitProjection::ROLE_MAP) é conferido em teste.
+ */
+export const PROJECTED_LAW_ROLES = LAW_PROJECTED_ROLES as readonly ('administrator' | 'lead' | 'server')[];
 export type ProjectedLawRole = (typeof PROJECTED_LAW_ROLES)[number];
 
 /** Tolerância para o carimbo de tempo da assinatura, em milissegundos. */

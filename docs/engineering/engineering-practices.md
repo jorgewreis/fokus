@@ -44,6 +44,14 @@ Toda leitura da API no `law-web` passa pelo TanStack Query (REI-777, etapa 3b), 
 
 Para cada interface registrar consumidor/produtor, versão, autenticação e autorização, dados, schema, validação, erros, idempotência, timeouts, limites, retries, logs permitidos e política de descontinuação. Testes de contrato devem verificar compatibilidade producer/consumer com exemplos seguros e sintéticos.
 
+## Papéis, capacidades e escopo por setor (REI-838)
+
+- **Vocabulário único**: papéis do Law, correspondência com os perfis do Cloud, permissões padrão de cada papel e o mapa das capacidades `law.*` do Cloud ficam em `@fokus/contracts` (`LAW_ROLE_CATALOG`, `LAW_CLOUD_ROLE_MAP`, `LAW_CLOUD_CAPABILITY_MAP`). A API e a tela de perfis leem dali, sem lista própria.
+- **Magistrada é exclusiva do Law** (decisão registrada em 16/12/2026): o administrador da unidade atribui o perfil no Law; a projeção do Cloud não o concede. `viewer` do Cloud segue sem acesso ao Law.
+- **Paridade**: `apps/law-api/test/role-parity.test.ts` lê o `ROLE_MAP` de `LawUnitProjection.php`, os perfis padrão de `LawAuthorizationService.php` e as capacidades das migrações do Cloud. Perfil ou capacidade nova de um lado sem correspondência no outro falha o teste. Ao criar uma capacidade no Cloud, registrar em `LAW_CLOUD_CAPABILITY_MAP` (`null` quando é só do portal).
+- **Travas como metadado**: `LAW_PERMISSION_LOCKS` descreve, por permissão, os papéis que podem tê-la, a permissão que ela exige junto, se pode ser delegada (`nonDelegable`) e os papéis que sempre a têm. A resolução da autorização, a gravação de perfis, os ajustes por setor e a matriz de perfis aplicam a mesma tabela.
+- **Escopo por setor**: `law_user_sector_permission_overrides` (migração 079) guarda concessões e restrições de uma pessoa em um setor. Rotas com `config.sectorScoped` resolvem a permissão com os ajustes daquele setor, então o concedido no setor A não vale no B. Permissão com trava não se concede por setor; restringir sempre pode. Toda troca gera `authorization.member.sector_permissions.changed` na auditoria, com o antes e o depois.
+
 ## Testes e aceitação
 
 Aplicar pirâmide proporcional ao risco: unitários para regras isoladas; integração para persistência/serviços; contrato para interfaces; ponta a ponta para jornadas essenciais. Acrescentar casos negativos de autorização, tenancy, replay, duplicidade, concorrência, falha de dependência e recuperação conforme o produto.

@@ -8,7 +8,7 @@ import { lawSend, roleNames, type LawAuthorizationView, type LawRoleProfileView 
 import '../sistema.css';
 import './profiles-workspace.css';
 import { dateLabel, identifier, useUnitAccess } from '../unit-access';
-import { LAW_PERMISSION_CATALOG, LAW_PERMISSION_GROUPS } from '@fokus/contracts';
+import { LAW_PERMISSION_CATALOG, LAW_PERMISSION_GROUPS, LAW_PERMISSION_LOCKS, lawProfileMayHold, type LawPermissionId, type LawRoleCode } from '@fokus/contracts';
 
 /** Matriz de perfis: grupos e rótulos do catálogo único de permissões (REI-837). Sem grupo, vem do perfil base. */
 const permissionGroups = LAW_PERMISSION_GROUPS.map((group) => ({
@@ -18,12 +18,11 @@ const permissionGroups = LAW_PERMISSION_GROUPS.map((group) => ({
 
 const sortedKey = (list: string[]) => [...new Set(list)].sort().join('|');
 
+/** Travas do catálogo (REI-838): fora dos papéis da trava não se marca; o que o papel sempre tem não se desmarca. */
 function permissionLocked(profile: LawRoleProfileView, permission: string): boolean {
-  if (['process.inclusions.manage', 'absences.manage'].includes(permission) && !['judge', 'lead'].includes(profile.baseRole)) return true;
-  if (permission === 'members.invite' && !['administrator', 'lead'].includes(profile.baseRole)) return true;
-  if (['profiles.manage', 'unit.policies.manage', 'subscription.read'].includes(permission) && profile.baseRole !== 'administrator') return true;
-  if (permission === 'profiles.manage' && profile.baseRole === 'administrator') return true;
-  return false;
+  const baseRole = profile.baseRole as LawRoleCode;
+  if (!lawProfileMayHold(baseRole, permission as LawPermissionId)) return true;
+  return Boolean(LAW_PERMISSION_LOCKS[permission as LawPermissionId]?.alwaysFor?.includes(baseRole));
 }
 
 /**

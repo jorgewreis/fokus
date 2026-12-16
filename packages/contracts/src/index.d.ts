@@ -1508,3 +1508,29 @@ export type LawModulePlanDecision<K extends string = LawModuleKey> =
   | { allowed: true }
   | { allowed: false; module: K; reason: 'not_in_plan' | 'inactive'; status: string | null };
 export declare function lawModulePlanDecision<K extends string = LawModuleKey>(plan: LawPlanSnapshot | null, key: K, manifest?: readonly LawModuleManifestEntry<K>[]): LawModulePlanDecision<K>;
+
+/** Papéis do Law (REI-838). */
+export type LawRoleCode = 'administrator' | 'judge' | 'lead' | 'server';
+export interface LawRoleCatalogEntry {
+  code: LawRoleCode;
+  label: string;
+  cloudRoles: readonly string[];
+  lawOnly?: boolean;
+  defaultPermissions: readonly LawPermissionId[];
+}
+export declare const LAW_ROLE_CATALOG: readonly LawRoleCatalogEntry[];
+export declare const LAW_ROLE_CODES: readonly LawRoleCode[];
+export declare const LAW_CLOUD_ROLES_WITHOUT_ACCESS: readonly string[];
+export declare const LAW_CLOUD_ROLE_MAP: Readonly<Record<string, LawRoleCode>>;
+export declare const LAW_PROJECTED_ROLES: readonly LawRoleCode[];
+export declare const LAW_CLOUD_CAPABILITY_MAP: Readonly<Record<string, LawPermissionId | null>>;
+export interface LawPermissionLock {
+  roles: readonly LawRoleCode[];
+  match: 'primary' | 'any';
+  requires?: LawPermissionId;
+  nonDelegable?: boolean;
+  alwaysFor?: readonly LawRoleCode[];
+}
+export declare const LAW_PERMISSION_LOCKS: Readonly<Partial<Record<LawPermissionId, LawPermissionLock>>>;
+export declare function lawPermissionLockAllows(permission: LawPermissionId, primary: LawRoleCode, roles: readonly LawRoleCode[], permissions?: readonly LawPermissionId[]): boolean;
+export declare function lawProfileMayHold(baseRole: LawRoleCode, permission: LawPermissionId): boolean;
