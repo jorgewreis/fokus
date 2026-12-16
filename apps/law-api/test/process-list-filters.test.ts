@@ -50,11 +50,30 @@ describe('drill-down dos KPIs do painel (REI-849)', () => {
 
   it('não aplica os filtros de KPI quando omitidos', async () => {
     const { pool, calls } = recordingPool();
-    await new ProcessListService(pool).list(session, 'lead', { limit: 50, situation: 'Suspenso' });
+    await new ProcessListService(pool).list(session, 'lead', { limit: 50 });
     const { sql } = listQuery(calls);
     // Só a coluna hasNews; a visibilidade já menciona confidentiality_level >= 2.
     expect(sql.match(/c\.has_news = TRUE/g)?.length).toBe(1);
     expect(sql).not.toContain('p.manual_situation IS NULL');
     expect(sql).not.toContain('JSON_TYPE(');
+  });
+});
+
+describe('filtro por situação no Acervo (REI-850)', () => {
+  it('para situação nomeada não pagina no SQL (filtra após derivar manual/DataJud)', async () => {
+    const { pool, calls } = recordingPool();
+    await new ProcessListService(pool).list(session, 'lead', { limit: 50, situation: 'Suspenso' });
+    const { sql } = listQuery(calls);
+    // Subconsultas ainda usam LIMIT 1; a listagem em si não pagina.
+    expect(sql).not.toMatch(/LIMIT 50\s*$/);
+    expect(sql).not.toContain('p.manual_situation IS NULL');
+  });
+
+  it('mantém paginação no SQL quando a situação é none', async () => {
+    const { pool, calls } = recordingPool();
+    await new ProcessListService(pool).list(session, 'lead', { limit: 25, situation: 'none' });
+    const { sql } = listQuery(calls);
+    expect(sql).toMatch(/LIMIT 25\s*$/);
+    expect(sql).toContain('p.manual_situation IS NULL');
   });
 });

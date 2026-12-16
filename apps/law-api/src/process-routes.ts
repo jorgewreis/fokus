@@ -90,9 +90,9 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
       querystring: { type: 'object', additionalProperties: false, properties: {
         q: { type: 'string', maxLength: 30 }, sector: { type: 'string', maxLength: 64 },
         class: { type: 'string', minLength: 1, maxLength: 255 }, priority: { type: 'string', enum: [...LAW_LEGAL_PRIORITY_CODES] },
-        // Drill-down dos KPIs do painel (REI-849): mesmos critérios do summary.
+        // Drill-down dos KPIs (REI-849) e filtro do Acervo (REI-850): `none` ou rótulo da unidade.
         hasNews: { type: 'boolean' }, restricted: { type: 'boolean' },
-        situation: { type: 'string', minLength: 1, maxLength: 120 },
+        situation: { type: 'string', enum: ['none', ...LAW_PROCESS_UNIT_SITUATIONS] },
         limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
       } },
       response: { 200: lawProcessListSchema },
