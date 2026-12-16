@@ -68,6 +68,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .unit-context { display: grid; min-width: 0; gap: 2px; }
 .unit-context__label, .eyebrow { margin: 0; color: var(--law-ink-soft); font-size: 10px; font-weight: 750; letter-spacing: .12em; }
 .unit-context strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.unit-context:has(.unit-context__logo) { grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: center; }
+.unit-context__logo { grid-row: span 2; border-radius: var(--law-radius-sm); object-fit: contain; }
 .app-topbar__user { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 12px; }
 .app-topbar__user strong, .app-topbar__user small { display: block; }
 .app-topbar__user small { margin-top: 3px; color: var(--law-ink-soft); font-size: 11px; }

@@ -5,6 +5,7 @@ import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql
 import { hasLawPermission } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { DEFAULT_UNIT_TIME_ZONE, safeTimeZone, unitTimeZones, zonedDay } from './unit-time-zone.js';
 
 /**
  * Agenda da unidade (REI-715): feriados, dias sem expediente e afastamentos de servidores.
@@ -92,9 +93,9 @@ function requireRange(from: string, to: string): void {
   if (!isCalendarDate(from) || !isCalendarDate(to) || to < from || spanInDays(from, to) > MAX_RANGE_DAYS) throw new AgendaInvalidError('range');
 }
 
-/** Hoje no fuso da unidade (America/Bahia), em AAAA-MM-DD. */
-export function todayInUnit(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+/** Hoje no fuso informado (o da unidade; sem ele, o padrão das unidades), em AAAA-MM-DD. */
+export function todayInUnit(now: Date = new Date(), zone: string = DEFAULT_UNIT_TIME_ZONE): string {
+  return zonedDay(now, safeTimeZone(zone));
 }
 
 /**
@@ -146,7 +147,8 @@ export function validateAbsence(input: AbsenceInput, guard: PeriodGuard = {}): A
 export class UnitCalendar {
   private readonly closed: Array<{ startsOn: string; endsOn: string }>;
 
-  constructor(events: ReadonlyArray<Pick<CalendarEvent, 'startsOn' | 'endsOn' | 'coverage'>>) {
+  /** `zone`: fuso da unidade (REI-836), com que os instantes de prazo viram dias deste calendário. */
+  constructor(events: ReadonlyArray<Pick<CalendarEvent, 'startsOn' | 'endsOn' | 'coverage'>>, readonly zone: string = DEFAULT_UNIT_TIME_ZONE) {
     this.closed = events.filter((event) => event.coverage === 'full').map(({ startsOn, endsOn }) => ({ startsOn, endsOn }));
   }
 
@@ -226,6 +228,15 @@ export class AgendaService {
     this.protector = new AbsenceProtector(secret);
   }
 
+  /** Fuso da unidade da sessão (REI-836): o "hoje" da regra de retroatividade e o dia dos prazos seguem a unidade. */
+  private zone(session: LawSession): Promise<string> {
+    return unitTimeZones(this.pool).zoneOf(session.tenant);
+  }
+
+  private async today(session: LawSession): Promise<string> {
+    return todayInUnit(new Date(), await this.zone(session));
+  }
+
   private async calendarChanged(session: LawSession): Promise<void> {
     // O evento já está gravado; se o ajuste falhar, a rotina periódica do servidor o refaz.
     await this.afterCalendarChange?.({ organizationId: session.tenant.organizationId, unitId: session.tenant.unitId }).catch(() => undefined);
@@ -241,7 +252,10 @@ export class AgendaService {
 
   /** `holidayLoad`: a carga de feriados nacionais do ano traz datas que já passaram; só ela pode gravar feriado, ponto facultativo ou recesso retroativo. */
   async createEvent(session: LawSession, input: CalendarEventInput, holidayLoad = false): Promise<CalendarEvent> {
-    const event = validateEvent(input, { allowPast: holidayLoad && (input.kind === 'national_holiday' || input.kind === 'optional_point' || input.kind === 'recess') });
+    const event = validateEvent(input, {
+      today: await this.today(session),
+      allowPast: holidayLoad && (input.kind === 'national_holiday' || input.kind === 'optional_point' || input.kind === 'recess'),
+    });
     const id = randomUUID();
     await this.inTransaction(async (connection) => {
       await connection.execute(`INSERT INTO law_unit_calendar_events
@@ -255,11 +269,12 @@ export class AgendaService {
 
   async updateEvent(session: LawSession, id: string, input: CalendarEventInput): Promise<CalendarEvent> {
     let event!: CalendarEventInput;
+    const today = await this.today(session);
     await this.inTransaction(async (connection) => {
       const [current] = await connection.execute<EventRow[]>(`SELECT ${eventColumns} FROM law_unit_calendar_events
         WHERE organization_id = ? AND unit_id = ? AND event_id = ? FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, id]);
       if (!current[0]) throw new AgendaNotFoundError();
-      event = validateEvent(input, { previous: { startsOn: current[0].startsOn, endsOn: current[0].endsOn } });
+      event = validateEvent(input, { today, previous: { startsOn: current[0].startsOn, endsOn: current[0].endsOn } });
       await connection.execute(`UPDATE law_unit_calendar_events SET kind = ?, starts_on = ?, ends_on = ?, description = ?, coverage = ?
         WHERE organization_id = ? AND unit_id = ? AND event_id = ?`,
       [event.kind, event.startsOn, event.endsOn, event.description, event.coverage, session.tenant.organizationId, session.tenant.unitId, id]);
@@ -292,7 +307,7 @@ export class AgendaService {
   }
 
   async createAbsence(session: LawSession, subject: string, input: AbsenceInput): Promise<StaffAbsence> {
-    const absence = validateAbsence(input);
+    const absence = validateAbsence(input, { today: await this.today(session) });
     const id = randomUUID();
     await this.inTransaction(async (connection) => {
       await this.requireMember(connection, session, subject);
@@ -315,7 +330,7 @@ export class AgendaService {
 
   /** Qualquer pessoa da unidade pede o próprio afastamento; nada entra na agenda até a chefia aprovar. */
   async requestAbsence(session: LawSession, input: AbsenceRequestInput): Promise<AbsenceRequest> {
-    const absence = validateAbsence(input);
+    const absence = validateAbsence(input, { today: await this.today(session) });
     const id = randomUUID();
     await this.inTransaction(async (connection) => {
       await this.requireMember(connection, session, session.subject);
@@ -385,12 +400,13 @@ export class AgendaService {
 
   async updateAbsence(session: LawSession, id: string, input: AbsenceInput): Promise<StaffAbsence> {
     let absence!: AbsenceInput;
+    const today = await this.today(session);
     await this.inTransaction(async (connection) => {
       const [current] = await connection.execute<RowDataPacket[]>(`SELECT subject, DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn,
         DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn FROM law_staff_absences WHERE organization_id = ? AND unit_id = ? AND absence_id = ? FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, id]);
       if (!current[0]) throw new AgendaNotFoundError();
-      absence = validateAbsence(input, { previous: { startsOn: current[0].startsOn, endsOn: current[0].endsOn } });
+      absence = validateAbsence(input, { today, previous: { startsOn: current[0].startsOn, endsOn: current[0].endsOn } });
       const scope = this.scope(session, id);
       await connection.execute(`UPDATE law_staff_absences SET starts_on = ?, ends_on = ?, kind = ?, reason_sealed = ?, note_sealed = ?
         WHERE organization_id = ? AND unit_id = ? AND absence_id = ?`,
@@ -419,7 +435,7 @@ export class AgendaService {
 
   /** Calendário de expediente a partir de `from`; o fim da janela cobre recessos longos. */
   async calendar(session: LawSession, from: string, to: string): Promise<UnitCalendar> {
-    return new UnitCalendar(await this.listEvents(session, from, to));
+    return new UnitCalendar(await this.listEvents(session, from, to), await this.zone(session));
   }
 
   async nextBusinessDay(session: LawSession, date: string): Promise<string> {

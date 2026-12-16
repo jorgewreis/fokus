@@ -27,7 +27,7 @@ import {
  * polyfill pesaria em toda tela. Quando o Safari o lançar, a troca fica toda neste arquivo.
  */
 
-/** Fuso padrão das unidades (Ilhéus, Bahia), enquanto a sessão não diz outro. */
+/** Fuso padrão das unidades (America/Bahia), enquanto a sessão não diz outro. */
 export const COURT_TIME_ZONE = 'America/Bahia';
 
 /**

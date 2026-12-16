@@ -71,7 +71,7 @@ export const hasAnyLawPermission = (authorization: AuthorizationSnapshot, permis
 
 /**
  * UTC instants that delimit the current calendar day in the unit's time zone (REI-830: the zone comes from the unit;
- * without one, America/Bahia). The end is the start of the next day, so a daylight-saving day has 23 or 25 hours.
+ * without one, the default unit zone). The end is the start of the next day, so a daylight-saving day has 23 or 25 hours.
  */
 export function localDayBounds(now: Date, zone: string = DEFAULT_UNIT_TIME_ZONE): { start: Date; end: Date } {
   const { start, end } = zonedDayBounds(now, zone);

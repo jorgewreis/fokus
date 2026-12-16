@@ -9,19 +9,19 @@ import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js'
 import { lawContext } from './permission-gate.js';
 import { ProcessService } from './processes.js';
 import type { CnjTableService } from './cnj-tables.js';
+import { DEFAULT_UNIT_TIME_ZONE, unitTimeZones, zonedDay, zonedDayStart } from './unit-time-zone.js';
 
 export class MovementProcessNotFoundError extends Error {}
 export class MovementLinkConflictError extends Error {}
 export class MovementLinkInvalidError extends Error {}
 
-const dayOf = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' });
 
 /** Chave estável do movimento: o DataJud não entrega identificador próprio, então vale o código com a data e hora. */
 export const movementKey = (entry: Pick<LawCourtEntry, 'code' | 'at' | 'date'>): string | null =>
   entry.code ? `${entry.code}:${entry.at ?? entry.date ?? ''}` : null;
 
-const entryDay = (entry: LawCourtEntry): string | null =>
-  entry.at ? dayOf.format(new Date(entry.at)) : entry.date;
+const entryDay = (entry: LawCourtEntry, zone: string): string | null =>
+  entry.at ? zonedDay(new Date(entry.at), zone) : entry.date;
 
 export type SuggestionTask = { id: string; typeId: string; completedAt: string | null };
 
@@ -31,20 +31,22 @@ export type SuggestionTask = { id: string; typeId: string; completedAt: string |
  */
 export function suggestPairs(entries: readonly LawCourtEntry[], tasks: readonly SuggestionTask[],
   codesByType: ReadonlyMap<string, ReadonlySet<number>>, linkedKeys: ReadonlySet<string>, linkedTasks: ReadonlySet<string>,
+  zone: string = DEFAULT_UNIT_TIME_ZONE,
 ): Array<{ entry: LawCourtEntry; key: string; task: SuggestionTask }> {
   const free = tasks.filter((task) => task.completedAt && !linkedTasks.has(task.id));
   const used = new Set<string>();
   const pairs: Array<{ entry: LawCourtEntry; key: string; task: SuggestionTask }> = [];
   for (const entry of entries) {
     const key = movementKey(entry);
-    const day = entryDay(entry);
+    const day = entryDay(entry, zone);
     if (!key || !day || linkedKeys.has(key) || !entry.code) continue;
-    const anchor = new Date(entry.at ?? `${day}T12:00:00-03:00`).getTime();
+    // Sem hora, o movimento vale ao meio-dia local do dia informado.
+    const anchor = entry.at ? new Date(entry.at).getTime() : zonedDayStart(day, zone).getTime() + 12 * 3_600_000;
     let best: SuggestionTask | null = null;
     let bestGap = Infinity;
     for (const task of free) {
       if (used.has(task.id) || !codesByType.get(task.typeId)?.has(entry.code)) continue;
-      if (dayOf.format(new Date(task.completedAt!)) !== day) continue;
+      if (zonedDay(new Date(task.completedAt!), zone) !== day) continue;
       const gap = Math.abs(new Date(task.completedAt!).getTime() - anchor);
       if (gap < bestGap) { best = task; bestGap = gap; }
     }
@@ -131,7 +133,7 @@ export class MovementLinkService {
     const linkedTasks = new Set(linkRows.map((row) => row.taskId));
     const pairs = suggestPairs(entries, tasks.map((row) => ({
       id: row.id, typeId: row.typeId, completedAt: row.completedAt ? new Date(row.completedAt).toISOString() : null,
-    })), codesByType, new Set(linkRows.map((row) => row.key)), linkedTasks);
+    })), codesByType, new Set(linkRows.map((row) => row.key)), linkedTasks, await unitTimeZones(this.pool).zoneOf(session.tenant));
     const suggestions: LawMovementSuggestion[] = pairs.map((pair) => ({
       movementKey: pair.key, code: pair.entry.code!, at: pair.entry.at ?? pair.entry.date, task: ref(byId.get(pair.task.id)!),
     }));

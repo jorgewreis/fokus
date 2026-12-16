@@ -1,6 +1,7 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import { lawContext } from './permission-gate.js';
+import { DEFAULT_UNIT_TIME_ZONE, addCivilDays, safeTimeZone, unitTimeZones, zonedDayStart } from './unit-time-zone.js';
 import {
   AUDIT_TOPICS, AUDIT_TOPIC_LABELS, AUDIT_TOPIC_PATTERNS, describeAudit, type AuditChange, type AuditTopic,
 } from './audit-text.js';
@@ -17,7 +18,6 @@ export type AuditEventView = {
 
 const PERSON_RESOURCES = ['law_user_unit_role', 'unit_substitute', 'law_user_identity_link'] as const;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const BAHIA = '-03:00';
 
 export const isAuditDay = (value: unknown): value is string => {
   if (typeof value !== 'string' || !DAY.test(value)) return false;
@@ -34,12 +34,14 @@ function parseData(value: unknown): Record<string, unknown> {
 }
 
 /** Condição e parâmetros dos filtros; o escopo da unidade e a lista fechada de assuntos sempre valem. */
-export function auditWhere(scope: { organizationId: string; unitId: string }, filters: AuditFilters): { sql: string; params: Array<string | Date> } {
+export function auditWhere(scope: { organizationId: string; unitId: string }, filters: AuditFilters,
+  zone: string = DEFAULT_UNIT_TIME_ZONE): { sql: string; params: Array<string | Date> } {
   const patterns = filters.topic ? AUDIT_TOPIC_PATTERNS[filters.topic] : AUDIT_TOPICS.flatMap((topic) => AUDIT_TOPIC_PATTERNS[topic]);
   const clauses = ['organization_id = ?', 'unit_id = ?', `(${patterns.map(() => 'action_code LIKE ?').join(' OR ')})`];
   const params: Array<string | Date> = [scope.organizationId, scope.unitId, ...patterns];
-  if (filters.from) { clauses.push('occurred_at >= ?'); params.push(new Date(`${filters.from}T00:00:00${BAHIA}`)); }
-  if (filters.to) { clauses.push('occurred_at < ?'); params.push(new Date(new Date(`${filters.to}T00:00:00${BAHIA}`).getTime() + 86_400_000)); }
+  // Os dias do filtro são dias do relógio da unidade (REI-836): o fim é o início do dia seguinte, não 24 h depois.
+  if (filters.from) { clauses.push('occurred_at >= ?'); params.push(zonedDayStart(filters.from, safeTimeZone(zone))); }
+  if (filters.to) { clauses.push('occurred_at < ?'); params.push(zonedDayStart(addCivilDays(filters.to, 1), safeTimeZone(zone))); }
   if (filters.actor) { clauses.push('actor_subject = ?'); params.push(filters.actor); }
   if (filters.person) {
     clauses.push(`((resource_type IN (${PERSON_RESOURCES.map(() => '?').join(', ')}) AND resource_id = ?)
@@ -50,7 +52,7 @@ export function auditWhere(scope: { organizationId: string; unitId: string }, fi
 }
 
 export async function listUnitAudit(pool: Pool, scope: { organizationId: string; unitId: string }, filters: AuditFilters, limit: number): Promise<{ events: AuditEventView[]; truncated: boolean; people: Array<{ subject: string; name: string }> }> {
-  const where = auditWhere(scope, filters);
+  const where = auditWhere(scope, filters, await unitTimeZones(pool).zoneOf(scope));
   const [rows] = await pool.execute<Row[]>(`SELECT event_id AS id, occurred_at AS occurredAt, action_code AS action, resource_type AS resourceType,
       resource_id AS resourceId, actor_subject AS actorSubject, event_data AS eventData
     FROM law_audit_events WHERE ${where.sql} ORDER BY occurred_at DESC, event_id DESC LIMIT ${Number(limit) + 1}`, where.params);
@@ -81,8 +83,8 @@ export function csvCell(value: string): string {
   return `"${safe.replaceAll('"', '""')}"`;
 }
 
-export function auditCsv(events: readonly AuditEventView[]): string {
-  const moment = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Bahia' });
+export function auditCsv(events: readonly AuditEventView[], zone: string = DEFAULT_UNIT_TIME_ZONE): string {
+  const moment = (iso: string) => new Date(iso).toLocaleString('pt-BR', { timeZone: safeTimeZone(zone) });
   const lines = [['Data e hora', 'Assunto', 'Quem fez', 'Pessoa afetada', 'Descrição', 'Antes e depois'].map(csvCell).join(';')];
   for (const event of events) {
     lines.push([
@@ -110,7 +112,7 @@ export function registerUnitAuditRoutes(app: FastifyInstance, pool: Pool): void 
     const filters: AuditFilters = { from, to, actor: actor || undefined, person: person || undefined, topic: topic as AuditTopic | undefined };
     if (format === 'csv') {
       const result = await listUnitAudit(pool, session.tenant, filters, 5000);
-      return reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', 'attachment; filename="auditoria-sistema.csv"').send(auditCsv(result.events));
+      return reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', 'attachment; filename="auditoria-sistema.csv"').send(auditCsv(result.events, await unitTimeZones(pool).zoneOf(session.tenant)));
     }
     const result = await listUnitAudit(pool, session.tenant, filters, 200);
     return { ...result, topics: AUDIT_TOPICS.map((id) => ({ id, label: AUDIT_TOPIC_LABELS[id] })) };

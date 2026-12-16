@@ -14,6 +14,7 @@ import { registerLawRoutes } from './law-routes.js';
 import { registerOpenApi } from './openapi.js';
 import { courtSourcesFromEnv } from './court-sources.js';
 import { CentralSnapshotService } from './central-snapshots.js';
+import { activeUnitZones } from './unit-time-zone.js';
 import { TaskEscalationService } from './task-escalation.js';
 import { lawFastifyOptions, parseTrustProxy, registerErrorBoundary, registerSecurityHeaders } from './observability.js';
 import { readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
@@ -145,16 +146,18 @@ if (tpuUrl) {
   jobs.after('tpu-sync-initial', 5000, () => cnjTables.syncDue());
   jobs.every('tpu-sync', Number(process.env.LAW_TPU_SYNC_INTERVAL_MS ?? 6 * 60 * 60 * 1000), () => cnjTables.syncDue());
 }
-// Retrato diário da Central: uma gravação por dia, às 00:05 de Salvador. Repetir no mesmo dia não duplica (ON DUPLICATE KEY).
+// Os jobs diários rodam no relógio de cada unidade (REI-836): uma vez por fuso em uso, no horário local pedido.
+const unitZones = () => activeUnitZones(database);
+// Retrato diário da Central: uma gravação por dia, às 00:05 do fuso da unidade. Repetir no mesmo dia não duplica (ON DUPLICATE KEY).
 const centralSnapshots = new CentralSnapshotService(database);
-jobs.dailyAtBahia('central-snapshot', 0, 5, () => centralSnapshots.runDaily(new Date()));
-// Subida de prioridade por atraso das tarefas de modelo: ao subir o servidor e depois todo dia às 00:10 de Salvador.
+jobs.dailyInZones('central-snapshot', 0, 5, unitZones, (zone) => centralSnapshots.runDaily(new Date(), zone));
+// Subida de prioridade por atraso das tarefas de modelo: ao subir o servidor e depois todo dia às 00:10 do fuso da unidade.
 const taskEscalation = new TaskEscalationService(database);
 jobs.after('task-escalation-initial', 20_000, () => taskEscalation.runDue());
-jobs.dailyAtBahia('task-escalation', 0, 10, () => taskEscalation.runDue());
-// Prazos e Agenda (REI-717): ao subir o servidor e depois todo dia às 00:05 de Salvador, leva ao dia útil as tarefas abertas que vencem em dia sem expediente.
+jobs.dailyInZones('task-escalation', 0, 10, unitZones, (zone) => taskEscalation.runDue(new Date(), zone));
+// Prazos e Agenda (REI-717): ao subir o servidor e depois todo dia às 00:05 do fuso da unidade, leva ao dia útil as tarefas abertas que vencem em dia sem expediente.
 jobs.after('deadline-adjustment-initial', 15_000, () => deadlineAdjuster.run());
-jobs.dailyAtBahia('deadline-adjustment', 0, 5, () => deadlineAdjuster.run());
+jobs.dailyInZones('deadline-adjustment', 0, 5, unitZones, (zone) => deadlineAdjuster.runInZone(zone));
 // Sessões vencidas (prazo total ou inatividade), sessões de suporte vencidas e tokens OIDC consumidos saem do banco a cada 15 min.
 jobs.every('session-cleanup', Number(process.env.LAW_SESSION_CLEANUP_INTERVAL_MS ?? 15 * 60 * 1000), async () => {
   const removed = await sessionStore.deleteExpired(Date.now());

@@ -594,7 +594,7 @@ function HolidaysPanel({ year, existing, saving, onClose, onSave }: {
     });
   }
 
-  return <Drawer title="Carregar feriados nacionais" subtitle="Revise a lista antes de salvar. Estaduais da Bahia e municipais de Ilhéus se cadastram à mão." onClose={onClose}>
+  return <Drawer title="Carregar feriados nacionais" subtitle="Revise a lista antes de salvar. Feriados estaduais e municipais da comarca se cadastram à mão." onClose={onClose}>
     <Field className="permissions-field" label="Ano">{(control) => <input {...control} type="number" min={2000} max={2100} value={targetYear} onChange={(changed) => { setTargetYear(Number(changed.target.value) || year); setUnchecked(new Set()); }} />}</Field>
     <ul className="ag-suggestions">
       {suggestions.map((item) => <li key={key(item)}>

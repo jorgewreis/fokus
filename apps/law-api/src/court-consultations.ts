@@ -9,6 +9,7 @@ import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js'
 import { lawContext } from './permission-gate.js';
 import { ProcessService } from './processes.js';
 import { SectorMoveService } from './sector-moves.js';
+import { DEFAULT_UNIT_TIME_ZONE, safeTimeZone, unitTimeZones } from './unit-time-zone.js';
 
 export class CourtProcessNotFoundError extends Error {}
 export class CourtConsultationUnavailableError extends Error {}
@@ -50,14 +51,16 @@ const failureText: Record<CourtFailureReason, string> = {
   invalid_response: 'A fonte respondeu em formato inesperado.',
   network: 'Não foi possível alcançar a fonte.',
 };
-const hourBahia = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' });
+/** Hora da próxima tentativa no relógio da unidade (REI-836). */
+const hourIn = (instant: string, zone: string) =>
+  new Intl.DateTimeFormat('pt-BR', { timeZone: safeTimeZone(zone), hour: '2-digit', minute: '2-digit' }).format(new Date(instant));
 
 export const courtNotice = (status: LawCourtConsultation['status'], consulted: boolean, empty: boolean,
-  failure: LawCourtConsultation['failure'] = null): string => {
+  failure: LawCourtConsultation['failure'] = null, zone: string = DEFAULT_UNIT_TIME_ZONE): string => {
   if (failure && status !== 'done') {
     const retry = status === 'failed' || !failure.nextAttemptAt
       ? 'As tentativas automáticas se esgotaram; peça uma nova consulta.'
-      : `Nova tentativa automática às ${hourBahia.format(new Date(failure.nextAttemptAt))}.`;
+      : `Nova tentativa automática às ${hourIn(failure.nextAttemptAt, zone)}.`;
     return `${failureText[failure.reason]} ${retry} Falha da fonte não significa que o processo não exista.`
       + (consulted ? ' Os dados exibidos são da última consulta que funcionou.' : '');
   }
@@ -146,6 +149,7 @@ export class CourtConsultationService {
         last_error AS lastError, next_attempt_at AS nextAttemptAt
       FROM law_court_consultations WHERE organization_id = ? AND unit_id = ? AND process_id = ? ORDER BY source`,
     [session.tenant.organizationId, session.tenant.unitId, process.id]);
+    const zone = await unitTimeZones(this.pool).zoneOf(session.tenant);
     return {
       available: this.sources.length > 0 && process.confidentialityLevel === 0,
       consultations: rows.map((row) => {
@@ -153,7 +157,7 @@ export class CourtConsultationService {
           ? { reason: row.lastError, nextAttemptAt: row.status === 'failed' ? null : row.nextAttemptAt?.toISOString() ?? null } : null;
         return {
           source: row.source, status: row.status, consultedAt: row.consultedAt?.toISOString() ?? null, news: Boolean(row.news),
-          entries: row.entries ?? [], failure, notice: courtNotice(row.status, Boolean(row.consultedAt), !row.entries?.length, failure),
+          entries: row.entries ?? [], failure, notice: courtNotice(row.status, Boolean(row.consultedAt), !row.entries?.length, failure, zone),
         };
       }),
     };

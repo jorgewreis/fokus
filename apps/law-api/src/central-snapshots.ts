@@ -1,17 +1,5 @@
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import { DEFAULT_UNIT_TIME_ZONE, msUntilZonedTime, safeTimeZone, zonedDay, zonedDayBounds } from './unit-time-zone.js';
-
-/** Data civil de Salvador (fuso padrão das unidades) no instante informado, no formato AAAA-MM-DD. */
-export const bahiaDay = (now: Date): string => zonedDay(now, DEFAULT_UNIT_TIME_ZONE);
-
-/**
- * Milissegundos até o próximo horário (hora e minuto) em Salvador. Se já passou hoje, vale amanhã.
- * Os jobs diários seguem um relógio só, o de Salvador; cada unidade tem o dia do retrato calculado no próprio fuso.
- */
-export const msUntilBahiaTime = (now: Date, hour: number, minute: number): number =>
-  msUntilZonedTime(now, DEFAULT_UNIT_TIME_ZONE, hour, minute);
-
-export const bahiaDayBounds = (now: Date): { day: string; start: Date; end: Date } => zonedDayBounds(now, DEFAULT_UNIT_TIME_ZONE);
+import { safeTimeZone, zonedDayBounds } from './unit-time-zone.js';
 
 // Mesmas tarefas de `listTasks`: sem expedições e determinações, que são agrupadores.
 const FROM_OPEN_ITEMS = `FROM law_work_items AS wi
@@ -37,22 +25,23 @@ const IN_ZONES = (count: number) => `JOIN law_units AS u ON u.organization_id = 
 export class CentralSnapshotService {
   constructor(private readonly pool: Pool) {}
 
-  /** Fusos gravados nas unidades, agrupados pela zona válida em que cada valor resulta. */
-  private async zoneGroups(): Promise<Map<string, string[]>> {
+  /** Fusos gravados nas unidades, agrupados pela zona válida em que cada valor resulta; `only` restringe a uma zona. */
+  private async zoneGroups(only?: string): Promise<Map<string, string[]>> {
     const [rows] = await this.pool.execute<Array<RowDataPacket & { timeZone: string }>>(
       'SELECT DISTINCT time_zone AS timeZone FROM law_units');
     const groups = new Map<string, string[]>();
     for (const { timeZone } of rows) {
       const zone = safeTimeZone(timeZone);
+      if (only !== undefined && zone !== only) continue;
       groups.set(zone, [...(groups.get(zone) ?? []), timeZone]);
     }
     return groups;
   }
 
   /** Retrato da unidade: vencidas, vencem hoje e pendentes de confirmação. */
-  async runUnitDaily(now: Date = new Date()): Promise<number> {
+  async runUnitDaily(now: Date = new Date(), zone?: string): Promise<number> {
     let affected = 0;
-    for (const [zone, stored] of await this.zoneGroups()) affected += await this.unitDailyIn(zone, stored, now);
+    for (const [group, stored] of await this.zoneGroups(zone)) affected += await this.unitDailyIn(group, stored, now);
     return affected;
   }
 
@@ -76,9 +65,9 @@ export class CentralSnapshotService {
   }
 
   /** Retrato por pessoa: tarefas abertas com responsável, com os mesmos três indicadores por pessoa. */
-  async runPersonDaily(now: Date = new Date()): Promise<number> {
+  async runPersonDaily(now: Date = new Date(), zone?: string): Promise<number> {
     let affected = 0;
-    for (const [zone, stored] of await this.zoneGroups()) affected += await this.personDailyIn(zone, stored, now);
+    for (const [group, stored] of await this.zoneGroups(zone)) affected += await this.personDailyIn(group, stored, now);
     return affected;
   }
 
@@ -105,11 +94,11 @@ export class CentralSnapshotService {
   }
 
   /** Executa os dois retratos do dia; o de pessoas roda mesmo se o da unidade falhar. */
-  async runDaily(now: Date = new Date()): Promise<void> {
+  async runDaily(now: Date = new Date(), zone?: string): Promise<void> {
     try {
-      await this.runUnitDaily(now);
+      await this.runUnitDaily(now, zone);
     } finally {
-      await this.runPersonDaily(now);
+      await this.runPersonDaily(now, zone);
     }
   }
 }

@@ -81,6 +81,14 @@ class LawPermissionsTest extends TestCase
         DB::table('subscriptions')->where('company_id', $this->companyId)->update([
             'commercial_snapshot' => json_encode(['plan_code' => 'essencial', 'plan_name' => 'Essencial']),
         ]);
+        // Identidade institucional (REI-836): o administrador preenche no setor e o resumo leva ao Law.
+        $this->actingAs($this->admin)->withSession(['active_company_id' => $this->companyId])
+            ->patchJson('/api/law/units/'.$this->unitId, ['court_name' => 'Tribunal Sintético', 'comarca' => 'Comarca Sintética',
+                'court_division' => '1ª Vara Sintética', 'cnj_organ_code' => '0001', 'logo_url' => 'https://assets.example.test/logo.png',
+                'institutional_email' => 'vara@example.test'])
+            ->assertOk()->assertJsonPath('comarca', 'Comarca Sintética');
+        $this->actingAs($this->admin)->withSession(['active_company_id' => $this->companyId])
+            ->patchJson('/api/law/units/'.$this->unitId, ['logo_url' => 'http://assets.example.test/logo.png'])->assertStatus(422);
 
         $this->assertSame(1, app(LawUnitSummaryProjection::class)->forCompany($this->companyId));
 
@@ -94,6 +102,10 @@ class LawPermissionsTest extends TestCase
                 && hash_equals($expected, $request->header('x-fokus-signature')[0])
                 && $payload['unit']['name'] === 'Setor Central'
                 && $payload['unit']['organization_name'] === 'Empresa Law'
+                && $payload['unit']['comarca'] === 'Comarca Sintética'
+                && $payload['unit']['cnj_organ_code'] === '0001'
+                && $payload['unit']['logo_url'] === 'https://assets.example.test/logo.png'
+                && $payload['unit']['email'] === 'vara@example.test'
                 && $payload['subscription']['status'] === 'active'
                 && $payload['subscription']['plan_code'] === 'essencial'
                 && $payload['subscription']['plan_name'] === 'Essencial'

@@ -82,19 +82,36 @@ class LawUnitController extends Controller
         $data = $request->validate([
             'name' => ['sometimes', 'required', 'string', 'min:2', 'max:100'],
             'status' => ['sometimes', Rule::in(['ativo', 'inativo'])],
+            // Identidade institucional (REI-836), projetada ao Law no resumo da unidade.
+            'court_name' => ['sometimes', 'nullable', 'string', 'max:160'],
+            'comarca' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'court_division' => ['sometimes', 'nullable', 'string', 'max:160'],
+            'cnj_organ_code' => ['sometimes', 'nullable', 'string', 'regex:/^\d{1,16}$/'],
+            'logo_url' => ['sometimes', 'nullable', 'string', 'max:500', 'url:https'],
+            'institutional_email' => ['sometimes', 'nullable', 'string', 'max:200', 'email'],
         ]);
+        $institution = [];
+        foreach (self::INSTITUTION_FIELDS as $field) {
+            if (array_key_exists($field, $data)) {
+                $value = is_string($data[$field]) ? trim($data[$field]) : null;
+                $institution[$field] = $value === '' ? null : $value;
+            }
+        }
         $name = isset($data['name']) ? trim($data['name']) : $unit->name;
         abort_if(mb_strlen($name) < 2, 422, 'Informe um nome de setor com pelo menos 2 caracteres.');
         abort_if($this->nameExists($companyId, $name, $unitId), 409, 'Já existe um setor com esse nome nesta empresa.');
         $status = $data['status'] ?? $unit->status;
 
-        DB::transaction(function () use ($unitId, $companyId, $name, $status): void {
-            DB::table('law_units')->where('id', $unitId)->where('company_id', $companyId)->update(['name' => $name, 'status' => $status, 'updated_at' => now()]);
+        DB::transaction(function () use ($unitId, $companyId, $name, $status, $institution): void {
+            DB::table('law_units')->where('id', $unitId)->where('company_id', $companyId)->update([...$institution, 'name' => $name, 'status' => $status, 'updated_at' => now()]);
             if ($status !== 'ativo') DB::table('law_user_active_units')->where('company_id', $companyId)->where('law_unit_id', $unitId)->delete();
         });
 
-        return response()->json(['id' => $unitId, 'name' => $name, 'status' => $status]);
+        return response()->json([...$institution, 'id' => $unitId, 'name' => $name, 'status' => $status]);
     }
+
+    /** Campos da identidade institucional do setor (REI-836). */
+    private const INSTITUTION_FIELDS = ['court_name', 'comarca', 'court_division', 'cnj_organ_code', 'logo_url', 'institutional_email'];
 
     public function select(Request $request, LawAuthorizationService $authorization)
     {

@@ -1,54 +1,70 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { UnitCalendar, addDays, type CalendarEvent } from './agenda.js';
+import { DEFAULT_UNIT_TIME_ZONE, activeUnitsIn, addCivilDays, safeTimeZone, zonedDay, zonedDayStart } from './unit-time-zone.js';
 
 /**
  * Prazos e Agenda (REI-717). Os prazos continuam em dias corridos; o vencimento que cai em dia sem expediente da unidade
  * (fim de semana, feriado, recesso, dia sem expediente) passa para o próximo dia útil, mantendo a hora (CPP, art. 798, § 3º).
  * Esta é a única função de calendário usada pela criação de tarefas, pelo ajuste das abertas, pelas etapas e pela escalada.
  */
-const DAY_MS = 86_400_000;
-/** A Bahia não tem horário de verão desde 2019: o dia de calendário da vara é o do fuso fixo UTC−03:00. */
-const BAHIA_OFFSET_MS = -3 * 3_600_000;
 /** Janela depois do vencimento em que se procura o próximo dia útil; cobre um recesso de um ano inteiro. */
 const LOOKAHEAD_DAYS = 400;
 
 export type UnitScope = { organizationId: string; unitId: string };
 
-export const calendarDayOf = (instant: Date): string => new Date(instant.getTime() + BAHIA_OFFSET_MS).toISOString().slice(0, 10);
+/** Dia de calendário (AAAA-MM-DD) do instante no fuso da unidade (REI-836); sem fuso, o padrão das unidades. */
+export const calendarDayOf = (instant: Date, zone: string = DEFAULT_UNIT_TIME_ZONE): string => zonedDay(instant, safeTimeZone(zone));
 
-/** O vencimento no próximo dia útil, com a mesma hora do dia (no fuso da vara). */
+/**
+ * O vencimento no próximo dia útil, com a mesma hora do relógio da unidade. A distância até o início do dia local é
+ * preservada, então um dia de 23 ou 25 horas (horário de verão) não desloca a hora.
+ */
 export function adjustToBusinessDay(calendar: UnitCalendar, due: Date): Date {
-  const day = calendarDayOf(due);
+  const day = calendarDayOf(due, calendar.zone);
   const next = calendar.nextBusinessDay(day);
   if (next === day) return due;
-  const shift = Math.round((Date.parse(`${next}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / DAY_MS);
-  return new Date(due.getTime() + shift * DAY_MS);
+  const sinceStart = due.getTime() - zonedDayStart(day, calendar.zone).getTime();
+  return new Date(zonedDayStart(next, calendar.zone).getTime() + sinceStart);
 }
 
 /** Dias úteis de atraso: os dias úteis depois do dia do vencimento, até hoje, contando hoje. */
 export function overdueBusinessDays(calendar: UnitCalendar, due: Date, now: Date): number {
-  const dueDay = calendarDayOf(due);
-  const today = calendarDayOf(now);
+  const dueDay = calendarDayOf(due, calendar.zone);
+  const today = calendarDayOf(now, calendar.zone);
   if (today <= dueDay) return 0;
   return calendar.businessDaysBetween(addDays(dueDay, 1), today);
 }
 
 type Queryable = Pick<Pool, 'execute'> | Pick<PoolConnection, 'execute'>;
 
+/** Fuso gravado da unidade (`law_units.time_zone`), validado; unidade sem registro fica no padrão. */
+export async function unitZoneOf(db: Queryable, scope: UnitScope): Promise<string> {
+  const [rows] = await db.execute<Array<RowDataPacket & { timeZone: string | null }>>(
+    'SELECT time_zone AS timeZone FROM law_units WHERE organization_id = ? AND unit_id = ? LIMIT 1', [scope.organizationId, scope.unitId]);
+  return safeTimeZone(rows[0]?.timeZone);
+}
+
+/** Hoje, no fuso da unidade. */
+export async function unitToday(db: Queryable, scope: UnitScope, now: Date = new Date()): Promise<string> {
+  return calendarDayOf(now, await unitZoneOf(db, scope));
+}
+
 /** Carrega o calendário da unidade de `from` até `to` (datas AAAA-MM-DD), sem sessão: serve também às rotinas do servidor. */
 export async function loadUnitCalendar(db: Queryable, scope: UnitScope, from: string, to: string): Promise<UnitCalendar> {
+  const zone = await unitZoneOf(db, scope);
   const [rows] = await db.execute<Array<RowDataPacket & Pick<CalendarEvent, 'coverage'> & { startsOn: string; endsOn: string }>>(
     `SELECT DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn, DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn, coverage
      FROM law_unit_calendar_events WHERE organization_id = ? AND unit_id = ? AND starts_on <= ? AND ends_on >= ?`,
   [scope.organizationId, scope.unitId, to, from]);
-  return new UnitCalendar(rows);
+  return new UnitCalendar(rows, zone);
 }
 
 /** Calendário que cobre os vencimentos dados e a procura do próximo dia útil depois deles. */
 export function loadCalendarFor(db: Queryable, scope: UnitScope, dues: readonly Date[], now = new Date()): Promise<UnitCalendar> {
-  const days = [...dues.map(calendarDayOf), calendarDayOf(now)].sort();
-  return loadUnitCalendar(db, scope, days[0]!, addDays(days[days.length - 1]!, LOOKAHEAD_DAYS));
+  // Os dias saem no fuso padrão antes de o da unidade ser lido: um dia de folga para trás cobre qualquer outra zona.
+  const days = [...dues.map((due) => calendarDayOf(due)), calendarDayOf(now)].sort();
+  return loadUnitCalendar(db, scope, addCivilDays(days[0]!, -1), addDays(days[days.length - 1]!, LOOKAHEAD_DAYS));
 }
 
 /** Quem está afastado em `day` (AAAA-MM-DD, dia da vara): fica fora da distribuição automática (REI-718). */
@@ -67,6 +83,13 @@ type OpenTaskRow = RowDataPacket & { organizationId: string; unitId: string; spa
  */
 export class DeadlineAdjuster {
   constructor(private readonly pool: Pool) {}
+
+  /** O ajuste de todas as unidades ativas de um fuso (job diário à meia-noite de cada zona, REI-836). */
+  async runInZone(zone: string): Promise<number> {
+    let adjusted = 0;
+    for (const unit of await activeUnitsIn(this.pool, zone)) adjusted += await this.run(unit);
+    return adjusted;
+  }
 
   async run(scope?: UnitScope): Promise<number> {
     const [rows] = await this.pool.execute<OpenTaskRow[]>(`SELECT wi.organization_id AS organizationId, wi.unit_id AS unitId,

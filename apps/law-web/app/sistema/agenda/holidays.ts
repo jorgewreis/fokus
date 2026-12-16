@@ -1,7 +1,7 @@
 import { addDays } from '../../../lib/dates';
 /**
  * Feriados nacionais de um ano (REI-716): os fixos e os que dependem da Páscoa. É só uma sugestão para a
- * chefia revisar antes de salvar; estaduais (Bahia) e municipais (Ilhéus) são cadastrados à mão.
+ * chefia revisar antes de salvar; estaduais e municipais da comarca da unidade são cadastrados à mão.
  */
 export type EventKind = 'national_holiday' | 'state_holiday' | 'municipal_holiday' | 'optional_point' | 'recess' | 'no_office_day';
 export type Coverage = 'full' | 'half';

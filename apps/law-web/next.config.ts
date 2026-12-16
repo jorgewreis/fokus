@@ -28,6 +28,9 @@ const originOf = (value: string | undefined) => {
   try { return value ? new URL(value).origin : undefined; } catch { return undefined; }
 };
 const apiOrigin = originOf(process.env.NEXT_PUBLIC_LAW_API_BASE_URL);
+// REI-836: origens https de onde vêm os logotipos das unidades (o Cloud ou o CDN dele), separadas por espaço.
+const brandImageOrigins = (process.env.LAW_WEB_BRAND_IMAGE_ORIGINS ?? '').split(/\s+/).map(originOf)
+  .filter((origin): origin is string => Boolean(origin?.startsWith('https://')));
 const legacyOrigin = originOf(process.env.NEXT_PUBLIC_LAW_LEGACY_SITE_ORIGIN);
 
 // REI-773: Content-Security-Policy em modo somente relatório. Não bloqueia nada: mostra no console do navegador o que
@@ -38,7 +41,7 @@ const contentSecurityPolicyReportOnly = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  `img-src 'self' data: blob:${brandImageOrigins.map((origin) => ` ${origin}`).join('')}`,
   "font-src 'self' data:",
   `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ''}`,
   `frame-src ${legacyOrigin ?? "'none'"}`,

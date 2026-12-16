@@ -12,7 +12,7 @@ import type { LawSession } from '@fokus/auth';
 import { openTaskDemand, resolveRuleAssignee } from './allocation-rules.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
-import { absentSubjectsOn, calendarDayOf } from './unit-calendar.js';
+import { absentSubjectsOn, unitToday } from './unit-calendar.js';
 import {
   canReadProcessInScope,
   hasLawPermission,
@@ -73,7 +73,7 @@ async function lotteryCandidates(connection: PoolConnection, session: LawSession
     ORDER BY r.subject`, [...demand.values, organizationId, unitId, session.issuer]);
   const candidates: LotteryCandidate[] = [];
   // Quem está afastado hoje não entra no sorteio (REI-718).
-  const absent = await absentSubjectsOn(connection, session.tenant, calendarDayOf(new Date()));
+  const absent = await absentSubjectsOn(connection, session.tenant, await unitToday(connection, session.tenant));
   // One at a time: a transaction connection runs a single query at once.
   for (const row of rows) {
     if (absent.has(row.subject)) continue;
