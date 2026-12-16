@@ -202,10 +202,12 @@ export class NotificationService {
   }
 
   /** Only notices the user has right now can be marked, so the table never takes arbitrary text. */
-  async markRead(session: LawSession, role: LawRole, spaceId: string, canConfirm: boolean, keys: readonly string[]): Promise<void> {
+  async markRead(session: LawSession, role: LawRole, spaceId: string, canConfirm: boolean, keys: readonly string[],
+    now = new Date()): Promise<void> {
     // A leitura é gravada por espaço: no escopo agregado a tela marca cada aviso no espaço que ele traz.
     if (isAllSpaces(spaceId)) throw new NotificationWorkspaceNotFoundError();
-    const current = new Set((await this.list(session, role, spaceId, canConfirm)).items.map((item) => item.key));
+    // O mesmo relógio da lista: só se marca o aviso que existe nesse instante.
+    const current = new Set((await this.list(session, role, spaceId, canConfirm, now)).items.map((item) => item.key));
     for (const key of keys.filter((item) => current.has(item))) {
       await this.pool.execute(`INSERT IGNORE INTO law_notification_reads
         (organization_id, unit_id, space_id, issuer, subject, notification_key) VALUES (?, ?, ?, ?, ?, ?)`,

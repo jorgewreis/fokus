@@ -3,6 +3,7 @@ import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql
 import type { LawSession } from '@fokus/auth';
 import { createCpfIdentityHash, isValidCpf } from '@fokus/auth';
 import type { LawSystemSummary } from '@fokus/contracts';
+import { hasOtherActiveAdministrator, isActiveAdministrator } from './unit-administrators.js';
 import { lockOrganizationUnit } from './production-policy-lock.js';
 import { AuthorizationDeniedError, UnitPolicyDeniedError, InvalidAssignmentError, WorkItemNotFoundError, WorkItemClosedError, ProcessInclusionTargetNotFoundError, InvalidRoleProfileError, RoleProfileNotFoundError, UnitMemberNotFoundError, ActiveProfileUnavailableError, LastAdministratorError, InvalidMemberCpfError, MemberCpfAlreadyLinkedError } from './authorization-errors.js';
 import { activeSectorNamesOf, ProfileLeavesManySectorsError, sectorsBlockingProfileChange } from './profile-sectors.js';
@@ -680,15 +681,9 @@ export class AuthorizationService {
         const targetRoles = [...resolved.values()];
         const blocking = sectorsBlockingProfileChange(targetRoles, await activeSectorNamesOf(connection, session, subject));
         if (blocking.length) throw new ProfileLeavesManySectorsError(blocking);
-        const currentlyAdmin = members[0]!.status === 'active' && current.some((row) => row.roleCode === 'administrator');
-        if (currentlyAdmin && !targetRoles.includes('administrator')) {
-          const [admins] = await connection.execute<RowDataPacket[]>(`SELECT r.subject FROM law_user_unit_roles AS r
-            WHERE r.organization_id = ? AND r.unit_id = ? AND r.status = 'active' AND r.subject <> ? AND EXISTS (
-              SELECT 1 FROM law_user_unit_role_profiles AS p WHERE p.issuer = r.issuer AND p.subject = r.subject
-                AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id AND p.role_code = 'administrator')
-            LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, subject]);
-          if (!admins.length) throw new LastAdministratorError();
-        }
+        const member = { issuer: session.issuer, subject, organizationId: session.tenant.organizationId, unitId: session.tenant.unitId };
+        if (!targetRoles.includes('administrator') && await isActiveAdministrator(connection, member)
+          && !await hasOtherActiveAdministrator(connection, member)) throw new LastAdministratorError();
         const principal = primaryRole(targetRoles);
         const principalCode = [...resolved.entries()].find(([, role]) => role === principal)![0];
         change.previousProfileCodes = current.map((row) => row.profileKey);
@@ -712,22 +707,14 @@ export class AuthorizationService {
     await this.withAudit(session, status === 'active' ? 'authorization.member.activated' : 'authorization.member.suspended',
       'law_user_unit_role', subject, change, async (connection) => {
         await this.requireProfileManagerLocked(session, connection);
-        const [members] = await connection.execute<Array<RowDataPacket & { roleCode: LawRole; status: string; isAdmin: number }>>(
-          `SELECT r.role_code AS roleCode, r.status, EXISTS (SELECT 1 FROM law_user_unit_role_profiles AS p
-            WHERE p.issuer = r.issuer AND p.subject = r.subject AND p.organization_id = r.organization_id
-              AND p.unit_id = r.unit_id AND p.role_code = 'administrator') AS isAdmin
-           FROM law_user_unit_roles AS r WHERE r.issuer = ? AND r.subject = ?
+        const [members] = await connection.execute<Array<RowDataPacket & { roleCode: LawRole; status: string }>>(
+          `SELECT r.role_code AS roleCode, r.status FROM law_user_unit_roles AS r WHERE r.issuer = ? AND r.subject = ?
            AND r.organization_id = ? AND r.unit_id = ? LIMIT 1 FOR UPDATE`,
           [session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
         if (!members.length) throw new UnitMemberNotFoundError();
-        if (status === 'suspended' && members[0]!.isAdmin && members[0]!.status === 'active') {
-          const [admins] = await connection.execute<RowDataPacket[]>(`SELECT r.subject FROM law_user_unit_roles AS r
-            WHERE r.organization_id = ? AND r.unit_id = ? AND r.status = 'active' AND r.subject <> ? AND EXISTS (
-              SELECT 1 FROM law_user_unit_role_profiles AS p WHERE p.issuer = r.issuer AND p.subject = r.subject
-                AND p.organization_id = r.organization_id AND p.unit_id = r.unit_id AND p.role_code = 'administrator')
-            LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, subject]);
-          if (!admins.length) throw new LastAdministratorError();
-        }
+        const member = { issuer: session.issuer, subject, organizationId: session.tenant.organizationId, unitId: session.tenant.unitId };
+        if (status === 'suspended' && await isActiveAdministrator(connection, member)
+          && !await hasOtherActiveAdministrator(connection, member)) throw new LastAdministratorError();
         change.previousStatus = members[0]!.status;
         await connection.execute(`UPDATE law_user_unit_roles SET status = ? WHERE issuer = ? AND subject = ?
           AND organization_id = ? AND unit_id = ?`, [status, session.issuer, subject, session.tenant.organizationId, session.tenant.unitId]);
