@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LawIntegrationStatus } from '@fokus/contracts';
-import { queueRows, refreshText, totalFailed, tpuState } from './integrations-model';
+import { consultationHealthOf, queueRows, refreshText, totalFailed, tpuState } from './integrations-model';
 
 const consultations: LawIntegrationStatus['consultations'] = {
   available: true, sources: ['datajud', 'djen'],
@@ -16,6 +16,9 @@ describe('Sistema › Integrações (REI-843)', () => {
       { source: 'djen', name: 'DJEN', pending: 3, running: 0, done: 0, failed: 0 },
     ]);
     expect(totalFailed(consultations)).toBe(2);
+    expect(consultationHealthOf(consultations)).toEqual({
+      available: true, pending: 3, running: 0, failed: 2, oldestPendingAt: null,
+    });
   });
 
   it('explica a política de nova consulta em cada situação do ambiente', () => {

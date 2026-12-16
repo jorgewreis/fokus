@@ -102,7 +102,11 @@ const summary = {
 };
 
 test('shows the panel with indicators, insight and charts from the server summary (REI-700)', async ({ page }) => {
-  const calls = await mockApi(page, { ...both, 'GET /processes/summary': { status: 200, body: summary } });
+  const calls = await mockApi(page, {
+    ...both,
+    'GET /processes/summary': { status: 200, body: summary },
+    'GET /processes/consultation-health': { status: 200, body: { available: true, pending: 0, running: 0, failed: 0, oldestPendingAt: null } },
+  });
   await page.goto('/processos');
   await expect(page.getByRole('heading', { name: 'Processos cadastrados' })).toBeVisible();
   await expect(page.getByRole('article', { name: 'Com novidade', exact: true })).toContainText('1');
@@ -114,6 +118,23 @@ test('shows the panel with indicators, insight and charts from the server summar
   // The panel no longer reads the limited list to count.
   expect(calls.some((call) => call.key === 'GET /processes')).toBe(false);
   await shot(page, 'visao-geral');
+});
+
+test('shows DataJud/DJEN queue health on the panel with a link for unit admins (REI-853)', async ({ page }) => {
+  const admin = withAccess(['process.read', 'process.create', 'unit.policies.manage']);
+  await mockApi(page, {
+    ...admin,
+    'GET /processes/summary': { status: 200, body: summary },
+    'GET /processes/consultation-health': {
+      status: 200,
+      body: { available: true, pending: 2, running: 1, failed: 3, oldestPendingAt: '2026-12-16T12:00:00.000Z' },
+    },
+  });
+  await page.goto('/processos');
+  await expect(page.getByRole('heading', { name: 'Consultas externas' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'consultas na fila' })).toContainText('2 consultas na fila');
+  await expect(page.getByRole('status').filter({ hasText: 'consultas esgotadas' })).toContainText('3 consultas esgotadas');
+  await expect(page.getByRole('link', { name: 'Abrir Integrações' })).toHaveAttribute('href', '/sistema/integracoes');
 });
 
 test('counts beyond the list limit and folds the remaining classes into Outras', async ({ page }) => {

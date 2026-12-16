@@ -22,6 +22,22 @@ export function queueRows(status: LawIntegrationStatus['consultations']) {
 export const totalFailed = (status: LawIntegrationStatus['consultations']): number =>
   status.counts.filter((count) => count.status === 'failed').reduce((sum, count) => sum + count.total, 0);
 
+const totalOf = (status: LawIntegrationStatus['consultations'], state: QueueState): number =>
+  status.counts.filter((count) => count.status === state).reduce((sum, count) => sum + count.total, 0);
+
+/** Resumo da fila para o card do painel de Processos (REI-853). */
+export function consultationHealthOf(status: LawIntegrationStatus['consultations']): {
+  available: boolean; pending: number; running: number; failed: number; oldestPendingAt: string | null;
+} {
+  return {
+    available: status.available,
+    pending: totalOf(status, 'pending'),
+    running: totalOf(status, 'running'),
+    failed: totalOf(status, 'failed'),
+    oldestPendingAt: status.oldestPendingAt,
+  };
+}
+
 /** Texto da política de nova consulta, como a unidade a vê. */
 export function refreshText(refresh: LawIntegrationStatus['consultations']['refresh'], available: boolean): string {
   if (!available) return 'Nenhuma fonte externa está configurada neste ambiente: as consultas ficam desligadas.';

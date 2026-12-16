@@ -5,6 +5,7 @@ import { EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { lawQuery } from '../../lib/law-query';
+import { ConsultationHealthCard } from '../processes/consultation-health-card';
 import { ProcessesOverview } from '../processes/processes-overview';
 import { useLawSession } from '../session-context';
 import { formatCourtClock } from '../../lib/dates';
@@ -46,6 +47,7 @@ function Board({ canCreate }: { canCreate: boolean }) {
   return (
     <>
       <ProcessesOverview summary={query.data} />
+      <ConsultationHealthCard />
       <p className="module-dashboard__note">
         Atualizado às {formatCourtClock(query.data.generatedAt)}.
       </p>
