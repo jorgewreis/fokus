@@ -3,14 +3,30 @@ import type { Pool } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import { registerSectorMoveRoutes } from './sector-moves.js';
 import { registerProcessPeopleRoutes } from './process-people.js';
-import { isValidCnjNumber, isLawProcessRegistration, isLawProcessUpdate, LAW_LEGAL_PRIORITY_CODES, lawProcessDefendantRegistrationSchema, lawProcessDefendantSchema, lawProcessListSchema, lawProcessSummarySchema, LAW_PROCESS_UNIT_SITUATIONS, lawProcessSituationInputSchema, lawProcessRegistrationSchema, lawProcessUpdateSchema, lawProcessSchema, type LawLegalPriorityCode, type LawProcessDefendantRegistration, type LawProcessRegistration, type LawProcessUpdate } from '@fokus/contracts';
+import { isValidCnjNumber, isLawProcessRegistration, isLawProcessUpdate, LAW_LEGAL_PRIORITY_CODES, lawConsultationHealthSchema, lawProcessDefendantRegistrationSchema, lawProcessDefendantSchema, lawProcessListSchema, lawProcessSummarySchema, LAW_PROCESS_UNIT_SITUATIONS, lawProcessSituationInputSchema, lawProcessRegistrationSchema, lawProcessUpdateSchema, lawProcessSchema, type LawLegalPriorityCode, type LawProcessDefendantRegistration, type LawProcessRegistration, type LawProcessUpdate } from '@fokus/contracts';
 import type { CnjTableService } from './cnj-tables.js';
-import type { CourtConsultationService } from './court-consultations.js';
+import type { CourtConsultationService, CourtQueueStatus } from './court-consultations.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { InvalidCnjError, ProcessNotFoundError, ProcessPriorityLockedError, ProcessService, ProcessSummaryFilter, InvalidCpfError, InvalidDefendantIdentityError, DuplicateDefendantError, ProcessListService, DefendantService } from './processes.js';
 
-type CodeResolvers = { tables: Pick<CnjTableService, 'resolve'>; court: Pick<CourtConsultationService, 'describe'> };
+type CodeResolvers = {
+  tables: Pick<CnjTableService, 'resolve'>;
+  court: Pick<CourtConsultationService, 'describe' | 'queueStatus'>;
+};
+
+/** Soma por status da fila DataJud/DJEN para o card do painel (REI-853). */
+export function consultationHealthFromQueue(status: CourtQueueStatus) {
+  const of = (state: CourtQueueStatus['counts'][number]['status']) =>
+    status.counts.filter((count) => count.status === state).reduce((sum, count) => sum + count.total, 0);
+  return {
+    available: status.available,
+    pending: of('pending'),
+    running: of('running'),
+    failed: of('failed'),
+    oldestPendingAt: status.oldestPendingAt,
+  };
+}
 
 /** Nomes de classe e assuntos a partir dos números da tabela do CNJ: cópia local, depois a fonte externa, e por fim "Código N". */
 export async function namesFromCodes(resolvers: CodeResolvers, cnj: string, classCode: number | null | undefined,
@@ -122,6 +138,18 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     return lists.summary(session, authorization.role, new Date(), {
       ...(situation !== undefined && { situation }), ...(className !== undefined && { class: className }),
     });
+  });
+
+  // Saúde da fila no módulo Processos (REI-853): quem lê processos vê pendentes/esgotadas sem ir a Sistema › Integrações.
+  app.get('/processes/consultation-health', {
+    schema: { response: { 200: lawConsultationHealthSchema } },
+    config: { permission: 'process.read' },
+  }, async (request) => {
+    const { session } = lawContext(request);
+    if (!resolvers) {
+      return { available: false, pending: 0, running: 0, failed: 0, oldestPendingAt: null };
+    }
+    return consultationHealthFromQueue(await resolvers.court.queueStatus(session));
   });
 
   app.patch<{ Params: { cnj: string }; Body: LawProcessUpdate }>('/processes/:cnj', {

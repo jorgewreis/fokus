@@ -256,6 +256,15 @@ export interface LawProcessSummary {
   generatedAt: string;
 }
 
+/** Saúde da fila DataJud/DJEN no painel de Processos (REI-853). */
+export interface LawConsultationHealth {
+  available: boolean;
+  pending: number;
+  running: number;
+  failed: number;
+  oldestPendingAt: string | null;
+}
+
 export interface LawProcessSectorMove {
   id: string;
   fromSector: string | null;
@@ -557,6 +566,7 @@ export declare const lawProcessSchema: {
 export declare const lawProcessListItemSchema: Record<string, unknown>;
 export declare const lawProcessListSchema: Record<string, unknown>;
 export declare const lawProcessSummarySchema: Record<string, unknown>;
+export declare const lawConsultationHealthSchema: Record<string, unknown>;
 export declare const LAW_PROCESS_UNIT_SITUATIONS: readonly string[];
 export declare const lawProcessSituationInputSchema: Record<string, unknown>;
 export declare const LAW_PROCESS_PERSON_ROLES: readonly LawProcessPersonRole[];

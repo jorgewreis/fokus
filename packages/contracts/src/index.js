@@ -300,6 +300,19 @@ export const lawProcessSummarySchema = {
   },
 };
 
+/** Saúde da fila DataJud/DJEN no módulo Processos (REI-853): pendentes e esgotadas para quem lê processos. */
+export const lawConsultationHealthSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['available', 'pending', 'running', 'failed', 'oldestPendingAt'],
+  properties: {
+    available: { type: 'boolean' },
+    pending: { type: 'integer', minimum: 0 },
+    running: { type: 'integer', minimum: 0 },
+    failed: { type: 'integer', minimum: 0 },
+    oldestPendingAt: { type: ['string', 'null'], format: 'date-time' },
+  },
+};
+
 /**
  * Situações da unidade (cadastro manual e rótulos derivados do DataJud — REI-668).
  * Texto vazio limpa o campo. Editável mesmo após consulta ao DataJud.
