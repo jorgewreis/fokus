@@ -9,7 +9,7 @@ Revisado em 14/12/2026 (REI-795): nenhum workflow está órfão. Cada um tem gat
 |---|---|---|
 | `law-api-ci.yml` | PR para a `develop` ou a `main` e push na `develop` que tocam a API ou os pacotes dela | Qualidade da API, com MySQL de teste |
 | `law-web-ci.yml` | PR para a `develop` ou a `main` e push na `develop` que tocam o front ou os pacotes dele | Lint, tipos, unitários, e2e e build do front |
-| `law-dev-deploy.yml` | Manual | Publica no DEV (`law.ios1vcrime.com.br`). Também é o ensaio do que vai a produção |
+| `law-dev-deploy.yml` | Manual | Publica no DEV (`law.ios1vcrime.com.br`); escolha a branch no Run workflow (`develop` para ensaio). Também é o ensaio do que vai a produção |
 | `law-prod-deploy.yml` | Manual, com aprovação do environment `law-prod` | Publica em produção (`law.fokuscloud.com.br`) |
 | `law-deploy.yml` | Só chamado pelos dois acima | O trabalho de publicar: build, envio por SSH, migrações, troca de release, conferência e reversão |
 | `law-dev-ops.yml` | Manual | Operações do DEV: conferir o Node, backup, backup externo, ensaio de restauração |

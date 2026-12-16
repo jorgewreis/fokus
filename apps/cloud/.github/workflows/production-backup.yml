@@ -22,9 +22,20 @@ jobs:
           --health-cmd="mysqladmin ping -h localhost -uroot --password=restore-only-${{ github.run_id }}"
           --health-interval=10s --health-timeout=5s --health-retries=12
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Reach the server through WireGuard
+        env:
+          WG_CLIENT_PRIVATE_KEY: ${{ secrets.WG_CLIENT_PRIVATE_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_WG_HOST: ${{ secrets.DEPLOY_WG_HOST }}
+          DEPLOY_WG_ADDRESS: ${{ secrets.DEPLOY_WG_ADDRESS }}
+          DEPLOY_WG_PEER_PUBLIC_KEY: ${{ secrets.DEPLOY_WG_PEER_PUBLIC_KEY }}
+          DEPLOY_WG_ENDPOINT: ${{ secrets.DEPLOY_WG_ENDPOINT }}
+        run: python3 deploy/wireguard_ci.py up
       - name: Configure SSH and backup encryption
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
@@ -32,7 +43,7 @@ jobs:
           BACKUP_PASSPHRASE: ${{ secrets.FOKUS_BACKUP_PASSPHRASE }}
         run: |
           set -euo pipefail
-          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_PORT" && test -n "$DEPLOY_USER"
+          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_HOST_PUBLIC" && test -n "$DEPLOY_PORT" && test -n "$DEPLOY_USER"
           test -n "$DEPLOY_SSH_KEY" && test -n "$DEPLOY_KNOWN_HOSTS" && test -n "$BACKUP_PASSPHRASE"
           mkdir -p ~/.ssh "$RUNNER_TEMP/fokuscloud-backup"
           chmod 700 ~/.ssh "$RUNNER_TEMP/fokuscloud-backup"
@@ -44,12 +55,12 @@ jobs:
           fi
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+          python3 deploy/wireguard_ci.py remap-known-hosts
           printf '%s' "$BACKUP_PASSPHRASE" > "$RUNNER_TEMP/fokuscloud-backup-passphrase"
           chmod 600 "$RUNNER_TEMP/fokuscloud-backup-passphrase"
 
       - name: Create encrypted database and private-storage backups
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
@@ -98,3 +109,7 @@ jobs:
       - name: Remove runner passphrase file
         if: ${{ always() }}
         run: rm -f "$RUNNER_TEMP/fokuscloud-backup-passphrase"
+
+      - name: Tear down WireGuard
+        if: ${{ always() }}
+        run: python3 deploy/wireguard_ci.py down

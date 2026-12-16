@@ -11,7 +11,7 @@ As três lacunas apontadas abaixo mudaram de situação; o relato de 06/12 fica 
 
 - A branch `develop` existe no repositório (local e `origin/develop`). `law-api-ci.yml` e `law-web-ci.yml` disparam em `pull_request` e `push` para `develop`, filtrados por caminho.
 - A integração com MySQL roda no CI: o job `quality` de `law-api-ci.yml` executa `npm run test:law-api:integration` (`scripts/test/run-law-api-mysql-integration.sh`, contêiner MySQL por execução) junto com lint, typecheck, `test:law-api`, build e `security`.
-- O ambiente DEV existe e está documentado em `deploy/law-dev/README.md` (VPS da Vara, nginx/CloudPanel, módulo em iframe do shell da Vara, emissor OIDC `dev.fokuscloud.com.br`); a publicação é manual por `law-dev-deploy.yml` (`workflow_dispatch`, ref padrão `develop`) e as operações do servidor por `law-dev-ops.yml`.
+- O ambiente DEV existe e está documentado em `deploy/law-dev/README.md` (VPS da Vara, nginx/CloudPanel, módulo em iframe do shell da Vara, emissor OIDC `dev.fokuscloud.com.br`); a publicação é manual por `law-dev-deploy.yml` (`workflow_dispatch`, branch `develop` no seletor do Run workflow) e as operações do servidor por `law-dev-ops.yml`.
 - Os controles de convivência do ADR-0002 e a comprovação de segundo fator e de `acr`/`amr` no legado continuam fora do que este documento comprova; nada aqui os declara atendidos.
 - O critério de sucesso da transição (período de uso real sem controle paralelo) continua dependendo de operação real e decisão da chefia.
 
