@@ -967,6 +967,37 @@ test('filters the Acervo by class, sector and priority on the server and clears 
   await expect(page.getByRole('combobox', { name: 'Filtrar por classe' })).toHaveValue('');
 });
 
+test('filters the Acervo by sector origin and shows the optional Display column (REI-860)', async ({ page }) => {
+  const sector = (id: string, name: string, origin: 'manual' | 'datajud' | null, act: string | null) => ({
+    id, name, since: origin ? '2026-12-13T12:00:00.000Z' : null, origin, act,
+  });
+  const withSectors = [
+    { ...items[0]!, sector: sector('s-gab', 'Gabinete', 'manual', null) },
+    { ...items[1]!, sector: sector('s-car', 'Cartório', 'datajud', 'Sentença') },
+  ];
+  const calls = await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: withSectors } },
+    'GET /processes/summary': { status: 200, body: summary },
+    'GET /process-sectors': { status: 200, body: { sectors: [{ id: 's-gab', name: 'Gabinete' }, { id: 's-car', name: 'Cartório' }] } },
+  });
+  await page.goto('/processos/acervo');
+  const table = page.getByRole('table');
+  await expect(table.getByRole('button', { name: cnj, exact: true })).toBeVisible();
+  await expect(table.getByRole('columnheader', { name: 'Origem do setor' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Display' }).click();
+  await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Origem do setor').check();
+  await expect(table.getByRole('columnheader', { name: 'Origem do setor' })).toBeVisible();
+  await expect(table.getByRole('row').nth(1)).toContainText('Manual');
+  await expect(table.getByRole('row').nth(2)).toContainText('DataJud');
+  await page.getByRole('combobox', { name: 'Filtrar por origem do setor' }).selectOption('datajud');
+  await expect(page).toHaveURL(/origemSetor=datajud/);
+  await expect.poll(() => calls.some((call) => call.key === 'GET /processes' && call.query.includes('sectorOrigin=datajud'))).toBe(true);
+  await page.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page).not.toHaveURL(/origemSetor=/);
+  await expect(page.getByRole('combobox', { name: 'Filtrar por origem do setor' })).toHaveValue('');
+});
+
 // Desde a REI-843 o processo tem página própria: o endereço antigo leva a ela, e a capa volta ao card do Acervo.
 test('the old process page address opens the process page, which links back to the Acervo card', async ({ page }) => {
   await mockApi(page, {

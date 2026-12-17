@@ -8,11 +8,10 @@ import { invalidateLaw, lawQuery } from '../../lib/law-query';
 import { useLawSession } from '../session-context';
 import { ProcessDetailBody } from './process-detail';
 import { secrecyLabel, shortDate } from './labels';
+import { sectorOriginNoteLabels } from './sector-origin';
 import './processes.css';
 import './process-page.css';
 import '../tasks/tasks.css';
-
-const originLabel = { manual: 'movido manualmente', model: 'modelo', datajud: 'DataJud' } as const;
 
 /**
  * Página própria do processo (REI-843): capa com classe, assuntos, setor, situação e sigilo, e as abas do registro de
@@ -46,7 +45,7 @@ export function ProcessPage({ cnj }: { cnj: string }) {
         </div>
         <dl className="process-page__facts">
           <div><dt>Setor</dt><dd>{item.sector ? item.sector.name : '—'}
-            {item.sector?.since && item.sector.origin && <span> · desde {shortDate(item.sector.since)} ({originLabel[item.sector.origin]})</span>}</dd></div>
+            {item.sector?.since && item.sector.origin && <span> · desde {shortDate(item.sector.since)} ({sectorOriginNoteLabels[item.sector.origin]})</span>}</dd></div>
           <div><dt>Situação</dt><dd>{item.situation?.text ?? '—'}</dd></div>
           <div><dt>Sigilo</dt><dd>{secrecyLabel(item.confidentialityLevel)}</dd></div>
           <div><dt>Última consulta</dt><dd>{item.lastConsultedAt ? shortDate(item.lastConsultedAt) : '—'}</dd></div>

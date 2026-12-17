@@ -104,6 +104,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
   app.get<{ Querystring: {
     q?: string; limit?: number; sector?: string; class?: string; priority?: LawLegalPriorityCode;
     hasNews?: boolean; restricted?: boolean; situation?: string;
+    sectorOrigin?: 'manual' | 'model' | 'datajud' | 'none';
   } }>('/processes', {
     schema: {
       querystring: { type: 'object', additionalProperties: false, properties: {
@@ -113,6 +114,8 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
         // Drill-down dos KPIs (REI-849) e filtro do Acervo (REI-850): `none` ou rótulo da unidade.
         hasNews: { type: 'boolean' }, restricted: { type: 'boolean' },
         situation: { type: 'string', enum: ['none', ...LAW_PROCESS_UNIT_SITUATIONS] },
+        // Origem da movimentação de setor atual (REI-860).
+        sectorOrigin: { type: 'string', enum: ['manual', 'model', 'datajud', 'none'] },
         limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
       } },
       response: { 200: lawProcessListSchema },
@@ -126,6 +129,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
       ...(request.query.hasNews === true ? { hasNews: true } : {}),
       ...(request.query.restricted === true ? { restricted: true } : {}),
       ...(request.query.situation !== undefined ? { situation: request.query.situation } : {}),
+      ...(request.query.sectorOrigin !== undefined ? { sectorOrigin: request.query.sectorOrigin } : {}),
     });
     return { processes: processesList };
   });
