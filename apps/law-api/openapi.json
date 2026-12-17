@@ -28264,6 +28264,20 @@
           },
           {
             "schema": {
+              "type": "string",
+              "enum": [
+                "manual",
+                "model",
+                "datajud",
+                "none"
+              ]
+            },
+            "in": "query",
+            "name": "sectorOrigin",
+            "required": false
+          },
+          {
+            "schema": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,

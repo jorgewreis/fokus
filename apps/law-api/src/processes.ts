@@ -542,6 +542,8 @@ export class ProcessListService {
     query?: string; limit: number; sector?: string; className?: string; priority?: LawLegalPriorityCode;
     /** Drill-down dos KPIs do painel (REI-849): mesmos critérios do summary. */
     hasNews?: boolean; restricted?: boolean; situation?: string;
+    /** Origem da movimentação de setor atual (REI-860): manual, modelo, DataJud ou sem movimento. */
+    sectorOrigin?: 'manual' | 'model' | 'datajud' | 'none';
   }): Promise<LawProcessListItem[]> {
     const moves = new SectorMoveService(this.pool);
     const resolved = await moves.resolve(session.tenant);
@@ -551,6 +553,12 @@ export class ProcessListService {
         ? { sql: ' AND (NOT EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id) OR EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id AND ps.sector_id = ?))', values: [options.sector] }
         : { sql: ' AND EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id AND ps.sector_id = ?)', values: [options.sector] }
       : { sql: '', values: [] as string[] };
+    // Origem do setor atual (REI-860): `none` = nunca movido; demais = `law_process_sectors.origin`.
+    const bySectorOrigin = options.sectorOrigin === 'none'
+      ? { sql: ' AND NOT EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id)', values: [] as string[] }
+      : options.sectorOrigin
+        ? { sql: ' AND EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id AND ps.origin = ?)', values: [options.sectorOrigin] }
+        : { sql: '', values: [] as string[] };
     const visibility = processVisibilitySql('p', session, role);
     // Busca do Acervo (REI-856): CNJ por dígitos e/ou nome de parte vinculada (law_process_people).
     const raw = (options.query ?? '').trim();
@@ -610,10 +618,10 @@ export class ProcessListService {
         EXISTS (SELECT 1 FROM law_court_consultations c WHERE c.organization_id = p.organization_id
           AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.has_news = TRUE) AS hasNews
       FROM law_processes p
-      WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}${search}${bySector.sql}${byClass.sql}${byPriority.sql}${byNews.sql}${byRestricted.sql}${bySituation.sql}
+      WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}${search}${bySector.sql}${bySectorOrigin.sql}${byClass.sql}${byPriority.sql}${byNews.sql}${byRestricted.sql}${bySituation.sql}
       ORDER BY p.created_at DESC, p.process_id
       ${limitSql}
-    `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...searchValues, ...bySector.values, ...byClass.values, ...byPriority.values, ...byNews.values, ...byRestricted.values, ...bySituation.values]);
+    `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...searchValues, ...bySector.values, ...bySectorOrigin.values, ...byClass.values, ...byPriority.values, ...byNews.values, ...byRestricted.values, ...bySituation.values]);
     const sectors = await moves.currentFor(session.tenant, rows.map((row) => row.processId));
     const items = rows.map((row) => {
       const movement = latestMovement(row.datajudEntries);

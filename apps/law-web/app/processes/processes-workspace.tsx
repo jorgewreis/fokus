@@ -14,16 +14,25 @@ import { useLawSession } from '../session-context';
 import { legalPriorityLabels } from '../tasks/format';
 import { applyPanelPatch, ProcessDetailBody, type PanelPatch } from './process-detail';
 import { parseSecrecyLevel, secrecyLabel, shortDate } from './labels';
+import {
+  isSectorOriginFilter,
+  SECTOR_MOVE_ORIGINS,
+  sectorOriginColumnLabel,
+  sectorOriginLabels,
+  sectorOriginNoteLabels,
+} from './sector-origin';
 import './processes-workspace.css';
 import { elapsedDays } from '../../lib/dates';
 
-type Column = 'sector' | 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
+type Column = 'sector' | 'sectorOrigin' | 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
 const columnNames: Record<Column, string> = {
-  sector: 'Setor', subjects: 'Assuntos', situation: 'Situação', lastConsulted: 'Última consulta', secrecy: 'Sigilo',
+  sector: 'Setor', sectorOrigin: 'Origem do setor', subjects: 'Assuntos', situation: 'Situação',
+  lastConsulted: 'Última consulta', secrecy: 'Sigilo',
 };
+/** Colunas ligadas por padrão; origem do setor fica no Display (REI-860). */
+const defaultColumns: Column[] = ['sector', 'subjects', 'situation', 'lastConsulted', 'secrecy'];
 const allColumns = Object.keys(columnNames) as Column[];
 
-const originLabel = { manual: 'movido manualmente', model: 'modelo', datajud: 'DataJud' } as const;
 const SECTOR_CLASS = (name: string) => (name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() === 'gabinete' ? 'processes-sector--gabinete' : 'processes-sector--cartorio');
 
 function daysAgo(iso: string): string {
@@ -80,7 +89,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const registeredLevel = parseSecrecyLevel(params.get('sigilo') ?? '');
   const registeredOk = Boolean(registeredCnj) && registeredLevel !== null;
   const [query, setQuery] = useState(() => deepCnj ?? '');
-  const [shown, setShown] = useState<Column[]>(allColumns);
+  const [shown, setShown] = useState<Column[]>(defaultColumns);
   const [menuOpen, setMenuOpen] = useState(false);
   // Filtros do Acervo (REI-736): ficam na URL para sobreviver ao voltar da página do processo.
   const sectorFilter = params.get('setor');
@@ -91,6 +100,9 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const newsFilter = params.get('novidade') === '1';
   const restrictedFilter = params.get('restritos') === '1';
   const situationFilter = params.get('situacao');
+  // Origem da movimentação de setor (REI-860).
+  const sectorOriginParam = params.get('origemSetor');
+  const sectorOriginFilter = isSectorOriginFilter(sectorOriginParam) ? sectorOriginParam : null;
   const [moveFailed, setMoveFailed] = useState(false);
   // Deep-link REI-673: URL `cnj` é a fonte; selectedCnj cobre o clique antes do router atualizar.
   const [selectedCnj, setSelectedCnj] = useState<string | null>(() => deepCnj);
@@ -112,6 +124,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const situationOk = situationFilter === 'none'
     || (LAW_PROCESS_UNIT_SITUATIONS as readonly string[]).includes(situationFilter ?? '');
   if (situationOk && situationFilter) search.set('situation', situationFilter);
+  if (sectorOriginFilter) search.set('sectorOrigin', sectorOriginFilter);
   const suffix = search.toString() ? `?${search.toString()}` : '';
   // Ao mudar a busca ou um filtro, a lista anterior fica na tela até chegar a nova (keepPreviousData), como antes.
   const list = useQuery({ ...lawQuery<{ processes: LawProcessListItem[] }>(`/processes${suffix}`), placeholderData: keepPreviousData });
@@ -204,10 +217,10 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     router.replace(qs ? `/processos/acervo?${qs}` : '/processos/acervo', { scroll: false });
   }
   const writeCnjParam = (cnj: string | null) => writeParams({ cnj });
-  const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter || newsFilter || restrictedFilter || situationOk);
+  const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter || newsFilter || restrictedFilter || situationOk || sectorOriginFilter);
   function clearFilters() {
     setQuery('');
-    writeParams({ setor: null, classe: null, prioridade: null, cnj: null, novidade: null, restritos: null, situacao: null });
+    writeParams({ setor: null, classe: null, prioridade: null, cnj: null, novidade: null, restritos: null, situacao: null, origemSetor: null });
   }
 
   // Abrir, trocar e fechar o card acontecem numa transição: o <ViewTransition> do card desliza para dentro, para fora ou
@@ -262,6 +275,10 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
           <select aria-label="Filtrar por setor" value={sectorFilter ?? ''} onChange={(event) => writeParams({ setor: event.target.value || null })}>
             <option value="">Todos os setores</option>
             {targets.map((target) => <option key={target.id} value={target.id}>{target.name}</option>)}
+          </select>
+          <select aria-label="Filtrar por origem do setor" value={sectorOriginFilter ?? ''} onChange={(event) => writeParams({ origemSetor: event.target.value || null })}>
+            <option value="">Todas as origens do setor</option>
+            {SECTOR_MOVE_ORIGINS.map((origin) => <option key={origin} value={origin}>{sectorOriginLabels[origin]}</option>)}
           </select>
           <select aria-label="Filtrar por prioridade" value={priorityFilter ?? ''} onChange={(event) => writeParams({ prioridade: event.target.value || null })}>
             <option value="">Todas as prioridades</option>
@@ -346,8 +363,9 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             ) },
             { id: 'sector', header: 'Setor', cell: (item) => (item.sector ? (
                 <span className="processes-sector"><span className={`processes-tag ${SECTOR_CLASS(item.sector.name)}`}>{item.sector.name}</span>
-                  {item.sector.since && item.sector.origin && <span className="processes-sector-note">{`${daysAgo(item.sector.since)} · ${item.sector.act ? `${item.sector.act} · ` : ''}${originLabel[item.sector.origin]}`}</span>}</span>
+                  {item.sector.since && item.sector.origin && <span className="processes-sector-note">{`${daysAgo(item.sector.since)} · ${item.sector.act ? `${item.sector.act} · ` : ''}${sectorOriginNoteLabels[item.sector.origin]}`}</span>}</span>
               ) : '—') },
+            { id: 'sectorOrigin', header: 'Origem do setor', cell: (item) => sectorOriginColumnLabel(item.sector?.origin) },
             { id: 'subjects', header: 'Assuntos', cell: (item) => (item.subjects.length > 0 ? item.subjects.join(' · ') : '—') },
             { id: 'situation', header: 'Situação', cell: (item) => item.situation?.text ?? '—' },
             { id: 'lastConsulted', header: 'Última consulta', className: 'processes-date', cell: (item) => (item.lastConsultedAt && item.lastConsultedSource ? shortDate(item.lastConsultedAt) : '—') },

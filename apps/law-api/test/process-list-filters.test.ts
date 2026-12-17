@@ -78,6 +78,32 @@ describe('filtro por situação no Acervo (REI-850)', () => {
   });
 });
 
+describe('filtro por origem do setor no Acervo (REI-860)', () => {
+  it('filtra por origin em law_process_sectors quando a origem é informada', async () => {
+    const { pool, calls } = recordingPool();
+    await new ProcessListService(pool).list(session, 'lead', { limit: 50, sectorOrigin: 'datajud' });
+    const { sql, values } = listQuery(calls);
+    expect(sql).toContain('ps.origin = ?');
+    expect(values).toContain('datajud');
+  });
+
+  it('filtra processos sem movimento de setor quando a origem é none', async () => {
+    const { pool, calls } = recordingPool();
+    await new ProcessListService(pool).list(session, 'lead', { limit: 50, sectorOrigin: 'none' });
+    const { sql, values } = listQuery(calls);
+    expect(sql).toContain('NOT EXISTS (SELECT 1 FROM law_process_sectors ps');
+    expect(sql).not.toContain('ps.origin = ?');
+    expect(values).not.toContain('none');
+  });
+
+  it('não acrescenta condição de origem quando o filtro é omitido', async () => {
+    const { pool, calls } = recordingPool();
+    await new ProcessListService(pool).list(session, 'lead', { limit: 50 });
+    const { sql } = listQuery(calls);
+    expect(sql).not.toContain('ps.origin = ?');
+  });
+});
+
 describe('busca por nome da parte no Acervo (REI-856)', () => {
   it('casa nome (e nome fantasia) em pessoas vinculadas, sem filtrar CNJ', async () => {
     const { pool, calls } = recordingPool();
