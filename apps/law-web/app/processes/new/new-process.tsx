@@ -1,6 +1,6 @@
 'use client';
 
-import { Button, PageShell, StateCard } from '@fokus/ui';
+import { Button, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { isValidCnjNumber, type LawLegalPriorityCode, type LawProcess, type LawProcessPreview } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -11,6 +11,13 @@ import { fetchLaw, lawQuery } from '../../../lib/law-query';
 import { useLawSession } from '../../session-context';
 import { LAW_LEGAL_PRIORITY_CODES, legalPriorityLabels, toggleLegalPriority } from '../legal-priorities';
 import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel, secrecyLevels } from '../labels';
+import {
+  PREVIEW_BLOCKED_NOTE,
+  PREVIEW_CONSULTING_LABEL,
+  PREVIEW_EMPTY_NOTE,
+  PREVIEW_FILLED_SEAL,
+  previewOutcome,
+} from './new-process-preview-model';
 import './new-process.css';
 
 const failures: Record<string, string> = {
@@ -64,7 +71,6 @@ function Form() {
   const typed = cnj.trim();
   const valid = isValidCnjNumber(typed);
   const complete = typed.replace(/\D/g, '').length >= 20;
-  const blocksPreview = level >= 2;
   // Prévia DataJud: graus 0–1. Disparo pós-cadastro: só grau 0 (API: 409 court_consultation_restricted).
   const allowsPreview = level < 2;
   const allowsConsultationRequest = level === 0;
@@ -81,10 +87,11 @@ function Form() {
     : answer.isSuccess ? { status: 'ready', data: answer.data }
       : answer.isError ? { status: 'failed' } : { status: 'loading' };
 
-  const fromSource = preview.status === 'ready' && preview.data.found ? preview.data : null;
+  const outcome = valid ? previewOutcome(preview, allowsPreview) : { kind: 'idle' as const };
+  const fromSource = outcome.kind === 'filled' && preview.status === 'ready' ? preview.data : null;
   const classValue: Named | null = fromSource ? fromSource.class : manualClass;
   const subjectValues: Named[] = fromSource ? fromSource.subjects : manualSubjects;
-  const manualOpen = valid && preview.status !== 'loading' && !fromSource;
+  const manualOpen = valid && outcome.kind !== 'consulting' && !fromSource;
 
   const setClass = async () => {
     const code = Number(classInput);
@@ -157,16 +164,27 @@ function Form() {
           ))}
         </select>
       </label>
-      {preview.status === 'loading' && <span className="processes-help" role="status">Consultando o DataJud…</span>}
       {blocksConsultation && valid && <span className="processes-help" role="status">{COURT_CONSULTATION_RESTRICTED_NOTE}</span>}
-      {blocksPreview && valid && (
-        <span className="processes-help">A prévia do DataJud também não é pedida neste grau. Informe classe e assuntos pelo número da tabela do CNJ.</span>
+      {outcome.kind === 'consulting' && (
+        <div className="processes-preview" role="status" aria-live="polite" aria-label={PREVIEW_CONSULTING_LABEL}>
+          <LoadingState variant="lines" count={2} label={PREVIEW_CONSULTING_LABEL} />
+        </div>
       )}
-      {valid && allowsPreview && (preview.status === 'failed' || (preview.status === 'ready' && !preview.data.found)) && (
-        <span className="processes-help">O DataJud não respondeu para este número agora. Isso não significa que o processo não exista. Informe classe e assuntos pelo número da tabela do CNJ.</span>
+      {outcome.kind === 'filled' && (
+        <p className="processes-preview-seal" role="status">{PREVIEW_FILLED_SEAL}</p>
+      )}
+      {outcome.kind === 'blocked' && valid && (
+        <span className="processes-help">{PREVIEW_BLOCKED_NOTE}</span>
+      )}
+      {outcome.kind === 'empty' && (
+        <span className="processes-help" role="status">{PREVIEW_EMPTY_NOTE}</span>
       )}
       <div className="processes-field">Classe
-        <span className="processes-value" data-locked={fromSource ? 'true' : undefined}>{classValue ? label(classValue) : 'Não informada'}</span>
+        {outcome.kind === 'consulting' ? (
+          <LoadingState variant="lines" count={1} label="Carregando a classe…" />
+        ) : (
+          <span className="processes-value" data-locked={fromSource ? 'true' : undefined}>{classValue ? label(classValue) : 'Não informada'}</span>
+        )}
         {fromSource && <span className="processes-help">Preenchida pelo DataJud e bloqueada para edição.</span>}
         {manualOpen && (
           <span className="processes-code">
@@ -177,7 +195,9 @@ function Form() {
         )}
       </div>
       <div className="processes-field">Assuntos
-        {subjectValues.length === 0 ? <span className="processes-value">Nenhum informado</span> : (
+        {outcome.kind === 'consulting' ? (
+          <LoadingState variant="lines" count={2} label="Carregando os assuntos…" />
+        ) : subjectValues.length === 0 ? <span className="processes-value">Nenhum informado</span> : (
           <ul className="processes-subjects">
             {subjectValues.map((item) => (
               <li key={item.code}><span className="processes-value">{label(item)}</span>
