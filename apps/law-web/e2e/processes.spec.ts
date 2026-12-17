@@ -158,8 +158,16 @@ test('keeps the process list free of the panel', async ({ page }) => {
 test('searches by CNJ number on the server', async ({ page }) => {
   const calls = await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: items } } });
   await page.goto('/processes');
-  await page.getByLabel('Buscar por número CNJ').fill('0000002');
+  await page.getByLabel('Buscar por CNJ ou nome da parte').fill('0000002');
   await expect.poll(() => calls.some((call) => call.key === 'GET /processes' && call.query === '?q=0000002')).toBe(true);
+});
+
+test('searches by party name on the server (REI-856)', async ({ page }) => {
+  const calls = await mockApi(page, { ...both, 'GET /processes': { status: 200, body: { processes: items } } });
+  await page.goto('/processes');
+  await page.getByLabel('Buscar por CNJ ou nome da parte').fill('Vítima Sintética');
+  // A lista monta `q` com URLSearchParams (espaço vira `+`), não encodeURIComponent (`%20`).
+  await expect.poll(() => calls.some((call) => call.key === 'GET /processes' && call.query === `?${new URLSearchParams({ q: 'Vítima Sintética' })}`)).toBe(true);
 });
 
 test('shows the empty, error and no-permission states', async ({ page }) => {

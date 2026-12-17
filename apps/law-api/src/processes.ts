@@ -21,6 +21,7 @@ import {
 import { isValidCpf, type LawSession } from '@fokus/auth';
 import { canReadProcessInScope, processVisibilitySql, type LawRole } from './authorization.js';
 import { recordAudit } from './audit-log.js';
+import { likeContains } from './sql-like.js';
 
 type ProcessRow = RowDataPacket & {
   processId: string;
@@ -536,8 +537,27 @@ export class ProcessListService {
         : { sql: ' AND EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id AND ps.sector_id = ?)', values: [options.sector] }
       : { sql: '', values: [] as string[] };
     const visibility = processVisibilitySql('p', session, role);
-    const digits = (options.query ?? '').replace(/\D/g, '');
-    const search = digits.length > 0 ? ' AND p.cnj_digits LIKE ?' : '';
+    // Busca do Acervo (REI-856): CNJ por dígitos e/ou nome de parte vinculada (law_process_people).
+    const raw = (options.query ?? '').trim();
+    const digits = raw.replace(/\D/g, '');
+    const nameNeedle = raw.replace(/\d+/g, ' ').replace(/[.\-/]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const searchParts: string[] = [];
+    const searchValues: string[] = [];
+    if (digits.length > 0) {
+      searchParts.push('p.cnj_digits LIKE ?');
+      searchValues.push(`${digits}%`);
+    }
+    if (nameNeedle.length > 0) {
+      searchParts.push(`EXISTS (
+        SELECT 1 FROM law_process_people l
+        JOIN law_people pe ON pe.organization_id = l.organization_id AND pe.unit_id = l.unit_id AND pe.person_id = l.person_id
+        WHERE l.organization_id = p.organization_id AND l.unit_id = p.unit_id AND l.process_id = p.process_id
+          AND (pe.full_name LIKE ? OR pe.trade_name LIKE ?)
+      )`);
+      const pattern = likeContains(nameNeedle);
+      searchValues.push(pattern, pattern);
+    }
+    const search = searchParts.length > 0 ? ` AND (${searchParts.join(' OR ')})` : '';
     // Filtros do Acervo (REI-736): classe exata e prioridade legal declarada no processo.
     const byClass = options.className ? { sql: ' AND p.class_name = ?', values: [options.className] } : { sql: '', values: [] as string[] };
     const byPriority = options.priority
@@ -578,7 +598,7 @@ export class ProcessListService {
       WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}${search}${bySector.sql}${byClass.sql}${byPriority.sql}${byNews.sql}${byRestricted.sql}${bySituation.sql}
       ORDER BY p.created_at DESC, p.process_id
       ${limitSql}
-    `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...(digits ? [`${digits}%`] : []), ...bySector.values, ...byClass.values, ...byPriority.values, ...byNews.values, ...byRestricted.values, ...bySituation.values]);
+    `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...searchValues, ...bySector.values, ...byClass.values, ...byPriority.values, ...byNews.values, ...byRestricted.values, ...bySituation.values]);
     const sectors = await moves.currentFor(session.tenant, rows.map((row) => row.processId));
     const items = rows.map((row) => {
       const movement = latestMovement(row.datajudEntries);

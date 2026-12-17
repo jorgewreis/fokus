@@ -8,7 +8,7 @@ Quatro indicadores: **Processos cadastrados**, **Com novidade** (processos com m
 ## Acervo
 Lista os processos da unidade que o perfil pode ver. Processos com sigilo que o perfil não alcança não aparecem na lista, na busca nem nos totais.
 
-- **Busca por número CNJ** e três **filtros** (classe, setor e prioridade). Os filtros são aplicados no servidor, sobre todos os processos, e não só sobre a página aberta; o botão de limpar volta à lista inteira.
+- **Busca por número CNJ ou nome da parte** (réu, vítima e demais pessoas vinculadas) e **filtros** (classe, situação, setor e prioridade). Os filtros são aplicados no servidor, sobre todos os processos, e não só sobre a página aberta; o botão de limpar volta à lista inteira.
 - **Display** escolhe as colunas exibidas: Setor, Assuntos, Situação, Última consulta e Sigilo. A escolha vale só enquanto a tela está aberta e volta ao padrão (todas as colunas) ao recarregar.
 - **Menu da linha:** "Mover para o <setor>" muda o processo de setor, e o card abre ao clicar na linha.
 - **Cadastrar processo** leva à tela Novo processo e só aparece para quem pode criar (`process.create`).

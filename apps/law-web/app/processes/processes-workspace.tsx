@@ -247,7 +247,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     <section className="tasks-panel processes-panel" aria-label="Lista de processos">
       <div className="processes-toolbar">
         <div className="processes-filters">
-          <input type="search" placeholder="Buscar por número CNJ" aria-label="Buscar por número CNJ" value={query}
+          <input type="search" placeholder="Buscar por CNJ ou nome da parte" aria-label="Buscar por CNJ ou nome da parte" value={query}
             onChange={(event) => setQuery(event.target.value)} />
           <select aria-label="Filtrar por classe" value={classFilter ?? ''} onChange={(event) => writeParams({ classe: event.target.value || null })}>
             <option value="">Todas as classes</option>
