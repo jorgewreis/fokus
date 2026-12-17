@@ -3,6 +3,7 @@
 import { CourtConsultationsBlock } from '../tasks/court-consultations';
 import { InclusionsBlock } from './inclusions-block';
 import { LinkedTasksBlock } from './linked-tasks-block';
+import { ProcessHistoryBlock } from './process-history-block';
 import { ProcessPeopleBlock } from './process-people-block';
 import { ProcessSheet } from './process-sheet';
 import { COURT_CONSULTATION_RESTRICTED_NOTE } from './labels';
@@ -34,4 +35,8 @@ registerProcessPanel({
 registerProcessPanel({
   id: 'tarefas', label: 'Tarefas', order: 30, preload: true,
   Component: ({ item, onCount }) => <LinkedTasksBlock key={`t-${item.cnj}`} cnj={item.cnj} onCount={onCount} />,
+});
+registerProcessPanel({
+  id: 'historico', label: 'Histórico', order: 40, permission: 'process.read', preload: true,
+  Component: ({ item, onCount }) => <ProcessHistoryBlock key={`h-${item.cnj}`} cnj={item.cnj} onCount={onCount} />,
 });

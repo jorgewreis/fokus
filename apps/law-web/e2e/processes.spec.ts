@@ -31,6 +31,9 @@ const detailReads = {
   [`GET /processes/${cnj2}`]: { status: 200, body: processDetail(items[1]!) },
   // Pré-carga da aba Expedições (REI-857); testes específicos sobrescrevem.
   'GET /workspaces/space/expedition-list': { status: 200, body: emptyExpeditions },
+  // Pré-carga da aba Histórico (REI-858); testes específicos sobrescrevem.
+  [`GET /processes/${cnj}/history`]: { status: 200, body: { events: [] } },
+  [`GET /processes/${cnj2}/history`]: { status: 200, body: { events: [] } },
 };
 const capture = process.env.CAPTURE_DIR;
 const shot = async (page: import('@playwright/test').Page, name: string) => {
@@ -804,6 +807,40 @@ test('shows the expeditions linked to the process in the detail (REI-857)', asyn
   await expect(linked).toContainText('Ofício sintético');
   await expect(linked).not.toContainText('Outra expedição');
   await expect(linked.getByRole('link', { name: 'Abrir em Expedições' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
+});
+
+test('shows process history of secrecy, situation, class and inclusions (REI-858)', async ({ page }) => {
+  await mockApi(page, {
+    ...both,
+    ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
+    [`GET /processes/${cnj}/history`]: { status: 200, body: { events: [
+      {
+        id: 'e1', occurredAt: '2026-12-16T21:00:00.000Z', action: 'process.updated',
+        text: 'Ana alterou o cadastro do processo.',
+        actor: { subject: 'ana', name: 'Ana' },
+        changes: [{ label: 'Grau de sigilo', before: 'Público', after: 'Sigilo médio' }],
+      },
+      {
+        id: 'e2', occurredAt: '2026-12-16T19:00:00.000Z', action: 'process.situation.changed',
+        text: 'Ana alterou a situação do processo.',
+        actor: { subject: 'ana', name: 'Ana' },
+        changes: [{ label: 'Situação', before: '—', after: 'Suspenso' }],
+      },
+    ] } },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await expect(detail.getByRole('tab', { name: /Histórico\s*2/ })).toBeVisible();
+  await detail.getByRole('tab', { name: /Histórico/ }).click();
+  const history = detail.getByRole('region', { name: 'Histórico do processo' });
+  await expect(history).toContainText('2 eventos');
+  await expect(history).toContainText('Ana alterou o cadastro do processo.');
+  await expect(history).toContainText('Grau de sigilo: Público → Sigilo médio');
+  await expect(history).toContainText('Ana alterou a situação do processo.');
 });
 
 test('opens the process detail from ?cnj= and keeps the URL in sync', async ({ page }) => {

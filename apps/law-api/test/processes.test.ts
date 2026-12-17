@@ -308,6 +308,10 @@ describe('Law process registry', () => {
     const event = audit.find((entry) => entry.action === 'process.updated');
     expect(event?.eventData).toContain('"previousConfidentialityLevel":0');
     expect(event?.eventData).toContain('"confidentialityLevel":3');
+    // REI-858: before/after vira changes legível no histórico da ficha.
+    expect(event?.eventData).toContain('"changes"');
+    expect(event?.eventData).toContain('"confidentialityLevel":{"from":0,"to":3}');
+    expect(event?.eventData).toContain('"className":{"from":"Classe inicial","to":"Classe corrigida"}');
     expect(event?.eventData).not.toContain(cnj);
     expect(audit.some((entry) => entry.action === 'process.inclusion.autogranted'
       && entry.eventData.includes('"reason":"update"'))).toBe(true);

@@ -579,6 +579,25 @@ export declare const lawProcessSummarySchema: Record<string, unknown>;
 export declare const lawConsultationHealthSchema: Record<string, unknown>;
 export declare const LAW_PROCESS_UNIT_SITUATIONS: readonly string[];
 export declare const lawProcessSituationInputSchema: Record<string, unknown>;
+/** Evento do histórico de sigilo, situação, classe e inclusões (REI-858). */
+export interface LawProcessHistoryChange {
+  label: string;
+  before: string;
+  after: string;
+}
+export interface LawProcessHistoryEvent {
+  id: string;
+  occurredAt: string;
+  action: string;
+  text: string;
+  actor: { subject: string; name: string };
+  changes: LawProcessHistoryChange[];
+}
+export interface LawProcessHistory {
+  events: LawProcessHistoryEvent[];
+}
+export declare const lawProcessHistoryEventSchema: Record<string, unknown>;
+export declare const lawProcessHistorySchema: Record<string, unknown>;
 export declare const LAW_PROCESS_PERSON_ROLES: readonly LawProcessPersonRole[];
 export declare const LAW_PROCESS_PERSON_ROLE_LABELS: Readonly<Record<LawProcessPersonRole, string>>;
 export type LawProcessPersonRole = 'defendant' | 'victim' | 'defense_witness' | 'prosecution_witness' | 'public_defender'

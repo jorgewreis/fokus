@@ -284,6 +284,7 @@ export class ProcessService {
         if (locked.some((code) => !input.legalPriorities!.includes(code))) throw new ProcessPriorityLockedError();
       }
       const previousLevel = Number(row.confidentialityLevel);
+      const previousClassName = row.className;
       const nextLevel = input.confidentialityLevel ?? previousLevel;
       const nextClass = input.className !== undefined ? input.className : row.className;
       // Nome digitado sem código apaga o código antigo, para que nome e código nunca divirjam.
@@ -356,7 +357,21 @@ export class ProcessService {
         eventData.previousConfidentialityLevel = previousLevel;
         eventData.confidentialityLevel = nextLevel;
       }
-      const audit = await recordAudit(connection, session, { action: 'process.updated', resourceType: 'process', resourceId: row.processId, data: eventData });
+      // before/after alimenta `changes` legível no histórico da ficha (REI-858): só sigilo e classe.
+      const before: Record<string, unknown> = {};
+      const after: Record<string, unknown> = {};
+      if (changed.includes('confidentialityLevel')) {
+        before.confidentialityLevel = previousLevel;
+        after.confidentialityLevel = nextLevel;
+      }
+      if (changed.includes('className')) {
+        before.className = previousClassName;
+        after.className = nextClass;
+      }
+      const audit = await recordAudit(connection, session, {
+        action: 'process.updated', resourceType: 'process', resourceId: row.processId,
+        data: eventData, before: Object.keys(before).length ? before : undefined, after: Object.keys(after).length ? after : undefined,
+      });
       if (audit.affectedRows !== 1) throw new Error('Process update audit event was not recorded.');
       await connection.commit();
       return mapProcess(session, row, details);
