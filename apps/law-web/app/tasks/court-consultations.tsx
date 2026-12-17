@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { invalidateLaw, lawQuery } from '../../lib/law-query';
 import { COURT_CONSULTATION_RESTRICTED_NOTE } from '../processes/labels';
+import { processRefreshText } from '../sistema/integracoes/integrations-model';
 import { ActionMenu } from './task-table';
 import { TaskTitle } from './task-title';
 import { LoadingState } from '@fokus/ui';
@@ -57,7 +58,14 @@ type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; li
  * What the external bases returned for the case, with source and date. The lookup runs in the background:
  * this block only asks for it and shows the answer. It never edits the case or its tasks.
  */
-export function CourtConsultationsBlock({ cnj, confidentialityLevel }: { cnj: string; confidentialityLevel?: number }) {
+export function CourtConsultationsBlock({
+  cnj, confidentialityLevel = 0, situationText = null,
+}: {
+  cnj: string;
+  confidentialityLevel?: number;
+  /** Situação da unidade (ou derivada) para explicar reconsulta desligada (REI-861). */
+  situationText?: string | null;
+}) {
   const [message, setMessage] = useState<string | null>(null);
   const [watching, setWatching] = useState(0);
   const [allEntries, setAllEntries] = useState(false);
@@ -155,6 +163,13 @@ export function CourtConsultationsBlock({ cnj, confidentialityLevel }: { cnj: st
   }
   const anySuccess = list.consultations.some(succeeded);
   const busy = list.consultations.some((item) => item.status === 'pending' || item.status === 'running');
+  const refresh = list.refresh ?? { enabled: false, maxAgeHours: 0, workerIntervalMs: 0 };
+  const refreshPolicy = processRefreshText(refresh, list.available, {
+    confidentialityLevel,
+    situationText,
+    lastConsultedAt: lastConsultedAt ?? null,
+    waitingWorker: busy,
+  });
   return (
     <section className={`panel-process panel-consultations consult${anySuccess ? ' panel-consultations--ok' : ''}`} aria-label="Consultas externas">
       <div className="consult__head">
@@ -170,11 +185,12 @@ export function CourtConsultationsBlock({ cnj, confidentialityLevel }: { cnj: st
       </div>
       {!list.available && (
         <p className="panel-note consult__pad" role="status">
-          {confidentialityLevel !== undefined && confidentialityLevel >= 1
+          {confidentialityLevel >= 1
             ? COURT_CONSULTATION_RESTRICTED_NOTE
             : 'A consulta externa não está disponível neste ambiente ou para este processo.'}
         </p>
       )}
+      <p className="panel-stamp consult__pad" role="status" data-testid="consultation-refresh-policy">{refreshPolicy}</p>
       {list.consultations.length === 0 && list.available && (
         <p className="panel-note consult__pad">Nenhuma consulta feita ainda. A ausência de consulta não indica que não haja movimentações ou publicações.</p>
       )}

@@ -1196,7 +1196,12 @@ export interface LawCourtConsultation {
   failure: { reason: 'rate_limited' | 'timeout' | 'upstream_error' | 'invalid_response' | 'network'; nextAttemptAt: string | null } | null;
   notice: string;
 }
-export interface LawCourtConsultationList { available: boolean; consultations: LawCourtConsultation[] }
+export interface LawCourtConsultationList {
+  available: boolean;
+  consultations: LawCourtConsultation[];
+  /** Política de nova consulta periódica da unidade (REI-861); a ficha espelha o texto de Integrações. */
+  refresh: { enabled: boolean; maxAgeHours: number; workerIntervalMs: number };
+}
 export interface LawMovementTaskRef {
   id: string;
   title: string;

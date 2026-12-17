@@ -1,4 +1,5 @@
 import type { LawIntegrationStatus } from '@fokus/contracts';
+import { formatInCourt } from '../../../lib/dates';
 
 /** Sistema › Integrações (REI-843): textos e contas da tela, sem React, para os testes. */
 
@@ -44,6 +45,58 @@ export function refreshText(refresh: LawIntegrationStatus['consultations']['refr
   if (refresh.workerIntervalMs === 0) return 'O processamento da fila está desligado neste ambiente: os pedidos ficam aguardando.';
   if (!refresh.enabled) return 'A fila é processada, mas a nova consulta periódica está desligada: só há consulta quando alguém pede.';
   return `Processos ativos sem sigilo são consultados de novo quando a última resposta tem mais de ${refresh.maxAgeHours} horas.`;
+}
+
+/** Situação manual/derivada que tira o processo da reconsulta periódica (ACTIVE_FOR_REFRESH na API). */
+export function situationBlocksRefresh(situationText: string | null | undefined): boolean {
+  const text = (situationText ?? '').toLowerCase();
+  return text.includes('arquiv') || text.includes('baixad');
+}
+
+type ProcessRefreshContext = {
+  confidentialityLevel: number;
+  situationText: string | null | undefined;
+  lastConsultedAt: string | null;
+  waitingWorker: boolean;
+};
+
+/**
+ * Política de reconsulta na ficha do processo (REI-861): espelha `refreshText` e explica por que este processo
+ * fica de fora (sigilo ≥ 1 ou arquivado/baixado), ou a próxima janela / fila aguardando worker.
+ */
+export function processRefreshText(
+  refresh: LawIntegrationStatus['consultations']['refresh'],
+  sourcesAvailable: boolean,
+  process: ProcessRefreshContext,
+): string {
+  // Restrições do processo vêm antes do ambiente: a ficha já mostra o aviso de sigilo, e a política explica a reconsulta.
+  if (process.confidentialityLevel >= 1) {
+    return 'A reconsulta periódica está desligada neste processo porque o sigilo é grau 1 ou superior.';
+  }
+  if (situationBlocksRefresh(process.situationText)) {
+    return 'A reconsulta periódica está desligada neste processo porque a situação é arquivada ou baixada.';
+  }
+  if (!sourcesAvailable) return refreshText(refresh, false);
+  if (refresh.workerIntervalMs === 0) {
+    return 'O processamento da fila está desligado neste ambiente: os pedidos ficam aguardando o worker.';
+  }
+  if (process.waitingWorker) {
+    return 'Consulta na fila, aguardando o worker.';
+  }
+  if (!refresh.enabled) {
+    return 'A fila é processada, mas a nova consulta periódica está desligada: só há consulta quando alguém pede.';
+  }
+  if (process.lastConsultedAt) {
+    const nextMs = new Date(process.lastConsultedAt).getTime() + refresh.maxAgeHours * 60 * 60 * 1000;
+    if (Number.isFinite(nextMs) && nextMs <= Date.now()) {
+      return `Reconsulta periódica devida: a última resposta tem mais de ${refresh.maxAgeHours} horas.`;
+    }
+    if (Number.isFinite(nextMs)) {
+      const when = formatInCourt(new Date(nextMs).toISOString(), { dateStyle: 'short', timeStyle: 'short' });
+      return `Próxima reconsulta periódica a partir de ${when} (quando a última resposta passar de ${refresh.maxAgeHours} horas).`;
+    }
+  }
+  return refreshText(refresh, true);
 }
 
 /** Situação de uma tabela da TPU: o erro da última execução aparece mesmo com uma cópia anterior em uso. */

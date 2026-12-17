@@ -138,6 +138,7 @@ if (unitProjectionSecret) {
 
 // Consulta externa (REI-843): ligada por padrão em produção, com nova consulta diária dos processos ativos.
 const courtPolicy = courtRefreshPolicy(process.env, nodeEnv);
+courtService.setRefreshPolicy(courtPolicy);
 
 registerLawRoutes(app, {
   database,

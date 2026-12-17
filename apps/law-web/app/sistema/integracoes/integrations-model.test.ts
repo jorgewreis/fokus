@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LawIntegrationStatus } from '@fokus/contracts';
-import { consultationHealthOf, queueRows, refreshText, totalFailed, tpuState } from './integrations-model';
+import { consultationHealthOf, processRefreshText, queueRows, refreshText, situationBlocksRefresh, totalFailed, tpuState } from './integrations-model';
 
 const consultations: LawIntegrationStatus['consultations'] = {
   available: true, sources: ['datajud', 'djen'],
@@ -26,6 +26,21 @@ describe('Sistema › Integrações (REI-843)', () => {
     expect(refreshText(consultations.refresh, false)).toContain('Nenhuma fonte');
     expect(refreshText({ enabled: false, maxAgeHours: 24, workerIntervalMs: 0 }, true)).toContain('desligado');
     expect(refreshText({ enabled: false, maxAgeHours: 0, workerIntervalMs: 60_000 }, true)).toContain('só há consulta quando alguém pede');
+  });
+
+  it('na ficha explica reconsulta por sigilo, arquivamento, fila e próxima janela (REI-861)', () => {
+    expect(situationBlocksRefresh('Arquivado Definitivamente')).toBe(true);
+    expect(situationBlocksRefresh('Em andamento')).toBe(false);
+    const base = { confidentialityLevel: 0, situationText: 'Em andamento', lastConsultedAt: null as string | null, waitingWorker: false };
+    expect(processRefreshText(consultations.refresh, true, { ...base, confidentialityLevel: 1 })).toMatch(/sigilo é grau 1/i);
+    expect(processRefreshText(consultations.refresh, true, { ...base, situationText: 'Arquivado Provisoriamente' })).toMatch(/arquivada ou baixada/i);
+    expect(processRefreshText(consultations.refresh, true, { ...base, waitingWorker: true })).toMatch(/aguardando o worker/i);
+    expect(processRefreshText(consultations.refresh, true, {
+      ...base, lastConsultedAt: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
+    })).toMatch(/Reconsulta periódica devida/i);
+    expect(processRefreshText(consultations.refresh, true, {
+      ...base, lastConsultedAt: new Date().toISOString(),
+    })).toMatch(/Próxima reconsulta periódica/i);
   });
 
   it('mostra a falha da TPU na tela, com a cópia anterior valendo', () => {
