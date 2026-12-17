@@ -37,6 +37,7 @@ const routes = [
   '/sistema/agenda',
   '/sistema/assinatura',
   '/sistema/auditoria',
+  '/sistema/paineis',
   '/sistema/perfis',
   '/sistema/setores',
   '/sistema/unidade',

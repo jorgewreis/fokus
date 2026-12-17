@@ -48,3 +48,11 @@ export function processPanelsFor(item: Pick<LawProcessListItem, 'confidentiality
     .filter((panel) => item.confidentialityLevel >= (panel.minConfidentiality ?? 0))
     .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
 }
+
+/**
+ * Todos os painéis registrados, sem filtrar por permissão nem sigilo (REI-864).
+ * Serve à tela de Sistema que mostra o que cada perfil precisa para ver cada aba.
+ */
+export function registeredProcessPanels(): ProcessPanel[] {
+  return [...registry.values()].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+}

@@ -18,7 +18,7 @@ describe('menu lateral por módulo', () => {
 
   it('opens Gestão do Sistema on Usuários, without a Painel, with Agenda and Unidade for any reader (REI-712, REI-716, REI-720)', () => {
     const sistema = (permissions: string[]) => visibleModules(permissions).find((module) => module.id === 'sistema');
-    expect(sistema(['profiles.read', 'audit.read'])?.items.map((item) => item.label)).toEqual(['Usuários', 'Perfis', 'Agenda', 'Unidade', 'Auditoria']);
+    expect(sistema(['profiles.read', 'audit.read'])?.items.map((item) => item.label)).toEqual(['Usuários', 'Perfis', 'Painéis da ficha', 'Agenda', 'Unidade', 'Auditoria']);
     expect(moduleHome(sistema(['profiles.read', 'audit.read'])!)).toBe('/sistema/usuarios');
     expect(sistema(['audit.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Unidade', 'Auditoria']);
     expect(moduleHome(sistema(['audit.read'])!)).toBe('/sistema/agenda');

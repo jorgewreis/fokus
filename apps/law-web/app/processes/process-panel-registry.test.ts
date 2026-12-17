@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { processPanelsFor, registerProcessPanel } from './process-panel-registry';
+import { processPanelsFor, registerProcessPanel, registeredProcessPanels } from './process-panel-registry';
 
 // REI-843: um módulo fictício registra o seu painel e ele entra na ficha sem mudança em process-detail.
 describe('registro de painéis da ficha do processo', () => {
@@ -25,5 +25,24 @@ describe('registro de painéis da ficha do processo', () => {
       removeSecret();
     }
     expect(() => registerProcessPanel({ id: 'Inválido!', label: 'x', order: 1, Component: Empty })).toThrow();
+  });
+
+  it('lista todos os painéis registrados sem filtrar por permissão (REI-864)', () => {
+    const removeOpen = registerProcessPanel({ id: 'aberto', label: 'Aberto', order: 20, Component: Empty });
+    const removeRestricted = registerProcessPanel({
+      id: 'restrito', label: 'Restrito', order: 10, permission: 'secret.read', minConfidentiality: 2, Component: Empty,
+    });
+    try {
+      expect(registeredProcessPanels().map((panel) => ({
+        id: panel.id, permission: panel.permission ?? null, minConfidentiality: panel.minConfidentiality ?? 0,
+      }))).toEqual([
+        { id: 'restrito', permission: 'secret.read', minConfidentiality: 2 },
+        { id: 'aberto', permission: null, minConfidentiality: 0 },
+      ]);
+      expect(processPanelsFor({ confidentialityLevel: 0 }, []).map((panel) => panel.id)).toEqual(['aberto']);
+    } finally {
+      removeOpen();
+      removeRestricted();
+    }
   });
 });
