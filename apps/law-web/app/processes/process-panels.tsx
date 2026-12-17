@@ -20,7 +20,12 @@ function DataPanel({ item, canCreate, canManageInclusions, onMetadataSaved, onSi
       <ProcessSheet key={`m-${item.cnj}`} item={item} canCreate={canCreate} onMetadataSaved={onMetadataSaved} onSituationSaved={onSituationSaved} />
       {item.confidentialityLevel >= 2 && <InclusionsBlock key={`i-${item.id}`} processId={item.id} canManage={canManageInclusions} />}
       {item.confidentialityLevel >= 1 && <p className="panel-note" role="status">{COURT_CONSULTATION_RESTRICTED_NOTE}</p>}
-      <CourtConsultationsBlock key={item.cnj} cnj={item.cnj} confidentialityLevel={item.confidentialityLevel} />
+      <CourtConsultationsBlock
+        key={item.cnj}
+        cnj={item.cnj}
+        confidentialityLevel={item.confidentialityLevel}
+        situationText={item.situation?.text ?? null}
+      />
     </>
   );
 }

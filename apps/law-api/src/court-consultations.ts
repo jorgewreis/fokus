@@ -13,6 +13,9 @@ import { DEFAULT_UNIT_TIME_ZONE, safeTimeZone, unitTimeZones } from './unit-time
 import { recordAudit } from './audit-log.js';
 import { emit } from './domain-events.js';
 
+/** Mesmo formato de `IntegrationRefreshPolicy` em integrations.ts (REI-861); tipado aqui para não acoplar rotas. */
+export type CourtRefreshPolicy = { enabled: boolean; maxAgeHours: number; workerIntervalMs: number };
+
 export class CourtProcessNotFoundError extends Error {}
 export class CourtConsultationUnavailableError extends Error {}
 export class CourtConsultationRestrictedError extends Error {}
@@ -129,14 +132,24 @@ export type CourtQueueStatus = {
   restrictedProcesses: number;
 };
 
+const NO_REFRESH: CourtRefreshPolicy = { enabled: false, maxAgeHours: 0, workerIntervalMs: 0 };
+
 export class CourtConsultationService {
   private readonly processes: ProcessService;
   private readonly options: CourtOptions;
+  private refresh: CourtRefreshPolicy;
 
   constructor(private readonly pool: Pool, private readonly sources: readonly CourtSource[] = [],
-    options: Partial<CourtOptions> = {}, private readonly moves: SectorMoveService = new SectorMoveService(pool)) {
+    options: Partial<CourtOptions> = {}, private readonly moves: SectorMoveService = new SectorMoveService(pool),
+    refresh: CourtRefreshPolicy = NO_REFRESH) {
     this.processes = new ProcessService(pool);
     this.options = { ...defaults, ...options };
+    this.refresh = refresh;
+  }
+
+  /** Política de nova consulta (REI-861): a ficha do processo espelha o texto de Integrações. */
+  setRefreshPolicy(refresh: CourtRefreshPolicy): void {
+    this.refresh = refresh;
   }
 
   /** Consulta prévia (sem processo cadastrado): primeira fonte que sabe descrever e responde. Falha vira "não achou". */
@@ -173,6 +186,7 @@ export class CourtConsultationService {
     const zone = await unitTimeZones(this.pool).zoneOf(session.tenant);
     return {
       available: this.sources.length > 0 && process.confidentialityLevel === 0,
+      refresh: this.refresh,
       consultations: rows.map((row) => {
         const failure = row.lastError && row.status !== 'done'
           ? { reason: row.lastError, nextAttemptAt: row.status === 'failed' ? null : row.nextAttemptAt?.toISOString() ?? null } : null;
