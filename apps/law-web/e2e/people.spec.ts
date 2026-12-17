@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { addDays, todayInCourt } from '../lib/dates';
 import { authorization, mockApi, signedIn, type Replies } from './support';
 
 const CPF = '52998224725';
@@ -496,8 +497,9 @@ test('refuses today and a future birth date and accepts an old one, with the sam
   await page.getByRole('button', { name: 'Cadastrar pessoa' }).click();
   const dialog = page.getByRole('dialog', { name: 'Cadastrar pessoa' });
   await dialog.getByLabel('Nome completo').fill('Fábio Sintético');
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const yesterdayIso = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  // Dia civil no fuso da unidade (America/Bahia): após 21h UTC o dia em UTC já avançou.
+  const todayIso = todayInCourt();
+  const yesterdayIso = addDays(todayIso, -1);
   // O campo só aceita datas anteriores a hoje; hoje e o futuro são recusados também na validação.
   await expect(dialog.getByLabel('Data de nascimento')).toHaveAttribute('max', yesterdayIso);
   await dialog.getByLabel('Data de nascimento').fill(todayIso);
