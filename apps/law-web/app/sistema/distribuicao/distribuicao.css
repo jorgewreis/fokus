@@ -1,0 +1,14 @@
+.sistema-distribuicao .distribution-note { margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-ink-soft); font-size: 13px; }
+.sistema-distribuicao .distribution-panel { display: grid; gap: 16px; padding: 16px; background: var(--law-surface); border: 1px solid var(--law-border); border-radius: var(--law-radius-card); }
+.sistema-distribuicao .distribution-panel header h2 { margin: 0; font-size: 16px; }
+.sistema-distribuicao .distribution-panel header p { margin: 4px 0 0; font-size: 12px; color: var(--law-ink-soft); }
+.sistema-distribuicao .distribution-people { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.sistema-distribuicao .distribution-person { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--law-border); }
+.sistema-distribuicao .distribution-person:last-child { border-bottom: 0; }
+.sistema-distribuicao .distribution-person strong { display: block; font-size: 14px; }
+.sistema-distribuicao .distribution-person small { display: block; margin-top: 2px; font-size: 12px; color: var(--law-ink-soft); }
+.sistema-distribuicao .distribution-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.sistema-distribuicao .distribution-error { margin: 0; color: var(--law-red); font-size: 13px; }
+.sistema-distribuicao .distribution-outcome { border-left: 3px solid var(--law-accent); background: light-dark(#f8f6fc, oklch(0.245 0.012 300 / 0.5)); padding: 12px 14px; border-radius: 0 var(--law-radius-md) var(--law-radius-md) 0; }
+.sistema-distribuicao .distribution-outcome strong { display: block; margin-bottom: 4px; }
+.sistema-distribuicao .distribution-outcome p { margin: 0; color: var(--law-ink-soft); font-size: 13px; }

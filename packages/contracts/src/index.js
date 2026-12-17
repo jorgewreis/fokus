@@ -1255,6 +1255,74 @@ export const lawAllocationRequestSchema = {
   properties: { mode: { type: 'string', enum: ['rule', 'lottery', 'self_claim', 'open'] } },
 };
 
+const lawProductionPersonSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['subject', 'displayName', 'enabled', 'absent', 'productionUnits', 'pendingTasks', 'elapsedSinceLastDraw'],
+  properties: {
+    subject: { type: 'string', minLength: 1, maxLength: 255 },
+    displayName: { type: ['string', 'null'] },
+    enabled: { type: 'boolean' },
+    absent: { type: 'boolean' },
+    productionUnits: { type: 'integer', minimum: 0 },
+    pendingTasks: { type: 'integer', minimum: 0 },
+    elapsedSinceLastDraw: { type: ['integer', 'null'], minimum: 0 },
+  },
+};
+
+const lawProductionCandidateSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['subject', 'productionUnits', 'pendingTasks', 'elapsedSinceLastDraw'],
+  properties: {
+    subject: { type: 'string', minLength: 1, maxLength: 255 },
+    productionUnits: { type: 'integer', minimum: 0 },
+    pendingTasks: { type: 'integer', minimum: 0 },
+    elapsedSinceLastDraw: { type: ['integer', 'null'], minimum: 0 },
+  },
+};
+
+/** Status da distribuição por produção (REI-854). */
+export const lawProductionDistributionStatusSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['active', 'policyVersionId', 'countingStartsAt', 'pendingLimit', 'people'],
+  properties: {
+    active: { type: 'boolean' },
+    policyVersionId: { type: ['string', 'null'], format: 'uuid' },
+    countingStartsAt: { type: ['string', 'null'], format: 'date-time' },
+    pendingLimit: { type: ['integer', 'null'], minimum: 0 },
+    people: { type: 'array', maxItems: 500, items: lawProductionPersonSchema },
+  },
+};
+
+/** Prévia auditável: sugere responsável sem gravar (REI-854). */
+export const lawProductionDistributionPreviewSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['suggestedSubject', 'draw', 'people'],
+  properties: {
+    suggestedSubject: { type: ['string', 'null'] },
+    draw: {
+      type: 'object', additionalProperties: false,
+      required: ['seed', 'pendingLimit', 'considered', 'tied', 'subject'],
+      properties: {
+        seed: { type: 'string', minLength: 1 },
+        pendingLimit: { type: 'integer', minimum: 0 },
+        considered: { type: 'array', maxItems: 500, items: lawProductionCandidateSchema },
+        tied: { type: 'array', maxItems: 500, items: lawProductionCandidateSchema },
+        subject: { type: ['string', 'null'] },
+      },
+    },
+    people: { type: 'array', maxItems: 500, items: lawProductionPersonSchema },
+  },
+};
+
+export const lawProductionPolicyActivationSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['id', 'countingStartsAt'],
+  properties: {
+    id: { type: 'string', format: 'uuid' },
+    countingStartsAt: { type: 'string', format: 'date-time' },
+  },
+};
+
 // Central analítica: consultas agregadas por unidade. Nenhuma dimensão identifica pessoa.
 export const LAW_ANALYTICS_DIMENSIONS = ['stage', 'taskType', 'dueWindow'];
 export const LAW_ANALYTICS_WIDGETS = ['indicators', 'breakdown', 'share', 'trend', 'table'];

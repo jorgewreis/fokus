@@ -1,0 +1,22 @@
+import type { LawProductionDistributionPerson, LawProductionDistributionPreview } from '@fokus/contracts';
+
+/** Texto da prévia (REI-854), sem React, para o teste. */
+export function distributionPreviewInsight(
+  preview: Pick<LawProductionDistributionPreview, 'suggestedSubject' | 'draw'>,
+  people: readonly LawProductionDistributionPerson[],
+): string {
+  const subject = preview.suggestedSubject;
+  if (!subject) return 'Nenhuma pessoa elegível para a distribuição com os critérios atuais.';
+  const person = people.find((row) => row.subject === subject);
+  const name = person?.displayName?.trim() || subject;
+  const tied = preview.draw.tied.length;
+  const below = preview.draw.considered.some((row) => row.pendingTasks < preview.draw.pendingLimit);
+  const pool = below ? 'Amostra abaixo do limite.' : 'Todas as pessoas selecionadas estão no limite ou acima.';
+  return `${pool} Sugestão: ${name}. Produção: ${person?.productionUnits ?? 0} décimos; pendências: ${person?.pendingTasks ?? 0}.${tied > 1 ? ` Sorteio entre ${tied} empatados.` : ''}`;
+}
+
+export function distributionPeopleLabel(person: LawProductionDistributionPerson): string {
+  const name = person.displayName?.trim() || person.subject;
+  if (person.absent) return `${name} (afastado)`;
+  return name;
+}

@@ -29953,6 +29953,569 @@
         }
       }
     },
+    "/unit/production/distribution": {
+      "get": {
+        "tags": [
+          "Unidade"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "active",
+                    "policyVersionId",
+                    "countingStartsAt",
+                    "pendingLimit",
+                    "people"
+                  ],
+                  "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "policyVersionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "countingStartsAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "pendingLimit": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "people": {
+                      "type": "array",
+                      "maxItems": 500,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "subject",
+                          "displayName",
+                          "enabled",
+                          "absent",
+                          "productionUnits",
+                          "pendingTasks",
+                          "elapsedSinceLastDraw"
+                        ],
+                        "properties": {
+                          "subject": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          },
+                          "displayName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "absent": {
+                            "type": "boolean"
+                          },
+                          "productionUnits": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "pendingTasks": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "elapsedSinceLastDraw": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unit/production/eligibility": {
+      "put": {
+        "tags": [
+          "Unidade"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "subjects"
+                ],
+                "properties": {
+                  "subjects": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "active",
+                    "policyVersionId",
+                    "countingStartsAt",
+                    "pendingLimit",
+                    "people"
+                  ],
+                  "properties": {
+                    "active": {
+                      "type": "boolean"
+                    },
+                    "policyVersionId": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "uuid"
+                    },
+                    "countingStartsAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "pendingLimit": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 0
+                    },
+                    "people": {
+                      "type": "array",
+                      "maxItems": 500,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "subject",
+                          "displayName",
+                          "enabled",
+                          "absent",
+                          "productionUnits",
+                          "pendingTasks",
+                          "elapsedSinceLastDraw"
+                        ],
+                        "properties": {
+                          "subject": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          },
+                          "displayName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "absent": {
+                            "type": "boolean"
+                          },
+                          "productionUnits": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "pendingTasks": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "elapsedSinceLastDraw": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unit/production/distribution/preview": {
+      "post": {
+        "tags": [
+          "Unidade"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "subjects": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "suggestedSubject",
+                    "draw",
+                    "people"
+                  ],
+                  "properties": {
+                    "suggestedSubject": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "draw": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "seed",
+                        "pendingLimit",
+                        "considered",
+                        "tied",
+                        "subject"
+                      ],
+                      "properties": {
+                        "seed": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "pendingLimit": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "considered": {
+                          "type": "array",
+                          "maxItems": 500,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "subject",
+                              "productionUnits",
+                              "pendingTasks",
+                              "elapsedSinceLastDraw"
+                            ],
+                            "properties": {
+                              "subject": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 255
+                              },
+                              "productionUnits": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "pendingTasks": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "elapsedSinceLastDraw": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0
+                              }
+                            }
+                          }
+                        },
+                        "tied": {
+                          "type": "array",
+                          "maxItems": 500,
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "subject",
+                              "productionUnits",
+                              "pendingTasks",
+                              "elapsedSinceLastDraw"
+                            ],
+                            "properties": {
+                              "subject": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 255
+                              },
+                              "productionUnits": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "pendingTasks": {
+                                "type": "integer",
+                                "minimum": 0
+                              },
+                              "elapsedSinceLastDraw": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0
+                              }
+                            }
+                          }
+                        },
+                        "subject": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      }
+                    },
+                    "people": {
+                      "type": "array",
+                      "maxItems": 500,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "subject",
+                          "displayName",
+                          "enabled",
+                          "absent",
+                          "productionUnits",
+                          "pendingTasks",
+                          "elapsedSinceLastDraw"
+                        ],
+                        "properties": {
+                          "subject": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 255
+                          },
+                          "displayName": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "absent": {
+                            "type": "boolean"
+                          },
+                          "productionUnits": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "pendingTasks": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "elapsedSinceLastDraw": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unit/production/policy/activate": {
+      "post": {
+        "tags": [
+          "Unidade"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "policyVersionId",
+                  "countingStartsAt"
+                ],
+                "properties": {
+                  "policyVersionId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "countingStartsAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "countingStartsAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "countingStartsAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unit/production/policy": {
+      "post": {
+        "tags": [
+          "Unidade"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "pendingLimit",
+                    "complexityWeightsTenths",
+                    "taskPriorityWeightsTenths",
+                    "defaultComplexityLevel"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "pendingLimit": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "complexityWeightsTenths": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "taskPriorityWeightsTenths": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "defaultComplexityLevel": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 5
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workspaces/{spaceId}/audit/records": {
       "get": {
         "tags": [

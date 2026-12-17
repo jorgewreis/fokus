@@ -974,6 +974,43 @@ export interface LawAllocationResult {
 }
 export declare const lawAllocationRequestSchema: Readonly<Record<string, unknown>>;
 
+/** Pessoa na prévia da distribuição por produção (REI-854). */
+export interface LawProductionDistributionPerson {
+  subject: string;
+  displayName: string | null;
+  enabled: boolean;
+  absent: boolean;
+  productionUnits: number;
+  pendingTasks: number;
+  elapsedSinceLastDraw: number | null;
+}
+
+/** Estado da distribuição por produção na unidade (REI-854). */
+export interface LawProductionDistributionStatus {
+  active: boolean;
+  policyVersionId: string | null;
+  countingStartsAt: string | null;
+  pendingLimit: number | null;
+  people: readonly LawProductionDistributionPerson[];
+}
+
+/** Resultado da prévia: sugestão e sorteio auditável, sem gravar responsável. */
+export interface LawProductionDistributionPreview {
+  suggestedSubject: string | null;
+  draw: {
+    seed: string;
+    pendingLimit: number;
+    considered: readonly { subject: string; productionUnits: number; pendingTasks: number; elapsedSinceLastDraw: number | null }[];
+    tied: readonly { subject: string; productionUnits: number; pendingTasks: number; elapsedSinceLastDraw: number | null }[];
+    subject: string | null;
+  };
+  people: readonly LawProductionDistributionPerson[];
+}
+
+export declare const lawProductionDistributionStatusSchema: Record<string, unknown>;
+export declare const lawProductionDistributionPreviewSchema: Record<string, unknown>;
+export declare const lawProductionPolicyActivationSchema: Record<string, unknown>;
+
 /** Documento que a expedição representa; os setores são texto até existir o cadastro de setores. */
 export interface LawExpeditionDocument {
   type: string;
