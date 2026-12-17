@@ -77,3 +77,35 @@ describe('filtro por situação no Acervo (REI-850)', () => {
     expect(sql).toContain('p.manual_situation IS NULL');
   });
 });
+
+describe('busca por nome da parte no Acervo (REI-856)', () => {
+  it('casa nome (e nome fantasia) em pessoas vinculadas, sem filtrar CNJ', async () => {
+    const { pool, calls } = recordingPool();
+    await new ProcessListService(pool).list(session, 'lead', { limit: 50, query: 'Ana Sintética' });
+    const { sql, values } = listQuery(calls);
+    expect(sql).toContain('law_process_people l');
+    expect(sql).toContain('pe.full_name LIKE ?');
+    expect(sql).toContain('pe.trade_name LIKE ?');
+    expect(sql).not.toContain('p.cnj_digits LIKE ?');
+    expect(values).toContain('%Ana Sintética%');
+  });
+
+  it('combina CNJ e nome quando a busca traz dígitos e letras', async () => {
+    const { pool, calls } = recordingPool();
+    await new ProcessListService(pool).list(session, 'lead', { limit: 50, query: '0000001 Ana' });
+    const { sql, values } = listQuery(calls);
+    expect(sql).toContain('p.cnj_digits LIKE ?');
+    expect(sql).toContain('law_process_people l');
+    expect(sql).toMatch(/cnj_digits LIKE \? OR[\s\S]*law_process_people/);
+    expect(values).toEqual(expect.arrayContaining(['0000001%', '%Ana%']));
+  });
+
+  it('escapa curingas do LIKE no nome, como na lista de pessoas', async () => {
+    const { pool, calls } = recordingPool();
+    await new ProcessListService(pool).list(session, 'lead', { limit: 50, query: 'Zeca 100%_x' });
+    const { values } = listQuery(calls);
+    // Dígitos vão ao CNJ; o trecho com nome leva o %/_ escapados.
+    expect(values).toContain('100%');
+    expect(values).toContain('%Zeca \\%\\_x%');
+  });
+});

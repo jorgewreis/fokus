@@ -56,6 +56,9 @@ import { ProcessPeopleService } from './process-people.js';
 import { formatCnjNumber } from './processes.js';
 import { recordAudit } from './audit-log.js';
 import { registerPersonMergeRoutes } from './person-merge.js';
+import { likeContains } from './sql-like.js';
+
+export { likeContains };
 
 type PersonRow = RowDataPacket & {
   personId: string;
@@ -169,11 +172,6 @@ export function isValidCnpj(value: string): boolean {
     return rest < 2 ? 0 : 11 - rest;
   };
   return digit(12) === Number(value[12]) && digit(13) === Number(value[13]);
-}
-
-/** Escapa os curingas do LIKE para que `%` e `_` digitados sejam procurados como texto. */
-export function likeContains(text: string): string {
-  return `%${text.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
 }
 
 /**

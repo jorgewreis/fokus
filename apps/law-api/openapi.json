@@ -28189,7 +28189,7 @@
           {
             "schema": {
               "type": "string",
-              "maxLength": 30
+              "maxLength": 100
             },
             "in": "query",
             "name": "q",

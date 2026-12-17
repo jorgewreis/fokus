@@ -104,7 +104,8 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
   } }>('/processes', {
     schema: {
       querystring: { type: 'object', additionalProperties: false, properties: {
-        q: { type: 'string', maxLength: 30 }, sector: { type: 'string', maxLength: 64 },
+        // 100 caracteres: CNJ ou nome da parte (REI-856); era 30 quando a busca era só por dígitos.
+        q: { type: 'string', maxLength: 100 }, sector: { type: 'string', maxLength: 64 },
         class: { type: 'string', minLength: 1, maxLength: 255 }, priority: { type: 'string', enum: [...LAW_LEGAL_PRIORITY_CODES] },
         // Drill-down dos KPIs (REI-849) e filtro do Acervo (REI-850): `none` ou rótulo da unidade.
         hasNews: { type: 'boolean' }, restricted: { type: 'boolean' },
