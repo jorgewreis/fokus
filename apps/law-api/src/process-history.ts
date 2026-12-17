@@ -7,15 +7,28 @@ import type { LawSession } from '@fokus/auth';
 import type { LawProcessHistory, LawProcessHistoryEvent } from '@fokus/contracts';
 import { describeAudit } from './audit-text.js';
 
-const HISTORY_ACTIONS = [
+/** Eventos de cadastro (sigilo/classe/situação): qualquer quem lê a ficha. */
+const HISTORY_METADATA_ACTIONS = [
   'process.updated',
   'process.situation.changed',
+] as const;
+
+/** Roster de inclusões: mesma barreira da lista viva (process.inclusions.manage + juiz/lead). */
+const HISTORY_INCLUSION_ACTIONS = [
   'process.inclusion.granted',
   'process.inclusion.revoked',
   'process.inclusion.autogranted',
 ] as const;
 
+const HISTORY_ACTIONS = [...HISTORY_METADATA_ACTIONS, ...HISTORY_INCLUSION_ACTIONS] as const;
+
 const HISTORY_UPDATE_FIELDS = new Set(['confidentialityLevel', 'className']);
+
+export type ProcessHistoryOptions = {
+  /** Quando falso, omite eventos de inclusão (evita vazar roster a quem só tem process.read). */
+  includeInclusions?: boolean;
+  limit?: number;
+};
 
 type Row = RowDataPacket & {
   id: string;
@@ -55,17 +68,18 @@ function affectedSubjectOf(action: string, data: Record<string, unknown>): strin
 export class ProcessHistoryService {
   constructor(private readonly pool: Pool) {}
 
-  async list(session: LawSession, processId: string, limit = 100): Promise<LawProcessHistory> {
-    const capped = Math.min(Math.max(Math.trunc(limit) || 100, 1), 200);
+  async list(session: LawSession, processId: string, options: ProcessHistoryOptions = {}): Promise<LawProcessHistory> {
+    const capped = Math.min(Math.max(Math.trunc(options.limit ?? 100) || 100, 1), 200);
+    const actions = options.includeInclusions ? [...HISTORY_ACTIONS] : [...HISTORY_METADATA_ACTIONS];
     const [rows] = await this.pool.execute<Row[]>(`
       SELECT event_id AS id, occurred_at AS occurredAt, action_code AS action, resource_type AS resourceType,
         resource_id AS resourceId, actor_subject AS actorSubject, event_data AS eventData
       FROM law_audit_events
       WHERE organization_id = ? AND unit_id = ? AND resource_type = 'process' AND resource_id = ?
-        AND action_code IN (${HISTORY_ACTIONS.map(() => '?').join(', ')})
+        AND action_code IN (${actions.map(() => '?').join(', ')})
       ORDER BY occurred_at DESC, event_id DESC
       LIMIT ${capped + 50}
-    `, [session.tenant.organizationId, session.tenant.unitId, processId, ...HISTORY_ACTIONS]);
+    `, [session.tenant.organizationId, session.tenant.unitId, processId, ...actions]);
 
     const subjects = new Set<string>();
     for (const row of rows) {

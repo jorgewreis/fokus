@@ -50,8 +50,11 @@ describe('histórico do processo (REI-858)', () => {
       },
     ];
     const pool = {
-      execute: async (sql: string) => {
-        if (sql.includes('FROM law_audit_events')) return [rows as RowDataPacket[], []];
+      execute: async (sql: string, values: unknown[] = []) => {
+        if (sql.includes('FROM law_audit_events')) {
+          const allowed = new Set(values.slice(3).map(String));
+          return [rows.filter((row) => allowed.has(row.action)) as RowDataPacket[], []];
+        }
         if (sql.includes('FROM law_user_unit_assignments')) {
           return [[{ subject: 'ana', name: 'Ana' }, { subject: 'bruno', name: 'Bruno' }] as RowDataPacket[], []];
         }
@@ -59,23 +62,27 @@ describe('histórico do processo (REI-858)', () => {
       },
     } as unknown as Pool;
 
-    const history = await new ProcessHistoryService(pool).list(session as never, 'p1');
-    expect(history.events.map((event) => event.id)).toEqual(['e1', 'e3', 'e4']);
-    expect(history.events[0]).toMatchObject({
+    const withInclusions = await new ProcessHistoryService(pool).list(session as never, 'p1', { includeInclusions: true });
+    expect(withInclusions.events.map((event) => event.id)).toEqual(['e1', 'e3', 'e4']);
+    expect(withInclusions.events[0]).toMatchObject({
       text: 'Ana alterou o cadastro do processo.',
       actor: { subject: 'ana', name: 'Ana' },
       changes: [{ label: 'Grau de sigilo', before: 'Público', after: 'Sigilo médio' }],
     });
-    expect(history.events[1]).toMatchObject({
+    expect(withInclusions.events[1]).toMatchObject({
       text: 'Ana alterou a situação do processo.',
       changes: [
         { label: 'Situação', before: '—', after: 'Suspenso' },
         { label: 'Origem', before: '—', after: 'Manual' },
       ],
     });
-    expect(history.events[2]).toMatchObject({
+    expect(withInclusions.events[2]).toMatchObject({
       text: 'Ana concedeu inclusão a Bruno.',
       changes: [],
     });
+
+    // Sem process.inclusions.manage (juiz/lead): roster de inclusões não sai (achado de segurança).
+    const metadataOnly = await new ProcessHistoryService(pool).list(session as never, 'p1', { includeInclusions: false });
+    expect(metadataOnly.events.map((event) => event.id)).toEqual(['e1', 'e3']);
   });
 });

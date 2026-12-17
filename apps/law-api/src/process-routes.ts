@@ -8,6 +8,7 @@ import type { CnjTableService } from './cnj-tables.js';
 import type { CourtConsultationService, CourtQueueStatus } from './court-consultations.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { hasLawPermission } from './authorization.js';
 import { ProcessHistoryService } from './process-history.js';
 import { InvalidCnjError, ProcessNotFoundError, ProcessPriorityLockedError, ProcessService, ProcessSummaryFilter, InvalidCpfError, InvalidDefendantIdentityError, DuplicateDefendantError, ProcessListService, DefendantService } from './processes.js';
 
@@ -205,7 +206,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     return { defendants: await defendants.list(session, process.id) };
   });
 
-  // Histórico de sigilo, situação, classe e inclusões (REI-858): quem lê a ficha vê a trilha deste processo.
+  // Histórico de sigilo, situação e classe (REI-858). Inclusões só para quem já pode ver a lista viva.
   app.get<{ Params: { cnj: string } }>('/processes/:cnj/history', {
     schema: { params: cnjParams, response: { 200: lawProcessHistorySchema } },
     config: { permission: 'process.read' },
@@ -214,7 +215,9 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
     const process = await processes.findByCnj(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    return history.list(session, process.id);
+    const includeInclusions = hasLawPermission(authorization, 'process.inclusions.manage')
+      && authorization.roles.some((role) => role === 'judge' || role === 'lead');
+    return history.list(session, process.id, { includeInclusions });
   });
 
   app.post<{ Params: { cnj: string }; Body: LawProcessDefendantRegistration }>('/processes/:cnj/defendants', {
