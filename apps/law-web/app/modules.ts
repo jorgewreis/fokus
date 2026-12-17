@@ -123,6 +123,8 @@ const systemModule: LawModule = {
     // todos da unidade, por isso aparece para quem lê qualquer coisa.
     { href: '/sistema/usuarios', label: 'Usuários', permission: 'profiles.read' },
     { href: '/sistema/perfis', label: 'Perfis', permission: 'profiles.read' },
+    // Painéis da ficha (REI-864): o que cada aba exige de permissão, para quem lê os perfis.
+    { href: '/sistema/paineis', label: 'Painéis da ficha', permission: 'profiles.read' },
     { href: '/sistema/agenda', label: 'Agenda', anyPermission: ANY_READ },
     // Unidade é de consulta para quem tem perfil ativo; só gerencia as políticas quem tem unit.policies.manage.
     { href: '/sistema/unidade', label: 'Unidade', anyPermission: ANY_READ },
