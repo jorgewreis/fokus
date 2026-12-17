@@ -3,6 +3,7 @@
 import { CourtConsultationsBlock } from '../tasks/court-consultations';
 import { InclusionsBlock } from './inclusions-block';
 import { LinkedTasksBlock } from './linked-tasks-block';
+import { ProcessDeadlinesBlock } from './process-deadlines-block';
 import { ProcessHistoryBlock } from './process-history-block';
 import { ProcessPeopleBlock } from './process-people-block';
 import { ProcessSheet } from './process-sheet';
@@ -44,4 +45,8 @@ registerProcessPanel({
 registerProcessPanel({
   id: 'historico', label: 'Histórico', order: 40, permission: 'process.read', preload: true,
   Component: ({ item, onCount }) => <ProcessHistoryBlock key={`h-${item.cnj}`} cnj={item.cnj} onCount={onCount} />,
+});
+registerProcessPanel({
+  id: 'prazos', label: 'Prazos', order: 50, permission: 'work.read', preload: true,
+  Component: ({ item, onCount }) => <ProcessDeadlinesBlock key={`z-${item.cnj}`} cnj={item.cnj} onCount={onCount} />,
 });
