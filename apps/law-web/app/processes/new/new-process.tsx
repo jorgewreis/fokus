@@ -71,7 +71,6 @@ function Form() {
   const typed = cnj.trim();
   const valid = isValidCnjNumber(typed);
   const complete = typed.replace(/\D/g, '').length >= 20;
-  const blocksPreview = level >= 2;
   // Prévia DataJud: graus 0–1. Disparo pós-cadastro: só grau 0 (API: 409 court_consultation_restricted).
   const allowsPreview = level < 2;
   const allowsConsultationRequest = level === 0;
