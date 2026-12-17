@@ -1,3 +1,4 @@
+import { confidentialityLabel, type WorkItemConfidentialityLevel } from '@fokus/contracts';
 import type { ReactNode } from 'react';
 import { EmptyIllustration, type EmptyIllustrationKind } from './illustrations';
 
@@ -61,12 +62,11 @@ export function WorkStatusBadge({ name, category }: { name: string; category: 'o
   return <span className={`fs-badge${appearance}`}>{name}</span>;
 }
 
-const confidentialityNames = ['Público', 'Reservado', 'Restrito', 'Sigiloso', 'Sigilo elevado', 'Sigilo máximo'] as const;
-
-/** `compact` shows only the padlock, named for screen readers and on hover. */
-export function ConfidentialityBadge({ level, compact }: { level: 0 | 1 | 2 | 3 | 4 | 5; compact?: boolean }) {
+/** `compact` shows only the padlock, named for screen readers and on hover. Rótulos = LAW_CONFIDENTIALITY_LABELS (REI-855). */
+export function ConfidentialityBadge({ level, compact }: { level: WorkItemConfidentialityLevel; compact?: boolean }) {
+  const name = confidentialityLabel(level);
   if (compact) {
-    const label = 'Processo sigiloso';
+    const label = `Sigilo ${level} · ${name}`;
     return (
       <span className="confidentiality-lock" role="img" aria-label={label} data-tip={label}>
         <Icon name="lock" tone="warning" size={12} className="confidentiality-lock__icon" />
@@ -74,8 +74,8 @@ export function ConfidentialityBadge({ level, compact }: { level: 0 | 1 | 2 | 3 
     );
   }
   return (
-    <span className="confidentiality-badge" aria-label={`Grau de sigilo ${level}: ${confidentialityNames[level]}`}>
-      <span aria-hidden="true">▣</span> Sigilo {level} · {confidentialityNames[level]}
+    <span className="confidentiality-badge" aria-label={`Grau de sigilo ${level}: ${name}`}>
+      <span aria-hidden="true">▣</span> Sigilo {level} · {name}
     </span>
   );
 }

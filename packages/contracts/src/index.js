@@ -16,6 +16,21 @@ export const healthResponseSchema = {
 
 export const WORK_ITEM_CONFIDENTIALITY_LEVELS = Object.freeze([0, 1, 2, 3, 4, 5]);
 export const LAW_PROCESS_CONFIDENTIALITY_LEVELS = WORK_ITEM_CONFIDENTIALITY_LEVELS;
+/**
+ * Rótulos de sigilo 0–5 (Decreto Judiciário nº 218/2025 / dicionário do domínio).
+ * Uma fonte só: badge, selects e manuais leem daqui (REI-855).
+ */
+export const LAW_CONFIDENTIALITY_LABELS = Object.freeze([
+  'Público',
+  'Segredo de justiça',
+  'Sigilo mínimo',
+  'Sigilo médio',
+  'Sigilo intenso',
+  'Sigilo absoluto',
+]);
+export const confidentialityLabel = (level) => (
+  LAW_CONFIDENTIALITY_LABELS[Number(level)] ?? 'Desconhecido'
+);
 export const WORK_ITEM_FIELD_TYPES = Object.freeze([
   'text', 'integer', 'decimal', 'date', 'boolean', 'single_select', 'multi_select',
 ]);
