@@ -541,6 +541,16 @@ export declare function isWorkItemCustomFieldValue(value: unknown): value is Law
 export declare const expeditionWorkspacePreset: ExpeditionWorkspacePreset;
 
 export declare const LAW_PROCESS_CONFIDENTIALITY_LEVELS: readonly WorkItemConfidentialityLevel[];
+/** Rótulos 0–5 (Decreto 218/2025). Fonte única para badge e selects (REI-855). */
+export declare const LAW_CONFIDENTIALITY_LABELS: readonly [
+  'Público',
+  'Segredo de justiça',
+  'Sigilo mínimo',
+  'Sigilo médio',
+  'Sigilo intenso',
+  'Sigilo absoluto',
+];
+export declare function confidentialityLabel(level: number): string;
 export declare const LAW_LEGAL_PRIORITY_CODES: readonly LawLegalPriorityCode[];
 export declare const LAW_PROCESS_MAX_SUBJECTS: number;
 export declare const TASK_ASSIGNMENT_MODES: readonly TaskAssignmentMode[];

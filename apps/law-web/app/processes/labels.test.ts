@@ -18,10 +18,14 @@ describe('process secrecy labels', () => {
     expect(parseSecrecyLevel('6')).toBeNull();
   });
 
-  it('labels grades including numeric strings from the API', () => {
+  it('labels grades including numeric strings from the API (mesma fonte do badge, REI-855)', () => {
     expect(secrecyLabel(0)).toBe('Público');
     expect(secrecyLabel(1)).toBe('Segredo de justiça');
     expect(secrecyLabel(Number('2'))).toBe('Sigilo mínimo');
+    expect(secrecyLabel(3)).toBe('Sigilo médio');
+    expect(secrecyLabel(4)).toBe('Sigilo intenso');
+    expect(secrecyLabel(5)).toBe('Sigilo absoluto');
+    expect(secrecyLabel(9)).toBe('Desconhecido');
   });
 
   it('explains the DataJud/DJEN restriction for grade ≥ 1 (REI-669)', () => {

@@ -38,6 +38,9 @@ Mostra as tarefas e expedições ligadas **àquele número de processo**, e só 
 ## Novo processo
 Formulário com **Número CNJ**, **Sigilo** e **Prioridades legais**. A classe e os assuntos vêm do DataJud quando a consulta responde; quando não, são informados pelo número da tabela do CNJ. Prioridades legais travadas pelo cadastro, como a de criança e adolescente quando a vítima é menor, não podem ser desmarcadas. Só aparece para quem tem `process.create`.
 
+## Rótulos de sigilo
+Os graus 0 a 5 usam um glossário só (Decreto Judiciário nº 218/2025): **Público**, **Segredo de justiça**, **Sigilo mínimo**, **Sigilo médio**, **Sigilo intenso** e **Sigilo absoluto**. O seletor do cadastro e o selo de sigilo nas tarefas e expedições mostram os mesmos nomes.
+
 ## Setores
 Configuração em **Sistema > Setores** (permissão `process.catalog.manage`, separada da de catálogo de Expedições). Define os setores onde o processo fica (por exemplo, Gabinete e Cartório) e os **atos que movem o processo para o Cartório**. Cada servidor pertence a um setor. O setor do processo também pode ser mudado à mão no Acervo, e a origem da mudança aparece como "movido manualmente", "modelo" ou "DataJud".
 
