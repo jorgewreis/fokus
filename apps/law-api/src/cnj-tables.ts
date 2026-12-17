@@ -239,16 +239,16 @@ export function registerProcessPreviewRoute(app: FastifyInstance, court: CourtCo
     config: { permission: 'process.create' },
   }, async (request, reply) => {
     if (!isValidCnjNumber(request.query.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
-    const empty: LawProcessPreview = { available: false, found: false, class: null, subjects: [] };
+    const empty: LawProcessPreview = { available: false, found: false, source: null, class: null, subjects: [] };
     if (!court.canDescribe || (request.query.confidentialityLevel ?? 0) >= 2) return empty;
     const found = await court.describe(digitsOf(request.query.cnj));
     if (!found) return { ...empty, available: true };
     const name = async (kind: CnjTableKind, item: { code: number; name: string | null }) =>
       ({ code: item.code, name: item.name ?? (await tables.resolve(kind, item.code))?.name ?? `Código ${item.code}` });
     return {
-      available: true, found: true,
-      class: found.class ? await name('class', found.class) : null,
-      subjects: await Promise.all(found.subjects.map((item) => name('subject', item))),
+      available: true, found: true, source: found.source,
+      class: found.description.class ? await name('class', found.description.class) : null,
+      subjects: await Promise.all(found.description.subjects.map((item) => name('subject', item))),
     } satisfies LawProcessPreview;
   });
 }

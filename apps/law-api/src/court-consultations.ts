@@ -152,15 +152,18 @@ export class CourtConsultationService {
     this.refresh = refresh;
   }
 
-  /** Consulta prévia (sem processo cadastrado): primeira fonte que sabe descrever e responde. Falha vira "não achou". */
-  async describe(cnjDigits: string): Promise<CourtDescription | null> {
+  /**
+   * Consulta prévia (sem processo cadastrado): primeira fonte que sabe descrever e responde (REI-863).
+   * Falha ou ausência vira `null` (não é inexistência); o cadastro segue manual.
+   */
+  async describe(cnjDigits: string): Promise<{ description: CourtDescription; source: LawCourtSourceCode } | null> {
     for (const source of this.sources) {
       if (!source.describe) continue;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), this.options.timeoutMs);
       try {
         const found = await source.describe(cnjDigits, controller.signal);
-        if (found) return found;
+        if (found) return { description: found, source: source.code };
       } catch { /* sem resposta não é inexistência: o cadastro segue manual */ } finally { clearTimeout(timer); }
     }
     return null;

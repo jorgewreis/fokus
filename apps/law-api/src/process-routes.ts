@@ -39,7 +39,9 @@ export async function namesFromCodes(resolvers: CodeResolvers, cnj: string, clas
     const local = await resolvers.tables.resolve(kind, code);
     if (local) return local.name;
     described ??= await resolvers.court.describe(cnj.replace(/\D/g, ''));
-    const remote = kind === 'class' ? described?.class : described?.subjects.find((item) => item.code === code);
+    const remote = kind === 'class'
+      ? described?.description.class
+      : described?.description.subjects.find((item) => item.code === code);
     return remote && remote.code === code && remote.name ? remote.name : `Código ${code}`;
   };
   if (classCode !== undefined && classCode !== null) {
