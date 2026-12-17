@@ -821,6 +821,42 @@ test('shows the expeditions linked to the process in the detail (REI-857)', asyn
   await expect(linked.getByRole('link', { name: 'Abrir em Expedições' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
 });
 
+test('shows open managerial deadlines for the process (REI-862)', async ({ page }) => {
+  await mockApi(page, {
+    ...both,
+    ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    'GET /workspaces/space/tasks': { status: 200, body: { ...list, items: [
+      row({
+        id: 'due-1', title: 'Intimar a defesa', cnj, dueAt: '2026-12-10T15:00:00.000Z',
+        dueStatus: 'overdue', daysUntilDue: -2, nextStages: [],
+      }),
+      row({
+        id: 'due-2', title: 'Sem prazo', cnj, dueAt: null, dueStatus: 'upcoming', daysUntilDue: null, nextStages: [],
+      }),
+      row({
+        id: 'due-other', title: 'Outro processo', cnj: '0000009-17.2026.8.05.0001',
+        dueAt: '2026-12-11T15:00:00.000Z', dueStatus: 'today', daysUntilDue: 0, nextStages: [],
+      }),
+    ] } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await expect(detail.getByRole('tab', { name: /Prazos\s*1/ })).toBeVisible();
+  await detail.getByRole('tab', { name: /Prazos/ }).click();
+  const deadlines = detail.getByRole('region', { name: 'Prazos do processo' });
+  await expect(deadlines).toContainText('1 prazo');
+  await expect(deadlines).toContainText('Intimar a defesa');
+  await expect(deadlines).toContainText('Atrasado');
+  await expect(deadlines).not.toContainText('Sem prazo');
+  await expect(deadlines).not.toContainText('Outro processo');
+  await expect(deadlines.getByRole('link', { name: 'Abrir em Tarefas' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
+  await expect(deadlines.getByRole('link', { name: 'Agenda da unidade' })).toHaveAttribute('href', '/sistema/agenda');
+});
+
 test('shows process history of secrecy, situation, class and inclusions (REI-858)', async ({ page }) => {
   await mockApi(page, {
     ...both,

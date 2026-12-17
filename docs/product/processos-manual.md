@@ -35,6 +35,9 @@ Lista as pessoas do cadastro ligadas ao processo, cada uma com **um papel por pr
 ### Tarefas
 Mostra as tarefas ligadas **àquele número de processo**, e só elas, respeitando o sigilo.
 
+### Prazos
+Aba com os **prazos gerenciais abertos** das tarefas daquele CNJ (`work.read`), ordenados pela Agenda da unidade (atrasados, vencendo hoje e a vencer). O vencimento já considera dias sem expediente. Não substituem prazo processual. Quem não lê Expedições/Tarefas não vê a aba.
+
 ### Expedições
 Aba do módulo de Expedições (`work.read`): lista as expedições daquele CNJ em todos os espaços, com a mesma regra de visibilidade e sigilo. Quem não lê Expedições não vê a aba.
 
