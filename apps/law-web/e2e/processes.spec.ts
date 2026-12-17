@@ -449,7 +449,7 @@ test('persists secrecy level 1 without calling external consultation', async ({ 
   await page.getByLabel('Sigilo').selectOption('1');
   await expect(page.getByLabel('Sigilo')).toHaveValue('1');
   // REI-669: grau 1 (segredo de justiça) explica que DataJud/DJEN não são consultados após salvar.
-  // Grau 1 ainda dispara prévia: pode coexistir com "Consultando o DataJud…".
+  // Grau 1 ainda dispara prévia: pode coexistir com "Consultando as fontes…".
   const restriction = page.getByRole('status').filter({ hasText: 'sigilo grau 1 ou superior' });
   await expect(restriction).toContainText('DataJud');
   await expect(restriction).toContainText('DJEN');
@@ -508,7 +508,7 @@ test('classe and assuntos are never inputs on the registration form', async ({ p
   await expect(page.getByRole('combobox')).toHaveCount(1);
 });
 
-test('shows consulting skeleton then filled seal from DataJud (REI-859)', async ({ page }) => {
+test('shows consulting skeleton then filled seal with the answering source (REI-859 / REI-863)', async ({ page }) => {
   let releasePreview!: () => void;
   const holdPreview = new Promise<void>((resolve) => { releasePreview = resolve; });
   const calls = await mockApi(page, {
@@ -517,7 +517,7 @@ test('shows consulting skeleton then filled seal from DataJud (REI-859)', async 
     'GET /processes/preview': () => ({
       status: 200,
       body: {
-        available: true, found: true,
+        available: true, found: true, source: 'datajud',
         class: { code: 283, name: 'Ação Penal' },
         subjects: [{ code: 3370, name: 'Roubo' }, { code: 3438, name: 'Associação criminosa' }],
       },
@@ -529,7 +529,7 @@ test('shows consulting skeleton then filled seal from DataJud (REI-859)', async 
   await page.goto('/processes/new');
   await page.getByLabel('Número CNJ').fill(cnj);
   const form = page.getByRole('form', { name: 'Cadastrar processo' });
-  await expect(form.getByRole('status', { name: 'Consultando o DataJud…' })).toBeVisible();
+  await expect(form.getByRole('status', { name: 'Consultando as fontes…' })).toBeVisible();
   releasePreview();
   await expect(form.getByRole('status').filter({ hasText: 'Preenchido pelo DataJud' })).toBeVisible();
   await expect(form).toContainText('Ação Penal (283)');
@@ -543,11 +543,32 @@ test('shows consulting skeleton then filled seal from DataJud (REI-859)', async 
   await expect.poll(() => calls.some((call) => call.key === `POST /processes/${cnj}/consultations`)).toBe(true);
 });
 
-test('without a DataJud answer shows absence is not nonexistence and allows CNJ codes (REI-859)', async ({ page }) => {
+test('names DJEN when that source answered the preview (REI-863)', async ({ page }) => {
+  await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: [] } },
+    'GET /processes/preview': {
+      status: 200,
+      body: {
+        available: true, found: true, source: 'djen',
+        class: { code: 283, name: 'Ação Penal' },
+        subjects: [{ code: 3370, name: 'Roubo' }],
+      },
+    },
+  });
+  await page.goto('/processes/new');
+  await page.getByLabel('Número CNJ').fill(cnj);
+  const form = page.getByRole('form', { name: 'Cadastrar processo' });
+  await expect(form.getByRole('status').filter({ hasText: 'Preenchido pelo DJEN' })).toBeVisible();
+  await expect(form).toContainText('Preenchida pelo DJEN e bloqueada para edição.');
+  await expect(form).toContainText('Preenchidos pelo DJEN e bloqueados para edição.');
+});
+
+test('without a source answer shows absence is not nonexistence and allows CNJ codes (REI-859 / REI-863)', async ({ page }) => {
   const calls = await mockApi(page, {
     ...both,
     'GET /processes': { status: 200, body: { processes: [] } },
-    'GET /processes/preview': { status: 200, body: { available: true, found: false, class: null, subjects: [] } },
+    'GET /processes/preview': { status: 200, body: { available: true, found: false, source: null, class: null, subjects: [] } },
     'GET /cnj-tables/class/283': { status: 200, body: { kind: 'class', code: 283, name: 'Ação Penal', active: true } },
     'GET /cnj-tables/subject/3370': { status: 200, body: { kind: 'subject', code: 3370, name: 'Roubo', active: true } },
     'POST /processes': { status: 201, body: { process: { cnj, confidentialityLevel: 0 }, reused: false } },

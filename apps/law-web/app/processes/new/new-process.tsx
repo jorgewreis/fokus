@@ -15,7 +15,8 @@ import {
   PREVIEW_BLOCKED_NOTE,
   PREVIEW_CONSULTING_LABEL,
   PREVIEW_EMPTY_NOTE,
-  PREVIEW_FILLED_SEAL,
+  previewFilledFieldHelp,
+  previewFilledSeal,
   previewOutcome,
 } from './new-process-preview-model';
 import './new-process.css';
@@ -71,12 +72,12 @@ function Form() {
   const typed = cnj.trim();
   const valid = isValidCnjNumber(typed);
   const complete = typed.replace(/\D/g, '').length >= 20;
-  // Prévia DataJud: graus 0–1. Disparo pós-cadastro: só grau 0 (API: 409 court_consultation_restricted).
+  // Prévia das fontes: graus 0–1. Disparo pós-cadastro: só grau 0 (API: 409 court_consultation_restricted).
   const allowsPreview = level < 2;
   const allowsConsultationRequest = level === 0;
   const blocksConsultation = level >= 1;
 
-  // Assim que o número é válido, a consulta ao DataJud preenche classe e assuntos. Processo restrito não é enviado à fonte.
+  // Assim que o número é válido, a prévia preenche classe e assuntos e diz qual fonte respondeu (REI-863).
   const answer = useQuery({
     ...lawQuery<LawProcessPreview>(`/processes/preview?cnj=${encodeURIComponent(typed)}&confidentialityLevel=${level}`),
     enabled: valid && allowsPreview,
@@ -171,7 +172,7 @@ function Form() {
         </div>
       )}
       {outcome.kind === 'filled' && (
-        <p className="processes-preview-seal" role="status">{PREVIEW_FILLED_SEAL}</p>
+        <p className="processes-preview-seal" role="status">{previewFilledSeal(outcome.source)}</p>
       )}
       {outcome.kind === 'blocked' && valid && (
         <span className="processes-help">{PREVIEW_BLOCKED_NOTE}</span>
@@ -185,7 +186,9 @@ function Form() {
         ) : (
           <span className="processes-value" data-locked={fromSource ? 'true' : undefined}>{classValue ? label(classValue) : 'Não informada'}</span>
         )}
-        {fromSource && <span className="processes-help">Preenchida pelo DataJud e bloqueada para edição.</span>}
+        {outcome.kind === 'filled' && (
+          <span className="processes-help">{previewFilledFieldHelp(outcome.source, 'class')}</span>
+        )}
         {manualOpen && (
           <span className="processes-code">
             <input type="text" inputMode="numeric" aria-label="Número da classe na tabela do CNJ" placeholder="Número da classe" value={classInput}
@@ -207,7 +210,9 @@ function Form() {
             ))}
           </ul>
         )}
-        {fromSource && <span className="processes-help">Preenchidos pelo DataJud e bloqueados para edição.</span>}
+        {outcome.kind === 'filled' && (
+          <span className="processes-help">{previewFilledFieldHelp(outcome.source, 'subjects')}</span>
+        )}
         {manualOpen && (
           <span className="processes-code">
             <input type="text" inputMode="numeric" aria-label="Número do assunto na tabela do CNJ" placeholder="Número do assunto" value={subjectInput}

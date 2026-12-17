@@ -204,12 +204,14 @@ export interface LawProcessUpdate {
   legalPriorities?: LawLegalPriorityCode[];
 }
 
-/** Consulta prévia ao DataJud ao digitar o número: classe e assuntos com código, para preencher e bloquear o cadastro. */
+/** Consulta prévia ao digitar o número: classe e assuntos com código, para preencher e bloquear o cadastro. */
 export interface LawProcessPreview {
   /** Falso quando não há fonte configurada ou o sigilo escolhido impede a consulta. */
   available: boolean;
   /** Falso quando a fonte não respondeu ou não achou o processo. Não significa que ele não exista. */
   found: boolean;
+  /** Fonte que soube descrever o processo (REI-863); nulo quando nenhuma respondeu. */
+  source: 'datajud' | 'djen' | null;
   class: { code: number; name: string } | null;
   subjects: Array<{ code: number; name: string }>;
 }
