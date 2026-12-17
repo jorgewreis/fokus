@@ -351,6 +351,43 @@ export const lawProcessSituationInputSchema = {
   },
 };
 
+/** Evento do histórico de sigilo, situação, classe e inclusões na ficha (REI-858). */
+export const lawProcessHistoryEventSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['id', 'occurredAt', 'action', 'text', 'actor', 'changes'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    occurredAt: { type: 'string', format: 'date-time' },
+    action: { type: 'string', minLength: 1, maxLength: 80 },
+    text: { type: 'string', minLength: 1, maxLength: 500 },
+    actor: {
+      type: 'object', additionalProperties: false, required: ['subject', 'name'],
+      properties: {
+        subject: { type: 'string', minLength: 1, maxLength: 255 },
+        name: { type: 'string', minLength: 1, maxLength: 255 },
+      },
+    },
+    changes: {
+      type: 'array', maxItems: 20,
+      items: {
+        type: 'object', additionalProperties: false, required: ['label', 'before', 'after'],
+        properties: {
+          label: { type: 'string', minLength: 1, maxLength: 80 },
+          before: { type: 'string', maxLength: 255 },
+          after: { type: 'string', maxLength: 255 },
+        },
+      },
+    },
+  },
+};
+
+export const lawProcessHistorySchema = {
+  type: 'object', additionalProperties: false, required: ['events'],
+  properties: {
+    events: { type: 'array', maxItems: 200, items: lawProcessHistoryEventSchema },
+  },
+};
+
 /**
  * Réu de um processo (REI-666). Com CPF: só os quatro últimos dígitos.
  * Sem CPF: `alternativeId` traz a identificação provisória explícita.

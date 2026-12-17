@@ -3,6 +3,7 @@
  * nomes já resolvidos, e devolve a frase, o assunto e, quando há, o antes e o depois. O motivo e a observação de um
  * afastamento nunca entram aqui: a auditoria só guarda quem se afasta e o período, e este módulo só lê esses campos.
  */
+import { LAW_CONFIDENTIALITY_LABELS } from '@fokus/contracts';
 export const AUDIT_TOPICS = ['access', 'profiles', 'substitutes', 'agenda', 'absences', 'policies', 'processes', 'people', 'expeditions', 'work',
   'messages', 'reports', 'initial_load'] as const;
 export type AuditTopic = (typeof AUDIT_TOPICS)[number];
@@ -80,8 +81,13 @@ const RESOURCES: Record<string, string> = {
 };
 const FIELDS: Record<string, string> = {
   dueAt: 'Prazo', title: 'Título', name: 'Nome', status: 'Situação', situation: 'Situação', description: 'Descrição', assigneeSubject: 'Responsável',
-  confidentialityLevel: 'Grau de sigilo', priority: 'Prioridade', stage: 'Etapa', sector: 'Setor', sectorId: 'Setor', active: 'Ativo',
+  confidentialityLevel: 'Grau de sigilo', className: 'Classe', priority: 'Prioridade', stage: 'Etapa', sector: 'Setor', sectorId: 'Setor', active: 'Ativo',
   origin: 'Origem',
+};
+
+const ORIGIN_LABELS: Record<string, string> = {
+  datajud: 'Sugestão do DataJud',
+  manual: 'Manual',
 };
 
 function readable(value: unknown): string {
@@ -97,12 +103,23 @@ function readable(value: unknown): string {
   return text.length > 120 ? `${text.slice(0, 117)}...` : text;
 }
 
+function fieldValue(field: string, value: unknown): string {
+  if (field === 'confidentialityLevel') {
+    const level = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
+    if (Number.isInteger(level) && level >= 0 && level < LAW_CONFIDENTIALITY_LABELS.length) {
+      return LAW_CONFIDENTIALITY_LABELS[level]!;
+    }
+  }
+  if (field === 'origin' && typeof value === 'string' && ORIGIN_LABELS[value]) return ORIGIN_LABELS[value]!;
+  return readable(value);
+}
+
 /** Antes e depois gravados por recordAudit (`changes`), já redigidos na gravação. */
 export function changesOf(data: Record<string, unknown>): AuditChange[] {
   return Object.entries(record(data.changes)).map(([field, change]) => {
     const pair = record(change);
     return { label: FIELDS[field] ?? field.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ').replace(/^./, (first) => first.toUpperCase()),
-      before: readable(pair.from), after: readable(pair.to) };
+      before: fieldValue(field, pair.from), after: fieldValue(field, pair.to) };
   });
 }
 
@@ -196,6 +213,16 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
         changes: [{ label: String(data.name ?? resourceId), before: data.previous ? 'Ligada' : 'Desligada', after: enabled ? 'Ligada' : 'Desligada' }],
       };
     }
+    case 'process.updated':
+      return { topic: 'processes', text: `${who} alterou o cadastro do processo.`, changes: changesOf(data) };
+    case 'process.situation.changed':
+      return { topic: 'processes', text: `${who} alterou a situação do processo.`, changes: changesOf(data) };
+    case 'process.inclusion.granted':
+      return { topic: 'processes', text: `${who} concedeu inclusão a ${names.affected ?? String(data.includedSubject ?? 'uma pessoa')}.`, changes: [] };
+    case 'process.inclusion.revoked':
+      return { topic: 'processes', text: `${who} revogou a inclusão de ${names.affected ?? String(data.includedSubject ?? 'uma pessoa')}.`, changes: [] };
+    case 'process.inclusion.autogranted':
+      return { topic: 'processes', text: `${who} recebeu inclusão automática neste processo.`, changes: [] };
     default:
       return genericAudit(action, resourceType, data, who);
   }

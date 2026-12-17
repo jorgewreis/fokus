@@ -44,6 +44,13 @@ describe('assuntos da auditoria (REI-839)', () => {
     ] });
     expect(describeAudit('process.content.accessed', 'p1', { source: 'process.lookup' }, { actor: 'Ana', affected: null }, 'process')!.text)
       .toBe('Ana consultou o conteúdo de um processo sigiloso.');
+    expect(describeAudit('process.situation.changed', 'p1', { changes: { situation: { from: null, to: 'Suspenso' } } },
+      { actor: 'Ana', affected: null }, 'process')!.text).toBe('Ana alterou a situação do processo.');
+    expect(describeAudit('process.inclusion.granted', 'p1', { includedSubject: 'bruno' },
+      { actor: 'Ana', affected: 'Bruno' }, 'process')!.text).toBe('Ana concedeu inclusão a Bruno.');
+    expect(changesOf({ changes: { confidentialityLevel: { from: 0, to: 3 } } })).toEqual([
+      { label: 'Grau de sigilo', before: 'Público', after: 'Sigilo médio' },
+    ]);
     expect(changesOf({})).toEqual([]);
   });
 

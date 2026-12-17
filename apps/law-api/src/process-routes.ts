@@ -3,11 +3,13 @@ import type { Pool } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import { registerSectorMoveRoutes } from './sector-moves.js';
 import { registerProcessPeopleRoutes } from './process-people.js';
-import { isValidCnjNumber, isLawProcessRegistration, isLawProcessUpdate, LAW_LEGAL_PRIORITY_CODES, lawConsultationHealthSchema, lawProcessDefendantRegistrationSchema, lawProcessDefendantSchema, lawProcessListSchema, lawProcessSummarySchema, LAW_PROCESS_UNIT_SITUATIONS, lawProcessSituationInputSchema, lawProcessRegistrationSchema, lawProcessUpdateSchema, lawProcessSchema, type LawLegalPriorityCode, type LawProcessDefendantRegistration, type LawProcessRegistration, type LawProcessUpdate } from '@fokus/contracts';
+import { isValidCnjNumber, isLawProcessRegistration, isLawProcessUpdate, LAW_LEGAL_PRIORITY_CODES, lawConsultationHealthSchema, lawProcessDefendantRegistrationSchema, lawProcessDefendantSchema, lawProcessHistorySchema, lawProcessListSchema, lawProcessSummarySchema, LAW_PROCESS_UNIT_SITUATIONS, lawProcessSituationInputSchema, lawProcessRegistrationSchema, lawProcessUpdateSchema, lawProcessSchema, type LawLegalPriorityCode, type LawProcessDefendantRegistration, type LawProcessRegistration, type LawProcessUpdate } from '@fokus/contracts';
 import type { CnjTableService } from './cnj-tables.js';
 import type { CourtConsultationService, CourtQueueStatus } from './court-consultations.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { hasLawPermission } from './authorization.js';
+import { ProcessHistoryService } from './process-history.js';
 import { InvalidCnjError, ProcessNotFoundError, ProcessPriorityLockedError, ProcessService, ProcessSummaryFilter, InvalidCpfError, InvalidDefendantIdentityError, DuplicateDefendantError, ProcessListService, DefendantService } from './processes.js';
 
 type CodeResolvers = {
@@ -70,6 +72,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
   const processes = new ProcessService(pool);
   const lists = new ProcessListService(pool);
   const defendants = new DefendantService(pool, cpfSecret);
+  const history = new ProcessHistoryService(pool);
   registerDomainErrors(app, processErrors);
 
   app.post<{ Body: LawProcessRegistration }>('/processes', {
@@ -201,6 +204,20 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     const process = await processes.findByCnj(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
     return { defendants: await defendants.list(session, process.id) };
+  });
+
+  // Histórico de sigilo, situação e classe (REI-858). Inclusões só para quem já pode ver a lista viva.
+  app.get<{ Params: { cnj: string } }>('/processes/:cnj/history', {
+    schema: { params: cnjParams, response: { 200: lawProcessHistorySchema } },
+    config: { permission: 'process.read' },
+  }, async (request, reply) => {
+    const { session, authorization } = lawContext(request);
+    if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
+    const process = await processes.findByCnj(session, authorization.role, request.params.cnj);
+    if (!process) return reply.code(404).send({ error: 'process_not_found' });
+    const includeInclusions = hasLawPermission(authorization, 'process.inclusions.manage')
+      && authorization.roles.some((role) => role === 'judge' || role === 'lead');
+    return history.list(session, process.id, { includeInclusions });
   });
 
   app.post<{ Params: { cnj: string }; Body: LawProcessDefendantRegistration }>('/processes/:cnj/defendants', {
