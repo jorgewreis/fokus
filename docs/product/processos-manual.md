@@ -33,7 +33,10 @@ Lista as pessoas do cadastro ligadas ao processo, cada uma com **um papel por pr
 - Quem não pode cadastrar pessoas vê a mensagem "Ninguém com esse nome" sem o atalho para cadastrar.
 
 ### Tarefas
-Mostra as tarefas e expedições ligadas **àquele número de processo**, e só elas, respeitando o sigilo.
+Mostra as tarefas ligadas **àquele número de processo**, e só elas, respeitando o sigilo.
+
+### Expedições
+Aba do módulo de Expedições (`work.read`): lista as expedições daquele CNJ em todos os espaços, com a mesma regra de visibilidade e sigilo. Quem não lê Expedições não vê a aba.
 
 ## Novo processo
 Formulário com **Número CNJ**, **Sigilo** e **Prioridades legais**. A classe e os assuntos vêm do DataJud quando a consulta responde; quando não, são informados pelo número da tabela do CNJ. Prioridades legais travadas pelo cadastro, como a de criança e adolescente quando a vítima é menor, não podem ser desmarcadas. Só aparece para quem tem `process.create`.

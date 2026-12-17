@@ -22,9 +22,15 @@ const withAccess = (permissions: string[]): Replies => ({
   'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, ...permissions] } },
 });
 const both = withAccess(['process.read', 'process.create']);
+const emptyExpeditions = {
+  items: [], total: 0, visibleTotal: 0, page: 1, pageSize: 20,
+  quickCounts: { mine: 0, overdue: 0, dueToday: 0, pendingConfirmation: 0 },
+};
 const detailReads = {
   [`GET /processes/${cnj}`]: { status: 200, body: processDetail(items[0]!) },
   [`GET /processes/${cnj2}`]: { status: 200, body: processDetail(items[1]!) },
+  // Pré-carga da aba Expedições (REI-857); testes específicos sobrescrevem.
+  'GET /workspaces/space/expedition-list': { status: 200, body: emptyExpeditions },
 };
 const capture = process.env.CAPTURE_DIR;
 const shot = async (page: import('@playwright/test').Page, name: string) => {
@@ -763,6 +769,41 @@ test('shows the tasks linked to the process in the detail, only those of its num
   await detail.getByRole('tab', { name: /Tarefas/ }).click();
   await expect(detail.getByRole('region', { name: 'Tarefas vinculadas' }))
     .toContainText('Nenhuma tarefa vinculada a este processo.');
+});
+
+test('shows the expeditions linked to the process in the detail (REI-857)', async ({ page }) => {
+  const expedition = {
+    id: 'exp-1', cnj, title: 'Ofício sintético', origin: 'Gabinete', priority: 'medium',
+    stage: { code: 'open', name: 'Aberta', category: 'open' },
+    tasks: 2, completed: 1, overdue: 0, dueToday: 0, pendingConfirmation: 0, progress: 50,
+    nextDueAt: '2026-12-10T15:00:00.000Z', createdAt: '2026-12-01T12:00:00.000Z',
+    confidentialityLevel: 0, document: null,
+  };
+  await mockApi(page, {
+    ...both,
+    ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    'GET /workspaces/space/expedition-list': { status: 200, body: {
+      items: [
+        expedition,
+        { ...expedition, id: 'exp-other', cnj: '0000009-17.2026.8.05.0001', title: 'Outra expedição' },
+      ],
+      total: 2, visibleTotal: 2, page: 1, pageSize: 20,
+      quickCounts: { mine: 0, overdue: 0, dueToday: 0, pendingConfirmation: 0 },
+    } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await expect(detail.getByRole('tab', { name: /Expedições\s*1/ })).toBeVisible();
+  await detail.getByRole('tab', { name: /Expedições/ }).click();
+  const linked = detail.getByRole('region', { name: 'Expedições vinculadas' });
+  await expect(linked).toContainText('1 expedição vinculada');
+  await expect(linked).toContainText('Ofício sintético');
+  await expect(linked).not.toContainText('Outra expedição');
+  await expect(linked.getByRole('link', { name: 'Abrir em Expedições' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
 });
 
 test('opens the process detail from ?cnj= and keeps the URL in sync', async ({ page }) => {

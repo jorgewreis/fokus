@@ -6,6 +6,7 @@ import { useLawSession } from '../session-context';
 import { processPanelsFor, type ProcessPanel } from './process-panel-registry';
 // Os painéis do núcleo se registram ao importar; os de outros módulos, nos próprios arquivos.
 import './process-panels';
+import '../expedicoes/process-expeditions-panel';
 import './process-detail.css';
 
 export type PanelPatch = Partial<Pick<LawProcessListItem, 'situation' | 'className' | 'subjects' | 'confidentialityLevel'>>;
