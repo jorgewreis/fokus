@@ -16,8 +16,8 @@ A produção será contada a partir da implantação da regra, com a data inicia
 | --- | --- | --- |
 | 0 | UI deixa explícito que o modo ponderado operacional está indisponível; a tela de protótipo `/distribution-preview` foi removida (09/12/2026) | Feito |
 | 1 | Persistência de `taskPoints` (1–5) em `law_work_item_production_values` no cadastro avulso (`POST …/standalone-tasks`) | Feito |
-| 2 | Prévia com membros reais + política ativa + `selectByProduction` (sem write de assignee) | Pendente — exige política ativável e agregações |
+| 2 | Prévia com membros reais + política ativa + `selectByProduction` (sem write de assignee) | Feito (REI-854): `GET/POST /unit/production/distribution*`, elegibilidade, ativação, UI em Sistema › Distribuição; sorteio auditável; afastamentos excluídos |
 | 3 | Modo de alocação operacional por produção nas rotas + auditoria | Pendente — bloqueado pelas pré-condições acima |
 | 4 | Ligar `transitionTaskWithProduction` ao fluxo real de etapas; activate policy; sem backfill | Pendente |
 
-Não ativar `law_production_policy_activation` nem apresentar a prévia como membros da unidade até as fases 2–4 e os controles deste documento.
+A fase 2 já permite ativar a política e usar a prévia com membros reais. Não ligar a fase 3 (write de assignee) nem a fase 4 até as pré-condições e os controles deste documento.

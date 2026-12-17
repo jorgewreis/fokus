@@ -10,6 +10,7 @@ import { registerHealthRoutes } from './health.js';
 import { registerAuthorization } from './authorization-routes.js';
 import { ModuleAccessService, registerModuleGate } from './module-access.js';
 import { registerProcessRoutes } from './process-routes.js';
+import { registerProductionRoutes } from './production-routes.js';
 import { registerPeopleRoutes } from './people.js';
 import { registerPostalCodeRoutes } from './postal-codes.js';
 import { registerTaskCatalogRoutes } from './task-catalog.js';
@@ -101,6 +102,8 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   registerProcessPreviewRoute(app, deps.courtService, deps.cnjTables);
   registerMovementLinkRoutes(app, database, deps.cnjTables);
   registerProcessRoutes(app, database, cpfIdentitySecret, { tables: deps.cnjTables, court: deps.courtService });
+  // Prévia e ativação da distribuição por produção (REI-854); não grava assignee na fase 2.
+  registerProductionRoutes(app, database, app.authorizationService);
   registerAuditTrailRoutes(app, database);
   registerAnalyticsRoutes(app, database);
   registerCentralHistoryRoutes(app, database);

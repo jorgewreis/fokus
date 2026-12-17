@@ -59,6 +59,34 @@ function sessionScope(session: LawSession): [string, string, string, string] {
 export class ProductionPolicyService {
   constructor(private readonly pool: Pool, authorization: AuthorizationService) { void authorization; }
 
+  /**
+   * Transação autorizada da unidade (REI-854): usada pela prévia e pela ativação.
+   * Mantém o mesmo bloqueio e a mesma checagem de `work.catalog.manage`.
+   */
+  async runAuthorized<T>(session: LawSession, operation: (connection: PoolConnection, scope: [string, string, string, string]) => Promise<T>): Promise<T> {
+    return this.withAuthorizedUnit(session, operation);
+  }
+
+  /** Lê uma versão já dentro da conexão autorizada (ativar política). */
+  async readInConnection(connection: PoolConnection, scope: [string, string, string, string], id: string): Promise<ProductionPolicyVersion | null> {
+    if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+      throw new InvalidProductionPolicyError();
+    }
+    const [organizationId, unitId] = scope;
+    const [rows] = await connection.execute<Array<RowDataPacket & {
+      pendingLimit: number; complexityWeightsTenths: unknown; taskPriorityWeightsTenths: unknown; defaultComplexityLevel: number;
+    }>>(`SELECT pending_limit AS pendingLimit, complexity_weights_tenths AS complexityWeightsTenths,
+      task_priority_weights_tenths AS taskPriorityWeightsTenths, default_complexity_level AS defaultComplexityLevel
+      FROM law_production_policy_versions WHERE organization_id = ? AND unit_id = ? AND policy_version_id = ? LIMIT 1`,
+    [organizationId, unitId, id]);
+    const row = rows[0];
+    if (!row) return null;
+    const json = (value: unknown): unknown => (typeof value === 'string' ? JSON.parse(value) as unknown : value);
+    return { id, ...validValues({ pendingLimit: Number(row.pendingLimit),
+      complexityWeightsTenths: json(row.complexityWeightsTenths), taskPriorityWeightsTenths: json(row.taskPriorityWeightsTenths),
+      defaultComplexityLevel: Number(row.defaultComplexityLevel) }) };
+  }
+
   private async withAuthorizedUnit<T>(session: LawSession, operation: (connection: PoolConnection, scope: [string, string, string, string]) => Promise<T>): Promise<T> {
     const scope = sessionScope(session);
     const [organizationId, unitId, issuer, subject] = scope;

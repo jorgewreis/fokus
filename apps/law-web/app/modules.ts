@@ -130,6 +130,8 @@ const systemModule: LawModule = {
     { href: '/sistema/setores', label: 'Setores', permission: 'process.catalog.manage' },
     { href: '/sistema/assinatura', label: 'Assinatura', permission: 'subscription.read' },
     { href: '/sistema/auditoria', label: 'Auditoria', permission: 'audit.read' },
+    // Distribuição por produção (REI-854): prévia auditada; não grava assignee na fase 2.
+    { href: '/sistema/distribuicao', label: 'Distribuição', permission: 'work.catalog.manage' },
     // Integrações (REI-843): fila de consultas e TPU, para quem administra a unidade.
     { href: '/sistema/integracoes', label: 'Integrações', permission: 'unit.policies.manage' },
   ],
