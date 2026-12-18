@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Services\LawAuthorizationService;
 use App\Services\PrefixedUlid;
+use App\Services\LawUnitSummaryProjection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -41,6 +42,7 @@ class LawUnitController extends Controller
                 'id' => (string) $unit->id,
                 'name' => (string) $unit->name,
                 'status' => (string) $unit->status,
+                'time_zone' => (string) ($unit->time_zone ?: 'America/Bahia'),
             ])->values(),
             'active_unit_id' => $activeUnitId ? (string) $activeUnitId : null,
             'active_unit' => $activeUnit ? ['id' => (string) $activeUnit->id, 'name' => (string) $activeUnit->name] : null,
@@ -63,6 +65,7 @@ class LawUnitController extends Controller
                 'company_id' => $companyId,
                 'name' => $name,
                 'status' => 'ativo',
+                'time_zone' => 'America/Bahia',
                 'created_by' => $request->user()->id,
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -73,7 +76,7 @@ class LawUnitController extends Controller
         return response()->json(['id' => $id, 'name' => $name, 'status' => 'ativo'], 201);
     }
 
-    public function update(Request $request, string $unitId)
+    public function update(Request $request, string $unitId, LawUnitSummaryProjection $projection)
     {
         $companyId = (string) $request->attributes->get('active_company_id');
         $this->authorizeManagement($request);
@@ -89,6 +92,12 @@ class LawUnitController extends Controller
             'cnj_organ_code' => ['sometimes', 'nullable', 'string', 'regex:/^\d{1,16}$/'],
             'logo_url' => ['sometimes', 'nullable', 'string', 'max:500', 'url:https'],
             'institutional_email' => ['sometimes', 'nullable', 'string', 'max:200', 'email'],
+            'time_zone' => ['sometimes', 'required', 'string', 'max:64', function (string $attribute, mixed $value, \Closure $fail): void {
+                $zones = \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC);
+                if ($value !== 'UTC' && ! in_array($value, $zones, true)) {
+                    $fail('Selecione um fuso horário IANA válido.');
+                }
+            }],
         ]);
         $institution = [];
         foreach (self::INSTITUTION_FIELDS as $field) {
@@ -102,14 +111,18 @@ class LawUnitController extends Controller
         abort_if($this->nameExists($companyId, $name, $unitId), 409, 'Já existe um setor com esse nome nesta empresa.');
         $status = $data['status'] ?? $unit->status;
 
-        DB::transaction(function () use ($unitId, $companyId, $name, $status, $institution): void {
-            DB::table('law_units')->where('id', $unitId)->where('company_id', $companyId)->update([...$institution, 'name' => $name, 'status' => $status, 'updated_at' => now()]);
+        $timeZone = $data['time_zone'] ?? $unit->time_zone ?? 'America/Bahia';
+        DB::transaction(function () use ($unitId, $companyId, $name, $status, $institution, $timeZone): void {
+            DB::table('law_units')->where('id', $unitId)->where('company_id', $companyId)->update([...$institution, 'name' => $name, 'status' => $status, 'time_zone' => $timeZone, 'updated_at' => now()]);
             if ($status !== 'ativo') {
                 DB::table('law_user_active_units')->where('company_id', $companyId)->where('law_unit_id', $unitId)->delete();
             }
         });
+        if (array_key_exists('time_zone', $data)) {
+            $projection->forUnit($companyId, $unitId);
+        }
 
-        return response()->json([...$institution, 'id' => $unitId, 'name' => $name, 'status' => $status]);
+        return response()->json([...$institution, 'id' => $unitId, 'name' => $name, 'status' => $status, 'time_zone' => $timeZone]);
     }
 
     /** Campos da identidade institucional do setor (REI-836). */

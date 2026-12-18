@@ -182,6 +182,9 @@
 .law-unit-meta { display: grid; gap: 2px; }
 .law-unit-meta strong { color: var(--law-shell-ink); font-size: 12px; }
 .law-unit-meta span, .law-units-empty { color: var(--law-shell-muted); font-size: 11px; }
+.law-unit-timezone-controls { display: flex; align-items: end; gap: 8px; }
+.law-unit-timezone-controls label { display: grid; gap: 4px; color: var(--law-shell-muted); font-size: 10px; }
+.law-unit-timezone-controls select { min-width: 190px; }
 .law-units-empty { margin: 0; }
 .law-settings-link[aria-disabled="true"] { opacity: .62; }
 .law-preference-card { max-width: 760px; padding: 18px; border: 1px solid rgba(43,23,61,.09); border-radius: 9px; background: #fff; }
@@ -297,6 +300,9 @@
 }
 
 @media (max-width: 720px) {
+  .law-unit-row { align-items: flex-start; flex-wrap: wrap; }
+  .law-unit-timezone-controls { flex: 1 1 100%; }
+  .law-unit-timezone-controls select { min-width: 0; max-width: 100%; }
   .law-shell { display: block; }
   .law-sidebar { position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(326px, calc(100vw - 44px)); height: 100dvh; transform: translateX(-102%); transition: transform .2s ease; box-shadow: var(--law-shell-shadow); }
   .law-sidebar.is-open { transform: translateX(0); }

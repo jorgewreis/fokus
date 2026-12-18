@@ -71,7 +71,7 @@ class LawAuthorizationService
                 ->where('lum.status', 'ativo')->whereNull('lum.deleted_at');
         }
 
-        return $query->orderBy('unit.name')->get(['unit.id', 'unit.name', 'unit.status'])->unique('id')->values();
+        return $query->orderBy('unit.name')->get(['unit.id', 'unit.name', 'unit.status', 'unit.time_zone'])->unique('id')->values();
     }
 
     public function can(Request $request, string $permission, ?string $unitId = null): bool
