@@ -50,3 +50,8 @@ O acesso usado foi restrito a GET e à listagem/leitura do log necessário para 
 ## Revalidação do Nginx DEV · 18/12/2026
 
 Após a aplicação, pelo operador do servidor, do formato `law_private` no vhost e da supressão do error log local do Law, repeti o canário de leitura em `/api/health/ready` com uma consulta sintética. A resposta foi HTTP 200. O `x-request-id` apareceu uma vez no log do Nginx e uma vez no log da API. O marcador e a URL completa não apareceram em nenhum dos logs. `nginx -t` passou após a alteração. O canário não incluiu identidade nem dados reais. A configuração agora precisa permanecer sob o controle operacional documentado, pois fica fora do repositório.
+
+
+## Login e acesso autenticado DEV · confirmação do usuário
+
+Após o usuário informar que concluiu o login e conferiu os acessos, fiz uma leitura agregada e sem identificadores dos logs da API. No período recente, apareceram 2 trocas OIDC com resposta 204, 3 consultas de sessão 200 e 3 consultas de autorização 200. As demais consultas anônimas terminaram em 401. Nenhum identificador pessoal, cookie ou conteúdo de resposta foi lido. Isso comprova atividade autenticada no DEV e registra a verificação manual relatada pelo usuário. Logout, expiração e retorno pós-login pelo shell ainda não foram confirmados neste checkout.
