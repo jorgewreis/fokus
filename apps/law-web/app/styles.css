@@ -227,16 +227,16 @@ button[aria-label] > .law-icon.chevron:only-child { margin-inline-start: 0; }
   border-radius: var(--law-radius-xl);
   color: var(--menu-ink);
   background:
-    linear-gradient(112deg, transparent 27%, rgb(255 255 255 / .20) 35%, rgb(255 255 255 / .10) 44%, transparent 54%),
-    linear-gradient(112deg, rgb(255 255 255 / .32) 0%, rgb(255 255 255 / .17) 25%, rgb(255 255 255 / .035) 37%, transparent 49%),
-    linear-gradient(180deg, rgb(255 255 255 / .10), transparent 20%, rgb(28 12 39 / .25)),
-    rgb(31 14 41 / .86);
-  -webkit-backdrop-filter: blur(24px) saturate(155%);
-  backdrop-filter: blur(24px) saturate(155%);
+    linear-gradient(112deg, transparent 24%, rgb(255 255 255 / .20) 33%, rgb(255 255 255 / .08) 35%, transparent 40%),
+    linear-gradient(180deg, rgb(255 255 255 / .07), transparent 24%, rgb(19 7 29 / .18)),
+    rgb(35 12 51 / .84);
+  -webkit-backdrop-filter: blur(10px) saturate(175%);
+  backdrop-filter: blur(10px) saturate(175%);
   box-shadow:
     inset 0 1px 1px rgb(255 255 255 / .48),
     inset 1px 0 1px rgb(255 255 255 / .20),
     inset 0 0 0 1px rgb(238 212 255 / .10),
+    0 0 18px rgb(169 94 255 / .22),
     0 12px 32px light-dark(#23112d3b, #1e0b2b80);
 }
 
@@ -292,10 +292,10 @@ a.law-navigation__brand {
   border: 1px solid var(--menu-edge);
   border-radius: var(--law-radius-lg);
   color: var(--menu-ink);
-  background: rgb(238 218 252 / .13);
-  -webkit-backdrop-filter: blur(14px) saturate(145%);
-  backdrop-filter: blur(14px) saturate(145%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .16), inset 0 0 0 1px rgb(255 255 255 / .035);
+  background: rgb(238 218 252 / .14);
+  -webkit-backdrop-filter: blur(7px) saturate(160%);
+  backdrop-filter: blur(7px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .24), inset 0 0 0 1px rgb(255 255 255 / .06);
   text-align: left;
   font: 500 17px/1.2 var(--law-font-text, 'Google Sans', sans-serif);
   cursor: pointer;
@@ -304,8 +304,8 @@ a.law-navigation__brand {
 .law-navigation__module:hover:not([aria-disabled]) { border-color: var(--menu-branch); background-color: rgb(245 233 255 / .19); }
 .law-navigation__module.is-active {
   border-color: rgb(249 232 255 / .74);
-  background: linear-gradient(115deg, rgb(255 255 255 / .28), rgb(255 255 255 / .09) 48%, rgb(205 133 255 / .18));
-  box-shadow: inset 0 1px 2px rgb(255 255 255 / .48), inset 0 0 12px rgb(230 193 255 / .24), 0 0 12px var(--menu-halo);
+  background: linear-gradient(112deg, rgb(255 255 255 / .22), rgb(255 255 255 / .06) 42%, rgb(117 91 245 / .20) 72%, rgb(237 122 232 / .17));
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .60), inset 0 0 10px rgb(230 193 255 / .20), 0 0 8px rgb(112 219 255 / .32), 0 0 14px var(--menu-halo);
 }
 .law-navigation__module[aria-disabled='true'] { opacity: .58; cursor: not-allowed; }
 .law-navigation__locked { margin: 7px 8px 0; font-size: 12px; }
@@ -358,10 +358,10 @@ a.module-panel__link {
 a.module-panel__link:hover { background-color: var(--menu-glass); }
 a.module-panel__link.is-active {
   border-color: rgb(249 232 255 / .76);
-  background: linear-gradient(112deg, rgb(255 255 255 / .30), rgb(255 255 255 / .08) 42%, rgb(205 133 255 / .24));
-  -webkit-backdrop-filter: blur(16px) saturate(155%);
-  backdrop-filter: blur(16px) saturate(155%);
-  box-shadow: inset 0 1px 2px rgb(255 255 255 / .54), inset 0 0 12px rgb(232 197 255 / .24), 0 0 13px var(--menu-halo);
+  background: linear-gradient(112deg, rgb(255 255 255 / .24), rgb(255 255 255 / .05) 42%, rgb(117 91 245 / .20) 72%, rgb(237 122 232 / .18));
+  -webkit-backdrop-filter: blur(8px) saturate(170%);
+  backdrop-filter: blur(8px) saturate(170%);
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .64), inset 0 0 10px rgb(232 197 255 / .20), 0 0 8px rgb(112 219 255 / .32), 0 0 14px var(--menu-halo);
   font-weight: 650;
 }
 .module-panel__link.is-active::after {
@@ -394,10 +394,10 @@ a.module-panel__action {
   margin: 18px 8px 0 2px;
   border: 1px solid var(--menu-edge);
   border-radius: var(--law-radius-lg);
-  background: rgb(238 218 252 / .13);
-  -webkit-backdrop-filter: blur(14px) saturate(145%);
-  backdrop-filter: blur(14px) saturate(145%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .18), inset 0 0 0 1px rgb(255 255 255 / .035);
+  background: rgb(238 218 252 / .14);
+  -webkit-backdrop-filter: blur(7px) saturate(160%);
+  backdrop-filter: blur(7px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .26), inset 0 0 0 1px rgb(255 255 255 / .06);
 }
 .law-navigation__profile .profile-switcher { display: flex; }
 .law-navigation__profile .profile-switcher__identity {
@@ -421,9 +421,9 @@ a.module-panel__action {
   place-items: center;
   border: 1px solid var(--menu-branch);
   border-radius: 50%;
-  background: rgb(238 218 252 / .16);
-  -webkit-backdrop-filter: blur(12px) saturate(145%);
-  backdrop-filter: blur(12px) saturate(145%);
+  background: rgb(238 218 252 / .18);
+  -webkit-backdrop-filter: blur(6px) saturate(160%);
+  backdrop-filter: blur(6px) saturate(160%);
   font-weight: 700;
 }
 .law-navigation__identity { min-width: 0; overflow-wrap: anywhere; }
