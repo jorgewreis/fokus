@@ -55,3 +55,8 @@ Após a aplicação, pelo operador do servidor, do formato `law_private` no vhos
 ## Login e acesso autenticado DEV · confirmação do usuário
 
 Após o usuário informar que concluiu o login e conferiu os acessos, fiz uma leitura agregada e sem identificadores dos logs da API. No período recente, apareceram 2 trocas OIDC com resposta 204, 3 consultas de sessão 200 e 3 consultas de autorização 200. As demais consultas anônimas terminaram em 401. Nenhum identificador pessoal, cookie ou conteúdo de resposta foi lido. Isso comprova atividade autenticada no DEV e registra a verificação manual relatada pelo usuário. Logout, expiração e retorno pós-login pelo shell ainda não foram confirmados neste checkout.
+
+
+## Fechamento do checkout manual · 18/12/2026
+
+O usuário confirmou que também concluiu os fluxos manuais pendentes de logout, expiração de sessão e retorno ao site da Vara após autenticação. Registro da confirmação do usuário; a identidade dos perfis e os dados de sessão não foram inspecionados. Somado aos testes automatizados aprovados e à revalidação do Nginx DEV, o checkout da REI-869 foi confirmado. A continuidade da homologação pode avançar para REI-870.
