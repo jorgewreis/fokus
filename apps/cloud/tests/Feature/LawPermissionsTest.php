@@ -75,6 +75,28 @@ class LawPermissionsTest extends TestCase
         ]);
     }
 
+    public function test_company_admin_can_change_unit_time_zone_and_non_admin_cannot(): void
+    {
+        $this->assertSame('America/Bahia', DB::table('law_units')->where('id', $this->unitId)->value('time_zone'));
+
+        $this->actingAs($this->admin)->withSession(['active_company_id' => $this->companyId])
+            ->patchJson('/api/law/units/'.$this->unitId, ['time_zone' => 'America/Sao_Paulo'])
+            ->assertOk()->assertJsonPath('time_zone', 'America/Sao_Paulo');
+        $this->assertSame('America/Sao_Paulo', DB::table('law_units')->where('id', $this->unitId)->value('time_zone'));
+
+        $this->actingAs($this->admin)->withSession(['active_company_id' => $this->companyId])
+            ->patchJson('/api/law/units/'.$this->unitId, ['time_zone' => 'Mars/Olympus_Mons'])
+            ->assertUnprocessable();
+
+        $viewer = $this->user('Visualizador de fuso', '01234567890', 'timezone-viewer@example.test');
+        $membershipId = $this->membership($viewer, 'usuario');
+        $this->lawMembership($membershipId, $this->roles['viewer']);
+        $this->actingAs($viewer)->withSession(['active_company_id' => $this->companyId])
+            ->patchJson('/api/law/units/'.$this->unitId, ['time_zone' => 'America/Los_Angeles'])
+            ->assertForbidden();
+        $this->assertSame('America/Sao_Paulo', DB::table('law_units')->where('id', $this->unitId)->value('time_zone'));
+    }
+
     public function test_unit_summary_is_signed_and_carries_plan_and_modules(): void
     {
         Http::fake(['*' => Http::response(['status' => 'stored'], 200)]);
@@ -87,8 +109,8 @@ class LawPermissionsTest extends TestCase
         $this->actingAs($this->admin)->withSession(['active_company_id' => $this->companyId])
             ->patchJson('/api/law/units/'.$this->unitId, ['court_name' => 'Tribunal Sintético', 'comarca' => 'Comarca Sintética',
                 'court_division' => '1ª Vara Sintética', 'cnj_organ_code' => '0001', 'logo_url' => 'https://assets.example.test/logo.png',
-                'institutional_email' => 'vara@example.test'])
-            ->assertOk()->assertJsonPath('comarca', 'Comarca Sintética');
+                'institutional_email' => 'vara@example.test', 'time_zone' => 'America/Sao_Paulo'])
+            ->assertOk()->assertJsonPath('comarca', 'Comarca Sintética')->assertJsonPath('time_zone', 'America/Sao_Paulo');
         $this->actingAs($this->admin)->withSession(['active_company_id' => $this->companyId])
             ->patchJson('/api/law/units/'.$this->unitId, ['logo_url' => 'http://assets.example.test/logo.png'])->assertStatus(422);
 
@@ -108,6 +130,7 @@ class LawPermissionsTest extends TestCase
                 && $payload['unit']['cnj_organ_code'] === '0001'
                 && $payload['unit']['logo_url'] === 'https://assets.example.test/logo.png'
                 && $payload['unit']['email'] === 'vara@example.test'
+                && $payload['unit']['time_zone'] === 'America/Sao_Paulo'
                 && $payload['subscription']['status'] === 'active'
                 && $payload['subscription']['plan_code'] === 'essencial'
                 && $payload['subscription']['plan_name'] === 'Essencial'

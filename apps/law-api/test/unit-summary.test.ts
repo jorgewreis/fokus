@@ -62,6 +62,11 @@ describe('conteúdo do resumo', () => {
     expect(parsed.unit).toMatchObject({ court: 'Tribunal Sintético', comarca: 'Comarca Sintética', division: '1ª Vara Sintética', cnjOrganCode: '0001',
       logoUrl: 'https://assets.example.test/logo.png', email: 'vara@example.test' });
   });
+  it('aceita o fuso IANA e mantém America/Bahia para Cloud anterior', () => {
+    expect(parseSummaryPayload(encode(content))!.unit.timeZone).toBe('America/Bahia');
+    expect(parseSummaryPayload(encode({ ...content, unit: { ...content.unit, time_zone: 'Pacific/Auckland' } }))!.unit.timeZone).toBe('Pacific/Auckland');
+    expect(parseSummaryPayload(encode({ ...content, unit: { ...content.unit, time_zone: 'Mars/Olympus_Mons' } }))).toBeNull();
+  });
   it('recusa o que foge do contrato', () => {
     const bad = (patch: (value: typeof content) => unknown) => parseSummaryPayload(encode(patch(structuredClone(content))));
     expect(parseSummaryPayload('não é base64 de json')).toBeNull();
@@ -131,7 +136,16 @@ describe('rotas do resumo da unidade', () => {
     const response = await app.inject({ method: 'POST', url: '/internal/unit-summaries', payload: body, headers });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({ status: 'stored' });
-    expect(db.writes.map((write) => write.sql.match(/INTO (\w+)/)?.[1] ?? write.sql.slice(0, 20))).toEqual(['law_unit_profile', 'law_unit_subscription', 'DELETE FROM law_unit', 'law_unit_subscription_modules']);
+    expect(db.writes[0]?.params).toEqual(['America/Bahia', 'tjba', '1vcrime-ilheus']);
+    expect(db.writes.map((write) => write.sql.match(/INTO (\w+)/)?.[1] ?? (write.sql.startsWith('UPDATE law_units') ? 'UPDATE law_units' : write.sql.slice(0, 20))))
+      .toEqual(['UPDATE law_units', 'law_unit_profile', 'law_unit_subscription', 'DELETE FROM law_unit', 'law_unit_subscription_modules']);
+  });
+  it('projeta ao registro da unidade o fuso enviado pelo Cloud', async () => {
+    const db = await buildIngest();
+    const body = { ...content, unit: { ...content.unit, time_zone: 'Pacific/Auckland' } };
+    const request = signed(encode(body));
+    expect((await app.inject({ method: 'POST', url: '/internal/unit-summaries', payload: request.body, headers: request.headers })).statusCode).toBe(200);
+    expect(db.writes[0]?.params).toEqual(['Pacific/Auckland', 'tjba', '1vcrime-ilheus']);
   });
   it('recusa assinatura inválida, conteúdo inválido e unidade desconhecida', async () => {
     const db = await buildIngest();

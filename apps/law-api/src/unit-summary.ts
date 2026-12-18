@@ -6,6 +6,7 @@ import { lawContext } from './permission-gate.js';
 import { INTERNAL_NONCE_PATTERN, mysqlInternalNonceRegistry, type InternalNonceRegistry } from './internal-request-nonce.js';
 import { PROJECTION_MAX_SKEW_MS } from './unit-projection.js';
 import { lockOrganizationUnit } from './production-policy-lock.js';
+import { DEFAULT_UNIT_TIME_ZONE, isValidTimeZone } from './unit-time-zone.js';
 
 /**
  * Dados da unidade e da assinatura (REI-719). O Fokus Cloud é a origem: envia um resumo assinado quando algo muda e uma
@@ -20,6 +21,7 @@ export type UnitSummary = {
   updatedAt: string;
   unit: {
     name: string; publicName: string | null; organizationName: string | null; document: string | null; address: string | null; city: string | null; contact: string | null;
+    timeZone: string;
     /** Identidade institucional (REI-836): opcional no contrato, ausente vale nulo. */
     court: string | null; comarca: string | null; division: string | null; cnjOrganCode: string | null; logoUrl: string | null; email: string | null;
   };
@@ -113,10 +115,11 @@ export function parseSummaryPayload(encoded: string): UnitSummary | null {
   const parsedUnit = {
     name: name ?? '', publicName: text(u.public_name, 160), organizationName: text(u.organization_name, 200), document: text(u.document, 32),
     address: text(u.address, 300), city: text(u.city, 120), contact: text(u.contact, 200),
+    timeZone: u.time_zone === undefined ? DEFAULT_UNIT_TIME_ZONE : u.time_zone,
     court: text(u.court, 160), comarca: text(u.comarca, 120), division: text(u.division, 160), cnjOrganCode: organCode(u.cnj_organ_code),
     logoUrl: logo(u.logo_url), email: email(u.email),
   };
-  if (!parsedUnit.name || Object.values(parsedUnit).includes(undefined)) return null;
+  if (!parsedUnit.name || Object.values(parsedUnit).includes(undefined) || !isValidTimeZone(parsedUnit.timeZone)) return null;
   const status = s.status;
   if (typeof status !== 'string' || !(SUBSCRIPTION_STATUSES as readonly string[]).includes(status)) return null;
   const planCode = text(s.plan_code, 80); const planName = text(s.plan_name, 160);
@@ -176,6 +179,8 @@ export async function storeUnitSummary(pool: Pool, scope: { organizationId: stri
     const sentAt = new Date(summary.updatedAt);
     if (current[0] && new Date(current[0].sourceUpdatedAt).getTime() > sentAt.getTime()) { await connection.rollback(); return 'stale'; }
     const u = summary.unit; const s = summary.subscription;
+    await connection.execute('UPDATE law_units SET time_zone = ? WHERE organization_id = ? AND unit_id = ?',
+      [u.timeZone, scope.organizationId, scope.unitId]);
     await connection.execute(`INSERT INTO law_unit_profile (organization_id, unit_id, name, public_name, organization_name, document, address, city, contact,
         court_name, comarca, court_division, cnj_organ_code, logo_url, institutional_email, source_updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE name = VALUES(name), public_name = VALUES(public_name),
@@ -204,7 +209,7 @@ export async function storeUnitSummary(pool: Pool, scope: { organizationId: stri
 }
 
 type ProfileRow = RowDataPacket & { name: string; publicName: string | null; organizationName: string | null; document: string | null; address: string | null;
-  city: string | null; contact: string | null; court?: string | null; comarca?: string | null; division?: string | null; cnjOrganCode?: string | null;
+  city: string | null; contact: string | null; timeZone?: string | null; court?: string | null; comarca?: string | null; division?: string | null; cnjOrganCode?: string | null;
   logoUrl?: string | null; email?: string | null; syncedAt: Date };
 type SubscriptionRow = RowDataPacket & { planCode: string | null; planName: string | null; status: SubscriptionStatus; startedOn: string | null; validUntil: string | null; graceUntil: string | null; offers?: unknown };
 type ModuleRow = RowDataPacket & { code: string; name: string | null; status: ModuleStatus; validUntil: string | null };
@@ -218,6 +223,8 @@ export async function readUnitSummary(pool: Pool, scope: { organizationId: strin
       court_name AS court, comarca, court_division AS division, cnj_organ_code AS cnjOrganCode, logo_url AS logoUrl, institutional_email AS email,
       synced_at AS syncedAt FROM law_unit_profile WHERE organization_id = ? AND unit_id = ?`, [scope.organizationId, scope.unitId]);
   if (!profiles[0]) return { synced: false, syncedAt: null, portalUrl };
+  const [zones] = await pool.execute<Array<RowDataPacket & { timeZone: string | null }>>(
+    'SELECT time_zone AS timeZone FROM law_units WHERE organization_id = ? AND unit_id = ? LIMIT 1', [scope.organizationId, scope.unitId]);
   const [subscriptions] = await pool.execute<SubscriptionRow[]>(`SELECT plan_code AS planCode, plan_name AS planName, status,
       DATE_FORMAT(started_on, '%Y-%m-%d') AS startedOn, DATE_FORMAT(valid_until, '%Y-%m-%d') AS validUntil, DATE_FORMAT(grace_until, '%Y-%m-%d') AS graceUntil, offers
     FROM law_unit_subscription WHERE organization_id = ? AND unit_id = ?`, [scope.organizationId, scope.unitId]);
@@ -227,6 +234,7 @@ export async function readUnitSummary(pool: Pool, scope: { organizationId: strin
   return {
     synced: true, syncedAt: new Date(p.syncedAt).toISOString(), portalUrl,
     unit: { name: p.name, publicName: p.publicName, organizationName: p.organizationName, document: p.document, address: p.address, city: p.city, contact: p.contact,
+      timeZone: isValidTimeZone(zones[0]?.timeZone) ? zones[0].timeZone : DEFAULT_UNIT_TIME_ZONE,
       court: p.court ?? null, comarca: p.comarca ?? null, division: p.division ?? null, cnjOrganCode: p.cnjOrganCode ?? null, logoUrl: p.logoUrl ?? null, email: p.email ?? null },
     subscription: {
       planCode: s?.planCode ?? null, planName: s?.planName ?? null, status: s?.status ?? 'none', startedOn: s?.startedOn ?? null,
