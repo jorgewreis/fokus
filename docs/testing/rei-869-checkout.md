@@ -4,7 +4,7 @@ Execução em 18/12/2026. Checkout avaliado em `develop`, commit `aed37e3b06cb31
 
 ## Resultado
 
-**A REI-869 não está homologada para aceite. A REI-870 está bloqueada pela divergência no log do Nginx DEV.** O teste ponta a ponta anônimo passou até o login, mas não foi fornecida uma conta de teste autorizada. O Login exige TOTP. Sem autenticação, logout, sessão expirada e retorno autenticado ficam pendentes. Os resultados de fluxo local sintético e de testes automatizados não substituem a verificação dos perfis no DEV.
+**A REI-869 segue sem aceite final enquanto faltam os testes autenticados no DEV.** O teste ponta a ponta anônimo alcançou o login Cloud, mas a sessão exige TOTP e não foi fornecida uma conta de teste autorizada. Login autenticado, logout, sessão expirada e retorno autenticado permanecem pendentes. Os testes locais não substituem a verificação dos perfis no DEV. A REI-870 continua bloqueada até o checkout desta etapa ficar completo.
 
 ## Evidências observadas
 
@@ -45,3 +45,8 @@ Dados de teste inventados e recursos locais isolados.
 5. Reavaliar se REI-870 pode avançar após um checkout verde.
 
 O acesso usado foi restrito a GET e à listagem/leitura do log necessário para correlacionar a consulta sintética. Nenhum dado real, sessão de usuário ou segredo foi lido, copiado ou publicado.
+
+
+## Revalidação do Nginx DEV · 18/12/2026
+
+Após a aplicação, pelo operador do servidor, do formato `law_private` no vhost e da supressão do error log local do Law, repeti o canário de leitura em `/api/health/ready` com uma consulta sintética. A resposta foi HTTP 200. O `x-request-id` apareceu uma vez no log do Nginx e uma vez no log da API. O marcador e a URL completa não apareceram em nenhum dos logs. `nginx -t` passou após a alteração. O canário não incluiu identidade nem dados reais. A configuração agora precisa permanecer sob o controle operacional documentado, pois fica fora do repositório.
