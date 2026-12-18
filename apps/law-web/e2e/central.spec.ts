@@ -146,8 +146,9 @@ const deadlineDays = Array.from({ length: 15 }, (_, index) => {
   return { day: date, due, open: due > 1 ? 1 : 0 };
 });
 
-test('draws the 70-day cubes and the 15-day deadline bars from the API', async ({ page }) => {
+test('draws the 70-day cubes and the 15-day deadline bars from the API', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await mockApi(page, {
     ...withReplies(defaults),
     'GET /workspaces/all/central/history': { status: 200, body: { spaceId: 'all', spaces: 1, timeZone: 'America/Bahia', from: '', to: '', days: historyDays } },
@@ -166,7 +167,7 @@ test('draws the 70-day cubes and the 15-day deadline bars from the API', async (
   await expect(page.getByText('Enviar intimação')).toBeVisible();
   await expect(page.getByText('Prazo vencido · 01/12')).toBeVisible();
   await expect(page.getByText('Prazo próximo · 10/12')).toBeVisible();
-  await page.screenshot({ path: '/tmp/claude-0/-home-user/da17e750-9b6f-5801-b4f1-269bf5dbd80c/scratchpad/central-ui.png', fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('central-widgets.png'), fullPage: true });
 });
 
 test('keeps today numbers when the history and deadlines cannot be read', async ({ page }) => {
