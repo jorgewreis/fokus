@@ -35,6 +35,7 @@ O runner fez build de produção e verificação de TypeScript antes de cada gru
 ## Componentes e decisões
 
 - **Shell e navegação:** sidebar desktop, drawer móvel, cabeçalho, perfil, busca/command palette, avisos, navegação principal e rodapé são compartilhados; os testes de navegação exercitam foco, Escape, rota ativa e dimensões móveis.
+- **Material do menu:** a sidebar recebeu acabamento de vidro esfumaçado mais translúcido, com desfoque/saturação do fundo, reflexo diagonal, borda interna iluminada e brilho violeta nos itens ativos; os rótulos seguem brancos para manter contraste.
 - **Resumo e indicadores:** aviso de escopo e quatro cartões KPI são renderizados com dados sintéticos; títulos, métricas e mudança semanal permanecem legíveis nos três tamanhos.
 - **Gráficos e listas:** gráfico de prazos, pendências e expedições são verificados por testes da Central existentes; a navegação por teclado nos dados do gráfico e os estados de erro também estão cobertos.
 - **Campos, tabelas e modais:** a rota da Central homologada não contém formulário, tabela de dados ou modal de negócio. Os controles de disposição/exibição são de preferência de layout (fora do escopo funcional do piloto) e foram deixados sob os testes já existentes de Central.
