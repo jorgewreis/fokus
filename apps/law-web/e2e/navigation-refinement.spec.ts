@@ -247,6 +247,37 @@ test('standalone mobile menu does not reserve the embedded header offset', async
   await expect(dialog.locator('.module-panel__list').first()).toHaveCSS('display', 'grid');
 });
 
+test('the mobile drawer keeps its close button and profile in view while the module list scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await mockApi(page, dockReplies);
+  await page.goto('/tasks');
+  const open = page.getByRole('button', { name: 'Abrir menu de navegação' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Navegação' });
+  const profile = dialog.getByRole('group', { name: 'Sua sessão' });
+  const close = dialog.getByRole('button', { name: 'Fechar' });
+
+  expect(await dialog.boundingBox()).toMatchObject({ x: 12, width: 296 });
+  await expect(profile).toBeInViewport({ ratio: 1 });
+  const before = await profile.boundingBox();
+  await dialog.getByRole('button', { name: 'Antigo', exact: true }).click();
+  const lastLink = dialog.locator('.module-panel__link').last();
+  await lastLink.scrollIntoViewIfNeeded();
+  await expect(lastLink).toBeInViewport({ ratio: 1 });
+  expect(await profile.boundingBox()).toEqual(before);
+  await expect(close).toBeInViewport({ ratio: 1 });
+
+  await page.mouse.click(4, 4);
+  await expect(dialog).not.toBeVisible();
+  await expect(open).toBeFocused();
+  await page.setViewportSize({ width: 767, height: 568 });
+  await open.click();
+  await expect(dialog).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' })).toBeVisible();
+});
+
 
 test('iframe from another identified host does not reserve the host bar offset', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

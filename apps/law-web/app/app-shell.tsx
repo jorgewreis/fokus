@@ -324,6 +324,12 @@ function Frame({ pathname, unit, user, identity, permissions = [], children }: F
   // O GSAP chega em paralelo com os dados: quando os painéis montam, ele já está pronto para os títulos e gráficos.
   useEffect(() => { void preloadGsap(); }, []);
   useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 768px)');
+    const closeOnDesktop = () => { if (desktop.matches) mobileMenu.current?.close(); };
+    desktop.addEventListener('change', closeOnDesktop);
+    return () => desktop.removeEventListener('change', closeOnDesktop);
+  }, []);
+  useEffect(() => {
     // Referrer is used only to adjust layout, never to grant access. When a host suppresses
     // referrer, reserve room conservatively; other identifiable iframe hosts are unaffected.
     // The host is the site configured in NEXT_PUBLIC_LAW_LEGACY_SITE_ORIGIN (DEV, staging or production), never a fixed name.
@@ -342,10 +348,9 @@ function Frame({ pathname, unit, user, identity, permissions = [], children }: F
         <div className="app-column">
           <header className="app-topbar">
             <button type="button" className="app-menu-button" aria-label="Abrir menu de navegação" aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={() => { if (!mobileMenu.current) return; mobileMenu.current.dataset.embedded = shell.current?.dataset.legacyHost ?? 'false'; mobileMenu.current.showModal(); setMenuOpen(true); }}>Menu</button>
-            <Link className="brand-lockup" href="/">
+            <Link className="brand-lockup" href="/" aria-label="Fokus Law, início">
               <span className="brand-lockup__symbol" aria-hidden="true">F</span>
               <span><strong>fokus</strong><small>LAW</small></span>
-              <span className="visually-hidden">, início</span>
             </Link>
             {unit && (
               <div className="unit-context" role="group" aria-label="Contexto da unidade">
@@ -376,8 +381,10 @@ function Frame({ pathname, unit, user, identity, permissions = [], children }: F
         <HintLayer />
         <LegacyToastBridge />
       </div>
-      <dialog id="mobile-navigation" className="app-mobile-menu" ref={mobileMenu} onClose={() => setMenuOpen(false)} aria-labelledby="mobile-navigation-title">
-        <div className="app-mobile-menu__heading"><strong id="mobile-navigation-title">Navegação</strong><button type="button" autoFocus onClick={() => mobileMenu.current?.close()}>Fechar</button></div>
+      <dialog id="mobile-navigation" className="app-mobile-menu" ref={mobileMenu} closedby="any" onClose={() => setMenuOpen(false)} aria-label="Navegação">
+        <button className="app-mobile-menu__close" type="button" aria-label="Fechar" autoFocus onClick={() => mobileMenu.current?.close()}>
+          <Icon name="x" size={20} />
+        </button>
         {menuOpen && <ModuleNavigation key={moduleForPath(pathname) ?? 'inicio'} pathname={pathname} permissions={permissions} locks={locks} identity={identity} onNavigate={() => mobileMenu.current?.close()} />}
       </dialog>
     </div>
