@@ -389,7 +389,7 @@ a.module-panel__action {
 }
 .law-navigation__profile .profile-switcher { display: flex; }
 .law-navigation__profile .profile-switcher__identity {
-  width: 100%; padding: 10px 12px; border: 0; border-radius: inherit; background: transparent;
+  width: 100%; padding: 10px 12px; border: 0; border-radius: var(--law-radius-lg); background: transparent;
 }
 .law-navigation__profile .profile-switcher__chevron { flex: none; margin-inline-start: auto; }
 .law-navigation__profile .profile-switcher__menu {
