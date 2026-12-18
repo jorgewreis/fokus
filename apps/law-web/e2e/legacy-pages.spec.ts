@@ -9,7 +9,7 @@ test.describe('telas do site antigo no círculo Antigo', () => {
     await mockApi(page, signedIn);
     await page.route(`${SITE}/**`, (route) => route.fulfill({ contentType: 'text/html', body: '<p>Tela do site</p>' }));
     await page.goto('/expedicoes');
-    await page.getByRole('link', { name: 'Antigo', exact: true }).click();
+    await page.getByRole('button', { name: 'Antigo', exact: true }).click();
     const panel = page.getByRole('navigation', { name: 'Navegação principal' });
     for (const section of ['Cartório', 'Gabinete', 'Sala de Audiências', 'Estudantes']) {
       await expect(panel.getByText(section, { exact: true })).toBeVisible();
@@ -18,7 +18,7 @@ test.describe('telas do site antigo no círculo Antigo', () => {
     await expect(page).toHaveURL(/\/legado\/cartasexpedidas$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Cartas Expedidas' })).toBeVisible();
     await expect(page.locator('iframe[title="Cartas Expedidas (site da Vara)"]')).toHaveAttribute('src', `${SITE}/frame.php?page=cartasexpedidas`);
-    await expect(page.getByRole('link', { name: 'Antigo', exact: true })).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByRole('button', { name: 'Antigo', exact: true })).toHaveAttribute('aria-expanded', 'true');
   });
 
   test('shows a notice sent by the old site and ignores other origins', async ({ page }) => {

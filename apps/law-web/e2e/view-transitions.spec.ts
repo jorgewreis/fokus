@@ -131,13 +131,15 @@ test('closes the card with Escape through the same exit transition', async ({ pa
   expect(names(await transitions.at(1))).toContain('law-vt-slide-out');
 });
 
-test('animates the content only when the rail switches modules', async ({ page }) => {
+test('animates the content only when the menu switches modules', async ({ page }) => {
   const transitions = await recordViewTransitions(page);
   await mockApi(page, processes);
   await page.goto('/processos/acervo');
   await expect(page.getByRole('button', { name: cnj })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Gestão de Expedições', exact: true }).click();
+  const nav = page.getByRole('navigation', { name: 'Navegação principal' });
+  await nav.getByRole('button', { name: 'Expedições', exact: true }).click();
+  await nav.getByRole('link', { name: 'Painel', exact: true }).click();
   await expect(page).toHaveURL(/\/expedicoes$/);
   const toModule = await transitions.at(0);
   expect(toModule.types).toEqual(['module-switch']);

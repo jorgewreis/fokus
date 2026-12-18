@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { lawSend, roleNames, type LawAuthorizationView } from '../lib/law-api';
 import type { ThemeChoice } from './theme/theme';
 import { useTheme } from './theme/use-theme';
@@ -49,12 +49,15 @@ const LEAVE_MS = 160;
  * que aparece e some com opacidade e desfoque (pedido do Jorge, 10/12/2026). Quem tem mais de um perfil troca
  * de perfil nela; o "Sair" fica no fim, para todos.
  */
-export function ProfileSwitcher({ authorization, children, onLogout, leaving = false }: { authorization: LawAuthorizationView | null; children: ReactNode; onLogout: () => void; leaving?: boolean }) {
+export function ProfileSwitcher({ authorization, children, onLogout, leaving = false, onNavigate }: {
+  authorization: LawAuthorizationView | null; children: ReactNode; onLogout: () => void; leaving?: boolean; onNavigate?: () => void;
+}) {
   const profiles = authorization?.availableProfiles ?? [];
   const many = profiles.length > 1;
   const active = authorization?.activeProfileCode ?? null;
   const root = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
   const [phase, setPhase] = useState<'closed' | 'open' | 'leaving'>('closed');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -112,14 +115,14 @@ export function ProfileSwitcher({ authorization, children, onLogout, leaving = f
   return (
     <span ref={root} className="profile-switcher">
       <button ref={trigger} type="button" className="profile-switcher__identity" aria-haspopup="true" aria-expanded={open}
-        aria-controls="profile-switcher-menu" onClick={() => (open ? close() : setPhase('open'))}>
+        aria-controls={menuId} onClick={() => (open ? close() : setPhase('open'))}>
         {children}
         {/* O nome acessível começa pelo texto visível (WCAG 2.5.3, rótulo no nome) e acrescenta o que o botão faz. */}
         <span className="visually-hidden">{activeLabel ? `Perfil em uso: ${activeLabel}. Trocar de perfil ou sair` : 'Menu da sua conta'}</span>
         <span className="profile-switcher__chevron" aria-hidden="true" />
       </button>
       {phase !== 'closed' && (
-        <div id="profile-switcher-menu" className={`profile-switcher__menu${phase === 'leaving' ? ' is-leaving' : ''}`}>
+        <div id={menuId} className={`profile-switcher__menu${phase === 'leaving' ? ' is-leaving' : ''}`}>
           {many && <div role="radiogroup" aria-label="Perfil em uso" className="profile-switcher__options">
             {options.map((option) => {
               const checked = option.code === active;
@@ -146,7 +149,7 @@ export function ProfileSwitcher({ authorization, children, onLogout, leaving = f
           )}
           <ThemeOptions disabled={phase === 'leaving'} />
           {/* REI-845: onde a pessoa vê e encerra as próprias sessões. */}
-          <Link className="profile-switcher__link" href="/minhas-sessoes">Minhas sessões</Link>
+          <Link className="profile-switcher__link" href="/minhas-sessoes" onNavigate={() => { close(); onNavigate?.(); }}>Minhas sessões</Link>
           <button type="button" className="profile-switcher__logout" disabled={leaving || busy || phase === 'leaving'} onClick={onLogout}>Sair</button>
           {failed && <p className="profile-switcher__error" role="alert">Não foi possível trocar. Tente de novo.</p>}
         </div>

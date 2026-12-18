@@ -23,7 +23,7 @@ test('a broken answer keeps the menu and offers a retry that reads the server ag
   await expect(alert).toContainText('GESTÃO DE PROCESSOS');
   await expect(alert.getByRole('heading', { name: 'O servidor respondeu em um formato inesperado' })).toBeVisible();
   // Only the area's content is replaced: the side menu and the other modules stay usable.
-  await expect(page.getByRole('navigation', { name: 'Módulos' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' })).toBeVisible();
   await expect(alert.getByRole('link', { name: 'Voltar ao painel de processos' })).toHaveAttribute('href', '/processos');
 
   broken = false;

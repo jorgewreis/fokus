@@ -18,15 +18,19 @@ const replies = {
   'GET /workspaces/space/expedition-list': { status: 200, body: expeditionList },
 };
 
+async function selectExpeditionView(page: Page) {
+  await page.getByRole('group', { name: 'Visão da lista' }).getByRole('button', { name: 'Expedições', exact: true }).click();
+}
+
 async function openExpeditions(page: Page) {
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Expedições', exact: true }).click();
+  await selectExpeditionView(page);
 }
 
 test('switches to expeditions and shows delays and indications waiting', async ({ page }) => {
   const calls = await mockApi(page, replies);
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Expedições', exact: true }).click();
+  await selectExpeditionView(page);
 
   const table = page.getByRole('table', { name: 'Expedições' });
   await expect(table.getByText('2 vencidas')).toBeVisible();
@@ -59,7 +63,7 @@ test('shows the issued document and its recipient in the expedition list', async
 test('keeps the chosen expedition columns', async ({ page }) => {
   await mockApi(page, replies);
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Expedições', exact: true }).click();
+  await selectExpeditionView(page);
   // Depois da troca de visão: durante o cross-fade, o "Display" da lista de tarefas ainda está na tela e pode levar o clique.
   await expect(page.getByRole('table', { name: 'Expedições' })).toBeVisible();
   await page.getByRole('button', { name: 'Display', exact: true }).click();
@@ -67,7 +71,7 @@ test('keeps the chosen expedition columns', async ({ page }) => {
   await expect(page.getByRole('columnheader', { name: 'Atrasos' })).toHaveCount(0);
 
   await page.reload();
-  await page.getByRole('button', { name: 'Expedições', exact: true }).click();
+  await selectExpeditionView(page);
   // Exact: while the views cross-fade, the task table is still there, and its group headers start with "Expedição ·".
   await expect(page.getByRole('columnheader', { name: 'Expedição', exact: true })).toBeVisible();
   await expect(page.getByRole('columnheader', { name: 'Atrasos' })).toHaveCount(0);
@@ -104,7 +108,7 @@ test('reads the tasks again when the user comes back from the expeditions', asyn
   await page.goto('/tasks');
   const reads = () => calls.filter((call) => call.key === 'GET /workspaces/space/tasks').length;
   await expect(page.getByRole('table', { name: 'Tarefas por expedição' })).toBeVisible();
-  await page.getByRole('button', { name: 'Expedições', exact: true }).click();
+  await selectExpeditionView(page);
   await expect(page.getByRole('table', { name: 'Expedições' })).toBeVisible();
   const before = reads();
   await page.getByRole('button', { name: 'Tarefas', exact: true }).click();

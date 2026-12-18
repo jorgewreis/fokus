@@ -93,7 +93,7 @@ test('keeps the profile list inside a narrow screen', async ({ page }) => {
   await mockProfiles(page);
   await page.goto('/tasks');
   await page.getByRole('button', { name: /Perfil em uso: Todos os perfis/ }).click();
-  const box = await page.locator('#profile-switcher-menu').boundingBox();
+  const box = await page.locator('.profile-switcher__menu:visible').boundingBox();
   expect(box).not.toBeNull();
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(390);
