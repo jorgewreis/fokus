@@ -270,3 +270,34 @@ a.module-panel__action { color: light-dark(#2b1544, oklch(0.897 0.06 302.2)); }
 @media (prefers-reduced-motion: reduce) {
   .module-rail__module { transition: none; }
 }
+
+/* Menu expansível aprovado em docs/design/menu-lateral-referencia.md. */
+.law-navigation { position: relative; isolation: isolate; display: flex; flex-direction: column; width: 288px; min-height: 0; overflow: hidden; padding: 20px 12px 12px; border: 1px solid rgb(255 255 255 / .14); border-radius: 16px; color: #fff; background: #271335; box-shadow: 0 18px 40px rgb(43 21 68 / .22); }
+.law-navigation::before { content: ''; position: absolute; z-index: -1; inset: -40%; pointer-events: none; background: radial-gradient(ellipse at 75% 35%, rgb(174 59 217 / .3), transparent 34%), linear-gradient(145deg, transparent 43%, rgb(152 48 193 / .18) 50%, transparent 58%); animation: law-menu-light 28s ease-in-out infinite alternate; }
+.law-navigation__brand { display: block; flex: none; padding: 0 10px 20px; color: #fff; font: 400 27px/1 'Bebas Neue', sans-serif; letter-spacing: .06em; text-decoration: none; }
+.law-navigation__brand::after { content: ''; display: block; width: 76px; height: 3px; margin-top: 8px; border-radius: 3px; background: #b7be7e; }
+.law-navigation__scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(215 173 235 / .4) transparent; padding: 3px 4px; }
+.law-navigation__section { margin-bottom: 8px; }
+.law-navigation__module { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid rgb(255 255 255 / .08); border-radius: 9px; color: #fff; background: rgb(255 255 255 / .07); text-align: left; font: 600 14px/1.3 var(--law-font-text, 'Google Sans', sans-serif); cursor: pointer; }
+.law-navigation__module.is-active { border-color: rgb(209 114 255 / .75); background: rgb(118 48 153 / .33); box-shadow: 0 0 14px rgb(193 66 238 / .32); }
+.law-navigation__module[aria-disabled='true'] { opacity: .55; cursor: not-allowed; }
+.law-navigation__mark { display: grid; flex: none; width: 25px; height: 25px; place-items: center; color: #d5dda0; font-weight: 700; }
+.law-navigation__chevron { margin-left: auto; font-size: 18px; line-height: 1; }
+.law-navigation__children { margin: 3px 0 10px 21px; padding-left: 12px; border-left: 1px solid rgb(224 191 240 / .35); }
+.law-navigation .module-panel__body { min-height: 0; }
+.law-navigation .module-panel__title { display: none; }
+.law-navigation .module-panel__caption { margin-left: 0; }
+.law-navigation .module-panel__link { min-height: 38px; color: #eee8f4; border: 1px solid transparent; }
+.law-navigation .module-panel__link:hover { background: rgb(255 255 255 / .09); color: #fff; }
+.law-navigation .module-panel__link.is-active { color: #fff; border-color: rgb(224 170 255 / .8); background: linear-gradient(110deg, #a238d6, #6d19ad 75%, #a52ed0); background-size: 180% 100%; box-shadow: 0 0 13px rgb(191 61 237 / .4); animation: law-menu-active 8s ease-in-out infinite alternate; }
+.law-navigation .module-panel__action { min-height: 38px; margin-top: 10px; border-radius: 8px; color: #29143d; background: #b7be7e; }
+.law-navigation a:focus-visible, .law-navigation button:focus-visible { outline: 3px solid #f6c065; outline-offset: 3px; }
+.law-navigation__profile { display: flex; flex: none; align-items: center; gap: 10px; margin: 12px 2px 0; padding: 11px; border: 1px solid rgb(255 255 255 / .13); border-radius: 10px; background: rgb(255 255 255 / .08); }
+.law-navigation__avatar { display: grid; flex: none; width: 40px; height: 40px; place-items: center; border: 1px solid #b7be7e; border-radius: 50%; background: #51415d; color: #fff; font-weight: 700; }
+.law-navigation__identity { min-width: 0; overflow-wrap: anywhere; }
+.law-navigation__identity strong, .law-navigation__identity small { display: block; }
+.law-navigation__identity strong { font-size: 13px; }
+.law-navigation__identity small { margin-top: 3px; color: #e4d8ea; font-size: 11px; line-height: 1.25; }
+@keyframes law-menu-light { from { transform: translate(-5%, -5%); } to { transform: translate(5%, 7%); } }
+@keyframes law-menu-active { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+@media (prefers-reduced-motion: reduce) { .law-navigation::before, .law-navigation .module-panel__link.is-active { animation: none; } }

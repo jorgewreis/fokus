@@ -23,7 +23,7 @@ import {
 import { activeProfileLabel, ProfileSwitcher, ProfileSwitchNotice, releaseActiveProfile } from './profile-switcher';
 import { NoticeBell } from './notice-bell';
 import { LawSessionContext, type LawSessionContextValue } from './session-context';
-import { isCurrentLink, lockedModules, moduleForPath, moduleHome, visibleModules, type LawModule, type LegacyOptions, type ModuleId, type ModuleLink, type PlanAvailability } from './modules';
+import { isCurrentLink, lockedModules, moduleForPath, visibleModules, type LawModule, type LegacyOptions, type ModuleId, type ModuleLink, type PlanAvailability } from './modules';
 import { legacyOrigin } from './legacy';
 import { LegacyToastBridge } from './legado/legacy-toast-bridge';
 import { CommandPalette } from './command-palette';
@@ -121,49 +121,33 @@ function ModulePanel({ module, pathname, onNavigate }: { module: LawModule; path
 /** Tipo de transição das navegações do trilho: só elas animam o conteúdo principal (motion.css, `.law-module`). */
 const MODULE_SWITCH = ['module-switch'];
 
-/** Trilho de módulos (círculos) e painel do módulo atual, no visual C1 "roxo Law". */
-function ModuleNavigation({ pathname, permissions, locks }: { pathname: string; permissions: readonly string[]; locks: ReadonlyMap<ModuleId, string> }) {
+/** Menu expansível: os destinos e as permissões continuam no catálogo de módulos. */
+function ModuleNavigation({ pathname, permissions, locks, identity }: { pathname: string; permissions: readonly string[]; locks: ReadonlyMap<ModuleId, string>; identity?: { name: string; role: string; unit: string } }) {
   const modules = visibleModules(permissions, LEGACY, locks);
-  const open = modules.filter((module) => !module.locked);
   const routeModule = moduleForPath(pathname);
-  const active = open.find((module) => module.id === routeModule) ?? open.find((module) => !module.footer) ?? open[0];
-  const circle = (module: LawModule) => {
-    const current = module.id === active?.id;
-    if (module.locked) {
-      // Fora do plano da unidade: esmaecido, sem abrir, com o aviso ao passar o mouse ou receber foco (REI-726).
-      return (
-        <li key={module.id}>
-          <button type="button" className="module-rail__module module-rail__module--locked" style={{ background: module.color }} aria-disabled="true"
-            aria-label={`${module.name}, indisponível no plano da unidade`} {...tipProps(module.locked)}>
-            <span aria-hidden="true">{module.mark}</span>
-            <span className="module-rail__info" aria-hidden="true">i</span>
-          </button>
-        </li>
-      );
-    }
-    return (
-      <li key={module.id}>
-        <Link className={`module-rail__module${module.id === 'inicio' ? ' module-rail__module--home' : ''}${current ? ' is-active' : ''}`} href={moduleHome(module)} style={module.id === 'inicio' ? undefined : { background: module.color }}
-          transitionTypes={MODULE_SWITCH}
-          aria-label={module.name} aria-current={current && routeModule === module.id ? 'true' : undefined} {...tipProps(module.name)}>
-          {module.id === 'inicio' ? <HouseIcon /> : <span aria-hidden="true">{module.mark}</span>}
-        </Link>
-      </li>
-    );
-  };
+  const [expanded, setExpanded] = useState<ModuleId | null>(routeModule);
+  useEffect(() => { setExpanded(routeModule); }, [routeModule]);
   return (
-    <>
-      <nav className="module-rail" aria-label="Módulos">
-        <Link className="module-rail__brand" href="/" aria-label="Fokus Law, início"><img src="/fokus-cloud-logo.png" alt="" width={38} height={38} /></Link>
-        <ul className="module-rail__list">{modules.filter((module) => !module.footer).map(circle)}</ul>
-        <ul className="module-rail__list module-rail__list--footer">{modules.filter((module) => module.footer).map(circle)}</ul>
-      </nav>
-      {active && (
-        <nav className="module-panel" aria-label="Navegação principal">
-          <ModulePanel module={active} pathname={pathname} />
-        </nav>
-      )}
-    </>
+    <nav className="law-navigation" aria-label="Navegação principal">
+      <Link className="law-navigation__brand" href="/" aria-label="Fokus Law, início">FOKUS LAW</Link>
+      <div className="law-navigation__scroll">
+        {modules.map((module) => {
+          const active = module.id === routeModule;
+          const open = module.id === expanded && !module.locked;
+          return (
+            <section className="law-navigation__section" key={module.id}>
+              <button type="button" className={`law-navigation__module${active ? ' is-active' : ''}`} aria-expanded={open} aria-disabled={module.locked ? true : undefined}
+                onClick={() => { if (!module.locked) setExpanded(open ? null : module.id); }} {...(module.locked ? tipProps(module.locked) : {})}>
+                <span className="law-navigation__mark" aria-hidden="true">{module.id === 'inicio' ? <HouseIcon /> : module.mark}</span>
+                <span>{module.name}</span><span className="law-navigation__chevron" aria-hidden="true">{open ? '⌃' : '⌄'}</span>
+              </button>
+              {open && <div className="law-navigation__children"><ModulePanel module={module} pathname={pathname} /></div>}
+            </section>
+          );
+        })}
+      </div>
+      {identity && <div className="law-navigation__profile"><span className="law-navigation__avatar" aria-hidden="true">{initials(identity.name)}</span><span className="law-navigation__identity"><strong>{identity.name}</strong><small>{identity.role}</small><small>{identity.unit}</small></span></div>}
+    </nav>
   );
 }
 
@@ -253,6 +237,7 @@ function SessionShell({ pathname, initialSession, children }: { pathname: string
       pathname={pathname}
       permissions={ready?.authorization?.moduleEnabled ? ready.authorization.permissions : []}
       unit={ready ? ready.session.unitName ?? 'Unidade sem nome cadastrado' : null}
+      identity={ready ? { name: userName, role, unit: ready.session.unitName ?? 'Unidade sem nome cadastrado' } : undefined}
       user={ready && (
         <div className="app-topbar__user" role="group" aria-label="Sua sessão">
           {/* Central de avisos (REI-840): no shell, independente de módulo, e junto do perfil para não se separar dele
@@ -304,9 +289,9 @@ export function useModuleLocks(enabled: boolean): ReadonlyMap<ModuleId, string> 
   return lockedModules(enabled ? summary.data?.availability ?? null : null);
 }
 
-type FrameProps = { pathname: string; unit: string | null; user?: ReactNode; permissions?: readonly string[]; children: ReactNode };
+type FrameProps = { pathname: string; unit: string | null; user?: ReactNode; identity?: { name: string; role: string; unit: string }; permissions?: readonly string[]; children: ReactNode };
 
-function Frame({ pathname, unit, user, permissions = [], children }: FrameProps) {
+function Frame({ pathname, unit, user, identity, permissions = [], children }: FrameProps) {
   const whiteSurface = pathname.startsWith('/sistema/usuarios') || pathname.startsWith('/sistema/perfis') || pathname.startsWith('/sistema/agenda');
   const mobileMenu = useRef<HTMLDialogElement>(null);
   const shell = useRef<HTMLDivElement>(null);
@@ -331,7 +316,7 @@ function Frame({ pathname, unit, user, permissions = [], children }: FrameProps)
       <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
       <div className="app-frame">
         <aside className="app-sidebar" aria-label="Área de navegação">
-          <ModuleNavigation pathname={pathname} permissions={permissions} locks={locks} />
+          <ModuleNavigation pathname={pathname} permissions={permissions} locks={locks} identity={identity} />
         </aside>
         <div className="app-column">
           <header className="app-topbar">
