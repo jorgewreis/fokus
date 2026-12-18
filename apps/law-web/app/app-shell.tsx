@@ -126,7 +126,6 @@ function ModuleNavigation({ pathname, permissions, locks, identity }: { pathname
   const modules = visibleModules(permissions, LEGACY, locks);
   const routeModule = moduleForPath(pathname);
   const [expanded, setExpanded] = useState<ModuleId | null>(routeModule);
-  useEffect(() => { setExpanded(routeModule); }, [routeModule]);
   return (
     <nav className="law-navigation" aria-label="Navegação principal">
       <Link className="law-navigation__brand" href="/" aria-label="Fokus Law, início">FOKUS LAW</Link>
@@ -316,7 +315,7 @@ function Frame({ pathname, unit, user, identity, permissions = [], children }: F
       <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
       <div className="app-frame">
         <aside className="app-sidebar" aria-label="Área de navegação">
-          <ModuleNavigation pathname={pathname} permissions={permissions} locks={locks} identity={identity} />
+          <ModuleNavigation key={moduleForPath(pathname) ?? 'inicio'} pathname={pathname} permissions={permissions} locks={locks} identity={identity} />
         </aside>
         <div className="app-column">
           <header className="app-topbar">
