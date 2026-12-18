@@ -59,8 +59,8 @@ test('shows the unit, the user and the access of the real session', async ({ pag
   await expect(page.getByRole('group', { name: 'Contexto da unidade' })).toContainText('Unidade Sintética');
   await expect(page.getByRole('group', { name: 'Sua sessão' })).toContainText('Chefia Sintética');
   // A Agenda é de consulta para quem lê qualquer coisa, então Gestão do Sistema aparece no trilho (REI-716).
-  await expect(page.getByRole('navigation', { name: 'Módulos' }).getByRole('link', { name: 'Gestão do Sistema' })).toHaveCount(1);
-  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link')).toHaveText(['Painel geral']);
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('button', { name: 'Sistema' })).toHaveCount(1);
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).locator('.module-panel__link')).toHaveText(['Painel geral']);
 });
 
 test('names a user the Cloud has not named yet and explains a missing profile', async ({ page }) => {

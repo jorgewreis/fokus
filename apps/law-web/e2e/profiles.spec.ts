@@ -9,7 +9,7 @@ const lead = [...server, 'work.assign', 'work.confirm_assignment', 'work.catalog
 const judge = [...lead, 'process.inclusions.manage'];
 const administrator = [...lead, 'profiles.manage', 'unit.policies.manage'];
 // REI-699: the rail lists the modules; the panel lists the pages of the current module.
-const leadModules = ['Gestão de Expedições', 'Gestão de Processos', 'Gestão do Sistema'];
+const leadModules = ['Expedições', 'Processos', 'Sistema'];
 const leadAreas = ['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Relatórios', 'Modelos', 'Espaços e etapas', 'Hierarquia de tipos', 'Origem', '+ Nova expedição'];
 
 const profiles = [
@@ -17,7 +17,7 @@ const profiles = [
   { role: 'administrator', permissions: administrator, modules: leadModules, areas: leadAreas, manual: true },
   { role: 'lead', permissions: lead, modules: leadModules, areas: leadAreas, manual: true },
   // Sem profiles.read nem audit.read, Gestão do Sistema mostra só a Agenda (REI-716).
-  { role: 'server', permissions: server, modules: ['Gestão de Expedições', 'Gestão de Processos', 'Gestão do Sistema'], areas: ['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Relatórios', '+ Nova expedição'], manual: false },
+  { role: 'server', permissions: server, modules: ['Expedições', 'Processos', 'Sistema'], areas: ['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Relatórios', '+ Nova expedição'], manual: false },
 ] as const;
 
 const signedInAs = (role: string, permissions: readonly string[], moduleEnabled = true): Replies => ({
@@ -30,11 +30,11 @@ for (const profile of profiles) {
   test(`offers the ${profile.role} profile only its areas and actions`, async ({ page }) => {
     const calls = await mockApi(page, signedInAs(profile.role, profile.permissions));
     await page.goto('/tasks');
-    const rail = page.getByRole('navigation', { name: 'Módulos' }).getByRole('link', { name: /^Gestão/ });
+    const rail = page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('button', { name: /^(Expedições|Processos|Pessoas|Sistema)$/ });
     await expect(rail).toHaveCount(profile.modules.length);
     for (const [index, name] of profile.modules.entries()) await expect(rail.nth(index)).toHaveAccessibleName(name);
     const navigation = page.getByRole('navigation', { name: 'Navegação principal' });
-    await expect(navigation.getByRole('link')).toHaveText([...profile.areas]);
+    await expect(navigation.locator('.module-panel__link, .module-panel__action')).toHaveText([...profile.areas]);
 
     await page.getByRole('button', { name: 'Nova', exact: true }).click();
     await page.getByRole('button', { name: 'Nova tarefa' }).click();
@@ -54,5 +54,6 @@ test('keeps the module out of the menu of who has no access to it', async ({ pag
 
   await expect(page.getByRole('heading', { name: 'Sem permissão para consultar tarefas' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: /Central|Gestão de Expedições|Regras|Auditoria/ })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('button', { name: 'Expedições', exact: true })).toHaveCount(0);
   expect(calls.some((call) => call.key.startsWith('GET /workspaces'))).toBe(false);
 });

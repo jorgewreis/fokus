@@ -35,7 +35,7 @@ test('abre na raiz com os cartões escolhidos, cada um com a etiqueta do seu mó
   await expect(page.getByRole('heading', { name: 'Pessoas cadastradas', level: 2 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Vencidas', level: 2 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Pendências', level: 2 })).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Módulos' }).getByRole('link', { name: 'Início', exact: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('button', { name: 'Início', exact: true })).toBeVisible();
 });
 
 test('remove um cartão pelo botão e guarda a disposição', async ({ page }) => {

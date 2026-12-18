@@ -35,10 +35,9 @@ export type LawModule = {
   /** Aviso mostrado quando o módulo está fora do plano da unidade: o módulo aparece esmaecido e não abre (REI-726). */
   locked?: string;
   name: string;
+  shortName?: string;
   /** Letra do círculo no trilho. */
   mark: string;
-  /** Cor do círculo: token --law-module-<id> de styles.css, com o par do tema escuro. */
-  color: string;
   /** Prefixo das rotas do módulo. */
   base: string;
   items: readonly ModuleLink[];
@@ -95,13 +94,13 @@ const moduleScreens: Readonly<Record<string, ModuleScreens>> = {
 /** Monta a lista do trilho: Início, os módulos do manifesto na ordem dele, Gestão do Sistema e as telas antigas. */
 export function buildLawModules(manifest: readonly LawModuleManifestEntry<string>[] = LAW_MODULE_MANIFEST): readonly LawModule[] {
   const business: LawModule[] = manifest.filter((entry) => !entry.addon).map((entry) => ({
-    id: entry.key, name: entry.name, mark: entry.mark, color: `var(--law-module-${entry.key})`, base: entry.webBase,
+    id: entry.key, name: entry.name, shortName: entry.shortName, mark: entry.mark, base: entry.webBase,
     ...(moduleScreens[entry.key] ?? { items: [{ href: entry.webBase, label: 'Painel', permission: entry.readPermission, exact: true }], settings: [] }),
   }));
   return [
     {
       // Painel geral: a página inicial, com o resumo dos módulos (cartões que cada usuário organiza).
-      id: 'inicio', name: 'Início', mark: '', color: 'var(--law-module-inicio)', base: '/',
+      id: 'inicio', name: 'Início', mark: '', base: '/',
       items: [{ href: '/', label: 'Painel geral', anyPermission: ANY_READ, exact: true }], settings: [],
     },
     ...business,
@@ -113,8 +112,8 @@ export function buildLawModules(manifest: readonly LawModuleManifestEntry<string
 const systemModule: LawModule = {
   id: LAW_CORE_MODULE.key,
   name: LAW_CORE_MODULE.name,
+  shortName: LAW_CORE_MODULE.shortName,
   mark: LAW_CORE_MODULE.mark,
-  color: 'var(--law-module-sistema)',
   base: LAW_CORE_MODULE.webBase,
   footer: true,
   items: [
@@ -145,7 +144,6 @@ const legacyModule: LawModule = {
   id: 'antigo',
   name: 'Antigo',
   mark: 'A',
-  color: 'var(--law-module-antigo)',
   base: '/legado',
   legacyOnly: true,
   items: [],

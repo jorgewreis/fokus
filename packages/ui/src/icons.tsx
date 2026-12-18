@@ -36,6 +36,13 @@ import infoSvg from 'fokus-styles/icons/info.js';
 import circleAlertSvg from 'fokus-styles/icons/circle-alert.js';
 import circleHelpSvg from 'fokus-styles/icons/circle-help.js';
 import lockSvg from 'fokus-styles/icons/lock.js';
+import archiveSvg from 'fokus-styles/icons/archive.js';
+import folderSvg from 'fokus-styles/icons/folder.js';
+import usersSvg from 'fokus-styles/icons/users.js';
+import settingsSvg from 'fokus-styles/icons/settings.js';
+import historySvg from 'fokus-styles/icons/history.js';
+import layersSvg from 'fokus-styles/icons/layers.js';
+import layoutGridSvg from 'fokus-styles/icons/layout-grid.js';
 
 const SVG = {
   'calendar': calendarSvg,
@@ -69,6 +76,13 @@ const SVG = {
   'circle-alert': circleAlertSvg,
   'circle-help': circleHelpSvg,
   'lock': lockSvg,
+  'archive': archiveSvg,
+  'folder': folderSvg,
+  'users': usersSvg,
+  'settings': settingsSvg,
+  'history': historySvg,
+  'layers': layersSvg,
+  'layout-grid': layoutGridSvg,
 } as const;
 
 export type IconName = keyof typeof SVG;
