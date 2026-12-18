@@ -223,11 +223,20 @@ button[aria-label] > .law-icon.chevron:only-child { margin-inline-start: 0; }
   min-height: 0;
   overflow: hidden;
   padding: 25px 8px 15px 12px;
-  border: 1px solid var(--menu-edge);
+  border: 1px solid light-dark(#f2e0ff7a, #f2e0ff7a);
   border-radius: var(--law-radius-xl);
   color: var(--menu-ink);
-  background: var(--menu-base);
-  box-shadow: inset 0 1px 5px var(--menu-edge), 0 12px 32px light-dark(#23112d3b, #1e0b2b80);
+  background:
+    linear-gradient(112deg, transparent 24%, light-dark(#ffffff33, #ffffff33) 33%, transparent 40%),
+    linear-gradient(180deg, var(--menu-edge), transparent 24%, light-dark(#13071d2e, #13071d2e)),
+    light-dark(#230c33d6, #230c33d6);
+  -webkit-backdrop-filter: blur(10px) saturate(175%);
+  backdrop-filter: blur(10px) saturate(175%);
+  box-shadow:
+    inset 0 1px 1px var(--menu-ink),
+    inset 0 0 0 1px var(--menu-edge),
+    0 0 16px var(--menu-halo),
+    0 12px 32px light-dark(#23112d3b, #1e0b2b80);
 }
 
 .law-navigation::before,
@@ -283,16 +292,17 @@ a.law-navigation__brand {
   border-radius: var(--law-radius-lg);
   color: var(--menu-ink);
   background: var(--menu-glass);
-  backdrop-filter: blur(9px);
+  box-shadow: inset 0 1px 0 var(--menu-edge);
   text-align: left;
   font: 500 17px/1.2 var(--law-font-text, 'Google Sans', sans-serif);
   cursor: pointer;
   transition: background-color var(--law-motion-duration-quick) ease, border-color var(--law-motion-duration-quick) ease, box-shadow var(--law-motion-duration-quick) ease;
 }
-.law-navigation__module:hover:not([aria-disabled]) { border-color: var(--menu-branch); }
-.law-navigation__module.is-active {
-  border-color: var(--menu-neon);
-  box-shadow: inset 0 0 9px var(--menu-halo), 0 0 10px var(--menu-halo);
+.law-navigation__module:hover:not([aria-disabled]) { border-color: var(--menu-branch); background-color: light-dark(#f5e9ff30, #f5e9ff30); }
+.law-navigation__module.is-active, a.module-panel__link.is-active {
+  border-color: light-dark(#f9e8ffbd, #f9e8ffbd);
+  background: linear-gradient(112deg, light-dark(#ffffff38, #ffffff38), var(--menu-glass) 44%, var(--menu-halo) 80%);
+  box-shadow: inset 0 1px 1px var(--menu-ink), inset 0 0 8px var(--menu-edge), 0 0 12px var(--menu-halo);
 }
 .law-navigation__module[aria-disabled='true'] { opacity: .58; cursor: not-allowed; }
 .law-navigation__locked { margin: 7px 8px 0; font-size: 12px; }
@@ -344,9 +354,6 @@ a.module-panel__link {
 .module-panel__link .law-icon { margin: 0; opacity: 1; }
 a.module-panel__link:hover { background-color: var(--menu-glass); }
 a.module-panel__link.is-active {
-  border-color: var(--menu-neon);
-  background: linear-gradient(165deg, light-dark(#9435d4, #9435d4), light-dark(#6217a9, #6217a9) 76%);
-  box-shadow: inset 0 1px 6px var(--menu-halo), 0 0 12px var(--menu-halo);
   font-weight: 650;
 }
 .module-panel__link.is-active::after {
@@ -380,7 +387,7 @@ a.module-panel__action {
   border: 1px solid var(--menu-edge);
   border-radius: var(--law-radius-lg);
   background: var(--menu-glass);
-  backdrop-filter: blur(9px);
+  box-shadow: inset 0 1px 0 var(--menu-edge);
 }
 .law-navigation__profile .profile-switcher { display: flex; }
 .law-navigation__profile .profile-switcher__identity {
@@ -404,7 +411,7 @@ a.module-panel__action {
   place-items: center;
   border: 1px solid var(--menu-branch);
   border-radius: 50%;
-  background: var(--menu-glass);
+  background: var(--menu-edge);
   font-weight: 700;
 }
 .law-navigation__identity { min-width: 0; overflow-wrap: anywhere; }
