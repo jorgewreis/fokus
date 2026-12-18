@@ -185,3 +185,6 @@ playwright-report/
 
 # Relatórios da carga inicial (REI-693): ficam no servidor, nunca no repositório.
 initial-load-report-*.json
+
+# fokus-rag: estado local e índice, quando FOKUS_DIR aponta para o próprio repositório
+.fokus/
