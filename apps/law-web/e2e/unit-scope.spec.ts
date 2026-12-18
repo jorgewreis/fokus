@@ -71,7 +71,10 @@ test('the task list offers every space and writes to the space of each task', as
   expect(calls.some((call) => call.key === 'GET /workspaces/all/tasks')).toBe(true);
 
   // Quadro, calendário e expedições pedem um espaço.
-  for (const view of ['Quadro', 'Calendário', 'Expedições']) await expect(page.getByRole('button', { name: view, exact: true })).toBeDisabled();
+  const listViews = page.getByRole('group', { name: 'Visão da lista' });
+  for (const view of ['Quadro', 'Calendário', 'Expedições']) {
+    await expect(listViews.getByRole('button', { name: view, exact: true })).toBeDisabled();
+  }
 
   // Duas tarefas com o mesmo identificador, em espaços diferentes, são escolhidas uma de cada vez.
   await page.getByRole('checkbox', { name: 'Selecionar Mandado do cível' }).check({ force: true });
