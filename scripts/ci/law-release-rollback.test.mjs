@@ -19,7 +19,12 @@ test('rolls back to the previous Law release when the new release fails readines
   const candidate = 'b'.repeat(40);
   const candidateDir = join(base, 'releases', candidate);
   const previousDir = join(base, 'releases', previous);
-  for (const dir of [candidateDir, previousDir]) mkdirSync(join(dir, 'api'), { recursive: true });
+  for (const dir of [candidateDir, previousDir]) {
+    mkdirSync(join(dir, 'api'), { recursive: true });
+    mkdirSync(join(dir, 'web', 'apps', 'law-web', '.next'), { recursive: true });
+    writeFileSync(join(dir, 'web', 'apps', 'law-web', '.next', 'BUILD_ID'), 'fixture-build');
+    writeFileSync(join(dir, 'web', 'apps', 'law-web', 'server.js'), '');
+  }
   const shared = join(base, 'shared');
   mkdirSync(shared);
   for (const file of ['api.env', 'web.env', 'migrate.env']) writeFileSync(join(shared, file), '');
