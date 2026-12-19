@@ -87,6 +87,22 @@ class FormDesignSystemTest extends TestCase
         $this->assertStringContainsString('fs-form-control', file_get_contents(base_path('public/assets/css/shared/fokus.css')));
     }
 
+    public function test_activation_password_fields_reference_the_length_requirement(): void
+    {
+        // O leitor de tela anuncia o mínimo de caracteres já no campo da senha, não só na confirmação (REI-178).
+        $document = new \DOMDocument;
+        $document->loadHTML(file_get_contents(base_path('public/backoffice/ativar.html')), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $help = $document->getElementById('password-help');
+        $this->assertNotNull($help);
+        $this->assertStringContainsString('12 caracteres', $help->textContent);
+        foreach (['password', 'password_confirmation'] as $id) {
+            $field = $document->getElementById($id);
+            $this->assertNotNull($field, $id);
+            $this->assertContains('password-help', preg_split('/\s+/', trim($field->getAttribute('aria-describedby'))), $id);
+            $this->assertSame('12', $field->getAttribute('minlength'), $id);
+        }
+    }
+
     public function test_admin_invite_form_does_not_reuse_sidebar_admin_id(): void
     {
         $panel = $this->backofficeShellSource();
