@@ -307,6 +307,12 @@ jobs:
           node -e 'const [major] = process.versions.node.split(".").map(Number); if (major < 22) process.exit(1)' \
             || { echo "Node.js 22 ou superior é necessário" >&2; exit 1; }
           test -d "$dir/api" || { echo "A release $release não está em $base/releases (reversão só para release ainda guardada)." >&2; exit 1; }
+          if [ "$mode" = deploy ]; then
+            test -s "$dir/web/apps/law-web/.next/BUILD_ID" \
+              || { echo "Bundle incompleto: falta o BUILD_ID do Next em web/apps/law-web/.next; nada foi ativado." >&2; exit 1; }
+            test -f "$dir/web/apps/law-web/server.js" \
+              || { echo "Bundle incompleto: falta web/apps/law-web/server.js; nada foi ativado." >&2; exit 1; }
+          fi
 
           suffix=""; api_port=3401; web_port=3400
           if [ -f "$base/shared/deploy.env" ]; then
