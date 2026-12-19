@@ -520,7 +520,7 @@ class WorkflowContract(unittest.TestCase):
         baseline = fixtures / 'deploy-main-operational.yml'
         delta_file = fixtures / 'deploy-law-operational-deltas.json'
         self.assertEqual(hashlib.sha256(baseline.read_bytes()).hexdigest(), '213854b5d6838bdd291dd077d3711cfd442772be9b14745a3dd31220d4e70d67')
-        self.assertEqual(hashlib.sha256(delta_file.read_bytes()).hexdigest(), '408baef911c3cea1e60e8158457f296864fe79d2851f258206a1225515b4513b')
+        self.assertEqual(hashlib.sha256(delta_file.read_bytes()).hexdigest(), '3433371de3c8469a6eefcd1e230e02eeb235998cd7bdb0341d0548dfcdd027d9')
         composed = baseline.read_text()
         for delta in json.loads(delta_file.read_text())['deltas']:
             self.assertEqual(composed.count(delta['before']), 1)

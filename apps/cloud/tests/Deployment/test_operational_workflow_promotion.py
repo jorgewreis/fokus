@@ -153,6 +153,7 @@ class PromotedWorkflows(unittest.TestCase):
             if source.name == 'deploy.yml':
                 self.assertEqual(events(text), ['push', 'pull_request', 'workflow_dispatch'], source.name)
                 self.assertIn('  isolated-release-validation:', text)
+                self.assertIn('uses: ./.github/workflows/cloud-security-homologation.yml', text)
                 self.assertIn("needs.isolated-release-validation.result == 'success'", text)
                 continue
             if 'secrets.' in text or 'environment:' in text:

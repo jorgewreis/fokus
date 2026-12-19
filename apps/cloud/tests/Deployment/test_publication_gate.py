@@ -69,7 +69,7 @@ class PublicationProof(unittest.TestCase):
     def test_deploy_waits_for_same_run_application_and_isolated_release_validation(self):
         source = (ROOT.parent.parent / '.github/workflows/cloud-deploy.yml').read_text()
         self.assertIn('isolated-release-validation:', source)
-        self.assertIn('uses: ./.github/workflows/security-homologation.yml', source)
+        self.assertIn('uses: ./.github/workflows/cloud-security-homologation.yml', source)
         deploy = source.split('  deploy:\n')[1]
         self.assertIn('needs: [validate, classify, isolated-release-validation]', deploy)
         self.assertIn("needs.isolated-release-validation.result == 'success'", deploy)
