@@ -12,7 +12,7 @@ sys.modules['publication_gate']=types.SimpleNamespace(context=lambda *a: (_ for 
 before=list(sys.path)
 with patch.object(derived_assets,'source_snapshot',return_value=('a'*40,None,None)),patch.dict(os.environ,{},clear=True):
  try:generation_activation.publication_gate_policy(pathlib.Path('a'*40),pathlib.Path('b'*40),False);raise AssertionError('unauthorized allowed')
- except RuntimeError as e:assert str(e)=='Manual dispatch required'
+ except RuntimeError as e:assert str(e)=='Automatic push or manual dispatch required'
 assert sys.path==before
 checks.append('direct/supervisor shared activation rejects missing context; ignores ambient gate')
 print(json.dumps(checks))

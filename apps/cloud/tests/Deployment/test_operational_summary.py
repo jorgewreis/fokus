@@ -80,7 +80,8 @@ class WorkflowBoundaryTests(unittest.TestCase):
         cls.deployment = cls.workflow.split("  deploy:\n", 1)[1]
 
     def test_policy_and_required_application_checks_remain(self):
-        self.assertIn("if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'", self.deployment)
+        self.assertIn("github.event_name == 'push' || github.event_name == 'workflow_dispatch'", self.deployment)
+        self.assertIn("needs.isolated-release-validation.result == 'success'", self.deployment)
         self.assertRegex(self.deployment, r"needs: (validate|\[[^\]]*validate[^\]]*\])")
         self.assertIn("environment: production", self.deployment)
         self.assertIn("cancel-in-progress: false", self.workflow)

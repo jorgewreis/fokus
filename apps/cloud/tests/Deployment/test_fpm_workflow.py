@@ -256,11 +256,12 @@ class WorkflowExecution(unittest.TestCase):
                 self.assertIn(['sudo', '-n', '--', *reload_command(service)], events)
                 self.assertEqual(sum(event[:3] == ['sudo', '-n', '--'] for event in events), 1)
 
-    def test_workflow_keeps_manual_main_gate_and_success_semantics(self):
+    def test_workflow_keeps_automatic_main_gate_and_success_semantics(self):
         workflow = WORKFLOW.read_text()
         production = workflow.split('  deploy:\n', 1)[1]
-        self.assertIn("    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && needs.validate.result == 'success' && needs.classify.result == 'success' && needs.classify.outputs.docs_only == 'false'\n", production)
-        self.assertIn('    needs: [validate, classify]\n', production)
+        self.assertIn("github.event_name == 'push' || github.event_name == 'workflow_dispatch'", production)
+        self.assertIn("needs.isolated-release-validation.result == 'success'", production)
+        self.assertIn('    needs: [validate, classify, isolated-release-validation]\n', production)
         self.assertNotIn('continue-on-error', production)
         self.assertEqual(production.count('always()'), 1)
         self.assertIn('if: ${{ always() }}', production.split('- name: ' + REPORT)[1])

@@ -12,6 +12,17 @@ name: Isolated Linux release validation (no deploy)
         required: true
         default: 26daac7c27d246eaef64bb3f0e59499376993f8f
         type: string
+  workflow_call:
+    inputs:
+      candidate_sha:
+        description: Exact commit to validate
+        required: true
+        type: string
+      baseline_sha:
+        description: Reviewed historical baseline, full SHA
+        required: false
+        default: 26daac7c27d246eaef64bb3f0e59499376993f8f
+        type: string
 
 permissions:
   contents: read
@@ -34,7 +45,7 @@ jobs:
           node-version: '24.13.0'
       - name: Require exact source for audit
         env:
-          EXPECTED_CANDIDATE: ${{ inputs.candidate_sha }}
+          EXPECTED_CANDIDATE: ${{ inputs.candidate_sha || github.sha }}
         run: |
           set -euo pipefail
           [[ "$EXPECTED_CANDIDATE" =~ ^[0-9a-f]{40}$ ]]
@@ -81,7 +92,7 @@ jobs:
     env:
       RELEASE_DISPOSABLE_TESTS: '1'
       PYTHONDONTWRITEBYTECODE: '1'
-      EXPECTED_CANDIDATE: ${{ inputs.candidate_sha }}
+      EXPECTED_CANDIDATE: ${{ inputs.candidate_sha || github.sha }}
       EXPECTED_BASELINE: ${{ inputs.baseline_sha }}
     steps:
       - name: Checkout exact candidate without persisted credentials
@@ -173,7 +184,7 @@ jobs:
           persist-credentials: false
       - name: Require exact candidate
         env:
-          EXPECTED_CANDIDATE: ${{ inputs.candidate_sha }}
+          EXPECTED_CANDIDATE: ${{ inputs.candidate_sha || github.sha }}
         run: |
           set -euo pipefail
           [[ "$EXPECTED_CANDIDATE" =~ ^[0-9a-f]{40}$ ]]

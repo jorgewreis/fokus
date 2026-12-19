@@ -1,0 +1,114 @@
+name: Fokus Cloud — deploy DEV
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'apps/cloud/**'
+      - 'packages/**'
+      - 'deploy/cloud-dev/**'
+      - '.github/workflows/fokus-cloud-dev-deploy.yml'
+      - '.github/workflows/cloud-application-quality.yml'
+  workflow_dispatch:
+    inputs:
+      rollback_to:
+        description: Full SHA of a Cloud DEV revision to restore
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-dev-deploy
+  cancel-in-progress: false
+
+jobs:
+  quality:
+    if: inputs.rollback_to == ''
+    uses: ./.github/workflows/cloud-application-quality.yml
+
+  deploy:
+    needs: quality
+    if: ${{ always() && (inputs.rollback_to != '' || needs.quality.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: cloud-dev
+    env:
+      DEPLOY_PORT: ${{ secrets.CLOUD_DEV_SSH_PORT || '22' }}
+      DEPLOY_USER: ${{ secrets.CLOUD_DEV_SSH_USER }}
+      DEPLOY_SSH_HOST_PUBLIC: ${{ secrets.CLOUD_DEV_SSH_HOST }}
+      DEPLOY_SSH_KEY_B64: ${{ secrets.CLOUD_DEV_SSH_KEY_B64 }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.CLOUD_DEV_SSH_KNOWN_HOSTS }}
+      WG_CLIENT_PRIVATE_KEY: ${{ secrets.WG_CLIENT_PRIVATE_KEY }}
+      DEPLOY_WG_HOST: ${{ secrets.DEPLOY_WG_HOST }}
+      DEPLOY_WG_ADDRESS: ${{ secrets.DEPLOY_WG_ADDRESS }}
+      DEPLOY_WG_PEER_PUBLIC_KEY: ${{ secrets.DEPLOY_WG_PEER_PUBLIC_KEY }}
+      DEPLOY_WG_ENDPOINT: ${{ secrets.DEPLOY_WG_ENDPOINT }}
+      TARGET_SHA: ${{ inputs.rollback_to || github.sha }}
+      DEPLOY_MODE: ${{ inputs.rollback_to != '' && 'rollback' || 'deploy' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      # The tunnel helper comes from main, not the deploy candidate.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: .trusted-main
+          sparse-checkout: apps/cloud/deploy/wireguard_ci.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Isolate trusted WireGuard helper
+        run: |
+          set -euo pipefail
+          source=.trusted-main/apps/cloud/deploy/wireguard_ci.py
+          test -f "$source"
+          install -m 0500 "$source" "$RUNNER_TEMP/trusted-wireguard-ci.py"
+          rm -rf .trusted-main
+
+      - name: Reach VPS through WireGuard
+        env:
+          WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
+          DEPLOY_HOST: ${{ env.DEPLOY_SSH_HOST_PUBLIC }}
+        run: python3 "$WG_HELPER" up
+
+      - name: Configure SSH
+        env:
+          WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_SSH_HOST_PUBLIC" && test -n "$DEPLOY_USER"
+          test -n "$DEPLOY_SSH_KEY_B64" && test -n "$DEPLOY_KNOWN_HOSTS"
+          test "$DEPLOY_PORT" = 22 || { echo "Cloud DEV deploy over WireGuard requires SSH port 22." >&2; exit 1; }
+          install -d -m 700 ~/.ssh
+          printf '%s' "$DEPLOY_SSH_KEY_B64" | base64 -d > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          python3 "$WG_HELPER" remap-known-hosts
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" true
+
+      - name: Deploy exact commit and restore previous code if smoke fails
+        env:
+          TARGET_SHA: ${{ env.TARGET_SHA }}
+          DEPLOY_MODE: ${{ env.DEPLOY_MODE }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          scp -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+            -P "$DEPLOY_PORT" deploy/cloud-dev/deploy-release.sh \
+            "$DEPLOY_USER@$DEPLOY_HOST:/tmp/cloud-dev-deploy-$GITHUB_RUN_ID.sh"
+          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 \
+            -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" \
+            "bash /tmp/cloud-dev-deploy-$GITHUB_RUN_ID.sh '$TARGET_SHA' '$DEPLOY_MODE'; status=\$?; rm -f /tmp/cloud-dev-deploy-$GITHUB_RUN_ID.sh; exit \$status"
+
+      - name: Stop WireGuard and remove key
+        if: always()
+        env:
+          WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
+        run: |
+          if [ -f "$WG_HELPER" ]; then python3 "$WG_HELPER" down || true; fi
+          rm -f ~/.ssh/id_ed25519

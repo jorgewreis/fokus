@@ -1,7 +1,7 @@
 name: Fokus Law — publicar (reutilizável)
 
-# Chamado por law-dev-deploy.yml e law-prod-deploy.yml; nunca dispara sozinho. Não há staging (decisão de 13/12/2026): o
-# ensaio do que vai a produção é um run do DEV com o mesmo SHA.
+# Chamado por law-dev-deploy.yml e law-prod-deploy.yml; nunca dispara sozinho. Não há staging (decisão de 13/12/2026):
+# o deploy automático da produção só aceita conteúdo já publicado no DEV com o mesmo SHA e CI aplicável verde.
 # Publica law-api + law-web no site do CloudPanel do ambiente, em $LAW_PATH/releases/<sha>, e troca o symlink `current`.
 # Reversão: `rollback_to` com o SHA de uma release que ainda está no servidor troca `current` e recarrega o PM2, sem
 # build, sem rsync e sem migração (as migrações são só de expansão; a release antiga continua válida com o esquema novo).
