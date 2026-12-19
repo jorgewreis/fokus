@@ -11,7 +11,20 @@ Commit testado: `3cd17aa4` (`develop`, 2026-12-19). Navegador disponível: Chrom
 
 ## Verificação de navegadores disponíveis
 
-O ambiente tem Chromium headless. Firefox, Safari/WebKit, Edge e dispositivos físicos não estão instalados/disponíveis aqui. A conexão com o navegador integrado e a alternativa de navegador em nuvem não puderam ser iniciadas neste workspace. Esses cenários ficam **não executados**, não aprovados.
+O workspace local tem Chromium headless, mas não consegue iniciar o WebKit por falta de bibliotecas GTK do sistema. A conexão com o navegador integrado e a alternativa de navegador em nuvem não puderam ser iniciadas neste workspace. A execução do WebKit foi então adicionada ao CI no GitHub Actions.
+
+## CI cross-browser — 19/12/2026
+
+Commit testado: `12eed3aea213dc519e58efefe7df8e73195c0cb1`. [Workflow #50422818673](https://github.com/jorgewreis/fokus/actions/runs/50422818673), concluído com sucesso.
+
+- Suíte completa no Chromium: 447 testes passaram.
+- Central, navegação e estados essenciais no WebKit: 31 testes passaram.
+- Axe/WCAG 2.2 AA no WebKit para Central e rotas de expedições, claro e escuro: 14 testes passaram.
+- Lint, typecheck, cobertura, limite de CSS, segurança, CodeQL, gitleaks e governança passaram.
+
+Essa execução usa WebKit automatizado no runner Linux. Ela não substitui Safari em iPhone/iPad nem validação manual dos dispositivos e tecnologia assistiva.
+
+Firefox, Edge e dispositivos físicos não estão disponíveis neste workspace. Esses cenários ficam **não executados**, não aprovados.
 
 ## Roteiro manual ainda necessário antes do aceite de compatibilidade
 
