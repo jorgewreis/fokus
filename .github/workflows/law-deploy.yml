@@ -169,6 +169,8 @@ jobs:
         with:
           name: ${{ steps.bundle.outputs.name }}
           path: ${{ runner.temp }}/law-bundle/
+          # O build standalone do Next fica em .next; o upload não o inclui sem esta opção.
+          include-hidden-files: true
           retention-days: ${{ inputs.keep_artifact && 14 || 1 }}
           if-no-files-found: error
 

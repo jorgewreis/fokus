@@ -9,6 +9,8 @@ test('rolls back to the previous Law release when the new release fails readines
   // Exercise the exact remote activation script with local substitutes for MySQL, PM2 and readiness.
   const workflow = readFileSync(new URL('../../.github/workflows/law-deploy.yml', import.meta.url), 'utf8');
   assert.doesNotMatch(workflow, /^      WG_HELPER: \$\{\{ runner\.temp \}\}/m, 'runner.temp is valid only in step-level contexts');
+  assert.match(workflow, /path: \$\{\{ runner\.temp \}\}\/law-bundle\/\n\s+(?:#.*\n\s+)?include-hidden-files: true/,
+    'the Next standalone build is hidden under .next and must survive artifact upload');
   const activate = workflow.match(/<<'ACTIVATE_RELEASE'\n([\s\S]*?)^          ACTIVATE_RELEASE$/m)?.[1]
     .split('\n').map((line) => line.replace(/^ {10}/, '')).join('\n');
   assert.ok(activate);
