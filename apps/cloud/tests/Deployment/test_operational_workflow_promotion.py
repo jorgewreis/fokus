@@ -123,15 +123,15 @@ class PromotedWorkflows(unittest.TestCase):
         self.assertTrue((TOP / publication_gate.WORKFLOW_PATH).is_file())
         self.assertTrue((TOP / '.github/workflows' / github_oidc.DEPLOY_WORKFLOW_FILE).is_file())
 
-    def test_publication_stays_manual_main_and_gated(self):
+    def test_publication_runs_after_validated_main_push_or_manual_dispatch(self):
         deploy = self.promoted('deploy.yml')
         self.assertIn('      bootstrap_first_sealed_release:\n'
                       '        description: Accept only the current unsealed HTML 404 for the first sealed release\n'
                       '        required: false\n        default: false\n        type: boolean\n', deploy)
         job = deploy.split('\n  deploy:\n', 1)[1]
-        self.assertIn("    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && "
-                      "needs.validate.result == 'success' && needs.classify.result == 'success' && "
-                      "needs.classify.outputs.docs_only == 'false'\n", job)
+        self.assertIn("    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && "
+                      "github.ref == 'refs/heads/main' && needs.validate.result == 'success' && "
+                      "needs.classify.result == 'success' && needs.classify.outputs.docs_only == 'false'\n", job)
         self.assertIn('    environment: production\n', job)
         self.assertIn('        run: python3 deploy/publication_gate.py\n', job)
         before_job = deploy.split('\n  deploy:\n', 1)[0]
@@ -147,6 +147,7 @@ class PromotedWorkflows(unittest.TestCase):
                 continue
             self.assertNotIn('schedule:', on_block(text), source.name)
             if source.name == 'deploy.yml':
+                self.assertEqual(events(text), ['push', 'pull_request', 'workflow_dispatch'], source.name)
                 continue
             if 'secrets.' in text or 'environment:' in text:
                 self.assertEqual(events(text), ['workflow_dispatch'], source.name)
@@ -155,6 +156,21 @@ class PromotedWorkflows(unittest.TestCase):
         backup = self.promoted('production-backup.yml')
         self.assertIn('$DEPLOY_PATH/current/deploy/export-database.php', backup)
         self.assertIn('$DEPLOY_PATH/shared/storage/app', backup)
+
+    def test_cloud_dev_deploy_uses_quality_gate_and_keeps_manual_rollback(self):
+        workflow = (TOP / '.github/workflows/fokus-cloud-dev-deploy.yml').read_text(encoding='utf-8')
+        self.assertIn('branches: [develop]', workflow)
+        self.assertIn("      - 'apps/cloud/**'", workflow)
+        self.assertIn("      - 'deploy/cloud-dev/**'", workflow)
+        self.assertIn('uses: ./.github/workflows/cloud-application-quality.yml', workflow)
+        self.assertIn("needs.quality.result == 'success'", workflow)
+        self.assertIn('environment: cloud-dev', workflow)
+        self.assertIn('rollback_to:', workflow)
+        self.assertIn('deploy/cloud-dev/deploy-release.sh', workflow)
+
+    def test_application_quality_is_callable_for_dev_deployment(self):
+        app_workflow = self.promoted('application-quality.yml')
+        self.assertIn('  workflow_call:\n', on_block(app_workflow))
 
     def test_automatic_triggers_are_scoped_to_the_cloud(self):
         for source in SOURCES:

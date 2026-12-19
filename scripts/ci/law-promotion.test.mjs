@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { enforcePolicy, expectedChecks, isDevRehearsal } from './law-promotion.mjs';
+import { automaticCandidate, enforcePolicy, expectedChecks, isDevRehearsal } from './law-promotion.mjs';
 
 const sha = 'a'.repeat(40);
 const workflowSource = (workflow) => readFileSync(new URL(`../../.github/workflows/${workflow}`, import.meta.url), 'utf8');
@@ -20,6 +20,7 @@ test('only the successful DEV workflow can supply evidence for this SHA', () => 
   const artifact = { name: `law-dev-rehearsal-${sha}`, expired: false, workflow_run: { id: 3 } };
   const run = { id: 3, workflow_id: 2, event: 'workflow_dispatch', head_branch: 'develop', status: 'completed', conclusion: 'success' };
   assert.equal(isDevRehearsal(artifact, run, sha, 2), true);
+  assert.equal(isDevRehearsal(artifact, { ...run, event: 'push' }, sha, 2), true);
   assert.equal(isDevRehearsal(artifact, run, 'b'.repeat(40), 2), false);
   assert.equal(isDevRehearsal({ ...artifact, expired: true }, run, sha, 2), false);
   assert.equal(isDevRehearsal(artifact, { ...run, head_branch: 'fix/test' }, sha, 2), false);
@@ -36,4 +37,19 @@ test('production rejects an untested SHA, missing applicable CI and refs outside
   assert.throws(() => enforcePolicy({ ...allowed, dispatchRef: 'refs/heads/develop' }), /branch main/);
   assert.throws(() => enforcePolicy({ ...allowed, isAncestor: false }), /integrado em main/);
   assert.throws(() => enforcePolicy({ ...allowed, ref: 'develop' }), /SHA completo/);
+});
+
+
+test('automatic promotion selects only an identical, rehearsed tree', () => {
+  const tree = new Map([['main', 'merge-tree'], ['candidate', 'merge-tree'], ['base', 'base-tree'], ['same-tree-parent', 'merge-tree']]);
+  assert.equal(automaticCandidate({
+    pushSha: 'main', parents: ['base', 'candidate'], treeOf: (sha) => tree.get(sha),
+    rehearsed: (sha) => sha === 'candidate',
+  }), 'candidate');
+  assert.throws(() => automaticCandidate({
+    pushSha: 'main', parents: ['base', 'candidate'], treeOf: (sha) => tree.get(sha), rehearsed: () => false,
+  }), /sem SHA ensaiado/);
+  assert.throws(() => automaticCandidate({
+    pushSha: 'main', parents: ['same-tree-parent', 'candidate'], treeOf: (sha) => tree.get(sha), rehearsed: () => true,
+  }), /ambígua/);
 });

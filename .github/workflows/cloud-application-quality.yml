@@ -5,6 +5,7 @@
 name: Cloud · Application quality
 
 "on":
+  workflow_call:
   pull_request:
     paths:
       - 'apps/cloud/**'
