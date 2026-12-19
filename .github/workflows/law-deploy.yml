@@ -321,11 +321,17 @@ jobs:
               echo "Falha ao listar migrações com a conta da aplicação. Nada foi ativado." >&2
               exit 1
             }
+            if [ "$apply" != true ]; then
+              if [ -n "$pending" ]; then
+                echo "Migrações pendentes (prévia):"; printf '%s\n' "$pending"
+              else
+                echo "Nenhuma migração pendente."
+              fi
+              echo "Prévia somente: nada foi publicado. Reexecute com apply_migrations=true para publicar." >&2
+              exit 1
+            fi
             if [ -n "$pending" ]; then
               echo "Migrações pendentes:"; printf '%s\n' "$pending"
-              if [ "$apply" != true ]; then
-                echo "Nada foi publicado. Reexecute com apply_migrations=true para aplicá-las." >&2; exit 1
-              fi
               (cd "$dir/api" && node --env-file="$base/shared/migrate.env" migrate.mjs)
               echo "MIGRATIONS=$(printf '%s' "$pending" | tr '\n' ' ')"
             else
