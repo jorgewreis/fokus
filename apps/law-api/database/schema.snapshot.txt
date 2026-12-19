@@ -391,7 +391,7 @@ TABLE law_message_deliveries ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN delivery_id char(36) COLLATE ascii_bin NOT NULL
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
-  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL DEFAULT
+  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN issuer varchar(255) COLLATE ascii_bin NOT NULL
   COLUMN subject varchar(255) COLLATE utf8mb4_bin NOT NULL
   COLUMN channel varchar(16) COLLATE ascii_bin NOT NULL
@@ -1647,7 +1647,7 @@ TABLE law_work_items ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN process_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
   COLUMN source_template_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
   COLUMN source_template_version int unsigned NULL DEFAULT NULL
-  COLUMN origin varchar(120) COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT
+  COLUMN origin varchar(120) COLLATE utf8mb4_0900_ai_ci NOT NULL
   COLUMN priority enum('low','medium','high','urgent','critical') COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT medium
   COLUMN confidentiality_level tinyint unsigned NOT NULL
   COLUMN assignee_issuer varchar(255) COLLATE ascii_bin NULL DEFAULT NULL
