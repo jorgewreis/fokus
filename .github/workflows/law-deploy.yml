@@ -195,8 +195,6 @@ jobs:
       WEB_ORIGIN: ${{ vars.LAW_WEB_ORIGIN || vars.LAW_DEV_WEB_ORIGIN }}
       FRAME_ORIGIN: ${{ vars.LAW_FRAME_ANCESTORS || vars.LAW_DEV_FRAME_ANCESTORS }}
       SSH_OPTS: -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4
-      # Caminho fixo fora do workspace; não usar GITHUB_ENV (envenenável).
-      WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
     steps:
       - name: Conferir entradas da publicação
         env:
@@ -218,6 +216,8 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Isolar helper WireGuard em RUNNER_TEMP
+        env:
+          WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
         run: |
           set -euo pipefail
           src="$GITHUB_WORKSPACE/apps/cloud/deploy/wireguard_ci.py"
@@ -238,6 +238,7 @@ jobs:
       # entra por UDP 51820 e fala SSH com 10.222.231.1 (mesmo desenho do deploy da Vara).
       - name: Alcançar o servidor pelo WireGuard
         env:
+          WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
           WG_CLIENT_PRIVATE_KEY: ${{ secrets.WG_CLIENT_PRIVATE_KEY }}
           DEPLOY_HOST: ${{ secrets.LAW_SSH_HOST || secrets.LAW_DEV_SSH_HOST }}
           DEPLOY_WG_HOST: ${{ secrets.DEPLOY_WG_HOST }}
@@ -251,6 +252,7 @@ jobs:
 
       - name: Preparar SSH
         env:
+          WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
           KEY_B64: ${{ secrets.LAW_SSH_KEY_B64 || secrets.LAW_DEV_SSH_KEY_B64 }}
           KNOWN_HOSTS: ${{ secrets.LAW_SSH_KNOWN_HOSTS || secrets.LAW_DEV_SSH_KNOWN_HOSTS }}
         run: |
@@ -420,6 +422,8 @@ jobs:
 
       - name: Encerrar WireGuard
         if: always()
+        env:
+          WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
         run: |
           if [ -f "$WG_HELPER" ]; then
             python3 "$WG_HELPER" down
