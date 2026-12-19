@@ -19,6 +19,8 @@
 
 `npm run test:law-api:integration` foi executado. O runner não iniciou MySQL: o Docker falhou ao extrair a imagem oficial por falta de espaço (`no space left on device`). A suíte de integração e o checklist de isolamento com banco real não foram executados nesta máquina. O runner removeu seus recursos temporários; o relatório ficou em `/tmp/fokus-law-test-runs/20261219t00141797639254z-52156`.
 
-## Critério de conclusão
+## CI do PR
 
-Os testes de contrato, permissão, typecheck e lint passaram localmente. A etapa permanece em revisão até o PR concluir CI e o bloqueio de integração ser resolvido/registrado com evidência executável; nenhum resultado de integração é presumido.
+No PR #621, o job `Fokus Law API CI` passou em 2m25s, incluindo `npm run test:law-api:integration`, cobertura, build e segurança. Isso executou os testes de escopo por unidade e fuso horário em MySQL no runner limpo e removeu o bloqueio local de espaço como impeditivo do aceite. Resultado: [execução 50416695495](https://github.com/jorgewreis/fokus/actions/runs/50416695495).
+
+Os demais checks de segurança estática e governança também passaram. O PR gate e os revisores automáticos ainda estão concluindo.
