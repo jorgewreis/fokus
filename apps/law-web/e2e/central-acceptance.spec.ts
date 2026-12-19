@@ -161,10 +161,140 @@ test('Central keeps distinct loading, empty and service-error states', async ({ 
   await expect(page.getByRole('status').filter({ hasText: 'Nenhum espaço de trabalho ativo' })).toBeVisible();
   await page.screenshot({ path: 'docs/testing/evidence/rei-870/central-empty.png', fullPage: true });
 
-  await mockApi(page, { ...baseReplies, 'GET /workspaces': { status: 503, body: { error: 'unavailable' } } });
+  let workspaceReads = 0;
+  const failedWorkspaces: Replies = {
+    ...baseReplies,
+    'GET /workspaces': () => {
+      workspaceReads += 1;
+      return workspaceReads <= 3
+        ? { status: 503, body: { error: 'unavailable' } }
+        : { status: 200, body: [{ id: 'space', code: 'gestao-expedicoes', name: 'Gestão de Expedições' }] };
+    },
+  };
+  await mockApi(page, failedWorkspaces);
   await page.reload();
   const error = page.getByRole('alert').filter({ hasText: 'Não foi possível carregar o painel' });
   await expect(error).toBeVisible();
   await expect(page.getByText('Nenhum espaço de trabalho ativo')).toHaveCount(0);
   await page.screenshot({ path: 'docs/testing/evidence/rei-870/central-error.png', fullPage: true });
+  await error.getByRole('button', { name: 'Tentar novamente' }).click();
+  await expect(page.getByRole('heading', { name: 'Central', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Vencidas', level: 2 })).toBeVisible();
+  expect(workspaceReads).toBeGreaterThan(3);
+});
+
+test('M1 shows unit-wide synthetic totals and opens the task list from Pendências', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const syntheticTasks = {
+    ...list,
+    items: [{ ...list.items[1]!, id: 'synthetic-overdue', title: 'Intimação sintética da homologação' }],
+    total: 12,
+    visibleTotal: 12,
+    quickCounts: { mine: 7, overdue: 6, dueToday: 3, pendingConfirmation: 2 },
+  };
+  const replies: Replies = {
+    ...baseReplies,
+    'GET /workspaces': { status: 200, body: [
+      { id: 'space-one', code: 'gestao-expedicoes', name: 'Gestão de Expedições' },
+      { id: 'space-two', code: 'gabinete-sintetico', name: 'Gabinete Sintético' },
+    ] },
+    'GET /workspaces/all/tasks': { status: 200, body: syntheticTasks },
+    [HISTORY]: { status: 200, body: { spaceId: 'all', spaces: 2, timeZone: 'America/Bahia', from: '', to: '', days: historyDays } },
+    [DEADLINES]: { status: 200, body: { spaceId: 'all', spaces: 2, timeZone: 'America/Bahia', from: '2026-12-04', to: '2026-12-18', days: deadlineDays } },
+    'GET /workspaces/all/notifications': { status: 200, body: { unread: 1, items: [
+      { key: 'synthetic-overdue', type: 'overdue', workItemId: 'synthetic-overdue', title: 'Intimação sintética da homologação', cnj: '', confidentialityLevel: 0,
+        dueAt: '2026-12-17T15:00:00Z', daysUntilDue: -1, read: false },
+    ] } },
+    'GET /workspaces/all/signatures': { status: 200, body: [] },
+  };
+  const calls = await openCentral(page, replies);
+  await expect(page.getByTestId('central-scope')).toHaveText('Todos os espaços da unidade · 2 espaços');
+  for (const [label, count] of [['Minhas tarefas', '7'], ['Vencidas', '6'], ['Vencem hoje', '3'], ['Aguardando confirmação', '2']]) {
+    await expect(page.getByRole('article', { name: label }).locator('.central-kpi__value')).toContainText(count);
+  }
+  await expect(page.getByRole('article', { name: 'Pendências' })).toContainText('Intimação sintética da homologação');
+  await expect(page.getByRole('article', { name: 'Expedições' })).toContainText('Ofício sintético');
+  await page.screenshot({ path: 'docs/testing/evidence/rei-871/central-flows-desktop.png', fullPage: true });
+  expect(calls.some((call) => call.key === 'GET /workspaces/all/tasks' && call.query.includes('pageSize=1'))).toBe(true);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await expect(page.getByTestId('central-scope')).toHaveText('Todos os espaços da unidade · 2 espaços');
+  for (const [label, count] of [['Minhas tarefas', '7'], ['Vencidas', '6'], ['Vencem hoje', '3'], ['Aguardando confirmação', '2']]) {
+    await expect(page.getByRole('article', { name: label }).locator('.central-kpi__value')).toContainText(count);
+  }
+  await page.screenshot({ path: 'docs/testing/evidence/rei-871/central-flows-mobile.png', fullPage: true });
+
+  await page.getByRole('article', { name: 'Pendências' }).getByRole('link', { name: 'Abrir' }).click();
+  await expect(page).toHaveURL(/\/expedicoes\/tarefas$/);
+  await expect(page.getByRole('heading', { name: 'Gestão de Expedições', level: 1 })).toBeVisible();
+});
+
+test('Central lets the lead retry task-list and deadline failures', async ({ page }) => {
+  let taskReads = 0;
+  let deadlineReads = 0;
+  let allowTaskRetry = false;
+  let allowDeadlineRetry = false;
+  const replies: Replies = {
+    ...baseReplies,
+    'GET /workspaces/all/tasks': () => {
+      taskReads += 1;
+      return allowTaskRetry ? { status: 200, body: list } : { status: 503, body: { error: 'unavailable' } };
+    },
+    [DEADLINES]: () => {
+      deadlineReads += 1;
+      return allowDeadlineRetry
+        ? { status: 200, body: { spaceId: 'all', spaces: 1, timeZone: 'America/Bahia', from: '2026-12-04', to: '2026-12-18', days: deadlineDays } }
+        : { status: 503, body: { error: 'unavailable' } };
+    },
+  };
+  await openCentral(page, replies);
+  const taskError = page.getByRole('alert').filter({ hasText: 'Não foi possível carregar as tarefas da central' });
+  await expect(taskError.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
+  allowTaskRetry = true;
+  await taskError.getByRole('button', { name: 'Tentar novamente' }).click();
+  await expect(page.getByRole('heading', { name: 'Vencidas', level: 2 })).toBeVisible();
+  expect(taskReads).toBeGreaterThan(3);
+
+  const deadlineError = page.getByRole('article', { name: 'Prazos dos últimos 15 dias' });
+  await expect(deadlineError.getByRole('alert')).toContainText('Não foi possível carregar os prazos');
+  allowDeadlineRetry = true;
+  await deadlineError.getByRole('button', { name: 'Tentar novamente' }).click();
+  await expect(deadlineError.getByText('04/12 a 18/12')).toBeVisible();
+  expect(deadlineReads).toBeGreaterThan(3);
+});
+
+test('Pendências keeps notification and signature failures visible and retryable', async ({ page }) => {
+  let notificationReads = 0;
+  let signatureReads = 0;
+  let allowNotificationRetry = false;
+  let allowSignatureRetry = false;
+  const replies: Replies = {
+    ...baseReplies,
+    'GET /workspaces/all/notifications': () => {
+      notificationReads += 1;
+      return !allowNotificationRetry
+        ? { status: 503, body: { error: 'unavailable' } }
+        : { status: 200, body: { unread: 1, items: [{ key: 'recovered', type: 'overdue', workItemId: 'recovered', title: 'Pendência sintética recuperada', cnj: '', confidentialityLevel: 0,
+          dueAt: '2026-12-17T15:00:00Z', daysUntilDue: -1, read: false }] } };
+    },
+    'GET /workspaces/all/signatures': () => {
+      signatureReads += 1;
+      return allowSignatureRetry ? { status: 200, body: [] } : { status: 503, body: { error: 'unavailable' } };
+    },
+  };
+  await openCentral(page, replies);
+  const pendencies = page.getByRole('article', { name: 'Pendências' });
+  const noticeError = pendencies.getByRole('alert').filter({ hasText: 'Não foi possível carregar as pendências' });
+  await expect(noticeError.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
+  const signatureError = pendencies.getByRole('alert').filter({ hasText: 'Não foi possível carregar as assinaturas' });
+  await expect(signatureError.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
+  allowNotificationRetry = true;
+  await noticeError.getByRole('button', { name: 'Tentar novamente' }).click();
+  await expect(pendencies).toContainText('Pendência sintética recuperada');
+  allowSignatureRetry = true;
+  await signatureError.getByRole('button', { name: 'Tentar novamente' }).click();
+  await expect(pendencies).toContainText('Sem assinaturas pendentes');
+  expect(notificationReads).toBeGreaterThan(3);
+  expect(signatureReads).toBeGreaterThan(3);
 });
