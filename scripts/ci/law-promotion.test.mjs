@@ -8,6 +8,12 @@ const workflowSource = (workflow) => readFileSync(new URL(`../../.github/workflo
 const api = 'law-api-ci.yml';
 const web = 'law-web-ci.yml';
 
+test('the DEV caller passes type-safe defaults to the reusable workflow on push', () => {
+  const caller = workflowSource('law-dev-deploy.yml');
+  assert.match(caller, /rollback_to: \$\{\{ inputs\.rollback_to \|\| '' \}\}/);
+  assert.match(caller, /apply_migrations: \$\{\{ github\.event_name == 'push' \|\| inputs\.apply_migrations \}\}/);
+});
+
 test('checks follow the Law push filters for API, Web, shared code and docs', () => {
   assert.deepEqual(expectedChecks(['apps/law-api/src/server.ts'], workflowSource), [api]);
   assert.deepEqual(expectedChecks(['apps/law-web/app/page.tsx'], workflowSource), [web]);
