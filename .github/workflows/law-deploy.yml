@@ -387,7 +387,9 @@ jobs:
 
       - name: Registrar evidência do ensaio DEV
         id: rehearsal
-        if: inputs.record_rehearsal && env.MODE == 'deploy' && github.ref == 'refs/heads/develop' && steps.publication.outcome == 'success'
+        if: inputs.record_rehearsal && env.MODE == 'deploy' && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/heads/release/law-develop-')) && steps.publication.outcome == 'success'
+        env:
+          SOURCE_REF: ${{ github.ref }}
         run: printf '%s\n' "$RELEASE" > "$RUNNER_TEMP/law-dev-rehearsal.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.rehearsal.outcome == 'success'
