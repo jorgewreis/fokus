@@ -23,7 +23,7 @@ promoção desfaz a alteração. Mude a fonte e rode a promoção.
 
 | Arquivo | Quando roda | Para quê |
 |---|---|---|
-| `cloud-deploy.yml` | Push na `main` que toca `apps/cloud`, PR (validação) e dispatch | Valida e publica automaticamente o Cloud de produção na `main`; conserva dispatch para reversão |
+| `cloud-deploy.yml` | Push validado na `main` que toca Cloud ou pacotes compartilhados, PR (validação) e dispatch | Valida a aplicação e o mesmo SHA no Linux isolado; publica o Cloud de produção só após ambos os gates |
 | `fokus-cloud-dev-deploy.yml` | Push relevante em `develop` e dispatch de reversão | Valida e publica o Cloud DEV (`dev.fokuscloud.com.br`); restaura o SHA anterior se migração ou smoke falhar |
 | `cloud-production-backup.yml` | Todo dia às 03:17 UTC e manual | Backup cifrado de produção com restauração isolada |
 | `cloud-security-homologation.yml` | Manual | Validação Linux isolada de um candidato a release, sem deploy |

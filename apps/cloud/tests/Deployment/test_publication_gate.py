@@ -15,7 +15,8 @@ import publication_gate as gate
 SHA = 'a' * 40
 ENV = dict(EXPECTED_CANDIDATE=SHA, GITHUB_SHA=SHA, GITHUB_WORKFLOW_SHA=SHA,
            GITHUB_EVENT_NAME='push', GITHUB_REF='refs/heads/main',
-           GITHUB_REPOSITORY='fixture/repository', GH_TOKEN='synthetic-token')
+           GITHUB_REPOSITORY='fixture/repository', GITHUB_REPOSITORY_ID='123',
+           GITHUB_RUN_ID='987', GITHUB_RUN_ATTEMPT='2', GH_TOKEN='synthetic-token')
 
 
 class FakeAPI:
@@ -34,7 +35,7 @@ class PublicationProof(unittest.TestCase):
             env = {**ENV, 'GITHUB_EVENT_NAME': event}
             ctx = gate.context(env, SHA)
             api = FakeAPI()
-            self.assertEqual(gate.verify(ctx, api), SHA)
+            self.assertEqual(gate.verify(ctx, api), (987, 2))
             self.assertEqual(api.reads, 1)
 
     def test_stale_main_ref_fails_closed(self):

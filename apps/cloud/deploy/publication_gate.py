@@ -25,9 +25,12 @@ def require(condition, message):
 
 
 class Context:
-    def __init__(self, repository, sha):
+    def __init__(self, repository, repository_id, sha, run_id, run_attempt):
         self.repository = repository
+        self.repository_id = repository_id
         self.sha = sha
+        self.run_id = run_id
+        self.run_attempt = run_attempt
 
 
 def context(environment, checkout_sha):
@@ -40,7 +43,13 @@ def context(environment, checkout_sha):
             == checkout_sha, 'Candidate, workflow and checkout revisions must match')
     repository = environment.get('GITHUB_REPOSITORY', '')
     require(bool(REPOSITORY.fullmatch(repository)), 'Invalid repository identity')
-    return Context(repository, candidate)
+    identifier = environment.get('GITHUB_REPOSITORY_ID', '')
+    require(bool(re.fullmatch(r'[1-9][0-9]*', identifier)), 'Missing repository identifier')
+    run_id = environment.get('GITHUB_RUN_ID', '')
+    run_attempt = environment.get('GITHUB_RUN_ATTEMPT', '')
+    require(bool(re.fullmatch(r'[1-9][0-9]*', run_id)), 'Missing workflow run identity')
+    require(bool(re.fullmatch(r'[1-9][0-9]*', run_attempt)), 'Missing workflow run attempt')
+    return Context(repository, int(identifier), candidate, int(run_id), int(run_attempt))
 
 
 class GitHub:
@@ -72,7 +81,10 @@ class GitHub:
 
 def verify(ctx, api):
     require(api.main_sha() == ctx.sha, 'Current main differs from the validated deployment revision')
-    return ctx.sha
+    # The reusable isolated Linux workflow and app validation are explicit
+    # same-run dependencies of the deploy job. Preserve the run identity so
+    # release evidence binds to that exact CI execution and attempt.
+    return (ctx.run_id, ctx.run_attempt)
 
 
 def main():

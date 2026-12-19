@@ -20,7 +20,7 @@ Sem uma regra, cada produto novo repete a discussão, e o DEV do Law ensaia um d
 
 ## Atualização de deploy automático · 19/12/2026
 
-Todo deploy do Cloud e do Law passa a disparar automaticamente após push validado: Cloud DEV em `develop`, Cloud produção em `main`, Law DEV em `develop`, Law produção em `main`. O Cloud de produção valida e publica no mesmo fluxo. O Law de produção exige evidência bem-sucedida do mesmo commit no DEV e CI aplicável verde; em merge de PR, só publica se a árvore do commit ensaiado corresponder à árvore integrada. Falha de gate ou smoke deixa a release anterior ativa. `workflow_dispatch` e `rollback_to` permanecem para operações manuais.
+Todo deploy do Cloud e do Law passa a disparar automaticamente após push validado: Cloud DEV em `develop`, Cloud produção em `main`, Law DEV em `develop`, Law produção em `main`. O Cloud de produção valida a aplicação e executa homologação Linux isolada sobre o mesmo SHA antes da publicação. O Law de produção exige evidência bem-sucedida do mesmo commit no DEV e CI aplicável verde; em merge de PR, só publica se a árvore do commit ensaiado corresponder à árvore integrada. Falha de gate ou smoke deixa a release anterior ativa. `workflow_dispatch` e `rollback_to` permanecem para operações manuais.
 
 A aprovação manual no environment `law-prod` foi removida por decisão de 19/12/2026. A publicação automática do Law continua condicionada ao provisionamento de OIDC, vhost, banco, firewall e secrets da REI-689/690, além do checklist REI-694. Até que existam, o workflow falha antes da ativação; isso não autoriza usar dados reais.
 
