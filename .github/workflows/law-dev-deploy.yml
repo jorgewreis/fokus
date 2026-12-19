@@ -48,7 +48,7 @@ jobs:
     with:
       environment: law-dev
       ref: ${{ github.event_name == 'push' && github.sha || inputs.ref }}
-      rollback_to: ${{ inputs.rollback_to }}
-      apply_migrations: ${{ inputs.apply_migrations }}
+      rollback_to: ${{ inputs.rollback_to || '' }}
+      apply_migrations: ${{ github.event_name == 'push' || inputs.apply_migrations }}
       record_rehearsal: true
     secrets: inherit
