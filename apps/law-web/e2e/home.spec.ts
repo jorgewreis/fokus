@@ -9,6 +9,45 @@ const withHome = (replies: Replies): Replies => ({
   'GET /home/settings': { status: 200, body: { locked: [], canManage: false } },
 });
 
+test.describe('touch controls for the general dashboard', () => {
+  test.use({ hasTouch: true, viewport: { width: 375, height: 800 } });
+
+  test('resizes a locked card with a tap while keeping the unit removal rule (REI-827)', async ({ page }) => {
+    const locked = { id: 'exp.mine', x: 0, y: 0, w: 3, h: 2 };
+    const store = { version: 1, cards: [locked, { id: 'exp.overdue', x: 3, y: 0, w: 3, h: 2 }] };
+    const calls = await mockApi(page, {
+      ...withHome(signedIn),
+      'GET /home/settings': { status: 200, body: { locked: [locked.id], canManage: false } },
+      'GET /me/view-preferences/home': { status: 200, body: store },
+    });
+    await page.goto('/');
+    await expect(page.getByRole('img', { name: 'Cartão fixado pela chefia' })).toBeVisible();
+    await page.getByText('Ajustar disposição', { exact: true }).tap();
+    await page.getByRole('combobox', { name: 'Cartão' }).selectOption(locked.id);
+    await page.getByRole('button', { name: 'Aumentar largura' }).tap();
+    await expect(page.getByRole('status').filter({ hasText: '4 colunas e 2 linhas' })).toBeVisible();
+    await expect.poll(() => calls.find((call) => call.key === 'PUT /me/view-preferences/home')?.body)
+      .toMatchObject({ cards: expect.arrayContaining([expect.objectContaining({ ...locked, w: 4 })]) });
+    const fixedCard = page.getByRole('article').filter({ has: page.getByRole('img', { name: 'Cartão fixado pela chefia' }) });
+    await expect(fixedCard.getByRole('button', { name: /Remover o cartão/ })).toHaveCount(0);
+  });
+});
+
+test('shows the general dashboard during a settings failure and recovers it without saving (REI-827)', async ({ page }) => {
+  const replies = withHome(signedIn);
+  replies['GET /home/settings'] = { status: 503 };
+  const calls = await mockApi(page, replies);
+  await page.goto('/');
+  await expect(page.getByText('Exibindo a disposição padrão temporariamente.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Minhas tarefas', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Adicionar cartão' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Renomear o cartão/ })).toHaveCount(0);
+  replies['GET /home/settings'] = { status: 200, body: { locked: [], canManage: false } };
+  await page.getByRole('button', { name: 'Tentar ler novamente' }).click();
+  await expect(page.getByRole('heading', { name: 'Nenhum cartão no painel' })).toBeVisible();
+  expect(calls.some((call) => call.key === 'PUT /me/view-preferences/home')).toBe(false);
+});
+
 test('shows the unit, the user and the access of the real session', async ({ page }) => {
   await mockApi(page, withHome(signedIn));
   await page.goto('/');
@@ -20,8 +59,8 @@ test('shows the unit, the user and the access of the real session', async ({ pag
   await expect(page.getByRole('group', { name: 'Contexto da unidade' })).toContainText('Unidade Sintética');
   await expect(page.getByRole('group', { name: 'Sua sessão' })).toContainText('Chefia Sintética');
   // A Agenda é de consulta para quem lê qualquer coisa, então Gestão do Sistema aparece no trilho (REI-716).
-  await expect(page.getByRole('navigation', { name: 'Módulos' }).getByRole('link', { name: 'Gestão do Sistema' })).toHaveCount(1);
-  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link')).toHaveText(['Painel geral']);
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('button', { name: 'Sistema' })).toHaveCount(1);
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).locator('.module-panel__link')).toHaveText(['Painel geral']);
 });
 
 test('names a user the Cloud has not named yet and explains a missing profile', async ({ page }) => {

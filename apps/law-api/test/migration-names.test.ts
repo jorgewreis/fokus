@@ -11,6 +11,8 @@ const directory = fileURLToPath(new URL('../database/migrations/', import.meta.u
  * Nenhum prefixo novo pode repetir.
  */
 const KNOWN_DUPLICATE_PREFIXES = new Set(['010', '014', '038']);
+/** Última migração anterior à regra de expansão (REI-844); as anteriores ficam como foram aplicadas. */
+const LAST_MIGRATION_BEFORE_EXPAND_RULE = 77;
 
 describe('migration file names', () => {
   const files = readdirSync(directory).filter((name) => name.endsWith('.sql')).sort();
@@ -25,6 +27,20 @@ describe('migration file names', () => {
     const offenders = files.flatMap((name) => readFileSync(join(directory, name), 'utf8').split('\n')
       .filter((line) => /^\s*--/.test(line) && line.includes(';'))
       .map((line) => `${name}: ${line.trim()}`));
+    expect(offenders).toEqual([]);
+  });
+
+  // Reversão por `rollback_to` só troca o código: o banco fica como está. Por isso toda migração nova é de expansão
+  // (REI-844). Remover ou renomear exige uma migração de contração explícita, com a linha `-- contrato: <motivo>`,
+  // aplicada só depois que nenhuma release em uso dependa do que sai (deploy/law-dev/README.md, seção 12).
+  it('keeps new migrations expand-only unless marked as a contract step', () => {
+    const destructive = /\b(DROP\s+(TABLE|COLUMN|INDEX|KEY|FOREIGN\s+KEY|TRIGGER)|RENAME\s+(TABLE|COLUMN|TO)|CHANGE\s+COLUMN|MODIFY\s+COLUMN|TRUNCATE)\b/i;
+    const offenders = files.filter((name) => Number(name.slice(0, 3)) > LAST_MIGRATION_BEFORE_EXPAND_RULE)
+      .filter((name) => {
+        const source = readFileSync(join(directory, name), 'utf8');
+        const code = source.split('\n').filter((line) => !/^\s*--/.test(line)).join('\n');
+        return destructive.test(code) && !/^\s*--\s*contrato:\s*\S/m.test(source);
+      });
     expect(offenders).toEqual([]);
   });
 

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { UnitCalendar } from './agenda.js';
 import { loadCalendarFor, overdueBusinessDays } from './unit-calendar.js';
+import { activeUnitsIn } from './unit-time-zone.js';
 import { TASK_PRIORITIES, escalatedPriority, type TaskPriority } from './task-models.js';
 
 type DueRow = RowDataPacket & {
@@ -18,7 +19,7 @@ export class TaskEscalationService {
   constructor(private readonly pool: Pool) {}
 
   /** Percorre as tarefas abertas e vencidas acompanhadas e devolve quantas subiram. Repetir a rotina no mesmo dia não sobe de novo. */
-  async runDue(now = new Date()): Promise<number> {
+  async runDue(now = new Date(), zone?: string): Promise<number> {
     const [rows] = await this.pool.execute<DueRow[]>(`SELECT tr.organization_id AS organizationId, tr.unit_id AS unitId, tr.space_id AS spaceId,
         tr.task_id AS taskId, wi.priority AS current, tr.base_priority AS base, tr.days_per_level AS daysPerLevel, wi.due_at AS dueAt,
         tr.escalated_levels AS levels
@@ -28,13 +29,16 @@ export class TaskEscalationService {
       JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id
         AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id AND s.is_terminal = FALSE
       WHERE wi.due_at IS NOT NULL AND wi.due_at < ?`, [now]);
+    // `zone`: só as unidades daquele fuso (o job diário roda à meia-noite de cada zona, REI-836).
+    const units = zone === undefined ? null : new Set((await activeUnitsIn(this.pool, zone)).map((unit) => `${unit.organizationId}/${unit.unitId}`));
+    const due = units ? rows.filter((row) => units.has(`${row.organizationId}/${row.unitId}`)) : rows;
     let raised = 0;
     // Dias vencidos contam só os úteis da unidade (REI-717): fim de semana, feriado e recesso não aceleram a subida.
     const calendars = new Map<string, UnitCalendar>();
-    for (const row of rows) {
+    for (const row of due) {
       const key = `${row.organizationId}/${row.unitId}`;
       if (!calendars.has(key)) {
-        const unitDues = rows.filter((other) => other.organizationId === row.organizationId && other.unitId === row.unitId).map((other) => new Date(other.dueAt));
+        const unitDues = due.filter((other) => other.organizationId === row.organizationId && other.unitId === row.unitId).map((other) => new Date(other.dueAt));
         calendars.set(key, await loadCalendarFor(this.pool, row, unitDues, now));
       }
       const overdueDays = overdueBusinessDays(calendars.get(key)!, new Date(row.dueAt), now);

@@ -10,7 +10,8 @@ export function isLawSessionView(value: unknown): value is LawSessionView {
     && typeof value.subject === 'string'
     && typeof value.authenticatedAt === 'number'
     && (value.displayName == null || typeof value.displayName === 'string')
-    && (value.unitName == null || typeof value.unitName === 'string');
+    && (value.unitName == null || typeof value.unitName === 'string')
+    && (value.unitTimeZone == null || typeof value.unitTimeZone === 'string');
 }
 
 /** Confere a forma mínima da autorização: o menu e as telas leem `role`, `permissions` e `policies` sem checar de novo. */

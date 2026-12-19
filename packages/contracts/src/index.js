@@ -16,6 +16,21 @@ export const healthResponseSchema = {
 
 export const WORK_ITEM_CONFIDENTIALITY_LEVELS = Object.freeze([0, 1, 2, 3, 4, 5]);
 export const LAW_PROCESS_CONFIDENTIALITY_LEVELS = WORK_ITEM_CONFIDENTIALITY_LEVELS;
+/**
+ * Rótulos de sigilo 0–5 (Decreto Judiciário nº 218/2025 / dicionário do domínio).
+ * Uma fonte só: badge, selects e manuais leem daqui (REI-855).
+ */
+export const LAW_CONFIDENTIALITY_LABELS = Object.freeze([
+  'Público',
+  'Segredo de justiça',
+  'Sigilo mínimo',
+  'Sigilo médio',
+  'Sigilo intenso',
+  'Sigilo absoluto',
+]);
+export const confidentialityLabel = (level) => (
+  LAW_CONFIDENTIALITY_LABELS[Number(level)] ?? 'Desconhecido'
+);
 export const WORK_ITEM_FIELD_TYPES = Object.freeze([
   'text', 'integer', 'decimal', 'date', 'boolean', 'single_select', 'multi_select',
 ]);
@@ -300,6 +315,19 @@ export const lawProcessSummarySchema = {
   },
 };
 
+/** Saúde da fila DataJud/DJEN no módulo Processos (REI-853): pendentes e esgotadas para quem lê processos. */
+export const lawConsultationHealthSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['available', 'pending', 'running', 'failed', 'oldestPendingAt'],
+  properties: {
+    available: { type: 'boolean' },
+    pending: { type: 'integer', minimum: 0 },
+    running: { type: 'integer', minimum: 0 },
+    failed: { type: 'integer', minimum: 0 },
+    oldestPendingAt: { type: ['string', 'null'], format: 'date-time' },
+  },
+};
+
 /**
  * Situações da unidade (cadastro manual e rótulos derivados do DataJud — REI-668).
  * Texto vazio limpa o campo. Editável mesmo após consulta ao DataJud.
@@ -316,7 +344,48 @@ export const LAW_PROCESS_UNIT_SITUATIONS = Object.freeze([
 
 export const lawProcessSituationInputSchema = {
   type: 'object', additionalProperties: false, required: ['text'],
-  properties: { text: { type: 'string', maxLength: 120 } },
+  properties: {
+    text: { type: 'string', maxLength: 120 },
+    // Origem da gravação (REI-851): confirmação da sugestão DataJud ou escolha manual da unidade.
+    origin: { type: 'string', enum: ['datajud', 'manual'] },
+  },
+};
+
+/** Evento do histórico de sigilo, situação, classe e inclusões na ficha (REI-858). */
+export const lawProcessHistoryEventSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['id', 'occurredAt', 'action', 'text', 'actor', 'changes'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    occurredAt: { type: 'string', format: 'date-time' },
+    action: { type: 'string', minLength: 1, maxLength: 80 },
+    text: { type: 'string', minLength: 1, maxLength: 500 },
+    actor: {
+      type: 'object', additionalProperties: false, required: ['subject', 'name'],
+      properties: {
+        subject: { type: 'string', minLength: 1, maxLength: 255 },
+        name: { type: 'string', minLength: 1, maxLength: 255 },
+      },
+    },
+    changes: {
+      type: 'array', maxItems: 20,
+      items: {
+        type: 'object', additionalProperties: false, required: ['label', 'before', 'after'],
+        properties: {
+          label: { type: 'string', minLength: 1, maxLength: 80 },
+          before: { type: 'string', maxLength: 255 },
+          after: { type: 'string', maxLength: 255 },
+        },
+      },
+    },
+  },
+};
+
+export const lawProcessHistorySchema = {
+  type: 'object', additionalProperties: false, required: ['events'],
+  properties: {
+    events: { type: 'array', maxItems: 200, items: lawProcessHistoryEventSchema },
+  },
 };
 
 /**
@@ -917,6 +986,18 @@ export const LAW_TASK_LIST_COLUMNS = Object.freeze(['select', 'cnj', 'type', 'ti
 export const LAW_TASK_LIST_ESSENTIAL_COLUMNS = Object.freeze(['select', 'cnj', 'title']);
 export const LAW_TASK_LIST_DEFAULT_PAGE_SIZE = 25;
 
+/**
+ * Identificador reservado de espaço (REI-830): `/workspaces/all/...` soma, nas leituras que o aceitam (lista de tarefas,
+ * prazos e histórico da Central, avisos e assinaturas), todos os espaços ativos da unidade da sessão.
+ */
+export const LAW_ALL_SPACES = 'all';
+
+/** Parâmetro de rota das leituras que aceitam um espaço ou o escopo agregado. */
+export const lawSpaceScopeParamsSchema = deepFreeze({
+  type: 'object', additionalProperties: false, required: ['spaceId'],
+  properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 } },
+});
+
 export const lawTaskListQuerySchema = {
   type: 'object', additionalProperties: false,
   properties: {
@@ -1226,6 +1307,74 @@ export const lawAllocationRequestSchema = {
   properties: { mode: { type: 'string', enum: ['rule', 'lottery', 'self_claim', 'open'] } },
 };
 
+const lawProductionPersonSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['subject', 'displayName', 'enabled', 'absent', 'productionUnits', 'pendingTasks', 'elapsedSinceLastDraw'],
+  properties: {
+    subject: { type: 'string', minLength: 1, maxLength: 255 },
+    displayName: { type: ['string', 'null'] },
+    enabled: { type: 'boolean' },
+    absent: { type: 'boolean' },
+    productionUnits: { type: 'integer', minimum: 0 },
+    pendingTasks: { type: 'integer', minimum: 0 },
+    elapsedSinceLastDraw: { type: ['integer', 'null'], minimum: 0 },
+  },
+};
+
+const lawProductionCandidateSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['subject', 'productionUnits', 'pendingTasks', 'elapsedSinceLastDraw'],
+  properties: {
+    subject: { type: 'string', minLength: 1, maxLength: 255 },
+    productionUnits: { type: 'integer', minimum: 0 },
+    pendingTasks: { type: 'integer', minimum: 0 },
+    elapsedSinceLastDraw: { type: ['integer', 'null'], minimum: 0 },
+  },
+};
+
+/** Status da distribuição por produção (REI-854). */
+export const lawProductionDistributionStatusSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['active', 'policyVersionId', 'countingStartsAt', 'pendingLimit', 'people'],
+  properties: {
+    active: { type: 'boolean' },
+    policyVersionId: { type: ['string', 'null'], format: 'uuid' },
+    countingStartsAt: { type: ['string', 'null'], format: 'date-time' },
+    pendingLimit: { type: ['integer', 'null'], minimum: 0 },
+    people: { type: 'array', maxItems: 500, items: lawProductionPersonSchema },
+  },
+};
+
+/** Prévia auditável: sugere responsável sem gravar (REI-854). */
+export const lawProductionDistributionPreviewSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['suggestedSubject', 'draw', 'people'],
+  properties: {
+    suggestedSubject: { type: ['string', 'null'] },
+    draw: {
+      type: 'object', additionalProperties: false,
+      required: ['seed', 'pendingLimit', 'considered', 'tied', 'subject'],
+      properties: {
+        seed: { type: 'string', minLength: 1 },
+        pendingLimit: { type: 'integer', minimum: 0 },
+        considered: { type: 'array', maxItems: 500, items: lawProductionCandidateSchema },
+        tied: { type: 'array', maxItems: 500, items: lawProductionCandidateSchema },
+        subject: { type: ['string', 'null'] },
+      },
+    },
+    people: { type: 'array', maxItems: 500, items: lawProductionPersonSchema },
+  },
+};
+
+export const lawProductionPolicyActivationSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['id', 'countingStartsAt'],
+  properties: {
+    id: { type: 'string', format: 'uuid' },
+    countingStartsAt: { type: 'string', format: 'date-time' },
+  },
+};
+
 // Central analítica: consultas agregadas por unidade. Nenhuma dimensão identifica pessoa.
 export const LAW_ANALYTICS_DIMENSIONS = ['stage', 'taskType', 'dueWindow'];
 export const LAW_ANALYTICS_WIDGETS = ['indicators', 'breakdown', 'share', 'trend', 'table'];
@@ -1314,6 +1463,10 @@ export const LAW_BRAZIL_STATES = Object.freeze(['AC', 'AL', 'AM', 'AP', 'BA', 'C
   'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO']);
 /** Quantos documentos, endereços, telefones e e-mails cada pessoa pode ter. */
 export const LAW_PERSON_LIST_MAX = 10;
+/** Níveis da árvore de órgãos (REI-799): do órgão de nível mais alto ao último subordinado, contando os dois. */
+export const LAW_ORGAN_MAX_DEPTH = 6;
+/** Separador do caminho de um órgão na busca e nas listas: "Polícia Civil › DPM › 1ª DT". */
+export const LAW_ORGAN_PATH_SEPARATOR = ' › ';
 
 const optionalText = (maxLength) => ({ anyOf: [{ type: 'string', minLength: 1, maxLength }, { type: 'null' }] });
 
@@ -1323,8 +1476,30 @@ export const lawPersonDocumentSchema = {
     type: { type: 'string', enum: LAW_PERSON_DOCUMENT_TYPES },
     number: { type: 'string', minLength: 1, maxLength: 40 },
     issuer: optionalText(60),
+    /**
+     * REI-842: a ficha devolve o número mascarado (`***.***.*47-25`) com `masked: true`; só a revelação auditada traz o
+     * inteiro. Na edição, o item devolvido como veio (mascarado) mantém o número gravado.
+     */
+    masked: { type: 'boolean' },
   },
 };
+
+/** Origem de um contato (REI-842): quem informou, quando e se foi conferido. */
+export const LAW_CONTACT_SOURCES = Object.freeze(['person', 'case_file', 'police', 'court_system', 'third_party', 'other']);
+export const LAW_CONTACT_SOURCE_LABELS = Object.freeze({
+  person: 'A própria pessoa', case_file: 'Autos do processo', police: 'Polícia ou inquérito', court_system: 'Sistema do tribunal',
+  third_party: 'Terceiro', other: 'Outra origem',
+});
+export const lawContactProvenanceSchema = {
+  type: 'object', additionalProperties: false, required: ['source'],
+  properties: {
+    source: { type: 'string', enum: LAW_CONTACT_SOURCES },
+    informedBy: optionalText(120),
+    informedAt: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }] },
+    verifiedAt: { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] },
+  },
+};
+const provenanceProperty = { anyOf: [lawContactProvenanceSchema, { type: 'null' }] };
 
 export const lawPersonAddressSchema = {
   type: 'object', additionalProperties: false, required: ['street', 'city', 'state'],
@@ -1336,6 +1511,7 @@ export const lawPersonAddressSchema = {
     city: { type: 'string', minLength: 1, maxLength: 120 },
     state: { type: 'string', enum: LAW_BRAZIL_STATES },
     postalCode: { anyOf: [{ type: 'string', pattern: '^[0-9]{8}$' }, { type: 'null' }] },
+    provenance: provenanceProperty,
   },
 };
 
@@ -1360,6 +1536,7 @@ export const lawPersonPhoneSchema = {
     label: optionalText(40),
     category: { anyOf: [{ type: 'string', enum: LAW_PHONE_CATEGORIES }, { type: 'null' }] },
     primary: { type: 'boolean' },
+    provenance: provenanceProperty,
   },
 };
 
@@ -1370,12 +1547,13 @@ export const lawPersonWhatsappSchema = {
     number: { type: 'string', pattern: '^\\+?[0-9]{8,15}$' },
     label: optionalText(40),
     primary: { type: 'boolean' },
+    provenance: provenanceProperty,
   },
 };
 
 export const lawPersonEmailSchema = {
   type: 'object', additionalProperties: false, required: ['address'],
-  properties: { address: { type: 'string', minLength: 3, maxLength: 254 } },
+  properties: { address: { type: 'string', minLength: 3, maxLength: 254 }, provenance: provenanceProperty },
 };
 
 /** Vínculo de uma pessoa física com uma pessoa jurídica; a função (sócio, representante…) é do vínculo. */
@@ -1392,6 +1570,13 @@ const personDataProperties = {
   tradeName: optionalText(255),
   birthDate: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }] },
   birthplace: optionalText(120),
+  /** Órgão superior (REI-799): id de outra pessoa jurídica da mesma unidade, ou nulo. Só a pessoa jurídica tem um. */
+  parentId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 64 }, { type: 'null' }] },
+  /**
+   * Sigilo da pessoa (REI-842), nos graus do processo (REI-533): 0 público; 1 só servidor, chefia e magistrada; 2 a 5 só
+   * quem lê todos os graus. Fora do grau, a ficha mostra só o nome, sem documentos nem contatos. Só quem lê todos os graus muda.
+   */
+  confidentialityLevel: { type: 'integer', minimum: 0, maximum: 5 },
 };
 const personListProperties = {
   documents: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonDocumentSchema },
@@ -1437,7 +1622,7 @@ const personRecordProperties = {
 export const lawPersonSchema = {
   type: 'object',
   additionalProperties: false,
-  required: ['organizationId', 'unitId', 'id', 'nature', 'fullName', 'tradeName', 'birthDate', 'birthplace', 'createdAt', 'updatedAt'],
+  required: ['organizationId', 'unitId', 'id', 'nature', 'fullName', 'tradeName', 'birthDate', 'birthplace', 'parentId', 'createdAt', 'updatedAt'],
   properties: personRecordProperties,
 };
 
@@ -1453,11 +1638,13 @@ export const lawPersonMaskedDocumentSchema = {
 export const lawPersonListItemSchema = {
   type: 'object',
   additionalProperties: false,
-  required: [...lawPersonSchema.required, 'document', 'city'],
+  required: [...lawPersonSchema.required, 'document', 'city', 'parentPath'],
   properties: {
     ...personRecordProperties,
     document: { anyOf: [lawPersonMaskedDocumentSchema, { type: 'null' }] },
     city: optionalText(120),
+    /** Caminho abreviado dos órgãos acima, do mais alto ao imediato ("Polícia Civil › DPM"); nulo sem órgão superior. */
+    parentPath: optionalText(400),
   },
 };
 
@@ -1487,10 +1674,17 @@ const linkedName = { type: 'string', minLength: 1, maxLength: 255 };
 export const lawPersonDetailSchema = {
   type: 'object',
   additionalProperties: false,
-  required: [...lawPersonSchema.required, 'documents', 'addresses', 'phones', 'whatsapps', 'emails', 'companies', 'members'],
+  required: [...lawPersonSchema.required, 'documents', 'addresses', 'phones', 'whatsapps', 'emails', 'companies', 'members', 'parent'],
   properties: {
     ...personRecordProperties,
     ...personListProperties,
+    /** Órgão superior com o caminho completo até ele, para o campo da ficha mostrar o nome sem nova consulta. */
+    /** A pessoa tem sigilo acima do que o perfil lê: documentos e contatos vêm vazios (REI-842). */
+    restricted: { type: 'boolean' },
+    parent: { anyOf: [{
+      type: 'object', additionalProperties: false, required: ['id', 'label'],
+      properties: { id: { type: 'string', minLength: 1, maxLength: 64 }, label: { type: 'string', minLength: 1, maxLength: 400 } },
+    }, { type: 'null' }] },
     companies: { type: 'array', items: {
       type: 'object', additionalProperties: false, required: ['companyId', 'companyName', 'role'],
       properties: { companyId: { type: 'string', minLength: 1, maxLength: 64 }, companyName: linkedName, role: optionalText(80) },
@@ -1517,6 +1711,34 @@ export const lawPersonProcessesSchema = {
   type: 'object', additionalProperties: false, required: ['processes'],
   properties: {
     processes: { type: 'array', items: lawPersonProcessSchema },
+  },
+};
+
+/**
+ * Árvore de órgãos da ficha (REI-799, modelo B). Lista plana em profundidade, na ordem alfabética de cada nível, do órgão
+ * de nível mais alto até o último subordinado: cada linha traz o pai (`parentId`) e o nível (1 a 6). `subordinates` conta
+ * os subordinados diretos; `processes` conta os processos em que o órgão atua que o perfil pode ler, ou é nulo quando o
+ * perfil não lê processos. `truncated` avisa que a árvore passou do teto de linhas e foi cortada.
+ */
+export const lawOrganNodeSchema = {
+  type: 'object', additionalProperties: false, required: ['id', 'parentId', 'level', 'fullName', 'tradeName', 'subordinates', 'processes'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    parentId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 64 }, { type: 'null' }] },
+    level: { type: 'integer', minimum: 1, maximum: LAW_ORGAN_MAX_DEPTH },
+    fullName: { type: 'string', minLength: 1, maxLength: 255 },
+    tradeName: optionalText(255),
+    subordinates: { type: 'integer', minimum: 0 },
+    processes: { anyOf: [{ type: 'integer', minimum: 0 }, { type: 'null' }] },
+  },
+};
+export const lawOrganStructureSchema = {
+  type: 'object', additionalProperties: false, required: ['currentId', 'rootId', 'truncated', 'nodes'],
+  properties: {
+    currentId: { type: 'string', minLength: 1, maxLength: 64 },
+    rootId: { type: 'string', minLength: 1, maxLength: 64 },
+    truncated: { type: 'boolean' },
+    nodes: { type: 'array', items: lawOrganNodeSchema },
   },
 };
 
@@ -1562,16 +1784,30 @@ const onlyKeys = (value, keys) => Object.keys(value).every((key) => keys.include
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function isLawPersonDocument(value) {
-  return isRecord(value) && onlyKeys(value, ['type', 'number', 'issuer'])
+  if (!(isRecord(value) && onlyKeys(value, ['type', 'number', 'issuer', 'masked'])
     && LAW_PERSON_DOCUMENT_TYPES.includes(value.type)
     && nonEmptyString(value.number, 40)
-    && (value.type !== 'cpf' || /^[0-9]{11}$/.test(value.number))
-    && (value.type !== 'cnpj' || /^[0-9]{14}$/.test(value.number))
-    && optionalString(value.issuer, 60);
+    && optionalString(value.issuer, 60)
+    && (value.masked === undefined || typeof value.masked === 'boolean'))) return false;
+  // Mascarado: o número é a máscara que a ficha mostrou, e a API mantém o gravado.
+  if (value.masked === true) return value.number.includes('*');
+  return (value.type !== 'cpf' || /^[0-9]{11}$/.test(value.number))
+    && (value.type !== 'cnpj' || /^[0-9]{14}$/.test(value.number));
 }
 
+/** Origem do contato (REI-842); data de informação no formato AAAA-MM-DD, conferência como instante. */
+export function isLawContactProvenance(value) {
+  return isRecord(value) && onlyKeys(value, ['source', 'informedBy', 'informedAt', 'verifiedAt'])
+    && LAW_CONTACT_SOURCES.includes(value.source)
+    && optionalString(value.informedBy, 120)
+    && (absent(value.informedAt) || isCalendarDate(value.informedAt))
+    && (absent(value.verifiedAt) || isDateTime(value.verifiedAt));
+}
+const provenanceOk = (value) => absent(value.provenance) || isLawContactProvenance(value.provenance);
+
 export function isLawPersonAddress(value) {
-  return isRecord(value) && onlyKeys(value, ['street', 'number', 'complement', 'district', 'city', 'state', 'postalCode'])
+  return isRecord(value) && onlyKeys(value, ['street', 'number', 'complement', 'district', 'city', 'state', 'postalCode', 'provenance'])
+    && provenanceOk(value)
     && nonEmptyString(value.street, 200)
     && optionalString(value.number, 20)
     && optionalString(value.complement, 120)
@@ -1584,7 +1820,7 @@ export function isLawPersonAddress(value) {
 const PHONE_NUMBER = /^\+?[0-9]{8,15}$/;
 
 export function isLawPersonPhone(value) {
-  if (!(isRecord(value) && onlyKeys(value, ['number', 'label', 'category', 'primary'])
+  if (!(isRecord(value) && onlyKeys(value, ['number', 'label', 'category', 'primary', 'provenance']) && provenanceOk(value)
     && typeof value.number === 'string' && PHONE_NUMBER.test(value.number)
     && optionalString(value.label, 40)
     && (absent(value.category) || LAW_PHONE_CATEGORIES.includes(value.category))
@@ -1599,7 +1835,7 @@ export function isLawPersonPhone(value) {
 }
 
 export function isLawPersonWhatsapp(value) {
-  return isRecord(value) && onlyKeys(value, ['number', 'label', 'primary'])
+  return isRecord(value) && onlyKeys(value, ['number', 'label', 'primary', 'provenance']) && provenanceOk(value)
     && typeof value.number === 'string' && PHONE_NUMBER.test(value.number)
     && (value.number.startsWith('+') || lawPhoneCategoryOf(value.number) === 'mobile')
     && optionalString(value.label, 40)
@@ -1607,7 +1843,7 @@ export function isLawPersonWhatsapp(value) {
 }
 
 export function isLawPersonEmail(value) {
-  return isRecord(value) && onlyKeys(value, ['address'])
+  return isRecord(value) && onlyKeys(value, ['address', 'provenance']) && provenanceOk(value)
     && typeof value.address === 'string' && value.address.length <= 254 && EMAIL.test(value.address);
 }
 
@@ -1646,7 +1882,10 @@ function personDataValid(value) {
     && whatsappsPrimaryValid(value.whatsapps)
     && (value.confirmDuplicateName === undefined || typeof value.confirmDuplicateName === 'boolean')
     && listOf(value.emails, isLawPersonEmail)
-    && listOf(value.companies, isLawPersonCompanyLink);
+    && listOf(value.companies, isLawPersonCompanyLink)
+    && (absent(value.parentId) || nonEmptyString(value.parentId, 64))
+    && (value.confidentialityLevel === undefined || (Number.isInteger(value.confidentialityLevel)
+      && value.confidentialityLevel >= 0 && value.confidentialityLevel <= 5));
 }
 
 /**
@@ -1681,13 +1920,16 @@ export function isLawPersonUpdate(value) {
 
 export function isLawPerson(value) {
   return isRecord(value)
-    && onlyKeys(value, lawPersonSchema.required)
+    && onlyKeys(value, [...lawPersonSchema.required, 'confidentialityLevel'])
+    && (value.confidentialityLevel === undefined || (Number.isInteger(value.confidentialityLevel)
+      && value.confidentialityLevel >= 0 && value.confidentialityLevel <= 5))
     && ['organizationId', 'unitId', 'id'].every((key) => nonEmptyString(value[key], 64))
     && LAW_PERSON_NATURES.includes(value.nature)
     && nonEmptyString(value.fullName, 255)
     && (value.tradeName === null || nonEmptyString(value.tradeName, 255))
     && (value.birthDate === null || isCalendarDate(value.birthDate))
     && (value.birthplace === null || nonEmptyString(value.birthplace, 120))
+    && (absent(value.parentId) || nonEmptyString(value.parentId, 64))
     && isDateTime(value.createdAt)
     && isDateTime(value.updatedAt);
 }
@@ -1699,11 +1941,375 @@ export function isLawPeopleListPage(value) {
     && (value.nextCursor === null || nonEmptyString(value.nextCursor, LAW_PEOPLE_CURSOR_MAX_LENGTH));
 }
 
+/** Árvore de órgãos da ficha (REI-799): linhas planas em profundidade, cada uma ligada ao pai por `parentId`. */
+export function isLawOrganNode(value) {
+  return isRecord(value) && onlyKeys(value, lawOrganNodeSchema.required)
+    && nonEmptyString(value.id, 64)
+    && (value.parentId === null || nonEmptyString(value.parentId, 64))
+    && Number.isInteger(value.level) && value.level >= 1 && value.level <= LAW_ORGAN_MAX_DEPTH
+    && nonEmptyString(value.fullName, 255)
+    && (value.tradeName === null || nonEmptyString(value.tradeName, 255))
+    && Number.isInteger(value.subordinates) && value.subordinates >= 0
+    && (value.processes === null || (Number.isInteger(value.processes) && value.processes >= 0));
+}
+
+export function isLawOrganStructure(value) {
+  return isRecord(value) && onlyKeys(value, lawOrganStructureSchema.required)
+    && nonEmptyString(value.currentId, 64) && nonEmptyString(value.rootId, 64)
+    && typeof value.truncated === 'boolean'
+    && Array.isArray(value.nodes) && value.nodes.every(isLawOrganNode);
+}
+
 export function isLawPersonListItem(value) {
   if (!isRecord(value) || !('document' in value) || !('city' in value)) return false;
-  const { document, city, ...person } = value;
+  const { document, city, parentPath, ...person } = value;
   return isLawPerson(person)
     && (city === null || nonEmptyString(city, 120))
+    && (absent(parentPath) || nonEmptyString(parentPath, 400))
     && (document === null || (isRecord(document) && onlyKeys(document, ['type', 'masked'])
       && LAW_PERSON_DOCUMENT_TYPES.includes(document.type) && nonEmptyString(document.masked, 32)));
 }
+
+/**
+ * Manifesto dos módulos do Fokus Law (REI-837). Um módulo se registra só aqui: o menu, a paleta, os cartões do
+ * Início, a matriz de perfis, o mapa de rotas da API e os códigos de plano saem desta lista.
+ *
+ * - `planCodes`: códigos do catálogo do Cloud que liberam o módulo; `requires`: módulos que precisam vir junto.
+ * - `apiPrefixes`: primeiro segmento das rotas da API do módulo; `apiNested`: rotas aninhadas de outro recurso
+ *   (`/processes/:id/people` é de Pessoas). `segment: '*'` vale para qualquer subrecurso que nenhuma outra regra pegue.
+ * - `addon`: adicional sem entrada própria no menu (Réus vive dentro de Pessoas).
+ */
+export const LAW_MODULE_MANIFEST = Object.freeze([
+  Object.freeze({
+    key: 'expedicoes', name: 'Gestão de Expedições', shortName: 'Expedições', mark: 'E', webBase: '/expedicoes', readPermission: 'work.read',
+    planCodes: Object.freeze(['expedicoes', 'tarefas']), requires: Object.freeze(['processos']),
+    apiPrefixes: Object.freeze(['work-items', 'ordering-weights']), apiNested: Object.freeze([{ under: 'workspaces', segment: '*' }]),
+  }),
+  Object.freeze({
+    key: 'processos', name: 'Gestão de Processos', shortName: 'Processos', mark: 'P', webBase: '/processos', readPermission: 'process.read',
+    planCodes: Object.freeze(['processos']), requires: Object.freeze([]),
+    apiPrefixes: Object.freeze(['processes', 'process-sectors', 'sector-move-acts']), apiNested: Object.freeze([{ under: 'workspaces', segment: 'sectors' }]),
+  }),
+  Object.freeze({
+    key: 'pessoas', name: 'Gestão de Contatos', shortName: 'Pessoas', mark: 'C', webBase: '/pessoas', readPermission: 'person.read',
+    planCodes: Object.freeze(['contatos']), requires: Object.freeze([]),
+    apiPrefixes: Object.freeze(['people']), apiNested: Object.freeze([{ under: 'processes', segment: 'people' }]),
+  }),
+  Object.freeze({
+    key: 'pessoas.reus', name: 'Réus', shortName: 'Réus', mark: 'R', webBase: '/pessoas', readPermission: 'person.read', addon: true,
+    planCodes: Object.freeze(['pessoas.reus']), requires: Object.freeze(['pessoas']), apiPrefixes: Object.freeze([]), apiNested: Object.freeze([]),
+  }),
+]);
+
+/** Núcleo da unidade (Gestão do Sistema): sempre contratado, sem código de plano. */
+export const LAW_CORE_MODULE = Object.freeze({
+  key: 'sistema', name: 'Gestão do Sistema', shortName: 'Sistema', mark: 'S', webBase: '/sistema', readPermission: 'profiles.read',
+});
+
+/** Primeiro segmento das rotas da API do núcleo (sessão, saúde, integração interna, unidade, perfis, agenda, Início e espaços). */
+export const LAW_CORE_API_PREFIXES = Object.freeze([
+  'agenda', 'auth', 'authorization', 'cnj-tables', 'health', 'home', 'internal', 'me', 'notices', 'unit', 'workspaces',
+]);
+/** Subrecursos do espaço que são da unidade (membros do espaço seguem a unidade, não um módulo). */
+export const LAW_CORE_API_NESTED = Object.freeze([{ under: 'workspaces', segment: 'members' }]);
+
+/**
+ * Módulo dono de uma rota da API, pelo caminho, ou `null` para o núcleo. Ordem: subrecurso exato de um módulo, subrecurso
+ * do núcleo, subrecurso curinga, prefixo do módulo.
+ */
+export function lawModuleForApiPath(pathname, manifest = LAW_MODULE_MANIFEST) {
+  const [first, second, third] = String(pathname).split('?')[0].split('/').filter(Boolean);
+  if (first && second && third) {
+    const exact = manifest.find((entry) => entry.apiNested.some((rule) => rule.under === first && rule.segment === third));
+    if (exact) return exact.key;
+    if (LAW_CORE_API_NESTED.some((rule) => rule.under === first && rule.segment === third)) return null;
+    const wildcard = manifest.find((entry) => entry.apiNested.some((rule) => rule.under === first && rule.segment === '*'));
+    if (wildcard) return wildcard.key;
+  }
+  return manifest.find((entry) => entry.apiPrefixes.includes(first))?.key ?? null;
+}
+
+/**
+ * Se a assinatura libera o módulo e os que ele exige. Sem dados do Cloud, fora da situação normal ou sem módulo
+ * listado, nada é bloqueado: a habilitação do Law continua decidindo. O motivo diz qual módulo falta e por quê.
+ */
+export function lawModulePlanDecision(plan, key, manifest = LAW_MODULE_MANIFEST) {
+  if (!plan || !['active', 'grace'].includes(plan.status) || plan.modules.length === 0) return { allowed: true };
+  const byKey = new Map(manifest.map((entry) => [entry.key, entry]));
+  const entry = byKey.get(key);
+  if (!entry) return { allowed: true };
+  for (const needed of [...entry.requires, key]) {
+    const codes = byKey.get(needed)?.planCodes ?? [];
+    const owned = plan.modules.filter((module) => codes.includes(module.code));
+    if (owned.some((module) => module.status === 'active')) continue;
+    return { allowed: false, module: needed, reason: owned.length > 0 ? 'inactive' : 'not_in_plan', status: owned[0]?.status ?? null };
+  }
+  return { allowed: true };
+}
+
+/** Catálogo das permissões do Law: rótulo e grupo na matriz de perfis. Sem grupo, a permissão vem do perfil base e não se edita. */
+export const LAW_PERMISSION_CATALOG = Object.freeze([
+  { id: 'work.read', label: 'Consultar tarefas e expedições', group: 'work' },
+  { id: 'work.create', label: 'Criar tarefas e expedições', group: 'work' },
+  { id: 'work.update', label: 'Atualizar tarefas e etapas', group: 'work' },
+  { id: 'work.assign', label: 'Atribuir responsáveis', group: 'work' },
+  { id: 'work.confirm_assignment', label: 'Confirmar atribuições', group: 'work' },
+  { id: 'work.catalog.manage', label: 'Gerenciar tipos e fluxos', group: 'work' },
+  { id: 'process.read', label: 'Consultar processos', group: 'work' },
+  { id: 'process.create', label: 'Criar processos', group: 'work' },
+  { id: 'process.catalog.manage', label: 'Gerenciar setores dos processos', group: 'work' },
+  { id: 'person.delete', label: 'Excluir contatos sem vínculo com processo', group: 'work' },
+  { id: 'person.document.reveal', label: 'Revelar o documento inteiro de contatos', group: 'work' },
+  { id: 'person.merge', label: 'Unificar contatos duplicados', group: 'work' },
+  { id: 'person.read', label: 'Consultar contatos', group: null },
+  { id: 'person.manage', label: 'Cadastrar e editar contatos', group: null },
+  { id: 'process.inclusions.manage', label: 'Conceder acesso a itens sigilosos', group: 'governance' },
+  { id: 'profiles.read', label: 'Consultar perfis da unidade', group: 'governance' },
+  { id: 'profiles.manage', label: 'Gerenciar perfis e permissões', group: 'governance' },
+  { id: 'unit.policies.manage', label: 'Gerenciar políticas da unidade', group: 'governance' },
+  { id: 'subscription.read', label: 'Consultar a assinatura da unidade', group: 'governance' },
+  { id: 'members.invite', label: 'Convidar e cadastrar pessoas', group: 'governance' },
+  { id: 'substitutes.manage', label: 'Gerenciar substituições', group: 'governance' },
+  { id: 'audit.read', label: 'Consultar a auditoria', group: 'governance' },
+  { id: 'agenda.manage', label: 'Gerenciar feriados e dias sem expediente', group: 'agenda' },
+  { id: 'absences.manage', label: 'Gerenciar afastamentos de servidores', group: 'agenda' },
+].map((entry) => Object.freeze(entry)));
+export const LAW_PERMISSION_IDS = Object.freeze(LAW_PERMISSION_CATALOG.map((entry) => entry.id));
+/** Grupos da matriz de perfis, na ordem em que aparecem. */
+export const LAW_PERMISSION_GROUPS = Object.freeze([
+  Object.freeze({ id: 'work', title: 'Expedições, processos e tarefas' }),
+  Object.freeze({ id: 'governance', title: 'Acesso e governança' }),
+  Object.freeze({ id: 'agenda', title: 'Agenda da unidade' }),
+]);
+
+/**
+ * Papéis do Law e correspondência com o Cloud (REI-838). O Cloud decide quem tem acesso e com qual papel; o Law aplica.
+ * `cloudRoles`: perfis do Cloud projetados para o papel. A Magistrada (`judge`) é exclusiva do Law (decisão de 16/12/2026,
+ * REI-838): atribuída pelo administrador da unidade nos perfis do Law, não vem da projeção. `viewer` do Cloud não recebe
+ * acesso ao Law (decisão de 06/12/2026).
+ * `defaultPermissions`: as permissões do perfil padrão de cada papel.
+ */
+export const LAW_ROLE_CATALOG = Object.freeze([
+  Object.freeze({ code: 'administrator', label: 'Administrador', cloudRoles: Object.freeze(['unit_admin']),
+    defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
+      'process.read', 'process.create', 'person.read', 'person.manage', 'profiles.read', 'profiles.manage', 'unit.policies.manage',
+      'substitutes.manage', 'audit.read', 'agenda.manage', 'subscription.read', 'members.invite', 'process.catalog.manage']) }),
+  Object.freeze({ code: 'judge', label: 'Magistrada', cloudRoles: Object.freeze([]), lawOnly: true,
+    defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
+      'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage',
+      'audit.read', 'agenda.manage', 'absences.manage', 'process.catalog.manage', 'person.delete', 'person.document.reveal', 'person.merge']) }),
+  Object.freeze({ code: 'lead', label: 'Chefia', cloudRoles: Object.freeze(['chief_clerk']),
+    defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
+      'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage',
+      'audit.read', 'agenda.manage', 'absences.manage', 'members.invite', 'process.catalog.manage', 'person.delete', 'person.document.reveal',
+      'person.merge']) }),
+  Object.freeze({ code: 'server', label: 'Servidor', cloudRoles: Object.freeze(['operator']),
+    defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'process.read', 'process.create', 'person.read', 'person.manage']) }),
+]);
+export const LAW_ROLE_CODES = Object.freeze(LAW_ROLE_CATALOG.map((role) => role.code));
+/** Perfis do Cloud sem acesso ao Law: a projeção os manda como suspensos. */
+export const LAW_CLOUD_ROLES_WITHOUT_ACCESS = Object.freeze(['viewer']);
+/** Perfil do Cloud → papel do Law, derivado do catálogo (igual ao ROLE_MAP de LawUnitProjection.php, conferido em teste). */
+export const LAW_CLOUD_ROLE_MAP = Object.freeze(Object.fromEntries(LAW_ROLE_CATALOG.flatMap((role) => role.cloudRoles.map((cloud) => [cloud, role.code]))));
+/** Papéis do Law que a projeção do Cloud pode conceder. */
+export const LAW_PROJECTED_ROLES = Object.freeze(LAW_ROLE_CATALOG.filter((role) => role.cloudRoles.length > 0).map((role) => role.code));
+
+/**
+ * Capacidades do portal do Cloud (`law.*`) e a permissão do Law correspondente. `null`: a capacidade é só do portal do
+ * Cloud (dados da empresa, audiências do legado, notificações) e não vira permissão no Law.
+ */
+export const LAW_CLOUD_CAPABILITY_MAP = Object.freeze({
+  'law.company.view': null, 'law.company.update': null, 'law.units.view': null, 'law.units.manage': null,
+  'law.notifications.view': null, 'law.notifications.update': null,
+  'law.subscription.view': 'subscription.read', 'law.subscription.manage': null,
+  'law.contacts.view': 'person.read', 'law.contacts.create': 'person.manage', 'law.contacts.update': 'person.manage',
+  'law.contacts.delete': 'person.delete', 'law.contacts.sensitive.view': 'person.document.reveal', 'law.contacts.merge': 'person.merge',
+  'law.contacts.shared.view': null, 'law.contacts.share.manage': null,
+  'law.cases.view': 'process.read', 'law.cases.create': 'process.create', 'law.cases.update': null, 'law.cases.archive': null,
+  'law.cases.reopen': null, 'law.cases.configure': 'process.catalog.manage', 'law.cases.access.manage': 'process.inclusions.manage',
+  'law.hearings.view': null, 'law.hearings.create': null, 'law.hearings.update': null, 'law.hearings.delete': null,
+  'law.hearings.status.update': null, 'law.hearings.external_access.manage': null,
+  'law.users.view': 'profiles.read', 'law.users.manage': 'members.invite', 'law.roles.view': 'profiles.read', 'law.roles.manage': 'profiles.manage',
+});
+
+/**
+ * Travas de alto impacto como metadado da permissão (REI-838), aplicadas na resolução da autorização, na gravação de
+ * perfis, nos ajustes por setor e na matriz de perfis:
+ * - `roles` + `match`: só vale para quem tem um desses papéis (`primary`: o papel de leitura; `any`: qualquer perfil).
+ * - `requires`: só vale junto com esta outra permissão.
+ * - `nonDelegable`: não se concede por ajuste individual nem por setor fora dos papéis da trava.
+ * - `alwaysFor`: papéis que sempre a têm (o administrador sempre gerencia perfis).
+ */
+export const LAW_PERMISSION_LOCKS = Object.freeze({
+  'process.inclusions.manage': Object.freeze({ roles: Object.freeze(['judge', 'lead']), match: 'primary', nonDelegable: true }),
+  'absences.manage': Object.freeze({ roles: Object.freeze(['judge', 'lead']), match: 'primary', nonDelegable: true }),
+  'person.delete': Object.freeze({ roles: Object.freeze(['judge', 'lead']), match: 'primary', requires: 'process.read', nonDelegable: true }),
+  // Unificar repõe vínculos com processos de qualquer grau: fica com quem lê todos os graus, como a exclusão (REI-842).
+  'person.merge': Object.freeze({ roles: Object.freeze(['judge', 'lead']), match: 'primary', requires: 'process.read', nonDelegable: true }),
+  'members.invite': Object.freeze({ roles: Object.freeze(['administrator', 'lead']), match: 'any', nonDelegable: true }),
+  'profiles.manage': Object.freeze({ roles: Object.freeze(['administrator']), match: 'any', nonDelegable: true, alwaysFor: Object.freeze(['administrator']) }),
+  'unit.policies.manage': Object.freeze({ roles: Object.freeze(['administrator']), match: 'any', nonDelegable: true }),
+  'subscription.read': Object.freeze({ roles: Object.freeze(['administrator']), match: 'any', nonDelegable: true }),
+});
+
+/** Se a trava deixa a permissão valer para estes papéis (`primary`, o papel de leitura; `roles`, todos os da pessoa). */
+export function lawPermissionLockAllows(permission, primary, roles, permissions = []) {
+  const lock = LAW_PERMISSION_LOCKS[permission];
+  if (!lock) return true;
+  const roleOk = lock.match === 'primary' ? lock.roles.includes(primary) : roles.some((role) => lock.roles.includes(role));
+  return roleOk && (!lock.requires || permissions.includes(lock.requires));
+}
+
+/** Se um perfil com este papel base pode trazer a permissão (gravação de perfis e matriz da tela). */
+export function lawProfileMayHold(baseRole, permission) {
+  const lock = LAW_PERMISSION_LOCKS[permission];
+  return !lock || lock.roles.includes(baseRole);
+}
+
+/**
+ * Central de avisos (REI-840). Avisos do sistema vêm de eventos de domínio (`emit` na API); `tasks` reúne os avisos de
+ * tarefas, que já existiam e são calculados a partir do trabalho. O sino do shell lê os dois.
+ */
+export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'access_lifecycle', 'test']);
+export const LAW_NOTICE_PREFERENCE_TYPES = Object.freeze([...LAW_SYSTEM_NOTICE_TYPES, 'tasks']);
+export const LAW_NOTICE_CHANNELS = Object.freeze(['email', 'telegram', 'whatsapp']);
+export const LAW_NOTICE_FREQUENCIES = Object.freeze(['immediate', 'digest', 'off']);
+export const LAW_NOTICE_TYPE_LABELS = Object.freeze({
+  invite: 'Convites para a unidade', permission_changed: 'Mudanças nos seus perfis e permissões', deadline_adjusted: 'Prazos ajustados pelo calendário',
+  calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal',
+  access_lifecycle: 'Validade do acesso e sessões', test: 'Aviso de teste', tasks: 'Avisos de tarefas',
+});
+/** Padrão sem preferência gravada: e-mail em resumo, mensageiros na hora. Tarefas só vão no envio diário (sem `immediate`). */
+export function lawDefaultNoticeFrequency(type, channel) {
+  if (type === 'tasks') return 'digest';
+  return channel === 'email' ? 'digest' : 'immediate';
+}
+export function lawNoticeFrequencyAllowed(type, frequency) {
+  return LAW_NOTICE_FREQUENCIES.includes(frequency) && !(type === 'tasks' && frequency === 'immediate');
+}
+
+/**
+ * Tipos de vínculo da lotação (REI-845, Decisão 3). O Cloud decide a validade; os temporários a exigem por padrão. A mesma
+ * lista está em apps/cloud/app/Support/LawBondTypes.php, conferida em teste.
+ */
+export const LAW_BOND_TYPES = Object.freeze(['effective', 'commissioned', 'intern', 'resident', 'seconded', 'volunteer', 'outsourced']);
+export const LAW_TEMPORARY_BOND_TYPES = Object.freeze(['intern', 'resident', 'seconded', 'volunteer', 'outsourced']);
+export const LAW_BOND_TYPE_LABELS = Object.freeze({
+  effective: 'Efetivo', commissioned: 'Comissionado', intern: 'Estagiário', resident: 'Residente', seconded: 'Cedido',
+  volunteer: 'Voluntário', outsourced: 'Terceirizado',
+});
+
+/**
+ * Motor de prazos (REI-841). CPP_798: dias corridos, o vencimento em dia sem prazo vai ao próximo dia em que o prazo corre
+ * (CPP, art. 798, § 3º). CPC_219: só os dias em que o prazo corre são contados (CPC, art. 219), sem o dia do começo (art. 224).
+ */
+export const LAW_DEADLINE_RULES = Object.freeze(['CPP_798', 'CPC_219']);
+export const LAW_DEADLINE_RULE_LABELS = Object.freeze({ CPP_798: 'Dias corridos (CPP, art. 798)', CPC_219: 'Dias úteis (CPC, art. 219)' });
+/**
+ * Política de suspensão (REI-841): o evento da Agenda diz se suspende os prazos. Sem valor gravado, suspende quem fecha o
+ * expediente inteiro; meio expediente não suspende. É dado do evento, nunca exceção no código.
+ */
+export function lawEventSuspendsDeadlines(event) {
+  return typeof event.suspendsDeadlines === 'boolean' ? event.suspendsDeadlines : event.coverage === 'full';
+}
+
+const pad2 = (value) => String(value).padStart(2, '0');
+const shiftCivilDay = (day, count) => new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);
+
+/** Domingo de Páscoa (calendário gregoriano), pelo algoritmo de Meeus, Jones e Butcher. */
+export function lawEasterSunday(year) {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return `${year}-${pad2(month)}-${pad2(day)}`;
+}
+
+/**
+ * Catálogo de feriados nacionais de um ano (REI-716, servidor desde REI-841): fixos (Lei 662/1949, Lei 6.802/1980,
+ * Lei 14.759/2023) e móveis pela Páscoa. É sugestão: a chefia revisa e importa para a unidade; estaduais e municipais
+ * da comarca são cadastrados à mão.
+ */
+export function lawNationalHolidays(year) {
+  const easter = lawEasterSunday(year);
+  const one = (startsOn, description, kind = 'national_holiday', coverage = 'full') => ({ startsOn, endsOn: startsOn, kind, description, coverage });
+  const list = [
+    one(`${year}-01-01`, 'Confraternização Universal'),
+    one(shiftCivilDay(easter, -48), 'Carnaval (segunda-feira)', 'optional_point'),
+    one(shiftCivilDay(easter, -47), 'Carnaval (terça-feira)', 'optional_point'),
+    one(shiftCivilDay(easter, -46), 'Quarta-feira de Cinzas (até as 14h)', 'optional_point', 'half'),
+    one(shiftCivilDay(easter, -2), 'Sexta-feira Santa'),
+    one(`${year}-04-21`, 'Tiradentes'),
+    one(`${year}-05-01`, 'Dia do Trabalho'),
+    one(shiftCivilDay(easter, 60), 'Corpus Christi', 'optional_point'),
+    one(`${year}-09-07`, 'Independência do Brasil'),
+    one(`${year}-10-12`, 'Nossa Senhora Aparecida'),
+    one(`${year}-11-02`, 'Finados'),
+    one(`${year}-11-15`, 'Proclamação da República'),
+    one(`${year}-11-20`, 'Dia da Consciência Negra'),
+    one(`${year}-12-25`, 'Natal'),
+    { startsOn: `${year}-12-20`, endsOn: `${year + 1}-01-06`, kind: 'recess', description: 'Recesso forense', coverage: 'full', optional: true },
+  ];
+  return list.sort((left, right) => left.startsOn.localeCompare(right.startsOn));
+}
+
+/** Motivo do sinal de possível duplicata (REI-842); o sinal nunca bloqueia o cadastro. */
+export const LAW_PERSON_DUPLICATE_REASONS = Object.freeze(['same_name', 'name_birth_date', 'document_hint']);
+export const LAW_PERSON_DUPLICATE_REASON_LABELS = Object.freeze({
+  same_name: 'Mesmo nome', name_birth_date: 'Mesmo primeiro e último nome e mesma data de nascimento',
+  document_hint: 'Documento com o mesmo final',
+});
+export const lawPersonDuplicatesSchema = {
+  type: 'object', additionalProperties: false, required: ['duplicates'],
+  properties: {
+    duplicates: { type: 'array', maxItems: 10, items: {
+      type: 'object', additionalProperties: false, required: ['id', 'fullName', 'birthDate', 'document', 'reasons'],
+      properties: {
+        id: { type: 'string', minLength: 1, maxLength: 64 },
+        fullName: { type: 'string', minLength: 1, maxLength: 255 },
+        birthDate: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }] },
+        document: { anyOf: [lawPersonMaskedDocumentSchema, { type: 'null' }] },
+        reasons: { type: 'array', minItems: 1, items: { type: 'string', enum: LAW_PERSON_DUPLICATE_REASONS } },
+      },
+    } },
+  },
+};
+
+/** Unificação manual (REI-842): a pessoa da rota fica; a absorvida sai, com todos os vínculos repostos na que fica. */
+export const lawPersonMergeInputSchema = {
+  type: 'object', additionalProperties: false, required: ['absorbedId', 'reason'],
+  properties: { absorbedId: { type: 'string', minLength: 1, maxLength: 64 }, reason: { type: 'string', minLength: 5, maxLength: 500 } },
+};
+export const lawPersonMergeSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['id', 'survivorId', 'absorbedId', 'absorbedName', 'reason', 'mergedAt', 'undoneAt', 'moved'],
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 64 },
+    survivorId: { type: 'string', minLength: 1, maxLength: 64 },
+    absorbedId: { type: 'string', minLength: 1, maxLength: 64 },
+    absorbedName: { type: 'string', minLength: 1, maxLength: 255 },
+    reason: { type: 'string', minLength: 1, maxLength: 500 },
+    mergedAt: { type: 'string', format: 'date-time' },
+    undoneAt: { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] },
+    /** Quantos itens foram repostos na pessoa que fica, por tipo. */
+    moved: { type: 'object', additionalProperties: { type: 'integer', minimum: 0 } },
+  },
+};
+export const lawPersonMergesSchema = {
+  type: 'object', additionalProperties: false, required: ['merges'],
+  properties: { merges: { type: 'array', maxItems: 50, items: lawPersonMergeSchema } },
+};
+export const lawPersonRevealedDocumentsSchema = {
+  type: 'object', additionalProperties: false, required: ['documents'],
+  properties: { documents: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonDocumentSchema } },
+};

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import {
@@ -17,6 +16,7 @@ import { processVisibilitySql, type LawRole } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { ModuleAccessService } from './module-access.js';
 import { lawContext } from './permission-gate.js';
+import { recordAudit } from './audit-log.js';
 
 /**
  * Pessoas do processo (REI-707): vínculo de uma pessoa do cadastro com o processo, com papel. Uma pessoa tem um só papel
@@ -191,8 +191,7 @@ export class ProcessPeopleService {
   }
 
   private async audit(session: LawSession, action: string, processId: string, data: Record<string, unknown>, database: Pool | PoolConnection = this.pool): Promise<void> {
-    await database.execute(`INSERT INTO law_audit_events (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, ?, 'process', ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, action, processId, JSON.stringify(data)]);
+    await recordAudit(database, session, { action: action, resourceType: 'process', resourceId: processId, data: data });
   }
 
   /** Pessoas distintas por papel nos processos que o perfil pode ler. */

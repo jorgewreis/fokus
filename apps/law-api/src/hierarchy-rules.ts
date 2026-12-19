@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { recordAudit } from './audit-log.js';
 
 /** Regra de hierarquia: quais tipos de item podem conter quais, e quantos (REI-541). */
 export interface LawHierarchyRule {
@@ -83,11 +83,7 @@ export class HierarchyRuleService {
       await connection.execute(`UPDATE law_work_item_hierarchy_rules SET min_children = ?, max_children = ?
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND hierarchy_rule_id = ?`,
       [next.minChildren, next.maxChildren, session.tenant.organizationId, session.tenant.unitId, spaceId, ruleId]);
-      await connection.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'work.hierarchy_rule.updated', 'hierarchy_rule', ?, ?)`,
-      [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, ruleId,
-        JSON.stringify({ from: { minChildren: current.minChildren, maxChildren: current.maxChildren }, to: next })]);
+      await recordAudit(connection, session, { action: 'work.hierarchy_rule.updated', resourceType: 'hierarchy_rule', resourceId: ruleId, data: { from: { minChildren: current.minChildren, maxChildren: current.maxChildren }, to: next } });
       await connection.commit();
     } catch (error) {
       await connection.rollback();

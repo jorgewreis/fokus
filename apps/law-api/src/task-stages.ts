@@ -1,5 +1,4 @@
 import { adjustToBusinessDay, loadCalendarFor } from './unit-calendar.js';
-import { randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
@@ -8,6 +7,7 @@ import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js'
 import { lawContext } from './permission-gate.js';
 import type { TaskModelStageNotify } from './task-models.js';
 import { directionTarget, effectiveTransitions, type StageNature } from './task-stage-flow.js';
+import { recordAudit } from './audit-log.js';
 
 export class TaskStageNotFoundError extends Error {}
 export class TaskStageNotAllowedError extends Error {}
@@ -104,10 +104,7 @@ export class TaskStageService {
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND task_id = ? AND stage_position = ?`,
       [target, session.tenant.organizationId, session.tenant.unitId, spaceId, taskId, before.current]);
       if ((updated as unknown as { affectedRows: number }).affectedRows !== 1) throw new TaskStageBoundaryError();
-      await connection.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'work.task.model_stage_changed', 'work_item', ?, ?)`, [randomUUID(), session.tenant.organizationId,
-        session.tenant.unitId, session.issuer, session.subject, taskId, JSON.stringify({ fromPosition: before.current, toPosition: target })]);
+      await recordAudit(connection, session, { action: 'work.task.model_stage_changed', resourceType: 'work_item', resourceId: taskId, data: { fromPosition: before.current, toPosition: target } });
       await connection.commit();
     } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
     return this.get(session, role, spaceId, taskId);

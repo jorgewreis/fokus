@@ -16,6 +16,7 @@ function row(
 ): LawTaskListRow {
   return {
     id,
+    spaceId: 'space-synthetic',
     expeditionId,
     cnj: `000000${level}-00.2026.8.05.0001`,
     title: `Tarefa sintética grau ${level}`,

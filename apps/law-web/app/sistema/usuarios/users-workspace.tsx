@@ -1,5 +1,6 @@
 'use client';
 
+import { bondLabel, revokeReasonProblem, todayOfUnit, validityLabel } from './access-lifecycle-model';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState, type FormEvent } from 'react';
@@ -31,6 +32,9 @@ export function UsersWorkspace() {
   const [cpf, setCpf] = useState('');
   const [editingMember, setEditingMember] = useState<LawUnitMemberView | null>(null);
   const [editingCodes, setEditingCodes] = useState<string[]>([]);
+  // REI-845: encerramento das sessões de alguém, com motivo obrigatório.
+  const [revoking, setRevoking] = useState<LawUnitMemberView | null>(null);
+  const [revokeReason, setRevokeReason] = useState('');
   const { authorization, profiles, members, audit, failed, setFailed, canManage, refresh, retry } =
     useUnitAccess(Boolean(linkingMember || editingMember || saving));
 
@@ -83,6 +87,21 @@ export function UsersWorkspace() {
     } catch {
       setNotice('Não foi possível alterar a situação dessa conta.');
     }
+  }
+
+  async function revokeSessions(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!revoking || revokeReasonProblem(revokeReason)) return;
+    setSaving(true);
+    try {
+      const response = await lawSend('POST', `/authorization/members/${encodeURIComponent(revoking.subject)}/sessions/revoke`, { reason: revokeReason.trim() });
+      const { revoked } = (await response.json()) as { revoked: number };
+      setNotice(revoked ? `${revoked} sessão(ões) encerrada(s). A pessoa foi avisada e a ação ficou na auditoria.` : 'A pessoa não tinha sessões abertas nesta unidade.');
+      setRevoking(null);
+      setRevokeReason('');
+    } catch {
+      setNotice('Não foi possível encerrar as sessões dessa pessoa.');
+    } finally { setSaving(false); }
   }
 
   async function linkCpf(event: FormEvent<HTMLFormElement>) {
@@ -184,12 +203,30 @@ export function UsersWorkspace() {
             <div><dt>Perfil</dt><dd>{inspected.profileName}</dd></div>
             <div><dt>Situação</dt><dd>{inspected.status === 'active' ? 'Ativo' : 'Inativo'}</dd></div>
             <div><dt>CPF</dt><dd>{inspected.cpfLinked ? 'Vinculado' : 'Não vinculado'}</dd></div>
+            <div><dt>Vínculo</dt><dd>{bondLabel(inspected.bondType)}</dd></div>
+            {(() => {
+              const validity = validityLabel(inspected.validUntil, todayOfUnit());
+              return <div><dt>Validade</dt><dd className={validity.soon ? 'perm4-validity--soon' : undefined}>{validity.text}</dd></div>;
+            })()}
             <div><dt>Última alteração</dt><dd>{dateLabel(inspected.updatedAt)}</dd></div>
           </dl>
           {canManage && <div className="perm4-panel__actions">
             <button type="button" className="fs-btn" onClick={() => { setLinkingMember(inspected); setCpf(''); }}>Vincular CPF</button>
             <button type="button" className="fs-btn" onClick={() => void changeMemberStatus(inspected)}>{inspected.status === 'active' ? 'Suspender' : 'Ativar'}</button>
+            <button type="button" className="fs-btn" onClick={() => { setRevoking(inspected); setRevokeReason(''); }}>Encerrar sessões</button>
           </div>}
+          {canManage && revoking?.subject === inspected.subject && (
+            <form className="perm4-revoke" onSubmit={(event) => void revokeSessions(event)}>
+              <label htmlFor="perm4-revoke-reason">Motivo do encerramento</label>
+              <textarea id="perm4-revoke-reason" rows={3} maxLength={500} value={revokeReason} onChange={(event) => setRevokeReason(event.target.value)}
+                aria-describedby="perm4-revoke-help" />
+              <p id="perm4-revoke-help" className="task-muted">{revokeReasonProblem(revokeReason) ?? 'A pessoa recebe um aviso e precisa entrar de novo.'}</p>
+              <div className="perm4-panel__actions">
+                <button type="submit" className="fs-btn fs-btn--danger" disabled={saving || Boolean(revokeReasonProblem(revokeReason))}>Encerrar todas as sessões</button>
+                <button type="button" className="fs-btn" onClick={() => setRevoking(null)}>Cancelar</button>
+              </div>
+            </form>
+          )}
           <h3 className="perm4-panel__subtitle">Alterações desta pessoa</h3>
           {inspectedAudit.length === 0
             ? <p className="task-muted">Nenhuma alteração registrada.</p>

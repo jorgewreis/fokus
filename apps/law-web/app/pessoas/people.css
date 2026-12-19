@@ -62,3 +62,32 @@
 
 .people-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .people-roles li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); font-size: 14px; }
+
+/* Hierarquia entre órgãos (REI-799): abas da ficha e árvore da aba Estrutura. */
+.people-tabs { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--law-border); }
+.people-tabs [role='tab'] { display: inline-flex; align-items: center; height: 38px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--law-ink-soft); font: inherit; font-size: 13.5px; cursor: pointer; }
+.people-tabs [role='tab'][aria-selected='true'] { color: var(--law-text-title, var(--law-ink)); font-weight: 600; border-bottom-color: var(--law-primary); }
+.people-tabs [role='tab']:focus-visible { outline: 2px solid var(--law-primary); outline-offset: -2px; }
+.people-structure { display: grid; gap: 12px; }
+.people-structure__head { display: grid; gap: 8px; }
+.people-structure__head p { margin: 0; }
+.people-structure__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.people-tree { display: grid; gap: 2px; padding: 4px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); }
+.people-tree__row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding-block: 6px; padding-inline-end: 8px; border-radius: var(--law-radius-sm); color: var(--law-ink); font-size: 13px; cursor: pointer; }
+.people-tree__row:hover { background: var(--law-canvas, var(--law-surface)); }
+.people-tree__row:focus-visible { outline: 2px solid var(--law-primary); outline-offset: -2px; }
+.people-tree__row--current { background: var(--law-canvas-deep, var(--law-canvas, var(--law-surface))); font-weight: 600; cursor: default; }
+.people-tree__chevron { display: inline-block; width: 14px; color: var(--law-ink-soft); text-align: center; }
+.people-tree__chevron:not(.people-tree__chevron--leaf) { cursor: pointer; }
+.people-tree__name { min-width: 0; overflow-wrap: anywhere; }
+.people-tree__legal { color: var(--law-ink-soft); font-size: 12px; font-weight: 400; }
+.people-tree__counts { color: var(--law-ink-soft); font-size: 12px; font-weight: 400; }
+.people-tree__here { margin-inline-start: auto; color: var(--law-primary); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+
+/* Pessoa mestre (REI-842): revelação, procedência, duplicatas e unificações. */
+.people-master__reveal, .people-master__revealed { display: grid; gap: 6px; justify-items: start; margin-top: 8px; }
+.people-master__revealed ul, .people-master__duplicates ul, .people-master__history ul { display: grid; gap: 6px; margin: 0; padding-left: 18px; color: var(--law-ink); font-size: 13px; }
+.people-master__provenance, .people-master__reason { color: var(--law-ink-soft); font-size: 12px; }
+.people-master__provenance--verified { color: var(--law-ink); }
+.people-master__merge { display: grid; gap: 8px; margin-top: 8px; }
+.people-master__merge textarea { width: 100%; }

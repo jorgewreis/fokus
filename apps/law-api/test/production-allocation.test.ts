@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { selectByProduction, type ProductionAllocationCandidate } from '../src/production-allocation.js';
+import { drawByProduction, productionDrawIndex, selectByProduction, type ProductionAllocationCandidate } from '../src/production-allocation.js';
 
 const person = (subject: string, productionUnits: number, pendingTasks: number, elapsedSinceLastDraw: number | null): ProductionAllocationCandidate =>
   ({ subject, productionUnits, pendingTasks, elapsedSinceLastDraw });
@@ -59,5 +59,14 @@ describe('production allocation selection', () => {
 
   it.each([-1, 2, 0.5, NaN])('rejects an invalid draw index %s', (index) => {
     expect(() => selectByProduction([person('a', 1, 1, 1), person('b', 1, 1, 1)], 2, () => index)).toThrow(RangeError);
+  });
+
+  it('repete o empate a partir da semente (REI-854)', () => {
+    const candidates = [person('tied-a', 100, 2, 10), person('tied-b', 100, 2, 10)];
+    const first = drawByProduction(candidates, 5, 'seed-one');
+    const second = drawByProduction(candidates, 5, 'seed-one');
+    expect(first.subject).toBe(second.subject);
+    expect(first.tied).toHaveLength(2);
+    expect(productionDrawIndex('seed-one', 2)).toBe(productionDrawIndex('seed-one', 2));
   });
 });

@@ -72,6 +72,8 @@ export interface LawTaskModelRule {
 }
 export interface LawTaskModelInput {
   name: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
+  /** Como o prazo máximo é contado (REI-841). Padrão CPP_798. */
+  deadlineRule?: LawDeadlineRule;
   overdueDaysPerLevel?: number; rules: readonly LawTaskModelRule[]; stages?: readonly LawTaskModelStage[];
 }
 export type LawTaskModelStageNotify = 'assignee' | 'lead' | 'both' | 'nobody';
@@ -83,6 +85,7 @@ export interface LawTaskModelStage {
 }
 export interface LawTaskModelVersion {
   number: number; publishedAt: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
+  deadlineRule: LawDeadlineRule;
   overdueDaysPerLevel: number; rules: readonly (LawTaskModelRule & { position: number })[];
   stages: readonly (LawTaskModelStage & { position: number; nature: LawTaskModelStageNature; transitions: readonly number[] })[];
 }
@@ -201,12 +204,14 @@ export interface LawProcessUpdate {
   legalPriorities?: LawLegalPriorityCode[];
 }
 
-/** Consulta prévia ao DataJud ao digitar o número: classe e assuntos com código, para preencher e bloquear o cadastro. */
+/** Consulta prévia ao digitar o número: classe e assuntos com código, para preencher e bloquear o cadastro. */
 export interface LawProcessPreview {
   /** Falso quando não há fonte configurada ou o sigilo escolhido impede a consulta. */
   available: boolean;
   /** Falso quando a fonte não respondeu ou não achou o processo. Não significa que ele não exista. */
   found: boolean;
+  /** Fonte que soube descrever o processo (REI-863); nulo quando nenhuma respondeu. */
+  source: 'datajud' | 'djen' | null;
   class: { code: number; name: string } | null;
   subjects: Array<{ code: number; name: string }>;
 }
@@ -251,6 +256,15 @@ export interface LawProcessSummary {
   /** As classes mais frequentes (até 50), da maior para a menor. */
   classes: LawProcessSummaryCount[];
   generatedAt: string;
+}
+
+/** Saúde da fila DataJud/DJEN no painel de Processos (REI-853). */
+export interface LawConsultationHealth {
+  available: boolean;
+  pending: number;
+  running: number;
+  failed: number;
+  oldestPendingAt: string | null;
 }
 
 export interface LawProcessSectorMove {
@@ -529,6 +543,16 @@ export declare function isWorkItemCustomFieldValue(value: unknown): value is Law
 export declare const expeditionWorkspacePreset: ExpeditionWorkspacePreset;
 
 export declare const LAW_PROCESS_CONFIDENTIALITY_LEVELS: readonly WorkItemConfidentialityLevel[];
+/** Rótulos 0–5 (Decreto 218/2025). Fonte única para badge e selects (REI-855). */
+export declare const LAW_CONFIDENTIALITY_LABELS: readonly [
+  'Público',
+  'Segredo de justiça',
+  'Sigilo mínimo',
+  'Sigilo médio',
+  'Sigilo intenso',
+  'Sigilo absoluto',
+];
+export declare function confidentialityLabel(level: number): string;
 export declare const LAW_LEGAL_PRIORITY_CODES: readonly LawLegalPriorityCode[];
 export declare const LAW_PROCESS_MAX_SUBJECTS: number;
 export declare const TASK_ASSIGNMENT_MODES: readonly TaskAssignmentMode[];
@@ -554,8 +578,28 @@ export declare const lawProcessSchema: {
 export declare const lawProcessListItemSchema: Record<string, unknown>;
 export declare const lawProcessListSchema: Record<string, unknown>;
 export declare const lawProcessSummarySchema: Record<string, unknown>;
+export declare const lawConsultationHealthSchema: Record<string, unknown>;
 export declare const LAW_PROCESS_UNIT_SITUATIONS: readonly string[];
 export declare const lawProcessSituationInputSchema: Record<string, unknown>;
+/** Evento do histórico de sigilo, situação, classe e inclusões (REI-858). */
+export interface LawProcessHistoryChange {
+  label: string;
+  before: string;
+  after: string;
+}
+export interface LawProcessHistoryEvent {
+  id: string;
+  occurredAt: string;
+  action: string;
+  text: string;
+  actor: { subject: string; name: string };
+  changes: LawProcessHistoryChange[];
+}
+export interface LawProcessHistory {
+  events: LawProcessHistoryEvent[];
+}
+export declare const lawProcessHistoryEventSchema: Record<string, unknown>;
+export declare const lawProcessHistorySchema: Record<string, unknown>;
 export declare const LAW_PROCESS_PERSON_ROLES: readonly LawProcessPersonRole[];
 export declare const LAW_PROCESS_PERSON_ROLE_LABELS: Readonly<Record<LawProcessPersonRole, string>>;
 export type LawProcessPersonRole = 'defendant' | 'victim' | 'defense_witness' | 'prosecution_witness' | 'public_defender'
@@ -685,6 +729,8 @@ export interface LawExpeditionList {
 
 export interface LawTaskListRow {
   id: string;
+  /** Espaço da tarefa (REI-830). No escopo agregado as escritas usam este espaço, nunca `all`. */
+  spaceId: string;
   /** Null for standalone tasks. */
   expeditionId: string | null;
   cnj: string;
@@ -700,7 +746,7 @@ export interface LawTaskListRow {
   allowSelfClaimWhenAllocated: boolean;
   dueAt: string | null;
   dueStatus: LawTaskDueStatus;
-  /** Calendar days in America/Bahia until the due date; negative when past. */
+  /** Calendar days in the unit's time zone until the due date; negative when past. */
   daysUntilDue: number | null;
   priority: ExpeditionPriority;
   legalPriorities: readonly LawLegalPriorityCode[];
@@ -747,6 +793,8 @@ export interface LawTaskOrderingWeights {
 }
 
 export interface LawTaskListGroup {
+  /** Espaço do grupo: no escopo agregado, o grupo é identificado por espaço e expedição. */
+  spaceId: string;
   /** Null for the group of standalone tasks. */
   expeditionId: string | null;
   title: string | null;
@@ -786,6 +834,9 @@ export interface LawTaskListPreferences {
 export declare const LAW_TASK_LIST_COLUMNS: readonly LawTaskListColumn[];
 export declare const LAW_TASK_LIST_ESSENTIAL_COLUMNS: readonly LawTaskListColumn[];
 export declare const LAW_TASK_LIST_DEFAULT_PAGE_SIZE: number;
+/** Espaço reservado das leituras agregadas da unidade (REI-830): `/workspaces/all/...`. */
+export declare const LAW_ALL_SPACES: 'all';
+export declare const lawSpaceScopeParamsSchema: Readonly<Record<string, unknown>>;
 export declare const lawTaskListQuerySchema: Record<string, unknown>;
 export declare const lawTaskListPreferencesSchema: Record<string, unknown>;
 export declare function defaultLawTaskListPreferences(): LawTaskListPreferences;
@@ -954,6 +1005,43 @@ export interface LawAllocationResult {
 }
 export declare const lawAllocationRequestSchema: Readonly<Record<string, unknown>>;
 
+/** Pessoa na prévia da distribuição por produção (REI-854). */
+export interface LawProductionDistributionPerson {
+  subject: string;
+  displayName: string | null;
+  enabled: boolean;
+  absent: boolean;
+  productionUnits: number;
+  pendingTasks: number;
+  elapsedSinceLastDraw: number | null;
+}
+
+/** Estado da distribuição por produção na unidade (REI-854). */
+export interface LawProductionDistributionStatus {
+  active: boolean;
+  policyVersionId: string | null;
+  countingStartsAt: string | null;
+  pendingLimit: number | null;
+  people: readonly LawProductionDistributionPerson[];
+}
+
+/** Resultado da prévia: sugestão e sorteio auditável, sem gravar responsável. */
+export interface LawProductionDistributionPreview {
+  suggestedSubject: string | null;
+  draw: {
+    seed: string;
+    pendingLimit: number;
+    considered: readonly { subject: string; productionUnits: number; pendingTasks: number; elapsedSinceLastDraw: number | null }[];
+    tied: readonly { subject: string; productionUnits: number; pendingTasks: number; elapsedSinceLastDraw: number | null }[];
+    subject: string | null;
+  };
+  people: readonly LawProductionDistributionPerson[];
+}
+
+export declare const lawProductionDistributionStatusSchema: Record<string, unknown>;
+export declare const lawProductionDistributionPreviewSchema: Record<string, unknown>;
+export declare const lawProductionPolicyActivationSchema: Record<string, unknown>;
+
 /** Documento que a expedição representa; os setores são texto até existir o cadastro de setores. */
 export interface LawExpeditionDocument {
   type: string;
@@ -1037,6 +1125,8 @@ export interface LawSignatureSettingsView extends LawSignatureSettings {
 }
 export interface LawPendingSignature {
   id: string;
+  /** Espaço da assinatura (REI-830); no escopo agregado indica onde assinar. */
+  spaceId: string;
   workItemId: string;
   title: string;
   expeditionTitle: string | null;
@@ -1053,6 +1143,8 @@ export declare const LAW_NOTIFICATION_TYPES: readonly LawNotificationType[];
 export declare const lawNotificationReadSchema: Readonly<Record<string, unknown>>;
 export interface LawNotification {
   key: string;
+  /** Espaço do aviso (REI-830): a marcação de lido vai para este espaço. */
+  spaceId: string;
   type: LawNotificationType;
   workItemId: string;
   title: string;
@@ -1106,7 +1198,12 @@ export interface LawCourtConsultation {
   failure: { reason: 'rate_limited' | 'timeout' | 'upstream_error' | 'invalid_response' | 'network'; nextAttemptAt: string | null } | null;
   notice: string;
 }
-export interface LawCourtConsultationList { available: boolean; consultations: LawCourtConsultation[] }
+export interface LawCourtConsultationList {
+  available: boolean;
+  consultations: LawCourtConsultation[];
+  /** Política de nova consulta periódica da unidade (REI-861); a ficha espelha o texto de Integrações. */
+  refresh: { enabled: boolean; maxAgeHours: number; workerIntervalMs: number };
+}
 export interface LawMovementTaskRef {
   id: string;
   title: string;
@@ -1156,16 +1253,25 @@ export interface LawCentralHistoryDay {
   unit: { overdue: number; dueToday: number; pendingConfirmation: number } | null;
   person: { open: number; overdue: number; dueToday: number; pendingConfirmation: number } | null;
 }
-/** Prazos de um dia civil de Salvador: tarefas com prazo no dia e quantas seguem abertas. */
+/** Prazos de um dia civil da unidade: tarefas com prazo no dia e quantas seguem abertas. */
 export interface LawCentralDeadlineDay { day: string; due: number; open: number }
 export interface LawCentralDeadlines {
+  /** O espaço pedido, ou `all` no escopo agregado. */
   spaceId: string;
+  /** Espaços somados (REI-830): um no escopo de espaço, todos os ativos da unidade em `all`. */
+  spaces: number;
+  /** Fuso da unidade em que os dias foram cortados. */
+  timeZone: string;
   from: string;
   to: string;
   days: LawCentralDeadlineDay[];
 }
 export interface LawCentralHistory {
+  /** O espaço pedido, ou `all` no escopo agregado. */
   spaceId: string;
+  /** Espaços somados (REI-830). */
+  spaces: number;
+  timeZone: string;
   from: string;
   to: string;
   days: LawCentralHistoryDay[];
@@ -1219,7 +1325,23 @@ export interface LawPersonDocument {
   number: string;
   /** Órgão emissor e UF, por exemplo "SSP/BA". */
   issuer?: string | null;
+  /** REI-842: número mascarado pela ficha; na edição, o item mascarado mantém o número gravado. */
+  masked?: boolean;
 }
+export type LawContactSource = 'person' | 'case_file' | 'police' | 'court_system' | 'third_party' | 'other';
+export declare const LAW_CONTACT_SOURCES: readonly LawContactSource[];
+export declare const LAW_CONTACT_SOURCE_LABELS: Readonly<Record<LawContactSource, string>>;
+/** Procedência de um contato (REI-842). */
+export interface LawContactProvenance {
+  source: LawContactSource;
+  informedBy?: string | null;
+  /** AAAA-MM-DD. */
+  informedAt?: string | null;
+  /** Instante da conferência; nulo enquanto não conferido. */
+  verifiedAt?: string | null;
+}
+export declare const lawContactProvenanceSchema: Record<string, unknown>;
+export declare function isLawContactProvenance(value: unknown): value is LawContactProvenance;
 export interface LawPersonAddress {
   street: string;
   number?: string | null;
@@ -1230,6 +1352,7 @@ export interface LawPersonAddress {
   state: string;
   /** CEP só com os 8 dígitos. */
   postalCode?: string | null;
+  provenance?: LawContactProvenance | null;
 }
 export type LawPhoneCategory = 'mobile' | 'landline';
 export declare const LAW_PHONE_CATEGORIES: readonly LawPhoneCategory[];
@@ -1244,12 +1367,14 @@ export interface LawPersonPhone {
   category?: LawPhoneCategory | null;
   /** Telefone principal; no máximo um por pessoa. */
   primary?: boolean;
+  provenance?: LawContactProvenance | null;
 }
 /** Canal WhatsApp: só registra o número, sem envio de mensagens. */
 export interface LawPersonWhatsapp {
   number: string;
   label?: string | null;
   primary?: boolean;
+  provenance?: LawContactProvenance | null;
 }
 export interface LawPersonProcess {
   cnj: string;
@@ -1261,10 +1386,35 @@ export interface LawPersonProcess {
 export interface LawPersonProcesses { processes: LawPersonProcess[] }
 export declare const lawPersonProcessSchema: Record<string, unknown>;
 export declare const lawPersonProcessesSchema: Record<string, unknown>;
+/** Uma linha da árvore de órgãos da ficha (REI-799): o pai, o nível (1 a 6) e as contagens. */
+export interface LawOrganNode {
+  id: string;
+  parentId: string | null;
+  level: number;
+  fullName: string;
+  tradeName: string | null;
+  /** Subordinados diretos. */
+  subordinates: number;
+  /** Processos em que o órgão atua e que o perfil pode ler; nulo quando o perfil não lê processos. */
+  processes: number | null;
+}
+/** Árvore recuada do órgão de nível mais alto até o último subordinado, em profundidade e em ordem alfabética. */
+export interface LawOrganStructure {
+  currentId: string;
+  rootId: string;
+  /** A árvore passou do teto de linhas e foi cortada. */
+  truncated: boolean;
+  nodes: LawOrganNode[];
+}
+export declare const lawOrganNodeSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
+export declare const lawOrganStructureSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
+export declare function isLawOrganNode(value: unknown): value is LawOrganNode;
+export declare function isLawOrganStructure(value: unknown): value is LawOrganStructure;
 export declare const lawPersonWhatsappSchema: Record<string, unknown>;
 export declare function isLawPersonWhatsapp(value: unknown): value is LawPersonWhatsapp;
 export interface LawPersonEmail {
   address: string;
+  provenance?: LawContactProvenance | null;
 }
 /** Vínculo de uma pessoa física com uma pessoa jurídica, como enviado no cadastro. */
 export interface LawPersonCompanyLink {
@@ -1272,6 +1422,10 @@ export interface LawPersonCompanyLink {
   /** Função no vínculo: sócio, representante legal, empregado… */
   role?: string | null;
 }
+/** Níveis da árvore de órgãos (REI-799), contando o de cima e o último subordinado. */
+export declare const LAW_ORGAN_MAX_DEPTH: 6;
+/** Separador do caminho de um órgão: "Polícia Civil › DPM › 1ª DT". */
+export declare const LAW_ORGAN_PATH_SEPARATOR: ' › ';
 export interface LawPerson {
   organizationId: string;
   unitId: string;
@@ -1285,6 +1439,10 @@ export interface LawPerson {
   birthDate: string | null;
   /** Naturalidade, por exemplo "Salvador/BA"; só da pessoa física. */
   birthplace: string | null;
+  /** Órgão superior (REI-799): outra pessoa jurídica da mesma unidade; só a jurídica tem. */
+  parentId?: string | null;
+  /** Sigilo da pessoa (REI-842), de 0 a 5 como o do processo. */
+  confidentialityLevel?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -1297,6 +1455,8 @@ export interface LawPersonMaskedDocument {
 export interface LawPersonListItem extends LawPerson {
   document: LawPersonMaskedDocument | null;
   city: string | null;
+  /** Caminho abreviado dos órgãos acima ("Polícia Civil › DPM"); nulo ou ausente sem órgão superior (REI-799). */
+  parentPath?: string | null;
 }
 export declare const lawPersonMaskedDocumentSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
 export declare const lawPersonListItemSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
@@ -1317,6 +1477,10 @@ export interface LawPersonDetail extends LawPerson {
   companies: { companyId: string; companyName: string; role: string | null }[];
   /** Pessoas físicas vinculadas a esta pessoa jurídica. */
   members: { personId: string; fullName: string; role: string | null }[];
+  /** Órgão superior com o caminho completo até ele ("Polícia Civil › DPM"); nulo sem órgão superior (REI-799). */
+  parent?: { id: string; label: string } | null;
+  /** Sigilo acima do que o perfil lê: documentos e contatos vêm vazios (REI-842). */
+  restricted?: boolean;
 }
 export interface LawPersonRegistration {
   /** Sem natureza, a pessoa é física. */
@@ -1333,6 +1497,10 @@ export interface LawPersonRegistration {
   companies?: LawPersonCompanyLink[];
   /** Confirma o cadastro mesmo havendo pessoa de mesmo nome na unidade; fica na auditoria, não no cadastro. */
   confirmDuplicateName?: boolean;
+  /** Órgão superior (REI-799): só pessoa jurídica, da mesma unidade, sem ciclo e até 6 níveis. Nulo desvincula. */
+  parentId?: string | null;
+  /** Sigilo da pessoa (REI-842); só quem lê todos os graus muda. */
+  confidentialityLevel?: number;
 }
 export type LawPersonUpdate = Partial<Omit<LawPersonRegistration, 'nature'>>;
 export declare const lawPersonDocumentSchema: Record<string, unknown>;
@@ -1413,3 +1581,178 @@ export interface LawSector {
   health: LawSectorHealth;
 }
 export interface LawSectorInput { name: string; headTitle: string | null; responsibleSubject: string | null; deputySubject: string | null; queue: readonly string[] }
+
+/** Permissões do Law (REI-837): a lista vem de `LAW_PERMISSION_CATALOG`. */
+export type LawPermissionId =
+  | 'work.read' | 'work.create' | 'work.update' | 'work.assign' | 'work.confirm_assignment' | 'work.catalog.manage'
+  | 'process.read' | 'process.create' | 'person.read' | 'person.manage' | 'profiles.read' | 'profiles.manage'
+  | 'unit.policies.manage' | 'substitutes.manage' | 'process.inclusions.manage' | 'audit.read' | 'agenda.manage'
+  | 'absences.manage' | 'subscription.read' | 'members.invite' | 'process.catalog.manage' | 'person.delete'
+  | 'person.document.reveal' | 'person.merge';
+export type LawPermissionGroupId = 'work' | 'governance' | 'agenda';
+export interface LawPermissionCatalogEntry { id: LawPermissionId; label: string; group: LawPermissionGroupId | null }
+export declare const LAW_PERMISSION_CATALOG: readonly LawPermissionCatalogEntry[];
+export declare const LAW_PERMISSION_IDS: readonly LawPermissionId[];
+export declare const LAW_PERMISSION_GROUPS: readonly { id: LawPermissionGroupId; title: string }[];
+
+/** Módulos assináveis do manifesto (REI-837). */
+export type LawModuleKey = 'expedicoes' | 'processos' | 'pessoas' | 'pessoas.reus';
+export interface LawApiNestedRule { under: string; segment: string }
+export interface LawModuleManifestEntry<K extends string = LawModuleKey> {
+  key: K;
+  name: string;
+  shortName: string;
+  mark: string;
+  webBase: string;
+  readPermission: LawPermissionId;
+  planCodes: readonly string[];
+  requires: readonly K[];
+  apiPrefixes: readonly string[];
+  apiNested: readonly LawApiNestedRule[];
+  addon?: boolean;
+}
+export declare const LAW_MODULE_MANIFEST: readonly LawModuleManifestEntry[];
+export declare const LAW_CORE_MODULE: { key: 'sistema'; name: string; shortName: 'Sistema'; mark: string; webBase: string; readPermission: LawPermissionId };
+export declare const LAW_CORE_API_PREFIXES: readonly string[];
+export declare const LAW_CORE_API_NESTED: readonly LawApiNestedRule[];
+export declare function lawModuleForApiPath<K extends string = LawModuleKey>(pathname: string, manifest?: readonly LawModuleManifestEntry<K>[]): K | null;
+export interface LawPlanSnapshot { status: string; modules: ReadonlyArray<{ code: string; status: string }> }
+export type LawModulePlanDecision<K extends string = LawModuleKey> =
+  | { allowed: true }
+  | { allowed: false; module: K; reason: 'not_in_plan' | 'inactive'; status: string | null };
+export declare function lawModulePlanDecision<K extends string = LawModuleKey>(plan: LawPlanSnapshot | null, key: K, manifest?: readonly LawModuleManifestEntry<K>[]): LawModulePlanDecision<K>;
+
+/** Papéis do Law (REI-838). */
+export type LawRoleCode = 'administrator' | 'judge' | 'lead' | 'server';
+export interface LawRoleCatalogEntry {
+  code: LawRoleCode;
+  label: string;
+  cloudRoles: readonly string[];
+  lawOnly?: boolean;
+  defaultPermissions: readonly LawPermissionId[];
+}
+export declare const LAW_ROLE_CATALOG: readonly LawRoleCatalogEntry[];
+export declare const LAW_ROLE_CODES: readonly LawRoleCode[];
+export declare const LAW_CLOUD_ROLES_WITHOUT_ACCESS: readonly string[];
+export declare const LAW_CLOUD_ROLE_MAP: Readonly<Record<string, LawRoleCode>>;
+export declare const LAW_PROJECTED_ROLES: readonly LawRoleCode[];
+export declare const LAW_CLOUD_CAPABILITY_MAP: Readonly<Record<string, LawPermissionId | null>>;
+export interface LawPermissionLock {
+  roles: readonly LawRoleCode[];
+  match: 'primary' | 'any';
+  requires?: LawPermissionId;
+  nonDelegable?: boolean;
+  alwaysFor?: readonly LawRoleCode[];
+}
+export declare const LAW_PERMISSION_LOCKS: Readonly<Partial<Record<LawPermissionId, LawPermissionLock>>>;
+export declare function lawPermissionLockAllows(permission: LawPermissionId, primary: LawRoleCode, roles: readonly LawRoleCode[], permissions?: readonly LawPermissionId[]): boolean;
+export declare function lawProfileMayHold(baseRole: LawRoleCode, permission: LawPermissionId): boolean;
+
+/** Central de avisos (REI-840). */
+export type LawBondType = 'effective' | 'commissioned' | 'intern' | 'resident' | 'seconded' | 'volunteer' | 'outsourced';
+export declare const LAW_BOND_TYPES: readonly LawBondType[];
+export declare const LAW_TEMPORARY_BOND_TYPES: readonly LawBondType[];
+export declare const LAW_BOND_TYPE_LABELS: Readonly<Record<LawBondType, string>>;
+export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'access_lifecycle' | 'test';
+export type LawNoticePreferenceType = LawSystemNoticeType | 'tasks';
+export type LawNoticeChannel = 'email' | 'telegram' | 'whatsapp';
+export type LawNoticeFrequency = 'immediate' | 'digest' | 'off';
+export declare const LAW_SYSTEM_NOTICE_TYPES: readonly LawSystemNoticeType[];
+export declare const LAW_NOTICE_PREFERENCE_TYPES: readonly LawNoticePreferenceType[];
+export declare const LAW_NOTICE_CHANNELS: readonly LawNoticeChannel[];
+export declare const LAW_NOTICE_FREQUENCIES: readonly LawNoticeFrequency[];
+export declare const LAW_NOTICE_TYPE_LABELS: Readonly<Record<LawNoticePreferenceType, string>>;
+export declare function lawDefaultNoticeFrequency(type: LawNoticePreferenceType, channel: LawNoticeChannel): LawNoticeFrequency;
+export declare function lawNoticeFrequencyAllowed(type: LawNoticePreferenceType, frequency: string): frequency is LawNoticeFrequency;
+export interface LawSystemNotice {
+  id: string;
+  type: LawSystemNoticeType;
+  title: string;
+  link: string | null;
+  createdAt: string;
+  read: boolean;
+}
+export interface LawNoticeBell {
+  /** Avisos do sistema e de tarefas ainda não lidos. */
+  unread: number;
+  notices: LawSystemNotice[];
+  /** Avisos de tarefas não lidos, somados de todos os espaços; nulo para quem não lê tarefas. */
+  tasksUnread: number | null;
+}
+export interface LawNoticePreference {
+  type: LawNoticePreferenceType;
+  channel: LawNoticeChannel;
+  frequency: LawNoticeFrequency;
+}
+
+/** Motor de prazos (REI-841). */
+export type LawDeadlineRule = 'CPP_798' | 'CPC_219';
+export declare const LAW_DEADLINE_RULES: readonly LawDeadlineRule[];
+export declare const LAW_DEADLINE_RULE_LABELS: Readonly<Record<LawDeadlineRule, string>>;
+export declare function lawEventSuspendsDeadlines(event: { coverage: 'full' | 'half'; suspendsDeadlines?: boolean | null }): boolean;
+export type LawHolidayKind = 'national_holiday' | 'state_holiday' | 'municipal_holiday' | 'optional_point' | 'recess' | 'no_office_day';
+export interface LawSuggestedHoliday {
+  startsOn: string;
+  endsOn: string;
+  kind: LawHolidayKind;
+  description: string;
+  coverage: 'full' | 'half';
+  /** Começa desmarcado: depende do regimento do tribunal e muda os prazos. */
+  optional?: boolean;
+}
+export declare function lawEasterSunday(year: number): string;
+export declare function lawNationalHolidays(year: number): LawSuggestedHoliday[];
+
+export type LawPersonDuplicateReason = 'same_name' | 'name_birth_date' | 'document_hint';
+export declare const LAW_PERSON_DUPLICATE_REASONS: readonly LawPersonDuplicateReason[];
+export declare const LAW_PERSON_DUPLICATE_REASON_LABELS: Readonly<Record<LawPersonDuplicateReason, string>>;
+/** Possível duplicata (REI-842): sinal para a unificação manual, nunca um bloqueio. */
+export interface LawPersonDuplicate {
+  id: string;
+  fullName: string;
+  birthDate: string | null;
+  document: LawPersonMaskedDocument | null;
+  reasons: LawPersonDuplicateReason[];
+}
+export interface LawPersonMergeInput { absorbedId: string; reason: string }
+/** Unificação registrada (REI-842); desfazer devolve a absorvida com os vínculos que tinha. */
+export interface LawPersonMerge {
+  id: string;
+  survivorId: string;
+  absorbedId: string;
+  absorbedName: string;
+  reason: string;
+  mergedAt: string;
+  undoneAt: string | null;
+  moved: Record<string, number>;
+}
+export declare const lawPersonDuplicatesSchema: Record<string, unknown>;
+export declare const lawPersonMergeInputSchema: Record<string, unknown>;
+export declare const lawPersonMergeSchema: Record<string, unknown>;
+export declare const lawPersonMergesSchema: Record<string, unknown>;
+export declare const lawPersonRevealedDocumentsSchema: Record<string, unknown>;
+
+/** Sistema › Integrações (REI-843): fila de consultas da unidade e tabelas da TPU. */
+export interface LawIntegrationStatus {
+  consultations: {
+    available: boolean;
+    sources: LawCourtSourceCode[];
+    counts: Array<{ source: LawCourtSourceCode; status: 'pending' | 'running' | 'done' | 'failed'; total: number }>;
+    failures: Array<{ reason: string; total: number }>;
+    failed: Array<{ cnj: string; source: LawCourtSourceCode; reason: string | null; attempts: number; requestedAt: string | null }>;
+    oldestPendingAt: string | null;
+    restrictedProcesses: number;
+    refresh: { enabled: boolean; maxAgeHours: number; workerIntervalMs: number };
+  };
+  tpu: {
+    configured: boolean;
+    tables: Array<{
+      kind: 'class' | 'subject' | 'movement';
+      active: number;
+      removed: number;
+      lastSuccessAt: string | null;
+      lastRun: { status: 'running' | 'ok' | 'failed'; startedAt: string; finishedAt: string | null; items: number | null;
+        deactivated: number | null; version: string | null; error: string | null } | null;
+    }>;
+  };
+}

@@ -1,10 +1,11 @@
 'use client';
 
 import { tipProps } from '../hint-layer';
-import { EXPEDITION_PRIORITIES, LAW_HOME_FILTER_KEYS, LAW_HOME_TITLE_MAX, type ExpeditionPriority, type LawHomeCardFilter, type LawHomeCardId, type LawPeopleSummary, type LawProcessSummary, type LawSystemSummary } from '@fokus/contracts';
+import { EXPEDITION_PRIORITIES, LAW_ALL_SPACES, LAW_HOME_FILTER_KEYS, LAW_HOME_TITLE_MAX, type ExpeditionPriority, type LawHomeCardFilter, type LawHomeCardId, type LawPeopleSummary, type LawProcessSummary, type LawSystemSummary } from '@fokus/contracts';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { lawQuery, taskCatalogQuery } from '../../lib/law-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
+import { lawQuery, taskCatalogQuery, useWorkspaces } from '../../lib/law-query';
+import { mergeByCode, spaceBase } from '../../lib/space-scope';
 import { Count } from '../analytics/chart-basics';
 import { DeadlinesWidget, ExpeditionsWidget, KpiWidget, PendenciesWidget } from '../central/central-widgets';
 import { CENTRAL_LIVE_EVERY_MS } from '../central/use-central-deadlines';
@@ -73,16 +74,21 @@ function SituationList({ summary }: { summary: LawProcessSummary }) {
 }
 
 type FilterCatalog = { taskTypes: { code: string; name: string }[]; stages: { code: string; name: string }[] };
+type SpaceCatalog = { taskTypes?: { code: string; name: string }[]; workflow?: { stages?: { code: string; name: string }[] } };
 
-/** Tipos e etapas da unidade, lidos do catálogo do espaço de trabalho, para os nomes e para as opções do filtro. */
+/**
+ * Tipos e etapas da unidade, para os nomes e para as opções do filtro. Os cartões leem todos os espaços da unidade
+ * (REI-830), e o catálogo é de cada espaço: são lidos os de todos e juntados pelo código.
+ */
 function useFilterCatalog(base: string | null): FilterCatalog | null {
-  // A mesma chave da Gestão de Expedições: o catálogo é lido uma vez para as duas telas.
-  const catalog = useQuery({
-    ...taskCatalogQuery<{ taskTypes?: { code: string; name: string }[]; workflow?: { stages?: { code: string; name: string }[] } }>(base ?? ''),
-    enabled: base !== null,
-    select: (result): FilterCatalog => ({ taskTypes: result.taskTypes ?? [], stages: result.workflow?.stages ?? [] }),
-  });
-  return catalog.data ?? null;
+  const spaces = useWorkspaces();
+  const aggregate = base === `/workspaces/${LAW_ALL_SPACES}`;
+  const bases = base === null ? [] : aggregate ? (spaces.data ?? []).map((space) => spaceBase(space.id)) : [base];
+  // A mesma chave da Gestão de Expedições: o catálogo de cada espaço é lido uma vez para as duas telas.
+  const catalogs = useQueries({ queries: bases.map((path) => taskCatalogQuery<SpaceCatalog>(path)) });
+  if (bases.length === 0 || catalogs.some((item) => !item.data)) return null;
+  const loaded = catalogs.map((item) => item.data!);
+  return { taskTypes: mergeByCode(loaded.map((item) => item.taskTypes)), stages: mergeByCode(loaded.map((item) => item.workflow?.stages)) };
 }
 
 const FILTER_UNIT: Record<string, { unit: string; context: string }> = {
@@ -193,6 +199,7 @@ type HomeCardProps = {
   removable: boolean;
   /** Quem gere o padrão da unidade vê o cadeado e pode trocá-lo. */
   canManage: boolean;
+  canEdit: boolean;
   onRemove: (id: LawHomeCardId) => void;
   onRename: (id: LawHomeCardId, title: string) => void;
   onToggleLock: (id: LawHomeCardId) => void;
@@ -200,7 +207,7 @@ type HomeCardProps = {
 };
 
 /** A moldura de todo cartão: o cabeçalho é a alça de arrastar e leva a etiqueta do módulo e os botões de renomear, travar e remover. */
-export function HomeCard({ id, base, baseNote, title, filter, locked, removable, canManage, onRemove, onRename, onToggleLock, onFilter }: HomeCardProps) {
+export function HomeCard({ id, base, baseNote, title, filter, locked, removable, canManage, canEdit, onRemove, onRename, onToggleLock, onFilter }: HomeCardProps) {
   const info = HOME_CARDS[id];
   const shown = title ?? info.title;
   const [editing, setEditing] = useState(false);
@@ -218,16 +225,16 @@ export function HomeCard({ id, base, baseNote, title, filter, locked, removable,
           <span className="home-card__spacer" aria-hidden="true" />
           <span className="home-card__tools">
             {locked && !canManage && <span className="home-card__lock" role="img" aria-label="Cartão fixado pela chefia" {...tipProps('Fixado pela chefia')}>🔒</span>}
-            {canManage && (
+            {canEdit && canManage && (
               <button type="button" className={`home-card__btn${locked ? ' is-on' : ''}`} aria-pressed={locked} aria-label={`${locked ? 'Destravar' : 'Travar'} o cartão ${shown}`} {...tipProps(locked ? 'Travado: ninguém o remove' : 'Travar para toda a unidade')} onClick={() => onToggleLock(id)}>🔒</button>
             )}
-            {isFilterable(id) && (id.startsWith('exp.') ? base : true) && (
+            {canEdit && isFilterable(id) && (id.startsWith('exp.') ? base : true) && (
               <FloatingMenu label={`Filtrar o cartão ${shown}`} triggerClassName={`home-card__btn${filter ? ' is-on' : ''}`} triggerContent={<FunnelIcon />} menuClassName="home-filter" menuRole="dialog" menuWidth={260} panelLabel={`Filtro do cartão ${shown}`}>
                 {({ close }) => <FilterPanel id={id} base={base} filter={filter} onFilter={onFilter} close={close} />}
               </FloatingMenu>
             )}
-            <button type="button" className="home-card__btn" aria-label={`Renomear o cartão ${shown}`} {...tipProps('Renomear')} onClick={() => { setDraft(shown); setEditing(true); }}>✎</button>
-            {removable && !locked && <button type="button" className="home-card__btn" aria-label={`Remover o cartão ${shown}`} {...tipProps('Remover')} onClick={() => onRemove(id)}>×</button>}
+            {canEdit && <button type="button" className="home-card__btn" aria-label={`Renomear o cartão ${shown}`} {...tipProps('Renomear')} onClick={() => { setDraft(shown); setEditing(true); }}>✎</button>}
+            {canEdit && removable && !locked && <button type="button" className="home-card__btn" aria-label={`Remover o cartão ${shown}`} {...tipProps('Remover')} onClick={() => onRemove(id)}>×</button>}
           </span>
         </div>
         {editing ? (

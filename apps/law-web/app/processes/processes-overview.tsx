@@ -3,10 +3,12 @@
 import { PanelHeading } from '../gsap/panel-heading';
 import { tipProps } from '../hint-layer';
 import type { LawProcessSummary, LawProcessSummaryCount } from '@fokus/contracts';
+import Link from 'next/link';
 import { useState } from 'react';
 import { KpiTile } from '@fokus/ui';
 import { percent, stagger } from '../analytics/chart-basics';
 import { plural } from '../tasks/format';
+import { acervoHrefForKpi, type ProcessKpiKind } from './processes-kpi-links';
 import './processes-overview.css';
 
 const NO_SITUATION = 'Sem situação';
@@ -47,17 +49,24 @@ export function insightOf(overview: ReturnType<typeof overviewOf>): string {
 
 export function ProcessesOverview({ summary }: { summary: LawProcessSummary }) {
   const overview = overviewOf(summary);
-  const kpis = [
-    { title: 'Processos cadastrados', value: overview.total, unit: overview.recent > 0 ? `+${overview.recent} no mês` : 'na unidade' },
-    { title: 'Com novidade', value: overview.withNews, unit: 'não vistos', alert: overview.withNews > 0 },
-    { title: 'Sem situação', value: overview.noSituation, unit: 'a consultar' },
-    { title: 'Restritos', value: overview.restricted, unit: 'sem consulta externa' },
+  const kpis: Array<{ kind: ProcessKpiKind; title: string; value: number; unit: string; alert?: boolean }> = [
+    { kind: 'total', title: 'Processos cadastrados', value: overview.total, unit: overview.recent > 0 ? `+${overview.recent} no mês` : 'na unidade' },
+    { kind: 'withNews', title: 'Com novidade', value: overview.withNews, unit: 'não vistos', alert: overview.withNews > 0 },
+    { kind: 'noSituation', title: 'Sem situação', value: overview.noSituation, unit: 'a consultar' },
+    { kind: 'restricted', title: 'Restritos', value: overview.restricted, unit: 'sem consulta externa' },
   ];
   return (
     <div className="processes-overview">
       <div className="processes-kpis">
         {kpis.map((card, index) => (
-          <KpiTile key={card.title} title={card.title} value={card.value} unit={card.unit} alert={card.alert} index={index} />
+          <Link
+            key={card.title}
+            href={acervoHrefForKpi(card.kind)}
+            className="processes-kpi-link"
+            aria-label={`${card.title}: ${card.value}. Abrir no acervo`}
+          >
+            <KpiTile title={card.title} value={card.value} unit={card.unit} alert={card.alert} index={index} />
+          </Link>
         ))}
       </div>
       <p className="analytics__insight processes-insight" role="status">{insightOf(overview)}</p>

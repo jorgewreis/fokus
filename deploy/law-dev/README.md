@@ -71,7 +71,25 @@ CLOUD_OIDC_AUDIENCE=...            # audiência definida pelo Cloud para o módu
 LAW_TRUST_PROXY=loopback           # o nginx está na mesma máquina; sem isso todos dividem o limite de login
 # LAW_SESSION_MAX_AGE_MS=43200000  # sessão comum: 12 h no total (padrão)
 # LAW_SESSION_IDLE_MS=3600000      # e 60 min sem uso (padrão); vencidas saem do banco a cada 15 min
+# Avisos por e-mail (REI-692). Sem estas linhas nada é enviado. Veja a seção "Avisos por e-mail" abaixo.
+# LAW_MESSAGING_MODE=live
+# LAW_MESSAGING_COURT_AUTHORIZATION=confirmed
+# SMTP_HOST=...
+# SMTP_PORT=465
+# SMTP_USER=suporte@fokuscloud.com.br
+# SMTP_PASSWORD=...                # só aqui, modo 600; nunca no repositório nem em chat
+# SMTP_FROM=Fokus Law <suporte@fokuscloud.com.br>
 ```
+
+### Avisos por e-mail (SMTP)
+
+Remetente: `suporte@fokuscloud.com.br`. Use o mesmo servidor, a mesma porta e a mesma conta que o Cloud usa para enviar e-mail (os valores estão no ambiente do Cloud). Passos no DEV, como o usuário do site:
+
+1. Acrescente ao `shared/api.env` as linhas `LAW_MESSAGING_MODE`, `LAW_MESSAGING_COURT_AUTHORIZATION`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM` (modelo acima) e confira `chmod 600`.
+2. Reinicie a API: `pm2 restart fokus-law-api-<sufixo> --update-env` (ou publique de novo).
+3. Cadastre e verifique, em `law_message_contacts`, o contato de e-mail de teste `suporte@fokuscloud.com.br` do usuário de teste (`channel='email'`, `enabled`, `verified_at` preenchido).
+4. Com um prazo próximo e um escalonamento (prioridade elevada ou etapa acima do tempo) entre os avisos não lidos do usuário, acione `POST /workspaces/:spaceId/notifications/dispatch`. A resposta traz `sent`/`failed`; o e-mail de resumo chega ao destino de teste.
+5. Se `failed` for maior que zero, o motivo está em `law_message_deliveries.failure_code` (e na tela de canais): `smtp_auth`, `smtp_connection`, `smtp_timeout`, `smtp_tls` etc. A tabela de códigos está em `apps/law-api/MENSAGERIA.md`. A entrega pode ser repetida até cinco vezes.
 
 `LAW_TRUST_PROXY` é o que faz o limite de tentativas de `/auth/exchange` e `/auth/support-exchange` (30 por minuto por endereço e 10 por conta; `LAW_AUTH_RATE_LIMIT_PER_IP` e `LAW_AUTH_RATE_LIMIT_PER_ACCOUNT` ajustam) contar cada pessoa separadamente. O login passa pelo servidor do Next, que repassa o `X-Forwarded-For` do nginx à API (`app/auth/callback`). Depois de subir, confira que o endereço real chega à API: faça um login e, no log da API, a linha de `POST /auth/exchange` deve trazer o `remoteAddress` do seu computador, não `127.0.0.1`. Se aparecer `127.0.0.1`, todos dividem o mesmo limite e o `LAW_TRUST_PROXY` ou o cabeçalho precisam ser revistos. Valor recusado (`true`, `*`) impede a API de subir. Sem a variável em produção, a API registra um aviso na partida.
 
@@ -139,6 +157,8 @@ No DEV, `deploy/law-dev/provision-member.sh` faz essa carga para uma conta do Cl
 
 O espaço de trabalho "Expedições" é criado por `deploy/law-dev/seed-work-space.sh` (idempotente, depois do `provision-member.sh`). O catálogo em si, com o fluxo "ciclo-operacional" e o tipo "Tarefa", é carregado pela API em `POST /workspaces/expedicoes-1vcrime-ilheus/task-catalog/initialize`, por um administrador ou líder.
 
+Para o primeiro uso real, a carga inicial da Vara (pessoas e perfis, espaço e catálogo, Cartório e Gabinete com responsável e suplente, modelos de tarefa e de expedição, processos em andamento e a fila do DataJud) é feita de uma vez, a partir da planilha, por `apps/law-api/scripts/initial-load.ts` (no bundle, `initial-load.mjs`). Roteiro, ensaio e leitura do relatório: [`carga-inicial.md`](carga-inicial.md) (REI-693). Ela pressupõe a organização e a unidade já criadas.
+
 ## 9. Backup e restauração do banco (REI-534)
 
 Conta de backup, criada pelo administrador do MySQL, somente leitura sobre `fokus_dev`:
@@ -167,7 +187,7 @@ Os dois ambientes usam o mesmo workflow reutilizável `.github/workflows/law-dep
 
 | Ambiente | Workflow | Environment | Regras próprias |
 |---|---|---|---|
-| DEV (`law.ios1vcrime.com.br`) | `law-dev-deploy.yml` | `law-dev` | branch no seletor do Run workflow (use `develop` para ensaio válido); migrações aplicadas por padrão; é também o ensaio de produção, rodado com o SHA que irá a produção |
+| DEV (`law.ios1vcrime.com.br`) | `law-dev-deploy.yml` | `law-dev` | `ref` livre (padrão `develop`); migrações aplicadas por padrão; é também o ensaio de produção, rodado com o SHA que irá a produção |
 | Produção (`law.fokuscloud.com.br`) | `law-prod-deploy.yml` | `law-prod` | revisores obrigatórios no environment (o ok do Jorge); `ref` só SHA completo ou tag `law-vX.Y.Z`, já ensaiado no DEV; CI verde; migrações só com `apply_migrations=true`; confirmação digitada; bundle guardado como artefato |
 
 Segredos de cada environment (nomes genéricos; o `law-dev` ainda aceita os antigos `LAW_DEV_*`, com prioridade para os genéricos): `LAW_SSH_KEY_B64`, `LAW_SSH_HOST`, `LAW_SSH_USER`, `LAW_SSH_KNOWN_HOSTS`, `LAW_PATH`. Variáveis: `LAW_WEB_ORIGIN`, `LAW_FRAME_ANCESTORS` (origem do shell da Vara que pode embutir o módulo), `LAW_LEGACY_SITE_ORIGIN` (site antigo embutido no círculo "Antigo"; `off` desliga). Em produção as duas últimas são obrigatórias: o build grava essas origens no bundle, por isso cada ambiente tem o próprio build do mesmo commit. Valores do environment `law-prod`: `LAW_WEB_ORIGIN=https://law.fokuscloud.com.br`, `LAW_FRAME_ANCESTORS=https://law.fokuscloud.com.br` (o shell da Vara é servido pelo próprio Law; a lista gera `frame-ancestors 'self' https://law.fokuscloud.com.br`), `LAW_LEGACY_SITE_ORIGIN=off` (com `ios1vcrime.com.br` redirecionando para o Law, o site antigo não tem mais endereço para ser embutido; só muda se o Jorge der a ele um endereço próprio). No servidor, `prepare-server.sh` recebe `WEB_ORIGIN=https://law.fokuscloud.com.br` e `CLOUD_ISSUER=https://fokuscloud.com.br`, que viram `CORS_ORIGIN`, `CLOUD_OIDC_REDIRECT_URI` e `LAW_WEB_POST_LOGIN_URL`; o cliente OIDC de produção (REI-689) precisa do redirect `https://law.fokuscloud.com.br/auth/callback`.
@@ -185,7 +205,7 @@ Publicação: rode o workflow do ambiente com `ref`. O job confere entradas, rod
 3. `pm2 startOrReload` com o `ecosystem.config.cjs` da própria release (`wait_ready`: a instância antiga da API só cai quando a nova já atende) e confere no `pm2 jlist` que os processos assumiram a pasta nova; se o PM2 não trocar, cai para `delete` + `start`;
 4. espera `/health/ready` da API e `/signed-out` do web; mantém as 5 releases mais recentes.
 
-Promoção: acione a [publicação DEV](../../.github/workflows/law-dev-deploy.yml) pela branch `develop` (seletor do Run workflow; o build usa só `github.sha`, sem input de ref livre). Quando a publicação e a conferência do vhost passam, ela guarda a evidência `law-dev-rehearsal-<sha>` no run. A produção aceita esse mesmo SHA, ou uma tag `law-vX.Y.Z` que aponte para ele, se o commit já estiver integrado na `main` que iniciou o workflow; o job `confirmar` empacota a fonte com `git archive` e o build não faz checkout de ref livre. O gate também exige CI verde em `develop` para cada workflow Law cujos filtros de push sejam atingidos pelo diff do commit com seu primeiro pai. Refaça o ensaio se o artefato expirar. A revisão no environment `law-prod` e o aceite da REI-694 continuam obrigatórios. A configuração administrativa do environment e a proteção da `main` seguem o aceite operacional.
+Promoção: acione a [publicação DEV](../../.github/workflows/law-dev-deploy.yml) em `develop` com o SHA completo. Quando a publicação e a conferência do vhost passam, ela guarda a evidência `law-dev-rehearsal-<sha>` no run. A produção aceita esse mesmo SHA, ou uma tag `law-vX.Y.Z` que aponte para ele, se o commit já estiver integrado na `main` que iniciou o workflow. O gate também exige CI verde em `develop` para cada workflow Law cujos filtros de push sejam atingidos pelo diff do commit com seu primeiro pai. Refaça o ensaio se o artefato expirar. A revisão no environment `law-prod` e o aceite da REI-694 continuam obrigatórios. A configuração administrativa do environment e a proteção da `main` seguem o aceite operacional.
 
 Reversão: rode o mesmo workflow com `rollback_to=<sha completo>` de uma release ainda em `releases/`. Não há build, rsync nem migração; só a troca de `current` e a recarga. Por isso toda migração precisa ser de expansão (criar coluna/tabela/índice, nunca remover nem renomear o que a release anterior usa); a remoção vem numa migração posterior, depois que nenhuma release em uso depende do que sai (expand/contract). O log do deploy que falhou já indica o `rollback_to` da release anterior.
 

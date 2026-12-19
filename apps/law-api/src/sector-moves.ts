@@ -6,6 +6,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { hasLawPermission } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { recordAudit } from './audit-log.js';
 
 /**
  * Movimentação do processo entre Gabinete e Cartório (REI-683).
@@ -159,8 +160,11 @@ export class SectorMoveService {
    * Andamentos novos de uma consulta ao DataJud, ou a origem/ato de uma expedição criada por modelo: se citam um ato habilitado
    * e o processo está no Gabinete, ele vai para o Cartório. Quem já está no Cartório fica onde está.
    */
-  async applyActs(scope: UnitScope, processId: string, titles: readonly string[], origin: 'datajud' | 'model'): Promise<boolean> {
+  async applyActs(scope: UnitScope, processId: string, titles: readonly string[], origin: 'datajud' | 'model',
+    idempotencyKey: string | null = null): Promise<boolean> {
     if (titles.length === 0) return false;
+    // Uma nova tentativa da mesma movimentação (REI-829) reconhece a que já foi gravada e não move de novo.
+    if (idempotencyKey && await this.movedWith(scope, idempotencyKey)) return true;
     const acts = (await this.listActs(scope)).filter((item) => item.enabled).map((item) => item.act);
     const act = matchingAct(titles, acts);
     if (!act) return false;
@@ -168,12 +172,18 @@ export class SectorMoveService {
     if (!resolved) return false;
     const current = await this.current(scope, processId);
     if (!current || current.id !== resolved.gabinete.id) return false;
-    await this.record(scope, resolved.spaceId, processId, resolved.cartorio.id, origin, act, null);
+    await this.record(scope, resolved.spaceId, processId, resolved.cartorio.id, origin, act, null, idempotencyKey);
     return true;
   }
 
+  private async movedWith(scope: UnitScope, idempotencyKey: string): Promise<boolean> {
+    const [rows] = await this.pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_process_sector_moves
+      WHERE organization_id = ? AND unit_id = ? AND idempotency_key = ? LIMIT 1`, [scope.organizationId, scope.unitId, idempotencyKey]);
+    return rows.length > 0;
+  }
+
   private async record(scope: UnitScope, spaceId: string, processId: string, toSectorId: string, origin: SectorMoveOrigin, act: string | null,
-    actor: { issuer: string; subject: string } | null): Promise<void> {
+    actor: { issuer: string; subject: string } | null, idempotencyKey: string | null = null): Promise<void> {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -189,20 +199,21 @@ export class SectorMoveService {
         VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP(3), ?, ?) ON DUPLICATE KEY UPDATE space_id = VALUES(space_id), sector_id = VALUES(sector_id),
         moved_at = VALUES(moved_at), origin = VALUES(origin), act = VALUES(act)`, [scope.organizationId, scope.unitId, processId, spaceId, toSectorId, origin, act]);
       await connection.execute(`INSERT INTO law_process_sector_moves (event_id, organization_id, unit_id, process_id, space_id, from_sector_id, to_sector_id,
-        origin, act, moved_by_issuer, moved_by_subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), scope.organizationId, scope.unitId,
-        processId, spaceId, fromId, toSectorId, origin, act, actor?.issuer ?? null, actor?.subject ?? null]);
+        origin, act, idempotency_key, moved_by_issuer, moved_by_subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), scope.organizationId,
+        scope.unitId, processId, spaceId, fromId, toSectorId, origin, act, idempotencyKey, actor?.issuer ?? null, actor?.subject ?? null]);
       // Movimentação automática não tem usuário: o histórico do processo já a registra. A manual também vai à auditoria.
-      if (actor) await connection.execute(`INSERT INTO law_audit_events (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'process.sector.moved', 'process', ?, ?)`, [randomUUID(), scope.organizationId, scope.unitId, actor.issuer,
-        actor.subject, processId, JSON.stringify({ to: toSectorId, origin, act })]);
+      if (actor) await recordAudit(connection, { organizationId: scope.organizationId, unitId: scope.unitId, issuer: actor.issuer, subject: actor.subject }, { action: 'process.sector.moved', resourceType: 'process', resourceId: processId, data: { to: toSectorId, origin, act } });
       await connection.commit();
-    } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
+    } catch (error) {
+      await connection.rollback();
+      // Outra execução gravou a mesma movimentação ao mesmo tempo: ela já está feita.
+      if (idempotencyKey && (error as { code?: string }).code === 'ER_DUP_ENTRY') return;
+      throw error;
+    } finally { connection.release(); }
   }
 
   private async audit(connection: { execute: Pool['execute'] }, session: LawSession, action: string, resourceId: string, eventData: Record<string, unknown>): Promise<void> {
-    await connection.execute(`INSERT INTO law_audit_events (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, ?, 'sector_move_acts', ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-      action, resourceId, JSON.stringify(eventData)]);
+    await recordAudit(connection, session, { action: action, resourceType: 'sector_move_acts', resourceId: resourceId, data: eventData });
   }
 }
 

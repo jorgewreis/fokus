@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import type {
@@ -13,6 +12,7 @@ import type { LawSession } from '@fokus/auth';
 import { processVisibilitySql, type LawRole } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { recordAudit } from './audit-log.js';
 
 export class AuditRecordNotFoundError extends Error {}
 
@@ -132,10 +132,7 @@ export class AuditTrailService {
     const restricted = [...new Set(found.filter((item) => item.confidentialityLevel >= 2).map((item) => item.processId))];
     const { organizationId, unitId } = session.tenant;
     for (const processId of restricted) {
-      await this.pool.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'audit.search'))`,
-      [randomUUID(), organizationId, unitId, session.issuer, session.subject, processId]);
+      await recordAudit(this.pool, { organizationId: organizationId, unitId: unitId, issuer: session.issuer, subject: session.subject }, { action: 'process.content.accessed', resourceType: 'process', resourceId: processId, data: { source: 'audit.search' } });
     }
     const last = found.at(-1);
     return { records: found.map((item) => item.record), nextCursor: page.length > limit && last ? encodeAuditCursor(last.record) : null };
@@ -147,10 +144,7 @@ export class AuditTrailService {
     const { record } = found;
     const { organizationId, unitId } = session.tenant;
     // Reading a restricted record is itself recorded, with the process identifier and nothing of its content.
-    if (found.confidentialityLevel >= 2) await this.pool.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'audit.read'))`,
-    [randomUUID(), organizationId, unitId, session.issuer, session.subject, found.processId]);
+    if (found.confidentialityLevel >= 2) await recordAudit(this.pool, { organizationId: organizationId, unitId: unitId, issuer: session.issuer, subject: session.subject }, { action: 'process.content.accessed', resourceType: 'process', resourceId: found.processId, data: { source: 'audit.read' } });
     const [tasks] = await this.pool.execute<TaskRow[]>(`SELECT wi.work_item_id AS id, wi.title, s.name AS stage,
         wi.assignee_subject AS assigneeSubject
       FROM law_work_items AS wi

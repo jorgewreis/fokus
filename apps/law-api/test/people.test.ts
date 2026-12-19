@@ -4,7 +4,8 @@ import type { LawSession } from '@fokus/auth';
 import { isLawBirthDate, isLawPeopleListPage, isLawPerson, isLawPersonListItem, isLawPersonRegistration, isLawPersonUpdate, lawPersonListItemSchema } from '@fokus/contracts';
 import {
   decodePeopleCursor, InvalidPeopleCursorError, isValidCnpj, likeContains, PeopleService, PersonCompanyInvalidError, PersonDocumentProtector, PersonHasLinksError,
-  PersonNameDuplicateError, PersonNotFoundError, PersonTaxIdTakenError, registerPeopleRoutes, summarizePeople,
+  PersonConfidentialityForbiddenError, PersonNameDuplicateError, PersonNotFoundError, PersonRestrictedError, PersonTaxIdTakenError,
+  registerPeopleRoutes, summarizePeople,
 } from '../src/people.js';
 import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.js';
 import { hasLawPermission, resolveLawAuthorization } from '../src/authorization.js';
@@ -52,7 +53,8 @@ function createFakePool() {
     sql.push(statement);
     const insert = /INSERT INTO (\w+)\s*\(([^)]+)\)/.exec(statement);
     if (insert && insert[1] === 'law_audit_events') {
-      audit.push({ action: values[5] as string, resourceId: values[6] as string, data: values[7] as string });
+      // recordAudit (REI-839): [id, org, unit, issuer, subject, action, resourceType, resourceId, data, requestId, ip, userAgent].
+      audit.push({ action: values[5] as string, resourceId: values[7] as string, data: values[8] as string });
       return [{ affectedRows: 1 }, []];
     }
     if (insert) {
@@ -70,6 +72,21 @@ function createFakePool() {
     if (remove) {
       tables.set(remove[1]!, rowsOf(remove[1]!).filter((row) => !samePerson(row, values as unknown[])));
       return [{ affectedRows: 1 }, []];
+    }
+    // REI-842: sigilo, carimbo de alteração e conferência de contato.
+    if (/UPDATE law_people SET updated_at/.test(statement)) return [{ affectedRows: 1 }, []];
+    if (/UPDATE law_people SET confidentiality_level/.test(statement)) {
+      const [level, ...key] = values;
+      const row = rowsOf('law_people').find((candidate) => samePerson(candidate, key));
+      if (row) row.confidentiality_level = level;
+      return [{ affectedRows: row ? 1 : 0 }, []];
+    }
+    const verify = /UPDATE (law_person_\w+) SET verified_at/.exec(statement);
+    if (verify) {
+      const [organizationId, unitId, personId, position] = values;
+      const row = rowsOf(verify[1]!).find((candidate) => samePerson(candidate, [organizationId, unitId, personId]) && candidate.position === position);
+      if (row) Object.assign(row, { verified_at: clock(), source: row.source ?? 'other' });
+      return [{ affectedRows: row ? 1 : 0 }, []];
     }
     if (/UPDATE law_people/.test(statement)) {
       const [fullName, tradeName, birthDate, birthplace, ...key] = values;
@@ -114,6 +131,11 @@ function createFakePool() {
       return [rowsOf('law_people').filter((row) => samePerson(row, [organizationId, unitId]) && row.person_nature === nature
         && String(row.full_name).toLowerCase() === String(name).toLowerCase() && row.person_id !== except)
         .map((row) => ({ personId: row.person_id, fullName: row.full_name })), []];
+    }
+    if (/FROM law_people WHERE organization_id = \? AND unit_id = \? AND parent_person_id = \?/.test(statement)) {
+      const [organizationId, unitId, parentId] = values as string[];
+      return [rowsOf('law_people').filter((row) => samePerson(row, [organizationId, unitId]) && row.parent_person_id === parentId)
+        .map(() => ({ one: 1 })), []];
     }
     const select = /FROM (\w+)/.exec(statement);
     if (select) {
@@ -256,13 +278,18 @@ describe('PeopleService', () => {
     const service = new PeopleService(pool, SECRET);
     const person = await service.create(sessionFor('unit-a'), full);
 
-    expect(person).toMatchObject({ unitId: 'unit-a', nature: 'natural', tradeName: null, companies: [], members: [], ...full, documents: [{ type: 'cpf', number: CPF, issuer: null }, full.documents[1]] });
+    // REI-842: a ficha mostra o documento mascarado; o número inteiro só pela revelação.
+    expect(person).toMatchObject({ unitId: 'unit-a', nature: 'natural', tradeName: null, companies: [], members: [], ...full,
+      documents: [{ type: 'cpf', number: '***.***.*47-25', issuer: null, masked: true }, { type: 'rg', number: '***67', issuer: 'SSP/BA', masked: true }] });
+    expect(JSON.stringify(person)).not.toContain(CPF);
     expect(tables.get('law_people')![0]).not.toHaveProperty('person_kind');
     const stored = tables.get('law_person_documents')!;
     expect(stored.map((row) => Buffer.isBuffer(row.number_ciphertext))).toEqual([true, true]);
     expect(JSON.stringify(stored)).not.toContain(CPF);
     expect(stored[0]!.tax_id_hmac).toMatch(/^[0-9a-f]{64}$/);
     expect(stored[1]!.tax_id_hmac).toBeNull();
+    expect(stored[0]!.number_hint).toMatch(/^[0-9a-f]{64}$/);
+    expect(stored[1]!.number_hint).toBeNull();
     expect(audit.map((event) => event.action)).toEqual(['person.created']);
     expect(JSON.parse(audit[0]!.data)).toEqual({ fields: ['addresses', 'birthDate', 'birthplace', 'documents', 'emails', 'fullName', 'phones'] });
     expect(audit[0]!.data).not.toContain('Sintética');
@@ -377,13 +404,14 @@ describe('PeopleService', () => {
 
     const updated = await service.update(session, person.id, { birthplace: null, phones: [{ number: '7132221111', label: null }] });
     expect(updated).toMatchObject({ fullName: full.fullName, birthDate: '1990-05-17', birthplace: null, phones: [{ number: '7132221111', label: null }] });
-    expect(updated.documents.map((document) => document.number)).toEqual([CPF, '1234567']);
+    expect(updated.documents.map((document) => document.number)).toEqual(['***.***.*47-25', '***67']);
     expect(updated.emails).toEqual(full.emails);
     expect(JSON.parse(audit.at(-1)!.data)).toEqual({ changed: ['birthplace', 'phones'] });
+    expect(await service.revealDocuments(session, person.id, 'server')).toEqual([{ type: 'cpf', number: CPF, issuer: null }, full.documents[1]]);
 
     // Regravar o próprio CPF não conflita com ele mesmo.
     const same = await service.update(session, person.id, { documents: [{ type: 'cpf', number: CPF }] });
-    expect(same.documents).toEqual([{ type: 'cpf', number: CPF, issuer: null }]);
+    expect(same.documents).toEqual([{ type: 'cpf', number: '***.***.*47-25', issuer: null, masked: true }]);
   });
 
   it('recusa edição de pessoa inexistente, vazia, com tipo ou com dado inválido', async () => {
@@ -416,7 +444,7 @@ describe('pessoas jurídicas e vínculos', () => {
   it('cadastra a pessoa jurídica com CNPJ cifrado e recusa CNPJ repetido ou inválido', async () => {
     const { service, session, company, tables } = await setup();
     expect(company).toMatchObject({ nature: 'legal', fullName: 'Empresa Sintética Ltda', tradeName: 'Sintética', birthplace: null,
-      documents: [{ type: 'cnpj', number: CNPJ, issuer: null }], companies: [], members: [] });
+      documents: [{ type: 'cnpj', number: '**.***.***/**01-81', issuer: null, masked: true }], companies: [], members: [] });
     expect(JSON.stringify(tables.get('law_person_documents'))).not.toContain(CNPJ);
     await expect(service.create(session, { nature: 'legal', fullName: 'Outra', documents: [{ type: 'cnpj', number: CNPJ }] }))
       .rejects.toBeInstanceOf(PersonTaxIdTakenError);
@@ -739,5 +767,120 @@ describe('schema de resposta da lista (REI-771)', () => {
     const response = await build((person) => ({ document: { ...person.document, number: CPF } }));
     expect(response.statusCode).toBe(500);
     expect(response.body).not.toContain(CPF);
+  });
+});
+
+describe('pessoa mestre (REI-842)', () => {
+  const session = sessionFor('unit-a');
+  const lead = { role: 'lead' as const, roles: ['lead' as const] };
+
+  function routeApps() {
+    const fake = createFakePool();
+    const appFor = (permissions: Parameters<typeof syntheticAuthorization>[0], extra = {}) => {
+      const app = buildRouteTestApp({ session, authorization: syntheticAuthorization(permissions, extra) });
+      registerPeopleRoutes(app, fake.pool as never, SECRET);
+      return app;
+    };
+    return { ...fake, appFor };
+  }
+
+  it('sem person.document.reveal, nenhuma rota devolve o documento inteiro; revelar exige a permissão e fica na auditoria', async () => {
+    const { appFor, audit } = routeApps();
+    const app = appFor(['person.read', 'person.manage']);
+    const created = await app.inject({ method: 'POST', url: '/people', payload: { fullName: 'Pessoa Sintética 842', documents: [{ type: 'cpf', number: CPF }] } });
+    expect(created.statusCode).toBe(201);
+    const id = (created.json() as { person: { id: string } }).person.id;
+    const responses = [created,
+      await app.inject(`/people/${id}`),
+      await app.inject('/people'),
+      await app.inject({ method: 'PATCH', url: `/people/${id}`, payload: { birthplace: 'Ilhéus/BA' } }),
+      await app.inject({ method: 'POST', url: `/people/${id}/phones`, payload: { number: '73999990000' } })];
+    for (const response of responses) {
+      expect(response.statusCode).toBeLessThan(300);
+      expect(response.body).not.toContain(CPF);
+      expect(response.body).not.toContain('529.982.247-25');
+    }
+    expect((await app.inject(`/people/${id}`)).json()).toMatchObject({ person: { documents: [{ type: 'cpf', number: '***.***.*47-25', masked: true }] } });
+    const denied = await app.inject({ method: 'POST', url: `/people/${id}/documents/reveal` });
+    expect(denied.statusCode).toBe(403);
+    expect(audit.some((event) => event.action === 'person.document.revealed')).toBe(false);
+    await app.close();
+
+    const revealer = appFor(['person.read', 'person.document.reveal']);
+    const revealed = await revealer.inject({ method: 'POST', url: `/people/${id}/documents/reveal` });
+    expect(revealed.statusCode).toBe(200);
+    expect(revealed.json()).toEqual({ documents: [{ type: 'cpf', number: CPF, issuer: null }] });
+    const event = audit.find((entry) => entry.action === 'person.document.revealed')!;
+    expect(event.resourceId).toBe(id);
+    expect(JSON.parse(event.data)).toEqual({ types: ['cpf'] });
+    expect(event.data).not.toContain(CPF);
+    await revealer.close();
+  });
+
+  it('o documento mascarado devolvido na edição mantém o gravado, sem registrar troca; máscara sem par é recusada', async () => {
+    const { pool, audit } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    const person = await service.create(session, full);
+    const kept = await service.update(session, person.id, { documents: person.documents, birthplace: 'Ilhéus/BA' });
+    expect(kept.documents).toEqual(person.documents);
+    expect(JSON.parse(audit.at(-1)!.data)).toEqual({ changed: ['birthplace'] });
+    expect((await service.revealDocuments(session, person.id, 'server')).map((document) => document.number)).toEqual([CPF, '1234567']);
+    // Trocar um e manter o outro mascarado.
+    const changed = await service.update(session, person.id, { documents: [person.documents[0]!, { type: 'rg', number: '7654321', issuer: 'SSP/BA' }] });
+    expect(changed.documents.map((document) => document.number)).toEqual(['***.***.*47-25', '***21']);
+    expect(JSON.parse(audit.at(-1)!.data)).toEqual({ changed: ['documents'] });
+    await expect(service.update(session, person.id, { documents: [{ type: 'cpf', number: '***.***.*00-00', masked: true }] }))
+      .rejects.toBeInstanceOf(TypeError);
+    await expect(service.create(session, { fullName: 'Nova', documents: [{ type: 'cpf', number: '***.***.*47-25', masked: true }] }))
+      .rejects.toBeInstanceOf(TypeError);
+  });
+
+  it('sigilo da pessoa: fora do grau, só o nome; não se revela nem se edita; só quem lê todos os graus marca', async () => {
+    const { pool } = createFakePool();
+    const service = new PeopleService(pool, SECRET);
+    await expect(service.create(session, { ...full, confidentialityLevel: 2 }, 'server')).rejects.toBeInstanceOf(PersonConfidentialityForbiddenError);
+    const protectedWitness = await service.create(session, { ...full, fullName: 'Testemunha Protegida', confidentialityLevel: 2 }, 'lead');
+    expect(protectedWitness).toMatchObject({ confidentialityLevel: 2, documents: [expect.objectContaining({ masked: true }), expect.objectContaining({ masked: true })] });
+    const seen = await service.detail(session, protectedWitness.id, 'server');
+    expect(seen).toMatchObject({ fullName: 'Testemunha Protegida', restricted: true, documents: [], addresses: [], phones: [], emails: [] });
+    const listed = await service.list(session, { query: 'Protegida' }, 'server');
+    expect(listed[0]).toMatchObject({ fullName: 'Testemunha Protegida', document: null, city: null });
+    await expect(service.revealDocuments(session, protectedWitness.id, 'server')).rejects.toBeInstanceOf(PersonRestrictedError);
+    await expect(service.update(session, protectedWitness.id, { birthplace: null }, 'server')).rejects.toBeInstanceOf(PersonRestrictedError);
+    // Grau 1: o servidor vê; o administrador, não (a mesma regra do processo).
+    const level1 = await service.update(session, protectedWitness.id, { confidentialityLevel: 1 }, 'judge');
+    expect(level1.confidentialityLevel).toBe(1);
+    expect((await service.detail(session, protectedWitness.id, 'server')).restricted).toBeUndefined();
+    expect((await service.detail(session, protectedWitness.id, 'administrator')).restricted).toBe(true);
+    const plain = await service.create(session, { fullName: 'Sem sigilo' });
+    await expect(service.update(session, plain.id, { confidentialityLevel: 3 }, 'server')).rejects.toBeInstanceOf(PersonConfidentialityForbiddenError);
+  });
+
+  it('contatos item a item com procedência; a conferência é da rota e fica no item que não mudou', async () => {
+    const { appFor } = routeApps();
+    const app = appFor(['person.read', 'person.manage'], lead);
+    const id = ((await app.inject({ method: 'POST', url: '/people', payload: { fullName: 'Contato Item 842' } })).json() as { person: { id: string } }).person.id;
+    const provenance = { source: 'police', informedBy: 'Delegacia de Ilhéus', informedAt: '2026-12-10' };
+    const added = await app.inject({ method: 'POST', url: `/people/${id}/phones`, payload: { number: '73999990000', provenance } });
+    expect(added.json()).toMatchObject({ person: { phones: [{ number: '73999990000', provenance: { ...provenance, verifiedAt: null } }] } });
+    // A conferência mandada pelo cliente é ignorada.
+    const forged = await app.inject({ method: 'POST', url: `/people/${id}/phones`, payload: { number: '73988880000',
+      provenance: { source: 'person', verifiedAt: '2026-12-01T00:00:00.000Z' } } });
+    expect((forged.json() as { person: { phones: Array<{ provenance: { verifiedAt: string | null } }> } }).person.phones[1]!.provenance.verifiedAt).toBeNull();
+    const verified = await app.inject({ method: 'POST', url: `/people/${id}/phones/0/verify` });
+    expect(verified.statusCode).toBe(200);
+    const verifiedAt = (verified.json() as { person: { phones: Array<{ provenance: { verifiedAt: string | null } }> } }).person.phones[0]!.provenance.verifiedAt;
+    expect(verifiedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    // Trocar o segundo item não mexe na conferência do primeiro; retirar e item ausente.
+    const replaced = await app.inject({ method: 'PUT', url: `/people/${id}/phones/1`, payload: { number: '7132221111' } });
+    expect(replaced.json()).toMatchObject({ person: { phones: [{ number: '73999990000', provenance: { verifiedAt } }, { number: '7132221111' }] } });
+    const removed = await app.inject({ method: 'DELETE', url: `/people/${id}/phones/1` });
+    expect((removed.json() as { person: { phones: unknown[] } }).person.phones).toHaveLength(1);
+    const missing = await app.inject({ method: 'POST', url: `/people/${id}/phones/5/verify` });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toEqual({ error: 'person_contact_not_found' });
+    const invalid = await app.inject({ method: 'POST', url: `/people/${id}/emails`, payload: { address: 'sem-arroba' } });
+    expect(invalid.statusCode).toBe(422);
+    await app.close();
   });
 });

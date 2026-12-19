@@ -2,7 +2,7 @@
 import type { Pool } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import { lawSystemSummarySchema } from '@fokus/contracts';
-import { AuthorizationDeniedError, UnitPolicyDeniedError, InvalidAssignmentError, WorkItemNotFoundError, WorkItemClosedError, ProcessInclusionTargetNotFoundError, InvalidRoleProfileError, RoleProfileNotFoundError, UnitMemberNotFoundError, ActiveProfileUnavailableError, LastAdministratorError, InvalidMemberCpfError, MemberCpfAlreadyLinkedError } from './authorization-errors.js';
+import { AuthorizationDeniedError, UnitPolicyDeniedError, InvalidAssignmentError, WorkItemNotFoundError, WorkItemClosedError, ProcessInclusionTargetNotFoundError, InvalidRoleProfileError, RoleProfileNotFoundError, UnitMemberNotFoundError, ActiveProfileUnavailableError, LastAdministratorError, InvalidMemberCpfError, MemberCpfAlreadyLinkedError, InvalidSectorPermissionsError, SectorScopeNotFoundError } from './authorization-errors.js';
 import { ProfileLeavesManySectorsError } from './profile-sectors.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawSessionOf, registerPermissionGate } from './permission-gate.js';
@@ -21,6 +21,8 @@ export const authorizationErrors: readonly DomainErrorMapping[] = [
   [MemberCpfAlreadyLinkedError, 409, 'cpf_already_linked'],
   [InvalidRoleProfileError, 422, 'invalid_profile'],
   [RoleProfileNotFoundError, 404, 'profile_not_found'],
+  [InvalidSectorPermissionsError, 422, 'invalid_sector_permissions'],
+  [SectorScopeNotFoundError, 404, 'sector_not_found'],
   [LastAdministratorError, 409, 'last_administrator'],
   [ProfileLeavesManySectorsError, (error) => ({ statusCode: 409, body: { error: 'profile_leaves_many_sectors', reason: (error as ProfileLeavesManySectorsError).sectors.join(', ') } })],
   [ProcessInclusionTargetNotFoundError, 404, 'process_not_found'],
@@ -71,6 +73,34 @@ export function registerAuthorization(app: FastifyInstance, pool: Pool, cpfIdent
   }, async (request) => service.summary(lawSessionOf(request)));
 
   app.get('/authorization/audit', { config: { permission: 'session' } }, async (request) => service.listProfileAudit(lawSessionOf(request)));
+
+  // Concessões e restrições por setor (REI-838): valem só no setor indicado. O serviço exige o administrador.
+  app.get<{ Params: { subject: string } }>('/authorization/members/:subject/sector-permissions', {
+    schema: { params: subjectParams }, config: { permission: 'session' },
+  }, async (request) => service.listMemberSectorPermissions(lawSessionOf(request), request.params.subject));
+
+  app.put<{ Params: { subject: string; spaceId: string; sectorId: string }; Body: { overrides: Array<{ permission: LawPermission; effect: 'grant' | 'deny' }> } }>(
+    '/authorization/members/:subject/sector-permissions/:spaceId/:sectorId', {
+      schema: {
+        params: { type: 'object', additionalProperties: false, required: ['subject', 'spaceId', 'sectorId'], properties: {
+          subject: { type: 'string', minLength: 1, maxLength: 255 },
+          spaceId: { type: 'string', minLength: 1, maxLength: 64 },
+          sectorId: { type: 'string', minLength: 1, maxLength: 36 },
+        } },
+        body: { type: 'object', additionalProperties: false, required: ['overrides'], properties: {
+          overrides: { type: 'array', maxItems: LAW_PERMISSIONS.length, items: { type: 'object', additionalProperties: false,
+            required: ['permission', 'effect'], properties: {
+              permission: { type: 'string', enum: [...LAW_PERMISSIONS] },
+              effect: { type: 'string', enum: ['grant', 'deny'] },
+            } } },
+        } },
+      },
+      config: { permission: 'session' },
+    }, async (request, reply) => {
+      await service.setMemberSectorPermissions(lawSessionOf(request), request.params.subject, request.params.spaceId,
+        request.params.sectorId, request.body.overrides);
+      return reply.code(204).send();
+    });
 
   app.put<{ Params: { subject: string }; Body: { cpf: string } }>('/authorization/members/:subject/identity', {
     schema: { params: subjectParams, body: { type: 'object', additionalProperties: false, required: ['cpf'], properties: {

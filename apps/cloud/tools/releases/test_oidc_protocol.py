@@ -115,18 +115,35 @@ class Protocol(unittest.TestCase):
             self.assertLess(time.monotonic()-start,1.5)
 
     def test_parent_sigkill_terminates_child_and_releases_all_slots(self):
-        process=subprocess.Popen([sys.executable,str(Path(protocol.__file__)),'--state-dir','/synthetic',
-                                  '--slot-dir',str(self.slot_dir)],
+        # Exercise the supervised worker directly. Running the CLI without a frame
+        # leaves it blocked before fork; use a deliberately long worker so the parent
+        # and child are observable when the parent is killed.
+        harness = '''
+import sys, time
+import os
+import protocol_slots
+import oidc_protocol
+fork = os.fork
+def tracked_fork():
+    pid = fork()
+    if pid > 0:
+        with open(sys.argv[2], 'w') as child_file:
+            child_file.write(str(pid))
+    return pid
+oidc_protocol.os.fork = tracked_fork
+with protocol_slots.acquire(sys.argv[1]):
+    oidc_protocol.run_supervised(lambda: time.sleep(30))
+'''
+        child_file=Path(self.temp.name)/'child-pid'
+        process=subprocess.Popen([sys.executable,'-c',harness,str(self.slot_dir),str(child_file)],
+                                 env={**os.environ,'PYTHONPATH':str(Path(protocol.__file__).parent)},
                                  stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
         child_pid=None
         try:
             deadline=time.monotonic()+4
-            children=Path('/proc')/str(process.pid)/'task'/str(process.pid)/'children'
             while time.monotonic()<deadline and process.poll() is None:
-                try: found=children.read_text().split()
-                except FileNotFoundError: found=[]
-                if found:
-                    child_pid=int(found[0]);break
+                if child_file.exists():
+                    child_pid=int(child_file.read_text());break
                 time.sleep(.01)
             self.assertIsNotNone(child_pid,'fixture child did not start')
             # The protocol parent and its forked child share one held slot.
@@ -150,7 +167,9 @@ class Protocol(unittest.TestCase):
             try: child_status=status.read_text()
             except (FileNotFoundError, ProcessLookupError): child_status=None
             if child_status is not None:
-                self.assertIn('State:\tZ',child_status)
+                # A dead process may be observed briefly as a zombie (Z) or already
+                # reported by the kernel as fully dead (X), depending on reap timing.
+                self.assertRegex(child_status,r'(?m)^State:\s+[ZX]')
         finally:
             if process.poll() is None:process.kill();process.wait()
             process.stdin.close();process.stdout.close();process.stderr.close()

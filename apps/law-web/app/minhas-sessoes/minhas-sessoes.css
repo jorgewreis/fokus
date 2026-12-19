@@ -1,0 +1,6 @@
+.ms-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.ms-list { display: grid; gap: 8px; margin: 12px 0; padding: 0; list-style: none; }
+.ms-list li { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); }
+.ms-list li.is-current { border-color: var(--law-border-strong, var(--law-border)); }
+.ms-badge { margin-left: 8px; padding: 1px 8px; font-size: 12px; border-radius: 999px; background: var(--law-surface); }
+.ms-sub { margin: 4px 0 0; color: var(--law-ink-soft); font-size: 13px; }

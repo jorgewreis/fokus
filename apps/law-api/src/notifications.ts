@@ -18,6 +18,8 @@ import { formatCnjNumber } from './processes.js';
 import { SectorMoveService } from './sector-moves.js';
 import { SectorService } from './sectors.js';
 import { SignatureService } from './signatures.js';
+import { isAllSpaces, readSpaceScope } from './space-scope.js';
+import { DEFAULT_UNIT_TIME_ZONE, unitTimeZones, type UnitTimeZoneSource } from './unit-time-zone.js';
 import { describeDue } from './work-listing.js';
 
 export class NotificationWorkspaceNotFoundError extends Error {}
@@ -43,8 +45,8 @@ const instant = (value: Date | null): string => value ? value.toISOString() : 'n
 export function taskNotices(task: {
   id: string; dueAt: Date | null; mine: boolean; pending: boolean; assigneeSubject: string | null; raisedTo?: string | null;
   stageOverdue?: boolean; stageNotify?: 'assignee' | 'lead' | 'both' | 'nobody' | null; stageKey?: string | null;
-}, canConfirm: boolean, now: Date): { key: string; type: LawNotificationType; daysUntilDue: number | null }[] {
-  const { dueStatus, daysUntilDue } = describeDue(task.dueAt, false, now);
+}, canConfirm: boolean, now: Date, zone: string = DEFAULT_UNIT_TIME_ZONE): { key: string; type: LawNotificationType; daysUntilDue: number | null }[] {
+  const { dueStatus, daysUntilDue } = describeDue(task.dueAt, false, now, zone);
   const notices: { key: string; type: LawNotificationType; daysUntilDue: number | null }[] = [];
   const add = (type: LawNotificationType, mark: string) => notices.push({ key: `${type}:${task.id}:${mark}`, type, daysUntilDue });
   if (task.mine) {
@@ -67,15 +69,30 @@ export function taskNotices(task: {
 export class NotificationService {
   private readonly signatures: SignatureService;
 
-  constructor(private readonly pool: Pool) { this.signatures = new SignatureService(pool); }
+  constructor(private readonly pool: Pool, private readonly zones: UnitTimeZoneSource = unitTimeZones(pool)) {
+    this.signatures = new SignatureService(pool);
+  }
 
-  /** Read from the work as it is now, so nothing the user may no longer see survives in a notice. */
+  /**
+   * Read from the work as it is now, so nothing the user may no longer see survives in a notice.
+   * With the space `all` (REI-830) the notices of every active space of the unit come together, each one carrying its
+   * space: reads and first sightings stay recorded per space.
+   */
   async list(session: LawSession, role: LawRole, spaceId: string, canConfirm: boolean,
     now = new Date()): Promise<LawNotificationList> {
+    const spaces = await readSpaceScope(this.pool, session, spaceId);
+    if (!spaces) throw new NotificationWorkspaceNotFoundError();
+    const zone = await this.zones.zoneOf(session.tenant);
+    const items: LawNotification[] = [];
+    for (const space of spaces.spaces) items.push(...await this.listSpace(session, role, space.id, canConfirm, now, zone));
+    items.sort((left, right) => Number(left.read) - Number(right.read)
+      || LAW_NOTIFICATION_TYPES.indexOf(left.type) - LAW_NOTIFICATION_TYPES.indexOf(right.type));
+    return { items, unread: items.filter((item) => !item.read).length };
+  }
+
+  private async listSpace(session: LawSession, role: LawRole, spaceId: string, canConfirm: boolean,
+    now: Date, zone: string): Promise<LawNotification[]> {
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
-    const [spaces] = await this.pool.execute<RowDataPacket[]>(`SELECT space_id FROM law_work_spaces
-      WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND status = 'active' LIMIT 1`, [...scope]);
-    if (!spaces.length) throw new NotificationWorkspaceNotFoundError();
     const visibility = processVisibilitySql('p', session, role);
     const [rows] = await this.pool.execute<TaskRow[]>(`SELECT wi.work_item_id AS id, p.process_id AS processId, wi.title, p.cnj_digits AS cnjDigits,
         p.confidentiality_level AS confidentialityLevel, wi.due_at AS dueAt, wi.assignee_subject AS assigneeSubject,
@@ -104,9 +121,9 @@ export class NotificationService {
     [now, ...scope, session.issuer, session.subject, canConfirm ? 1 : 0, canConfirm ? 1 : 0, now, ...visibility.values]);
 
     const notices: Omit<LawNotification, 'read' | 'firstSeenAt' | 'assigneeName'>[] = (await this.signatures.pending(session, role, spaceId)).map((item) => ({
-      key: `signature:${item.id}`, type: 'signature' as const, workItemId: item.workItemId, title: item.title, cnj: item.cnj,
+      key: `signature:${item.id}`, spaceId, type: 'signature' as const, workItemId: item.workItemId, title: item.title, cnj: item.cnj,
       confidentialityLevel: item.confidentialityLevel, dueAt: item.dueAt,
-      daysUntilDue: describeDue(item.dueAt ? new Date(item.dueAt) : null, false, now).daysUntilDue,
+      daysUntilDue: describeDue(item.dueAt ? new Date(item.dueAt) : null, false, now, zone).daysUntilDue,
     }));
     // Setor ativo sem responsável nem suplente: avisa a chefia no mesmo dia, enquanto durar (REI-684). O aviso some quando alguém é indicado, e a chave
     // carrega quem consta no setor: uma nova lacuna (a pessoa indicada saiu) é um aviso novo, não o antigo já lido.
@@ -114,7 +131,7 @@ export class NotificationService {
       const moves = new SectorMoveService(this.pool);
       for (const sector of (await new SectorService(this.pool).list(session, spaceId)).filter((item) => item.status === 'active' && item.health === 'no_responsible')) {
         notices.push({
-          key: `sector_unattended:${sector.id}:${digest(`${sector.responsible?.subject ?? ''}|${sector.deputy?.subject ?? ''}`)}`, type: 'sector_unattended', workItemId: sector.id, title: sector.name, cnj: '',
+          key: `sector_unattended:${sector.id}:${digest(`${sector.responsible?.subject ?? ''}|${sector.deputy?.subject ?? ''}`)}`, spaceId, type: 'sector_unattended', workItemId: sector.id, title: sector.name, cnj: '',
           confidentialityLevel: 0, dueAt: null, daysUntilDue: null,
           sector: { id: sector.id, name: sector.name, headTitle: sector.headTitle, processCount: await moves.countIn(session.tenant, sector.id) },
         });
@@ -126,11 +143,11 @@ export class NotificationService {
     const shown: TaskRow[] = [];
     for (const row of rows) {
       const mine = row.assigneeIssuer === session.issuer && row.assigneeSubject === session.subject;
-      const found = taskNotices({ ...row, mine, pending: Boolean(row.pending), stageOverdue: Boolean(row.stageOverdue) }, canConfirm, now);
+      const found = taskNotices({ ...row, mine, pending: Boolean(row.pending), stageOverdue: Boolean(row.stageOverdue) }, canConfirm, now, zone);
       if (found.length) shown.push(row);
       for (const notice of found) {
         notices.push({
-          ...notice, workItemId: row.id, title: row.title, cnj: formatCnjNumber(row.cnjDigits),
+          ...notice, spaceId, workItemId: row.id, title: row.title, cnj: formatCnjNumber(row.cnjDigits),
           confidentialityLevel: row.confidentialityLevel as LawNotification['confidentialityLevel'],
           dueAt: row.dueAt?.toISOString() ?? null,
         });
@@ -143,11 +160,8 @@ export class NotificationService {
     [...scope, session.subject, session.issuer]);
     const seen = new Set(reads.map((row) => row.key));
     const firstSeen = await this.firstSeen(scope, session, notices.map((notice) => notice.key), now);
-    const items = notices.map((notice) => ({ ...notice, read: seen.has(notice.key), firstSeenAt: (firstSeen.get(notice.key) ?? now).toISOString(),
-      assigneeName: nameOf.get(notice.key) ?? null }))
-      .sort((left, right) => Number(left.read) - Number(right.read)
-        || LAW_NOTIFICATION_TYPES.indexOf(left.type) - LAW_NOTIFICATION_TYPES.indexOf(right.type));
-    return { items, unread: items.filter((item) => !item.read).length };
+    return notices.map((notice) => ({ ...notice, read: seen.has(notice.key), firstSeenAt: (firstSeen.get(notice.key) ?? now).toISOString(),
+      assigneeName: nameOf.get(notice.key) ?? null }));
   }
 
   /** Display names of the people of the unit, by issuer and subject. */
@@ -188,8 +202,12 @@ export class NotificationService {
   }
 
   /** Only notices the user has right now can be marked, so the table never takes arbitrary text. */
-  async markRead(session: LawSession, role: LawRole, spaceId: string, canConfirm: boolean, keys: readonly string[]): Promise<void> {
-    const current = new Set((await this.list(session, role, spaceId, canConfirm)).items.map((item) => item.key));
+  async markRead(session: LawSession, role: LawRole, spaceId: string, canConfirm: boolean, keys: readonly string[],
+    now = new Date()): Promise<void> {
+    // A leitura é gravada por espaço: no escopo agregado a tela marca cada aviso no espaço que ele traz.
+    if (isAllSpaces(spaceId)) throw new NotificationWorkspaceNotFoundError();
+    // O mesmo relógio da lista: só se marca o aviso que existe nesse instante.
+    const current = new Set((await this.list(session, role, spaceId, canConfirm, now)).items.map((item) => item.key));
     for (const key of keys.filter((item) => current.has(item))) {
       await this.pool.execute(`INSERT IGNORE INTO law_notification_reads
         (organization_id, unit_id, space_id, issuer, subject, notification_key) VALUES (?, ?, ?, ?, ?, ?)`,

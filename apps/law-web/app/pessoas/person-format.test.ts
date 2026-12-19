@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { LawPersonDetail } from '@fokus/contracts';
 import {
   checkEntry, draftOf, emptyEntries, ensurePrimary, formatPersonName, joinBirthplace, splitBirthplace, toRegistration, withEntry, withNature, withPrimary, type Draft,
 } from './person-form-model';
@@ -200,5 +201,28 @@ describe('formatPersonName', () => {
     expect(toRegistration(natural, today).body.fullName).toBe('Ian das Neves Santos');
     const legal = { ...withNature(draftOf(null), 'legal'), fullName: 'COMÉRCIO SINTÉTICO LTDA' } as Draft;
     expect(toRegistration(legal, today).body.fullName).toBe('COMÉRCIO SINTÉTICO LTDA');
+  });
+});
+
+describe('órgão superior no rascunho (REI-799)', () => {
+  const legal = { ...withNature(draftOf(null), 'legal'), fullName: '1ª Delegacia Territorial' } as Draft;
+
+  it('só envia o órgão superior da pessoa jurídica: no cadastro se houver, na edição sempre (nulo desvincula)', () => {
+    expect(toRegistration(legal, '2026-12-10').body).not.toHaveProperty('parentId');
+    expect(toRegistration({ ...legal, parentId: 'dpm' }, '2026-12-10').body).toMatchObject({ nature: 'legal', parentId: 'dpm' });
+    expect(toRegistration(legal, '2026-12-10', false).body).toMatchObject({ parentId: null });
+    expect(toRegistration({ ...legal, parentId: 'dpm' }, '2026-12-10', false).body).toMatchObject({ parentId: 'dpm' });
+    // Pessoa física nunca leva órgão superior.
+    expect(toRegistration({ ...draftOf(null), fullName: 'Ana', parentId: 'dpm' }, '2026-12-10').body).not.toHaveProperty('parentId');
+  });
+
+  it('parte do órgão superior da ficha e o descarta ao trocar para pessoa física', () => {
+    const detail: LawPersonDetail = { organizationId: 'o', unitId: 'u', id: 'dt', nature: 'legal', fullName: '1ª DT', tradeName: null, birthDate: null, birthplace: null,
+      parentId: 'dpm', parent: { id: 'dpm', label: 'Polícia Civil › DPM' }, createdAt: '2026-12-01T12:00:00.000Z', updatedAt: '2026-12-01T12:00:00.000Z',
+      documents: [], addresses: [], phones: [], whatsapps: [], emails: [], companies: [], members: [] };
+    const draft = draftOf(detail);
+    expect(draft.parentId).toBe('dpm');
+    expect(withNature(draft, 'natural').parentId).toBe('');
+    expect(draftOf({ ...detail, parentId: null, parent: null }).parentId).toBe('');
   });
 });

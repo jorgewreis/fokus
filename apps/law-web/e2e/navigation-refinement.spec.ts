@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authorization, mockApi, preferences, signedIn, type Replies } from './support';
+import { authorization, mockApi, preferences, session, signedIn, type Replies } from './support';
 import { installRgb } from './contrast';
 
 const dockReplies: Replies = {
@@ -54,24 +54,42 @@ const dockReplies: Replies = {
 };
 
 
-test('the module rail opens each module panel by keyboard and marks the current page', async ({ page }) => {
+test('the menu opens one module by keyboard and marks the current page', async ({ page }) => {
   await mockApi(page, dockReplies);
   await page.goto('/tasks');
   await expect(page).toHaveURL(/\/expedicoes\/tarefas$/);
   await expect(page.getByRole('heading', { name: 'Gestão de Expedições' })).toBeVisible();
-  const rail = page.getByRole('navigation', { name: 'Módulos' });
-  await expect(rail.getByRole('link')).toHaveText(['', '', 'E', 'P', 'A', 'S']);
   const nav = page.getByRole('navigation', { name: 'Navegação principal' });
-  await expect(nav).toContainText('Gestão de Expedições');
+  await expect(nav).toContainText('Expedições');
   await expect(nav.getByRole('link', { name: 'Tarefas e expedições' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('link', { name: 'Painel' })).not.toHaveAttribute('aria-current', 'page');
 
-  await rail.getByRole('link', { name: 'Gestão de Processos' }).focus();
+  await nav.getByRole('button', { name: 'Processos' }).focus();
   await page.keyboard.press('Enter');
+  await expect(nav.getByRole('button', { name: 'Expedições' })).toHaveAttribute('aria-expanded', 'false');
+  await expect(nav.getByRole('button', { name: 'Processos' })).toHaveAttribute('aria-expanded', 'true');
+  await nav.getByRole('link', { name: 'Painel', exact: true }).click();
   await expect(page).toHaveURL(/\/processos$/);
-  await expect(nav).toContainText('Gestão de Processos');
+  await expect(nav).toContainText('Processos');
   await expect(nav.getByRole('link', { name: 'Painel' })).toHaveAttribute('aria-current', 'page');
-  await expect(rail.getByRole('link', { name: 'Gestão de Processos' })).toHaveAttribute('aria-current', 'true');
+  await expect(nav.getByRole('button', { name: 'Processos' })).toHaveClass(/is-active/);
+});
+
+test('keeps the active page visible when sidebar animations are disabled', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await mockApi(page, dockReplies);
+  await page.goto('/tasks');
+  const nav = page.getByRole('navigation', { name: 'Navegação principal' });
+  const current = nav.getByRole('link', { name: 'Tarefas e expedições' });
+  await expect(current).toHaveAttribute('aria-current', 'page');
+  const animations = () => nav.evaluate((element) => element.getAnimations({ subtree: true })
+    .filter((item): item is CSSAnimation => item instanceof CSSAnimation)
+    .map((item) => item.animationName));
+  expect(await animations()).toEqual(expect.arrayContaining(['law-menu-light', 'law-menu-glint']));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect.poll(animations).toEqual([]);
+  await expect(current).toHaveAttribute('aria-current', 'page');
+  await expect(current).toHaveCSS('background-image', /^linear-gradient/);
 });
 
 test('old addresses move permanently to the module routes and keep the query', async ({ page }) => {
@@ -109,11 +127,23 @@ test('mobile menu closes on Escape, returns focus and does not overflow the view
   await expect(dialog).not.toBeVisible();
   await expect(open).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+
+  await open.click();
+  const account = dialog.getByRole('button', { name: 'Menu da sua conta' });
+  await account.click();
+  await expect(dialog.getByRole('link', { name: 'Minhas sessões' })).toBeInViewport();
+  await dialog.getByRole('link', { name: 'Minhas sessões' }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(page).toHaveURL(/\/minhas-sessoes$/);
 });
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`module rail and menu text contrast on the ${theme} theme`, async ({ page }) => {
-    await mockApi(page, { ...signedIn, 'GET /me/view-preferences/tasks': { status: 200, body: preferences } });
+  test(`module menu text contrast on the ${theme} theme`, async ({ page }) => {
+    await mockApi(page, {
+      ...signedIn,
+      'GET /auth/session': () => ({ status: 200, body: session, hold: new Promise((resolve) => setTimeout(resolve, theme === 'light' ? 600 : 150)) }),
+      'GET /me/view-preferences/tasks': { status: 200, body: preferences },
+    });
     await installRgb(page);
     await page.addInitScript((choice) => localStorage.setItem('fokus-law.theme', choice), theme);
     await page.goto('/tasks');
@@ -133,22 +163,18 @@ for (const theme of ['light', 'dark'] as const) {
       return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     }
 
-    // The module circles keep their dark letter readable on each module color.
-    const circles = await page.locator('.module-rail__module:not(.module-rail__module--home)').evaluateAll((links) => links.map((link) => [window.lawRgb(getComputedStyle(link).color), window.lawRgb(getComputedStyle(link).backgroundColor)]));
-    expect(circles.length).toBeGreaterThanOrEqual(2);
-    circles.forEach(([fg, bg]) => expect(ratio(fg!, bg!)).toBeGreaterThanOrEqual(4.5));
-    // A casa do Início não tem círculo: o traço claro precisa ler bem sobre o roxo do trilho.
-    const home = await page.locator('.module-rail__module--home').evaluate((link) => window.lawRgb(getComputedStyle(link).color));
-    expect(ratio(home, 'rgb(43, 21, 68)')).toBeGreaterThanOrEqual(4.5);
+    // Brand and module labels must remain legible on the sidebar in both themes.
+    const labels = page.locator('.law-navigation__brand, .law-navigation__module:not([aria-disabled=true])');
+    await expect(labels.nth(1)).toBeVisible();
+    const colors = await labels.evaluateAll((items) => items.map((item) => window.lawRgb(getComputedStyle(item).color)));
+    colors.forEach((fg) => expect(ratio(fg, 'rgb(40, 19, 51)')).toBeGreaterThanOrEqual(4.5));
 
     await page.setViewportSize({ width: 375, height: 800 });
     await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
-    const mobile = await page.locator('.module-mobile__section').evaluateAll((sections) => sections.flatMap((section) => {
-      const background = window.lawRgb(getComputedStyle(section).backgroundColor);
-      return [...section.querySelectorAll('.module-panel__link, .module-panel__caption, .module-panel__title')].map((item) => [window.lawRgb(getComputedStyle(item).color), background]);
-    }));
+    await expect(page.getByRole('dialog', { name: 'Navegação' }).locator('.module-panel__link').first()).toBeVisible();
+    const mobile = await page.getByRole('navigation', { name: 'Navegação móvel' }).locator('.law-navigation__brand, .law-navigation__module:not([aria-disabled=true])').evaluateAll((items) => items.map((item) => window.lawRgb(getComputedStyle(item).color)));
     expect(mobile.length).toBeGreaterThan(4);
-    mobile.forEach(([fg, bg]) => expect(ratio(fg!, bg!)).toBeGreaterThanOrEqual(4.5));
+    mobile.forEach((fg) => expect(ratio(fg, 'rgb(40, 19, 51)')).toBeGreaterThanOrEqual(4.5));
   });
 }
 
@@ -182,17 +208,22 @@ test('embedded mobile navigation remains vertical and clear of the host header',
   expect(barBox).not.toBeNull();
   expect(closeBox).not.toBeNull();
   expect(closeBox!.y).toBeGreaterThanOrEqual(barBox!.y + barBox!.height);
-  // 36: sem profiles.read nem audit.read, Gestão do Sistema mostra só Agenda e Unidade (REI-716, REI-720).
-  await expect(dialog.locator('.module-panel__link')).toHaveCount(29);
-  for (const list of await dialog.locator('.module-panel__list').all()) {
-    await expect(list).toHaveCSS('display', 'grid');
-    expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-    const links = list.locator('a');
-    for (let i = 0; i < await links.count(); i++) {
-      await links.nth(i).scrollIntoViewIfNeeded();
-      await expect(links.nth(i)).toBeVisible();
+  // Cada módulo abre separadamente; todos os destinos continuam acessíveis no diálogo.
+  let linksSeen = 0;
+  for (const trigger of await dialog.locator('.law-navigation__module').all()) {
+    if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
+    linksSeen += await dialog.locator('.module-panel__link').count();
+    for (const list of await dialog.locator('.module-panel__list').all()) {
+      await expect(list).toHaveCSS('display', 'grid');
+      expect(await list.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      const links = list.locator('a');
+      for (let i = 0; i < await links.count(); i++) {
+        await links.nth(i).scrollIntoViewIfNeeded();
+        await expect(links.nth(i)).toBeVisible();
+      }
     }
   }
+  expect(linksSeen).toBe(30);
   await expect(close).toBeInViewport();
   await close.click();
   await expect(dialog).not.toBeVisible();
@@ -214,6 +245,37 @@ test('standalone mobile menu does not reserve the embedded header offset', async
   expect(box).not.toBeNull();
   expect(box!.y).toBeLessThan(64);
   await expect(dialog.locator('.module-panel__list').first()).toHaveCSS('display', 'grid');
+});
+
+test('the mobile drawer keeps its close button and profile in view while the module list scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await mockApi(page, dockReplies);
+  await page.goto('/tasks');
+  const open = page.getByRole('button', { name: 'Abrir menu de navegação' });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Navegação' });
+  const profile = dialog.getByRole('group', { name: 'Sua sessão' });
+  const close = dialog.getByRole('button', { name: 'Fechar' });
+
+  expect(await dialog.boundingBox()).toMatchObject({ x: 12, width: 296 });
+  await expect(profile).toBeInViewport({ ratio: 1 });
+  const before = await profile.boundingBox();
+  await dialog.getByRole('button', { name: 'Antigo', exact: true }).click();
+  const lastLink = dialog.locator('.module-panel__link').last();
+  await lastLink.scrollIntoViewIfNeeded();
+  await expect(lastLink).toBeInViewport({ ratio: 1 });
+  expect(await profile.boundingBox()).toEqual(before);
+  await expect(close).toBeInViewport({ ratio: 1 });
+
+  await page.mouse.click(4, 4);
+  await expect(dialog).not.toBeVisible();
+  await expect(open).toBeFocused();
+  await page.setViewportSize({ width: 767, height: 568 });
+  await open.click();
+  await expect(dialog).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(dialog).not.toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Navegação principal' })).toBeVisible();
 });
 
 
@@ -260,7 +322,7 @@ for (const { width, top, height } of [{ width: 767, top: 8, height: 56 }, { widt
       await expect(pilot.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
     } else {
       await expect(pilot.locator('.app-topbar')).toBeHidden();
-      const session = pilot.getByRole('group', { name: 'Sua sessão' });
+      const session = pilot.locator('.app-topbar').getByRole('group', { name: 'Sua sessão' });
       await expect(session).toBeVisible();
       const sessionBox = await session.boundingBox();
       expect(sessionBox!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);

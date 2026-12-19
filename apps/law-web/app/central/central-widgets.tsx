@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { useNotifications } from '../tasks/use-notifications';
 import { useSignatures } from '../tasks/use-signatures';
 import { useTaskList } from '../tasks/use-task-list';
-import { KpiChange, LoadingState, Icon } from '@fokus/ui';
+import { Button, KpiChange, LoadingState, Icon, StateCard } from '@fokus/ui';
 import { Count, Pills, Ring } from '../analytics/charts';
 import { CubeMatrix } from './cube-matrix';
 import { DeadlinesChart } from './deadlines-chart';
@@ -46,6 +46,12 @@ export function TaskDataProvider({ base, children }: { base: string; children: R
     const timer = setInterval(() => { if (document.visibilityState === 'visible') reload(); }, CENTRAL_LIVE_EVERY_MS);
     return () => clearInterval(timer);
   }, [reload]);
+  if (error === 'failed' && !list) {
+    return <StateCard tone="alert" title="Não foi possível carregar as tarefas da central">
+      <p>O serviço não respondeu. Nenhuma informação foi alterada.</p>
+      <Button onClick={reload}>Tentar novamente</Button>
+    </StateCard>;
+  }
   return <TaskDataContext.Provider value={{ list, error, days: history.days ?? [] }}>{children}</TaskDataContext.Provider>;
 }
 
@@ -98,9 +104,9 @@ export function KpiWidget({ kind }: { kind: KpiId }) {
 
 /** Bars with the tasks due on each of the last 15 days, counted live by the API. */
 export function DeadlinesWidget({ base }: WidgetProps) {
-  const { days, failed } = useCentralDeadlines(base);
+  const { days, failed, reload } = useCentralDeadlines(base);
   const [scope, setScope] = useState<'all' | 'open'>('all');
-  if (failed) return <p className="central-note" role="alert">Não foi possível carregar os prazos.</p>;
+  if (failed) return <div className="central-note" role="alert"><p>Não foi possível carregar os prazos.</p><Button onClick={reload}>Tentar novamente</Button></div>;
   if (!days) return <LoadingState variant="lines" label="Carregando…" />;
   return (
     <>
@@ -126,12 +132,16 @@ function pendency(item: LawNotification): { dot: string; meta: string } {
 export function PendenciesWidget({ base }: WidgetProps) {
   const notices = useNotifications(base, null);
   const signatures = useSignatures(base, null);
-  if (notices.failed && !notices.list) return <p className="central-note" role="alert">Não foi possível carregar as pendências.</p>;
-  if (!notices.list || (!signatures.items && !signatures.failed)) return <LoadingState variant="lines" label="Carregando…" />;
-  const urgent = notices.list.items.filter((item) => item.type !== 'signature').slice(0, 2);
+  if (!notices.list && !notices.failed) return <LoadingState variant="lines" label="Carregando…" />;
+  if (!signatures.items && !signatures.failed) return <LoadingState variant="lines" label="Carregando…" />;
+  const urgent = (notices.list?.items ?? []).filter((item) => item.type !== 'signature').slice(0, 2);
   const waiting = signatures.items?.length ?? 0;
   return (
     <ul className="central-pendencies">
+      {notices.failed && !notices.list && <li role="alert">
+        <span className="central-pendencies__text"><strong>Não foi possível carregar as pendências</strong><small>Nenhuma informação foi alterada.</small></span>
+        <Button onClick={notices.reload}>Tentar novamente</Button>
+      </li>}
       {urgent.map((item) => {
         const { dot, meta } = pendency(item);
         return (
@@ -142,14 +152,19 @@ export function PendenciesWidget({ base }: WidgetProps) {
           </li>
         );
       })}
-      <li>
-        <span className={`central-dot ${waiting ? 'central-dot--soon' : ''}`} aria-hidden="true" />
-        <span className="central-pendencies__text">
-          <strong>{waiting ? `${waiting} ${waiting === 1 ? 'assinatura pendente' : 'assinaturas pendentes'}` : 'Sem assinaturas pendentes'}</strong>
-          <small>Assinaturas</small>
-        </span>
-        {waiting > 0 && <Link className="central-open" href="/expedicoes/tarefas">Abrir</Link>}
-      </li>
+      {signatures.failed && !signatures.items
+        ? <li role="alert">
+          <span className="central-pendencies__text"><strong>Não foi possível carregar as assinaturas</strong><small>O resumo das assinaturas está indisponível.</small></span>
+          <Button onClick={signatures.reload}>Tentar novamente</Button>
+        </li>
+        : <li>
+          <span className={`central-dot ${waiting ? 'central-dot--soon' : ''}`} aria-hidden="true" />
+          <span className="central-pendencies__text">
+            <strong>{waiting ? `${waiting} ${waiting === 1 ? 'assinatura pendente' : 'assinaturas pendentes'}` : 'Sem assinaturas pendentes'}</strong>
+            <small>Assinaturas</small>
+          </span>
+          {waiting > 0 && <Link className="central-open" href="/expedicoes/tarefas">Abrir</Link>}
+        </li>}
     </ul>
   );
 }

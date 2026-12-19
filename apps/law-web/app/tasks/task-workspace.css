@@ -6,3 +6,6 @@
 .tasks-active-filters strong { color: var(--law-ink); }
 .tasks-report p { margin: 0 0 4px; }
 .tasks-views { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0; }
+/* REI-830: a lista com todos os espaços diz o escopo e o espaço de cada grupo. */
+.tasks-scope { margin: 8px 0; color: var(--law-text-support); font-size: 13px; }
+.tasks-scope-note { max-width: 220px; white-space: normal; }

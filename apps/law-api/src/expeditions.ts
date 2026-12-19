@@ -1,4 +1,5 @@
 import { adjustToBusinessDay, loadCalendarFor } from './unit-calendar.js';
+import { DEFAULT_DEADLINE_RULE, DeadlineEngine, type DeadlineRule } from './deadline-engine.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { expeditionWorkspacePreset, type LawAllocationDraw, type LawAllocationCreationMode, type LawAllocationOrigin, type LawExpedition, type LawExpeditionDocument, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplate, type LawExpeditionTemplateRegistration, type LawStandaloneTaskRegistration, type ExpeditionPriority, type LawExpeditionTaskAddition, type LawExpeditionUpdate, type LawWorkTaskUpdate, LAW_SIGNATURE_STAGE, type LawSignatureChoice, type LawFieldCondition, type LawFieldMoment } from '@fokus/contracts';
@@ -15,6 +16,7 @@ import { evaluateTemplateConditions, isValidCnjNumber, type LawExpeditionConditi
 import { normalizeRegisteredTaskPoints } from './production-score.js';
 import { requestSignature, withdrawSignature, assertStillSigner } from './signatures.js';
 import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionCustomFieldError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
+import { recordAudit } from './audit-log.js';
 export * from './expedition-errors.js';
 
 type CorrectableRow = RowDataPacket & {
@@ -70,6 +72,33 @@ export type TemplateTask = { title: string; dueInDays: number; entry?: 'always' 
 const conditionsOf = (task: TemplateTask): readonly LawExpeditionCondition[] =>
   task.conditions ?? (task.question !== undefined ? [{ question: task.question, answer: 'yes' as const }] : []);
 type ExpeditionTemplateSource = { templateId: string; version: number; tasks: readonly TemplateTask[] };
+
+/** Regras de um modelo de expedição antes de gravar (usadas também pela carga inicial, REI-693). Lança TypeError. */
+export function validateExpeditionTemplateInput(input: LawExpeditionTemplateRegistration): void {
+  if (!input.name.trim() || input.name.trim() !== input.name || input.name.length > 160 || input.tasks.length < 1 || input.tasks.length > 100
+    || input.tasks.some((task) => !task.title.trim() || task.title.trim() !== task.title || task.title.length > 500
+      || !Number.isInteger(task.dueInDays) || task.dueInDays < 1 || task.dueInDays > 3650)) {
+    throw new TypeError('Invalid expedition template.');
+  }
+  const questions = input.questions ?? [];
+  if (questions.length > 20 || questions.some((text) => !text.trim() || text.trim() !== text || text.length > 200)
+    || new Set(questions.map((text) => text.toLowerCase())).size !== questions.length) throw new TypeError('Invalid expedition template questions.');
+  for (const task of input.tasks) {
+    const entry = task.entry ?? 'always';
+    if (entry === 'conditional') {
+      const conditions = conditionsOf(task);
+      if (conditions.length < 1 || conditions.length > 6) throw new TypeError('A conditional task needs from one to six conditions.');
+      conditions.forEach((condition, index) => {
+        if (!Number.isInteger(condition.question) || condition.question < 1 || condition.question > questions.length
+          || (condition.answer !== 'yes' && condition.answer !== 'no')
+          || (index === 0 ? condition.join !== undefined : condition.join !== 'and' && condition.join !== 'or')) {
+          throw new TypeError('A conditional task needs valid conditions on the template questions.');
+        }
+      });
+    } else if (task.question !== undefined || task.conditions !== undefined) throw new TypeError('Only a conditional task depends on a question.');
+  }
+  if (!input.tasks.some((task) => (task.entry ?? 'always') === 'always')) throw new TypeError('A template needs at least one task that always enters.');
+}
 
 const DOCUMENT_TEXT_LIMITS = { type: 80, number: 60, recipient: 200, originSector: 80, fulfillmentSector: 80 } as const;
 
@@ -525,12 +554,14 @@ export class ExpeditionService {
     // O modelo de tarefa dá a pontuação, o piso de prioridade, a regra de alocação e o prazo máximo; quem cria não os ajusta.
     let terms: ModelTaskTerms | undefined;
     let maximumDays = 0;
+    let deadlineRule: DeadlineRule = DEFAULT_DEADLINE_RULE;
     let modelName = '';
     if (input.taskModelId) {
       const model = (await new TaskModelService(this.pool).list(session, spaceId)).find((candidate) => candidate.id === input.taskModelId && candidate.status === 'active');
       const current = model?.versions.find((candidate) => candidate.number === model.currentVersion);
       if (!model || !current) throw new TypeError('Unknown task model.');
       maximumDays = current.maximumDays;
+      deadlineRule = current.deadlineRule;
       modelName = model.name;
       terms = { priority: effectivePriority('medium', current.minimumPriority), points: current.points, rules: current.rules, modelId: model.id,
         version: current.number, daysPerLevel: current.overdueDaysPerLevel, hasStages: current.stages.length > 0 };
@@ -541,7 +572,14 @@ export class ExpeditionService {
       throw new TypeError('Invalid standalone task.');
     }
     // O limite do modelo vale para o prazo pedido; o dia sem expediente só empurra o vencimento para o dia útil seguinte.
-    const dueAt = await this.businessDue(this.pool, session, requestedDue);
+    // Prazo em dias (do modelo ou pedido) passa pelo motor de prazos com a regra do modelo (REI-841) e guarda a origem da
+    // contagem, para ser recalculado quando a Agenda mudar. Prazo com data marcada só vai ao próximo dia em que o prazo corre.
+    const countedDays = input.dueAt === undefined ? (input.dueInDays ?? (terms ? maximumDays : undefined)) : undefined;
+    const deadlineStart = new Date();
+    const deadlineOrigin = countedDays === undefined ? null : { rule: deadlineRule, startedAt: deadlineStart, days: countedDays };
+    const dueAt = deadlineOrigin
+      ? await new DeadlineEngine(this.pool).count(session.tenant, deadlineStart, deadlineOrigin.days, deadlineOrigin.rule)
+      : await this.businessDue(this.pool, session, requestedDue);
     const initialStage = input.stage ?? 'pending';
     // Waiting for a signature is reached by asking for it, so that the request exists.
     if (initialStage === LAW_SIGNATURE_STAGE) throw new TypeError('Unknown initial stage.');
@@ -605,6 +643,9 @@ export class ExpeditionService {
         title, process.processId, terms?.priority ?? 'medium', process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject,
         allocation.origin, awaitsConfirmation(allocation), allowSelfClaimWhenAllocated, dueAt,
       ]);
+      if (deadlineOrigin) await connection.execute(`UPDATE law_work_items SET deadline_rule = ?, deadline_started_at = ?, deadline_days = ?
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
+      [deadlineOrigin.rule, deadlineOrigin.startedAt, deadlineOrigin.days, session.tenant.organizationId, session.tenant.unitId, spaceId, id]);
       if (terms) await connection.execute(`INSERT INTO law_task_model_tracking
         (organization_id, unit_id, space_id, task_id, model_id, model_version_number, base_priority, days_per_level, stage_position)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, id, terms.modelId,
@@ -908,10 +949,7 @@ export class ExpeditionService {
     if (!rows.length) return null;
     const root = rows.find((row) => row.typeCode === 'expedition');
     if (!root || !root.processId) return null;
-    if (root.processConfidentialityLevel >= 2) await this.pool.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'expedition.read'))`,
-    [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, root.processId]);
+    if (root.processConfidentialityLevel >= 2) await recordAudit(this.pool, session, { action: 'process.content.accessed', resourceType: 'process', resourceId: root.processId, data: { source: 'expedition.read' } });
     const [documents] = await this.pool.execute<Array<RowDataPacket & { type: string; number: string | null; recipient: string | null;
       fulfillmentSector: string | null; plannedSendDate: string | null }>>(`SELECT document_type AS type, document_number AS number,
       recipient, fulfillment_sector AS fulfillmentSector, DATE_FORMAT(planned_send_date, '%Y-%m-%d') AS plannedSendDate
@@ -1019,10 +1057,7 @@ export class ExpeditionService {
       FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1`,
     [session.tenant.organizationId, session.tenant.unitId, processId]);
     if (!processes[0] || !await canReadProcessInScope(this.pool, processes[0], session, role)) return null;
-    if (processes[0].confidentialityLevel >= 2) await this.pool.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'task.stage_history'))`,
-    [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, processes[0].processId]);
+    if (processes[0].confidentialityLevel >= 2) await recordAudit(this.pool, session, { action: 'process.content.accessed', resourceType: 'process', resourceId: processes[0].processId, data: { source: 'task.stage_history' } });
     const [history] = await this.pool.execute<Array<RowDataPacket & {
       fromStage: string; toStage: string; actorSubject: string; occurredAt: Date | string; reason: string | null;
     }>>(`SELECT fromState.code AS fromStage, toState.code AS toStage, history.actor_subject AS actorSubject, history.reason,
@@ -1163,6 +1198,9 @@ export class ExpeditionService {
       await connection.execute(`UPDATE law_work_items SET title = ?, due_at = ?
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
       [input.title ?? item.title, dueAt ?? item.dueAt, session.tenant.organizationId, session.tenant.unitId, spaceId, item.id]);
+      // Prazo marcado à mão deixa de ser contagem (REI-841): a mudança da Agenda não o recalcula mais.
+      if (changes.dueAt) await connection.execute(`UPDATE law_work_items SET deadline_rule = NULL, deadline_started_at = NULL, deadline_days = NULL
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`, [session.tenant.organizationId, session.tenant.unitId, spaceId, item.id]);
       await this.audit(connection, session, 'work.task.updated', 'work_item', item.id, { changes });
     });
   }
@@ -1344,36 +1382,11 @@ export class ExpeditionService {
   }
 
   private async audit(connection: PoolConnection, session: LawSession, action: string, resourceType: string, resourceId: string, eventData: Record<string, unknown>): Promise<void> {
-    await connection.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
-      session.issuer, session.subject, action, resourceType, resourceId, JSON.stringify(eventData)]);
+    await recordAudit(connection, session, { action: action, resourceType: resourceType, resourceId: resourceId, data: eventData });
   }
 
   private validateTemplateInput(input: LawExpeditionTemplateRegistration): void {
-    if (!input.name.trim() || input.name.trim() !== input.name || input.name.length > 160 || input.tasks.length < 1 || input.tasks.length > 100
-      || input.tasks.some((task) => !task.title.trim() || task.title.trim() !== task.title || task.title.length > 500
-        || !Number.isInteger(task.dueInDays) || task.dueInDays < 1 || task.dueInDays > 3650)) {
-      throw new TypeError('Invalid expedition template.');
-    }
-    const questions = input.questions ?? [];
-    if (questions.length > 20 || questions.some((text) => !text.trim() || text.trim() !== text || text.length > 200)
-      || new Set(questions.map((text) => text.toLowerCase())).size !== questions.length) throw new TypeError('Invalid expedition template questions.');
-    for (const task of input.tasks) {
-      const entry = task.entry ?? 'always';
-      if (entry === 'conditional') {
-        const conditions = conditionsOf(task);
-        if (conditions.length < 1 || conditions.length > 6) throw new TypeError('A conditional task needs from one to six conditions.');
-        conditions.forEach((condition, index) => {
-          if (!Number.isInteger(condition.question) || condition.question < 1 || condition.question > questions.length
-            || (condition.answer !== 'yes' && condition.answer !== 'no')
-            || (index === 0 ? condition.join !== undefined : condition.join !== 'and' && condition.join !== 'or')) {
-            throw new TypeError('A conditional task needs valid conditions on the template questions.');
-          }
-        });
-      } else if (task.question !== undefined || task.conditions !== undefined) throw new TypeError('Only a conditional task depends on a question.');
-    }
-    if (!input.tasks.some((task) => (task.entry ?? 'always') === 'always')) throw new TypeError('A template needs at least one task that always enters.');
+    validateExpeditionTemplateInput(input);
   }
 
   private async requireActiveSpace(connection: PoolConnection, session: LawSession, spaceId: string): Promise<void> {

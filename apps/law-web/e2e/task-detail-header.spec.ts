@@ -58,7 +58,7 @@ async function assertHierarchy(page: Page, panel: ReturnType<Page['getByRole']>)
   await expect(header).toBeVisible();
   await expect(header.getByText('Processo', { exact: true })).toBeVisible();
   await expect(header.locator('.panel-detail-header__cnj-number')).toHaveText(cnj);
-  await expect(header.getByLabel('Processo sigiloso')).toBeVisible();
+  await expect(header.getByLabel('Sigilo 1 · Segredo de justiça')).toBeVisible();
   await expect(header).toContainText('Ação sintética');
   await expect(header).toContainText('Ofício');
   await expect(header).toContainText('Situação: Aberta');

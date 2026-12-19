@@ -27,8 +27,43 @@ import {
  * polyfill pesaria em toda tela. Quando o Safari o lançar, a troca fica toda neste arquivo.
  */
 
-/** Fuso da unidade (Ilhéus, Bahia). É o mesmo que o servidor usa para recusar data retroativa e contar prazos. */
+/** Fuso padrão das unidades (America/Bahia), enquanto a sessão não diz outro. */
 export const COURT_TIME_ZONE = 'America/Bahia';
+
+/**
+ * Fuso da unidade da sessão (REI-830). O servidor manda `unitTimeZone` em `/auth/session`, e o shell o aplica aqui
+ * antes de mostrar as telas: toda conta de dia e todo formatador deste arquivo passam a usá-lo. Só o navegador troca
+ * o fuso: no servidor o módulo é dividido entre requisições de unidades diferentes, então a renderização do servidor
+ * fica no fuso padrão. As telas leem os dados no navegador; texto com data desenhado no servidor precisa de
+ * `suppressHydrationWarning`, porque a hidratação não corrige texto diferente (o banner de suporte faz isso).
+ */
+let courtZone = COURT_TIME_ZONE;
+
+/** O fuso em que as datas estão sendo cortadas e mostradas agora. */
+export const courtTimeZone = (): string => courtZone;
+
+/** Nome IANA que o `Intl` deste navegador conhece. */
+export function isKnownTimeZone(zone: unknown): zone is string {
+  if (typeof zone !== 'string' || zone.length === 0 || zone.length > 64) return false;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: zone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Passa a usar o fuso da unidade; um valor ausente ou desconhecido volta ao padrão. Devolve o fuso aplicado. */
+export function applyCourtTimeZone(zone: string | null | undefined): string {
+  if (typeof window === 'undefined') return courtZone;
+  courtZone = isKnownTimeZone(zone) ? zone : COURT_TIME_ZONE;
+  return courtZone;
+}
+
+/** Só para testes: troca o fuso também fora do navegador. */
+export function setCourtTimeZoneForTests(zone: string): void {
+  courtZone = isKnownTimeZone(zone) ? zone : COURT_TIME_ZONE;
+}
 
 /** `AAAA-MM-DD`, dia no calendário da unidade. */
 export type CivilDay = string;
@@ -48,17 +83,26 @@ const support = (day: CivilDay): Date => parseISO(day);
 const fromSupport = (date: Date): CivilDay => civilDay(date.getFullYear(), date.getMonth(), date.getDate());
 
 type WallClock = { year: number; month: number; day: number; hour: number; minute: number; second: number };
-const wallFormat = new Intl.DateTimeFormat('en-US', {
-  timeZone: COURT_TIME_ZONE, hourCycle: 'h23',
-  year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
-});
+const wallFormats = new Map<string, Intl.DateTimeFormat>();
+function wallFormat(): Intl.DateTimeFormat {
+  let found = wallFormats.get(courtZone);
+  if (!found) {
+    found = new Intl.DateTimeFormat('en-US', {
+      timeZone: courtZone, hourCycle: 'h23',
+      year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric',
+    });
+    wallFormats.set(courtZone, found);
+  }
+  return found;
+}
 /** O instante lido no relógio da unidade. */
 function wallClock(date: Date): WallClock {
-  const part = (type: Intl.DateTimeFormatPartTypes) => Number(wallFormat.formatToParts(date).find((item) => item.type === type)?.value);
+  const parts = wallFormat().formatToParts(date);
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((item) => item.type === type)?.value);
   return { year: part('year'), month: part('month') - 1, day: part('day'), hour: part('hour'), minute: part('minute'), second: part('second') };
 }
 const wallAsUtc = (wall: WallClock): number => Date.UTC(wall.year, wall.month, wall.day, wall.hour, wall.minute, wall.second);
-/** Quanto a unidade está à frente de UTC nesse instante, em minutos (-180 na Bahia). */
+/** Quanto a unidade está à frente de UTC nesse instante, em minutos (-180 na Bahia, -240 em Manaus). */
 const offsetAt = (time: number): number => Math.round((wallAsUtc(wallClock(new Date(time))) - Math.floor(time / 1000) * 1000) / MINUTE_MS);
 /** O instante em que o relógio da unidade marca essa hora. */
 function courtInstant(wall: WallClock): number {
@@ -110,6 +154,17 @@ export function courtMidnight(day: CivilDay): string {
   return `${civilDay(wall.year, wall.month, wall.day)}T${pad(wall.hour)}:${pad(wall.minute)}:${pad(wall.second)}${offsetLabel(offsetAt(time))}`;
 }
 
+/**
+ * Meio-dia do dia civil na unidade, como ISO com o deslocamento do fuso (`2026-12-14T12:00:00-03:00` na Bahia). Um prazo
+ * digitado só com o dia vale o dia inteiro, e o meio-dia fica no mesmo dia em qualquer fuso vizinho.
+ */
+export function courtNoon(day: CivilDay): string {
+  const [year, month, date] = day.split('-').map(Number);
+  const time = courtInstant({ year: year!, month: month! - 1, day: date!, hour: 12, minute: 0, second: 0 });
+  const wall = wallClock(new Date(time));
+  return `${civilDay(wall.year, wall.month, wall.day)}T${pad(wall.hour)}:${pad(wall.minute)}:${pad(wall.second)}${offsetLabel(offsetAt(time))}`;
+}
+
 /** O texto de um campo `datetime-local` (`AAAA-MM-DDTHH:MM`) lido como hora de relógio na unidade. */
 export function fromCourtLocal(value: string): Date {
   const [day = '', time = '00:00'] = value.split('T');
@@ -135,7 +190,7 @@ function formatter(options: Intl.DateTimeFormatOptions, timeZone: string): Intl.
 /** Um instante em pt-BR, no fuso da unidade. Sem opções, sai como `toLocaleString` (`14/12/2026, 21:03:05`). */
 export function formatInCourt(instant: Instant, options: Intl.DateTimeFormatOptions = { dateStyle: 'short', timeStyle: 'medium' }): string {
   const date = asDate(instant);
-  return Number.isNaN(date.getTime()) ? '' : formatter(options, COURT_TIME_ZONE).format(date);
+  return Number.isNaN(date.getTime()) ? '' : formatter(options, courtZone).format(date);
 }
 
 /** Só a data do instante, `14/12/2026`, no fuso da unidade. */

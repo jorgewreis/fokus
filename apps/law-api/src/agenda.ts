@@ -1,10 +1,14 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
-import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { hasLawPermission } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { DEFAULT_UNIT_TIME_ZONE, safeTimeZone, unitTimeZones, zonedDay } from './unit-time-zone.js';
+import { recordAudit } from './audit-log.js';
+import { emit } from './domain-events.js';
+import { lawEventSuspendsDeadlines, lawNationalHolidays } from '@fokus/contracts';
 
 /**
  * Agenda da unidade (REI-715): feriados, dias sem expediente e afastamentos de servidores.
@@ -25,6 +29,11 @@ export type CalendarEvent = {
   endsOn: string;
   description: string;
   coverage: CalendarEventCoverage;
+  /**
+   * Política de suspensão dos prazos (REI-841). Ausente ou nulo: vale o padrão, em que o expediente integral suspende e o
+   * meio expediente não. Verdadeiro ou falso grava a decisão do tribunal para aquele evento.
+   */
+  suspendsDeadlines?: boolean | null;
 };
 export type CalendarEventInput = Omit<CalendarEvent, 'id'>;
 
@@ -92,9 +101,9 @@ function requireRange(from: string, to: string): void {
   if (!isCalendarDate(from) || !isCalendarDate(to) || to < from || spanInDays(from, to) > MAX_RANGE_DAYS) throw new AgendaInvalidError('range');
 }
 
-/** Hoje no fuso da unidade (America/Bahia), em AAAA-MM-DD. */
-export function todayInUnit(now: Date = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bahia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+/** Hoje no fuso informado (o da unidade; sem ele, o padrão das unidades), em AAAA-MM-DD. */
+export function todayInUnit(now: Date = new Date(), zone: string = DEFAULT_UNIT_TIME_ZONE): string {
+  return zonedDay(now, safeTimeZone(zone));
 }
 
 /**
@@ -115,6 +124,7 @@ function requireNotRetroactive(input: { startsOn: string; endsOn: string }, guar
 
 export function validateEvent(input: CalendarEventInput, guard: PeriodGuard = {}): CalendarEventInput {
   if (!EVENT_KINDS.includes(input.kind) || !EVENT_COVERAGES.includes(input.coverage)) throw new AgendaInvalidError('kind');
+  if (input.suspendsDeadlines !== undefined && input.suspendsDeadlines !== null && typeof input.suspendsDeadlines !== 'boolean') throw new AgendaInvalidError('kind');
   if (!isCalendarDate(input.startsOn) || !isCalendarDate(input.endsOn) || input.endsOn < input.startsOn) throw new AgendaInvalidError('period');
   if (spanInDays(input.startsOn, input.endsOn) > 366) throw new AgendaInvalidError('period');
   requireNotRetroactive(input, guard);
@@ -141,19 +151,46 @@ export function validateAbsence(input: AbsenceInput, guard: PeriodGuard = {}): A
 /**
  * Calendário de expediente da unidade. Sábado e domingo não são dias úteis; também não são os dias cobertos por um
  * evento de expediente integral (feriado, ponto facultativo, recesso ou dia sem expediente). Meio expediente continua
- * sendo dia útil. Serve aos prazos (REI-717) e à distribuição (REI-718).
+ * sendo dia útil. Serve à distribuição (REI-718) e ao atraso em dias úteis.
+ *
+ * Os prazos (REI-717, REI-841) perguntam outra coisa: se o prazo corre no dia. Isso segue a política de suspensão de cada
+ * evento (`lawEventSuspendsDeadlines`); sem política gravada, coincide com o expediente integral.
  */
 export class UnitCalendar {
   private readonly closed: Array<{ startsOn: string; endsOn: string }>;
+  private readonly suspended: Array<{ startsOn: string; endsOn: string }>;
+  private readonly reduced: Array<{ startsOn: string; endsOn: string }>;
 
-  constructor(events: ReadonlyArray<Pick<CalendarEvent, 'startsOn' | 'endsOn' | 'coverage'>>) {
+  /** `zone`: fuso da unidade (REI-836), com que os instantes de prazo viram dias deste calendário. */
+  constructor(events: ReadonlyArray<Pick<CalendarEvent, 'startsOn' | 'endsOn' | 'coverage' | 'suspendsDeadlines'>>, readonly zone: string = DEFAULT_UNIT_TIME_ZONE) {
     this.closed = events.filter((event) => event.coverage === 'full').map(({ startsOn, endsOn }) => ({ startsOn, endsOn }));
+    this.suspended = events.filter((event) => lawEventSuspendsDeadlines(event)).map(({ startsOn, endsOn }) => ({ startsOn, endsOn }));
+    this.reduced = events.filter((event) => event.coverage === 'half' && !lawEventSuspendsDeadlines(event)).map(({ startsOn, endsOn }) => ({ startsOn, endsOn }));
+  }
+
+  /** Expediente reduzido que não suspende prazos (meio expediente): o prazo corre, mas o vencimento não fica nele no CPC. */
+  isReducedDay(date: string): boolean {
+    return this.reduced.some((event) => event.startsOn <= date && date <= event.endsOn);
   }
 
   isBusinessDay(date: string): boolean {
     const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
     if (weekday === 0 || weekday === 6) return false;
     return !this.closed.some((event) => event.startsOn <= date && date <= event.endsOn);
+  }
+
+  /** O prazo corre neste dia: não é fim de semana nem está dentro de um evento que suspende prazos. */
+  isDeadlineDay(date: string): boolean {
+    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+    if (weekday === 0 || weekday === 6) return false;
+    return !this.suspended.some((event) => event.startsOn <= date && date <= event.endsOn);
+  }
+
+  /** A própria data, se o prazo corre nela; senão o primeiro dia seguinte em que corre (CPP, art. 798, § 3º; CPC, art. 224, § 1º). */
+  nextDeadlineDay(date: string): string {
+    let day = dayNumber(date);
+    for (let guard = 0; guard < 4000; guard += 1, day += 1) if (this.isDeadlineDay(fromDayNumber(day))) return fromDayNumber(day);
+    throw new AgendaInvalidError('calendar');
   }
 
   /** Dias úteis de `from` a `to`, contando os dois extremos. */
@@ -199,13 +236,16 @@ export class AbsenceProtector {
   }
 }
 
-type EventRow = RowDataPacket & { id: string; kind: CalendarEventKind; startsOn: string; endsOn: string; description: string; coverage: CalendarEventCoverage };
+type EventRow = RowDataPacket & {
+  id: string; kind: CalendarEventKind; startsOn: string; endsOn: string; description: string; coverage: CalendarEventCoverage; suspendsDeadlines?: number | boolean | null;
+};
 type AbsenceRow = RowDataPacket & {
   id: string; subject: string; displayName: string | null; startsOn: string; endsOn: string; kind: AbsenceKind;
   reasonSealed: Buffer | null; noteSealed: Buffer | null;
 };
 
-const eventColumns = `event_id AS id, kind, DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn, DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn, description, coverage`;
+const eventColumns = `event_id AS id, kind, DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn, DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn, description, coverage,
+  suspends_deadlines AS suspendsDeadlines`;
 
 const FOLLOW_UP_TASKS = 20;
 export type AbsenceFollowUp = {
@@ -226,9 +266,21 @@ export class AgendaService {
     this.protector = new AbsenceProtector(secret);
   }
 
+  /** Fuso da unidade da sessão (REI-836): o "hoje" da regra de retroatividade e o dia dos prazos seguem a unidade. */
+  private zone(session: LawSession): Promise<string> {
+    return unitTimeZones(this.pool).zoneOf(session.tenant);
+  }
+
+  private async today(session: LawSession): Promise<string> {
+    return todayInUnit(new Date(), await this.zone(session));
+  }
+
   private async calendarChanged(session: LawSession): Promise<void> {
     // O evento já está gravado; se o ajuste falhar, a rotina periódica do servidor o refaz.
     await this.afterCalendarChange?.({ organizationId: session.tenant.organizationId, unitId: session.tenant.unitId }).catch(() => undefined);
+    // Evento calendario.alterado (REI-841): os administradores da unidade ficam sabendo pela central de avisos (REI-840).
+    await emit(this.pool, { type: 'calendar_changed', ...session.tenant, recipients: 'unit_administrators', link: '/sistema/agenda',
+      title: 'A agenda da unidade foi alterada e os prazos abertos foram revistos.', dedupeKey: `calendar:${randomUUID()}` }).catch(() => undefined);
   }
 
   async listEvents(session: LawSession, from: string, to: string): Promise<CalendarEvent[]> {
@@ -241,12 +293,16 @@ export class AgendaService {
 
   /** `holidayLoad`: a carga de feriados nacionais do ano traz datas que já passaram; só ela pode gravar feriado, ponto facultativo ou recesso retroativo. */
   async createEvent(session: LawSession, input: CalendarEventInput, holidayLoad = false): Promise<CalendarEvent> {
-    const event = validateEvent(input, { allowPast: holidayLoad && (input.kind === 'national_holiday' || input.kind === 'optional_point' || input.kind === 'recess') });
+    const event = validateEvent(input, {
+      today: await this.today(session),
+      allowPast: holidayLoad && (input.kind === 'national_holiday' || input.kind === 'optional_point' || input.kind === 'recess'),
+    });
     const id = randomUUID();
     await this.inTransaction(async (connection) => {
       await connection.execute(`INSERT INTO law_unit_calendar_events
-        (organization_id, unit_id, event_id, kind, starts_on, ends_on, description, coverage, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [session.tenant.organizationId, session.tenant.unitId, id, event.kind, event.startsOn, event.endsOn, event.description, event.coverage, session.subject]);
+        (organization_id, unit_id, event_id, kind, starts_on, ends_on, description, coverage, created_by, suspends_deadlines) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [session.tenant.organizationId, session.tenant.unitId, id, event.kind, event.startsOn, event.endsOn, event.description, event.coverage, session.subject,
+        event.suspendsDeadlines ?? null]);
       await this.audit(connection, session, 'agenda.event.created', 'agenda_event', id, { ...event });
     });
     await this.calendarChanged(session);
@@ -255,14 +311,16 @@ export class AgendaService {
 
   async updateEvent(session: LawSession, id: string, input: CalendarEventInput): Promise<CalendarEvent> {
     let event!: CalendarEventInput;
+    const today = await this.today(session);
     await this.inTransaction(async (connection) => {
       const [current] = await connection.execute<EventRow[]>(`SELECT ${eventColumns} FROM law_unit_calendar_events
         WHERE organization_id = ? AND unit_id = ? AND event_id = ? FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, id]);
       if (!current[0]) throw new AgendaNotFoundError();
-      event = validateEvent(input, { previous: { startsOn: current[0].startsOn, endsOn: current[0].endsOn } });
-      await connection.execute(`UPDATE law_unit_calendar_events SET kind = ?, starts_on = ?, ends_on = ?, description = ?, coverage = ?
-        WHERE organization_id = ? AND unit_id = ? AND event_id = ?`,
-      [event.kind, event.startsOn, event.endsOn, event.description, event.coverage, session.tenant.organizationId, session.tenant.unitId, id]);
+      event = validateEvent(input, { today, previous: { startsOn: current[0].startsOn, endsOn: current[0].endsOn } });
+      await connection.execute(`UPDATE law_unit_calendar_events SET kind = ?, starts_on = ?, ends_on = ?, description = ?, coverage = ?,
+        suspends_deadlines = ? WHERE organization_id = ? AND unit_id = ? AND event_id = ?`,
+      [event.kind, event.startsOn, event.endsOn, event.description, event.coverage, event.suspendsDeadlines ?? null,
+        session.tenant.organizationId, session.tenant.unitId, id]);
       await this.audit(connection, session, 'agenda.event.updated', 'agenda_event', id, { ...event, previous: toEvent(current[0]) });
     });
     await this.calendarChanged(session);
@@ -278,6 +336,7 @@ export class AgendaService {
         [session.tenant.organizationId, session.tenant.unitId, id]);
       await this.audit(connection, session, 'agenda.event.deleted', 'agenda_event', id, { ...toEvent(current[0]) });
     });
+    await this.calendarChanged(session);
   }
 
   async listAbsences(session: LawSession, from: string, to: string, withDetails: boolean): Promise<StaffAbsence[]> {
@@ -292,7 +351,7 @@ export class AgendaService {
   }
 
   async createAbsence(session: LawSession, subject: string, input: AbsenceInput): Promise<StaffAbsence> {
-    const absence = validateAbsence(input);
+    const absence = validateAbsence(input, { today: await this.today(session) });
     const id = randomUUID();
     await this.inTransaction(async (connection) => {
       await this.requireMember(connection, session, subject);
@@ -315,7 +374,7 @@ export class AgendaService {
 
   /** Qualquer pessoa da unidade pede o próprio afastamento; nada entra na agenda até a chefia aprovar. */
   async requestAbsence(session: LawSession, input: AbsenceRequestInput): Promise<AbsenceRequest> {
-    const absence = validateAbsence(input);
+    const absence = validateAbsence(input, { today: await this.today(session) });
     const id = randomUUID();
     await this.inTransaction(async (connection) => {
       await this.requireMember(connection, session, session.subject);
@@ -385,12 +444,13 @@ export class AgendaService {
 
   async updateAbsence(session: LawSession, id: string, input: AbsenceInput): Promise<StaffAbsence> {
     let absence!: AbsenceInput;
+    const today = await this.today(session);
     await this.inTransaction(async (connection) => {
       const [current] = await connection.execute<RowDataPacket[]>(`SELECT subject, DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn,
         DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn FROM law_staff_absences WHERE organization_id = ? AND unit_id = ? AND absence_id = ? FOR UPDATE`,
       [session.tenant.organizationId, session.tenant.unitId, id]);
       if (!current[0]) throw new AgendaNotFoundError();
-      absence = validateAbsence(input, { previous: { startsOn: current[0].startsOn, endsOn: current[0].endsOn } });
+      absence = validateAbsence(input, { today, previous: { startsOn: current[0].startsOn, endsOn: current[0].endsOn } });
       const scope = this.scope(session, id);
       await connection.execute(`UPDATE law_staff_absences SET starts_on = ?, ends_on = ?, kind = ?, reason_sealed = ?, note_sealed = ?
         WHERE organization_id = ? AND unit_id = ? AND absence_id = ?`,
@@ -419,7 +479,7 @@ export class AgendaService {
 
   /** Calendário de expediente a partir de `from`; o fim da janela cobre recessos longos. */
   async calendar(session: LawSession, from: string, to: string): Promise<UnitCalendar> {
-    return new UnitCalendar(await this.listEvents(session, from, to));
+    return new UnitCalendar(await this.listEvents(session, from, to), await this.zone(session));
   }
 
   async nextBusinessDay(session: LawSession, date: string): Promise<string> {
@@ -544,10 +604,7 @@ export class AgendaService {
 
   private async audit(connection: PoolConnection, session: LawSession, action: string, resourceType: string, resourceId: string,
     eventData: Record<string, unknown>): Promise<void> {
-    await connection.execute<ResultSetHeader>(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer,
-      session.subject, action, resourceType, resourceId, JSON.stringify(eventData)]);
+    await recordAudit(connection, session, { action: action, resourceType: resourceType, resourceId: resourceId, data: eventData });
   }
 }
 
@@ -570,7 +627,9 @@ const absenceSelect = `SELECT a.absence_id AS id, a.subject, n.display_name AS d
   WHERE a.organization_id = ? AND a.unit_id = ?`;
 
 function toEvent(row: EventRow): CalendarEvent {
-  return { id: row.id, kind: row.kind, startsOn: row.startsOn, endsOn: row.endsOn, description: row.description, coverage: row.coverage };
+  const suspends = row.suspendsDeadlines;
+  return { id: row.id, kind: row.kind, startsOn: row.startsOn, endsOn: row.endsOn, description: row.description, coverage: row.coverage,
+    ...(suspends === null || suspends === undefined ? {} : { suspendsDeadlines: Boolean(suspends) }) };
 }
 
 const dateText = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' } as const;
@@ -584,6 +643,7 @@ const eventBody = {
   type: 'object', additionalProperties: false, required: ['kind', 'startsOn', 'endsOn', 'description', 'coverage'], properties: {
     kind: { type: 'string', enum: [...EVENT_KINDS] }, startsOn: dateText, endsOn: dateText,
     description: { type: 'string', minLength: 1, maxLength: 160 }, coverage: { type: 'string', enum: [...EVENT_COVERAGES] },
+    suspendsDeadlines: { anyOf: [{ type: 'boolean' }, { type: 'null' }] },
   },
 } as const;
 const absenceFields = {
@@ -615,6 +675,11 @@ export function registerAgendaRoutes(app: FastifyInstance, pool: Pool, secret: s
   const moduleEnabled = (request: FastifyRequest): boolean => lawContext(request).authorization.moduleEnabled;
   const session = (request: FastifyRequest): LawSession => lawContext(request).session;
 
+  // Catálogo de feriados nacionais do ano (REI-841): só leitura. A chefia revisa e importa pela carga de feriados.
+  app.get<{ Querystring: { year: number } }>('/agenda/holiday-catalog', {
+    schema: { querystring: { type: 'object', additionalProperties: false, required: ['year'], properties: { year: { type: 'integer', minimum: 2000, maximum: 2100 } } } },
+    config: { permission: 'authorized' },
+  }, async (request) => ({ year: request.query.year, holidays: lawNationalHolidays(request.query.year) }));
   app.get<{ Querystring: { from: string; to: string } }>('/agenda/events', { schema: { querystring: rangeQuery }, config: { permission: 'authorized' } }, async (request, reply) => {
     if (!moduleEnabled(request)) return reply.code(403).send({ error: 'permission_denied' });
     return service.listEvents(session(request), request.query.from, request.query.to);

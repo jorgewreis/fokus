@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -16,6 +15,7 @@ import {
 import type { LawSession } from '@fokus/auth';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { recordAudit } from './audit-log.js';
 
 export class InvalidOrderingWeightsError extends Error {}
 
@@ -169,10 +169,7 @@ export class OrderingWeightsService {
           VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE weight = VALUES(weight)`,
         [organizationId, unitId, code, legalPriorities[code]]);
       }
-      await connection.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'work.ordering_weights.changed', 'unit', ?, ?)`,
-      [randomUUID(), organizationId, unitId, session.issuer, session.subject, unitId, JSON.stringify({ ...scalars, legalPriorities, previous })]);
+      await recordAudit(connection, { organizationId: organizationId, unitId: unitId, issuer: session.issuer, subject: session.subject }, { action: 'work.ordering_weights.changed', resourceType: 'unit', resourceId: unitId, data: { ...scalars, legalPriorities, previous } });
       await connection.commit();
     } catch (error) {
       await connection.rollback();
