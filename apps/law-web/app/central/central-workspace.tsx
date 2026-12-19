@@ -1,6 +1,6 @@
 'use client';
 
-import { EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
+import { Button, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import type { ReactNode } from 'react';
 import { ResponsiveGridLayout, useContainerWidth, type Layout } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
@@ -49,7 +49,7 @@ export function CentralWorkspace() {
  * De onde os indicadores leem: todos os espaços ativos da unidade da sessão, pelo escopo agregado `/workspaces/all`
  * (REI-830). Antes era o primeiro espaço ativo, sem aviso; agora o escopo vai escrito na tela.
  */
-export function useSpaceBase(): { base: string | null; failed: boolean; empty: boolean; scope: string | null } {
+export function useSpaceBase(): { base: string | null; failed: boolean; empty: boolean; scope: string | null; reload: () => void } {
   const spaces = useWorkspaces();
   const count = spaces.data?.length ?? 0;
   return {
@@ -58,15 +58,16 @@ export function useSpaceBase(): { base: string | null; failed: boolean; empty: b
     failed: spaces.isError && !spaces.data,
     empty: spaces.data !== undefined && count === 0,
     scope: count > 0 ? spaceScopeLabel(count) : null,
+    reload: () => void spaces.refetch(),
   };
 }
 
 function CentralBoard() {
-  const { base, failed, empty, scope } = useSpaceBase();
+  const { base, failed, empty, scope, reload } = useSpaceBase();
   const preference = useCentralLayout();
   const { layout, loaded, usingDefault, commit } = preference;
 
-  if (failed) return <Notice title="Não foi possível carregar o painel" alert><p>O serviço do Fokus Law não respondeu. Nenhuma informação foi alterada.</p></Notice>;
+  if (failed) return <Notice title="Não foi possível carregar o painel" alert><p>O serviço do Fokus Law não respondeu. Nenhuma informação foi alterada.</p><Button onClick={reload}>Tentar novamente</Button></Notice>;
   if (empty) return <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
   if (!base || (!loaded && !usingDefault)) return <LoadingState variant="cards" label="Carregando o painel…" count={6} />;
 
