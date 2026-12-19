@@ -371,7 +371,22 @@ jobs:
             sleep 3
           done
           echo "Serviços não responderam após a ativação ($mode)." >&2
-          pm2 logs --err --lines 50 --nostream "$api_name" "$web_name" >&2 || true
+          # PM2 aceita um nome por chamada; passar os dois nomes em uma única chamada fazia
+          # a investigação mostrar apenas o primeiro processo (API), escondendo falhas do web.
+          for app in "$api_name" "$web_name"; do
+            echo "Estado PM2 de $app:" >&2
+            pm2 jlist | node -e '
+              const apps = JSON.parse(require("fs").readFileSync(0, "utf8"));
+              const app = apps.find((item) => item.name === process.argv[1]);
+              if (!app) { console.log("não encontrado"); process.exit(0); }
+              console.log(JSON.stringify({ name: app.name, status: app.pm2_env?.status,
+                restarts: app.pm2_env?.restart_time, pid: app.pid,
+                cwd: app.pm2_env?.pm_cwd, script: app.pm2_env?.pm_exec_path }));
+            ' "$app" >&2 || true
+            pm2 logs --err --lines 30 --nostream "$app" >&2 || true
+          done
+          echo "Listeners locais nas portas API/Web ($api_port/$web_port):" >&2
+          ss -ltnp 2>/dev/null | awk -v api=":$api_port" -v web=":$web_port" 'NR == 1 || index($0, api) || index($0, web)' >&2 || true
           [ -n "$previous" ] && echo "Para voltar: rode este workflow com rollback_to=$(basename "$previous")." >&2
           exit 1
           ACTIVATE_RELEASE
