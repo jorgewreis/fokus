@@ -1,4 +1,5 @@
 import { isLawSession, type LawSession, type SessionStore } from '@fokus/auth';
+import type { SessionDescriber, SessionDescription } from './session-devices.js';
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 
 type SupportRow = RowDataPacket & {
@@ -22,7 +23,7 @@ type SessionRow = RowDataPacket & {
 };
 
 /** MySQL-backed session and OIDC replay store for the isolated Law API. */
-export class MysqlLawSessionStore implements SessionStore {
+export class MysqlLawSessionStore implements SessionStore, SessionDescriber {
   constructor(private readonly pool: Pool) {}
 
   async get(idHash: string): Promise<LawSession | null> {
@@ -35,6 +36,7 @@ export class MysqlLawSessionStore implements SessionStore {
       INNER JOIN law_user_unit_assignments AS a
         ON a.issuer = s.issuer AND a.subject = s.subject
         AND a.organization_id = s.organization_id AND a.unit_id = s.unit_id AND a.status = 'active'
+        AND (a.access_ends_at_ms IS NULL OR a.access_ends_at_ms > ?)
       INNER JOIN law_user_identity_links AS i
         ON i.issuer = s.issuer AND i.subject = s.subject AND i.cpf_hash = s.cpf_hash
       INNER JOIN law_user_unit_roles AS r
@@ -50,7 +52,7 @@ export class MysqlLawSessionStore implements SessionStore {
       WHERE s.session_hash = ? AND (p.status IS NULL OR p.status = 'active')
         AND (s.expires_at_ms IS NULL OR s.expires_at_ms > ?) AND (s.idle_expires_at_ms IS NULL OR s.idle_expires_at_ms > ?)
       LIMIT 1
-    `, [idHash, Date.now(), Date.now()]);
+    `, [Date.now(), idHash, Date.now(), Date.now()]);
     const row = rows[0];
     if (!row) return this.getSupport(idHash);
 
@@ -142,7 +144,13 @@ export class MysqlLawSessionStore implements SessionStore {
   }
 
   async touch(idHash: string, idleExpiresAt: number): Promise<void> {
-    await this.pool.execute('UPDATE law_sessions SET idle_expires_at_ms = ? WHERE session_hash = ?', [idleExpiresAt, idHash]);
+    // O último uso (REI-845) anda junto com a renovação da inatividade, no máximo uma vez por minuto.
+    await this.pool.execute('UPDATE law_sessions SET idle_expires_at_ms = ?, last_seen_at_ms = ? WHERE session_hash = ?', [idleExpiresAt, Date.now(), idHash]);
+  }
+
+  async describe(idHash: string, description: SessionDescription): Promise<void> {
+    await this.pool.execute('UPDATE law_sessions SET client_summary = ?, ip_masked = ?, last_seen_at_ms = ? WHERE session_hash = ?',
+      [description.clientSummary, description.ipMasked, description.lastSeenAt, idHash]);
   }
 
   /** Limpeza periódica: sessões vencidas (prazo total ou inatividade), sessões de suporte vencidas e tokens OIDC já consumidos e vencidos. */

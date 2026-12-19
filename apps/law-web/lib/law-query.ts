@@ -6,7 +6,7 @@
 import { QueryClient, isServer, queryOptions, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import type { LawUnitMember, LawWorkSpaceSummary } from '@fokus/contracts';
-import { LawApiError, lawGet, type LawUnitMemberView } from './law-api';
+import { LawApiError, lawGet, onLawWrite, type LawUnitMemberView } from './law-api';
 
 /** Uma leitura com menos de 30 s é reaproveitada ao trocar de tela; mais velha que isso, é refeita em segundo plano. */
 export const LAW_STALE_MS = 30_000;
@@ -59,6 +59,21 @@ export function lawQuery<T>(path: string, guard?: (value: unknown) => value is T
 }
 
 /** Marca como velhas as leituras cujo caminho começa por `prefix`; as que estão na tela são refeitas na hora. */
+/**
+ * Uma gravação em um espaço (ou em uma tarefa) muda o que mostram o agregado de todos os espaços e as
+ * leituras do mesmo espaço feitas por outra tela: chaves diferentes, que o prefixo não alcança (REI-830).
+ * Só marca como velhas: a tela aberta já relê o que mostra, e as outras releem ao montar.
+ */
+export function markSpaceReadsStale(client: QueryClient, path: string): Promise<void> {
+  if (!(path.startsWith('/workspaces/') || path.startsWith('/work-items/'))) return Promise.resolve();
+  return client.invalidateQueries({
+    refetchType: 'none',
+    predicate: (query) => query.queryKey[0] === 'law' && typeof query.queryKey[1] === 'string' && query.queryKey[1].startsWith('/workspaces/'),
+  });
+}
+// No servidor cada chamada tem um cliente novo: não há cache a marcar.
+onLawWrite((path) => { if (!isServer) void markSpaceReadsStale(getLawQueryClient(), path); });
+
 export function invalidateLaw(prefix: string): Promise<void> {
   return getLawQueryClient().invalidateQueries({
     predicate: (query) => query.queryKey[0] === 'law' && typeof query.queryKey[1] === 'string' && query.queryKey[1].startsWith(prefix),

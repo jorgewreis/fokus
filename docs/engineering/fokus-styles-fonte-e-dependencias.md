@@ -49,8 +49,15 @@ A meta do plano é que cada rota carregue menos de 150 KB de CSS ao abrir. Em 14
 - **Orçamento.** `npm run check:css-budget` (depois do build) mostra o CSS de cada rota e falha se alguma passar do limite de `scripts/ci/css-budget.mjs`. O CI roda esse passo depois do E2E. O limite é uma catraca: quando um PR reduzir o CSS, baixe o limite para perto do novo máximo, e nunca o suba sem justificar no PR.
 
 ## Vulnerabilidades moderadas do `npm audit`
-O `npm audit` aponta 7 vulnerabilidades **moderadas**, todas na mesma cadeia: `css-what` ← `css-select` ← `svgo` ← `postcss-svgo` ← `cssnano-preset-default` ← `cssnano` ← `fokus-styles`. O `css-what` não tem versão corrigida disponível, então não há atualização que feche o alerta hoje.
+Até 15/12/2026, o `npm audit` apontava 7 vulnerabilidades **moderadas** na mesma cadeia: `css-what` ← `css-select` ← `svgo` ← `postcss-svgo` ← `cssnano-preset-default` ← `cssnano` 8 ← `fokus-styles` 3.0.0.
 
-- **Por que ela está no Law:** `cssnano`, `sass`, `postcss` e `autoprefixer` são `dependencies` de `fokus-styles` porque a CLI publicada (`fokus`, em `packages/fokus-cli`) compila e minifica CSS. O Law compila o SCSS do pacote com o `sass` do próprio `law-web`, só no build, e não executa a cadeia do `cssnano`, nem em build nem em produção.
-- **Por que o job de segurança passa:** ele falha apenas em nível **alto** (`npm audit --audit-level=high`). Nenhum alerta alto está aberto.
-- **Decisão:** manter como está e reavaliar quando o `css-what` publicar correção ou quando o `cssnano` trocar de dependência. Mover `cssnano` e `sass` para `devDependencies` do pacote **não** serve, porque quebraria a CLI para quem a usa; a saída certa, se a cadeia continuar, é tornar a CLI um pacote à parte ou torná-las `peerDependencies` opcionais, o que é uma mudança de versão do `fokus-styles` e segue o fluxo acima.
+- **Resolvido (REI-831):** o `law-web` e o `@fokus/ui` passaram a pedir `fokus-styles` `^3.0.1`, que depende do `cssnano` 10. A árvore do monorepo não tem mais `svgo`, `css-select` nem `css-what`, e o `npm audit` registrou 0 vulnerabilidades em 15/12/2026. Não foi preciso `overrides`.
+- **Fora do monorepo:** o `apps/cloud` tem lockfile próprio e uma conferência do `fokus.css` gerado; a mesma atualização dele segue o fluxo do Cloud, à parte.
+- **Por que a cadeia estava no Law:** `cssnano`, `sass`, `postcss` e `autoprefixer` são `dependencies` de `fokus-styles` porque a CLI publicada (`fokus`, em `packages/fokus-cli`) compila e minifica CSS. O Law compila o SCSS do pacote com o `sass` do próprio `law-web`, só no build, e não executa o `cssnano`.
+
+## ESLint 10 e os plugins do `eslint-config-next`
+O monorepo usa o ESLint 10. O `eslint-config-next` 16.5.2 traz `eslint-plugin-react` 7.37.5, `eslint-plugin-jsx-a11y` 6.10.2 e `eslint-plugin-import` 2.32.0, as versões mais novas publicadas, que ainda declaram `peerDependencies` só até o ESLint 9. Por isso o `npm install` mostra o aviso de pares para esses três.
+
+- **Decisão (REI-831, 15/12/2026):** manter o ESLint 10 e subir o que já suporta o 10: `eslint-config-next` 16.5.2, `@next/eslint-plugin-next` 16.5.2, `typescript-eslint` 8.76.0 e `eslint-plugin-react-hooks` 7.1.1. Sem `overrides` fora das faixas declaradas.
+- **Como conferir:** o lint roda sem avisos (`--max-warnings 0`) em `law-web` e `law-api`. Se um plugin quebrar no ESLint 10, o lint do CI falha antes do merge.
+- **Reavaliar:** quando os três plugins publicarem versão com o ESLint 10 nas `peerDependencies`, ou quando o `eslint-config-next` deixar de depender deles.

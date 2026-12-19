@@ -34,8 +34,9 @@ describe('textos da auditoria', () => {
       'authorization.substitute.assigned', 'authorization.substitute.revoked', 'agenda.event.created', 'agenda.event.deleted', 'agenda.event.updated',
       'agenda.absence.created', 'agenda.absence.deleted', 'agenda.absence.updated', 'unit.policy.changed'];
     for (const code of codes) expect(describeAudit(code, 'x', {}, names), code).not.toBeNull();
-    expect(AUDIT_TOPICS).toHaveLength(6);
-    expect(describeAudit('process.accessed', 'p1', {}, names)).toBeNull();
+    expect(AUDIT_TOPICS).toHaveLength(13);
+    // Código fora de todos os assuntos segue sem frase: a tela nunca mostra o que não conhece.
+    expect(describeAudit('billing.charge.created', 'p1', {}, names)).toBeNull();
   });
 });
 
@@ -85,13 +86,16 @@ describe('rota da auditoria do Sistema', () => {
   }
   it('lista os eventos com nomes, assunto e antes e depois', async () => {
     await build(['audit.read']);
-    const response = await app.inject({ method: 'GET', url: '/unit/audit?topic=policies&from=2026-12-01' });
+    const response = await app.inject({ method: 'GET', url: '/unit/audit?from=2026-12-01' });
     expect(response.statusCode).toBe(200);
     const body = response.json();
     expect(body.events).toHaveLength(2);
     expect(body.events[0]).toMatchObject({ topicLabel: 'Políticas da unidade', actor: { name: 'Chefe Sintético' }, changes: [{ before: 'Ligada', after: 'Desligada' }] });
     expect(body.events[1]).toMatchObject({ affected: { name: 'Maria Sintética' } });
-    expect(body.topics).toHaveLength(6);
+    expect(body.topics).toHaveLength(13);
+    // Com assunto escolhido, só os eventos daquele assunto voltam (REI-839).
+    const policies = (await app.inject({ method: 'GET', url: '/unit/audit?topic=policies' })).json();
+    expect(policies.events.map((item: { id: string }) => item.id)).toEqual(['e2']);
     expect(body.people).toHaveLength(2);
   });
   it('exporta CSV só com audit.read', async () => {

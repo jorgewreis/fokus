@@ -26,6 +26,7 @@ Este arquivo deve descrever tabelas, colunas, tipos, obrigatoriedade e significa
 | refund_requests | status | enum | Sim | Estado da solicitacao de reembolso. |
 | payment_reconciliation_alerts | status | enum | Sim | Estado da divergencia de conciliacao. |
 | law_units | status | enum | Sim | Estado da unidade juridica: `active`, `suspended` ou `archived`. |
+| law_units | time_zone | string | Sim | Fuso IANA da unidade para datas, prazos e rotinas diárias no Law; padrão `America/Bahia`, alterado por administrador da empresa. |
 | customer_permissions | code | string | Sim | Código atômico único de permissão cliente, como `law.contacts.view`; não inclui permissões `platform.*`. |
 | customer_permissions | product_code | string | Sim | Produto dono da capacidade, nesta etapa `law`. |
 | law_access_roles | code | string | Sim | Código único do perfil dentro da empresa e do setor. Perfis padrão protegidos: `unit_admin`, `chief_clerk`, `operator`, `viewer`. |

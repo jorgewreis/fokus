@@ -8,8 +8,8 @@ Quatro indicadores: **Processos cadastrados**, **Com novidade** (processos com m
 ## Acervo
 Lista os processos da unidade que o perfil pode ver. Processos com sigilo que o perfil não alcança não aparecem na lista, na busca nem nos totais.
 
-- **Busca por número CNJ** e três **filtros** (classe, setor e prioridade). Os filtros são aplicados no servidor, sobre todos os processos, e não só sobre a página aberta; o botão de limpar volta à lista inteira.
-- **Display** escolhe as colunas exibidas: Setor, Assuntos, Situação, Última consulta e Sigilo. A escolha vale só enquanto a tela está aberta e volta ao padrão (todas as colunas) ao recarregar.
+- **Busca por número CNJ ou nome da parte** (réu, vítima e demais pessoas vinculadas) e **filtros** (classe, situação, setor, origem do setor e prioridade). A origem do setor separa movimento manual, por modelo, pelo DataJud ou processos ainda sem movimento. Os filtros são aplicados no servidor, sobre todos os processos, e não só sobre a página aberta; o botão de limpar volta à lista inteira.
+- **Display** escolhe as colunas exibidas: Setor, Origem do setor, Assuntos, Situação, Última consulta e Sigilo. Por padrão a origem do setor fica desligada; a escolha vale só enquanto a tela está aberta e volta ao padrão ao recarregar.
 - **Menu da linha:** "Mover para o <setor>" muda o processo de setor, e o card abre ao clicar na linha.
 - **Cadastrar processo** leva à tela Novo processo e só aparece para quem pode criar (`process.create`).
 
@@ -21,7 +21,7 @@ O card tem três abas, que carregam ao abrir (os contadores aparecem antes do cl
 ### Dados
 - **Cadastro:** classe, assuntos, nível de sigilo e prioridades legais, com edição por campo para quem pode corrigir o processo. Sem a resposta do DataJud, classe e assuntos são informados pelo número da tabela do CNJ e passam a ser exibidos como texto.
 - **Inclusões de sigilo:** em processo restrito, quem gerencia concede e revoga o acesso de pessoas específicas. Sem a permissão, o bloco não é nem solicitado ao servidor.
-- **Consultas externas:** mostram a fonte (por exemplo, DataJud), a data da consulta e o selo **Novidade** quando há movimentação nova.
+- **Consultas externas:** mostram a fonte (por exemplo, DataJud), a data da consulta, o selo **Novidade** quando há movimentação nova, e a **política de reconsulta** (próxima janela, fila aguardando o worker, ou desligada por sigilo ≥ 1 / situação arquivada), alinhada a Sistema › Integrações.
 
 ### Pessoas
 Lista as pessoas do cadastro ligadas ao processo, cada uma com **um papel por processo**: Réu, Vítima, Testemunha da defesa, Testemunha da acusação, Defensor público, Defensor, Promotor de justiça, Assistente de acusação e Terceiro interessado. O papel pertence ao vínculo com o processo, não à pessoa: a mesma pessoa pode ter papéis diferentes em processos diferentes.
@@ -33,10 +33,19 @@ Lista as pessoas do cadastro ligadas ao processo, cada uma com **um papel por pr
 - Quem não pode cadastrar pessoas vê a mensagem "Ninguém com esse nome" sem o atalho para cadastrar.
 
 ### Tarefas
-Mostra as tarefas e expedições ligadas **àquele número de processo**, e só elas, respeitando o sigilo.
+Mostra as tarefas ligadas **àquele número de processo**, e só elas, respeitando o sigilo.
+
+### Prazos
+Aba com os **prazos gerenciais abertos** das tarefas daquele CNJ (`work.read`), ordenados pela Agenda da unidade (atrasados, vencendo hoje e a vencer). O vencimento já considera dias sem expediente. Não substituem prazo processual. Quem não lê Expedições/Tarefas não vê a aba.
+
+### Expedições
+Aba do módulo de Expedições (`work.read`): lista as expedições daquele CNJ em todos os espaços, com a mesma regra de visibilidade e sigilo. Quem não lê Expedições não vê a aba.
 
 ## Novo processo
 Formulário com **Número CNJ**, **Sigilo** e **Prioridades legais**. A classe e os assuntos vêm do DataJud quando a consulta responde; quando não, são informados pelo número da tabela do CNJ. Prioridades legais travadas pelo cadastro, como a de criança e adolescente quando a vítima é menor, não podem ser desmarcadas. Só aparece para quem tem `process.create`.
+
+## Rótulos de sigilo
+Os graus 0 a 5 usam um glossário só (Decreto Judiciário nº 218/2025): **Público**, **Segredo de justiça**, **Sigilo mínimo**, **Sigilo médio**, **Sigilo intenso** e **Sigilo absoluto**. O seletor do cadastro e o selo de sigilo nas tarefas e expedições mostram os mesmos nomes.
 
 ## Setores
 Configuração em **Sistema > Setores** (permissão `process.catalog.manage`, separada da de catálogo de Expedições). Define os setores onde o processo fica (por exemplo, Gabinete e Cartório) e os **atos que movem o processo para o Cartório**. Cada servidor pertence a um setor. O setor do processo também pode ser mudado à mão no Acervo, e a origem da mudança aparece como "movido manualmente", "modelo" ou "DataJud".

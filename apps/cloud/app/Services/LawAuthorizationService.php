@@ -45,13 +45,18 @@ class LawAuthorizationService
             ->where('unit.status', 'ativo')
             ->value('active.law_unit_id');
 
-        if (! $unitId) return null;
-        if ($this->isCompanyAdmin($request)) return (string) $unitId;
+        if (! $unitId) {
+            return null;
+        }
+        if ($this->isCompanyAdmin($request)) {
+            return (string) $unitId;
+        }
 
         $authorized = DB::table('law_unit_memberships')
             ->where('company_id', $companyId)->where('law_unit_id', $unitId)
             ->where('company_membership_id', $request->attributes->get('active_membership')->id)
             ->where('status', 'ativo')->whereNull('deleted_at')->exists();
+
         return $authorized ? (string) $unitId : null;
     }
 
@@ -65,15 +70,23 @@ class LawAuthorizationService
             })->where('lum.company_membership_id', $request->attributes->get('active_membership')->id)
                 ->where('lum.status', 'ativo')->whereNull('lum.deleted_at');
         }
-        return $query->orderBy('unit.name')->get(['unit.id', 'unit.name', 'unit.status'])->unique('id')->values();
+
+        return $query->orderBy('unit.name')->get(['unit.id', 'unit.name', 'unit.status', 'unit.time_zone'])->unique('id')->values();
     }
 
     public function can(Request $request, string $permission, ?string $unitId = null): bool
     {
-        if (! in_array($permission, $this->availablePermissionCodes($request), true)) return false;
-        if ($this->isCompanyAdmin($request)) return true;
+        if (! in_array($permission, $this->availablePermissionCodes($request), true)) {
+            return false;
+        }
+        if ($this->isCompanyAdmin($request)) {
+            return true;
+        }
         $unitId ??= $this->activeUnitId($request);
-        if (! $unitId) return false;
+        if (! $unitId) {
+            return false;
+        }
+
         return DB::table('law_unit_memberships as lum')
             ->join('law_access_role_permissions as role_permission', 'role_permission.law_access_role_id', '=', 'lum.law_access_role_id')
             ->join('customer_permissions as permission', 'permission.id', '=', 'role_permission.customer_permission_id')
@@ -96,7 +109,10 @@ class LawAuthorizationService
             return $available;
         }
         $unitId ??= $this->activeUnitId($request);
-        if (! $unitId) return [];
+        if (! $unitId) {
+            return [];
+        }
+
         return DB::table('law_unit_memberships as lum')
             ->join('law_access_role_permissions as rp', 'rp.law_access_role_id', '=', 'lum.law_access_role_id')
             ->join('customer_permissions as permission', 'permission.id', '=', 'rp.customer_permission_id')
@@ -114,7 +130,9 @@ class LawAuthorizationService
     public function availablePermissionCodes(Request $request): array
     {
         $companyId = (string) $request->attributes->get('active_company_id');
-        if ($companyId === '') return [];
+        if ($companyId === '') {
+            return [];
+        }
 
         $enabledModules = DB::table('subscription_items as item')
             ->join('subscriptions as subscription', 'subscription.id', '=', 'item.subscription_id')
@@ -122,7 +140,7 @@ class LawAuthorizationService
             ->join('modules as module', 'module.id', '=', 'item.module_id')
             ->whereNull('item.deleted_at')
             ->where('subscription.company_id', $companyId)
-            ->where(fn ($query) => \App\Services\SubscriptionAccess::usable($query))
+            ->where(fn ($query) => SubscriptionAccess::usable($query))
             ->whereIn('product.code', ['law', 'fokus-law'])
             ->where('module.status', 'ativo')
             ->where('module.publication_state', 'publicado')
@@ -139,8 +157,11 @@ class LawAuthorizationService
             ->get(['code', 'resource'])
             ->filter(function (object $permission) use ($enabledModules): bool {
                 $resource = strtolower((string) $permission->resource);
-                if (in_array($resource, self::SYSTEM_PERMISSION_RESOURCES, true)) return true;
+                if (in_array($resource, self::SYSTEM_PERMISSION_RESOURCES, true)) {
+                    return true;
+                }
                 $moduleCode = self::MODULE_PERMISSION_RESOURCES[$resource] ?? null;
+
                 return $moduleCode !== null && in_array($moduleCode, $enabledModules, true);
             })
             ->pluck('code')
@@ -154,8 +175,12 @@ class LawAuthorizationService
         $roleIds = [];
         foreach (self::DEFAULT_ROLES as $code => [$name, $permissionList]) {
             $permissionList .= ',law.cases.view';
-            if ($code !== 'viewer') $permissionList .= ',law.cases.create,law.cases.update,law.cases.archive,law.cases.reopen';
-            if (in_array($code, ['unit_admin', 'chief_clerk'], true)) $permissionList .= ',law.cases.access.manage,law.cases.configure';
+            if ($code !== 'viewer') {
+                $permissionList .= ',law.cases.create,law.cases.update,law.cases.archive,law.cases.reopen';
+            }
+            if (in_array($code, ['unit_admin', 'chief_clerk'], true)) {
+                $permissionList .= ',law.cases.access.manage,law.cases.configure';
+            }
             $existing = DB::table('law_access_roles')->where('company_id', $companyId)->where('law_unit_id', $unitId)->where('code', $code)->first();
             $id = $existing?->id ?: PrefixedUlid::make('LAR');
             if (! $existing) {
@@ -166,7 +191,9 @@ class LawAuthorizationService
                 ]);
                 $codes = array_filter(explode(',', $permissionList));
                 foreach ($codes as $permissionCode) {
-                    if (! isset($permissionIds[$permissionCode])) continue;
+                    if (! isset($permissionIds[$permissionCode])) {
+                        continue;
+                    }
                     DB::table('law_access_role_permissions')->insert([
                         'law_access_role_id' => $id, 'customer_permission_id' => $permissionIds[$permissionCode],
                     ]);
@@ -174,6 +201,7 @@ class LawAuthorizationService
             }
             $roleIds[$code] = $id;
         }
+
         return $roleIds;
     }
 
@@ -182,14 +210,51 @@ class LawAuthorizationService
         $permissions = DB::table('law_access_role_permissions as rp')
             ->join('customer_permissions as permission', 'permission.id', '=', 'rp.customer_permission_id')
             ->where('rp.law_access_role_id', $roleId)->pluck('permission.code')->all();
+
         return array_values(array_intersect($permissions, $this->availablePermissionCodes($request)));
     }
 
     public function actorMayAssignRole(Request $request, object $role, ?string $unitId = null): bool
     {
-        if ($this->isCompanyAdmin($request)) return true;
-        if ($role->code === 'unit_admin') return false;
+        if ($this->isCompanyAdmin($request)) {
+            return true;
+        }
+        if ($role->code === 'unit_admin') {
+            return false;
+        }
         $actorPermissions = $this->permissions($request, $unitId);
+
         return count(array_diff($this->rolePermissions((string) $role->id, $request), $actorPermissions)) === 0;
+    }
+
+    /**
+     * A lotação é a última administradora ativa do setor: lotação ativa com perfil unit_admin, de vínculo ativo com a
+     * empresa, sem outra lotação ativa unit_admin de vínculo ativo no mesmo setor. Cada setor mantém ao menos uma.
+     */
+    public function isLastUnitAdmin(object $membership, string $unitId, string $companyId): bool
+    {
+        if ($membership->status !== 'ativo' || $membership->deleted_at !== null) {
+            return false;
+        }
+        $companyMembershipActive = DB::table('company_memberships')->where('id', $membership->company_membership_id)
+            ->where('company_id', $companyId)->where('status', 'ativo')->whereNull('deleted_at')->exists();
+        if (! $companyMembershipActive) {
+            return false;
+        }
+
+        $roleCode = DB::table('law_access_roles')->where('id', $membership->law_access_role_id)->value('code');
+        if ($roleCode !== 'unit_admin') {
+            return false;
+        }
+        $remaining = DB::table('law_unit_memberships as lum')
+            ->join('company_memberships as member', function ($join): void {
+                $join->on('member.id', '=', 'lum.company_membership_id')->on('member.company_id', '=', 'lum.company_id');
+            })
+            ->join('law_access_roles as role', 'role.id', '=', 'lum.law_access_role_id')
+            ->where('lum.company_id', $companyId)->where('lum.law_unit_id', $unitId)->where('lum.status', 'ativo')
+            ->where('member.status', 'ativo')->whereNull('member.deleted_at')
+            ->whereNull('lum.deleted_at')->where('role.code', 'unit_admin')->where('lum.id', '!=', $membership->id)->exists();
+
+        return ! $remaining;
     }
 }

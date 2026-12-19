@@ -11,7 +11,7 @@ Execute com três contas: servidor, chefia e administrador (e uma conta sem aces
 | 5 | servidor | Acervo: filtrar por classe, setor e prioridade e limpar | a lista muda em todas as páginas e volta inteira ao limpar | |
 | 6 | servidor | Acervo: Display, desmarcar duas colunas | as colunas somem da tabela; ao recarregar, voltam todas | |
 | 7 | servidor | Abrir um processo e copiar o endereço (?cnj=) em outra aba | a outra aba abre o mesmo card | |
-| 8 | servidor | Card: apertar Escape | o card fecha e o foco volta à linha | |
+| 8 | servidor | Card: apertar Escape | o card fecha e o foco volta à linha que o abriu | |
 | 9 | chefia | Card, aba Dados: corrigir o sigilo e uma prioridade legal | o valor muda e consta na Auditoria | |
 | 10 | chefia | Aba Pessoas: buscar dois homônimos | cada um aparece com documento mascarado e cidade diferentes; nenhum documento inteiro na tela | |
 | 11 | chefia | Aba Pessoas: vincular como Vítima, depois alterar para Testemunha da acusação | o papel muda; um só papel por pessoa | |
@@ -21,5 +21,7 @@ Execute com três contas: servidor, chefia e administrador (e uma conta sem aces
 | 15 | chefia | Aba Tarefas | só as tarefas daquele número | |
 | 16 | chefia | Sistema > Setores: criar um ato que move para o Cartório | o processo muda de setor ao receber o ato | |
 | 17 | servidor | Digitar /sistema/setores | acesso negado | |
-| 18 | qualquer | Tela de 360 px e só teclado (Tab não sai do card; Escape fecha) | tudo alcançável, rótulos legíveis | |
+| 18 | qualquer | Tela de 360 px e só teclado | tudo alcançável, rótulos legíveis; o Tab percorre o card e segue para a página; Escape fecha o card | |
 | 19 | administrador | Módulo fora do plano | esmaecido com ícone e aviso ao passar o mouse e ao focar | |
+| 20 | servidor | Com o card aberto, abrir outro processo pela lista só com o teclado (Tab até a linha e Enter); depois Tab até sair do card e Escape | o card troca para o novo número; o Tab sai do card para a página, sem ficar preso; Escape fecha e o foco volta à linha do último processo aberto | |
+| 21 | chefia | Com a janela Vincular pessoa aberta sobre o card, apertar Tab várias vezes e depois Escape | o Tab fica dentro da janela; Escape fecha só ela, o card continua aberto e o foco volta ao botão Vincular pessoa | |

@@ -3,6 +3,8 @@ export type LawSessionView = {
   userIdentifier: string;
   displayName: string | null;
   unitName: string | null;
+  /** Fuso da unidade (REI-830); sem ele, o padrão de `lib/dates.ts`. */
+  unitTimeZone?: string;
   authenticatedAt: number;
   /** Present only in a platform support session (ADR-0003). */
   support?: { ticket: string; expiresAt: number };
@@ -42,6 +44,9 @@ export type LawUnitMemberView = {
   profiles: Array<{ profileCode: string; profileName: string; role: LawAuthorizationView['role'] }>;
   status: 'active' | 'suspended';
   updatedAt: string;
+  /** Último dia de validade da lotação (AAAA-MM-DD) e tipo de vínculo, decididos no Cloud (REI-845). */
+  validUntil?: string | null;
+  bondType?: string | null;
 };
 
 /** Convite ou cadastro ainda sem aceite (REI-727). Nunca traz CPF nem o e-mail inteiro. */
@@ -162,13 +167,24 @@ export async function lawGetText(path: string): Promise<string> {
   return await response.text();
 }
 
+type LawWriteListener = (path: string) => void;
+const writeListeners = new Set<LawWriteListener>();
+
+/** Avisa a camada de cache de cada gravação bem-sucedida, sem que este módulo dependa dela. */
+export function onLawWrite(listener: LawWriteListener): () => void {
+  writeListeners.add(listener);
+  return () => { writeListeners.delete(listener); };
+}
+
 export async function lawSend(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<Response> {
   const { token } = await lawGet<{ token: string }>('/auth/csrf');
-  return request(path, {
+  const response = await request(path, {
     method,
     headers: body === undefined ? { 'x-csrf-token': token } : { 'x-csrf-token': token, 'content-type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  for (const listener of writeListeners) listener(path);
+  return response;
 }
 
 /** Substituição de chefia (REI-674); `state` vem do servidor, derivado das datas e do status gravado. */

@@ -26,3 +26,6 @@
 .processes-donut__legend i { width: 8px; height: 8px; border-radius: var(--law-radius-xs); }
 .processes-donut__legend b { margin-left: auto; font-family: var(--law-font-mono); font-weight: 600; }
 @media (max-width: 1000px) { .processes-charts { grid-template-columns: 1fr; } }
+/* Rodapé do card de saúde da fila (REI-853). */
+.processes-consultation-health__next { margin: 12px 0 0; font-size: 12px; color: var(--law-ink-soft); }
+.processes-consultation-health__link { margin: 12px 0 0; }

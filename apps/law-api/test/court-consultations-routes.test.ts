@@ -35,7 +35,7 @@ describe('rotas de consulta ao tribunal', () => {
 
   it('lista com sessão, papel e CNJ; pedir e marcar como visto respondem 202 sem corpo', async () => {
     build();
-    const consultations = { available: true, consultations: [] };
+    const consultations = { available: true, consultations: [], refresh: { enabled: true, maxAgeHours: 24, workerIntervalMs: 60_000 } };
     list.mockResolvedValue(consultations);
     const listed = await app.inject({ method: 'GET', url: `/processes/${cnj}/consultations` });
     expect(listed.statusCode).toBe(200);

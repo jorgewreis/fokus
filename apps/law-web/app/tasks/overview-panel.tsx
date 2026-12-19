@@ -75,34 +75,36 @@ export function ExpeditionsOverview({ groups, total, shown = total }: Props) {
               </ul>}
         </article>
 
-        <article className="ov-card" style={stagger(6)} aria-labelledby="ov-situation-title">
+        <article className="ov-card ov-situation" style={stagger(6)} aria-labelledby="ov-situation-title">
           <header className="ov-card__head"><div><PanelHeading id="ov-situation-title" text="Situação dos prazos" /><p>{scope.partial ? `Sobre ${scope.base} de ${total} tarefas desta consulta` : `Sobre ${total} tarefas desta consulta`}</p></div></header>
           <div className="ov-donut">
-            <svg ref={donutRef} viewBox="0 0 42 42" width="132" height="132" role="img" aria-label={`${overduePct}% das tarefas vencidas`}>
-              <circle cx="21" cy="21" r="15.9155" className="ov-donut__track" />
-              {(() => {
-                // Sem tarefas na base, a rosca fica só no trilho: antes o "no prazo" ocupava 100% e pintava o anel de verde.
-                const parts = scope.base === 0 ? [] : [
-                  { color: situationColors.overdue, value: percent(overdue, scope.base) },
-                  { color: situationColors.soon, value: percent(dueToday, scope.base) },
-                  { color: situationColors.ok, value: Math.max(0, 100 - percent(overdue, scope.base) - percent(dueToday, scope.base)) },
-                ];
-                let offset = 0;
-                return parts.filter((part) => part.value > 0).map((part) => {
-                  // Raio de circunferência 100: o percentual é o próprio comprimento do traço.
-                  const dash = arcDash(15.9155, offset, part.value);
-                  const node = (
-                    <circle key={part.color} cx="21" cy="21" r="15.9155" fill="none" style={{ stroke: part.color }}
-                      strokeWidth="4" strokeDasharray={dash.strokeDasharray} strokeDashoffset={dash.strokeDashoffset}
-                      data-arc-start={offset} data-arc-end={offset + part.value}
-                      transform="rotate(-90 21 21)" className="ov-donut__segment" />
-                  );
-                  offset += part.value;
-                  return node;
-                });
-              })()}
-            </svg>
-            <strong className="ov-donut__value" aria-hidden="true">{overduePct}%</strong>
+            <div className="ov-donut__chart">
+              <svg ref={donutRef} viewBox="0 0 42 42" width="132" height="132" role="img" aria-label={`${overduePct}% das tarefas vencidas`}>
+                <circle cx="21" cy="21" r="15.9155" className="ov-donut__track" />
+                {(() => {
+                  // Sem tarefas na base, a rosca fica só no trilho: antes o "no prazo" ocupava 100% e pintava o anel de verde.
+                  const parts = scope.base === 0 ? [] : [
+                    { color: situationColors.overdue, value: percent(overdue, scope.base) },
+                    { color: situationColors.soon, value: percent(dueToday, scope.base) },
+                    { color: situationColors.ok, value: Math.max(0, 100 - percent(overdue, scope.base) - percent(dueToday, scope.base)) },
+                  ];
+                  let offset = 0;
+                  return parts.filter((part) => part.value > 0).map((part) => {
+                    // Raio de circunferência 100: o percentual é o próprio comprimento do traço.
+                    const dash = arcDash(15.9155, offset, part.value);
+                    const node = (
+                      <circle key={part.color} cx="21" cy="21" r="15.9155" fill="none" style={{ stroke: part.color }}
+                        strokeWidth="4" strokeDasharray={dash.strokeDasharray} strokeDashoffset={dash.strokeDashoffset}
+                        data-arc-start={offset} data-arc-end={offset + part.value}
+                        transform="rotate(-90 21 21)" className="ov-donut__segment" />
+                    );
+                    offset += part.value;
+                    return node;
+                  });
+                })()}
+              </svg>
+              <strong className="ov-donut__value" aria-hidden="true">{overduePct}%</strong>
+            </div>
             <ul className="ov-legend">
               <li><i style={{ background: situationColors.overdue }} aria-hidden="true" />Vencidas<b>{overdue}</b></li>
               <li><i style={{ background: situationColors.soon }} aria-hidden="true" />Vencem hoje<b>{dueToday}</b></li>

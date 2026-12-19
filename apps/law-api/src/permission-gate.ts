@@ -17,6 +17,11 @@ export type RoutePermission = LawPermission | readonly LawPermission[] | 'author
 declare module 'fastify' {
   interface FastifyContextConfig {
     permission?: RoutePermission;
+    /**
+     * Rota de um setor (parâmetros `spaceId` e `sectorId`): a permissão é resolvida com os ajustes daquele setor
+     * (REI-838), então o que foi concedido no setor A não vale no B, e o que foi negado no A não tira dos demais.
+     */
+    sectorScoped?: boolean;
   }
   interface FastifyRequest {
     lawAuthorization: AuthorizationSnapshot | null;
@@ -36,7 +41,12 @@ export function registerPermissionGate(app: FastifyInstance): void {
   app.addHook('preHandler', async (request, reply) => {
     const permission = request.routeOptions.config.permission;
     if (permission === undefined || permission === 'session' || !request.lawSession) return;
-    const authorization = await app.authorizationService.resolve(request.lawSession);
+    const params = request.params as Record<string, unknown> | undefined;
+    const sector = request.routeOptions.config.sectorScoped && typeof params?.spaceId === 'string' && typeof params?.sectorId === 'string'
+      ? { spaceId: params.spaceId, sectorId: params.sectorId } : null;
+    const authorization = sector
+      ? await app.authorizationService.resolveForSector(request.lawSession, sector.spaceId, sector.sectorId)
+      : await app.authorizationService.resolve(request.lawSession);
     request.lawAuthorization = authorization;
     const needed = requiredPermissions(permission);
     if (!authorization || !needed.every((item) => hasLawPermission(authorization, item))) {

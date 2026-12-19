@@ -1,0 +1,48 @@
+# Pré-aceite operacional REI-873 — Piloto Fokus Law M1
+
+**Estado:** ensaio operacional e decisão formal ainda não realizados. Este documento reúne o que já está confirmado e os gates pendentes; não declara piloto aprovado nem autoriza dados reais.
+
+## Escopo já confirmado
+
+- Projeto/público-alvo: piloto Fokus Law da 1ª Vara Crime de Ilhéus.
+- Área do piloto: Central/Workspace essencial M1.
+- Personalização de widgets: fora do M1; acompanhar nas issues próprias.
+- Homologação técnica: somente dados sintéticos.
+- Ambiente operacional para o ensaio: DEV, após confirmação do SHA implantado e dos usuários/perfis que participarão.
+
+## Evidência técnica disponível
+
+- REI-871: fluxos de Central M1, dados sintéticos, desktop/mobile e repetição de falhas; PR #620 integrado em `develop`.
+- REI-874: contrato HTTP, `work.read`, autorização e isolamento; PR #621 integrado em `develop`. CI cobriu a integração MySQL.
+- REI-872: 31 E2E centrais e 14 verificações axe WCAG 2.2 A/AA passaram no Chromium; relatório em [rei-872-checkout.md](./rei-872-checkout.md).
+- CI e PRs: #620, #621 e #622.
+
+## Ensaio de publicação DEV
+
+- SHA de aplicação ensaiado: `6aa76f92540b7d3f7561425c0031549571381b66`.
+- Workflow: [deploy DEV #50419848813](https://github.com/jorgewreis/fokus/actions/runs/50419848813), concluído com sucesso em 2026-12-19. Passaram typecheck, suíte da API, build, envio da release, migrações, ativação, prontidão e conferência de publicação.
+- Verificação externa às 00:43 UTC: `https://law.ios1vcrime.com.br/` respondeu HTTP 200; `/api/health/ready` respondeu HTTP 200; cabeçalho `frame-ancestors` permite `https://dev.ios1vcrime.com.br` e `X-Robots-Tag` mantém o DEV fora de indexação.
+- A última publicação habilita agora a revisão manual pelo shell no endereço `https://dev.ios1vcrime.com.br`, após login.
+
+## Gates ainda pendentes
+
+1. Revisão manual por Jorge em Chrome/Edge de computador, Chrome em Android, Safari em iPhone e tecnologia assistiva, conforme REI-691. Registrar versão, commit e resultado por combinação. Os cenários ainda não estão aprovados.
+2. Confirmar se o SHA da última `develop` está implantado e saudável no Law DEV; a evidência de deploy conhecida é anterior às PRs #620–#622.
+3. Definir participantes/perfis e janela monitorada do ensaio; usar apenas dados sintéticos até autorização aplicável.
+4. Atualizar o checklist de produção REI-694 para este release. A documentação ainda lista tarefas operacionais abertas, incluindo ensaio de restauração no servidor, retenção/off-site de backup, logs de exceção visíveis e alertas operacionais.
+5. Após o ensaio, registrar ocorrências, severidade, responsável, correção/reteste e decisão do responsável funcional e técnico: continuar, corrigir/retestar ou interromper.
+
+## Registro do ensaio
+
+| Campo | Registro |
+|---|---|
+| SHA implantado no DEV | Pendente de confirmação |
+| Data e janela monitorada | Pendente de definição |
+| Participantes e perfis autorizados | Pendente de definição |
+| Casos executados e evidências | Pendente do ensaio |
+| Incidentes/severidade/responsável | Pendente do ensaio |
+| Revisão funcional (Jorge) | Pendente |
+| Revisão técnica | Pendente |
+| Decisão | Não tomada |
+
+**Regra de bloqueio:** não promover este piloto à produção até os gates cross-browser manuais e operacionais terem evidência e a decisão formal ser registrada. Nenhuma falha ou cenário indisponível conta como aprovação.

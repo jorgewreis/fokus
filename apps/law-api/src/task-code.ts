@@ -1,17 +1,27 @@
 import { randomInt } from 'node:crypto';
 import type { PoolConnection, ResultSetHeader } from 'mysql2/promise';
+import { unitZoneOf } from './unit-calendar.js';
+import { DEFAULT_UNIT_TIME_ZONE, safeTimeZone } from './unit-time-zone.js';
 
 export const TASK_CODE_PREFIX = 'TAR';
 /** Código no começo do título: prefixo de 3 letras, 12 dígitos de data e hora e 4 aleatórios (TAR26120920521234). */
 export const TASK_CODE_PATTERN = /^[A-Z]{3}\d{16}(?= - )/;
 
-const BAHIA_PARTS = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'America/Bahia', hourCycle: 'h23', year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
-});
+const stampFormats = new Map<string, Intl.DateTimeFormat>();
+function stampFormat(zone: string): Intl.DateTimeFormat {
+  let format = stampFormats.get(zone);
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-GB', {
+      timeZone: zone, hourCycle: 'h23', year: '2-digit', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+    });
+    stampFormats.set(zone, format);
+  }
+  return format;
+}
 
-/** AAMMDDHHmmss no horário da Bahia (ano com 2 dígitos). */
-export function bahiaStamp(date: Date): string {
-  const parts = Object.fromEntries(BAHIA_PARTS.formatToParts(date).map((part) => [part.type, part.value]));
+/** AAMMDDHHmmss no relógio da unidade (ano com 2 dígitos); sem fuso, o padrão das unidades (REI-836). */
+export function unitStamp(date: Date, zone: string = DEFAULT_UNIT_TIME_ZONE): string {
+  const parts = Object.fromEntries(stampFormat(safeTimeZone(zone)).formatToParts(date).map((part) => [part.type, part.value]));
   return `${parts.year}${parts.month}${parts.day}${parts.hour}${parts.minute}${parts.second}`;
 }
 
@@ -21,8 +31,9 @@ export function bahiaStamp(date: Date): string {
  */
 export async function nextTaskCode(connection: PoolConnection, organizationId: string, unitId: string, now = new Date(),
   random: () => number = () => randomInt(0, 10_000)): Promise<string> {
+  const zone = await unitZoneOf(connection, { organizationId, unitId });
   for (let offset = 0; offset < 5; offset += 1) {
-    const stamp = bahiaStamp(new Date(now.getTime() + offset * 1000));
+    const stamp = unitStamp(new Date(now.getTime() + offset * 1000), zone);
     for (let attempt = 0; attempt < 20; attempt += 1) {
       const code = `${TASK_CODE_PREFIX}${stamp}${String(random()).padStart(4, '0')}`;
       const [result] = await connection.execute<ResultSetHeader>(

@@ -13,11 +13,11 @@ test('groups the tasks and opens only the groups that need attention', async ({ 
   await expect(group(page, /Ofício sintético · criada em 20\/11\/2026/)).toHaveAttribute('aria-expanded', 'true');
   await expect(group(page, /Expedição · Carta sintética/)).toHaveAttribute('aria-expanded', 'false');
   await expect(titleCell(page, 'Preparar mandado')).toBeHidden();
-  const lock = page.getByRole('img', { name: 'Processo sigiloso', exact: true });
+  const lock = page.getByRole('img', { name: 'Sigilo 1 · Segredo de justiça', exact: true });
   await expect(lock).toBeVisible();
-  await expect(lock).toHaveAttribute('data-tip', 'Processo sigiloso');
+  await expect(lock).toHaveAttribute('data-tip', 'Sigilo 1 · Segredo de justiça');
   await lock.hover();
-  await expect(page.getByRole('tooltip')).toHaveText('Processo sigiloso');
+  await expect(page.getByRole('tooltip')).toHaveText('Sigilo 1 · Segredo de justiça');
   await page.keyboard.press('Escape');
   await expect(page.getByRole('tooltip')).toHaveCount(0);
   await expect(page.getByText('Vencida há 3 dias')).toBeVisible();
@@ -48,6 +48,26 @@ test('summarises the expedition list with indicators, insight and charts', async
   await expect(summary.getByText('Carta sintética')).toBeVisible();
   await expect(summary.getByRole('heading', { name: 'Situação dos prazos' })).toBeVisible();
   await expect(summary.getByRole('img', { name: '33% das tarefas vencidas' })).toBeVisible();
+});
+
+test('the task legend reflows at 320px independently of the scrollable table (REI-825)', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await mockApi(page, signedIn);
+  await page.goto('/tasks');
+
+  const chart = page.getByRole('article', { name: 'Situação dos prazos' });
+  await expect(chart.getByRole('img', { name: '33% das tarefas vencidas' })).toBeVisible();
+  await expect(chart.getByRole('listitem')).toHaveText(['Vencidas1', 'Vencem hoje0', 'No prazo2']);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const legend = await chart.getByRole('list').boundingBox();
+  const donut = await chart.getByRole('img').boundingBox();
+  expect(legend!.y).toBeGreaterThanOrEqual(donut!.y + donut!.height);
+  expect(legend!.x + legend!.width).toBeLessThanOrEqual(320);
+  const filter = page.getByRole('button', { name: 'Filtros', exact: true });
+  await expect(filter).toBeEnabled();
+  await expect.poll(() => page.locator('.task-table-scroll').evaluate((table) => table.scrollWidth > table.clientWidth)).toBe(true);
+  await filter.press('Enter');
+  await expect(filter).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('shows the criteria behind the position of a task', async ({ page }) => {

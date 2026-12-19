@@ -1,6 +1,7 @@
 # Protocolo de validação cross-browser e acessibilidade
 
 **Estado:** protocolo reutilizável; nenhuma execução, conformidade ou compatibilidade é declarada.
+**Situação vigente:** revisada em 15/12/2026 contra a `develop` no commit `2d5aded4` (REI-831). O piloto da 1ª Vara Crime de Ilhéus é o Fokus Law em `apps/law-web` e `apps/law-api`; o caminho sintético para executar os fluxos está em [README.md](../../README.md#fokus-law-piloto-da-1ª-vara-crime-de-ilhéus) ("Subir local" e "Rodar os testes") e em [deploy/law-dev/README.md](../../deploy/law-dev/README.md). As decisões históricas ficam nos ADRs, sem reescrita.
 **Fontes:** [PRD canônico](https://app.notion.com/p/41b6af4c510981e0b980eff10759823a), §§8.1 e 9; [REI-205](https://linear.app/reis-developer/issue/REI-205); [REI-221](https://linear.app/reis-developer/issue/REI-221).
 
 ## 1. Plataformas exigidas
@@ -23,6 +24,10 @@ Execute cada fluxo em todas as combinações acima, registrando separado o resul
 | Login e TOTP | Campos e erros de autenticação, navegação por teclado e leitura/estado dos controles. Não usar dados ou segredos reais. |
 | Pessoa → Processo | Estados vazios, sucesso, validação, duplicidade acessível, vínculo tipado, falha de CEP e negação sem revelar registro fora do escopo. |
 | Consulta de auditoria | Consulta autorizada, resultado vazio, resultado disponível e negação de acesso sem ampliar exposição. Usar apenas dados sintéticos. |
+| Processos e Setores | Lista do acervo, novo processo, painel de detalhe não modal (troca de processo com a lista, Tab, Escape e foco de volta ao gatilho), movimentação entre Gabinete e Cartório e sigilo graus 2 a 5. |
+| Tarefas | Lista, quadro e calendário, mudança de etapa por teclado ("Mover para"), alocação, ações em lote e painel do item. |
+| Gestão de Expedições | Lista de expedições (`/expedicoes`), nova expedição por modelo, colunas e densidade escolhidas, documento emitido e destinatário. As rotas e os testes e2e (`expedition-view`, `new-expedition`, `expedition-options`) já existem. |
+| Central e Painel geral | Indicadores, prazos e pendências, personalização dos cartões sem arraste (posição e tamanho por menu), travas da chefia e recuperação quando a preferência não carrega. |
 
 Para cada fluxo:
 
@@ -59,4 +64,4 @@ Registre cada dimensão como passou, falhou ou não executado; não converta cob
 
 ## 4. Limites
 
-Gestão de Expedições é fase futura e não integra o percurso MVP. Mensagens/copy e estados sem decisão aprovada permanecem pendentes. Este protocolo não é evidência de execução, implementação ou homologação.
+Gestão de Expedições faz parte do piloto desde as rotas `/expedicoes` e entra na homologação (seção 2). Mensagens/copy e estados sem decisão aprovada permanecem pendentes. Este protocolo não é evidência de execução, implementação ou homologação.

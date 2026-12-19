@@ -1063,6 +1063,37 @@
         const meta = element('div', 'law-unit-meta');
         meta.append(element('strong', '', unit.name));
         meta.append(element('span', '', unit.status === 'ativo' ? 'Ativo' : 'Inativo'));
+        const timezoneControls = element('div', 'law-unit-timezone-controls');
+        const timezoneLabel = element('label', '', 'Fuso horário');
+        timezoneLabel.htmlFor = `law-unit-time-zone-${unit.id}`;
+        const timezone = element('select', 'fs-form-select');
+        timezone.id = timezoneLabel.htmlFor;
+        timezone.setAttribute('aria-label', `Fuso horário de ${unit.name}`);
+        const zones = new Set(['America/Bahia', 'UTC']);
+        if (unit.time_zone) zones.add(unit.time_zone);
+        try { (Intl.supportedValuesOf?.('timeZone') || []).forEach((zone) => zones.add(zone)); } catch { /* navegador sem lista IANA */ }
+        [...zones].sort((a, b) => a === 'America/Bahia' ? -1 : b === 'America/Bahia' ? 1 : a.localeCompare(b)).forEach((zone) => {
+          const option = element('option', '', zone);
+          option.value = zone;
+          timezone.append(option);
+        });
+        timezone.value = zones.has(unit.time_zone) ? unit.time_zone : 'America/Bahia';
+        timezoneLabel.append(timezone);
+        const saveTimezone = element('button', 'fs-btn fs-btn-outline-primary', 'Salvar fuso');
+        saveTimezone.type = 'button';
+        saveTimezone.addEventListener('click', async () => {
+          saveTimezone.disabled = true;
+          try {
+            await FokusApi.request(`/law/units/${encodeURIComponent(unit.id)}`, { method: 'PATCH', body: { time_zone: timezone.value } });
+            const result = await refreshUnits();
+            drawList(result.units);
+            status.textContent = `Fuso horário de ${unit.name} atualizado.`;
+          } catch (error) {
+            saveTimezone.disabled = false;
+            status.textContent = error.message || 'Não foi possível atualizar o fuso horário.';
+          }
+        });
+        timezoneControls.append(timezoneLabel, saveTimezone);
         const toggle = element('button', 'fs-btn fs-btn-outline-primary', unit.status === 'ativo' ? 'Desativar' : 'Reativar');
         toggle.type = 'button';
         toggle.addEventListener('click', async () => {
@@ -1077,7 +1108,7 @@
             status.textContent = error.message || 'Não foi possível atualizar o setor.';
           }
         });
-        row.append(meta, toggle);
+        row.append(meta, timezoneControls, toggle);
         list.append(row);
       });
     };

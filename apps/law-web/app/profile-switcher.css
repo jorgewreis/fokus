@@ -39,3 +39,7 @@
 @keyframes profile-switcher-leave { from { opacity: 1; filter: blur(0); transform: none; } to { opacity: 0; filter: blur(6px); transform: translateY(-4px); } }
 @keyframes profile-switcher-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .profile-switcher__menu, .profile-switcher__menu.is-leaving, .profile-notice { animation: none; } .profile-switcher__identity, .profile-switcher__option, .profile-switcher__chevron { transition: none; } }
+
+/* Minhas sessões (REI-845). */
+.profile-switcher__link { display: block; padding: 6px 10px; font-size: 13px; color: inherit; text-decoration: none; border-radius: var(--law-radius-sm); }
+.profile-switcher__link:hover, .profile-switcher__link:focus-visible { background: var(--law-surface); }

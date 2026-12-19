@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
 
 /**
  * Input must already be filtered by unit, active status, distribution eligibility and process access.
@@ -12,16 +12,16 @@ export type ProductionAllocationCandidate = Readonly<{
   elapsedSinceLastDraw: number | null;
 }>;
 
-/**
- * Selects only a subject; no audit trail or random draw explanation is generated here.
- * REI-672: pontuação da tarefa já persiste na API; este seletor e a distribuição operacional
- * por produção ainda não estão ligados às rotas (política inativa — ver rollout).
- */
-export function selectByProduction(
-  eligibleCandidates: readonly ProductionAllocationCandidate[],
-  pendingLimit: number,
-  chooseIndex: (upperBound: number) => number = randomInt,
-): string | undefined {
+/** Sorteio auditável (REI-854): a mesma semente e os mesmos candidatos repetem o vencedor. */
+export type ProductionAllocationDraw = Readonly<{
+  seed: string;
+  pendingLimit: number;
+  considered: readonly ProductionAllocationCandidate[];
+  tied: readonly ProductionAllocationCandidate[];
+  subject: string | undefined;
+}>;
+
+function assertCandidates(eligibleCandidates: readonly ProductionAllocationCandidate[], pendingLimit: number): void {
   if (!Number.isSafeInteger(pendingLimit) || pendingLimit < 0) throw new RangeError('Invalid pending limit');
   const subjects = new Set<string>();
   for (const candidate of eligibleCandidates) {
@@ -36,25 +36,74 @@ export function selectByProduction(
       throw new RangeError('Invalid candidate metrics');
     }
   }
-  if (eligibleCandidates.length === 0) return undefined;
+}
+
+/** Monta o grupo considerado e o empate final, sem sortear. */
+export function productionSelectionPool(
+  eligibleCandidates: readonly ProductionAllocationCandidate[],
+  pendingLimit: number,
+): { considered: ProductionAllocationCandidate[]; tied: ProductionAllocationCandidate[] } {
+  assertCandidates(eligibleCandidates, pendingLimit);
+  if (eligibleCandidates.length === 0) return { considered: [], tied: [] };
   const underLimit = eligibleCandidates.filter((candidate) => candidate.pendingTasks < pendingLimit);
-  const pool = underLimit.length ? underLimit : eligibleCandidates;
-  // A single pass avoids changing the caller's array and avoids spreading large inputs into Math.min.
-  let best: ProductionAllocationCandidate[] = [];
-  for (const candidate of pool) {
-    const current = best[0];
+  const considered = underLimit.length ? [...underLimit] : [...eligibleCandidates];
+  let tied: ProductionAllocationCandidate[] = [];
+  for (const candidate of considered) {
+    const current = tied[0];
     if (!current || candidate.productionUnits < current.productionUnits
       || (candidate.productionUnits === current.productionUnits && candidate.pendingTasks < current.pendingTasks)
       || (candidate.productionUnits === current.productionUnits && candidate.pendingTasks === current.pendingTasks
         && (candidate.elapsedSinceLastDraw ?? Infinity) > (current.elapsedSinceLastDraw ?? Infinity))) {
-      best = [candidate];
+      tied = [candidate];
     } else if (candidate.productionUnits === current.productionUnits && candidate.pendingTasks === current.pendingTasks
       && candidate.elapsedSinceLastDraw === current.elapsedSinceLastDraw) {
-      best.push(candidate);
+      tied.push(candidate);
     }
   }
-  if (best.length === 1) return best[0].subject;
-  const index = chooseIndex(best.length);
-  if (!Number.isSafeInteger(index) || index < 0 || index >= best.length) throw new RangeError('Invalid draw index');
-  return best[index].subject;
+  return { considered, tied };
+}
+
+/**
+ * Selects only a subject; no audit trail or random draw explanation is generated here.
+ * Prefer `drawByProduction` when the result must be audited (REI-854).
+ */
+export function selectByProduction(
+  eligibleCandidates: readonly ProductionAllocationCandidate[],
+  pendingLimit: number,
+  chooseIndex: (upperBound: number) => number = randomInt,
+): string | undefined {
+  const { tied } = productionSelectionPool(eligibleCandidates, pendingLimit);
+  if (tied.length === 0) return undefined;
+  if (tied.length === 1) return tied[0]!.subject;
+  const index = chooseIndex(tied.length);
+  if (!Number.isSafeInteger(index) || index < 0 || index >= tied.length) throw new RangeError('Invalid draw index');
+  return tied[index]!.subject;
+}
+
+/** Índice estável a partir da semente (mesmo padrão do sorteio por carga). */
+export function productionDrawIndex(seed: string, upperBound: number): number {
+  if (!Number.isSafeInteger(upperBound) || upperBound <= 0) throw new RangeError('Invalid draw bound');
+  if (typeof seed !== 'string' || !seed.trim()) throw new RangeError('Invalid draw seed');
+  const digest = createHash('sha256').update(seed).digest('hex');
+  return Number(BigInt(`0x${digest}`) % BigInt(upperBound));
+}
+
+/**
+ * Prévia e alocação por produção (REI-854): escolhe com `selectByProduction` e devolve a semente
+ * e os candidatos do empate para a auditoria repetir o sorteio.
+ */
+export function drawByProduction(
+  eligibleCandidates: readonly ProductionAllocationCandidate[],
+  pendingLimit: number,
+  seed: string = randomBytes(16).toString('hex'),
+): ProductionAllocationDraw {
+  const { considered, tied } = productionSelectionPool(eligibleCandidates, pendingLimit);
+  if (tied.length === 0) {
+    return { seed, pendingLimit, considered, tied, subject: undefined };
+  }
+  if (tied.length === 1) {
+    return { seed, pendingLimit, considered, tied, subject: tied[0]!.subject };
+  }
+  const index = productionDrawIndex(seed, tied.length);
+  return { seed, pendingLimit, considered, tied, subject: tied[index]!.subject };
 }

@@ -38,6 +38,8 @@
 .home-card[data-module='Pessoas'] { --mod: light-dark(#b45a33, oklch(0.693 0.128 42.9)); --mod-soft: light-dark(#f8e6db, oklch(0.311 0.022 53.7)); --mod-ink: light-dark(#8a3f1f, oklch(0.773 0.112 42.2)); }
 .home-card[data-module='Sistema'] { --mod: light-dark(#3d5a73, oklch(0.776 0.054 245.4)); --mod-soft: light-dark(#e1ebf3, oklch(0.312 0.014 241.8)); --mod-ink: light-dark(#2c4558, oklch(0.823 0.045 242.2)); }
 .home-card__tab { position: absolute; left: 0; top: 0; bottom: 0; width: 18px; background: var(--mod); color: light-dark(#fff, oklch(0.245 0.012 300)); display: grid; place-items: center; }
+/* O oliva de Expedições dá 3,9:1 com o branco; no tema claro a aba usa o tom de texto do módulo (7,5:1), como pede o WCAG AA. */
+.home-card[data-module='Expedições'] .home-card__tab { background: light-dark(var(--mod-ink), var(--mod)); }
 .home-card__tab > span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 9px; line-height: 1; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; white-space: nowrap; }
 .home-card__mark { position: absolute; right: 10px; bottom: -26px; font-family: var(--law-font-display); font-size: 110px; line-height: 1; color: var(--mod); opacity: .09; pointer-events: none; }
 .home-card__head { justify-content: flex-end; min-height: 24px; }

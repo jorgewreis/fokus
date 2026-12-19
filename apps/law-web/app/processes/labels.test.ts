@@ -18,10 +18,14 @@ describe('process secrecy labels', () => {
     expect(parseSecrecyLevel('6')).toBeNull();
   });
 
-  it('labels grades including numeric strings from the API', () => {
+  it('labels grades including numeric strings from the API (mesma fonte do badge, REI-855)', () => {
     expect(secrecyLabel(0)).toBe('Público');
     expect(secrecyLabel(1)).toBe('Segredo de justiça');
     expect(secrecyLabel(Number('2'))).toBe('Sigilo mínimo');
+    expect(secrecyLabel(3)).toBe('Sigilo médio');
+    expect(secrecyLabel(4)).toBe('Sigilo intenso');
+    expect(secrecyLabel(5)).toBe('Sigilo absoluto');
+    expect(secrecyLabel(9)).toBe('Desconhecido');
   });
 
   it('explains the DataJud/DJEN restriction for grade ≥ 1 (REI-669)', () => {
@@ -54,6 +58,10 @@ describe('searchResultLine (REI-771)', () => {
   });
   it('says so when there is no document, and keeps the birth date of a natural person', () => {
     expect(searchResultLine({ ...base, birthDate: '1990-05-17' })).toBe('Pessoa física · Sem documento · nascida em 17/05/1990');
+  });
+  it('shows the caminho of the organs above a subordinate organ (REI-799)', () => {
+    expect(searchResultLine({ ...base, nature: 'legal', document: { type: 'cnpj', masked: '**.***.***/**01-81' }, parentPath: 'Polícia Civil › DPM', city: 'Ilhéus' }))
+      .toBe('Pessoa jurídica · CNPJ **.***.***/**01-81 · Polícia Civil › DPM · Ilhéus');
   });
   it('shows a company with its CNPJ and without a birth date', () => {
     expect(searchResultLine({ ...base, nature: 'legal', birthDate: '2001-01-01', document: { type: 'cnpj', masked: '**.***.***/**01-81' } }))

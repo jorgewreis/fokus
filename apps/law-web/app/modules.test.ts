@@ -18,14 +18,15 @@ describe('menu lateral por módulo', () => {
 
   it('opens Gestão do Sistema on Usuários, without a Painel, with Agenda and Unidade for any reader (REI-712, REI-716, REI-720)', () => {
     const sistema = (permissions: string[]) => visibleModules(permissions).find((module) => module.id === 'sistema');
-    expect(sistema(['profiles.read', 'audit.read'])?.items.map((item) => item.label)).toEqual(['Usuários', 'Perfis', 'Agenda', 'Unidade', 'Auditoria']);
+    expect(sistema(['profiles.read', 'audit.read'])?.items.map((item) => item.label)).toEqual(['Usuários', 'Perfis', 'Painéis da ficha', 'Agenda', 'Unidade', 'Auditoria']);
     expect(moduleHome(sistema(['profiles.read', 'audit.read'])!)).toBe('/sistema/usuarios');
     expect(sistema(['audit.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Unidade', 'Auditoria']);
     expect(moduleHome(sistema(['audit.read'])!)).toBe('/sistema/agenda');
     expect(sistema(['work.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Unidade']);
     expect(moduleHome(sistema(['work.read'])!)).toBe('/sistema/agenda');
     expect(sistema(['subscription.read'])?.items.map((item) => item.label)).toEqual(['Assinatura']);
-    expect(sistema(['unit.policies.manage'])).toBeUndefined();
+    // Integrações (REI-843) é de quem administra a unidade: só com unit.policies.manage, o menu tem só ela.
+    expect(sistema(['unit.policies.manage'])?.items.map((item) => item.label)).toEqual(['Integrações']);
     // Setores fica entre Unidade e Assinatura e só aparece a quem gerencia os setores.
     expect(sistema(['work.read', 'process.catalog.manage', 'subscription.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Unidade', 'Setores', 'Assinatura']);
   });

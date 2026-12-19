@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  describeRule, draftStages, emptyDraft, emptyRule, inputFromDraft, removeStage, stageTargets, toggleStageTarget, validateModelDraft, type StageDraft,
+  describeRule, draftFromVersion, draftStages, emptyDraft, emptyRule, inputFromDraft, removeStage, stageTargets, toggleStageTarget, validateModelDraft, type StageDraft,
 } from './task-model-form';
 
 const valid = () => ({ ...emptyDraft(), name: 'Minutar o documento', points: '3', minimumPriority: 'medium' as const, maximumDays: '10' });
@@ -103,5 +103,16 @@ describe('flow of the stages', () => {
       { position: 2, name: 'B', maximumDays: 1, notify: 'assignee', nature: 'common', transitions: [1] },
     ]);
     expect(custom[0].to).toEqual(['done', custom[1].key]);
+  });
+});
+
+describe('regra de contagem do prazo no modelo (REI-841)', () => {
+  it('vai ao corpo só quando escolhida e volta do modelo gravado', () => {
+    expect(inputFromDraft({ ...emptyDraft(), name: 'Contestar', deadlineRule: 'CPC_219' })).toMatchObject({ deadlineRule: 'CPC_219' });
+    expect(inputFromDraft({ ...emptyDraft(), name: 'Contestar' })).not.toHaveProperty('deadlineRule');
+    const version = { number: 1, publishedAt: '2026-12-16T00:00:00.000Z', points: 1, minimumPriority: 'low' as const, maximumDays: 15,
+      deadlineRule: 'CPC_219' as const, overdueDaysPerLevel: 5, rules: [], stages: [] };
+    expect(draftFromVersion('Contestar', version).deadlineRule).toBe('CPC_219');
+    expect(draftFromVersion('Contestar', { ...version, deadlineRule: 'CPP_798' }).deadlineRule).toBeUndefined();
   });
 });
