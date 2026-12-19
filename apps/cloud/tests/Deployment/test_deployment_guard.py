@@ -520,7 +520,7 @@ class WorkflowContract(unittest.TestCase):
         baseline = fixtures / 'deploy-main-operational.yml'
         delta_file = fixtures / 'deploy-law-operational-deltas.json'
         self.assertEqual(hashlib.sha256(baseline.read_bytes()).hexdigest(), '213854b5d6838bdd291dd077d3711cfd442772be9b14745a3dd31220d4e70d67')
-        self.assertEqual(hashlib.sha256(delta_file.read_bytes()).hexdigest(), '891ef7a4d2746c63370f667d74e037aa7c2091af8efd5ca20f408824d54a7605')
+        self.assertEqual(hashlib.sha256(delta_file.read_bytes()).hexdigest(), '408baef911c3cea1e60e8158457f296864fe79d2851f258206a1225515b4513b')
         composed = baseline.read_text()
         for delta in json.loads(delta_file.read_text())['deltas']:
             self.assertEqual(composed.count(delta['before']), 1)
@@ -735,7 +735,7 @@ class WorkflowContract(unittest.TestCase):
         # derivada por tools/ci/promote-workflows.py e conferida em
         # test_operational_workflow_promotion.py.
         self.assert_workflow_preserved(reviewed_workflow_path('deploy.yml').read_text())
-        self.assertEqual(hashlib.sha256(reviewed_workflow_path('application-quality.yml').read_bytes()).hexdigest(), '1a925d9c5191ee9971b16fbdf2745810d5b795858d03894d4a424a8e526a2c4a')
+        self.assertEqual(hashlib.sha256(reviewed_workflow_path('application-quality.yml').read_bytes()).hexdigest(), '9ff8c80404e5a41e5c744c64ee8e9ac52ee0be0ffb980e3c5365099b1854b4d8')
 
     def test_publish_install_discovers_packages_without_shipping_a_runner_database(self):
         workflow = workflow_path('deploy.yml').read_text()
@@ -821,12 +821,11 @@ class WorkflowContract(unittest.TestCase):
             ("needs.validate.result == 'success'", 'true'),
             ("needs.classify.result == 'success'", 'true'),
             ("needs.classify.outputs.docs_only == 'false'", 'true'),
-            ('needs: [validate, classify]', 'needs: [validate]'),
+            ('needs: [validate, classify, isolated-release-validation]', 'needs: [validate]'),
             ('environment: production', 'environment: staging'),
             ('persist-credentials: false', 'persist-credentials: true'),
             ('fetch-depth: 0', 'fetch-depth: 1'),
             ('contents: read', 'contents: write'),
-            ('actions: read', 'actions: write'),
             ('cancel-in-progress: false', 'cancel-in-progress: true'),
             ("format('law-validation-dispatch-{0}', github.run_id)", "'production-deploy'"),
             ('jobs:\n', 'jobs:\n  bypass:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo deploy\n'),
@@ -856,9 +855,11 @@ class WorkflowContract(unittest.TestCase):
                 ('refs/heads/main', 'refs/heads/candidate', 'refs/pull/55/merge'),
                 ('success', 'failure', 'cancelled', 'skipped'),
                 ('success', 'failure', 'cancelled', 'skipped'), ('true', 'false', '')):
-            publish = (event == 'workflow_dispatch' and ref == 'refs/heads/main'
+            publish = (event in ('push', 'workflow_dispatch') and ref == 'refs/heads/main'
                        and validation == classification == 'success' and output == 'false')
             self.assertEqual(publish, (event, ref, validation, classification, output) ==
+                             ('push', 'refs/heads/main', 'success', 'success', 'false') or
+                             (event, ref, validation, classification, output) ==
                              ('workflow_dispatch', 'refs/heads/main', 'success', 'success', 'false'))
 
     def test_existing_job_bodies_preserved(self):
@@ -916,9 +917,9 @@ class WorkflowContract(unittest.TestCase):
         concurrency = section(current, 'concurrency:\n', 'jobs:\n')
         self.assertIn("'production-deploy'", concurrency)
         self.assertIn('cancel-in-progress: false', concurrency)
-        self.assertIn('needs: [validate, classify]', current)
+        self.assertIn('needs: [validate, classify, isolated-release-validation]', current)
         self.assertIn(
-            "github.ref == 'refs/heads/main' && needs.validate.result == 'success' && needs.classify.result == 'success' && needs.classify.outputs.docs_only == 'false'",
+            "github.ref == 'refs/heads/main' && needs.validate.result == 'success' && needs.classify.result == 'success' && needs.isolated-release-validation.result == 'success' && needs.classify.outputs.docs_only == 'false'",
             current)
         self.assertIn('    environment: production', current)
         classify = section(current, '  classify:\n', '  validate:\n')

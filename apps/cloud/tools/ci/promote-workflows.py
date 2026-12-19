@@ -57,6 +57,8 @@ def map_path_filter(value):
     if value.startswith('.github/workflows/'):
         return '.github/workflows/' + target_name(value.rsplit('/', 1)[1])
     require(not value.startswith(('/', '!', '../')), 'unsupported path filter: ' + value)
+    if value.startswith('packages/'):
+        return value
     return APP_PREFIX + '/' + value
 
 
@@ -116,6 +118,8 @@ def promote_triggers(lines, name):
                     # Um comentario ou linha fora do formato encerraria a lista em silencio,
                     # e os caminhos seguintes sairiam sem o prefixo do app (REI-795).
                     require(k >= len(body) or not re.match(r'^      ', body[k]), 'unsupported line in paths filter: ' + body[k] if k < len(body) else '')
+                    if any(value.startswith('packages/') for value in seen) and f'{APP_PREFIX}/**' not in seen:
+                        new_body.append(f"      - '{APP_PREFIX}/**'")
                     if own not in seen:
                         new_body.append(f"      - '{own}'")
                     continue

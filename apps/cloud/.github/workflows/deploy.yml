@@ -4,6 +4,8 @@ name: Deploy Fokus Cloud Laravel
   push:
     branches:
       - main
+    paths:
+      - 'packages/**'
   pull_request:
   workflow_dispatch:
     inputs:
@@ -68,7 +70,7 @@ jobs:
       - name: Test fail-closed FPM workflow integration without network
         run: python3 -m unittest discover -s tests/Deployment -p 'test_fpm*.py' -v
 
-      - name: Test manual publication gate without GitHub or server access
+      - name: Test exact-revision publication gate without GitHub or server access
         run: python3 -m unittest discover -s tests/Deployment -p 'test_publication_gate.py' -v
 
       - name: Generate content-addressed Fokus Law assets for tests
@@ -132,10 +134,16 @@ jobs:
       - name: Validate published SEO metadata
         run: npm run seo:check
 
+  isolated-release-validation:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    uses: ./.github/workflows/security-homologation.yml
+    with:
+      candidate_sha: ${{ inputs.candidate_sha || github.sha }}
+
   deploy:
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.validate.result == 'success' && needs.classify.result == 'success' && needs.classify.outputs.docs_only == 'false'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && needs.validate.result == 'success' && needs.classify.result == 'success' && needs.isolated-release-validation.result == 'success' && needs.classify.outputs.docs_only == 'false'
     name: Publish Laravel application
-    needs: [validate, classify]
+    needs: [validate, classify, isolated-release-validation]
     runs-on: ubuntu-latest
     environment: production
     env:
@@ -146,7 +154,6 @@ jobs:
       EXPECTED_RELEASE: ${{ github.sha }}
     permissions:
       contents: read
-      actions: read
 
     steps:
       - name: Checkout source
@@ -181,7 +188,7 @@ jobs:
       - name: Require exact main revision and latest successful Linux validation
         id: publication
         env:
-          EXPECTED_CANDIDATE: ${{ inputs.candidate_sha }}
+          EXPECTED_CANDIDATE: ${{ inputs.candidate_sha || github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: python3 deploy/publication_gate.py
 
