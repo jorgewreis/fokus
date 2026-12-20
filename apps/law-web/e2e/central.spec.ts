@@ -27,8 +27,13 @@ const withReplies = (stored: unknown): Replies => ({
   ...signedIn,
   [KEY]: { status: 200, body: stored },
   [SAVE]: { status: 204 },
-  'GET /workspaces/space/notifications': { status: 200, body: { items: [{ id: 'n1' }], unread: 2 } },
-  'GET /workspaces/space/signatures': { status: 200, body: [] },
+  'GET /workspaces/all/notifications': { status: 200, body: { items: [{ id: 'n1' }], unread: 2 } },
+  'GET /workspaces/all/signatures': { status: 200, body: [] },
+  // Shell novo (REI-840 / REI-836): sem mock, o sino e a marca da unidade batem 404 e atrasam o React controlado.
+  'GET /notices': { status: 200, body: { unread: 0, notices: [], tasksUnread: 0 } },
+  'GET /me/notice-preferences': { status: 200, body: [] },
+  'GET /unit/summary': { status: 200, body: { synced: true, syncedAt: '2026-12-11T12:00:00.000Z', portalUrl: null,
+    unit: { name: 'Vara sintética', publicName: null, organizationName: 'Órgão sintético', document: null, address: null, city: 'Ilhéus', contact: null } } },
 });
 
 const savedLayouts = (calls: Call[]) => calls.filter((call) => call.key === SAVE).map((call) => call.body as typeof defaults);
@@ -44,13 +49,17 @@ test('shows the widgets of the stored layout and saves a widget hidden from the 
   await expect(page.getByRole('heading', { name: 'Prazos dos últimos 15 dias', level: 2 })).toBeVisible();
 
   await page.getByRole('button', { name: 'Exibir' }).click();
-  await page.getByRole('checkbox', { name: 'Pendências' }).uncheck();
+  const pendencias = page.getByRole('checkbox', { name: 'Pendências' });
+  await expect(pendencias).toBeChecked();
+  // Checkbox React controlado: uncheck() do Playwright pode validar o DOM antes do commit; click + expect evita a corrida.
+  await pendencias.click();
+  await expect(pendencias).not.toBeChecked();
   await expect(page.getByRole('heading', { name: 'Pendências', level: 2 })).toHaveCount(0);
 
   await expect.poll(() => savedLayouts(calls).length).toBe(1);
   const [saved] = savedLayouts(calls);
   expect(saved.widgets.find((widget) => widget.id === 'pendencies')).toMatchObject({ visible: false, x: 8, y: 2, w: 4, h: 4 });
-  expect(calls.filter((call) => call.key === 'GET /workspaces/space/notifications').length).toBeGreaterThan(0);
+  expect(calls.filter((call) => call.key === 'GET /workspaces/all/notifications').length).toBeGreaterThan(0);
 });
 
 test('keeps the last visible widget on the page', async ({ page }) => {
@@ -85,11 +94,39 @@ test('falls back to the default layout when the stored one no longer fits', asyn
   await expect(page.getByRole('heading', { name: 'Pendências', level: 2 })).toBeVisible();
 });
 
-test('names the failure when the saved layout cannot be read', async ({ page }) => {
-  await mockApi(page, { ...withReplies(defaults), [KEY]: { status: 500, body: { error: 'failed' } } });
+test('shows the default Central during a read failure and restores saved preferences without writing (REI-827)', async ({ page }) => {
+  const stored = { ...defaults, widgets: defaults.widgets.map((widget) => ({ ...widget, visible: widget.id !== 'pendencies' })) };
+  const replies: Replies = { ...withReplies(stored), [KEY]: { status: 500, body: { error: 'failed' } } };
+  const calls = await mockApi(page, replies);
   await page.goto('/central');
 
   await expect(page.getByRole('alert').filter({ hasText: 'Não foi possível ler a disposição salva do painel.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pendências', level: 2 })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Exibir' })).toHaveCount(0);
+  replies[KEY] = { status: 200, body: stored };
+  await page.getByRole('button', { name: 'Tentar ler novamente' }).click();
+  await expect(page.getByRole('button', { name: 'Exibir' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pendências', level: 2 })).toHaveCount(0);
+  expect(savedLayouts(calls)).toHaveLength(0);
+});
+
+test('moves a Central card with the keyboard and retries the failed save with its draft (REI-827)', async ({ page }) => {
+  const replies = withReplies(defaults);
+  replies[SAVE] = { status: 500 };
+  const calls = await mockApi(page, replies);
+  await page.goto('/central');
+  const editor = page.getByText('Ajustar disposição', { exact: true });
+  await editor.focus();
+  await editor.press('Enter');
+  await page.getByRole('combobox', { name: 'Cartão' }).selectOption('mine');
+  await page.getByRole('button', { name: 'Mover depois' }).press('Enter');
+  await expect(page.getByRole('status').filter({ hasText: 'Minhas tarefas movido para a posição 2.' })).toBeVisible();
+  await expect(page.getByText('As alterações continuam abertas nesta tela.', { exact: false })).toBeVisible();
+  const draft = savedLayouts(calls)[0];
+  expect(draft?.widgets.find((card) => card.id === 'mine')).toMatchObject({ x: 3, y: 0, w: 3 });
+  replies[SAVE] = { status: 204 };
+  await page.getByRole('button', { name: 'Tentar salvar novamente' }).click();
+  await expect.poll(() => savedLayouts(calls)).toEqual([draft, draft]);
 });
 
 const historyDays = Array.from({ length: 70 }, (_, index) => {
@@ -109,13 +146,14 @@ const deadlineDays = Array.from({ length: 15 }, (_, index) => {
   return { day: date, due, open: due > 1 ? 1 : 0 };
 });
 
-test('draws the 70-day cubes and the 15-day deadline bars from the API', async ({ page }) => {
+test('draws the 70-day cubes and the 15-day deadline bars from the API', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await mockApi(page, {
     ...withReplies(defaults),
-    'GET /workspaces/space/central/history': { status: 200, body: { spaceId: 'space', from: '', to: '', days: historyDays } },
-    'GET /workspaces/space/central/deadlines': { status: 200, body: { spaceId: 'space', from: '2026-11-24', to: '2026-12-08', days: deadlineDays } },
-    'GET /workspaces/space/notifications': { status: 200, body: { unread: 2, items: [
+    'GET /workspaces/all/central/history': { status: 200, body: { spaceId: 'all', spaces: 1, timeZone: 'America/Bahia', from: '', to: '', days: historyDays } },
+    'GET /workspaces/all/central/deadlines': { status: 200, body: { spaceId: 'all', spaces: 1, timeZone: 'America/Bahia', from: '2026-11-24', to: '2026-12-08', days: deadlineDays } },
+    'GET /workspaces/all/notifications': { status: 200, body: { unread: 2, items: [
       { key: 'a', type: 'overdue', workItemId: 'w1', title: 'Enviar intimação', cnj: '', confidentialityLevel: 0, dueAt: '2026-12-01T15:00:00Z', daysUntilDue: -7, read: false },
       { key: 'b', type: 'due_soon', workItemId: 'w2', title: 'Certificar prazo', cnj: '', confidentialityLevel: 0, dueAt: '2026-12-10T15:00:00Z', daysUntilDue: 2, read: false },
     ] } },
@@ -129,15 +167,15 @@ test('draws the 70-day cubes and the 15-day deadline bars from the API', async (
   await expect(page.getByText('Enviar intimação')).toBeVisible();
   await expect(page.getByText('Prazo vencido · 01/12')).toBeVisible();
   await expect(page.getByText('Prazo próximo · 10/12')).toBeVisible();
-  await page.screenshot({ path: '/tmp/claude-0/-home-user/da17e750-9b6f-5801-b4f1-269bf5dbd80c/scratchpad/central-ui.png', fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('central-widgets.png'), fullPage: true });
 });
 
 test('keeps today numbers when the history and deadlines cannot be read', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApi(page, {
     ...withReplies(defaults),
-    'GET /workspaces/space/central/history': { status: 500, body: {} },
-    'GET /workspaces/space/central/deadlines': { status: 500, body: {} },
+    'GET /workspaces/all/central/history': { status: 500, body: {} },
+    'GET /workspaces/all/central/deadlines': { status: 500, body: {} },
   });
   await page.goto('/central');
 
@@ -147,9 +185,9 @@ test('keeps today numbers when the history and deadlines cannot be read', async 
 
 const panelReplies = (counts = { mine: 7, overdue: 6, dueToday: 3, pendingConfirmation: 2 }): Replies => ({
   ...withReplies(defaults),
-  'GET /workspaces/space/tasks': { status: 200, body: { ...list, quickCounts: counts } },
-  'GET /workspaces/space/central/history': { status: 200, body: { spaceId: 'space', from: '', to: '', days: historyDays } },
-  'GET /workspaces/space/central/deadlines': { status: 200, body: { spaceId: 'space', from: '2026-11-24', to: '2026-12-08', days: deadlineDays } },
+  'GET /workspaces/all/tasks': { status: 200, body: { ...list, quickCounts: counts } },
+  'GET /workspaces/all/central/history': { status: 200, body: { spaceId: 'all', spaces: 1, timeZone: 'America/Bahia', from: '', to: '', days: historyDays } },
+  'GET /workspaces/all/central/deadlines': { status: 200, body: { spaceId: 'all', spaces: 1, timeZone: 'America/Bahia', from: '2026-11-24', to: '2026-12-08', days: deadlineDays } },
 });
 
 test('shows each indicator with unit, week change and a computed insight', async ({ page }) => {
@@ -182,7 +220,7 @@ test('reads the numbers again every 30 seconds and moves them to the new value',
   await page.clock.install();
   await mockApi(page, {
     ...panelReplies(),
-    'GET /workspaces/space/tasks': () => { reads += 1; return { status: 200, body: { ...list, quickCounts: { mine: 7, overdue: reads === 1 ? 6 : 9, dueToday: 3, pendingConfirmation: 2 } } }; },
+    'GET /workspaces/all/tasks': () => { reads += 1; return { status: 200, body: { ...list, quickCounts: { mine: 7, overdue: reads === 1 ? 6 : 9, dueToday: 3, pendingConfirmation: 2 } } }; },
   });
   await page.goto('/central');
   const overdue = page.getByRole('article', { name: 'Vencidas' });

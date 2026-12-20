@@ -47,26 +47,47 @@ describe('situação do processo (REI-658)', () => {
   });
 
   it('grava a situação manual mesmo quando o DataJud já trouxe movimentação', async () => {
-    const written: unknown[][] = [];
-    const pool = { execute: async (_sql: string, values: unknown[]) => {
-      written.push(values);
+    const calls: Array<{ sql: string; values: unknown[] }> = [];
+    const pool = { execute: async (sql: string, values: unknown[] = []) => {
+      calls.push({ sql, values });
+      if (sql.includes('SELECT manual_situation')) return [[{ manualSituation: null }], []];
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     } } as unknown as Pool;
     expect(await new ProcessListService(pool).setManualSituation(session, 'p1', 'Em andamento')).toBe('ok');
-    expect(written[0]).toEqual(['Em andamento', 'synthetic-org', 'synthetic-unit', 'p1']);
+    const update = calls.find((call) => call.sql.includes('UPDATE law_processes SET manual_situation'));
+    expect(update?.values).toEqual(['Em andamento', 'synthetic-org', 'synthetic-unit', 'p1']);
   });
 
   it('grava a situação manual e limpa com texto vazio', async () => {
-    const written: unknown[][] = [];
-    const pool = { execute: async (_sql: string, values: unknown[]) => {
-      written.push(values);
+    const updates: unknown[][] = [];
+    const pool = { execute: async (sql: string, values: unknown[] = []) => {
+      if (sql.includes('SELECT manual_situation')) return [[{ manualSituation: null }], []];
+      if (sql.includes('UPDATE law_processes SET manual_situation')) updates.push(values);
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     } } as unknown as Pool;
     const service = new ProcessListService(pool);
     expect(await service.setManualSituation(session, 'p1', '  Em instrução  ')).toBe('ok');
     expect(await service.setManualSituation(session, 'p1', '  ')).toBe('ok');
-    expect(written[0]![0]).toBe('Em instrução');
-    expect(written[1]![0]).toBeNull();
+    expect(updates[0]![0]).toBe('Em instrução');
+    expect(updates[1]![0]).toBeNull();
+  });
+
+  it('audita a origem ao aceitar a sugestão do DataJud (REI-851)', async () => {
+    const audits: unknown[][] = [];
+    const pool = { execute: async (sql: string, values: unknown[] = []) => {
+      if (sql.includes('SELECT manual_situation')) return [[{ manualSituation: null }], []];
+      if (sql.includes('law_audit_events')) audits.push(values);
+      return [{ affectedRows: 1 } as ResultSetHeader, []];
+    } } as unknown as Pool;
+    expect(await new ProcessListService(pool).setManualSituation(session, 'p1', 'Suspenso', 'datajud')).toBe('ok');
+    expect(audits).toHaveLength(1);
+    // recordAudit: … action, resourceType, resourceId, event_data …
+    expect(audits[0]![5]).toBe('process.situation.changed');
+    expect(audits[0]![7]).toBe('p1');
+    const payload = JSON.parse(String(audits[0]![8])) as { origin: string; changes: { situation: { to: string }; origin: { to: string } } };
+    expect(payload.origin).toBe('datajud');
+    expect(payload.changes.situation.to).toBe('Suspenso');
+    expect(payload.changes.origin.to).toBe('datajud');
   });
 
   it('na lista, a situação da unidade prevalece sobre o andamento do DataJud e permanece editável', async () => {

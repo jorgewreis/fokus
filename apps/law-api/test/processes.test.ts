@@ -111,10 +111,10 @@ function createFakePool() {
       return [[...(row ? [row] : [])] as Array<RowDataPacket & typeof row>, []];
     }
     if (sql.includes('INSERT INTO law_audit_events')) {
-      const fixedAction = ['process.inclusion.autogranted', 'process.content.accessed'].find((value) => sql.includes(`'${value}'`));
-      const action = fixedAction ?? values[5];
-      const resourceId = values[fixedAction ? 5 : 6];
-      const eventData = values[values.length - 1];
+      // recordAudit (REI-839): [id, org, unit, issuer, subject, action, resourceType, resourceId, data, requestId, ip, userAgent].
+      const action = values[5];
+      const resourceId = values[7];
+      const eventData = values[8];
       audit.push({ action: String(action), resourceId: String(resourceId), eventData: String(eventData) });
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
@@ -308,6 +308,10 @@ describe('Law process registry', () => {
     const event = audit.find((entry) => entry.action === 'process.updated');
     expect(event?.eventData).toContain('"previousConfidentialityLevel":0');
     expect(event?.eventData).toContain('"confidentialityLevel":3');
+    // REI-858: before/after vira changes legível no histórico da ficha.
+    expect(event?.eventData).toContain('"changes"');
+    expect(event?.eventData).toContain('"confidentialityLevel":{"from":0,"to":3}');
+    expect(event?.eventData).toContain('"className":{"from":"Classe inicial","to":"Classe corrigida"}');
     expect(event?.eventData).not.toContain(cnj);
     expect(audit.some((entry) => entry.action === 'process.inclusion.autogranted'
       && entry.eventData.includes('"reason":"update"'))).toBe(true);

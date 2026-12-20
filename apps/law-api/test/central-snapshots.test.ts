@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { bahiaDay, msUntilBahiaTime } from '../src/central-snapshots.js';
+import { DEFAULT_UNIT_TIME_ZONE, msUntilZonedTime, zonedDay } from '../src/unit-time-zone.js';
+
+const bahiaDay = (now: Date) => zonedDay(now, DEFAULT_UNIT_TIME_ZONE);
+const msUntilBahiaTime = (now: Date, hour: number, minute: number) => msUntilZonedTime(now, DEFAULT_UNIT_TIME_ZONE, hour, minute);
 
 describe('central snapshots clock', () => {
   it('uses the Salvador civil date, not UTC', () => {

@@ -10,7 +10,8 @@ import {
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { canReadProcessInScope, type LawRole, type ProcessAccess } from './authorization.js';
-import { absentSubjectsOn, calendarDayOf } from './unit-calendar.js';
+import { absentSubjectsOn, unitToday } from './unit-calendar.js';
+import { recordAudit } from './audit-log.js';
 
 export class AllocationWorkspaceNotFoundError extends Error {}
 export class AllocationRuleNotFoundError extends Error {}
@@ -95,7 +96,7 @@ export async function resolveRuleAssignee(connection: Queryable, session: LawSes
   // The first of those indicated who is still a member, is not absent today (REI-718) and may read the process.
   const indicated = await indicatedByRule(connection, session, spaceId, taskTypeId);
   if (!indicated.length) return undefined;
-  const absent = await absentSubjectsOn(connection, session.tenant, calendarDayOf(new Date()));
+  const absent = await absentSubjectsOn(connection, session.tenant, await unitToday(connection, session.tenant));
   for (const subject of indicated) {
     if (absent.has(subject)) continue;
     const [members] = await connection.execute<Array<RowDataPacket & { role: LawRole }>>(`SELECT r.role_code AS role FROM law_user_unit_roles AS r
@@ -192,12 +193,8 @@ export class AllocationRuleService {
       await operation(connection);
       const rule = (await this.select(connection, session, spaceId, ruleId))[0];
       if (!rule) throw new AllocationRuleNotFoundError();
-      await connection.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, ?, 'allocation_rule', ?, ?)`,
-      [randomUUID(), organizationId, unitId, session.issuer, session.subject, `work.allocation_rule.${action}`, ruleId,
-        JSON.stringify({ spaceId, taskTypeId: rule.taskType.id, criterion: rule.criterion,
-          assigneeSubject: rule.assignee?.subject ?? null, role: rule.role, active: rule.active })]);
+      await recordAudit(connection, { organizationId: organizationId, unitId: unitId, issuer: session.issuer, subject: session.subject }, { action: `work.allocation_rule.${action}`, resourceType: 'allocation_rule', resourceId: ruleId, data: { spaceId, taskTypeId: rule.taskType.id, criterion: rule.criterion,
+          assigneeSubject: rule.assignee?.subject ?? null, role: rule.role, active: rule.active } });
       await connection.commit();
       return rule;
     } catch (error) {

@@ -104,4 +104,10 @@ export function groupTitle(group: Pick<LawTaskListGroup, 'expeditionId' | 'title
   return `Expedição · ${group.title ?? 'sem título'}${created}`;
 }
 
-export const groupKey = (expeditionId: string | null): string => expeditionId ?? 'standalone';
+/** Chave do grupo na tela. Com todos os espaços (REI-830) o grupo é do espaço e da expedição, como no servidor. */
+export const groupKey = (expeditionId: string | null, spaceId?: string | null): string =>
+  `${spaceId ? `${spaceId}/` : ''}${expeditionId ?? 'standalone'}`;
+
+/** Chave da tarefa na tela. Com todos os espaços (REI-830) o id só é único dentro do espaço. */
+export const taskRowKey = (row: { id: string; spaceId?: string }, aggregate: boolean): string =>
+  aggregate ? `${row.spaceId ?? ''}/${row.id}` : row.id;

@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { recordAudit } from './audit-log.js';
 
 export type ExpeditionOptionKind = 'origin';
 export interface ExpeditionOptions { origins: string[] }
@@ -67,10 +67,7 @@ export class ExpeditionOptionService {
         await connection.execute(`INSERT INTO law_expedition_options (organization_id, unit_id, space_id, kind, position, label)
           VALUES (?, ?, ?, ?, ?, ?)`, [...scope, kind, index + 1, label]);
       }
-      await connection.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'work.expedition_options.replaced', 'work_space', ?, ?)`, [randomUUID(), session.tenant.organizationId,
-        session.tenant.unitId, session.issuer, session.subject, spaceId, JSON.stringify({ kind, options })]);
+      await recordAudit(connection, session, { action: 'work.expedition_options.replaced', resourceType: 'work_space', resourceId: spaceId, data: { kind, options } });
       await connection.commit();
     } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
     return this.list(session, spaceId);

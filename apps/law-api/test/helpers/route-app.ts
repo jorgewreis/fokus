@@ -32,7 +32,9 @@ export function buildRouteTestApp(options: RouteTestAppOptions = {}): FastifyIns
   app.decorateRequest('lawSession', null);
   // Como o gancho de autenticação: a sessão já resolvida e toda resposta sem cache.
   app.addHook('onRequest', async (request, reply) => { request.lawSession = session; reply.header('Cache-Control', 'no-store'); });
-  app.decorate('authorizationService', { resolve, ...options.authorizationService } as unknown as AuthorizationService);
+  // Sem ajustes de setor no teste, a autorização no setor é a da unidade; quem testa o escopo por setor substitui.
+  const resolveForSector = (scoped: LawSession) => resolve(scoped);
+  app.decorate('authorizationService', { resolve, resolveForSector, ...options.authorizationService } as unknown as AuthorizationService);
   registerErrorBoundary(app);
   registerPermissionGate(app);
   return app;

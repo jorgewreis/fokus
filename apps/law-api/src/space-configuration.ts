@@ -9,6 +9,7 @@ import {
   requireCode, requireFieldCondition, requireFieldMoment, requireFieldOptions, requireFieldType, requireName, requireStageCategory, requireTransitionTable, requireUniqueIds,
   SpaceConfigurationInvalidError, type ConfigurableFieldType, type ConfigurableStageCategory, type FieldOptionInput,
 } from './space-configuration-rules.js';
+import { recordAudit } from './audit-log.js';
 
 /**
  * Configuração de espaços (REI-516): etapas, tipos de item e campos personalizados.
@@ -378,11 +379,7 @@ export class SpaceConfigurationService {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [organizationId, unitId, spaceId, next, action, resourceType, change.resourceId, JSON.stringify(change.summary),
         session.issuer, session.subject]);
-      await connection.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [randomUUID(), organizationId, unitId, session.issuer, session.subject, action, resourceType, change.resourceId,
-        JSON.stringify({ spaceId, version: next, ...change.summary, ...(session.support ? { supportSession: true, supportReason: session.support.reason, ...(session.support.ticket ? { supportTicket: session.support.ticket } : {}) } : {}) })]);
+      await recordAudit(connection, { organizationId: organizationId, unitId: unitId, issuer: session.issuer, subject: session.subject }, { action: action, resourceType: resourceType, resourceId: change.resourceId, data: { spaceId, version: next, ...change.summary, ...(session.support ? { supportSession: true, supportReason: session.support.reason, ...(session.support.ticket ? { supportTicket: session.support.ticket } : {}) } : {}) } });
       await connection.commit();
     } catch (error) {
       await connection.rollback();

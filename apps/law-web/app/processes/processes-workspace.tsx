@@ -1,7 +1,7 @@
 'use client';
 
-import { Button, DataTable, Dialog, LoadingState, PageShell, StateCard } from '@fokus/ui';
-import { LAW_LEGAL_PRIORITY_CODES, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
+import { Button, Checkbox, DataTable, Dialog, LoadingState, PageShell, StateCard } from '@fokus/ui';
+import { LAW_LEGAL_PRIORITY_CODES, LAW_PROCESS_UNIT_SITUATIONS, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -14,16 +14,25 @@ import { useLawSession } from '../session-context';
 import { legalPriorityLabels } from '../tasks/format';
 import { applyPanelPatch, ProcessDetailBody, type PanelPatch } from './process-detail';
 import { parseSecrecyLevel, secrecyLabel, shortDate } from './labels';
+import {
+  isSectorOriginFilter,
+  SECTOR_MOVE_ORIGINS,
+  sectorOriginColumnLabel,
+  sectorOriginLabels,
+  sectorOriginNoteLabels,
+} from './sector-origin';
 import './processes-workspace.css';
 import { elapsedDays } from '../../lib/dates';
 
-type Column = 'sector' | 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
+type Column = 'sector' | 'sectorOrigin' | 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
 const columnNames: Record<Column, string> = {
-  sector: 'Setor', subjects: 'Assuntos', situation: 'Situação', lastConsulted: 'Última consulta', secrecy: 'Sigilo',
+  sector: 'Setor', sectorOrigin: 'Origem do setor', subjects: 'Assuntos', situation: 'Situação',
+  lastConsulted: 'Última consulta', secrecy: 'Sigilo',
 };
+/** Colunas ligadas por padrão; origem do setor fica no Display (REI-860). */
+const defaultColumns: Column[] = ['sector', 'subjects', 'situation', 'lastConsulted', 'secrecy'];
 const allColumns = Object.keys(columnNames) as Column[];
 
-const originLabel = { manual: 'movido manualmente', model: 'modelo', datajud: 'DataJud' } as const;
 const SECTOR_CLASS = (name: string) => (name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() === 'gabinete' ? 'processes-sector--gabinete' : 'processes-sector--cartorio');
 
 function daysAgo(iso: string): string {
@@ -80,24 +89,42 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const registeredLevel = parseSecrecyLevel(params.get('sigilo') ?? '');
   const registeredOk = Boolean(registeredCnj) && registeredLevel !== null;
   const [query, setQuery] = useState(() => deepCnj ?? '');
-  const [shown, setShown] = useState<Column[]>(allColumns);
+  const [shown, setShown] = useState<Column[]>(defaultColumns);
   const [menuOpen, setMenuOpen] = useState(false);
   // Filtros do Acervo (REI-736): ficam na URL para sobreviver ao voltar da página do processo.
   const sectorFilter = params.get('setor');
   const classFilter = params.get('classe');
   const priorityParam = params.get('prioridade');
   const priorityFilter = (LAW_LEGAL_PRIORITY_CODES as readonly string[]).includes(priorityParam ?? '') ? priorityParam as LawLegalPriorityCode : null;
+  // Drill-down dos KPIs do painel (REI-849).
+  const newsFilter = params.get('novidade') === '1';
+  const restrictedFilter = params.get('restritos') === '1';
+  const situationFilter = params.get('situacao');
+  // Origem da movimentação de setor (REI-860).
+  const sectorOriginParam = params.get('origemSetor');
+  const sectorOriginFilter = isSectorOriginFilter(sectorOriginParam) ? sectorOriginParam : null;
   const [moveFailed, setMoveFailed] = useState(false);
   // Deep-link REI-673: URL `cnj` é a fonte; selectedCnj cobre o clique antes do router atualizar.
   const [selectedCnj, setSelectedCnj] = useState<string | null>(() => deepCnj);
   const [urlCnj, setUrlCnj] = useState(deepCnj);
   const [panelPatch, setPanelPatch] = useState<PanelPatch | null>(null);
+  // Seleção em lote (REI-852): só processos com novidade; um POST /consultations/seen por CNJ.
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
+  const [markingSeen, setMarkingSeen] = useState(false);
+  const [markSeenFailed, setMarkSeenFailed] = useState(false);
 
   const search = new URLSearchParams();
   if (query.trim()) search.set('q', query.trim());
   if (sectorFilter) search.set('sector', sectorFilter);
   if (classFilter) search.set('class', classFilter);
   if (priorityFilter) search.set('priority', priorityFilter);
+  if (newsFilter) search.set('hasNews', 'true');
+  if (restrictedFilter) search.set('restricted', 'true');
+  // Filtro por situação (REI-850): `none` = sem situação; demais = rótulo manual ou derivado.
+  const situationOk = situationFilter === 'none'
+    || (LAW_PROCESS_UNIT_SITUATIONS as readonly string[]).includes(situationFilter ?? '');
+  if (situationOk && situationFilter) search.set('situation', situationFilter);
+  if (sectorOriginFilter) search.set('sectorOrigin', sectorOriginFilter);
   const suffix = search.toString() ? `?${search.toString()}` : '';
   // Ao mudar a busca ou um filtro, a lista anterior fica na tela até chegar a nova (keepPreviousData), como antes.
   const list = useQuery({ ...lawQuery<{ processes: LawProcessListItem[] }>(`/processes${suffix}`), placeholderData: keepPreviousData });
@@ -118,6 +145,45 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
       await lawSend('POST', `/processes/${encodeURIComponent(item.cnj)}/sector`, { sectorId });
       reload();
     } catch { setMoveFailed(true); }
+  }
+
+  const withNews = view.status === 'ready' ? view.items.filter((item) => item.hasNews) : [];
+  const pickedNews = withNews.filter((item) => picked.has(item.id));
+  const allNewsPicked = withNews.length > 0 && pickedNews.length === withNews.length;
+
+  function togglePick(id: string) {
+    setPicked((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function togglePickAllNews() {
+    setPicked((current) => {
+      if (withNews.length === 0) return current;
+      if (withNews.every((item) => current.has(item.id))) return new Set();
+      return new Set(withNews.map((item) => item.id));
+    });
+  }
+
+  async function markPickedSeen() {
+    if (pickedNews.length === 0 || markingSeen) return;
+    setMarkingSeen(true);
+    setMarkSeenFailed(false);
+    let failed = false;
+    for (const item of pickedNews) {
+      try {
+        await lawSend('POST', `/processes/${encodeURIComponent(item.cnj)}/consultations/seen`);
+      } catch {
+        failed = true;
+      }
+    }
+    setPicked(new Set());
+    setMarkingSeen(false);
+    setMarkSeenFailed(failed);
+    reload();
   }
 
   if (deepCnj !== urlCnj) {
@@ -151,10 +217,10 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     router.replace(qs ? `/processos/acervo?${qs}` : '/processos/acervo', { scroll: false });
   }
   const writeCnjParam = (cnj: string | null) => writeParams({ cnj });
-  const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter);
+  const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter || newsFilter || restrictedFilter || situationOk || sectorOriginFilter);
   function clearFilters() {
     setQuery('');
-    writeParams({ setor: null, classe: null, prioridade: null, cnj: null });
+    writeParams({ setor: null, classe: null, prioridade: null, cnj: null, novidade: null, restritos: null, situacao: null, origemSetor: null });
   }
 
   // Abrir, trocar e fechar o card acontecem numa transição: o <ViewTransition> do card desliza para dentro, para fora ou
@@ -194,16 +260,25 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     <section className="tasks-panel processes-panel" aria-label="Lista de processos">
       <div className="processes-toolbar">
         <div className="processes-filters">
-          <input type="search" placeholder="Buscar por número CNJ" aria-label="Buscar por número CNJ" value={query}
+          <input type="search" placeholder="Buscar por CNJ ou nome da parte" aria-label="Buscar por CNJ ou nome da parte" value={query}
             onChange={(event) => setQuery(event.target.value)} />
           <select aria-label="Filtrar por classe" value={classFilter ?? ''} onChange={(event) => writeParams({ classe: event.target.value || null })}>
             <option value="">Todas as classes</option>
             {classFilter && !classOptions.includes(classFilter) && <option value={classFilter}>{classFilter}</option>}
             {classOptions.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
+          <select aria-label="Filtrar por situação" value={situationOk ? (situationFilter ?? '') : ''} onChange={(event) => writeParams({ situacao: event.target.value || null })}>
+            <option value="">Todas as situações</option>
+            <option value="none">Sem situação</option>
+            {LAW_PROCESS_UNIT_SITUATIONS.map((name) => <option key={name} value={name}>{name}</option>)}
+          </select>
           <select aria-label="Filtrar por setor" value={sectorFilter ?? ''} onChange={(event) => writeParams({ setor: event.target.value || null })}>
             <option value="">Todos os setores</option>
             {targets.map((target) => <option key={target.id} value={target.id}>{target.name}</option>)}
+          </select>
+          <select aria-label="Filtrar por origem do setor" value={sectorOriginFilter ?? ''} onChange={(event) => writeParams({ origemSetor: event.target.value || null })}>
+            <option value="">Todas as origens do setor</option>
+            {SECTOR_MOVE_ORIGINS.map((origin) => <option key={origin} value={origin}>{sectorOriginLabels[origin]}</option>)}
           </select>
           <select aria-label="Filtrar por prioridade" value={priorityFilter ?? ''} onChange={(event) => writeParams({ prioridade: event.target.value || null })}>
             <option value="">Todas as prioridades</option>
@@ -240,11 +315,41 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         </div>
       )}
       {moveFailed && <p className="processes-help" role="alert" style={{ padding: '0 16px' }}>Não foi possível mover o processo.</p>}
+      {markSeenFailed && <p className="processes-help" role="alert" style={{ padding: '0 16px' }}>Não foi possível marcar a novidade como vista em todos os selecionados.</p>}
+      {pickedNews.length > 0 && (
+        <div className="processes-filters" role="region" aria-label="Ações em lote" style={{ padding: '8px 16px' }}>
+          <strong>{pickedNews.length === 1 ? '1 com novidade selecionado' : `${pickedNews.length} com novidade selecionados`}</strong>
+          <button type="button" className="fs-btn" disabled={markingSeen} aria-busy={markingSeen || undefined} onClick={() => void markPickedSeen()}>
+            {markingSeen ? 'Marcando…' : 'Marcar como visto'}
+          </button>
+          <button type="button" className="fs-btn" disabled={markingSeen} onClick={() => setPicked(new Set())}>Limpar seleção</button>
+        </div>
+      )}
       {view.status === 'ready' && view.items.length > 0 && (
         <DataTable className="task-table processes-table" scroll={{ className: 'task-table-scroll' }} rows={view.items} getRowId={(item) => item.id}
           rowClassName={(item) => (open?.id === item.id ? 'is-open' : undefined)}
-          hidden={[...allColumns.filter((column) => !show(column)), ...(canCreate && targets.length > 0 ? [] : ['actions'])]}
+          hidden={[
+            ...allColumns.filter((column) => !show(column)),
+            ...(withNews.length > 0 ? [] : ['select']),
+            ...(canCreate && targets.length > 0 ? [] : ['actions']),
+          ]}
           columns={[
+            { id: 'select', header: (
+              withNews.length > 0 ? (
+                <Checkbox
+                  isChecked={allNewsPicked}
+                  isIndeterminate={pickedNews.length > 0 && !allNewsPicked}
+                  onChange={togglePickAllNews}
+                  label={<span className="visually-hidden">Selecionar todos com NEW nesta página</span>}
+                />
+              ) : <span className="visually-hidden">Seleção</span>
+            ), cell: (item) => (item.hasNews ? (
+              <Checkbox
+                isChecked={picked.has(item.id)}
+                onChange={() => togglePick(item.id)}
+                label={<span className="visually-hidden">Selecionar processo {item.cnj}</span>}
+              />
+            ) : null) },
             { id: 'cnj', header: 'Número CNJ', cell: (item) => (
               <>
                 <span className="processes-number"><button type="button" className="processes-row"
@@ -258,8 +363,9 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             ) },
             { id: 'sector', header: 'Setor', cell: (item) => (item.sector ? (
                 <span className="processes-sector"><span className={`processes-tag ${SECTOR_CLASS(item.sector.name)}`}>{item.sector.name}</span>
-                  {item.sector.since && item.sector.origin && <span className="processes-sector-note">{`${daysAgo(item.sector.since)} · ${item.sector.act ? `${item.sector.act} · ` : ''}${originLabel[item.sector.origin]}`}</span>}</span>
+                  {item.sector.since && item.sector.origin && <span className="processes-sector-note">{`${daysAgo(item.sector.since)} · ${item.sector.act ? `${item.sector.act} · ` : ''}${sectorOriginNoteLabels[item.sector.origin]}`}</span>}</span>
               ) : '—') },
+            { id: 'sectorOrigin', header: 'Origem do setor', cell: (item) => sectorOriginColumnLabel(item.sector?.origin) },
             { id: 'subjects', header: 'Assuntos', cell: (item) => (item.subjects.length > 0 ? item.subjects.join(' · ') : '—') },
             { id: 'situation', header: 'Situação', cell: (item) => item.situation?.text ?? '—' },
             { id: 'lastConsulted', header: 'Última consulta', className: 'processes-date', cell: (item) => (item.lastConsultedAt && item.lastConsultedSource ? shortDate(item.lastConsultedAt) : '—') },
@@ -286,6 +392,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
                 <p>{[open.className ?? 'Classe não informada', ...open.subjects].join(' · ')}</p>
               </div>
               {open.situation && <span className="pd-chip pd-chip--status">{open.situation.text}</span>}
+              <Link className="pd-chip" href={`/processos/${encodeURIComponent(open.cnj)}`}>Abrir página do processo</Link>
             </header>
             <ProcessDetailBody
               canRegisterPeople={Boolean(authorization?.permissions.includes('person.manage'))}

@@ -20,6 +20,9 @@ npx esbuild apps/law-api/src/server.ts --bundle --platform=node --format=esm --t
   --packages=external --outfile="$out/api/server.mjs"
 npx esbuild apps/law-api/scripts/migrate.ts --bundle --platform=node --format=esm --target=node22 \
   --packages=external --outfile="$out/api/migrate.mjs"
+# Carga inicial da Vara (REI-693): roda no servidor com o arquivo preparado; ver deploy/law-dev/carga-inicial.md.
+npx esbuild apps/law-api/scripts/initial-load.ts --bundle --platform=node --format=esm --target=node22 \
+  --packages=external --outfile="$out/api/initial-load.mjs"
 cp -R apps/law-api/database "$out/api/database"
 
 node --input-type=module -e '
@@ -39,6 +42,17 @@ cp -R apps/law-web/.next/standalone/. "$out/web/"
 mkdir -p "$out/web/apps/law-web/.next"
 cp -R apps/law-web/.next/static "$out/web/apps/law-web/.next/static"
 if [ -d apps/law-web/public ]; then cp -R apps/law-web/public "$out/web/apps/law-web/public"; fi
+
+# O cwd do PM2 é a raiz do app standalone. Sem o BUILD_ID (oculto dentro de .next),
+# `server.js` sobe e encerra em loop com "Could not find a production build".
+test -s "$out/web/apps/law-web/.next/BUILD_ID" || {
+  echo "Bundle Law incompleto: falta o BUILD_ID do Next em web/apps/law-web/.next." >&2
+  exit 1
+}
+test -f "$out/web/apps/law-web/server.js" || {
+  echo "Bundle Law incompleto: falta web/apps/law-web/server.js." >&2
+  exit 1
+}
 
 cp deploy/law-dev/ecosystem.config.cjs "$out/ecosystem.config.cjs"
 git rev-parse HEAD > "$out/REVISION"

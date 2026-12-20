@@ -8,44 +8,21 @@ import { lawSend, roleNames, type LawAuthorizationView, type LawRoleProfileView 
 import '../sistema.css';
 import './profiles-workspace.css';
 import { dateLabel, identifier, useUnitAccess } from '../unit-access';
+import { LAW_PERMISSION_CATALOG, LAW_PERMISSION_GROUPS, LAW_PERMISSION_LOCKS, lawProfileMayHold, type LawPermissionId, type LawRoleCode } from '@fokus/contracts';
 
-const permissionGroups = [
-  { title: 'Expedições, processos e tarefas', items: [
-    { id: 'work.read', label: 'Consultar tarefas e expedições' },
-    { id: 'work.create', label: 'Criar tarefas e expedições' },
-    { id: 'work.update', label: 'Atualizar tarefas e etapas' },
-    { id: 'work.assign', label: 'Atribuir responsáveis' },
-    { id: 'work.confirm_assignment', label: 'Confirmar atribuições' },
-    { id: 'work.catalog.manage', label: 'Gerenciar tipos e fluxos' },
-    { id: 'process.read', label: 'Consultar processos' },
-    { id: 'process.create', label: 'Criar processos' },
-    { id: 'process.catalog.manage', label: 'Gerenciar setores dos processos' },
-    { id: 'person.delete', label: 'Excluir contatos sem vínculo com processo' },
-  ] },
-  { title: 'Acesso e governança', items: [
-    { id: 'process.inclusions.manage', label: 'Conceder acesso a itens sigilosos' },
-    { id: 'profiles.read', label: 'Consultar perfis da unidade' },
-    { id: 'profiles.manage', label: 'Gerenciar perfis e permissões' },
-    { id: 'unit.policies.manage', label: 'Gerenciar políticas da unidade' },
-    { id: 'subscription.read', label: 'Consultar a assinatura da unidade' },
-    { id: 'members.invite', label: 'Convidar e cadastrar pessoas' },
-    { id: 'substitutes.manage', label: 'Gerenciar substituições' },
-    { id: 'audit.read', label: 'Consultar a auditoria' },
-  ] },
-  { title: 'Agenda da unidade', items: [
-    { id: 'agenda.manage', label: 'Gerenciar feriados e dias sem expediente' },
-    { id: 'absences.manage', label: 'Gerenciar afastamentos de servidores' },
-  ] },
-];
+/** Matriz de perfis: grupos e rótulos do catálogo único de permissões (REI-837). Sem grupo, vem do perfil base. */
+const permissionGroups = LAW_PERMISSION_GROUPS.map((group) => ({
+  title: group.title,
+  items: LAW_PERMISSION_CATALOG.filter((entry) => entry.group === group.id).map(({ id, label }) => ({ id, label })),
+}));
 
 const sortedKey = (list: string[]) => [...new Set(list)].sort().join('|');
 
+/** Travas do catálogo (REI-838): fora dos papéis da trava não se marca; o que o papel sempre tem não se desmarca. */
 function permissionLocked(profile: LawRoleProfileView, permission: string): boolean {
-  if (['process.inclusions.manage', 'absences.manage'].includes(permission) && !['judge', 'lead'].includes(profile.baseRole)) return true;
-  if (permission === 'members.invite' && !['administrator', 'lead'].includes(profile.baseRole)) return true;
-  if (['profiles.manage', 'unit.policies.manage', 'subscription.read'].includes(permission) && profile.baseRole !== 'administrator') return true;
-  if (permission === 'profiles.manage' && profile.baseRole === 'administrator') return true;
-  return false;
+  const baseRole = profile.baseRole as LawRoleCode;
+  if (!lawProfileMayHold(baseRole, permission as LawPermissionId)) return true;
+  return Boolean(LAW_PERMISSION_LOCKS[permission as LawPermissionId]?.alwaysFor?.includes(baseRole));
 }
 
 /**

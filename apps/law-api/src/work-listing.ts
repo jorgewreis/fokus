@@ -42,9 +42,11 @@ import { explainRanking, OrderingWeightsService, orderingSql, type RankingColumn
 import { openTaskDemand } from './allocation-rules.js';
 import { formatCnjNumber } from './processes.js';
 import { shortTaskCodePattern } from './task-code.js';
+import { readSpaceScope, spaceScopeSql, type SpaceScope } from './space-scope.js';
+import {
+  civilDaysBetween, DEFAULT_UNIT_TIME_ZONE, namedZonedDayBounds, unitTimeZones, zonedDay, zonedDayBounds, type UnitTimeZoneSource,
+} from './unit-time-zone.js';
 
-const TIME_ZONE = 'America/Bahia';
-const DAY_MS = 24 * 60 * 60 * 1000;
 const TASK_VIEW = 'tasks';
 const CENTRAL_VIEW = 'central';
 const HOME_VIEW = 'home';
@@ -67,36 +69,26 @@ export const workListingErrors: readonly DomainErrorMapping[] = [
 export const hasAnyLawPermission = (authorization: AuthorizationSnapshot, permissions: readonly LawPermission[]): boolean =>
   permissions.some((permission) => hasLawPermission(authorization, permission));
 
-const wallClock = new Intl.DateTimeFormat('en-US', {
-  timeZone: TIME_ZONE, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
-  hour: '2-digit', minute: '2-digit', second: '2-digit',
-});
-
-function wallClockAsUtc(instant: Date): number {
-  const parts = Object.fromEntries(wallClock.formatToParts(instant).map((part) => [part.type, Number(part.value)]));
-  return Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!, parts.second!);
+/**
+ * UTC instants that delimit the current calendar day in the unit's time zone (REI-830: the zone comes from the unit;
+ * without one, the default unit zone). The end is the start of the next day, so a daylight-saving day has 23 or 25 hours.
+ */
+export function localDayBounds(now: Date, zone: string = DEFAULT_UNIT_TIME_ZONE): { start: Date; end: Date } {
+  const { start, end } = zonedDayBounds(now, zone);
+  return { start, end };
 }
 
-/** UTC instants that delimit the current calendar day in the unit's time zone. */
-export function localDayBounds(now: Date): { start: Date; end: Date } {
-  const wall = wallClockAsUtc(now);
-  const offset = wall - Math.floor(now.getTime() / 1000) * 1000;
-  const start = new Date(Math.floor(wall / DAY_MS) * DAY_MS - offset);
-  return { start, end: new Date(start.getTime() + DAY_MS) };
-}
-
-export function describeDue(dueAt: Date | null, closed: boolean, now: Date): { dueStatus: LawTaskDueStatus; daysUntilDue: number | null } {
+/** Calendar days in the unit's zone from today to the due date, and what that means for an open or closed task. */
+export function describeDue(dueAt: Date | null, closed: boolean, now: Date, zone: string = DEFAULT_UNIT_TIME_ZONE): { dueStatus: LawTaskDueStatus; daysUntilDue: number | null } {
   if (!dueAt) return { dueStatus: closed ? 'closed' : 'upcoming', daysUntilDue: null };
-  const daysUntilDue = Math.floor((dueAt.getTime() - localDayBounds(now).start.getTime()) / DAY_MS);
+  const daysUntilDue = civilDaysBetween(zonedDay(now, zone), zonedDay(dueAt, zone));
   if (closed) return { dueStatus: 'closed', daysUntilDue };
   return { dueStatus: daysUntilDue < 0 ? 'overdue' : daysUntilDue === 0 ? 'today' : 'upcoming', daysUntilDue };
 }
 
 /** UTC instants that delimit a calendar day (YYYY-MM-DD) of the unit's time zone. */
-export function namedDayBounds(day: string): { start: Date; end: Date } {
-  const noon = new Date(`${day}T15:00:00.000Z`);
-  if (Number.isNaN(noon.getTime())) throw new TypeError('Invalid day.');
-  return localDayBounds(noon);
+export function namedDayBounds(day: string, zone: string = DEFAULT_UNIT_TIME_ZONE): { start: Date; end: Date } {
+  return namedZonedDayBounds(day, zone);
 }
 
 export const progressOf = (completed: number, countable: number): number =>
@@ -113,6 +105,8 @@ type TaskRow = RowDataPacket & RankingColumns & {
   allowSelfClaimWhenAllocated: number; createdAt: Date;
   groupTotal: number | string; groupOverdue: number | string; groupDueToday: number | string;
 };
+/** Grupo da página: no escopo agregado, a mesma expedição só se repete dentro do próprio espaço. */
+const groupOf = (spaceId: string, expeditionId: string | null): string => `${spaceId}\u0000${expeditionId ?? ''}`;
 // Uma saída da tabela de transições e o intervalo em que vale (REI-662: tabela versionada).
 type TransitionVersion = { code: string; name: string; validFrom: Date; validTo: Date | null };
 type ExpeditionRow = RowDataPacket & {
@@ -129,7 +123,7 @@ const expeditionOrder = {
   created: 'createdAt DESC, id',
 } as const;
 type GroupRow = RowDataPacket & {
-  expeditionId: string | null; title: string | null; createdAt: Date | null; origin: string | null;
+  spaceId: string; expeditionId: string | null; title: string | null; createdAt: Date | null; origin: string | null;
   completed: number | string; countable: number | string;
 };
 type CountRow = RowDataPacket & {
@@ -156,6 +150,7 @@ export class WorkListingService {
     private readonly pool: Pool,
     private readonly now: () => Date = () => new Date(),
     private readonly weights = new OrderingWeightsService(pool),
+    private readonly zones: UnitTimeZoneSource = unitTimeZones(pool),
   ) {}
 
   async listWorkspaces(session: LawSession): Promise<LawWorkSpaceSummary[]> {
@@ -211,16 +206,19 @@ export class WorkListingService {
    * rows, search, totals, counters, progress or pagination. The number of queries does not grow with rows.
    */
   async listTasks(session: LawSession, role: LawRole, spaceId: string, query: LawTaskListQuery): Promise<LawTaskList> {
-    await this.requireWorkspace(session, spaceId);
+    // `all` (REI-830) soma os espaços ativos da unidade; o sigilo e a unidade da sessão seguem em toda consulta.
+    const scope = await readSpaceScope(this.pool, session, spaceId);
+    if (!scope) throw new ListingWorkspaceNotFoundError();
     const now = this.now();
-    const day = localDayBounds(now);
+    const zone = await this.zones.zoneOf(session.tenant);
+    const day = localDayBounds(now, zone);
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? LAW_TASK_LIST_DEFAULT_PAGE_SIZE;
     if (!Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
       throw new TypeError('Invalid pagination.');
     }
-    const visible = this.visibleTasks(session, role, spaceId);
-    const filter = this.filters(session, query, day);
+    const visible = this.visibleTasks(session, role, scope);
+    const filter = this.filters(session, query, day, zone);
     const where = `${visible.where}${filter.sql}`;
     const values = [...visible.values, ...filter.values];
 
@@ -237,14 +235,15 @@ export class WorkListingService {
     const ranking = orderingSql(await this.weights.read(session), session, day);
     // Weights, LIMIT and OFFSET are validated integers; MySQL rejects the last two as prepared parameters.
     // Groups follow their highest score, and equal scores fall back to the oldest creation first.
+    // Grupos por espaço e expedição: o identificador da expedição só é único dentro do espaço.
     const [rows] = await this.pool.execute<TaskRow[]>(`SELECT ranked.*,
-        COUNT(*) OVER (PARTITION BY ranked.expeditionId) AS groupTotal,
-        SUM(ranked.isOverdue) OVER (PARTITION BY ranked.expeditionId) AS groupOverdue,
-        SUM(ranked.isDueToday) OVER (PARTITION BY ranked.expeditionId) AS groupDueToday,
-        MAX(ranked.score) OVER (PARTITION BY ranked.expeditionId) AS groupScore,
-        MIN(ranked.groupBase) OVER (PARTITION BY ranked.expeditionId) AS groupCreatedAt,
-        MIN(ranked.openDueAt) OVER (PARTITION BY ranked.expeditionId) AS groupDueAt
-      FROM (SELECT scored.*, ${ranking.score} AS score FROM (SELECT wi.work_item_id AS id, parent.work_item_id AS expeditionId,
+        COUNT(*) OVER (PARTITION BY ranked.spaceId, ranked.expeditionId) AS groupTotal,
+        SUM(ranked.isOverdue) OVER (PARTITION BY ranked.spaceId, ranked.expeditionId) AS groupOverdue,
+        SUM(ranked.isDueToday) OVER (PARTITION BY ranked.spaceId, ranked.expeditionId) AS groupDueToday,
+        MAX(ranked.score) OVER (PARTITION BY ranked.spaceId, ranked.expeditionId) AS groupScore,
+        MIN(ranked.groupBase) OVER (PARTITION BY ranked.spaceId, ranked.expeditionId) AS groupCreatedAt,
+        MIN(ranked.openDueAt) OVER (PARTITION BY ranked.spaceId, ranked.expeditionId) AS groupDueAt
+      FROM (SELECT scored.*, ${ranking.score} AS score FROM (SELECT wi.work_item_id AS id, wi.space_id AS spaceId, parent.work_item_id AS expeditionId,
         p.cnj_digits AS cnjDigits, wi.title, t.code AS typeCode, t.name AS typeName, wi.workflow_id AS workflowId,
         s.state_id AS stageId, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory,
         wi.assignee_subject AS assigneeSubject, a.display_name AS assigneeName, wi.due_at AS dueAt,
@@ -261,33 +260,37 @@ export class WorkListingService {
         ${ranking.legalJoin}
       WHERE ${where}) AS scored) AS ranked
       ORDER BY ${query.sort === 'due'
-        ? 'groupDueAt IS NULL, groupDueAt, groupCreatedAt, ranked.expeditionId, ranked.openDueAt IS NULL, ranked.openDueAt, ranked.createdAt, ranked.id'
-        : 'groupScore DESC, groupCreatedAt, ranked.expeditionId, ranked.score DESC, ranked.createdAt, ranked.id'}
+        ? 'groupDueAt IS NULL, groupDueAt, groupCreatedAt, ranked.spaceId, ranked.expeditionId, ranked.openDueAt IS NULL, ranked.openDueAt, ranked.createdAt, ranked.id'
+        : 'groupScore DESC, groupCreatedAt, ranked.spaceId, ranked.expeditionId, ranked.score DESC, ranked.createdAt, ranked.id'}
       LIMIT ${Number(pageSize)} OFFSET ${(page - 1) * pageSize}`,
     [day.start, day.start, day.end, ...ranking.columnValues, ...ranking.legalJoinValues, ...values]);
 
+    const pageSpaces = [...new Set(rows.map((row) => row.spaceId))];
     const [groups, priorities, transitions] = await Promise.all([
-      this.groupSummaries(session, role, spaceId, rows),
+      this.groupSummaries(session, role, scope, rows),
       this.legalPriorities(session, [...new Set(rows.map((row) => row.processId))]),
-      this.transitions(session, spaceId, [...new Set(rows.map((row) => row.workflowId))]),
+      // Cada espaço tem o próprio fluxo: as transições são lidas por espaço da página.
+      Promise.all(pageSpaces.map(async (id) => [id, await this.transitions(session, id,
+        [...new Set(rows.filter((row) => row.spaceId === id).map((row) => row.workflowId))])] as const)).then((found) => new Map(found)),
     ]);
 
     await recordConfidentialAccess(this.pool, session, rows, 'task.list');
 
-    const groupRows = new Map<string | null, TaskRow>();
-    for (const row of rows) if (!groupRows.has(row.expeditionId)) groupRows.set(row.expeditionId, row);
+    const groupRows = new Map<string, TaskRow>();
+    for (const row of rows) if (!groupRows.has(groupOf(row.spaceId, row.expeditionId))) groupRows.set(groupOf(row.spaceId, row.expeditionId), row);
 
     return {
       items: rows.map((row) => {
-        const due = describeDue(row.dueAt, row.stageCategory === 'completed' || row.stageCategory === 'cancelled', now);
+        const due = describeDue(row.dueAt, row.stageCategory === 'completed' || row.stageCategory === 'cancelled', now, zone);
         return {
           id: row.id,
+          spaceId: row.spaceId,
           expeditionId: row.expeditionId,
           cnj: formatCnjNumber(row.cnjDigits),
           title: row.title,
           type: { code: row.typeCode, name: row.typeName },
           stage: { code: row.stageCode, name: row.stageName, category: row.stageCategory },
-          nextStages: (transitions.get(`${row.workflowId}/${row.stageId}`) ?? [])
+          nextStages: (transitions.get(row.spaceId)?.get(`${row.workflowId}/${row.stageId}`) ?? [])
             .filter((route) => route.validFrom <= row.createdAt && (!route.validTo || route.validTo > row.createdAt))
             .map(({ code, name }) => ({ code, name })),
           assignmentPending: Boolean(row.assignmentPending),
@@ -302,10 +305,11 @@ export class WorkListingService {
           ranking: explainRanking(row, due.dueStatus, ranking.weights.legalPriorityCap),
         };
       }),
-      groups: [...groupRows].map(([expeditionId, row]) => {
-        const summary = groups.get(expeditionId);
+      groups: [...groupRows].map(([key, row]) => {
+        const summary = groups.get(key);
         return {
-          expeditionId,
+          spaceId: row.spaceId,
+          expeditionId: row.expeditionId,
           title: summary?.title ?? null,
           createdAt: summary?.createdAt ? summary.createdAt.toISOString() : null,
           origin: summary?.origin || null,
@@ -334,7 +338,7 @@ export class WorkListingService {
    */
   async listExpeditions(session: LawSession, role: LawRole, spaceId: string, query: LawExpeditionListQuery): Promise<LawExpeditionList> {
     await this.requireWorkspace(session, spaceId);
-    const day = localDayBounds(this.now());
+    const day = localDayBounds(this.now(), await this.zones.zoneOf(session.tenant));
     const page = query.page ?? 1;
     const pageSize = query.pageSize ?? LAW_TASK_LIST_DEFAULT_PAGE_SIZE;
     if (!Number.isInteger(page) || page < 1 || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
@@ -536,9 +540,13 @@ export class WorkListingService {
     if (!rows.length) throw new ListingWorkspaceNotFoundError();
   }
 
-  /** Tasks of the workspace the user may see. The effective process is the expedition's, or the task's own. */
-  private visibleTasks(session: LawSession, role: LawRole, spaceId: string): { from: string; where: string; values: SqlValue[] } {
+  /**
+   * Tasks of the scope the user may see: one workspace, or every active workspace of the unit (REI-830). The effective
+   * process is the expedition's, or the task's own, and its secrecy applies in both scopes.
+   */
+  private visibleTasks(session: LawSession, role: LawRole, scope: SpaceScope): { from: string; where: string; values: SqlValue[] } {
     const visibility = processVisibilitySql('p', session, role);
+    const spaces = spaceScopeSql('wi', scope);
     return {
       from: `FROM law_work_items AS wi
         JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id
@@ -551,12 +559,12 @@ export class WorkListingService {
           AND p.process_id = COALESCE(parent.process_id, wi.process_id)
         LEFT JOIN law_user_unit_assignments AS a ON a.issuer = wi.assignee_issuer AND a.subject = wi.assignee_subject
           AND a.organization_id = wi.organization_id AND a.unit_id = wi.unit_id`,
-      where: `wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND t.code NOT IN ('expedition', 'determination') AND ${visibility.sql}`,
-      values: [session.tenant.organizationId, session.tenant.unitId, spaceId, ...visibility.values],
+      where: `wi.organization_id = ? AND wi.unit_id = ? AND ${spaces.sql} AND t.code NOT IN ('expedition', 'determination') AND ${visibility.sql}`,
+      values: [session.tenant.organizationId, session.tenant.unitId, ...spaces.values, ...visibility.values],
     };
   }
 
-  private filters(session: LawSession, query: LawTaskListQuery, day: { start: Date; end: Date }): { sql: string; values: SqlValue[] } {
+  private filters(session: LawSession, query: LawTaskListQuery, day: { start: Date; end: Date }, zone: string): { sql: string; values: SqlValue[] } {
     const clauses: string[] = [];
     const values: SqlValue[] = [];
     const add = (clause: string, ...clauseValues: SqlValue[]) => { clauses.push(clause); values.push(...clauseValues); };
@@ -572,8 +580,8 @@ export class WorkListingService {
     if (query.mine) add('wi.assignee_issuer = ? AND wi.assignee_subject = ?', session.issuer, session.subject);
     if (query.due === 'overdue') add('s.is_terminal = FALSE AND wi.due_at < ?', day.start);
     if (query.due === 'today') add('s.is_terminal = FALSE AND wi.due_at >= ? AND wi.due_at < ?', day.start, day.end);
-    if (query.dueFrom) add('wi.due_at >= ?', namedDayBounds(query.dueFrom).start);
-    if (query.dueTo) add('wi.due_at < ?', namedDayBounds(query.dueTo).end);
+    if (query.dueFrom) add('wi.due_at >= ?', namedDayBounds(query.dueFrom, zone).start);
+    if (query.dueTo) add('wi.due_at < ?', namedDayBounds(query.dueTo, zone).end);
     if (query.open) add('s.is_terminal = FALSE');
     if (query.pending) add('s.is_terminal = FALSE AND wi.assignment_pending = TRUE');
     if (query.type) add('t.code = ?', query.type);
@@ -583,7 +591,7 @@ export class WorkListingService {
     return { sql: clauses.map((clause) => ` AND ${clause}`).join(''), values };
   }
 
-  private async groupSummaries(session: LawSession, role: LawRole, spaceId: string, rows: readonly TaskRow[]): Promise<Map<string | null, GroupRow>> {
+  private async groupSummaries(session: LawSession, role: LawRole, scope: SpaceScope, rows: readonly TaskRow[]): Promise<Map<string, GroupRow>> {
     if (!rows.length) return new Map();
     const ids = [...new Set(rows.flatMap((row) => row.expeditionId ? [row.expeditionId] : []))];
     const standalone = rows.some((row) => !row.expeditionId);
@@ -591,16 +599,16 @@ export class WorkListingService {
       ...(standalone ? ['parent.work_item_id IS NULL'] : []),
       ...(ids.length ? [`parent.work_item_id IN (${ids.map(() => '?').join(', ')})`] : []),
     ];
-    const visible = this.visibleTasks(session, role, spaceId);
-    const [summaries] = await this.pool.execute<GroupRow[]>(`SELECT parent.work_item_id AS expeditionId,
+    const visible = this.visibleTasks(session, role, scope);
+    const [summaries] = await this.pool.execute<GroupRow[]>(`SELECT wi.space_id AS spaceId, parent.work_item_id AS expeditionId,
         MAX(parent.title) AS title,
         MAX(parent.created_at) AS createdAt,
         MAX(parent.origin) AS origin,
         SUM(s.category = 'completed') AS completed,
         SUM(s.category <> 'cancelled') AS countable
       ${visible.from} WHERE ${visible.where} AND (${scopes.join(' OR ')})
-      GROUP BY parent.work_item_id`, [...visible.values, ...ids]);
-    return new Map(summaries.map((summary) => [summary.expeditionId, summary]));
+      GROUP BY wi.space_id, parent.work_item_id`, [...visible.values, ...ids]);
+    return new Map(summaries.map((summary) => [groupOf(summary.spaceId, summary.expeditionId), summary]));
   }
 
   private async legalPriorities(session: LawSession, processIds: readonly string[]): Promise<Map<string, LawLegalPriorityCode[]>> {

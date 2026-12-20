@@ -55,7 +55,7 @@ describe('Law API session boundary', () => {
       },
       profileStore: {
         saveDisplayName: async (_issuer, subject, scope, displayName) => { savedNames.push({ subject, tenant: scope, displayName }); },
-        read: async () => ({ displayName: savedNames.at(-1)?.displayName ?? null, unitName: 'Unidade sintética', userIdentifier: 'CPF •••• 4725' }),
+        read: async () => ({ displayName: savedNames.at(-1)?.displayName ?? null, unitName: 'Unidade sintética', unitTimeZone: 'America/Manaus', userIdentifier: 'CPF •••• 4725' }),
       },
       oidcVerifier: {
         verify: async () => ({ ...identity, ...(claimedName ? { displayName: claimedName } : {}),
@@ -186,6 +186,8 @@ describe('Law API session boundary', () => {
     const session = await app.inject({ url: '/auth/session', headers: { cookie } });
     assert.equal(session.json().displayName, 'Pessoa Sintética');
     assert.equal(session.json().unitName, 'Unidade sintética');
+    // REI-830: o fuso da unidade segue para a web cortar os dias nele.
+    assert.equal(session.json().unitTimeZone, 'America/Manaus');
   });
 
   it('signs in without a Cloud name and keeps any stored name untouched', async () => {

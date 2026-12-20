@@ -20,6 +20,8 @@ import {
 } from '@fokus/contracts';
 import { isValidCpf, type LawSession } from '@fokus/auth';
 import { canReadProcessInScope, processVisibilitySql, type LawRole } from './authorization.js';
+import { recordAudit } from './audit-log.js';
+import { likeContains } from './sql-like.js';
 
 type ProcessRow = RowDataPacket & {
   processId: string;
@@ -202,42 +204,27 @@ export class ProcessService {
         const validUntil = role === 'administrator'
           ? new Date(Date.now() + ADMINISTRATOR_CREATOR_INCLUSION_MS).toISOString()
           : null;
+        // O MySQL recusa o texto ISO com "Z" numa coluna TIMESTAMP; o Date vai convertido em UTC pelo driver (REI-693).
         await connection.execute(`INSERT INTO law_process_inclusions
           (inclusion_id, organization_id, unit_id, process_id, included_issuer, included_subject,
            granted_by_issuer, granted_by_subject, valid_until)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
-          row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil]);
+          row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil && new Date(validUntil)]);
         row.hasActiveInclusion = 1;
-        const [inclusionAudit] = await connection.execute<ResultSetHeader>(`
-          INSERT INTO law_audit_events
-            (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-          VALUES (?, ?, ?, ?, ?, 'process.inclusion.autogranted', 'process', ?, ?)
-        `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-          row.processId, JSON.stringify({
+        const inclusionAudit = await recordAudit(connection, session, { action: 'process.inclusion.autogranted', resourceType: 'process', resourceId: row.processId, data: {
             includedIssuer: session.issuer, includedSubject: session.subject, reason: 'creator',
             validUntil,
-          })]);
+          } });
         if (inclusionAudit.affectedRows !== 1) throw new Error('Process inclusion audit event was not recorded.');
       }
       // No cadastro novo, devolve o processo mesmo se o perfil não listar o grau depois (ex.: admin no grau 1).
       // Na reutilização, esconde existência de processo fora do alcance do perfil.
       if (!created && !await canReadProcessInScope(connection, row, session, role)) throw new ProcessNotFoundError();
-      if (!created && row.confidentialityLevel >= 2) await connection.execute(`INSERT INTO law_audit_events
-        (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'process.registry_reuse'))`,
-      [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, row.processId]);
+      if (!created && row.confidentialityLevel >= 2) await recordAudit(connection, session, { action: 'process.content.accessed', resourceType: 'process', resourceId: row.processId, data: { source: 'process.registry_reuse' } });
       if (created) await insertDetails(connection, session, row.processId, input);
       const details = await readDetails(connection, session, row.processId);
 
-      const [audit] = await connection.execute<ResultSetHeader>(`
-        INSERT INTO law_audit_events
-          (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, ?, 'process', ?, ?)
-      `, [
-        randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-        created ? 'process.created' : 'process.reused', row.processId,
-        JSON.stringify({ confidentialityLevel: row.confidentialityLevel }),
-      ]);
+      const audit = await recordAudit(connection, session, { action: created ? 'process.created' : 'process.reused', resourceType: 'process', resourceId: row.processId, data: { confidentialityLevel: row.confidentialityLevel } });
       if (audit.affectedRows !== 1) throw new Error('Process audit event was not recorded.');
       await connection.commit();
       return { process: mapProcess(session, row, details), reused: !created };
@@ -265,10 +252,7 @@ export class ProcessService {
     `, [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, cnjDigits]);
     const row = rows[0];
     if (!row || !await canReadProcessInScope(this.pool, row, session, role)) return null;
-    if (row.confidentialityLevel >= 2) await this.pool.execute(`INSERT INTO law_audit_events
-      (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, 'process.content.accessed', 'process', ?, JSON_OBJECT('source', 'process.lookup'))`,
-    [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, row.processId]);
+    if (row.confidentialityLevel >= 2) await recordAudit(this.pool, session, { action: 'process.content.accessed', resourceType: 'process', resourceId: row.processId, data: { source: 'process.lookup' } });
     return mapProcess(session, row, await readDetails(this.pool, session, row.processId));
   }
 
@@ -300,6 +284,7 @@ export class ProcessService {
         if (locked.some((code) => !input.legalPriorities!.includes(code))) throw new ProcessPriorityLockedError();
       }
       const previousLevel = Number(row.confidentialityLevel);
+      const previousClassName = row.className;
       const nextLevel = input.confidentialityLevel ?? previousLevel;
       const nextClass = input.className !== undefined ? input.className : row.className;
       // Nome digitado sem código apaga o código antigo, para que nome e código nunca divirjam.
@@ -349,17 +334,12 @@ export class ProcessService {
             (inclusion_id, organization_id, unit_id, process_id, included_issuer, included_subject,
              granted_by_issuer, granted_by_subject, valid_until)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
-            row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil]);
+            row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil && new Date(validUntil)]);
           row.hasActiveInclusion = 1;
-          const [inclusionAudit] = await connection.execute<ResultSetHeader>(`
-            INSERT INTO law_audit_events
-              (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-            VALUES (?, ?, ?, ?, ?, 'process.inclusion.autogranted', 'process', ?, ?)
-          `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-            row.processId, JSON.stringify({
+          const inclusionAudit = await recordAudit(connection, session, { action: 'process.inclusion.autogranted', resourceType: 'process', resourceId: row.processId, data: {
               includedIssuer: session.issuer, includedSubject: session.subject, reason: 'update',
               validUntil,
-            })]);
+            } });
           if (inclusionAudit.affectedRows !== 1) throw new Error('Process inclusion audit event was not recorded.');
         }
       }
@@ -377,14 +357,21 @@ export class ProcessService {
         eventData.previousConfidentialityLevel = previousLevel;
         eventData.confidentialityLevel = nextLevel;
       }
-      const [audit] = await connection.execute<ResultSetHeader>(`
-        INSERT INTO law_audit_events
-          (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-        VALUES (?, ?, ?, ?, ?, ?, 'process', ?, ?)
-      `, [
-        randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject,
-        'process.updated', row.processId, JSON.stringify(eventData),
-      ]);
+      // before/after alimenta `changes` legível no histórico da ficha (REI-858): só sigilo e classe.
+      const before: Record<string, unknown> = {};
+      const after: Record<string, unknown> = {};
+      if (changed.includes('confidentialityLevel')) {
+        before.confidentialityLevel = previousLevel;
+        after.confidentialityLevel = nextLevel;
+      }
+      if (changed.includes('className')) {
+        before.className = previousClassName;
+        after.className = nextClass;
+      }
+      const audit = await recordAudit(connection, session, {
+        action: 'process.updated', resourceType: 'process', resourceId: row.processId,
+        data: eventData, before: Object.keys(before).length ? before : undefined, after: Object.keys(after).length ? after : undefined,
+      });
       if (audit.affectedRows !== 1) throw new Error('Process update audit event was not recorded.');
       await connection.commit();
       return mapProcess(session, row, details);
@@ -551,7 +538,13 @@ export class ProcessListService {
     return summarizeProcesses(rows, now, filter);
   }
 
-  async list(session: LawSession, role: LawRole, options: { query?: string; limit: number; sector?: string; className?: string; priority?: LawLegalPriorityCode }): Promise<LawProcessListItem[]> {
+  async list(session: LawSession, role: LawRole, options: {
+    query?: string; limit: number; sector?: string; className?: string; priority?: LawLegalPriorityCode;
+    /** Drill-down dos KPIs do painel (REI-849): mesmos critérios do summary. */
+    hasNews?: boolean; restricted?: boolean; situation?: string;
+    /** Origem da movimentação de setor atual (REI-860): manual, modelo, DataJud ou sem movimento. */
+    sectorOrigin?: 'manual' | 'model' | 'datajud' | 'none';
+  }): Promise<LawProcessListItem[]> {
     const moves = new SectorMoveService(this.pool);
     const resolved = await moves.resolve(session.tenant);
     // Quem nunca foi movido está no Cartório: o filtro por Cartório inclui os processos sem registro.
@@ -560,14 +553,55 @@ export class ProcessListService {
         ? { sql: ' AND (NOT EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id) OR EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id AND ps.sector_id = ?))', values: [options.sector] }
         : { sql: ' AND EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id AND ps.sector_id = ?)', values: [options.sector] }
       : { sql: '', values: [] as string[] };
+    // Origem do setor atual (REI-860): `none` = nunca movido; demais = `law_process_sectors.origin`.
+    const bySectorOrigin = options.sectorOrigin === 'none'
+      ? { sql: ' AND NOT EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id)', values: [] as string[] }
+      : options.sectorOrigin
+        ? { sql: ' AND EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id AND ps.origin = ?)', values: [options.sectorOrigin] }
+        : { sql: '', values: [] as string[] };
     const visibility = processVisibilitySql('p', session, role);
-    const digits = (options.query ?? '').replace(/\D/g, '');
-    const search = digits.length > 0 ? ' AND p.cnj_digits LIKE ?' : '';
+    // Busca do Acervo (REI-856): CNJ por dígitos e/ou nome de parte vinculada (law_process_people).
+    const raw = (options.query ?? '').trim();
+    const digits = raw.replace(/\D/g, '');
+    const nameNeedle = raw.replace(/\d+/g, ' ').replace(/[.\-/]+/g, ' ').replace(/\s+/g, ' ').trim();
+    const searchParts: string[] = [];
+    const searchValues: string[] = [];
+    if (digits.length > 0) {
+      searchParts.push('p.cnj_digits LIKE ?');
+      searchValues.push(`${digits}%`);
+    }
+    if (nameNeedle.length > 0) {
+      searchParts.push(`EXISTS (
+        SELECT 1 FROM law_process_people l
+        JOIN law_people pe ON pe.organization_id = l.organization_id AND pe.unit_id = l.unit_id AND pe.person_id = l.person_id
+        WHERE l.organization_id = p.organization_id AND l.unit_id = p.unit_id AND l.process_id = p.process_id
+          AND (pe.full_name LIKE ? OR pe.trade_name LIKE ?)
+      )`);
+      const pattern = likeContains(nameNeedle);
+      searchValues.push(pattern, pattern);
+    }
+    const search = searchParts.length > 0 ? ` AND (${searchParts.join(' OR ')})` : '';
     // Filtros do Acervo (REI-736): classe exata e prioridade legal declarada no processo.
     const byClass = options.className ? { sql: ' AND p.class_name = ?', values: [options.className] } : { sql: '', values: [] as string[] };
     const byPriority = options.priority
       ? { sql: ' AND EXISTS (SELECT 1 FROM law_process_legal_priorities lp WHERE lp.organization_id = p.organization_id AND lp.unit_id = p.unit_id AND lp.process_id = p.process_id AND lp.priority_code = ?)', values: [options.priority] }
       : { sql: '', values: [] as string[] };
+    // KPIs do painel (REI-849): novidade, restritos (sigilo ≥ 2) e situação — `none` = sem situação manual nem andamento DataJud utilizável.
+    const byNews = options.hasNews
+      ? { sql: ` AND EXISTS (SELECT 1 FROM law_court_consultations c WHERE c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.has_news = TRUE)`, values: [] as string[] }
+      : { sql: '', values: [] as string[] };
+    const byRestricted = options.restricted
+      ? { sql: ' AND p.confidentiality_level >= 2', values: [] as string[] }
+      : { sql: '', values: [] as string[] };
+    const datajudDone = `(SELECT c.result_entries FROM law_court_consultations c WHERE c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud' AND c.status = 'done')`;
+    const hasUsableDatajud = `(${datajudDone} IS NOT NULL AND JSON_VALID(${datajudDone}) AND JSON_TYPE(${datajudDone}) = 'ARRAY' AND JSON_LENGTH(${datajudDone}) > 0)`;
+    // `none` (REI-849/850): pré-filtro SQL. Situações nomeadas (REI-850) usam a mesma regra do summary em memória.
+    const bySituation = options.situation === 'none'
+      ? { sql: ` AND p.manual_situation IS NULL AND NOT ${hasUsableDatajud}`, values: [] as string[] }
+      : { sql: '', values: [] as string[] };
+    // Com filtro de situação nomeada, a derivação do DataJud só existe depois do map — sem LIMIT no SQL.
+    const namedSituation = options.situation !== undefined && options.situation !== 'none';
+    const limitSql = namedSituation ? '' : `LIMIT ${Math.trunc(options.limit)}`;
     const [rows] = await this.pool.execute<ListRow[]>(`
       SELECT p.process_id AS processId, p.cnj_digits AS cnjDigits, p.class_name AS className,
         p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt, p.manual_situation AS manualSituation,
@@ -584,12 +618,12 @@ export class ProcessListService {
         EXISTS (SELECT 1 FROM law_court_consultations c WHERE c.organization_id = p.organization_id
           AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.has_news = TRUE) AS hasNews
       FROM law_processes p
-      WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}${search}${bySector.sql}${byClass.sql}${byPriority.sql}
+      WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}${search}${bySector.sql}${bySectorOrigin.sql}${byClass.sql}${byPriority.sql}${byNews.sql}${byRestricted.sql}${bySituation.sql}
       ORDER BY p.created_at DESC, p.process_id
-      LIMIT ${Math.trunc(options.limit)}
-    `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...(digits ? [`${digits}%`] : []), ...bySector.values, ...byClass.values, ...byPriority.values]);
+      ${limitSql}
+    `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...searchValues, ...bySector.values, ...bySectorOrigin.values, ...byClass.values, ...byPriority.values, ...byNews.values, ...byRestricted.values, ...bySituation.values]);
     const sectors = await moves.currentFor(session.tenant, rows.map((row) => row.processId));
-    return rows.map((row) => {
+    const items = rows.map((row) => {
       const movement = latestMovement(row.datajudEntries);
       // Situação da unidade tem prioridade; sem ela, usa o último andamento do DataJud.
       const situation: LawProcessListItem['situation'] = row.manualSituation
@@ -612,14 +646,43 @@ export class ProcessListService {
       createdAt: isoDate(row.createdAt),
       };
     });
+    if (options.situation === 'none') return items.filter((item) => item.situation === null);
+    if (namedSituation) {
+      return items.filter((item) => item.situation?.text === options.situation).slice(0, Math.trunc(options.limit));
+    }
+    return items;
   }
 
-  /** Cadastro manual da situação da unidade. Texto vazio limpa. Permanece editável mesmo após consulta ao DataJud. */
-  async setManualSituation(session: LawSession, processId: string, text: string): Promise<'ok' | 'not_found'> {
+  /**
+   * Cadastro da situação da unidade. Texto vazio limpa. Permanece editável mesmo após consulta ao DataJud.
+   * `origin` (REI-851): `datajud` quando a unidade aceita a sugestão da última consulta; `manual` quando escolhe sozinha.
+   */
+  async setManualSituation(
+    session: LawSession,
+    processId: string,
+    text: string,
+    origin: 'datajud' | 'manual' = 'manual',
+  ): Promise<'ok' | 'not_found'> {
+    const next = text.trim() || null;
+    const [current] = await this.pool.execute<Array<RowDataPacket & { manualSituation: string | null }>>(`
+      SELECT manual_situation AS manualSituation FROM law_processes
+      WHERE organization_id = ? AND unit_id = ? AND process_id = ?
+    `, [session.tenant.organizationId, session.tenant.unitId, processId]);
+    if (!current[0]) return 'not_found';
+    const previous = current[0].manualSituation;
     const [result] = await this.pool.execute<ResultSetHeader>(`
       UPDATE law_processes SET manual_situation = ? WHERE organization_id = ? AND unit_id = ? AND process_id = ?
-    `, [text.trim() || null, session.tenant.organizationId, session.tenant.unitId, processId]);
-    return result.affectedRows > 0 ? 'ok' : 'not_found';
+    `, [next, session.tenant.organizationId, session.tenant.unitId, processId]);
+    if (result.affectedRows === 0) return 'not_found';
+    await recordAudit(this.pool, session, {
+      action: 'process.situation.changed',
+      resourceType: 'process',
+      resourceId: processId,
+      before: { situation: previous, origin: previous ? 'manual' : null },
+      after: { situation: next, origin: next ? origin : null },
+      data: { origin: next ? origin : null },
+    });
+    return 'ok';
   }
 }
 
@@ -661,11 +724,7 @@ export class DefendantService {
       if ((error as { code?: string }).code === 'ER_DUP_ENTRY') throw new DuplicateDefendantError();
       throw error;
     }
-    await this.pool.execute(`
-      INSERT INTO law_audit_events (event_id, organization_id, unit_id, actor_issuer, actor_subject, action_code, resource_type, resource_id, event_data)
-      VALUES (?, ?, ?, ?, ?, 'process.defendant.added', 'process', ?, JSON_OBJECT('defendantId', ?, 'hasCpf', ?))
-    `, [randomUUID(), session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, processId, defendantId,
-      withCpf ? 1 : 0]);
+    await recordAudit(this.pool, session, { action: 'process.defendant.added', resourceType: 'process', resourceId: processId, data: { defendantId: defendantId, hasCpf: withCpf ? 1 : 0 } });
     const [rows] = await this.pool.execute<DefendantRow[]>(`
       SELECT defendant_id AS defendantId, full_name AS fullName, cpf_last4 AS cpfLast4,
         alternative_id AS alternativeId, created_at AS createdAt

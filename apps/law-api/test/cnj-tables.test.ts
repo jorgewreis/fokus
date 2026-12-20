@@ -72,7 +72,9 @@ describe('nomes a partir dos números da tabela do CNJ (REI-658)', () => {
   const tables = (known: Record<string, string>) => ({
     resolve: async (kind: string, code: number) => (known[`${kind}:${code}`] ? { code, name: known[`${kind}:${code}`]!, parentCode: null, active: true, version: null } : null),
   });
-  const court = (found: { class: { code: number; name: string | null } | null; subjects: Array<{ code: number; name: string | null }> } | null) => ({ describe: async () => found });
+  const court = (found: { class: { code: number; name: string | null } | null; subjects: Array<{ code: number; name: string | null }> } | null) => ({
+    describe: async () => (found ? { description: found, source: 'datajud' as const } : null),
+  });
 
   it('usa a cópia local e, na falta dela, a fonte externa, e por fim o código', async () => {
     const names = await namesFromCodes(

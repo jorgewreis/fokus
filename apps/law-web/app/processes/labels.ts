@@ -1,18 +1,20 @@
-import type { LawPersonListItem, LawProcessDefendant } from '@fokus/contracts';
+import {
+  confidentialityLabel,
+  LAW_CONFIDENTIALITY_LABELS,
+  LAW_PROCESS_CONFIDENTIALITY_LEVELS,
+  type LawPersonListItem,
+  type LawProcessDefendant,
+} from '@fokus/contracts';
 import { documentLabels } from '../pessoas/person-format';
 import { formatCourtDate } from '../../lib/dates';
 
-/** Níveis de sigilo padrão do CNJ (0 a 5), na ordem do seletor aprovado no protótipo da REI-657. */
-export const secrecyLevels = [
-  { level: 0, label: 'Público' },
-  { level: 1, label: 'Segredo de justiça' },
-  { level: 2, label: 'Sigilo mínimo' },
-  { level: 3, label: 'Sigilo médio' },
-  { level: 4, label: 'Sigilo intenso' },
-  { level: 5, label: 'Sigilo absoluto' },
-] as const;
+/** Níveis 0–5: mesma fonte que o ConfidentialityBadge (`LAW_CONFIDENTIALITY_LABELS`, REI-855). */
+export const secrecyLevels = LAW_PROCESS_CONFIDENTIALITY_LEVELS.map((level) => ({
+  level,
+  label: LAW_CONFIDENTIALITY_LABELS[level],
+})) as ReadonlyArray<{ readonly level: (typeof LAW_PROCESS_CONFIDENTIALITY_LEVELS)[number]; readonly label: (typeof LAW_CONFIDENTIALITY_LABELS)[number] }>;
 
-export const secrecyLabel = (level: number): string => secrecyLevels[Number(level)]?.label ?? 'Desconhecido';
+export const secrecyLabel = (level: number): string => confidentialityLabel(level);
 
 /** Só 0–5. Evita Number("") === 0, que forçaria Público se o select viesse vazio. */
 export const parseSecrecyLevel = (raw: string): number | null => (/^[0-5]$/.test(raw) ? Number(raw) : null);
@@ -57,6 +59,8 @@ export const plainDate = (value: string): string => value.split('-').reverse().j
 export function searchResultLine(entry: LawPersonListItem): string {
   const parts = [entry.nature === 'legal' ? 'Pessoa jurídica' : 'Pessoa física',
     entry.document ? `${documentLabels[entry.document.type]} ${entry.document.masked}` : 'Sem documento'];
+  // Órgão subordinado: o caminho dos órgãos acima o distingue de outro de mesmo nome (REI-799).
+  if (entry.parentPath) parts.push(entry.parentPath);
   if (entry.city) parts.push(entry.city);
   if (entry.birthDate && entry.nature !== 'legal') parts.push(`nascida em ${entry.birthDate.split('-').reverse().join('/')}`);
   return parts.join(' · ');

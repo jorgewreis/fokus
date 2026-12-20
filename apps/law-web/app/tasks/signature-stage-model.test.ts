@@ -11,6 +11,7 @@ import {
 
 const base: SignatureListSource = {
   id: 'sig-1',
+  spaceId: 'space-synthetic',
   workItemId: 'draft',
   title: 'Minutar ofício',
   expeditionTitle: 'Ofício sintético',

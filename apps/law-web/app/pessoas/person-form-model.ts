@@ -9,15 +9,32 @@ import {
   type LawPersonDocumentType,
   type LawPersonNature,
   type LawPersonRegistration,
+  type LawContactProvenance,
+  type LawContactSource,
 } from '@fokus/contracts';
 import { digitsOf, formatDocumentNumber, formatPhone, formatPostalCode, isCnpjValid, isCpfValid, phoneDigits } from './person-format';
 
 /** Rascunho do formulário da pessoa (REI-701): tudo em texto, como digitado; `toRegistration` converte para a API. */
-type DocumentDraft = { type: LawPersonDocumentType; number: string; issuer: string };
-type AddressDraft = { street: string; number: string; complement: string; district: string; city: string; state: string; postalCode: string };
-type PhoneDraft = { number: string; label: string; category: LawPhoneCategory | ''; primary: boolean };
-type WhatsappDraft = { number: string; label: string; primary: boolean };
-type EmailDraft = { address: string };
+/**
+ * Pessoa mestre (REI-842): o documento chega mascarado (`masked`) e volta assim na edição, para a API manter o gravado;
+ * digitar outro número tira a máscara. O número inteiro só aparece pela revelação, que fica na auditoria.
+ */
+type DocumentDraft = { type: LawPersonDocumentType; number: string; issuer: string; masked?: boolean };
+/** Procedência de cada contato (REI-842): de onde veio, quem informou e quando. A conferência é da rota própria. */
+export type ProvenanceDraft = { source: LawContactSource | ''; informedBy: string; informedAt: string; verifiedAt: string | null };
+type AddressDraft = { street: string; number: string; complement: string; district: string; city: string; state: string; postalCode: string } & Partial<ProvenanceDraft>;
+type PhoneDraft = { number: string; label: string; category: LawPhoneCategory | ''; primary: boolean } & Partial<ProvenanceDraft>;
+type WhatsappDraft = { number: string; label: string; primary: boolean } & Partial<ProvenanceDraft>;
+type EmailDraft = { address: string } & Partial<ProvenanceDraft>;
+const PROVENANCE_FIELDS = ['source', 'informedBy', 'informedAt', 'verifiedAt'];
+export const emptyProvenance = (): ProvenanceDraft => ({ source: '', informedBy: '', informedAt: '', verifiedAt: null });
+const provenanceDraftOf = (provenance: LawContactProvenance | null | undefined): ProvenanceDraft => ({
+  source: provenance?.source ?? '', informedBy: provenance?.informedBy ?? '', informedAt: provenance?.informedAt ?? '', verifiedAt: provenance?.verifiedAt ?? null,
+});
+/** A procedência só vai à API com a origem escolhida; sem ela, o item fica sem procedência. */
+export const provenanceBody = (draft: Partial<ProvenanceDraft>): { provenance?: LawContactProvenance } => (draft.source
+  ? { provenance: { source: draft.source, informedBy: (draft.informedBy ?? '').trim().replace(/\s+/g, ' ') || null, informedAt: draft.informedAt || null } }
+  : {});
 type CompanyDraft = { companyId: string; role: string };
 export type Draft = {
   nature: LawPersonNature;
@@ -27,6 +44,10 @@ export type Draft = {
   /** Naturalidade em dois campos (UF e cidade); a API guarda o texto "Cidade/UF". */
   birthState: string;
   birthCity: string;
+  /** Órgão superior (REI-799): id de outra pessoa jurídica da unidade, ou vazio. Só a pessoa jurídica tem. */
+  parentId: string;
+  /** Sigilo da pessoa (REI-842), na mesma escala de graus do processo; só juiz e chefe mudam. */
+  confidentialityLevel: number;
   documents: DocumentDraft[];
   addresses: AddressDraft[];
   phones: PhoneDraft[];
@@ -55,9 +76,9 @@ export const joinBirthplace = (city: string, state: string): string => {
 };
 
 export const emptyDocument = (nature: LawPersonNature): DocumentDraft => ({ type: nature === 'legal' ? 'cnpj' : 'cpf', number: '', issuer: '' });
-export const emptyAddress = (): AddressDraft => ({ street: '', number: '', complement: '', district: '', city: '', state: 'BA', postalCode: '' });
-export const emptyPhone = (first = false): PhoneDraft => ({ number: '', label: '', category: '', primary: first });
-export const emptyWhatsapp = (first = false): WhatsappDraft => ({ number: '', label: '', primary: first });
+export const emptyAddress = (): AddressDraft => ({ street: '', number: '', complement: '', district: '', city: '', state: 'BA', postalCode: '', ...emptyProvenance() });
+export const emptyPhone = (first = false): PhoneDraft => ({ number: '', label: '', category: '', primary: first, ...emptyProvenance() });
+export const emptyWhatsapp = (first = false): WhatsappDraft => ({ number: '', label: '', primary: first, ...emptyProvenance() });
 
 /** Categoria que o número brasileiro pede; vazia enquanto o número está incompleto ou é estrangeiro. */
 export const categoryOfNumber = (digits: string): LawPhoneCategory | '' => lawPhoneCategoryOf(digits) ?? '';
@@ -69,7 +90,7 @@ export const withPrimary = <T extends { primary: boolean }>(rows: readonly T[], 
 /** Depois de remover uma linha, a lista não fica sem principal: o primeiro assume. */
 export const ensurePrimary = <T extends { primary: boolean }>(rows: readonly T[]): T[] =>
   rows.length > 0 && !rows.some((row) => row.primary) ? withPrimary(rows, 0) : [...rows];
-export const emptyEmail = (): EmailDraft => ({ address: '' });
+export const emptyEmail = (): EmailDraft => ({ address: '', ...emptyProvenance() });
 export const emptyCompany = (): CompanyDraft => ({ companyId: '', role: '' });
 
 /** Textos que mudam com a natureza da pessoa. */
@@ -81,7 +102,7 @@ export const natureText = {
 export function draftOf(person: LawPersonDetail | null): Draft {
   if (!person) {
     return {
-      nature: 'natural', fullName: '', tradeName: '', birthDate: '', birthState: '', birthCity: '',
+      nature: 'natural', fullName: '', tradeName: '', birthDate: '', birthState: '', birthCity: '', parentId: '', confidentialityLevel: 0,
       documents: [], addresses: [], phones: [], whatsapps: [], emails: [], companies: [],
     };
   }
@@ -91,18 +112,24 @@ export function draftOf(person: LawPersonDetail | null): Draft {
     tradeName: person.tradeName ?? '',
     birthDate: person.birthDate ?? '',
     ...(({ city, state }) => ({ birthCity: city, birthState: state }))(splitBirthplace(person.birthplace)),
+    parentId: person.parentId ?? '',
+    confidentialityLevel: person.confidentialityLevel ?? 0,
     documents: person.documents.map((document) => ({
-      type: document.type, number: formatDocumentNumber(document.type, document.number), issuer: document.issuer ?? '',
+      type: document.type, number: document.masked ? document.number : formatDocumentNumber(document.type, document.number), issuer: document.issuer ?? '',
+      ...(document.masked ? { masked: true } : {}),
     })),
     addresses: person.addresses.map((address) => ({
       street: address.street, number: address.number ?? '', complement: address.complement ?? '', district: address.district ?? '',
       city: address.city, state: address.state, postalCode: address.postalCode ? formatPostalCode(address.postalCode) : '',
+      ...provenanceDraftOf(address.provenance),
     })),
     phones: person.phones.map((phone) => ({
       number: formatPhone(phone.number), label: phone.label ?? '', category: phone.category ?? '', primary: Boolean(phone.primary),
+      ...provenanceDraftOf(phone.provenance),
     })),
-    whatsapps: person.whatsapps.map((channel) => ({ number: formatPhone(channel.number), label: channel.label ?? '', primary: Boolean(channel.primary) })),
-    emails: person.emails.map((email) => ({ address: email.address })),
+    whatsapps: person.whatsapps.map((channel) => ({ number: formatPhone(channel.number), label: channel.label ?? '', primary: Boolean(channel.primary),
+      ...provenanceDraftOf(channel.provenance) })),
+    emails: person.emails.map((email) => ({ address: email.address, ...provenanceDraftOf(email.provenance) })),
     companies: person.companies.map((company) => ({ companyId: company.companyId, role: company.role ?? '' })),
   };
 }
@@ -117,6 +144,7 @@ export function withNature(draft: Draft, nature: LawPersonNature): Draft {
     tradeName: nature === 'legal' ? draft.tradeName : '',
     birthState: nature === 'natural' ? draft.birthState : '',
     birthCity: nature === 'natural' ? draft.birthCity : '',
+    parentId: nature === 'legal' ? draft.parentId : '',
     documents: draft.documents.filter((document) => allowed.includes(document.type)),
     companies: nature === 'natural' ? draft.companies : [],
   };
@@ -124,8 +152,8 @@ export function withNature(draft: Draft, nature: LawPersonNature): Draft {
 
 const clean = (value: string): string => value.trim().replace(/\s+/g, ' ');
 const optional = (value: string): string | null => clean(value) || null;
-const isBlank = (row: Record<string, string>, ignore: string[] = []) =>
-  Object.entries(row).every(([key, value]) => ignore.includes(key) || clean(value) === '');
+const isBlank = (row: Record<string, unknown>, ignore: string[] = []) =>
+  Object.entries(row).every(([key, value]) => ignore.includes(key) || PROVENANCE_FIELDS.includes(key) || typeof value !== 'string' || clean(value) === '');
 const numberOf = (document: DocumentDraft) =>
   (document.type === 'cpf' || document.type === 'cnpj' ? digitsOf(document.number) : clean(document.number));
 
@@ -172,6 +200,11 @@ export function toRegistration(draft: Draft, today: string, creating = true, con
   const count = (type: LawPersonDocumentType) => documents.filter(({ document }) => document.type === type).length;
   for (const { document, index } of documents) {
     const number = numberOf(document);
+    // O mascarado é o gravado, que a API confere; aqui só conta para o CPF ou CNPJ único.
+    if (document.masked) {
+      if ((document.type === 'cpf' || document.type === 'cnpj') && count(document.type) > 1) problems[`documents.${index}`] = `Informe um único ${document.type.toUpperCase()} por pessoa.`;
+      continue;
+    }
     if (!number) problems[`documents.${index}`] = 'Informe o número do documento.';
     else if (document.type === 'cpf' && !isCpfValid(number)) problems[`documents.${index}`] = 'CPF inválido. Confira os dígitos.';
     else if (document.type === 'cnpj' && !isCnpjValid(number)) problems[`documents.${index}`] = 'CNPJ inválido. Confira os dígitos.';
@@ -203,6 +236,19 @@ export function toRegistration(draft: Draft, today: string, creating = true, con
   for (const { email, index } of emails) {
     if (!isLawPersonEmail({ address: clean(email.address) })) problems[`emails.${index}`] = 'Informe um e-mail válido.';
   }
+  // Procedência (REI-842): quem informou e quando só valem com a origem; a data não pode ser futura.
+  const provenanceRows: Array<[string, Partial<ProvenanceDraft>, number]> = [
+    ...addresses.map(({ address, index }) => ['addresses', address, index] as [string, Partial<ProvenanceDraft>, number]),
+    ...phones.map(({ phone, index }) => ['phones', phone, index] as [string, Partial<ProvenanceDraft>, number]),
+    ...whatsapps.map(({ channel, index }) => ['whatsapps', channel, index] as [string, Partial<ProvenanceDraft>, number]),
+    ...emails.map(({ email, index }) => ['emails', email, index] as [string, Partial<ProvenanceDraft>, number]),
+  ];
+  for (const [list, row, index] of provenanceRows) {
+    if (problems[`${list}.${index}`]) continue;
+    if (!row.source && (clean(row.informedBy ?? '') || row.informedAt)) problems[`${list}.${index}`] = 'Escolha a procedência do contato.';
+    else if (row.informedAt && (!/^\d{4}-\d{2}-\d{2}$/.test(row.informedAt) || row.informedAt > today)) problems[`${list}.${index}`] = 'A data em que foi informado não pode ser futura.';
+  }
+  if (!Number.isInteger(draft.confidentialityLevel) || draft.confidentialityLevel < 0 || draft.confidentialityLevel > 5) problems.confidentialityLevel = 'Escolha um grau de sigilo de 0 a 5.';
   const companies = legal ? [] : draft.companies.map((company, index) => ({ company, index })).filter(({ company }) => !isBlank(company));
   for (const { company, index } of companies) {
     if (!company.companyId) problems[`companies.${index}`] = 'Escolha a pessoa jurídica.';
@@ -215,20 +261,26 @@ export function toRegistration(draft: Draft, today: string, creating = true, con
     ...(creating ? { nature: draft.nature } : {}),
     fullName,
     ...(legal ? { tradeName: optional(draft.tradeName) } : { birthplace: birthplace || null }),
+    // Órgão superior (REI-799): no cadastro só vai se houver; na edição, nulo desvincula.
+    ...(legal && (draft.parentId || !creating) ? { parentId: draft.parentId || null } : {}),
     birthDate: draft.birthDate || null,
-    documents: documents.map(({ document }) => ({ type: document.type, number: numberOf(document), issuer: optional(document.issuer) })),
+    // Sigilo: no cadastro só vai acima de zero; na edição vai sempre (sem mudança, a API não mexe).
+    ...(draft.confidentialityLevel > 0 || !creating ? { confidentialityLevel: draft.confidentialityLevel } : {}),
+    documents: documents.map(({ document }) => (document.masked
+      ? { type: document.type, number: document.number, issuer: optional(document.issuer), masked: true }
+      : { type: document.type, number: numberOf(document), issuer: optional(document.issuer) })),
     addresses: addresses.map(({ address }) => ({
       street: clean(address.street), number: optional(address.number), complement: optional(address.complement),
       district: optional(address.district), city: clean(address.city), state: address.state,
-      postalCode: address.postalCode ? digitsOf(address.postalCode) : null,
+      postalCode: address.postalCode ? digitsOf(address.postalCode) : null, ...provenanceBody(address),
     })),
     phones: phones.map(({ phone }) => ({
       number: phoneDigits(phone.number), label: optional(phone.label),
-      category: phone.category || categoryOfNumber(phoneDigits(phone.number)) || null, primary: phone.primary,
+      category: phone.category || categoryOfNumber(phoneDigits(phone.number)) || null, primary: phone.primary, ...provenanceBody(phone),
     })),
-    whatsapps: whatsapps.map(({ channel }) => ({ number: phoneDigits(channel.number), label: optional(channel.label), primary: channel.primary })),
+    whatsapps: whatsapps.map(({ channel }) => ({ number: phoneDigits(channel.number), label: optional(channel.label), primary: channel.primary, ...provenanceBody(channel) })),
     ...(confirmDuplicateName ? { confirmDuplicateName: true } : {}),
-    emails: emails.map(({ email }) => ({ address: clean(email.address) })),
+    emails: emails.map(({ email }) => ({ address: clean(email.address), ...provenanceBody(email) })),
     ...(legal ? {} : { companies: companies.map(({ company }) => ({ companyId: company.companyId, role: optional(company.role) })) }),
   };
   return { problems, body };
@@ -250,11 +302,11 @@ export const emptyEntries = (nature: LawPersonNature, draft?: Draft): Entries =>
 
 /** O formulário está em branco? Mesmo critério com que `toRegistration` descarta linhas vazias. */
 export function isEntryBlank(list: EntryList, row: Entries[EntryList]): boolean {
-  if (list === 'documents') return isBlank(row as DocumentDraft, ['type']);
+  if (list === 'documents') return isBlank(row as DocumentDraft, ['type', 'masked']);
   if (list === 'addresses') return isBlank(row as AddressDraft, ['state']);
   if (list === 'phones' || list === 'whatsapps') return isBlank({ number: (row as PhoneDraft).number, label: (row as PhoneDraft).label });
   if (list === 'companies') return isBlank(row as CompanyDraft);
-  return isBlank(row as EmailDraft);
+  return isBlank({ address: (row as EmailDraft).address });
 }
 
 const entryBlankMessage: Record<EntryList, string> = {

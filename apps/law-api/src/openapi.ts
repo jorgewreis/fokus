@@ -17,7 +17,7 @@ const TAGS: Record<string, string> = {
   'task-catalog': 'Catálogo de tarefas', 'task-types': 'Catálogo de tarefas', 'task-models': 'Catálogo de tarefas', 'hierarchy-rules': 'Catálogo de tarefas',
   'expedition-catalog': 'Expedições', 'expedition-templates': 'Expedições', 'expedition-options': 'Expedições', expeditions: 'Expedições', 'standalone-tasks': 'Expedições',
   'work-items': 'Tarefas', 'work-listing': 'Tarefas', tasks: 'Tarefas', 'ordering-weights': 'Tarefas', 'assignment-candidates': 'Tarefas', allocations: 'Tarefas',
-  signatures: 'Assinaturas', notifications: 'Avisos', 'message-preview': 'Mensagens externas', messages: 'Mensagens externas',
+  signatures: 'Assinaturas', notifications: 'Avisos', notices: 'Avisos', 'message-preview': 'Mensagens externas', messages: 'Mensagens externas',
   compliance: 'Cumprimento', consultations: 'Consultas aos tribunais', 'movement-links': 'Movimentações',
   audit: 'Auditoria', analytics: 'Painéis', central: 'Painéis', 'space-configuration': 'Espaço de trabalho', workspaces: 'Espaço de trabalho',
   agenda: 'Agenda', sectors: 'Setores', unit: 'Unidade', me: 'Preferências', home: 'Início', health: 'Saúde', internal: 'Ingestões do Cloud',

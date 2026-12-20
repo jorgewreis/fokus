@@ -8,6 +8,9 @@ export class ProcessInclusionTargetNotFoundError extends Error {}
 export class InvalidRoleProfileError extends Error {}
 export class RoleProfileNotFoundError extends Error {}
 export class UnitMemberNotFoundError extends Error {}
+/** Ajuste por setor com permissão desconhecida, repetida ou com trava (REI-838). */
+export class InvalidSectorPermissionsError extends Error {}
+export class SectorScopeNotFoundError extends Error {}
 export class ActiveProfileUnavailableError extends Error {}
 export class LastAdministratorError extends Error {}
 export class InvalidMemberCpfError extends Error {}

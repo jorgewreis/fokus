@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Mail\FokusLawSystemMail;
 use App\Models\User;
 use App\Services\AuditRecorder;
+use App\Services\LawAccessLifecycle;
 use App\Services\LawAuthorizationService;
+use App\Services\LawUnitProjection;
 use App\Services\PrefixedUlid;
 use App\Support\BrazilianDocuments;
 use App\Support\DryRunRollback;
@@ -148,6 +150,7 @@ class CompanyUserController extends Controller
             $authorization->authorize($request, 'law.users.manage', (string) $unit->id);
             $role = DB::table('law_access_roles')->where('id', $assignment['role_id'])->where('company_id', $companyId)->where('law_unit_id', $unit->id)->first();
             abort_unless($role && $authorization->actorMayAssignRole($request, $role, (string) $unit->id), 403, 'Você não pode atribuir esse perfil neste setor.');
+            app(LawAccessLifecycle::class)->assertValid($companyId, (string) $unit->id, $assignment['bond_type'] ?? null, $assignment['valid_until'] ?? null);
         }
 
         try {
@@ -180,6 +183,7 @@ class CompanyUserController extends Controller
                     DB::table('law_unit_memberships')->insert([
                         'id' => PrefixedUlid::make('LUM'), 'company_id' => $companyId, 'law_unit_id' => $assignment['unit_id'],
                         'company_membership_id' => $id, 'law_access_role_id' => $assignment['role_id'], 'status' => 'pendente',
+                        'bond_type' => $assignment['bond_type'] ?? null, 'valid_until' => $assignment['valid_until'] ?? null,
                         'version' => 1, 'created_by' => $actor->id, 'updated_by' => $actor->id, 'created_at' => now(), 'updated_at' => now(),
                     ]);
                 }
@@ -192,7 +196,10 @@ class CompanyUserController extends Controller
                 }
                 $auth->sendToken($user, $existing ? 'membership_acceptance' : 'password_creation', $existing ? '/aceitar-vinculo' : '/criar-senha', ['membership_id' => $id]);
                 $after = [
-                    'status' => 'pendente', 'law_assignments' => array_map(fn ($assignment): array => ['unit_id' => $assignment['unit_id'], 'role_id' => $assignment['role_id']], $assignments),
+                    'status' => 'pendente', 'law_assignments' => array_map(fn ($assignment): array => [
+                        'unit_id' => $assignment['unit_id'], 'role_id' => $assignment['role_id'],
+                        'bond_type' => $assignment['bond_type'] ?? null, 'valid_until' => $assignment['valid_until'] ?? null,
+                    ], $assignments),
                 ];
                 if ($batchId !== null) {
                     $after['batch_id'] = $batchId;
@@ -220,6 +227,9 @@ class CompanyUserController extends Controller
             'law_assignments' => ['required', 'array', 'min:1'],
             'law_assignments.*.unit_id' => ['required', 'string', 'size:30', 'distinct'],
             'law_assignments.*.role_id' => ['required', 'string', 'size:30'],
+            // REI-845: tipo de vínculo e data de término; os temporários exigem a data (LawAccessLifecycle::assertValid).
+            'law_assignments.*.bond_type' => ['nullable', 'string', 'max:24'],
+            'law_assignments.*.valid_until' => ['nullable', 'date_format:Y-m-d'],
         ];
     }
 
@@ -235,6 +245,13 @@ class CompanyUserController extends Controller
         $current = DB::table('company_memberships')->where('id', $membership)->where('company_id', $companyId)->first();
         abort_unless($current, 404, 'Vínculo não encontrado.');
         abort_if($current->active_admin_company_id, 422, 'Use a transferência formal para alterar o administrador.');
+        // Suspender ou remover o vínculo tira também o acesso ao Law: cada setor precisa manter ao menos um administrador ativo.
+        if (in_array($data['status'] ?? null, ['suspenso', 'removido'], true)) {
+            $lawAccesses = DB::table('law_unit_memberships')->where('company_id', $companyId)->where('company_membership_id', $membership)->get();
+            foreach ($lawAccesses as $lawAccess) {
+                $this->assertNotLastUnitAdmin($lawAccess, (string) $lawAccess->law_unit_id, $companyId);
+            }
+        }
         $changes = ['updated_by' => $request->user()->id, 'updated_at' => now(), 'version' => $current->version + 1];
         if (! empty($data['role'])) {
             $changes['role_id'] = DB::table('roles')->where('code', $data['role'])->value('id');
@@ -258,8 +275,10 @@ class CompanyUserController extends Controller
         $data = $request->validate([
             'law_unit_id' => ['required', 'string', 'size:30'], 'law_access_role_id' => ['nullable', 'string', 'size:30'],
             'status' => ['nullable', Rule::in(['ativo', 'suspenso', 'removido'])], 'version' => ['nullable', 'integer', 'min:1'],
+            'bond_type' => ['nullable', 'string', 'max:24'], 'valid_until' => ['nullable', 'date_format:Y-m-d'],
         ]);
-        abort_if(empty($data['law_access_role_id']) && empty($data['status']), 422, 'Informe uma alteração.');
+        $lifecycleChange = $request->has('bond_type') || $request->has('valid_until');
+        abort_if(empty($data['law_access_role_id']) && empty($data['status']) && ! $lifecycleChange, 422, 'Informe uma alteração.');
         $companyId = (string) $request->attributes->get('active_company_id');
         $authorization->authorize($request, 'law.users.manage', $data['law_unit_id']);
         $companyMembership = DB::table('company_memberships')->where('id', $membership)->where('company_id', $companyId)->first();
@@ -271,15 +290,19 @@ class CompanyUserController extends Controller
             abort_unless(in_array($companyMembership->status, ['ativo', 'pendente'], true), 422, 'Ative o vínculo com a empresa antes de conceder acesso ao setor.');
             $role = DB::table('law_access_roles')->where('id', $data['law_access_role_id'])->where('company_id', $companyId)->where('law_unit_id', $data['law_unit_id'])->first();
             abort_unless($role && $authorization->actorMayAssignRole($request, $role, $data['law_unit_id']), 403, 'Você não pode atribuir esse perfil neste setor.');
+            app(LawAccessLifecycle::class)->assertValid($companyId, $data['law_unit_id'], $data['bond_type'] ?? null, $data['valid_until'] ?? null);
             $id = PrefixedUlid::make('LUM');
             DB::table('law_unit_memberships')->insert([
                 'id' => $id, 'company_id' => $companyId, 'law_unit_id' => $data['law_unit_id'],
                 'company_membership_id' => $membership, 'law_access_role_id' => $role->id,
+                'bond_type' => $data['bond_type'] ?? null, 'valid_until' => $data['valid_until'] ?? null,
                 'status' => $companyMembership->status === 'pendente' ? 'pendente' : 'ativo', 'version' => 1,
                 'created_by' => $request->user()->id, 'updated_by' => $request->user()->id,
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             $this->audit($companyId, $request->user()->id, 'law_unit_membership', $id, 'create', null, ['role_id' => $role->id, 'status' => $companyMembership->status === 'pendente' ? 'pendente' : 'ativo', 'law_unit_id' => $data['law_unit_id']]);
+
+            app(LawUnitProjection::class)->forMembership($membership);
 
             return response()->json(['message' => 'Acesso ao setor concedido.'], 201);
         }
@@ -290,10 +313,32 @@ class CompanyUserController extends Controller
             if ($role->code !== 'unit_admin') {
                 $this->assertNotLastUnitAdmin($lawMembership, $data['law_unit_id'], $companyId);
             }
-        } elseif (($data['status'] ?? null) !== 'ativo') {
+        }
+        // Independente do perfil: mandar unit_admin junto com a suspensão não deixa o setor sem administrador.
+        if (! empty($data['status']) && $data['status'] !== 'ativo') {
             $this->assertNotLastUnitAdmin($lawMembership, $data['law_unit_id'], $companyId);
         }
+        // Tipo e data valem juntos: o que não veio no pedido fica como está. Reativar quem venceu exige data nova.
+        $bondType = $request->has('bond_type') ? ($data['bond_type'] ?? null) : $lawMembership->bond_type;
+        $currentValidUntil = $lawMembership->valid_until !== null ? substr((string) $lawMembership->valid_until, 0, 10) : null;
+        $validUntil = $request->has('valid_until') ? ($data['valid_until'] ?? null) : $currentValidUntil;
+        $lifecycle = app(LawAccessLifecycle::class);
+        $reactivating = ($data['status'] ?? null) === 'ativo' && $lawMembership->status !== 'ativo';
+        if ($lifecycleChange || $reactivating) {
+            abort_if($reactivating && $currentValidUntil !== null && $currentValidUntil < $lifecycle->today() && $validUntil === $currentValidUntil, 422,
+                'O acesso venceu. Informe uma nova data de término para reativar.');
+            $lifecycle->assertValid($companyId, $data['law_unit_id'], $bondType, $validUntil);
+        }
         $changes = ['updated_by' => $request->user()->id, 'updated_at' => now(), 'version' => $lawMembership->version + 1];
+        if ($lifecycleChange) {
+            $changes['bond_type'] = $bondType;
+            $changes['valid_until'] = $validUntil;
+            $changes['expiry_escalated_on'] = null;
+        }
+        if ($reactivating) {
+            $changes['suspended_at'] = null;
+            $changes['suspended_reason'] = null;
+        }
         if (! empty($data['law_access_role_id'])) {
             $changes['law_access_role_id'] = $data['law_access_role_id'];
         }
@@ -303,7 +348,14 @@ class CompanyUserController extends Controller
         }
         $updated = DB::table('law_unit_memberships')->where('id', $lawMembership->id)->where('version', $data['version'])->update($changes);
         abort_unless($updated, 409, 'O acesso deste setor foi alterado por outra pessoa. Atualize a tela e tente novamente.');
-        $this->audit($companyId, $request->user()->id, 'law_unit_membership', $lawMembership->id, 'update', ['role_id' => $lawMembership->law_access_role_id, 'status' => $lawMembership->status], ['role_id' => $data['law_access_role_id'] ?? $lawMembership->law_access_role_id, 'status' => $data['status'] ?? $lawMembership->status, 'law_unit_id' => $data['law_unit_id']]);
+        $this->audit($companyId, $request->user()->id, 'law_unit_membership', $lawMembership->id, 'update',
+            ['role_id' => $lawMembership->law_access_role_id, 'status' => $lawMembership->status, 'bond_type' => $lawMembership->bond_type, 'valid_until' => $currentValidUntil],
+            [
+                'role_id' => $data['law_access_role_id'] ?? $lawMembership->law_access_role_id, 'status' => $data['status'] ?? $lawMembership->status,
+                'law_unit_id' => $data['law_unit_id'], 'bond_type' => $bondType, 'valid_until' => $validUntil,
+            ]);
+        // REI-845: o Law recebe a mudança na hora (suspensão encerra as sessões; nova data reabre o acesso).
+        app(LawUnitProjection::class)->forMembership($membership);
 
         return response()->json(['message' => 'Acesso ao setor atualizado.']);
     }
@@ -398,28 +450,7 @@ class CompanyUserController extends Controller
 
     private function assertNotLastUnitAdmin(object $membership, string $unitId, string $companyId): void
     {
-        if ($membership->status !== 'ativo' || $membership->deleted_at !== null) {
-            return;
-        }
-        $companyMembershipActive = DB::table('company_memberships')->where('id', $membership->company_membership_id)
-            ->where('company_id', $companyId)->where('status', 'ativo')->whereNull('deleted_at')->exists();
-        if (! $companyMembershipActive) {
-            return;
-        }
-
-        $roleCode = DB::table('law_access_roles')->where('id', $membership->law_access_role_id)->value('code');
-        if ($roleCode !== 'unit_admin') {
-            return;
-        }
-        $remaining = DB::table('law_unit_memberships as lum')
-            ->join('company_memberships as member', function ($join): void {
-                $join->on('member.id', '=', 'lum.company_membership_id')->on('member.company_id', '=', 'lum.company_id');
-            })
-            ->join('law_access_roles as role', 'role.id', '=', 'lum.law_access_role_id')
-            ->where('lum.company_id', $companyId)->where('lum.law_unit_id', $unitId)->where('lum.status', 'ativo')
-            ->where('member.status', 'ativo')->whereNull('member.deleted_at')
-            ->whereNull('lum.deleted_at')->where('role.code', 'unit_admin')->where('lum.id', '!=', $membership->id)->exists();
-        abort_unless($remaining, 422, 'O setor precisa manter ao menos um administrador ativo.');
+        abort_if(app(LawAuthorizationService::class)->isLastUnitAdmin($membership, $unitId, $companyId), 422, 'O setor precisa manter ao menos um administrador ativo.');
     }
 
     private function adminOnly(Request $request): void

@@ -50,16 +50,23 @@
 .ov-bars__fill.is-late { background: var(--law-chart-status-critical); }
 .ov-bars b { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; text-align: right; }
 
-.ov-donut { display: flex; align-items: center; gap: 20px; position: relative; }
-.ov-donut__value { position: absolute; left: 66px; top: 50%; transform: translate(-50%, -50%); color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-size: 28px; font-weight: 400; line-height: 1; }
-.ov-donut svg { flex: none; }
+.ov-situation { container-type: inline-size; }
+.ov-donut { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 20px; }
+.ov-donut__chart { position: relative; width: min(100%, 132px); }
+.ov-donut__value { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-size: 28px; font-weight: 400; line-height: 1; }
+.ov-donut svg { display: block; width: 100%; height: auto; }
 .ov-donut__track { fill: none; stroke: var(--law-chart-track); stroke-width: 4; }
 /* O desenho de entrada é do GSAP (DrawSVG); aqui só a transição quando o dado muda. */
 .ov-donut__segment { transition: stroke-dasharray var(--law-motion-duration-slow) ease; }
 .ov-legend { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
-.ov-legend li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 8px; min-width: 150px; }
+.ov-legend li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .ov-legend i { width: 10px; height: 10px; border-radius: var(--law-radius-xs); }
 .ov-legend b { font-family: 'JetBrains Mono', ui-monospace, monospace; font-weight: 500; }
+
+@container (max-width: 310px) {
+  .ov-donut { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .ov-donut__chart { justify-self: center; }
+}
 
 @keyframes ov-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes ov-grow { from { width: 0; } }

@@ -1,5 +1,5 @@
 import type { LawSession } from '@fokus/auth';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Pool } from 'mysql2/promise';
 import { createLawDatabase } from '../src/database.js';
 import { MysqlLawSessionStore } from '../src/mysql-session-store.js';
@@ -45,8 +45,10 @@ integration('sessão comum no MySQL expira pelo prazo total e por inatividade', 
     await pool.end();
   });
 
-  // law_sessions tem chave única por (issuer, subject, cpf_hash): cada pessoa tem uma só sessão e o put substitui a
-  // anterior. Por isso os cenários são exercitados um de cada vez, sempre com o mesmo sujeito.
+  // Desde a 086 (REI-845) a pessoa pode ter várias sessões; cada cenário começa sem nenhuma, para a contagem não misturar.
+  beforeEach(async () => {
+    await pool.execute('DELETE FROM law_sessions WHERE issuer = ? AND subject = ?', [issuer, subject]);
+  });
   const hash = (label: string) => `${label}-session-`.padEnd(64, 'a');
 
   it('grava e lê os prazos e renova a inatividade com touch', async () => {

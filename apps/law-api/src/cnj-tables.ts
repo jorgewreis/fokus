@@ -11,6 +11,31 @@ export type CnjTableItem = { code: number; name: string; parentCode: number | nu
 const KINDS: Record<CnjTableKind, string> = { class: 'classes', subject: 'assuntos', movement: 'movimentos' };
 const REFRESH_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
 const BATCH = 500;
+/**
+ * Proteção contra resposta truncada (REI-843): se a fonte trouxer menos da metade dos itens ativos, nada é desativado,
+ * porque é mais provável a fonte ter falhado do que o CNJ ter retirado metade da tabela.
+ */
+const MIN_SHARE_TO_DEACTIVATE = 0.5;
+
+export type CnjTableStatus = {
+  kind: CnjTableKind;
+  active: number;
+  removed: number;
+  lastRun: { status: 'running' | 'ok' | 'failed'; startedAt: string; finishedAt: string | null; items: number | null;
+    deactivated: number | null; version: string | null; error: string | null } | null;
+  lastSuccessAt: string | null;
+};
+
+/** Maior versão informada pela fonte (data_versao), ou null. */
+export const tableVersionOf = (items: readonly CnjTableItem[]): string | null =>
+  items.reduce<string | null>((max, item) => (item.version && (!max || item.version > max) ? item.version : max), null);
+
+/** Mensagem curta para a tela, sem endereço nem corpo da resposta. */
+export const syncErrorText = (error: unknown): string => {
+  const message = error instanceof Error ? error.message : String(error);
+  if (error instanceof Error && error.name === 'AbortError') return 'tabela do CNJ: tempo esgotado';
+  return (message.startsWith('tabela do CNJ') ? message : 'tabela do CNJ: falha de rede ou de leitura').slice(0, 255);
+};
 
 const wholeNumber = (value: unknown): number | null => {
   const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
@@ -76,38 +101,95 @@ export class CnjTableService {
     return at === null || at === undefined ? null : Number(at);
   }
 
-  /** Renova as tabelas vencidas. Devolve o que foi sincronizado. */
+  /** Renova as tabelas vencidas. Devolve o que foi sincronizado. A falha de uma tabela não impede as outras. */
   async syncDue(now = Date.now()): Promise<CnjTableKind[]> {
     if (!this.baseUrl) return [];
     const done: CnjTableKind[] = [];
+    let failure: unknown = null;
     for (const kind of Object.keys(KINDS) as CnjTableKind[]) {
       const last = await this.lastSyncMs(kind);
       if (last !== null && now - last < REFRESH_AFTER_MS) continue;
-      await this.sync(kind);
-      done.push(kind);
+      try {
+        await this.sync(kind);
+        done.push(kind);
+      } catch (error) {
+        failure ??= error;
+      }
     }
+    if (failure) throw failure;
     return done;
   }
 
+  /** Estado de cada tabela para a tela de integrações (REI-843): contagens, última execução e último sucesso. */
+  async status(): Promise<CnjTableStatus[]> {
+    const [counts] = await this.pool.execute<RowDataPacket[]>(`SELECT kind, SUM(active) AS active, SUM(removed_at IS NOT NULL) AS removed
+      FROM law_cnj_table_items GROUP BY kind`);
+    const [runs] = await this.pool.execute<RowDataPacket[]>(`SELECT r.kind, r.status, r.started_at AS startedAt, r.finished_at AS finishedAt,
+        r.items, r.deactivated, r.table_version AS version, r.error_message AS error,
+        (SELECT MAX(ok.finished_at) FROM law_cnj_sync_runs ok WHERE ok.kind = r.kind AND ok.status = 'ok') AS lastSuccessAt
+      FROM law_cnj_sync_runs r
+      WHERE r.run_id = (SELECT MAX(last.run_id) FROM law_cnj_sync_runs last WHERE last.kind = r.kind)`);
+    const iso = (value: unknown) => (value ? new Date(value as string).toISOString() : null);
+    return (Object.keys(KINDS) as CnjTableKind[]).map((kind) => {
+      const count = counts.find((row) => row.kind === kind);
+      const run = runs.find((row) => row.kind === kind);
+      return {
+        kind, active: Number(count?.active ?? 0), removed: Number(count?.removed ?? 0),
+        lastRun: run ? { status: run.status, startedAt: iso(run.startedAt)!, finishedAt: iso(run.finishedAt),
+          items: run.items ?? null, deactivated: run.deactivated ?? null, version: run.version ?? null, error: run.error ?? null } : null,
+        lastSuccessAt: iso(run?.lastSuccessAt),
+      };
+    });
+  }
+
+  /**
+   * Sincroniza uma tabela e registra a execução (REI-843). Os itens que a fonte deixou de trazer ficam inativos, com a
+   * data em que saíram; o que volta à fonte volta a valer. A falha fica registrada com a causa e não apaga nada.
+   */
   async sync(kind: CnjTableKind): Promise<number> {
     if (!this.baseUrl) throw new Error('tabela do CNJ: endereço não configurado');
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
-    let items: CnjTableItem[];
+    // A execução é datada antes da leitura: o que não for regravado com esta data saiu da fonte.
+    const started = new Date();
+    const [opened] = await this.pool.execute(`INSERT INTO law_cnj_sync_runs (kind, started_at) VALUES (?, ?)`, [kind, started]);
+    const runId = (opened as { insertId?: number }).insertId ?? null;
+    const finish = async (status: 'ok' | 'failed', values: { items?: number; deactivated?: number; version?: string | null; error?: string }) => {
+      if (runId === null) return;
+      await this.pool.execute(`UPDATE law_cnj_sync_runs SET status = ?, finished_at = CURRENT_TIMESTAMP(3), items = ?, deactivated = ?,
+        table_version = ?, error_message = ? WHERE run_id = ?`,
+      [status, values.items ?? null, values.deactivated ?? null, values.version ?? null, values.error ?? null, runId]);
+    };
     try {
-      const response = await this.fetcher(`${this.baseUrl.replace(/\/$/, '')}/${KINDS[kind]}`, { signal: controller.signal });
-      if (!response.ok) throw new Error(`tabela do CNJ: HTTP ${response.status}`);
-      items = parseCnjTable(await response.json());
-    } finally { clearTimeout(timer); }
-    for (let start = 0; start < items.length; start += BATCH) {
-      const slice = items.slice(start, start + BATCH);
-      await this.pool.execute(
-        `INSERT INTO law_cnj_table_items (kind, code, name, parent_code, active, table_version, synced_at) VALUES ${slice.map(() => '(?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(3))').join(', ')}
-         ON DUPLICATE KEY UPDATE name = VALUES(name), parent_code = VALUES(parent_code), active = VALUES(active),
-           table_version = VALUES(table_version), synced_at = VALUES(synced_at)`,
-        slice.flatMap((item) => [kind, item.code, item.name, item.parentCode, item.active, item.version]));
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+      let items: CnjTableItem[];
+      try {
+        const response = await this.fetcher(`${this.baseUrl.replace(/\/$/, '')}/${KINDS[kind]}`, { signal: controller.signal });
+        if (!response.ok) throw new Error(`tabela do CNJ: HTTP ${response.status}`);
+        items = parseCnjTable(await response.json());
+      } finally { clearTimeout(timer); }
+      for (let start = 0; start < items.length; start += BATCH) {
+        const slice = items.slice(start, start + BATCH);
+        await this.pool.execute(
+          `INSERT INTO law_cnj_table_items (kind, code, name, parent_code, active, table_version, synced_at, removed_at) VALUES ${slice.map(() => '(?, ?, ?, ?, ?, ?, ?, NULL)').join(', ')}
+           ON DUPLICATE KEY UPDATE name = VALUES(name), parent_code = VALUES(parent_code), active = VALUES(active),
+             table_version = VALUES(table_version), synced_at = VALUES(synced_at), removed_at = NULL`,
+          slice.flatMap((item) => [kind, item.code, item.name, item.parentCode, item.active, item.version, started]));
+      }
+      const [before] = await this.pool.execute<RowDataPacket[]>(`SELECT COUNT(*) AS total FROM law_cnj_table_items
+        WHERE kind = ? AND active = TRUE AND synced_at < ?`, [kind, started]);
+      const stale = Number(before[0]?.total ?? 0);
+      let deactivated = 0;
+      if (stale > 0 && items.length >= (items.length + stale) * MIN_SHARE_TO_DEACTIVATE) {
+        const [result] = await this.pool.execute(`UPDATE law_cnj_table_items SET active = FALSE, removed_at = CURRENT_TIMESTAMP(3)
+          WHERE kind = ? AND active = TRUE AND synced_at < ?`, [kind, started]);
+        deactivated = Number((result as { affectedRows?: number }).affectedRows ?? 0);
+      }
+      await finish('ok', { items: items.length, deactivated, version: tableVersionOf(items) });
+      return items.length;
+    } catch (error) {
+      await finish('failed', { error: syncErrorText(error) }).catch(() => undefined);
+      throw error;
     }
-    return items.length;
   }
 }
 
@@ -157,16 +239,16 @@ export function registerProcessPreviewRoute(app: FastifyInstance, court: CourtCo
     config: { permission: 'process.create' },
   }, async (request, reply) => {
     if (!isValidCnjNumber(request.query.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
-    const empty: LawProcessPreview = { available: false, found: false, class: null, subjects: [] };
+    const empty: LawProcessPreview = { available: false, found: false, source: null, class: null, subjects: [] };
     if (!court.canDescribe || (request.query.confidentialityLevel ?? 0) >= 2) return empty;
     const found = await court.describe(digitsOf(request.query.cnj));
     if (!found) return { ...empty, available: true };
     const name = async (kind: CnjTableKind, item: { code: number; name: string | null }) =>
       ({ code: item.code, name: item.name ?? (await tables.resolve(kind, item.code))?.name ?? `Código ${item.code}` });
     return {
-      available: true, found: true,
-      class: found.class ? await name('class', found.class) : null,
-      subjects: await Promise.all(found.subjects.map((item) => name('subject', item))),
+      available: true, found: true, source: found.source,
+      class: found.description.class ? await name('class', found.description.class) : null,
+      subjects: await Promise.all(found.description.subjects.map((item) => name('subject', item))),
     } satisfies LawProcessPreview;
   });
 }

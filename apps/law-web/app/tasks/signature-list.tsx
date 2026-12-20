@@ -1,5 +1,6 @@
 'use client';
 
+import { isAllSpaces, spaceBase } from '../../lib/space-scope';
 import { Button, ConfidentialityBadge, EmptyState, LoadingState } from '@fokus/ui';
 import { useMemo, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
@@ -86,7 +87,9 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
     setSigning(item.id);
     setMessage('');
     try {
-      await lawSend('POST', `${base}/signatures/${encodeURIComponent(item.id)}/completion`);
+      // Com todos os espaços na lista (REI-830), a baixa vai para o espaço da própria assinatura.
+      const target = isAllSpaces(spaceId) ? spaceBase(item.spaceId) : base;
+      await lawSend('POST', `${target}/signatures/${encodeURIComponent(item.id)}/completion`);
       const closedAt = new Date().toISOString();
       setRegistered((current) => [
         ...current.filter((entry) => entry.id !== item.id),
@@ -194,7 +197,7 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
           </table>
         </div>
       )}
-      {canConfigure && <Settings base={base} />}
+      {canConfigure && !isAllSpaces(spaceId) && <Settings base={base} />}
     </section>
   );
 }

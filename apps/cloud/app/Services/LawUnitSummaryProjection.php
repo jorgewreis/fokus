@@ -54,6 +54,16 @@ final class LawUnitSummaryProjection
         return $sent;
     }
 
+    /** Envia o resumo da unidade alterada, para refletir imediatamente configurações de fuso e identidade. */
+    public function forUnit(string $companyId, string $unitId): bool
+    {
+        foreach ($this->linkedUnits($companyId, $unitId) as $unit) {
+            return $this->send($unit);
+        }
+
+        return false;
+    }
+
     /** Monta o conteúdo enviado ao Law para uma unidade. */
     public function payload(object $unit): array
     {
@@ -67,12 +77,20 @@ final class LawUnitSummaryProjection
                 'address' => null,
                 'city' => null,
                 'contact' => null,
+                // Identidade institucional do setor (REI-836); vazia até o administrador preencher no portal.
+                'court' => $unit->court_name ?? null,
+                'comarca' => $unit->comarca ?? null,
+                'division' => $unit->court_division ?? null,
+                'cnj_organ_code' => $unit->cnj_organ_code ?? null,
+                'logo_url' => $unit->logo_url ?? null,
+                'email' => $unit->institutional_email ?? null,
+                'time_zone' => (string) ($unit->time_zone ?: self::TIMEZONE),
             ],
             'subscription' => $this->subscription((string) $unit->company_id),
         ];
     }
 
-    private function linkedUnits(?string $companyId = null): iterable
+    private function linkedUnits(?string $companyId = null, ?string $unitId = null): iterable
     {
         $query = DB::table('law_units as unit')
             ->join('companies as company', 'company.id', '=', 'unit.company_id')
@@ -81,9 +99,13 @@ final class LawUnitSummaryProjection
         if ($companyId !== null) {
             $query->where('unit.company_id', $companyId);
         }
+        if ($unitId !== null) {
+            $query->where('unit.id', $unitId);
+        }
 
         return $query->get([
             'unit.id', 'unit.company_id', 'unit.name', 'unit.law_organization_id', 'unit.law_unit_id',
+            'unit.court_name', 'unit.comarca', 'unit.court_division', 'unit.cnj_organ_code', 'unit.logo_url', 'unit.institutional_email', 'unit.time_zone',
             'company.legal_name', 'company.document_number',
         ]);
     }

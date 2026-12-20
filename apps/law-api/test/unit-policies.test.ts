@@ -56,7 +56,7 @@ describe('políticas da unidade', () => {
     expect(response.json().policies.find((item: { code: string }) => item.code === 'assignments_require_confirmation').enabled).toBe(true);
     const audit = db.writes.find((write) => write.sql.includes('INTO law_audit_events'));
     expect(audit?.params).toContain('unit.policy.changed');
-    expect(JSON.parse(String(audit?.params.at(-1)))).toMatchObject({ policy: 'assignments_require_confirmation', previous: false, enabled: true });
+    expect(JSON.parse(String(audit?.params[8]))).toMatchObject({ policy: 'assignments_require_confirmation', previous: false, enabled: true });
   });
   it('não audita quando o valor não muda', async () => {
     const db = await build(['unit.policies.manage'], fakePool({ assignment_changes_enabled: true }));

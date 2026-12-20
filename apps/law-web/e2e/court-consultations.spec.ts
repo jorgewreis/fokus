@@ -10,7 +10,11 @@ const base: Replies = {
   'GET /workspaces/space/tasks': { status: 200, body: { ...list, items: [task] } },
   [`GET /processes/${cnj}`]: { status: 200, body: { className: 'Ação sintética', subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] } },
 };
-const withConsultations = (body: unknown): Replies => ({ ...base, [`GET ${consultationsPath}`]: { status: 200, body } });
+const refresh = { enabled: true, maxAgeHours: 24, workerIntervalMs: 60_000 };
+const withConsultations = (body: Record<string, unknown>): Replies => ({
+  ...base,
+  [`GET ${consultationsPath}`]: { status: 200, body: { refresh, ...body } },
+});
 
 async function openTask(page: Page) {
   await page.goto('/tasks');
@@ -110,6 +114,18 @@ test('does not offer the lookup when no source is configured', async ({ page }) 
   const block = await openTask(page);
   await expect(block).toContainText('A consulta externa não está disponível');
   await expect(block.getByRole('button', { name: 'Consultar agora' })).toHaveCount(0);
+});
+
+test('shows the periodic refresh policy on the consultations block (REI-861)', async ({ page }) => {
+  await mockApi(page, withConsultations({
+    available: true,
+    consultations: [{
+      source: 'datajud', status: 'done', consultedAt: '2026-12-06T15:00:00.000Z', news: false, entries: [],
+      notice: 'A consulta não retornou resultado. Isso não significa que não existam movimentações ou publicações.',
+    }],
+  }));
+  const block = await openTask(page);
+  await expect(block.getByTestId('consultation-refresh-policy')).toContainText(/Reconsulta periódica devida|Próxima reconsulta periódica|mais de 24 horas/);
 });
 
 test('suggests the link between a movement and a finished task, and confirms it', async ({ page }) => {
