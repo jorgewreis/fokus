@@ -1,6 +1,6 @@
 # REI-166 — plano de separação do domínio Law e do Cloud
 
-**Estado:** plano de execução por gates; a extração comercial ainda não está liberada.
+**Estado:** plano de execução por gates; destino de repositório confirmado como `jorgewreis/fokus` por Jorge em 20/12/2026; a extração comercial ainda não começou.
 **Base auditada:** `develop` em `d918d6a0` (20/12/2026).
 **Objetivo:** fazer do Cloud o proprietário dos serviços comuns da plataforma e do Law o proprietário dos dados e operações jurídicas, com contratos explícitos e releases independentes.
 
@@ -64,11 +64,13 @@ Não escolher transporte/armazenamento, não assumir que o contrato instituciona
 
 Cada etapa termina com o checkout completo descrito abaixo. A próxima etapa começa somente quando o resultado e a evidência forem registrados na issue/PR. Uma etapa pode gerar PR próprio; não concentrar extração e cutover em um só PR.
 
-### E0 — inventário, proveniência e destino
+### E0 — inventário, proveniência e destino dentro do monorepo
 
-**Entrega:** inventário executável de telas, rotas, controllers, services, migrations, tabelas, jobs, filas, eventos, integrações, arquivos e testes. Identificar revisões realmente publicadas por produto e confirmar destino do Law Advocacia comercial.
+**Entrega:** inventário executável de telas, rotas, controllers, services, migrations, tabelas, jobs, filas, eventos, integrações, arquivos e testes. Registrar `jorgewreis/fokus` como repositório destino. Identificar revisão comercial que precisa ser preservada e decidir o diretório/aplicação no monorepo com base em stack, dados e release.
 
-**Gate:** repositório e revisão comercial de origem e destino confirmados; `apps/law` institucional explicitamente excluído; inventário com proprietário e dependências por item. `gh repo view jorgewreis/fokus-law` nesta execução não encontrou o repositório; o repositório público `fokus-law-ondemand` existe, mas sua finalidade não prova que seja o destino comercial. Até confirmação por evidência, o destino continua bloqueado.
+**Recomendação de destino técnico:** criar uma aplicação Law Advocacia própria no monorepo, preservando o runtime Laravel e os ciclos independentes de build/deploy, em vez de anexar os módulos comerciais diretamente a `apps/law-api`/`apps/law-web` (piloto institucional modular) ou reutilizar `apps/law` (scaffold institucional legado). O nome/caminho final da nova aplicação fica para a conclusão do inventário e do ensaio de dependências; não é necessário criar ou copiar um scaffold até que compatibilidade, histórico, CI e deploy estejam demonstrados.
+
+**Gate:** repositório destino confirmado; `apps/law` institucional explicitamente excluído; inventário com proprietário e dependências por item; revisão comercial de origem identificada. O documento `apps/cloud/docs/04-products/fokus-law-advocacia-status.md` descreve a reconstrução local como baseada em `26daac7c27d246eaef64bb3f0e59499376993f8f` e registra que o candidato `aa81c3c` não foi recuperado integralmente. Isso é evidência de estado local, não prova da revisão atualmente servida. O corte continua bloqueado até reconciliação da proveniência/revisão.
 
 ### E1 — contrato comercial e fronteira de acesso
 
@@ -145,8 +147,9 @@ Anexar ao PR o relatório com **etapa/commit**, comandos exatos, ambiente e fixt
 
 ## Questões que são gates, não suposições
 
-1. Qual repositório e revisão servem hoje Law Advocacia comercial e qual é o destino de extração? A documentação chama o destino de `fokus-law`; a consulta GitHub desta execução não encontrou `jorgewreis/fokus-law`. `fokus-law-ondemand` não é presumido como destino.
-2. Qual fluxo de identidade, empresa/vínculo e assinatura do produto comercial é vigente e qual revisão do Cloud é referência para preservar compatibilidade?
-3. Quais campos/fluxos constituem a primeira fatia comercial e qual retenção de tabelas antigas será exigida depois da retirada das rotas?
+1. Qual revisão do Cloud/Law Advocacia serve atualmente e qual é sua correspondência com o candidato local `26daac7`? A documentação local registra a lacuna `aa81c3c`; ela não comprova publicação nem uso.
+2. Qual diretório/aplicação no monorepo vai receber o código comercial? Recomendação: nova aplicação Laravel independente, sem confundir o piloto institucional em `apps/law-web`/`apps/law-api` ou o scaffold `apps/law`.
+3. Qual fluxo de identidade, empresa/vínculo e assinatura do produto comercial é vigente e qual revisão do Cloud é referência para preservar compatibilidade?
+4. Quais campos/fluxos constituem a primeira fatia comercial e qual retenção de tabelas antigas será exigida depois da retirada das rotas?
 
 Fontes decisórias: [ADR-0002](../adr/0002-fokus-vara-pilot-parallel-architecture.md), [REI-503](rei-503-workspace-boundaries.md), [REI-505](rei-505-identity-session-contract.md), [REI-506](rei-506-tenant-scope.md), [reconciliação do Law on demand](law-on-demand-repository-reconciliation.md), [fronteiras do Cloud](../../apps/cloud/docs/03-architecture/repository-boundaries.md), [PRD FOKUS-VARA no Notion](https://app.notion.com/p/42a6af4c5109817f9e1ec9822189965e), [inventário Q47](https://app.notion.com/p/4206af4c510981b38d43e26f25fb2812).
