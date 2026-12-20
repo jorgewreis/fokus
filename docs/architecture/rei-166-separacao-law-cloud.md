@@ -32,6 +32,8 @@ O identificador da empresa ou vínculo pode atravessar o contrato como referênc
 
 Esta lista é uma linha de base estática para decompor o trabalho. Antes de cada extração, atualizar os caminhos e o inventário com `rg`/testes na revisão de base da etapa.
 
+Na revisão `d918d6a0`, uma contagem preliminar por nome encontrou 14 controllers `Law*`, 15 services `Law*`, 2 jobs `SyncLaw*`, 42 migrations contendo `law` no nome, 15 testes PHP cujo nome contém `Law`, 9 assets de portal e 51 arquivos em `resources/products/law/`. A contagem é um limite de busca, não uma atribuição automática: inclui interfaces Cloud, integração institucional, módulo comercial e variantes jurídicas distintas. Cada item precisa de classificação funcional/owner.
+
 | Superfície | Evidência já identificada | Destino lógico |
 | --- | --- | --- |
 | Shell e páginas do portal | `apps/cloud/routes/web.php`, páginas `/portal/fokus-law*`, `public/portal/assets/fokus-law-*`, `resources/products/law/` | Casca de acesso e faturamento fica no Cloud; navegação operacional e UI do Law vai ao Law. |
@@ -41,6 +43,13 @@ Esta lista é uma linha de base estática para decompor o trabalho. Antes de cad
 | Jobs, eventos e integrações externas | `apps/cloud/app/Jobs/*Law*`, jobs `SyncLaw*`, notificações, DataJud/DJEN e rotinas de uso | Jobs com dados/decisões jurídicas passam ao runtime Law. Cobrança e provisionamento permanecem Cloud. |
 | Autorização | `LawAuthorizationService`, policies e capabilities `law.*` | Cloud conserva autorização comercial ao produto; Law resolve permissão jurídica e escopo da unidade. O contrato transporta identidade e entitlements, nunca uma decisão detalhada de sigilo. |
 | Testes e operação | `apps/cloud/tests/Feature/*Law*`, workflows Cloud, `apps/law-api/test/*` | Cobertura de cada produto segue seu CI. Contrato compartilhado tem testes de consumidor/produtor sintéticos e teste de isolamento por produto. |
+
+### Dependências transversais que precisam de adaptador
+
+- `LawContactController` usa autorização, auditoria, medição de uso, subscription access, transferências, numeração e serviços de processo. Os serviços jurídicos migram; identidade da conta, direito ao plano e billing permanecem no Cloud e precisam ser substituídos por APIs/portas versionadas.
+- `LawCaseController` e os jobs `SyncLawCaseDatajud`/`SyncLawCaseDjen` carregam regras, dados e integrações do domínio; mover juntos após mapear tabelas, segredos, filas, scheduling, logs e política de sigilo.
+- `LawSubscriptionController`, `LawCompanyProfileController`, `LawShellController`, `LawUnitProjection`, `LawSupportRevocation` e alguns fluxos de lotação fazem ponte com Cloud comum. Não mover como um grupo só: manter no Cloud a assinatura/empresa, identidade e projeção/adaptador mínimo; remover apenas conteúdo jurídico do payload.
+- `LawHearingController` e operações relacionadas a Audiências não integram a oferta Advocacia Essencial conforme `apps/cloud/docs/04-products/fokus-law-advocacia-status.md`; `Expedições` também não é Advocacia. Variantes do setor público e APIs compartilhadas precisam de owner separado. A lista final de tabelas/rotas a extrair deve seguir produto/variante, não o prefixo `law_`.
 
 Os nomes de rota não resolvem propriedade. Ex.: perfil de empresa pode ser Cloud; assinatura é Cloud e métricas do Law precisam ser agregadas; seletores de unidade podem exigir o contrato com Law. Cada rota será classificada pela leitura e escrita real de dados, side effects, autorização e transação.
 
@@ -68,7 +77,7 @@ Cada etapa termina com o checkout completo descrito abaixo. A próxima etapa com
 
 **Entrega:** inventário executável de telas, rotas, controllers, services, migrations, tabelas, jobs, filas, eventos, integrações, arquivos e testes. Registrar `jorgewreis/fokus` como repositório destino. Identificar revisão comercial que precisa ser preservada e decidir o diretório/aplicação no monorepo com base em stack, dados e release.
 
-**Recomendação de destino técnico:** criar uma aplicação Law Advocacia própria no monorepo, preservando o runtime Laravel e os ciclos independentes de build/deploy, em vez de anexar os módulos comerciais diretamente a `apps/law-api`/`apps/law-web` (piloto institucional modular) ou reutilizar `apps/law` (scaffold institucional legado). O nome/caminho final da nova aplicação fica para a conclusão do inventário e do ensaio de dependências; não é necessário criar ou copiar um scaffold até que compatibilidade, histórico, CI e deploy estejam demonstrados.
+**Recomendação de destino técnico:** criar `apps/law-advocacia/` como uma aplicação Laravel própria no monorepo, preservando o runtime atual reconstruído e ciclos independentes de build/deploy, em vez de anexar módulos comerciais a `apps/law-api`/`apps/law-web` (piloto institucional modular) ou reutilizar `apps/law` (scaffold institucional legado). O caminho é proposta reversível derivada da fronteira atual, não uma árvore já criada. Antes de mover arquivos, ensaiar dependências, histórico, CI e deploy; não copiar scaffold por conveniência.
 
 **Gate:** repositório destino confirmado; `apps/law` institucional explicitamente excluído; inventário com proprietário e dependências por item; revisão comercial de origem identificada. O documento `apps/cloud/docs/04-products/fokus-law-advocacia-status.md` descreve a reconstrução local como baseada em `26daac7c27d246eaef64bb3f0e59499376993f8f` e registra que o candidato `aa81c3c` não foi recuperado integralmente. Isso é evidência de estado local, não prova da revisão atualmente servida. O corte continua bloqueado até reconciliação da proveniência/revisão.
 
@@ -90,9 +99,9 @@ Cada etapa termina com o checkout completo descrito abaixo. A próxima etapa com
 
 **Checkout:** criação/edição/exclusão e importação repetida são previsíveis; quota concorrente não excede limite; rollback/retry não duplica linhas; auditoria tem antes/depois sem conteúdo vedado; CSRF e policies negam chamadas não autorizadas; falha após cada fronteira transacional não perde nem confirma silenciosamente a operação; A não altera B.
 
-### E4 — módulos jurídicos e jobs
+### E4 — módulos jurídicos e jobs, por produto/variante
 
-**Entrega:** mover por domínio e ordem de dependência: contatos e cadastro; casos/processos e partes; tarefas/fluxos; audiências; relatórios; compartilhamento; consultas externas; suporte técnico do domínio. Cada módulo leva rotas, UI, migrations futuras, jobs, autorização, eventos, templates, monitoramento e testes que lhe pertencem.
+**Entrega:** mover por domínio e ordem de dependência: contatos e cadastro; casos/processos e partes; tarefas/fluxos apenas onde pertencem à oferta comercial liberada; compartilhamento; relatórios; consultas externas; suporte técnico do domínio. Cada módulo leva rotas, UI, migrations futuras, jobs, autorização, eventos, templates, monitoramento e testes que lhe pertencem. Audiências/Expedições e variantes do setor público só entram após classificação e issue/produto owner próprios; não são incluídas automaticamente em Law Advocacia.
 
 **Checkout por módulo:** jornadas de leitura e escrita; autorização positiva/negativa por papel e escopo; sigilo/tenancy; jobs e retries idempotentes; DataJud/DJEN em sandbox ou doubles; regressões de consumidor; nenhuma exposição cruzada; performance e limite de payload conforme requisito registrado.
 
@@ -148,7 +157,7 @@ Anexar ao PR o relatório com **etapa/commit**, comandos exatos, ambiente e fixt
 ## Questões que são gates, não suposições
 
 1. Qual revisão do Cloud/Law Advocacia serve atualmente e qual é sua correspondência com o candidato local `26daac7`? A documentação local registra a lacuna `aa81c3c`; ela não comprova publicação nem uso.
-2. Qual diretório/aplicação no monorepo vai receber o código comercial? Recomendação: nova aplicação Laravel independente, sem confundir o piloto institucional em `apps/law-web`/`apps/law-api` ou o scaffold `apps/law`.
+2. Confirmar se a aplicação comercial independente `apps/law-advocacia/` é compatível com o histórico e o processo de release recuperados; ela não pode compartilhar implicitamente sessão, banco, filas ou segredos com `apps/law-web`/`apps/law-api` nem `apps/law`.
 3. Qual fluxo de identidade, empresa/vínculo e assinatura do produto comercial é vigente e qual revisão do Cloud é referência para preservar compatibilidade?
 4. Quais campos/fluxos constituem a primeira fatia comercial e qual retenção de tabelas antigas será exigida depois da retirada das rotas?
 
