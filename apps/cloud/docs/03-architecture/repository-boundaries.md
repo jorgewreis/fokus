@@ -61,3 +61,9 @@ produto permanecem em seu diretorio ou repositorio e dominio canonico.
 Cada projeto deve possuir `fokus-project.json` com identidade, tipo, versao,
 status, repositorio, diretorio (`path`, no monorepo) e URLs. O arquivo e validado no CI e usado para documentacao;
 nao e uma dependencia de runtime do Cloud.
+
+## Estado material do Law Advocacia — REI-166
+
+As fronteiras acima são a arquitetura-alvo. Na árvore Cloud em `develop` (`d918d6a0`, 20/12/2026), o Law Advocacia comercial ainda possui shell/páginas, rotas e APIs `law_*`, controllers, serviços, migrations e rotinas jurídicas no Laravel. O manifesto Cloud expressa o alvo comum, não a conclusão da extração. A convivência foi inventariada em [`docs/architecture/rei-166-separacao-law-cloud.md`](../../../../docs/architecture/rei-166-separacao-law-cloud.md), que separa o produto comercial do piloto institucional modular e do scaffold legado `apps/law`.
+
+Não migrar ou remover as três árvores como um lote. O destino comercial e sua revisão em uso precisam de evidência; o piloto modular e `apps/law` não são destinos intercambiáveis. Até passar os gates da REI-166, manter o contrato atual e tratar toda extração de código/dados, corte e publicação em etapas próprias. `packages/contracts` e os testes de OIDC/projeção cobrem o piloto institucional; não são, por si, o contrato de integração do Law Advocacia comercial.
