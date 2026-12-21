@@ -4,6 +4,7 @@ import { Button, Checkbox, DataTable, Dialog, LoadingState, PageShell, StateCard
 import { LAW_LEGAL_PRIORITY_CODES, LAW_PROCESS_UNIT_SITUATIONS, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { useSoughtText } from '../sought-text';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { addTransitionType, startTransition, useState, ViewTransition } from 'react';
 import { createPortal } from 'react-dom';
@@ -88,15 +89,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const deepCnj = params.get('cnj')?.trim() || null;
   const registeredLevel = parseSecrecyLevel(params.get('sigilo') ?? '');
   const registeredOk = Boolean(registeredCnj) && registeredLevel !== null;
-  const [query, setQuery] = useState(() => deepCnj ?? params.get('q') ?? '');
-  // Texto vindo da busca geral (REI-891), também com o Acervo já aberto.
-  const sought = params.get('q');
-  const [seenSought, setSeenSought] = useState(sought);
-  if (sought !== seenSought) {
-    setSeenSought(sought);
-    // Sem `q` (voltar da busca), a lista volta inteira.
-    setQuery(sought ?? '');
-  }
+  const [query, setQuery] = useSoughtText(params.get('q'), deepCnj ?? params.get('q') ?? '');
   const [shown, setShown] = useState<Column[]>(defaultColumns);
   const [menuOpen, setMenuOpen] = useState(false);
   // Filtros do Acervo (REI-736): ficam na URL para sobreviver ao voltar da página do processo.
