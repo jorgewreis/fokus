@@ -10,6 +10,7 @@ import { fetchLaw, fetchWorkspaces } from '../lib/law-query';
 import { useDebouncedValue } from '../lib/use-debounced-value';
 import { cnjQuery, freeSearches, matchesCommand, paletteLinks, processHref, taskCodeQuery, taskHref } from './command-palette-model';
 import type { LawModule } from './modules';
+import { announceRepeatedSearch } from './sought-text';
 import { opensSearch, useSlashEnabled } from './slash-shortcut';
 import { setThemeChoice, useTheme } from './theme/use-theme';
 import type { ThemeChoice } from './theme/theme';
@@ -163,7 +164,7 @@ export function CommandPalette({ modules, permissions }: { modules: readonly Law
               {searches.length > 0 && (
                 <Command.Group heading="Buscar" forceMount>
                   {searches.map((search) => (
-                    <Command.Item key={search.place} className="fs-dropdown-item command-palette__item" forceMount value={`buscar ${search.place} ${text}`} onSelect={() => go(search.href)}>
+                    <Command.Item key={search.place} className="fs-dropdown-item command-palette__item" forceMount value={`buscar ${search.place} ${text}`} onSelect={() => { announceRepeatedSearch(search.href); go(search.href); }}>
                       <span className="command-palette__label">Buscar “{text.trim()}” {search.place}</span><span className="command-palette__where">{search.where}</span>
                     </Command.Item>
                   ))}

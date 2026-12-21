@@ -4,6 +4,7 @@ import { AnimatePresence } from 'motion/react';
 import { isLawPeopleListPage, type LawPeopleSummary, type LawPersonDetail, type LawPersonListItem, type LawPersonNature } from '@fokus/contracts';
 import { Button, DataTable, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useSoughtText } from '../sought-text';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
@@ -44,15 +45,8 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  // Texto vindo da busca geral (REI-891), também com a lista já aberta.
   const sought = params.get('q');
-  const [query, setQuery] = useState(sought ?? '');
-  const [seenSought, setSeenSought] = useState(sought);
-  if (sought !== seenSought) {
-    setSeenSought(sought);
-    // Sem `q` (voltar da busca), a lista volta inteira.
-    setQuery(sought ?? '');
-  }
+  const [query, setQuery] = useSoughtText(sought);
   const [nature, setNature] = useState<LawPersonNature | ''>('');
   // A busca roda no servidor, sobre todo o cadastro, e espera a digitação parar.
   const [term, setTerm] = useState(sought ?? '');
