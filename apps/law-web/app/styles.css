@@ -59,13 +59,20 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .law-app-shell { min-height: 100vh; }
 .skip-link { position: fixed; z-index: 50; top: 8px; left: 8px; transform: translateY(-160%); padding: 10px 14px; border-radius: var(--law-radius-xs); background: light-dark(#fff, oklch(0.245 0.012 300)); box-shadow: 0 2px 12px light-dark(#172b4d33, oklch(0.12 0.03 260.4 / 0.44)); font-weight: 700; }
 .skip-link:focus { transform: translateY(0); }
-.app-topbar { display: flex; align-items: center; gap: 28px; min-height: 64px; padding: 0 8px; }
+.app-topbar { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 8px 16px; }
+.topbar-crumbs ol { display: flex; margin: 0; padding: 0; list-style: none; color: var(--law-ink-soft); white-space: nowrap; }
+.topbar-crumbs li + li::before { content: '›' / ''; margin: 0 7px; }
+.topbar-crumbs a { color: inherit; }
+.topbar-crumbs [aria-current] { color: var(--law-ink); font-weight: 500; }
+.topbar-search { flex: 1; min-width: 0; }
+.topbar-date { font-size: 13px; white-space: nowrap; }
+.topbar-action .law-icon { margin: 0; opacity: 1; }
 .brand-lockup { display: none; align-items: center; gap: 8px; color: var(--law-ink); font: 400 24px/1 var(--law-font-display); letter-spacing: .03em; text-decoration: none; }
 /* Símbolo oficial (REI-890). No claro, a sombra escura desenha a borda do metal; no escuro, ela some no fundo. */
 .fokus-symbol { flex: none; filter: drop-shadow(0 1px 1px light-dark(#1e1a2699, #0009)); }
-.unit-context { display: grid; min-width: 0; gap: 2px; }
-.unit-context__label, .eyebrow { margin: 0; color: var(--law-ink-soft); font-size: 10px; font-weight: 750; letter-spacing: .12em; }
-.unit-context strong { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.unit-context { display: grid; min-width: 0; gap: 2px; font-size: 13px; }
+.eyebrow { margin: 0; color: var(--law-ink-soft); font-size: 10px; font-weight: 750; letter-spacing: .12em; }
+.unit-context strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .unit-context:has(.unit-context__logo) { grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: center; }
 .unit-context__logo { grid-row: span 2; border-radius: var(--law-radius-sm); object-fit: contain; }
 .app-topbar__user { display: flex; align-items: center; gap: 10px; margin-left: auto; font-size: 12px; }
@@ -102,21 +109,20 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .law-spinner { width: 22px; height: 22px; border: 2px solid light-dark(#d7e2ec, oklch(0.329 0.016 245.4)); border-top-color: var(--law-primary); border-radius: 50%; animation: spin .85s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+@media (max-width: 1240px) { .topbar-date { display: none; } }
+@media (max-width: 1020px) { .topbar-crumbs { display: none; } }
 @media (max-width: 767px) {
-  .app-topbar { min-height: 68px; gap: 18px; padding: 0 20px; }
+  .topbar-search { flex: none; }
   .unit-context { flex: 1; }
-  .unit-context strong { max-width: 42vw; }
   .app-frame { display: block; min-height: 100vh; }
   .app-main { padding: 27px 20px 48px; }
 }
 @media (max-width: 540px) {
   .app-topbar { flex-wrap: wrap; gap: 8px 12px; padding: 10px 14px; }
-  .brand-lockup span { display: none; }
+  .brand-lockup span, .topbar-action--theme { display: none; }
   .app-topbar__user { margin-left: auto; }
   .app-topbar__identity { display: none !important; }
   .unit-context { order: 2; flex: 1 0 100%; padding: 6px 0 0 44px; border-top: 1px solid light-dark(#edf0f3, oklch(0.301 0.005 247.9)); }
-  .unit-context__label { display: none; }
-  .unit-context strong { max-width: 85vw; }
   .app-main { padding: 23px 14px 40px; }
   .page-heading { align-items: flex-start; flex-direction: column; gap: 14px; margin-bottom: 18px; }
   .page-heading__actions { width: 100%; }
@@ -154,14 +160,13 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .panel-link { border: 0; background: none; padding: 0; color: var(--law-primary); font-size: 12px; cursor: pointer; text-decoration: underline; }
 .notices .notice { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid light-dark(#EFEDF3, oklch(0.303 0.007 301.4)); }
 .notices .notice:last-child { border-bottom: 0; }
-.notices .task-menu-trigger { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid light-dark(#E6E3EA, oklch(0.321 0.009 305.4)); border-radius: var(--law-radius-sm); background: light-dark(#fff, oklch(0.245 0.012 300)); color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); cursor: pointer; list-style: none; }
+:is(.notices, .consult) .task-menu-trigger { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid light-dark(#E6E3EA, oklch(0.321 0.009 305.4)); border-radius: var(--law-radius-sm); background: light-dark(#fff, oklch(0.245 0.012 300)); color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); cursor: pointer; list-style: none; }
 .inbox { padding: 0 12px 12px; }
 .inbox .tool-menu > button { height: 28px; font-size: 13px; }
 
 /* Consultas externas: cabeçalho com ações, filtro por origem e linha do tempo por dia. */
 .panel-consultations.consult, .processes-detail .panel-consultations.consult { display: block; padding: 0; }
 @keyframes consult-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
-.consult .task-menu-trigger { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid light-dark(#E6E3EA, oklch(0.321 0.009 305.4)); border-radius: var(--law-radius-sm); background: light-dark(#fff, oklch(0.245 0.012 300)); color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); cursor: pointer; list-style: none; }
 
 /* Avisos no estilo do painel: resumo com números, divisão por tipo, faixa de insight, gradiente e cards translúcidos. */
 .app-main:has(.inbox) { background: var(--law-page-bg-rich); }
@@ -470,4 +475,5 @@ html:has(.app-mobile-menu[open]) { overflow: hidden; }
 
 @media (min-width: 768px) {
   .law-app-shell:not([data-legacy-host='true']) .app-topbar__account { display: none; }
+  .law-app-shell:not([data-legacy-host='true']) .app-topbar { position: relative; z-index: 10; margin-bottom: 12px; border: 1px solid var(--law-glass-edge); border-radius: var(--law-radius-xl); background: var(--law-glass-strong); backdrop-filter: blur(14px); }
 }

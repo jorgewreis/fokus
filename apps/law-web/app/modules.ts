@@ -266,3 +266,27 @@ export function landingPath(permissions: readonly string[]): string {
   const first = visibleModules(permissions).find((module) => !module.footer && !module.legacyOnly && module.id !== 'inicio');
   return first ? moduleHome(first) : '/expedicoes';
 }
+
+export type Crumb = { label: string; href?: string };
+
+/** Rotas fora dos módulos que também têm nome na trilha. */
+const LOOSE_PAGES: Readonly<Record<string, string>> = { '/minhas-sessoes': 'Minhas sessões' };
+
+/**
+ * Trilha da barra superior (REI-891), tirada do mesmo menu que o perfil vê: Início, módulo e página. O último item é a
+ * página atual e não tem link. Uma rota que o menu não conhece para no módulo, em vez de inventar um nome.
+ */
+export function breadcrumb(pathname: string, modules: readonly LawModule[]): Crumb[] {
+  const home: Crumb = { label: 'Início', href: '/' };
+  const loose = LOOSE_PAGES[pathname];
+  if (loose) return [home, { label: loose }];
+  const found = modules.find((module) => module.id === moduleForPath(pathname));
+  if (!found) return [home];
+  const links = [...found.items, ...found.settings, ...(found.action ? [found.action] : [])];
+  const page = links.filter((link) => isCurrentLink(pathname, link)).sort((a, b) => b.href.length - a.href.length)[0];
+  if (found.id === 'inicio') return [home, ...(page ? [{ label: page.label }] : [])];
+  const label = found.shortName ?? found.name;
+  // As telas do site antigo não têm uma página inicial do módulo.
+  if (!page) return [home, { label }];
+  return [home, found.legacyOnly || moduleHome(found) === page.href ? { label } : { label, href: moduleHome(found) }, { label: page.label }];
+}

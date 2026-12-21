@@ -120,7 +120,7 @@ test('Central has one page title, named controls and a keyboard skip path to mai
   await openCentral(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   await expect(page.getByRole('navigation', { name: 'Navegação principal' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Buscar ou ir para/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Buscar processo, parte ou ato/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Avisos/ })).toBeVisible();
   expect(await unnamedControls(page)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('pt-BR');

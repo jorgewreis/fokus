@@ -43,6 +43,8 @@ import settingsSvg from 'fokus-styles/icons/settings.js';
 import historySvg from 'fokus-styles/icons/history.js';
 import layersSvg from 'fokus-styles/icons/layers.js';
 import layoutGridSvg from 'fokus-styles/icons/layout-grid.js';
+import moonSvg from 'fokus-styles/icons/moon.js';
+import sunSvg from 'fokus-styles/icons/sun.js';
 
 const SVG = {
   'calendar': calendarSvg,
@@ -83,6 +85,8 @@ const SVG = {
   'history': historySvg,
   'layers': layersSvg,
   'layout-grid': layoutGridSvg,
+  'moon': moonSvg,
+  'sun': sunSvg,
 } as const;
 
 export type IconName = keyof typeof SVG;

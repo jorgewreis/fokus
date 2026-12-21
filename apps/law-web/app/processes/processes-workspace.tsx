@@ -88,7 +88,15 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const deepCnj = params.get('cnj')?.trim() || null;
   const registeredLevel = parseSecrecyLevel(params.get('sigilo') ?? '');
   const registeredOk = Boolean(registeredCnj) && registeredLevel !== null;
-  const [query, setQuery] = useState(() => deepCnj ?? '');
+  const [query, setQuery] = useState(() => deepCnj ?? params.get('q') ?? '');
+  // Texto vindo da busca geral (REI-891), também com o Acervo já aberto.
+  const sought = params.get('q');
+  const [seenSought, setSeenSought] = useState(sought);
+  if (sought !== seenSought) {
+    setSeenSought(sought);
+    // Sem `q` (voltar da busca), a lista volta inteira.
+    setQuery(sought ?? '');
+  }
   const [shown, setShown] = useState<Column[]>(defaultColumns);
   const [menuOpen, setMenuOpen] = useState(false);
   // Filtros do Acervo (REI-736): ficam na URL para sobreviver ao voltar da página do processo.
@@ -220,7 +228,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter || newsFilter || restrictedFilter || situationOk || sectorOriginFilter);
   function clearFilters() {
     setQuery('');
-    writeParams({ setor: null, classe: null, prioridade: null, cnj: null, novidade: null, restritos: null, situacao: null, origemSetor: null });
+    writeParams({ q: null, setor: null, classe: null, prioridade: null, cnj: null, novidade: null, restritos: null, situacao: null, origemSetor: null });
   }
 
   // Abrir, trocar e fechar o card acontecem numa transição: o <ViewTransition> do card desliza para dentro, para fora ou
