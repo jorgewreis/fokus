@@ -211,7 +211,7 @@ const THEME_OPTIONS: ReadonlyArray<{ choice: ThemeChoice; label: string }> = [
   { choice: 'dark', label: 'Escuro' },
 ];
 
-/** Tema da tela, neste aparelho: "Sistema" segue o claro ou escuro do sistema operacional. */
+/** Tema da tela, salvo na conta: "Sistema" segue o claro ou escuro do sistema operacional. */
 function ThemeOptions({ disabled }: { disabled: boolean }) {
   const { choice, setChoice } = useTheme();
   return (

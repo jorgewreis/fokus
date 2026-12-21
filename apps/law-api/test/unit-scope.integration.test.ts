@@ -155,6 +155,19 @@ integration('unit-wide scope and unit time zone in isolated MySQL', { timeout: 6
     expect(other.items.map((item) => item.id).sort()).toEqual(['b1-overdue', 'b1-today', 'b1-tomorrow']);
   });
 
+  it('keeps one theme per person across the units of the organization, with the latest choice winning (REI-888)', async () => {
+    const listing = new WorkListingService(pool, () => NOW);
+    expect(await listing.readTheme(serverA)).toEqual({ choice: null });
+    await listing.saveTheme(serverA, 'dark');
+    expect(await listing.readTheme(serverB)).toEqual({ choice: 'dark' });
+    await listing.saveTheme(serverB, 'light');
+    expect(await listing.readTheme(serverA)).toEqual({ choice: 'light' });
+    await listing.saveTheme(serverA, 'dark');
+    expect(await listing.readTheme(serverB)).toEqual({ choice: 'dark' });
+    expect(await listing.readTheme(leadA)).toEqual({ choice: null });
+    expect(await listing.readTheme({ ...serverA, tenant: { ...serverA.tenant, organizationId: 'another-org' } })).toEqual({ choice: null });
+  });
+
   it('cuts the day in the zone of each unit', async () => {
     const listing = new WorkListingService(pool, () => NOW);
     const manaus = await listing.listTasks(serverB, 'server', 'all', {});

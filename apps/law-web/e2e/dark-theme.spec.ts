@@ -42,6 +42,40 @@ test('the system choice follows the operating system, before the page hydrates',
   await expect(theme(page)).toHaveAttribute('data-law-theme', 'light');
 });
 
+test('the theme follows the person, not the device (REI-888)', async ({ page, browser }) => {
+  const KEY = '/me/view-preferences/theme';
+  let saved: unknown = { choice: null };
+  const account = { ...lead,
+    [`GET ${KEY}`]: () => ({ status: 200, body: saved }),
+    [`PUT ${KEY}`]: (_url: URL, body: unknown) => { saved = body; return { status: 204 }; } };
+  // O aparelho guardava o escuro de outra pessoa; quem nunca escolheu abre no claro.
+  await page.addInitScript(() => { if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('fokus-law.theme', 'dark'); } });
+  const calls = await mockApi(page, account);
+  await page.goto('/tasks');
+  await expect(theme(page)).toHaveAttribute('data-law-theme', 'light');
+  await page.getByRole('button', { name: 'Menu da sua conta' }).click();
+  await page.getByRole('radio', { name: 'Escuro' }).click();
+  await expect(theme(page)).toHaveAttribute('data-law-theme', 'dark');
+  await expect.poll(() => saved).toEqual({ choice: 'dark' });
+  expect(calls.find((call) => call.key === `PUT ${KEY}`)?.csrf).toBe('csrf-synthetic');
+
+  const other = await browser.newContext();
+  const second = await other.newPage();
+  await mockApi(second, account);
+  await second.goto(page.url());
+  await expect(theme(second)).toHaveAttribute('data-law-theme', 'dark');
+  await other.close();
+});
+
+test('says when the theme could not be saved in the account', async ({ page }) => {
+  await mockApi(page, { ...lead, 'GET /me/view-preferences/theme': { status: 200, body: { choice: null } }, 'PUT /me/view-preferences/theme': { status: 503 } });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Menu da sua conta' }).click();
+  await page.getByRole('radio', { name: 'Escuro' }).click();
+  await expect(theme(page)).toHaveAttribute('data-law-theme', 'dark');
+  await expect(page.getByText('não foi possível salvá-lo na sua conta')).toBeVisible();
+});
+
 test('the command palette offers the three themes', async ({ page }) => {
   await mockApi(page, lead);
   await page.emulateMedia({ colorScheme: 'light' });

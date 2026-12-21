@@ -158,6 +158,28 @@ describe('central layout routes', () => {
   });
 });
 
+describe('theme preference (REI-888)', () => {
+  let app: FastifyInstance;
+  afterEach(async () => { await app.close(); });
+
+  it('reads null before any choice, saves a valid one for any profile and refuses the rest', async () => {
+    let stored: string | null = null;
+    const pool = { execute: async (sql: string, values: unknown[]) => {
+      if (sql.startsWith('INSERT')) { stored = (JSON.parse(String(values.at(-1))) as { choice: string }).choice; return [{}]; }
+      return [stored ? [{ choice: stored }] : []];
+    } } as unknown as Pool;
+    app = routeApp([]);
+    registerWorkListingRoutes(app, pool, new WorkListingService(pool));
+    await app.ready();
+    const url = '/me/view-preferences/theme';
+    expect((await app.inject(url)).json()).toEqual({ choice: null });
+    expect((await app.inject({ method: 'PUT', url, payload: { choice: 'dark' } })).statusCode).toBe(204);
+    expect((await app.inject(url)).json()).toEqual({ choice: 'dark' });
+    expect((await app.inject({ method: 'PUT', url, payload: { choice: 'sepia' } })).statusCode).toBe(400);
+    expect((await app.inject(url)).json()).toEqual({ choice: 'dark' });
+  });
+});
+
 describe('home layout preferences', () => {
   let app: FastifyInstance;
   afterEach(async () => { await app.close(); });
