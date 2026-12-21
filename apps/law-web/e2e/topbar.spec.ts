@@ -71,14 +71,20 @@ test('takes the text to the contacts and to the processes, which filter by permi
 });
 
 for (const path of ['/pessoas/lista', '/processos/acervo']) {
-  test(`shows the whole list again when going back from a search in ${path}`, async ({ page }) => {
+  test(`repeats a search and shows the whole list again when going back, in ${path}`, async ({ page }) => {
     await mockApi(page, { ...reader, 'GET /people': { status: 200, body: { items: [], nextCursor: null } }, 'GET /processes': { status: 200, body: { processes: [] } } });
     await page.goto(path);
-    await page.getByRole('button', { name: /Buscar processo, parte ou ato/ }).click();
-    await palette(page).getByRole('combobox').fill('Ana Sintética');
-    await palette(page).getByRole('option', { name: path.startsWith('/pessoas') ? /nos contatos/ : /nos processos/ }).click();
-    const field = page.locator('#main-content input[type=search], #main-content [role=searchbox]').first();
-    await expect(field).toHaveValue('Ana Sintética');
+    const field = page.locator('#main-content input[type=search]').first();
+    const search = async () => {
+      await page.getByRole('button', { name: /Buscar processo, parte ou ato/ }).click();
+      await palette(page).getByRole('combobox').fill('Ana Sintética');
+      await palette(page).getByRole('option', { name: path.startsWith('/pessoas') ? /nos contatos/ : /nos processos/ }).click();
+      await expect(field).toHaveValue('Ana Sintética');
+    };
+    await search();
+    // Repetir a mesma busca depois de mexer no campo a aplica de novo.
+    await field.fill('Outra pessoa');
+    await search();
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`${path}$`));
     await expect(field).toHaveValue('');
