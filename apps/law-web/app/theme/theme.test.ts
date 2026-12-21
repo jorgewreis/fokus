@@ -14,7 +14,7 @@ describe('theme', () => {
       const dataset: Record<string, string> = {};
       const localStorage = { getItem: (key: string) => { if (stored instanceof Error) throw stored; return key === THEME_STORAGE_KEY ? stored : null; } };
       const window = { matchMedia: () => ({ matches: systemDark }) };
-      new Function('localStorage', 'window', 'matchMedia', 'document', themeBootScript)(localStorage, window, window.matchMedia, { documentElement: { dataset } });
+      new Function('localStorage', 'window', 'matchMedia', 'document', themeBootScript())(localStorage, window, window.matchMedia, { documentElement: { dataset } });
       return dataset;
     };
     expect(run('dark', false)).toEqual({ lawTheme: 'dark', fsTheme: 'dark', themeChoice: 'dark' });
@@ -31,7 +31,7 @@ describe('theme', () => {
     let storage: (event: { key: string }) => void = () => {};
     let stored = 'system';
     const window = { matchMedia: () => media, addEventListener: (_: string, fn: typeof storage) => { storage = fn; } };
-    new Function('localStorage', 'window', 'matchMedia', 'document', themeBootScript)({ getItem: () => stored }, window, window.matchMedia, { documentElement: { dataset } });
+    new Function('localStorage', 'window', 'matchMedia', 'document', themeBootScript())({ getItem: () => stored }, window, window.matchMedia, { documentElement: { dataset } });
     expect(dataset.lawTheme).toBe('light');
     media.matches = true;
     media.change();
@@ -41,5 +41,24 @@ describe('theme', () => {
     expect(dataset.lawTheme).toBe('dark');
     storage({ key: THEME_STORAGE_KEY });
     expect(dataset).toMatchObject({ lawTheme: 'light', themeChoice: 'light' });
+  });
+
+  it('starts in the theme saved in the account, over the copy of this device (REI-888)', () => {
+    const run = (saved: 'dark' | 'light' | 'system' | null | undefined, device: string | null, blocked = false) => {
+      const dataset: Record<string, string> = {};
+      let stored = device;
+      const localStorage = {
+        getItem: () => { if (blocked) throw new Error('blocked'); return stored; },
+        setItem: (_: string, value: string) => { if (blocked) throw new Error('blocked'); stored = value; },
+      };
+      const window = { matchMedia: () => ({ matches: false }) };
+      new Function('localStorage', 'window', 'matchMedia', 'document', themeBootScript(saved))(localStorage, window, window.matchMedia, { documentElement: { dataset } });
+      return { theme: dataset.lawTheme, stored };
+    };
+    expect(run('dark', 'light')).toEqual({ theme: 'dark', stored: 'dark' });
+    // Quem nunca escolheu não herda o tema de quem usou o aparelho antes.
+    expect(run(null, 'dark')).toEqual({ theme: 'light', stored: 'light' });
+    expect(run(undefined, 'dark')).toEqual({ theme: 'dark', stored: 'dark' });
+    expect(run('dark', null, true).theme).toBe('dark');
   });
 });

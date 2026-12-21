@@ -3,6 +3,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { unitSummaryQuery } from '../lib/law-query';
 import { FokusSymbol } from './fokus-symbol';
+import type { SavedTheme } from './theme/theme';
+import { ThemeSync } from './theme/theme-sync';
 import { HintLayer, tipProps } from './hint-layer';
 import { MotionProvider } from './motion-provider';
 import { LawQueryProvider } from './query-provider';
@@ -213,7 +215,7 @@ function SessionNotice({ state, onRetry }: { state: Exclude<SessionState, { stat
   );
 }
 
-function SessionShell({ pathname, initialSession, children }: { pathname: string; initialSession: LawSessionContextValue | null; children: ReactNode }) {
+function SessionShell({ pathname, initialSession, initialTheme, children }: { pathname: string; initialSession: LawSessionContextValue | null; initialTheme: SavedTheme | null; children: ReactNode }) {
   // Com a sessão lida no servidor, a página já nasce pronta; sem ela, o navegador lê como antes.
   // Lida uma vez por página: trocar de perfil ou sair recarrega a página inteira. Sem repetição automática: um 401
   // leva ao login, e a falha do serviço mostra o botão de tentar de novo.
@@ -279,6 +281,8 @@ function SessionShell({ pathname, initialSession, children }: { pathname: string
         </div>
       )}
     >
+      {/* O suporte não tem conta na unidade: o tema dele fica só no aparelho. */}
+      {ready?.authorization && !ready.session.support && <ThemeSync initial={initialTheme} />}
       {manyProfiles && <ProfileSwitchNotice />}
       {ready?.session.support && (
         <div className="support-banner" role="status">
@@ -408,11 +412,11 @@ function HouseIcon() {
   );
 }
 
-export function AppShell({ children, initialSession = null }: { children: ReactNode; initialSession?: LawSessionContextValue | null }) {
+export function AppShell({ children, initialSession = null, initialTheme = null }: { children: ReactNode; initialSession?: LawSessionContextValue | null; initialTheme?: SavedTheme | null }) {
   const pathname = usePathname();
   // The farewell page must not ask for a session, or it would send the user straight back to the login.
   const shell = pathname === SIGNED_OUT_PATH || pathname === SUPPORT_PATH
     ? <Frame pathname={pathname} unit={null}>{children}</Frame>
-    : <SessionShell pathname={pathname} initialSession={initialSession}>{children}</SessionShell>;
+    : <SessionShell pathname={pathname} initialSession={initialSession} initialTheme={initialTheme}>{children}</SessionShell>;
   return <LawQueryProvider><MotionProvider><ToastProvider><ConfirmProvider>{shell}</ConfirmProvider></ToastProvider></MotionProvider></LawQueryProvider>;
 }

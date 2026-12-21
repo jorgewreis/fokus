@@ -50,6 +50,9 @@ import {
 const TASK_VIEW = 'tasks';
 const CENTRAL_VIEW = 'central';
 const HOME_VIEW = 'home';
+const THEME_VIEW = 'theme';
+const THEME_CHOICES = ['system', 'light', 'dark'] as const;
+export type ThemeChoice = typeof THEME_CHOICES[number];
 type AssignmentCandidatePurpose = 'manual' | 'creation_rule';
 export type AssignmentCandidate = { subject: string; displayName: string | null; role: LawRole; openTasks: number };
 
@@ -491,6 +494,26 @@ export class WorkListingService {
     await this.writeStored(session, HOME_VIEW, layout);
   }
 
+  /**
+   * Tema escolhido pela pessoa (REI-888): acompanha a pessoa em todas as unidades da organização. A tabela guarda uma
+   * linha por lotação; vence a escolha mais recente. `null`: nunca escolheu, e a tela usa o claro.
+   */
+  async readTheme(session: LawSession): Promise<{ choice: ThemeChoice | null }> {
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { choice: unknown }>>(`SELECT preferences->>'$.choice' AS choice
+      FROM law_user_view_preferences WHERE issuer = ? AND subject = ? AND organization_id = ? AND view_code = ?
+      ORDER BY updated_at DESC LIMIT 1`,
+    [session.issuer, session.subject, session.tenant.organizationId, THEME_VIEW]);
+    return { choice: THEME_CHOICES.find((item) => item === rows[0]?.choice) ?? null };
+  }
+
+  async saveTheme(session: LawSession, choice: ThemeChoice): Promise<void> {
+    // A data muda mesmo quando o valor se repete: é ela que diz qual lotação tem a escolha mais recente.
+    await this.pool.execute(`INSERT INTO law_user_view_preferences
+      (issuer, subject, organization_id, unit_id, view_code, preferences) VALUES (?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE preferences = VALUES(preferences), updated_at = CURRENT_TIMESTAMP(3)`,
+    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, THEME_VIEW, JSON.stringify({ choice })]);
+  }
+
   async readHomeSettings(session: LawSession, canManage: boolean): Promise<LawHomeSettings> {
     return { locked: (await this.readUnitDefault(session))?.locked ?? [], canManage };
   }
@@ -698,6 +721,17 @@ export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, serv
     schema: { body: lawCentralLayoutSchema }, config: { permission: 'work.read' },
   }, async (request, reply) => {
     await service.saveCentralLayout(lawContext(request).session, request.body);
+    return reply.code(204).send();
+  });
+
+  // O tema vale em qualquer tela: basta ter perfil na unidade.
+  app.get('/me/view-preferences/theme', { config: { permission: 'authorized' } }, async (request) => service.readTheme(lawContext(request).session));
+
+  app.put<{ Body: { choice: ThemeChoice } }>('/me/view-preferences/theme', {
+    schema: { body: { type: 'object', additionalProperties: false, required: ['choice'], properties: { choice: { type: 'string', enum: [...THEME_CHOICES] } } } },
+    config: { permission: 'authorized' },
+  }, async (request, reply) => {
+    await service.saveTheme(lawContext(request).session, request.body.choice);
     return reply.code(204).send();
   });
 

@@ -1,7 +1,8 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import { DARK_QUERY, THEME_STORAGE_KEY, isThemeChoice, markDocument, resolveTheme, type ResolvedTheme, type ThemeChoice } from './theme';
+import { lawSend } from '../../lib/law-api';
+import { DARK_QUERY, THEME_PATH, THEME_STORAGE_KEY, isThemeChoice, markDocument, resolveTheme, type ResolvedTheme, type ThemeChoice } from './theme';
 
 type Snapshot = { choice: ThemeChoice; resolved: ResolvedTheme };
 
@@ -10,11 +11,9 @@ const SERVER: Snapshot = { choice: 'light', resolved: 'light' };
 let current: Snapshot | null = null;
 
 function read(): Snapshot {
-  let choice: ThemeChoice = 'light';
-  try {
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (isThemeChoice(stored)) choice = stored;
-  } catch { /* armazenamento bloqueado: vale o claro, o padrão */ }
+  let stored: unknown;
+  try { stored = window.localStorage.getItem(THEME_STORAGE_KEY); } catch { stored = document.documentElement.dataset.themeSaved; }
+  const choice: ThemeChoice = isThemeChoice(stored) ? stored : 'light';
   const systemDark = typeof window.matchMedia === 'function' && window.matchMedia(DARK_QUERY).matches;
   return { choice, resolved: resolveTheme(choice, systemDark) };
 }
@@ -51,8 +50,31 @@ function snapshot(): Snapshot {
   return current;
 }
 
+/** Presente só com uma pessoa com perfil na sessão (`ThemeSync`): a escolha vai para a conta, e a falha é avisada por aqui. */
+let onSaveFailure: (() => void) | null = null;
+/** Em fila: dois cliques seguidos chegam à API na ordem em que foram feitos. */
+let saving: Promise<unknown> = Promise.resolve();
+let chosenHere = false;
+
+export function connectAccount(onFailure: () => void) {
+  onSaveFailure = onFailure;
+  return () => { onSaveFailure = null; };
+}
+
+/** A escolha lida na conta. Não desfaz a que a pessoa acabou de fazer enquanto a leitura estava a caminho. */
+export function applySavedTheme(choice: ThemeChoice | null) {
+  if (!chosenHere) apply(choice ?? 'light');
+}
+
 export function setThemeChoice(choice: ThemeChoice) {
-  try { window.localStorage.setItem(THEME_STORAGE_KEY, choice); } catch { /* vale só nesta visita */ }
+  chosenHere = true;
+  apply(choice);
+  if (onSaveFailure) saving = saving.then(() => lawSend('PUT', THEME_PATH, { choice })).catch(() => onSaveFailure?.());
+}
+
+function apply(choice: ThemeChoice) {
+  document.documentElement.dataset.themeSaved = choice;
+  try { window.localStorage.setItem(THEME_STORAGE_KEY, choice); } catch { /* fica em data-theme-saved */ }
   const systemDark = typeof window.matchMedia === 'function' && window.matchMedia(DARK_QUERY).matches;
   current = { choice, resolved: resolveTheme(choice, systemDark) };
   markDocument(document.documentElement, current.choice, current.resolved);
