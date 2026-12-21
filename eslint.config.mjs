@@ -31,7 +31,7 @@ export default defineConfig([
   {
     // Ícones PNG pequenos, estáticos e já dimensionados (width/height): next/image não traria ganho
     // e exigiria um loader só para eles. Qualquer outro <img> continua avisando.
-    files: ['apps/law-web/app/app-shell.tsx', 'apps/law-web/app/stream-icon.tsx', 'packages/ui/src/index.tsx'],
+    files: ['apps/law-web/app/app-shell.tsx', 'apps/law-web/app/fokus-symbol.tsx', 'apps/law-web/app/stream-icon.tsx', 'packages/ui/src/index.tsx'],
     rules: { '@next/next/no-img-element': 'off' },
   },
   globalIgnores([

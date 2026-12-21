@@ -133,3 +133,23 @@ test('keeps the light theme even when the saved preference says dark, and offers
   await page.getByRole('button', { name: 'Display' }).click();
   await expect(page.getByRole('button', { name: /^Tema/ })).toHaveCount(0);
 });
+
+for (const theme of ['light', 'dark']) {
+  test(`shows the official symbol in the menu, mobile header and sign-in, ${theme} theme (REI-890)`, async ({ page }) => {
+    await page.addInitScript((value) => localStorage.setItem('fokus-law.theme', value), theme);
+    await mockApi(page, withHome(signedIn));
+    const loaded = (img: HTMLImageElement) => img.complete && img.naturalWidth >= img.width * 2;
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-law-theme', theme);
+    const brand = page.getByRole('link', { name: 'Fokus Law, início' });
+    const menu = page.locator('.app-sidebar .law-navigation__brand');
+    await expect(menu).toContainText('Gestão Jurídica • SaaS Penal');
+    await expect.poll(() => menu.locator('img').evaluate(loaded)).toBe(true);
+    await expect(menu.locator('img')).toHaveAttribute('alt', '');
+    await page.setViewportSize({ width: 375, height: 800 });
+    await expect(brand).toHaveText('FOKUS LAW');
+    await expect.poll(() => brand.locator('img').evaluate(loaded)).toBe(true);
+    await page.goto('/signed-out');
+    await expect.poll(() => page.getByRole('img', { name: 'Fokus', exact: true }).evaluate(loaded)).toBe(true);
+  });
+}

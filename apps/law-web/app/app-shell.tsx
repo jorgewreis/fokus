@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { unitSummaryQuery } from '../lib/law-query';
+import { FokusSymbol } from './fokus-symbol';
 import { HintLayer, tipProps } from './hint-layer';
 import { MotionProvider } from './motion-provider';
 import { LawQueryProvider } from './query-provider';
@@ -143,7 +144,13 @@ function ModuleNavigation({ pathname, permissions, locks, identity, onNavigate }
   const id = useId();
   return (
     <nav className="law-navigation" aria-label={onNavigate ? 'Navegação móvel' : 'Navegação principal'}>
-      <Link className="law-navigation__brand" href="/" aria-label="Fokus Law, início" onClick={onNavigate}>FOKUS LAW</Link>
+      <div className="law-navigation__brand">
+        <FokusSymbol height={53} />
+        <div>
+          <Link href="/" aria-label="Fokus Law, início" onClick={onNavigate}>FOKUS LAW</Link>
+          <small>Gestão Jurídica • SaaS Penal</small>
+        </div>
+      </div>
       <div className="law-navigation__scroll">
         {modules.map((module) => {
           const active = module.id === routeModule;
@@ -189,6 +196,7 @@ function SessionNotice({ state, onRetry }: { state: Exclude<SessionState, { stat
   if (state.status === 'signed-out') {
     return (
       <StateCard tone="alert" title="Entre para continuar">
+        <FokusSymbol height={64} alt="Fokus" />
         <p>Sua sessão não foi reconhecida. Entre pelo Fokus Cloud; depois do login você volta para cá.</p>
         <a className="fs-btn fs-btn-primary" href="/auth/login" target="_top">Entrar</a>
       </StateCard>
@@ -349,8 +357,8 @@ function Frame({ pathname, unit, user, identity, permissions = [], children }: F
           <header className="app-topbar">
             <button type="button" className="app-menu-button" aria-label="Abrir menu de navegação" aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={() => { if (!mobileMenu.current) return; mobileMenu.current.dataset.embedded = shell.current?.dataset.legacyHost ?? 'false'; mobileMenu.current.showModal(); setMenuOpen(true); }}>Menu</button>
             <Link className="brand-lockup" href="/" aria-label="Fokus Law, início">
-              <span className="brand-lockup__symbol" aria-hidden="true">F</span>
-              <span><strong>fokus</strong><small>LAW</small></span>
+              <FokusSymbol height={34} />
+              <span>FOKUS LAW</span>
             </Link>
             {unit && (
               <div className="unit-context" role="group" aria-label="Contexto da unidade">
