@@ -40,9 +40,9 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
-    "@types/react": "^19.2.0",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.0",
-    "sass": "^1.108.2",
-    "typescript": "^7.0.2"
+    "sass": "^2.1.0",
+    "typescript": "^7.1.2"
   }
 }
