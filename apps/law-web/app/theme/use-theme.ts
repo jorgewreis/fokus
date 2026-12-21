@@ -6,15 +6,15 @@ import { DARK_QUERY, THEME_STORAGE_KEY, isThemeChoice, markDocument, resolveThem
 type Snapshot = { choice: ThemeChoice; resolved: ResolvedTheme };
 
 const listeners = new Set<() => void>();
-const SERVER: Snapshot = { choice: 'system', resolved: 'light' };
+const SERVER: Snapshot = { choice: 'light', resolved: 'light' };
 let current: Snapshot | null = null;
 
 function read(): Snapshot {
-  let choice: ThemeChoice = 'system';
+  let choice: ThemeChoice = 'light';
   try {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
     if (isThemeChoice(stored)) choice = stored;
-  } catch { /* armazenamento bloqueado: segue o sistema */ }
+  } catch { /* armazenamento bloqueado: vale o claro, o padrão */ }
   const systemDark = typeof window.matchMedia === 'function' && window.matchMedia(DARK_QUERY).matches;
   return { choice, resolved: resolveTheme(choice, systemDark) };
 }
