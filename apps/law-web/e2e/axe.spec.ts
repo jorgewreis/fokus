@@ -64,8 +64,11 @@ for (const scheme of ['light', 'dark'] as const) {
   for (const route of routes) {
     test(`${route} (${scheme === 'light' ? 'claro' : 'escuro'}) passa no axe WCAG 2.2 AA`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+      // Sem escolha salva o tema é claro (REI-888): o escuro precisa ser escolhido.
+      await page.addInitScript((theme) => localStorage.setItem('fokus-law.theme', theme), scheme);
       await mockApi(page, replies);
       await page.goto(route);
+      await expect(page.locator('html')).toHaveAttribute('data-law-theme', scheme);
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       await page.waitForLoadState('networkidle');
       expect(await violations(page)).toEqual([]);
