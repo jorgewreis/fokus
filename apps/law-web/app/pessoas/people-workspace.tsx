@@ -50,7 +50,8 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
   const [seenSought, setSeenSought] = useState(sought);
   if (sought !== seenSought) {
     setSeenSought(sought);
-    if (sought) setQuery(sought);
+    // Sem `q` (voltar da busca), a lista volta inteira.
+    setQuery(sought ?? '');
   }
   const [nature, setNature] = useState<LawPersonNature | ''>('');
   // A busca roda no servidor, sobre todo o cadastro, e espera a digitação parar.

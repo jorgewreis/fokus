@@ -94,7 +94,8 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const [seenSought, setSeenSought] = useState(sought);
   if (sought !== seenSought) {
     setSeenSought(sought);
-    if (sought) setQuery(sought);
+    // Sem `q` (voltar da busca), a lista volta inteira.
+    setQuery(sought ?? '');
   }
   const [shown, setShown] = useState<Column[]>(defaultColumns);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -227,7 +228,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter || newsFilter || restrictedFilter || situationOk || sectorOriginFilter);
   function clearFilters() {
     setQuery('');
-    writeParams({ setor: null, classe: null, prioridade: null, cnj: null, novidade: null, restritos: null, situacao: null, origemSetor: null });
+    writeParams({ q: null, setor: null, classe: null, prioridade: null, cnj: null, novidade: null, restritos: null, situacao: null, origemSetor: null });
   }
 
   // Abrir, trocar e fechar o card acontecem numa transição: o <ViewTransition> do card desliza para dentro, para fora ou
