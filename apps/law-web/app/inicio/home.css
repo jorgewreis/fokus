@@ -9,7 +9,7 @@
 .home-card__rename { font: inherit; font-size: var(--law-fs-section); font-weight: 600; width: 100%; box-sizing: border-box; padding: 0 4px; margin: 0 -4px; border: 1px solid var(--law-border); border-radius: var(--law-radius-sm); background: light-dark(#fff, oklch(0.245 0.012 300)); color: var(--law-text-main); }
 .home-add { min-width: 280px; max-height: 70vh; overflow: auto; }
 .home-add__group { gap: 2px; }
-.home-add__module { margin: 4px 4px 2px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--law-text-support); }
+.home-add__module { margin: 4px 4px 2px; font-size: var(--law-fs-label); letter-spacing: .08em; text-transform: uppercase; color: var(--law-text-support); }
 .home-add__option { font: inherit; font-size: 13px; text-align: left; padding: 6px 8px; border: 0; border-radius: var(--law-radius-sm); background: transparent; color: inherit; cursor: pointer; }
 .home-add__option:hover, .home-add__option:focus-visible { background: var(--law-canvas-deep); }
 .home-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -20,7 +20,7 @@
 .home-bars strong { text-align: right; }
 
 .home-card__btn svg { display: block; margin: auto; }
-.home-card__badge { display: inline-block; padding: 0 8px; font-size: 11px; line-height: 16px; border-radius: 999px; background: light-dark(#eef0d8, oklch(0.305 0.029 110.9)); color: light-dark(#4c5513, oklch(0.793 0.088 117.1)); }
+.home-card__badge { display: inline-block; padding: 0 8px; font-size: var(--law-fs-label); line-height: 16px; border-radius: 999px; background: light-dark(#eef0d8, oklch(0.305 0.029 110.9)); color: light-dark(#4c5513, oklch(0.793 0.088 117.1)); }
 .home-filter { display: grid; gap: 10px; padding: 12px; border-radius: var(--law-radius-md); background: var(--law-surface); border: 1px solid var(--law-border); box-shadow: 0 8px 24px light-dark(#32244a1f, oklch(0.12 0.03 299.2 / 0.267)); }
 .home-filter__field { display: grid; gap: 4px; font-size: 12px; color: var(--law-text-support); }
 .home-filter__field select { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: light-dark(#fff, oklch(0.245 0.012 300)); color: var(--law-text-main); }
@@ -33,14 +33,14 @@
 .home-card .central-kpi__ctx > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Identificação do módulo: aba vertical estreita na borda, fundo suave, número e letra em marca-d'água na cor do módulo. */
-.home-card { position: relative; --mod: light-dark(#3b1f5c, oklch(0.863 0.081 301.7)); --mod-soft: light-dark(#efe9f6, oklch(0.308 0.017 306.7)); --mod-ink: light-dark(#3b1f5c, oklch(0.863 0.081 301.7)); padding-left: 18px; background: linear-gradient(160deg, var(--mod-soft), light-dark(#fff, oklch(0.245 0.012 300)) 70%); }
+.home-card { position: relative; --mod: light-dark(#3b1f5c, oklch(0.863 0.081 301.7)); --mod-soft: light-dark(#efe9f6, oklch(0.308 0.017 306.7)); --mod-ink: light-dark(#3b1f5c, oklch(0.863 0.081 301.7)); padding-left: 26px; background: linear-gradient(160deg, var(--mod-soft), light-dark(#fff, oklch(0.245 0.012 300)) 70%); }
 .home-card[data-module='Expedições'] { --mod: light-dark(#7d8636, oklch(0.669 0.105 115)); --mod-soft: light-dark(#e7ebc9, oklch(0.316 0.04 112.7)); --mod-ink: light-dark(#4f5a1c, oklch(0.783 0.086 118.6)); }
 .home-card[data-module='Pessoas'] { --mod: light-dark(#b45a33, oklch(0.693 0.128 42.9)); --mod-soft: light-dark(#f8e6db, oklch(0.311 0.022 53.7)); --mod-ink: light-dark(#8a3f1f, oklch(0.773 0.112 42.2)); }
 .home-card[data-module='Sistema'] { --mod: light-dark(#3d5a73, oklch(0.776 0.054 245.4)); --mod-soft: light-dark(#e1ebf3, oklch(0.312 0.014 241.8)); --mod-ink: light-dark(#2c4558, oklch(0.823 0.045 242.2)); }
-.home-card__tab { position: absolute; left: 0; top: 0; bottom: 0; width: 18px; background: var(--mod); color: light-dark(#fff, oklch(0.245 0.012 300)); display: grid; place-items: center; }
+.home-card__tab { position: absolute; left: 0; top: 0; bottom: 0; width: 20px; background: var(--mod); color: light-dark(#fff, oklch(0.245 0.012 300)); display: grid; place-items: center; }
 /* O oliva de Expedições dá 3,9:1 com o branco; no tema claro a aba usa o tom de texto do módulo (7,5:1), como pede o WCAG AA. */
 .home-card[data-module='Expedições'] .home-card__tab { background: light-dark(var(--mod-ink), var(--mod)); }
-.home-card__tab > span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 9px; line-height: 1; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; white-space: nowrap; }
+.home-card__tab > span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: var(--law-fs-label); line-height: 1; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; white-space: nowrap; }
 .home-card__mark { position: absolute; right: 10px; bottom: -26px; font-family: var(--law-font-display); font-size: 110px; line-height: 1; color: var(--mod); opacity: .09; pointer-events: none; }
 .home-card__head { justify-content: flex-end; min-height: 24px; }
 .home-card__spacer { flex: 1; }
@@ -48,3 +48,10 @@
 .home-card .central-widget__body { grid-template-columns: minmax(0, 1fr); }
 .home-card .central-kpi, .home-card .central-kpi__main { min-width: 0; }
 .home-card .central-kpi__main { grid-template-columns: minmax(0, 1fr); }
+
+/* Tipografia do painel de Início (REI-889): Bebas Neue no título da página, nos títulos de cartão e nos números dos indicadores. */
+.home .central-heading h1 { font-size: var(--law-fs-page-title-lg); line-height: 50px; letter-spacing: .03em; }
+.home .central-widget:not(.central-widget--kpi) .central-widget__handle h2 { font-family: var(--law-font-display); font-size: var(--law-fs-card-title-lg); line-height: 28px; font-weight: 400; letter-spacing: .03em; }
+.home .central-kpi__value { font-size: var(--law-fs-number-hero); line-height: 48px; }
+.home .central-kpi__main { gap: 0; }
+.home .central-kpi__value small { font-size: var(--law-fs-small); line-height: 20px; }

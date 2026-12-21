@@ -50,6 +50,11 @@
   --law-fs-small: 13px;
   --law-fs-label: 12px;
   --law-fs-tag: 11px;
+  /* Escala de destaque do painel de Início (REI-889, modelo aprovado em 21/12/2026). Estende a escala acima, não a substitui:
+     título de página 46px, título de cartão 25px e número do indicador 56px, todos em Bebas Neue com espaçamento positivo. */
+  --law-fs-page-title-lg: 46px;
+  --law-fs-card-title-lg: 25px;
+  --law-fs-number-hero: 56px;
   font-family: var(--law-font-text);
 }
 body { font-family: var(--law-font-text); }
