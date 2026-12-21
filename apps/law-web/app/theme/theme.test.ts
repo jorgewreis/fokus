@@ -9,7 +9,7 @@ describe('theme', () => {
     expect(resolveTheme('dark', false)).toBe('dark');
   });
 
-  it('marks the document before paint from the stored choice, and falls back to the system when storage fails', () => {
+  it('marks the document before paint from the stored choice, and falls back to light (the default) when there is no choice or storage fails', () => {
     const run = (stored: string | null | Error, systemDark: boolean) => {
       const dataset: Record<string, string> = {};
       const localStorage = { getItem: (key: string) => { if (stored instanceof Error) throw stored; return key === THEME_STORAGE_KEY ? stored : null; } };
@@ -18,10 +18,11 @@ describe('theme', () => {
       return dataset;
     };
     expect(run('dark', false)).toEqual({ lawTheme: 'dark', fsTheme: 'dark', themeChoice: 'dark' });
-    expect(run(null, true)).toEqual({ lawTheme: 'dark', fsTheme: 'dark', themeChoice: 'system' });
+    expect(run(null, true)).toEqual({ lawTheme: 'light', fsTheme: 'light', themeChoice: 'light' });
+    expect(run('system', true)).toEqual({ lawTheme: 'dark', fsTheme: 'dark', themeChoice: 'system' });
     expect(run('light', true)).toMatchObject({ lawTheme: 'light', themeChoice: 'light' });
-    expect(run('rosa', false)).toMatchObject({ lawTheme: 'light', themeChoice: 'system' });
-    expect(run(new Error('blocked'), true)).toMatchObject({ lawTheme: 'dark', themeChoice: 'system' });
+    expect(run('rosa', true)).toMatchObject({ lawTheme: 'light', themeChoice: 'light' });
+    expect(run(new Error('blocked'), true)).toMatchObject({ lawTheme: 'light', themeChoice: 'light' });
   });
 
   it('keeps following the system and the other tabs after the first paint', () => {

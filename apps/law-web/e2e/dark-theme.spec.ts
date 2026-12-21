@@ -12,11 +12,12 @@ test('the account menu switches the theme, and the choice survives a reload', as
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/tasks');
   await expect(theme(page)).toHaveAttribute('data-law-theme', 'light');
-  await expect(theme(page)).toHaveAttribute('data-theme-choice', 'system');
+  // Sem escolha gravada vale o claro, mesmo com o sistema escuro (REI-888).
+  await expect(theme(page)).toHaveAttribute('data-theme-choice', 'light');
 
   await page.getByRole('button', { name: 'Menu da sua conta' }).click();
   const options = page.getByRole('radiogroup', { name: 'Tema' });
-  await expect(options.getByRole('radio', { name: 'Sistema' })).toHaveAttribute('aria-checked', 'true');
+  await expect(options.getByRole('radio', { name: 'Claro' })).toHaveAttribute('aria-checked', 'true');
   await options.getByRole('radio', { name: 'Escuro' }).click();
   await expect(theme(page)).toHaveAttribute('data-law-theme', 'dark');
   await expect(theme(page)).toHaveAttribute('data-fs-theme', 'dark');
@@ -29,6 +30,7 @@ test('the account menu switches the theme, and the choice survives a reload', as
 
 test('the system choice follows the operating system, before the page hydrates', async ({ page }) => {
   await mockApi(page, lead);
+  await page.addInitScript(() => localStorage.setItem('fokus-law.theme', 'system'));
   // Registra o tema no DOMContentLoaded: o script do <head> já tem de ter marcado o documento, sem esperar o React.
   await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
     (window as unknown as { themeAtParse: string }).themeAtParse = document.documentElement.dataset.lawTheme ?? 'none';

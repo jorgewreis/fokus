@@ -1,5 +1,6 @@
 /**
  * Escolha de tema (Etapa 4k): "system" segue o sistema operacional; "light" e "dark" fixam.
+ * Sem escolha gravada vale "light": o claro é o tema padrão do Law (decisão de Jorge, 21/12/2026, REI-885/888).
  *
  * A escolha fica neste aparelho (localStorage), e não nas preferências salvas na API: o tema do
  * sistema muda de aparelho para aparelho, e a página precisa saber o tema antes da primeira pintura,
@@ -37,7 +38,7 @@ export function markDocument(root: HTMLElement, choice: ThemeChoice, resolved: R
  * é "system") ou outra aba trocou a escolha. Assim o documento acompanha em qualquer tela.
  */
 export const themeBootScript = `(function(){var k=${JSON.stringify(THEME_STORAGE_KEY)},m=window.matchMedia?matchMedia(${JSON.stringify(DARK_QUERY)}):null;`
-  + `function a(){var c='system';try{var s=localStorage.getItem(k);if(s==='light'||s==='dark'||s==='system')c=s}catch(e){}`
+  + `function a(){var c='light';try{var s=localStorage.getItem(k);if(s==='light'||s==='dark'||s==='system')c=s}catch(e){}`
   + `var t=c==='dark'||(c==='system'&&m&&m.matches)?'dark':'light',r=document.documentElement;`
   + `r.dataset.lawTheme=t;r.dataset.fsTheme=t;r.dataset.themeChoice=c}`
   + `a();if(m&&m.addEventListener)m.addEventListener('change',a);if(window.addEventListener)window.addEventListener('storage',function(e){if(e.key===k)a()})})()`;
