@@ -5,6 +5,7 @@ import { unitSummaryQuery } from '../lib/law-query';
 import { FokusSymbol } from './fokus-symbol';
 import type { SavedTheme } from './theme/theme';
 import { ThemeSync } from './theme/theme-sync';
+import { Breadcrumb, CourtToday, HelpButton, ThemeToggle } from './topbar';
 import { HintLayer, tipProps } from './hint-layer';
 import { MotionProvider } from './motion-provider';
 import { LawQueryProvider } from './query-provider';
@@ -271,7 +272,9 @@ function SessionShell({ pathname, initialSession, initialTheme, children }: { pa
         <div className="app-topbar__user">
           {/* Central de avisos (REI-840): no shell, independente de módulo, e junto do perfil para não se separar dele
               quando a barra quebra em telas estreitas. A sessão de suporte não tem avisos próprios. */}
+          <ThemeToggle />
           {!ready.session.support && <NoticeBell />}
+          <HelpButton />
           <div className="app-topbar__account" role="group" aria-label="Sua sessão">
             <ProfileSwitcher authorization={ready.authorization} onLogout={logout} leaving={leaving}>
               <span className="app-topbar__avatar" aria-hidden="true">{ready.session.displayName ? initials(ready.session.displayName) : '?'}</span>
@@ -367,11 +370,12 @@ function Frame({ pathname, unit, user, identity, permissions = [], children }: F
             {unit && (
               <div className="unit-context" role="group" aria-label="Contexto da unidade">
                 {logo && <img className="unit-context__logo" src={logo} alt="" width={28} height={28} referrerPolicy="no-referrer" />}
-                <span className="unit-context__label">UNIDADE ATIVA</span>
                 <strong>{brand?.publicName || unit}</strong>
+                <Breadcrumb pathname={pathname} modules={paletteModules} />
               </div>
             )}
-            {permissions.length > 0 && <CommandPalette modules={paletteModules} permissions={permissions} />}
+            {permissions.length > 0 && <search className="topbar-search" aria-label="Busca geral"><CommandPalette modules={paletteModules} permissions={permissions} /></search>}
+            {unit && <CourtToday />}
             {user}
           </header>
           <main id="main-content" className="app-main" tabIndex={-1}>

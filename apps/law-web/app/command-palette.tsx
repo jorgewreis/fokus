@@ -4,11 +4,13 @@ import type { LawTaskList, LawTaskListRow } from '@fokus/contracts';
 import { Command } from 'cmdk';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Icon } from '@fokus/ui';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { fetchLaw, fetchWorkspaces } from '../lib/law-query';
 import { useDebouncedValue } from '../lib/use-debounced-value';
-import { canSearchTasks, cnjQuery, paletteLinks, processHref, taskCodeQuery, taskHref, taskSearchHref } from './command-palette-model';
+import { cnjQuery, freeSearches, matchesCommand, paletteLinks, processHref, taskCodeQuery, taskHref } from './command-palette-model';
 import type { LawModule } from './modules';
+import { opensSearch, useSlashEnabled } from './slash-shortcut';
 import { setThemeChoice, useTheme } from './theme/use-theme';
 import type { ThemeChoice } from './theme/theme';
 import { shortTaskTitle } from './tasks/task-code-display';
@@ -43,15 +45,9 @@ function useTaskLookup(code: string | null): Lookup | null {
   return { code, rows: lookup.isError ? null : lookup.data, failed: lookup.isError };
 }
 
-const subscribeNothing = () => () => undefined;
-/** "⌘ K" no Mac, "Ctrl K" no resto. No servidor sai "Ctrl K", e o cliente corrige sem aviso de hidratação. */
-function useShortcutLabel(): string {
-  return useSyncExternalStore(subscribeNothing, () => (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'), () => 'Ctrl K');
-}
-
 /**
- * Paleta de comandos (Etapa 4i): Ctrl+K (⌘K no Mac) ou o botão do topo. Vai para qualquer tela do menu do perfil, cria
- * pelo atalho do módulo, abre uma tarefa pelo código curto, abre um processo pelo CNJ e busca texto nas tarefas.
+ * Paleta de comandos (Etapa 4i): a tecla "/", Ctrl+K (⌘K no Mac) ou o campo do topo. Vai para qualquer tela do menu do perfil, cria
+ * pelo atalho do módulo, abre uma tarefa pelo código curto, abre um processo pelo CNJ e procura um texto nos processos, contatos e tarefas.
  * O `<dialog>` nativo prende o foco, fecha com Esc e devolve o foco ao fechar; o cmdk filtra e navega pelo teclado.
  */
 export function CommandPalette({ modules, permissions }: { modules: readonly LawModule[]; permissions: readonly string[] }) {
@@ -59,14 +55,14 @@ export function CommandPalette({ modules, permissions }: { modules: readonly Law
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const router = useRouter();
-  const shortcut = useShortcutLabel();
+  const slash = useSlashEnabled();
   const links = paletteLinks(modules);
   const readsTasks = permissions.includes('work.read');
   const readsProcesses = permissions.includes('process.read');
   const code = readsTasks ? taskCodeQuery(text) : null;
   const cnj = readsProcesses ? cnjQuery(text) : null;
   const lookup = useTaskLookup(open ? code : null);
-  const searchable = !code && !cnj && canSearchTasks(text, permissions);
+  const searches = code || cnj ? [] : freeSearches(text, permissions, modules);
   // Item destacado, controlado: o cmdk destaca o primeiro ao digitar, mas não as tarefas que chegam depois da busca.
   // Quando o resultado chega, a primeira tarefa fica destacada, pronta para Enter.
   const [selected, setSelected] = useState('');
@@ -91,6 +87,7 @@ export function CommandPalette({ modules, permissions }: { modules: readonly Law
   // Antes da pintura: quando o botão aparece, o atalho já responde.
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (opensSearch(event)) { event.preventDefault(); show(); return; }
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'k') return;
       event.preventDefault();
       if (dialog.current?.open) hide(); else show();
@@ -101,20 +98,21 @@ export function CommandPalette({ modules, permissions }: { modules: readonly Law
 
   return (
     <>
-      <button type="button" className="command-trigger" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={show}>
-        <span className="command-trigger__label">Buscar ou ir para…</span>
-        <kbd className="command-trigger__keys" aria-hidden="true">{shortcut}</kbd>
+      <button type="button" className="command-trigger" aria-haspopup="dialog" aria-keyshortcuts={`${slash ? '/ ' : ''}Control+K Meta+K`} onClick={show}>
+        <Icon name="search" size={16} />
+        <span className="command-trigger__label">Buscar processo, parte ou ato…</span>
+        <kbd className="command-trigger__keys" aria-hidden="true">{slash ? '/' : 'Ctrl K'}</kbd>
       </button>
       <dialog ref={dialog} className="fs-command-palette command-palette" aria-label="Paleta de comandos"
         onClose={() => setOpen(false)} onClick={(event) => { if (event.target === event.currentTarget) hide(); }}>
         {open && (
-          <Command className="fs-command-palette-dialog command-palette__box" label="Paleta de comandos" loop value={selected} onValueChange={setSelected}>
+          <Command className="fs-command-palette-dialog command-palette__box" label="Paleta de comandos" loop filter={matchesCommand} value={selected} onValueChange={setSelected}>
             {/* O conteúdo monta depois do showModal(); por isso o campo pede o foco ao montar. */}
             <Command.Input autoFocus className="fs-command-palette-input" value={text} onValueChange={setText}
-              placeholder="Tela, TAR-091234 ou número CNJ" aria-describedby="command-palette-hint" />
+              placeholder="Nome, assunto, CNJ, TAR-091234 ou tela" aria-describedby="command-palette-hint" />
             <p id="command-palette-hint" className="command-palette__hint">Setas para escolher, Enter para abrir, Esc para fechar.</p>
             <Command.List className="fs-command-palette-list command-palette__list">
-              {!code && !cnj && !searchable && <Command.Empty className="command-palette__empty">Nenhum comando encontrado.</Command.Empty>}
+              {!code && !cnj && !searches.length && <Command.Empty className="command-palette__empty">Nenhum comando encontrado.</Command.Empty>}
               {cnj && (
                 <Command.Group heading="Processo" forceMount>
                   <Command.Item className="fs-dropdown-item command-palette__item" forceMount value={`processo ${cnj}`} onSelect={() => go(processHref(cnj))}>
@@ -162,11 +160,13 @@ export function CommandPalette({ modules, permissions }: { modules: readonly Law
                   </Command.Item>
                 ))}
               </Command.Group>
-              {searchable && (
+              {searches.length > 0 && (
                 <Command.Group heading="Buscar" forceMount>
-                  <Command.Item className="fs-dropdown-item command-palette__item" forceMount value={`buscar ${text}`} onSelect={() => go(taskSearchHref(text))}>
-                    <span className="command-palette__label">Buscar “{text.trim()}” nas tarefas</span><span className="command-palette__where">Título, CNJ ou responsável</span>
-                  </Command.Item>
+                  {searches.map((search) => (
+                    <Command.Item key={search.place} className="fs-dropdown-item command-palette__item" forceMount value={`buscar ${search.place} ${text}`} onSelect={() => go(search.href)}>
+                      <span className="command-palette__label">Buscar “{text.trim()}” {search.place}</span><span className="command-palette__where">{search.where}</span>
+                    </Command.Item>
+                  ))}
                 </Command.Group>
               )}
             </Command.List>

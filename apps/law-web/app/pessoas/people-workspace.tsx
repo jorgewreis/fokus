@@ -44,10 +44,17 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const [query, setQuery] = useState('');
+  // Texto vindo da busca geral (REI-891), também com a lista já aberta.
+  const sought = params.get('q');
+  const [query, setQuery] = useState(sought ?? '');
+  const [seenSought, setSeenSought] = useState(sought);
+  if (sought !== seenSought) {
+    setSeenSought(sought);
+    if (sought) setQuery(sought);
+  }
   const [nature, setNature] = useState<LawPersonNature | ''>('');
   // A busca roda no servidor, sobre todo o cadastro, e espera a digitação parar.
-  const [term, setTerm] = useState('');
+  const [term, setTerm] = useState(sought ?? '');
   const [target, setTarget] = useState<PersonDialogTarget | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 

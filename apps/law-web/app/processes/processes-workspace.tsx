@@ -88,7 +88,14 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const deepCnj = params.get('cnj')?.trim() || null;
   const registeredLevel = parseSecrecyLevel(params.get('sigilo') ?? '');
   const registeredOk = Boolean(registeredCnj) && registeredLevel !== null;
-  const [query, setQuery] = useState(() => deepCnj ?? '');
+  const [query, setQuery] = useState(() => deepCnj ?? params.get('q') ?? '');
+  // Texto vindo da busca geral (REI-891), também com o Acervo já aberto.
+  const sought = params.get('q');
+  const [seenSought, setSeenSought] = useState(sought);
+  if (sought !== seenSought) {
+    setSeenSought(sought);
+    if (sought) setQuery(sought);
+  }
   const [shown, setShown] = useState<Column[]>(defaultColumns);
   const [menuOpen, setMenuOpen] = useState(false);
   // Filtros do Acervo (REI-736): ficam na URL para sobreviver ao voltar da página do processo.

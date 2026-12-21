@@ -1,0 +1,110 @@
+import { expect, test, type Page } from '@playwright/test';
+import { contrastProblems } from './contrast';
+import { authorization, mockApi, session, signedIn, type Replies } from './support';
+
+const reader: Replies = {
+  ...signedIn,
+  'GET /auth/session': { status: 200, body: { ...session, unitTimeZone: 'America/Manaus' } },
+  'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'person.read'] } },
+  'GET /notices': { status: 200, body: { notices: [], unread: 3, tasksUnread: null } },
+};
+const palette = (page: Page) => page.getByRole('dialog', { name: 'Paleta de comandos' });
+
+test('shows the trail, the search, the date of the unit and the actions in the banner (REI-891)', async ({ page }) => {
+  // 03:30 UTC de 22/12: em Salvador já é terça; em Manaus, o fuso desta unidade, ainda é segunda.
+  await page.clock.setFixedTime(new Date('2026-12-22T03:30:00.000Z'));
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await mockApi(page, reader);
+  await page.goto('/expedicoes/relatorios');
+  const bar = page.getByRole('banner');
+  const trail = bar.getByRole('navigation', { name: 'Trilha de navegação' });
+  await expect(trail.getByRole('listitem')).toHaveText(['Início', 'Expedições', 'Relatórios']);
+  await expect(trail.locator('[aria-current=page]')).toHaveText('Relatórios');
+  await expect(bar.getByRole('search', { name: 'Busca geral' }).getByRole('button')).toBeVisible();
+  await expect(bar.getByText('Seg, 21 dez 2026')).toBeVisible();
+  await expect(bar.locator('.notice-bell__badge')).toHaveText('3');
+  await bar.getByRole('button', { name: 'Mudar para o tema escuro' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-law-theme', 'dark');
+  await expect(bar.getByRole('button', { name: 'Mudar para o tema claro' })).toBeVisible();
+  await trail.getByRole('link', { name: 'Expedições' }).click();
+  await expect(page).toHaveURL(/\/expedicoes$/);
+});
+
+test('opens the search with "/", except while typing or when turned off in the help', async ({ page }) => {
+  await mockApi(page, reader);
+  await page.goto('/expedicoes/tarefas');
+  const field = page.getByPlaceholder('Buscar por CNJ, título ou responsável');
+  await field.click();
+  await page.keyboard.type('12/2026');
+  await expect(field).toHaveValue('12/2026');
+  await expect(palette(page)).toBeHidden();
+  await field.blur();
+  await page.keyboard.press('/');
+  await expect(palette(page).getByRole('combobox')).toBeFocused();
+  await expect(palette(page).getByRole('combobox')).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(palette(page)).toBeHidden();
+
+  await page.getByRole('button', { name: 'Ajuda' }).click();
+  const help = page.getByRole('dialog', { name: 'Ajuda' });
+  await help.getByRole('checkbox', { name: 'Abrir a busca com a tecla /' }).uncheck();
+  await help.getByRole('button', { name: 'Fechar' }).click();
+  await expect(help).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole('button', { name: /Buscar processo, parte ou ato/ })).toHaveAttribute('aria-keyshortcuts', 'Control+K Meta+K');
+  await page.keyboard.press('/');
+  await expect(palette(page)).toBeHidden();
+});
+
+test('takes the text to the contacts and to the processes, which filter by permission', async ({ page }) => {
+  const calls = await mockApi(page, reader);
+  await page.goto('/expedicoes/tarefas');
+  for (const [place, path, api] of [['nos contatos', '/pessoas/lista', 'GET /people'], ['nos processos', '/processos/acervo', null]] as const) {
+    await page.getByRole('button', { name: /Buscar processo, parte ou ato/ }).click();
+    await palette(page).getByRole('combobox').fill('Ana Sintética');
+    // Um nome não casa com telas: as buscas pelo texto vêm logo, e a primeira já está destacada.
+    await expect(palette(page).getByRole('option').first()).toHaveAccessibleName(/Buscar “Ana Sintética” nos processos/);
+    await palette(page).getByRole('option', { name: new RegExp(`Buscar “Ana Sintética” ${place}`) }).click();
+    await expect(page).toHaveURL(new RegExp(`${path}\\?q=Ana`));
+    if (api) await expect.poll(() => calls.some((call) => call.key === api && new URLSearchParams(call.query).get('q') === 'Ana Sintética')).toBe(true);
+  }
+});
+
+test('does not overlap the search and the actions on a tablet', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 800 });
+  await mockApi(page, reader);
+  await page.goto('/expedicoes/tarefas');
+  const bar = page.getByRole('banner');
+  const search = (await bar.getByRole('button', { name: /Buscar processo, parte ou ato/ }).boundingBox())!;
+  const next = (await bar.getByRole('button', { name: /Mudar para o tema/ }).boundingBox())!;
+  expect(search.width).toBeGreaterThan(120);
+  expect(search.x + search.width).toBeLessThanOrEqual(next.x);
+});
+
+test('keeps the phone bar in one line, without the trail and the date', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await mockApi(page, reader);
+  await page.goto('/expedicoes/tarefas');
+  const bar = page.getByRole('banner');
+  await expect(bar.getByRole('button', { name: /Buscar processo, parte ou ato/ })).toBeVisible();
+  await expect(bar.getByRole('navigation', { name: 'Trilha de navegação' })).toBeHidden();
+  await expect(bar.locator('time')).toBeHidden();
+  const top = async (name: RegExp | string) => (await bar.getByRole('button', { name }).boundingBox())!;
+  const [menu, account] = [await top('Abrir menu de navegação'), await top(/Menu da sua conta/)];
+  expect(Math.abs(menu.y + menu.height / 2 - (account.y + account.height / 2))).toBeLessThan(8);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+for (const theme of ['light', 'dark']) {
+  test(`keeps the bar readable, ${theme} theme`, async ({ page }) => {
+    await page.addInitScript((value) => localStorage.setItem('fokus-law.theme', value), theme);
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await mockApi(page, reader);
+    await page.goto('/expedicoes/tarefas');
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-law-theme', theme);
+    // O menu lateral pinta texto branco sobre degradê, que esta medição não compõe; ele tem os próprios testes.
+    await page.addStyleTag({ content: '.app-sidebar { display: none !important; }' });
+    expect(await contrastProblems(page)).toEqual([]);
+  });
+}

@@ -16,9 +16,11 @@
 .command-palette__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .command-palette__where { flex: none; font-size: 12px; color: var(--law-ink-soft); }
 .command-palette__empty { padding: 12px 16px; font-size: 13px; color: var(--law-ink-soft); }
-.command-trigger { display: inline-flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 6px 4px 12px; border: 1px solid var(--fs-color-border); border-radius: var(--law-radius-md); background: var(--fs-color-surface); color: var(--law-ink-soft); font: inherit; font-size: 13px; cursor: pointer; }
+.command-trigger { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 8px 4px 14px; border: 1px solid var(--fs-color-border); border-radius: var(--law-radius-lg); background: var(--law-glass-field); color: var(--law-ink-soft); font: inherit; font-size: 14px; cursor: text; }
+.command-trigger__label { flex: 1; min-width: 0; overflow: hidden; text-align: start; text-overflow: ellipsis; white-space: nowrap; }
+.command-trigger .law-icon { margin: 0; }
 .command-trigger:hover { color: var(--law-ink); }
 .command-trigger:focus-visible { outline: 2px solid var(--law-primary); outline-offset: 2px; }
 .command-trigger__keys { padding: 2px 6px; border-radius: var(--law-radius-xs); background: var(--law-chart-track); font: inherit; font-size: 11px; color: var(--law-ink); }
 /* Some só da vista; o nome acessível do botão continua (display:none o deixava sem nome, REI-691). */
-@media (max-width: 760px) { .command-trigger__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
+@media (max-width: 767px) { .command-trigger { padding: 0 11px; } .command-trigger__keys { display: none; } .command-trigger__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }

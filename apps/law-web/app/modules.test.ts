@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCurrentLink, landingPath, lawModules, lockedModules, moduleForPath, moduleHome, visibleModules, type PlanAvailability } from './modules';
+import { breadcrumb, isCurrentLink, landingPath, lawModules, lockedModules, moduleForPath, moduleHome, visibleModules, type PlanAvailability } from './modules';
 
 const expedicoes = lawModules.find((module) => module.id === 'expedicoes')!;
 const link = (label: string) => expedicoes.items.find((item) => item.label === label)!;
@@ -130,5 +130,22 @@ describe('menu por plano da unidade (REI-726)', () => {
     expect(modules.find((module) => module.id === 'expedicoes')?.locked).toContain('Gestão de Expedientes');
     expect(modules.find((module) => module.id === 'processos')?.locked).toBeUndefined();
     expect(modules.find((module) => module.id === 'pessoas')).toBeUndefined();
+  });
+});
+
+describe('trilha da barra superior (REI-891)', () => {
+  const modules = visibleModules(['work.read', 'work.create', 'process.read', 'process.create', 'person.read']);
+  const trail = (path: string) => breadcrumb(path, modules).map((crumb) => (crumb.href ? `${crumb.label}(${crumb.href})` : crumb.label));
+  it('goes from the Início to the page, with the module linking to its first screen', () => {
+    expect(trail('/')).toEqual(['Início(/)', 'Painel geral']);
+    expect(trail('/processos')).toEqual(['Início(/)', 'Processos', 'Painel']);
+    expect(trail('/processos/acervo')).toEqual(['Início(/)', 'Processos(/processos)', 'Acervo']);
+    expect(trail('/processos/novo')).toEqual(['Início(/)', 'Processos(/processos)', 'Novo processo']);
+    expect(trail('/expedicoes/tarefas')).toEqual(['Início(/)', 'Expedições(/expedicoes)', 'Tarefas e expedições']);
+    expect(trail('/minhas-sessoes')).toEqual(['Início(/)', 'Minhas sessões']);
+  });
+  it('does not name what the profile does not see, nor invents a page', () => {
+    expect(trail('/sistema/auditoria')).toEqual(['Início(/)', 'Sistema']);
+    expect(breadcrumb('/pessoas/lista', visibleModules(['work.read'])).map((crumb) => crumb.label)).toEqual(['Início']);
   });
 });

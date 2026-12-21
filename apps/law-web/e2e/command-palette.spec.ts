@@ -16,7 +16,7 @@ const withProcesses: Replies = {
 
 const palette = (page: Page) => page.getByRole('dialog', { name: 'Paleta de comandos' });
 const openPalette = async (page: Page) => {
-  await expect(page.getByRole('button', { name: /Buscar ou ir para/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Buscar processo, parte ou ato/ })).toBeVisible();
   await page.keyboard.press('Control+k');
   await expect(palette(page)).toBeVisible();
   await expect(palette(page).getByRole('combobox')).toBeFocused();
@@ -43,7 +43,7 @@ test('opens with Ctrl+K, lists only the screens of the profile and goes to the c
 test('closes with Escape and gives the focus back to the button', async ({ page }) => {
   await mockApi(page, signedIn);
   await page.goto('/expedicoes/tarefas');
-  const trigger = page.getByRole('button', { name: /Buscar ou ir para/ });
+  const trigger = page.getByRole('button', { name: /Buscar processo, parte ou ato/ });
   await trigger.click();
   await expect(palette(page)).toBeVisible();
   await page.keyboard.press('Escape');
@@ -97,7 +97,7 @@ test('is not offered to a session without an active profile', async ({ page }) =
   await mockApi(page, { ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [] } } });
   await page.goto('/expedicoes/tarefas');
   await expect(page.getByRole('heading').first()).toBeVisible();
-  await expect(page.getByRole('button', { name: /Buscar ou ir para/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Buscar processo, parte ou ato/ })).toHaveCount(0);
   await page.keyboard.press('Control+k');
   await expect(palette(page)).toHaveCount(0);
 });
