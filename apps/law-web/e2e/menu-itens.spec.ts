@@ -41,30 +41,40 @@ for (const motion of ['no-preference', 'reduce'] as const) {
     const pill = nav.locator('.law-navigation__pill');
     // Abrir outro módulo empurra os itens: a pílula acompanha o item dela, sem atraso.
     await nav.getByRole('button', { name: 'Início' }).click();
-    expect(await gap(pill, nav.getByRole('button', { name: 'Expedições' }))).toBeLessThan(1);
+    const lag = await nav.getByRole('button', { name: 'Expedições' }).evaluate(async (item) => {
+      // Lidos no mesmo quadro, enquanto a lista ainda se abre.
+      let worst = 0;
+      for (let frame = 0; frame < 20; frame += 1) {
+        await new Promise(requestAnimationFrame);
+        worst = Math.max(worst, Math.abs(item.querySelector('.law-navigation__pill')!.getBoundingClientRect().y - item.getBoundingClientRect().y));
+      }
+      return worst;
+    });
+    expect(lag).toBeLessThan(1);
     await nav.getByRole('button', { name: 'Processos' }).click();
-    await page.evaluate(() => {
-      const seen: number[] = [];
-      Object.assign(window, { pillTops: seen });
-      const read = () => {
-        const top = document.querySelector('.app-sidebar .law-navigation__pill')?.getBoundingClientRect().top;
-        if (top !== undefined) seen.push(Math.round(top));
-        requestAnimationFrame(read);
-      };
+    // A lista termina de se abrir: o que se mede a seguir é só a viagem da pílula.
+    await page.waitForTimeout(600);
+    // Anota cada deslocamento escrito na pílula, e não quadros: numa máquina lenta a viagem pode caber em um só.
+    await nav.evaluate((element) => {
+      const moves: string[] = [];
+      const tops: number[] = [];
+      Object.assign(window, { pillMoves: moves, pillTops: tops });
+      const read = () => { tops.push(Math.round(element.querySelector('.law-navigation__pill')?.getBoundingClientRect().top ?? tops.at(-1)!)); requestAnimationFrame(read); };
       read();
+      new MutationObserver((changes) => {
+        for (const { target } of changes) if (target instanceof HTMLElement && target.matches('.law-navigation__pill') && /translate/.test(target.style.transform)) moves.push(target.style.transform);
+      }).observe(element, { subtree: true, attributeFilter: ['style'] });
     });
     await nav.getByRole('link', { name: 'Acervo' }).click();
     await expect(page).toHaveURL(/\/processos\/acervo$/);
     const target = nav.getByRole('button', { name: 'Processos' });
     await expect(target.locator('.law-navigation__pill')).toHaveCount(1);
     await expect.poll(() => gap(pill, target)).toBeLessThan(1);
-    const between = async () => {
+    const moves = () => page.evaluate(() => (window as unknown as { pillMoves: string[] }).pillMoves.length);
+    if (motion === 'reduce') {
       const tops = await page.evaluate(() => (window as unknown as { pillTops: number[] }).pillTops);
-      const [from, to] = [tops[0]!, tops.at(-1)!];
-      return new Set(tops.filter((top) => top > Math.min(from, to) + 1 && top < Math.max(from, to) - 1)).size;
-    };
-    if (motion === 'reduce') expect(await between()).toBe(0);
-    else await expect.poll(between).toBeGreaterThan(0);
+      expect(new Set(tops).size, 'só a saída e a chegada').toBeLessThanOrEqual(2);
+    } else await expect.poll(moves).toBeGreaterThan(0);
   });
 }
 

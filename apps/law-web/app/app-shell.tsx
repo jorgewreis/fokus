@@ -11,7 +11,7 @@ import { HintLayer } from './hint-layer';
 import { MotionProvider } from './motion-provider';
 import { LawQueryProvider } from './query-provider';
 import { isLawAuthorizationView, isLawSessionView } from '../lib/payload-guards';
-import { Button, ConfirmProvider, Icon, LoadingState, StateCard, ToastProvider } from '@fokus/ui';
+import { Button, ConfirmProvider, LoadingState, StateCard, ToastProvider } from '@fokus/ui';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -199,6 +199,9 @@ const safeLogo = (value: string | null | undefined) => {
 // Só o tema escuro tem fumaça, partículas e brilho em volta do menu; no claro nem o código é baixado (REI-881).
 const NavScene = dynamic(() => import('./navigation/nav-scene').then((scene) => scene.NavScene), { ssr: false });
 
+// A gaveta do celular chega depois da primeira pintura; um toque antes disso a abre assim que ela chegar.
+const NavDrawer = dynamic(() => import('./navigation/nav-drawer').then((drawer) => drawer.NavDrawer), { ssr: false });
+
 export function useModuleLocks(enabled: boolean): ReadonlyMap<ModuleId, string> {
   // Sem dados do Cloud (falha na leitura), nada é esmaecido. Unidade e Assinatura atualizam este cache ao reler.
   const summary = useQuery({ ...unitSummaryQuery<{ availability?: PlanAvailability }>(), enabled });
@@ -210,7 +213,6 @@ type FrameProps = { pathname: string; initialRail?: boolean; unit: string | null
 function Frame({ pathname, initialRail, unit, user, identity, permissions = [], children }: FrameProps) {
   const whiteSurface = pathname.startsWith('/sistema/usuarios') || pathname.startsWith('/sistema/perfis') || pathname.startsWith('/sistema/agenda');
   const dark = useTheme().resolved === 'dark';
-  const mobileMenu = useRef<HTMLDialogElement>(null);
   const shell = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const locks = useModuleLocks(permissions.length > 0);
@@ -219,12 +221,6 @@ function Frame({ pathname, initialRail, unit, user, identity, permissions = [], 
   const modules = visibleModules(permissions, LEGACY, locks);
   // O GSAP chega em paralelo com os dados: quando os painéis montam, ele já está pronto para os títulos e gráficos.
   useEffect(() => { void preloadGsap(); }, []);
-  useEffect(() => {
-    const desktop = window.matchMedia('(min-width: 768px)');
-    const closeOnDesktop = () => { if (desktop.matches) mobileMenu.current?.close(); };
-    desktop.addEventListener('change', closeOnDesktop);
-    return () => desktop.removeEventListener('change', closeOnDesktop);
-  }, []);
   useEffect(() => {
     // Referrer is used only to adjust layout, never to grant access. When a host suppresses
     // referrer, reserve room conservatively; other identifiable iframe hosts are unaffected.
@@ -244,7 +240,7 @@ function Frame({ pathname, initialRail, unit, user, identity, permissions = [], 
         </aside>
         <div className="app-column">
           <header className="app-topbar">
-            <button type="button" className="app-menu-button" aria-label="Abrir menu de navegação" aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={() => { if (!mobileMenu.current) return; mobileMenu.current.dataset.embedded = shell.current?.dataset.legacyHost ?? 'false'; mobileMenu.current.showModal(); setMenuOpen(true); }}>Menu</button>
+            <button type="button" className="app-menu-button" aria-label="Abrir menu de navegação" aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>Menu</button>
             <Link className="brand-lockup" href="/" aria-label="Fokus Law, início">
               <FokusSymbol height={34} />
               <span>FOKUS LAW</span>
@@ -279,12 +275,7 @@ function Frame({ pathname, initialRail, unit, user, identity, permissions = [], 
         <HintLayer />
         <LegacyToastBridge />
       </div>
-      <dialog id="mobile-navigation" className="app-mobile-menu" ref={mobileMenu} closedby="any" onClose={() => setMenuOpen(false)} aria-label="Navegação">
-        <button className="app-mobile-menu__close" type="button" aria-label="Fechar" autoFocus onClick={() => mobileMenu.current?.close()}>
-          <Icon name="x" size={20} />
-        </button>
-        {menuOpen && <NavPanel pathname={pathname} modules={modules} identity={identity} onNavigate={() => mobileMenu.current?.close()} />}
-      </dialog>
+      <NavDrawer open={menuOpen} pathname={pathname} modules={modules} identity={identity} onClosed={() => setMenuOpen(false)} />
     </div>
   );
 }

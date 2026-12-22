@@ -104,6 +104,8 @@ export function useNavLight(ref: RefObject<HTMLElement | null>, tilt: boolean): 
     window.addEventListener('pointerup', release, passive);
     window.addEventListener('pointercancel', release, passive);
     window.addEventListener('resize', measure, passive);
+    // Fim da entrada do painel ou da gaveta: a medida feita no meio dela não vale.
+    document.addEventListener('animationend', (event) => { if ((event.target as Element).contains(panel)) measure(); }, passive);
     root.addEventListener('pointerleave', leave, passive);
     panel.addEventListener('focusin', watchUse, passive);
     // No focusout o foco ainda não chegou ao destino.

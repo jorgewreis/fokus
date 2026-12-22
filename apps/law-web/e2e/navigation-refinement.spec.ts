@@ -169,6 +169,8 @@ test('embedded mobile navigation remains vertical and clear of the host header',
   let linksSeen = 0;
   for (const trigger of await dialog.locator('.law-navigation__module').all()) {
     if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
+    // O módulo anterior termina de recolher.
+    await expect(dialog.locator('.law-navigation__pages')).toHaveCount(1);
     linksSeen += await dialog.locator('.module-panel__link').count();
     for (const list of await dialog.locator('.module-panel__list').all()) {
       await expect(list).toHaveCSS('display', 'grid');
@@ -214,7 +216,8 @@ test('the mobile drawer keeps its close button and profile in view while the mod
   const profile = dialog.getByRole('group', { name: 'Sua sessão' });
   const close = dialog.getByRole('button', { name: 'Fechar' });
 
-  expect(await dialog.boundingBox()).toMatchObject({ x: 12, width: 296 });
+  // Depois da entrada, que desliza da esquerda.
+  await expect.poll(() => dialog.boundingBox()).toMatchObject({ x: 12, width: 296 });
   await expect(profile).toBeInViewport({ ratio: 1 });
   const before = await profile.boundingBox();
   await dialog.getByRole('button', { name: 'Antigo', exact: true }).click();

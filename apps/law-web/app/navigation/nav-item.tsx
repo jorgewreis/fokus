@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import { AnimatePresence, useIsPresent, useReducedMotion } from 'motion/react';
 import Link from 'next/link';
 import * as m from 'motion/react-m';
 import { Icon, type IconName } from '@fokus/ui';
@@ -74,12 +75,23 @@ function ModulePanel({ module, ...place }: Place & { module: LawModule }) {
   );
 }
 
+/** As páginas de um módulo, que se abrem e recolhem com mola. As que estão saindo já não recebem clique, foco nem leitura. */
+function Pages({ children }: { children: ReactNode }) {
+  const reduced = useReducedMotion();
+  const leaving = !useIsPresent();
+  const closed = { height: reduced ? 'auto' : 0, opacity: 0 };
+  return (
+    <m.div className="law-navigation__pages" inert={leaving} aria-hidden={leaving || undefined} initial={closed} animate={{ height: 'auto', opacity: 1 }} exit={closed}
+      transition={reduced ? { duration: 0.12 } : settleSpring}>{children}</m.div>
+  );
+}
+
 /**
  * Um módulo do menu: o botão que abre e fecha e o painel com as suas páginas. `pillId` liga a pílula do módulo atual, que é
  * a mesma em todos os itens do menu. Com o menu recolhido (`rail`), o nome vai para a dica e o painel flutua ao lado.
  */
-export function NavModule({ module, active, open, panelId, pillId, pathname, badge, rail, onToggle, onNavigate }: {
-  module: LawModule; active: boolean; open: boolean; panelId: string; pillId: string; pathname: string; badge?: DueBadge | null; rail: boolean; onToggle: () => void; onNavigate?: () => void;
+export function NavModule({ module, active, open, panelId, pillId, pathname, badge, rail, order, onToggle, onNavigate }: {
+  module: LawModule; active: boolean; open: boolean; panelId: string; pillId: string; pathname: string; badge?: DueBadge | null; rail: boolean; order: number; onToggle: () => void; onNavigate?: () => void;
 }) {
   const icon = MODULE_ICONS[module.id];
   // Na gaveta não há mouse para a dica: o aviso do plano aparece escrito abaixo do módulo.
@@ -94,8 +106,9 @@ export function NavModule({ module, active, open, panelId, pillId, pathname, bad
     const top = Math.max(8, Math.min(button.current.getBoundingClientRect().top, window.innerHeight - panel.current.offsetHeight - 8));
     panel.current.style.top = rail && open ? `${top}px` : '';
   }, [rail, open]);
+  const pages = <ModulePanel module={module} pathname={pathname} transitionModule={!active} onNavigate={onNavigate ?? (rail ? onToggle : undefined)} />;
   return (
-    <section className="law-navigation__section">
+    <section className="law-navigation__section" style={{ '--i': order } as CSSProperties}>
       <button ref={button} type="button" aria-haspopup={rail ? true : undefined} className={`law-navigation__module${active ? ' is-active' : ''}`} aria-expanded={open} aria-controls={panelId}
         aria-current={active ? 'true' : undefined} aria-disabled={module.locked ? true : undefined}
         onClick={() => { if (!module.locked) onToggle(); }} {...hint}>
@@ -106,9 +119,13 @@ export function NavModule({ module, active, open, panelId, pillId, pathname, bad
         {badge && !module.locked && <NavBadge badge={badge} />}
         <Icon className="law-navigation__chevron" name={module.locked ? 'lock' : 'chevron-down'} size={17} />
       </button>
-      <div ref={panel} id={panelId} className="law-navigation__panel" hidden={!open}>
+      <div ref={panel} id={panelId} className="law-navigation__panel" hidden={rail && !open}>
         {open && rail && <p className="law-navigation__title">{name}</p>}
-        {open && <ModulePanel module={module} pathname={pathname} transitionModule={!active} onNavigate={onNavigate ?? (rail ? onToggle : undefined)} />}
+        {rail ? open && pages : (
+          <AnimatePresence initial={false}>
+            {open && <Pages key="pages">{pages}</Pages>}
+          </AnimatePresence>
+        )}
       </div>
       {onNavigate && module.locked && <p className="law-navigation__locked">{module.locked}</p>}
     </section>

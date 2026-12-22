@@ -15,7 +15,8 @@
   --nav-violet: light-dark(rgb(124 86 178 / .85), #b58cff);
   --nav-edge: light-dark(rgb(255 255 255 / .98), #c4f6ff);
 }
-:root[data-law-theme="dark"] :is(.law-navigation, .app-mobile-menu) { --law-radius-nav: 28px; }
+:root[data-law-theme="dark"] :is(.law-navigation, .app-mobile-menu) { --law-radius-nav: 28px; --nav-rise: 24px; --nav-turn: perspective(1400px) rotateX(0deg) rotateY(28deg); }
+[data-law-theme="dark"][data-nav-enter] .law-navigation__rim { animation: law-nav-fade var(--law-motion-duration-slow) backwards; }
 
 .law-navigation {
   position: relative;
@@ -121,9 +122,19 @@
   background: linear-gradient(95deg, light-dark(rgb(255 255 255 / .55), rgb(150 205 220 / .3)), light-dark(rgb(255 255 255 / .55), rgb(170 170 215 / .24)));
 }
 .law-navigation__pill { box-shadow: 0 1px 10px light-dark(rgb(59 31 92 / .12), rgb(120 235 245 / .27)), inset 0 0 8px -3px light-dark(transparent, #89fdfc), inset -6px 0 9px -4px light-dark(transparent, rgb(205 185 255 / .55)); }
-.law-navigation__pill::before, .law-navigation__pill::after { content: ''; position: absolute; top: 9px; bottom: 9px; left: -2px; width: 4px; border-radius: var(--law-radius-xs); background: var(--nav-led); box-shadow: 0 0 12px light-dark(transparent, #5ee7f2); animation: law-nav-breathe 1.9s ease-in-out infinite alternate; }
+.law-navigation__pill::before, .law-navigation__pill::after { content: ''; position: absolute; top: 9px; bottom: 9px; left: -2px; width: 4px; border-radius: var(--law-radius-xs); background: var(--nav-led); box-shadow: 0 0 12px light-dark(transparent, #5ee7f2); animation: law-nav-breathe 1.9s ease-in-out infinite alternate, law-nav-pulse var(--law-motion-duration-slow) var(--law-motion-duration-quick) ease-out; }
 .law-navigation__pill::before { left: -22px; }
 @keyframes law-nav-breathe { to { opacity: .6; } }
+/* A pílula chegou a outro módulo: os dois LEDs dão um pulso. */
+@keyframes law-nav-pulse { 40% { filter: brightness(1.7) drop-shadow(0 0 7px var(--nav-led)); } }
+
+/* Entrada, uma vez por sessão do navegador (data-nav-enter, posto por nav-entry.ts antes da primeira pintura). `from` sem `to`: a
+   animação termina na pose que use-nav-light.ts estiver gravando. */
+[data-nav-enter] .app-sidebar .law-navigation { animation: law-nav-enter var(--law-motion-duration-slow) var(--law-motion-ease-out) backwards; }
+[data-nav-enter] .app-sidebar :is(.law-navigation__section, .law-navigation__exit) { animation: law-nav-item var(--law-motion-duration-base) calc(120ms + var(--i, 6) * 40ms) ease-out backwards; }
+@keyframes law-nav-enter { from { opacity: 0; translate: 0 var(--nav-rise, 10px); transform: var(--nav-turn, none); } }
+@keyframes law-nav-fade { from { opacity: 0; } }
+@keyframes law-nav-item { from { opacity: 0; translate: -8px; } }
 .law-navigation :is(.law-navigation__module, .module-panel__link).is-active { color: var(--nav-ink); }
 .is-active > .law-navigation__mark { color: var(--nav-accent); }
 .law-navigation__module[aria-disabled='true'], .law-navigation__exit:disabled { opacity: .5; cursor: not-allowed; }
@@ -184,6 +195,7 @@
   padding: 8px 0 5px 11px;
   border-inline-start: 1px solid var(--nav-line);
 }
+.law-navigation__pages { overflow: clip; }
 .module-panel__list { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
 .module-panel__list li { position: relative; }
 .module-panel__list li::before {
@@ -270,54 +282,13 @@ a.module-panel__action {
 
 @media (prefers-reduced-motion: reduce) {
   .law-navigation__ring { display: none; }
+  [data-nav-enter] .app-sidebar .law-navigation { animation: law-nav-fade var(--law-motion-duration-quick) backwards; }
+  [data-nav-enter] .app-sidebar .law-navigation :is(.law-navigation__section, .law-navigation__exit, .law-navigation__rim) { animation: none; }
   .law-navigation__pill::before, .law-navigation__pill::after, .law-navigation__orb::before { animation: none; }
   .law-navigation :hover { animation: none !important; }
   .law-navigation, .law-navigation :is(.law-navigation__chevron, .law-navigation__label, .law-navigation__identity, .law-navigation__orb) { transition: none; }
 }
 
-/* A gaveta leva o fundo da página por baixo do vidro, para o conteúdo da tela não atravessar o texto. */
-.app-mobile-menu {
-  --drawer-top: max(12px, env(safe-area-inset-top));
-  --drawer-side: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
-  width: min(420px, calc(100% - 2 * var(--drawer-side)));
-  height: calc(100dvh - var(--drawer-top) - max(12px, env(safe-area-inset-bottom)));
-  max-width: none;
-  max-height: none;
-  margin: var(--drawer-top) auto 0 var(--drawer-side);
-  padding: 0;
-  border: 0;
-  overflow: visible;
-  border-radius: var(--law-radius-nav);
-  background: var(--law-page-bg);
-}
-.app-mobile-menu[data-embedded='true'] { --drawer-top: max(76px, env(safe-area-inset-top)); }
-.app-mobile-menu::backdrop { background: light-dark(#201b2d77, oklch(0.1 0.02 296.4 / 0.7)); }
-html:has(.app-mobile-menu[open]) { overflow: hidden; }
-
-.app-mobile-menu .law-navigation {
-  width: 100%;
-  height: 100%;
-  padding-block-start: clamp(18px, 3dvh, 26px);
-}
-.app-mobile-menu .law-navigation__brand { margin-bottom: clamp(10px, 3dvh, 28px); font-size: 32px; }
-.app-mobile-menu .law-navigation__scroll { overscroll-behavior: contain; }
-.app-mobile-menu :is(.module-panel__link, .module-panel__action) { min-height: 44px; }
-.app-mobile-menu__close {
-  position: absolute;
-  z-index: 1;
-  inset: 12px 16px auto auto;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 1px solid var(--nav-line);
-  border-radius: var(--law-radius-lg);
-  color: var(--nav-ink);
-  background: var(--nav-card);
-  cursor: pointer;
-}
-.app-mobile-menu__close .law-icon { margin: 0; }
 @media (forced-colors: active) {
   .law-navigation__shine, .law-navigation__rim { display: none; }
   .law-navigation__pill { border-color: Highlight; }

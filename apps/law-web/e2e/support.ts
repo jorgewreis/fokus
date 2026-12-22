@@ -91,8 +91,10 @@ function unitWideFallback(key: string): string {
   return key.replace(/^GET \/workspaces\/all\/(tasks|central\/history|central\/deadlines|notifications|signatures)$/, 'GET /workspaces/space/$1');
 }
 
-export async function mockApi(page: Page, replies: Replies): Promise<Call[]> {
+export async function mockApi(page: Page, replies: Replies, menuEntry = false): Promise<Call[]> {
   const calls: Call[] = [];
+  // O menu já entrou nesta sessão: os testes medem o painel parado. A entrada tem o teste dela (menu-entrada.spec.ts).
+  if (!menuEntry) await page.addInitScript(() => { try { sessionStorage.setItem('law-nav-entered', '1'); } catch { /* quadro sem armazenamento */ } });
   await page.route(`${API}/**`, async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
