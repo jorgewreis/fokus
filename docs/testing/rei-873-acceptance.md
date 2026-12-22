@@ -24,6 +24,12 @@
 - Verificação externa às 00:43 UTC: `https://law.ios1vcrime.com.br/` respondeu HTTP 200; `/api/health/ready` respondeu HTTP 200; cabeçalho `frame-ancestors` permite `https://dev.ios1vcrime.com.br` e `X-Robots-Tag` mantém o DEV fora de indexação.
 - A última publicação habilita agora a revisão manual pelo shell no endereço `https://dev.ios1vcrime.com.br`, após login.
 
+## Atualização de 22/12/2026
+
+- Modelo visual homologado por Jorge às 20:50 (REI-885). Celular: "Testado no chrome e safari no celular", sem defeito relatado. Versões e aparelho não informados.
+- Leitor de tela fora do piloto por enquanto, por decisão de Jorge. Limitação aceita, não aprovação.
+- O ensaio será feito só por Jorge, trocando de perfil, pelo [roteiro do aceite](./rei-873-roteiro-aceite.md). Os itens 1 a 3 abaixo ficam atendidos ou substituídos por esse roteiro; 4 e 5 seguem pendentes.
+
 ## Gates ainda pendentes
 
 1. Revisão manual por Jorge em Chrome/Edge de computador, Chrome em Android, Safari em iPhone e tecnologia assistiva, conforme REI-691. Registrar versão, commit e resultado por combinação. Os cenários ainda não estão aprovados. A revisão cobre os temas claro e escuro ([rei-894-validacao-visual.md](./rei-894-validacao-visual.md)).
@@ -36,9 +42,9 @@
 
 | Campo | Registro |
 |---|---|
-| SHA implantado no DEV | Pendente de confirmação |
-| Data e janela monitorada | Pendente de definição |
-| Participantes e perfis autorizados | Pendente de definição |
+| SHA implantado no DEV | `63254d8`, publicado com sucesso em 22/12/2026 ([deploy](https://github.com/jorgewreis/fokus/actions/runs/51196773783)) |
+| Data e janela monitorada | Sem prazo fixo; registrar a data de cada passo |
+| Participantes e perfis autorizados | Só Jorge, nos perfis chefia, servidor e administrador |
 | Casos executados e evidências | Pendente do ensaio |
 | Incidentes/severidade/responsável | Pendente do ensaio |
 | Revisão funcional (Jorge) | Pendente |
