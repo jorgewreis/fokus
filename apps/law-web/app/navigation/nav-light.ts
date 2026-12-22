@@ -9,6 +9,9 @@ export const MAX_TILT_X = 3;
 /** Luz parada: a do CSS antes do primeiro quadro, a do tema claro e a de quem pede menos movimento. */
 export const REST = { x: 0.3, y: 0.2, angle: 115 } as const;
 
+/** Luz (0 a 1, da esquerda para a direita) e inclinação (0 a 1) de agora, que use-nav-light.ts grava e a cena ao redor do menu lê (nav-scene.tsx). */
+export const navScene = { x: REST.x as number, lean: 0 };
+
 export type Rect = { left: number; top: number; width: number; height: number };
 export type Point = { x: number; y: number };
 export type Light = { x: number; y: number; angle: number };

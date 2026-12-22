@@ -5,12 +5,14 @@ import { unitSummaryQuery } from '../lib/law-query';
 import { FokusSymbol } from './fokus-symbol';
 import type { SavedTheme } from './theme/theme';
 import { ThemeSync } from './theme/theme-sync';
+import { useTheme } from './theme/use-theme';
 import { Breadcrumb, CourtToday, HelpButton, ThemeToggle } from './topbar';
 import { HintLayer } from './hint-layer';
 import { MotionProvider } from './motion-provider';
 import { LawQueryProvider } from './query-provider';
 import { isLawAuthorizationView, isLawSessionView } from '../lib/payload-guards';
 import { Button, ConfirmProvider, Icon, LoadingState, StateCard, ToastProvider } from '@fokus/ui';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, ViewTransition, type ReactNode } from 'react';
@@ -194,6 +196,9 @@ const safeLogo = (value: string | null | undefined) => {
   try { return value && new URL(value).protocol === 'https:' ? value : null; } catch { return null; }
 };
 
+// Só o tema escuro tem fumaça, partículas e brilho em volta do menu; no claro nem o código é baixado (REI-881).
+const NavScene = dynamic(() => import('./navigation/nav-scene').then((scene) => scene.NavScene), { ssr: false });
+
 export function useModuleLocks(enabled: boolean): ReadonlyMap<ModuleId, string> {
   // Sem dados do Cloud (falha na leitura), nada é esmaecido. Unidade e Assinatura atualizam este cache ao reler.
   const summary = useQuery({ ...unitSummaryQuery<{ availability?: PlanAvailability }>(), enabled });
@@ -204,6 +209,7 @@ type FrameProps = { pathname: string; initialRail?: boolean; unit: string | null
 
 function Frame({ pathname, initialRail, unit, user, identity, permissions = [], children }: FrameProps) {
   const whiteSurface = pathname.startsWith('/sistema/usuarios') || pathname.startsWith('/sistema/perfis') || pathname.startsWith('/sistema/agenda');
+  const dark = useTheme().resolved === 'dark';
   const mobileMenu = useRef<HTMLDialogElement>(null);
   const shell = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -231,6 +237,7 @@ function Frame({ pathname, initialRail, unit, user, identity, permissions = [], 
   return (
     <div ref={shell} className={`law-app-shell${whiteSurface ? ' law-app-shell--white' : ''}`}>
       <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
+      {dark && <NavScene />}
       <div className="app-frame">
         <aside className="app-sidebar" aria-label="Área de navegação">
           <NavPanel pathname={pathname} modules={modules} identity={identity} initialRail={initialRail} />

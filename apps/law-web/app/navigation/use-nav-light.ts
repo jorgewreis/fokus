@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, type RefObject } from 'react';
-import { ambientAt, lerpAngle, lightAt, REST, springStep, tiltAt, type Point, type Rect, type Spring } from './nav-light';
+import { ambientAt, lerpAngle, lightAt, MAX_TILT_Y, navScene, REST, springStep, tiltAt, type Point, type Rect, type Spring } from './nav-light';
 
 const PERSPECTIVE_PX = 1400;
 /** Intervalo entre quadros quando só a luz ambiente se move: ela é lenta, e metade dos quadros não faz diferença à vista. */
@@ -66,6 +66,7 @@ export function useNavLight(ref: RefObject<HTMLElement | null>, tilt: boolean): 
       put(panel, 'will-change', flat ? '' : 'transform');
       // A inclinação acompanha todos os quadros; a luz, que repinta, vai em quadros alternados.
       even = !even;
+      if (tilt) Object.assign(navScene, { x: x.value, lean: tiltY.value / MAX_TILT_Y });
       if (even || resting) shed();
       const turned = Math.abs(lerpAngle(angle, light.angle, 0.5) - angle) < 0.3;
       idle = poised && now - moved > 600;
