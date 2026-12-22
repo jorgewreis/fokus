@@ -55,7 +55,7 @@ jobs:
       # Testes unitários do front e de @fokus/ui (vitest); até 12/12/2026 só rodavam localmente.
       # Com --coverage: falha se a cobertura cair abaixo do piso de vitest.config.mjs (etapa 5, REI-777).
       - run: npm run test:law-web:coverage
-      - run: npx playwright install --with-deps chromium webkit
+      - run: npx playwright install --with-deps chromium firefox webkit
       # Constrói o front com as variáveis de scripts/test/e2e-env.mjs e roda o Playwright: um só lugar define o build do E2E.
       # O artefato gerado usa API sintética e é somente para testes; não promover nem usar em deploy.
       - run: npm run test:e2e:ci
@@ -63,6 +63,9 @@ jobs:
       # Isso amplia a cobertura automatizada e não substitui o protocolo manual no Safari/iPhone real.
       - run: npm run test:e2e:ci -- --browser=webkit apps/law-web/e2e/central-acceptance.spec.ts apps/law-web/e2e/central.spec.ts apps/law-web/e2e/navigation-refinement.spec.ts
       - run: npx playwright test --browser=webkit apps/law-web/e2e/axe.spec.ts --grep=/expedicoes
+      # REI-883: o menu lateral de vidro nos outros dois motores, e o axe dele recolhido.
+      - run: npx playwright test --browser=webkit menu- axe.spec.ts --grep-invert="escuro\)|claro\)"
+      - run: npx playwright test --browser=firefox menu- axe.spec.ts --grep-invert="escuro\)|claro\)"
       # Orçamento de CSS inicial por rota (REI-777), medido no build que o passo acima gerou. Limite em scripts/ci/css-budget.mjs.
       - run: npm run check:css-budget
       - run: npm run security

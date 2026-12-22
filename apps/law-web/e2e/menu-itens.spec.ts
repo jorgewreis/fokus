@@ -2,6 +2,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { installRgb, worstContrast } from './contrast';
 import { authorization, mockApi, signedIn, type Replies } from './support';
 
+// O menu lateral só existe em tela larga: o mesmo computador em qualquer combinação do test:e2e:cross (REI-883).
+test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+
 // REI-879: estados dos itens do menu.
 const replies: Replies = {
   ...signedIn,

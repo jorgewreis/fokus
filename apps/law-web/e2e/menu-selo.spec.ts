@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { installRgb, worstContrast } from './contrast';
 import { authorization, list, mockApi, signedIn, type Replies } from './support';
 
+// O menu lateral só existe em tela larga: o mesmo computador em qualquer combinação do test:e2e:cross (REI-883).
+test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+
 // REI-897: o selo de Expedições conta os prazos de hoje ou, sem nenhum, os dos próximos 5 dias.
 const counts = { today: 0, soon: 0 };
 const replies: Replies = {

@@ -130,7 +130,7 @@ export async function worstContrast(page: Page, nav: Locator): Promise<Array<{ t
     }
     return found;
   });
-  const hide = await page.addStyleTag({ content: '.law-navigation * { color: transparent !important; } .law-navigation :is(svg, img) { visibility: hidden; }' });
+  const hide = await page.addStyleTag({ content: '.law-navigation * { color: transparent !important; transition: none !important; } .law-navigation :is(svg, img) { visibility: hidden; }' });
   // Dois quadros: garante que a captura já saia sem o texto.
   await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
   const png = (await page.screenshot({ scale: 'css' })).toString('base64');

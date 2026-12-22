@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { authorization, mockApi, signedIn, type Replies } from './support';
 
+// O menu lateral só existe em tela larga: o mesmo computador em qualquer combinação do test:e2e:cross (REI-883).
+test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+
 // REI-878: inclinação pela distância do ponteiro e luz viva, só no tema escuro.
 const replies: Replies = {
   ...signedIn,

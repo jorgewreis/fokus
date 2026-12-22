@@ -1,6 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { authorization, mockApi, session, signedIn, type Replies } from './support';
 
+// O menu lateral só existe em tela larga: o mesmo computador em qualquer combinação do test:e2e:cross (REI-883).
+test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+
 // REI-876: ordem das regiões do menu, Gestão do Sistema no rodapé e Sair como botão próprio.
 const replies: Replies = {
   ...signedIn,

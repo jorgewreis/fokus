@@ -2,6 +2,9 @@ import { expect, test } from '@playwright/test';
 import { installRgb, worstContrast } from './contrast';
 import { authorization, mockApi, signedIn, type Replies } from './support';
 
+// O menu lateral só existe em tela larga: o mesmo computador em qualquer combinação do test:e2e:cross (REI-883).
+test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+
 // REI-877: o menu é vidro translúcido, com degradês que contrastProblems não compõe. Aqui o fundo vem dos pixels da tela.
 const replies: Replies = {
   ...signedIn,

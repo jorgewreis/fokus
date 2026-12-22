@@ -40,6 +40,7 @@
 .law-navigation__rim {
   position: absolute;
   z-index: 1;
+  will-change: transform;
   /* A margem transparente evita o serrilhado da borda quando o painel inclina. */
   --law-radius-rim: calc(var(--law-radius-nav) + 2px);
   inset: -3px;
@@ -56,11 +57,12 @@
   mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0);
 }
 /* Luz sobre a face, recortada pelo painel: corte diagonal de borda seca, espessura da placa (só no escuro) e um clarão. O corte, o clarão
-   e o ângulo do contorno são movidos por use-nav-light.ts; aqui ficam os valores de repouso. */
+   e o ângulo do contorno são movidos por use-nav-light.ts; aqui ficam os valores de repouso. `will-change` dá a cada um a sua
+   camada: sem isso, mover a luz repinta o painel inteiro a cada quadro (REI-883). */
 .law-navigation__shine { position: absolute; z-index: -1; inset: 0; overflow: hidden; border-radius: var(--law-radius-nav); pointer-events: none; }
-.law-navigation__shine::before { content: ''; position: absolute; inset: 0 0 0 -30px; clip-path: polygon(0 0, 80% 0, 0 105%); transform: translateX(var(--nav-sheen, 0)); background: light-dark(rgb(255 255 255 / .3), rgb(255 255 255 / .085)); }
+.law-navigation__shine::before { content: ''; position: absolute; inset: 0 0 0 -30px; clip-path: polygon(0 0, 80% 0, 0 105%); transform: translateX(var(--nav-sheen, 0)); will-change: transform; background: light-dark(rgb(255 255 255 / .3), rgb(255 255 255 / .085)); }
 .law-navigation__shine::after { content: ''; position: absolute; inset: 0 4px 6px 6px; border-radius: var(--law-radius-nav); box-shadow: 0 0 0 1px light-dark(transparent, rgb(200 235 245 / .22)), 0 0 0 9px light-dark(transparent, rgb(190 235 245 / .13)); }
-.law-navigation__shine span { position: absolute; inset: 0 auto auto 0; width: 160%; margin: -80%; aspect-ratio: 1; transform: translate(90px, 170px); background: radial-gradient(closest-side, light-dark(rgb(255 255 255 / .5), rgb(190 225 240 / .05)), transparent); }
+.law-navigation__shine span { position: absolute; inset: 0 auto auto 0; width: 160%; margin: -80%; aspect-ratio: 1; transform: translate(90px, 170px); will-change: transform; background: radial-gradient(closest-side, light-dark(rgb(255 255 255 / .5), rgb(190 225 240 / .05)), transparent); }
 
 .law-navigation__brand {
   position: relative;
