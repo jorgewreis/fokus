@@ -1155,23 +1155,35 @@ export function isLawCentralLayout(value) {
 export const LAW_HOME_CARD_IDS = [
   'exp.mine', 'exp.overdue', 'exp.dueToday', 'exp.pendingConfirmation', 'exp.deadlines', 'exp.pendencies', 'exp.expeditions',
   'proc.total', 'proc.withNews', 'proc.noSituation', 'proc.restricted', 'proc.situations',
+  'proc.active', 'exp.dueSoon', 'proc.hearings', 'exp.signatures',
   'pes.total', 'pes.natural', 'pes.legal', 'pes.recent',
   'sis.members', 'sis.suspended', 'sis.withoutCpf', 'sis.profiles', 'sis.accessChanges',
 ];
-export const LAW_HOME_LAYOUT_VERSION = 1;
+/**
+ * A versão 2 (REI-892) mede a altura em linhas de 42 px com 20 px entre elas; a 1 usava linhas de 72 px com 12 px.
+ * As duas têm a mesma forma e são aceitas; `upgradeLawHomeLayout` leva a 1 para a 2.
+ */
+export const LAW_HOME_LAYOUT_VERSION = 2;
+const HOME_LAYOUT_VERSIONS = [1, LAW_HOME_LAYOUT_VERSION];
+const HOME_MAX_HEIGHT = 60;
+const HOME_MAX_Y = 20000;
 /** Tamanho máximo do título que o usuário dá a um cartão. */
 export const LAW_HOME_TITLE_MAX = 60;
 
 const HOME_DEFAULT_PLACEMENT = {
-  'exp.mine': { x: 0, y: 0, w: 3, h: 2 },
-  'exp.overdue': { x: 3, y: 0, w: 3, h: 2 },
-  'exp.dueToday': { x: 6, y: 0, w: 3, h: 2 },
-  'exp.pendingConfirmation': { x: 9, y: 0, w: 3, h: 2 },
-  'exp.deadlines': { x: 0, y: 2, w: 8, h: 6 },
-  'exp.pendencies': { x: 8, y: 2, w: 4, h: 4 },
-  'proc.total': { x: 0, y: 8, w: 4, h: 2 },
-  'proc.withNews': { x: 4, y: 8, w: 4, h: 2 },
-  'pes.total': { x: 8, y: 8, w: 4, h: 2 },
+  'proc.active': { x: 0, y: 0, w: 3, h: 2 },
+  'exp.dueSoon': { x: 3, y: 0, w: 3, h: 2 },
+  'proc.hearings': { x: 6, y: 0, w: 3, h: 2 },
+  'exp.signatures': { x: 9, y: 0, w: 3, h: 2 },
+  'exp.mine': { x: 0, y: 2, w: 3, h: 3 },
+  'exp.overdue': { x: 3, y: 2, w: 3, h: 3 },
+  'exp.dueToday': { x: 6, y: 2, w: 3, h: 3 },
+  'exp.pendingConfirmation': { x: 9, y: 2, w: 3, h: 3 },
+  'exp.deadlines': { x: 0, y: 5, w: 8, h: 8 },
+  'exp.pendencies': { x: 8, y: 5, w: 4, h: 5 },
+  'proc.total': { x: 0, y: 13, w: 4, h: 3 },
+  'proc.withNews': { x: 4, y: 13, w: 4, h: 3 },
+  'pes.total': { x: 8, y: 13, w: 4, h: 3 },
 };
 
 /**
@@ -1212,9 +1224,9 @@ const homePlacementSchema = {
   properties: {
     id: { type: 'string', enum: LAW_HOME_CARD_IDS },
     x: { type: 'integer', minimum: 0, maximum: LAW_CENTRAL_COLUMNS - 2 },
-    y: { type: 'integer', minimum: 0, maximum: 10000 },
+    y: { type: 'integer', minimum: 0, maximum: HOME_MAX_Y },
     w: { type: 'integer', minimum: 2, maximum: LAW_CENTRAL_COLUMNS },
-    h: { type: 'integer', minimum: 2, maximum: 40 },
+    h: { type: 'integer', minimum: 2, maximum: HOME_MAX_HEIGHT },
     title: { type: 'string', minLength: 1, maxLength: LAW_HOME_TITLE_MAX },
     filter: homeCardFilterSchema,
   },
@@ -1223,7 +1235,7 @@ const homePlacementSchema = {
 export const lawHomeLayoutSchema = {
   type: 'object', additionalProperties: false, required: ['version', 'cards'],
   properties: {
-    version: { type: 'integer', enum: [LAW_HOME_LAYOUT_VERSION] },
+    version: { type: 'integer', enum: HOME_LAYOUT_VERSIONS },
     cards: { type: 'array', maxItems: LAW_HOME_CARD_IDS.length, items: homePlacementSchema },
   },
 };
@@ -1235,20 +1247,35 @@ export const defaultLawHomeLayout = () => ({
 
 /** Cada cartão no máximo uma vez, todos dentro da grade. A lista pode ficar vazia: o usuário adiciona de novo. */
 export function isLawHomeLayout(value) {
-  if (!value || typeof value !== 'object' || value.version !== LAW_HOME_LAYOUT_VERSION) return false;
+  if (!value || typeof value !== 'object' || !HOME_LAYOUT_VERSIONS.includes(value.version)) return false;
   if (!Array.isArray(value.cards) || value.cards.length > LAW_HOME_CARD_IDS.length) return false;
   const ids = new Set();
   for (const card of value.cards) {
     if (!card || typeof card !== 'object' || !LAW_HOME_CARD_IDS.includes(card.id) || ids.has(card.id)) return false;
     const { x, y, w, h } = card;
     if (![x, y, w, h].every(Number.isInteger)) return false;
-    if (x < 0 || x > LAW_CENTRAL_COLUMNS - 2 || y < 0 || y > 10000) return false;
-    if (w < 2 || w > LAW_CENTRAL_COLUMNS || x + w > LAW_CENTRAL_COLUMNS || h < 2 || h > 40) return false;
+    if (x < 0 || x > LAW_CENTRAL_COLUMNS - 2 || y < 0 || y > HOME_MAX_Y) return false;
+    if (w < 2 || w > LAW_CENTRAL_COLUMNS || x + w > LAW_CENTRAL_COLUMNS || h < 2 || h > HOME_MAX_HEIGHT) return false;
     if (card.title !== undefined && (typeof card.title !== 'string' || card.title.trim() !== card.title || card.title.length < 1 || card.title.length > LAW_HOME_TITLE_MAX)) return false;
     if (card.filter !== undefined && !isLawHomeCardFilter(card.filter, card.id)) return false;
     ids.add(card.id);
   }
   return true;
+}
+
+/** Passo da grade em cada versão: a altura da linha mais o espaço entre elas. */
+const HOME_ROW_STEP = { 1: 84, 2: 62 };
+
+/** A disposição na versão atual: as alturas da versão 1 viram o número de linhas da 2 que ocupa quase a mesma altura na tela. */
+export function upgradeLawHomeLayout(layout) {
+  if (layout.version === LAW_HOME_LAYOUT_VERSION) return layout;
+  // Converte as bordas, e não a altura: cartões encostados continuam encostados, e nenhum passa por cima do outro.
+  const edge = (row) => Math.round((row * HOME_ROW_STEP[1]) / HOME_ROW_STEP[2]);
+  return {
+    ...layout,
+    version: LAW_HOME_LAYOUT_VERSION,
+    cards: layout.cards.map((card) => ({ ...card, y: edge(card.y), h: edge(card.y + card.h) - edge(card.y) })),
+  };
 }
 
 /** Filtro de um cartão: só nos cartões filtráveis, ao menos um critério e só os critérios daquele cartão. */

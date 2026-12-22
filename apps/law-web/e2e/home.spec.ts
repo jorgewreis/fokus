@@ -25,9 +25,9 @@ test.describe('touch controls for the general dashboard', () => {
     await page.getByText('Ajustar disposição', { exact: true }).tap();
     await page.getByRole('combobox', { name: 'Cartão' }).selectOption(locked.id);
     await page.getByRole('button', { name: 'Aumentar largura' }).tap();
-    await expect(page.getByRole('status').filter({ hasText: '4 colunas e 2 linhas' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: '4 colunas e 3 linhas' })).toBeVisible();
     await expect.poll(() => calls.find((call) => call.key === 'PUT /me/view-preferences/home')?.body)
-      .toMatchObject({ cards: expect.arrayContaining([expect.objectContaining({ ...locked, w: 4 })]) });
+      .toMatchObject({ cards: expect.arrayContaining([expect.objectContaining({ ...locked, w: 4, h: 3 })]) });
     const fixedCard = page.getByRole('article').filter({ has: page.getByRole('img', { name: 'Cartão fixado pela chefia' }) });
     await expect(fixedCard.getByRole('button', { name: /Remover o cartão/ })).toHaveCount(0);
   });
@@ -55,7 +55,7 @@ test('shows the unit, the user and the access of the real session', async ({ pag
   await expect(page).toHaveTitle('Fokus Law | Vara');
   // A raiz é o Painel geral, com os cartões que a pessoa escolheu.
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Bom dia|Boa tarde|Boa noite), Chefia$/, level: 1 })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Contexto da unidade' })).toContainText('Unidade Sintética');
   await expect(page.getByRole('group', { name: 'Sua sessão' })).toContainText('Chefia Sintética');
   // A Agenda é de consulta para quem lê qualquer coisa, então Gestão do Sistema aparece no trilho (REI-716).
@@ -113,13 +113,13 @@ test('offers a retry when the service fails', async ({ page }) => {
 
   replies['GET /auth/session'] = signedIn['GET /auth/session']!;
   await page.getByRole('button', { name: 'Tentar novamente' }).click();
-  await expect(page.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Bom dia|Boa tarde|Boa noite), Chefia$/, level: 1 })).toBeVisible();
 });
 
 test('offers a visible skip link and focusable navigation', async ({ page }) => {
   await mockApi(page, withHome(signedIn));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Bom dia|Boa tarde|Boa noite), Chefia$/, level: 1 })).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Pular para o conteúdo' })).toBeFocused();
   await page.keyboard.press('Enter');

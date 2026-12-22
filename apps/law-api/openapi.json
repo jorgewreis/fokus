@@ -25580,12 +25580,13 @@
                   "version": {
                     "type": "integer",
                     "enum": [
-                      1
+                      1,
+                      2
                     ]
                   },
                   "cards": {
                     "type": "array",
-                    "maxItems": 21,
+                    "maxItems": 25,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -25612,6 +25613,10 @@
                             "proc.noSituation",
                             "proc.restricted",
                             "proc.situations",
+                            "proc.active",
+                            "exp.dueSoon",
+                            "proc.hearings",
+                            "exp.signatures",
                             "pes.total",
                             "pes.natural",
                             "pes.legal",
@@ -25631,7 +25636,7 @@
                         "y": {
                           "type": "integer",
                           "minimum": 0,
-                          "maximum": 10000
+                          "maximum": 20000
                         },
                         "w": {
                           "type": "integer",
@@ -25641,7 +25646,7 @@
                         "h": {
                           "type": "integer",
                           "minimum": 2,
-                          "maximum": 40
+                          "maximum": 60
                         },
                         "title": {
                           "type": "string",
@@ -25745,12 +25750,13 @@
                   "version": {
                     "type": "integer",
                     "enum": [
-                      1
+                      1,
+                      2
                     ]
                   },
                   "cards": {
                     "type": "array",
-                    "maxItems": 21,
+                    "maxItems": 25,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -25777,6 +25783,10 @@
                             "proc.noSituation",
                             "proc.restricted",
                             "proc.situations",
+                            "proc.active",
+                            "exp.dueSoon",
+                            "proc.hearings",
+                            "exp.signatures",
                             "pes.total",
                             "pes.natural",
                             "pes.legal",
@@ -25796,7 +25806,7 @@
                         "y": {
                           "type": "integer",
                           "minimum": 0,
-                          "maximum": 10000
+                          "maximum": 20000
                         },
                         "w": {
                           "type": "integer",
@@ -25806,7 +25816,7 @@
                         "h": {
                           "type": "integer",
                           "minimum": 2,
-                          "maximum": 40
+                          "maximum": 60
                         },
                         "title": {
                           "type": "string",
@@ -25867,7 +25877,7 @@
                   },
                   "locked": {
                     "type": "array",
-                    "maxItems": 21,
+                    "maxItems": 25,
                     "uniqueItems": true,
                     "items": {
                       "type": "string",
@@ -25884,6 +25894,10 @@
                         "proc.noSituation",
                         "proc.restricted",
                         "proc.situations",
+                        "proc.active",
+                        "exp.dueSoon",
+                        "proc.hearings",
+                        "exp.signatures",
                         "pes.total",
                         "pes.natural",
                         "pes.legal",

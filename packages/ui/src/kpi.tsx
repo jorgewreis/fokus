@@ -129,39 +129,85 @@ const SPARK_WIDTH = 100;
 const SPARK_HEIGHT = 24;
 const SPARK_PAD = 2;
 
-/**
- * Caminho SVG da série, em coordenadas de 100 x 24. Dias sem registro (null) interrompem a linha em vez de
- * virarem zero, para não inventar queda. Devolve vazio quando não há ao menos dois pontos.
- */
-export function sparklinePath(values: (number | null)[]): string {
+type SparkPoint = readonly [x: number, y: number];
+
+/** Trechos contínuos da série, em coordenadas de 100 x 24. Dias sem registro (null) separam os trechos em vez de virarem zero. */
+function sparkSegments(values: (number | null)[]): SparkPoint[][] {
   const known = values.filter((value): value is number => value !== null);
-  if (known.length < 2 || values.length < 2) return '';
+  if (known.length < 2 || values.length < 2) return [];
   const min = Math.min(...known);
   const max = Math.max(...known);
   const span = max - min || 1;
   const step = SPARK_WIDTH / (values.length - 1);
   const y = (value: number) => SPARK_PAD + (SPARK_HEIGHT - SPARK_PAD * 2) * (max === min ? 0.5 : 1 - (value - min) / span);
-  let path = '';
+  const segments: SparkPoint[][] = [];
   let drawing = false;
   values.forEach((value, index) => {
     if (value === null) { drawing = false; return; }
-    const point = `${round(index * step)} ${round(y(value))}`;
-    path += drawing ? ` L${point}` : `${path ? ' ' : ''}M${point}`;
+    if (!drawing) segments.push([]);
+    segments[segments.length - 1]!.push([index * step, y(value)]);
     drawing = true;
   });
-  return path;
+  return segments;
+}
+
+const straight = (points: readonly SparkPoint[]) => points.map(([x, y], index) => `${index ? 'L' : 'M'}${round(x)} ${round(y)}`).join(' ');
+
+/** Curva monotônica: suave, passa por todos os pontos e nunca sobe acima nem desce abaixo de dois vizinhos. */
+function monotone(points: readonly SparkPoint[]): string {
+  const slope = (index: number) => (points[index + 1]![1] - points[index]![1]) / (points[index + 1]![0] - points[index]![0]);
+  const last = points.length - 1;
+  const tangent = points.map((_, index) => {
+    if (last === 0) return 0;
+    if (index === 0 || index === last) return slope(index === 0 ? 0 : last - 1);
+    const [before, after] = [slope(index - 1), slope(index)];
+    return before * after <= 0 ? 0 : (2 * before * after) / (before + after);
+  });
+  return points.map(([x, y], index) => {
+    if (index === 0) return `M${round(x)} ${round(y)}`;
+    const [px, py] = points[index - 1]!;
+    const third = (x - px) / 3;
+    return `C${round(px + third)} ${round(py + tangent[index - 1]! * third)} ${round(x - third)} ${round(y - tangent[index]! * third)} ${round(x)} ${round(y)}`;
+  }).join(' ');
+}
+
+/**
+ * Caminho SVG da série, em coordenadas de 100 x 24. Dias sem registro (null) interrompem a linha em vez de
+ * virarem zero, para não inventar queda. Devolve vazio quando não há ao menos dois pontos.
+ */
+export function sparklinePath(values: (number | null)[], { smooth = false }: { smooth?: boolean } = {}): string {
+  return sparkSegments(values).map(smooth ? monotone : straight).join(' ');
+}
+
+/** A área sob a curva suave, fechada na base; um dia isolado não tem área. */
+export function sparklineArea(values: (number | null)[]): string {
+  return sparkSegments(values).filter((points) => points.length > 1)
+    .map((points) => `${monotone(points)} L${round(points[points.length - 1]![0])} ${SPARK_HEIGHT} L${round(points[0]![0])} ${SPARK_HEIGHT} Z`).join(' ');
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** Mini-série dos últimos dias, desenhada ao entrar; a descrição resume o começo e o fim da série. */
-export function Sparkline({ values, label }: { values: (number | null)[]; label: string }) {
-  const path = sparklinePath(values);
+/**
+ * Mini-série dos últimos dias, desenhada ao entrar; a descrição resume o começo e o fim da série.
+ * `area` troca os segmentos retos pela curva suave, com preenchimento que se apaga para a esquerda.
+ */
+export function Sparkline({ values, label, area = false }: { values: (number | null)[]; label: string; area?: boolean }) {
+  const fill = useId();
+  const path = sparklinePath(values, { smooth: area });
   if (!path) return null;
   const known = values.filter((value): value is number => value !== null);
   const description = `${label}: de ${formatNumber(known[0])} a ${formatNumber(known[known.length - 1])}`;
   return (
     <svg className="kpi-spark" viewBox={`0 0 ${SPARK_WIDTH} ${SPARK_HEIGHT}`} preserveAspectRatio="none" role="img" aria-label={description}>
+      {area && (
+        <>
+          <linearGradient id={fill} x1="0" y1="1" x2="1" y2="0">
+            <stop offset=".25" stopColor="currentColor" stopOpacity="0" />
+            <stop offset="1" stopColor="currentColor" stopOpacity=".38" />
+          </linearGradient>
+          <path className="kpi-spark__area" d={sparklineArea(values)} fill={`url(#${fill})`} />
+        </>
+      )}
       <path d={path} pathLength={1} />
     </svg>
   );

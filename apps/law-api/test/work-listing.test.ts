@@ -1,3 +1,4 @@
+import type { LawSession } from '@fokus/auth';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Pool } from 'mysql2/promise';
@@ -200,6 +201,18 @@ describe('home layout preferences', () => {
     expect((await app.inject('/me/view-preferences/home')).json()).toEqual(defaultLawHomeLayout());
     expect((await app.inject({ method: 'PUT', url: '/me/view-preferences/home', payload: { version: 1, cards: [] } })).statusCode).toBe(204);
     expect(saved).toEqual([{ version: 1, cards: [] }]);
+  });
+
+  it('reads a layout and a unit default saved in the old row scale already converted (REI-892)', async () => {
+    const session = { issuer: 'https://cloud.synthetic.test', subject: 's', tenant: { organizationId: 'org', unitId: 'unit' } } as LawSession;
+    const old = { version: 1, cards: [{ id: 'exp.overdue', x: 0, y: 0, w: 3, h: 2 }] };
+    const pool = (stored: unknown, unit: unknown) => ({ execute: async (sql: string) => [sql.includes('law_home_unit_defaults')
+      ? (unit ? [{ layout: unit, locked_cards: ['exp.overdue'] }] : []) : (stored ? [{ preferences: stored }] : [])] }) as unknown as Pool;
+    const converted = { version: 2, cards: [{ id: 'exp.overdue', x: 0, y: 0, w: 3, h: 3 }] };
+    expect(await new WorkListingService(pool(old, null)).readHomeLayout(session)).toEqual(converted);
+    expect(await new WorkListingService(pool(null, old)).readHomeLayout(session)).toEqual(converted);
+    expect(await new WorkListingService(pool({ version: 1, cards: [] }, converted)).readHomeLayout(session)).toEqual(converted);
+    app = routeApp(['work.read']);
   });
 
   it('refuses a profile that reads nothing', async () => {
