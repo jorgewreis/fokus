@@ -1,4 +1,4 @@
-import type { Frame, Page } from '@playwright/test';
+import type { Frame, Locator, Page } from '@playwright/test';
 
 declare global {
   interface Window { lawRgb(color: string): string }
@@ -99,4 +99,60 @@ export function contrastProblems(target: Page | Frame): Promise<ContrastProblem[
     }
     return problems;
   });
+}
+
+type Label = { text: string; rgb: number[]; x: number; y: number; width: number; height: number };
+
+/**
+ * O pior contraste de cada texto do menu lateral com os pixels que estão atrás dele, lidos da captura da tela. Serve onde
+ * contrastProblems não alcança: vidro e degradês. Precisa de installRgb.
+ */
+export async function worstContrast(page: Page, nav: Locator): Promise<Array<{ text: string; ratio: number }>> {
+  const labels = await nav.evaluate((root) => {
+    const found: Label[] = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.textContent?.trim();
+      const parent = node.parentElement!;
+      if (!text || parent.closest('.visually-hidden') || !parent.checkVisibility()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const box = range.getBoundingClientRect();
+      if (box.width < 2) continue;
+      // Fora da tela, ou rolado para trás de outra região do menu: não há texto para ler.
+      const seen = [box.top + 1, box.bottom - 1].every((y) => {
+        const hit = document.elementFromPoint(box.x + box.width / 2, y);
+        return hit !== null && (parent.contains(hit) || hit.contains(parent)) && hit.closest('a, button, .law-navigation__brand, p') !== null;
+      });
+      if (!seen) continue;
+      const rgb = window.lawRgb(getComputedStyle(parent).color).match(/[\d.]+/g)!.map(Number);
+      found.push({ text, rgb, x: box.x, y: box.y, width: box.width, height: box.height });
+    }
+    return found;
+  });
+  const hide = await page.addStyleTag({ content: '.law-navigation * { color: transparent !important; } .law-navigation :is(svg, img) { visibility: hidden; }' });
+  // Dois quadros: garante que a captura já saia sem o texto.
+  await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
+  const png = (await page.screenshot({ scale: 'css' })).toString('base64');
+  await hide.evaluate((element) => (element as HTMLStyleElement).remove());
+  return page.evaluate(async ({ items, data }) => {
+    const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))], { type: 'image/png' }));
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+    ctx.drawImage(bitmap, 0, 0);
+    const luminance = (rgb: ArrayLike<number>) => [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
+      const channel = rgb[index]! / 255;
+      return sum + weight * (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+    }, 0);
+    return items.map((item) => {
+      const ink = luminance(item.rgb);
+      const pixels = ctx.getImageData(Math.round(item.x), Math.round(item.y), Math.max(1, Math.round(item.width)), Math.max(1, Math.round(item.height))).data;
+      let ratio = Infinity;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const ground = luminance(pixels.subarray(i, i + 3));
+        ratio = Math.min(ratio, (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05));
+      }
+      return { text: item.text, ratio: Math.round(ratio * 100) / 100 };
+    });
+  }, { items: labels, data: png });
 }
