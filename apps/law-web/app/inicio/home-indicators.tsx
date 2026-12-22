@@ -11,6 +11,8 @@ import type { HomeIndicator } from './home-catalog';
 import { activeProcesses, changeText, dueSoonRange, recorded, seriesChange, type SeriesDay } from './home-indicator-model';
 
 const SERIES_DAYS = 30;
+/** A série ganha um dia por noite: a tela que fica aberta a encontra em até 10 minutos. */
+const SERIES_EVERY_MS = 10 * 60_000;
 
 type Reading = { value: number | null; failed: boolean; retry: () => void; href: string; series?: readonly SeriesDay[]; change?: boolean };
 
@@ -23,7 +25,7 @@ function useReading<T>(path: string, pick: (value: T) => number): Pick<Reading, 
 /** A série por dia dos indicadores. Sem ela (perfil sem leitura de processos, falha) o cartão só perde o minigráfico. */
 function useSeries(key: 'activeProcesses' | 'dueSoonTasks'): readonly SeriesDay[] {
   const { authorization } = useLawSession();
-  const query = useQuery({ ...lawQuery<LawProcessDailySeries>(`/processes/daily-series?days=${SERIES_DAYS}`), enabled: Boolean(authorization?.permissions.includes('process.read')) });
+  const query = useQuery({ ...lawQuery<LawProcessDailySeries>(`/processes/daily-series?days=${SERIES_DAYS}`), refetchInterval: SERIES_EVERY_MS, enabled: Boolean(authorization?.permissions.includes('process.read')) });
   return recorded((query.data?.days ?? []).map((item) => ({ day: item.day, value: item[key] })));
 }
 
