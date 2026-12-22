@@ -3,6 +3,8 @@ import * as m from 'motion/react-m';
 import { Icon, type IconName } from '@fokus/ui';
 import { tipProps } from '../hint-layer';
 import { settleSpring } from '../motion-provider';
+import type { DueBadge } from './due-badge';
+import { NavBadge } from './nav-badge';
 import { isCurrentLink, type LawModule, type ModuleLink } from '../modules';
 
 /** A navegação entre módulos anima o conteúdo principal (motion.css, `.law-module`). */
@@ -72,12 +74,13 @@ function ModulePanel({ module, ...place }: Place & { module: LawModule }) {
 }
 
 /** Um módulo do menu: o botão que abre e fecha e o painel com as suas páginas. `pillId` liga a pílula do módulo atual, que é a mesma em todos os itens do menu. */
-export function NavModule({ module, active, open, panelId, pillId, pathname, onToggle, onNavigate }: {
-  module: LawModule; active: boolean; open: boolean; panelId: string; pillId: string; pathname: string; onToggle: () => void; onNavigate?: () => void;
+export function NavModule({ module, active, open, panelId, pillId, pathname, badge, onToggle, onNavigate }: {
+  module: LawModule; active: boolean; open: boolean; panelId: string; pillId: string; pathname: string; badge?: DueBadge | null; onToggle: () => void; onNavigate?: () => void;
 }) {
   const icon = MODULE_ICONS[module.id];
   // Na gaveta não há mouse para a dica: o aviso do plano aparece escrito abaixo do módulo.
-  const hint = onNavigate ? { 'aria-description': module.locked } : tipProps(module.locked);
+  const note = module.locked ?? badge?.label;
+  const hint = onNavigate ? { 'aria-description': note } : tipProps(note);
   return (
     <section className="law-navigation__section">
       <button type="button" className={`law-navigation__module${active ? ' is-active' : ''}`} aria-expanded={open} aria-controls={panelId}
@@ -87,6 +90,7 @@ export function NavModule({ module, active, open, panelId, pillId, pathname, onT
         {active && <m.span className="law-navigation__pill" layoutId={pillId} layoutDependency={module.id} transition={settleSpring} aria-hidden="true" />}
         <span className="law-navigation__mark" aria-hidden="true">{icon ? <Icon name={icon} size={22} /> : module.mark}</span>
         <span>{module.shortName ?? module.name}</span>
+        {badge && !module.locked && <NavBadge badge={badge} />}
         <Icon className="law-navigation__chevron" name={module.locked ? 'lock' : 'chevron-down'} size={17} />
       </button>
       <div id={panelId} className="law-navigation__panel" hidden={!open}>

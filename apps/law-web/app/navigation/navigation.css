@@ -10,6 +10,7 @@
   --nav-accent: light-dark(#3b1f5c, #6df3f7);
   --nav-led: light-dark(#3b1f5c, #89fdfc);
   --nav-beam: light-dark(rgb(255 255 255 / .9), rgb(190 215 235 / .1));
+  --nav-badge: light-dark(#c98a1b, #ebaa45);
   --nav-cyan: light-dark(rgb(125 134 54 / .85), #6fd9ec);
   --nav-violet: light-dark(rgb(124 86 178 / .85), #b58cff);
   --nav-edge: light-dark(rgb(255 255 255 / .98), #c4f6ff);
@@ -131,6 +132,13 @@
 .law-navigation__module .law-navigation__chevron { margin-inline-start: auto; transition: transform var(--law-motion-duration-quick) ease; }
 .law-navigation__module[aria-expanded='true'] .law-navigation__chevron { transform: rotate(180deg); }
 
+/* Selo de prazos (REI-897): cheio para os de hoje, só o contorno para os próximos. */
+.law-navigation__badge { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; margin-inline-start: auto; padding: 0 7px; border: 1px solid var(--nav-badge); border-radius: 999px; color: light-dark(#8f5508, #ffd08a); font-size: 13px; font-weight: 700; }
+.law-navigation__badge--today { color: light-dark(#8f5508, #1a1206); background: light-dark(#fdebc8, #ebaa45); box-shadow: 0 0 12px light-dark(transparent, rgb(240 167 58 / .45)); }
+.law-navigation__module .law-navigation__badge + .law-navigation__chevron { margin-inline-start: -7px; }
+.law-navigation__ring { position: absolute; inset: -1px; border: 2px solid var(--nav-badge); border-radius: 999px; animation: law-nav-ring var(--law-motion-duration-slower) ease-out both; }
+@keyframes law-nav-ring { to { opacity: 0; transform: scale(1.9); } }
+
 .law-navigation__footer { flex: none; display: grid; gap: 4px; margin-top: 12px; padding: 14px 4px 0; border-top: 1px dashed var(--nav-line); }
 /* A Gestão do Sistema fica no rodapé e abre para cima: o botão não sai do lugar e a lista de módulos encolhe. */
 .law-navigation__footer .law-navigation__section { display: flex; flex-direction: column-reverse; min-height: 0; }
@@ -227,6 +235,7 @@ a.module-panel__action {
 .law-navigation__identity small { margin-top: 3px; color: var(--nav-soft); font-size: 12px; line-height: 1.2; }
 
 @media (prefers-reduced-motion: reduce) {
+  .law-navigation__ring { display: none; }
   .law-navigation__pill::before, .law-navigation__pill::after { animation: none; }
   .law-navigation :hover { animation: none !important; }
   .law-navigation__chevron { transition: none; }
