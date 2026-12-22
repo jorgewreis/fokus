@@ -18,7 +18,7 @@ const replies = (extra: Replies = {}): Replies => ({
   'GET /processes/summary': { status: 200, body: summary },
   'GET /processes/daily-series': { status: 200, body: { timeZone: 'America/Bahia', from: '2026-12-11', to: '2026-12-21', days: days([null, 1200, 1210, null, 1230, 1248]) } },
   'GET /workspaces/space/tasks': (url) => ({ status: 200, body: { ...list, total: url.searchParams.get('open') === 'true' ? 3 : list.total } }),
-  'GET /workspaces/space/signatures': { status: 200, body: [{ id: 'a' }, { id: 'b' }] },
+  'GET /workspaces/all/signatures/count': { status: 200, body: { total: 2, scope: 'unit' } },
   ...extra,
 });
 const card = (page: Page, name: string) => page.getByRole('article', { name, exact: true });

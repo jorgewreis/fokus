@@ -20,11 +20,12 @@ export type SignatureDemoFields = {
   closedAt?: string | null;
   closedBy?: string | null;
   blockReason?: string | null;
-  /** Quando false, o perfil consulta mas não é a magistrada indicada. */
-  isDesignatedSigner?: boolean;
 };
 
-export type SignatureListSource = LawPendingSignature & SignatureDemoFields;
+type SignerFields = Pick<LawPendingSignature, 'signerName' | 'isDesignatedSigner'>;
+
+/** Quem monta a pendência a partir da tarefa aberta não conhece o assinante: sem os campos dele, vale como a do indicado. */
+export type SignatureListSource = Omit<LawPendingSignature, keyof SignerFields> & Partial<SignerFields> & SignatureDemoFields;
 
 export type SignaturePermissions = {
   /** `work.update` na simulação — sem isso a baixa não pode ser registrada. */

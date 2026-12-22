@@ -21,7 +21,7 @@ export const HOME_CARDS: Readonly<Record<LawHomeCardId, HomeCardInfo>> = {
   'proc.active': { title: 'Processos ativos', sub: 'Sem os arquivados', module: 'Processos', permission: 'process.read', kpi: true, indicator: 'active' },
   'exp.dueSoon': { title: 'Prazos em 5 dias', sub: 'Tarefas abertas que vencem até lá', module: 'Expedições', permission: 'work.read', kpi: true, indicator: 'dueSoon' },
   'proc.hearings': { title: 'Audiências na semana', sub: 'Ainda sem cadastro no Law', module: 'Processos', permission: 'process.read', kpi: true, indicator: 'hearings' },
-  'exp.signatures': { title: 'Atos pendentes de assinatura', sub: 'À espera da sua assinatura', module: 'Expedições', permission: 'work.read', kpi: true, indicator: 'signatures' },
+  'exp.signatures': { title: 'Atos pendentes de assinatura', sub: 'Os seus; para a chefia, os da unidade', module: 'Expedições', permission: 'work.read', kpi: true, indicator: 'signatures' },
   'exp.mine': { title: 'Minhas tarefas', sub: 'Atribuídas a você', module: 'Expedições', permission: 'work.read', kpi: true },
   'exp.overdue': { title: 'Vencidas', sub: 'Prazo antes de hoje', module: 'Expedições', permission: 'work.read', kpi: true },
   'exp.dueToday': { title: 'Vencem hoje', sub: 'Prazo no dia de hoje', module: 'Expedições', permission: 'work.read', kpi: true },

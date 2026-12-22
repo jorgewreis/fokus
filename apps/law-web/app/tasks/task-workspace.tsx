@@ -227,7 +227,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
   const list = searchPending ? null : loadedList;
   const error = searchPending ? null : loadError;
   const pending = requestPending || searchPending;
-  const signatures = useSignatures(base, list);
+  const signatures = useSignatures(base, list, true);
   const waiting = signatures.items?.length ?? 0;
   const notifications = useNotifications(base, list);
   const unread = notifications.list?.unread ?? 0;

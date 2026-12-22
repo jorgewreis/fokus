@@ -149,3 +149,14 @@ test('shows signature situation and next step in the task detail', async ({ page
   await expect(situation.getByText(/Próximo passo/)).toBeVisible();
   await expect(panel.getByRole('list', { name: 'Histórico sintético da assinatura' })).toContainText('Pedido registrado');
 });
+
+test('the lead follows the requests of every signer, without completing them (REI-896)', async ({ page }) => {
+  const followed = { ...pending, signerName: 'Magistrada Sintética', isDesignatedSigner: false };
+  const calls = await mockApi(page, { ...replies, 'GET /workspaces/space/signatures': (url) => ({ status: 200, body: url.searchParams.get('all') === 'true' ? [followed] : [] }) });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Assinaturas (1)' }).click();
+  await expect(page.getByText(/para Magistrada Sintética assinar/)).toBeVisible();
+  await expect(page.getByText(/A baixa cabe à magistrada indicada/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /Dar baixa/ })).toHaveCount(0);
+  expect(calls.some((call) => call.key === 'GET /workspaces/space/signatures' && call.query === '?all=true')).toBe(true);
+});

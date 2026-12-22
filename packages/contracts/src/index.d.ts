@@ -1158,7 +1158,13 @@ export interface LawPendingSignature {
   requestedBy: string | null;
   requestedAt: string;
   dueAt: string | null;
+  /** Quem deve assinar. */
+  signerName: string | null;
+  /** Falso quando a chefia acompanha o ato de outra pessoa (REI-896): só quem foi indicado registra a assinatura. */
+  isDesignatedSigner: boolean;
 }
+/** Atos à espera de assinatura: os de toda a unidade para a chefia, os próprios para os demais (REI-896). */
+export interface LawSignatureCount { total: number; scope: 'unit' | 'own' }
 export declare const LAW_NEAR_DUE_DAYS: 3;
 export type LawNotificationType = 'signature' | 'overdue' | 'due_soon' | 'confirmation' | 'assignment' | 'priority_raised' | 'stage_overdue' | 'sector_unattended';
 export declare const LAW_NOTIFICATION_TYPES: readonly LawNotificationType[];
