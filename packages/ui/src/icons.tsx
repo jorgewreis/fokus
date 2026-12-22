@@ -43,6 +43,14 @@ import settingsSvg from 'fokus-styles/icons/settings.js';
 import historySvg from 'fokus-styles/icons/history.js';
 import layersSvg from 'fokus-styles/icons/layers.js';
 import layoutGridSvg from 'fokus-styles/icons/layout-grid.js';
+import folderOpenSvg from 'fokus-styles/icons/folder-open.js';
+import bellSvg from 'fokus-styles/icons/bell.js';
+import logOutSvg from 'fokus-styles/icons/log-out.js';
+import networkSvg from 'fokus-styles/icons/network.js';
+import filePenSvg from 'fokus-styles/icons/file-pen.js';
+import calendarDaysSvg from 'fokus-styles/icons/calendar-days.js';
+import panelLeftCloseSvg from 'fokus-styles/icons/panel-left-close.js';
+import panelLeftOpenSvg from 'fokus-styles/icons/panel-left-open.js';
 import moonSvg from 'fokus-styles/icons/moon.js';
 import sunSvg from 'fokus-styles/icons/sun.js';
 
@@ -85,6 +93,14 @@ const SVG = {
   'history': historySvg,
   'layers': layersSvg,
   'layout-grid': layoutGridSvg,
+  'folder-open': folderOpenSvg,
+  'bell': bellSvg,
+  'log-out': logOutSvg,
+  'network': networkSvg,
+  'file-pen': filePenSvg,
+  'calendar-days': calendarDaysSvg,
+  'panel-left-close': panelLeftCloseSvg,
+  'panel-left-open': panelLeftOpenSvg,
   'moon': moonSvg,
   'sun': sunSvg,
 } as const;
