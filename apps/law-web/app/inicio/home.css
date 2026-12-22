@@ -12,12 +12,6 @@
 .home-add__module { margin: 4px 4px 2px; font-size: var(--law-fs-label); letter-spacing: .08em; text-transform: uppercase; color: var(--law-text-support); }
 .home-add__option { font: inherit; font-size: 13px; text-align: left; padding: 6px 8px; border: 0; border-radius: var(--law-radius-sm); background: transparent; color: inherit; cursor: pointer; }
 .home-add__option:hover, .home-add__option:focus-visible { background: var(--law-canvas-deep); }
-.home-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.home-bars li { display: grid; grid-template-columns: minmax(0, 1fr) 80px 28px; align-items: center; gap: 8px; font-size: 12px; }
-.home-bars li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-bars__track { height: 8px; border-radius: var(--law-radius-xs); background: light-dark(#efe9f7, oklch(0.307 0.018 305.3)); overflow: hidden; }
-.home-bars__track > span { display: block; height: 100%; background: light-dark(#8f7bb0, oklch(0.646 0.081 301.4)); border-radius: var(--law-radius-xs); }
-.home-bars strong { text-align: right; }
 
 .home-card__btn svg { display: block; margin: auto; }
 .home-card__badge { display: inline-block; padding: 0 8px; font-size: var(--law-fs-label); line-height: 16px; border-radius: 999px; background: light-dark(#eef0d8, oklch(0.305 0.029 110.9)); color: light-dark(#4c5513, oklch(0.793 0.088 117.1)); }
@@ -91,11 +85,12 @@
 
 /* Indicadores do topo: 104 px, cor própria no número, no traço e, no escuro, também no fundo. */
 .home-kpi { container-type: inline-size; height: 100%; padding: 13px 17px; display: grid; grid-template: 20px minmax(0, 1fr) / max-content minmax(0, 1fr); gap: 4px 8px; animation: kpi-rise var(--law-motion-duration-base) var(--law-motion-ease-out) both; --tone: light-dark(#6f7830, #3fc9c9); --tone-ink: var(--law-text-main); }
-.home-kpi[data-tone='active'] { --home-glass-a: light-dark(rgb(255 255 255 / .36), rgb(90 175 170 / .15)); --home-edge: light-dark(transparent, rgb(90 175 170 / .36)); --home-glow: light-dark(rgb(255 255 255 / .55), rgb(90 175 170 / .12)); }
-.home-kpi[data-tone='dueSoon'] { --tone: light-dark(#8f5508, #f5ab4e); --tone-ink: var(--tone); --home-text-second: var(--tone); --home-glass-a: light-dark(rgb(143 85 8 / .1), rgb(215 160 85 / .15)); --home-edge: light-dark(transparent, rgb(215 160 85 / .36)); --home-glow: light-dark(rgb(255 255 255 / .55), rgb(215 160 85 / .12)); }
-.home-kpi[data-tone='hearings'] { --tone: light-dark(#6f7830, #4acfed); --tone-ink: var(--tone); --home-glass-a: light-dark(rgb(255 255 255 / .36), rgb(95 170 200 / .15)); --home-edge: light-dark(transparent, rgb(95 170 200 / .36)); --home-glow: light-dark(rgb(255 255 255 / .55), rgb(95 170 200 / .12)); }
-.home-kpi[data-tone='signatures'] { --tone: light-dark(#3b1f5c, #a587f9); --tone-ink: var(--tone); --home-glass-a: light-dark(rgb(255 255 255 / .36), rgb(140 122 215 / .15)); --home-edge: light-dark(transparent, rgb(140 122 215 / .36)); --home-glow: light-dark(rgb(255 255 255 / .55), rgb(140 122 215 / .12)); }
+.home-kpi { --k: light-dark(#fff, rgb(90 175 170)); --home-glass-a: light-dark(rgb(255 255 255 / .36), color-mix(in srgb, var(--k) 15%, transparent)); --home-edge: light-dark(transparent, color-mix(in srgb, var(--k) 36%, transparent)); --home-glow: light-dark(rgb(255 255 255 / .55), color-mix(in srgb, var(--k) 12%, transparent)); }
+.home-kpi[data-tone='dueSoon'] { --k: light-dark(#fff, rgb(215 160 85)); --tone: light-dark(#8f5508, #f5ab4e); --tone-ink: var(--tone); --home-text-second: var(--tone); }
+.home-kpi[data-tone='hearings'] { --k: light-dark(#fff, rgb(95 170 200)); }
+.home-kpi[data-tone='signatures'] { --k: light-dark(#fff, rgb(140 122 215)); --tone-ink: light-dark(#3b1f5c, #a587f9); }
 .home-kpi[data-tone] { --home-angle: 125deg; --home-glass-b: light-dark(rgb(255 255 255 / .14), rgb(155 160 180 / .11)); }
+:root:not([data-law-theme="dark"]) .home-kpi[data-tone='dueSoon'] { --home-glass-a: light-dark(rgb(143 85 8 / .1), transparent); }
 .home-kpi__head { grid-area: 1 / 1 / 2 / 3; min-width: 0; }
 .home-kpi:has(.home-kpi__change) .home-kpi__head { padding-right: 62px; }
 .home-kpi h2 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 400; color: var(--home-text-second); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

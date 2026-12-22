@@ -14,7 +14,7 @@ export { EmptyIllustration, type EmptyIllustrationKind } from './illustrations';
 export { LoadingState, Skeleton, SkeletonLines, type LoadingStateProps, type SkeletonVariant } from './skeleton';
 import { Icon } from './icons';
 export { Icon, iconNames, type IconName, type IconTone } from './icons';
-export { KpiChange, KpiNumber, KpiTile, Sparkline, kpiChangeText, kpiChangeTone, sparklineArea, sparklinePath, type KpiChangeTone, type KpiChangeValue, type KpiTileProps } from './kpi';
+export { KpiChange, KpiNumber, KpiTile, Sparkline, kpiChangeText, kpiChangeTone, smoothPath, sparklineArea, sparklinePath, type KpiChangeTone, type KpiChangeValue, type KpiTileProps } from './kpi';
 
 export interface PageShellProps {
   children: ReactNode;

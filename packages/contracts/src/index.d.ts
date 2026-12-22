@@ -685,8 +685,8 @@ export interface LawTaskListQuery {
   stage?: string;
   assignee?: string;
   priority?: ExpeditionPriority;
-  /** The unit's scoring when absent; `due` puts the nearest due date first. */
-  sort?: 'ranking' | 'due';
+  /** The unit's scoring when absent; `due` orders the groups by their nearest due date; `nearest`, the tasks alone, without groups. */
+  sort?: 'ranking' | 'due' | 'nearest';
   /** Calendar days in America/Bahia, both inclusive. */
   dueFrom?: string;
   dueTo?: string;
@@ -889,6 +889,7 @@ export type LawHomeCardId =
   | 'exp.mine' | 'exp.overdue' | 'exp.dueToday' | 'exp.pendingConfirmation' | 'exp.deadlines' | 'exp.pendencies' | 'exp.expeditions'
   | 'proc.total' | 'proc.withNews' | 'proc.noSituation' | 'proc.restricted' | 'proc.situations'
   | 'proc.active' | 'exp.dueSoon' | 'proc.hearings' | 'exp.signatures'
+  | 'proc.movements' | 'exp.nextDeadlines' | 'proc.agenda'
   | 'pes.total' | 'pes.natural' | 'pes.legal' | 'pes.recent'
   | 'sis.members' | 'sis.suspended' | 'sis.withoutCpf' | 'sis.profiles' | 'sis.accessChanges';
 

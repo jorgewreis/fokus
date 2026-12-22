@@ -1,0 +1,73 @@
+/* Blocos centrais do Início (REI-893): moldura neutra, título em Bebas Neue e controle à direita. Este arquivo chega com
+   home-blocks.tsx, sob demanda, e fica fora do CSS inicial da rota. */
+.home { --home-line: light-dark(rgb(59 31 92 / .12), rgb(170 192 214 / .17)); --home-line-strong: light-dark(rgb(59 31 92 / .2), rgb(170 192 214 / .3)); --home-field: light-dark(rgb(59 31 92 / .06), rgb(150 178 205 / .1)); --home-grid: light-dark(rgb(30 26 38 / .1), rgb(170 192 214 / .16)); }
+.home-block { height: 100%; display: flex; flex-direction: column; padding: 15px 17px; container-type: inline-size; animation: kpi-rise var(--law-motion-duration-base) var(--law-motion-ease-out) both; }
+.home-block__head { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; margin-bottom: 10px; cursor: grab; }
+.home-block__title { position: relative; min-width: 0; min-height: 28px; }
+.home-block h2 { margin: 0; font-family: var(--law-font-display); font-size: var(--law-fs-card-title-lg); line-height: 28px; font-weight: 400; letter-spacing: .04em; color: var(--law-text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Os botões do cartão aparecem sobre o fim do título, sem tirar espaço dele. */
+.home-block__title .home-card__tools { position: absolute; top: 2px; right: 0; }
+.home-block:is(:hover, :focus-within) .home-card__btn { opacity: 1; background-color: light-dark(#f4f0fa, #263142); }
+.home-block__sub { grid-column: 1; margin: 0; font-size: 12.5px; line-height: 18px; color: var(--law-text-support); }
+.home-block__actions { grid-area: 1 / 2 / span 2; align-self: start; }
+.home-block__actions .analytics__pills { padding: 3px; border-radius: var(--law-radius-md); background: var(--home-field); }
+.home-block__actions .analytics__pills button { padding: 5px 11px; font-size: 12.5px; color: var(--home-text-second); }
+.home-block__actions .analytics__pills button[aria-pressed='true'] { background: light-dark(rgb(255 255 255 / .6), rgb(150 178 205 / .18)); color: var(--law-text-main); }
+.home-block__link { display: inline-block; padding: 5px 13px; border: 1px solid var(--home-line-strong); border-radius: var(--law-radius-md); background: var(--home-field); font-size: 13px; line-height: 18px; text-decoration: none; }
+.home-block a { color: var(--law-text-main); }
+.home-block__body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+.home-block__note { margin: auto 0; font-size: 14px; color: var(--home-text-second); }
+.home-block__note p { margin: 0 0 10px; }
+.home-block__off { display: block; font-family: var(--law-font-display); font-size: var(--law-fs-card-title-lg); font-weight: 400; letter-spacing: .03em; }
+
+/* Movimentação: traço e área com o mesmo gradiente da esquerda para a direita. */
+.home-flow { position: relative; flex: 1; min-height: 150px; overflow: hidden; --home-flow-1: light-dark(#3b1f5c, #33c6c6); --home-flow-2: light-dark(#6b5a4c, #5f9df0); --home-flow-3: light-dark(#7d8636, #936cf8); --home-flow-fill: .42; --home-mask: light-dark(#fff, #fff); }
+:root[data-law-theme="dark"] .home-flow { --home-flow-fill: .62; }
+.home-flow svg { position: absolute; inset: 0; display: block; }
+.home-flow line { stroke: var(--home-grid); }
+.home-flow text { fill: var(--law-text-support); font-family: var(--law-font-mono); font-size: 12px; }
+.home-flow circle { fill: var(--home-flow-3); stroke: light-dark(#f4f2f0, #1f2638); stroke-width: 2; }
+
+/* Situações: cada uma com a sua cor, na rosca e na legenda. */
+.home-donut { flex: 1; display: flex; align-items: center; gap: clamp(12px, 5cqi, 20px); }
+.home-donut [data-tone] { --slice: var(--law-chart-neutral); }
+.home-donut [data-tone='ongoing'] { --slice: light-dark(#3b1f5c, #31bbdc); }
+.home-donut [data-tone='appeal'] { --slice: light-dark(#7d8636, #8961f4); }
+.home-donut [data-tone='inquiry'] { --slice: light-dark(#8a6bb8, #28baad); }
+.home-donut [data-tone='suspended'] { --slice: light-dark(#c98a1b, #eea73e); }
+.home-donut [data-tone='shelved'] { --slice: var(--law-chart-cat-3); }
+.home-donut [data-tone='archived'] { --slice: var(--law-chart-cat-4); }
+.home-donut__ring { position: relative; flex: none; width: 150px; height: 150px; }
+.home-donut__ring circle { stroke: var(--slice); }
+.home-donut__ring p { position: absolute; inset: 0; margin: 0; display: grid; place-content: center; text-align: center; }
+.home-donut__ring strong { font-family: var(--law-font-display); font-size: 31px; line-height: 28px; font-weight: 400; letter-spacing: .03em; color: var(--law-text-main); }
+.home-donut__ring span { font-size: 12px; line-height: 14px; color: var(--law-text-support); }
+.home-donut ul { flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; font-size: 13px; line-height: 16px; color: var(--home-text-second); }
+.home-donut ul:has(li:nth-child(6)) { gap: 3px; }
+.home-donut li { display: flex; align-items: center; gap: 7px; }
+.home-donut li i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--slice); }
+.home-donut li span { min-width: 0; }
+.home-donut li b { margin-left: auto; font-weight: 600; color: var(--law-text-main); }
+
+/* Prazos: cabeçalho em faixa, linhas de 40 px separadas por um fio. Só a tabela rola na horizontal. */
+.home-deadlines { overflow: auto; }
+.home-deadlines table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 14px; line-height: 20px; }
+.home-deadlines :is(th, td) { padding: 9px 12px; text-align: left; font-weight: 400; color: var(--law-text-main); white-space: nowrap; }
+.home-deadlines tbody tr + tr > * { border-top: 1px solid var(--home-line); }
+.home-deadlines tbody tr:hover > * { background: var(--home-field); }
+.home-deadlines thead th { padding-block: 7px; background: var(--home-field); font-size: 13px; font-weight: 500; color: var(--law-text-support); }
+.home-deadlines thead th:first-child { border-radius: var(--law-radius-md) 0 0 var(--law-radius-md); }
+.home-deadlines thead th:last-child { border-radius: 0 var(--law-radius-md) var(--law-radius-md) 0; }
+/* O ato fica com a sobra da largura e encurta antes de a tabela precisar rolar. */
+.home-deadlines tbody th { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.home-deadlines tbody a { text-decoration: none; }
+.home-deadlines tbody a:hover { text-decoration: underline; }
+.home-deadlines__cnj { font-family: var(--law-font-mono); font-size: 13px; }
+.home-deadlines__tag { display: inline-block; padding: 0 9px; border: 1px solid; border-radius: var(--law-radius-sm); font-size: 12.5px; font-weight: 500; }
+.home-deadlines__tag--urgent { color: light-dark(#b42318, #f0897a); background: light-dark(rgb(180 35 24 / .1), #472c32); border-color: light-dark(rgb(180 35 24 / .4), rgb(240 137 122 / .45)); }
+.home-deadlines__tag--ongoing { color: light-dark(#565e22, #4acfed); background: light-dark(rgb(111 120 48 / .12), #193d50); border-color: light-dark(rgb(111 120 48 / .45), rgb(74 207 237 / .45)); }
+.home-deadlines__tag--ontime { color: light-dark(#26683f, #5fd6a4); background: light-dark(rgb(47 125 79 / .12), #1c423a); border-color: light-dark(rgb(47 125 79 / .4), rgb(95 214 164 / .45)); }
+@container (max-width: 300px) { .home-donut__ring { width: 100px; height: 100px; } .home-donut__ring strong { font-size: 22px; line-height: 24px; } .home-donut__ring span { display: none; } .home-donut ul { font-size: 12px; line-height: 15px; } }
+@container (max-width: 480px) { .home-deadlines table { min-width: 660px; } }
+@container (max-width: 420px) { .home-block__actions { grid-area: 3 / 1 / auto / span 2; margin-top: 8px; } }
+@media (prefers-reduced-motion: reduce) { .home-block { animation: none; } }

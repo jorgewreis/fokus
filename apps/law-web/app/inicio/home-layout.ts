@@ -8,8 +8,9 @@ export const HOME_WIDE_BREAKPOINT = 900;
 export const HOME_PAIR_BREAKPOINT = 520;
 const MIN_WIDTH = 2;
 const MAX_HEIGHT = 60;
-/** Os indicadores do modelo têm 104 px (2 linhas); os demais cartões não cabem em menos de 3. */
-const minHeight = (id: LawHomeCardId): number => (HOME_CARDS[id].indicator ? 2 : 3);
+/** Os indicadores do modelo têm 104 px (2 linhas), e os blocos, 290 px (5); os demais cartões não cabem em menos de 3. */
+const minHeight = (id: LawHomeCardId): number => (HOME_CARDS[id].indicator ? 2 : HOME_CARDS[id].block ? 5 : 3);
+const minWidth = (id: LawHomeCardId): number => (HOME_CARDS[id].block ? 4 : MIN_WIDTH);
 
 export type HomeGridItem = { i: LawHomeCardId; x: number; y: number; w: number; h: number; minW: number; minH: number; maxH: number };
 
@@ -24,7 +25,7 @@ export function shownCards(layout: LawHomeLayout, permissions: readonly string[]
 }
 
 export function gridItems(cards: readonly LawHomePlacement[]): HomeGridItem[] {
-  return cards.map(({ id, x, y, w, h }) => ({ i: id, x, y, w, h, minW: MIN_WIDTH, minH: Math.min(h, minHeight(id)), maxH: MAX_HEIGHT }));
+  return cards.map(({ id, x, y, w, h }) => ({ i: id, x, y, w, h, minW: Math.min(w, minWidth(id)), minH: Math.min(h, minHeight(id)), maxH: MAX_HEIGHT }));
 }
 
 /** Uma coluna para telas estreitas: os cartões empilhados na ordem de leitura. */
@@ -71,6 +72,7 @@ export function applyGridItems(layout: LawHomeLayout, items: readonly { i: strin
 /** Largura e altura iniciais de um cartão adicionado: indicadores pequenos, listas e gráficos maiores. */
 function sizeFor(id: LawHomeCardId): { w: number; h: number } {
   if (HOME_CARDS[id].kpi) return { w: 3, h: minHeight(id) };
+  if (HOME_CARDS[id].block) return { w: HOME_CARDS[id].block === 'movements' || HOME_CARDS[id].block === 'deadlines' ? 8 : 4, h: 5 };
   return id === 'exp.deadlines' ? { w: 8, h: 8 } : { w: 4, h: 6 };
 }
 

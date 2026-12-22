@@ -25074,7 +25074,8 @@
               "type": "string",
               "enum": [
                 "ranking",
-                "due"
+                "due",
+                "nearest"
               ]
             },
             "in": "query",
@@ -25586,7 +25587,7 @@
                   },
                   "cards": {
                     "type": "array",
-                    "maxItems": 25,
+                    "maxItems": 28,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -25617,6 +25618,9 @@
                             "exp.dueSoon",
                             "proc.hearings",
                             "exp.signatures",
+                            "proc.movements",
+                            "exp.nextDeadlines",
+                            "proc.agenda",
                             "pes.total",
                             "pes.natural",
                             "pes.legal",
@@ -25756,7 +25760,7 @@
                   },
                   "cards": {
                     "type": "array",
-                    "maxItems": 25,
+                    "maxItems": 28,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -25787,6 +25791,9 @@
                             "exp.dueSoon",
                             "proc.hearings",
                             "exp.signatures",
+                            "proc.movements",
+                            "exp.nextDeadlines",
+                            "proc.agenda",
                             "pes.total",
                             "pes.natural",
                             "pes.legal",
@@ -25877,7 +25884,7 @@
                   },
                   "locked": {
                     "type": "array",
-                    "maxItems": 25,
+                    "maxItems": 28,
                     "uniqueItems": true,
                     "items": {
                       "type": "string",
@@ -25898,6 +25905,9 @@
                         "exp.dueSoon",
                         "proc.hearings",
                         "exp.signatures",
+                        "proc.movements",
+                        "exp.nextDeadlines",
+                        "proc.agenda",
                         "pes.total",
                         "pes.natural",
                         "pes.legal",

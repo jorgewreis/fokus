@@ -263,7 +263,7 @@ export class WorkListingService {
       ${visible.from}
         ${ranking.legalJoin}
       WHERE ${where}) AS scored) AS ranked
-      ORDER BY ${query.sort === 'due'
+      ORDER BY ${query.sort === 'nearest' ? 'ranked.openDueAt IS NULL, ranked.openDueAt, ranked.createdAt, ranked.spaceId, ranked.id' : query.sort === 'due'
         ? 'groupDueAt IS NULL, groupDueAt, groupCreatedAt, ranked.spaceId, ranked.expeditionId, ranked.openDueAt IS NULL, ranked.openDueAt, ranked.createdAt, ranked.id'
         : 'groupScore DESC, groupCreatedAt, ranked.spaceId, ranked.expeditionId, ranked.score DESC, ranked.createdAt, ranked.id'}
       LIMIT ${Number(pageSize)} OFFSET ${(page - 1) * pageSize}`,

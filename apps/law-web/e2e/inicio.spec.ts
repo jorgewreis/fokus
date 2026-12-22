@@ -61,7 +61,7 @@ test('adiciona um cartão do catálogo e restaura o padrão', async ({ page }) =
   // O menu continua aberto depois de adicionar, para trazer vários cartões de uma vez.
   await page.getByRole('button', { name: 'Restaurar disposição padrão' }).click();
   await expect.poll(() => saved(calls).length).toBe(2);
-  expect(saved(calls)[1]!.cards).toHaveLength(13);
+  expect(saved(calls)[1]!.cards).toHaveLength(17);
 });
 
 test('painel vazio explica como voltar a ter cartões', async ({ page }) => {
