@@ -2,10 +2,8 @@
 @keyframes analytics-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
 /* Painel no estilo da referência: fundo em gradiente suave, cards translúcidos, raio 6px, uma matiz com tons de apoio. */
 .analytics { position: relative; }
-.law-app-shell:has(.analytics), .law-app-shell:has(.central) { background: var(--law-page-bg-rich); background-attachment: fixed; }
-.analytics .analytics__card { background: light-dark(rgb(255 255 255 / .68), oklch(0.245 0.012 300 / 0.68)); border: 1px solid light-dark(rgb(255 255 255 / .9), oklch(0.245 0.012 300 / 0.9)); border-radius: var(--law-radius-card); box-shadow: 0 1px 2px light-dark(rgb(59 31 92 / .06), oklch(0.12 0.03 301.7 / 0.132)), 0 10px 28px light-dark(rgb(59 31 92 / .07), oklch(0.12 0.03 301.7 / 0.154)); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); }
-@supports not (backdrop-filter: blur(1px)) { .analytics .analytics__card, .analytics .analytics__indicators .analytics__indicator { background: light-dark(rgb(255 255 255 / .92), oklch(0.245 0.012 300 / 0.92)); } }
-.analytics .analytics__card:hover, .analytics .analytics__card:focus-within, .analytics .analytics__indicator:hover, .analytics .analytics__indicator:focus-visible { border-color: light-dark(#fff, oklch(0.245 0.012 300)); box-shadow: 0 2px 4px light-dark(rgb(59 31 92 / .08), oklch(0.12 0.03 301.7 / 0.176)), 0 16px 36px light-dark(rgb(59 31 92 / .12), oklch(0.12 0.03 301.7 / 0.264)); }
+.analytics .analytics__card { border-radius: var(--law-radius-card); }
+.analytics .analytics__card:hover, .analytics .analytics__card:focus-within, .analytics .analytics__indicator:hover, .analytics .analytics__indicator:focus-visible { border-color: light-dark(#fff, oklch(0.245 0.012 300)); }
 
 /* Cabeçalho do card: título, subtítulo e controle. */
 .analytics__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; }

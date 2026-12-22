@@ -239,7 +239,7 @@ function Frame({ pathname, initialRail, unit, user, identity, permissions = [], 
           <NavPanel pathname={pathname} modules={modules} identity={identity} initialRail={initialRail} />
         </aside>
         <div className="app-column">
-          <header className="app-topbar">
+          <header className="app-topbar law-glass">
             <button type="button" className="app-menu-button" aria-label="Abrir menu de navegação" aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>Menu</button>
             <Link className="brand-lockup" href="/" aria-label="Fokus Law, início">
               <FokusSymbol height={34} />
@@ -256,7 +256,7 @@ function Frame({ pathname, initialRail, unit, user, identity, permissions = [], 
             {unit && <CourtToday />}
             {user}
           </header>
-          <main id="main-content" className="app-main" tabIndex={-1}>
+          <main id="main-content" className="app-main law-glass" tabIndex={-1}>
             {/* Só a troca de módulo pelo menu anima o conteúdo; as demais navegações e atualizações trocam na hora. */}
             <ViewTransition update={{ [MODULE_SWITCH[0]]: 'law-module', default: 'none' }} default="none">
               <div className="app-main__view">{children}</div>

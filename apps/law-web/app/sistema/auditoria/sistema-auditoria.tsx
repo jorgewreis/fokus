@@ -126,7 +126,7 @@ function UnitChanges() {
       {!data ? <LoadingState variant="list" label="Carregando registros…" /> : data.events.length === 0 ? (
         <StateCard tone="plain" title="Nenhum registro"><p>Nenhuma alteração corresponde aos filtros escolhidos.</p></StateCard>
       ) : (
-        <section className="audit-list">
+        <section className="audit-list law-glass">
           <header className="audit-list__head">
             <h2>Alterações</h2>
             <p>{data.events.length} {data.events.length === 1 ? 'registro' : 'registros'}, do mais recente ao mais antigo{data.truncated ? '. Há mais registros: use os filtros para refinar.' : ''}</p>

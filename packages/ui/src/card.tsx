@@ -33,7 +33,7 @@ export type StateCardProps = {
  */
 export function StateCard({ title, tone = 'status', eyebrow, titleId, as = 'section', className, children }: StateCardProps) {
   return (
-    <Card as={as} className={['route-state', className].filter(Boolean).join(' ')} role={tone === 'plain' ? undefined : tone} aria-labelledby={titleId}>
+    <Card as={as} className={['route-state law-glass', className].filter(Boolean).join(' ')} role={tone === 'plain' ? undefined : tone} aria-labelledby={titleId}>
       {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
       <h2 id={titleId}>{title}</h2>
       {children}

@@ -138,7 +138,7 @@ function RuleList({ data, onChanged }: { data: Data; onChanged: () => void }) {
         ))}
       </div>
       <div className="hierarchy-split">
-        <section className="hierarchy-card" style={stagger(3)} aria-label="Mapa da hierarquia">
+        <section className="hierarchy-card law-glass" style={stagger(3)} aria-label="Mapa da hierarquia">
           <header className="hierarchy-card__head"><div><h2>Mapa da hierarquia</h2><p>Clique em uma ligação para editar os limites</p></div></header>
           <ul className="hierarchy-map">
             {rules.map((rule) => (
@@ -198,7 +198,7 @@ function LimitsEditor({ space, rule, onChanged }: { space: LawWorkSpaceSummary; 
   }
 
   return (
-    <section className="hierarchy-card hierarchy-editor" style={stagger(4)} aria-label={`${rule.parentTypeName} contém ${rule.childTypeName}`}>
+    <section className="hierarchy-card law-glass hierarchy-editor" style={stagger(4)} aria-label={`${rule.parentTypeName} contém ${rule.childTypeName}`}>
       <header className="hierarchy-card__head"><div><h2>{rule.parentTypeName} contém {rule.childTypeName}</h2><p>Limites da ligação selecionada</p></div></header>
       <form onSubmit={save} aria-label={`Editar limites de ${rule.parentTypeName} para ${rule.childTypeName}`}>
         <div className="hierarchy-field">

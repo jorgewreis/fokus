@@ -5,7 +5,7 @@
 .pf-card .permissions-field select { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid light-dark(#d0d5dd, oklch(0.35 0.011 259.8)); border-radius: var(--law-radius-xs); color: light-dark(#344054, oklch(0.828 0.038 260.5)); background: light-dark(#fff, oklch(0.245 0.012 300)); font-size: 12px; }
 .pf-card .permissions-field input[aria-invalid='true'] { border-color: light-dark(#B0463A, oklch(0.721 0.141 29.1)); }
 .pf-error { color: light-dark(#B0463A, oklch(0.721 0.141 29.1)); font-size: 12px; font-weight: 500; }
-.pf-hint { color: light-dark(#6B6575, oklch(0.732 0.026 302.5)); font-size: 12px; font-weight: 400; }
+.pf-hint { color: var(--law-ink-soft); font-size: 12px; font-weight: 400; }
 .pf-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; padding-top: 4px; }
 a.fs-btn.pf-link, .pf-actions a.fs-btn, .pf-header-actions a.fs-btn { text-decoration: none; }
 .pf-actions .fs-btn[disabled] { cursor: not-allowed; opacity: .6; }

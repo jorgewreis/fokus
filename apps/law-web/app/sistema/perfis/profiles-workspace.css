@@ -15,9 +15,9 @@
 .perm-matrix__scroll { overflow-x: auto; }
 .perm-matrix__table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .perm-matrix__table th, .perm-matrix__table td { padding: 8px 6px; border-bottom: 1px solid light-dark(#EEEBF2, oklch(0.306 0.009 305.4)); text-align: center; }
-.perm-matrix__table thead th { font-weight: 500; color: light-dark(#6B6575, oklch(0.732 0.026 302.5)); font-size: 12px; }
+.perm-matrix__table thead th { font-weight: 500; color: var(--law-ink-soft); font-size: 12px; }
 .perm-matrix__table tbody th[scope='row'] { text-align: left; font-weight: 400; color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); }
-.perm-matrix__group th { padding-top: 14px; text-align: left; color: light-dark(#6B6575, oklch(0.732 0.026 302.5)); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.perm-matrix__group th { padding-top: 14px; text-align: left; color: var(--law-ink-soft); font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .perm-matrix__profile {
   position: relative; border: 0; background: transparent; padding: 4px 8px; border-radius: var(--law-radius-xs); font: inherit; color: inherit; cursor: pointer;
 }
@@ -39,8 +39,8 @@
   display: grid; grid-template-columns: 140px 220px minmax(0, 1fr); gap: 12px; align-items: baseline;
   padding: 8px 0; border-top: 1px solid light-dark(#EEEBF2, oklch(0.306 0.009 305.4)); font-size: 13px;
 }
-.perm-events__list time { color: light-dark(#6B6575, oklch(0.732 0.026 302.5)); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; }
-.perm-events__list span { color: light-dark(#6B6575, oklch(0.732 0.026 302.5)); }
+.perm-events__list time { color: var(--law-ink-soft); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; }
+.perm-events__list span { color: var(--law-ink-soft); }
 
 @media (max-width: 720px) {
   .perm-events__list li { grid-template-columns: minmax(0, 1fr); gap: 2px; }

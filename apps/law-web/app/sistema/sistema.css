@@ -48,17 +48,17 @@
 
 .perm-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .perm-card__head h2 { margin: 0; color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font-size: 15px; letter-spacing: -0.01em; }
-.perm-card__head p { margin: 2px 0 0; color: light-dark(#6B6575, oklch(0.732 0.026 302.5)); font-size: 12px; }
+.perm-card__head p { margin: 2px 0 0; color: var(--law-ink-soft); font-size: 12px; }
 
 /* Indicadores */
 .perm-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
 .perm-kpi { display: flex; flex-direction: column; gap: 4px; }
-.perm-kpi > span { color: light-dark(#6B6575, oklch(0.732 0.026 302.5)); font-size: 12px; }
+.perm-kpi > span { color: var(--law-ink-soft); font-size: 12px; }
 .perm-kpi > strong {
   display: inline-flex; align-items: baseline; color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7));
   font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-weight: 400; font-size: 48px; line-height: 1;
 }
-.perm-kpi > small { color: light-dark(#6B6575, oklch(0.732 0.026 302.5)); font-size: 12px; }
+.perm-kpi > small { color: var(--law-ink-soft); font-size: 12px; }
 
 .perm-insight {
   margin: 0 0 12px; padding: 10px 14px; border-radius: var(--law-radius-sm); border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.02 302.9));
@@ -95,5 +95,4 @@
 .perm-menu { position: fixed; z-index: 1000; min-width: 168px; padding: 4px; border: 1px solid light-dark(#d9d3e3, oklch(0.347 0.02 302.9)); border-radius: var(--law-radius-md); background: light-dark(#fff, oklch(0.245 0.012 300)); box-shadow: 0 8px 24px light-dark(rgba(0, 0, 0, 0.12), oklch(0 0 300 / 0.264)); text-align: left; }
 .perm-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--law-radius-sm); background: transparent; text-align: left; cursor: pointer; font: inherit; }
 .perm-menu button:hover, .perm-menu button:focus-visible { background: light-dark(#f3f0f8, oklch(0.2 0.011 303.1)); }
-.law-app-shell:has(.permissions-page) { background: radial-gradient(900px 520px at 4% 0%, light-dark(rgb(183 190 126 / .34), oklch(0.498 0.085 113.5 / 0.34)), transparent 62%), radial-gradient(900px 560px at 100% 0%, light-dark(rgb(59 31 92 / .16), oklch(0.863 0.081 301.7 / 0.16)), transparent 60%), linear-gradient(180deg, light-dark(#efe9f7, oklch(0.307 0.018 305.3)) 0%, light-dark(#f6f5f1, oklch(0.211 0.005 95.1)) 55%, light-dark(#f0f2e2, oklch(0.3 0.019 112.6)) 100%); }
 @keyframes perm-subs-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }

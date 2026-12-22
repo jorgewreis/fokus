@@ -1,7 +1,7 @@
 /* Regras vindas de ../sistema.css (REI-777): só este componente as desenha, então carregam com ele. */
 /* Substituições de chefia em linha do tempo (REI-674, proposta C). */
 .perm-subs { margin-bottom: 16px; }
-.perm-subs__scale { display: grid; grid-template-columns: 230px 1fr 40px; gap: 12px; color: light-dark(#6B6575, oklch(0.732 0.026 302.5)); font-size: 12px; }
+.perm-subs__scale { display: grid; grid-template-columns: 230px 1fr 40px; gap: 12px; color: var(--law-ink-soft); font-size: 12px; }
 .perm-subs__ticks { display: flex; justify-content: space-between; }
 .perm-subs__list { list-style: none; margin: 4px 0 0; padding: 0; }
 .perm-subs__row { display: grid; grid-template-columns: 230px 1fr 40px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid light-dark(#EEEAF3, oklch(0.307 0.011 306)); }

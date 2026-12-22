@@ -63,7 +63,7 @@ describe('KpiTile', () => {
       title: 'Processos cadastrados', value: 1234, unit: 'na unidade', hint: 'dica',
       change: { delta: 3, period: '7 dias', worseWhenUp: true },
     }));
-    expect(html).toMatch(/<article class="kpi-tile"[^>]*aria-labelledby="([^"]+)"><h2 id="\1" class="kpi-tile__title">Processos cadastrados<\/h2>/);
+    expect(html).toMatch(/<article class="kpi-tile law-glass"[^>]*aria-labelledby="([^"]+)"><h2 id="\1" class="kpi-tile__title">Processos cadastrados<\/h2>/);
     expect(html).toContain('<span class="kpi-number kpi-number--pending">1.234</span>');
     expect(html).not.toContain('number-flow');
     expect(html).toContain('kpi-change--worse');

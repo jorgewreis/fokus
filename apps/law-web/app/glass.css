@@ -1,0 +1,36 @@
+/* Vidro e neon de todas as telas: a composição do menu lateral (navigation.css) na barra superior, no painel da página e nos
+   cartões. É a única receita de superfície; um cartão novo leva a classe law-glass em vez de definir fundo, borda e sombra. */
+:root {
+  --glass-a: light-dark(rgb(255 255 255 / .5), rgb(125 160 178 / .17));
+  --glass-b: light-dark(rgb(240 241 248 / .46), rgb(105 118 150 / .13));
+  --glass-sheen: light-dark(rgb(255 255 255 / .62), rgb(255 255 255 / .045));
+  --neon-a: light-dark(#a9d60f, #6fd9ec);
+  --neon-b: light-dark(#9145ff, #b58cff);
+  --neon-edge: light-dark(#e2f58a, #c4f6ff);
+  --halo-a: light-dark(rgb(190 240 30 / .3), rgb(74 207 237 / .13));
+  --halo-b: light-dark(rgb(145 69 255 / .22), rgb(147 108 248 / .17));
+}
+.law-app-shell .law-glass {
+  border-color: transparent;
+  /* Reflexo diagonal de borda seca, sobre o vidro. O fundo da página, um só, aparece por trás. */
+  background: linear-gradient(105deg, var(--glass-sheen) 0 min(38%, 300px), transparent calc(min(38%, 300px) + 1px)) padding-box, linear-gradient(165deg, var(--glass-a), var(--glass-b)) padding-box;
+  box-shadow: -4px 0 20px -4px var(--halo-a), 4px 0 22px -4px var(--halo-b), inset 0 0 20px light-dark(rgb(255 255 255 / .5), rgb(170 200 220 / .07));
+}
+:where(.law-glass) { position: relative; --law-glass-r: var(--law-radius-card); }
+.app-topbar, .app-main { --law-glass-r: var(--law-radius-xl); }
+/* O contorno fica dentro da caixa: os cartões que cortam o conteúdo não o cortam. */
+.law-app-shell .law-glass::after {
+  content: ''; position: absolute; inset: 0; padding: 1.5px; border-radius: var(--law-glass-r); pointer-events: none;
+  background: radial-gradient(130px at 100% 50%, var(--neon-b), transparent), linear-gradient(115deg, var(--neon-edge), var(--neon-a) 16%, light-dark(rgb(200 216 120 / .55), rgb(160 200 215 / .32)) 42%, light-dark(rgb(186 150 255 / .6), rgb(170 150 225 / .4)) 62%, var(--neon-b) 84%, var(--neon-edge));
+  mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0);
+}
+/* Sob o mouse ou com o foco dentro, o neon do cartão acende. */
+.law-glass:not(.app-main, .app-topbar):is(:hover, :focus-within) { --halo-a: light-dark(rgb(190 240 30 / .6), rgb(74 207 237 / .32)); --halo-b: light-dark(rgb(145 69 255 / .42), rgb(147 108 248 / .38)); }
+/* Telas feitas só de cartões não têm painel por trás deles. */
+.law-app-shell .app-main:has(.home) { background: none; box-shadow: none; }
+.law-app-shell .app-main:has(.home)::after { content: none; }
+/* No celular, a barra e o painel vão de ponta a ponta; dentro do site da Vara, a barra some. */
+@media (max-width: 767px) { .law-app-shell :is(.app-topbar, .app-main) { box-shadow: none; } .law-app-shell :is(.app-topbar, .app-main)::after { content: none; } }
+.law-app-shell[data-legacy-host='true'] .app-topbar { box-shadow: none; }
+.law-app-shell[data-legacy-host='true'] .app-topbar::after { content: none; }
+@media (forced-colors: active) { .law-app-shell .law-glass { border-color: CanvasText; } .law-app-shell .law-glass::after { content: none; } }

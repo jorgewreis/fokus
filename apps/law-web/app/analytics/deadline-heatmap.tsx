@@ -107,7 +107,7 @@ export function DeadlineMapCard({ spaceId, index }: { spaceId: string; index: nu
   const { days, failed } = useCentralDeadlines(`/workspaces/${encodeURIComponent(spaceId)}`, MAP_DAYS);
   const head = 'analytics-deadline-map';
   return (
-    <section className="analytics__card fs-card analytics__card--heatmap" style={stagger(index)} aria-labelledby={head}>
+    <section className="analytics__card law-glass fs-card analytics__card--heatmap" style={stagger(index)} aria-labelledby={head}>
       <CardHead id={head} title={MAP_TITLE} subtitle={`Tarefas com prazo em cada dia dos últimos ${MAP_DAYS} dias, hoje incluído`}>
         {days && <ChartExportMenu title={MAP_TITLE} />}
       </CardHead>

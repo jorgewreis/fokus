@@ -11,21 +11,21 @@ describe('LoadingState', () => {
     const html = render({ label: 'Carregando tarefas…', variant: 'list' });
     expect(html).toMatch(/^<div class="law-skeleton law-skeleton--list" role="status">/);
     expect(html).toContain('<span class="visually-hidden">Carregando tarefas…</span>');
-    expect(html).toContain('<span class="law-skeleton__list" aria-hidden="true">');
+    expect(html).toContain('<span class="law-skeleton__list law-glass" aria-hidden="true">');
     expect(html).not.toContain('aria-busy');
   });
 
   it('draws as many rows, cards or tiles as asked, with a default per shape', () => {
     expect(count(render({ label: 'x', variant: 'list' }), 'law-skeleton__row')).toBe(6);
     expect(count(render({ label: 'x', variant: 'list', count: 2 }), 'law-skeleton__row')).toBe(2);
-    expect(count(render({ label: 'x', variant: 'cards', count: 5 }), 'law-skeleton__card')).toBe(5);
-    expect(count(render({ label: 'x', variant: 'kpis' }), 'law-skeleton__kpi')).toBe(4);
+    expect(count(render({ label: 'x', variant: 'cards', count: 5 }), 'law-skeleton__card law-glass')).toBe(5);
+    expect(count(render({ label: 'x', variant: 'kpis' }), 'law-skeleton__kpi law-glass')).toBe(4);
   });
 
   it('combines indicators and cards on dashboards', () => {
     const html = render({ label: 'x', variant: 'dashboard', count: 2 });
-    expect(count(html, 'law-skeleton__kpi')).toBe(4);
-    expect(count(html, 'law-skeleton__card')).toBe(2);
+    expect(count(html, 'law-skeleton__kpi law-glass')).toBe(4);
+    expect(count(html, 'law-skeleton__card law-glass')).toBe(2);
   });
 
   it('keeps the same line widths on every render, so the shape does not jump', () => {

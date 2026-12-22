@@ -232,7 +232,7 @@ export interface KpiTileProps {
 export function KpiTile({ title, value, unit, hint, alert, change, series, index = 0, className }: KpiTileProps) {
   const titleId = useId();
   return (
-    <article className={className ? `kpi-tile ${className}` : 'kpi-tile'} style={{ '--i': index } as CSSProperties} aria-labelledby={titleId}>
+    <article className={className ? `kpi-tile law-glass ${className}` : 'kpi-tile law-glass'} style={{ '--i': index } as CSSProperties} aria-labelledby={titleId}>
       <h2 id={titleId} className="kpi-tile__title">{title}</h2>
       <p className={alert ? 'kpi-tile__value kpi-tile__value--alert' : 'kpi-tile__value'}>
         <KpiNumber value={value} />

@@ -31,7 +31,7 @@
       --fs-color-border: var(--law-border);
       --fs-color-surface: var(--law-surface);
       /* Fundo de passagem do mouse: o fundo da página no claro; no escuro, um tom acima da superfície. */
-      --fs-color-subtle: light-dark(#f6f5f1, oklch(0.305 0.007 91.5));
+      --fs-color-subtle: light-dark(#f6f5f1, oklch(0.325 0.03 245));
     }
   }
 }

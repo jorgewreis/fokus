@@ -294,6 +294,7 @@ for (const { width, top, height } of [{ width: 767, top: 8, height: 56 }, { widt
     await page.goto('/tasks');
     await expect(page.locator('.law-app-shell')).toHaveAttribute('data-legacy-host', 'false');
     const standaloneBar = await page.locator('.app-topbar').boundingBox();
-    expect(standaloneBar!.y).toBeLessThan(16);
+    // A barra começa na linha do menu lateral, a 20 px da janela.
+    expect(standaloneBar!.y).toBeLessThanOrEqual(20);
   });
 }

@@ -4,7 +4,7 @@
 .tasks-list-display--standard { width: 100%; max-width: 1600px; margin-inline: auto; }
 .tasks-list-display--wide { width: 100%; max-width: none; }
 .tasks-space { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12px; }
-.tasks-panel { background: var(--law-surface); border: 1px solid var(--task-line); border-radius: var(--law-radius-card); }
+.tasks-panel { border: 1px solid var(--task-line); border-radius: var(--law-radius-card); }
 .tasks-toolbar, .tasks-filters, .task-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--task-line); }
 .tasks input[type='search'], .tasks input[type='date'], .tasks select { height: 32px; padding: 0 8px; border: 1px solid light-dark(#c9ced6, oklch(0.447 0.012 259.8)); border-radius: var(--law-radius-md); color: var(--law-ink); background: var(--law-surface); font-size: 13px; }
 .tasks input[type='search'] { width: min(280px, 100%); }

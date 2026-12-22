@@ -258,7 +258,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         {!listed && view.status === 'ready' ? '. Ele pode não aparecer nesta lista se o seu perfil não lê esse grau de sigilo.' : '.'}
       </p>
     )}
-    <section className="tasks-panel processes-panel" aria-label="Lista de processos">
+    <section className="tasks-panel processes-panel law-glass" aria-label="Lista de processos">
       <div className="processes-toolbar">
         <div className="processes-filters">
           <input type="search" placeholder="Buscar por CNJ ou nome da parte" aria-label="Buscar por CNJ ou nome da parte" value={query}
