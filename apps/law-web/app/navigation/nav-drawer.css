@@ -18,12 +18,14 @@
 .app-mobile-menu::backdrop { background: light-dark(rgb(32 27 45 / .46), rgb(5 8 14 / .55)); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 /* Entra da esquerda e sai pelo mesmo caminho; nav-drawer.tsx só fecha o dialog depois da saída (data-closing). */
 .app-mobile-menu[open] { animation: nav-drawer-in var(--law-motion-duration-fast) var(--law-motion-ease-out) backwards; }
-.app-mobile-menu[open]::backdrop { animation: nav-drawer-fade var(--law-motion-duration-fast) ease-out backwards; }
+.app-mobile-menu[open]::backdrop { animation: nav-backdrop-in var(--law-motion-duration-fast) ease-out backwards; }
 .app-mobile-menu[data-closing] { animation: nav-drawer-out var(--law-motion-duration-quick) var(--law-motion-ease-in) forwards; }
-.app-mobile-menu[data-closing]::backdrop { animation: nav-drawer-out-fade var(--law-motion-duration-quick) ease-in forwards; }
+.app-mobile-menu[data-closing]::backdrop { animation: nav-backdrop-out var(--law-motion-duration-quick) ease-in forwards; }
 @keyframes nav-drawer-in { from { opacity: 0; transform: translateX(-24px) scale(.98); } }
 @keyframes nav-drawer-out { to { opacity: 0; transform: translateX(-24px) scale(.98); } }
 @keyframes nav-drawer-fade { from { opacity: 0; } }
+@keyframes nav-backdrop-in { from { opacity: 0; } }
+@keyframes nav-backdrop-out { to { opacity: 0; } }
 @keyframes nav-drawer-out-fade { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
   .app-mobile-menu[open] { animation-name: nav-drawer-fade; }

@@ -6,7 +6,7 @@ test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: fa
 
 // REI-882: como o menu aparece, abre um módulo e vira gaveta no celular.
 const replies: Replies = { ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'person.read'] } } };
-type Started = { name: string; pseudo: string; duration: number; target: string };
+type Started = { name: string; duration: number; target: string };
 declare global { interface Window { started: Started[]; shifts: number } }
 
 async function open(page: Page, theme: 'light' | 'dark', motion: 'reduce' | 'no-preference') {
@@ -17,7 +17,7 @@ async function open(page: Page, theme: 'light' | 'dark', motion: 'reduce' | 'no-
     document.addEventListener('animationstart', (event) => {
       const target = event.target as Element;
       const animation = target.getAnimations().find((item) => (item as CSSAnimation).animationName === event.animationName);
-      window.started.push({ name: event.animationName, pseudo: event.pseudoElement, duration: Number(animation?.effect?.getComputedTiming().duration ?? 0), target: target.className });
+      window.started.push({ name: event.animationName, duration: Number(animation?.effect?.getComputedTiming().duration ?? 0), target: target.className });
     }, true);
     try {
       new PerformanceObserver((list) => { for (const entry of list.getEntries()) { const shift = entry as unknown as { value: number; hadRecentInput: boolean }; if (!shift.hadRecentInput) window.shifts += shift.value; } }).observe({ type: 'layout-shift', buffered: true });
@@ -112,7 +112,7 @@ test.describe('gaveta', () => {
         await expect(drawer(page)).toBeHidden();
         await expect(trigger(page)).toBeFocused();
         await expect(drawer(page)).toHaveAttribute('data-log', 'finished');
-        const out = await page.evaluate(() => window.started.filter(({ name, pseudo }) => name.startsWith('nav-drawer') && !pseudo));
+        const out = await page.evaluate(() => window.started.filter(({ name }) => name.startsWith('nav-drawer')));
         expect(out.map(({ name }) => name)).toEqual([motion === 'reduce' ? 'nav-drawer-out-fade' : 'nav-drawer-out']);
         if (motion === 'reduce') expect(out[0]!.duration).toBeLessThanOrEqual(150);
       }
