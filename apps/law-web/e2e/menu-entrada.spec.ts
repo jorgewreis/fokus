@@ -137,4 +137,19 @@ test.describe('gaveta', () => {
     await expect(page).toHaveURL(/\/processos\/acervo$/);
     await expect(drawer(page)).toBeHidden();
   });
+
+  test('Escape closes the account list first, then the drawer', async ({ page }) => {
+    await open(page, 'light', 'no-preference');
+    await trigger(page).click();
+    const account = drawer(page).getByRole('button', { name: 'Menu da sua conta' });
+    await account.click();
+    await expect(account).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(account).toHaveAttribute('aria-expanded', 'false');
+    await page.waitForTimeout(400);
+    await expect(drawer(page)).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(drawer(page)).toBeHidden();
+    await expect(trigger(page)).toBeFocused();
+  });
 });

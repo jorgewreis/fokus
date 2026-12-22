@@ -32,13 +32,15 @@ export function NavDrawer({ open, pathname, modules, identity, onClosed }: {
     const desktop = window.matchMedia('(min-width: 768px)');
     const widened = () => { if (desktop.matches) element.close(); };
     desktop.addEventListener('change', widened);
-    return () => desktop.removeEventListener('change', widened);
-  }, [open]);
+    // O navegador só deixa segurar o `cancel` do Esc uma vez: a tecla é tratada antes dele. Na janela, e não no dialog, porque a
+    // lista da conta a escuta no documento: aberta, é ela que fecha, e a gaveta fica.
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); void close(); } };
+    window.addEventListener('keydown', escape);
+    return () => { desktop.removeEventListener('change', widened); window.removeEventListener('keydown', escape); };
+  }, [open, close]);
   return (
     <dialog id="mobile-navigation" className="app-mobile-menu" ref={dialog} aria-label="Navegação" onClose={onClosed}
       onCancel={(event) => { if (event.target !== event.currentTarget) return; event.preventDefault(); void close(); }}
-      // O navegador só deixa segurar o `cancel` do Esc uma vez: a tecla é tratada antes dele.
-      onKeyDown={(event) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); void close(); } }}
       // Toque fora do painel: o alvo é o próprio dialog (o fundo é dele).
       onClick={(event) => { if (event.target === event.currentTarget) void close(); }}>
       <button className="app-mobile-menu__close" type="button" aria-label="Fechar" autoFocus onClick={() => void close()}>

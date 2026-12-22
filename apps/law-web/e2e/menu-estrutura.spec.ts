@@ -37,7 +37,8 @@ for (const [name, width, height] of [['Navegação principal', 1280, 800], ['Nav
     await system.click();
     await expect(system).toHaveAttribute('aria-expanded', 'true');
     await expect(nav.getByRole('button', { name: 'Expedições' })).toHaveAttribute('aria-expanded', 'false');
-    expect((await system.boundingBox())!.y).toBe(before.y);
+    // A gaveta ainda pode estar chegando: menos de um pixel.
+    expect((await system.boundingBox())!.y).toBeCloseTo(before.y, 0);
     const first = nav.getByRole('link', { name: 'Usuários' });
     await expect(first).toBeInViewport({ ratio: 1 });
     expect((await first.boundingBox())!.y).toBeLessThan(before.y);
