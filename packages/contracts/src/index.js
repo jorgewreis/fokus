@@ -315,6 +315,28 @@ export const lawProcessSummarySchema = {
   },
 };
 
+/** Série por dia do painel do Início (REI-895). Nulo é dia sem registro, nunca zero. */
+export const lawProcessDailySeriesSchema = {
+  type: 'object', additionalProperties: false, required: ['timeZone', 'from', 'to', 'days'],
+  properties: {
+    timeZone: { type: 'string' },
+    from: { type: 'string', format: 'date' },
+    to: { type: 'string', format: 'date' },
+    days: {
+      type: 'array', maxItems: 91,
+      items: {
+        type: 'object', additionalProperties: false, required: ['day', 'activeProcesses', 'dueSoonTasks', 'movements'],
+        properties: {
+          day: { type: 'string', format: 'date' },
+          activeProcesses: { type: ['integer', 'null'], minimum: 0 },
+          dueSoonTasks: { type: ['integer', 'null'], minimum: 0 },
+          movements: { type: ['integer', 'null'], minimum: 0 },
+        },
+      },
+    },
+  },
+};
+
 /** Saúde da fila DataJud/DJEN no módulo Processos (REI-853): pendentes e esgotadas para quem lê processos. */
 export const lawConsultationHealthSchema = {
   type: 'object', additionalProperties: false,

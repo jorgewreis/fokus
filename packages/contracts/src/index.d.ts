@@ -258,6 +258,24 @@ export interface LawProcessSummary {
   generatedAt: string;
 }
 
+/** Um dia civil da unidade na série do painel do Início (REI-895). Nulo é dia sem registro, nunca zero. */
+export interface LawProcessDailySeriesDay {
+  day: string;
+  /** Processos não arquivados no dia. */
+  activeProcesses: number | null;
+  /** Tarefas abertas que venciam do dia até o quinto dia seguinte. Nulo também para quem não lê tarefas. */
+  dueSoonTasks: number | null;
+  /** Andamentos do DataJud com a data do dia. O dia corrente é sempre nulo, porque não terminou. */
+  movements: number | null;
+}
+export interface LawProcessDailySeries {
+  /** Fuso da unidade em que os dias foram cortados. */
+  timeZone: string;
+  from: string;
+  to: string;
+  days: LawProcessDailySeriesDay[];
+}
+
 /** Saúde da fila DataJud/DJEN no painel de Processos (REI-853). */
 export interface LawConsultationHealth {
   available: boolean;
@@ -578,6 +596,7 @@ export declare const lawProcessSchema: {
 export declare const lawProcessListItemSchema: Record<string, unknown>;
 export declare const lawProcessListSchema: Record<string, unknown>;
 export declare const lawProcessSummarySchema: Record<string, unknown>;
+export declare const lawProcessDailySeriesSchema: Record<string, unknown>;
 export declare const lawConsultationHealthSchema: Record<string, unknown>;
 export declare const LAW_PROCESS_UNIT_SITUATIONS: readonly string[];
 export declare const lawProcessSituationInputSchema: Record<string, unknown>;

@@ -17,7 +17,7 @@
 
 O Law atende várias unidades. Fuso, cidade e marca vêm da unidade, nunca do código:
 
-- **Fuso**: `law_units.time_zone` (REI-830), lido por `unitTimeZones(pool)` e `unitZoneOf(db, scope)`. Calendário de dias úteis, código das tarefas, filtros da Auditoria, aviso de consulta ao tribunal e pareamento de movimentos usam o fuso da unidade. Os jobs diários (retrato da Central, subida de prioridade, ajuste de prazos) rodam com `BackgroundJobs.dailyInZones`: uma vez por fuso em uso, no horário local pedido, sem recuperar ao subir o servidor.
+- **Fuso**: `law_units.time_zone` (REI-830), lido por `unitTimeZones(pool)` e `unitZoneOf(db, scope)`. Calendário de dias úteis, código das tarefas, filtros da Auditoria, aviso de consulta ao tribunal e pareamento de movimentos usam o fuso da unidade. Os jobs diários (retrato da Central, registro diário de processos, subida de prioridade, ajuste de prazos) rodam com `BackgroundJobs.dailyInZones`: uma vez por fuso em uso, no horário local pedido, sem recuperar ao subir o servidor.
 - **Identidade institucional**: tribunal, comarca, vara, código do órgão no CNJ, logotipo (https) e e-mail vêm do setor no Cloud (`PATCH /api/law/units/{id}`, só o administrador) e chegam ao Law no resumo da unidade (`law_unit_profile`, migração 078). O logotipo só carrega das origens de `LAW_WEB_BRAND_IMAGE_ORIGINS` (lida no build, entra no `img-src` da CSP).
 - **Guarda estática**: `apps/law-api/test/unit-scope-guard.test.ts` recusa consulta a tabela `law_*` sem `organization_id` (salvo tabelas globais, fragmentos de escopo nomeados e as rotinas entre unidades listadas com motivo) e recusa `America/Bahia` fora de `unit-time-zone.ts`, deslocamento `-03:00` e o nome da cidade piloto no código do servidor.
 
