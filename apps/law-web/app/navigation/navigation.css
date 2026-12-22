@@ -142,7 +142,8 @@
 .law-navigation__ring { position: absolute; inset: -1px; border: 2px solid var(--nav-badge); border-radius: 999px; animation: law-nav-ring var(--law-motion-duration-slower) ease-out both; }
 @keyframes law-nav-ring { to { opacity: 0; transform: scale(1.9); } }
 
-.law-navigation__footer { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 12px; padding: 14px 4px 0; border-top: 1px dashed var(--nav-line); }
+.law-navigation__footer { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 12px; padding: 16px 4px 0; background: radial-gradient(var(--nav-line) .8px, transparent 1.3px) 0 0 / 7px 5px repeat-x; }
+/* O divisor é uma linha pontilhada; os três LEDs do tema escuro estão em nav-scene.css. */
 /* A Gestão do Sistema fica no rodapé e abre para cima: o botão não sai do lugar e a lista de módulos encolhe. */
 .law-navigation__footer .law-navigation__section { display: flex; flex-direction: column-reverse; min-height: 0; }
 .law-navigation__footer .law-navigation__panel { max-height: 34dvh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--nav-line) transparent; }

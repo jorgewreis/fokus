@@ -104,12 +104,12 @@ export function contrastProblems(target: Page | Frame): Promise<ContrastProblem[
 type Label = { text: string; rgb: number[]; x: number; y: number; width: number; height: number };
 
 /**
- * O pior contraste de cada texto do menu lateral com os pixels que estão atrás dele, lidos da captura da tela. Serve onde
+ * O pior contraste de cada texto do menu lateral (ou de outra região, com `root`) com os pixels que estão atrás dele, lidos da captura da tela. Serve onde
  * contrastProblems não alcança: vidro e degradês. Precisa de installRgb.
  */
-export async function worstContrast(page: Page, nav: Locator): Promise<Array<{ text: string; ratio: number; ground: string }>> {
+export async function worstContrast(page: Page, nav: Locator, root = '.law-navigation'): Promise<Array<{ text: string; ratio: number; ground: string }>> {
   // Sem transição, que fica até o fim do teste: ao devolver a cor do texto, o WebKit a animava, e a leitura seguinte via texto transparente.
-  await page.addStyleTag({ content: '.law-navigation * { transition: none !important; }' });
+  await page.addStyleTag({ content: `${root} * { transition: none !important; }` });
   const labels = await nav.evaluate((root) => {
     const found: Label[] = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -124,7 +124,7 @@ export async function worstContrast(page: Page, nav: Locator): Promise<Array<{ t
       // Fora da tela, ou rolado para trás de outra região do menu: não há texto para ler.
       const seen = [box.top + 1, box.bottom - 1].every((y) => {
         const hit = document.elementFromPoint(box.x + box.width / 2, y);
-        return hit !== null && (parent.contains(hit) || hit.contains(parent)) && hit.closest('a, button, .law-navigation__brand, p') !== null;
+        return hit !== null && (parent.contains(hit) || hit.contains(parent)) && hit.closest('a, button, .law-navigation__brand, p, main, footer') !== null;
       });
       if (!seen) continue;
       const rgb = window.lawRgb(getComputedStyle(parent).color).match(/[\d.]+/g)!.map(Number);
@@ -132,7 +132,7 @@ export async function worstContrast(page: Page, nav: Locator): Promise<Array<{ t
     }
     return found;
   });
-  const hide = await page.addStyleTag({ content: '.law-navigation * { color: transparent !important; } .law-navigation :is(svg, img) { visibility: hidden; }' });
+  const hide = await page.addStyleTag({ content: `${root} * { color: transparent !important; } ${root} :is(svg, img) { visibility: hidden; }` });
   // Dois quadros: garante que a captura já saia sem o texto.
   await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
   const png = (await page.screenshot({ scale: 'css' })).toString('base64');
