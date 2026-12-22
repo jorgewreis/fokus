@@ -36,8 +36,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect.poll(async () => (await entries(page)).filter(({ name }) => name === 'law-nav-item').length).toBeGreaterThan(3);
     const seen = await entries(page);
     expect(seen.filter(({ name }) => name === 'law-nav-enter')).toHaveLength(1);
-    // O contorno só acende no escuro.
-    expect(seen.filter(({ name }) => name === 'law-nav-fade')).toHaveLength(theme === 'dark' ? 1 : 0);
+    // O contorno acende junto, nos dois temas.
+    expect(seen.filter(({ name }) => name === 'law-nav-fade')).toHaveLength(1);
     await expect(page.locator('html')).not.toHaveAttribute('data-nav-enter');
     const total = (await entries(page)).length;
     const nav = page.getByRole('navigation', { name: 'Navegação principal' });

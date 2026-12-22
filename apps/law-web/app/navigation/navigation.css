@@ -1,5 +1,5 @@
 /* Menu lateral e gaveta do celular (REI-876). Carregado depois de styles.css, cuja cor de link empata em especificidade. */
-/* Vidro do menu (REI-877). No claro, o mesmo vidro neutro dos cartões, com borda oliva e lilás; no escuro, placa translúcida
+/* Vidro do menu (REI-877). No claro, o mesmo vidro neutro dos cartões, com contorno neon verde-lima e violeta; no escuro, placa translúcida
    azulada com contorno ciano e violeta. Sem desfoque: atrás do painel só há o fundo da página. */
 .law-navigation, .app-mobile-menu {
   --law-radius-nav: 14px;
@@ -8,15 +8,16 @@
   --nav-line: light-dark(rgb(59 31 92 / .16), rgb(200 215 235 / .34));
   --nav-card: light-dark(rgb(255 255 255 / .4), rgb(190 205 220 / .12));
   --nav-accent: light-dark(#3b1f5c, #6df3f7);
-  --nav-led: light-dark(#3b1f5c, #89fdfc);
+  --nav-led: light-dark(#7d2cff, #89fdfc);
+  --nav-glow: light-dark(rgb(139 60 255 / .7), #5ee7f2);
   --nav-beam: light-dark(rgb(255 255 255 / .9), rgb(190 215 235 / .1));
   --nav-badge: light-dark(#c98a1b, #ebaa45);
-  --nav-cyan: light-dark(rgb(125 134 54 / .85), #6fd9ec);
-  --nav-violet: light-dark(rgb(124 86 178 / .85), #b58cff);
-  --nav-edge: light-dark(rgb(255 255 255 / .98), #c4f6ff);
+  --nav-cyan: light-dark(#a9d60f, #6fd9ec);
+  --nav-violet: light-dark(#9145ff, #b58cff);
+  --nav-edge: light-dark(#e2f58a, #c4f6ff);
 }
-:root[data-law-theme="dark"] :is(.law-navigation, .app-mobile-menu) { --law-radius-nav: 28px; --nav-rise: 24px; --nav-turn: perspective(1400px) rotateX(0deg) rotateY(28deg); }
-[data-law-theme="dark"][data-nav-enter] .law-navigation__rim { animation: law-nav-fade var(--law-motion-duration-slow) backwards; }
+:root[data-law-theme="dark"] :is(.law-navigation, .app-mobile-menu) { --law-radius-nav: 28px; }
+[data-nav-enter] .law-navigation__rim { animation: law-nav-fade var(--law-motion-duration-slow) backwards; }
 
 .law-navigation {
   position: relative;
@@ -31,10 +32,10 @@
   border: 1px solid transparent;
   border-radius: var(--law-radius-nav);
   color: var(--nav-ink);
-  background: linear-gradient(165deg, light-dark(rgb(255 255 255 / .36), rgb(125 160 178 / .3)), light-dark(rgb(255 255 255 / .25), rgb(100 120 140 / .2)) 40%, light-dark(rgb(255 255 255 / .14), rgb(105 110 150 / .24))) border-box;
+  background: linear-gradient(165deg, light-dark(rgb(222 225 234 / .6), rgb(125 160 178 / .3)), light-dark(rgb(212 216 228 / .6), rgb(100 120 140 / .2)) 40%, light-dark(rgb(208 211 226 / .62), rgb(105 110 150 / .24))) border-box;
   box-shadow:
-    -6px 0 26px light-dark(rgb(59 31 92 / .08), rgb(74 207 237 / .2)),
-    6px 0 28px light-dark(rgb(59 31 92 / .08), rgb(147 108 248 / .24)),
+    -6px 0 26px light-dark(rgb(190 240 30 / .5), rgb(74 207 237 / .2)),
+    6px 0 28px light-dark(rgb(145 69 255 / .4), rgb(147 108 248 / .24)),
     inset 0 0 24px light-dark(rgb(255 255 255 / .55), rgb(170 200 220 / .1));
 }
 /* Contorno luminoso, com os pontos de brilho no alto à esquerda e no meio da direita. */
@@ -52,18 +53,18 @@
   background:
     radial-gradient(90px at 8% 0, var(--nav-edge), transparent),
     radial-gradient(130px at 100% 52%, var(--nav-violet), transparent),
-    linear-gradient(var(--nav-angle, 115deg), var(--nav-edge), var(--nav-cyan) 18%, light-dark(rgb(255 255 255 / .3), rgb(160 200 215 / .45)) 42%, light-dark(rgb(255 255 255 / .3), rgb(170 150 225 / .55)) 60%, var(--nav-violet) 80%, var(--nav-edge));
+    linear-gradient(var(--nav-angle, 115deg), var(--nav-edge), var(--nav-cyan) 18%, light-dark(rgb(200 216 120 / .8), rgb(160 200 215 / .45)) 42%, light-dark(rgb(186 150 255 / .8), rgb(170 150 225 / .55)) 60%, var(--nav-violet) 80%, var(--nav-edge));
   background-clip: padding-box;
   background-origin: padding-box;
   mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0);
 }
-/* Luz sobre a face, recortada pelo painel: corte diagonal de borda seca, espessura da placa (só no escuro) e um clarão. O corte, o clarão
+/* Luz sobre a face, recortada pelo painel: corte diagonal de borda seca, espessura da placa e um clarão. O corte, o clarão
    e o ângulo do contorno são movidos por use-nav-light.ts; aqui ficam os valores de repouso. `will-change` dá a cada um a sua
    camada: sem isso, mover a luz repinta o painel inteiro a cada quadro (REI-883). */
 .law-navigation__shine { position: absolute; z-index: -1; inset: 0; overflow: hidden; border-radius: var(--law-radius-nav); pointer-events: none; }
-.law-navigation__shine::before { content: ''; position: absolute; inset: 0 0 0 -30px; clip-path: polygon(0 0, 80% 0, 0 105%); transform: translateX(var(--nav-sheen, 0)); will-change: transform; background: light-dark(rgb(255 255 255 / .3), rgb(255 255 255 / .085)); }
-.law-navigation__shine::after { content: ''; position: absolute; inset: 0 4px 6px 6px; border-radius: var(--law-radius-nav); box-shadow: 0 0 0 1px light-dark(transparent, rgb(200 235 245 / .22)), 0 0 0 9px light-dark(transparent, rgb(190 235 245 / .13)); }
-.law-navigation__shine span { position: absolute; inset: 0 auto auto 0; width: 160%; margin: -80%; aspect-ratio: 1; transform: translate(90px, 170px); will-change: transform; background: radial-gradient(closest-side, light-dark(rgb(255 255 255 / .5), rgb(190 225 240 / .05)), transparent); }
+.law-navigation__shine::before { content: ''; position: absolute; inset: 0 0 0 -30px; clip-path: polygon(0 0, 80% 0, 0 105%); transform: translateX(var(--nav-sheen, 0)); will-change: transform; background: linear-gradient(to bottom right, light-dark(rgb(255 255 255 / .3), rgb(255 255 255 / .085)), light-dark(rgb(255 255 255 / .8), rgb(255 255 255 / .085)) 42%); }
+.law-navigation__shine::after { content: ''; position: absolute; inset: 0 4px 6px 6px; border-radius: var(--law-radius-nav); box-shadow: 0 0 0 1px light-dark(rgb(255 255 255 / .9), rgb(200 235 245 / .22)), 0 0 0 9px light-dark(rgb(255 255 255 / .38), rgb(190 235 245 / .13)); }
+.law-navigation__shine span { position: absolute; inset: 0 auto auto 0; width: 160%; margin: -80%; aspect-ratio: 1; transform: translate(90px, 170px); will-change: transform; background: radial-gradient(closest-side, light-dark(rgb(255 255 255 / .75), rgb(190 225 240 / .05)), transparent); }
 
 .law-navigation__brand {
   position: relative;
@@ -121,8 +122,8 @@
   border-radius: var(--law-radius-lg);
   background: linear-gradient(95deg, light-dark(rgb(255 255 255 / .55), rgb(150 205 220 / .3)), light-dark(rgb(255 255 255 / .55), rgb(170 170 215 / .24)));
 }
-.law-navigation__pill { box-shadow: 0 1px 10px light-dark(rgb(59 31 92 / .12), rgb(120 235 245 / .27)), inset 0 0 8px -3px light-dark(transparent, #89fdfc), inset -6px 0 9px -4px light-dark(transparent, rgb(205 185 255 / .55)); }
-.law-navigation__pill::before, .law-navigation__pill::after { content: ''; position: absolute; top: 9px; bottom: 9px; left: -2px; width: 4px; border-radius: var(--law-radius-xs); background: var(--nav-led); box-shadow: 0 0 12px light-dark(transparent, #5ee7f2); animation: law-nav-breathe 1.9s ease-in-out infinite alternate, law-nav-pulse var(--law-motion-duration-slow) var(--law-motion-duration-quick) ease-out; }
+.law-navigation__pill { box-shadow: 0 1px 12px light-dark(rgb(145 69 255 / .34), rgb(120 235 245 / .27)), inset 0 0 8px -3px light-dark(#a56bff, #89fdfc), inset -6px 0 9px -4px light-dark(#a56bff, rgb(205 185 255 / .55)); }
+.law-navigation__pill::before, .law-navigation__pill::after { content: ''; position: absolute; top: 9px; bottom: 9px; left: -2px; width: 4px; border-radius: var(--law-radius-xs); background: var(--nav-led); box-shadow: 0 0 12px 1px var(--nav-glow); animation: law-nav-breathe 1.9s ease-in-out infinite alternate, law-nav-pulse var(--law-motion-duration-slow) var(--law-motion-duration-quick) ease-out; }
 .law-navigation__pill::before { left: -22px; }
 @keyframes law-nav-breathe { to { opacity: .6; } }
 /* A pílula chegou a outro módulo: os dois LEDs dão um pulso. */
@@ -132,7 +133,7 @@
    animação termina na pose que use-nav-light.ts estiver gravando. */
 [data-nav-enter] .app-sidebar .law-navigation { animation: law-nav-enter var(--law-motion-duration-slow) var(--law-motion-ease-out) backwards; }
 [data-nav-enter] .app-sidebar :is(.law-navigation__section, .law-navigation__exit) { animation: law-nav-item var(--law-motion-duration-base) calc(120ms + var(--i, 6) * 40ms) ease-out backwards; }
-@keyframes law-nav-enter { from { opacity: 0; translate: 0 var(--nav-rise, 10px); transform: var(--nav-turn, none); } }
+@keyframes law-nav-enter { from { opacity: 0; translate: 0 24px; transform: perspective(1400px) rotateX(0deg) rotateY(28deg); } }
 @keyframes law-nav-fade { from { opacity: 0; } }
 @keyframes law-nav-item { from { opacity: 0; translate: -8px; } }
 .law-navigation :is(.law-navigation__module, .module-panel__link).is-active { color: var(--nav-ink); }
