@@ -2,6 +2,7 @@
 
 import { tipProps } from '../hint-layer';
 import { EXPEDITION_PRIORITIES, LAW_ALL_SPACES, LAW_HOME_FILTER_KEYS, LAW_HOME_TITLE_MAX, type ExpeditionPriority, type LawHomeCardFilter, type LawHomeCardId, type LawPeopleSummary, type LawProcessSummary, type LawSystemSummary } from '@fokus/contracts';
+import dynamic from 'next/dynamic';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { lawQuery, taskCatalogQuery, useWorkspaces } from '../../lib/law-query';
@@ -17,6 +18,10 @@ import { documentLabels } from '../pessoas/person-format';
 import { filterQuery, isFilterable, summaryFilterQuery } from './home-layout';
 import { LoadingState } from '@fokus/ui';
 import { IndicatorBody } from './home-indicators';
+
+// Os blocos e o CSS deles chegam sob demanda: só quem os tem no painel os carrega.
+const loadBlocks = () => import('./home-blocks').then((module) => module.BlockBody);
+const BlockBody = dynamic(loadBlocks, { loading: () => <LoadingState variant="lines" label="Carregando…" /> });
 
 type Load<T> = { status: 'idle' } | { status: 'loading' } | { status: 'failed' } | { status: 'ready'; value: T };
 type Summaries = { processes: Load<LawProcessSummary>; people: Load<LawPeopleSummary>; system: Load<LawSystemSummary> };
@@ -54,23 +59,6 @@ function Kpi({ load, value, unit, context, alert }: { load: Load<unknown>; value
           : <p className="central-kpi__ctx"><span>{context}</span></p>}
       </div>
     </div>
-  );
-}
-
-function SituationList({ summary }: { summary: LawProcessSummary }) {
-  const top = summary.situations.slice(0, 5);
-  if (top.length === 0) return <p className="central-note">Nenhum processo com situação.</p>;
-  const max = Math.max(...top.map((item) => item.value));
-  return (
-    <ul className="home-bars">
-      {top.map((item) => (
-        <li key={item.label ?? 'sem'}>
-          <span>{item.label ?? 'Sem situação'}</span>
-          <span className="home-bars__track"><span style={{ width: `${Math.max(4, Math.round((item.value / max) * 100))}%` }} /></span>
-          <strong>{item.value}</strong>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -160,8 +148,9 @@ export function CardBody({ id, base, baseNote, filter }: { id: LawHomeCardId; ba
     return id.startsWith('exp.') ? <FilteredKpi id={id} base={base!} filter={filter} /> : <FilteredSummaryCard id={id} base={base} baseNote={baseNote} filter={filter} />;
   }
   switch (id) {
-    // Desenhados pelo IndicatorBody, com moldura própria.
-    case 'proc.active': case 'exp.dueSoon': case 'proc.hearings': case 'exp.signatures': return null;
+    // Desenhados pelo IndicatorBody e pelo BlockBody, com moldura própria.
+    case 'proc.active': case 'exp.dueSoon': case 'proc.hearings': case 'exp.signatures':
+    case 'proc.movements': case 'proc.situations': case 'exp.nextDeadlines': case 'proc.agenda': return null;
     case 'exp.mine': return <KpiWidget kind="mine" />;
     case 'exp.overdue': return <KpiWidget kind="overdue" />;
     case 'exp.dueToday': return <KpiWidget kind="dueToday" />;
@@ -173,7 +162,6 @@ export function CardBody({ id, base, baseNote, filter }: { id: LawHomeCardId; ba
     case 'proc.withNews': return <Kpi load={processes} value={proc?.withNews ?? null} unit="não vistos" context="Com movimentação nova" alert />;
     case 'proc.noSituation': return <Kpi load={processes} value={proc?.noSituation ?? null} unit="a consultar" context="Sem situação nem andamento" />;
     case 'proc.restricted': return <Kpi load={processes} value={proc?.restricted ?? null} unit="sem consulta externa" context="Sigilo 2 ou mais" />;
-    case 'proc.situations': return proc ? <SituationList summary={proc} /> : processes.status === 'failed' ? <p className="central-note" role="alert">Não foi possível carregar.</p> : <LoadingState variant="lines" label="Carregando…" />;
     case 'pes.total': return <Kpi load={people} value={pes?.total ?? null} unit="na unidade" context="Contatos" />;
     case 'pes.natural': return <Kpi load={people} value={pes?.natural ?? null} unit="contatos e partes" context="Físicas cadastradas" />;
     case 'pes.legal': return <Kpi load={people} value={pes?.legal ?? null} unit="empresas e órgãos" context="Jurídicas cadastradas" />;
@@ -256,6 +244,13 @@ export function HomeCard({ id, base, baseNote, title, filter, locked, removable,
           {canEdit && <span className="home-card__btn home-card__handle home-kpi__grip" aria-hidden="true">⠿</span>}
           {tools}
         </span>
+      </article>
+    );
+  }
+  if (info.block) {
+    return (
+      <article className="home-card home-block" aria-labelledby={`home-${id}`}>
+        <BlockBody block={info.block} base={base} baseNote={baseNote} heading={<>{heading}<span className="home-card__tools">{tools}</span></>} />
       </article>
     );
   }

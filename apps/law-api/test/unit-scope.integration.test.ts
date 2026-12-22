@@ -130,6 +130,9 @@ integration('unit-wide scope and unit time zone in isolated MySQL', { timeout: 6
     ]);
     expect(all.visibleTotal).toBe(5);
     expect(all.quickCounts).toMatchObject({ overdue: 1, dueToday: 2 });
+    // `nearest` (REI-893) ordena as tarefas uma a uma pelo prazo, sem agrupar por espaço ou expedição.
+    const nearest = await listing.listTasks(serverA, 'server', 'all', { open: true, dueFrom: '2026-12-15', sort: 'nearest', pageSize: 2 });
+    expect(nearest.items.map((item) => `${item.spaceId}/${item.id}`)).toEqual([`${spaceA1}/rei830-same`, `${spaceA2}/rei830-same`]);
     // Um grupo de tarefas avulsas por espaço, cada um com o seu espaço.
     expect(all.groups.map((group) => [group.spaceId, group.expeditionId, group.total]).sort()).toEqual([[spaceA1, null, 2], [spaceA2, null, 3]]);
     const lead = await listing.listTasks(leadA, 'lead', 'all', {});

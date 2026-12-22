@@ -13,7 +13,10 @@ export type HomeCardInfo = {
   kpi?: boolean;
   /** Indicador do modelo visual (REI-892): cor própria, minigráfico e o cartão inteiro como link. */
   indicator?: HomeIndicator;
+  /** Bloco do modelo visual (REI-893): moldura sem a aba do módulo e conteúdo próprio. */
+  block?: HomeBlockKind;
 };
+export type HomeBlockKind = 'movements' | 'situations' | 'deadlines' | 'agenda';
 export type HomeIndicator = 'active' | 'dueSoon' | 'hearings' | 'signatures';
 
 /** Os cartões que o Painel geral oferece: os mesmos números dos painéis de cada módulo. */
@@ -22,6 +25,9 @@ export const HOME_CARDS: Readonly<Record<LawHomeCardId, HomeCardInfo>> = {
   'exp.dueSoon': { title: 'Prazos em 5 dias', sub: 'Tarefas abertas que vencem até lá', module: 'Expedições', permission: 'work.read', kpi: true, indicator: 'dueSoon' },
   'proc.hearings': { title: 'Audiências na semana', sub: 'Ainda sem cadastro no Law', module: 'Processos', permission: 'process.read', kpi: true, indicator: 'hearings' },
   'exp.signatures': { title: 'Atos pendentes de assinatura', sub: 'Os seus; para a chefia, os da unidade', module: 'Expedições', permission: 'work.read', kpi: true, indicator: 'signatures' },
+  'proc.movements': { title: 'Movimentação processual', sub: 'Andamentos por dia', module: 'Processos', permission: 'process.read', block: 'movements' },
+  'exp.nextDeadlines': { title: 'Prazos mais próximos', sub: 'As próximas tarefas a vencer', module: 'Expedições', permission: 'work.read', block: 'deadlines' },
+  'proc.agenda': { title: 'Agenda de hoje', sub: 'Audiências do dia', module: 'Processos', permission: 'process.read', block: 'agenda' },
   'exp.mine': { title: 'Minhas tarefas', sub: 'Atribuídas a você', module: 'Expedições', permission: 'work.read', kpi: true },
   'exp.overdue': { title: 'Vencidas', sub: 'Prazo antes de hoje', module: 'Expedições', permission: 'work.read', kpi: true },
   'exp.dueToday': { title: 'Vencem hoje', sub: 'Prazo no dia de hoje', module: 'Expedições', permission: 'work.read', kpi: true },
@@ -33,7 +39,7 @@ export const HOME_CARDS: Readonly<Record<LawHomeCardId, HomeCardInfo>> = {
   'proc.withNews': { title: 'Processos com novidade', sub: 'Não vistos nas consultas externas', module: 'Processos', permission: 'process.read', kpi: true },
   'proc.noSituation': { title: 'Processos sem situação', sub: 'A consultar', module: 'Processos', permission: 'process.read', kpi: true },
   'proc.restricted': { title: 'Processos restritos', sub: 'Sem consulta externa', module: 'Processos', permission: 'process.read', kpi: true },
-  'proc.situations': { title: 'Processos por situação', sub: 'As situações mais frequentes', module: 'Processos', permission: 'process.read' },
+  'proc.situations': { title: 'Processos por situação', sub: 'Distribuição atual', module: 'Processos', permission: 'process.read', block: 'situations' },
   'pes.total': { title: 'Pessoas cadastradas', sub: 'Na unidade', module: 'Pessoas', permission: 'person.read', kpi: true },
   'pes.natural': { title: 'Pessoas físicas', sub: 'Contatos', module: 'Pessoas', permission: 'person.read', kpi: true },
   'pes.legal': { title: 'Pessoas jurídicas', sub: 'Empresas e órgãos', module: 'Pessoas', permission: 'person.read', kpi: true },

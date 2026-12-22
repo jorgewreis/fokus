@@ -108,7 +108,7 @@ function Workspaces({ allowed }: { allowed: Allowed }) {
   const [running, setRunning] = useState(false);
   // Um clique em Quadro, Calendário ou Nova expedição no menu lateral reabre a lista na visão pedida.
   // A paleta de comandos (Etapa 4i) também chega aqui com `?q=TAR-…&abrir=<id>`, inclusive com esta página já aberta.
-  const listEntry = ['visao', 'nova', 'q', 'abrir', 'abertas', 'de', 'ate'].map((name) => entryParams.get(name) ?? '').join('|');
+  const listEntry = ['visao', 'nova', 'q', 'abrir', 'abertas', 'de', 'ate', 'ordem'].map((name) => entryParams.get(name) ?? '').join('|');
 
 
   if (failed) {
@@ -174,7 +174,7 @@ function viewFromParam(value: string | null): 'tasks' | 'board' | 'calendar' | '
 /** `?abertas=1&de=AAAA-MM-DD&ate=AAAA-MM-DD`: a lista já filtrada pelo prazo, como o indicador do Início a contou. */
 function entryFilters(params: Pick<URLSearchParams, 'get'>): Partial<TaskFilters> {
   const day = (name: string) => (/^\d{4}-\d{2}-\d{2}$/.test(params.get(name) ?? '') ? params.get(name)! : '');
-  return { open: params.get('abertas') === '1', dueFrom: day('de'), dueTo: day('ate') };
+  return { open: params.get('abertas') === '1', dueFrom: day('de'), dueTo: day('ate'), sort: params.get('ordem') === 'prazo' ? 'due' : '' };
 }
 
 /** Junta os catálogos dos espaços pelo código, para os filtros da lista com todos os espaços. */

@@ -154,7 +154,7 @@ function sparkSegments(values: (number | null)[]): SparkPoint[][] {
 const straight = (points: readonly SparkPoint[]) => points.map(([x, y], index) => `${index ? 'L' : 'M'}${round(x)} ${round(y)}`).join(' ');
 
 /** Curva monotônica: suave, passa por todos os pontos e nunca sobe acima nem desce abaixo de dois vizinhos. */
-function monotone(points: readonly SparkPoint[]): string {
+export function smoothPath(points: readonly SparkPoint[]): string {
   const slope = (index: number) => (points[index + 1]![1] - points[index]![1]) / (points[index + 1]![0] - points[index]![0]);
   const last = points.length - 1;
   const tangent = points.map((_, index) => {
@@ -176,13 +176,13 @@ function monotone(points: readonly SparkPoint[]): string {
  * virarem zero, para não inventar queda. Devolve vazio quando não há ao menos dois pontos.
  */
 export function sparklinePath(values: (number | null)[], { smooth = false }: { smooth?: boolean } = {}): string {
-  return sparkSegments(values).map(smooth ? monotone : straight).join(' ');
+  return sparkSegments(values).map(smooth ? smoothPath : straight).join(' ');
 }
 
 /** A área sob a curva suave, fechada na base; um dia isolado não tem área. */
 export function sparklineArea(values: (number | null)[]): string {
   return sparkSegments(values).filter((points) => points.length > 1)
-    .map((points) => `${monotone(points)} L${round(points[points.length - 1]![0])} ${SPARK_HEIGHT} L${round(points[0]![0])} ${SPARK_HEIGHT} Z`).join(' ');
+    .map((points) => `${smoothPath(points)} L${round(points[points.length - 1]![0])} ${SPARK_HEIGHT} L${round(points[0]![0])} ${SPARK_HEIGHT} Z`).join(' ');
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
