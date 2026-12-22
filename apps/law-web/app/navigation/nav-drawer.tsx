@@ -33,8 +33,8 @@ export function NavDrawer({ open, pathname, modules, identity, onClosed }: {
     const widened = () => { if (desktop.matches) element.close(); };
     desktop.addEventListener('change', widened);
     // O navegador só deixa segurar o `cancel` do Esc uma vez: a tecla é tratada antes dele. Na janela, e não no dialog, porque a
-    // lista da conta a escuta no documento: aberta, é ela que fecha, e a gaveta fica.
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); void close(); } };
+    // lista da conta a escuta no documento: aberta, é ela que fecha, e a gaveta fica. Com outra janela por cima, como a busca, a tecla é dela.
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !event.defaultPrevented && element.contains(event.target as Node)) { event.preventDefault(); void close(); } };
     window.addEventListener('keydown', escape);
     return () => { desktop.removeEventListener('change', widened); window.removeEventListener('keydown', escape); };
   }, [open, close]);

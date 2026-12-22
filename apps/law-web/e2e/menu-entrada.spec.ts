@@ -157,4 +157,17 @@ test.describe('gaveta', () => {
     await expect(drawer(page)).toBeHidden();
     await expect(trigger(page)).toBeFocused();
   });
+
+  test('Escape closes a dialog opened over the drawer and leaves the drawer', async ({ page }) => {
+    await open(page, 'light', 'no-preference');
+    await trigger(page).click();
+    await expect(page.getByRole('button', { name: 'Fechar', exact: true })).toBeFocused();
+    const search = page.locator('dialog[open]:not(#mobile-navigation)');
+    await page.keyboard.press('Control+k');
+    await expect(search).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(search).toHaveCount(0);
+    await page.waitForTimeout(400);
+    await expect(drawer(page)).toBeVisible();
+  });
 });
