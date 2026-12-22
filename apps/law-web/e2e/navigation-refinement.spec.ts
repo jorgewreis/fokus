@@ -84,7 +84,7 @@ test('keeps the active page visible when sidebar animations are disabled', async
   const animations = () => nav.evaluate((element) => element.getAnimations({ subtree: true })
     .filter((item): item is CSSAnimation => item instanceof CSSAnimation)
     .map((item) => item.animationName));
-  expect(await animations()).toEqual(expect.arrayContaining(['law-menu-light']));
+  expect(await animations()).toEqual(expect.arrayContaining(['law-nav-breathe']));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(animations).toEqual([]);
   await expect(current).toHaveAttribute('aria-current', 'page');

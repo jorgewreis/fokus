@@ -1,11 +1,12 @@
 'use client';
 
 import * as m from 'motion/react-m';
-import { useId, useState, type PointerEvent } from 'react';
+import { useId, useRef, useState, type PointerEvent } from 'react';
 import { Icon } from '@fokus/ui';
 import { moduleForPath, type LawModule, type ModuleId } from '../modules';
 import { NavBrand } from './nav-brand';
 import { NavModule } from './nav-item';
+import { useNavLight } from './use-nav-light';
 import { NavUserCard, type NavIdentity } from './nav-user-card';
 
 /** Leva a posição do ponteiro ao item sob ele, para a faixa de luz (navigation.css). Só escreve uma variável: nada é redesenhado pelo React. */
@@ -27,6 +28,8 @@ export function NavPanel({ pathname, modules, identity, onNavigate }: {
   // Ao mudar de módulo, abre o módulo da página nova; o que a pessoa abriu antes à mão se fecha.
   if (shown.route !== routeModule) setShown({ route: routeModule, expanded: routeModule });
   const id = useId();
+  const panel = useRef<HTMLElement>(null);
+  useNavLight(panel, !onNavigate);
   const draw = (module: LawModule) => {
     const open = module.id === shown.expanded && !module.locked;
     return (
@@ -36,8 +39,9 @@ export function NavPanel({ pathname, modules, identity, onNavigate }: {
   };
   const footer = modules.filter((module) => module.footer);
   return (
-    <nav className="law-navigation" aria-label={onNavigate ? 'Navegação móvel' : 'Navegação principal'} onPointerMove={followPointer}>
+    <nav ref={panel} className="law-navigation" aria-label={onNavigate ? 'Navegação móvel' : 'Navegação principal'} onPointerMove={followPointer}>
       <span className="law-navigation__shine" aria-hidden="true"><span /></span>
+      <span className="law-navigation__rim" aria-hidden="true" />
       <NavBrand onNavigate={onNavigate} />
       {identity && <NavUserCard identity={identity} onNavigate={onNavigate} />}
       <m.div layoutScroll className="law-navigation__scroll">{modules.filter((module) => !module.footer).map(draw)}</m.div>

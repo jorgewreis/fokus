@@ -13,6 +13,7 @@ for (const theme of ['light', 'dark'] as const) {
     test(`keeps every menu text readable over the glass, wherever the light is: ${name}, ${theme} theme`, async ({ page }) => {
       await installRgb(page);
       await page.addInitScript((value) => localStorage.setItem('fokus-law.theme', value), theme);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.setViewportSize({ width, height });
       await mockApi(page, replies);
       await page.goto('/expedicoes/tarefas');
@@ -20,8 +21,10 @@ for (const theme of ['light', 'dark'] as const) {
       const nav = page.getByRole('navigation', { name });
       await expect(nav.getByRole('link', { name: 'Tarefas e expedições' })).toBeVisible();
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      for (const at of [0, 12_000, 23_999]) {
-        await nav.evaluate((element, time) => element.getAnimations({ subtree: true }).forEach((item) => { item.pause(); item.currentTime = time; }), at);
+      // Com movimento reduzido, a luz fica exatamente sob o ponteiro: dá para levá-la a cada canto do painel.
+      const box = (await nav.boundingBox())!;
+      for (const [x, y] of [[0.15, 0.1], [0.5, 0.35], [0.85, 0.55], [0.2, 0.9]] as const) {
+        await page.mouse.move(box.x + box.width * x, box.y + box.height * y);
         const results = await worstContrast(page, nav);
         expect(results.length).toBeGreaterThan(12);
         expect(results.filter((item) => item.ratio < 4.5)).toEqual([]);
