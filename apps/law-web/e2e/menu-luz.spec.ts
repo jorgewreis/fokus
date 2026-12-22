@@ -34,7 +34,7 @@ test('leans away from a far pointer, with the left edge in front, and flattens a
   await open(page, 'dark');
   await page.mouse.move(1430, 20);
   await expect.poll(async () => (await tilt(page)).y).toBeCloseTo(16, 1);
-  expect((await tilt(page)).x).toBeCloseTo(3, 1);
+  await expect.poll(async () => (await tilt(page)).x).toBeCloseTo(3, 1);
   // A borda direita recua para 91% a 95% da altura da esquerda, e o painel não invade o conteúdo.
   const shape = await menu(page).evaluate((element) => {
     const matrix = new DOMMatrix(getComputedStyle(element).transform);

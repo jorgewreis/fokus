@@ -59,7 +59,7 @@ export function useNavLight(ref: RefObject<HTMLElement | null>, tilt: boolean): 
 
       const poised = Math.abs(tiltX.value - lean.x) + Math.abs(tiltY.value - lean.y) < 0.02 && Math.abs(tiltY.speed) < 0.1;
       const resting = poised && Math.abs(x.value - light.x) + Math.abs(y.value - light.y) < 0.002;
-      if (resting && lean.y === 0) [tiltX, tiltY] = [{ value: 0, speed: 0 }, { value: 0, speed: 0 }];
+      if (poised && lean.y === 0) [tiltX, tiltY] = [{ value: 0, speed: 0 }, { value: 0, speed: 0 }];
       // Plano de verdade, sem transformação: o texto volta à nitidez normal.
       const flat = tiltX.value === 0 && tiltY.value === 0;
       put(panel, 'transform', flat ? '' : `perspective(${PERSPECTIVE_PX}px) rotateX(${tiltX.value.toFixed(2)}deg) rotateY(${tiltY.value.toFixed(2)}deg)`);
@@ -104,6 +104,8 @@ export function useNavLight(ref: RefObject<HTMLElement | null>, tilt: boolean): 
     window.addEventListener('pointerup', release, passive);
     window.addEventListener('pointercancel', release, passive);
     window.addEventListener('resize', measure, passive);
+    // Fim da entrada do painel ou da gaveta: a medida feita no meio dela não vale.
+    document.addEventListener('animationend', (event) => { if ((event.target as Element).contains(panel)) measure(); }, passive);
     root.addEventListener('pointerleave', leave, passive);
     panel.addEventListener('focusin', watchUse, passive);
     // No focusout o foco ainda não chegou ao destino.

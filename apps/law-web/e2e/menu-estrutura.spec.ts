@@ -33,6 +33,8 @@ for (const [name, width, height] of [['Navegação principal', 1280, 800], ['Nav
     if (width < 768) await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
     const nav = page.getByRole('navigation', { name });
     const system = nav.getByRole('button', { name: 'Sistema' });
+    // A gaveta termina de entrar antes da medida.
+    if (width < 768) await page.locator('#mobile-navigation').evaluate((drawer) => Promise.all(drawer.getAnimations().map((animation) => animation.finished)).then(() => undefined));
     const before = (await system.boundingBox())!;
     await system.click();
     await expect(system).toHaveAttribute('aria-expanded', 'true');

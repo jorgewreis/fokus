@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { lawSend, type LawAuthorizationView } from '../lib/law-api';
 import { ALL_PROFILES, labelOf, NOTICE_KEY, remembers, switchProfile } from './profile-model';
 import './profile-switcher.css';
@@ -61,7 +61,8 @@ export function ProfileSwitcher({ authorization, children, onLogout, leaving = f
     return () => window.clearTimeout(timer);
   }, [phase]);
 
-  useEffect(() => {
+  // Antes da pintura: quem vê a lista aberta já pode fechá-la com Esc, sem que a tecla chegue à gaveta do menu.
+  useLayoutEffect(() => {
     if (!open) return undefined;
     const outside = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) close(); };
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); close(true); } };

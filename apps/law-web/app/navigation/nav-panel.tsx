@@ -8,6 +8,7 @@ import { moduleForPath, type LawModule, type ModuleId } from '../modules';
 import { NavBrand } from './nav-brand';
 import { NavModule } from './nav-item';
 import { saveRail } from './nav-rail';
+import { useNavEntry } from './nav-entry';
 import { useNavLight } from './use-nav-light';
 import { NavUserCard, type NavIdentity } from './nav-user-card';
 
@@ -35,6 +36,7 @@ export function NavPanel({ pathname, modules, identity, initialRail = false, onN
   const due = useDueBadge(modules.some((module) => module.id === 'expedicoes' && !module.locked && module.items.some((item) => item.permission === 'work.read')));
   const panel = useRef<HTMLElement>(null);
   useNavLight(panel, !onNavigate);
+  useNavEntry(panel, !onNavigate && identity !== undefined);
   const floating = rail && shown.expanded !== null;
   const show = (expanded: ModuleId | null) => setShown({ route: routeModule, expanded });
   function toggleRail() {
@@ -62,10 +64,10 @@ export function NavPanel({ pathname, modules, identity, initialRail = false, onN
   const leave = (event: FocusEvent<HTMLElement>) => {
     if (floating && event.relatedTarget && !event.target.closest('.law-navigation__section')?.contains(event.relatedTarget)) show(null);
   };
-  const draw = (module: LawModule) => {
+  const draw = (module: LawModule, order: number) => {
     const open = module.id === shown.expanded && !module.locked;
     return (
-      <NavModule key={module.id} module={module} active={module.id === routeModule} open={open} panelId={`${id}-${module.id}`} pillId={`${id}-pill`} pathname={pathname} badge={module.id === 'expedicoes' ? due : null} rail={rail}
+      <NavModule key={module.id} module={module} active={module.id === routeModule} open={open} panelId={`${id}-${module.id}`} pillId={`${id}-pill`} pathname={pathname} badge={module.id === 'expedicoes' ? due : null} rail={rail} order={order}
         onToggle={() => show(open ? null : module.id)} onNavigate={onNavigate} />
     );
   };
@@ -79,7 +81,7 @@ export function NavPanel({ pathname, modules, identity, initialRail = false, onN
       <m.div layoutScroll className="law-navigation__scroll">{modules.filter((module) => !module.footer).map(draw)}</m.div>
       {(footer.length > 0 || identity) && (
         <div className="law-navigation__footer">
-          {footer.map(draw)}
+          {footer.map((module, index) => draw(module, modules.length - footer.length + index))}
           {identity && (
             <button type="button" className="law-navigation__exit" disabled={identity.leaving} data-tip={rail ? 'Sair' : undefined} onClick={identity.logout}>
               <span className="law-navigation__mark" aria-hidden="true"><Icon name="log-out" size={22} /></span>
