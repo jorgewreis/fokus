@@ -274,7 +274,8 @@ test('locks the selection and the query while a batch runs and until the rows ar
   const gate = () => new Promise<void>((resolve) => { release = resolve; });
   const calls = await mockApi(page, {
     ...signedIn,
-    'GET /workspaces/space/tasks': () => ({ status: 200, body: list, hold: ++reads === 2 ? gate() : undefined }),
+    // Só as leituras da lista: o selo de prazos do menu (REI-897) lê o mesmo recurso, com o intervalo de vencimento.
+    'GET /workspaces/space/tasks': (url) => ({ status: 200, body: list, hold: !url.searchParams.has('dueFrom') && ++reads === 2 ? gate() : undefined }),
     'PATCH /work-items/loose/assignment': () => ({ status: 403, body: { error: 'unit_policy_denied' }, hold: gate() }),
   });
   await page.goto('/tasks');

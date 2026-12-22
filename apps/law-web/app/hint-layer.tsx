@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './hint-layer.css';
 
-type Shown = { text: string; top: number; bottom: number; left: number; right: number };
+type Shown = { text: string; top: number; bottom: number; left: number; right: number; beside?: number };
 
 const WIDTH = 240;
 
@@ -13,6 +13,7 @@ const WIDTH = 240;
  * Qualquer elemento com `data-tip="texto"` mostra a dica ao passar o mouse ou receber foco; a dica fica num portal,
  * acompanha o elemento ao rolar e fecha com Escape. O texto também vai em `aria-description` do elemento
  * (use a propriedade `tip` de `tipProps`) para continuar disponível a leitores de tela.
+ * Dentro de `data-tip-beside` (o menu lateral), a dica abre à direita desse contêiner, para não cobrir os itens vizinhos.
  */
 export function HintLayer() {
   const [shown, setShown] = useState<Shown | null>(null);
@@ -27,8 +28,9 @@ export function HintLayer() {
       if (!text) return;
       target.current = element;
       const rect = element.getBoundingClientRect();
+      const beside = element.closest('[data-tip-beside]')?.getBoundingClientRect().right;
       setPlace(null);
-      setShown({ text, top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
+      setShown({ text, top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right, beside });
     };
     const hide = () => { target.current = null; setShown(null); setPlace(null); };
     const over = (event: Event) => show((event.target as Element | null)?.closest?.('[data-tip]') ?? null);
@@ -66,6 +68,10 @@ export function HintLayer() {
   useEffect(() => {
     if (!shown || !tip.current) return;
     const height = tip.current.getBoundingClientRect().height;
+    if (shown.beside !== undefined && shown.beside + 12 + WIDTH < window.innerWidth) {
+      setPlace({ top: (shown.top + shown.bottom - height) / 2, left: shown.beside + 12 });
+      return;
+    }
     const centre = shown.left + (shown.right - shown.left) / 2;
     const left = Math.max(8, Math.min(centre - WIDTH / 2, window.innerWidth - WIDTH - 8));
     const above = shown.top - height - 8;
@@ -74,7 +80,7 @@ export function HintLayer() {
 
   if (!shown) return null;
   return createPortal(
-    <div ref={tip} className="hint-tip" role="tooltip" style={{ top: place?.top ?? -9999, left: place?.left ?? -9999, width: WIDTH }}>{shown.text}</div>,
+    <div ref={tip} className="hint-tip" role="tooltip" style={{ top: place?.top ?? -9999, left: place?.left ?? -9999, ...(shown.beside === undefined ? { width: WIDTH } : { maxWidth: WIDTH }) }}>{shown.text}</div>,
     document.body,
   );
 }

@@ -88,7 +88,7 @@ for (const theme of ['light', 'dark'] as const) {
     for (const item of [nav.getByRole('button', { name: 'Expedições' }), nav.getByRole('button', { name: 'Pessoas' }), nav.getByRole('link', { name: 'Tarefas e expedições' }), nav.getByRole('link', { name: 'Quadro' })]) {
       await item.hover({ position: { x: 90, y: 20 } });
       const results = await worstContrast(page, nav);
-      expect(results.map((text) => text.text)).toContain((await item.innerText()).trim());
+      expect(results.map((text) => text.text)).toContain((await item.innerText()).trim().split('\n')[0]);
       expect(results.filter((text) => text.ratio < 4.5)).toEqual([]);
     }
   });
