@@ -1,6 +1,6 @@
 'use client';
 
-import type { LawPendingSignature, LawProcessDailySeries, LawProcessSummary, LawTaskList } from '@fokus/contracts';
+import type { LawProcessDailySeries, LawProcessSummary, LawSignatureCount, LawTaskList } from '@fokus/contracts';
 import { KpiNumber, Skeleton, Sparkline } from '@fokus/ui';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -41,7 +41,7 @@ function DueSoonIndicator({ title, base }: { title: string; base: string }) {
 }
 
 function SignaturesIndicator({ title, base }: { title: string; base: string }) {
-  const reading = useReading<LawPendingSignature[]>(`${base}/signatures`, (items) => items.length);
+  const reading = useReading<LawSignatureCount>(`${base}/signatures/count`, (count) => count.total);
   return <Indicator title={title} {...reading} href="/expedicoes/tarefas?espaco=todos&visao=assinaturas" />;
 }
 

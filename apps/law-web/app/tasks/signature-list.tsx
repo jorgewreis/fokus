@@ -68,7 +68,7 @@ export type SignatureListProps = {
   onSigned: () => void;
 };
 
-/** What waits for the signature of the signed-in user. The document itself never comes here. */
+/** What waits for the signature of the signed-in user and, for whoever leads the unit, of every signer (REI-896). The document itself never comes here. */
 export function SignatureList({ spaceId, items, failed, canSign, canConfigure, onRetry, onSigned }: SignatureListProps) {
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const [signing, setSigning] = useState('');
@@ -110,7 +110,7 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
   }
 
   return (
-    <section className="signature-area" aria-label="Minhas assinaturas pendentes">
+    <section className="signature-area" aria-label="Assinaturas pendentes">
       <p className="task-muted">{SIGNATURE_DISCLAIMER} Dê baixa depois de assinar no sistema de origem.</p>
       <p role="status">{message}</p>
       {failed && (
@@ -119,7 +119,7 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
       {!failed && !source && <LoadingState variant="list" label="Carregando assinaturas…" count={4} />}
       {source?.length === 0 && (
         <EmptyState illustration="inbox" title="Nenhuma assinatura pendente">
-          <p>Nada aguarda a sua assinatura neste espaço.</p>
+          <p>Nada aguarda assinatura neste espaço.</p>
         </EmptyState>
       )}
       {source && source.length > 0 && (
@@ -148,6 +148,7 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
                       <span className="signature-item__meta task-muted">
                         {item.systemName} · pedido em {formatCourtDate(item.requestedAt)}
                         {item.requestedBy ? ` por ${item.requestedBy}` : ''}
+                        {item.isDesignatedSigner === false && item.signerName ? ` · para ${item.signerName} assinar` : ''}
                       </span>
                       <p className="signature-item__next" role="status">
                         <span className="signature-stage__label">Próximo passo</span>

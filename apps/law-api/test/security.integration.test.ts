@@ -1390,6 +1390,13 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const [first] = await signatures.pending(judge, 'judge', spaceId);
     expect(first).toMatchObject({ workItemId: taskId, title: expect.stringMatching(/Minutar ofício$/), systemName: 'Sistema externo sintético' });
     expect(await signatures.pending(lead, 'lead', spaceId)).toEqual([]);
+    // A chefia acompanha o ato da magistrada, sem poder registrar a assinatura dela (REI-896).
+    expect(first).toMatchObject({ isDesignatedSigner: true });
+    const [followed] = await signatures.pending(lead, 'lead', spaceId, true);
+    expect(followed).toMatchObject({ id: first!.id, signerName: first!.signerName, isDesignatedSigner: false });
+    expect(await signatures.countPending(lead, 'lead', spaceId, true)).toEqual({ total: 1, scope: 'unit' });
+    expect(await signatures.countPending(lead, 'lead', spaceId, false)).toEqual({ total: 0, scope: 'own' });
+    expect(await signatures.countPending(judge, 'judge', spaceId, false)).toEqual({ total: 1, scope: 'own' });
     await expect(expeditions.transitionTask(server, 'server', spaceId, taskId, 'completed')).rejects.toBeInstanceOf(SignatureRequiredError);
     await expect(expeditions.completeSignature(lead, 'lead', spaceId, first!.id)).rejects.toBeInstanceOf(SignatureNotFoundError);
 

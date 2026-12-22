@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import {
   lawSignatureSettingsSchema,
   type LawPendingSignature,
+  type LawSignatureCount,
   type LawSignatureChoice,
   type LawSignatureSettings,
   type LawSignatureSettingsView,
@@ -160,9 +161,10 @@ export class SignatureService {
 
   /**
    * What waits for the signature of whoever asks, and only for them. With the space `all` (REI-830), the requests of
-   * every active space of the unit, each one with its space, where the signature is given.
+   * every active space of the unit, each one with its space, where the signature is given. With `everyone` (REI-896), the
+   * requests of all signers: only for who leads the unit, which the route decides. Secrecy applies either way.
    */
-  async pending(session: LawSession, role: LawRole, spaceId: string): Promise<LawPendingSignature[]> {
+  async pending(session: LawSession, role: LawRole, spaceId: string, everyone = false): Promise<LawPendingSignature[]> {
     const scope = await readSpaceScope(this.pool, session, spaceId);
     if (!scope) throw new SignatureWorkspaceNotFoundError();
     const spaces = spaceScopeSql('s', scope);
@@ -171,7 +173,8 @@ export class SignatureService {
       processId: string; cnjDigits: string; requestedAt: Date; dueAt: Date | null;
     }>>(`SELECT s.signature_id AS id, s.space_id AS spaceId, p.process_id AS processId, wi.work_item_id AS workItemId, wi.title, parent.title AS expeditionTitle,
         p.cnj_digits AS cnjDigits, p.confidentiality_level AS confidentialityLevel, s.system_name AS systemName,
-        requester.display_name AS requestedBy, s.requested_at AS requestedAt, wi.due_at AS dueAt
+        requester.display_name AS requestedBy, signer.display_name AS signerName,
+        s.signer_issuer = ? AND s.signer_subject = ? AS isDesignatedSigner, s.requested_at AS requestedAt, wi.due_at AS dueAt
       FROM law_signature_requests AS s
       JOIN law_work_items AS wi ON wi.organization_id = s.organization_id AND wi.unit_id = s.unit_id
         AND wi.space_id = s.space_id AND wi.work_item_id = s.work_item_id
@@ -182,16 +185,40 @@ export class SignatureService {
       LEFT JOIN law_user_unit_assignments AS requester ON requester.issuer = s.requested_by_issuer
         AND requester.subject = s.requested_by_subject AND requester.organization_id = s.organization_id
         AND requester.unit_id = s.unit_id
+      LEFT JOIN law_user_unit_assignments AS signer ON signer.issuer = s.signer_issuer AND signer.subject = s.signer_subject
+        AND signer.organization_id = s.organization_id AND signer.unit_id = s.unit_id
       WHERE s.organization_id = ? AND s.unit_id = ? AND ${spaces.sql} AND s.status = 'pending'
-        AND s.signer_issuer = ? AND s.signer_subject = ? AND ${visibility.sql}
+        ${everyone ? '' : 'AND s.signer_issuer = ? AND s.signer_subject = ?'} AND ${visibility.sql}
       ORDER BY wi.due_at IS NULL, wi.due_at, s.requested_at, s.space_id, s.signature_id`,
-    [session.tenant.organizationId, session.tenant.unitId, ...spaces.values, session.issuer, session.subject, ...visibility.values]);
+    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, ...spaces.values,
+      ...(everyone ? [] : [session.issuer, session.subject]), ...visibility.values]);
     await recordConfidentialAccess(this.pool, session, rows, 'signature.list');
     return rows.map(({ cnjDigits, requestedAt, dueAt, ...row }) => ({
       id: row.id, spaceId: row.spaceId ?? spaceId, workItemId: row.workItemId, title: row.title, expeditionTitle: row.expeditionTitle,
       cnj: cnj(cnjDigits), confidentialityLevel: row.confidentialityLevel, systemName: row.systemName,
       requestedBy: row.requestedBy, requestedAt: requestedAt.toISOString(), dueAt: dueAt?.toISOString() ?? null,
+      signerName: row.signerName, isDesignatedSigner: Boolean(row.isDesignatedSigner),
     }));
+  }
+
+  /** Quantos atos `pending` listaria. Não devolve conteúdo de processo, então pode ser relido sem registrar acesso a sigilo. */
+  async countPending(session: LawSession, role: LawRole, spaceId: string, everyone: boolean): Promise<LawSignatureCount> {
+    const scope = await readSpaceScope(this.pool, session, spaceId);
+    if (!scope) throw new SignatureWorkspaceNotFoundError();
+    const spaces = spaceScopeSql('s', scope);
+    const visibility = processVisibilitySql('p', session, role);
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { total: number | string }>>(`SELECT COUNT(*) AS total
+      FROM law_signature_requests AS s
+      JOIN law_work_items AS wi ON wi.organization_id = s.organization_id AND wi.unit_id = s.unit_id
+        AND wi.space_id = s.space_id AND wi.work_item_id = s.work_item_id
+      LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
+        AND parent.space_id = wi.space_id AND parent.work_item_id = wi.parent_item_id
+      JOIN law_processes AS p ON p.organization_id = wi.organization_id AND p.unit_id = wi.unit_id
+        AND p.process_id = COALESCE(parent.process_id, wi.process_id)
+      WHERE s.organization_id = ? AND s.unit_id = ? AND ${spaces.sql} AND s.status = 'pending'
+        ${everyone ? '' : 'AND s.signer_issuer = ? AND s.signer_subject = ?'} AND ${visibility.sql}`,
+    [session.tenant.organizationId, session.tenant.unitId, ...spaces.values, ...(everyone ? [] : [session.issuer, session.subject]), ...visibility.values]);
+    return { total: Number(rows[0]?.total ?? 0), scope: everyone ? 'unit' : 'own' };
   }
 }
 
@@ -203,10 +230,20 @@ const spaceParams = {
 export function registerSignatureRoutes(app: FastifyInstance, pool: Pool, service = new SignatureService(pool)): void {
   registerDomainErrors(app, signatureErrors);
   type Params = { spaceId: string };
-  app.get<{ Params: Params }>('/workspaces/:spaceId/signatures', { schema: { params: spaceParams }, config: { permission: 'work.read', errors: invalidSigner } },
+  // Sem parâmetro, só o que espera por quem pede. Com `all=true` (REI-896), a chefia recebe os de todos os assinantes da
+  // unidade, e os demais perfis continuam com os próprios: o servidor decide pelo perfil, e a tela não precisa saber.
+  const leads = (roles: readonly LawRole[]) => roles.includes('lead');
+  app.get<{ Params: Params; Querystring: { all?: 'true' | 'false' } }>('/workspaces/:spaceId/signatures', {
+    schema: { params: spaceParams, querystring: { type: 'object', additionalProperties: false, properties: { all: { type: 'string', enum: ['true', 'false'] } } } },
+    config: { permission: 'work.read', errors: invalidSigner },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return service.pending(session, authorization.role, request.params.spaceId, request.query.all === 'true' && leads(authorization.roles));
+  });
+  app.get<{ Params: Params }>('/workspaces/:spaceId/signatures/count', { schema: { params: spaceParams }, config: { permission: 'work.read', errors: invalidSigner } },
     async (request) => {
       const { session, authorization } = lawContext(request);
-      return service.pending(session, authorization.role, request.params.spaceId);
+      return service.countPending(session, authorization.role, request.params.spaceId, leads(authorization.roles));
     });
   app.get<{ Params: Params }>('/workspaces/:spaceId/signature-settings', { schema: { params: spaceParams }, config: { permission: 'work.read', errors: invalidSigner } },
     async (request) => service.readSettings(lawContext(request).session, request.params.spaceId));

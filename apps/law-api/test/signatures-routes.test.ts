@@ -14,7 +14,7 @@ describe('rotas de assinatura', () => {
   let app: FastifyInstance;
   afterEach(async () => { vi.restoreAllMocks(); await app?.close(); });
   function build(permissions: AuthorizationSnapshot['permissions'], role: LawRole = 'server') {
-    app = buildRouteTestApp({ authorization: syntheticAuthorization(permissions, { role }) });
+    app = buildRouteTestApp({ authorization: syntheticAuthorization(permissions, { role, roles: [role] }) });
     // Como em produção: a tabela das expedições (SignerNotFoundError → 409) convive com a sobrescrita destas rotas.
     registerDomainErrors(app, expeditionErrors);
     registerSignatureRoutes(app, {} as Pool);
@@ -33,7 +33,7 @@ describe('rotas de assinatura', () => {
     expect(list.statusCode).toBe(200);
     expect(list.json()).toEqual([]);
     expect(list.headers['cache-control']).toBe('no-store');
-    expect(pending).toHaveBeenCalledWith(actor, 'judge', 'space');
+    expect(pending).toHaveBeenCalledWith(actor, 'judge', 'space', false);
     expect((await app.inject('/workspaces/space/signature-settings')).json()).toEqual({ ...settings, signers: [] });
     expect(readSettings).toHaveBeenCalledOnce();
     expect((await app.inject({ method: 'PUT', url: '/workspaces/space/signature-settings', payload: settings })).statusCode).toBe(403);
@@ -42,6 +42,23 @@ describe('rotas de assinatura', () => {
     build(['work.catalog.manage']);
     expect((await app.inject({ method: 'PUT', url: '/workspaces/space/signature-settings', payload: settings })).statusCode).toBe(204);
     expect(save).toHaveBeenCalledWith(actor, 'space', settings);
+  });
+
+  it('dá os atos de toda a unidade só à chefia, na lista e na contagem (REI-896)', async () => {
+    const pending = vi.spyOn(SignatureService.prototype, 'pending').mockResolvedValue([]);
+    const count = vi.spyOn(SignatureService.prototype, 'countPending').mockResolvedValue({ total: 4, scope: 'unit' });
+    build([], 'lead');
+    expect((await app.inject('/workspaces/all/signatures/count')).statusCode).toBe(403);
+    for (const [role, everyone] of [['lead', true], ['server', false], ['judge', false], ['administrator', false]] as const) {
+      await app.close();
+      build(['work.read'], role);
+      expect((await app.inject('/workspaces/all/signatures?all=true')).statusCode).toBe(200);
+      expect(pending).toHaveBeenLastCalledWith(actor, role, 'all', everyone);
+      expect((await app.inject('/workspaces/all/signatures/count')).json()).toEqual({ total: 4, scope: 'unit' });
+      expect(count).toHaveBeenLastCalledWith(actor, role, 'all', everyone);
+      await app.inject('/workspaces/all/signatures');
+      expect(pending).toHaveBeenLastCalledWith(actor, role, 'all', false);
+    }
   });
 
   it('traduz espaço ausente e assinante inexistente (422 aqui, não o 409 das expedições)', async () => {
