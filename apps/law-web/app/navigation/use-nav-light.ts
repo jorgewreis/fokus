@@ -4,6 +4,8 @@ import { useEffect, type RefObject } from 'react';
 import { ambientAt, lerpAngle, lightAt, REST, springStep, tiltAt, type Point, type Rect, type Spring } from './nav-light';
 
 const PERSPECTIVE_PX = 1400;
+/** Intervalo entre quadros quando só a luz ambiente se move: ela é lenta, e metade dos quadros não faz diferença à vista. */
+const IDLE_MS = 30;
 /** Curso do corte diagonal do vidro de um lado a outro, em px. */
 const SHEEN_PX = 40;
 
@@ -22,49 +24,63 @@ export function useNavLight(ref: RefObject<HTMLElement | null>, tilt: boolean): 
     if (!panel || !rim || !shine || !spot) return undefined;
 
     const root = document.documentElement;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const coarse = window.matchMedia('(pointer: coarse)');
-    const contrast = window.matchMedia('(forced-colors: active)');
+    const calmQuery = window.matchMedia('(prefers-reduced-motion: reduce), (forced-colors: active)');
+    const coarseQuery = window.matchMedia('(pointer: coarse)');
+    // Lidos uma vez e a cada mudança: consultar `matches` a cada quadro custa caro.
+    let calm = calmQuery.matches;
+    let coarse = coarseQuery.matches;
+    let even = false;
     let rect: Rect = { left: 0, top: 0, width: 0, height: 0 };
     let pointer: Point | null = null;
     let busy = false;
     let frame = 0;
+    let idle = false;
     let last = 0;
+    let moved = 0;
+    const written = new Map<string, string>();
+    const put = (element: HTMLElement, name: string, value: string) => { if (written.get(name) !== value) { written.set(name, value); element.style.setProperty(name, value); } };
     let angle: number = REST.angle;
     let [x, y, tiltX, tiltY]: Spring[] = [REST.x, REST.y, 0, 0].map((value) => ({ value, speed: 0 })) as [Spring, Spring, Spring, Spring];
 
     const draw = (now: number) => {
       frame = 0;
       if (rect.width === 0) return;
+      if (idle && now - last < IDLE_MS) { schedule(); return; }
       const seconds = last ? (now - last) / 1000 : 0;
       last = now;
       const dark = root.dataset.lawTheme === 'dark';
-      const calm = reduced.matches || contrast.matches;
       const ambient = dark && !calm;
       const light = lightAt(ambient ? ambientAt(now) : REST, pointer, rect);
-      const lean = ambient && tilt && !busy && !coarse.matches ? tiltAt(pointer, rect) : { x: 0, y: 0 };
+      const lean = ambient && tilt && !busy && !coarse ? tiltAt(pointer, rect) : { x: 0, y: 0 };
       const move = (spring: Spring, target: number, rate: number, ratio: number) => (calm ? { value: target, speed: 0 } : springStep(spring, target, seconds, rate, ratio));
       [x, y] = [move(x!, light.x, 18, 1), move(y!, light.y, 18, 1)];
       [tiltX, tiltY] = [move(tiltX!, lean.x, 10.5, 0.85), move(tiltY!, lean.y, 10.5, 0.85)];
       angle = calm ? light.angle : lerpAngle(angle, light.angle, Math.min(1, seconds * 8));
 
-      const resting = Math.abs(x.value - light.x) + Math.abs(y.value - light.y) < 0.002
-        && Math.abs(tiltX.value - lean.x) + Math.abs(tiltY.value - lean.y) < 0.02 && Math.abs(tiltY.speed) < 0.1;
+      const poised = Math.abs(tiltX.value - lean.x) + Math.abs(tiltY.value - lean.y) < 0.02 && Math.abs(tiltY.speed) < 0.1;
+      const resting = poised && Math.abs(x.value - light.x) + Math.abs(y.value - light.y) < 0.002;
       if (resting && lean.y === 0) [tiltX, tiltY] = [{ value: 0, speed: 0 }, { value: 0, speed: 0 }];
       // Plano de verdade, sem transformação: o texto volta à nitidez normal.
       const flat = tiltX.value === 0 && tiltY.value === 0;
-      panel.style.transform = flat ? '' : `perspective(${PERSPECTIVE_PX}px) rotateX(${tiltX.value.toFixed(2)}deg) rotateY(${tiltY.value.toFixed(2)}deg)`;
-      panel.style.willChange = flat ? '' : 'transform';
-      spot.style.transform = `translate(${(x.value * rect.width).toFixed(1)}px, ${(y.value * rect.height).toFixed(1)}px)`;
-      shine.style.setProperty('--nav-sheen', `${((x.value - REST.x) * SHEEN_PX).toFixed(1)}px`);
-      orb?.style.setProperty('--nav-orb', `${Math.round(20 + x.value * 40)}%`);
-      // Em graus inteiros, a borda só é repintada quando a diferença se vê.
-      rim.style.setProperty('--nav-angle', `${Math.round(angle)}deg`);
+      put(panel, 'transform', flat ? '' : `perspective(${PERSPECTIVE_PX}px) rotateX(${tiltX.value.toFixed(2)}deg) rotateY(${tiltY.value.toFixed(2)}deg)`);
+      put(panel, 'will-change', flat ? '' : 'transform');
+      // A inclinação acompanha todos os quadros; a luz, que repinta, vai em quadros alternados.
+      even = !even;
+      if (even || resting) shed();
       const turned = Math.abs(lerpAngle(angle, light.angle, 0.5) - angle) < 0.3;
-      if (ambient || !resting || !turned) wake();
+      idle = poised && now - moved > 600;
+      if (ambient || !resting || !turned) schedule();
       else last = 0;
     };
-    function wake() { if (!frame) frame = requestAnimationFrame(draw); }
+    function shed() {
+      put(spot!, 'transform', `translate(${(x!.value * rect.width).toFixed(1)}px, ${(y!.value * rect.height).toFixed(1)}px)`);
+      put(shine!, '--nav-sheen', `${((x!.value - REST.x) * SHEEN_PX).toFixed(1)}px`);
+      // Em valores inteiros, a borda e a esfera só são repintadas quando a diferença se vê.
+      if (orb) put(orb, '--nav-orb', `${Math.round(20 + x!.value * 40)}%`);
+      put(rim!, '--nav-angle', `${Math.round(angle)}deg`);
+    }
+    function schedule() { if (!frame) frame = requestAnimationFrame(draw); }
+    const wake = () => { idle = false; schedule(); };
 
     const measure = () => {
       // Sem a inclinação, que deformaria a medida.
@@ -77,7 +93,7 @@ export function useNavLight(ref: RefObject<HTMLElement | null>, tilt: boolean): 
     };
     // Lido com atenção (teclado dentro do menu ou lista da conta aberta), o painel fica plano.
     const watchUse = () => { busy = panel.matches(':has(:focus-visible)') || panel.querySelector('[aria-haspopup][aria-expanded="true"]') !== null; wake(); };
-    const follow = (event: PointerEvent) => { pointer = { x: event.clientX, y: event.clientY }; wake(); };
+    const follow = (event: PointerEvent) => { pointer = { x: event.clientX, y: event.clientY }; moved = performance.now(); wake(); };
     const release = (event: PointerEvent) => { if (event.pointerType === 'touch') { pointer = null; wake(); } };
     const leave = () => { pointer = null; wake(); };
 
@@ -91,7 +107,8 @@ export function useNavLight(ref: RefObject<HTMLElement | null>, tilt: boolean): 
     panel.addEventListener('focusin', watchUse, passive);
     // No focusout o foco ainda não chegou ao destino.
     panel.addEventListener('focusout', () => queueMicrotask(watchUse), passive);
-    for (const query of [reduced, coarse, contrast]) query.addEventListener('change', wake, passive);
+    const consult = () => { calm = calmQuery.matches; coarse = coarseQuery.matches; wake(); };
+    for (const query of [calmQuery, coarseQuery]) query.addEventListener('change', consult, passive);
     const size = new ResizeObserver(measure);
     size.observe(panel);
     const menus = new MutationObserver(watchUse);

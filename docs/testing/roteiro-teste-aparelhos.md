@@ -20,3 +20,7 @@ Use **somente dados sintéticos**. Para cada aparelho, anote "ok" ou o defeito e
 | 10 | Girar o aparelho e dar zoom até 200% (400% no computador) | nada cortado nem com rolagem horizontal da página | | | | |
 | 11 | Só teclado no computador (Tab, Shift+Tab, Esc, Enter) | todo controle é alcançável, com foco visível | | | | |
 | 12 | VoiceOver (iPhone) ou TalkBack (Android) no login e em Tarefas | rótulo, função e estado lidos; botão de busca tem nome | | | | |
+| 13 | Menu lateral no computador, tema escuro: afastar o mouse para a direita e voltar | o painel inclina para longe do mouse e fica plano perto dele; a luz acompanha sem travar | | | não se aplica | não se aplica |
+| 14 | Menu lateral, nos dois temas: ler todos os itens, passar o mouse e abrir outro módulo | texto legível em qualquer ponto da luz; a pílula do item atual vai para o módulo novo | | | gaveta | gaveta |
+| 15 | Clicar na esfera do pé do menu, recarregar e clicar de novo | o menu recolhe em trilho de ícones, continua recolhido depois de recarregar e volta ao tamanho cheio | | | não se aplica | não se aplica |
+| 16 | Pedir menos movimento no sistema e reabrir a página | o menu fica plano e parado, sem perder função | | | | |

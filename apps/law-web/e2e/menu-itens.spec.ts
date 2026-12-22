@@ -2,6 +2,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { installRgb, worstContrast } from './contrast';
 import { authorization, mockApi, signedIn, type Replies } from './support';
 
+// O menu lateral só existe em tela larga: o mesmo computador em qualquer combinação do test:e2e:cross (REI-883).
+test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+
 // REI-879: estados dos itens do menu.
 const replies: Replies = {
   ...signedIn,
@@ -55,11 +58,13 @@ for (const motion of ['no-preference', 'reduce'] as const) {
     const target = nav.getByRole('button', { name: 'Processos' });
     await expect(target.locator('.law-navigation__pill')).toHaveCount(1);
     await expect.poll(() => gap(pill, target)).toBeLessThan(1);
-    const tops = await page.evaluate(() => (window as unknown as { pillTops: number[] }).pillTops);
-    const [from, to] = [tops[0]!, tops.at(-1)!];
-    const between = new Set(tops.filter((top) => top > Math.min(from, to) + 1 && top < Math.max(from, to) - 1));
-    if (motion === 'reduce') expect(between.size).toBe(0);
-    else expect(between.size).toBeGreaterThan(0);
+    const between = async () => {
+      const tops = await page.evaluate(() => (window as unknown as { pillTops: number[] }).pillTops);
+      const [from, to] = [tops[0]!, tops.at(-1)!];
+      return new Set(tops.filter((top) => top > Math.min(from, to) + 1 && top < Math.max(from, to) - 1)).size;
+    };
+    if (motion === 'reduce') expect(await between()).toBe(0);
+    else await expect.poll(between).toBeGreaterThan(0);
   });
 }
 

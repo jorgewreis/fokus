@@ -1,6 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 import { authorization, mockApi, signedIn, type Replies } from './support';
 
+// O menu lateral só existe em tela larga: o mesmo computador em qualquer combinação do test:e2e:cross (REI-883).
+test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+
 // REI-878: inclinação pela distância do ponteiro e luz viva, só no tema escuro.
 const replies: Replies = {
   ...signedIn,
@@ -99,6 +102,7 @@ test('is flat and still on the light theme, and leans again on the dark one with
 test('neither leans nor drifts when less motion is asked, but the light still answers the pointer', async ({ page }) => {
   await open(page, 'dark', 'reduce');
   await page.mouse.move(1430, 450);
+  await expect.poll(() => light(page)).toContain('deg');
   const far = await light(page);
   await page.waitForTimeout(500);
   expect(await light(page)).toBe(far);
