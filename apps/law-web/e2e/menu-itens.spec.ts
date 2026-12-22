@@ -73,7 +73,8 @@ for (const motion of ['no-preference', 'reduce'] as const) {
     const moves = () => page.evaluate(() => (window as unknown as { pillMoves: string[] }).pillMoves.length);
     if (motion === 'reduce') {
       const tops = await page.evaluate(() => (window as unknown as { pillTops: number[] }).pillTops);
-      expect(new Set(tops).size, 'só a saída e a chegada').toBeLessThanOrEqual(2);
+      // Um lugar a mais é a lista do módulo anterior, que sai de uma vez.
+      expect(new Set(tops).size, 'só a saída e a chegada').toBeLessThanOrEqual(3);
     } else await expect.poll(moves).toBeGreaterThan(0);
   });
 }

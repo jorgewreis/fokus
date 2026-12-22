@@ -132,7 +132,7 @@
 .cube--soon { background: var(--law-chart-status-warning); }
 .central-dot--soon { background: var(--law-chart-status-warning); }
 .central-pendencies__text strong { font-size: 13px; }
-.central-open { background: light-dark(rgb(255 255 255 / .7), oklch(0.245 0.012 300 / 0.7)); }
+.central-open { background: light-dark(rgb(255 255 255 / .7), oklch(0.262 0.028 250 / 0.7)); }
 
 .central-expedition { display: flex; align-items: center; gap: 14px; }
 .central-expedition__text { display: grid; gap: 6px; min-width: 0; flex: 1; }
@@ -145,7 +145,7 @@
 .deadlines-chart__bars li:focus-visible { outline: 2px solid var(--law-primary); outline-offset: 2px; border-radius: var(--law-radius-xs); }
 .deadlines-chart__track { background: light-dark(rgb(59 31 92 / .06), oklch(0.863 0.081 301.7 / 0.06)); }
 .deadlines-chart__value { min-height: 16px; font-family: var(--law-font-mono); font-size: 11px; line-height: 16px; font-weight: 600; color: var(--law-text-main); }
-.deadlines-chart__value--peak { padding: 0 5px; border-radius: var(--law-radius-xs); background: var(--law-text-main); color: light-dark(#fff, oklch(0.245 0.012 300)); }
+.deadlines-chart__value--peak { padding: 0 5px; border-radius: var(--law-radius-xs); background: var(--law-text-main); color: light-dark(#fff, oklch(0.262 0.028 250)); }
 .deadlines-chart__day { font-family: var(--law-font-mono); }
 .deadlines-chart .analytics__legend { margin: 0 0 8px; }
 .deadlines-chart .analytics__tooltip { bottom: auto; top: 22px; }

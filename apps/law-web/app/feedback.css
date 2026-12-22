@@ -6,7 +6,7 @@
 .law-toast__message { flex: 1; margin: 0; }
 .law-toast button { flex: none; min-height: 28px; border: 0; border-radius: var(--law-radius-sm); color: inherit; background: none; font: inherit; cursor: pointer; }
 .law-toast__action { padding: 0 10px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.law-toast__action:hover, .law-toast__close:hover { background: light-dark(rgb(255 255 255 / .14), oklch(0.245 0.012 300 / 0.14)); }
+.law-toast__action:hover, .law-toast__close:hover { background: light-dark(rgb(255 255 255 / .14), oklch(0.262 0.028 250 / 0.14)); }
 .law-toast__close { width: 28px; font-size: 18px !important; line-height: 1; }
 .law-toast button:focus-visible { outline: 2px solid var(--law-surface); outline-offset: 1px; }
 

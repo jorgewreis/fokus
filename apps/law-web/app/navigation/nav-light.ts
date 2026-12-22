@@ -70,8 +70,15 @@ export type Spring = { value: number; speed: number };
 
 /** Um passo de mola. `rate` é a frequência (quanto maior, mais rápida) e `ratio`, o amortecimento (1 não passa do alvo). */
 export function springStep(spring: Spring, target: number, seconds: number, rate: number, ratio: number): Spring {
-  // Com a página travada por um instante, o passo é curto: a mola continua de onde estava, em vez de saltar.
-  const dt = Math.min(seconds, 1 / 30);
-  const speed = spring.speed + ((target - spring.value) * rate * rate - 2 * ratio * rate * spring.speed) * dt;
-  return { value: spring.value + speed * dt, speed };
+  // Com a página travada por um instante, a mola continua de onde estava, em vez de saltar. Com poucos quadros por segundo, o tempo
+  // decorrido é percorrido em passos curtos: ela leva o mesmo tempo que numa máquina rápida.
+  const elapsed = Math.min(seconds, 0.15);
+  const steps = Math.max(1, Math.ceil(elapsed * 60));
+  const dt = elapsed / steps;
+  let { value, speed } = spring;
+  for (let step = 0; step < steps; step += 1) {
+    speed += ((target - value) * rate * rate - 2 * ratio * rate * speed) * dt;
+    value += speed * dt;
+  }
+  return { value, speed };
 }

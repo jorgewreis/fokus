@@ -75,12 +75,11 @@ test('takes no contrast from the content beside the menu', async ({ page }) => {
   await page.waitForLoadState('networkidle');
   const main = page.locator('.app-column');
   const poor = async () => (await worstContrast(page, main, '.app-column')).filter(({ ratio }) => ratio < 4.5).map(({ text }) => text);
-  const withScene = await poor();
+  const hide = await page.addStyleTag({ content: '.nav-scene { visibility: hidden; }' });
+  await expect.poll(poor, 'a tela sem a cena já é legível').toEqual([]);
+  await hide.evaluate((element) => (element as HTMLStyleElement).remove());
+  expect(await poor()).toEqual([]);
   // O rodapé fica ao lado do brilho sob o painel: as páginas altas o levam para o fim da rolagem.
   await page.locator('.app-footer').scrollIntoViewIfNeeded();
-  const footer = await poor();
-  await page.addStyleTag({ content: '.nav-scene { display: none !important; }' });
-  expect(footer).toEqual(await poor());
-  await page.evaluate(() => window.scrollTo(0, 0));
-  expect(withScene).toEqual(await poor());
+  expect(await poor()).toEqual([]);
 });

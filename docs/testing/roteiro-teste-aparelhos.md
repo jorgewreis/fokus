@@ -24,3 +24,6 @@ Use **somente dados sintéticos**. Para cada aparelho, anote "ok" ou o defeito e
 | 14 | Menu lateral, nos dois temas: ler todos os itens, passar o mouse e abrir outro módulo | texto legível em qualquer ponto da luz; a pílula do item atual vai para o módulo novo | | | gaveta | gaveta |
 | 15 | Clicar na esfera do pé do menu, recarregar e clicar de novo | o menu recolhe em trilho de ícones, continua recolhido depois de recarregar e volta ao tamanho cheio | | | não se aplica | não se aplica |
 | 16 | Pedir menos movimento no sistema e reabrir a página | o menu fica plano e parado, sem perder função | | | | |
+| 17 | Percorrer Início, Expedições, Processos, Pessoas e Sistema nos **dois temas** | fundo único, contorno neon em todos os cards, texto legível, nenhuma faixa marrom no tema escuro | | | | |
+| 18 | Trocar o tema, recarregar e entrar em outro aparelho com a mesma conta | o tema escolhido continua valendo | | | | |
+| 19 | Escolher um tema pela busca (Ctrl+K) e reabrir a busca em seguida | a busca abre com a lista, nunca vazia | | | não se aplica | não se aplica |

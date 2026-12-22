@@ -12,16 +12,16 @@
   /* Paleta do Fokus Law (roxo escuro e verde oliva claro), aprovada em 07/12/2026. */
   --law-ink: light-dark(#1e1a26, oklch(0.913 0.024 299.8));
   --law-ink-soft: light-dark(#565163, oklch(0.835 0.022 255));
-  --law-border: light-dark(#e6e3ea, oklch(0.321 0.009 305.4));
-  --law-canvas: light-dark(#f6f5f1, oklch(0.211 0.005 95.1));
-  --law-canvas-deep: light-dark(#efede7, oklch(0.305 0.007 91.5));
+  --law-border: light-dark(#e6e3ea, oklch(0.321 0.028 250));
+  --law-canvas: light-dark(#f6f5f1, oklch(0.211 0.028 250));
+  --law-canvas-deep: light-dark(#efede7, oklch(0.305 0.028 250));
   --law-surface: light-dark(#fff, oklch(0.262 0.028 250));
   --law-primary: light-dark(#3b1f5c, oklch(0.863 0.081 301.7));
   --law-primary-dark: light-dark(#2b1544, oklch(0.897 0.06 302.2));
-  --law-primary-pale: light-dark(#efe9f6, oklch(0.308 0.017 306.7));
+  --law-primary-pale: light-dark(#efe9f6, oklch(0.308 0.028 250));
   --law-accent: light-dark(#b7be7e, oklch(0.498 0.085 113.5));
   --law-accent-strong: light-dark(#7d8636, oklch(0.669 0.105 115));
-  --law-accent-pale: light-dark(#e7ebc9, oklch(0.316 0.04 112.7));
+  --law-accent-pale: light-dark(#e7ebc9, oklch(0.316 0.04 235));
   --law-accent-ink: light-dark(#4f5a1c, oklch(0.783 0.086 118.6));
   --law-warning: light-dark(#85520a, oklch(0.82 0.115 72));
   --law-warning-pale: light-dark(#fff5dd, oklch(0.3 0.03 88.1));
@@ -98,7 +98,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .route-state h2 { margin: 0; color: var(--law-ink); font-size: 19px; }
 .route-state__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .route-state p { margin: 0; line-height: 1.6; }
-.law-spinner { width: 22px; height: 22px; border: 2px solid light-dark(#d7e2ec, oklch(0.329 0.016 245.4)); border-top-color: var(--law-primary); border-radius: 50%; animation: spin .85s linear infinite; }
+.law-spinner { width: 22px; height: 22px; border: 2px solid light-dark(#d7e2ec, oklch(0.329 0.028 250)); border-top-color: var(--law-primary); border-radius: 50%; animation: spin .85s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 1240px) { .topbar-date { display: none; } }
@@ -114,7 +114,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .brand-lockup span, .topbar-action--theme { display: none; }
   .app-topbar__user { margin-left: auto; }
   .app-topbar__identity { display: none !important; }
-  .unit-context { order: 2; flex: 1 0 100%; padding: 6px 0 0 44px; border-top: 1px solid light-dark(#edf0f3, oklch(0.301 0.005 247.9)); }
+  .unit-context { order: 2; flex: 1 0 100%; padding: 6px 0 0 44px; border-top: 1px solid light-dark(#edf0f3, oklch(0.301 0.028 250)); }
   .app-main { padding: 23px 14px 40px; }
   .page-heading { align-items: flex-start; flex-direction: column; gap: 14px; margin-bottom: 18px; }
   .page-heading__actions { width: 100%; }
@@ -131,7 +131,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 
 /* REI-625/626/624 — navegação textual, com acento violeta moderado. */
-.app-menu-button { display: none; padding: 8px 11px; border: 1px solid light-dark(#d7d3df, oklch(0.349 0.015 301.2)); border-radius: var(--law-radius-sm); color: light-dark(#302a3d, oklch(0.87 0.035 298.8)); background: var(--law-surface); cursor: pointer; font-weight: 650; }
+.app-menu-button { display: none; padding: 8px 11px; border: 1px solid light-dark(#d7d3df, oklch(0.349 0.028 250)); border-radius: var(--law-radius-sm); color: light-dark(#302a3d, oklch(0.87 0.035 298.8)); background: var(--law-surface); cursor: pointer; font-weight: 650; }
 /* Barras fixas do host legado: desktop 16px + 64px; móvel 8px + 56px. No desktop o cabeçalho do Law some dentro do iframe (08/12/2026, confirmado por Jorge); no móvel ele permanece, pois contém o botão de menu. */
 .law-app-shell[data-legacy-host='true'] { padding-top: 80px; }
 .law-app-shell[data-legacy-host='true'] .app-sidebar { top: 80px; height: calc(100vh - 80px); }
@@ -149,7 +149,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .app-main { padding-bottom: 90px; }
 }
 .panel-link { border: 0; background: none; padding: 0; color: var(--law-primary); font-size: 12px; cursor: pointer; text-decoration: underline; }
-.notices .notice { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid light-dark(#EFEDF3, oklch(0.303 0.007 301.4)); }
+.notices .notice { display: flex; align-items: center; gap: 10px; padding: 7px 4px; border-bottom: 1px solid light-dark(#EFEDF3, oklch(0.303 0.028 250)); }
 .notices .notice:last-child { border-bottom: 0; }
 :is(.notices, .consult) .task-menu-trigger { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 28px; padding: 0 8px; border: 1px solid var(--law-border); border-radius: var(--law-radius-sm); background: var(--law-surface); color: var(--law-ink); cursor: pointer; list-style: none; }
 .inbox { padding: 0 12px 12px; }

@@ -104,8 +104,9 @@ export function CommandPalette({ modules, permissions }: { modules: readonly Law
         <span className="command-trigger__label">Buscar processo, parte ou ato…</span>
         <kbd className="command-trigger__keys" aria-hidden="true">{slash ? '/' : 'Ctrl K'}</kbd>
       </button>
+      {/* O aviso de fechamento chega depois: se a busca já foi reaberta, ele é da vez anterior e não esvazia a nova. */}
       <dialog ref={dialog} className="fs-command-palette command-palette" aria-label="Paleta de comandos"
-        onClose={() => setOpen(false)} onClick={(event) => { if (event.target === event.currentTarget) hide(); }}>
+        onClose={(event) => { if (!event.currentTarget.open) setOpen(false); }} onClick={(event) => { if (event.target === event.currentTarget) hide(); }}>
         {open && (
           <Command className="fs-command-palette-dialog command-palette__box" label="Paleta de comandos" loop filter={matchesCommand} value={selected} onValueChange={setSelected}>
             {/* O conteúdo monta depois do showModal(); por isso o campo pede o foco ao montar. */}

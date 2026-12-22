@@ -1,8 +1,8 @@
 /* Esqueletos de carregamento (LoadingState, @fokus/ui), Etapa 4f. O brilho só move transform de um
    pseudo-elemento, sem repintar o bloco; sem animação quando a pessoa pede menos movimento. */
 :root {
-  --law-skeleton-base: light-dark(#ece9f0, oklch(0.31 0.009 305.4));
-  --law-skeleton-shine: light-dark(rgb(255 255 255 / .7), oklch(0.245 0.012 300 / 0.7));
+  --law-skeleton-base: light-dark(#ece9f0, oklch(0.31 0.028 250));
+  --law-skeleton-shine: light-dark(rgb(255 255 255 / .7), oklch(0.262 0.028 250 / 0.7));
 }
 
 @keyframes law-skeleton-in { from { opacity: 0; } to { opacity: 1; } }

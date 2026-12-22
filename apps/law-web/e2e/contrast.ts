@@ -116,23 +116,25 @@ export async function worstContrast(page: Page, nav: Locator, root = '.law-navig
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const text = node.textContent?.trim();
       const parent = node.parentElement!;
-      if (!text || parent.closest('.visually-hidden') || !parent.checkVisibility()) continue;
+      if (!text || parent.closest('.visually-hidden, :disabled, [aria-disabled=true]') || !parent.checkVisibility()) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
-      const box = range.getBoundingClientRect();
-      if (box.width < 2) continue;
-      // Fora da tela, ou rolado para trás de outra região do menu: não há texto para ler.
-      const seen = [box.top + 1, box.bottom - 1].every((y) => {
-        const hit = document.elementFromPoint(box.x + box.width / 2, y);
-        return hit !== null && (parent.contains(hit) || hit.contains(parent)) && hit.closest('a, button, .law-navigation__brand, p, main, footer') !== null;
-      });
-      if (!seen) continue;
       const rgb = window.lawRgb(getComputedStyle(parent).color).match(/[\d.]+/g)!.map(Number);
-      found.push({ text, rgb, x: box.x, y: box.y, width: box.width, height: box.height });
+      // Uma caixa por linha: o retângulo do texto inteiro abrangeria os campos que ficam no meio da frase.
+      for (const box of range.getClientRects()) {
+        if (box.width < 2) continue;
+        // Fora da tela, ou rolado para trás de outra região do menu: não há texto para ler.
+        const seen = [box.top + 1, box.bottom - 1].every((y) => {
+          const hit = document.elementFromPoint(box.x + box.width / 2, y);
+          return hit !== null && (parent.contains(hit) || hit.contains(parent)) && hit.closest('a, button, .law-navigation__brand, p, main, footer') !== null;
+        });
+        if (!seen) continue;
+        found.push({ text, rgb, x: box.x, y: box.y, width: box.width, height: box.height });
+      }
     }
     return found;
   });
-  const hide = await page.addStyleTag({ content: `${root} * { color: transparent !important; } ${root} :is(svg, img) { visibility: hidden; }` });
+  const hide = await page.addStyleTag({ content: `${root} *:not(#_) { color: transparent !important; } ${root} :is(svg, img) { visibility: hidden; }` });
   // Dois quadros: garante que a captura já saia sem o texto.
   await page.evaluate(() => new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(resolve)); }));
   const png = (await page.screenshot({ scale: 'css' })).toString('base64');

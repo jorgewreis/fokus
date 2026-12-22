@@ -26,7 +26,7 @@
 
 ## Gates ainda pendentes
 
-1. Revisão manual por Jorge em Chrome/Edge de computador, Chrome em Android, Safari em iPhone e tecnologia assistiva, conforme REI-691. Registrar versão, commit e resultado por combinação. Os cenários ainda não estão aprovados.
+1. Revisão manual por Jorge em Chrome/Edge de computador, Chrome em Android, Safari em iPhone e tecnologia assistiva, conforme REI-691. Registrar versão, commit e resultado por combinação. Os cenários ainda não estão aprovados. A revisão cobre os temas claro e escuro ([rei-894-validacao-visual.md](./rei-894-validacao-visual.md)).
 2. Confirmar se o SHA da última `develop` está implantado e saudável no Law DEV; a evidência de deploy conhecida é anterior às PRs #620–#622.
 3. Definir participantes/perfis e janela monitorada do ensaio; usar apenas dados sintéticos até autorização aplicável.
 4. Atualizar o checklist de produção REI-694 para este release. A documentação ainda lista tarefas operacionais abertas, incluindo ensaio de restauração no servidor, retenção/off-site de backup, logs de exceção visíveis e alertas operacionais.

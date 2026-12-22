@@ -18,10 +18,10 @@
   --law-alert-warning-bg: light-dark(#fbf0c4, oklch(0.301 0.052 95.6));
   --law-alert-warning-ink: light-dark(#5c4300, oklch(0.81 0.082 84.4));
   --law-alert-warning-border: light-dark(#ebd998, oklch(0.342 0.06 94.5));
-  --law-alert-success-bg: light-dark(#f1f4dc, oklch(0.3 0.029 112.8));
+  --law-alert-success-bg: light-dark(#f1f4dc, oklch(0.3 0.04 235));
   --law-alert-success-ink: light-dark(#4f5a14, oklch(0.784 0.092 118.2));
-  --law-alert-success-border: light-dark(#dde2bc, oklch(0.334 0.046 113.5));
-  --law-alert-info-bg: light-dark(#ece6f3, oklch(0.313 0.017 306.7));
+  --law-alert-success-border: light-dark(#dde2bc, oklch(0.334 0.04 235));
+  --law-alert-info-bg: light-dark(#ece6f3, oklch(0.313 0.028 250));
   --law-alert-info-ink: var(--law-primary);
   --law-alert-info-border: light-dark(#d9cfe8, oklch(0.351 0.032 303.8));
 
