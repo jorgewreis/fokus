@@ -33,10 +33,11 @@
 .home-card .central-kpi__ctx > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Identificação do módulo: aba vertical estreita na borda, fundo suave, número e letra em marca-d'água na cor do módulo. */
-.home-card { position: relative; --mod: light-dark(#3b1f5c, oklch(0.863 0.081 301.7)); --mod-soft: light-dark(#efe9f6, oklch(0.308 0.017 306.7)); --mod-ink: light-dark(#3b1f5c, oklch(0.863 0.081 301.7)); padding-left: 26px; background: linear-gradient(160deg, var(--mod-soft), light-dark(#fff, oklch(0.245 0.012 300)) 70%); }
-.home-card[data-module='Expedições'] { --mod: light-dark(#7d8636, oklch(0.669 0.105 115)); --mod-soft: light-dark(#e7ebc9, oklch(0.316 0.04 112.7)); --mod-ink: light-dark(#4f5a1c, oklch(0.783 0.086 118.6)); }
-.home-card[data-module='Pessoas'] { --mod: light-dark(#b45a33, oklch(0.693 0.128 42.9)); --mod-soft: light-dark(#f8e6db, oklch(0.311 0.022 53.7)); --mod-ink: light-dark(#8a3f1f, oklch(0.773 0.112 42.2)); }
-.home-card[data-module='Sistema'] { --mod: light-dark(#3d5a73, oklch(0.776 0.054 245.4)); --mod-soft: light-dark(#e1ebf3, oklch(0.312 0.014 241.8)); --mod-ink: light-dark(#2c4558, oklch(0.823 0.045 242.2)); }
+.home-card { --mod: light-dark(#3b1f5c, oklch(0.863 0.081 301.7)); --mod-ink: light-dark(#3b1f5c, oklch(0.863 0.081 301.7)); }
+.central-widget.home-card { padding-left: 26px; }
+.home-card[data-module='Expedições'] { --mod: light-dark(#7d8636, oklch(0.669 0.105 115)); --mod-ink: light-dark(#4f5a1c, oklch(0.783 0.086 118.6)); }
+.home-card[data-module='Pessoas'] { --mod: light-dark(#b45a33, oklch(0.693 0.128 42.9)); --mod-ink: light-dark(#8a3f1f, oklch(0.773 0.112 42.2)); }
+.home-card[data-module='Sistema'] { --mod: light-dark(#3d5a73, oklch(0.776 0.054 245.4)); --mod-ink: light-dark(#2c4558, oklch(0.823 0.045 242.2)); }
 .home-card__tab { position: absolute; left: 0; top: 0; bottom: 0; width: 20px; background: var(--mod); color: light-dark(#fff, oklch(0.245 0.012 300)); display: grid; place-items: center; }
 /* O oliva de Expedições dá 3,9:1 com o branco; no tema claro a aba usa o tom de texto do módulo (7,5:1), como pede o WCAG AA. */
 .home-card[data-module='Expedições'] .home-card__tab { background: light-dark(var(--mod-ink), var(--mod)); }
@@ -50,8 +51,65 @@
 .home-card .central-kpi__main { grid-template-columns: minmax(0, 1fr); }
 
 /* Tipografia do painel de Início (REI-889): Bebas Neue no título da página, nos títulos de cartão e nos números dos indicadores. */
-.home .central-heading h1 { font-size: var(--law-fs-page-title-lg); line-height: 50px; letter-spacing: .03em; }
+.home h1 { font-size: var(--law-fs-page-title-lg); line-height: 50px; letter-spacing: .03em; color: var(--law-text-main); }
+.home-greeting p { font-size: 15px; color: var(--home-text-second); }
 .home .central-widget:not(.central-widget--kpi) .central-widget__handle h2 { font-family: var(--law-font-display); font-size: var(--law-fs-card-title-lg); line-height: 28px; font-weight: 400; letter-spacing: .03em; }
 .home .central-kpi__value { font-size: var(--law-fs-number-hero); line-height: 48px; }
 .home .central-kpi__main { gap: 0; }
 .home .central-kpi__value small { font-size: var(--law-fs-small); line-height: 20px; }
+
+/* Modelo visual (REI-892): o fundo da página é que tem cor; os cartões são vidro neutro direto sobre ele. No claro a borda é
+   refratada (oliva e lilás); no escuro é neutra com luz interna, porque o contorno colorido é só do menu. */
+.home {
+  --law-radius-card: 14px;
+  --law-text-main: light-dark(#1e1a26, #f7fbff); --law-text-support: light-dark(#5f5a6b, #93a5b6); --law-ink-soft: var(--law-text-support);
+  --home-text-second: light-dark(#4f4959, #a9bccb);
+  --home-angle: 160deg; --home-blur: blur(22px) saturate(160%);
+  --home-glass-a: light-dark(rgb(255 255 255 / .36), rgb(135 168 178 / .13)); --home-glass-b: light-dark(rgb(255 255 255 / .14), rgb(150 150 175 / .1));
+  --home-edge: light-dark(transparent, rgb(170 192 214 / .26)); --home-glow: light-dark(rgb(255 255 255 / .55), rgb(160 190 215 / .11));
+  --home-rim-0: light-dark(rgb(255 255 255 / .98), transparent); --home-rim-1: light-dark(rgb(255 255 255 / .3), transparent);
+  --home-rim-a: light-dark(rgb(125 134 54 / .85), transparent); --home-rim-b: light-dark(rgb(124 86 178 / .85), transparent);
+}
+:root[data-law-theme="dark"] .home { --home-angle: 115deg; --home-blur: blur(18px); }
+.app-main:has(.home) { border-color: transparent; background: none; box-shadow: none; }
+@media (min-width: 768px) { .app-main:has(.home) { padding: 14px 0 40px; } }
+@media (max-width: 767px) { .home .central-toolbar { justify-content: flex-start; } }
+.home.page-shell__content { width: 100%; max-width: none; }
+.home .central-heading { margin-bottom: 20px; }
+.home .central-toolbar { flex: 0 1 auto; margin: 0; }
+.home-card {
+  position: relative; border: 1px solid var(--home-edge); border-radius: var(--law-radius-card);
+  background: linear-gradient(var(--home-angle), var(--home-glass-a), var(--home-glass-b));
+  backdrop-filter: var(--home-blur); -webkit-backdrop-filter: var(--home-blur);
+  box-shadow: inset 0 0 22px var(--home-glow), inset 0 1px 0 light-dark(rgb(255 255 255 / .7), rgb(255 255 255 / .16)), 0 10px 30px light-dark(rgb(59 31 92 / .12), rgb(4 8 18 / .28));
+}
+.home-card::after {
+  content: ''; position: absolute; inset: -1px; padding: 1.5px; border-radius: var(--law-radius-card); pointer-events: none;
+  background: linear-gradient(135deg, var(--home-rim-0), var(--home-rim-a) 26%, var(--home-rim-1) 50%, var(--home-rim-b) 78%, var(--home-rim-0));
+  mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0);
+}
+
+/* Indicadores do topo: 104 px, cor própria no número, no traço e, no escuro, também no fundo. */
+.home-kpi { container-type: inline-size; height: 100%; padding: 13px 17px; display: grid; grid-template: 20px minmax(0, 1fr) / max-content minmax(0, 1fr); gap: 4px 8px; animation: kpi-rise var(--law-motion-duration-base) var(--law-motion-ease-out) both; --tone: light-dark(#6f7830, #3fc9c9); --tone-ink: var(--law-text-main); }
+.home-kpi[data-tone='active'] { --home-glass-a: light-dark(rgb(255 255 255 / .36), rgb(90 175 170 / .15)); --home-edge: light-dark(transparent, rgb(90 175 170 / .36)); --home-glow: light-dark(rgb(255 255 255 / .55), rgb(90 175 170 / .12)); }
+.home-kpi[data-tone='dueSoon'] { --tone: light-dark(#8f5508, #f5ab4e); --tone-ink: var(--tone); --home-text-second: var(--tone); --home-glass-a: light-dark(rgb(143 85 8 / .1), rgb(215 160 85 / .15)); --home-edge: light-dark(transparent, rgb(215 160 85 / .36)); --home-glow: light-dark(rgb(255 255 255 / .55), rgb(215 160 85 / .12)); }
+.home-kpi[data-tone='hearings'] { --tone: light-dark(#6f7830, #4acfed); --tone-ink: var(--tone); --home-glass-a: light-dark(rgb(255 255 255 / .36), rgb(95 170 200 / .15)); --home-edge: light-dark(transparent, rgb(95 170 200 / .36)); --home-glow: light-dark(rgb(255 255 255 / .55), rgb(95 170 200 / .12)); }
+.home-kpi[data-tone='signatures'] { --tone: light-dark(#3b1f5c, #a587f9); --tone-ink: var(--tone); --home-glass-a: light-dark(rgb(255 255 255 / .36), rgb(140 122 215 / .15)); --home-edge: light-dark(transparent, rgb(140 122 215 / .36)); --home-glow: light-dark(rgb(255 255 255 / .55), rgb(140 122 215 / .12)); }
+.home-kpi[data-tone] { --home-angle: 125deg; --home-glass-b: light-dark(rgb(255 255 255 / .14), rgb(155 160 180 / .11)); }
+.home-kpi__head { grid-area: 1 / 1 / 2 / 3; min-width: 0; }
+.home-kpi:has(.home-kpi__change) .home-kpi__head { padding-right: 62px; }
+.home-kpi h2 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 400; color: var(--home-text-second); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-kpi__change { grid-area: 1 / 2; justify-self: end; margin: 0; padding: 1px 8px; border-radius: var(--law-radius-sm); font-size: 12px; line-height: 18px; font-weight: 600; color: var(--home-text-second); }
+.home-kpi__change--up { color: light-dark(#26683f, #5fd6a4); background: light-dark(rgb(47 125 79 / .14), rgb(95 214 164 / .14)); }
+.home-kpi__value { grid-area: 2 / 1; margin: 0; overflow: hidden; font-family: var(--law-font-display); font-size: var(--law-fs-number-hero); line-height: .92; letter-spacing: .02em; color: var(--tone-ink); }
+.home-kpi .kpi-spark { grid-area: 2 / 2; align-self: end; justify-self: end; width: min(84px, 100%); height: 34px; margin: 0; color: var(--tone); }
+.home-kpi .kpi-spark path:not(.kpi-spark__area) { stroke-width: 2; }
+.home-kpi__state { grid-area: 2 / 1 / 3 / 3; align-self: center; margin: 0; font-size: 14px; color: var(--home-text-second); }
+.home-kpi[data-tone='hearings'] .home-kpi__state { font-family: var(--law-font-display); font-size: var(--law-fs-card-title-lg); letter-spacing: .03em; }
+.home-kpi__link { position: absolute; inset: 0; border-radius: var(--law-radius-card); }
+.home-kpi__state button { position: relative; }
+.home-kpi > .home-card__tools { position: absolute; top: 9px; right: 9px; }
+.home-kpi__grip { display: grid; place-items: center; cursor: grab; }
+.home-kpi:is(:hover, :focus-within) .home-card__btn { background-color: light-dark(#f4f0fa, #263142); }
+@container (max-width: 215px) { .home-kpi h2 { font-size: 13px; } }
+@media (prefers-reduced-motion: reduce) { .home-kpi { animation: none; } }

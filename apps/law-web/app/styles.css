@@ -27,16 +27,12 @@
   --law-warning-pale: light-dark(#fff5dd, oklch(0.3 0.03 88.1));
   --law-green: light-dark(#5f6d1a, oklch(0.741 0.106 118.8));
   --law-red: light-dark(#b4232a, oklch(0.744 0.156 24.6));
-  /* Vidro (REI-888, modelo aprovado em 21/12/2026): superfícies translúcidas e neutras sobre o fundo da página, que é quem leva a cor.
-     --law-glass cobre cartões; --law-glass-strong, o menu e as camadas sobre cartões; --law-glass-field, campos e trilhos;
-     --law-glass-edge, o fio de luz na borda; --law-rim-a e --law-rim-b, a borda refratada (oliva e lilás no claro, ciano e violeta no escuro). */
-  --law-glass: light-dark(rgb(255 255 255 / .14), rgb(255 255 255 / .06));
+  /* Vidro (REI-888): superfícies translúcidas e neutras sobre o fundo da página, que é quem leva a cor. --law-glass-strong, a
+     barra superior; --law-glass-field, campos e trilhos; --law-glass-edge, o fio de luz na borda. O vidro dos cartões do
+     Início, com a borda refratada do tema claro, está em inicio/home.css (REI-892). */
   --law-glass-strong: light-dark(rgb(255 255 255 / .36), rgb(255 255 255 / .1));
   --law-glass-field: light-dark(rgb(59 31 92 / .06), rgb(255 255 255 / .06));
   --law-glass-edge: light-dark(rgb(255 255 255 / .85), rgb(255 255 255 / .14));
-  --law-rim-a: light-dark(#7d8636, #5eead4);
-  --law-rim-b: light-dark(#8a6bb8, #a78bfa);
-  --law-sheen: light-dark(rgb(255 255 255 / .55), rgb(255 255 255 / .12));
   font-family: var(--law-font-text, "Google Sans", Arial, sans-serif);
   color: var(--law-ink);
   background: var(--law-canvas);
@@ -81,7 +77,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .app-topbar__avatar { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; color: var(--law-primary-dark); background: var(--law-primary-pale); font-size: 12px; font-weight: 700; }
 .app-frame { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 100vh; }
 .environment-indicator { display: inline-block; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: light-dark(#44a478, oklch(0.621 0.113 160.8)); box-shadow: 0 0 0 3px light-dark(#44a47822, oklch(0.12 0.027 160.8 / 0.293)); }
-:root { --law-page-bg: radial-gradient(1000px 700px at 92% -5%, light-dark(rgb(150 120 210 / .5), oklch(0.863 0.081 301.7 / 0.16)), transparent 60%), radial-gradient(900px 640px at 0% 100%, light-dark(rgb(190 170 235 / .34), oklch(0.498 0.085 113.5 / 0.34)), transparent 60%), radial-gradient(500px 400px at 40% 45%, light-dark(rgb(255 255 255 / .6), oklch(1 0 0 / 0)), transparent 70%), linear-gradient(160deg, light-dark(#f8f6fb, oklch(0.307 0.018 305.3)), light-dark(#ece8f3, oklch(0.211 0.005 95.1))); --law-page-bg-rich: radial-gradient(800px 480px at 55% 100%, light-dark(rgb(190 170 235 / .28), oklch(0.498 0.085 113.5 / 0.28)), transparent 60%), var(--law-page-bg); }
+:root { --law-page-bg: radial-gradient(1000px 700px at 92% -5%, light-dark(rgb(150 120 210 / .5), transparent), transparent 60%), radial-gradient(900px 640px at 0% 100%, light-dark(rgb(190 170 235 / .34), transparent), transparent 60%), radial-gradient(500px 400px at 40% 45%, light-dark(rgb(255 255 255 / .6), transparent), transparent 70%), radial-gradient(1200px 1000px at 8% 78%, light-dark(transparent, rgb(30 78 86 / .42)), transparent 68%), radial-gradient(1000px 760px at 100% 0%, light-dark(transparent, rgb(66 60 112 / .42)), transparent 65%), linear-gradient(160deg, light-dark(#f8f6fb, #0f1828), light-dark(#f1eef7, #111b29) 55%, light-dark(#ece8f3, #13182b)); --law-page-bg-rich: radial-gradient(800px 480px at 55% 100%, light-dark(rgb(190 170 235 / .28), transparent), transparent 60%), var(--law-page-bg); }
 .law-app-shell { background: var(--law-page-bg); background-attachment: fixed; }
 .app-main { width: 100%; min-width: 0; padding: 30px clamp(20px, 3vw, 44px) 56px; border: 1px solid light-dark(rgb(255 255 255 / .9), oklch(0.245 0.012 300 / 0.9)); border-radius: var(--law-radius-xl); background: light-dark(rgb(255 255 255 / .7), oklch(0.245 0.012 300 / 0.7)); box-shadow: 0 1px 2px light-dark(rgb(59 31 92 / .05), oklch(0.12 0.03 301.7 / 0.11)), 0 18px 48px light-dark(rgb(59 31 92 / .08), oklch(0.12 0.03 301.7 / 0.176)); }
 .page-shell__content { width: min(100%, 1380px); margin: 0 auto; }

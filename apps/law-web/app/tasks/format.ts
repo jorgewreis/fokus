@@ -12,6 +12,8 @@ export type TaskFilters = {
   q: string;
   mine: boolean;
   pending: boolean;
+  /** Só tarefas abertas: vem do indicador do Início (REI-892), e sai com "Limpar filtros". */
+  open: boolean;
   due: '' | 'overdue' | 'today';
   dueFrom: string;
   dueTo: string;
@@ -23,7 +25,7 @@ export type TaskFilters = {
   sort: '' | 'due';
 };
 
-export const emptyFilters: TaskFilters = { q: '', mine: false, pending: false, due: '', dueFrom: '', dueTo: '', type: '', stage: '', assignee: '', priority: '', sort: '' };
+export const emptyFilters: TaskFilters = { q: '', mine: false, pending: false, open: false, due: '', dueFrom: '', dueTo: '', type: '', stage: '', assignee: '', priority: '', sort: '' };
 
 export function taskQuery(filters: TaskFilters, page: number, pageSize: number): string {
   const params = new URLSearchParams();

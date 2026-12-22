@@ -10,6 +10,7 @@ import {
   lawCentralLayoutSchema,
   defaultLawHomeLayout,
   isLawHomeLayout,
+  upgradeLawHomeLayout,
   lawHomeLayoutSchema,
   lawHomeUnitDefaultSchema,
   isLawHomeUnitDefault,
@@ -482,7 +483,8 @@ export class WorkListingService {
   async readHomeLayout(session: LawSession): Promise<LawHomeLayout> {
     const stored = await this.readStored(session, HOME_VIEW);
     const unitDefault = await this.readUnitDefault(session);
-    const base = isLawHomeLayout(stored) ? stored : unitDefault ? { version: 1 as const, cards: unitDefault.cards } : defaultLawHomeLayout();
+    const base = isLawHomeLayout(stored) ? upgradeLawHomeLayout(stored)
+      : unitDefault ? { version: unitDefault.version, cards: unitDefault.cards } : defaultLawHomeLayout();
     return withLockedCards(base, unitDefault);
   }
 
@@ -491,7 +493,7 @@ export class WorkListingService {
     const locked = (await this.readUnitDefault(session))?.locked ?? [];
     const kept = new Set(layout.cards.map((card) => card.id));
     if (locked.some((id) => !kept.has(id))) throw new LockedCardRemovedError();
-    await this.writeStored(session, HOME_VIEW, layout);
+    await this.writeStored(session, HOME_VIEW, upgradeLawHomeLayout(layout));
   }
 
   /**
@@ -524,9 +526,9 @@ export class WorkListingService {
     const row = rows[0];
     if (!row) return null;
     const parse = (value: unknown) => (typeof value === 'string' ? JSON.parse(value) : value);
-    const layout = parse(row.layout) as { cards?: unknown };
-    const found = { version: 1, cards: layout?.cards, locked: parse(row.locked_cards) };
-    return isLawHomeUnitDefault(found) ? found : null;
+    const layout = parse(row.layout) as { version?: unknown; cards?: unknown };
+    const found = { version: layout?.version ?? 1, cards: layout?.cards, locked: parse(row.locked_cards) };
+    return isLawHomeUnitDefault(found) ? upgradeLawHomeLayout(found) : null;
   }
 
   async saveUnitDefault(session: LawSession, value: LawHomeUnitDefault): Promise<void> {
@@ -534,7 +536,7 @@ export class WorkListingService {
     await this.pool.execute(`INSERT INTO law_home_unit_defaults (organization_id, unit_id, layout, locked_cards, updated_by)
       VALUES (?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE layout = VALUES(layout), locked_cards = VALUES(locked_cards), updated_by = VALUES(updated_by)`,
-    [session.tenant.organizationId, session.tenant.unitId, JSON.stringify({ version: 1, cards: value.cards }), JSON.stringify(value.locked), session.subject]);
+    [session.tenant.organizationId, session.tenant.unitId, JSON.stringify(upgradeLawHomeLayout({ version: value.version, cards: value.cards })), JSON.stringify(value.locked), session.subject]);
   }
 
   async clearUnitDefault(session: LawSession): Promise<void> {

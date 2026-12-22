@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { KpiTile, kpiChangeText, kpiChangeTone, sparklinePath } from './kpi';
+import { KpiTile, kpiChangeText, kpiChangeTone, sparklineArea, sparklinePath } from './kpi';
 
 describe('kpiChangeText', () => {
   it('describes the direction in words, without relying on arrow or color', () => {
@@ -37,6 +37,23 @@ describe('sparklinePath', () => {
 
   it('breaks the line on days without a record instead of drawing zero', () => {
     expect(sparklinePath([0, null, 10, 10])).toBe('M0 22 M66.67 2 L100 2');
+  });
+});
+
+describe('sparkline suave (REI-892)', () => {
+  it('passa pelos pontos e não ultrapassa os vizinhos', () => {
+    const path = sparklinePath([0, 10, 10, 4], { smooth: true });
+    expect(path.startsWith('M0 22 C')).toBe(true);
+    const ys = [...path.matchAll(/[\d.]+ ([\d.]+)/g)].map((match) => Number(match[1]));
+    expect(Math.min(...ys)).toBeGreaterThanOrEqual(2);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(22);
+    // Entre dois valores iguais a curva fica reta.
+    expect(path).toContain('C44.44 2 55.56 2 66.67 2');
+  });
+
+  it('fecha a área de cada trecho na base e pula o dia isolado', () => {
+    expect(sparklineArea([5, 5, null, 5])).toBe('M0 12 C11.11 12 22.22 12 33.33 12 L33.33 24 L0 24 Z');
+    expect(sparklineArea([5])).toBe('');
   });
 });
 

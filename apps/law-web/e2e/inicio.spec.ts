@@ -30,7 +30,7 @@ test('abre na raiz com os cartões escolhidos, cada um com a etiqueta do seu mó
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApi(page, withReplies(stored));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Bom dia|Boa tarde|Boa noite), Chefia$/, level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Processos cadastrados', level: 2 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Pessoas cadastradas', level: 2 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Vencidas', level: 2 })).toBeVisible();
@@ -61,7 +61,7 @@ test('adiciona um cartão do catálogo e restaura o padrão', async ({ page }) =
   // O menu continua aberto depois de adicionar, para trazer vários cartões de uma vez.
   await page.getByRole('button', { name: 'Restaurar disposição padrão' }).click();
   await expect.poll(() => saved(calls).length).toBe(2);
-  expect(saved(calls)[1]!.cards).toHaveLength(9);
+  expect(saved(calls)[1]!.cards).toHaveLength(13);
 });
 
 test('painel vazio explica como voltar a ter cartões', async ({ page }) => {

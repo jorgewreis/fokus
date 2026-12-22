@@ -1,6 +1,6 @@
-import { defaultLawHomeLayout, isLawHomeLayout } from '@fokus/contracts';
+import { defaultLawHomeLayout, isLawHomeLayout, upgradeLawHomeLayout, type LawHomeLayout } from '@fokus/contracts';
 import { describe, expect, it } from 'vitest';
-import { addCard, applyGridItems, availableToAdd, filterQuery, isFilterable, summaryFilterQuery, removeCard, renameCard, setCardFilter, shownCards } from './home-layout';
+import { addCard, applyGridItems, availableToAdd, filterQuery, isFilterable, pairedItems, summaryFilterQuery, removeCard, renameCard, setCardFilter, shownCards } from './home-layout';
 
 describe('disposição do Painel geral', () => {
   it('só mostra os cartões dos módulos que o perfil lê', () => {
@@ -29,6 +29,29 @@ describe('disposição do Painel geral', () => {
     // O cartão novo entra abaixo de todos os outros.
     const added = layout.cards.find((card) => card.id === 'pes.legal')!;
     expect(added.y).toBe(Math.max(...layout.cards.filter((card) => card.id !== 'pes.legal').map((card) => card.y + card.h)));
+  });
+
+  it('converte a altura das disposições antigas sem sobrepor nem separar cartões (REI-892)', () => {
+    const old: LawHomeLayout = { version: 1, cards: [
+      { id: 'exp.mine', x: 0, y: 0, w: 3, h: 2, title: 'Minhas' }, { id: 'exp.deadlines', x: 0, y: 2, w: 8, h: 6 },
+      { id: 'exp.pendencies', x: 8, y: 2, w: 4, h: 4 }, { id: 'pes.total', x: 0, y: 8, w: 4, h: 2 },
+    ] };
+    const next = upgradeLawHomeLayout(old);
+    expect(next).toMatchObject({ version: 2, cards: [{ y: 0, h: 3, w: 3, title: 'Minhas' }, { y: 3, h: 8 }, { y: 3, h: 5 }, { y: 11, h: 3 }] });
+    expect(isLawHomeLayout(next)).toBe(true);
+    expect(upgradeLawHomeLayout(next)).toBe(next);
+    // O maior cartão que a versão antiga aceitava continua válido.
+    expect(isLawHomeLayout(upgradeLawHomeLayout({ version: 1, cards: [{ id: 'exp.mine', x: 0, y: 10000, w: 3, h: 40 }] }))).toBe(true);
+  });
+
+  it('põe os cartões de número em pares nas telas médias e os demais na largura toda', () => {
+    const items = pairedItems([
+      { id: 'proc.active', x: 0, y: 0, w: 3, h: 2 }, { id: 'exp.dueSoon', x: 3, y: 0, w: 3, h: 2 }, { id: 'proc.hearings', x: 6, y: 0, w: 3, h: 2 },
+      { id: 'exp.deadlines', x: 0, y: 2, w: 8, h: 8 }, { id: 'pes.total', x: 0, y: 10, w: 3, h: 3 },
+    ]);
+    expect(items.map(({ i, x, y, w }) => [i, x, y, w])).toEqual([
+      ['proc.active', 0, 0, 1], ['exp.dueSoon', 1, 0, 1], ['proc.hearings', 0, 2, 1], ['exp.deadlines', 0, 4, 2], ['pes.total', 0, 12, 1],
+    ]);
   });
 
   it('oferece só o que falta e o perfil pode ver', () => {

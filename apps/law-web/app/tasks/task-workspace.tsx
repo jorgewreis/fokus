@@ -102,12 +102,13 @@ function Workspaces({ allowed }: { allowed: Allowed }) {
   const spacesQuery = useWorkspaces();
   const spaces = spacesQuery.data ?? null;
   const failed = spacesQuery.isError && !spaces;
-  const [chosen, setChosen] = useState('');
+  const entryParams = useSearchParams();
+  // `?espaco=todos` (indicadores do Início): os números de lá somam todos os espaços, e a lista abre no mesmo escopo.
+  const [chosen, setChosen] = useState(() => (entryParams.get('espaco') === 'todos' ? LAW_ALL_SPACES : ''));
   const [running, setRunning] = useState(false);
   // Um clique em Quadro, Calendário ou Nova expedição no menu lateral reabre a lista na visão pedida.
-  const entryParams = useSearchParams();
   // A paleta de comandos (Etapa 4i) também chega aqui com `?q=TAR-…&abrir=<id>`, inclusive com esta página já aberta.
-  const listEntry = ['visao', 'nova', 'q', 'abrir'].map((name) => entryParams.get(name) ?? '').join('|');
+  const listEntry = ['visao', 'nova', 'q', 'abrir', 'abertas', 'de', 'ate'].map((name) => entryParams.get(name) ?? '').join('|');
 
 
   if (failed) {
@@ -166,8 +167,14 @@ function ViewSwap({ children }: { children: ReactNode }) {
   );
 }
 
-function viewFromParam(value: string | null): 'tasks' | 'board' | 'calendar' {
-  return value === 'quadro' ? 'board' : value === 'calendario' ? 'calendar' : 'tasks';
+function viewFromParam(value: string | null): 'tasks' | 'board' | 'calendar' | 'signatures' {
+  return value === 'quadro' ? 'board' : value === 'calendario' ? 'calendar' : value === 'assinaturas' ? 'signatures' : 'tasks';
+}
+
+/** `?abertas=1&de=AAAA-MM-DD&ate=AAAA-MM-DD`: a lista já filtrada pelo prazo, como o indicador do Início a contou. */
+function entryFilters(params: Pick<URLSearchParams, 'get'>): Partial<TaskFilters> {
+  const day = (name: string) => (/^\d{4}-\d{2}-\d{2}$/.test(params.get(name) ?? '') ? params.get(name)! : '');
+  return { open: params.get('abertas') === '1', dueFrom: day('de'), dueTo: day('ate') };
 }
 
 /** Junta os catálogos dos espaços pelo código, para os filtros da lista com todos os espaços. */
@@ -196,11 +203,14 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
   const initialQ = params.get('q')?.trim() ?? '';
   const wantsNewExpedition = params.get('nova') === 'expedicao';
   const [newHandled, setNewHandled] = useState(false);
-  const [filters, setFilters] = useState<TaskFilters>(() => ({ ...emptyFilters, q: initialQ }));
+  const [filters, setFilters] = useState<TaskFilters>(() => ({ ...emptyFilters, q: initialQ, ...entryFilters(params) }));
   const [search, setSearch] = useState(initialQ);
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions' | 'signatures' | 'notices'>(() => aggregate ? 'tasks' : viewFromParam(params.get('visao')));
+  const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions' | 'signatures' | 'notices'>(() => {
+    const asked = viewFromParam(params.get('visao'));
+    return aggregate && asked !== 'signatures' ? 'tasks' : asked;
+  });
   const setWidth = (width: ListWidth) => {
     const next = { ...localDisplay, width };
     setLocalDisplay(next);
@@ -307,6 +317,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
     search.trim() && `Busca: ${search.trim()}`,
     filters.mine && 'Minhas tarefas',
     filters.pending && 'Aguardando confirmação',
+    filters.open && 'Abertas',
     filters.due === 'overdue' && 'Vencidas',
     filters.due === 'today' && 'Vencendo hoje',
     filters.dueFrom && `Prazo a partir de: ${filters.dueFrom.split('-').reverse().join('/')}`,

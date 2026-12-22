@@ -319,7 +319,7 @@ for (const { width, top, height } of [{ width: 767, top: 8, height: 56 }, { widt
       const brandBox = await brand.boundingBox();
       expect(brandBox!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
       await brand.click();
-      await expect(pilot.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
+      await expect(pilot.getByRole('heading', { name: /^(Bom dia|Boa tarde|Boa noite)/, level: 1 })).toBeVisible();
     } else {
       await expect(pilot.locator('.app-topbar')).toBeHidden();
       const session = pilot.locator('.app-topbar').getByRole('group', { name: 'Sua sessão' });

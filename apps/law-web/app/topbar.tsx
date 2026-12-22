@@ -3,11 +3,12 @@
 import { Button, Dialog, Icon } from '@fokus/ui';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { formatInCourt, todayInCourt } from '../lib/dates';
 import { breadcrumb, type LawModule } from './modules';
 import { setSlashEnabled, useSlashEnabled } from './slash-shortcut';
 import { useTheme } from './theme/use-theme';
+import { useCourtNow } from './use-court-now';
 
 export function Breadcrumb({ pathname, modules }: { pathname: string; modules: readonly LawModule[] }) {
   return (
@@ -26,11 +27,7 @@ export function Breadcrumb({ pathname, modules }: { pathname: string; modules: r
 
 /** "Seg, 21 dez 2026", no fuso da unidade; vira sozinha à meia-noite de lá. */
 export function CourtToday() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
+  const now = useCourtNow();
   const text = formatInCourt(now, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '').replace(/ de /g, ' ');
   return <time className="topbar-date" dateTime={todayInCourt(now)} suppressHydrationWarning>{text.charAt(0).toUpperCase() + text.slice(1)}</time>;
 }

@@ -888,6 +888,7 @@ export declare function isLawCentralLayout(value: unknown): value is LawCentralL
 export type LawHomeCardId =
   | 'exp.mine' | 'exp.overdue' | 'exp.dueToday' | 'exp.pendingConfirmation' | 'exp.deadlines' | 'exp.pendencies' | 'exp.expeditions'
   | 'proc.total' | 'proc.withNews' | 'proc.noSituation' | 'proc.restricted' | 'proc.situations'
+  | 'proc.active' | 'exp.dueSoon' | 'proc.hearings' | 'exp.signatures'
   | 'pes.total' | 'pes.natural' | 'pes.legal' | 'pes.recent'
   | 'sis.members' | 'sis.suspended' | 'sis.withoutCpf' | 'sis.profiles' | 'sis.accessChanges';
 
@@ -924,12 +925,14 @@ export declare function isLawHomeCardFilter(value: unknown, id: LawHomeCardId): 
 
 /** Painel geral: os cartões que o usuário escolheu e onde ficam. Ausente da lista = removido. */
 export interface LawHomeLayout {
-  version: 1;
+  /** Escala das alturas: a 2 é a atual (REI-892); a 1 é aceita e convertida por `upgradeLawHomeLayout`. */
+  version: 1 | 2;
   cards: readonly LawHomePlacement[];
 }
 
 export declare const LAW_HOME_CARD_IDS: readonly LawHomeCardId[];
-export declare const LAW_HOME_LAYOUT_VERSION: 1;
+export declare const LAW_HOME_LAYOUT_VERSION: 2;
+export declare function upgradeLawHomeLayout<T extends { version: 1 | 2; cards: readonly LawHomePlacement[] }>(layout: T): T;
 export declare const lawHomeLayoutSchema: Record<string, unknown>;
 export declare function defaultLawHomeLayout(): LawHomeLayout;
 export declare function isLawHomeLayout(value: unknown): value is LawHomeLayout;
@@ -937,7 +940,7 @@ export declare const LAW_HOME_TITLE_MAX: number;
 
 /** Padrão da unidade (REI-699): disposição inicial de quem não personalizou e cartões que ninguém remove. */
 export interface LawHomeUnitDefault {
-  version: 1;
+  version: 1 | 2;
   cards: readonly LawHomePlacement[];
   locked: readonly LawHomeCardId[];
 }
