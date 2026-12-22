@@ -77,19 +77,23 @@ for (const scheme of ['light', 'dark'] as const) {
 }
 
 // REI-883: a varredura acima é com o menu expandido; aqui, com ele recolhido no trilho de ícones.
-for (const scheme of ['light', 'dark'] as const) {
-  for (const route of ['/', '/processos', '/expedicoes/tarefas']) {
-    test(`${route} (${scheme === 'light' ? 'claro' : 'escuro'}, menu recolhido) passa no axe WCAG 2.2 AA`, async ({ page }) => {
-      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
-      await page.addInitScript((theme) => localStorage.setItem('fokus-law.theme', theme), scheme);
-      await mockApi(page, replies);
-      await page.goto(route);
-      await page.getByRole('button', { name: 'Recolher menu' }).click();
-      await expect(page.getByRole('button', { name: 'Expandir menu' })).toBeVisible();
-      await expect(page.locator('html')).toHaveAttribute('data-law-theme', scheme);
-      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-      await page.waitForLoadState('networkidle');
-      expect(await violations(page)).toEqual([]);
-    });
+test.describe('menu recolhido', () => {
+  // O menu lateral só existe em tela larga.
+  test.use({ viewport: { width: 1440, height: 900 }, isMobile: false, hasTouch: false });
+  for (const scheme of ['light', 'dark'] as const) {
+    for (const route of ['/', '/processos', '/expedicoes/tarefas']) {
+      test(`${route} (${scheme === 'light' ? 'claro' : 'escuro'}, menu recolhido) passa no axe WCAG 2.2 AA`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+        await page.addInitScript((theme) => localStorage.setItem('fokus-law.theme', theme), scheme);
+        await mockApi(page, replies);
+        await page.goto(route);
+        await page.getByRole('button', { name: 'Recolher menu' }).click();
+        await expect(page.getByRole('button', { name: 'Expandir menu' })).toBeVisible();
+        await expect(page.locator('html')).toHaveAttribute('data-law-theme', scheme);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await page.waitForLoadState('networkidle');
+        expect(await violations(page)).toEqual([]);
+      });
+    }
   }
-}
+});

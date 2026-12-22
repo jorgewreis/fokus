@@ -102,6 +102,7 @@ test('is flat and still on the light theme, and leans again on the dark one with
 test('neither leans nor drifts when less motion is asked, but the light still answers the pointer', async ({ page }) => {
   await open(page, 'dark', 'reduce');
   await page.mouse.move(1430, 450);
+  await expect.poll(() => light(page)).toContain('deg');
   const far = await light(page);
   await page.waitForTimeout(500);
   expect(await light(page)).toBe(far);

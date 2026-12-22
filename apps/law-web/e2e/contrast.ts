@@ -107,7 +107,7 @@ type Label = { text: string; rgb: number[]; x: number; y: number; width: number;
  * O pior contraste de cada texto do menu lateral com os pixels que estão atrás dele, lidos da captura da tela. Serve onde
  * contrastProblems não alcança: vidro e degradês. Precisa de installRgb.
  */
-export async function worstContrast(page: Page, nav: Locator): Promise<Array<{ text: string; ratio: number }>> {
+export async function worstContrast(page: Page, nav: Locator): Promise<Array<{ text: string; ratio: number; ground: string }>> {
   const labels = await nav.evaluate((root) => {
     const found: Label[] = [];
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -148,11 +148,13 @@ export async function worstContrast(page: Page, nav: Locator): Promise<Array<{ t
       const ink = luminance(item.rgb);
       const pixels = ctx.getImageData(Math.round(item.x), Math.round(item.y), Math.max(1, Math.round(item.width)), Math.max(1, Math.round(item.height))).data;
       let ratio = Infinity;
+      let worst = '';
       for (let i = 0; i < pixels.length; i += 4) {
         const ground = luminance(pixels.subarray(i, i + 3));
-        ratio = Math.min(ratio, (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05));
+        const here = (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05);
+        if (here < ratio) { ratio = here; worst = `${pixels.slice(i, i + 3).join(' ')} em ${(i / 4) % Math.max(1, Math.round(item.width))},${Math.floor(i / 4 / Math.max(1, Math.round(item.width)))}`; }
       }
-      return { text: item.text, ratio: Math.round(ratio * 100) / 100 };
+      return { text: item.text, ratio: Math.round(ratio * 100) / 100, ground: `texto ${item.rgb.join(' ')} sobre ${worst}` };
     });
   }, { items: labels, data: png });
 }

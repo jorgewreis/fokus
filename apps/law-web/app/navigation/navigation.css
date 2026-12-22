@@ -148,8 +148,10 @@
 .law-navigation__footer .law-navigation__panel { max-height: 34dvh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--nav-line) transparent; }
 .law-navigation__footer .law-navigation__chevron { rotate: 180deg; }
 
-/* Textos que somem no trilho: encolhem com o painel e continuam no nome acessível. */
-.law-navigation :is(.law-navigation__label, .law-navigation__identity, .law-navigation__brand > div) { min-width: 0; overflow: clip; overflow-clip-margin: 6px; transition: opacity var(--law-motion-duration-quick); }
+/* Textos que somem no trilho: encolhem com o painel e continuam no nome acessível. A marca tem folga para o contorno do foco,
+   sem overflow-clip-margin, que o Safari não tem. */
+.law-navigation__brand > div { margin-inline: -4px; padding-inline: 4px; }
+.law-navigation :is(.law-navigation__label, .law-navigation__identity, .law-navigation__brand > div) { min-width: 0; overflow-x: clip; transition: opacity var(--law-motion-duration-quick); }
 /* Esfera de vidro que recolhe o menu (REI-880). O ponto de luz segue a luz do painel (--nav-orb). */
 .law-navigation__orb {
   position: relative; display: grid; place-items: center; width: 36px; height: 36px; margin: 6px auto 0; padding: 0; border: 1px solid light-dark(#fff, rgb(225 235 245 / .4)); border-radius: 50%; cursor: pointer;
@@ -163,7 +165,7 @@
 
 /* Trilho de ícones: o painel recolhido. */
 .law-navigation[data-rail] { width: 88px; }
-.law-navigation[data-rail] :is(.law-navigation__label, .law-navigation__identity, .law-navigation__brand > div) { overflow-clip-margin: 0; opacity: 0; white-space: nowrap; }
+.law-navigation[data-rail] :is(.law-navigation__label, .law-navigation__identity, .law-navigation__brand > div) { opacity: 0; white-space: nowrap; }
 .law-navigation[data-rail] .law-navigation__brand { gap: 0; margin-inline: 4px 0; }
 .law-navigation[data-rail] .law-navigation__scroll { scrollbar-width: none; }
 .law-navigation[data-rail] :is(.law-navigation__module, .law-navigation__exit) { gap: 0; padding-inline: 11px; }
