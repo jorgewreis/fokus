@@ -173,10 +173,10 @@ const unitZones = () => activeUnitZones(database);
 // Retrato diário da Central: uma gravação por dia, às 00:05 do fuso da unidade. Repetir no mesmo dia não duplica (ON DUPLICATE KEY).
 const centralSnapshots = new CentralSnapshotService(database);
 jobs.dailyInZones('central-snapshot', 0, 5, unitZones, (zone) => centralSnapshots.runDaily(new Date(), zone));
-// Registro diário do painel do Início (REI-895): às 00:05 do fuso da unidade e ao subir o servidor. A contagem do dia já gravada
-// não é regravada, então a execução inicial só preenche um dia que ficou sem registro e refaz os andamentos.
+// Registro diário do painel do Início (REI-895): às 00:05 do fuso da unidade. Ao subir o servidor só os andamentos são
+// refeitos: a contagem do dia gravada fora da hora marcada dependeria de quando o servidor reiniciou.
 const processDaily = new ProcessDailyRecorder(database);
-jobs.after('process-daily-initial', 25_000, () => processDaily.runAll());
+jobs.after('process-movements-initial', 25_000, () => processDaily.refreshMovements());
 jobs.dailyInZones('process-daily', 0, 5, unitZones, (zone) => processDaily.runInZone(zone));
 // Subida de prioridade por atraso das tarefas de modelo: ao subir o servidor e depois todo dia às 00:10 do fuso da unidade.
 const taskEscalation = new TaskEscalationService(database);

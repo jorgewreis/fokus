@@ -25,13 +25,18 @@ export function activeByLevel(rows: readonly DailyProcessRow[]): Map<number, num
   return counts;
 }
 
-/** Andamentos por dia e nível, só nos dias de `from` a `to` (inclusive). Chave `dia|nível`. */
-export function movementsByDay(rows: readonly DailyProcessRow[], from: string, to: string): Map<string, number> {
+/**
+ * Andamentos por dia e nível, só nos dias de `from` a `to` (inclusive). Chave `dia|nível`. O dia sai do instante do
+ * andamento no fuso da unidade; `date` é o dia em UTC e só vale quando a fonte não informou a hora.
+ */
+export function movementsByDay(rows: readonly DailyProcessRow[], from: string, to: string, zone: string): Map<string, number> {
   const counts = new Map<string, number>();
   for (const row of rows) {
-    for (const { date } of movementEntries(row.datajudEntries)) {
-      if (!date || date < from || date > to) continue;
-      const key = `${date}|${row.level}`;
+    for (const { at, date } of movementEntries(row.datajudEntries)) {
+      const instant = at ? new Date(at) : null;
+      const day = instant && !Number.isNaN(instant.getTime()) ? zonedDay(instant, zone) : date;
+      if (!day || day < from || day > to) continue;
+      const key = `${day}|${row.level}`;
       counts.set(key, (counts.get(key) ?? 0) + 1);
     }
   }
@@ -54,27 +59,28 @@ export function seriesLevelFor(role: LawRole): number {
 export class ProcessDailyRecorder {
   constructor(private readonly pool: Pool) {}
 
-  /** Todas as unidades ativas, cada uma no seu fuso. */
-  async runAll(now: Date = new Date()): Promise<void> {
-    await this.each(await activeUnitZones(this.pool), now);
+  /** Só os andamentos, de todas as unidades: podem ser refeitos a qualquer hora, ao contrário das contagens do dia. */
+  async refreshMovements(now: Date = new Date()): Promise<void> {
+    await this.each(await activeUnitZones(this.pool), now, false);
   }
 
+  /** O registro do dia das unidades do fuso: contagens e andamentos. */
   async runInZone(zone: string, now: Date = new Date()): Promise<void> {
-    await this.each([zone], now);
+    await this.each([zone], now, true);
   }
 
   /** Uma unidade com falha não impede as outras; as falhas sobem juntas no fim, para o registro do job. */
-  private async each(zones: readonly string[], now: Date): Promise<void> {
+  private async each(zones: readonly string[], now: Date, counts: boolean): Promise<void> {
     const failures: unknown[] = [];
     for (const zone of zones) {
       for (const unit of await activeUnitsIn(this.pool, zone)) {
-        try { await this.record(unit, zone, now); } catch (error) { failures.push(error); }
+        try { await this.record(unit, zone, now, counts); } catch (error) { failures.push(error); }
       }
     }
     if (failures.length) throw new AggregateError(failures, `Registro diário de processos falhou em ${failures.length} unidade(s).`);
   }
 
-  private async record(unit: UnitRef, zone: string, now: Date): Promise<void> {
+  private async record(unit: UnitRef, zone: string, now: Date, counts: boolean): Promise<void> {
     const today = zonedDay(now, zone);
     // Sem filtrar a consulta por `done`: a que voltou à fila para renovar mantém o último resultado, e ignorá-lo gravaria
     // de vez um processo arquivado como ativo.
@@ -84,8 +90,8 @@ export class ProcessDailyRecorder {
       LEFT JOIN law_court_consultations AS c ON c.organization_id = p.organization_id AND c.unit_id = p.unit_id
         AND c.process_id = p.process_id AND c.source = 'datajud'
       WHERE p.organization_id = ? AND p.unit_id = ?`, [unit.organizationId, unit.unitId]);
-    await this.recordCounts(unit, zone, today, rows);
-    await this.recordMovements(unit, today, rows);
+    if (counts) await this.recordCounts(unit, zone, today, rows);
+    await this.recordMovements(unit, zone, today, rows);
   }
 
   private async recordCounts(unit: UnitRef, zone: string, today: string, rows: readonly DailyProcessRow[]): Promise<void> {
@@ -117,11 +123,11 @@ export class ProcessDailyRecorder {
     LEVELS.flatMap((level) => [unit.organizationId, unit.unitId, today, level, active.get(level) ?? 0, due.get(level) ?? 0]));
   }
 
-  private async recordMovements(unit: UnitRef, today: string, rows: readonly DailyProcessRow[]): Promise<void> {
+  private async recordMovements(unit: UnitRef, zone: string, today: string, rows: readonly DailyProcessRow[]): Promise<void> {
     // Sem nenhuma consulta concluída não se sabe quantos andamentos houve: fica a lacuna, não um zero.
     if (!rows.some((row) => row.datajudEntries !== null)) return;
     const from = addCivilDays(today, -MOVEMENT_WINDOW_DAYS);
-    const counts = movementsByDay(rows, from, addCivilDays(today, -1));
+    const counts = movementsByDay(rows, from, addCivilDays(today, -1), zone);
     const cells = Array.from({ length: MOVEMENT_WINDOW_DAYS }, (_, offset) => addCivilDays(from, offset))
       .flatMap((day) => LEVELS.map((level) => [unit.organizationId, unit.unitId, day, level, counts.get(`${day}|${level}`) ?? 0]));
     await this.pool.execute(`INSERT INTO law_process_daily_movements

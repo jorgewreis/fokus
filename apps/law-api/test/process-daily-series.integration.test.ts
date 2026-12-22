@@ -86,7 +86,12 @@ integration('daily process series in isolated MySQL (REI-895)', { timeout: 60_00
 
   it('records each unit in its own day and sums only the levels of the role', async () => {
     expect((await read(unitA, 'server', 2)).days.map((day) => day.activeProcesses)).toEqual([null, null]);
-    await new ProcessDailyRecorder(pool).runAll(NOW);
+    const recorder = new ProcessDailyRecorder(pool);
+    // Ao subir o servidor só os andamentos são gravados.
+    await recorder.refreshMovements(NOW);
+    expect((await read(unitA, 'server', 2)).days).toMatchObject([{ movements: 2 }, { activeProcesses: null, movements: null }]);
+    await recorder.runInZone('America/Bahia', NOW);
+    await recorder.runInZone('America/Manaus', NOW);
     const server = await read(unitA, 'server', 3);
     expect(server).toMatchObject({ timeZone: 'America/Bahia', from: '2026-12-13', to: '2026-12-15' });
     expect(server.days).toEqual([

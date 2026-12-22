@@ -23,8 +23,13 @@ describe('registro diário de processos (REI-895)', () => {
       { date: '2026-12-10', title: 'Conclusão' }, { date: '2026-12-10', title: 'Despacho' }, { date: '2026-12-09', title: 'Fora' },
       { date: null, title: 'Sem data' }, { date: '2026-12-12', title: 'Depois' }, { date: '2026-12-11', title: ' ' },
     ];
-    const counts = movementsByDay([row(0, null, entries), row(2, null, JSON.stringify([entries[0]])), row(0, null, '{quebrado')], '2026-12-10', '2026-12-11');
+    const counts = movementsByDay([row(0, null, entries), row(2, null, JSON.stringify([entries[0]])), row(0, null, '{quebrado')], '2026-12-10', '2026-12-11', 'America/Bahia');
     expect([...counts]).toEqual([['2026-12-10|0', 2], ['2026-12-10|2', 1]]);
+  });
+
+  it('corta o dia do andamento no fuso da unidade quando a fonte informa a hora', () => {
+    const rows = [row(0, null, [{ date: '2026-12-15', at: '2026-12-15T01:00:00.000Z', title: 'Despacho' }, { date: '2026-12-15', at: 'ilegível', title: 'Conclusão' }])];
+    expect([...movementsByDay(rows, '2026-12-01', '2026-12-31', 'America/Bahia')]).toEqual([['2026-12-14|0', 1], ['2026-12-15|0', 1]]);
   });
 
   it('limita os níveis de sigilo pelo papel', () => {

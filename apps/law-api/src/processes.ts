@@ -421,7 +421,7 @@ export function isUnitSituation(value: string): value is UnitSituation {
   return (LAW_PROCESS_UNIT_SITUATIONS as readonly string[]).includes(value);
 }
 
-type MovementEntry = { date: string | null; title: string };
+type MovementEntry = { date: string | null; title: string; at?: string | null };
 
 /** Último andamento (maior data) do resultado do DataJud, se houver. */
 export function latestMovement(raw: unknown): MovementEntry | null {
