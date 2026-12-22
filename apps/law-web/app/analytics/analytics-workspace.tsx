@@ -228,7 +228,7 @@ function Analytics() {
             const head = `analytics-${widget.id}`;
             const dim = dimensionNames[layout.dimension].toLowerCase();
             return (
-              <section key={widget.id} style={stagger(index)} className={`analytics__card fs-card analytics__card--${widget.id}`} aria-labelledby={head}>
+              <section key={widget.id} style={stagger(index)} className={`analytics__card law-glass fs-card analytics__card--${widget.id}`} aria-labelledby={head}>
                 {widget.id === 'indicators' && <h2 id={head} className="analytics__sr">Indicadores</h2>}
                 {widget.id === 'breakdown' && (
                   <CardHead id={head} title={`Distribuição por ${dim}`} subtitle="Tarefas por situação do prazo em cada grupo">
@@ -344,7 +344,7 @@ function Indicators({ report, history }: { report: LawAnalyticsReport; history: 
     <>
       <dl className="analytics__indicators">
         {cards.map((card, index) => (
-          <div key={card.label} className="analytics__indicator" style={stagger(index)} tabIndex={0}>
+          <div key={card.label} className="analytics__indicator law-glass" style={stagger(index)} tabIndex={0}>
             <dt>{card.label}{card.change !== undefined && <KpiChange delta={card.change} period="7 dias" worseWhenUp />}</dt>
             <div className="analytics__indicator-row">
               <dd className={card.alert && card.value > 0 ? 'analytics__indicator--red' : undefined}>

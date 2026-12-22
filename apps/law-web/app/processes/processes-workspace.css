@@ -40,7 +40,7 @@
 .processes-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .processes-filters select { height: 32px; padding: 0 10px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-ink); max-width: 220px; }
 /* <dialog> não modal (Dialog do @fokus/ui com modal={false}): a lista atrás continua clicável para trocar de processo. */
-.processes-detail { --pd-line: light-dark(#ebe7f0, oklch(0.313 0.011 306)); position: fixed; inset: 72px 16px auto auto; margin: 0; padding: 0; color: inherit; z-index: 20; display: flex; flex-direction: column; width: 480px; max-width: calc(100vw - 32px); max-height: calc(100vh - 88px); overflow: hidden; background: var(--law-surface); border: 1px solid light-dark(rgb(255 255 255 / .9), oklch(0.245 0.012 300 / 0.9)); border-radius: var(--law-radius-xl); box-shadow: 0 2px 4px light-dark(rgb(59 31 92 / .08), oklch(0.12 0.03 301.7 / 0.176)), 0 16px 36px light-dark(rgb(59 31 92 / .14), oklch(0.12 0.03 301.7 / 0.308)); outline: none; }
+.processes-detail { --pd-line: light-dark(#ebe7f0, oklch(0.313 0.011 306)); position: fixed; inset: 72px 16px auto auto; margin: 0; padding: 0; color: inherit; z-index: 20; display: flex; flex-direction: column; width: 480px; max-width: calc(100vw - 32px); max-height: calc(100vh - 88px); overflow: hidden; background: var(--law-surface); border-radius: var(--law-radius-xl); outline: none; }
 @supports not (view-transition-name: none) {
   .processes-detail { animation: pd-enter var(--law-motion-duration-fast) var(--law-motion-ease-out) backwards; }
 }

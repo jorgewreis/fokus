@@ -113,7 +113,7 @@ function Summary({ templates }: { templates: LawExpeditionTemplate[] }) {
     <section className="templates-summary" aria-label="Resumo dos modelos">
       <div className="templates-summary__kpis">
         {cards.map((card, index) => (
-          <article key={card.title} className="templates-kpi" style={stagger(index)}>
+          <article key={card.title} className="templates-kpi law-glass" style={stagger(index)}>
             <h2>{card.title}</h2>
             <p className="templates-kpi__num"><Count value={card.value} /><span className="templates-kpi__unit">{card.unit}</span></p>
             <p className="templates-kpi__hint">{card.hint}</p>
@@ -179,7 +179,7 @@ function Templates() {
           </ul>
         )}
       </nav>
-      <section className="templates-main" aria-live="polite">
+      <section className="templates-main law-glass" aria-live="polite">
         {mode.kind === 'create' && (
           <TemplateEditor spaceId={data.space.id} base={null} onCancel={() => setMode({ kind: 'view' })}
             onSaved={(templateId) => { setSelectedId(templateId); setMode({ kind: 'view' }); reload(); }} />

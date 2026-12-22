@@ -16,6 +16,7 @@ import '@fontsource/google-sans/latin-700.css';
 import '@fontsource/jetbrains-mono/latin-400.css';
 import '@fontsource/jetbrains-mono/latin-600.css';
 import './styles.css';
+import './glass.css';
 import './navigation/navigation.css';
 import './chart-tokens.css';
 import './kpi.css';

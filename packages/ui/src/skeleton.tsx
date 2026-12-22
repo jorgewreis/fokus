@@ -38,7 +38,7 @@ const range = (count: number) => Array.from({ length: count }, (_, index) => ind
 
 function ListShape({ count }: { count: number }) {
   return (
-    <span className="law-skeleton__list" aria-hidden="true">
+    <span className="law-skeleton__list law-glass" aria-hidden="true">
       {range(count).map((index) => (
         <span key={index} className="law-skeleton__row">
           <Skeleton className="law-skeleton__mark" />
@@ -54,7 +54,7 @@ function CardsShape({ count }: { count: number }) {
   return (
     <span className="law-skeleton__cards" aria-hidden="true">
       {range(count).map((index) => (
-        <span key={index} className="law-skeleton__card">
+        <span key={index} className="law-skeleton__card law-glass">
           <Skeleton className="law-skeleton__title" width={48} />
           <SkeletonLines count={3} />
         </span>
@@ -67,7 +67,7 @@ function KpisShape({ count }: { count: number }) {
   return (
     <span className="law-skeleton__kpis" aria-hidden="true">
       {range(count).map((index) => (
-        <span key={index} className="law-skeleton__kpi">
+        <span key={index} className="law-skeleton__kpi law-glass">
           <Skeleton width={58} />
           <Skeleton className="law-skeleton__number" />
           <Skeleton width={44} />

@@ -237,7 +237,7 @@ export function HomeCard({ id, base, baseNote, title, filter, locked, removable,
   if (info.indicator) {
     // O cartão inteiro é um link: para arrastar há uma alça própria, que aparece com os outros botões.
     return (
-      <article className="home-card home-kpi" data-tone={info.indicator} aria-label={shown}>
+      <article className="home-card law-glass home-kpi" data-tone={info.indicator} aria-label={shown}>
         <header className="home-kpi__head">{heading}</header>
         <IndicatorBody indicator={info.indicator} title={shown} base={base} baseNote={baseNote} />
         <span className="home-card__tools">
@@ -249,13 +249,13 @@ export function HomeCard({ id, base, baseNote, title, filter, locked, removable,
   }
   if (info.block) {
     return (
-      <article className="home-card home-block" aria-labelledby={`home-${id}`}>
+      <article className="home-card law-glass home-block" aria-labelledby={`home-${id}`}>
         <BlockBody block={info.block} base={base} baseNote={baseNote} heading={<>{heading}<span className="home-card__tools">{tools}</span></>} />
       </article>
     );
   }
   return (
-    <article className={`central-widget home-card${info.kpi ? ' central-widget--kpi' : ''}`} data-module={info.module} aria-labelledby={`home-${id}`}>
+    <article className={`central-widget law-glass home-card${info.kpi ? ' central-widget--kpi' : ''}`} data-module={info.module} aria-labelledby={`home-${id}`}>
       <span className="home-card__tab"><span>{info.module}</span></span>
       <span className="home-card__mark" aria-hidden="true">{MODULE_LETTER[info.module]}</span>
       <header className="central-widget__handle home-card__handle">

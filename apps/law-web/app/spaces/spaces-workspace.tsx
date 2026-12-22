@@ -113,7 +113,7 @@ function Kpis({ cards }: { cards: Array<{ title: string; value: number | string;
   return (
     <div className="spaces-summary__kpis">
       {cards.map((card, index) => (
-        <article key={card.title} className="spaces-kpi" style={stagger(index)}>
+        <article key={card.title} className="spaces-kpi law-glass" style={stagger(index)}>
           <h2>{card.title}</h2>
           <p className={typeof card.value === 'number' ? 'spaces-kpi__num' : 'spaces-kpi__num spaces-kpi__num--text'}>
             {typeof card.value === 'number' ? <Count value={card.value} /> : card.value}
@@ -129,7 +129,7 @@ function Kpis({ cards }: { cards: Array<{ title: string; value: number | string;
 function Distribution({ title, subtitle, rows }: { title: string; subtitle: string; rows: Row[] }) {
   const max = Math.max(1, ...rows.map((row) => row.value));
   return (
-    <section className="spaces-card" style={stagger(4)} aria-label={title}>
+    <section className="spaces-card law-glass" style={stagger(4)} aria-label={title}>
       <header className="spaces-card__head"><div><h2>{title}</h2><p>{subtitle}</p></div></header>
       <ul className="spaces-bars">
         {rows.map((row) => (
@@ -146,7 +146,7 @@ function Distribution({ title, subtitle, rows }: { title: string; subtitle: stri
 
 function Timeline({ versions }: { versions: Configuration['versions'] }) {
   return (
-    <section className="spaces-card" style={stagger(3)} aria-labelledby="versions-heading">
+    <section className="spaces-card law-glass" style={stagger(3)} aria-labelledby="versions-heading">
       <header className="spaces-card__head"><div><h2 id="versions-heading">Versões da configuração</h2><p>Histórico de alterações; nada é editado depois de publicado</p></div></header>
       {versions.length === 0 ? <p className="spaces-muted">Ainda não há alterações registradas.</p> : (
         <ol className="spaces-timeline">
@@ -237,7 +237,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
     ];
     const locked = type.itemCount > 0 || presetTypeCodes.includes(type.code);
     detail = (
-      <section className="spaces-card" style={stagger(2)} aria-label={`Tipo ${type.name}`}>
+      <section className="spaces-card law-glass" style={stagger(2)} aria-label={`Tipo ${type.name}`}>
         <header className="spaces-card__head">
           <div><h2>{type.name} <code>{type.code}</code></h2><p>Regras do tipo de item</p></div>
           {canManage ? <RowMenu label={`Ações do tipo ${type.name}`} items={[{ label: locked ? 'Arquivar (tipo em uso ou do modelo inicial)' : 'Arquivar tipo', disabled: disabled || locked, danger: true,
@@ -262,7 +262,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
       { title: 'Tipo do campo', value: fieldTypeNames[field.fieldType] ?? field.fieldType, hint: field.options.length ? plural(field.options.length, 'opção', 'opções') : 'sem lista de opções' },
     ];
     detail = (
-      <section className="spaces-card" style={stagger(2)} aria-label={`Campo ${field.name}`}>
+      <section className="spaces-card law-glass" style={stagger(2)} aria-label={`Campo ${field.name}`}>
         <header className="spaces-card__head">
           <div><h2>{field.name} <code>{field.code}</code></h2><p>Campo personalizado</p></div>
           {canManage ? <RowMenu label={`Ações do campo ${field.name}`} items={[{ label: 'Arquivar campo', danger: true, disabled,
@@ -277,7 +277,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
   }
 
   const form = adding === 'stage' ? (
-    <section className="spaces-card" aria-label="Nova etapa">
+    <section className="spaces-card law-glass" aria-label="Nova etapa">
       <header className="spaces-card__head"><div><h2>Nova etapa</h2><p>Entra no fluxo como uma nova versão da configuração</p></div></header>
       <form className="spaces-form" onSubmit={(event) => submitForm(event, async (values) => {
         const workflowId = String(values.get('workflowId') ?? configuration.workflows[0]?.id ?? '');
@@ -294,7 +294,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
       </form>
     </section>
   ) : adding === 'type' ? (
-    <section className="spaces-card" aria-label="Novo tipo de item">
+    <section className="spaces-card law-glass" aria-label="Novo tipo de item">
       <header className="spaces-card__head"><div><h2>Novo tipo de item</h2><p>Define o fluxo e as regras de criação</p></div></header>
       <form className="spaces-form" onSubmit={(event) => submitForm(event, async (values) => {
         if (await run(() => lawSend('POST', `${base}/item-types`, {
@@ -312,7 +312,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
       </form>
     </section>
   ) : adding === 'field' ? (
-    <section className="spaces-card" aria-label="Novo campo personalizado">
+    <section className="spaces-card law-glass" aria-label="Novo campo personalizado">
       <header className="spaces-card__head"><div><h2>Novo campo personalizado</h2><p>Escolha o tipo, o momento e a condição e/ou; a prévia mostra o formulário ao vivo</p></div></header>
       <div className="spaces-builder">
         <form className="spaces-form" onSubmit={(event) => submitForm(event, async (values) => {
@@ -388,7 +388,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
           : 'Ainda não há itens nas etapas. Alterações de configuração valem apenas para itens criados depois.'}
       </p>
       <div className="spaces-split">
-        <nav className="spaces-nav" aria-label="Elementos da configuração">
+        <nav className="spaces-nav law-glass" aria-label="Elementos da configuração">
           {configuration.workflows.map((workflow) => (
             <div key={workflow.id}>
               <p className="spaces-nav__group">Etapas · {workflow.name}</p>
@@ -446,7 +446,7 @@ function TransitionFlow({ base, workflow, disabled, run }: {
   }
 
   return (
-    <section className="spaces-card tr-flow" aria-label={`Transições entre etapas: ${workflow.name}`}>
+    <section className="spaces-card law-glass tr-flow" aria-label={`Transições entre etapas: ${workflow.name}`}>
       <header className="spaces-card__head">
         <div><h2>Transições entre etapas</h2><p>Fluxo de {workflow.name}, com as saídas permitidas. Cumprida não tem saída.</p></div>
       </header>
@@ -477,7 +477,7 @@ function StageDetail({ stage, total, disabled, onRename }: { stage: Stage; total
   const [name, setName] = useState(stage.name);
   const save = (event?: FormEvent) => { event?.preventDefault(); if (name.trim() && name.trim() !== stage.name) void onRename(name.trim()); };
   return (
-    <section className="spaces-card" style={stagger(2)} aria-label={`Etapa ${stage.name}`}>
+    <section className="spaces-card law-glass" style={stagger(2)} aria-label={`Etapa ${stage.name}`}>
       <header className="spaces-card__head"><div><p className="spaces-kicker">Etapa selecionada</p><h2 className="spaces-stage-title">{stage.name}</h2></div></header>
       <form className="spaces-rule" onSubmit={save}>
         <span>Nome</span>

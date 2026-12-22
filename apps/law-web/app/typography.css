@@ -7,7 +7,7 @@
   --law-text-title: var(--law-primary);
   --law-text-main: var(--law-ink);
   --law-text-support: var(--law-ink-soft);
-  --law-text-error: light-dark(#b0463a, oklch(0.721 0.141 29.1));
+  --law-text-error: light-dark(#a03a2f, oklch(0.81 0.105 27));
   --law-text-warning: light-dark(#7f5a00, oklch(0.749 0.102 80.7));
   --law-text-success: var(--law-green);
   --law-text-link: var(--law-primary);

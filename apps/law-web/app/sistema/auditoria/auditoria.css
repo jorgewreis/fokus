@@ -3,7 +3,7 @@
 .au-tabs button { min-height: 34px; padding: 0 14px; border: 0; background: light-dark(#fff, oklch(0.245 0.012 300)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); font: inherit; cursor: pointer; }
 .au-tabs button[aria-selected='true'] { background: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); color: light-dark(#fff, oklch(0.245 0.012 300)); }
 .au-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin-bottom: 12px; }
-.au-filters label { display: grid; gap: 4px; color: light-dark(#6B6575, oklch(0.732 0.026 302.5)); font-size: 12px; }
+.au-filters label { display: grid; gap: 4px; color: var(--law-ink-soft); font-size: 12px; }
 .au-filters input, .au-filters select { min-height: 32px; border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.02 302.9)); border-radius: var(--law-radius-md); background: light-dark(#fff, oklch(0.245 0.012 300)); color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font: inherit; padding: 0 8px; }
 .au-actions { display: flex; gap: 8px; margin-left: auto; }
 .au-events li > button { text-align: left; }

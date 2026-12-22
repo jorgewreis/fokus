@@ -43,7 +43,7 @@
 
 .central-widget {
   height: 100%; display: flex; flex-direction: column; overflow: hidden; box-sizing: border-box;
-  border-radius: var(--law-radius-card); border: 1px solid var(--law-border); background: var(--law-surface);
+  border-radius: var(--law-radius-card); border: 1px solid;
 }
 .central-widget__handle {
   padding: 14px 18px 0; cursor: grab; user-select: none;
@@ -106,9 +106,7 @@
 /* Painel no estilo da referência: tipografia aprovada, cards translúcidos, número com unidade e contexto. */
 .central-heading h1 { font-family: var(--law-font-display); font-size: var(--law-fs-page-title); line-height: 40px; font-weight: 400; letter-spacing: .02em; color: var(--law-text-title); }
 .central-heading p { font-size: 14px; line-height: 20px; color: var(--law-text-support); }
-.central-widget { background: light-dark(rgb(255 255 255 / .68), oklch(0.245 0.012 300 / 0.68)); border: 1px solid light-dark(rgb(255 255 255 / .9), oklch(0.245 0.012 300 / 0.9)); box-shadow: 0 1px 2px light-dark(rgb(59 31 92 / .06), oklch(0.12 0.03 301.7 / 0.132)), 0 10px 28px light-dark(rgb(59 31 92 / .07), oklch(0.12 0.03 301.7 / 0.154)); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); transition: box-shadow var(--law-motion-duration-quick) ease, transform var(--law-motion-duration-quick) ease; animation: analytics-rise var(--law-motion-duration-base) var(--law-motion-ease-out) both; }
-@supports not (backdrop-filter: blur(1px)) { .central-widget { background: light-dark(rgb(255 255 255 / .92), oklch(0.245 0.012 300 / 0.92)); } }
-.central-widget:hover, .central-widget:focus-within { box-shadow: 0 2px 4px light-dark(rgb(59 31 92 / .08), oklch(0.12 0.03 301.7 / 0.176)), 0 16px 36px light-dark(rgb(59 31 92 / .12), oklch(0.12 0.03 301.7 / 0.264)); }
+.central-widget { transition: box-shadow var(--law-motion-duration-quick) ease, transform var(--law-motion-duration-quick) ease; animation: analytics-rise var(--law-motion-duration-base) var(--law-motion-ease-out) both; }
 .central-grid > :nth-child(2) .central-widget { animation-delay: 70ms; }
 .central-grid > :nth-child(3) .central-widget { animation-delay: 140ms; }
 .central-grid > :nth-child(4) .central-widget { animation-delay: 210ms; }

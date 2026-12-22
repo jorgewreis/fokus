@@ -28,7 +28,7 @@
 
 .law-skeleton__lines { display: grid; gap: 10px; }
 
-.law-skeleton__list { display: grid; background: var(--law-surface); border: 1px solid var(--law-border); border-radius: var(--law-radius-card); }
+.law-skeleton__list { display: grid; border: 1px solid; border-radius: var(--law-radius-card); }
 .law-skeleton__row { display: grid; grid-template-columns: 16px minmax(0, 1fr) 72px; align-items: center; gap: 14px; padding: 14px 16px; }
 .law-skeleton__row + .law-skeleton__row { border-top: 1px solid var(--law-border); }
 .law-skeleton__mark { width: 16px; height: 16px; border-radius: var(--law-radius-xs); }
@@ -37,15 +37,12 @@
 .law-skeleton__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
 .law-skeleton__card {
   display: grid; gap: 14px; padding: 18px;
-  background: var(--law-surface); border: 1px solid var(--law-border); border-radius: var(--law-radius-card);
+  border: 1px solid; border-radius: var(--law-radius-card);
 }
 .law-skeleton__title { height: 16px; }
 
 .law-skeleton__kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
-.law-skeleton__kpi {
-  display: grid; gap: 10px; padding: 14px 16px;
-  background: light-dark(rgb(255 255 255 / .68), oklch(0.245 0.012 300 / 0.68)); border: 1px solid light-dark(rgb(255 255 255 / .9), oklch(0.245 0.012 300 / 0.9)); border-radius: var(--law-radius-card);
-}
+.law-skeleton__kpi { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid; border-radius: var(--law-radius-card); }
 .law-skeleton__number { width: 46%; height: 32px; }
 
 .law-skeleton__heading { height: 24px; }

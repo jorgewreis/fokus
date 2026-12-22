@@ -85,7 +85,7 @@ function CardTitle({ id, title, subtitle }: { id: string; title: string; subtitl
 function SituationBars({ slices, total, index }: { slices: Slice[]; total: number; index: number }) {
   const max = Math.max(1, ...slices.map((slice) => slice.value));
   return (
-    <section className="processes-card" style={stagger(index)} aria-labelledby="processes-situation-title">
+    <section className="processes-card law-glass" style={stagger(index)} aria-labelledby="processes-situation-title">
       <CardTitle id="processes-situation-title" title="Situação dos processos" subtitle="Quantidade por situação atual" />
       <ul className="processes-bars">
         {slices.map((slice) => (
@@ -108,7 +108,7 @@ function ClassDonut({ slices, total, index }: { slices: Slice[]; total: number; 
   const lead = slices[0];
   const shown = slices.find((slice) => slice.label === hot) ?? lead;
   return (
-    <section className="processes-card" style={stagger(index)} aria-labelledby="processes-class-title">
+    <section className="processes-card law-glass" style={stagger(index)} aria-labelledby="processes-class-title">
       <CardTitle id="processes-class-title" title="Classes mais frequentes" subtitle={`Sobre os ${total.toLocaleString('pt-BR')} processos`} />
       <div className="processes-donut">
         <div className="processes-donut__box">

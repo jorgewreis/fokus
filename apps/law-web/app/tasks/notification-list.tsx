@@ -195,14 +195,14 @@ function Summary({ all, unread }: { all: LawNotification[]; unread: LawNotificat
     <div className="inbox__summary">
       <dl className="inbox__kpis">
         {cards.map((card, index) => (
-          <div key={card.label} className="inbox__kpi" style={stagger(index)} tabIndex={0}>
+          <div key={card.label} className="inbox__kpi law-glass" style={stagger(index)} tabIndex={0}>
             <dt>{card.label}</dt>
             <dd><Count value={card.value} /><small>{card.unit}</small></dd>
             <p>{card.context}</p>
           </div>
         ))}
       </dl>
-      <div className="inbox__split" aria-label="Não lidos por tipo">
+      <div className="inbox__split law-glass" aria-label="Não lidos por tipo">
         <ul className="analytics__legend">
           {counts.map((entry) => <li key={entry.heading}><i style={{ background: meterTone[entry.heading] }} aria-hidden="true" />{entry.heading}<b>{entry.value}</b></li>)}
         </ul>
@@ -361,7 +361,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
       {view === 'ready' && all.length > 0 && !showUnreadEmpty && (
         <div className="inbox__body">
           <div
-            className="inbox__list"
+            className="inbox__list law-glass"
             ref={listRef}
             id={listId}
             role="listbox"
@@ -416,7 +416,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
               </div>
             ))}
           </div>
-          <aside className="inbox__detail" aria-label="Detalhe do aviso">
+          <aside className="inbox__detail law-glass" aria-label="Detalhe do aviso">
             <p className="inbox__overline">Detalhe do aviso</p>
             {selected ? (
               <>

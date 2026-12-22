@@ -22,7 +22,7 @@ const KPI_IDS: readonly LawCentralWidgetId[] = ['mine', 'overdue', 'dueToday', '
 /** The card around every widget. Its header is the only drag handle, so the content keeps its own clicks and scrolling. */
 export function WidgetCard({ id, children }: { id: LawCentralWidgetId; children: ReactNode }) {
   return (
-    <article className={`central-widget${KPI_IDS.includes(id) ? ' central-widget--kpi' : ''}`} aria-labelledby={`central-${id}`}>
+    <article className={`central-widget law-glass${KPI_IDS.includes(id) ? ' central-widget--kpi' : ''}`} aria-labelledby={`central-${id}`}>
       <header className="central-widget__handle">
         <PanelHeading id={`central-${id}`} text={CENTRAL_WIDGET_TITLES[id]} />
         <p className="central-widget__sub">{CENTRAL_WIDGET_SUBTITLES[id]}</p>

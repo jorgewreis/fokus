@@ -9,30 +9,28 @@
 
 .ov-card {
   padding: 14px 16px;
-  border: 1px solid light-dark(#E6E3EA, oklch(0.321 0.009 305.4));
+  border: 1px solid;
   border-radius: var(--law-radius-card);
-  background: light-dark(rgba(255, 255, 255, 0.92), oklch(0.245 0.012 300 / 0.92));
-  box-shadow: 0 1px 2px light-dark(rgba(30, 26, 38, 0.04), oklch(0.12 0.024 299.8 / 0.088));
   transition: box-shadow var(--law-motion-duration-fast) ease, transform var(--law-motion-duration-fast) ease;
   animation: ov-enter var(--law-motion-duration-base) ease both;
   animation-delay: calc(var(--i, 0) * var(--law-motion-stagger));
 }
-.ov-card:focus-within, .ov-card:hover { box-shadow: 0 4px 14px light-dark(rgba(59, 31, 92, 0.10), oklch(0.12 0.03 301.7 / 0.22)); transform: translateY(-1px); }
+.ov-card:focus-within, .ov-card:hover { transform: translateY(-1px); }
 
 .ov-card__head h2 { margin: 0; color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font-size: 14px; letter-spacing: -0.01em; }
-.ov-card__head p { margin: 2px 0 10px; color: light-dark(#6B6575, oklch(0.732 0.026 302.5)); font-size: 12px; }
-.ov-empty { margin: 0; color: light-dark(#6B6575, oklch(0.732 0.026 302.5)); font-size: 13px; }
+.ov-card__head p { margin: 2px 0 10px; color: var(--law-ink-soft); font-size: 12px; }
+.ov-empty { margin: 0; color: var(--law-ink-soft); font-size: 13px; }
 
 .ov-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .ov-kpi { display: flex; flex-direction: column; gap: 4px; }
-.ov-kpi > span { color: light-dark(#6B6575, oklch(0.732 0.026 302.5)); font-size: 12px; }
+.ov-kpi > span { color: var(--law-ink-soft); font-size: 12px; }
 .ov-kpi > strong {
   display: inline-flex; align-items: baseline; color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7));
   font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-weight: 400; font-size: 44px; line-height: 1;
 }
-.ov-kpi > small { color: light-dark(#6B6575, oklch(0.732 0.026 302.5)); font-size: 12px; }
+.ov-kpi > small { color: var(--law-ink-soft); font-size: 12px; }
 .ov-kpi--danger > strong { color: var(--law-red); }
-.ov-kpi--soon > strong { color: light-dark(#8A6A10, oklch(0.716 0.106 86.5)); }
+.ov-kpi--soon > strong { color: light-dark(#7A5C0A, oklch(0.83 0.11 86.5)); }
 
 .ov-insight {
   margin: 0; padding: 10px 14px; border-radius: var(--law-radius-sm); border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.02 302.9));

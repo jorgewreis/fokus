@@ -113,7 +113,7 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
   return (
     <>
       {saved && <p className="people-saved" role="status">{saved}</p>}
-      <section className="tasks-panel processes-panel" aria-label="Lista de pessoas">
+      <section className="tasks-panel processes-panel law-glass" aria-label="Lista de pessoas">
         <div className="processes-toolbar">
           <div className="people-toolbar__search">
             <input type="search" placeholder="Buscar por nome" aria-label="Buscar por nome" value={query}

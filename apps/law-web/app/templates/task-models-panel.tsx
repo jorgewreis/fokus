@@ -137,7 +137,7 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
   const nextVersion = model ? model.currentVersion + 1 : 1;
 
   return (
-    <form className="task-models__form fs-card" noValidate onSubmit={(event) => { event.preventDefault(); void save(); }} aria-label={model ? `Modelo ${model.name}` : 'Novo modelo de tarefa'}>
+    <form className="task-models__form law-glass fs-card" noValidate onSubmit={(event) => { event.preventDefault(); void save(); }} aria-label={model ? `Modelo ${model.name}` : 'Novo modelo de tarefa'}>
       <div className="task-models__form-head">
         <div>
           <h3>{model ? model.name : 'Novo modelo de tarefa'}</h3>
