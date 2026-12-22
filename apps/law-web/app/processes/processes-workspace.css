@@ -11,7 +11,7 @@
 .processes-detail ul.processes-inclusions li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; font-size: 13px; }
 .processes-detail .processes-inclusion-meta { color: var(--law-ink-soft); font-size: 12px; }
 .processes-detail .panel-consultations { display: grid; gap: 4px; padding: 8px 12px; background: var(--law-surface); border: 1px solid var(--law-border); }
-.processes-detail .panel-consultations.panel-consultations--ok { background: light-dark(#f9faf1, oklch(0.225 0.012 111.8)); border-color: light-dark(#e6eac8, oklch(0.318 0.041 112.7)); }
+.processes-detail .panel-consultations.panel-consultations--ok { background: light-dark(#f9faf1, oklch(0.225 0.028 250)); border-color: light-dark(#e6eac8, oklch(0.318 0.04 235)); }
 .processes-detail .panel-consultations ul { margin: 0; padding: 0; list-style: none; }
 .processes-detail .panel-consultations .panel-note { font-size: 11px; line-height: 14px; }
 .processes-table .processes-row { white-space: nowrap; }
@@ -34,13 +34,13 @@
 .processes-sector { display: grid; gap: 2px; justify-items: start; }
 .processes-sector-note { color: var(--law-muted); font-size: 12px; }
 .processes-tag.processes-sector--gabinete { background: light-dark(#E4DCEF, oklch(0.329 0.024 304.8)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); }
-.processes-tag.processes-sector--cartorio { background: light-dark(#F1F4DC, oklch(0.3 0.029 112.8)); color: light-dark(#4F5A14, oklch(0.784 0.092 118.2)); }
+.processes-tag.processes-sector--cartorio { background: light-dark(#F1F4DC, oklch(0.3 0.04 235)); color: light-dark(#4F5A14, oklch(0.784 0.092 118.2)); }
 
 /* Filtros do Acervo e página própria do processo (REI-736). */
 .processes-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .processes-filters select { height: 32px; padding: 0 10px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-ink); max-width: 220px; }
 /* <dialog> não modal (Dialog do @fokus/ui com modal={false}): a lista atrás continua clicável para trocar de processo. */
-.processes-detail { --pd-line: light-dark(#ebe7f0, oklch(0.313 0.011 306)); position: fixed; inset: 72px 16px auto auto; margin: 0; padding: 0; color: inherit; z-index: 20; display: flex; flex-direction: column; width: 480px; max-width: calc(100vw - 32px); max-height: calc(100vh - 88px); overflow: hidden; background: var(--law-surface); border-radius: var(--law-radius-xl); outline: none; }
+.processes-detail { --pd-line: light-dark(#ebe7f0, oklch(0.313 0.028 250)); position: fixed; inset: 72px 16px auto auto; margin: 0; padding: 0; color: inherit; z-index: 20; display: flex; flex-direction: column; width: 480px; max-width: calc(100vw - 32px); max-height: calc(100vh - 88px); overflow: hidden; background: var(--law-surface); border-radius: var(--law-radius-xl); outline: none; }
 @supports not (view-transition-name: none) {
   .processes-detail { animation: pd-enter var(--law-motion-duration-fast) var(--law-motion-ease-out) backwards; }
 }
@@ -61,7 +61,7 @@
 .processes-detail .fs-btn { border-radius: var(--law-radius-md); white-space: nowrap; }
 .processes-detail input:not([type='checkbox']), .processes-detail select { box-sizing: border-box; height: var(--law-control-h); padding: 0 10px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-ink); font: inherit; font-size: 13px; min-width: 0; }
 .processes-detail .pd-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: var(--law-radius-sm); background: var(--law-primary-pale); border: 1px solid light-dark(#e1d8ec, oklch(0.336 0.026 306)); color: var(--law-ink); font-size: 12px; white-space: nowrap; }
-.processes-detail .pd-chip--status { flex: none; height: 24px; background: light-dark(#eef0d9, oklch(0.305 0.027 111)); border-color: light-dark(#e3e7c4, oklch(0.324 0.042 112.6)); color: light-dark(#3e4713, oklch(0.823 0.074 118.5)); font-weight: 600; }
+.processes-detail .pd-chip--status { flex: none; height: 24px; background: light-dark(#eef0d9, oklch(0.305 0.04 235)); border-color: light-dark(#e3e7c4, oklch(0.324 0.04 235)); color: light-dark(#3e4713, oklch(0.823 0.074 118.5)); font-weight: 600; }
 .processes-detail .pd-chip--source { background: var(--law-canvas-deep); border-color: transparent; color: var(--law-ink-soft); font-size: 11px; }
 .processes-detail .pd-chip-x { all: unset; cursor: pointer; padding: 0 2px; color: var(--law-ink-soft); font-size: 13px; line-height: 1; }
 .processes-detail .pd-chip-x:hover, .processes-detail .pd-chip-x:focus-visible { color: var(--law-red); }
@@ -80,11 +80,11 @@
 .processes-detail .pd-row dd { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 0; min-width: 0; }
 .processes-detail .pd-value { flex: 1 1 auto; min-width: 0; padding-top: 2px; font-size: 13.5px; line-height: 20px; }
 .processes-detail .pd-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.processes-detail .pd-row.is-editable:hover { background: linear-gradient(to right, transparent, light-dark(#f7f4fb, oklch(0.213 0.01 305.4)) 8%, light-dark(#f7f4fb, oklch(0.213 0.01 305.4)) 92%, transparent); }
+.processes-detail .pd-row.is-editable:hover { background: linear-gradient(to right, transparent, light-dark(#f7f4fb, oklch(0.213 0.028 250)) 8%, light-dark(#f7f4fb, oklch(0.213 0.028 250)) 92%, transparent); }
 .processes-detail .pd-pencil { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-primary); cursor: pointer; opacity: 0; transition: opacity var(--law-motion-duration-quick); }
 .processes-detail .pd-row:hover .pd-pencil, .processes-detail .pd-pencil:focus-visible { opacity: 1; }
 @media (hover: none) { .processes-detail .pd-pencil { opacity: .55; } }
-.processes-detail .pd-edit { flex: 1 1 auto; display: grid; gap: 10px; min-width: 0; padding: 12px; border: 1px dashed light-dark(#d8cde6, oklch(0.354 0.032 305.5)); border-radius: var(--law-radius-md); background: light-dark(#faf8fc, oklch(0.225 0.006 308.4)); }
+.processes-detail .pd-edit { flex: 1 1 auto; display: grid; gap: 10px; min-width: 0; padding: 12px; border: 1px dashed light-dark(#d8cde6, oklch(0.354 0.032 305.5)); border-radius: var(--law-radius-md); background: light-dark(#faf8fc, oklch(0.225 0.028 250)); }
 .processes-detail .pd-line { display: flex; align-items: center; gap: 8px; }
 .processes-detail .pd-line input, .processes-detail .pd-line select { flex: 1 1 0; width: 0; }
 .processes-detail .pd-line .fs-btn, .processes-detail .pd-line .pd-link { flex: none; }

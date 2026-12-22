@@ -4,10 +4,10 @@
 .perm-subs__scale { display: grid; grid-template-columns: 230px 1fr 40px; gap: 12px; color: var(--law-ink-soft); font-size: 12px; }
 .perm-subs__ticks { display: flex; justify-content: space-between; }
 .perm-subs__list { list-style: none; margin: 4px 0 0; padding: 0; }
-.perm-subs__row { display: grid; grid-template-columns: 230px 1fr 40px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid light-dark(#EEEAF3, oklch(0.307 0.011 306)); }
+.perm-subs__row { display: grid; grid-template-columns: 230px 1fr 40px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid light-dark(#EEEAF3, oklch(0.307 0.028 250)); }
 .perm-subs__who { display: flex; flex-direction: column; min-width: 0; }
 .perm-subs__who span { font-size: 12px; }
-.perm-subs__track { position: relative; height: 22px; background: light-dark(#F3F0F6, oklch(0.2 0.009 308.4)); border-radius: var(--law-radius-xs); }
+.perm-subs__track { position: relative; height: 22px; background: light-dark(#F3F0F6, oklch(0.2 0.028 250)); border-radius: var(--law-radius-xs); }
 .perm-subs__bar { position: absolute; top: 0; bottom: 0; border-radius: var(--law-radius-xs); transform-origin: left center; animation: perm-subs-grow var(--law-motion-duration-base) ease-out both; animation-delay: calc(var(--i, 0) * var(--law-motion-stagger)); }
 .perm-subs__bar--active { background: light-dark(#5F6D1A, oklch(0.741 0.106 118.8)); }
 .perm-subs__bar--scheduled { background: light-dark(#9B84B5, oklch(0.618 0.076 305.8)); }

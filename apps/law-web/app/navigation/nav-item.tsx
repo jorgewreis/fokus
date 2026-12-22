@@ -81,7 +81,7 @@ function Pages({ children }: { children: ReactNode }) {
   const leaving = !useIsPresent();
   const closed = { height: reduced ? 'auto' : 0, opacity: 0 };
   return (
-    <m.div className="law-navigation__pages" inert={leaving} aria-hidden={leaving || undefined} initial={closed} animate={{ height: 'auto', opacity: 1 }} exit={closed}
+    <m.div className="law-navigation__pages" inert={leaving} aria-hidden={leaving || undefined} initial={closed} animate={{ height: 'auto', opacity: 1 }} exit={reduced ? { ...closed, transition: { duration: 0 } } : closed}
       transition={reduced ? { duration: 0.12 } : settleSpring}>{children}</m.div>
   );
 }

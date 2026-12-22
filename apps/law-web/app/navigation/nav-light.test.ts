@@ -57,4 +57,10 @@ describe('menu light and tilt', () => {
     expect(spring.value).toBeCloseTo(16, 1);
     expect(top).toBeLessThan(17);
   });
+
+  it('takes the same time to settle with few frames per second', () => {
+    let spring: Spring = { value: 0, speed: 0 };
+    for (let i = 0; i < 8; i += 1) spring = springStep(spring, 16, 1 / 8, 10.5, 0.85);
+    expect(spring.value).toBeCloseTo(16, 1);
+  });
 });

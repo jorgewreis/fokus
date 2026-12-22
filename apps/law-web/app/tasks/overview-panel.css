@@ -33,8 +33,8 @@
 .ov-kpi--soon > strong { color: light-dark(#7A5C0A, oklch(0.83 0.11 86.5)); }
 
 .ov-insight {
-  margin: 0; padding: 10px 14px; border-radius: var(--law-radius-sm); border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.02 302.9));
-  background: linear-gradient(90deg, light-dark(#ECE7F3, oklch(0.312 0.015 304.8)) 0%, light-dark(#F1F3E6, oklch(0.2 0.017 113.8)) 100%); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); font-size: 13px;
+  margin: 0; padding: 10px 14px; border-radius: var(--law-radius-sm); border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.028 250));
+  background: linear-gradient(90deg, light-dark(#ECE7F3, oklch(0.36 0.045 235 / 0.7)) 0%, light-dark(#F1F3E6, oklch(0.36 0.045 235 / 0.7)) 100%); color: light-dark(#3B1F5C, oklch(0.9 0.04 220)); font-size: 13px;
   animation: ov-enter var(--law-motion-duration-base) ease both; animation-delay: 240ms;
 }
 

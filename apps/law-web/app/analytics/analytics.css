@@ -14,7 +14,7 @@
 .analytics__columns { display: flex; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .analytics__columns li { flex: 0 1 72px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .analytics__column-value { font-size: 13px; font-weight: 600; }
-.analytics__column-track { display: flex; align-items: flex-end; width: 100%; height: 220px; border-radius: var(--law-radius-xs); background: light-dark(#EEF0EE, oklch(0.301 0.003 300)); overflow: hidden; }
+.analytics__column-track { display: flex; align-items: flex-end; width: 100%; height: 220px; border-radius: var(--law-radius-xs); background: light-dark(#EEF0EE, oklch(0.301 0.028 250)); overflow: hidden; }
 .analytics__column-label { font-size: 12px; color: var(--law-ink-soft); text-align: center; }
 .analytics__table th, .analytics__table td { padding: 10px 6px; border-bottom: 1px solid var(--law-border); }
 .analytics__table thead th { font-size: 11px; font-weight: 500; color: var(--law-ink-soft); }
@@ -30,18 +30,18 @@
 .analytics__card, .analytics__indicator { transition: border-color var(--law-motion-duration-quick) ease, box-shadow var(--law-motion-duration-quick) ease, transform var(--law-motion-duration-quick) ease; }
 .analytics__card:hover, .analytics__card:focus-within, .analytics__indicator:hover, .analytics__indicator:focus-visible { border-color: light-dark(#C9BEDB, oklch(0.469 0.042 302.7)); box-shadow: 0 6px 18px light-dark(rgb(59 31 92 / .10), oklch(0.12 0.03 301.7 / 0.22)); }
 .analytics__table tbody tr { transition: background var(--law-motion-duration-quick) ease; }
-.analytics__table tbody tr:hover { background: light-dark(#F7F5FA, oklch(0.215 0.007 304.2)); }
+.analytics__table tbody tr:hover { background: light-dark(#F7F5FA, oklch(0.215 0.028 250)); }
 .cube { transition: background var(--law-motion-duration-base) ease; }
 @media (prefers-reduced-motion: reduce) {
   .analytics__card, .analytics__indicator, .analytics__columns li, .analytics__table tbody tr, .analytics__live { animation: none; }
   .analytics__card, .analytics__indicator { transition: none; }
 }
 /* Cubos e pontos da linguagem da Central, repetidos aqui porque o estilo da Central só carrega naquela rota. */
-.analytics .cube { display: block; width: 6px; height: 6px; border-radius: var(--law-radius-xs); background: light-dark(#EEF0EE, oklch(0.301 0.003 300)); }
+.analytics .cube { display: block; width: 6px; height: 6px; border-radius: var(--law-radius-xs); background: light-dark(#EEF0EE, oklch(0.301 0.028 250)); }
 .analytics .cube--high { background: light-dark(#5F6D1A, oklch(0.741 0.106 118.8)); }
 .analytics .cube--alert { background: light-dark(#B0463A, oklch(0.721 0.141 29.1)); }
 .analytics .cube--soon { background: light-dark(#B7BE7E, oklch(0.498 0.085 113.5)); }
-.analytics .central-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: light-dark(#E4E6E2, oklch(0.32 0.005 128.5)); }
+.analytics .central-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: light-dark(#E4E6E2, oklch(0.32 0.028 250)); }
 .analytics .central-dot--alert { background: light-dark(#B0463A, oklch(0.721 0.141 29.1)); }
 .analytics .central-dot--soon { background: light-dark(#B7BE7E, oklch(0.498 0.085 113.5)); }
 .analytics__columns li { flex: 1 1 0; max-width: 150px; }

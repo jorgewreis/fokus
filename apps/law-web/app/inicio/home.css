@@ -2,11 +2,11 @@
 .home-card__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 .home-card__tools { display: inline-flex; align-items: center; gap: 2px; }
 .home-card__btn { font: inherit; font-size: 16px; line-height: 1; min-width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--law-radius-md); background: transparent; color: var(--law-text-support); cursor: pointer; opacity: 0; transition: opacity var(--law-motion-duration-quick) ease, background var(--law-motion-duration-quick) ease; }
-.home-card__btn.is-on { opacity: 1; background: light-dark(#eef0d8, oklch(0.305 0.029 110.9)); }
+.home-card__btn.is-on { opacity: 1; background: light-dark(#eef0d8, oklch(0.305 0.04 235)); }
 .home-card:hover .home-card__btn, .home-card:focus-within .home-card__btn, .home-card__btn:focus-visible { opacity: 1; }
-.home-card__btn:hover { background: light-dark(#efe9f7, oklch(0.307 0.018 305.3)); color: var(--law-text-main); }
+.home-card__btn:hover { background: light-dark(#efe9f7, oklch(0.307 0.028 250)); color: var(--law-text-main); }
 .home-card__lock { font-size: 13px; line-height: 24px; }
-.home-card__rename { font: inherit; font-size: var(--law-fs-section); font-weight: 600; width: 100%; box-sizing: border-box; padding: 0 4px; margin: 0 -4px; border: 1px solid var(--law-border); border-radius: var(--law-radius-sm); background: light-dark(#fff, oklch(0.245 0.012 300)); color: var(--law-text-main); }
+.home-card__rename { font: inherit; font-size: var(--law-fs-section); font-weight: 600; width: 100%; box-sizing: border-box; padding: 0 4px; margin: 0 -4px; border: 1px solid var(--law-border); border-radius: var(--law-radius-sm); background: light-dark(#fff, oklch(0.262 0.028 250)); color: var(--law-text-main); }
 .home-add { min-width: 280px; max-height: 70vh; overflow: auto; }
 .home-add__group { gap: 2px; }
 .home-add__module { margin: 4px 4px 2px; font-size: var(--law-fs-label); letter-spacing: .08em; text-transform: uppercase; color: var(--law-text-support); }
@@ -14,10 +14,10 @@
 .home-add__option:hover, .home-add__option:focus-visible { background: var(--law-canvas-deep); }
 
 .home-card__btn svg { display: block; margin: auto; }
-.home-card__badge { display: inline-block; padding: 0 8px; font-size: var(--law-fs-label); line-height: 16px; border-radius: 999px; background: light-dark(#eef0d8, oklch(0.305 0.029 110.9)); color: light-dark(#4c5513, oklch(0.793 0.088 117.1)); }
+.home-card__badge { display: inline-block; padding: 0 8px; font-size: var(--law-fs-label); line-height: 16px; border-radius: 999px; background: light-dark(#eef0d8, oklch(0.305 0.04 235)); color: light-dark(#4c5513, oklch(0.793 0.088 117.1)); }
 .home-filter { display: grid; gap: 10px; padding: 12px; border-radius: var(--law-radius-md); background: var(--law-surface); border: 1px solid var(--law-border); box-shadow: 0 8px 24px light-dark(#32244a1f, oklch(0.12 0.03 299.2 / 0.267)); }
 .home-filter__field { display: grid; gap: 4px; font-size: 12px; color: var(--law-text-support); }
-.home-filter__field select { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: light-dark(#fff, oklch(0.245 0.012 300)); color: var(--law-text-main); }
+.home-filter__field select { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: light-dark(#fff, oklch(0.262 0.028 250)); color: var(--law-text-main); }
 .home-filter__actions { display: flex; justify-content: space-between; align-items: center; }
 .home-card__filterctx { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-width: 0; }
 .home-card__filterctx > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -32,7 +32,7 @@
 .home-card[data-module='Expedições'] { --mod: light-dark(#7d8636, oklch(0.669 0.105 115)); --mod-ink: light-dark(#4f5a1c, oklch(0.783 0.086 118.6)); }
 .home-card[data-module='Pessoas'] { --mod: light-dark(#b45a33, oklch(0.693 0.128 42.9)); --mod-ink: light-dark(#8a3f1f, oklch(0.773 0.112 42.2)); }
 .home-card[data-module='Sistema'] { --mod: light-dark(#3d5a73, oklch(0.776 0.054 245.4)); --mod-ink: light-dark(#2c4558, oklch(0.823 0.045 242.2)); }
-.home-card__tab { position: absolute; left: 0; top: 0; bottom: 0; width: 20px; background: var(--mod); color: light-dark(#fff, oklch(0.245 0.012 300)); display: grid; place-items: center; }
+.home-card__tab { position: absolute; left: 0; top: 0; bottom: 0; width: 20px; background: var(--mod); color: light-dark(#fff, oklch(0.262 0.028 250)); display: grid; place-items: center; }
 /* O oliva de Expedições dá 3,9:1 com o branco; no tema claro a aba usa o tom de texto do módulo (7,5:1), como pede o WCAG AA. */
 .home-card[data-module='Expedições'] .home-card__tab { background: light-dark(var(--mod-ink), var(--mod)); }
 .home-card__tab > span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: var(--law-fs-label); line-height: 1; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; white-space: nowrap; }

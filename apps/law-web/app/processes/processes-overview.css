@@ -1,6 +1,6 @@
 /* Regras vindas de processes.css (REI-777): só este componente as desenha, então carregam com ele. */
 .processes-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.processes-card:hover, .processes-card:focus-within { border-color: light-dark(#fff, oklch(0.245 0.012 300)); }
+.processes-card:hover, .processes-card:focus-within { border-color: light-dark(#fff, oklch(0.262 0.028 250)); }
 .processes-insight { margin: 0; }
 .processes-card { padding: 16px; min-height: 190px; }
 .processes-card__head { margin-bottom: 14px; }

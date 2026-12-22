@@ -2,7 +2,7 @@
 .pf-card { display: grid; gap: 14px; max-width: 560px; }
 .pf-card h2 { margin: 0; color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font-size: 15px; letter-spacing: -0.01em; }
 .pf-card p { margin: 0; color: light-dark(#3A3544, oklch(0.846 0.027 300.2)); font-size: 13px; line-height: 1.5; }
-.pf-card .permissions-field select { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid light-dark(#d0d5dd, oklch(0.35 0.011 259.8)); border-radius: var(--law-radius-xs); color: light-dark(#344054, oklch(0.828 0.038 260.5)); background: light-dark(#fff, oklch(0.245 0.012 300)); font-size: 12px; }
+.pf-card .permissions-field select { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid light-dark(#d0d5dd, oklch(0.35 0.028 250)); border-radius: var(--law-radius-xs); color: light-dark(#344054, oklch(0.828 0.038 260.5)); background: light-dark(#fff, oklch(0.262 0.028 250)); font-size: 12px; }
 .pf-card .permissions-field input[aria-invalid='true'] { border-color: light-dark(#B0463A, oklch(0.721 0.141 29.1)); }
 .pf-error { color: light-dark(#B0463A, oklch(0.721 0.141 29.1)); font-size: 12px; font-weight: 500; }
 .pf-hint { color: var(--law-ink-soft); font-size: 12px; font-weight: 400; }
@@ -14,4 +14,4 @@ a.fs-btn.pf-link, .pf-actions a.fs-btn, .pf-header-actions a.fs-btn { text-decor
 .pf-pending { margin-bottom: 12px; }
 @media (max-width: 720px) { .pf-actions > * { flex: 1 1 100%; } }
 .pf-alert { margin: 0; padding: 10px 14px; border: 1px solid light-dark(#E5C9C5, oklch(0.441 0.032 27.4)); border-radius: var(--law-radius-sm); background: light-dark(#FBF1F0, oklch(0.207 0.011 24.3)); color: light-dark(#7A1F1F, oklch(0.817 0.103 25.2)); font-size: 13px; line-height: 1.5; max-width: 560px; }
-.pf-alert[role='status'] { border-color: light-dark(#DCD6E6, oklch(0.342 0.02 302.9)); background: light-dark(#F6F3FA, oklch(0.21 0.01 305.4)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); }
+.pf-alert[role='status'] { border-color: light-dark(#DCD6E6, oklch(0.342 0.028 250)); background: light-dark(#F6F3FA, oklch(0.21 0.028 250)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); }
