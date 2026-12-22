@@ -58,11 +58,13 @@ for (const motion of ['no-preference', 'reduce'] as const) {
     const target = nav.getByRole('button', { name: 'Processos' });
     await expect(target.locator('.law-navigation__pill')).toHaveCount(1);
     await expect.poll(() => gap(pill, target)).toBeLessThan(1);
-    const tops = await page.evaluate(() => (window as unknown as { pillTops: number[] }).pillTops);
-    const [from, to] = [tops[0]!, tops.at(-1)!];
-    const between = new Set(tops.filter((top) => top > Math.min(from, to) + 1 && top < Math.max(from, to) - 1));
-    if (motion === 'reduce') expect(between.size).toBe(0);
-    else expect(between.size).toBeGreaterThan(0);
+    const between = async () => {
+      const tops = await page.evaluate(() => (window as unknown as { pillTops: number[] }).pillTops);
+      const [from, to] = [tops[0]!, tops.at(-1)!];
+      return new Set(tops.filter((top) => top > Math.min(from, to) + 1 && top < Math.max(from, to) - 1)).size;
+    };
+    if (motion === 'reduce') expect(await between()).toBe(0);
+    else await expect.poll(between).toBeGreaterThan(0);
   });
 }
 
