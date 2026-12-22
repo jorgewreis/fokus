@@ -1,11 +1,18 @@
 'use client';
 
-import { useId, useState } from 'react';
+import * as m from 'motion/react-m';
+import { useId, useState, type PointerEvent } from 'react';
 import { Icon } from '@fokus/ui';
 import { moduleForPath, type LawModule, type ModuleId } from '../modules';
 import { NavBrand } from './nav-brand';
 import { NavModule } from './nav-item';
 import { NavUserCard, type NavIdentity } from './nav-user-card';
+
+/** Leva a posição do ponteiro ao item sob ele, para a faixa de luz (navigation.css). Só escreve uma variável: nada é redesenhado pelo React. */
+function followPointer(event: PointerEvent<HTMLElement>) {
+  const item = (event.target as Element).closest<HTMLElement>('button, a');
+  if (item) item.style.setProperty('--hx', `${Math.round(event.clientX - item.getBoundingClientRect().left)}px`);
+}
 
 /**
  * Menu lateral (REI-876): marca, quem está na sessão, módulos, divisor e rodapé com a Gestão do Sistema e o Sair.
@@ -23,17 +30,17 @@ export function NavPanel({ pathname, modules, identity, onNavigate }: {
   const draw = (module: LawModule) => {
     const open = module.id === shown.expanded && !module.locked;
     return (
-      <NavModule key={module.id} module={module} active={module.id === routeModule} open={open} panelId={`${id}-${module.id}`} pathname={pathname}
+      <NavModule key={module.id} module={module} active={module.id === routeModule} open={open} panelId={`${id}-${module.id}`} pillId={`${id}-pill`} pathname={pathname}
         onToggle={() => setShown({ route: routeModule, expanded: open ? null : module.id })} onNavigate={onNavigate} />
     );
   };
   const footer = modules.filter((module) => module.footer);
   return (
-    <nav className="law-navigation" aria-label={onNavigate ? 'Navegação móvel' : 'Navegação principal'}>
+    <nav className="law-navigation" aria-label={onNavigate ? 'Navegação móvel' : 'Navegação principal'} onPointerMove={followPointer}>
       <span className="law-navigation__shine" aria-hidden="true"><span /></span>
       <NavBrand onNavigate={onNavigate} />
       {identity && <NavUserCard identity={identity} onNavigate={onNavigate} />}
-      <div className="law-navigation__scroll">{modules.filter((module) => !module.footer).map(draw)}</div>
+      <m.div layoutScroll className="law-navigation__scroll">{modules.filter((module) => !module.footer).map(draw)}</m.div>
       {(footer.length > 0 || identity) && (
         <div className="law-navigation__footer">
           {footer.map(draw)}
