@@ -36,7 +36,7 @@ export function NavPanel({ pathname, modules, identity, initialRail = false, onN
   const due = useDueBadge(modules.some((module) => module.id === 'expedicoes' && !module.locked && module.items.some((item) => item.permission === 'work.read')));
   const panel = useRef<HTMLElement>(null);
   useNavLight(panel, !onNavigate);
-  useNavEntry(!onNavigate && identity !== undefined);
+  useNavEntry(panel, !onNavigate && identity !== undefined);
   const floating = rail && shown.expanded !== null;
   const show = (expanded: ModuleId | null) => setShown({ route: routeModule, expanded });
   function toggleRail() {

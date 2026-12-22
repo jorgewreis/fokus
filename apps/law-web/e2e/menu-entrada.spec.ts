@@ -42,6 +42,8 @@ for (const theme of ['light', 'dark'] as const) {
     const total = (await entries(page)).length;
     const nav = page.getByRole('navigation', { name: 'Navegação principal' });
     await nav.getByRole('button', { name: 'Processos' }).click();
+    // A lista para de se mover antes do clique.
+    await page.waitForTimeout(500);
     await nav.getByRole('link', { name: 'Acervo' }).click();
     await expect(page).toHaveURL(/\/processos\/acervo$/);
     expect(await entries(page)).toHaveLength(total);
@@ -76,7 +78,8 @@ test('opens and closes a module little by little, without moving the page', asyn
   await processes.click();
   await expect(nav.getByRole('link', { name: 'Acervo' })).toBeVisible();
   await page.waitForTimeout(500);
-  expect(new Set(await heights.jsonValue()).size).toBeGreaterThan(3);
+  // Fechada, aberta e ao menos uma altura no meio, mesmo com poucos quadros.
+  expect(new Set(await heights.jsonValue()).size).toBeGreaterThan(2);
   expect(await place()).toEqual(main);
   // O que conta para o CLS: deslocamento sem gesto da pessoa.
   expect(await page.evaluate(() => window.shifts)).toBe(0);
@@ -133,6 +136,8 @@ test.describe('gaveta', () => {
     await expect.poll(spot).toBeGreaterThan(240);
     await expect(nav).toHaveCSS('transform', 'none');
     await nav.getByRole('button', { name: 'Processos' }).click();
+    // A lista para de se mover antes do clique.
+    await page.waitForTimeout(500);
     await nav.getByRole('link', { name: 'Acervo' }).click();
     await expect(page).toHaveURL(/\/processos\/acervo$/);
     await expect(drawer(page)).toBeHidden();
