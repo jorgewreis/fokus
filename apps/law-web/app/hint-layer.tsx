@@ -49,6 +49,8 @@ export function HintLayer() {
     };
     document.addEventListener('mouseover', over);
     document.addEventListener('mouseout', out);
+    // Depois do foco que o próprio clique dá: quem acionou o controle já não precisa da dica.
+    document.addEventListener('click', hide);
     document.addEventListener('focusin', over);
     document.addEventListener('focusout', hide);
     document.addEventListener('keydown', key);
@@ -57,6 +59,7 @@ export function HintLayer() {
     return () => {
       document.removeEventListener('mouseover', over);
       document.removeEventListener('mouseout', out);
+      document.removeEventListener('click', hide);
       document.removeEventListener('focusin', over);
       document.removeEventListener('focusout', hide);
       document.removeEventListener('keydown', key);

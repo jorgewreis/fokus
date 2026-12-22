@@ -18,6 +18,7 @@ export function useNavLight(ref: RefObject<HTMLElement | null>, tilt: boolean): 
     const rim = panel?.querySelector<HTMLElement>('.law-navigation__rim');
     const shine = panel?.querySelector<HTMLElement>('.law-navigation__shine');
     const spot = shine?.querySelector<HTMLElement>('span');
+    const orb = panel?.querySelector<HTMLElement>('.law-navigation__orb');
     if (!panel || !rim || !shine || !spot) return undefined;
 
     const root = document.documentElement;
@@ -56,6 +57,7 @@ export function useNavLight(ref: RefObject<HTMLElement | null>, tilt: boolean): 
       panel.style.willChange = flat ? '' : 'transform';
       spot.style.transform = `translate(${(x.value * rect.width).toFixed(1)}px, ${(y.value * rect.height).toFixed(1)}px)`;
       shine.style.setProperty('--nav-sheen', `${((x.value - REST.x) * SHEEN_PX).toFixed(1)}px`);
+      orb?.style.setProperty('--nav-orb', `${Math.round(20 + x.value * 40)}%`);
       // Em graus inteiros, a borda só é repintada quando a diferença se vê.
       rim.style.setProperty('--nav-angle', `${Math.round(angle)}deg`);
       const turned = Math.abs(lerpAngle(angle, light.angle, 0.5) - angle) < 0.3;
