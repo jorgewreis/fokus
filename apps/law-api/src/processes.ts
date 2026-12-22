@@ -425,14 +425,29 @@ type MovementEntry = { date: string | null; title: string };
 
 /** Último andamento (maior data) do resultado do DataJud, se houver. */
 export function latestMovement(raw: unknown): MovementEntry | null {
-  let entries: unknown = raw;
-  if (typeof raw === 'string') { try { entries = JSON.parse(raw); } catch { return null; } }
-  if (!Array.isArray(entries)) return null;
-  const valid = entries.filter((entry): entry is MovementEntry =>
-    typeof entry === 'object' && entry !== null && typeof (entry as MovementEntry).title === 'string' && (entry as MovementEntry).title.trim() !== '');
-  if (valid.length === 0) return null;
-  return [...valid].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0] ?? null;
+  return movementEntries(raw).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0] ?? null;
 }
+
+/** Andamentos válidos do resultado guardado da consulta; vazio se não há resultado legível. */
+export function movementEntries(raw: unknown): MovementEntry[] {
+  let entries: unknown = raw;
+  if (typeof raw === 'string') { try { entries = JSON.parse(raw); } catch { return []; } }
+  if (!Array.isArray(entries)) return [];
+  return entries.filter((entry): entry is MovementEntry =>
+    typeof entry === 'object' && entry !== null && typeof (entry as MovementEntry).title === 'string' && (entry as MovementEntry).title.trim() !== '');
+}
+
+/** Situação do processo: a cadastrada pela unidade e, sem ela, a derivada do último andamento do DataJud. */
+export function processSituation(row: { manualSituation: string | null; datajudEntries: unknown }): string | null {
+  if (row.manualSituation) return row.manualSituation;
+  const movement = latestMovement(row.datajudEntries);
+  return movement ? situationLabel(movement.title) : null;
+}
+
+/** Ativo é todo processo que não está arquivado, inclusive o que ainda não tem situação. */
+export const isActiveSituation = (situation: string | null): boolean =>
+  situation !== 'Arquivado Provisoriamente' && situation !== 'Arquivado Definitivamente';
+
 /** Linha mínima do painel: o que basta para contar, sem os dados de cada processo. */
 export type SummaryRow = {
   className: string | null;
@@ -469,8 +484,7 @@ export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filte
   let recent = 0;
   const recentSince = now.getTime() - RECENT_DAYS * 24 * 60 * 60 * 1000;
   for (const row of rows) {
-    const movement = row.manualSituation ? null : latestMovement(row.datajudEntries);
-    const situation = row.manualSituation ?? (movement ? situationLabel(movement.title) : null);
+    const situation = processSituation(row);
     const className = row.className?.trim() || null;
     // Com filtro, só entram na contagem (inclusive nas listas de situação e classe) os processos que o atendem.
     if (filter.situation !== undefined && situation !== filter.situation) continue;

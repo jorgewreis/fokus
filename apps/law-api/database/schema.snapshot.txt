@@ -608,6 +608,27 @@ TABLE law_person_whatsapps ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_person_whatsapps_person_fk (organization_id, unit_id, person_id) REFERENCES law_people (organization_id, unit_id, person_id) ON UPDATE NO ACTION ON DELETE CASCADE
   CHECK law_person_whatsapps_source_ck ((`source` is null) or (`source` in (_utf8mb4\'person\',_utf8mb4\'case_file\',_utf8mb4\'police\',_utf8mb4\'court_system\',_utf8mb4\'third_party\',_utf8mb4\'other\')))
 
+TABLE law_process_daily_counts ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN snapshot_day date NOT NULL
+  COLUMN confidentiality_level tinyint unsigned NOT NULL
+  COLUMN active_processes int unsigned NOT NULL
+  COLUMN due_soon_tasks int unsigned NOT NULL
+  COLUMN captured_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, snapshot_day, confidentiality_level)
+  FOREIGN KEY law_process_daily_counts_unit_fk (organization_id, unit_id) REFERENCES law_units (organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+
+TABLE law_process_daily_movements ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN movement_day date NOT NULL
+  COLUMN confidentiality_level tinyint unsigned NOT NULL
+  COLUMN movements int unsigned NOT NULL
+  COLUMN captured_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, movement_day, confidentiality_level)
+  FOREIGN KEY law_process_daily_movements_unit_fk (organization_id, unit_id) REFERENCES law_units (organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+
 TABLE law_process_defendants ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
