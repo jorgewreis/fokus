@@ -47,10 +47,10 @@ const LEAVE_MS = 160;
 /**
  * Identidade no topo (avatar, nome e perfil em uso) como mini menu: abre logo abaixo do nome uma lista compacta,
  * que aparece e some com opacidade e desfoque (pedido do Jorge, 10/12/2026). Quem tem mais de um perfil troca
- * de perfil nela; o "Sair" fica no fim, para todos.
+ * de perfil nela; o "Sair" fica no fim, exceto onde a tela já tem um botão próprio para isso (rodapé do menu, REI-876).
  */
 export function ProfileSwitcher({ authorization, children, onLogout, leaving = false, onNavigate }: {
-  authorization: LawAuthorizationView | null; children: ReactNode; onLogout: () => void; leaving?: boolean; onNavigate?: () => void;
+  authorization: LawAuthorizationView | null; children: ReactNode; onLogout?: () => void; leaving?: boolean; onNavigate?: () => void;
 }) {
   const profiles = authorization?.availableProfiles ?? [];
   const many = profiles.length > 1;
@@ -118,7 +118,7 @@ export function ProfileSwitcher({ authorization, children, onLogout, leaving = f
         aria-controls={menuId} onClick={() => (open ? close() : setPhase('open'))}>
         {children}
         {/* O nome acessível começa pelo texto visível (WCAG 2.5.3, rótulo no nome) e acrescenta o que o botão faz. */}
-        <span className="visually-hidden">{activeLabel ? `Perfil em uso: ${activeLabel}. Trocar de perfil ou sair` : 'Menu da sua conta'}</span>
+        <span className="visually-hidden">{activeLabel ? `Perfil em uso: ${activeLabel}. ${onLogout ? 'Trocar de perfil ou sair' : 'Trocar de perfil'}` : 'Menu da sua conta'}</span>
         <span className="profile-switcher__chevron" aria-hidden="true" />
       </button>
       {phase !== 'closed' && (
@@ -150,7 +150,7 @@ export function ProfileSwitcher({ authorization, children, onLogout, leaving = f
           <ThemeOptions disabled={phase === 'leaving'} />
           {/* REI-845: onde a pessoa vê e encerra as próprias sessões. */}
           <Link className="profile-switcher__link" href="/minhas-sessoes" onNavigate={() => { close(); onNavigate?.(); }}>Minhas sessões</Link>
-          <button type="button" className="profile-switcher__logout" disabled={leaving || busy || phase === 'leaving'} onClick={onLogout}>Sair</button>
+          {onLogout && <button type="button" className="profile-switcher__logout" disabled={leaving || busy || phase === 'leaving'} onClick={onLogout}>Sair</button>}
           {failed && <p className="profile-switcher__error" role="alert">Não foi possível trocar. Tente de novo.</p>}
         </div>
       )}

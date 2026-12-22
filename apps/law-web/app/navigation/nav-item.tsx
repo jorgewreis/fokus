@@ -1,0 +1,94 @@
+import Link from 'next/link';
+import { Icon, type IconName } from '@fokus/ui';
+import { tipProps } from '../hint-layer';
+import { isCurrentLink, type LawModule, type ModuleLink } from '../modules';
+
+/** A navegação entre módulos anima o conteúdo principal (motion.css, `.law-module`). */
+export const MODULE_SWITCH = ['module-switch'];
+
+const MODULE_ICONS: Readonly<Partial<Record<string, IconName>>> = {
+  inicio: 'layout-grid', expedicoes: 'calendar-days', processos: 'folder-open', pessoas: 'users', sistema: 'settings', antigo: 'history',
+};
+const LINK_ICONS: Readonly<Partial<Record<string, IconName>>> = {
+  '/': 'layout-grid', '/processos': 'layout-grid', '/processos/acervo': 'layers',
+  '/expedicoes': 'layout-grid', '/pessoas': 'layout-grid',
+};
+
+type Place = { pathname: string; onNavigate?: () => void; transitionModule?: boolean };
+
+function ModuleLinks({ links, pathname, onNavigate, transitionModule }: Place & { links: readonly ModuleLink[] }) {
+  return (
+    <ul className="module-panel__list">
+      {links.map((link) => {
+        const current = isCurrentLink(pathname, link);
+        const icon = LINK_ICONS[link.href];
+        return (
+          <li key={link.href}>
+            <Link className={`module-panel__link${current ? ' is-active' : ''}`} href={link.href} aria-current={current ? 'page' : undefined} onClick={onNavigate} transitionTypes={transitionModule ? MODULE_SWITCH : undefined}>
+              {icon && <Icon name={icon} size={19} />}
+              <span>{link.label}</span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Agrupa as telas do site antigo pelas seções do menu de lá, na ordem em que aparecem. */
+function groupLinks(links: readonly ModuleLink[]): [string, ModuleLink[]][] {
+  const groups = new Map<string, ModuleLink[]>();
+  for (const link of links) {
+    const key = link.group ?? '';
+    groups.set(key, [...(groups.get(key) ?? []), link]);
+  }
+  return [...groups];
+}
+
+/** Itens de operação, configuração e ação principal do módulo. */
+function ModulePanel({ module, ...place }: Place & { module: LawModule }) {
+  return (
+    <>
+      <div className="law-navigation__children">
+        {module.items.length > 0 && !module.legacyOnly && <ModuleLinks links={module.items} {...place} />}
+        {module.legacyOnly && groupLinks(module.items).map(([group, links], index) => (
+          <div key={group} className="module-panel__group">
+            <p className={`module-panel__caption${index === 0 ? ' module-panel__caption--first' : ''}`}>{group}</p>
+            <ModuleLinks links={links} {...place} />
+          </div>
+        ))}
+        {module.settings.length > 0 && (
+          <>
+            <p className="module-panel__caption">Configuração</p>
+            <ModuleLinks links={module.settings} {...place} />
+          </>
+        )}
+      </div>
+      {module.action && <Link className="module-panel__action" href={module.action.href} onClick={place.onNavigate} transitionTypes={place.transitionModule ? MODULE_SWITCH : undefined}>+ {module.action.label}</Link>}
+    </>
+  );
+}
+
+/** Um módulo do menu: o botão que abre e fecha e o painel com as suas páginas. */
+export function NavModule({ module, active, open, panelId, pathname, onToggle, onNavigate }: {
+  module: LawModule; active: boolean; open: boolean; panelId: string; pathname: string; onToggle: () => void; onNavigate?: () => void;
+}) {
+  const icon = MODULE_ICONS[module.id];
+  // Na gaveta não há mouse para a dica: o aviso do plano aparece escrito abaixo do módulo.
+  const hint = onNavigate ? { 'aria-description': module.locked } : tipProps(module.locked);
+  return (
+    <section className="law-navigation__section">
+      <button type="button" className={`law-navigation__module${active ? ' is-active' : ''}`} aria-expanded={open} aria-controls={panelId}
+        aria-current={active ? 'true' : undefined} aria-disabled={module.locked ? true : undefined}
+        onClick={() => { if (!module.locked) onToggle(); }} {...hint}>
+        <span className="law-navigation__mark" aria-hidden="true">{icon ? <Icon name={icon} size={22} /> : module.mark}</span>
+        <span>{module.shortName ?? module.name}</span>
+        <Icon className="law-navigation__chevron" name={module.locked ? 'lock' : 'chevron-down'} size={17} />
+      </button>
+      <div id={panelId} className="law-navigation__panel" hidden={!open}>
+        {open && <ModulePanel module={module} pathname={pathname} transitionModule={!active} onNavigate={onNavigate} />}
+      </div>
+      {onNavigate && module.locked && <p className="law-navigation__locked">{module.locked}</p>}
+    </section>
+  );
+}
