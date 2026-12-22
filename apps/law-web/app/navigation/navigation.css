@@ -1,15 +1,18 @@
 /* Menu lateral e gaveta do celular (REI-876). Carregado depois de styles.css, cuja cor de link empata em especificidade. */
-/* A referência aprovada usa a mesma superfície roxa nos dois temas. */
+/* Vidro do menu (REI-877). No claro, o mesmo vidro neutro dos cartões, com borda oliva e lilás; no escuro, placa translúcida
+   azulada com contorno ciano e violeta. Sem desfoque: atrás do painel só há o fundo da página. */
 .law-navigation, .app-mobile-menu {
-  --menu-ink: light-dark(#fff, #fff);
-  --menu-base: light-dark(#281333, #281333);
-  --menu-glass: light-dark(rgb(221 180 250 / .10), rgb(221 180 250 / .10));
-  --menu-edge: light-dark(rgb(231 199 250 / .16), rgb(231 199 250 / .16));
-  --menu-olive: light-dark(#b6bc78, #b6bc78);
-  --menu-neon: light-dark(#cf85ff, #cf85ff);
-  --menu-halo: light-dark(rgb(195 71 251 / .44), rgb(195 71 251 / .44));
-  --menu-branch: light-dark(rgb(229 204 247 / .38), rgb(229 204 247 / .38));
+  --law-radius-nav: 14px;
+  --nav-ink: light-dark(#1e1a26, #fff);
+  --nav-soft: light-dark(#4f4959, #e6edf3);
+  --nav-line: light-dark(rgb(59 31 92 / .16), rgb(200 215 235 / .34));
+  --nav-card: light-dark(rgb(255 255 255 / .4), rgb(190 205 220 / .12));
+  --nav-accent: light-dark(#3b1f5c, #6df3f7);
+  --nav-cyan: light-dark(rgb(125 134 54 / .85), #6fd9ec);
+  --nav-violet: light-dark(rgb(124 86 178 / .85), #b58cff);
+  --nav-edge: light-dark(rgb(255 255 255 / .98), #c4f6ff);
 }
+:root[data-law-theme="dark"] :is(.law-navigation, .app-mobile-menu) { --law-radius-nav: 28px; }
 
 .law-navigation {
   position: relative;
@@ -18,35 +21,35 @@
   flex-direction: column;
   width: 296px;
   min-height: 0;
-  overflow: hidden;
-  padding: 25px 8px 15px 12px;
-  border: 1px solid var(--menu-branch);
-  border-radius: var(--law-radius-xl);
-  color: var(--menu-ink);
-  background:
-    linear-gradient(112deg, transparent 24%, var(--menu-edge) 33%, transparent 40%),
-    linear-gradient(180deg, var(--menu-edge), transparent 24%),
-    light-dark(#230c33d6, #230c33d6);
-  -webkit-backdrop-filter: blur(10px) saturate(175%);
-  backdrop-filter: blur(10px) saturate(175%);
+  padding: 24px 16px 18px;
+  border: 1px solid transparent;
+  border-radius: var(--law-radius-nav);
+  color: var(--nav-ink);
+  background: linear-gradient(165deg, light-dark(rgb(255 255 255 / .36), rgb(125 160 178 / .3)), light-dark(rgb(255 255 255 / .25), rgb(100 120 140 / .2)) 40%, light-dark(rgb(255 255 255 / .14), rgb(105 110 150 / .24))) border-box;
   box-shadow:
-    inset 0 1px 1px var(--menu-ink),
-    0 0 16px var(--menu-halo),
-    0 12px 32px light-dark(#23112d3b, #1e0b2b80);
+    -6px 0 26px light-dark(rgb(59 31 92 / .08), rgb(74 207 237 / .2)),
+    6px 0 28px light-dark(rgb(59 31 92 / .08), rgb(147 108 248 / .24)),
+    inset 0 0 24px light-dark(rgb(255 255 255 / .55), rgb(170 200 220 / .1));
 }
-
-.law-navigation::before {
+/* Contorno luminoso, com os pontos de brilho no alto à esquerda e no meio da direita. */
+.law-navigation::after {
   content: '';
   position: absolute;
-  z-index: -1;
-  width: 138%;
-  height: 42%;
+  inset: -1px;
+  padding: 2px;
+  border-radius: var(--law-radius-nav);
   pointer-events: none;
-  background: radial-gradient(ellipse at center, transparent 49%, var(--menu-halo) 65%, transparent 72%);
-  filter: blur(7px);
-  animation: law-menu-light 24s ease-in-out infinite alternate;
+  background:
+    radial-gradient(90px at 8% 0, var(--nav-edge), transparent),
+    radial-gradient(130px at 100% 52%, var(--nav-violet), transparent),
+    linear-gradient(115deg, var(--nav-edge), var(--nav-cyan) 18%, light-dark(rgb(255 255 255 / .3), rgb(160 200 215 / .45)) 42%, light-dark(rgb(255 255 255 / .3), rgb(170 150 225 / .55)) 60%, var(--nav-violet) 80%, var(--nav-edge));
+  mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0);
 }
-.law-navigation::before { top: -29%; left: -34%; rotate: -36deg; }
+/* Luz sobre a face, recortada pelo painel: corte diagonal de borda seca, espessura da placa (só no escuro) e um clarão que deriva. */
+.law-navigation__shine { position: absolute; z-index: -1; inset: 0; overflow: hidden; border-radius: var(--law-radius-nav); pointer-events: none; }
+.law-navigation__shine::before { content: ''; position: absolute; inset: 0; clip-path: polygon(0 0, 78% 0, 0 92%); background: light-dark(rgb(255 255 255 / .3), rgb(255 255 255 / .085)); }
+.law-navigation__shine::after { content: ''; position: absolute; inset: 0 4px 6px 6px; border-radius: var(--law-radius-nav); box-shadow: 0 0 0 1px light-dark(transparent, rgb(200 235 245 / .22)), 0 0 0 9px light-dark(transparent, rgb(190 235 245 / .13)); }
+.law-navigation__shine span { position: absolute; inset: -20% -30% auto; aspect-ratio: 1; background: radial-gradient(closest-side, light-dark(rgb(255 255 255 / .5), rgb(190 225 240 / .07)), transparent); animation: law-menu-light 24s ease-in-out infinite alternate; }
 
 .law-navigation__brand {
   position: relative;
@@ -54,21 +57,21 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 0 0 18px 8px;
+  margin: 0 0 18px 6px;
   font: 400 29px/1 var(--law-font-display);
   letter-spacing: .025em;
 }
 /* O link cobre o cartão inteiro da marca, sem levar o subtítulo para o nome acessível. */
 .law-navigation__brand a { color: inherit; text-decoration: none; }
 .law-navigation__brand a::after { content: ''; position: absolute; inset: 0; }
-.law-navigation__brand small { display: block; margin-top: 4px; font: 400 12px/1.3 var(--law-font-text); letter-spacing: 0; }
+.law-navigation__brand small { display: block; margin-top: 4px; font: 400 12px/1.3 var(--law-font-text); letter-spacing: 0; color: var(--nav-soft); }
 .law-navigation__scroll {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-color: var(--menu-branch) transparent;
-  padding: 5px 8px 5px 4px;
+  scrollbar-color: var(--nav-line) transparent;
+  padding: 3px;
 }
 .law-navigation__section + .law-navigation__section { margin-top: 9px; }
 :is(.law-navigation__module, .law-navigation__exit) {
@@ -78,21 +81,20 @@
   width: 100%;
   min-height: 44px;
   padding: 8px 15px;
-  border: 1px solid var(--menu-edge);
+  border: 1px solid transparent;
   border-radius: var(--law-radius-lg);
-  color: var(--menu-ink);
-  background: var(--menu-glass);
-  box-shadow: inset 0 1px 0 var(--menu-edge);
+  color: var(--nav-ink);
+  background: none;
   text-align: left;
-  font: 500 17px/1.2 var(--law-font-text, 'Google Sans', sans-serif);
+  font: 500 17px/1.2 var(--law-font-text);
   cursor: pointer;
-  transition: background-color var(--law-motion-duration-quick) ease, border-color var(--law-motion-duration-quick) ease, box-shadow var(--law-motion-duration-quick) ease;
+  transition: background var(--law-motion-duration-quick);
 }
-:is(.law-navigation__module, .law-navigation__exit):hover:not([aria-disabled], :disabled) { border-color: var(--menu-branch); background-color: var(--menu-edge); }
+:is(.law-navigation__module, .law-navigation__exit):hover:not([aria-disabled], :disabled) { background: var(--nav-card); }
 .law-navigation__module.is-active, a.module-panel__link.is-active {
-  border-color: light-dark(#f9e8ffbd, #f9e8ffbd);
-  background: linear-gradient(112deg, var(--menu-edge), var(--menu-glass) 44%, var(--menu-halo) 80%);
-  box-shadow: inset 0 1px 1px var(--menu-ink), inset 0 0 8px var(--menu-edge), 0 0 12px var(--menu-halo);
+  border-color: light-dark(rgb(255 255 255 / .9), rgb(205 235 245 / .42));
+  background: linear-gradient(95deg, light-dark(rgb(255 255 255 / .55), rgb(150 205 220 / .3)), light-dark(rgb(255 255 255 / .55), rgb(170 170 215 / .24)));
+  box-shadow: 0 2px 10px light-dark(rgb(59 31 92 / .1), transparent);
 }
 .law-navigation__module[aria-disabled='true'], .law-navigation__exit:disabled { opacity: .58; cursor: not-allowed; }
 .law-navigation__locked { margin: 7px 8px 0; font-size: 12px; }
@@ -101,16 +103,16 @@
 .law-navigation__module .law-navigation__chevron { margin-inline-start: auto; transition: transform var(--law-motion-duration-quick) ease; }
 .law-navigation__module[aria-expanded='true'] .law-navigation__chevron { transform: rotate(180deg); }
 
-.law-navigation__footer { flex: none; display: grid; gap: 9px; margin-top: 12px; padding: 14px 8px 0 4px; border-top: 1px dashed var(--menu-branch); }
+.law-navigation__footer { flex: none; display: grid; gap: 9px; margin-top: 12px; padding: 14px 3px 0; border-top: 1px dashed var(--nav-line); }
 /* A Gestão do Sistema fica no rodapé e abre para cima: o botão não sai do lugar e a lista de módulos encolhe. */
 .law-navigation__footer .law-navigation__section { display: flex; flex-direction: column-reverse; min-height: 0; }
-.law-navigation__footer .law-navigation__panel { max-height: 34dvh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--menu-branch) transparent; }
+.law-navigation__footer .law-navigation__panel { max-height: 34dvh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--nav-line) transparent; }
 .law-navigation__footer .law-navigation__chevron { rotate: 180deg; }
 
 .law-navigation__children {
   margin: 0 6px 0 18px;
   padding: 8px 0 5px 11px;
-  border-inline-start: 1px solid var(--menu-branch);
+  border-inline-start: 1px solid var(--nav-line);
 }
 .module-panel__list { display: grid; gap: 3px; margin: 0; padding: 0; list-style: none; }
 .module-panel__list li { position: relative; }
@@ -120,12 +122,12 @@
   inset-inline-start: -11px;
   top: 50%;
   width: 10px;
-  border-top: 1px solid var(--menu-branch);
+  border-top: 1px solid var(--nav-line);
 }
 .module-panel__caption {
   margin: 12px 0 4px;
   padding: 6px 8px 0;
-  border-top: 1px solid var(--menu-edge);
+  border-top: 1px solid var(--nav-line);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: .09em;
@@ -141,23 +143,14 @@ a.module-panel__link {
   padding: 5px 12px;
   border: 1px solid transparent;
   border-radius: var(--law-radius-lg);
-  color: var(--menu-ink);
+  color: var(--nav-ink);
   font-size: 16px;
   text-decoration: none;
 }
 .module-panel__link .law-icon { margin: 0; opacity: 1; }
-a.module-panel__link:hover { background-color: var(--menu-glass); }
+a.module-panel__link:hover { background: var(--nav-card); }
 a.module-panel__link.is-active {
   font-weight: 650;
-}
-.module-panel__link.is-active::after {
-  content: '';
-  position: absolute;
-  inset: -4px 7px auto;
-  height: 8px;
-  background: radial-gradient(ellipse closest-side, var(--menu-ink), var(--menu-halo) 40%, transparent) 78% 50% / 40% 100% no-repeat;
-  pointer-events: none;
-  animation: law-menu-glint 9s ease-in-out infinite alternate;
 }
 a.module-panel__action {
   display: flex;
@@ -166,23 +159,23 @@ a.module-panel__action {
   min-height: 40px;
   margin: 10px 8px 17px;
   border-radius: var(--law-radius-lg);
-  color: var(--menu-base);
-  background: var(--menu-olive);
+  color: light-dark(#1e1a26, #d9fbfc);
+  background: light-dark(#b7be7e, rgb(109 243 247 / .14));
   font-size: 16px;
   font-weight: 650;
   text-decoration: none;
 }
-.law-navigation :is(a, button):focus-visible { outline: 3px solid var(--menu-olive); outline-offset: 2px; }
+.law-navigation :is(a, button):focus-visible { outline: 3px solid var(--nav-accent); outline-offset: 2px; }
 
 .law-navigation__profile {
   position: relative;
   flex: none;
   z-index: 1;
-  margin: 0 8px 16px 4px;
-  border: 1px solid var(--menu-edge);
+  margin: 0 3px 14px;
+  border: 1px solid var(--nav-line);
   border-radius: var(--law-radius-lg);
-  background: var(--menu-glass);
-  box-shadow: inset 0 1px 0 var(--menu-edge);
+  background: linear-gradient(110deg, light-dark(rgb(255 255 255 / .4), rgb(190 205 220 / .16)), light-dark(rgb(255 255 255 / .2), rgb(190 205 220 / .09)));
+  box-shadow: inset 0 1px 0 light-dark(rgb(255 255 255 / .8), rgb(225 240 250 / .22));
 }
 .law-navigation__profile .profile-switcher { display: flex; }
 .law-navigation__profile .profile-switcher__identity {
@@ -198,24 +191,23 @@ a.module-panel__action {
   width: 44px;
   aspect-ratio: 1;
   place-items: center;
-  border: 1px solid var(--menu-branch);
   border-radius: 50%;
-  background: var(--menu-edge);
+  color: light-dark(#fff, #06121f);
+  background: linear-gradient(135deg, light-dark(#6b4a9a, #5eead4), light-dark(#3b1f5c, #a78bfa));
   font-weight: 700;
 }
 .law-navigation__identity { min-width: 0; overflow-wrap: anywhere; }
 .law-navigation__identity strong, .law-navigation__identity small { display: block; }
 .law-navigation__identity strong { font-size: 17px; font-weight: 600; }
-.law-navigation__identity small { margin-top: 3px; font-size: 12px; line-height: 1.2; }
+.law-navigation__identity small { margin-top: 3px; color: var(--nav-soft); font-size: 12px; line-height: 1.2; }
 
 @keyframes law-menu-light { from { transform: translate(-5%, -5%); } to { transform: translate(8%, 10%); } }
-@keyframes law-menu-glint { from { background-position: 78% 50%; } to { background-position: 10% 50%; } }
 @media (prefers-reduced-motion: reduce) {
-  .law-navigation::before, .module-panel__link.is-active::after { animation: none; }
+  .law-navigation__shine span { animation: none; }
   .law-navigation__module, .law-navigation__module .law-navigation__chevron { transition: none; }
 }
 
-/* A gaveta usa o próprio painel roxo como superfície. */
+/* A gaveta leva o fundo da página por baixo do vidro, para o conteúdo da tela não atravessar o texto. */
 .app-mobile-menu {
   --drawer-top: max(12px, env(safe-area-inset-top));
   --drawer-side: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
@@ -227,7 +219,8 @@ a.module-panel__action {
   padding: 0;
   border: 0;
   overflow: visible;
-  background: transparent;
+  border-radius: var(--law-radius-nav);
+  background: var(--law-page-bg);
 }
 .app-mobile-menu[data-embedded='true'] { --drawer-top: max(76px, env(safe-area-inset-top)); }
 .app-mobile-menu::backdrop { background: light-dark(#201b2d77, oklch(0.1 0.02 296.4 / 0.7)); }
@@ -250,10 +243,13 @@ html:has(.app-mobile-menu[open]) { overflow: hidden; }
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 1px solid var(--menu-edge);
+  border: 1px solid var(--nav-line);
   border-radius: var(--law-radius-lg);
-  color: var(--menu-ink);
-  background: var(--menu-glass);
+  color: var(--nav-ink);
+  background: var(--nav-card);
   cursor: pointer;
 }
 .app-mobile-menu__close .law-icon { margin: 0; }
+@media (forced-colors: active) {
+  .law-navigation__shine, .law-navigation::after { display: none; }
+}

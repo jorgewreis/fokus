@@ -30,6 +30,7 @@ export function NavPanel({ pathname, modules, identity, onNavigate }: {
   const footer = modules.filter((module) => module.footer);
   return (
     <nav className="law-navigation" aria-label={onNavigate ? 'Navegação móvel' : 'Navegação principal'}>
+      <span className="law-navigation__shine" aria-hidden="true"><span /></span>
       <NavBrand onNavigate={onNavigate} />
       {identity && <NavUserCard identity={identity} onNavigate={onNavigate} />}
       <div className="law-navigation__scroll">{modules.filter((module) => !module.footer).map(draw)}</div>

@@ -11,16 +11,16 @@
     --fs-radius-lg: var(--law-radius-md);
 
     --fs-color-primary: var(--law-primary);
-    --fs-color-on-primary: light-dark(#fff, oklch(0.245 0.012 300));
+    --fs-color-on-primary: var(--law-surface);
     --fs-color-primary-bg-subtle: var(--law-primary-pale);
     --fs-color-primary-text-emphasis: var(--law-primary-dark);
     --fs-color-primary-border-subtle: light-dark(#d6c9e6, oklch(0.443 0.042 305.7));
     --fs-color-success: var(--law-green);
-    --fs-color-on-success: light-dark(#fff, oklch(0.245 0.012 300));
+    --fs-color-on-success: var(--law-surface);
     --fs-color-warning: var(--law-warning);
-    --fs-color-on-warning: light-dark(#fff, oklch(0.245 0.012 300));
+    --fs-color-on-warning: var(--law-surface);
     --fs-color-danger: var(--law-red);
-    --fs-color-on-danger: light-dark(#fff, oklch(0.245 0.012 300));
+    --fs-color-on-danger: var(--law-surface);
   }
 
   /* Neutros do Law. Com cores forçadas (alto contraste do Windows) valem as cores de sistema do pacote. */

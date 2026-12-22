@@ -23,11 +23,11 @@
   --law-chart-seq-purple-1: light-dark(#c7b9d9, oklch(0.478 0.047 305.1));
   --law-chart-seq-purple-2: light-dark(#9c84ba, oklch(0.615 0.083 304.5));
   --law-chart-seq-purple-3: light-dark(#6b4a91, oklch(0.761 0.115 303.8));
-  --law-chart-seq-purple-4: light-dark(#3b1f5c, oklch(0.863 0.081 301.7));
+  --law-chart-seq-purple-4: var(--law-primary);
   --law-chart-seq-olive-1: light-dark(#e1e5c2, oklch(0.327 0.042 112.6));
-  --law-chart-seq-olive-2: light-dark(#b7be7e, oklch(0.498 0.085 113.5));
-  --law-chart-seq-olive-3: light-dark(#7d8636, oklch(0.669 0.105 115));
-  --law-chart-seq-olive-4: light-dark(#4f5a1c, oklch(0.783 0.086 118.6));
+  --law-chart-seq-olive-2: var(--law-accent);
+  --law-chart-seq-olive-3: var(--law-accent-strong);
+  --law-chart-seq-olive-4: var(--law-accent-ink);
 
   --law-chart-status-critical: var(--law-red); /* vencida; antes #B0463A, fora do token */
   --law-chart-status-warning: light-dark(#d9a62e, #d9a440); /* vence em breve */

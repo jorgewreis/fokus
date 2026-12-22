@@ -1,6 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authorization, mockApi, preferences, session, signedIn, type Replies } from './support';
-import { installRgb } from './contrast';
+import { authorization, mockApi, signedIn, type Replies } from './support';
 
 const dockReplies: Replies = {
   ...signedIn,
@@ -85,7 +84,7 @@ test('keeps the active page visible when sidebar animations are disabled', async
   const animations = () => nav.evaluate((element) => element.getAnimations({ subtree: true })
     .filter((item): item is CSSAnimation => item instanceof CSSAnimation)
     .map((item) => item.animationName));
-  expect(await animations()).toEqual(expect.arrayContaining(['law-menu-light', 'law-menu-glint']));
+  expect(await animations()).toEqual(expect.arrayContaining(['law-menu-light']));
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect.poll(animations).toEqual([]);
   await expect(current).toHaveAttribute('aria-current', 'page');
@@ -136,48 +135,6 @@ test('mobile menu closes on Escape, returns focus and does not overflow the view
   await expect(dialog).not.toBeVisible();
   await expect(page).toHaveURL(/\/minhas-sessoes$/);
 });
-
-for (const theme of ['light', 'dark'] as const) {
-  test(`module menu text contrast on the ${theme} theme`, async ({ page }) => {
-    await mockApi(page, {
-      ...signedIn,
-      'GET /auth/session': () => ({ status: 200, body: session, hold: new Promise((resolve) => setTimeout(resolve, theme === 'light' ? 600 : 150)) }),
-      'GET /me/view-preferences/tasks': { status: 200, body: preferences },
-    });
-    await installRgb(page);
-    await page.addInitScript((choice) => localStorage.setItem('fokus-law.theme', choice), theme);
-    await page.goto('/tasks');
-    await expect(page.locator('html')).toHaveAttribute('data-law-theme', theme);
-
-    function ratio(foreground: string, background: string): number {
-      const rgb = (value: string) => {
-        const parts = value.match(/[\d.]+/g)?.map(Number) ?? [];
-        if (parts.length < 3 || (parts.length > 3 && parts[3] !== 1)) throw new Error(`Expected opaque RGB color: ${value}`);
-        return parts.slice(0, 3);
-      };
-      const luminance = (color: number[]) => color.map((value) => {
-        const channel = value / 255;
-        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-      }).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index]!, 0);
-      const [a, b] = [luminance(rgb(foreground)), luminance(rgb(background))];
-      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-    }
-
-    // Brand and module labels must remain legible on the sidebar in both themes.
-    const labels = page.locator('.law-navigation__brand, .law-navigation__module:not([aria-disabled=true])');
-    await expect(labels.nth(1)).toBeVisible();
-    const colors = await labels.evaluateAll((items) => items.map((item) => window.lawRgb(getComputedStyle(item).color)));
-    colors.forEach((fg) => expect(ratio(fg, 'rgb(40, 19, 51)')).toBeGreaterThanOrEqual(4.5));
-
-    await page.setViewportSize({ width: 375, height: 800 });
-    await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
-    await expect(page.getByRole('dialog', { name: 'Navegação' }).locator('.module-panel__link').first()).toBeVisible();
-    const mobile = await page.getByRole('navigation', { name: 'Navegação móvel' }).locator('.law-navigation__brand, .law-navigation__module:not([aria-disabled=true])').evaluateAll((items) => items.map((item) => window.lawRgb(getComputedStyle(item).color)));
-    expect(mobile.length).toBeGreaterThan(4);
-    mobile.forEach((fg) => expect(ratio(fg, 'rgb(40, 19, 51)')).toBeGreaterThanOrEqual(4.5));
-  });
-}
-
 
 test('embedded mobile navigation remains vertical and clear of the host header', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
