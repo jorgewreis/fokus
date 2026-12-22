@@ -90,7 +90,7 @@ function SessionNotice({ state, onRetry }: { state: Exclude<SessionState, { stat
   );
 }
 
-function SessionShell({ pathname, initialSession, initialTheme, children }: { pathname: string; initialSession: LawSessionContextValue | null; initialTheme: SavedTheme | null; children: ReactNode }) {
+function SessionShell({ pathname, initialSession, initialTheme, initialRail, children }: { pathname: string; initialRail: boolean; initialSession: LawSessionContextValue | null; initialTheme: SavedTheme | null; children: ReactNode }) {
   // Com a sessão lida no servidor, a página já nasce pronta; sem ela, o navegador lê como antes.
   // Lida uma vez por página: trocar de perfil ou sair recarrega a página inteira. Sem repetição automática: um 401
   // leva ao login, e a falha do serviço mostra o botão de tentar de novo.
@@ -136,6 +136,7 @@ function SessionShell({ pathname, initialSession, initialTheme, children }: { pa
   return (
     <Frame
       pathname={pathname}
+      initialRail={initialRail}
       permissions={ready?.authorization?.moduleEnabled ? ready.authorization.permissions : []}
       unit={ready ? ready.session.unitName ?? 'Unidade sem nome cadastrado' : null}
       identity={ready ? {
@@ -199,9 +200,9 @@ export function useModuleLocks(enabled: boolean): ReadonlyMap<ModuleId, string> 
   return lockedModules(enabled ? summary.data?.availability ?? null : null);
 }
 
-type FrameProps = { pathname: string; unit: string | null; user?: ReactNode; identity?: NavIdentity; permissions?: readonly string[]; children: ReactNode };
+type FrameProps = { pathname: string; initialRail?: boolean; unit: string | null; user?: ReactNode; identity?: NavIdentity; permissions?: readonly string[]; children: ReactNode };
 
-function Frame({ pathname, unit, user, identity, permissions = [], children }: FrameProps) {
+function Frame({ pathname, initialRail, unit, user, identity, permissions = [], children }: FrameProps) {
   const whiteSurface = pathname.startsWith('/sistema/usuarios') || pathname.startsWith('/sistema/perfis') || pathname.startsWith('/sistema/agenda');
   const mobileMenu = useRef<HTMLDialogElement>(null);
   const shell = useRef<HTMLDivElement>(null);
@@ -232,7 +233,7 @@ function Frame({ pathname, unit, user, identity, permissions = [], children }: F
       <a className="skip-link" href="#main-content">Pular para o conteúdo</a>
       <div className="app-frame">
         <aside className="app-sidebar" aria-label="Área de navegação">
-          <NavPanel pathname={pathname} modules={modules} identity={identity} />
+          <NavPanel pathname={pathname} modules={modules} identity={identity} initialRail={initialRail} />
         </aside>
         <div className="app-column">
           <header className="app-topbar">
@@ -281,11 +282,11 @@ function Frame({ pathname, unit, user, identity, permissions = [], children }: F
   );
 }
 
-export function AppShell({ children, initialSession = null, initialTheme = null }: { children: ReactNode; initialSession?: LawSessionContextValue | null; initialTheme?: SavedTheme | null }) {
+export function AppShell({ children, initialSession = null, initialTheme = null, initialRail = false }: { children: ReactNode; initialRail?: boolean; initialSession?: LawSessionContextValue | null; initialTheme?: SavedTheme | null }) {
   const pathname = usePathname();
   // The farewell page must not ask for a session, or it would send the user straight back to the login.
   const shell = pathname === SIGNED_OUT_PATH || pathname === SUPPORT_PATH
     ? <Frame pathname={pathname} unit={null}>{children}</Frame>
-    : <SessionShell pathname={pathname} initialSession={initialSession} initialTheme={initialTheme}>{children}</SessionShell>;
+    : <SessionShell pathname={pathname} initialSession={initialSession} initialTheme={initialTheme} initialRail={initialRail}>{children}</SessionShell>;
   return <LawQueryProvider><MotionProvider><ToastProvider><ConfirmProvider>{shell}</ConfirmProvider></ToastProvider></MotionProvider></LawQueryProvider>;
 }

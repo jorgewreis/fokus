@@ -24,6 +24,7 @@
   display: flex;
   flex-direction: column;
   width: 296px;
+  transition: width var(--law-motion-duration-base) cubic-bezier(.3, 1.2, .5, 1);
   min-height: 0;
   padding: 24px 16px 18px;
   border: 1px solid transparent;
@@ -139,11 +140,39 @@
 .law-navigation__ring { position: absolute; inset: -1px; border: 2px solid var(--nav-badge); border-radius: 999px; animation: law-nav-ring var(--law-motion-duration-slower) ease-out both; }
 @keyframes law-nav-ring { to { opacity: 0; transform: scale(1.9); } }
 
-.law-navigation__footer { flex: none; display: grid; gap: 4px; margin-top: 12px; padding: 14px 4px 0; border-top: 1px dashed var(--nav-line); }
+.law-navigation__footer { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-top: 12px; padding: 14px 4px 0; border-top: 1px dashed var(--nav-line); }
 /* A Gestão do Sistema fica no rodapé e abre para cima: o botão não sai do lugar e a lista de módulos encolhe. */
 .law-navigation__footer .law-navigation__section { display: flex; flex-direction: column-reverse; min-height: 0; }
 .law-navigation__footer .law-navigation__panel { max-height: 34dvh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--nav-line) transparent; }
 .law-navigation__footer .law-navigation__chevron { rotate: 180deg; }
+
+/* Textos que somem no trilho: encolhem com o painel e continuam no nome acessível. */
+.law-navigation :is(.law-navigation__label, .law-navigation__identity, .law-navigation__brand > div) { min-width: 0; overflow: clip; overflow-clip-margin: 6px; transition: opacity var(--law-motion-duration-quick); }
+/* Esfera de vidro que recolhe o menu (REI-880). O ponto de luz segue a luz do painel (--nav-orb). */
+.law-navigation__orb {
+  position: relative; display: grid; place-items: center; width: 36px; height: 36px; margin: 6px auto 0; padding: 0; border: 1px solid light-dark(#fff, rgb(225 235 245 / .4)); border-radius: 50%; cursor: pointer;
+  background: radial-gradient(circle at var(--nav-orb, 32%) 26%, light-dark(#fff, rgb(255 255 255 / .9)), light-dark(rgb(255 255 255 / .6), rgb(255 255 255 / .14)) 20%, transparent 46%), radial-gradient(circle at 68% 82%, light-dark(rgb(124 86 178 / .3), rgb(181 140 255 / .5)), transparent 46%), light-dark(#f1edf7, #4b5368);
+  box-shadow: inset 0 -4px 9px light-dark(rgb(124 86 178 / .18), rgb(0 0 0 / .32)), 0 5px 14px light-dark(rgb(59 31 92 / .2), rgb(0 0 0 / .4));
+  transition: transform var(--law-motion-duration-quick), border-color var(--law-motion-duration-quick);
+}
+.law-navigation__orb::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: conic-gradient(transparent 60%, light-dark(rgb(124 86 178 / .22), rgb(150 235 250 / .4)), transparent); animation: spin 9s linear infinite; }
+.law-navigation__orb:hover { border-color: var(--nav-accent); transform: scale(1.08); }
+.law-navigation__orb .law-icon { margin: 0; opacity: 0; }
+
+/* Trilho de ícones: o painel recolhido. */
+.law-navigation[data-rail] { width: 88px; }
+.law-navigation[data-rail] :is(.law-navigation__label, .law-navigation__identity, .law-navigation__brand > div) { overflow-clip-margin: 0; opacity: 0; white-space: nowrap; }
+.law-navigation[data-rail] .law-navigation__brand { gap: 0; margin-inline: 4px 0; }
+.law-navigation[data-rail] .law-navigation__scroll { scrollbar-width: none; }
+.law-navigation[data-rail] :is(.law-navigation__module, .law-navigation__exit) { gap: 0; padding-inline: 11px; }
+.law-navigation[data-rail] :is(.law-navigation__chevron, .profile-switcher__chevron) { display: none; }
+.law-navigation[data-rail] .profile-switcher__identity { gap: 0; padding: 4px 3px; }
+.law-navigation[data-rail] .law-navigation__avatar { width: 38px; }
+.law-navigation[data-rail] .profile-switcher__menu { inset: 0 auto auto calc(100% + 32px); width: 250px; }
+.law-navigation[data-rail] .law-navigation__badge { position: absolute; top: 6px; right: 4px; min-width: 0; width: 10px; height: 10px; padding: 0; overflow: hidden; font-size: 0; }
+/* Fixo na janela: a rolagem da lista não o corta. top vem de nav-item.tsx. */
+.law-navigation[data-rail] .law-navigation__panel:not([hidden]) { position: fixed; left: 120px; width: 270px; max-height: calc(100dvh - 16px); padding: 10px 10px 10px 4px; overflow-y: auto; border: 1px solid var(--nav-line); border-radius: var(--law-radius-lg); background: light-dark(#f8f6fb, #26343f); box-shadow: 0 14px 36px light-dark(rgb(59 31 92 / .22), rgb(4 8 18 / .55)); }
+.law-navigation__title { margin: 2px 8px 0 18px; font-weight: 600; }
 
 .law-navigation__children {
   margin: 0 6px 0 18px;
@@ -236,9 +265,9 @@ a.module-panel__action {
 
 @media (prefers-reduced-motion: reduce) {
   .law-navigation__ring { display: none; }
-  .law-navigation__pill::before, .law-navigation__pill::after { animation: none; }
+  .law-navigation__pill::before, .law-navigation__pill::after, .law-navigation__orb::before { animation: none; }
   .law-navigation :hover { animation: none !important; }
-  .law-navigation__chevron { transition: none; }
+  .law-navigation, .law-navigation :is(.law-navigation__chevron, .law-navigation__label, .law-navigation__identity, .law-navigation__orb) { transition: none; }
 }
 
 /* A gaveta leva o fundo da página por baixo do vidro, para o conteúdo da tela não atravessar o texto. */
@@ -287,4 +316,6 @@ html:has(.app-mobile-menu[open]) { overflow: hidden; }
 @media (forced-colors: active) {
   .law-navigation__shine, .law-navigation__rim { display: none; }
   .law-navigation__pill { border-color: Highlight; }
+  .law-navigation__orb::before { display: none; }
+  .law-navigation__orb .law-icon { opacity: 1; }
 }

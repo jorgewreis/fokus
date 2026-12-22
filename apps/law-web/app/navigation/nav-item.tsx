@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import Link from 'next/link';
 import * as m from 'motion/react-m';
 import { Icon, type IconName } from '@fokus/ui';
@@ -73,28 +74,41 @@ function ModulePanel({ module, ...place }: Place & { module: LawModule }) {
   );
 }
 
-/** Um módulo do menu: o botão que abre e fecha e o painel com as suas páginas. `pillId` liga a pílula do módulo atual, que é a mesma em todos os itens do menu. */
-export function NavModule({ module, active, open, panelId, pillId, pathname, badge, onToggle, onNavigate }: {
-  module: LawModule; active: boolean; open: boolean; panelId: string; pillId: string; pathname: string; badge?: DueBadge | null; onToggle: () => void; onNavigate?: () => void;
+/**
+ * Um módulo do menu: o botão que abre e fecha e o painel com as suas páginas. `pillId` liga a pílula do módulo atual, que é
+ * a mesma em todos os itens do menu. Com o menu recolhido (`rail`), o nome vai para a dica e o painel flutua ao lado.
+ */
+export function NavModule({ module, active, open, panelId, pillId, pathname, badge, rail, onToggle, onNavigate }: {
+  module: LawModule; active: boolean; open: boolean; panelId: string; pillId: string; pathname: string; badge?: DueBadge | null; rail: boolean; onToggle: () => void; onNavigate?: () => void;
 }) {
   const icon = MODULE_ICONS[module.id];
   // Na gaveta não há mouse para a dica: o aviso do plano aparece escrito abaixo do módulo.
   const note = module.locked ?? badge?.label;
-  const hint = onNavigate ? { 'aria-description': note } : tipProps(note);
+  const name = module.shortName ?? module.name;
+  const hint = onNavigate ? { 'aria-description': note } : rail ? { 'aria-description': note, 'data-tip': open ? undefined : note ? `${name}: ${note}` : name } : tipProps(note);
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  // O painel flutuante começa na altura do botão e sobe quando não cabe até a base da janela.
+  useLayoutEffect(() => {
+    if (!panel.current || !button.current) return;
+    const top = Math.max(8, Math.min(button.current.getBoundingClientRect().top, window.innerHeight - panel.current.offsetHeight - 8));
+    panel.current.style.top = rail && open ? `${top}px` : '';
+  }, [rail, open]);
   return (
     <section className="law-navigation__section">
-      <button type="button" className={`law-navigation__module${active ? ' is-active' : ''}`} aria-expanded={open} aria-controls={panelId}
+      <button ref={button} type="button" aria-haspopup={rail ? true : undefined} className={`law-navigation__module${active ? ' is-active' : ''}`} aria-expanded={open} aria-controls={panelId}
         aria-current={active ? 'true' : undefined} aria-disabled={module.locked ? true : undefined}
         onClick={() => { if (!module.locked) onToggle(); }} {...hint}>
         {/* Só a troca de módulo move a pílula; abrir ou fechar outro módulo a leva junto com o item, sem animação. */}
         {active && <m.span className="law-navigation__pill" layoutId={pillId} layoutDependency={module.id} transition={settleSpring} aria-hidden="true" />}
         <span className="law-navigation__mark" aria-hidden="true">{icon ? <Icon name={icon} size={22} /> : module.mark}</span>
-        <span>{module.shortName ?? module.name}</span>
+        <span className="law-navigation__label">{name}</span>
         {badge && !module.locked && <NavBadge badge={badge} />}
         <Icon className="law-navigation__chevron" name={module.locked ? 'lock' : 'chevron-down'} size={17} />
       </button>
-      <div id={panelId} className="law-navigation__panel" hidden={!open}>
-        {open && <ModulePanel module={module} pathname={pathname} transitionModule={!active} onNavigate={onNavigate} />}
+      <div ref={panel} id={panelId} className="law-navigation__panel" hidden={!open}>
+        {open && rail && <p className="law-navigation__title">{name}</p>}
+        {open && <ModulePanel module={module} pathname={pathname} transitionModule={!active} onNavigate={onNavigate ?? (rail ? onToggle : undefined)} />}
       </div>
       {onNavigate && module.locked && <p className="law-navigation__locked">{module.locked}</p>}
     </section>

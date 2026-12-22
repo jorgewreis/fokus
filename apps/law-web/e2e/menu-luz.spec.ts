@@ -86,11 +86,9 @@ test('keeps the light moving by itself and brings it under the pointer', async (
 test('is flat and still on the light theme, and leans again on the dark one without a reload', async ({ page }) => {
   await open(page, 'light');
   await page.mouse.move(1430, 450);
-  await page.waitForTimeout(1200);
+  // A luz termina de ir até o ponteiro e para: dois momentos seguidos iguais.
+  await expect.poll(async () => { const before = await light(page); await page.waitForTimeout(400); return (await light(page)) === before; }).toBe(true);
   expect(await tilt(page)).toEqual({ x: 0, y: 0 });
-  const still = await light(page);
-  await page.waitForTimeout(500);
-  expect(await light(page)).toBe(still);
   await page.getByRole('button', { name: 'Mudar para o tema escuro' }).click();
   await page.mouse.move(1430, 450);
   await expect.poll(async () => (await tilt(page)).y).toBeGreaterThan(15);
