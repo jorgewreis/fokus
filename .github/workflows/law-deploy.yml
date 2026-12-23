@@ -313,12 +313,14 @@ jobs:
       - name: Migrar, ativar e conferir
         env:
           APPLY_MIGRATIONS: ${{ inputs.apply_migrations }}
+          # Trava de dados (REI-926): fora do DEV, nenhuma migração pode apagar dado, e há backup antes de mudar o banco.
+          PROTECT_DATA: ${{ inputs.environment != 'law-dev' }}
         run: |
           set -euo pipefail
           ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
-            bash -s -- "$BASE" "$RELEASE" "$MODE" "$APPLY_MIGRATIONS" <<'ACTIVATE_RELEASE'
+            bash -s -- "$BASE" "$RELEASE" "$MODE" "$APPLY_MIGRATIONS" "$PROTECT_DATA" <<'ACTIVATE_RELEASE'
           set -euo pipefail
-          base="$1"; release="$2"; mode="$3"; apply="$4"; dir="$base/releases/$release"
+          base="$1"; release="$2"; mode="$3"; apply="$4"; protect="${5:-true}"; dir="$base/releases/$release"
           for file in api.env web.env migrate.env; do
             test -f "$base/shared/$file" || { echo "Falta $base/shared/$file" >&2; exit 1; }
           done
@@ -362,7 +364,29 @@ jobs:
             fi
             if [ -n "$pending" ]; then
               echo "Migrações pendentes:"; printf '%s\n' "$pending"
-              (cd "$dir/api" && node --env-file="$base/shared/migrate.env" migrate.mjs)
+              if [ "$protect" = false ]; then
+                (cd "$dir/api" && node --env-file="$base/shared/migrate.env" migrate.mjs)
+              else
+                # Só leitura, com a conta da aplicação: recusa aqui, antes do backup e de qualquer mudança.
+                data="$(cd "$dir/api" && node --env-file="$base/shared/api.env" migrate.mjs --check-data)" || {
+                  echo "Publicação interrompida pela trava de dados. Banco e sistema continuam como estavam." >&2; exit 1
+                }
+                case "$data" in
+                  novo) echo "Banco novo, sem tabelas: não há dado a proteger nem backup a fazer." ;;
+                  com-dados)
+                    # O wrapper é de dono root e sem argumentos (install-ops.sh); este usuário não lê a cópia nem a credencial.
+                    backup="/usr/local/sbin/fokus-law-backup$suffix"
+                    result="$(sudo -n "$backup")" || {
+                      echo "O backup antes da migração falhou ($backup). Nada foi publicado." >&2; exit 1
+                    }
+                    printf '%s\n' "$result"
+                    grep -q '^Backup concluído: ' <<<"$result" || {
+                      echo "O backup antes da migração não foi confirmado ($backup). Nada foi publicado." >&2; exit 1
+                    } ;;
+                  *) echo "A trava de dados não respondeu como esperado. Nada foi publicado." >&2; exit 1 ;;
+                esac
+                (cd "$dir/api" && node --env-file="$base/shared/migrate.env" migrate.mjs --protect-data)
+              fi
               echo "MIGRATIONS=$(printf '%s' "$pending" | tr '\n' ' ')"
             else
               echo "Nenhuma migração pendente."

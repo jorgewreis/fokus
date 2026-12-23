@@ -213,6 +213,14 @@ Montagem e publicação são jobs separados: `build` instala dependências, test
 
 Reversão: rode o mesmo workflow com `rollback_to=<sha completo>` de uma release ainda em `releases/`. Não há build, rsync nem migração; só a troca de `current` e a recarga. Por isso toda migração precisa ser de expansão (criar coluna/tabela/índice, nunca remover nem renomear o que a release anterior usa); a remoção vem numa migração posterior, depois que nenhuma release em uso depende do que sai (expand/contract). O log do deploy que falhou já indica o `rollback_to` da release anterior.
 
+**Trava de dados (REI-926).** Fora do DEV, nenhuma publicação pode apagar dado real (condição do Jorge para a publicação automática, 23/12/2026). Com migrações pendentes, o deploy segue esta ordem e para no primeiro problema, com o banco e o sistema como estavam:
+
+1. **confere** cada comando (`migrate.mjs --check-data`, só leitura). Passam só os reconhecidos como seguros (`apps/law-api/scripts/migration-safety.ts`): criar tabela, índice ou coluna, inserir, ampliar `ENUM`/`VARCHAR`, preencher coluna nova ou nula e criar gatilho que só recusa a operação. Apagar, remover, renomear, sobrescrever e o que a leitura não reconhece são recusados. A linha `-- contrato:` vale só no DEV;
+2. **faz o backup** pelo wrapper de root `/usr/local/sbin/fokus-law-backup-<sufixo>` e exige a confirmação dele;
+3. **aplica** com `--protect-data`, que repete a conferência já com a trava de execução.
+
+Banco sem nenhuma tabela dispensa os passos 1 e 2: é a primeira instalação. Se ela parar no meio, o banco deixa de contar como novo, e a trava recusa continuar: apague e recrie o banco ainda vazio, à mão. A trava cobre as publicações; exclusões feitas por uma pessoa na tela seguem as permissões e a auditoria do sistema.
+
 Migrador (`apps/law-api/scripts/migrate.ts`): uma execução por vez (`GET_LOCK`), checksum de cada arquivo aplicado (editar ou renomear migração aplicada derruba a execução), `--list` só lista. DDL no MySQL não é transacional: migração que falha no meio fica pela metade e exige correção manual antes de rodar de novo.
 
 ## 13. HSTS no vhost

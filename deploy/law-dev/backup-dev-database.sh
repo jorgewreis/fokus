@@ -69,6 +69,9 @@ fi
 )
 
 [[ -s "$tmp" ]] || die "dump vazio; backup descartado."
+# Só vale como backup o arquivo íntegro que chegou ao fim (o mysqldump encerra com esta linha).
+gzip -t "$tmp" || die "arquivo corrompido; backup descartado."
+gzip -dc "$tmp" | tail -n 1 | grep -q '^-- Dump completed' || die "dump incompleto; backup descartado."
 mv "$tmp" "$file"
 ( cd "$OUT_DIR" && sha256sum "$(basename "$file")" > "$(basename "$file").sha256" )
 chmod 600 "$file" "$file.sha256"
