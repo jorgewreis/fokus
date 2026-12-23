@@ -27,13 +27,21 @@ export class MoveActsInvalidError extends Error {}
 export const plain = (value: string): string => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
 /**
+ * "Concluso" é a situação de quem já está no gabinete; o ato é a conclusão (Jorge, 23/12/2026). Não entra na lista de atos, e o
+ * que vem depois dele no título é a finalidade: "Conclusos para despacho" não é um despacho.
+ */
+const STATE = /(?<![a-z0-9])conclus[oa]s?(?![a-z0-9])/;
+const isState = (act: string): boolean => plain(act).search(STATE) === 0;
+export class MoveActIsStateError extends Error {}
+
+/**
  * Título do andamento que cita um ato: "Expedição de despacho" e "Despacho" valem o mesmo. Vale o primeiro título que cita algum
  * (a consulta traz o mais novo antes) e, nele, o ato que aparece primeiro: "Conclusão para despacho" é conclusão.
  */
 export function matchingAct(titles: readonly string[], acts: readonly string[]): string | null {
   const wanted = acts.map((act) => [act, plain(act)] as const).filter(([, key]) => key.length > 0);
   for (const title of titles) {
-    const normalized = ` ${plain(title)}`;
+    const normalized = ` ${plain(title).split(STATE)[0]}`;
     const hits = wanted.map(([act, key]) => ({ act, at: normalized.search(new RegExp(`[^a-z0-9]${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)), size: key.length }))
       .filter((hit) => hit.at >= 0).sort((one, other) => one.at - other.at || other.size - one.size);
     if (hits[0]) return hits[0].act;
@@ -79,7 +87,7 @@ const MAX_ACTS = 40;
 /** Atos com que a unidade nova começa, e o setor de cada um pelo nome com que todo espaço nasce. */
 const DEFAULT_ACTS: ReadonlyArray<readonly [act: string, sector: string]> = [
   ['Despacho', 'cartorio'], ['Sentença', 'cartorio'], ['Decisão interlocutória', 'cartorio'], ['Termo de audiência', 'cartorio'],
-  ['Conclusão', 'gabinete'], ['Conclusos', 'gabinete'],
+  ['Conclusão', 'gabinete'],
 ];
 
 const iso = (value: Date | string): string => (value instanceof Date ? value : new Date(value)).toISOString();
@@ -108,7 +116,8 @@ export class SectorMoveService {
       FROM law_sector_move_acts AS a LEFT JOIN law_sector_move_act_targets AS t ON t.organization_id = a.organization_id AND t.unit_id = a.unit_id AND t.act = a.act
       WHERE a.organization_id = ? AND a.unit_id = ? ORDER BY a.position`, [scope.organizationId, scope.unitId]);
     const active = new Set(found.sectors.map((sector) => sector.id));
-    return rows.map((row) => ({ act: row.act, enabled: Boolean(row.enabled), sectorId: row.sectorId && active.has(row.sectorId) ? row.sectorId : null }));
+    // A migração 088 chegou a cadastrar "Conclusos"; a linha é desconsiderada e sai na próxima gravação da lista.
+    return rows.filter((row) => !isState(row.act)).map((row) => ({ act: row.act, enabled: Boolean(row.enabled), sectorId: row.sectorId && active.has(row.sectorId) ? row.sectorId : null }));
   }
 
   /** Grava a lista inteira. Quem não manda o destino de um ato (versão anterior da tela) mantém o que ele tinha. */
@@ -116,6 +125,7 @@ export class SectorMoveService {
     const names = acts.map((item) => plain(item.act));
     if (acts.length < 1 || acts.length > MAX_ACTS || acts.some((item) => typeof item.act !== 'string' || item.act.trim() !== item.act || !item.act || item.act.length > 80)
       || new Set(names).size !== names.length) throw new MoveActsInvalidError();
+    if (acts.some((item) => isState(item.act))) throw new MoveActIsStateError();
     const before = new Map((await this.listActs(session.tenant)).map((item) => [plain(item.act), item.sectorId]));
     const connection = await this.pool.getConnection();
     try {
@@ -296,6 +306,7 @@ const cnjParams = {
 /** Erros do serviço de movimentação; o módulo os declara uma vez e o handler central responde. */
 export const sectorMoveErrors: readonly DomainErrorMapping[] = [
   [MoveActsInvalidError, 422, 'invalid_acts'],
+  [MoveActIsStateError, 422, 'act_is_state'],
   [MoveSectorNotFoundError, 404, 'sector_not_found'],
 ];
 

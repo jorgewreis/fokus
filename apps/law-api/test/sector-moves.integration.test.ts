@@ -3,7 +3,7 @@ import type { Pool } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLawDatabase } from '../src/database.js';
 import { ProcessListService, ProcessService } from '../src/processes.js';
-import { MoveActsInvalidError, MoveSectorNotFoundError, SectorMoveService } from '../src/sector-moves.js';
+import { MoveActIsStateError, MoveActsInvalidError, MoveSectorNotFoundError, SectorMoveService } from '../src/sector-moves.js';
 import { SectorIsEntryError, SectorService } from '../src/sectors.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
@@ -42,8 +42,17 @@ integration('process sector moves in isolated MySQL', { timeout: 30_000 }, () =>
     expect(await moves.current(lead.tenant, processId)).toMatchObject({ name: 'Cartório', since: null, origin: null });
     expect(await moves.listActs(lead.tenant)).toEqual([
       ...['Despacho', 'Sentença', 'Decisão interlocutória', 'Termo de audiência'].map((act) => ({ act, enabled: true, sectorId: ids.cartorio })),
-      ...['Conclusão', 'Conclusos'].map((act) => ({ act, enabled: true, sectorId: ids.gabinete })),
+      { act: 'Conclusão', enabled: true, sectorId: ids.gabinete },
     ]);
+  });
+
+  it('leaves out the "Conclusos" that migration 088 registered, and refuses it as an act (REI-933)', async () => {
+    await pool.execute(`INSERT INTO law_sector_move_acts (organization_id, unit_id, act, position) VALUES ('synthetic-org', 'synthetic-unit', 'Conclusos', 9)`);
+    const acts = await moves.listActs(lead.tenant);
+    expect(acts.map((item) => item.act)).not.toContain('Conclusos');
+    expect(await moves.applyActs(lead.tenant, processId, ['Conclusos para sentença'], 'datajud')).toBe(false);
+    await expect(moves.saveActs(lead, [...acts, { act: 'Conclusos', enabled: true, sectorId: ids.gabinete }])).rejects.toBeInstanceOf(MoveActIsStateError);
+    expect(await moves.saveActs(lead, acts)).toEqual(acts);
   });
 
   it('moves manually, ignores the same sector and keeps the history', async () => {
