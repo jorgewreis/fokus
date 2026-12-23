@@ -3,7 +3,6 @@
 import { Button, Dialog, Icon } from '@fokus/ui';
 import { AnimatePresence } from 'motion/react';
 import Link from 'next/link';
-import { useState } from 'react';
 import { formatInCourt, todayInCourt } from '../lib/dates';
 import { breadcrumb, type LawModule } from './modules';
 import { setSlashEnabled, useSlashEnabled } from './slash-shortcut';
@@ -43,8 +42,8 @@ export function ThemeToggle() {
   );
 }
 
-export function HelpButton() {
-  const [open, setOpen] = useState(false);
+/** Botão da ajuda, no computador. No celular ele some da barra, e quem abre a janela é o menu da conta (REI-922). */
+export function HelpButton({ open, setOpen }: { open: boolean; setOpen: (open: boolean) => void }) {
   const slash = useSlashEnabled();
   return (
     <>

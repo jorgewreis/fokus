@@ -35,8 +35,8 @@ const LEAVE_MS = 160;
  * que aparece e some com opacidade e desfoque (pedido do Jorge, 10/12/2026). Quem tem mais de um perfil troca
  * de perfil nela; o "Sair" fica no fim, exceto onde a tela já tem um botão próprio para isso (rodapé do menu, REI-876).
  */
-export function ProfileSwitcher({ authorization, children, onLogout, leaving = false, onNavigate }: {
-  authorization: LawAuthorizationView | null; children: ReactNode; onLogout?: () => void; leaving?: boolean; onNavigate?: () => void;
+export function ProfileSwitcher({ authorization, children, onLogout, leaving = false, onNavigate, onHelp }: {
+  authorization: LawAuthorizationView | null; children: ReactNode; onLogout?: () => void; leaving?: boolean; onNavigate?: () => void; onHelp?: () => void;
 }) {
   const profiles = authorization?.availableProfiles ?? [];
   const many = profiles.length > 1;
@@ -83,7 +83,7 @@ export function ProfileSwitcher({ authorization, children, onLogout, leaving = f
         <span className="profile-switcher__chevron" aria-hidden="true" />
       </button>
       {phase !== 'closed' && (
-        <ProfileMenu id={menuId} profiles={profiles} active={active} closing={phase === 'leaving'} busy={busy} setBusy={setBusy} onClose={close} onLogout={onLogout} leaving={leaving} onNavigate={onNavigate} />
+        <ProfileMenu id={menuId} profiles={profiles} active={active} closing={phase === 'leaving'} busy={busy} setBusy={setBusy} onClose={close} onLogout={onLogout} leaving={leaving} onNavigate={onNavigate} onHelp={onHelp} />
       )}
     </span>
   );

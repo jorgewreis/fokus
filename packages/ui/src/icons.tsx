@@ -35,6 +35,7 @@ import pencilSvg from 'fokus-styles/icons/pencil.js';
 import infoSvg from 'fokus-styles/icons/info.js';
 import circleAlertSvg from 'fokus-styles/icons/circle-alert.js';
 import circleHelpSvg from 'fokus-styles/icons/circle-help.js';
+import menuSvg from 'fokus-styles/icons/menu.js';
 import lockSvg from 'fokus-styles/icons/lock.js';
 import archiveSvg from 'fokus-styles/icons/archive.js';
 import folderSvg from 'fokus-styles/icons/folder.js';
@@ -85,6 +86,7 @@ const SVG = {
   'info': infoSvg,
   'circle-alert': circleAlertSvg,
   'circle-help': circleHelpSvg,
+  menu: menuSvg,
   'lock': lockSvg,
   'archive': archiveSvg,
   'folder': folderSvg,

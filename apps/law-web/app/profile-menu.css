@@ -29,5 +29,5 @@
 @keyframes profile-switcher-leave { from { opacity: 1; filter: blur(0); transform: none; } to { opacity: 0; filter: blur(6px); transform: translateY(-4px); } }
 @media (prefers-reduced-motion: reduce) { .profile-switcher__menu, .profile-switcher__menu.is-leaving { animation: none; } .profile-switcher__option { transition: none; } }
 /* Minhas sessões (REI-845). */
-.profile-switcher__link { display: block; padding: 6px 10px; font-size: 13px; color: inherit; text-decoration: none; border-radius: var(--law-radius-sm); }
+.profile-switcher__link { display: block; width: 100%; padding: 6px 10px; border: 0; background: none; font-size: 13px; text-align: start; color: inherit; cursor: pointer; text-decoration: none; border-radius: var(--law-radius-sm); }
 .profile-switcher__link:hover, .profile-switcher__link:focus-visible { background: var(--law-surface); }
