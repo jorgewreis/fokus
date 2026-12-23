@@ -11,7 +11,7 @@ import { HintLayer } from './hint-layer';
 import { MotionProvider } from './motion-provider';
 import { LawQueryProvider } from './query-provider';
 import { isLawAuthorizationView, isLawSessionView } from '../lib/payload-guards';
-import { Button, ConfirmProvider, LoadingState, StateCard, ToastProvider } from '@fokus/ui';
+import { Button, Icon, ConfirmProvider, LoadingState, StateCard, ToastProvider } from '@fokus/ui';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -104,6 +104,7 @@ function SessionShell({ pathname, initialSession, initialTheme, initialRail, chi
     : session.isError && !session.isFetching ? stateFor(session.error) : { status: 'loading' };
   const [logoutFailed, setLogoutFailed] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => { if (session.isSuccess) clearLoginRedirectMark(); }, [session.isSuccess]);
 
@@ -151,9 +152,9 @@ function SessionShell({ pathname, initialSession, initialTheme, initialRail, chi
               quando a barra quebra em telas estreitas. A sessão de suporte não tem avisos próprios. */}
           <ThemeToggle />
           {!ready.session.support && <NoticeBell />}
-          <HelpButton />
+          <HelpButton open={helpOpen} setOpen={setHelpOpen} />
           <div className="app-topbar__account" role="group" aria-label="Sua sessão">
-            <ProfileSwitcher authorization={ready.authorization} onLogout={logout} leaving={leaving}>
+            <ProfileSwitcher authorization={ready.authorization} onLogout={logout} leaving={leaving} onHelp={() => setHelpOpen(true)}>
               <span className="app-topbar__avatar" aria-hidden="true">{ready.session.displayName ? initials(ready.session.displayName) : '?'}</span>
               <span className="app-topbar__identity"><strong>{userName}</strong><small>{identifier ? `${role} · ${identifier}` : role}</small></span>
             </ProfileSwitcher>
@@ -240,7 +241,7 @@ function Frame({ pathname, initialRail, unit, user, identity, permissions = [], 
         </aside>
         <div className="app-column">
           <header className="app-topbar law-glass">
-            <button type="button" className="app-menu-button" aria-label="Abrir menu de navegação" aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}>Menu</button>
+            <button type="button" className="app-menu-button" aria-label="Abrir menu de navegação" aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Icon name="menu" size={22} /></button>
             <Link className="brand-lockup" href="/" aria-label="Fokus Law, início">
               <FokusSymbol height={34} />
               <span>FOKUS LAW</span>

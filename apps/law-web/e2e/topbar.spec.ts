@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { contrastProblems } from './contrast';
+import { contrastProblems, installRgb, worstContrast } from './contrast';
 import { authorization, mockApi, session, signedIn, type Replies } from './support';
 
 const reader: Replies = {
@@ -102,18 +102,68 @@ test('does not overlap the search and the actions on a tablet', async ({ page })
   expect(search.x + search.width).toBeLessThanOrEqual(next.x);
 });
 
-test('keeps the phone bar in one line, without the trail and the date', async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 800 });
-  await mockApi(page, reader);
-  await page.goto('/expedicoes/tarefas');
-  const bar = page.getByRole('banner');
-  await expect(bar.getByRole('button', { name: /Buscar processo, parte ou ato/ })).toBeVisible();
-  await expect(bar.getByRole('navigation', { name: 'Trilha de navegação' })).toBeHidden();
-  await expect(bar.locator('time')).toBeHidden();
-  const top = async (name: RegExp | string) => (await bar.getByRole('button', { name }).boundingBox())!;
-  const [menu, account] = [await top('Abrir menu de navegação'), await top(/Menu da sua conta/)];
-  expect(Math.abs(menu.y + menu.height / 2 - (account.y + account.height / 2))).toBeLessThan(8);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+test.describe('no celular (REI-922)', () => {
+  for (const width of [320, 440, 767]) {
+    test(`marca, avisos e conta numa linha e a busca aberta na outra, em ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await mockApi(page, reader);
+      await page.goto('/expedicoes/tarefas');
+      const bar = page.getByRole('banner');
+      const box = async (name: RegExp | string, role: 'button' | 'link' = 'button') => (await bar.getByRole(role, { name }).boundingBox())!;
+      await expect(bar.locator('.notice-bell__badge')).toHaveText('3');
+      const [menu, bell, account] = [await box('Abrir menu de navegação'), await box(/Avisos|aviso/), await box(/Menu da sua conta/)];
+      for (const button of [menu, bell, account]) {
+        expect([button.width, button.height].map(Math.round)).toEqual([44, 44]);
+        expect(Math.abs(button.y - menu.y)).toBeLessThan(1);
+      }
+      const search = await box(/Buscar processo, parte ou ato/);
+      expect(search.y).toBeGreaterThan(menu.y + menu.height);
+      expect(Math.abs(search.x - menu.x)).toBeLessThan(1);
+      expect(Math.abs(search.x + search.width - (account.x + account.width))).toBeLessThan(1);
+      // O nome da unidade cabe entre a marca e os avisos, sem cobrir o que está ao lado.
+      const unit = (await bar.getByRole('group', { name: 'Contexto da unidade' }).locator('strong').boundingBox())!;
+      expect(unit.width).toBeGreaterThan(90);
+      expect(unit.x + unit.width).toBeLessThanOrEqual(bell.x);
+      // O contador fica fora do desenho do sino, no meio do botão.
+      const badge = (await bar.locator('.notice-bell__badge').boundingBox())!;
+      expect(badge.x).toBeGreaterThan(bell.x + bell.width / 2);
+      expect(badge.y + badge.height).toBeLessThanOrEqual(bell.y + 13);
+      await expect(bar.getByRole('navigation', { name: 'Trilha de navegação' })).toBeHidden();
+      await expect(bar.locator('time')).toBeHidden();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    });
+  }
+
+  test('a ajuda abre pelo menu da conta e devolve o foco a ele', async ({ page }) => {
+    await page.setViewportSize({ width: 440, height: 800 });
+    await mockApi(page, reader);
+    await page.goto('/expedicoes/tarefas');
+    const bar = page.getByRole('banner');
+    await expect(bar.getByRole('button', { name: 'Ajuda' })).toBeHidden();
+    const account = bar.getByRole('button', { name: /Menu da sua conta/ });
+    await account.click();
+    await bar.getByRole('button', { name: 'Ajuda' }).click();
+    const help = page.getByRole('dialog', { name: 'Ajuda' });
+    await help.getByRole('button', { name: 'Fechar' }).click();
+    await expect(help).toBeHidden();
+    await expect(account).toBeFocused();
+  });
+
+  for (const theme of ['light', 'dark']) {
+    test(`texto legível na barra, tema ${theme === 'light' ? 'claro' : 'escuro'}`, async ({ page }) => {
+      await installRgb(page);
+      await page.addInitScript((value) => localStorage.setItem('fokus-law.theme', value), theme);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.setViewportSize({ width: 440, height: 800 });
+      await mockApi(page, reader);
+      await page.goto('/expedicoes/tarefas');
+      const bar = page.locator('.app-topbar');
+      await expect(bar.locator('.notice-bell__badge')).toHaveText('3');
+      const texts = await worstContrast(page, bar, '.app-topbar');
+      expect(texts.map(({ text }) => text)).toEqual(expect.arrayContaining(['FOKUS LAW', '3', 'Buscar processo, parte ou ato…']));
+      expect(texts.filter(({ ratio }) => ratio < 4.5)).toEqual([]);
+    });
+  }
 });
 
 for (const theme of ['light', 'dark']) {

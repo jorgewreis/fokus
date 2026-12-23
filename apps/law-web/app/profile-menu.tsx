@@ -8,9 +8,9 @@ import { useTheme } from './theme/use-theme';
 import './profile-menu.css';
 
 /** Lista da conta: perfil em uso, tema, sessões e Sair. Só é baixada quando a pessoa a abre. */
-export default function ProfileMenu({ id, profiles, active, closing, busy, setBusy, onClose, onLogout, leaving, onNavigate }: {
+export default function ProfileMenu({ id, profiles, active, closing, busy, setBusy, onClose, onLogout, leaving, onNavigate, onHelp }: {
   id: string; profiles: readonly Profile[]; active: string | null; closing: boolean; busy: boolean; setBusy: (busy: boolean) => void;
-  onClose: (focusTrigger?: boolean) => void; onLogout?: () => void; leaving: boolean; onNavigate?: () => void;
+  onClose: (focusTrigger?: boolean) => void; onLogout?: () => void; leaving: boolean; onNavigate?: () => void; onHelp?: () => void;
 }) {
   const many = profiles.length > 1;
   const [failed, setFailed] = useState(false);
@@ -68,6 +68,8 @@ export default function ProfileMenu({ id, profiles, active, closing, busy, setBu
       <ThemeOptions disabled={closing} />
       {/* REI-845: onde a pessoa vê e encerra as próprias sessões. */}
       <Link className="profile-switcher__link" href="/minhas-sessoes" onNavigate={() => { onClose(); onNavigate?.(); }}>Minhas sessões</Link>
+      {/* O foco volta ao botão da conta antes de a janela abrir: ao fechá-la, é para ele que o foco retorna. */}
+      {onHelp && <button type="button" className="profile-switcher__link" disabled={closing} onClick={() => { onClose(true); onHelp(); }}>Ajuda</button>}
       {onLogout && <button type="button" className="profile-switcher__logout" disabled={leaving || busy || closing} onClick={onLogout}>Sair</button>}
       {failed && <p className="profile-switcher__error" role="alert">Não foi possível trocar. Tente de novo.</p>}
     </div>

@@ -104,17 +104,10 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 @media (max-width: 1240px) { .topbar-date { display: none; } }
 @media (max-width: 1020px) { .topbar-crumbs { display: none; } }
 @media (max-width: 767px) {
-  .topbar-search { flex: none; }
-  .unit-context { flex: 1; }
   .app-frame { display: block; min-height: 100vh; }
   .app-main { padding: 27px 20px 48px; }
 }
 @media (max-width: 540px) {
-  .app-topbar { flex-wrap: wrap; gap: 8px 12px; padding: 10px 14px; }
-  .brand-lockup span, .topbar-action--theme { display: none; }
-  .app-topbar__user { margin-left: auto; }
-  .app-topbar__identity { display: none !important; }
-  .unit-context { order: 2; flex: 1 0 100%; padding: 6px 0 0 44px; border-top: 1px solid light-dark(#edf0f3, oklch(0.301 0.028 250)); }
   .app-main { padding: 23px 14px 40px; }
   .page-heading { align-items: flex-start; flex-direction: column; gap: 14px; margin-bottom: 18px; }
   .page-heading__actions { width: 100%; }
@@ -130,8 +123,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .field-hint { color: var(--law-ink-soft); font-size: 12px; font-weight: 400; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 
-/* REI-625/626/624 — navegação textual, com acento violeta moderado. */
-.app-menu-button { display: none; padding: 8px 11px; border: 1px solid light-dark(#d7d3df, oklch(0.349 0.028 250)); border-radius: var(--law-radius-sm); color: light-dark(#302a3d, oklch(0.87 0.035 298.8)); background: var(--law-surface); cursor: pointer; font-weight: 650; }
+.app-menu-button { display: none; }
 /* Barras fixas do host legado: desktop 16px + 64px; móvel 8px + 56px. No desktop o cabeçalho do Law some dentro do iframe (08/12/2026, confirmado por Jorge); no móvel ele permanece, pois contém o botão de menu. */
 .law-app-shell[data-legacy-host='true'] { padding-top: 80px; }
 .law-app-shell[data-legacy-host='true'] .app-sidebar { top: 80px; height: calc(100vh - 80px); }
@@ -143,9 +135,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 }
 @media (max-width: 767px) {
   .law-app-shell[data-legacy-host='true'] { padding-top: 64px; }
-  .law-app-shell[data-legacy-host='true'] .app-topbar { top: 64px; }
-
-  .app-menu-button { display: inline-flex; }
   .app-main { padding-bottom: 90px; }
 }
 .panel-link { border: 0; background: none; padding: 0; color: var(--law-primary); font-size: 12px; cursor: pointer; text-decoration: underline; }
@@ -193,8 +182,6 @@ button[aria-label] > .law-icon.chevron:only-child { margin-inline-start: 0; }
 @media (max-width: 767px) {
   .app-sidebar { display: none; }
   .app-column { padding: 0; }
-  .app-topbar { position: static; padding: 0 20px; border-bottom: 1px solid var(--law-border); }
-  .app-topbar .brand-lockup { display: inline-flex; }
   .app-main { border: 0; border-radius: 0; box-shadow: none; }
   .app-footer { padding: 12px 20px; }
 }
