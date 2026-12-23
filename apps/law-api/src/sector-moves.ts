@@ -73,6 +73,9 @@ export async function keepEntrySector(database: Pick<Pool, 'execute'>, scope: Un
   return found;
 }
 
+/** Limite da lista. Era 30; a migração 088 soma dois atos a quem já tinha a lista cheia. */
+const MAX_ACTS = 40;
+
 /** Atos com que a unidade nova começa, e o setor de cada um pelo nome com que todo espaço nasce. */
 const DEFAULT_ACTS: ReadonlyArray<readonly [act: string, sector: string]> = [
   ['Despacho', 'cartorio'], ['Sentença', 'cartorio'], ['Decisão interlocutória', 'cartorio'], ['Termo de audiência', 'cartorio'],
@@ -111,7 +114,7 @@ export class SectorMoveService {
   /** Grava a lista inteira. Quem não manda o destino de um ato (versão anterior da tela) mantém o que ele tinha. */
   async saveActs(session: LawSession, acts: readonly LawSectorMoveActInput[]): Promise<LawSectorMoveAct[]> {
     const names = acts.map((item) => plain(item.act));
-    if (acts.length < 1 || acts.length > 30 || acts.some((item) => typeof item.act !== 'string' || item.act.trim() !== item.act || !item.act || item.act.length > 80)
+    if (acts.length < 1 || acts.length > MAX_ACTS || acts.some((item) => typeof item.act !== 'string' || item.act.trim() !== item.act || !item.act || item.act.length > 80)
       || new Set(names).size !== names.length) throw new MoveActsInvalidError();
     const before = new Map((await this.listActs(session.tenant)).map((item) => [plain(item.act), item.sectorId]));
     const connection = await this.pool.getConnection();
@@ -322,7 +325,7 @@ export function registerSectorMoveRoutes(app: FastifyInstance, pool: Pool,
     return { acts, sectors: resolved?.sectors ?? [], entrySectorId: resolved?.entry.id ?? null };
   });
   app.put<{ Body: { acts: LawSectorMoveActInput[] } }>('/sector-move-acts', {
-    schema: { body: { type: 'object', additionalProperties: false, required: ['acts'], properties: { acts: { type: 'array', minItems: 1, maxItems: 30, items: {
+    schema: { body: { type: 'object', additionalProperties: false, required: ['acts'], properties: { acts: { type: 'array', minItems: 1, maxItems: MAX_ACTS, items: {
       type: 'object', additionalProperties: false, required: ['act', 'enabled'], properties: { act: { type: 'string', minLength: 1, maxLength: 80 }, enabled: { type: 'boolean' },
       sectorId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 64 }, { type: 'null' }] } },
     } } } } },
