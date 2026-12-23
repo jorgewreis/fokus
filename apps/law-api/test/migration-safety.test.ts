@@ -30,6 +30,16 @@ describe('trava de dados das migrações (REI-926)', () => {
     "UPDATE law_people SET full_name = ''",
     "UPDATE law_people SET full_name = '' WHERE full_name IS NULL OR 1 = 1",
     'UPDATE law_people SET a = 1, b = 2 WHERE a IS NULL',
+    "UPDATE law_people SET a = '' WHERE a IS NULL XOR TRUE",
+    "UPDATE law_people SET a = '' WHERE a IS NULL IS FALSE",
+    "UPDATE law_people SET a = '' WHERE a IS NULL = 0",
+    "UPDATE law_people SET a = '' WHERE NOT a IS NULL",
+    "UPDATE law_people SET a = '' WHERE (id = 1 AND a IS NULL) = 0",
+    "UPDATE law_people SET a = '' WHERE id BETWEEN 0 AND a IS NULL",
+    "UPDATE law_people SET a = '' WHERE CASE WHEN 1 AND a IS NULL AND 1 THEN 0 ELSE 1 END",
+    "ALTER TABLE a MODIFY COLUMN b VARCHAR(20) GENERATED ALWAYS AS ('') STORED",
+    "CREATE TRIGGER t BEFORE UPDATE ON law_people FOR EACH ROW SET NEW.full_name = ''",
+    "CREATE TRIGGER t BEFORE UPDATE ON law_people FOR EACH ROW BEGIN SET NEW.a = 1",
     'UPDATE a JOIN b ON a.id = b.id SET a.c = 1',
     'CREATE TRIGGER t AFTER INSERT ON a FOR EACH ROW DELETE FROM b',
     'CALL apagar_tudo()',
@@ -46,6 +56,8 @@ describe('trava de dados das migrações (REI-926)', () => {
     "ALTER TABLE law_x MODIFY COLUMN kind ENUM('a', 'b') NOT NULL",
     'INSERT IGNORE INTO law_x (id) SELECT id FROM law_y',
     'UPDATE law_x SET a = 1 WHERE a IS NULL',
+    "UPDATE law_x SET a = 1, b = 2 WHERE kind = 'x' AND a IS NULL AND b IS NULL",
+    "ALTER TABLE law_x MODIFY COLUMN b VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'x' AFTER a",
     'ALTER TABLE law_x ADD COLUMN novo INT NOT NULL DEFAULT 0; UPDATE law_x SET novo = id WHERE id > 3',
     "CREATE TRIGGER t BEFORE DELETE ON law_x FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'DELETE proibido'",
   ])('permite: %s', (source) => {
@@ -58,6 +70,10 @@ describe('trava de dados das migrações (REI-926)', () => {
     expect(reasons("ALTER TABLE a ADD COLUMN b VARCHAR(9) DEFAULT '-- ', DROP COLUMN c;")).toHaveLength(1);
     expect(reasons('ALTER TABLE a ADD COLUMN b INT /* , */ ,\n  drop\n  column c;')).toHaveLength(1);
     expect(reasons('ALTER TABLE `a` DROP COLUMN `c`;')).toHaveLength(1);
+  });
+
+  it('coluna criada depois não autoriza sobrescrever a que já existe', () => {
+    expect(reasons("UPDATE law_people SET full_name = ''; ALTER TABLE law_people ADD COLUMN full_name VARCHAR(255);")).toHaveLength(1);
   });
 
   it('a linha de contrato não abre exceção em banco protegido', () => {

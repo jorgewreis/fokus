@@ -58,31 +58,54 @@ function clauses(sql: string): string[] {
   return parts.map((part) => part.trim()).filter(Boolean);
 }
 
+/**
+ * No modo estrito, o MySQL recusa ENUM ou VARCHAR em que algum valor não caiba, em vez de cortar o dado; e converte ENUM
+ * pelo texto do valor, não pela posição, então reordenar a lista não troca nada. O fim da cláusula também é conferido:
+ * GENERATED ALWAYS AS transformaria a coluna em calculada e apagaria o que está gravado.
+ */
+const MODIFY = new RegExp(`^MODIFY (COLUMN )?\\w+ (ENUM|VARCHAR) ?\\([^()]*\\)(${[
+  'CHARACTER SET \\w+', 'COLLATE \\w+', 'NOT NULL', 'NULL', "DEFAULT (NULL|'')", "COMMENT ''", 'FIRST', 'AFTER \\w+',
+].map((option) => ` ${option}`).join('|')})*$`, 'i');
+
 function alterReason(body: string): string | null {
   for (const clause of clauses(body)) {
     if (/^ADD\b/i.test(clause)) continue;
     if (/^(ALTER|RENAME) (INDEX|KEY)\b/i.test(clause)) continue;
     if (/^DROP (INDEX|KEY|FOREIGN KEY|CHECK|CONSTRAINT)\b/i.test(clause)) continue;
     if (/^(ALGORITHM|LOCK) ?=/i.test(clause)) continue;
-    // No modo estrito, o MySQL recusa ENUM ou VARCHAR em que algum valor não caiba, em vez de cortar o dado.
-    if (/^MODIFY (COLUMN )?\w+ (ENUM|VARCHAR) ?\(/i.test(clause)) continue;
+    if (MODIFY.test(clause)) continue;
     return `alteração de tabela que pode perder dados: ${clause.slice(0, 80)}`;
   }
   return null;
 }
 
-/** Colunas criadas no próprio arquivo: preenchê-las não sobrescreve nada. */
-function addedColumns(statements: readonly string[]): Set<string> {
-  const added = new Set<string>();
-  for (const statement of statements) {
-    const [, table, body] = /^ALTER TABLE (\w+) (.*)$/i.exec(statement) ?? [];
-    if (!table || !body) continue;
-    for (const clause of clauses(body)) {
-      const column = /^ADD (?:COLUMN )?(\w+) /i.exec(clause)?.[1];
-      if (column && !/^(INDEX|KEY|UNIQUE|PRIMARY|FOREIGN|CONSTRAINT|CHECK|FULLTEXT|SPATIAL|PARTITION)$/i.test(column)) added.add(`${table}.${column}`.toLowerCase());
-    }
+/** Colunas que este comando cria. Preenchê-las depois, no mesmo arquivo, não sobrescreve nada. */
+function addedColumns(statement: string): string[] {
+  const [, table, body] = /^ALTER TABLE (\w+) (.*)$/i.exec(statement) ?? [];
+  if (!table || !body) return [];
+  return clauses(body).flatMap((clause) => {
+    const column = /^ADD (?:COLUMN )?(\w+) /i.exec(clause)?.[1];
+    return column && !/^(INDEX|KEY|UNIQUE|PRIMARY|FOREIGN|CONSTRAINT|CHECK|FULLTEXT|SPATIAL|PARTITION)$/i.test(column)
+      ? [`${table}.${column}`.toLowerCase()] : [];
+  });
+}
+
+/**
+ * Colunas que a condição garante estarem nulas: termos exatamente `coluna IS NULL`, ligados aos demais só por AND. Com
+ * qualquer construção que mude o sentido de um termo (OR, XOR, BETWEEN x AND y, CASE), nenhuma é garantida.
+ */
+function columnsKnownNull(where: string): Set<string> {
+  if (/\b(OR|XOR|BETWEEN|CASE)\b|\|\|/i.test(where)) return new Set();
+  const terms: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let index = 0; index < where.length; index += 1) {
+    if (where[index] === '(') depth += 1;
+    else if (where[index] === ')') depth -= 1;
+    else if (depth === 0 && /^ AND /i.test(where.slice(index, index + 5))) { terms.push(where.slice(start, index)); start = index + 5; index += 3; }
   }
-  return added;
+  terms.push(where.slice(start));
+  return new Set(terms.flatMap((term) => /^(\w+) IS NULL$/i.exec(term.trim())?.[1]?.toLowerCase() ?? []));
 }
 
 /** UPDATE só passa quando preenche coluna criada no mesmo arquivo ou valor que ainda é nulo. */
@@ -92,12 +115,11 @@ function updateReason(statement: string, added: ReadonlySet<string>): string | n
   if (!table || !rest) return reason;
   const [assignments = '', ...conditions] = rest.split(/ WHERE /i);
   if (conditions.length > 1) return reason;
-  const where = conditions[0] ?? '';
+  const known = columnsKnownNull(conditions[0] ?? '');
   const safe = clauses(assignments).every((assignment) => {
     const column = /^(\w+) ?=/.exec(assignment)?.[1];
     if (!column) return false;
-    return added.has(`${table}.${column}`.toLowerCase())
-      || (!/\bOR\b|\|\|/i.test(where) && new RegExp(`(^|\\bAND )${column} IS NULL\\b`, 'i').test(where));
+    return added.has(`${table}.${column}`.toLowerCase()) || known.has(column.toLowerCase());
   });
   return safe ? null : reason;
 }
@@ -108,8 +130,9 @@ function reasonFor(statement: string, added: ReadonlySet<string>): string | null
   if (/^CREATE (UNIQUE |FULLTEXT )?INDEX\b/i.test(statement)) return null;
   if (/^DROP INDEX\b/i.test(statement)) return null;
   if (/^CREATE TRIGGER\b/i.test(statement)) {
-    const body = /\bFOR EACH ROW\b(.*)$/i.exec(statement)?.[1];
-    return body && !/\b(DELETE|UPDATE|TRUNCATE|DROP|REPLACE|CALL)\b/i.test(body) ? null : 'gatilho que altera ou apaga registros';
+    // Só o gatilho que recusa a operação (SIGNAL). Qualquer outro poderia mudar ou apagar dados depois, em silêncio.
+    return /^CREATE TRIGGER \w+ (BEFORE|AFTER) (INSERT|UPDATE|DELETE) ON \w+ FOR EACH ROW SIGNAL SQLSTATE '' SET MESSAGE_TEXT = ''$/i.test(statement)
+      ? null : 'gatilho que pode alterar ou apagar registros';
   }
   if (/^INSERT\b/i.test(statement)) return /\bON DUPLICATE KEY UPDATE\b/i.test(statement) ? 'inserção que sobrescreve registros existentes' : null;
   const alter = /^ALTER TABLE \w+ (.*)$/i.exec(statement);
@@ -124,9 +147,11 @@ function reasonFor(statement: string, added: ReadonlySet<string>): string | null
 export function unsafeStatements(migration: string, source: string): SafetyFinding[] {
   // A mesma divisão do executor: o que é conferido é exatamente o que seria executado.
   const statements = splitStatements(source).map((statement) => compact(bareSql(statement))).filter(Boolean);
-  const added = addedColumns(statements);
+  // Na ordem de execução: só conta como nova a coluna criada antes do comando que a preenche.
+  const added = new Set<string>();
   return statements.flatMap((statement) => {
     const reason = reasonFor(statement, added);
+    for (const column of addedColumns(statement)) added.add(column);
     return reason ? [{ migration, statement: statement.slice(0, 120), reason }] : [];
   });
 }

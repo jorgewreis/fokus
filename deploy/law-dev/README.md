@@ -215,7 +215,7 @@ Reversão: rode o mesmo workflow com `rollback_to=<sha completo>` de uma release
 
 **Trava de dados (REI-926).** Fora do DEV, nenhuma publicação pode apagar dado real (condição do Jorge para a publicação automática, 23/12/2026). Com migrações pendentes, o deploy segue esta ordem e para no primeiro problema, com o banco e o sistema como estavam:
 
-1. **confere** cada comando (`migrate.mjs --check-data`, só leitura). Passam só os reconhecidos como seguros (`apps/law-api/scripts/migration-safety.ts`): criar tabela, índice ou coluna, inserir, ampliar `ENUM`/`VARCHAR` e preencher coluna nova ou nula. Apagar, remover, renomear, sobrescrever e o que a leitura não reconhece são recusados. A linha `-- contrato:` vale só no DEV;
+1. **confere** cada comando (`migrate.mjs --check-data`, só leitura). Passam só os reconhecidos como seguros (`apps/law-api/scripts/migration-safety.ts`): criar tabela, índice ou coluna, inserir, ampliar `ENUM`/`VARCHAR`, preencher coluna nova ou nula e criar gatilho que só recusa a operação. Apagar, remover, renomear, sobrescrever e o que a leitura não reconhece são recusados. A linha `-- contrato:` vale só no DEV;
 2. **faz o backup** pelo wrapper de root `/usr/local/sbin/fokus-law-backup-<sufixo>` e exige a confirmação dele;
 3. **aplica** com `--protect-data`, que repete a conferência já com a trava de execução.
 
