@@ -4,8 +4,9 @@
   --law-font-text: "Google Sans", Arial, sans-serif;
   --law-font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --law-text-title: var(--law-primary);
-  --law-text-main: var(--law-ink);
+  /* No tema escuro, título é branco levemente frio, igual ao do Início; o lilás fica para o que se clica (Jorge, 23/12/2026). */
+  --law-text-title: light-dark(#3b1f5c, #f7fbff);
+  --law-text-main: light-dark(#1e1a26, #f7fbff);
   --law-text-support: var(--law-ink-soft);
   --law-text-error: light-dark(#a03a2f, oklch(0.81 0.105 27));
   --law-text-warning: light-dark(#7f5a00, oklch(0.749 0.102 80.7));

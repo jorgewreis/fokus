@@ -12,7 +12,7 @@
 .analytics__pills { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--law-radius-sm); background: light-dark(rgb(59 31 92 / .06), oklch(0.863 0.081 301.7 / 0.06)); }
 .analytics__pills button { padding: 3px 10px; border: 0; border-radius: var(--law-radius-xs); background: transparent; color: var(--law-text-support); font: inherit; font-size: 12px; font-weight: 500; line-height: 16px; cursor: pointer; transition: background var(--law-motion-duration-quick) ease, color var(--law-motion-duration-quick) ease; }
 .analytics__pills button:hover { color: var(--law-text-main); }
-.analytics__pills button[aria-pressed='true'] { background: light-dark(#fff, oklch(0.262 0.028 250)); color: var(--law-text-title); box-shadow: 0 1px 2px light-dark(rgb(59 31 92 / .14), oklch(0.12 0.03 301.7 / 0.308)); }
+.analytics__pills button[aria-pressed='true'] { background: light-dark(#fff, oklch(0.262 0.028 250)); color: var(--law-primary); box-shadow: 0 1px 2px light-dark(rgb(59 31 92 / .14), oklch(0.12 0.03 301.7 / 0.308)); }
 .analytics__pills button:focus-visible, .analytics__more:focus-visible, .analytics__columns li:focus-visible, .analytics__plot svg:focus-visible { outline: 2px solid var(--law-primary); outline-offset: 2px; }
 .analytics__more { width: 28px; height: 28px; border: 0; border-radius: var(--law-radius-sm); background: transparent; color: var(--law-text-support); font-size: 18px; line-height: 1; cursor: pointer; }
 .analytics__more:hover { background: light-dark(rgb(59 31 92 / .08), oklch(0.863 0.081 301.7 / 0.08)); color: var(--law-text-main); }

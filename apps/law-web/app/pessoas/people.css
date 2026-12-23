@@ -10,7 +10,7 @@
 .people-dialog__state h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .people-form { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .people-form__section { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--task-line, var(--law-border)); }
-.people-form__section h3 { margin: 0; color: var(--law-ink); font-size: 13px; font-weight: 600; }
+.people-form__section h3 { margin: 0; color: var(--law-text-main); font-size: 13px; font-weight: 600; }
 .people-form__section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
 /* "+" da seção: abre o formulário do item, no mesmo desenho do lápis do card de processo, mas sempre visível. */
 .people-form__plus { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-primary); cursor: pointer; transition: background-color var(--law-motion-duration-quick), border-color var(--law-motion-duration-quick); }
@@ -66,7 +66,7 @@
 /* Hierarquia entre órgãos (REI-799): abas da ficha e árvore da aba Estrutura. */
 .people-tabs { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--law-border); }
 .people-tabs [role='tab'] { display: inline-flex; align-items: center; height: 38px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--law-ink-soft); font: inherit; font-size: 13.5px; cursor: pointer; }
-.people-tabs [role='tab'][aria-selected='true'] { color: var(--law-text-title, var(--law-ink)); font-weight: 600; border-bottom-color: var(--law-primary); }
+.people-tabs [role='tab'][aria-selected='true'] { color: var(--law-primary); font-weight: 600; border-bottom-color: var(--law-primary); }
 .people-tabs [role='tab']:focus-visible { outline: 2px solid var(--law-primary); outline-offset: -2px; }
 .people-structure { display: grid; gap: 12px; }
 .people-structure__head { display: grid; gap: 8px; }

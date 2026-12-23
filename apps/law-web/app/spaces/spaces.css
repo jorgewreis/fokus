@@ -120,7 +120,7 @@
 .spaces-preview { position: sticky; top: 12px; }
 
 .spaces-kicker { margin: 0; font-size: 11px; color: var(--law-ink-soft); }
-.spaces-stage-title { margin: 2px 0 0 !important; font-family: var(--law-font-display); font-weight: 400 !important; font-size: 30px !important; line-height: 32px; color: var(--law-accent, light-dark(#3b1f5c, oklch(0.863 0.081 301.7))); letter-spacing: .02em; }
+.spaces-stage-title { margin: 2px 0 0 !important; font-family: var(--law-font-display); font-weight: 400 !important; font-size: 30px !important; line-height: 32px; color: light-dark(#b7be7e, #f7fbff); letter-spacing: .02em; }
 
 /* Transições entre etapas (proposta C aprovada pelo Jorge, REI-662) */
 .tr-flow__track { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 16px 0 8px; }

@@ -21,7 +21,7 @@
 .perm4-person { display: inline-flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font: inherit; text-align: left; cursor: pointer; }
 .perm4-person:hover strong { text-decoration: underline; }
 .perm4-panel { display: flex; flex-direction: column; gap: 14px; }
-.perm4-panel h3 { margin: 0; color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font-size: 14px; }
+.perm4-panel h3 { margin: 0; color: light-dark(#1E1A26, #f7fbff); font-size: 14px; }
 .perm4-panel p { margin: 4px 0 0; font-size: 12px; }
 .perm4-panel__heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .perm4-panel__close { border: 0; background: none; color: light-dark(#6B6578, oklch(0.732 0.03 299.8)); font-size: 18px; line-height: 1; cursor: pointer; }
@@ -40,7 +40,7 @@
 .perm-donut__segment { stroke-width: 4; transition: stroke-dasharray var(--law-motion-duration-slow) ease; animation: perm-fade var(--law-motion-duration-slow) ease both; }
 .perm-donut__value {
   position: absolute; left: 66px; top: 50%; transform: translate(-50%, -50%);
-  color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-size: 30px; font-weight: 400; line-height: 1;
+  color: var(--law-text-main); font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-size: 30px; font-weight: 400; line-height: 1;
 }
 .perm-legend { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .perm-legend li { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 8px; min-width: 160px; }

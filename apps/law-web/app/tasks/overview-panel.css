@@ -17,7 +17,7 @@
 }
 .ov-card:focus-within, .ov-card:hover { transform: translateY(-1px); }
 
-.ov-card__head h2 { margin: 0; color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font-size: 14px; letter-spacing: -0.01em; }
+.ov-card__head h2 { margin: 0; color: light-dark(#1E1A26, #f7fbff); font-size: 14px; letter-spacing: -0.01em; }
 .ov-card__head p { margin: 2px 0 10px; color: var(--law-ink-soft); font-size: 12px; }
 .ov-empty { margin: 0; color: var(--law-ink-soft); font-size: 13px; }
 
@@ -25,7 +25,7 @@
 .ov-kpi { display: flex; flex-direction: column; gap: 4px; }
 .ov-kpi > span { color: var(--law-ink-soft); font-size: 12px; }
 .ov-kpi > strong {
-  display: inline-flex; align-items: baseline; color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7));
+  display: inline-flex; align-items: baseline; color: var(--law-text-title);
   font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-weight: 400; font-size: 44px; line-height: 1;
 }
 .ov-kpi > small { color: var(--law-ink-soft); font-size: 12px; }
@@ -51,7 +51,7 @@
 .ov-situation { container-type: inline-size; }
 .ov-donut { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 20px; }
 .ov-donut__chart { position: relative; width: min(100%, 132px); }
-.ov-donut__value { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-size: 28px; font-weight: 400; line-height: 1; }
+.ov-donut__value { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--law-text-main); font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-size: 28px; font-weight: 400; line-height: 1; }
 .ov-donut svg { display: block; width: 100%; height: auto; }
 .ov-donut__track { fill: none; stroke: var(--law-chart-track); stroke-width: 4; }
 /* O desenho de entrada é do GSAP (DrawSVG); aqui só a transição quando o dado muda. */

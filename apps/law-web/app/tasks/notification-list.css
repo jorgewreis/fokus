@@ -62,7 +62,7 @@
 .inbox__meter span { display: block; min-width: 4px; border-radius: var(--law-radius-xs); transition: flex-grow var(--law-motion-duration-base) ease; transform-origin: left; animation: inbox-grow var(--law-motion-duration-slow) var(--law-motion-ease-out) both; }
 .inbox__tabs { padding: 2px; gap: 2px; border-radius: var(--law-radius-sm); background: light-dark(rgb(59 31 92 / .06), oklch(0.863 0.081 301.7 / 0.06)); }
 .inbox__tabs button { border: 0; background: transparent; color: var(--law-text-support); font-weight: 500; }
-.inbox__tabs button[aria-pressed='true'] { background: light-dark(#fff, oklch(0.262 0.028 250)); color: var(--law-text-title); box-shadow: 0 1px 2px light-dark(rgb(59 31 92 / .14), oklch(0.12 0.03 301.7 / 0.308)); }
+.inbox__tabs button[aria-pressed='true'] { background: light-dark(#fff, oklch(0.262 0.028 250)); color: var(--law-primary); box-shadow: 0 1px 2px light-dark(rgb(59 31 92 / .14), oklch(0.12 0.03 301.7 / 0.308)); }
 .inbox__list, .inbox__detail { animation: analytics-rise var(--law-motion-duration-base) var(--law-motion-ease-out) 280ms both; }
 .inbox__listhead { padding: 14px 16px 10px; }
 .inbox__listhead h2 { margin: 0; font-size: var(--law-fs-card-title); line-height: 24px; color: var(--law-text-main); }
