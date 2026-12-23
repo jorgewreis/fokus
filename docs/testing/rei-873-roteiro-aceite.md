@@ -34,8 +34,9 @@ Anote "ok" ou o defeito. Os passos podem ser feitos em dias diferentes. Se um pe
 
 | Campo | Registro |
 |---|---|
-| Decisão de Jorge (continuar, corrigir e testar de novo, ou interromper) | |
-| Data | |
+| Resultado dos 16 passos | "Tudo ok", por declaração de Jorge; nenhum defeito relatado |
+| Decisão de Jorge (continuar, corrigir e testar de novo, ou interromper) | Continuar |
+| Data | 22/12/2026, 21:07 |
 
 ## O que este roteiro não cobre
 
