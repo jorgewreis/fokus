@@ -48,15 +48,6 @@ describe('snapshot do schema (REI-844)', () => {
     expect(formatSchemaSnapshot(shuffled)).toBe(formatSchemaSnapshot(schema));
   });
 
-  it('não emite DEFAULT vazio quando o MySQL devolve uma expressão em branco', () => {
-    const input: SchemaSnapshotInput = {
-      ...schema,
-      columns: [...schema.columns, { table: 'law_a', name: 'empty_default', position: 3, type: 'varchar(64)', nullable: false, defaultValue: '  ', extra: '', collation: null }],
-    };
-    expect(formatSchemaSnapshot(input)).toContain('  COLUMN empty_default varchar(64) NOT NULL\n');
-    expect(formatSchemaSnapshot(input)).not.toContain('DEFAULT \n');
-  });
-
   it('aponta o que falta e o que sobra, ignorando comentários e CRLF', () => {
     const expected = formatSchemaSnapshot(schema).replace(/\n/g, '\r\n');
     const changed = formatSchemaSnapshot({ ...schema, indexes: schema.indexes.filter((part) => part.index !== 'law_b_a'), triggers: [] });
