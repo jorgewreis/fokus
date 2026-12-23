@@ -1,6 +1,6 @@
 /* Unidade (REI-720). Reaproveita os cartões do painel de Sistema. */
 .un-card { margin-bottom: 12px; }
-.un-card h2 { margin: 0; color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font-size: 15px; letter-spacing: -0.01em; }
+.un-card h2 { margin: 0; color: light-dark(#1E1A26, #f7fbff); font-size: 15px; letter-spacing: -0.01em; }
 .un-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .un-portal { text-decoration: none; }
 .un-sub { margin: 4px 0 12px; color: var(--law-ink-soft); font-size: 12px; }

@@ -132,3 +132,15 @@ test.describe('contrast in the dark theme', () => {
     await expect(page.frameLocator('iframe').getByText('Tela do site')).toHaveCSS('color', 'rgb(0, 0, 0)');
   });
 });
+
+test('in the dark theme titles are a cool white, never lilac; the light theme keeps its purple', async ({ page }) => {
+  await mockApi(page, lead);
+  for (const [choice, color] of [['dark', 'rgb(247, 251, 255)'], ['light', 'rgb(59, 31, 92)']] as const) {
+    await page.addInitScript((value) => localStorage.setItem('fokus-law.theme', value), choice);
+    for (const route of ['/tasks', '/analytics', '/expedicoes']) {
+      await page.goto(route);
+      await expect(theme(page)).toHaveAttribute('data-law-theme', choice);
+      await expect(page.locator('.app-main h1').first()).toHaveCSS('color', color);
+    }
+  }
+});

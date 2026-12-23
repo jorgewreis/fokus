@@ -59,7 +59,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .topbar-search { flex: 1; min-width: 0; }
 .topbar-date { font-size: 13px; white-space: nowrap; }
 .topbar-action .law-icon { margin: 0; opacity: 1; }
-.brand-lockup { display: none; align-items: center; gap: 8px; color: var(--law-ink); font: 400 24px/1 var(--law-font-display); letter-spacing: .03em; text-decoration: none; }
+.brand-lockup { display: none; align-items: center; gap: 8px; color: var(--law-text-main); font: 400 24px/1 var(--law-font-display); letter-spacing: .03em; text-decoration: none; }
 /* Símbolo oficial (REI-890). No claro, a sombra escura desenha a borda do metal; no escuro, ela some no fundo. */
 .fokus-symbol { flex: none; filter: drop-shadow(0 1px 1px light-dark(#1e1a2699, #0009)); }
 .unit-context { display: grid; min-width: 0; gap: 2px; font-size: 13px; }
@@ -95,7 +95,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .panel, .route-state { border: 1px solid var(--law-border); border-radius: var(--law-radius-card); }
 .panel { min-width: 0; padding: 21px; }
 .route-state { display: grid; justify-items: start; gap: 10px; max-width: 480px; margin: 8vh auto; padding: 26px; color: var(--law-ink-soft); font-size: 12px; }
-.route-state h2 { margin: 0; color: var(--law-ink); font-size: 19px; }
+.route-state h2 { margin: 0; color: var(--law-text-main); font-size: 19px; }
 .route-state__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .route-state p { margin: 0; line-height: 1.6; }
 .law-spinner { width: 22px; height: 22px; border: 2px solid light-dark(#d7e2ec, oklch(0.329 0.028 250)); border-top-color: var(--law-primary); border-radius: 50%; animation: spin .85s linear infinite; }

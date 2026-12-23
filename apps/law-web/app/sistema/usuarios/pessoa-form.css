@@ -1,6 +1,6 @@
 /* Convidar e cadastrar pessoas (REI-727). Reaproveita os cartões e campos do painel de Sistema. */
 .pf-card { display: grid; gap: 14px; max-width: 560px; }
-.pf-card h2 { margin: 0; color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font-size: 15px; letter-spacing: -0.01em; }
+.pf-card h2 { margin: 0; color: light-dark(#1E1A26, #f7fbff); font-size: 15px; letter-spacing: -0.01em; }
 .pf-card p { margin: 0; color: light-dark(#3A3544, oklch(0.846 0.027 300.2)); font-size: 13px; line-height: 1.5; }
 .pf-card .permissions-field select { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid light-dark(#d0d5dd, oklch(0.35 0.028 250)); border-radius: var(--law-radius-xs); color: light-dark(#344054, oklch(0.828 0.038 260.5)); background: light-dark(#fff, oklch(0.262 0.028 250)); font-size: 12px; }
 .pf-card .permissions-field input[aria-invalid='true'] { border-color: light-dark(#B0463A, oklch(0.721 0.141 29.1)); }

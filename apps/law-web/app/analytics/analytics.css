@@ -2,7 +2,7 @@
 .analytics__stamp, .analytics__note { font-size: 12px; color: var(--law-ink-soft); }
 .analytics__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
 .analytics__card { padding: 12px; min-width: 0; }
-.analytics__card h2 { font-size: 14px; margin: 0 0 8px; color: var(--law-ink); }
+.analytics__card h2 { font-size: 14px; margin: 0 0 8px; color: var(--law-text-main); }
 .analytics__table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .analytics__table caption { text-align: left; font-size: 11px; color: var(--law-ink-soft); padding-bottom: 6px; }
 .analytics__table th, .analytics__table td { padding: 6px 8px; border-bottom: 1px solid var(--task-line); text-align: left; }

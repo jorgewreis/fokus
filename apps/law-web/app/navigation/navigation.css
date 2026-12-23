@@ -1,5 +1,5 @@
 /* Menu lateral e gaveta do celular (REI-876). Carregado depois de styles.css, cuja cor de link empata em especificidade. */
-/* Vidro do menu (REI-877). No claro, o mesmo vidro neutro dos cartões, com contorno neon verde-lima e violeta; no escuro, placa translúcida
+/* Vidro do menu (REI-877). No claro, o mesmo vidro neutro dos cartões, com contorno neon verde-piscina e violeta; no escuro, placa translúcida
    azulada com contorno ciano e violeta. Sem desfoque: atrás do painel só há o fundo da página. */
 .law-navigation, .app-mobile-menu {
   --law-radius-nav: 14px;
@@ -31,7 +31,7 @@
   color: var(--nav-ink);
   background: linear-gradient(165deg, light-dark(rgb(222 225 234 / .6), rgb(125 160 178 / .3)), light-dark(rgb(212 216 228 / .6), rgb(100 120 140 / .2)) 40%, light-dark(rgb(208 211 226 / .62), rgb(105 110 150 / .24))) border-box;
   box-shadow:
-    -6px 0 26px light-dark(rgb(190 240 30 / .5), rgb(74 207 237 / .2)),
+    -6px 0 26px light-dark(rgb(20 220 196 / .5), rgb(74 207 237 / .2)),
     6px 0 28px light-dark(rgb(145 69 255 / .4), rgb(147 108 248 / .24)),
     inset 0 0 24px light-dark(rgb(255 255 255 / .55), rgb(170 200 220 / .1));
 }
@@ -50,7 +50,7 @@
   background:
     radial-gradient(90px at 8% 0, var(--neon-edge), transparent),
     radial-gradient(130px at 100% 52%, var(--neon-b), transparent),
-    linear-gradient(var(--nav-angle, 115deg), var(--neon-edge), var(--neon-a) 18%, light-dark(rgb(200 216 120 / .8), rgb(160 200 215 / .45)) 42%, light-dark(rgb(186 150 255 / .8), rgb(170 150 225 / .55)) 60%, var(--neon-b) 80%, var(--neon-edge));
+    linear-gradient(var(--nav-angle, 115deg), var(--neon-edge), var(--neon-a) 18%, light-dark(rgb(110 212 202 / .8), rgb(160 200 215 / .45)) 42%, light-dark(rgb(186 150 255 / .8), rgb(170 150 225 / .55)) 60%, var(--neon-b) 80%, var(--neon-edge));
   background-clip: padding-box;
   background-origin: padding-box;
   mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0);

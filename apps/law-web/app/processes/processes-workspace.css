@@ -15,7 +15,7 @@
 .processes-table .processes-number { display: block; line-height: 16px; }
 .processes-table .processes-class { display: block; font-size: 12px; line-height: 14px; font-weight: 500; color: var(--law-primary); }
 .processes-table tbody td { height: 45px; padding-top: 0; padding-bottom: 0; box-sizing: border-box; }
-.processes-table button.processes-row { font-family: var(--law-font-mono); font-size: 12.5px; color: var(--law-text-title, light-dark(#3B1F5C, oklch(0.863 0.081 301.7))); }
+.processes-table button.processes-row { font-family: var(--law-font-mono); font-size: 12.5px; color: var(--law-primary); }
 .processes-table td.processes-date { font-family: var(--law-font-mono); font-size: 12.5px; }
 
 .processes-sector { display: grid; gap: 2px; justify-items: start; }
@@ -51,7 +51,7 @@
   .processes-table, .processes-table tbody { display: block; }
   .processes .task-table-scroll { overflow: visible; }
   .processes-table tbody tr { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 7px; margin-bottom: 11px; padding: 13px 15px; border-radius: var(--law-radius-card); background: linear-gradient(165deg, var(--glass-a), var(--glass-b)); }
-  .processes-table tbody tr::after { content: ''; position: absolute; inset: 0; padding: 1.5px; border-radius: var(--law-radius-card); pointer-events: none; background: linear-gradient(115deg, var(--neon-a), light-dark(rgb(200 216 120 / .55), rgb(160 200 215 / .32)) 42%, light-dark(rgb(186 150 255 / .6), rgb(170 150 225 / .4)) 62%, var(--neon-b)); mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0); }
+  .processes-table tbody tr::after { content: ''; position: absolute; inset: 0; padding: 1.5px; border-radius: var(--law-radius-card); pointer-events: none; background: linear-gradient(115deg, var(--neon-a), light-dark(rgb(110 212 202 / .55), rgb(160 200 215 / .32)) 42%, light-dark(rgb(186 150 255 / .6), rgb(170 150 225 / .4)) 62%, var(--neon-b)); mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0); }
   .processes-table tbody tr td { height: auto; padding: 0; border: 0; background: none; }
   .processes-table td { order: 3; }
   .processes-table td:empty { display: none; }
