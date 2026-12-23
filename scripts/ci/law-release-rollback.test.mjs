@@ -34,8 +34,14 @@ test('rolls back to the previous Law release when the new release fails readines
   for (const dir of [candidateDir, previousDir]) {
     writeFileSync(join(dir, 'api', 'migrate.mjs'), `
       import { appendFileSync } from 'node:fs';
+      const log = (line) => appendFileSync(process.env.FAKE_LAW_ORDER, line + '\\n');
       if (process.argv[2] === '--list') process.stdout.write(process.env.FAKE_LAW_PENDING ?? '');
-      else appendFileSync(process.env.FAKE_LAW_MIGRATIONS, 'applied');
+      else if (process.argv[2] === '--check-data') {
+        log('check');
+        if (process.env.FAKE_LAW_DATA === 'unsafe') { console.error('Trava de dados'); process.exit(1); }
+        process.stdout.write(process.env.FAKE_LAW_DATA);
+      } else { log('migrate ' + (process.argv[2] ?? '')); }
+      if (!process.argv[2]?.match(/--list|--check-data/)) appendFileSync(process.env.FAKE_LAW_MIGRATIONS, 'applied');
     `);
   }
   symlinkSync(previousDir, join(base, 'current'));
@@ -45,6 +51,11 @@ test('rolls back to the previous Law release when the new release fails readines
   writeFileSync(join(bin, 'sleep'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o700 });
   writeFileSync(join(bin, 'curl'), `#!/usr/bin/env bash
 [[ "$(readlink "$FAKE_LAW_BASE/current")" == "$FAKE_LAW_PREVIOUS" ]]
+`, { mode: 0o700 });
+  writeFileSync(join(bin, 'sudo'), `#!/usr/bin/env bash
+echo "backup $*" >> "$FAKE_LAW_ORDER"
+[[ "$FAKE_LAW_BACKUP" == fails ]] && exit 1
+[[ "$FAKE_LAW_BACKUP" == silent ]] || echo "Backup concluído: /var/backups/exemplo.sql.gz (10 bytes)."
 `, { mode: 0o700 });
   writeFileSync(join(bin, 'pm2'), `#!/usr/bin/env bash
 case "$1" in
@@ -56,12 +67,13 @@ case "$1" in
 esac
 `, { mode: 0o700 });
 
-  const run = (sha, mode, apply = 'true', pending = '') => spawnSync('bash', ['-s', '--', base, sha, mode, apply], {
+  const run = (sha, mode, apply = 'true', pending = '', { protect = 'false', data = 'com-dados', backup = 'ok' } = {}) => spawnSync('bash', ['-s', '--', base, sha, mode, apply, ...(protect === null ? [] : [protect])], {
     input: activate,
     encoding: 'utf8',
     env: {
       ...process.env, PATH: `${bin}:${process.env.PATH}`, FAKE_LAW_BASE: base, FAKE_LAW_PREVIOUS: previousDir,
       FAKE_LAW_PENDING: pending, FAKE_LAW_MIGRATIONS: join(base, 'migrations-applied'),
+      FAKE_LAW_ORDER: join(base, 'order'), FAKE_LAW_DATA: data, FAKE_LAW_BACKUP: backup,
     },
   });
 
@@ -79,7 +91,37 @@ esac
     assert.equal(existsSync(join(base, 'migrations-applied')), false);
   });
 
-  const failure = run(candidate, 'deploy', 'true');
+  // Trava de dados (REI-926): em produção, conferir, copiar e só então mudar o banco.
+  const order = () => (existsSync(join(base, 'order')) ? readFileSync(join(base, 'order'), 'utf8').trim().split('\n') : []);
+  const untouched = (result, message) => {
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stderr, message);
+    assert.equal(existsSync(join(base, 'migrations-applied')), false);
+    assert.equal(existsSync(join(base, 'pm2-release')), false);
+    assert.equal(readlinkSync(join(base, 'current')), previousDir);
+  };
+  untouched(run(candidate, 'deploy', 'true', '088_x.sql', { protect: 'true', data: 'unsafe' }), /trava de dados/i);
+  assert.deepEqual(order(), ['check'], 'recusa antes do backup');
+  untouched(run(candidate, 'deploy', 'true', '088_x.sql', { protect: 'true', backup: 'fails' }), /backup antes da migração falhou/);
+  untouched(run(candidate, 'deploy', 'true', '088_x.sql', { protect: 'true', backup: 'silent' }), /não foi confirmado/);
+  untouched(run(candidate, 'deploy', 'true', '088_x.sql', { protect: 'true', data: '' }), /não respondeu como esperado/);
+  untouched(run(candidate, 'deploy', 'true', '088_x.sql', { protect: null, data: 'unsafe' }), /trava de dados/i);
+  assert.match(workflow, /PROTECT_DATA: \$\{\{ inputs\.environment != 'law-dev' \}\}/);
+
+  writeFileSync(join(shared, 'deploy.env'), 'LAW_PM2_SUFFIX=prod\n');
+  rmSync(join(base, 'order'));
+  run(candidate, 'deploy', 'true', '088_x.sql', { protect: 'true' });
+  assert.deepEqual(order(), ['check', 'backup -n /usr/local/sbin/fokus-law-backup-prod', 'migrate --protect-data']);
+  rmSync(join(base, 'order'));
+  run(candidate, 'deploy', 'true', '001_x.sql', { protect: 'true', data: 'novo' });
+  assert.deepEqual(order(), ['check', 'migrate --protect-data'], 'banco novo dispensa o backup');
+  rmSync(join(shared, 'deploy.env'));
+  rmSync(join(base, 'order'));
+  rmSync(join(base, 'current'));
+  symlinkSync(previousDir, join(base, 'current'));
+
+  const failure = run(candidate, 'deploy', 'true', '088_x.sql');
+  assert.deepEqual(order(), ['migrate'], 'o DEV segue como antes');
   assert.equal(failure.status, 1, failure.stderr);
   assert.match(failure.stderr, new RegExp(`rollback_to=${previous}`));
   assert.equal(readlinkSync(join(base, 'current')), candidateDir);

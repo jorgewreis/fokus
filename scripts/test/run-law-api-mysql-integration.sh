@@ -158,7 +158,32 @@ check_migration_preview() {
 tail -n +2 "$all_migrations" > "$report_dir/expected-legacy-migration-list.txt"
 check_migration_preview empty "$LAW_TEST_DATABASE" "$all_migrations"
 check_migration_preview legacy "$legacy_database" "$report_dir/expected-legacy-migration-list.txt"
-npm run db:migrate --workspace @fokus/law-api > "$report_dir/migrations.log" 2>&1
+# Trava de dados (REI-926): a mesma instalação com --protect-data. Num banco com tabelas, uma migração que apaga é
+# recusada na conferência (conta só de leitura) e na aplicação, mesmo com a linha de contrato, sem mudar nada.
+migrate_from() { # $1 = pasta com database/migrations; o resto são variáveis e argumentos
+  local from="$1"; shift
+  (cd "$from" && env "$@" node --import "$repo_root/node_modules/tsx/dist/loader.mjs" "$repo_root/apps/law-api/scripts/migrate.ts" ${MIGRATE_FLAG:-})
+}
+check_as_preview=("LAW_DATABASE_USER=$preview_user" "LAW_DATABASE_PASSWORD=$preview_password")
+test "$(MIGRATE_FLAG=--check-data migrate_from apps/law-api "${check_as_preview[@]}")" = novo
+MIGRATE_FLAG=--protect-data migrate_from apps/law-api "NODE_ENV=test" > "$report_dir/migrations.log" 2>&1
+test "$(MIGRATE_FLAG=--check-data migrate_from apps/law-api "${check_as_preview[@]}")" = com-dados
+unsafe_dir="$report_dir/unsafe"
+mkdir -p "$unsafe_dir/database"
+cp -r apps/law-api/database/migrations "$unsafe_dir/database/migrations"
+printf -- '-- contrato: teste da trava\nALTER TABLE law_organizations DROP COLUMN display_name;\n' > "$unsafe_dir/database/migrations/900_unsafe.sql"
+schema_snapshot "$LAW_TEST_DATABASE" > "$report_dir/unsafe-schema-before.sql"
+for flag in --check-data --protect-data; do
+  if [ "$flag" = --check-data ]; then as=("${check_as_preview[@]}"); else as=("NODE_ENV=test"); fi
+  if MIGRATE_FLAG="$flag" migrate_from "$unsafe_dir" "${as[@]}" > "$report_dir/unsafe.log" 2>&1; then
+    printf 'A trava de dados aceitou uma migração que apaga (%s).\n' "$flag" >&2; exit 1
+  fi
+  grep -q 'Trava de dados' "$report_dir/unsafe.log"
+done
+schema_snapshot "$LAW_TEST_DATABASE" > "$report_dir/unsafe-schema-after.sql"
+cmp "$report_dir/unsafe-schema-before.sql" "$report_dir/unsafe-schema-after.sql"
+rm -rf "$unsafe_dir"
+printf 'Trava de dados conferida no MySQL.\n'
 cat "$report_dir/migrations.log"
 check_migration_preview current "$LAW_TEST_DATABASE" /dev/null
 # Snapshot versionado do schema (REI-844): o banco recém-migrado do zero tem de bater com database/schema.snapshot.txt.
