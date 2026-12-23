@@ -19,11 +19,11 @@ describe('Button', () => {
 });
 
 describe('Checkbox', () => {
-  it('ties the label to the input and keeps the input before the label, as fs-check expects', () => {
+  it('ties the label to the input and keeps the input before the label', () => {
     const html = renderToStaticMarkup(createElement(Checkbox, { label: 'Confirmar atribuição', isChecked: true, isDisabled: true }));
     const id = /id="([^"]+)"/.exec(html)?.[1];
     expect(id).toBeTruthy();
-    expect(html).toContain(`<label class="fs-check-label" for="${id}">Confirmar atribuição</label>`);
+    expect(html).toContain(`<label class="law-check__label" for="${id}">Confirmar atribuição</label>`);
     expect(html.indexOf('<input')).toBeLessThan(html.indexOf('<label'));
     expect(html).toMatch(/<input[^>]*type="checkbox"/);
     expect(html).toMatch(/<input[^>]*checked=""/);

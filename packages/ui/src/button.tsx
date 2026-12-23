@@ -64,7 +64,7 @@ export interface CheckboxProps {
   className?: string;
 }
 
-/** Caixa de seleção nativa com o desenho `fs-check` do Fokus Styles; o rótulo é um `<label>` ligado ao campo. */
+/** Caixa de seleção nativa; o desenho vem de `controls.css`, igual ao de toda caixa do Law. O rótulo é um `<label>` ligado ao campo. */
 export function Checkbox({ label, isChecked, isIndeterminate = false, isDisabled, onChange, name, value, className }: CheckboxProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -72,11 +72,10 @@ export function Checkbox({ label, isChecked, isIndeterminate = false, isDisabled
     if (input.current) input.current.indeterminate = isIndeterminate;
   }, [isIndeterminate]);
   return (
-    <span className={['fs-check', className].filter(Boolean).join(' ')}>
+    <span className={['law-check', className].filter(Boolean).join(' ')}>
       <input
         ref={input}
         id={id}
-        className="fs-check-input"
         type="checkbox"
         checked={isChecked ?? false}
         disabled={isDisabled}
@@ -84,7 +83,7 @@ export function Checkbox({ label, isChecked, isIndeterminate = false, isDisabled
         name={name}
         value={value}
       />
-      <label className="fs-check-label" htmlFor={id}>{label}</label>
+      <label className="law-check__label" htmlFor={id}>{label}</label>
     </span>
   );
 }

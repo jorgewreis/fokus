@@ -1,8 +1,8 @@
 .processes-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 12px; border-bottom: 1px solid var(--law-border); }
-.processes-toolbar input[type='search'] { width: 260px; max-width: 100%; height: 32px; padding: 0 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-ink); }
+.processes-toolbar input[type='search'] { width: 260px; max-width: 100%; padding: 0 12px; border: 1px solid var(--law-border); background: var(--law-surface); color: var(--law-ink); }
 .processes-form { display: grid; gap: 12px; max-width: 560px; padding: 16px; background: var(--law-surface); border: 1px solid var(--law-border); border-radius: var(--law-radius-card); }
 .processes-form label, .processes-form .processes-field { display: grid; gap: 4px; font-size: 14px; font-weight: 500; }
-.processes-form input, .processes-form select { height: 32px; padding: 0 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-ink); font: inherit; font-weight: 400; }
+.processes-form input, .processes-form select { padding: 0 12px; border: 1px solid var(--law-border); background: var(--law-surface); color: var(--law-ink); font: inherit; font-weight: 400; }
 .processes-form input[aria-invalid='true'] { border-color: var(--law-red); }
 .processes-form .processes-error { color: var(--law-red); font-size: 12px; font-weight: 400; }
 .processes-form .processes-help { margin: 0; color: var(--law-ink-soft); font-size: 12px; font-weight: 400; }

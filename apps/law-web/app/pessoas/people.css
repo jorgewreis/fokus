@@ -53,7 +53,6 @@
 
 .people-form__natures { display: flex; gap: 16px; }
 .people-form .people-form__natures .people-form__nature-option { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; font-weight: 500; color: var(--law-ink); }
-.people-form input[type='radio'] { width: auto; margin: 0; accent-color: var(--law-primary); }
 .people-form__nature { margin: 0; color: var(--law-ink-soft); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .people-form__members { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--law-ink); font-size: 13px; }
 .people-form__members span { color: var(--law-ink-soft); }

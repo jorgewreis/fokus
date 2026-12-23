@@ -25,11 +25,11 @@
 
 /* Filtros do Acervo e página própria do processo (REI-736). */
 .processes-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.processes-filters select { height: 32px; padding: 0 10px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-ink); max-width: 220px; }
+.processes-filters select { height: var(--law-control-h); padding: 0 10px; border: 1px solid var(--law-border); border-radius: var(--law-control-r); background: var(--law-surface); color: var(--law-ink); max-width: 220px; }
 
 /* Páginas do Acervo (REI-924): o mesmo rodapé das Tarefas, com a escolha direta da página. */
 .processes-panel { scroll-margin-top: 90px; outline: none; }
-.processes-pages select { height: 32px; margin: 0 4px; padding: 0 6px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); color: var(--law-ink); background: var(--law-surface); font: inherit; }
+.processes-pages select { height: var(--law-control-h); margin: 0 4px; padding: 0 10px; border: 1px solid var(--law-border); border-radius: var(--law-control-r); color: var(--law-ink); background: var(--law-surface); font: inherit; }
 
 /* Acervo no celular (REI-923): cada linha da tabela vira um cartão, e os filtros vão para um painel (acervo-filters.css). */
 @media (min-width: 768px) { .processes .on-phone { display: none; } }

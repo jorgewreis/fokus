@@ -6,7 +6,7 @@
 .signature-table th, .signature-table td { padding: 6px 8px; border-bottom: 1px solid var(--task-line); text-align: left; vertical-align: middle; }
 .signature-settings__fields { display: grid; gap: 8px; justify-items: start; max-width: 420px; margin-top: 8px; }
 .signature-settings__fields label { display: grid; gap: 4px; width: 100%; }
-.signature-settings__fields input, .signature-settings__fields select { padding: 6px 8px; border: 1px solid var(--task-line); border-radius: var(--law-radius-md); color: var(--law-ink); background: var(--law-surface); font: inherit; }
+.signature-settings__fields input, .signature-settings__fields select { height: var(--law-control-h); padding: 0 10px; border: 1px solid var(--task-line); border-radius: var(--law-control-r); color: var(--law-ink); background: var(--law-surface); font: inherit; }
 .signature-item__title { font-weight: 600; }
 .signature-item__meta { display: block; margin-top: 2px; font-size: 12px; }
 .signature-item__next, .signature-item__blocked { margin: 6px 0 0; font-size: 12px; font-weight: 400; color: var(--law-ink-soft); }

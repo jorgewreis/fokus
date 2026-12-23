@@ -6,7 +6,7 @@
 .tasks-space { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12px; }
 .tasks-panel { border: 1px solid var(--task-line); border-radius: var(--law-radius-card); }
 .tasks-toolbar, .tasks-filters, .task-bulk { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--task-line); }
-.tasks input[type='search'], .tasks input[type='date'], .tasks select { height: 32px; padding: 0 8px; border: 1px solid light-dark(#c9ced6, oklch(0.447 0.012 259.8)); border-radius: var(--law-radius-md); color: var(--law-ink); background: var(--law-surface); font-size: 13px; }
+.tasks input[type='search'], .tasks input[type='date'], .tasks select { padding: 0 8px; border: 1px solid light-dark(#c9ced6, oklch(0.447 0.012 259.8)); color: var(--law-ink); background: var(--law-surface); font-size: 13px; }
 .tasks input[type='search'] { width: min(280px, 100%); }
 .task-chip { height: 28px; padding: 0 9px; border: 1px solid var(--task-line); border-radius: var(--law-radius-xs); color: var(--law-ink); background: var(--law-surface); font-size: 12px; cursor: pointer; }
 .task-chip[aria-pressed='true'], .task-chip[aria-expanded='true'] { border-color: var(--task-accent); box-shadow: inset 0 0 0 1px var(--task-accent); }
@@ -46,7 +46,7 @@
 .task-panel form { display: grid; align-content: start; gap: 10px; padding: 18px; font-size: 13px; }
 .task-panel h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .task-panel label { display: grid; gap: 4px; color: var(--law-ink-soft); font-size: 12px; }
-.task-panel input:not([type='radio']), .task-panel select { height: 32px; padding: 0 8px; border: 1px solid light-dark(#c9ced6, oklch(0.447 0.012 259.8)); border-radius: var(--law-radius-md); color: var(--law-ink); background: var(--law-surface); font-size: 13px; }
+.task-panel input:not([type='radio']), .task-panel select { padding: 0 8px; border: 1px solid light-dark(#c9ced6, oklch(0.447 0.012 259.8)); color: var(--law-ink); background: var(--law-surface); font-size: 13px; }
 .task-panel [aria-invalid='true'] { border-color: var(--task-overdue) !important; }
 .panel-error { margin: 0; color: var(--task-overdue); font-size: 12px; }
 .panel-error-summary { display: grid; gap: 4px; margin: 0; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--task-overdue) 45%, transparent); border-radius: var(--law-radius-sm); background: color-mix(in srgb, var(--task-overdue) 10%, var(--law-surface)); }
