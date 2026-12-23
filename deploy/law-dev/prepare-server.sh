@@ -4,20 +4,43 @@
 # As senhas das contas do MySQL são lidas sem eco. Uso, como root: bash prepare-server.sh
 set -euo pipefail
 
-# Parâmetros por ambiente (REI-688). O DEV usa os padrões; a produção (law.fokuscloud.com.br) passa os próprios valores:
-#   SITE_USER=law-fokus-prod BASE=/home/law-fokus-prod/law-modulo DB_NAME=fokus_prod WEB_ORIGIN=https://law.fokuscloud.com.br \
-#   CLOUD_ISSUER=https://fokuscloud.com.br API_PORT=3411 bash prepare-server.sh
+# Parâmetros por ambiente (REI-688, REI-927). O DEV usa os padrões; cada assinatura passa os próprios valores, e o script
+# recusa os do DEV. Exemplo, a produção em law.fokuscloud.com.br:
+#   LAW_ENV=prod SITE_USER=law-fokus-prod WEB_ORIGIN=https://law.fokuscloud.com.br CLOUD_ISSUER=https://fokuscloud.com.br \
+#   API_PORT=3411 WEB_PORT=3410 bash prepare-server.sh
+# Banco, contas e nomes no PM2 vêm de LAW_ENV (fokus_prod, fokus_app_prod, fokus_migr_prod, fokus-law-api-prod).
 # Só com o ok explícito do Jorge; não há staging (decisão de 13/12/2026).
+LAW_ENV="${LAW_ENV:-}"
+[[ -z "$LAW_ENV" || ( "$LAW_ENV" =~ ^[a-z][a-z0-9]{1,11}$ && "$LAW_ENV" != dev ) ]] \
+  || { echo "ERRO: LAW_ENV deve ter de 2 a 12 letras minúsculas ou números, começar por letra e não ser 'dev' (o DEV é sem LAW_ENV)." >&2; exit 1; }
+if [[ -n "$LAW_ENV" ]]; then
+  for name in SITE_USER WEB_ORIGIN CLOUD_ISSUER API_PORT WEB_PORT; do
+    [[ -n "${!name:-}" ]] || { echo "ERRO: com LAW_ENV, informe ${name}." >&2; exit 1; }
+  done
+fi
 SITE_USER="${SITE_USER:-law-fokus}"
 BASE="${BASE:-/home/${SITE_USER}/law-modulo}"
-DB_NAME="${DB_NAME:-fokus_dev}"
+DB_NAME="${DB_NAME:-fokus_${LAW_ENV:-dev}}"
+APP_USER="fokus_app${LAW_ENV:+_$LAW_ENV}"
+MIGR_USER="fokus_migr${LAW_ENV:+_$LAW_ENV}"
 WEB_ORIGIN="${WEB_ORIGIN:-https://law.ios1vcrime.com.br}"
 CLOUD_ISSUER="${CLOUD_ISSUER:-https://dev.fokuscloud.com.br}"
 API_PORT="${API_PORT:-3401}"
+WEB_PORT="${WEB_PORT:-3400}"
+CLOUD_AUDIENCE="${CLOUD_AUDIENCE:-fokus-law-web}"
 MIN=24
 
 die() { echo "ERRO: $*" >&2; exit 1; }
 [[ "$(id -u)" -eq 0 ]] || die "rode como root."
+if [[ -n "$LAW_ENV" ]]; then
+  # Nada do DEV pode entrar numa assinatura: usuário, banco, endereço, emissor e portas são só dela.
+  [[ "$SITE_USER" != law-fokus && "$BASE" != /home/law-fokus/* ]] || die "a assinatura precisa de usuário e pasta próprios."
+  [[ "$DB_NAME" == "fokus_${LAW_ENV}" ]] || die "o banco da assinatura é fokus_${LAW_ENV}."
+  [[ "$WEB_ORIGIN" =~ ^https://[a-z0-9.-]+$ && "$WEB_ORIGIN" != https://law.ios1vcrime.com.br ]] || die "WEB_ORIGIN deve ser o endereço https da assinatura, sem barra final."
+  [[ "$CLOUD_ISSUER" =~ ^https://[a-z0-9.-]+$ && "$CLOUD_ISSUER" != https://dev.* ]] || die "CLOUD_ISSUER deve ser o Fokus Cloud de produção, sem barra final."
+  [[ "$API_PORT" =~ ^[0-9]{4,5}$ && "$WEB_PORT" =~ ^[0-9]{4,5}$ && "$API_PORT" != "$WEB_PORT" ]] || die "portas inválidas."
+  for port in "$API_PORT" "$WEB_PORT"; do [[ "$port" != 3400 && "$port" != 3401 ]] || die "as portas 3400 e 3401 são do DEV."; done
+fi
 id "$SITE_USER" >/dev/null 2>&1 || die "usuário ${SITE_USER} não existe."
 command -v openssl >/dev/null || die "openssl não encontrado."
 
@@ -62,8 +85,8 @@ need_new=0
 for f in api.env migrate.env; do [[ -e "$BASE/shared/$f" ]] || need_new=1; done
 app_pw=""; migr_pw=""
 if [[ "$need_new" -eq 1 ]]; then
-  app_pw="$(read_pw fokus_app)"
-  migr_pw="$(read_pw fokus_migr)"
+  app_pw="$(read_pw "$APP_USER")"
+  migr_pw="$(read_pw "$MIGR_USER")"
 fi
 
 if [[ -n "$app_pw" ]]; then
@@ -71,11 +94,13 @@ if [[ -n "$app_pw" ]]; then
 LAW_DATABASE_HOST=127.0.0.1
 LAW_DATABASE_PORT=3306
 LAW_DATABASE_NAME=${DB_NAME}
-LAW_DATABASE_USER=fokus_app
+LAW_DATABASE_USER=${APP_USER}
 LAW_DATABASE_PASSWORD=${app_pw}
 LAW_CPF_IDENTITY_SECRET=$(openssl rand -base64 48)
 LAW_CSRF_SECRET=$(openssl rand -base64 48)
 CORS_ORIGIN=${WEB_ORIGIN}
+CLOUD_OIDC_ISSUER=${CLOUD_ISSUER}
+CLOUD_OIDC_AUDIENCE=${CLOUD_AUDIENCE}
 LAW_TRUST_PROXY=loopback
 LAW_COOKIE_SITE=strict
 # Avisos por e-mail (REI-692): preencha e descomente; veja deploy/law-dev/README.md.
@@ -93,7 +118,7 @@ if [[ -n "$migr_pw" ]]; then
 LAW_DATABASE_HOST=127.0.0.1
 LAW_DATABASE_PORT=3306
 LAW_DATABASE_NAME=${DB_NAME}
-LAW_DATABASE_USER=fokus_migr
+LAW_DATABASE_USER=${MIGR_USER}
 LAW_DATABASE_PASSWORD=${migr_pw}
 ENV
 fi
@@ -104,15 +129,24 @@ CLOUD_OIDC_ISSUER=${CLOUD_ISSUER}
 CLOUD_OIDC_CLIENT_ID=fokus-law-web
 CLOUD_OIDC_REDIRECT_URI=${WEB_ORIGIN}/auth/callback
 LAW_API_INTERNAL_URL=http://127.0.0.1:${API_PORT}
+LAW_WEB_POST_LOGIN_URL=${WEB_ORIGIN}/
 ENV
 
-# Ambiente no PM2 (REI-688): o DEV usa os padrões (sem sufixo, portas 3401/3400). A produção no mesmo servidor
-# preenchem LAW_PM2_SUFFIX e portas próprias; os nomes no PM2 viram fokus-law-api-<sufixo> e fokus-law-web-<sufixo>.
-write_secret_file deploy.env <<ENV
+# Ambiente no PM2 (REI-688): o DEV usa os padrões (sem sufixo, portas 3401/3400). Cada assinatura no mesmo servidor tem
+# LAW_PM2_SUFFIX (igual a LAW_ENV) e portas próprias; os nomes viram fokus-law-api-<sufixo> e fokus-law-web-<sufixo>.
+if [[ -n "$LAW_ENV" ]]; then
+  write_secret_file deploy.env <<ENV
+LAW_PM2_SUFFIX=${LAW_ENV}
+LAW_API_PORT=${API_PORT}
+LAW_WEB_PORT=${WEB_PORT}
+ENV
+else
+  write_secret_file deploy.env <<ENV
 # LAW_PM2_SUFFIX=
 # LAW_API_PORT=3401
 # LAW_WEB_PORT=3400
 ENV
+fi
 
 echo "Estado final (sem conteúdo dos arquivos):"
 ls -la "$BASE" "$BASE/shared"
