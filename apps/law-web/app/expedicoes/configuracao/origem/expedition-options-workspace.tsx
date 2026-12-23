@@ -124,8 +124,8 @@ function OptionList({ kind, title, items, spaceId, state }: OptionListProps) {
                     onChange={(event) => setEditValue(event.target.value)} />
                 </label>
                 <div className="expedition-options__actions">
-                  <Button type="submit" appearance="primary" isDisabled={saving}>Salvar</Button>
-                  <Button appearance="subtle" onClick={() => { setEditing(null); setEditValue(''); }}>Cancelar</Button>
+                  <Button action="confirm" type="submit" isDisabled={saving}>Salvar</Button>
+                  <Button action="cancel" onClick={() => { setEditing(null); setEditValue(''); }}>Cancelar</Button>
                 </div>
               </form>
             ) : (
@@ -134,8 +134,8 @@ function OptionList({ kind, title, items, spaceId, state }: OptionListProps) {
                 <FloatingMenu label={`Ações de ${item}`} triggerClassName="expedition-options__trigger" triggerContent={<Icon name="ellipsis" />}
                   menuClassName="expedition-options__menu-list" menuRole="dialog" menuWidth={180} panelLabel={`Ações de ${item}`}>
                   {({ close }) => <>
-                    <Button onClick={() => { close(); beginEdit(item); }}>Alterar</Button>
-                    <Button appearance="subtle" onClick={() => { close(); remove(item); }}>Excluir</Button>
+                    <Button action="edit" onClick={() => { close(); beginEdit(item); }}>Alterar</Button>
+                    <Button action="delete" onClick={() => { close(); remove(item); }}>Excluir</Button>
                   </>}
                 </FloatingMenu>
               </>
@@ -149,7 +149,7 @@ function OptionList({ kind, title, items, spaceId, state }: OptionListProps) {
           <input value={draft} maxLength={120} aria-label={`Nova ${title.toLowerCase()}`}
             onChange={(event) => setDraft(event.target.value)} />
         </label>
-        <Button type="submit" appearance="primary" isDisabled={saving}>Incluir</Button>
+        <Button action="create" type="submit" isDisabled={saving}>Incluir</Button>
       </form>
       {error && <p className="panel-error" role="alert">{error}</p>}
       {notice && <p className="panel-note" role="status">{notice}</p>}

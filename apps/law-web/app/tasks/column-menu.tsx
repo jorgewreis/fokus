@@ -44,7 +44,7 @@ export function ColumnMenu({ columns, disabled, onChange }: { columns: Columns; 
   const movable = columns.filter((column) => column.id !== 'select');
   return (
     <div className="task-columns" ref={root}>
-      <Button aria-expanded={open} aria-controls={panelId} isDisabled={disabled} onClick={() => setOpen((value) => !value)}>Colunas</Button>
+      <Button action="step" aria-expanded={open} aria-controls={panelId} isDisabled={disabled} onClick={() => setOpen((value) => !value)}>Colunas</Button>
       {open && (
         <div className="task-columns__panel" id={panelId} role="group" aria-label="Colunas visíveis e ordem">
           <ul>

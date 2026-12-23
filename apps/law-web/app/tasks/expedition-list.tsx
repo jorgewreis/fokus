@@ -106,7 +106,7 @@ const columnsFor = (onOpen: (row: LawExpeditionListRow) => void): DataColumn<Law
     id: 'open',
     cell: (row) => (
       <ActionMenu label={`Ações de ${row.title}`}>
-        <li><button type="button" aria-label={`Dados da expedição ${row.title}`} onClick={() => onOpen(row)}>Abrir expedição</button></li>
+        <li><button className="fs-btn act-open act-sm" type="button" aria-label={`Dados da expedição ${row.title}`} onClick={() => onOpen(row)}>Abrir expedição</button></li>
       </ActionMenu>
     ),
   },
@@ -236,13 +236,13 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
 
       {!pending && error && (
         <StateCard tone="alert" title={error === 'forbidden' ? 'Sem permissão para consultar expedições' : 'Não foi possível carregar as expedições'}>
-          {error === 'failed' && <Button onClick={reload}>Tentar novamente</Button>}
+          {error === 'failed' && <Button action="retry" onClick={reload}>Tentar novamente</Button>}
         </StateCard>
       )}
       {!list && (pending || !error) && <LoadingState variant="list" label="Carregando expedições…" />}
       {list && list.visibleTotal === 0 && <EmptyState illustration="tasks" title="Nenhuma expedição"><p>Ainda não há expedições visíveis para você neste espaço.</p></EmptyState>}
       {list && list.visibleTotal > 0 && list.total === 0 && (
-        <EmptyState illustration="search" title="Nenhuma expedição corresponde à busca" action={<Button onClick={() => { setSearch(''); change(empty); }}>Limpar filtros</Button>}>
+        <EmptyState illustration="search" title="Nenhuma expedição corresponde à busca" action={<Button action="clear" onClick={() => { setSearch(''); change(empty); }}>Limpar filtros</Button>}>
           <p>Altere a busca ou os filtros para ver outras expedições.</p>
         </EmptyState>
       )}
@@ -255,9 +255,9 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
         <footer className="tasks-footer">
           <span>Exibindo {list.items.length} de {plural(list.total, 'expedição', 'expedições')} · {list.pageSize} por página</span>
           <nav aria-label="Paginação">
-            <Button appearance="subtle" isDisabled={pending || page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
+            <Button action="step" isDisabled={pending || page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
             <span>Página {page} de {lastPage}</span>
-            <Button appearance="subtle" isDisabled={pending || page >= lastPage} onClick={() => setPage(page + 1)}>Próxima</Button>
+            <Button action="step" isDisabled={pending || page >= lastPage} onClick={() => setPage(page + 1)}>Próxima</Button>
           </nav>
         </footer>
       )}

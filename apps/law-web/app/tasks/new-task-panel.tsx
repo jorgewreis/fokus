@@ -290,16 +290,16 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
           </section>
         )}
         <div className="panel-actions">
-          <Button appearance="subtle" onClick={() => void requestClose()} isDisabled={saving}>Cancelar</Button>
+          <Button action="cancel" onClick={() => void requestClose()} isDisabled={saving}>Cancelar</Button>
           {reviewing ? (
             <>
-              <Button onClick={() => { setReviewing(false); window.requestAnimationFrame(() => modelSelect.current?.focus()); }} isDisabled={saving}>Voltar e editar</Button>
-              <Button type="submit" appearance="primary" isDisabled={saving}>{saving ? 'Criando…' : 'Confirmar criação'}</Button>
+              <Button action="back" onClick={() => { setReviewing(false); window.requestAnimationFrame(() => modelSelect.current?.focus()); }} isDisabled={saving}>Voltar e editar</Button>
+              <Button action="confirm" type="submit" isDisabled={saving}>{saving ? 'Criando…' : 'Confirmar criação'}</Button>
             </>
           ) : (
             <>
-              <Button onClick={() => beginReview(true)} isDisabled={saving}>Criar e adicionar outra</Button>
-              <Button type="submit" appearance="primary" isDisabled={saving}>Criar</Button>
+              <Button action="add" onClick={() => beginReview(true)} isDisabled={saving}>Criar e adicionar outra</Button>
+              <Button action="create" type="submit" isDisabled={saving}>Criar</Button>
             </>
           )}
         </div>

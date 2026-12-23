@@ -48,8 +48,8 @@ export function CompletionDialog({ title, fields, saving, problem, onCancel, onS
         ))}
         {problem ? <p className="panel-error" role="alert">{problem}</p> : null}
         <div className="panel-actions">
-          <Button appearance="subtle" onClick={onCancel} isDisabled={saving}>Cancelar</Button>
-          <Button type="submit" appearance="primary" isDisabled={saving}>Concluir tarefa</Button>
+          <Button action="cancel" onClick={onCancel} isDisabled={saving}>Cancelar</Button>
+          <Button action="confirm" type="submit" isDisabled={saving}>Concluir tarefa</Button>
         </div>
       </form>
     </Dialog>

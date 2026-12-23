@@ -30,7 +30,7 @@ export function ProcessPage({ cnj }: { cnj: string }) {
       <PageShell className="process-page">
         <h1>Processo {cnj}</h1>
         <p className="panel-error" role="alert">{found.isError ? 'Não foi possível carregar o processo. Tente de novo em instantes.' : 'Processo não encontrado no acervo da unidade, ou fora do sigilo do seu perfil.'}</p>
-        <Link className="fs-btn" href="/processos/acervo">Voltar ao acervo</Link>
+        <Link className="fs-btn act-back" href="/processos/acervo">Voltar ao acervo</Link>
       </PageShell>
     );
   }

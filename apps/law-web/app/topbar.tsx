@@ -57,7 +57,7 @@ export function HelpButton({ open, setOpen }: { open: boolean; setOpen: (open: b
             <p>A busca abre com a tecla / ou com Ctrl K (⌘ K no Mac). Ela encontra telas do menu, processos pelo número CNJ completo, tarefas pelo código TAR, e procura um texto nos processos, contatos e tarefas que o seu perfil pode ver.</p>
             <p>Nos resultados, use as setas para escolher, Enter para abrir e Esc para fechar.</p>
             <p><label><input type="checkbox" checked={slash} onChange={(event) => setSlashEnabled(event.target.checked)} /> Abrir a busca com a tecla /</label></p>
-            <div className="confirm-dialog__actions"><Button appearance="primary" onClick={() => setOpen(false)}>Fechar</Button></div>
+            <div className="confirm-dialog__actions"><Button action="cancel" onClick={() => setOpen(false)}>Fechar</Button></div>
           </Dialog>
         )}
       </AnimatePresence>

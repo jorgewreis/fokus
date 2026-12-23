@@ -176,10 +176,10 @@ export function CourtConsultationsBlock({
         <h3>Consultas externas</h3>
         {hasNews && <span className="consult__news">Novidade</span>}
         {busy && <span className="consult__busy" role="status"><i aria-hidden="true" />Consultando no servidor</span>}
-        {list.available && <button type="button" className="consult__button" disabled={busy} aria-busy={busy || undefined} onClick={() => void act('', 'Consulta pedida. Ela roda em segundo plano e o resultado aparece aqui.')}>{busy ? 'Consultando…' : 'Consultar agora'}</button>}
+        {list.available && <button type="button" className="fs-btn act-retry consult__button" disabled={busy} aria-busy={busy || undefined} onClick={() => void act('', 'Consulta pedida. Ela roda em segundo plano e o resultado aparece aqui.')}>{busy ? 'Consultando…' : 'Consultar agora'}</button>}
         {hasNews && (
           <ActionMenu label="Ações das consultas externas">
-            <li><button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); void act('/seen', null); }}>Marcar como visto</button></li>
+            <li><button className="fs-btn act-mark act-sm" type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); void act('/seen', null); }}>Marcar como visto</button></li>
           </ActionMenu>
         )}
       </div>
@@ -226,7 +226,7 @@ export function CourtConsultationsBlock({
                       <div className="consult__linked">
                         <span>Vinculado à tarefa <b><TaskTitle title={linked.task.title} /></b> · {linked.task.assigneeName ?? 'sem responsável'}</span>
                         <ActionMenu label="Ações do vínculo">
-                          <li><button type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); void unbind(linked.task.id); }}>Desfazer vínculo</button></li>
+                          <li><button className="fs-btn act-interrupt act-sm" type="button" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); void unbind(linked.task.id); }}>Desfazer vínculo</button></li>
                         </ActionMenu>
                       </div>
                     );
@@ -246,13 +246,13 @@ export function CourtConsultationsBlock({
                             <option value="">Escolha a tarefa…</option>
                             {links.candidates.map((task) => <option key={task.id} value={task.id}>{task.title} · {task.typeName}</option>)}
                           </select>
-                          <button type="button" disabled={!otherTask} onClick={() => void bind(otherTask, key)}>Confirmar</button>
+                          <button className="fs-btn act-confirm act-sm" type="button" disabled={!otherTask} onClick={() => void bind(otherTask, key)}>Confirmar</button>
                         </div>
                       )}
                       <div className="consult__choices">
-                        <button type="button" className="consult__primary" onClick={() => void bind(suggestion.task.id, key)}>Vincular</button>
-                        <button type="button" onClick={() => { setPicking(picking === key ? null : key); setOtherTask(''); }}>Outra tarefa…</button>
-                        <button type="button" onClick={() => setIgnored((current) => [...current, key])}>Ignorar</button>
+                        <button type="button" className="fs-btn act-confirm act-sm consult__primary" onClick={() => void bind(suggestion.task.id, key)}>Vincular</button>
+                        <button className="fs-btn act-open act-sm" type="button" onClick={() => { setPicking(picking === key ? null : key); setOtherTask(''); }}>Outra tarefa…</button>
+                        <button className="fs-btn act-cancel act-sm" type="button" onClick={() => setIgnored((current) => [...current, key])}>Ignorar</button>
                       </div>
                     </div>
                   );

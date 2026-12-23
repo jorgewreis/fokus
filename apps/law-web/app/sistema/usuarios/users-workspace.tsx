@@ -120,14 +120,14 @@ export function UsersWorkspace() {
 
   const heading = <PageHeading title="Usuários" description="Quem acessa a unidade, com perfis, situação da conta e substituições."
     actions={inviteEnabled ? <div className="pf-header-actions">
-      <Link className="fs-btn" href="/sistema/usuarios/convidar">Convidar pessoa</Link>
-      <Link className="fs-btn fs-btn-primary" href="/sistema/usuarios/cadastrar">Cadastrar pessoa</Link>
+      <Link className="fs-btn act-create" href="/sistema/usuarios/convidar">Convidar pessoa</Link>
+      <Link className="fs-btn act-create" href="/sistema/usuarios/cadastrar">Cadastrar pessoa</Link>
     </div> : undefined} />;
 
   if (failed) {
     return <PageShell className="permissions-page perm-page">{heading}
       <p className="permissions-live-notice" role="alert">Não foi possível carregar os usuários desta unidade. Confira sua permissão de acesso e tente novamente.</p>
-      <button className="fs-btn" type="button" onClick={retry}>Tentar novamente</button>
+      <button className="fs-btn act-retry" type="button" onClick={retry}>Tentar novamente</button>
     </PageShell>;
   }
 
@@ -188,7 +188,7 @@ export function UsersWorkspace() {
               { id: 'actions', header: 'Ações', hiddenHeader: true, className: 'perm-row-actions', cell: (member) => (
                 <FloatingMenu label={`Mais ações para ${member.displayName ?? identifier(member.subject)}`} triggerClassName="perm-menu-trigger"
                   triggerContent={<Icon name="ellipsis" />} menuClassName="perm-menu" menuWidth={168}>
-                  {({ close }) => <button type="button" role="menuitem" onClick={() => { close(); openProfileEditor(member); }}><Icon name="pencil" /> Editar perfil</button>}
+                  {({ close }) => <button className="fs-btn act-edit" type="button" role="menuitem" onClick={() => { close(); openProfileEditor(member); }}><Icon name="pencil" /> Editar perfil</button>}
                 </FloatingMenu>
               ) },
             ]} />
@@ -211,9 +211,9 @@ export function UsersWorkspace() {
             <div><dt>Última alteração</dt><dd>{dateLabel(inspected.updatedAt)}</dd></div>
           </dl>
           {canManage && <div className="perm4-panel__actions">
-            <button type="button" className="fs-btn" onClick={() => { setLinkingMember(inspected); setCpf(''); }}>Vincular CPF</button>
-            <button type="button" className="fs-btn" onClick={() => void changeMemberStatus(inspected)}>{inspected.status === 'active' ? 'Suspender' : 'Ativar'}</button>
-            <button type="button" className="fs-btn" onClick={() => { setRevoking(inspected); setRevokeReason(''); }}>Encerrar sessões</button>
+            <button type="button" className="fs-btn act-edit" onClick={() => { setLinkingMember(inspected); setCpf(''); }}>Vincular CPF</button>
+            <button type="button" className={`fs-btn act-${inspected.status === 'active' ? 'interrupt' : 'confirm'}`} onClick={() => void changeMemberStatus(inspected)}>{inspected.status === 'active' ? 'Suspender' : 'Ativar'}</button>
+            <button type="button" className="fs-btn act-interrupt" onClick={() => { setRevoking(inspected); setRevokeReason(''); }}>Encerrar sessões</button>
           </div>}
           {canManage && revoking?.subject === inspected.subject && (
             <form className="perm4-revoke" onSubmit={(event) => void revokeSessions(event)}>
@@ -222,8 +222,8 @@ export function UsersWorkspace() {
                 aria-describedby="perm4-revoke-help" />
               <p id="perm4-revoke-help" className="task-muted">{revokeReasonProblem(revokeReason) ?? 'A pessoa recebe um aviso e precisa entrar de novo.'}</p>
               <div className="perm4-panel__actions">
-                <button type="submit" className="fs-btn fs-btn--danger" disabled={saving || Boolean(revokeReasonProblem(revokeReason))}>Encerrar todas as sessões</button>
-                <button type="button" className="fs-btn" onClick={() => setRevoking(null)}>Cancelar</button>
+                <button type="submit" className="fs-btn act-interrupt" disabled={saving || Boolean(revokeReasonProblem(revokeReason))}>Encerrar todas as sessões</button>
+                <button type="button" className="fs-btn act-cancel" onClick={() => setRevoking(null)}>Cancelar</button>
               </div>
             </form>
           )}
@@ -289,8 +289,8 @@ export function UsersWorkspace() {
             </label>)}
           </fieldset>
           <div className="perm-dialog-actions">
-            <button type="button" className="fs-btn" onClick={() => setEditingMember(null)}>Cancelar</button>
-            <button type="button" className="fs-btn fs-btn-primary" disabled={editingCodes.length === 0}
+            <button type="button" className="fs-btn act-cancel" onClick={() => setEditingMember(null)}>Cancelar</button>
+            <button type="button" className="fs-btn act-confirm" disabled={editingCodes.length === 0}
               onClick={() => void saveMemberProfiles(editingMember, editingCodes)}>Salvar perfis</button>
           </div>
         </Dialog>}
@@ -300,7 +300,7 @@ export function UsersWorkspace() {
           <form onSubmit={(event) => void linkCpf(event)}>
             <Field className="permissions-field" label="CPF">{(control) => <input {...control} autoFocus required inputMode="numeric" autoComplete="off" maxLength={14} placeholder="000.000.000-00" value={cpf} onChange={(event) => setCpf(event.target.value)} />}</Field>
             <p className="permissions-form-note">O sistema valida os dígitos, guarda somente um identificador criptográfico e registra a alteração na auditoria.</p>
-            <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setLinkingMember(null)}>Cancelar</button><button type="submit" className="fs-btn fs-btn-primary" disabled={saving}>{saving ? 'Vinculando…' : 'Vincular CPF'}</button></div>
+            <div className="permissions-form-actions"><button type="button" className="fs-btn act-cancel" onClick={() => setLinkingMember(null)}>Cancelar</button><button type="submit" className="fs-btn act-confirm" disabled={saving}>{saving ? 'Vinculando…' : 'Vincular CPF'}</button></div>
           </form>
         </Dialog>}
     </PageShell>

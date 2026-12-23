@@ -27,6 +27,7 @@ import './skeleton.css';
 import './illustrations.css';
 import './typography.css';
 import './controls.css';
+import './buttons.css';
 
 export const metadata: Metadata = {
   title: 'Fokus Law | Vara',

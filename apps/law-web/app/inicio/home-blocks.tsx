@@ -34,7 +34,7 @@ function Frame({ heading, sub, actions, children }: { heading: ReactNode; sub?: 
   );
 }
 
-const Failure = ({ retry }: { retry: () => void }) => <div className="home-block__note" role="alert"><p>Não foi possível carregar.</p><Button onClick={retry}>Tentar novamente</Button></div>;
+const Failure = ({ retry }: { retry: () => void }) => <div className="home-block__note" role="alert"><p>Não foi possível carregar.</p><Button action="retry" onClick={retry}>Tentar novamente</Button></div>;
 const Waiting = () => <LoadingState variant="lines" label="Carregando…" count={4} />;
 const Note = ({ children }: { children: ReactNode }) => <p className="home-block__note" role="status">{children}</p>;
 

@@ -79,7 +79,7 @@ function AcervoHeading({ count, canCreate }: { count?: string; canCreate?: boole
       <h1>Acervo</h1>
       <p>Processos da unidade, com a consulta ao DataJud e ao DJEN em segundo plano.</p>
       <span className="on-phone" role="status">{count}</span>
-      {canCreate && <Link href="/processos/novo" className="fs-btn fs-btn-primary on-phone"><span aria-hidden="true">+&nbsp;</span>Novo<span className="visually-hidden"> processo</span></Link>}
+      {canCreate && <Link href="/processos/novo" className="fs-btn act-create on-phone">Novo<span className="visually-hidden"> processo</span></Link>}
     </header>
   );
 }
@@ -322,7 +322,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
           <input type="search" placeholder="Buscar por CNJ ou nome da parte" aria-label="Buscar por CNJ ou nome da parte" value={query}
             onChange={(event) => setQuery(event.target.value)} />
           {filters.map((filter) => <FilterSelect key={filter.param} filter={filter} onChange={(value) => writeParams({ [filter.param]: value })} />)}
-          {filtering && <Button onClick={clearFilters}>Limpar filtros</Button>}
+          {filtering && <Button action="clear" onClick={clearFilters}>Limpar filtros</Button>}
         </div>
         <button type="button" className="processes-filter-button on-phone" aria-haspopup="dialog"
           aria-label={`Filtros${chips.length === 0 ? '' : chips.length === 1 ? ', 1 ativo' : `, ${chips.length} ativos`}`} onClick={() => setFiltersOpen(true)}>
@@ -333,12 +333,12 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             {chips.map(({ param, text }) => (
               <button key={param} type="button" onClick={() => writeParams({ [param]: null })}><span className="visually-hidden">Remover </span>{text}<Icon name="x" size={13} /></button>
             ))}
-            <button type="button" onClick={clearFilters}>Limpar</button>
+            <button className="fs-btn act-clear act-sm" type="button" onClick={clearFilters}>Limpar</button>
           </div>
         )}
         <div className="processes-actions-group">
         <div className="processes-display">
-          <Button onClick={() => setMenuOpen((current) => !current)} aria-expanded={menuOpen}>Display</Button>
+          <Button action="step" onClick={() => setMenuOpen((current) => !current)} aria-expanded={menuOpen}>Display</Button>
           {menuOpen && (
             <div className="processes-menu" role="group" aria-label="Colunas exibidas">
               {allColumns.map((column) => (
@@ -347,7 +347,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             </div>
           )}
         </div>
-        {canCreate && <Link href="/processos/novo" className="fs-btn fs-btn-primary">Cadastrar processo</Link>}
+        {canCreate && <Link href="/processos/novo" className="fs-btn act-create">Cadastrar processo</Link>}
         </div>
       </div>
       {view.status === 'loading' && <LoadingState variant="list" label="Carregando os processos…" />}
@@ -355,7 +355,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         <div className="route-state" role="alert" style={{ padding: 16 }}>
           <h2>Não foi possível carregar os processos</h2>
           <p>Tente de novo em instantes. Se persistir, avise a chefia.</p>
-          <Button onClick={() => void list.refetch()}>Tentar de novo</Button>
+          <Button action="retry" onClick={() => void list.refetch()}>Tentar de novo</Button>
         </div>
       )}
       {view.status === 'ready' && view.items.length === 0 && (
@@ -369,11 +369,11 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
       {pickedNews.length > 0 && (
         <div className="processes-filters" role="region" aria-label="Ações em lote" style={{ padding: '8px 16px' }}>
           <strong>{pickedNews.length === 1 ? '1 com novidade selecionado' : `${pickedNews.length} com novidade selecionados`}</strong>
-          <button type="button" className="fs-btn" disabled={markingSeen} aria-busy={markingSeen || undefined} onClick={() => void markPickedSeen()}>
+          <button type="button" className="fs-btn act-mark" disabled={markingSeen} aria-busy={markingSeen || undefined} onClick={() => void markPickedSeen()}>
             {markingSeen ? 'Marcando…' : 'Marcar como visto'}
           </button>
-          {!allNewsPicked && <button type="button" className="fs-btn on-phone" disabled={markingSeen} onClick={togglePickAllNews}>Selecionar todos com novidade</button>}
-          <button type="button" className="fs-btn" disabled={markingSeen} onClick={() => setPicked(new Set())}>Limpar seleção</button>
+          {!allNewsPicked && <button type="button" className="fs-btn act-mark on-phone" disabled={markingSeen} onClick={togglePickAllNews}>Selecionar todos com novidade</button>}
+          <button type="button" className="fs-btn act-clear" disabled={markingSeen} onClick={() => setPicked(new Set())}>Limpar seleção</button>
         </div>
       )}
       {view.status === 'ready' && view.items.length > 0 && (
@@ -439,11 +439,11 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         <footer className="tasks-footer processes-pages" aria-busy={turning || undefined}>
           <span role="status">{((page - 1) * pageSize + 1).toLocaleString('pt-BR')}–{((page - 1) * pageSize + view.items.length).toLocaleString('pt-BR')} de {total.toLocaleString('pt-BR')} processos</span>
           <nav aria-label="Paginação">
-            <Button appearance="subtle" isDisabled={turning || page <= 1} onClick={() => goToPage(page - 1)}>Anterior</Button>
+            <Button action="step" isDisabled={turning || page <= 1} onClick={() => goToPage(page - 1)}>Anterior</Button>
             <label>Página <select value={page} disabled={turning} onChange={(event) => goToPage(Number(event.target.value))}>
               {Array.from({ length: lastPage }, (_, index) => <option key={index} value={index + 1}>{index + 1}</option>)}
             </select> de {lastPage}</label>
-            <Button appearance="subtle" isDisabled={turning || page >= lastPage} onClick={() => goToPage(page + 1)}>Próxima</Button>
+            <Button action="step" isDisabled={turning || page >= lastPage} onClick={() => goToPage(page + 1)}>Próxima</Button>
           </nav>
         </footer>
       )}

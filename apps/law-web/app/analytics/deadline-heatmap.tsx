@@ -80,7 +80,7 @@ export function DeadlineHeatmap({ days, labelledBy }: { days: CentralDeadlineDay
           {steps.map((step) => <li key={step.label}><i style={{ background: step.color }} aria-hidden="true" />{step.label} {step.label === '1' ? 'prazo' : 'prazos'}</li>)}
           <li><i className="heatmap__late-sample" style={{ background: 'var(--law-chart-status-critical)' }} aria-hidden="true" />Prazo passou com tarefa aberta</li>
         </ul>
-        <button type="button" className="fs-btn heatmap__toggle" aria-expanded={table} aria-controls={tableId} onClick={() => setTable((open) => !open)}>
+        <button type="button" className="fs-btn act-step heatmap__toggle" aria-expanded={table} aria-controls={tableId} onClick={() => setTable((open) => !open)}>
           {table ? 'Ocultar tabela' : 'Ver em tabela'}
         </button>
       </div>

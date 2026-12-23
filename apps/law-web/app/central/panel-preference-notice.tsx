@@ -15,7 +15,7 @@ export function PanelPreferenceNotice({ usingDefault, reading, saveFailed, retry
     return (
       <div className="central-preference-notice">
         <p className="central-problem" role="alert">Não foi possível ler a disposição salva do painel. Exibindo a disposição padrão temporariamente.</p>
-        <Button isDisabled={reading} onClick={retryRead}>{reading ? 'Buscando disposição salva…' : 'Tentar ler novamente'}</Button>
+        <Button action="retry" isDisabled={reading} onClick={retryRead}>{reading ? 'Buscando disposição salva…' : 'Tentar ler novamente'}</Button>
       </div>
     );
   }
@@ -23,7 +23,7 @@ export function PanelPreferenceNotice({ usingDefault, reading, saveFailed, retry
     return (
       <div className="central-preference-notice">
         <p className="central-problem" role="alert">Não foi possível salvar a disposição do painel. As alterações continuam abertas nesta tela.</p>
-        <Button onClick={retrySave}>Tentar salvar novamente</Button>
+        <Button action="retry" onClick={retrySave}>Tentar salvar novamente</Button>
       </div>
     );
   }

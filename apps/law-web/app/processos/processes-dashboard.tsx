@@ -40,7 +40,7 @@ function Board({ canCreate }: { canCreate: boolean }) {
     return (
       <EmptyState illustration="processes" title="Nenhum processo cadastrado">
         <p>Os processos cadastrados na unidade aparecem aqui, com a situação e as novidades das consultas externas.</p>
-        {canCreate && <Link href="/processos/novo" className="fs-btn fs-btn-primary">Cadastrar processo</Link>}
+        {canCreate && <Link href="/processos/novo" className="fs-btn act-create">Cadastrar processo</Link>}
       </EmptyState>
     );
   }

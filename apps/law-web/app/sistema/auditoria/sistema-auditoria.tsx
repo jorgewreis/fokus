@@ -90,7 +90,7 @@ function UnitChanges() {
   if (failed) {
     return (
       <StateCard tone="alert" title="Não foi possível carregar a auditoria">
-        <button className="fs-btn" type="button" onClick={() => { setExportFailed(false); if (changes.isError) void changes.refetch(); }}>Tentar novamente</button>
+        <button className="fs-btn act-retry" type="button" onClick={() => { setExportFailed(false); if (changes.isError) void changes.refetch(); }}>Tentar novamente</button>
       </StateCard>
     );
   }
@@ -119,8 +119,8 @@ function UnitChanges() {
           </select>
         </label>
         <div className="au-actions">
-          <button type="button" className="fs-btn" onClick={() => { setOpen(null); setFilters(empty); }}>Limpar filtros</button>
-          <button type="button" className="fs-btn fs-btn-primary" disabled={exporting || !data?.events.length} onClick={() => void exportCsv()}>Exportar CSV</button>
+          <button type="button" className="fs-btn act-clear" onClick={() => { setOpen(null); setFilters(empty); }}>Limpar filtros</button>
+          <button type="button" className="fs-btn act-export" disabled={exporting || !data?.events.length} onClick={() => void exportCsv()}>Exportar CSV</button>
         </div>
       </form>
       {!data ? <LoadingState variant="list" label="Carregando registros…" /> : data.events.length === 0 ? (

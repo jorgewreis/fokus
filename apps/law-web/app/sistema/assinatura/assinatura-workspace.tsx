@@ -37,7 +37,7 @@ export function AssinaturaWorkspace() {
   if (failed) {
     return <PageShell className="permissions-page perm-page">{heading}
       <p className="permissions-live-notice" role="alert">Não foi possível carregar a assinatura. Confira sua conexão e tente novamente.</p>
-      <button className="fs-btn" type="button" onClick={() => { setFailed(false); void load().catch(() => setFailed(true)); }}>Tentar novamente</button>
+      <button className="fs-btn act-retry" type="button" onClick={() => { setFailed(false); void load().catch(() => setFailed(true)); }}>Tentar novamente</button>
     </PageShell>;
   }
 
@@ -51,7 +51,7 @@ export function AssinaturaWorkspace() {
       <section className="perm-card un-card" aria-labelledby="as-plan-title">
         <div className="un-head">
           <h2 id="as-plan-title">Plano e validade</h2>
-          {summary?.portalUrl && <a className="fs-btn un-portal" href={`${summary.portalUrl}/assinatura`} target="_blank" rel="noreferrer">Gerenciar no portal</a>}
+          {summary?.portalUrl && <a className="fs-btn act-open" href={`${summary.portalUrl}/assinatura`} target="_blank" rel="noreferrer">Gerenciar no portal</a>}
         </div>
         {!summary ? <LoadingState variant="lines" label="Carregando…" />
           : !summary.synced || !subscription ? <p className="un-empty">O portal ainda não enviou os dados da assinatura desta unidade. Eles aparecem aqui assim que a próxima sincronização terminar. Enquanto isso, o acesso ao Law segue o que já estava liberado.</p>

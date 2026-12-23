@@ -89,7 +89,7 @@ export function Audit() {
   if (spacesFailed || recordsFailed) {
     return (
       <StateCard tone="alert" title="Não foi possível carregar a auditoria">
-        <Button onClick={retry}>Tentar novamente</Button>
+        <Button action="retry" onClick={retry}>Tentar novamente</Button>
       </StateCard>
     );
   }
@@ -107,7 +107,7 @@ export function Audit() {
       <form className="tasks-toolbar" role="search" onSubmit={search}>
         <input type="search" aria-label="Buscar por título da expedição ou número do processo" placeholder="Título ou número do processo"
           maxLength={100} value={text} onChange={(event) => setText(event.target.value)} />
-        <Button type="submit">Buscar</Button>
+        <Button action="open" type="submit">Buscar</Button>
       </form>
       {records && records.length > 0 && <Summary records={records} searching={query !== ''} />}
       {!records ? <LoadingState variant="list" label="Carregando registros…" /> : records.length === 0 ? (
@@ -127,7 +127,7 @@ export function Audit() {
         </ul>
         {recordPages.hasNextPage && (
           <p className="audit-note audit-more">
-            <Button onClick={() => void recordPages.fetchNextPage()} isDisabled={recordPages.isFetchingNextPage}>
+            <Button action="step" onClick={() => void recordPages.fetchNextPage()} isDisabled={recordPages.isFetchingNextPage}>
               {recordPages.isFetchingNextPage ? 'Carregando…' : 'Mostrar mais registros'}
             </Button>
           </p>

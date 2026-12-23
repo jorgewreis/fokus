@@ -2,7 +2,7 @@ import { confidentialityLabel, type WorkItemConfidentialityLevel } from '@fokus/
 import type { ReactNode } from 'react';
 import { EmptyIllustration, type EmptyIllustrationKind } from './illustrations';
 
-export { Button, Checkbox, buttonClassName, type ButtonAppearance, type ButtonProps, type CheckboxProps } from './button';
+export { Button, Checkbox, buttonClassName, BUTTON_GROUPS, type ButtonAction, type ButtonProps, type CheckboxProps } from './button';
 export { Card, Spinner, StateCard, type CardProps, type StateCardProps, type StateCardTone } from './card';
 export { fieldErrors } from './field';
 export { Field, type FieldControlProps, type FieldProps } from './field-control';

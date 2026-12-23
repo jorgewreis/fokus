@@ -7,7 +7,7 @@
 .pf-error { color: light-dark(#B0463A, oklch(0.721 0.141 29.1)); font-size: 12px; font-weight: 500; }
 .pf-hint { color: var(--law-ink-soft); font-size: 12px; font-weight: 400; }
 .pf-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; padding-top: 4px; }
-a.fs-btn.pf-link, .pf-actions a.fs-btn, .pf-header-actions a.fs-btn { text-decoration: none; }
+.pf-actions a.fs-btn, .pf-header-actions a.fs-btn { text-decoration: none; }
 .pf-actions .fs-btn[disabled] { cursor: not-allowed; opacity: .6; }
 .pf-done { max-width: 620px; }
 .pf-header-actions { display: flex; flex-wrap: wrap; gap: 10px; }

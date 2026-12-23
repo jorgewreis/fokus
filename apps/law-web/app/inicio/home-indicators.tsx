@@ -49,7 +49,7 @@ function Indicator({ title, value, failed, retry, series = [], change = false, h
   if (failed) {
     return (
       <p className="home-kpi__state" role="alert">Não foi possível carregar.{' '}
-        <button type="button" className="central-display__reset" onClick={retry}>Tentar de novo</button>
+        <button type="button" className="fs-btn act-retry act-sm central-display__reset" onClick={retry}>Tentar de novo</button>
       </p>
     );
   }

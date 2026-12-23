@@ -49,7 +49,7 @@ export function TaskModelsPanel() {
     return (
       <section className="task-models fs-card" role="alert">
         <h2>Não foi possível carregar os modelos de tarefa</h2>
-        <Button onClick={reload}>Tentar novamente</Button>
+        <Button action="retry" onClick={reload}>Tentar novamente</Button>
       </section>
     );
   }
@@ -66,7 +66,7 @@ export function TaskModelsPanel() {
           <h2>Modelos de tarefa</h2>
           <p>Pontuação, prioridade mínima, prazo máximo e regras de alocação são definidos aqui, nunca na criação da expedição.</p>
         </div>
-        <Button appearance="primary" onClick={() => setSelectedId('new')}>Novo modelo de tarefa</Button>
+        <Button action="create" onClick={() => setSelectedId('new')}>Novo modelo de tarefa</Button>
       </div>
       <div className="task-models__layout">
         <nav className="task-models__list" aria-label="Modelos de tarefa cadastrados">
@@ -217,16 +217,16 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
                   </details>
                 </div>
                 <span className="task-models__rule-actions">
-                  <Button appearance="subtle" aria-label={`Subir regra ${index + 1}`} isDisabled={index === 0} onClick={() => move(index, -1)}><Icon name="arrow-up" /></Button>
-                  <Button appearance="subtle" aria-label={`Descer regra ${index + 1}`} isDisabled={index === draft.rules.length - 1} onClick={() => move(index, 1)}><Icon name="arrow-down" /></Button>
-                  <Button appearance="subtle" aria-label={`Remover regra ${index + 1}`} isDisabled={draft.rules.length === 1}
+                  <Button aria-label={`Subir regra ${index + 1}`} isDisabled={index === 0} onClick={() => move(index, -1)}><Icon name="arrow-up" /></Button>
+                  <Button aria-label={`Descer regra ${index + 1}`} isDisabled={index === draft.rules.length - 1} onClick={() => move(index, 1)}><Icon name="arrow-down" /></Button>
+                  <Button aria-label={`Remover regra ${index + 1}`} isDisabled={draft.rules.length === 1}
                     onClick={() => set({ rules: draft.rules.filter((_, position) => position !== index) })}><Icon name="square-x" /></Button>
                 </span>
               </li>
             );
           })}
         </ol>
-        <Button onClick={() => set({ rules: [...draft.rules, emptyRule()] })}>Adicionar regra</Button>
+        <Button action="add" onClick={() => set({ rules: [...draft.rules, emptyRule()] })}>Adicionar regra</Button>
       </div>
       <div className="task-models__stages">
         <h4>Fluxo da tarefa (próprio deste modelo)</h4>
@@ -260,9 +260,9 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
                 {NOTIFY_OPTIONS.map((option) => <option key={option} value={option}>{NOTIFY_NAMES[option]}</option>)}
               </select>
               <span className="task-models__rule-actions">
-                <Button appearance="subtle" aria-label={`Subir estado ${index + 1}`} isDisabled={index === 0} onClick={() => moveStage(index, -1)}><Icon name="arrow-up" /></Button>
-                <Button appearance="subtle" aria-label={`Descer estado ${index + 1}`} isDisabled={index === draft.stages.length - 1} onClick={() => moveStage(index, 1)}><Icon name="arrow-down" /></Button>
-                <Button appearance="subtle" aria-label={`Remover estado ${index + 1}`} onClick={() => set({ stages: removeStage(draft.stages, index) })}><Icon name="square-x" /></Button>
+                <Button aria-label={`Subir estado ${index + 1}`} isDisabled={index === 0} onClick={() => moveStage(index, -1)}><Icon name="arrow-up" /></Button>
+                <Button aria-label={`Descer estado ${index + 1}`} isDisabled={index === draft.stages.length - 1} onClick={() => moveStage(index, 1)}><Icon name="arrow-down" /></Button>
+                <Button aria-label={`Remover estado ${index + 1}`} onClick={() => set({ stages: removeStage(draft.stages, index) })}><Icon name="square-x" /></Button>
               </span>
               <div className="task-models__stage-sub">
                 <fieldset className="task-models__targets">
@@ -284,14 +284,14 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
           </p>
         )}
         <div className="task-models__stage task-models__stage--final"><span className="task-models__n">{draft.stages.length + 1}</span><span>Concluída (final, fixa) · Cancelada sempre disponível</span></div>
-        <div><Button isDisabled={draft.stages.length >= 20} onClick={() => set({ stages: [...draft.stages, emptyStage()] })}>Adicionar estado</Button></div>
+        <div><Button action="add" isDisabled={draft.stages.length >= 20} onClick={() => set({ stages: [...draft.stages, emptyStage()] })}>Adicionar estado</Button></div>
       </div>
       {problem && <p className="route-state" role="alert">{problem}</p>}
       <div className="task-models__footer">
         <span>Alterações valem para tarefas criadas depois da publicação.</span>
         <span className="task-models__buttons">
-          {model && <Button isDisabled={saving} onClick={() => void archive()}>Arquivar modelo</Button>}
-          <Button appearance="primary" type="submit" isDisabled={saving}>{`Publicar versão ${nextVersion}`}</Button>
+          {model && <Button action="interrupt" isDisabled={saving} onClick={() => void archive()}>Arquivar modelo</Button>}
+          <Button action="confirm" type="submit" isDisabled={saving}>{`Publicar versão ${nextVersion}`}</Button>
         </span>
       </div>
     </form>

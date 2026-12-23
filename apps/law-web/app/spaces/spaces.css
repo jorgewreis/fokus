@@ -112,8 +112,6 @@
 .cond-preview input, .cond-preview select { border: 1px solid light-dark(#d9d4e0, oklch(0.347 0.028 250)); border-radius: var(--law-radius-md); padding: 7px 10px; background: light-dark(#fff, oklch(0.262 0.028 250)); font: inherit; font-weight: 400; }
 @media (max-width: 1000px) { .spaces-builder { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .cond-preview label { transition: none; } }
-.spaces-form button[type='submit']:not(:disabled) { background: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); color: light-dark(#fff, oklch(0.262 0.028 250)); }
-.spaces-form button[type='submit']:not(:disabled):hover { background: light-dark(#4a2a70, oklch(0.832 0.1 301.9)); }
 .cond-leaf { flex-wrap: nowrap; }
 .cond-leaf select { max-width: 150px; }
 .cond-leaf input { max-width: 120px; }

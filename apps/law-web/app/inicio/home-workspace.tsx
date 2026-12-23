@@ -183,7 +183,7 @@ function AddMenu({ layout, permissions, onChange, canManage, hasLocks, persisted
 
   return (
     <div className="central-display" ref={root}>
-      <button ref={trigger} type="button" className="central-display__trigger" aria-expanded={open} aria-controls="home-add-panel" onClick={() => setOpen(!open)}>
+      <button ref={trigger} type="button" className="fs-btn act-edit central-display__trigger" aria-expanded={open} aria-controls="home-add-panel" onClick={() => setOpen(!open)}>
         Adicionar cartão
       </button>
       {open && (
@@ -203,7 +203,7 @@ function AddMenu({ layout, permissions, onChange, canManage, hasLocks, persisted
               </div>
             );
           })}
-          <button type="button" className="central-display__reset" onClick={() => { onChange(persistedLocked.reduce(addCard, resetLayout())); setOpen(false); }}>
+          <button type="button" className="fs-btn act-clear act-sm central-display__reset" onClick={() => { onChange(persistedLocked.reduce(addCard, resetLayout())); setOpen(false); }}>
             Restaurar disposição padrão
           </button>
           {canManage && (

@@ -67,7 +67,7 @@ function CentralBoard() {
   const preference = useCentralLayout();
   const { layout, loaded, usingDefault, commit } = preference;
 
-  if (failed) return <Notice title="Não foi possível carregar o painel" alert><p>O serviço do Fokus Law não respondeu. Nenhuma informação foi alterada.</p><Button onClick={reload}>Tentar novamente</Button></Notice>;
+  if (failed) return <Notice title="Não foi possível carregar o painel" alert><p>O serviço do Fokus Law não respondeu. Nenhuma informação foi alterada.</p><Button action="retry" onClick={reload}>Tentar novamente</Button></Notice>;
   if (empty) return <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
   if (!base || (!loaded && !usingDefault)) return <LoadingState variant="cards" label="Carregando o painel…" count={6} />;
 

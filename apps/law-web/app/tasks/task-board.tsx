@@ -286,7 +286,7 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
       >
         {liveMessage ? <p className="task-muted">{liveMessage}</p> : null}
         {feedback?.retry ? (
-          <Button appearance="subtle" onClick={retryMove} isDisabled={busy}>Tentar novamente</Button>
+          <Button action="retry" onClick={retryMove} isDisabled={busy}>Tentar novamente</Button>
         ) : null}
       </div>
       <AnimatePresence>
