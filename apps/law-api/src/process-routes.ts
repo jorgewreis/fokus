@@ -107,7 +107,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
   registerSectorMoveRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
 
   app.get<{ Querystring: {
-    q?: string; limit?: number; sector?: string; class?: string; priority?: LawLegalPriorityCode;
+    q?: string; limit?: number; page?: number; sector?: string; class?: string; priority?: LawLegalPriorityCode;
     hasNews?: boolean; restricted?: boolean; situation?: string;
     sectorOrigin?: 'manual' | 'model' | 'datajud' | 'none';
   } }>('/processes', {
@@ -122,21 +122,22 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
         // Origem da movimentação de setor atual (REI-860).
         sectorOrigin: { type: 'string', enum: ['manual', 'model', 'datajud', 'none'] },
         limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
+        // Página numerada (REI-924): a resposta traz o total com os mesmos filtros e a página de fato devolvida.
+        page: { type: 'integer', minimum: 1, maximum: 100_000, default: 1 },
       } },
       response: { 200: lawProcessListSchema },
     },
     config: { permission: 'process.read' },
   }, async (request) => {
     const { session, authorization } = lawContext(request);
-    const processesList = await lists.list(session, authorization.role, {
-      query: request.query.q, limit: request.query.limit ?? 50, sector: request.query.sector,
+    return lists.list(session, authorization.role, {
+      query: request.query.q, limit: request.query.limit ?? 50, page: request.query.page ?? 1, sector: request.query.sector,
       className: request.query.class, priority: request.query.priority,
       ...(request.query.hasNews === true ? { hasNews: true } : {}),
       ...(request.query.restricted === true ? { restricted: true } : {}),
       ...(request.query.situation !== undefined ? { situation: request.query.situation } : {}),
       ...(request.query.sectorOrigin !== undefined ? { sectorOrigin: request.query.sectorOrigin } : {}),
     });
-    return { processes: processesList };
   });
 
   app.get<{ Querystring: ProcessSummaryFilter }>('/processes/summary', {

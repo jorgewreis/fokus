@@ -290,8 +290,11 @@ export const lawProcessListItemSchema = {
 };
 
 export const lawProcessListSchema = {
-  type: 'object', additionalProperties: false, required: ['processes'],
-  properties: { processes: { type: 'array', maxItems: 100, items: lawProcessListItemSchema } },
+  type: 'object', additionalProperties: false, required: ['processes', 'total', 'page', 'pageSize'],
+  properties: {
+    processes: { type: 'array', maxItems: 100, items: lawProcessListItemSchema },
+    total: { type: 'integer', minimum: 0 }, page: { type: 'integer', minimum: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 100 },
+  },
 };
 
 const lawProcessSummaryCountSchema = {

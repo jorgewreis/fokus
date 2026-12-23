@@ -28392,6 +28392,17 @@
             "in": "query",
             "name": "limit",
             "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000,
+              "default": 1
+            },
+            "in": "query",
+            "name": "page",
+            "required": false
           }
         ],
         "responses": {
@@ -28403,7 +28414,10 @@
                   "type": "object",
                   "additionalProperties": false,
                   "required": [
-                    "processes"
+                    "processes",
+                    "total",
+                    "page",
+                    "pageSize"
                   ],
                   "properties": {
                     "processes": {
@@ -28595,6 +28609,19 @@
                           }
                         }
                       }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "page": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "pageSize": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 100
                     }
                   }
                 }

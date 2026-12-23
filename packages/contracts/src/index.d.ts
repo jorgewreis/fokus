@@ -234,6 +234,14 @@ export interface LawProcessListItem {
   createdAt: string;
 }
 
+/** Uma página do Acervo (REI-924): `total` conta os processos visíveis ao perfil com os mesmos filtros. */
+export interface LawProcessList {
+  processes: LawProcessListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 /** Uma contagem do painel; `label` nulo é "sem situação" ou "classe não informada". */
 export interface LawProcessSummaryCount {
   label: string | null;

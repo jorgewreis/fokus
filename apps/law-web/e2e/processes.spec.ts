@@ -934,7 +934,8 @@ test('opens the process detail from ?cnj= and keeps the URL in sync', async ({ p
 
   await detail.getByRole('button', { name: 'Fechar' }).click();
   await expect(detail).toHaveCount(0);
-  await expect(page).toHaveURL(/\/processos\/acervo\/?$/);
+  // O texto do campo fica no endereço (REI-924); o processo e a página 1, não.
+  await expect(page).toHaveURL((url) => url.pathname.replace(/\/$/, '') === '/processos/acervo' && url.search === `?q=${cnj}`);
 });
 
 test('keeps the open panel situation after saving while the list reloads', async ({ page }) => {

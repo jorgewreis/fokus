@@ -11,7 +11,8 @@ export function announceRepeatedSearch(href: string) {
 
 /**
  * Campo de busca de uma lista, preenchido pelo `q` do endereço que a busca geral escreve (REI-891). Vale também com a
- * tela já aberta; sem `q` (voltar da busca), a lista volta inteira. O que a pessoa digita no campo não vai ao endereço.
+ * tela já aberta; sem `q` (voltar da busca), a lista volta inteira. O que a pessoa digita no campo não vai ao endereço,
+ * salvo no Acervo ao trocar de página ou abrir um processo, para voltar à mesma lista (REI-924).
  */
 export function useSoughtText(sought: string | null, initial: string = sought ?? '') {
   const [query, setQuery] = useState(initial);

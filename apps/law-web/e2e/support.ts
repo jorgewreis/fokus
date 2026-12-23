@@ -91,6 +91,12 @@ function unitWideFallback(key: string): string {
   return key.replace(/^GET \/workspaces\/all\/(tasks|central\/history|central\/deadlines|notifications|signatures)$/, 'GET /workspaces/space/$1');
 }
 
+/** A lista do Acervo responde uma página com o total (REI-924); quem só simula os processos recebe a página única. */
+function withPage(key: string, body: unknown): unknown {
+  const listed = key === 'GET /processes' ? (body as { processes?: unknown } | undefined)?.processes : undefined;
+  return Array.isArray(listed) ? { total: listed.length, page: 1, pageSize: 50, ...(body as object) } : body;
+}
+
 export async function mockApi(page: Page, replies: Replies, menuEntry = false): Promise<Call[]> {
   const calls: Call[] = [];
   // O menu já entrou nesta sessão: os testes medem o painel parado. A entrada tem o teste dela (menu-entrada.spec.ts).
@@ -104,7 +110,7 @@ export async function mockApi(page: Page, replies: Replies, menuEntry = false): 
     const entry = replies[key] ?? replies[unitWideFallback(key)] ?? { status: 404, body: { error: 'not_found' } };
     const reply = typeof entry === 'function' ? entry(url, sent) : entry;
     await reply.hold;
-    await route.fulfill({ status: reply.status, headers: cors, contentType: 'application/json', body: reply.body === undefined ? '' : JSON.stringify(reply.body) });
+    await route.fulfill({ status: reply.status, headers: cors, contentType: 'application/json', body: reply.body === undefined ? '' : JSON.stringify(withPage(key, reply.body)) });
   });
   return calls;
 }

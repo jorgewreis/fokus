@@ -95,6 +95,19 @@ Listas que podem crescer sem limite (pessoas, registros da auditoria) respondem 
 - `nextCursor: null` encerra; cursor fora do formato responde 400 `invalid_cursor`.
 - A tela acrescenta a página com um "Mostrar mais" e descarta as páginas extras quando a busca muda.
 
+## Página numerada
+
+Quando a tela mostra "Página 3 de 26" e deixa escolher a página, a lista usa `LIMIT`/`OFFSET` e conta o total. É o caso de
+tarefas, expedições e, desde a REI-924, do Acervo (`GET /processes`), com a mesma navegação no computador e no celular:
+
+```json
+{ "processes": [...], "total": 1300, "page": 3, "pageSize": 50 }
+```
+
+- `total` usa o mesmo `WHERE` da lista, inclusive a visibilidade: processo que o perfil não lê não entra na conta.
+- O `ORDER BY` termina no identificador, para a ordem não variar entre páginas.
+- No Acervo, `page` além da última responde a última; a tela mostra a `page` recebida, não a pedida.
+
 ## Composição e OpenAPI
 
 `law-routes.ts` registra todas as rotas na ordem da produção e recebe por parâmetro o que depende do ambiente (banco,

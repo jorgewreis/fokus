@@ -1,12 +1,12 @@
 'use client';
 
 import { Button, Checkbox, DataTable, Icon, LoadingState, PageShell, StateCard } from '@fokus/ui';
-import { LAW_LEGAL_PRIORITY_CODES, LAW_PROCESS_UNIT_SITUATIONS, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
+import { LAW_LEGAL_PRIORITY_CODES, LAW_PROCESS_UNIT_SITUATIONS, type LawLegalPriorityCode, type LawProcess, type LawProcessList, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSoughtText } from '../sought-text';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { addTransitionType, startTransition, useEffect, useState } from 'react';
+import { addTransitionType, startTransition, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence } from 'motion/react';
 import dynamic from 'next/dynamic';
@@ -50,8 +50,6 @@ const AcervoFilters = dynamic(() => import('./acervo-filters').then((panel) => p
 // O card do processo chega logo depois da lista, com os próprios estilos: abrir o primeiro processo não espera a rede.
 const loadCard = () => import('./process-card').then((card) => card.ProcessCard);
 const ProcessCard = dynamic(loadCard, { ssr: false });
-/** Quantos processos a API devolve por consulta (padrão de GET /processes). */
-const LIST_LIMIT = 50;
 
 const noOptions: string[] = [];
 const noTargets: Array<{ id: string; name: string }> = [];
@@ -106,7 +104,11 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const deepCnj = params.get('cnj')?.trim() || null;
   const registeredLevel = parseSecrecyLevel(params.get('sigilo') ?? '');
   const registeredOk = Boolean(registeredCnj) && registeredLevel !== null;
-  const [query, setQuery] = useSoughtText(params.get('q'), deepCnj ?? params.get('q') ?? '');
+  const soughtText = params.get('q') ?? '';
+  // Página da lista (REI-924), no endereço com o texto buscado: quem abre um processo e volta cai na mesma página.
+  const pageParam = /^[1-9]\d{0,4}$/.test(params.get('pagina') ?? '') ? Number(params.get('pagina')) : null;
+  const [query, setQuery] = useSoughtText(params.get('q'), pageParam === null ? deepCnj ?? soughtText : soughtText);
+  const panel = useRef<HTMLElement>(null);
   const [shown, setShown] = useState<Column[]>(defaultColumns);
   const [menuOpen, setMenuOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -145,15 +147,22 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     || (LAW_PROCESS_UNIT_SITUATIONS as readonly string[]).includes(situationFilter ?? '');
   if (situationOk && situationFilter) search.set('situation', situationFilter);
   if (sectorOriginFilter) search.set('sectorOrigin', sectorOriginFilter);
+  // A página vale para o texto com que foi pedida: outra busca começa na primeira.
+  const askedPage = query.trim() === soughtText.trim() ? pageParam ?? 1 : 1;
+  if (askedPage > 1) search.set('page', String(askedPage));
   const suffix = search.toString() ? `?${search.toString()}` : '';
   // Ao mudar a busca ou um filtro, a lista anterior fica na tela até chegar a nova (keepPreviousData), como antes.
-  const list = useQuery({ ...lawQuery<{ processes: LawProcessListItem[] }>(`/processes${suffix}`), placeholderData: keepPreviousData });
+  const list = useQuery({ ...lawQuery<LawProcessList>(`/processes${suffix}`), placeholderData: keepPreviousData });
   const view: View = list.data ? { status: 'ready', items: list.data.processes }
     : list.isError && !list.isFetching ? { status: 'failed' } : { status: 'loading' };
   // Classes e setores são complementos dos filtros: sem eles, a lista segue igual.
   const summary = useQuery(lawQuery<LawProcessSummary>('/processes/summary')).data;
   const classOptions = summary?.classes.flatMap((entry) => (entry.label ? [entry.label] : [])) ?? noOptions;
-  const total = summary?.total;
+  const total = list.data?.total ?? 0;
+  const page = list.data?.page ?? 1;
+  const pageSize = list.data?.pageSize ?? 1;
+  const lastPage = Math.max(Math.ceil(total / pageSize), 1);
+  const turning = list.isPlaceholderData;
   const targets = useQuery(lawQuery<{ sectors: Array<{ id: string; name: string }> }>('/process-sectors')).data?.sectors ?? noTargets;
   /** Relê a lista, o resumo e o card aberto depois de uma mudança (setor, cadastro ou edição no card). */
   const reload = () => void invalidateLaw('/processes');
@@ -228,6 +237,8 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
 
   function writeParams(changes: Record<string, string | null>) {
     const next = new URLSearchParams(params.toString());
+    // Um filtro novo começa na primeira página; abrir ou fechar um processo não muda de página.
+    if (Object.keys(changes).some((key) => key !== 'cnj')) next.delete('pagina');
     for (const [key, value] of Object.entries(changes)) {
       if (value) next.set(key, value);
       else next.delete(key);
@@ -235,7 +246,15 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     const qs = next.toString();
     router.replace(qs ? `/processos/acervo?${qs}` : '/processos/acervo', { scroll: false });
   }
-  const writeCnjParam = (cnj: string | null) => writeParams({ cnj });
+  /** Troca de página: fecha o card, solta a seleção e volta ao topo da lista, que recebe o foco. */
+  function goToPage(next: number) {
+    setSelectedCnj(null);
+    setPanelPatch(null);
+    setPicked(new Set());
+    writeParams({ q: query.trim() || null, pagina: next > 1 ? String(next) : null, cnj: null, cadastrado: null, sigilo: null });
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: 'start' });
+  }
   const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter || newsFilter || restrictedFilter || situationOk || sectorOriginFilter);
   function clearFilters() {
     setQuery('');
@@ -259,11 +278,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     ...(newsFilter ? [{ param: 'novidade', text: 'Com novidade' }] : []),
     ...(restrictedFilter ? [{ param: 'restritos', text: 'Restritos' }] : []),
   ];
-  // A API devolve no máximo LIST_LIMIT processos: com a lista cheia, o total só é conhecido sem busca nem filtro.
-  const listedCount = view.status === 'ready' ? view.items.length : null;
-  const full = listedCount === LIST_LIMIT;
-  const count = listedCount === null ? '' : !full ? (listedCount === 1 ? '1 processo' : `${listedCount} processos`)
-    : !filtering && total !== undefined && total >= listedCount ? `${listedCount} de ${total.toLocaleString('pt-BR')}` : `${listedCount} primeiros`;
+  const count = view.status !== 'ready' ? '' : total === 1 ? '1 processo' : `${total.toLocaleString('pt-BR')} processos`;
 
   // Abrir, trocar e fechar o card acontecem numa transição: o <ViewTransition> do card desliza para dentro, para fora ou
   // esmaece de um processo para o outro (motion.css). Sem movimento, a transição dura zero e o card troca na hora.
@@ -272,7 +287,8 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
       if (selectedCnj && selectedCnj !== item.cnj) addTransitionType(PROCESS_SWAP);
       setSelectedCnj(item.cnj);
       setPanelPatch(null);
-      writeCnjParam(item.cnj);
+      // Com a página e a busca no endereço, voltar da página do processo devolve esta mesma lista.
+      writeParams({ cnj: item.cnj, q: query.trim() || null, pagina: String(page) });
     });
   }
 
@@ -280,7 +296,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     startTransition(() => {
       setSelectedCnj(null);
       setPanelPatch(null);
-      writeCnjParam(null);
+      writeParams({ cnj: null, pagina: page > 1 ? String(page) : null });
     });
   }
 
@@ -300,7 +316,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         {!listed && view.status === 'ready' ? '. Ele pode não aparecer nesta lista se o seu perfil não lê esse grau de sigilo.' : '.'}
       </p>
     )}
-    <section className="tasks-panel processes-panel law-glass" aria-label="Lista de processos">
+    <section ref={panel} tabIndex={-1} className="tasks-panel processes-panel law-glass" aria-label="Lista de processos">
       <div className="processes-toolbar">
         <div className="processes-filters">
           <input type="search" placeholder="Buscar por CNJ ou nome da parte" aria-label="Buscar por CNJ ou nome da parte" value={query}
@@ -419,9 +435,21 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             } },
           ]} />
       )}
+      {view.status === 'ready' && lastPage > 1 && (
+        <footer className="tasks-footer processes-pages" aria-busy={turning || undefined}>
+          <span role="status">{((page - 1) * pageSize + 1).toLocaleString('pt-BR')}–{((page - 1) * pageSize + view.items.length).toLocaleString('pt-BR')} de {total.toLocaleString('pt-BR')} processos</span>
+          <nav aria-label="Paginação">
+            <Button appearance="subtle" isDisabled={turning || page <= 1} onClick={() => goToPage(page - 1)}>Anterior</Button>
+            <label>Página <select value={page} disabled={turning} onChange={(event) => goToPage(Number(event.target.value))}>
+              {Array.from({ length: lastPage }, (_, index) => <option key={index} value={index + 1}>{index + 1}</option>)}
+            </select> de {lastPage}</label>
+            <Button appearance="subtle" isDisabled={turning || page >= lastPage} onClick={() => goToPage(page + 1)}>Próxima</Button>
+          </nav>
+        </footer>
+      )}
       <AnimatePresence>
         {filtersOpen && (
-          <AcervoFilters filters={filters} result={view.status === 'ready' && !full ? count : null} filtering={chips.length > 0}
+          <AcervoFilters filters={filters} result={count || null} filtering={chips.length > 0}
             onChange={(param, value) => writeParams({ [param]: value })} onClear={clearFilters} onClose={() => setFiltersOpen(false)} />
         )}
       </AnimatePresence>
