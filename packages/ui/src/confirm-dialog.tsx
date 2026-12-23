@@ -10,7 +10,7 @@ export type ConfirmOptions = {
   message: string;
   confirmLabel: string;
   cancelLabel?: string;
-  /** Destructive choices paint the confirm button as a warning. */
+  /** Destructive choices paint the confirm button in the delete colors. */
   tone?: 'danger' | 'default';
 };
 export type AskConfirm = (options: ConfirmOptions) => Promise<boolean>;
@@ -66,8 +66,8 @@ function ConfirmDialog({ title, message, confirmLabel, cancelLabel = 'Cancelar',
       <p id={`${id}-message`}>{message}</p>
       <div className="confirm-dialog__actions">
         {/* The safe answer takes the focus, so Enter right away keeps what the user has. */}
-        <Button autoFocus onClick={() => onAnswer(false)}>{cancelLabel}</Button>
-        <Button appearance={tone === 'danger' ? 'danger' : 'primary'} onClick={() => onAnswer(true)}>{confirmLabel}</Button>
+        <Button action="cancel" autoFocus onClick={() => onAnswer(false)}>{cancelLabel}</Button>
+        <Button action={tone === 'danger' ? 'delete-final' : 'confirm'} onClick={() => onAnswer(true)}>{confirmLabel}</Button>
       </div>
     </Dialog>
   );

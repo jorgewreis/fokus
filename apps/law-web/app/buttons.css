@@ -1,0 +1,52 @@
+/* Botões por tipo de ação (REI-930; grupos, visual "vidro e neon" e ênfase aprovados por Jorge em 23/12/2026).
+   A classe act-<ação> vem de `Button action="…"` ou, em <a> e <button> nativos, é escrita junto de fs-btn. Cada grupo define
+   duas cores: --act (contorno, tinta do vidro e brilho) e --act-ink (texto e ícone). Regra de uso: docs/design/botoes.md.
+   Em repouso o neon é um contorno discreto; ele acende com o mouse, o toque ou o foco. */
+.fs-btn:is(.act-create, .act-advance) { --act: light-dark(#8a5cf0, #bd9dff); --act-ink: light-dark(#4a1f9c, #efe6ff); --act-fill: 30%; }
+.fs-btn.act-confirm { --act: light-dark(#17a583, #5fe0bd); --act-ink: light-dark(#0b5a47, #c9f7ea); --act-fill: 22%; }
+.fs-btn:is(.act-delete, .act-delete-final) { --act: light-dark(#e0486a, #ff8fa6); --act-ink: light-dark(#9c1c39, #ffd0d9); }
+.fs-btn.act-delete-final { --act-fill: 32%; --act-ink: light-dark(#7a0f29, #ffe6eb); }
+.fs-btn.act-interrupt { --act: light-dark(#d99321, #f2b95c); --act-ink: light-dark(#744700, #ffe1ae); }
+.fs-btn:is(.act-open, .act-edit, .act-export, .act-retry, .act-mark, .act-add) { --act: light-dark(#a47cf3, #bd9dff); --act-ink: light-dark(#5a2fb0, #f0e8ff); }
+.fs-btn:is(.act-back, .act-cancel, .act-step) { --act: light-dark(#9a94a8, #93a2b8); --act-ink: light-dark(#4f4959, #dbe3ec); }
+.fs-btn.act-clear { --act-ink: light-dark(#5a2fb0, #d9c7ff); }
+
+.fs-btn.fs-btn[class*=' act-'] {
+  border: 1.5px solid color-mix(in srgb, var(--act) 50%, transparent);
+  color: var(--act-ink);
+  background: linear-gradient(105deg, light-dark(rgb(255 255 255 / .6), rgb(255 255 255 / .05)) 0 38%, transparent calc(38% + 1px)) color-mix(in srgb, var(--act) var(--act-fill, 8%), transparent);
+  box-shadow: none;
+  font-weight: 600; text-decoration: none; white-space: nowrap;
+  transition: border-color var(--law-motion-duration-quick), background-color var(--law-motion-duration-quick), box-shadow var(--law-motion-duration-quick);
+}
+.fs-btn.fs-btn[class*=' act-']:not(:disabled):is(:hover, :active, :focus-visible, [aria-expanded='true']) {
+  border-color: var(--act);
+  background-color: color-mix(in srgb, var(--act) calc(var(--act-fill, 8%) + 10%), transparent);
+  box-shadow: 0 0 16px -1px color-mix(in srgb, var(--act) 65%, transparent), inset 0 0 10px -4px var(--act);
+}
+/* Voltar e Limpar não competem com a ação: um só firma o contorno, o outro só sublinha. */
+.fs-btn.fs-btn[class*=' act-']:is(.act-back, .act-cancel, .act-step):not(:disabled) { box-shadow: none; }
+.fs-btn.fs-btn[class*=' act-'].act-clear.act-clear.act-clear { border-color: transparent; background: none; box-shadow: none; padding-inline: 6px; }
+.fs-btn.fs-btn[class*=' act-'].act-clear:not(:disabled):hover { text-decoration: underline; text-underline-offset: 3px; }
+.fs-btn.fs-btn[class*=' act-']:disabled { opacity: .5; cursor: not-allowed; }
+.fs-btn.fs-btn.act-sm { height: 30px; min-height: 30px; min-block-size: 30px; padding-inline: 10px; font-size: 12.5px; }
+
+/* O ícone da ação. Quem traz o próprio ícone fica com ele. */
+.fs-btn[class*=' act-']:not(.act-step)::before { content: ''; flex: none; width: 15px; height: 15px; background: currentColor; mask: var(--act-icon) center / contain no-repeat; }
+.fs-btn[class*=' act-']:has(> .law-icon)::before { content: none; }
+.act-create, .act-add { --act-icon: url("./button-icons/create.svg"); }
+.act-advance { --act-icon: url("./button-icons/advance.svg"); }
+.act-confirm, .act-mark { --act-icon: url("./button-icons/confirm.svg"); }
+.act-delete, .act-delete-final { --act-icon: url("./button-icons/delete.svg"); }
+.act-interrupt { --act-icon: url("./button-icons/interrupt.svg"); }
+.act-open { --act-icon: url("./button-icons/open.svg"); }
+.act-edit { --act-icon: url("./button-icons/edit.svg"); }
+.act-export { --act-icon: url("./button-icons/export.svg"); }
+.act-retry { --act-icon: url("./button-icons/retry.svg"); }
+.act-back { --act-icon: url("./button-icons/back.svg"); }
+.act-cancel { --act-icon: url("./button-icons/cancel.svg"); }
+.act-clear { --act-icon: url("./button-icons/clear.svg"); }
+
+@media (max-width: 767px) { .fs-btn.fs-btn.act-sm { height: 36px; min-height: 36px; min-block-size: 36px; } }
+@media (prefers-reduced-motion: reduce) { .fs-btn.fs-btn[class*=' act-'] { transition: none; } }
+@media (forced-colors: active) { .fs-btn.fs-btn[class*=' act-'] { border-color: ButtonText; } .fs-btn[class*=' act-']::before { background: ButtonText; } }

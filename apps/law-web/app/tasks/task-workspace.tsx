@@ -114,7 +114,7 @@ function Workspaces({ allowed }: { allowed: Allowed }) {
   if (failed) {
     return (
       <Notice title="Não foi possível carregar os espaços de trabalho" alert>
-        <Button onClick={() => void spacesQuery.refetch()}>Tentar novamente</Button>
+        <Button action="retry" onClick={() => void spacesQuery.refetch()}>Tentar novamente</Button>
       </Notice>
     );
   }
@@ -428,7 +428,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
           </button>
           <hr className="tool-menu__sep" />
           <button type="button" aria-expanded={filtersOpen} aria-controls="task-filters" onClick={() => setFiltersOpen((value) => !value)}>Mais filtros</button>
-          {filtering && <button type="button" onClick={clearFilters}>Limpar filtros</button>}
+          {filtering && <button className="fs-btn act-clear" type="button" onClick={clearFilters}>Limpar filtros</button>}
         </ToolMenu>
         <ToolMenu label="Display">
           <ColumnMenu columns={preferences.columns} disabled={!loaded} onChange={(columns) => update({ ...preferences, columns })} />
@@ -443,8 +443,8 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
         </ToolMenu>
         {allowed('work.create') && (
           <ToolMenu label="Nova">
-            <button type="button" data-close-menu disabled={!canCreate || !catalog?.workflow || (canAssign && !creationCandidates)} onClick={() => setCreating('task')}>Nova tarefa</button>
-            <button type="button" data-close-menu disabled={!canCreate || (canAssign && !creationCandidates)} onClick={() => setCreating('expedition')}>Nova expedição</button>
+            <button className="fs-btn act-create" type="button" data-close-menu disabled={!canCreate || !catalog?.workflow || (canAssign && !creationCandidates)} onClick={() => setCreating('task')}>Nova tarefa</button>
+            <button className="fs-btn act-create" type="button" data-close-menu disabled={!canCreate || (canAssign && !creationCandidates)} onClick={() => setCreating('expedition')}>Nova expedição</button>
             {aggregate && <p className="tool-menu__label tasks-scope-note">Para cadastrar, escolha o espaço de trabalho.</p>}
           </ToolMenu>
         )}
@@ -458,7 +458,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
 
       {candidateFailures.length > 0 && (
         <p className="tasks-alert" role="alert">Não foi possível carregar as pessoas disponíveis para atribuição.{' '}
-          <button type="button" className="fs-btn fs-btn-sm" onClick={retryCandidates}>Tentar novamente</button>
+          <button type="button" className="fs-btn act-retry act-sm" onClick={retryCandidates}>Tentar novamente</button>
         </p>
       )}
 
@@ -492,7 +492,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
         <div className="tasks-report" role="status">
           <p>{report.done} de {plural(report.total, 'tarefa atualizada', 'tarefas atualizadas')}.</p>
           {report.failures.length > 0 && <ul>{report.failures.map((failure) => <li key={failure.id}>{failure.title}: {failure.reason}.</li>)}</ul>}
-          <Button appearance="subtle" onClick={() => setReport(null)}>Fechar</Button>
+          <Button action="cancel" onClick={() => setReport(null)}>Fechar</Button>
         </div>
       )}
 
@@ -501,13 +501,13 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
         {!pending && error === 'failed' && (
           <Notice title={list ? 'Não foi possível atualizar a lista' : 'Não foi possível carregar as tarefas'} alert>
             <p>{list ? 'Os dados exibidos podem estar desatualizados.' : 'O serviço do Fokus Law não respondeu.'}</p>
-            <Button onClick={reload}>Tentar novamente</Button>
+            <Button action="retry" onClick={reload}>Tentar novamente</Button>
           </Notice>
         )}
         {!list && (pending || !error) && <LoadingState variant="list" label="Carregando tarefas…" />}
         {view !== 'calendar' && list && list.visibleTotal === 0 && <EmptyState illustration="tasks" title="Nenhuma tarefa"><p>Ainda não há tarefas visíveis para você {aggregate ? 'nos espaços da unidade' : 'neste espaço'}.</p></EmptyState>}
         {view !== 'calendar' && list && list.visibleTotal > 0 && list.total === 0 && (
-          <EmptyState illustration="search" title="Nenhuma tarefa corresponde à busca" action={<Button onClick={clearFilters}>Limpar filtros</Button>}>
+          <EmptyState illustration="search" title="Nenhuma tarefa corresponde à busca" action={<Button action="clear" onClick={clearFilters}>Limpar filtros</Button>}>
             <p>Altere a busca ou os filtros para ver outras tarefas.</p>
           </EmptyState>
         )}
@@ -597,9 +597,9 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
         <footer className="tasks-footer">
           <span>Exibindo {list.items.length} de {plural(list.total, 'tarefa', 'tarefas')} · {list.pageSize} por página</span>
           <nav aria-label="Paginação">
-            <Button appearance="subtle" isDisabled={running || refreshing || pending || page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
+            <Button action="step" isDisabled={running || refreshing || pending || page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
             <span>Página {page} de {lastPage}</span>
-            <Button appearance="subtle" isDisabled={running || refreshing || pending || page >= lastPage} onClick={() => setPage(page + 1)}>Próxima</Button>
+            <Button action="step" isDisabled={running || refreshing || pending || page >= lastPage} onClick={() => setPage(page + 1)}>Próxima</Button>
           </nav>
         </footer>
       )}

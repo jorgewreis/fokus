@@ -54,7 +54,7 @@ export default function NoticeBellPanel({ data, failed, onClose }: { data: Bell 
               ))}
             </ul>
           )}
-          {unreadIds.length > 0 && <button type="button" className="notice-bell__action" onClick={markAllRead}>Marcar todos como lidos</button>}
+          {unreadIds.length > 0 && <button type="button" className="fs-btn act-mark act-sm notice-bell__action" onClick={markAllRead}>Marcar todos como lidos</button>}
         </div>
       ) : <NoticePreferences />}
     </div>
@@ -106,7 +106,7 @@ function NoticePreferences() {
         </tbody>
       </table>
       <p className="notice-bell__hint">Os canais só enviam para contatos verificados. O sino mostra os avisos de qualquer forma.</p>
-      <button type="button" className="notice-bell__action" onClick={test}>Enviar aviso de teste</button>
+      <button type="button" className="fs-btn act-open act-sm notice-bell__action" onClick={test}>Enviar aviso de teste</button>
       <p className="notice-bell__hint" role="status">
         {state === 'saved' ? 'Preferência salva.' : state === 'failed' ? 'Não foi possível salvar. Tente de novo.' : state === 'tested' ? 'Aviso de teste enviado ao sino.' : ''}
       </p>

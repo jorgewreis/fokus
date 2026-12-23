@@ -58,7 +58,8 @@
 .ag-form { display: grid; gap: 12px; }
 .ag-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ag-form select, .ag-form textarea, .ag-drawer select { width: 100%; font: inherit; border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.028 250)); border-radius: var(--law-radius-md); padding: 6px 8px; background: light-dark(#fff, oklch(0.262 0.028 250)); }
-.ag-danger { color: light-dark(#B0463A, oklch(0.721 0.141 29.1)); margin-right: auto; }
+/* Excluir fica longe de Salvar. */
+.ag-form .act-delete { margin-right: auto; }
 .ag-suggestions { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; }
 .ag-suggestions label { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; }
 .ag-suggestions small { display: block; color: var(--law-ink-soft); }

@@ -127,7 +127,7 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
           </div>
           {canManage && (
             <div className="processes-actions-group">
-              <Button appearance="primary" onClick={() => setTarget({ mode: 'create' })}>Cadastrar pessoa</Button>
+              <Button action="create" onClick={() => setTarget({ mode: 'create' })}>Cadastrar pessoa</Button>
             </div>
           )}
         </div>
@@ -135,12 +135,12 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
         {view.status === 'failed' && (
           <StateCard tone="alert" title="Não foi possível carregar as pessoas">
             <p>Nenhuma informação foi alterada. Tente de novo em instantes.</p>
-            <Button onClick={() => void pages.refetch()}>Tentar de novo</Button>
+            <Button action="retry" onClick={() => void pages.refetch()}>Tentar de novo</Button>
           </StateCard>
         )}
         {view.status === 'ready' && view.people.length === 0 && (
           <EmptyState illustration={filtering ? 'search' : 'people'} title={filtering ? 'Nenhuma pessoa encontrada' : 'Nenhuma pessoa cadastrada'}
-            action={filtering ? <Button onClick={() => { setQuery(''); setNature(''); }}>Limpar filtros</Button> : undefined}>
+            action={filtering ? <Button action="clear" onClick={() => { setQuery(''); setNature(''); }}>Limpar filtros</Button> : undefined}>
             <p>{filtering
               ? 'Confira a grafia do nome ou mude o filtro de natureza.'
               : 'Cadastre as pessoas com documentos, endereços e contatos para vinculá-las depois aos processos.'}</p>
@@ -168,7 +168,7 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
         {view.status === 'ready' && view.nextCursor && (
           <div className="people-limit">
             <p className="panel-note" role="status">Mostrando {view.people.length} pessoas em ordem alfabética. Há mais pessoas cadastradas.</p>
-            <Button onClick={loadMore} isDisabled={view.loadingMore}>{view.loadingMore ? 'Carregando…' : 'Mostrar mais'}</Button>
+            <Button action="step" onClick={loadMore} isDisabled={view.loadingMore}>{view.loadingMore ? 'Carregando…' : 'Mostrar mais'}</Button>
           </div>
         )}
       </section>

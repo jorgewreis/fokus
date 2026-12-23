@@ -115,12 +115,12 @@ export function ProfilesWorkspace() {
   }
 
   const heading = <PageHeading title="Perfis" description="O que cada perfil pode fazer na unidade, com trilha de auditoria."
-    actions={canManage && <button className="fs-btn fs-btn-primary" type="button" onClick={() => setCreating(true)}><span>Novo perfil</span></button>} />;
+    actions={canManage && <button className="fs-btn act-create" type="button" onClick={() => setCreating(true)}><span>Novo perfil</span></button>} />;
 
   if (failed) {
     return <PageShell className="permissions-page perm-page">{heading}
       <p className="permissions-live-notice" role="alert">Não foi possível carregar os perfis desta unidade. Confira sua permissão de acesso e tente novamente.</p>
-      <button className="fs-btn" type="button" onClick={retry}>Tentar novamente</button>
+      <button className="fs-btn act-retry" type="button" onClick={retry}>Tentar novamente</button>
     </PageShell>;
   }
 
@@ -218,7 +218,7 @@ export function ProfilesWorkspace() {
         </div>
         {canManage && <div className="perm-card__footer">
           <p className="task-muted">Permissões de {activeProfile?.displayName ?? 'nenhum perfil'} são salvas uma de cada vez.</p>
-          <button type="button" className="fs-btn fs-btn-primary" disabled={!isDirty || saving} onClick={() => void savePermissions()}>{saving ? 'Salvando…' : 'Salvar permissões'}</button>
+          <button type="button" className="fs-btn act-confirm" disabled={!isDirty || saving} onClick={() => void savePermissions()}>{saving ? 'Salvando…' : 'Salvar permissões'}</button>
         </div>}
       </section>
 
@@ -246,7 +246,7 @@ export function ProfilesWorkspace() {
               {(['judge', 'lead', 'server', 'administrator'] as const).map((role) => <option key={role} value={role}>{roleNames[role]}</option>)}
             </select>}</Field>
             <p className="permissions-form-note">O perfil-base continua controlando as regras de sigilo. Alterações ficam na trilha da unidade.</p>
-            <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setCreating(false)}>Cancelar</button><button type="submit" className="fs-btn fs-btn-primary" disabled={saving}>{saving ? 'Criando…' : 'Criar perfil'}</button></div>
+            <div className="permissions-form-actions"><button type="button" className="fs-btn act-cancel" onClick={() => setCreating(false)}>Cancelar</button><button type="submit" className="fs-btn act-create" disabled={saving}>{saving ? 'Criando…' : 'Criar perfil'}</button></div>
           </form>
         </Dialog>}
     </PageShell>

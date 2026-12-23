@@ -303,8 +303,8 @@ function FilterPanel({ id, base, filter, onFilter, close }: { id: LawHomeCardId;
       {keys.includes('class') && field('Classe', 'class', labelsOf(proc?.classes, filter?.class))}
       {keys.includes('document') && field('Documento', 'document', (Object.keys(documentLabels) as (keyof typeof documentLabels)[]).map((item) => [item, documentLabels[item]] as const))}
       <div className="home-filter__actions">
-        <button type="button" className="central-display__reset" disabled={!filter} onClick={() => { onFilter(id, null); close(); }}>Limpar filtro</button>
-        <button type="button" className="central-display__trigger" onClick={close}>Fechar</button>
+        <button type="button" className="fs-btn act-clear act-sm central-display__reset" disabled={!filter} onClick={() => { onFilter(id, null); close(); }}>Limpar filtro</button>
+        <button type="button" className="fs-btn act-cancel act-sm central-display__trigger" onClick={close}>Fechar</button>
       </div>
     </>
   );

@@ -80,7 +80,7 @@ export function PessoaForm({ mode }: { mode: InvitationMode }) {
   }
 
   const heading = <PageHeading title={text.title} description={text.description}
-    actions={<Link className="fs-btn pf-link" href="/sistema/usuarios">Voltar para Usuários</Link>} />;
+    actions={<Link className="fs-btn act-back" href="/sistema/usuarios">Voltar para Usuários</Link>} />;
 
   if (access.state !== 'ready') {
     const message = {
@@ -102,8 +102,8 @@ export function PessoaForm({ mode }: { mode: InvitationMode }) {
           ? 'A pessoa define a senha e configura o segundo fator (2FA) no primeiro acesso.'
           : 'A pessoa aceita o vínculo com a unidade e passa a aparecer em Usuários.'} Até lá ela aparece como convite pendente, sem acesso.</p>
         <div className="pf-actions">
-          <button type="button" className="fs-btn" onClick={() => setDone(null)}>{mode === 'register' ? 'Cadastrar outra pessoa' : 'Convidar outra pessoa'}</button>
-          <Link className="fs-btn fs-btn-primary pf-link" href="/sistema/usuarios">Ver convites em Usuários</Link>
+          <button type="button" className="fs-btn act-add" onClick={() => setDone(null)}>{mode === 'register' ? 'Cadastrar outra pessoa' : 'Convidar outra pessoa'}</button>
+          <Link className="fs-btn act-open" href="/sistema/usuarios">Ver convites em Usuários</Link>
         </div>
       </section>
     </PageShell>;
@@ -138,8 +138,8 @@ export function PessoaForm({ mode }: { mode: InvitationMode }) {
         </Field>
         {error && <p className="pf-alert" role="alert">{error}</p>}
         <div className="pf-actions">
-          <Link className="fs-btn pf-link" href="/sistema/usuarios">Cancelar</Link>
-          <button type="submit" className="fs-btn fs-btn-primary" disabled={sending} aria-busy={sending}>{sending ? text.sending : text.submit}</button>
+          <Link className="fs-btn act-cancel" href="/sistema/usuarios">Cancelar</Link>
+          <button type="submit" className="fs-btn act-create" disabled={sending} aria-busy={sending}>{sending ? text.sending : text.submit}</button>
         </div>
       </form>
     </PageShell>

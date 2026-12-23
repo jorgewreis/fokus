@@ -49,7 +49,7 @@ export function TaskDataProvider({ base, children }: { base: string; children: R
   if (error === 'failed' && !list) {
     return <StateCard tone="alert" title="Não foi possível carregar as tarefas da central">
       <p>O serviço não respondeu. Nenhuma informação foi alterada.</p>
-      <Button onClick={reload}>Tentar novamente</Button>
+      <Button action="retry" onClick={reload}>Tentar novamente</Button>
     </StateCard>;
   }
   return <TaskDataContext.Provider value={{ list, error, days: history.days ?? [] }}>{children}</TaskDataContext.Provider>;
@@ -106,7 +106,7 @@ export function KpiWidget({ kind }: { kind: KpiId }) {
 export function DeadlinesWidget({ base }: WidgetProps) {
   const { days, failed, reload } = useCentralDeadlines(base);
   const [scope, setScope] = useState<'all' | 'open'>('all');
-  if (failed) return <div className="central-note" role="alert"><p>Não foi possível carregar os prazos.</p><Button onClick={reload}>Tentar novamente</Button></div>;
+  if (failed) return <div className="central-note" role="alert"><p>Não foi possível carregar os prazos.</p><Button action="retry" onClick={reload}>Tentar novamente</Button></div>;
   if (!days) return <LoadingState variant="lines" label="Carregando…" />;
   return (
     <>
@@ -140,7 +140,7 @@ export function PendenciesWidget({ base }: WidgetProps) {
     <ul className="central-pendencies">
       {notices.failed && !notices.list && <li role="alert">
         <span className="central-pendencies__text"><strong>Não foi possível carregar as pendências</strong><small>Nenhuma informação foi alterada.</small></span>
-        <Button onClick={notices.reload}>Tentar novamente</Button>
+        <Button action="retry" onClick={notices.reload}>Tentar novamente</Button>
       </li>}
       {urgent.map((item) => {
         const { dot, meta } = pendency(item);
@@ -155,7 +155,7 @@ export function PendenciesWidget({ base }: WidgetProps) {
       {signatures.failed && !signatures.items
         ? <li role="alert">
           <span className="central-pendencies__text"><strong>Não foi possível carregar as assinaturas</strong><small>O resumo das assinaturas está indisponível.</small></span>
-          <Button onClick={signatures.reload}>Tentar novamente</Button>
+          <Button action="retry" onClick={signatures.reload}>Tentar novamente</Button>
         </li>
         : <li>
           <span className={`central-dot ${waiting ? 'central-dot--soon' : ''}`} aria-hidden="true" />

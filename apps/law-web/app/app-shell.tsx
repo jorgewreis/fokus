@@ -77,7 +77,7 @@ function SessionNotice({ state, onRetry }: { state: Exclude<SessionState, { stat
       <StateCard tone="alert" title="Entre para continuar">
         <FokusSymbol height={64} alt="Fokus" />
         <p>Sua sessão não foi reconhecida. Entre pelo Fokus Cloud; depois do login você volta para cá.</p>
-        <a className="fs-btn fs-btn-primary" href="/auth/login" target="_top">Entrar</a>
+        <a className="fs-btn act-advance" href="/auth/login" target="_top">Entrar</a>
       </StateCard>
     );
   }
@@ -87,7 +87,7 @@ function SessionNotice({ state, onRetry }: { state: Exclude<SessionState, { stat
   return (
     <StateCard tone="alert" title="Não foi possível carregar sua sessão">
       <p>O serviço do Fokus Law não respondeu. Nenhuma informação foi alterada.</p>
-      <Button appearance="primary" onClick={onRetry}>Tentar novamente</Button>
+      <Button action="retry" onClick={onRetry}>Tentar novamente</Button>
     </StateCard>
   );
 }
@@ -172,7 +172,7 @@ function SessionShell({ pathname, initialSession, initialTheme, initialRail, chi
             <strong>Sessão de suporte da plataforma</strong>
             {' '}· chamado {ready.session.support.ticket} · expira às {formatCourtClock(ready.session.support.expiresAt)}
           </span>
-          <Button appearance="primary" onClick={logout} isDisabled={leaving}>Sair do suporte</Button>
+          <Button action="interrupt" onClick={logout} isDisabled={leaving}>Sair do suporte</Button>
         </div>
       )}
       {logoutFailed && <p className="shell-alert" role="alert">Não foi possível sair. Tente novamente.</p>}

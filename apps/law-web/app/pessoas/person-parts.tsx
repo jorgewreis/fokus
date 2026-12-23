@@ -145,8 +145,8 @@ export function EntryBox({ label, addLabel, updateLabel, editing, error, full, o
       {error && <p className="panel-error" role="alert">{error}</p>}
       {full && <p className="panel-note">Limite de itens atingido. Remova um item para adicionar outro.</p>}
       <div className="people-form__entry-actions">
-        <Button onClick={onAdd} isDisabled={full}>{editing ? updateLabel : addLabel}</Button>
-        <Button appearance="subtle" onClick={onCancel}>{editing ? 'Cancelar edição' : 'Cancelar'}</Button>
+        <Button action={editing ? 'confirm' : 'add'} onClick={onAdd} isDisabled={full}>{editing ? updateLabel : addLabel}</Button>
+        <Button action="cancel" onClick={onCancel}>{editing ? 'Cancelar edição' : 'Cancelar'}</Button>
       </div>
     </div>
   );
@@ -165,9 +165,9 @@ export function EntryItem({ name, children, editable, error, primary, onPrimary,
       <span className="people-form__list-text">{children}{primary ? <span className="people-form__badge"> Principal</span> : null}</span>
       {editable && (
         <span className="people-form__list-actions">
-          {onPrimary && !primary && <button type="button" className="people-form__add" aria-label={`Tornar ${name} principal`} onClick={onPrimary}>Tornar principal</button>}
-          <button type="button" className="people-form__add" aria-label={`Editar ${name.toLowerCase()}`} onClick={onEdit}>Editar</button>
-          <button type="button" className="people-form__remove" aria-label={`Remover ${name.toLowerCase()}`} onClick={onRemove}>Remover</button>
+          {onPrimary && !primary && <button type="button" className="fs-btn act-mark act-sm people-form__add" aria-label={`Tornar ${name} principal`} onClick={onPrimary}>Tornar principal</button>}
+          <button type="button" className="fs-btn act-edit act-sm people-form__add" aria-label={`Editar ${name.toLowerCase()}`} onClick={onEdit}>Editar</button>
+          <button type="button" className="fs-btn act-delete act-sm people-form__remove" aria-label={`Remover ${name.toLowerCase()}`} onClick={onRemove}>Remover</button>
         </span>
       )}
       {error && <p className="panel-error people-form__list-error">{error}</p>}

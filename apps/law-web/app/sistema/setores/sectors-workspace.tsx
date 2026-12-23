@@ -100,7 +100,7 @@ function SectorsBoard() {
         <nav className="sectors-list fs-card" aria-label="Setores cadastrados">
           <div className="sectors-list__head">
             <h2>Setores</h2>
-            <Button appearance="primary" onClick={() => setSelected('new')}>Novo setor</Button>
+            <Button action="create" onClick={() => setSelected('new')}>Novo setor</Button>
           </div>
           <ul>
             {[...active, ...archived].map((sector) => (
@@ -208,9 +208,9 @@ function SectorEditor({ spaceId, sector, members, elsewhere, onSaved, onArchived
                 <span className="sectors-queue__role">{subject === draft.responsible ? 'responsável' : subject === draft.deputy ? 'suplente' : 'membro'}</span>
                 {!archived && (
                   <>
-                    <Button appearance="subtle" onClick={() => move(index, -1)} isDisabled={index === 0} aria-label={`Subir ${nameOf(subject)} na fila`}>Subir</Button>
-                    <Button appearance="subtle" onClick={() => move(index, 1)} isDisabled={index === draft.queue.length - 1} aria-label={`Descer ${nameOf(subject)} na fila`}>Descer</Button>
-                    <Button appearance="subtle" onClick={() => setDraft({ ...draft, queue: draft.queue.filter((item) => item !== subject) })} aria-label={`Retirar ${nameOf(subject)} da fila`}>Retirar</Button>
+                    <Button action="step" onClick={() => move(index, -1)} isDisabled={index === 0} aria-label={`Subir ${nameOf(subject)} na fila`}>Subir</Button>
+                    <Button action="step" onClick={() => move(index, 1)} isDisabled={index === draft.queue.length - 1} aria-label={`Descer ${nameOf(subject)} na fila`}>Descer</Button>
+                    <Button action="delete" onClick={() => setDraft({ ...draft, queue: draft.queue.filter((item) => item !== subject) })} aria-label={`Retirar ${nameOf(subject)} da fila`}>Retirar</Button>
                   </>
                 )}
               </li>
@@ -223,7 +223,7 @@ function SectorEditor({ spaceId, sector, members, elsewhere, onSaved, onArchived
               <option value="">Escolha uma pessoa</option>
               {available.map((member) => <option key={member.subject} value={member.subject} disabled={blocked(member)}>{optionLabel(member)}</option>)}
             </select>
-            <Button isDisabled={!pick} onClick={() => { setDraft({ ...draft, queue: [...draft.queue, pick] }); setPick(''); }}>Incluir na fila</Button>
+            <Button action="add" isDisabled={!pick} onClick={() => { setDraft({ ...draft, queue: [...draft.queue, pick] }); setPick(''); }}>Incluir na fila</Button>
           </div>
         )}
       </section>
@@ -231,8 +231,8 @@ function SectorEditor({ spaceId, sector, members, elsewhere, onSaved, onArchived
       {error && <p className="panel-error" role="alert">{error}</p>}
       {!archived && (
         <div className="sectors-actions">
-          {sector && <Button isDisabled={saving} onClick={() => void run(async () => { await lawSend('DELETE', `${base}/${encodeURIComponent(sector.id)}`); onArchived(); })}>Arquivar</Button>}
-          <Button type="submit" appearance="primary" isDisabled={saving || !valid}>Salvar</Button>
+          {sector && <Button action="interrupt" isDisabled={saving} onClick={() => void run(async () => { await lawSend('DELETE', `${base}/${encodeURIComponent(sector.id)}`); onArchived(); })}>Arquivar</Button>}
+          <Button action="confirm" type="submit" isDisabled={saving || !valid}>Salvar</Button>
         </div>
       )}
     </form>
@@ -263,13 +263,13 @@ function MoveActs() {
         {acts.map((item) => (
           <li key={item.act}>
             <label><input type="checkbox" checked={item.enabled} onChange={() => void save(acts.map((entry) => entry.act === item.act ? { ...entry, enabled: !entry.enabled } : entry))} /> {item.act}</label>
-            {acts.length > 1 && <Button onClick={() => void save(acts.filter((entry) => entry.act !== item.act))} aria-label={`Retirar ${item.act}`}>Retirar</Button>}
+            {acts.length > 1 && <Button action="delete" onClick={() => void save(acts.filter((entry) => entry.act !== item.act))} aria-label={`Retirar ${item.act}`}>Retirar</Button>}
           </li>
         ))}
       </ul>
       <form onSubmit={(event: FormEvent) => { event.preventDefault(); const name = draft.trim(); if (name) { void save([...acts, { act: name, enabled: true }]); setDraft(''); } }}>
         <input value={draft} maxLength={80} placeholder="Outro ato, como Decisão" aria-label="Novo ato" onChange={(event) => setDraft(event.target.value)} />
-        <Button type="submit">Adicionar ato</Button>
+        <Button action="add" type="submit">Adicionar ato</Button>
       </form>
       {message && <p className="panel-error" role="alert">{message}</p>}
     </section>

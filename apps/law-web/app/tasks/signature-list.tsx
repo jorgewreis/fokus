@@ -50,7 +50,7 @@ function Settings({ base }: { base: string }) {
       {settings && (
         <div className="signature-settings__fields">
           <SignatureFields settings={settings} value={value} disabled={saving} onChange={setValue} />
-          <Button isDisabled={saving} onClick={() => void save()}>Salvar padrão</Button>
+          <Button action="confirm" isDisabled={saving} onClick={() => void save()}>Salvar padrão</Button>
         </div>
       )}
       <p role="status">{message}</p>
@@ -114,7 +114,7 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
       <p className="task-muted">{SIGNATURE_DISCLAIMER} Dê baixa depois de assinar no sistema de origem.</p>
       <p role="status">{message}</p>
       {failed && (
-        <div role="alert"><p>Não foi possível carregar as assinaturas.</p><Button onClick={onRetry}>Tentar novamente</Button></div>
+        <div role="alert"><p>Não foi possível carregar as assinaturas.</p><Button action="retry" onClick={onRetry}>Tentar novamente</Button></div>
       )}
       {!failed && !source && <LoadingState variant="list" label="Carregando assinaturas…" count={4} />}
       {source?.length === 0 && (
@@ -175,8 +175,7 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
                     </td>
                     <td>
                       {model.canRegisterCompletion && (
-                        <Button
-                          appearance="primary"
+                        <Button action="confirm"
                           isDisabled={Boolean(signing)}
                           aria-label={`Dar baixa em ${item.title}`}
                           onClick={() => void sign(item)}

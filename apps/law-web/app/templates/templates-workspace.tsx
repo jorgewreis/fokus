@@ -146,7 +146,7 @@ function Templates() {
   if (failed) {
     return (
       <StateCard tone="alert" title="Não foi possível carregar os modelos">
-        <Button onClick={reload}>Tentar novamente</Button>
+        <Button action="retry" onClick={reload}>Tentar novamente</Button>
       </StateCard>
     );
   }
@@ -164,7 +164,7 @@ function Templates() {
     <Summary templates={data.templates} />
     <div className="templates-layout">
       <nav className="templates-list" aria-label="Modelos cadastrados">
-        <Button appearance="primary" onClick={() => setMode({ kind: 'create' })}>Novo modelo</Button>
+        <Button action="create" onClick={() => setMode({ kind: 'create' })}>Novo modelo</Button>
         {data.templates.length === 0 ? <p className="templates-note">Nenhum modelo cadastrado.</p> : (
           <ul>
             {data.templates.map((template) => (
@@ -326,7 +326,7 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
             <span className="templates-actions">
               <button type="button" className="task-chip" aria-label={`Subir tarefa ${index + 1}`} disabled={index === 0} onClick={() => move(index, -1)}><Icon name="arrow-up" /></button>
               <button type="button" className="task-chip" aria-label={`Descer tarefa ${index + 1}`} disabled={index === tasks.length - 1} onClick={() => move(index, 1)}><Icon name="arrow-down" /></button>
-              <button type="button" className="task-chip" aria-label={`Remover tarefa ${index + 1}`} disabled={tasks.length === 1} onClick={() => remove(index)}>Remover</button>
+              <button type="button" className="fs-btn act-delete act-sm task-chip" aria-label={`Remover tarefa ${index + 1}`} disabled={tasks.length === 1} onClick={() => remove(index)}>Remover</button>
             </span>
             <div className="templates-task__entry">
               <span>Entra:</span>
@@ -352,13 +352,13 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
                 </select>
                 <span>a resposta for</span>
                 {renderCondition(task, index, offset + 1)}
-                <button type="button" className="task-chip" aria-label={`Remover condição ${offset + 2} da tarefa ${index + 1}`}
+                <button type="button" className="fs-btn act-delete act-sm task-chip" aria-label={`Remover condição ${offset + 2} da tarefa ${index + 1}`}
                   onClick={() => removeCondition(index, offset + 1)}>Remover</button>
               </div>
             ))}
             {task.entry === 'conditional' && questions.length > 0 && (task.conditions?.length ?? 0) < MAX_CONDITIONS && (
               <div className="templates-task__entry">
-                <button type="button" className="task-chip" onClick={() => addCondition(index)}>Adicionar condição</button>
+                <button type="button" className="fs-btn act-add act-sm task-chip" onClick={() => addCondition(index)}>Adicionar condição</button>
               </div>
             )}
           </li>
@@ -372,16 +372,16 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
             <span className="templates-position" aria-hidden="true">{index + 1}</span>
             <input aria-label={`Pergunta ${index + 1}`} maxLength={200} value={text}
               onChange={(event) => setQuestions((list) => list.map((item, position) => (position === index ? event.target.value : item)))} />
-            <button type="button" className="task-chip" aria-label={`Remover pergunta ${index + 1}`} onClick={() => removeQuestion(index)}>Remover</button>
+            <button type="button" className="fs-btn act-delete act-sm task-chip" aria-label={`Remover pergunta ${index + 1}`} onClick={() => removeQuestion(index)}>Remover</button>
           </div>
         ))}
-        <Button appearance="subtle" onClick={() => setQuestions((list) => [...list, ''])} isDisabled={questions.length >= MAX_QUESTIONS}>Adicionar pergunta</Button>
+        <Button action="add" onClick={() => setQuestions((list) => [...list, ''])} isDisabled={questions.length >= MAX_QUESTIONS}>Adicionar pergunta</Button>
       </section>
       {models && models.length === 0 && (
         <p className="templates-note">Nenhuma tarefa cadastrada. Cadastre as tarefas na aba Modelos de tarefa antes de montar o modelo de expedição.</p>
       )}
       <p className="templates-note">O prazo vem do modelo de tarefa e não é alterado aqui.</p>
-      <Button appearance="subtle" onClick={() => setTasks((list) => [...list, { title: '', dueInDays: 7 }])} isDisabled={tasks.length >= 100}>
+      <Button action="add" onClick={() => setTasks((list) => [...list, { title: '', dueInDays: 7 }])} isDisabled={tasks.length >= 100}>
         Adicionar tarefa
       </Button>
       {summary && (
@@ -392,8 +392,8 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
       )}
       {problem && <p className="tasks-alert" role="alert">{problem}</p>}
       <div className="templates-buttons">
-        <Button type="submit" appearance="primary" isDisabled={saving}>{base ? `Publicar versão ${nextVersion}` : 'Criar modelo'}</Button>
-        <Button appearance="subtle" onClick={onCancel} isDisabled={saving}>Cancelar</Button>
+        <Button action="confirm" type="submit" isDisabled={saving}>{base ? `Publicar versão ${nextVersion}` : 'Criar modelo'}</Button>
+        <Button action="cancel" onClick={onCancel} isDisabled={saving}>Cancelar</Button>
       </div>
     </form>
   );
@@ -448,12 +448,12 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
         <span className={`templates-status templates-status--${template.status}`}>{statusNames[template.status]}</span>
         <span className="templates-meta">Versão atual: {template.currentVersion}</span>
         <span className="templates-buttons">
-          {active && <Button appearance="primary" onClick={onNewVersion} isDisabled={busy}>Nova versão</Button>}
+          {active && <Button action="create" onClick={onNewVersion} isDisabled={busy}>Nova versão</Button>}
           <FloatingMenu label="Mais ações do modelo" triggerClassName="templates-more" triggerContent={<Icon name="ellipsis" />} menuClassName="templates-more__list"
             menuRole="dialog" menuWidth={200} panelLabel="Mais ações do modelo">
             {({ close }) => <>
-              {active && <Button onClick={() => { close(); setConfirm('archive'); setNotice(null); }} isDisabled={busy}>Arquivar</Button>}
-              <Button appearance="danger" onClick={() => { close(); setConfirm('delete'); setTypedName(''); setNotice(null); }} isDisabled={busy}>Excluir definitivamente</Button>
+              {active && <Button action="interrupt" onClick={() => { close(); setConfirm('archive'); setNotice(null); }} isDisabled={busy}>Arquivar</Button>}
+              <Button action="delete" onClick={() => { close(); setConfirm('delete'); setTypedName(''); setNotice(null); }} isDisabled={busy}>Excluir definitivamente</Button>
             </>}
           </FloatingMenu>
         </span>
@@ -465,8 +465,8 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
       {confirm === 'archive' && (
         <section className="templates-confirm" aria-label="Confirmar arquivamento">
           <p>O modelo deixa de aparecer na criação de expedições. As versões e o histórico são preservados.</p>
-          <Button appearance="primary" onClick={() => void remove(false)} isDisabled={busy}>Confirmar arquivamento</Button>
-          <Button appearance="subtle" onClick={() => setConfirm(null)} isDisabled={busy}>Cancelar</Button>
+          <Button action="interrupt" onClick={() => void remove(false)} isDisabled={busy}>Confirmar arquivamento</Button>
+          <Button action="cancel" onClick={() => setConfirm(null)} isDisabled={busy}>Cancelar</Button>
         </section>
       )}
       {confirm === 'delete' && (
@@ -478,10 +478,10 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
           <label className="templates-field">Digite <strong>{template.name}</strong> para confirmar
             <input value={typedName} onChange={(event) => setTypedName(event.target.value)} autoComplete="off" />
           </label>
-          <Button appearance="danger" onClick={() => void remove(true)} isDisabled={busy || typedName !== template.name}>
+          <Button action="delete-final" onClick={() => void remove(true)} isDisabled={busy || typedName !== template.name}>
             Excluir definitivamente
           </Button>
-          <Button appearance="subtle" onClick={() => setConfirm(null)} isDisabled={busy}>Cancelar</Button>
+          <Button action="cancel" onClick={() => setConfirm(null)} isDisabled={busy}>Cancelar</Button>
         </section>
       )}
 
@@ -588,7 +588,7 @@ function OpenExpeditions({ spaceId, template }: { spaceId: string; template: Law
                   <td className="templates-open__cnj">{item.processCnj}</td>
                   <td><span className="templates-open__tag">Versão {item.version}</span></td>
                   <td>{item.tasks.filter((task) => task.done).length} de {item.tasks.length} tarefas concluídas</td>
-                  <td><Button onClick={() => { setReviewing(item.id); setProblem(null); setNotice(null); }} isDisabled={busy}>Revisar e migrar</Button></td>
+                  <td><Button action="open" onClick={() => { setReviewing(item.id); setProblem(null); setNotice(null); }} isDisabled={busy}>Revisar e migrar</Button></td>
                 </tr>
               ))}
             </tbody>
@@ -606,8 +606,8 @@ function OpenExpeditions({ spaceId, template }: { spaceId: string; template: Law
           </ul>
           {!migrationChangesAnything(changes) && <p className="templates-note">Esta expedição já está como a versão atual: a migração só atualiza a versão registrada.</p>}
           <div className="templates-buttons">
-            <Button appearance="subtle" onClick={() => setReviewing(null)} isDisabled={busy}>Cancelar</Button>
-            <Button appearance="primary" onClick={() => void migrate(selected)} isDisabled={busy}>Migrar para a versão {template.currentVersion}</Button>
+            <Button action="cancel" onClick={() => setReviewing(null)} isDisabled={busy}>Cancelar</Button>
+            <Button action="confirm" onClick={() => void migrate(selected)} isDisabled={busy}>Migrar para a versão {template.currentVersion}</Button>
           </div>
         </section>
       )}

@@ -8,7 +8,7 @@
 @use "packages/fokus-core/scss/tokens";
 @use "packages/fokus-core/scss/base";
 @use "packages/fokus-components/scss/forms/check-radio-switch";
-@use "packages/fokus-components/scss/components/buttons";
+@use "fs-button"; // só a base do botão: ver o arquivo
 @use "packages/fokus-components/scss/components/cards";
 @use "packages/fokus-components/scss/components/badges";
 @use "packages/fokus-components/scss/components/command-palette";

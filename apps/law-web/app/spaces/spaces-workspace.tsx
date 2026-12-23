@@ -82,7 +82,7 @@ function Configure({ canManage }: { canManage: boolean }) {
   if (failed) {
     return (
       <StateCard tone="alert" title="Não foi possível carregar a configuração">
-        <Button onClick={reload}>Tentar novamente</Button>
+        <Button action="retry" onClick={reload}>Tentar novamente</Button>
       </StateCard>
     );
   }
@@ -289,8 +289,8 @@ function Sections({ space, configuration, canManage, onChanged }: {
           ? <label>Fluxo<select name="workflowId">{configuration.workflows.map((workflow) => <option key={workflow.id} value={workflow.id}>{workflow.name}</option>)}</select></label>
           : null}
         <label>Categoria<select name="category" defaultValue="active"><option value="active">Em andamento</option><option value="open">Aberta</option></select></label>
-        <Button type="submit" appearance="primary" isDisabled={disabled}>Adicionar etapa</Button>
-        <Button onClick={() => setAdding(null)}>Cancelar</Button>
+        <Button action="create" type="submit" isDisabled={disabled}>Adicionar etapa</Button>
+        <Button action="cancel" onClick={() => setAdding(null)}>Cancelar</Button>
       </form>
     </section>
   ) : adding === 'type' ? (
@@ -307,8 +307,8 @@ function Sections({ space, configuration, canManage, onChanged }: {
         <label>Fluxo<select name="workflowId">{configuration.workflows.map((workflow) => <option key={workflow.id} value={workflow.id}>{workflow.name}</option>)}</select></label>
         <label><span><input type="checkbox" name="requiresAssignee" /> Exige responsável</span></label>
         <label><span><input type="checkbox" name="requiresDueDate" /> Exige prazo</span></label>
-        <Button type="submit" appearance="primary" isDisabled={disabled}>Criar tipo</Button>
-        <Button onClick={() => setAdding(null)}>Cancelar</Button>
+        <Button action="create" type="submit" isDisabled={disabled}>Criar tipo</Button>
+        <Button action="cancel" onClick={() => setAdding(null)}>Cancelar</Button>
       </form>
     </section>
   ) : adding === 'field' ? (
@@ -342,8 +342,8 @@ function Sections({ space, configuration, canManage, onChanged }: {
             <ConditionEditor value={draftCondition} onChange={setDraftCondition} disabled={disabled}
               fields={fields.filter((item) => (item.moment ?? 'create') === draftMoment || draftMoment === 'complete').map((item) => ({ ...item }))} />
           </fieldset>
-          <Button type="submit" appearance="primary" isDisabled={disabled}>Criar campo</Button>
-          <Button onClick={() => { setAdding(null); setDraftCondition(null); setSample({}); }}>Cancelar</Button>
+          <Button action="create" type="submit" isDisabled={disabled}>Criar campo</Button>
+          <Button action="cancel" onClick={() => { setAdding(null); setDraftCondition(null); setSample({}); }}>Cancelar</Button>
         </form>
         <aside className="spaces-preview" aria-label="Prévia do formulário">
           <h3>{draftMoment === 'complete' ? 'Concluir tarefa' : 'Nova tarefa'}</h3>
@@ -370,7 +370,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
         {canManage ? (
           <div className="spaces-menu" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setAddOpen(false); }}
             onKeyDown={(event) => { if (event.key === 'Escape') setAddOpen(false); }}>
-            <button type="button" className="spaces-add" aria-haspopup="menu" aria-expanded={addOpen} onClick={() => setAddOpen((value) => !value)}><Icon name="square-plus" /> Adicionar <Icon name="chevron-down" /></button>
+            <button type="button" className="fs-btn act-create spaces-add" aria-haspopup="menu" aria-expanded={addOpen} onClick={() => setAddOpen((value) => !value)}><Icon name="square-plus" /> Adicionar <Icon name="chevron-down" /></button>
             {addOpen ? (
               <div className="spaces-menu__list" role="menu" aria-label="Adicionar">
                 <button type="button" role="menuitem" onClick={() => open('stage')}>Nova etapa</button>

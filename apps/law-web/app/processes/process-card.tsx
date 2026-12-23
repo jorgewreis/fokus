@@ -27,7 +27,7 @@ export function ProcessCard({ item, onClose, ...body }: {
         </header>
         <ProcessDetailBody item={item} {...body} />
         <footer className="pd-foot">
-          <button type="button" className="fs-btn" onClick={onClose}>Fechar</button>
+          <button type="button" className="fs-btn act-cancel" onClick={onClose}>Fechar</button>
         </footer>
       </Dialog>
     </ViewTransition>

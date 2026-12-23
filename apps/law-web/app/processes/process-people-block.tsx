@@ -80,7 +80,7 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
       <div className="pd-bar">
         <span className="pd-count">{view.status === 'ready' ? peopleCountText(people.length) : view.status === 'loading' ? 'Carregando as pessoas…' : 'Não foi possível carregar as pessoas do processo.'}</span>
         {canLink && view.status === 'ready' && (
-          <button type="button" className="fs-btn fs-btn-primary" onClick={() => { setError(null); setLinking(true); }}>Vincular pessoa</button>
+          <button type="button" className="fs-btn act-create" onClick={() => { setError(null); setLinking(true); }}>Vincular pessoa</button>
         )}
       </div>
       {people.length > 0 && (
@@ -94,8 +94,8 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
                 menuClassName="pd-row-menu" menuWidth={190}>
                 {({ close }) => (
                   <ul>
-                    <li><button type="button" role="menuitem" onClick={() => { close(); setError(null); setChanging(person); }}>Alterar papel</button></li>
-                    <li><button type="button" role="menuitem" className="pd-danger" onClick={() => { close(); void unlink(person); }}>Remover do processo</button></li>
+                    <li><button className="fs-btn act-edit act-sm" type="button" role="menuitem" onClick={() => { close(); setError(null); setChanging(person); }}>Alterar papel</button></li>
+                    <li><button type="button" role="menuitem" className="fs-btn act-delete act-sm pd-danger" onClick={() => { close(); void unlink(person); }}>Remover do processo</button></li>
                   </ul>
                 )}
               </FloatingMenu>
@@ -206,8 +206,8 @@ function LinkPersonDialog({ path, roles, canRegister, onClose, onLinked }: {
         <p className="pd-help">A pessoa precisa ter CPF ou CNPJ no cadastro. Sem eles, use a identificação provisória. Cada pessoa tem um só papel por processo.</p>
         {error && <p className="pd-error" role="alert">{error}</p>}
         <div className="pd-modal-actions">
-          <button type="button" className="fs-btn" onClick={onClose}>Cancelar</button>
-          <button type="submit" className="fs-btn fs-btn-primary" disabled={!ready || saving}>Vincular pessoa</button>
+          <button type="button" className="fs-btn act-cancel" onClick={onClose}>Cancelar</button>
+          <button type="submit" className="fs-btn act-confirm" disabled={!ready || saving}>Vincular pessoa</button>
         </div>
       </form>
     </Modal>
@@ -251,8 +251,8 @@ function ChangeRoleDialog({ path, person, roles, onClose, onChanged }: {
         </label>
         {error && <p className="pd-error" role="alert">{error}</p>}
         <div className="pd-modal-actions">
-          <button type="button" className="fs-btn" onClick={onClose}>Cancelar</button>
-          <button type="submit" className="fs-btn fs-btn-primary" disabled={saving}>Salvar</button>
+          <button type="button" className="fs-btn act-cancel" onClick={onClose}>Cancelar</button>
+          <button type="submit" className="fs-btn act-confirm" disabled={saving}>Salvar</button>
         </div>
       </form>
     </Modal>

@@ -34,8 +34,8 @@ export function OrganStructurePanel({ personId, canManage, onOpen, onAddSubordin
         <p className="panel-note">Órgãos acima e abaixo desta pessoa jurídica. Use as setas para andar pela árvore e Enter para abrir a ficha do órgão.</p>
         {canManage && (
           <div className="people-structure__actions">
-            <Button onClick={onAddSubordinate}>Adicionar subordinado</Button>
-            <Button onClick={onChangeParent}>Mudar órgão superior</Button>
+            <Button action="add" onClick={onAddSubordinate}>Adicionar subordinado</Button>
+            <Button action="edit" onClick={onChangeParent}>Mudar órgão superior</Button>
           </div>
         )}
       </div>

@@ -52,9 +52,9 @@ export function ModelStagePanel({ base, canChange }: { base: string; canChange: 
               {row.nature !== 'common' && <span className="panel-note"> · {NATURE_LABEL[row.nature]}</span>}</span>
             {row.status === 'current' && canChange ? (
               <span className="model-stages__actions">
-                {canGoForward(state) && <Button appearance="primary" isDisabled={busy} onClick={() => void move({ direction: 'next' })}>Avançar</Button>}
-                {canGoBack(state) && <Button isDisabled={busy} onClick={() => void move({ direction: 'previous' })}>Voltar</Button>}
-                {otherStages(state).map((target) => <Button key={target.position} isDisabled={busy} onClick={() => void move({ toPosition: target.position })}>Ir para {target.name}</Button>)}
+                {canGoForward(state) && <Button action="advance" isDisabled={busy} onClick={() => void move({ direction: 'next' })}>Avançar</Button>}
+                {canGoBack(state) && <Button action="back" isDisabled={busy} onClick={() => void move({ direction: 'previous' })}>Voltar</Button>}
+                {otherStages(state).map((target) => <Button action="open" key={target.position} isDisabled={busy} onClick={() => void move({ toPosition: target.position })}>Ir para {target.name}</Button>)}
               </span>
             ) : <span className="panel-note">{row.notice}</span>}
           </li>

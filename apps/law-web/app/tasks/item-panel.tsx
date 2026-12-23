@@ -123,7 +123,7 @@ function Cancellation({ label, warning, saving, onConfirm }: {
     <fieldset className="panel-allocation">
       <legend>{label}</legend>
       <p className="panel-note"><Icon name="circle-alert" /> {warning}</p>
-      <Button appearance="danger" isDisabled={saving} onClick={() => onConfirm()}>{label}</Button>
+      <Button action="interrupt" isDisabled={saving} onClick={() => onConfirm()}>{label}</Button>
     </fieldset>
   );
 }
@@ -137,12 +137,12 @@ function SignatureRequest({ spaceBase, saving, onRequest }: {
     <fieldset className="panel-allocation">
       <legend>Assinatura</legend>
       <p className="panel-note">{SIGNATURE_DISCLAIMER}</p>
-      {!asked && <Button isDisabled={saving} onClick={() => setAsked(true)}>Pedir assinatura</Button>}
+      {!asked && <Button action="open" isDisabled={saving} onClick={() => setAsked(true)}>Pedir assinatura</Button>}
       {asked && !settings && (failed ? <p className="panel-note" role="alert">Não foi possível carregar o padrão.</p> : <LoadingState variant="lines" label="Carregando padrão…" count={2} />)}
       {settings && (
         <>
           <SignatureFields settings={settings} value={value} disabled={saving} onChange={setValue} />
-          <Button isDisabled={saving} onClick={() => onRequest({
+          <Button action="confirm" isDisabled={saving} onClick={() => onRequest({
             ...(value.signerSubject ? { signerSubject: value.signerSubject } : {}),
             ...(value.systemName.trim() ? { systemName: value.systemName.trim() } : {}),
           })}>{REQUEST_SIGNATURE_SUBMIT_LABEL}</Button>
@@ -233,8 +233,8 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
       </div>
       {error && <p className="panel-error" role="alert">{error}</p>}
       <div className="panel-actions">
-        <Button appearance="subtle" onClick={onClose} isDisabled={saving}>Fechar</Button>
-        {editable && <Button type="submit" appearance="primary" isDisabled={saving || !dirty || !title.trim()}>Salvar alterações</Button>}
+        <Button action="cancel" onClick={onClose} isDisabled={saving}>Fechar</Button>
+        {editable && <Button action="confirm" type="submit" isDisabled={saving || !dirty || !title.trim()}>Salvar alterações</Button>}
       </div>
       {signatureDetail && <SignatureStagePanel model={signatureDetail} />}
       {canRequestSignature && (
@@ -327,7 +327,7 @@ function NewTaskOfExpedition({ path, adding, onAdded }: {
       <AllocationFields name="added-task-allocation" legend="Alocação" value={fields.allocation} members={adding.members}
         onChange={(allocation) => setFields({ ...fields, allocation })} />
       {problem && <p className="panel-error" role="alert">{problem}</p>}
-      <Button isDisabled={saving} onClick={() => void add()}>Adicionar tarefa</Button>
+      <Button action="add" isDisabled={saving} onClick={() => void add()}>Adicionar tarefa</Button>
     </fieldset>
   );
 }
@@ -398,8 +398,8 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
       )}
       {error && <p className="panel-error" role="alert">{error}</p>}
       <div className="panel-actions">
-        <Button appearance="subtle" onClick={onClose} isDisabled={saving}>Fechar</Button>
-        {editable && <Button type="submit" appearance="primary" isDisabled={saving || !dirty || !complete}>Salvar alterações</Button>}
+        <Button action="cancel" onClick={onClose} isDisabled={saving}>Fechar</Button>
+        {editable && <Button action="confirm" type="submit" isDisabled={saving || !dirty || !complete}>Salvar alterações</Button>}
       </div>
       {expedition && (
         <section aria-label="Tarefas da expedição" className="panel-history">

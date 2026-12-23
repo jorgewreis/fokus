@@ -29,7 +29,7 @@ export default function SupportEntryPage() {
             <li>Consulta e tabela de transições</li>
             <li>Ações registradas com o motivo</li>
           </ul>
-          <div><button type="submit" className="fs-btn fs-btn-primary">Continuar</button></div>
+          <div><button type="submit" className="fs-btn act-advance">Continuar</button></div>
         </section>
       </form>
     </PageShell>

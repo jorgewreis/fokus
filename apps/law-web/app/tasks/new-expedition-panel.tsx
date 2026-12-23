@@ -397,18 +397,18 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
         )}
 
         <div className="panel-actions">
-          <Button appearance="subtle" onClick={() => void requestClose()} isDisabled={saving}>Cancelar</Button>
+          <Button action="cancel" onClick={() => void requestClose()} isDisabled={saving}>Cancelar</Button>
           {reviewing ? (
             <>
-              <Button onClick={() => { setReviewing(false); window.requestAnimationFrame(() => (step === 'document' ? cnjInput.current : dialog.current?.querySelector<HTMLElement>('select[data-after-review]'))?.focus()); }} isDisabled={saving}>Voltar e editar</Button>
-              <Button type="submit" appearance="primary" isDisabled={saving}>{saving ? 'Criando…' : 'Confirmar criação'}</Button>
+              <Button action="back" onClick={() => { setReviewing(false); window.requestAnimationFrame(() => (step === 'document' ? cnjInput.current : dialog.current?.querySelector<HTMLElement>('select[data-after-review]'))?.focus()); }} isDisabled={saving}>Voltar e editar</Button>
+              <Button action="confirm" type="submit" isDisabled={saving}>{saving ? 'Criando…' : 'Confirmar criação'}</Button>
             </>
           ) : step === 'document' ? (
-            <Button type="submit" appearance="primary">Avançar: diligências</Button>
+            <Button action="advance" type="submit">Avançar: diligências</Button>
           ) : (
             <>
-              <Button onClick={() => setStep('document')}>Voltar ao processo</Button>
-              <Button type="submit" appearance="primary" isDisabled={saving || !template}>Revisar e criar</Button>
+              <Button action="back" onClick={() => setStep('document')}>Voltar ao processo</Button>
+              <Button action="advance" type="submit" isDisabled={saving || !template}>Revisar e criar</Button>
             </>
           )}
         </div>

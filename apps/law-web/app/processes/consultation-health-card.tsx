@@ -58,7 +58,7 @@ export function ConsultationHealthCard() {
       )}
       {canManage && (
         <p className="processes-consultation-health__link">
-          <Link href="/sistema/integracoes" className="fs-btn">Abrir Integrações</Link>
+          <Link href="/sistema/integracoes" className="fs-btn act-open">Abrir Integrações</Link>
         </p>
       )}
     </section>

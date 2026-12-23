@@ -130,7 +130,7 @@ function MessagePreview({ spaceId }: { spaceId: string }) {
           <h2>Mensagens externas</h2>
           <p className="task-muted">Estado de cada canal para você. Esta tela só mostra a prévia: nada é enviado.</p>
         </div>
-        <Button onClick={() => void read()}>Atualizar prévia</Button>
+        <Button action="retry" onClick={() => void read()}>Atualizar prévia</Button>
       </header>
       {problem && <p role="alert">{problem}</p>}
       {preview && (
@@ -329,7 +329,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
           <button type="button" aria-pressed={by === 'type'} data-close-menu onClick={() => { reflow(); setBy('type'); }}>Tipo</button>
         </ToolMenu>
         <ActionMenu label="Ações dos avisos">
-          <li><button type="button" disabled={saving || unread.length === 0}
+          <li><button className="fs-btn act-mark act-sm" type="button" disabled={saving || unread.length === 0}
             onClick={(event) => { closeRowMenu(event); void mark(unread); }}>Marcar todos como lidos</button></li>
           {!isAllSpaces(spaceId) && <li><button type="button" aria-pressed={showPreview}
             onClick={(event) => { closeRowMenu(event); setShowPreview((value) => !value); }}>Prévia das mensagens externas</button></li>}
@@ -347,7 +347,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
       {failed && (
         <div role="alert">
           <p>{loadFailure().message}</p>
-          <Button onClick={onChanged}>Tentar novamente</Button>
+          <Button action="retry" onClick={onChanged}>Tentar novamente</Button>
         </div>
       )}
       {view === 'loading' && <LoadingState variant="list" label="Carregando avisos…" count={4} />}
@@ -436,7 +436,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                     </dl>
                     <div className="inbox__actions">
                       <Link className="inbox__primary" href="/sistema/setores">Definir responsável em Setores</Link>
-                      {!selected.read && <Button isDisabled={saving} onClick={() => void mark([selected])}>Marcar como lido</Button>}
+                      {!selected.read && <Button action="mark" small isDisabled={saving} onClick={() => void mark([selected])}>Marcar como lido</Button>}
                     </div>
                   </>
                 ) : (
@@ -457,9 +457,9 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                 </dl>
                 <p className="panel-note inbox__detail-note">{NOTICE_DISCLAIMER}</p>
                 <div className="inbox__actions">
-                  {onOpenTask && <button type="button" className="inbox__primary" onClick={() => onOpenTask(selected)}>Abrir tarefa</button>}
+                  {onOpenTask && <button type="button" className="fs-btn act-open inbox__primary" onClick={() => onOpenTask(selected)}>Abrir tarefa</button>}
                   {!selected.read && (
-                    <Button isDisabled={saving} onClick={() => void mark([selected])}>Marcar como lido</Button>
+                    <Button action="mark" small isDisabled={saving} onClick={() => void mark([selected])}>Marcar como lido</Button>
                   )}
                 </div>
                 </>

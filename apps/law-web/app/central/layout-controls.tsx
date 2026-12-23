@@ -71,14 +71,14 @@ export function LayoutControls({ items, title, onChange }: LayoutControlsProps) 
           {ordered.map((item) => <option key={item.i} value={item.i}>{title(item.i)}</option>)}
         </select></label>
         <div role="group" aria-label="Posição do cartão">
-          <Button aria-disabled={index === 0} onClick={() => move(-1)}>Mover antes</Button>
-          <Button aria-disabled={index === ordered.length - 1} onClick={() => move(1)}>Mover depois</Button>
+          <Button action="step" aria-disabled={index === 0} onClick={() => move(-1)}>Mover antes</Button>
+          <Button action="step" aria-disabled={index === ordered.length - 1} onClick={() => move(1)}>Mover depois</Button>
         </div>
         <div role="group" aria-label="Tamanho do cartão">
-          <Button aria-disabled={card.w <= (card.minW ?? 2)} onClick={() => resize(card.w - 1, card.h)}>Reduzir largura</Button>
-          <Button aria-disabled={card.w >= LAW_CENTRAL_COLUMNS} onClick={() => resize(card.w + 1, card.h)}>Aumentar largura</Button>
-          <Button aria-disabled={card.h <= (card.minH ?? 2)} onClick={() => resize(card.w, card.h - 1)}>Reduzir altura</Button>
-          <Button aria-disabled={card.h >= (card.maxH ?? 40)} onClick={() => resize(card.w, card.h + 1)}>Aumentar altura</Button>
+          <Button action="step" aria-disabled={card.w <= (card.minW ?? 2)} onClick={() => resize(card.w - 1, card.h)}>Reduzir largura</Button>
+          <Button action="step" aria-disabled={card.w >= LAW_CENTRAL_COLUMNS} onClick={() => resize(card.w + 1, card.h)}>Aumentar largura</Button>
+          <Button action="step" aria-disabled={card.h <= (card.minH ?? 2)} onClick={() => resize(card.w, card.h - 1)}>Reduzir altura</Button>
+          <Button action="step" aria-disabled={card.h >= (card.maxH ?? 40)} onClick={() => resize(card.w, card.h + 1)}>Aumentar altura</Button>
         </div>
         <p className="central-note">{card.w} colunas e {card.h} linhas. A largura vale para a grade em telas largas.</p>
         <span role="status" className="central-note">{announcement}</span>

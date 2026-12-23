@@ -211,7 +211,7 @@ export function AgendaWorkspace() {
   if (failed) {
     return <PageShell className="permissions-page perm-page">{heading}
       <p className="permissions-live-notice" role="alert">Não foi possível carregar a agenda desta unidade. Confira sua conexão e tente novamente.</p>
-      <button className="fs-btn" type="button" onClick={retry}>Tentar novamente</button>
+      <button className="fs-btn act-retry" type="button" onClick={retry}>Tentar novamente</button>
     </PageShell>;
   }
 
@@ -230,10 +230,10 @@ export function AgendaWorkspace() {
       {heading}
 
       <div className="ag-actions" role="group" aria-label="Ações da agenda">
-        {loaded && !canManageAbsences && <button type="button" className="fs-btn fs-btn-primary" onClick={() => setPanel({ type: 'request' })}>Solicitar afastamento</button>}
-        {canManageEvents && <button type="button" className="fs-btn fs-btn-primary" onClick={() => setPanel({ type: 'event', event: null })}>Novo evento</button>}
-        {canManageAbsences && <button type="button" className="fs-btn fs-btn-primary" onClick={() => setPanel({ type: 'absence', absence: null })}>Novo afastamento</button>}
-        {canManageEvents && <button type="button" className="fs-btn" onClick={() => setPanel({ type: 'holidays' })}>Carregar feriados nacionais</button>}
+        {loaded && !canManageAbsences && <button type="button" className="fs-btn act-create" onClick={() => setPanel({ type: 'request' })}>Solicitar afastamento</button>}
+        {canManageEvents && <button type="button" className="fs-btn act-create" onClick={() => setPanel({ type: 'event', event: null })}>Novo evento</button>}
+        {canManageAbsences && <button type="button" className="fs-btn act-create" onClick={() => setPanel({ type: 'absence', absence: null })}>Novo afastamento</button>}
+        {canManageEvents && <button type="button" className="fs-btn act-add" onClick={() => setPanel({ type: 'holidays' })}>Carregar feriados nacionais</button>}
       </div>
 
       {requests.length > 0 && (
@@ -249,13 +249,13 @@ export function AgendaWorkspace() {
               </div>
               {canManageAbsences ? (
                 <div className="ag-request-actions">
-                  <button type="button" className="fs-btn" disabled={saving} aria-label={`Recusar o pedido de ${item.displayName ?? item.subject}`} onClick={() => void answerRequest(item, 'reject')}>Recusar</button>
-                  <button type="button" className="fs-btn fs-btn-primary" disabled={saving} aria-label={`Aprovar o pedido de ${item.displayName ?? item.subject}`} onClick={() => void answerRequest(item, 'approve')}>Aprovar</button>
+                  <button type="button" className="fs-btn act-interrupt" disabled={saving} aria-label={`Recusar o pedido de ${item.displayName ?? item.subject}`} onClick={() => void answerRequest(item, 'reject')}>Recusar</button>
+                  <button type="button" className="fs-btn act-confirm" disabled={saving} aria-label={`Aprovar o pedido de ${item.displayName ?? item.subject}`} onClick={() => void answerRequest(item, 'approve')}>Aprovar</button>
                 </div>
               ) : (
                 <div className="ag-request-actions">
                   <span className={`ag-status ag-status--${item.status}`}>{requestStatusLabels[item.status]}</span>
-                  {item.status === 'pending' && <button type="button" className="fs-btn" disabled={saving} aria-label="Cancelar o pedido" onClick={() => void send(() => lawSend('DELETE', `/agenda/absence-requests/${item.id}`), 'Pedido cancelado.')}>Cancelar pedido</button>}
+                  {item.status === 'pending' && <button type="button" className="fs-btn act-interrupt" disabled={saving} aria-label="Cancelar o pedido" onClick={() => void send(() => lawSend('DELETE', `/agenda/absence-requests/${item.id}`), 'Pedido cancelado.')}>Cancelar pedido</button>}
                 </div>
               )}
             </li>)}
@@ -278,7 +278,7 @@ export function AgendaWorkspace() {
             <button type="button" aria-label={view === 'week' ? 'Semana anterior' : 'Mês anterior'} onClick={() => move(-1)}>‹</button>
             <h2 id="ag-title" aria-live="polite">{periodTitle}</h2>
             <button type="button" aria-label={view === 'week' ? 'Próxima semana' : 'Próximo mês'} onClick={() => move(1)}>›</button>
-            <button type="button" className="fs-btn" onClick={goToday}>Hoje</button>
+            <button type="button" className="fs-btn act-step" onClick={goToday}>Hoje</button>
           </div>
           <div className="ag-filters">
             <label>Tipo
@@ -434,12 +434,12 @@ function FollowUpPanel({ absenceId, onClose }: { absenceId: string; onClose: () 
                 {data.candidates.map((item) => <option key={item.subject} value={item.subject}>{item.displayName ?? item.subject}</option>)}
               </select>}</Field>
             {data.candidates.length === 0 && <p>Nenhum servidor está livre durante todo o período.</p>}
-            <button type="button" className="fs-btn fs-btn-primary" disabled={busy || !candidate} onClick={() => void indicate()}>{busy ? 'Indicando…' : 'Indicar substituto'}</button>
+            <button type="button" className="fs-btn act-confirm" disabled={busy || !candidate} onClick={() => void indicate()}>{busy ? 'Indicando…' : 'Indicar substituto'}</button>
           </div>
           : <p>Quem se afasta é de chefia. A indicação do substituto é feita pela própria chefia ou pelo administrador, em Usuários.</p>)}
       {message && <p role="status">{message}</p>}
     </div>}
-    <div className="permissions-form-actions"><button type="button" className="fs-btn fs-btn-primary" onClick={onClose}>Concluir</button></div>
+    <div className="permissions-form-actions"><button type="button" className="fs-btn act-confirm" onClick={onClose}>Concluir</button></div>
   </Drawer>;
 }
 
@@ -494,9 +494,9 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
           <option value="no">Os prazos correm</option>
         </select>}</Field>
       <div className="permissions-form-actions">
-        {onDelete && <button type="button" className="fs-btn ag-danger" disabled={saving} onClick={onDelete}>Excluir</button>}
-        <button type="button" className="fs-btn" onClick={onClose}>Cancelar</button>
-        <button type="submit" className="fs-btn fs-btn-primary" disabled={saving}>{saving ? 'Salvando…' : 'Salvar evento'}</button>
+        {onDelete && <button type="button" className="fs-btn act-delete" disabled={saving} onClick={onDelete}>Excluir</button>}
+        <button type="button" className="fs-btn act-cancel" onClick={onClose}>Cancelar</button>
+        <button type="submit" className="fs-btn act-confirm" disabled={saving}>{saving ? 'Salvando…' : 'Salvar evento'}</button>
       </div>
     </form>
   </Drawer>;
@@ -543,9 +543,9 @@ function AbsencePanel({ absence, canManage, members, saving, defaultDate, onClos
       <Field className="permissions-field" label="Motivo (visível só à chefia)">{(control) => <input {...control} maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} />}</Field>
       <Field className="permissions-field" label="Observação (visível só à chefia)">{(control) => <textarea {...control} maxLength={500} rows={3} value={note} onChange={(changed) => setNote(changed.target.value)} />}</Field>
       <div className="permissions-form-actions">
-        {onDelete && <button type="button" className="fs-btn ag-danger" disabled={saving} onClick={onDelete}>Excluir</button>}
-        <button type="button" className="fs-btn" onClick={onClose}>Cancelar</button>
-        <button type="submit" className="fs-btn fs-btn-primary" disabled={saving || (!absence && !subject)}>{saving ? 'Salvando…' : 'Salvar afastamento'}</button>
+        {onDelete && <button type="button" className="fs-btn act-delete" disabled={saving} onClick={onDelete}>Excluir</button>}
+        <button type="button" className="fs-btn act-cancel" onClick={onClose}>Cancelar</button>
+        <button type="submit" className="fs-btn act-confirm" disabled={saving || (!absence && !subject)}>{saving ? 'Salvando…' : 'Salvar afastamento'}</button>
       </div>
     </form>
   </Drawer>;
@@ -577,8 +577,8 @@ function RequestPanel({ saving, defaultDate, onClose, onSave }: {
       <Field className="permissions-field" label="Motivo (visível só à chefia)">{(control) => <input {...control} maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} />}</Field>
       <Field className="permissions-field" label="Observação (visível só à chefia)">{(control) => <textarea {...control} maxLength={500} rows={3} value={note} onChange={(changed) => setNote(changed.target.value)} />}</Field>
       <div className="permissions-form-actions">
-        <button type="button" className="fs-btn" onClick={onClose}>Cancelar</button>
-        <button type="submit" className="fs-btn fs-btn-primary" disabled={saving || !startsOn}>{saving ? 'Enviando…' : 'Enviar pedido'}</button>
+        <button type="button" className="fs-btn act-cancel" onClick={onClose}>Cancelar</button>
+        <button type="submit" className="fs-btn act-confirm" disabled={saving || !startsOn}>{saving ? 'Enviando…' : 'Enviar pedido'}</button>
       </div>
     </form>
   </Drawer>;
@@ -616,8 +616,8 @@ function HolidaysPanel({ year, existing, saving, onClose, onSave }: {
       </li>)}
     </ul>
     <div className="permissions-form-actions">
-      <button type="button" className="fs-btn" onClick={onClose}>Cancelar</button>
-      <button type="button" className="fs-btn fs-btn-primary" disabled={saving || chosen.length === 0}
+      <button type="button" className="fs-btn act-cancel" onClick={onClose}>Cancelar</button>
+      <button type="button" className="fs-btn act-confirm" disabled={saving || chosen.length === 0}
         onClick={() => onSave(chosen.map(({ startsOn, endsOn, kind, description, coverage }) => ({ startsOn, endsOn, kind, description, coverage })))}>
         {saving ? 'Salvando…' : `Salvar ${chosen.length} ${chosen.length === 1 ? 'feriado' : 'feriados'}`}</button>
     </div>

@@ -154,7 +154,7 @@ function Analytics() {
     return (
       <StateCard tone="alert" title="Não foi possível carregar a central analítica">
         <p>Tente novamente em instantes. Se o problema continuar, a sessão pode ter expirado.</p>
-        <button type="button" className="fs-btn" onClick={retry}>Tentar novamente</button>
+        <button type="button" className="fs-btn act-retry" onClick={retry}>Tentar novamente</button>
       </StateCard>
     );
   }
@@ -177,7 +177,7 @@ function Analytics() {
           {report && <span className="analytics__stamp" key={report.generatedAt}><i className="analytics__live" aria-hidden="true" />Atualizado em {formatInCourt(report.generatedAt)}</span>}
         </div>
         <div className="analytics__menu" ref={menuRoot}>
-          <button type="button" className="fs-btn" aria-expanded={menuOpen} aria-controls="analytics-display"
+          <button type="button" className="fs-btn act-step" aria-expanded={menuOpen} aria-controls="analytics-display"
             onClick={() => setMenuOpen((open) => !open)}>
             Exibir
           </button>
@@ -209,7 +209,7 @@ function Analytics() {
                     onChange={(event) => setFilters({ ...filters, createdTo: event.target.value })} />
                 </label>
               </fieldset>
-              {exportHref && <a className="fs-btn" href={exportHref} download>Exportar CSV auditado</a>}
+              {exportHref && <a className="fs-btn act-export" href={exportHref} download>Exportar CSV auditado</a>}
             </div>
           )}
         </div>
@@ -218,7 +218,7 @@ function Analytics() {
       {failed ? (
         <StateCard tone="alert" title="Não foi possível atualizar esta consulta">
           <p>Os dados anteriores não são exibidos para o recorte selecionado.</p>
-          <button type="button" className="fs-btn" onClick={retry}>Tentar novamente</button>
+          <button type="button" className="fs-btn act-retry" onClick={retry}>Tentar novamente</button>
         </StateCard>
       ) : !report ? <LoadingState variant="kpis" label="Carregando indicadores…" /> : report.totals?.total === 0 ? (
         <EmptyState illustration="search" title="Nenhuma tarefa neste recorte">Ajuste o período ou as opções de exibição para ver outros dados.</EmptyState>

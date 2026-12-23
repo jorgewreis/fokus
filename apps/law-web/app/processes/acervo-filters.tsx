@@ -17,8 +17,8 @@ export function AcervoFilters({ filters, result, filtering, onChange, onClear, o
         </div>
       ))}
       <footer>
-        <Button isDisabled={!filtering} onClick={onClear}>Limpar</Button>
-        <Button appearance="primary" onClick={onClose}>{result ? `Ver ${result}` : 'Ver processos'}</Button>
+        <Button action="clear" isDisabled={!filtering} onClick={onClear}>Limpar</Button>
+        <Button action="confirm" onClick={onClose}>{result ? `Ver ${result}` : 'Ver processos'}</Button>
       </footer>
     </Dialog>
   );
