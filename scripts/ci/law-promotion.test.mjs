@@ -26,6 +26,13 @@ test('production builds the validated source without keys, and the tunnel is opt
   assert.match(caller, /release_sha: \$\{\{ inputs\.rollback_to == '' && needs\.confirmar\.outputs\.sha/);
 });
 
+test('each environment queues the whole flow, so an older build never lands over a newer one', () => {
+  for (const [caller, group] of [['law-dev-deploy.yml', 'law-dev-fluxo'], ['law-prod-deploy.yml', 'law-prod-fluxo']]) {
+    assert.match(workflowSource(caller), new RegExp(`^concurrency:\\n  group: ${group}\\n  cancel-in-progress: false$`, 'm'));
+  }
+  assert.match(workflowSource('law-deploy.yml'), /^      group: law-deploy-\$\{\{ inputs\.environment \}\}$/m);
+});
+
 test('checks follow the Law push filters for API, Web, shared code and docs', () => {
   assert.deepEqual(expectedChecks(['apps/law-api/src/server.ts'], workflowSource), [api]);
   assert.deepEqual(expectedChecks(['apps/law-web/app/page.tsx'], workflowSource), [web]);

@@ -39,6 +39,12 @@ permissions:
   contents: read
   actions: read
 
+# Fila do fluxo inteiro, da construção à publicação: sem ela, um commit antigo que constrói devagar publicaria por cima
+# do mais novo. O nome difere do grupo do job publish (law-deploy-<ambiente>), senão o fluxo esperaria por si mesmo.
+concurrency:
+  group: law-dev-fluxo
+  cancel-in-progress: false
+
 jobs:
   deploy:
     uses: ./.github/workflows/law-deploy.yml

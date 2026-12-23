@@ -22,9 +22,9 @@ temporário no runner → UDP `51820` → SSH em `10.222.231.1`.
 - `DEPLOY_HOST_PUBLIC` — IP/hostname público (endpoint e known_hosts de origem)
 - `DEPLOY_HOST` — `10.222.231.1` (alvo SSH dentro do túnel)
 
-e remapeia `~/.ssh/known_hosts` para o endereço do túnel. Os workflows Cloud
-(`cloud-deploy`, backup, inspeções) e o `law-deploy` passam a depender desse
-túnel. A porta 22 pública **não** é reaberta.
+e remapeia `~/.ssh/known_hosts` para o endereço do túnel. As publicações do Cloud
+(`cloud-deploy`) passam a depender desse túnel; no `law-deploy` ele é opcional
+(`LAW_DEPLOY_VIA_WIREGUARD=true`). Backup e inspeções: ver a seção final. A porta 22 pública **não** é reaberta.
 
 Padrões (sobrescrevíveis por secrets):
 
