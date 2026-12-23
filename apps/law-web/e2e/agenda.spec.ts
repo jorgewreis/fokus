@@ -308,3 +308,29 @@ test('the Agenda windows close with Escape, keep the focus inside and give it ba
     await expectModalKeyboard(page, { open: () => trigger.click(), dialog: page.getByRole('dialog', { name }), returnTo: trigger });
   }
 });
+
+// REI-931: no iPhone o select saía mais baixo que o input, e as datas passavam uma por cima da outra.
+test('keeps every field of the Agenda windows with one height, inside the window on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockApi(page, replies(manager));
+  await page.goto('/sistema/agenda');
+  for (const name of ['Novo evento', 'Novo afastamento']) {
+    await page.getByRole('button', { name }).click();
+    const dialog = page.getByRole('dialog', { name });
+    await expect(dialog).toBeVisible();
+    const fields = await dialog.locator('input, select').evaluateAll((elements) => elements.map((element) => {
+      const { left, right, height } = element.getBoundingClientRect();
+      const { appearance, borderTopLeftRadius: radius } = getComputedStyle(element);
+      return { native: element.matches('select, [type="date"]') && appearance !== 'none', left, right, height, radius };
+    }));
+    expect(new Set(fields.map((field) => `${field.height} ${field.radius}`)), name).toEqual(new Set(['36 8px']));
+    // Com o desenho nativo, o Safari do iPhone ignora a altura e a largura declaradas.
+    expect(fields.filter((field) => field.native), name).toEqual([]);
+    const [start, end] = await Promise.all(['Início', 'Fim'].map((label) => dialog.getByLabel(label).boundingBox()));
+    expect(start!.x + start!.width, name).toBeLessThan(end!.x);
+    const box = (await dialog.locator('form').boundingBox())!;
+    for (const field of fields) expect(field.right, name).toBeLessThanOrEqual(box.x + box.width + 0.5);
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  }
+});

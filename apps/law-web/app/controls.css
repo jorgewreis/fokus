@@ -1,6 +1,14 @@
 /* Padrão de controles (Jorge, 09/12/2026): 36px de altura; raio 8px desde 12/12/2026 (REI-772).
    Vale só para o que tem classe explícita; nunca por seletor genérico de `button`. */
-:root { --law-control-h: 36px; --law-control-r: var(--law-radius-md); }
+:root {
+  --law-control-h: 36px; --law-control-r: var(--law-radius-md);
+  /* Marca ligada (caixa, opção e chave) no neon do modelo visual: --mark é o fundo, --mark-ink o sinal (REI-931). */
+  --mark: light-dark(#7c4ddb, #bd9dff); --mark-ink: light-dark(#fff, #1d1033); --mark-line: light-dark(#857c94, #93a2b8);
+  --mark-glow: 0 0 10px -1px color-mix(in srgb, var(--neon) 75%, transparent);
+  accent-color: var(--mark);
+}
+/* O iPhone pinta de azul o texto de todo botão e campo sem cor declarada. Na camada base, qualquer regra vence esta. */
+@layer base { button, input, select, textarea { color: var(--law-ink); } }
 
 /* Botão de ação com texto (`Button` do @fokus/ui, ou classe em botão nativo). */
 .law-action, [data-testid='law-action'][data-testid='law-action'], .fs-btn {
@@ -13,8 +21,6 @@
   --fs-btn-bg: transparent; --fs-btn-border-color: transparent; --fs-btn-hover-bg: var(--fs-color-subtle);
   height: 32px; min-height: 32px; min-block-size: 32px;
 }
-/* Caixa marcada e desabilitada (coluna essencial, por exemplo) continua mostrando a marca; o rótulo já fica esmaecido. */
-.fs-check-input:disabled:checked + .fs-check-label::before { border-color: var(--fs-color-primary); background-color: var(--fs-color-primary); }
 /* Em botão escuro o ícone segue o texto claro, sem esmaecer. */
 .fs-btn[class*=' act-'] .law-icon { opacity: 1; }
 .spaces-add { display: inline-flex; align-items: center; gap: 6px; }
@@ -26,3 +32,40 @@
   .expedition-options__add input, .expedition-options__edit input) {
   box-sizing: border-box; height: var(--law-control-h); border-radius: var(--law-control-r);
 }
+
+/* Select e data sem o desenho nativo (REI-931). O Safari do iPhone ignora a altura mínima do select e soma o recuo à
+   largura da data, que então sai da coluna. A seta usa a cor do texto e serve aos dois temas.
+   O :not(#_) vence as regras de tela que declaram `background` e `padding` no select. */
+select:not([multiple], [size], #_) {
+  appearance: none; padding-inline-end: 28px; text-overflow: ellipsis;
+  background-image: linear-gradient(45deg, transparent 42%, currentColor 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, currentColor 42% 58%, transparent 58%);
+  background-position: right 14px center, right 10px center; background-size: 5px 5px; background-repeat: no-repeat;
+}
+input:is([type='date'], [type='datetime-local']) { appearance: none; min-width: 0; max-width: 100%; }
+input::-webkit-date-and-time-value { margin: 0; text-align: start; }
+/* Vazia, a data do iPhone não mostra nada; aqui ela mostra o formato, como no computador. */
+@supports (-webkit-touch-callout: none) {
+  input:is([type='date'], [type='datetime-local'])[value='']::before { color: var(--law-ink-soft); content: 'dd/mm/aaaa'; }
+  input[type='datetime-local'][value='']::before { content: 'dd/mm/aaaa hh:mm'; }
+}
+
+/* Caixa e opção: todas com o mesmo desenho, sem o azul do navegador.
+   Ligada, acende o neon; ele ganha força com o mouse, o toque e o foco. */
+:is([type='checkbox'], [type='radio']):not(.spaces-switch, #_) {
+  appearance: none; position: relative; flex: none; width: 18px; height: 18px; min-height: 0; padding: 0; border: 1.5px solid var(--mark-line);
+  border-radius: 5px; background: light-dark(#fff, #ffffff0f); vertical-align: -4px; cursor: pointer;
+}
+[type='radio']:not(.spaces-switch, #_) { border-radius: 50%; }
+:is([type='checkbox'], [type='radio']):not(.spaces-switch, #_):disabled { opacity: .5; cursor: not-allowed; }
+:is([type='checkbox'], [type='radio']):not(.spaces-switch, #_):is(:checked, [type='checkbox']:indeterminate) {
+  border-color: var(--mark); background-color: var(--mark); box-shadow: var(--mark-glow);
+}
+[type='checkbox']:not(.spaces-switch):checked:not(:indeterminate)::after { position: absolute; inset: 0 0 3px; width: 9px; height: 5px; margin: auto; border: solid var(--mark-ink); border-width: 0 0 2px 2px; rotate: -45deg; content: ''; }
+[type='radio']:checked::after { position: absolute; inset: 0; width: 8px; height: 8px; margin: auto; border-radius: 50%; background: var(--mark-ink); content: ''; }
+[type='checkbox']:not(.spaces-switch):indeterminate::after { position: absolute; inset: 0; width: 8px; height: 2px; margin: auto; background: var(--mark-ink); content: ''; }
+.fs-check { display: inline-flex; align-items: center; min-width: 0; }
+.fs-check [type='checkbox'] { margin: 0; }
+.fs-check-label { display: inline-flex; align-items: center; min-width: 6px; min-height: 24px; padding-inline-start: 8px; font-size: 14px; line-height: 1.35; cursor: pointer; }
+:disabled + .fs-check-label { color: var(--law-ink-soft); cursor: default; }
+:is([type='checkbox'], [type='radio']):is(:hover, :active, :focus-visible) { --mark-glow: 0 0 14px 1px var(--neon); --mark-line: var(--mark); }
+@media (forced-colors: active) { :is([type='checkbox'], [type='radio']):not(#_, #_) { appearance: auto; } }

@@ -17,7 +17,7 @@
 /* Largura fixa no rótulo: as setas e o "Hoje" não se movem quando o nome do mês muda de tamanho. */
 .ag-month h2 { flex: none; width: 10.5rem; text-align: center; white-space: nowrap; }
 .ag-filters label { display: flex; align-items: center; gap: 6px; color: var(--law-ink-soft); font-size: 12px; }
-.ag-filters select { min-height: 32px; border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.028 250)); border-radius: var(--law-radius-md); background: light-dark(#fff, oklch(0.262 0.028 250)); color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font: inherit; padding: 0 8px; }
+.ag-filters select { height: var(--law-control-h); border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.028 250)); border-radius: var(--law-control-r); background: light-dark(#fff, oklch(0.262 0.028 250)); color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font: inherit; padding: 0 10px; }
 .ag-views { display: inline-flex; border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.028 250)); border-radius: var(--law-radius-sm); overflow: hidden; }
 .ag-views button { min-height: 32px; padding: 0 12px; border: 0; background: light-dark(#fff, oklch(0.262 0.028 250)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); font: inherit; cursor: pointer; }
 .ag-views button[aria-pressed='true'] { background: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); color: light-dark(#fff, oklch(0.262 0.028 250)); }
@@ -56,8 +56,8 @@
 
 .ag-drawer { width: min(440px, 100%); max-width: 100%; max-height: 100%; height: 100%; margin: 0 0 0 auto; border-radius: 0; overflow-y: auto; }
 .ag-form { display: grid; gap: 12px; }
-.ag-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.ag-form select, .ag-form textarea, .ag-drawer select { width: 100%; font: inherit; border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.028 250)); border-radius: var(--law-radius-md); padding: 6px 8px; background: light-dark(#fff, oklch(0.262 0.028 250)); }
+.ag-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ag-form textarea { width: 100%; font: inherit; border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.028 250)); border-radius: var(--law-radius-md); padding: 6px 8px; background: light-dark(#fff, oklch(0.262 0.028 250)); }
 /* Excluir fica longe de Salvar. */
 .ag-form .act-delete { margin-right: auto; }
 .ag-suggestions { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 6px; }

@@ -64,10 +64,6 @@
 .perm-profile-option { display: flex; gap: 10px; align-items: center; min-height: 32px; padding: 4px 4px; border-radius: var(--law-radius-xs); color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font-size: 13px; cursor: pointer; }
 .perm-profile-option:hover { background: light-dark(#f3f0f8, oklch(0.2 0.028 250)); }
 .perm-profile-options legend { padding: 0; margin-bottom: 4px; color: var(--law-ink-soft); font-size: 12px; }
-.perm-profile-option input[type='checkbox'] { appearance: none; -webkit-appearance: none; flex: 0 0 auto; display: inline-grid; place-content: center; width: 16px; height: 16px; margin: 0; border: 1.5px solid light-dark(#8C8497, oklch(0.641 0.03 304.6)); border-radius: var(--law-radius-xs); background: light-dark(#fff, oklch(0.262 0.028 250)); cursor: pointer; }
-.perm-profile-option input[type='checkbox']:checked { border-color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); background: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); }
-.perm-profile-option input[type='checkbox']:checked::after { content: ''; width: 8px; height: 4px; margin-top: -2px; border-left: 2px solid light-dark(#fff, oklch(0.262 0.028 250)); border-bottom: 2px solid light-dark(#fff, oklch(0.262 0.028 250)); transform: rotate(-45deg); }
-.perm-profile-option input[type='checkbox']:focus-visible { outline: 2px solid light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); outline-offset: 2px; }
 .perm-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid light-dark(#ECE8F2, oklch(0.311 0.028 250)); }
 .perm-dialog { border-radius: var(--law-radius-sm); font-family: inherit; }
 

@@ -85,7 +85,7 @@
 .task-models__form-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
 .task-models__grid, .task-models__rule-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .task-models label { display: grid; gap: 4px; color: var(--law-ink-soft); font-size: 12px; }
-.task-models input:not([type='checkbox']), .task-models select { height: 32px; padding: 0 8px; border: 1px solid light-dark(#c9ced6, oklch(0.447 0.012 259.8)); border-radius: var(--law-radius-md); background: light-dark(#fff, oklch(0.262 0.028 250)); color: var(--law-ink); font-size: 13px; }
+.task-models input:not([type='checkbox']), .task-models select { padding: 0 8px; border: 1px solid light-dark(#c9ced6, oklch(0.447 0.012 259.8)); background: light-dark(#fff, oklch(0.262 0.028 250)); color: var(--law-ink); font-size: 13px; }
 .task-models__inline { display: flex; align-items: center; gap: 8px; }
 .task-models__inline input { width: 80px; }
 .task-models__inline em { font-style: normal; }
@@ -130,7 +130,6 @@
 .task-models__targets legend { float: left; padding: 0 6px 0 0; }
 .task-models__targets label { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; border: 1px solid var(--task-line); border-radius: var(--law-radius-xs); background: light-dark(#fff, oklch(0.262 0.028 250)); }
 .task-models__targets label.is-on { border-color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); background: light-dark(#EFEAF5, oklch(0.307 0.028 250)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); }
-.task-models__targets input { width: auto; height: auto; }
 .task-models__path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; padding: 6px 8px; font-size: 12px; background: light-dark(#FAF9FC, oklch(0.227 0.028 250)); border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); }
 .task-models__node { padding: 2px 8px; border: 1px solid light-dark(#D6D0E0, oklch(0.353 0.028 250)); border-radius: var(--law-radius-xs); background: light-dark(#fff, oklch(0.262 0.028 250)); }
 .task-models__node--signature { background: light-dark(#FBF0C4, oklch(0.301 0.052 95.6)); border-color: light-dark(#EBD998, oklch(0.342 0.06 94.5)); }
@@ -139,4 +138,3 @@
 .task-models__stage .task-models__inline { gap: 4px; }
 .task-models__stage .task-models__inline input { width: 40px; }
 .task-models__stage-sub .task-models__targets label { display: inline-flex; flex-direction: row; white-space: nowrap; }
-.task-models__targets input, .task-models__stages input[type="checkbox"] { accent-color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); }

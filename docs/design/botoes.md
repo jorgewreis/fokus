@@ -23,3 +23,11 @@ O botão declara **o que faz**, não a cor: `<Button action="edit">`. A ação d
 - **Fora da regra:** abas, menus e seus itens, seletores, calendário, menu lateral e botões só de ícone (`Button` sem `action`, com `aria-label`).
 
 As cores ficam em `apps/law-web/app/buttons.css` e os ícones em `apps/law-web/app/button-icons/`. Do Fokus Styles vem só a base do botão (`app/_fs-button.scss`). O teste `apps/law-web/app/buttons.test.ts` recusa botão com texto sem ação.
+
+## Campos e marcas (REI-931)
+
+- **Campos:** `input`, `select` e data têm 36 px de altura e raio de 8 px, sem o desenho nativo do navegador, que no iPhone ignora essas medidas.
+- **Caixa, opção e chave:** ligadas, usam o roxo do neon (`--mark`) com brilho; o brilho aumenta com o mouse, o toque e o foco.
+- **Cor do texto:** todo botão e campo herda a tinta do Law. Sem isso, o iPhone pinta de azul o que não declara cor.
+
+Tudo isso fica em `apps/law-web/app/controls.css`; `e2e/controls.spec.ts` e `e2e/agenda.spec.ts` conferem.

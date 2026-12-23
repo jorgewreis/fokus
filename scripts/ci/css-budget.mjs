@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import vm from 'node:vm';
 
-const LIMIT_KB = 145;
+const LIMIT_KB = 135;
 const GOAL_KB = 150;
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');

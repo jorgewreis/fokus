@@ -21,7 +21,6 @@
 .panel-task-due { grid-column: 1; font-size: 12px; color: var(--law-ink-soft); }
 .panel-task-meta { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--law-ink-soft); }
 .task-panel .panel-task-meta label { display: inline-flex; flex-direction: row; align-items: center; gap: 4px; }
-.task-panel .panel-task-meta input[type='checkbox'] { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; }
 .panel-task-meta img { opacity: 0.6; vertical-align: middle; }
 .panel-task-list .panel-task-stages { grid-column: 1 / -1; }
 
