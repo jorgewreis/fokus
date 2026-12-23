@@ -104,3 +104,9 @@ sudo wg show
 
 Não reabra portas fechadas de propósito. Se o deploy falhar no WireGuard, o
 problema é peer/secret/UDP 51820 — não a allowlist de TCP 22.
+
+## Quem usa o túnel no monorepo (REI-925)
+
+Só a publicação do Cloud (`cloud-deploy.yml`) usa o túnel de produção. O backup diário e os diagnósticos manuais
+continuam por SSH direto: todos compartilhariam a mesma chave e o mesmo endereço do peer, e dois runners ao mesmo tempo
+derrubam a conexão um do outro. Antes de fechar a porta 22 pública, crie um peer próprio para esses workflows e adapte-os.
