@@ -96,6 +96,6 @@ a.inbox__primary { display: inline-flex; align-items: center; color: light-dark(
 .message-preview__toggle { text-align: right; white-space: nowrap; }
 .message-preview__link { padding: 0; border: 0; background: none; font: inherit; font-size: 12px; font-weight: 600; color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); cursor: pointer; }
 .message-preview__link:focus-visible { outline: 2px solid light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); outline-offset: 2px; }
-.message-preview__insight { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--law-radius-sm); background: light-dark(#f3f4e6, oklch(0.203 0.028 250)); font-size: 13px; }
+.message-preview__insight { margin: 12px 0 0; padding: 10px 12px; border-radius: var(--law-radius-sm); background: light-dark(#f3eefb, oklch(0.203 0.028 250)); font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .message-preview { animation: none; } }
 @media (max-width: 720px) { .message-preview__table thead { display: none; } .message-preview__table tr { display: block; padding: 6px 0; } .message-preview__table td { display: block; border: 0; padding: 2px 0; } .message-preview__toggle { text-align: left; } }

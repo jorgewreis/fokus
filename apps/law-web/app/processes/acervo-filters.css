@@ -1,4 +1,4 @@
-.acervo-filters { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: 92dvh; margin: 0; padding: 18px 18px max(22px, env(safe-area-inset-bottom)); overflow-y: auto; border: 0; border-top: 1.5px solid var(--neon-a); border-radius: var(--law-radius-xl) var(--law-radius-xl) 0 0; color: var(--law-ink); background: light-dark(#fbfafd, #1d2b40); }
+.acervo-filters { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: 92dvh; margin: 0; padding: 18px 18px max(22px, env(safe-area-inset-bottom)); overflow-y: auto; border: 0; border-top: 1.5px solid var(--neon); border-radius: var(--law-radius-xl) var(--law-radius-xl) 0 0; color: var(--law-ink); background: light-dark(#fbfafd, #1d2b40); }
 .acervo-filters::backdrop { background: light-dark(rgb(32 27 45 / .46), rgb(5 8 14 / .6)); }
 .acervo-filters header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
 .acervo-filters h2 { margin: 0; font-size: 20px; font-weight: 600; }
