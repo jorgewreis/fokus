@@ -11,7 +11,7 @@ Somente dados sintéticos. O que segue é automatizado; Safari em iPhone, leitor
 | Alinhamento, fundo único e neon em todos os cards | `vidro-telas.spec.ts` |
 | Nenhuma fonte, imagem, estilo ou script de fora | `modelo-visual.spec.ts` |
 | Tema: troca, persistência e busca reaberta | `dark-theme.spec.ts`, `modelo-visual.spec.ts` |
-| CSS até 145 KB por rota | `npm run check:css-budget` |
+| CSS até 135 KB por rota | `npm run check:css-budget` |
 | Menu no Safari (WebKit) e no Firefox | job `menu-browsers` do Fokus Law Web CI |
 
 Botões desativados ficam fora da medida de contraste, como a WCAG prevê.
