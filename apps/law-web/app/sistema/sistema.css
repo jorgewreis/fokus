@@ -62,7 +62,7 @@
 
 .perm-insight {
   margin: 0 0 12px; padding: 10px 14px; border-radius: var(--law-radius-sm); border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.028 250));
-  background: linear-gradient(90deg, light-dark(#ECE7F3, oklch(0.36 0.045 235 / 0.7)) 0%, light-dark(#F1F3E6, oklch(0.36 0.045 235 / 0.7)) 100%); color: light-dark(#3B1F5C, oklch(0.9 0.04 220)); font-size: 13px;
+  background: linear-gradient(90deg, light-dark(#ECE7F3, rgb(189 157 255 / .15)) 0%, light-dark(#F5F1FC, rgb(189 157 255 / .15)) 100%); color: light-dark(#3B1F5C, #ebe2fb); font-size: 13px;
   animation: perm-enter var(--law-motion-duration-base) ease both; animation-delay: 240ms;
 }
 

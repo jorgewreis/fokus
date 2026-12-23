@@ -1,15 +1,15 @@
 /* Menu lateral e gaveta do celular (REI-876). Carregado depois de styles.css, cuja cor de link empata em especificidade. */
-/* Vidro do menu (REI-877). No claro, o mesmo vidro neutro dos cartões, com contorno neon verde-piscina e violeta; no escuro, placa translúcida
-   azulada com contorno ciano e violeta. Sem desfoque: atrás do painel só há o fundo da página. */
+/* Vidro do menu (REI-877). No claro, o mesmo vidro neutro dos cartões, com contorno neon roxo claro; no escuro, placa translúcida
+   azulada com o mesmo contorno. Sem desfoque: atrás do painel só há o fundo da página. */
 .law-navigation, .app-mobile-menu {
   --law-radius-nav: 14px;
   --nav-ink: light-dark(#1e1a26, #fff);
   --nav-soft: light-dark(#4f4959, #e6edf3);
   --nav-line: light-dark(rgb(59 31 92 / .16), rgb(200 215 235 / .34));
   --nav-card: light-dark(rgb(255 255 255 / .4), rgb(190 205 220 / .12));
-  --nav-accent: light-dark(#3b1f5c, #6df3f7);
-  --nav-led: light-dark(#7d2cff, #89fdfc);
-  --nav-glow: light-dark(rgb(139 60 255 / .7), #5ee7f2);
+  --nav-accent: light-dark(#3b1f5c, #e2d3ff);
+  --nav-led: var(--neon);
+  --nav-glow: color-mix(in srgb, var(--neon) 75%, transparent);
   --nav-beam: light-dark(rgb(255 255 255 / .9), rgb(190 215 235 / .1));
   --nav-badge: light-dark(#c98a1b, #ebaa45);
 }
@@ -31,8 +31,7 @@
   color: var(--nav-ink);
   background: linear-gradient(165deg, light-dark(rgb(222 225 234 / .6), rgb(125 160 178 / .3)), light-dark(rgb(212 216 228 / .6), rgb(100 120 140 / .2)) 40%, light-dark(rgb(208 211 226 / .62), rgb(105 110 150 / .24))) border-box;
   box-shadow:
-    -6px 0 26px light-dark(rgb(20 220 196 / .5), rgb(74 207 237 / .2)),
-    6px 0 28px light-dark(rgb(145 69 255 / .4), rgb(147 108 248 / .24)),
+    0 0 28px color-mix(in srgb, var(--neon) 40%, transparent),
     inset 0 0 24px light-dark(rgb(255 255 255 / .55), rgb(170 200 220 / .1));
 }
 /* Contorno luminoso, com os pontos de brilho no alto à esquerda e no meio da direita. */
@@ -49,8 +48,8 @@
   pointer-events: none;
   background:
     radial-gradient(90px at 8% 0, var(--neon-edge), transparent),
-    radial-gradient(130px at 100% 52%, var(--neon-b), transparent),
-    linear-gradient(var(--nav-angle, 115deg), var(--neon-edge), var(--neon-a) 18%, light-dark(rgb(110 212 202 / .8), rgb(160 200 215 / .45)) 42%, light-dark(rgb(186 150 255 / .8), rgb(170 150 225 / .55)) 60%, var(--neon-b) 80%, var(--neon-edge));
+    radial-gradient(130px at 100% 52%, var(--neon-edge), transparent),
+    linear-gradient(var(--nav-angle, 115deg), var(--neon-edge), var(--neon) 18%, var(--neon-dim) 50%, var(--neon) 82%, var(--neon-edge));
   background-clip: padding-box;
   background-origin: padding-box;
   mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0);
@@ -115,11 +114,11 @@
 /* Pílula do módulo atual: um elemento só, que desliza de um item para outro com os dois LEDs. */
 .law-navigation__pill { position: absolute; z-index: -1; inset: 0; }
 .law-navigation__pill, a.module-panel__link.is-active {
-  border: 1px solid light-dark(rgb(255 255 255 / .9), rgb(205 235 245 / .42));
+  border: 1px solid light-dark(rgb(255 255 255 / .9), rgb(220 210 245 / .42));
   border-radius: var(--law-radius-lg);
-  background: linear-gradient(95deg, light-dark(rgb(255 255 255 / .55), rgb(150 205 220 / .3)), light-dark(rgb(255 255 255 / .55), rgb(170 170 215 / .24)));
+  background: linear-gradient(95deg, light-dark(rgb(255 255 255 / .55), rgb(175 165 225 / .28)), light-dark(rgb(255 255 255 / .55), rgb(170 170 215 / .24)));
 }
-.law-navigation__pill { box-shadow: 0 1px 12px light-dark(rgb(145 69 255 / .34), rgb(120 235 245 / .27)), inset 0 0 8px -3px light-dark(#a56bff, #89fdfc), inset -6px 0 9px -4px light-dark(#a56bff, rgb(205 185 255 / .55)); }
+.law-navigation__pill { border-color: var(--neon); box-shadow: 0 1px 12px color-mix(in srgb, var(--neon) 36%, transparent), inset 0 0 9px -3px var(--neon); }
 .law-navigation__pill::before, .law-navigation__pill::after { content: ''; position: absolute; top: 9px; bottom: 9px; left: -2px; width: 4px; border-radius: var(--law-radius-xs); background: var(--nav-led); box-shadow: 0 0 12px 1px var(--nav-glow); animation: law-nav-breathe 1.9s ease-in-out infinite alternate, law-nav-pulse var(--law-motion-duration-slow) var(--law-motion-duration-quick) ease-out; }
 .law-navigation__pill::before { left: -22px; }
 @keyframes law-nav-breathe { to { opacity: .6; } }
@@ -169,7 +168,7 @@
   box-shadow: inset 0 -4px 9px light-dark(rgb(124 86 178 / .18), rgb(0 0 0 / .32)), 0 5px 14px light-dark(rgb(59 31 92 / .2), rgb(0 0 0 / .4));
   transition: transform var(--law-motion-duration-quick), border-color var(--law-motion-duration-quick);
 }
-.law-navigation__orb::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: conic-gradient(transparent 60%, light-dark(rgb(124 86 178 / .22), rgb(150 235 250 / .4)), transparent); animation: spin 9s linear infinite; }
+.law-navigation__orb::before { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: conic-gradient(transparent 60%, light-dark(rgb(124 86 178 / .22), rgb(205 185 255 / .4)), transparent); animation: spin 9s linear infinite; }
 .law-navigation__orb:hover { border-color: var(--nav-accent); transform: scale(1.08); }
 .law-navigation__orb .law-icon { margin: 0; opacity: 0; }
 
@@ -236,8 +235,8 @@ a.module-panel__action {
   min-height: 40px;
   margin: 10px 8px 17px;
   border-radius: var(--law-radius-lg);
-  color: light-dark(#1e1a26, #d9fbfc);
-  background: light-dark(#b7be7e, rgb(109 243 247 / .14));
+  color: light-dark(#1e1a26, #f0e8ff);
+  background: light-dark(#cdb6fb, rgb(189 157 255 / .22));
   font-size: 16px;
   font-weight: 650;
   text-decoration: none;
@@ -270,7 +269,7 @@ a.module-panel__action {
   place-items: center;
   border-radius: 50%;
   color: light-dark(#fff, #06121f);
-  background: linear-gradient(135deg, light-dark(#6b4a9a, #5eead4), light-dark(#3b1f5c, #a78bfa));
+  background: linear-gradient(135deg, light-dark(#6b4a9a, #dccbff), light-dark(#3b1f5c, #a78bfa));
   font-weight: 700;
 }
 .law-navigation__identity { min-width: 0; overflow-wrap: anywhere; }

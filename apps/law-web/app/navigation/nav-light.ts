@@ -50,7 +50,7 @@ export function lightAt(base: Light, pointer: Point | null, rect: Rect): Light {
   if (!pointer) return base;
   const pull = 0.35 + 0.65 * (1 - farness(distanceToRect(pointer, rect)));
   const [cx, cy] = [rect.left + rect.width / 2, rect.top + rect.height / 2];
-  // O degradê da borda começa (no ciano claro) do lado do ponteiro.
+  // O degradê da borda começa (no tom mais claro) do lado do ponteiro.
   const facing = (Math.atan2(pointer.y - cy, pointer.x - cx) * 180) / Math.PI + 270;
   return {
     x: mix(base.x, clamp01((pointer.x - rect.left) / rect.width), pull),

@@ -13,7 +13,7 @@
 | Elemento | Claro | Escuro |
 |---|---|---|
 | Vidro | neutro, sem cor própria; o fundo da página aparece por trás | translúcido azulado |
-| Contorno neon | verde-piscina e violeta (até 23/12/2026, verde-lima) | ciano e violeta |
+| Contorno neon | roxo claro, uma cor só (REI-929; antes, verde-piscina e violeta) | o mesmo roxo claro (antes, ciano e violeta) |
 | Entrada, luz e reflexo | sim | sim |
 | Inclinação 3D conforme a distância do mouse | não | sim |
 | Fumaça e partículas ao redor | não | sim |
