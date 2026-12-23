@@ -90,22 +90,17 @@ function addedColumns(statement: string): string[] {
   });
 }
 
+/** Comparações simples aceitas na condição de um UPDATE (textos já chegam vazios: ''). */
+const SIMPLE_TERM = /^\w+ (IS (NOT )?NULL|(=|<>|!=|<|>|<=|>=|LIKE|REGEXP) (''|\d+|TRUE|FALSE)|IN \((''|\d+)( ?, ?(''|\d+))*\))$/i;
+
 /**
- * Colunas que a condição garante estarem nulas: termos exatamente `coluna IS NULL`, ligados aos demais só por AND. Com
- * qualquer construção que mude o sentido de um termo (OR, XOR, BETWEEN x AND y, CASE), nenhuma é garantida.
+ * Colunas que a condição garante estarem nulas. A condição inteira tem de ser comparações simples ligadas por AND; uma só
+ * parte fora disso (OR, XOR, CASE, BETWEEN, ORDER BY, LIMIT, parênteses, funções) e nenhuma coluna é garantida.
  */
 function columnsKnownNull(where: string): Set<string> {
-  if (/\b(OR|XOR|BETWEEN|CASE)\b|\|\|/i.test(where)) return new Set();
-  const terms: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let index = 0; index < where.length; index += 1) {
-    if (where[index] === '(') depth += 1;
-    else if (where[index] === ')') depth -= 1;
-    else if (depth === 0 && /^ AND /i.test(where.slice(index, index + 5))) { terms.push(where.slice(start, index)); start = index + 5; index += 3; }
-  }
-  terms.push(where.slice(start));
-  return new Set(terms.flatMap((term) => /^(\w+) IS NULL$/i.exec(term.trim())?.[1]?.toLowerCase() ?? []));
+  const terms = where.split(/ AND /i).map((term) => term.trim());
+  if (!terms.every((term) => SIMPLE_TERM.test(term))) return new Set();
+  return new Set(terms.flatMap((term) => /^(\w+) IS NULL$/i.exec(term)?.[1]?.toLowerCase() ?? []));
 }
 
 /** UPDATE só passa quando preenche coluna criada no mesmo arquivo ou valor que ainda é nulo. */
