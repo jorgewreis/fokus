@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -29,13 +30,23 @@ class WireGuardCi(unittest.TestCase):
             wg.normalize_private_key('not-a-key')
 
     def test_remap_known_hosts_copies_public_identity_to_tunnel(self):
-        with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / 'known_hosts'
-            path.write_text('72.60.250.46 ssh-ed25519 AAAATEST comment\n', encoding='utf-8')
-            wg.remap_known_hosts(path, '72.60.250.46', '10.222.231.1')
-            text = path.read_text(encoding='utf-8')
-            self.assertIn('72.60.250.46 ssh-ed25519 AAAATEST comment', text)
-            self.assertIn('10.222.231.1 ssh-ed25519 AAAATEST comment', text)
+        for hashed in (False, True):
+            for port, source, target in (('22', '72.60.250.46', '10.222.231.1'),
+                                         ('2222', '[72.60.250.46]:2222', '[10.222.231.1]:2222')):
+                with self.subTest(hashed=hashed, port=port), tempfile.TemporaryDirectory() as directory, \
+                        mock.patch.dict('os.environ', {'DEPLOY_PORT': port}):
+                    key = Path(directory) / 'key'
+                    subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)], check=True)
+                    identity = ' '.join(key.with_suffix('.pub').read_text(encoding='utf-8').split()[:2])
+                    path = Path(directory) / 'known_hosts'
+                    path.write_text(f'{source} {identity}\n', encoding='utf-8')
+                    if hashed:
+                        subprocess.run(['ssh-keygen', '-q', '-H', '-f', str(path)], check=True, capture_output=True)
+                    wg.remap_known_hosts(path, '72.60.250.46', '10.222.231.1')
+                    wg.remap_known_hosts(path, '72.60.250.46', '10.222.231.1')
+                    lines = path.read_text(encoding='utf-8').splitlines()
+                    self.assertEqual(lines.count(f'{target} {identity}'), 1)
+                    self.assertEqual(len(lines), 2)
 
     def test_bring_up_requires_private_key(self):
         with mock.patch.dict('os.environ', {}, clear=True):

@@ -92,17 +92,21 @@ def append_github_env(path: Path, mapping: dict[str, str]) -> None:
 def remap_known_hosts(known_hosts: Path, public_host: str, tunnel_host: str) -> None:
     if public_host == tunnel_host or not known_hosts.is_file():
         return
-    lines = known_hosts.read_text(encoding='utf-8').splitlines()
+    # ssh-keygen -F also matches hashed entries (HashKnownHosts), which a text comparison would miss.
+    def pins(host: str) -> list[str]:
+        found = subprocess.run(['ssh-keygen', '-F', host, '-f', str(known_hosts)],
+                               text=True, capture_output=True, check=False)
+        return [line.split(' ', 1)[1] for line in found.stdout.splitlines()
+                if line and not line.startswith(('#', '@')) and ' ' in line]
+
+    port = os.environ.get('DEPLOY_PORT', '').strip()
+    names = [(public_host, tunnel_host)]
+    if port.isdigit() and port != '22':
+        names.append((f'[{public_host}]:{port}', f'[{tunnel_host}]:{port}'))
     extras: list[str] = []
-    for line in lines:
-        if not line or line.lstrip().startswith('#'):
-            continue
-        names, _, rest = line.partition(' ')
-        if not rest:
-            continue
-        aliases = names.split(',')
-        if public_host in aliases and tunnel_host not in aliases:
-            extras.append(f'{tunnel_host} {rest}')
+    for source, target in names:
+        known = set(pins(target))
+        extras += [f'{target} {key}' for key in dict.fromkeys(pins(source)) if key not in known]
     if extras:
         with known_hosts.open('a', encoding='utf-8') as handle:
             handle.write('\n'.join(extras) + '\n')
