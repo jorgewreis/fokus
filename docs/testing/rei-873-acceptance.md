@@ -1,6 +1,6 @@
 # Pré-aceite operacional REI-873 — Piloto Fokus Law M1
 
-**Estado:** ensaio operacional e decisão formal ainda não realizados. Este documento reúne o que já está confirmado e os gates pendentes; não declara piloto aprovado nem autoriza dados reais.
+**Estado:** piloto aceito no Law DEV, com dados sintéticos. Decisão de Jorge em 22/12/2026, 21:07: **continuar**. Não autoriza produção nem dados reais.
 
 ## Escopo já confirmado
 
@@ -28,7 +28,7 @@
 
 - Modelo visual homologado por Jorge às 20:50 (REI-885). Celular: "Testado no chrome e safari no celular", sem defeito relatado. Versões e aparelho não informados.
 - Leitor de tela fora do piloto por enquanto, por decisão de Jorge. Limitação aceita, não aprovação.
-- O ensaio será feito só por Jorge, trocando de perfil, pelo [roteiro do aceite](./rei-873-roteiro-aceite.md). Os itens 1 a 3 abaixo ficam atendidos ou substituídos por esse roteiro; 4 e 5 seguem pendentes.
+- O ensaio será feito só por Jorge, trocando de perfil, pelo [roteiro do aceite](./rei-873-roteiro-aceite.md). Os itens 1 a 3 abaixo ficam atendidos ou substituídos por esse roteiro; 5 foi concluído com a decisão de Jorge; 4 segue pendente e condiciona a produção.
 
 ## Gates ainda pendentes
 
@@ -45,10 +45,10 @@
 | SHA implantado no DEV | `63254d8`, publicado com sucesso em 22/12/2026 ([deploy](https://github.com/jorgewreis/fokus/actions/runs/51196773783)) |
 | Data e janela monitorada | Sem prazo fixo; registrar a data de cada passo |
 | Participantes e perfis autorizados | Só Jorge, nos perfis chefia, servidor e administrador |
-| Casos executados e evidências | Pendente do ensaio |
-| Incidentes/severidade/responsável | Pendente do ensaio |
-| Revisão funcional (Jorge) | Pendente |
-| Revisão técnica | Pendente |
-| Decisão | Não tomada |
+| Casos executados e evidências | Os 16 passos do [roteiro](./rei-873-roteiro-aceite.md), por declaração de Jorge ("Tudo ok"); sem resultado por passo, capturas nem versões |
+| Incidentes/severidade/responsável | Nenhum defeito relatado |
+| Revisão funcional (Jorge) | Aprovada em 22/12/2026 |
+| Revisão técnica | Sem revisor técnico separado; CI verde na versão `63254d8` |
+| Decisão | Continuar (Jorge, 22/12/2026, 21:07) |
 
-**Regra de bloqueio:** não promover este piloto à produção até os gates cross-browser manuais e operacionais terem evidência e a decisão formal ser registrada. Nenhuma falha ou cenário indisponível conta como aprovação.
+**Regra de bloqueio:** não promover este piloto à produção até o [checklist de entrada](../security/checklist-entrada-producao-law.md) estar completo e assinado, com teste por uma segunda conta e revisão da limitação de leitor de tela. Nenhuma falha ou cenário indisponível conta como aprovação.
