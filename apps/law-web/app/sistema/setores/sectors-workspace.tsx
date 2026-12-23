@@ -64,6 +64,10 @@ export function SectorsWorkspace() {
 }
 
 const ACTS_PATH = '/sector-move-acts';
+const actFailures: Record<string, string> = {
+  sector_not_found: 'O setor escolhido não está mais ativo. Atualize a página.',
+  act_is_state: 'Concluso é a situação de quem já está no gabinete. O ato é "Conclusão".',
+};
 type MoveRules = { acts: LawSectorMoveAct[]; sectors: Array<{ id: string; name: string }>; entrySectorId: string | null };
 
 type Draft = { name: string; headTitle: string; responsible: string; deputy: string; queue: string[] };
@@ -261,7 +265,7 @@ function MoveActs() {
       keep(await response.json() as Pick<MoveRules, 'acts'>);
       return true;
     } catch (error) {
-      setMessage(error instanceof LawApiError && error.code === 'sector_not_found' ? 'O setor escolhido não está mais ativo. Atualize a página.' : 'Não foi possível salvar. Confira se o ato já não está na lista.');
+      setMessage((error instanceof LawApiError ? actFailures[error.code] : undefined) ?? 'Não foi possível salvar. Confira se o ato já não está na lista.');
       return false;
     }
   }

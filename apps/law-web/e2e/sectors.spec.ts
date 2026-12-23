@@ -149,6 +149,14 @@ test('sends each act to a sector of the unit, whatever its name, and changes the
   await expect(panel.getByLabel('Novo ato', { exact: true })).toHaveValue('');
   expect((calls.findLast((call) => call.key === 'PUT /sector-move-acts')?.body as { acts: unknown[] }).acts.at(-1)).toEqual({ act: 'Decisão', enabled: true, sectorId: 's-gabinete' });
 
+  // Concluso é situação, não ato: a tela explica e mantém o que foi digitado (REI-933).
+  await page.route('**/sector-move-acts', (route) => route.request().method() === 'PUT' ? route.fulfill({ status: 422, json: { error: 'act_is_state' } }) : route.fallback());
+  await panel.getByLabel('Novo ato', { exact: true }).fill('Conclusos');
+  await panel.getByLabel('Setor de destino do novo ato').selectOption('s-gabinete');
+  await panel.getByRole('button', { name: 'Adicionar ato' }).click();
+  await expect(panel.getByRole('alert')).toContainText('O ato é "Conclusão"');
+  await expect(panel.getByLabel('Novo ato', { exact: true })).toHaveValue('Conclusos');
+
   await panel.getByLabel('Setor inicial').selectOption('s-custodia');
   await expect(panel.getByLabel('Setor inicial')).toHaveValue('s-custodia');
   expect(calls.find((call) => call.key === 'PUT /process-sectors/entry')?.body).toEqual({ sectorId: 's-custodia' });
