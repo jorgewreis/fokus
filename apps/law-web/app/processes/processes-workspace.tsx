@@ -1,19 +1,22 @@
 'use client';
 
-import { Button, Checkbox, DataTable, Dialog, LoadingState, PageShell, StateCard } from '@fokus/ui';
+import { Button, Checkbox, DataTable, Icon, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { LAW_LEGAL_PRIORITY_CODES, LAW_PROCESS_UNIT_SITUATIONS, type LawLegalPriorityCode, type LawProcess, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSoughtText } from '../sought-text';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { addTransitionType, startTransition, useState, ViewTransition } from 'react';
+import { addTransitionType, startTransition, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { AnimatePresence } from 'motion/react';
+import dynamic from 'next/dynamic';
 import { lawSend } from '../../lib/law-api';
 import { invalidateLaw, lawQuery } from '../../lib/law-query';
 import { ActionMenu } from '../tasks/task-table';
 import { useLawSession } from '../session-context';
 import { legalPriorityLabels } from '../tasks/format';
-import { applyPanelPatch, ProcessDetailBody, type PanelPatch } from './process-detail';
+import { applyPanelPatch, type PanelPatch } from './panel-patch';
+import { PROCESS_SWAP } from './process-swap';
 import { parseSecrecyLevel, secrecyLabel, shortDate } from './labels';
 import {
   isSectorOriginFilter,
@@ -22,6 +25,7 @@ import {
   sectorOriginLabels,
   sectorOriginNoteLabels,
 } from './sector-origin';
+import { FilterSelect, type AcervoFilter } from './filter-select';
 import './processes-workspace.css';
 import { elapsedDays } from '../../lib/dates';
 
@@ -41,14 +45,18 @@ function daysAgo(iso: string): string {
   return days <= 0 ? 'hoje' : days === 1 ? 'há 1 dia' : `há ${days} dias`;
 }
 
+/** Painel de filtros do celular: só é baixado quando a pessoa o abre. */
+const AcervoFilters = dynamic(() => import('./acervo-filters').then((panel) => panel.AcervoFilters), { ssr: false });
+// O card do processo chega logo depois da lista, com os próprios estilos: abrir o primeiro processo não espera a rede.
+const loadCard = () => import('./process-card').then((card) => card.ProcessCard);
+const ProcessCard = dynamic(loadCard, { ssr: false });
+/** Quantos processos a API devolve por consulta (padrão de GET /processes). */
+const LIST_LIMIT = 50;
+
 const noOptions: string[] = [];
 const noTargets: Array<{ id: string; name: string }> = [];
 
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; items: LawProcessListItem[] };
-
-/** Tipo da transição que troca um processo por outro no card aberto: só ela esmaece o conteúdo do card. */
-const PROCESS_SWAP = 'process-swap';
-const processSwap = { [PROCESS_SWAP]: 'law-swap', default: 'none' };
 
 export function ProcessesWorkspace() {
   const { authorization } = useLawSession();
@@ -56,16 +64,25 @@ export function ProcessesWorkspace() {
   const canCreate = Boolean(authorization?.permissions.includes('process.create'));
   return (
     <PageShell className="tasks processes">
-      <header className="tasks-heading">
-        <h1>Acervo</h1>
-        <p>Processos da unidade, com a consulta ao DataJud e ao DJEN em segundo plano.</p>
-      </header>
+      {!allowed && <AcervoHeading />}
       {allowed ? <ProcessList canCreate={canCreate} /> : (
         <StateCard title="Sem permissão para ver os processos">
           <p>Seu perfil não permite ler processos. Fale com a chefia.</p>
         </StateCard>
       )}
     </PageShell>
+  );
+}
+
+/** Título da tela. No celular, com o total e o cadastro ao lado, no lugar da explicação (REI-923). */
+function AcervoHeading({ count, canCreate }: { count?: string; canCreate?: boolean }) {
+  return (
+    <header className="tasks-heading processes-heading">
+      <h1>Acervo</h1>
+      <p>Processos da unidade, com a consulta ao DataJud e ao DJEN em segundo plano.</p>
+      <span className="on-phone" role="status">{count}</span>
+      {canCreate && <Link href="/processos/novo" className="fs-btn fs-btn-primary on-phone"><span aria-hidden="true">+&nbsp;</span>Novo<span className="visually-hidden"> processo</span></Link>}
+    </header>
   );
 }
 
@@ -92,6 +109,8 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const [query, setQuery] = useSoughtText(params.get('q'), deepCnj ?? params.get('q') ?? '');
   const [shown, setShown] = useState<Column[]>(defaultColumns);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  useEffect(() => { void loadCard(); }, []);
   // Filtros do Acervo (REI-736): ficam na URL para sobreviver ao voltar da página do processo.
   const sectorFilter = params.get('setor');
   const classFilter = params.get('classe');
@@ -132,10 +151,9 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const view: View = list.data ? { status: 'ready', items: list.data.processes }
     : list.isError && !list.isFetching ? { status: 'failed' } : { status: 'loading' };
   // Classes e setores são complementos dos filtros: sem eles, a lista segue igual.
-  const classOptions = useQuery({
-    ...lawQuery<LawProcessSummary>('/processes/summary'),
-    select: (summary) => summary.classes.flatMap((entry) => (entry.label ? [entry.label] : [])),
-  }).data ?? noOptions;
+  const summary = useQuery(lawQuery<LawProcessSummary>('/processes/summary')).data;
+  const classOptions = summary?.classes.flatMap((entry) => (entry.label ? [entry.label] : [])) ?? noOptions;
+  const total = summary?.total;
   const targets = useQuery(lawQuery<{ sectors: Array<{ id: string; name: string }> }>('/process-sectors')).data?.sectors ?? noTargets;
   /** Relê a lista, o resumo e o card aberto depois de uma mudança (setor, cadastro ou edição no card). */
   const reload = () => void invalidateLaw('/processes');
@@ -224,6 +242,29 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     writeParams({ q: null, setor: null, classe: null, prioridade: null, cnj: null, novidade: null, restritos: null, situacao: null, origemSetor: null });
   }
 
+  const named = (names: readonly string[]) => names.map((name) => ({ value: name, label: name }));
+  const filters: AcervoFilter[] = [
+    { param: 'classe', label: 'Classe', by: 'classe', all: 'Todas as classes', value: classFilter,
+      options: named(classFilter && !classOptions.includes(classFilter) ? [classFilter, ...classOptions] : classOptions) },
+    { param: 'situacao', label: 'Situação', by: 'situação', all: 'Todas as situações', value: situationOk ? situationFilter : null,
+      options: [{ value: 'none', label: 'Sem situação' }, ...named(LAW_PROCESS_UNIT_SITUATIONS)] },
+    { param: 'setor', label: 'Setor', by: 'setor', all: 'Todos os setores', value: sectorFilter, options: targets.map(({ id, name }) => ({ value: id, label: name })) },
+    { param: 'origemSetor', label: 'Origem do setor', by: 'origem do setor', all: 'Todas as origens do setor', value: sectorOriginFilter,
+      options: SECTOR_MOVE_ORIGINS.map((origin) => ({ value: origin, label: sectorOriginLabels[origin] })) },
+    { param: 'prioridade', label: 'Prioridade', by: 'prioridade', all: 'Todas as prioridades', value: priorityFilter,
+      options: LAW_LEGAL_PRIORITY_CODES.map((code) => ({ value: code, label: legalPriorityLabels[code] })) },
+  ];
+  const chips = [
+    ...filters.flatMap(({ param, label, value, options }) => (value ? [{ param, text: `${label}: ${options.find((option) => option.value === value)?.label ?? value}` }] : [])),
+    ...(newsFilter ? [{ param: 'novidade', text: 'Com novidade' }] : []),
+    ...(restrictedFilter ? [{ param: 'restritos', text: 'Restritos' }] : []),
+  ];
+  // A API devolve no máximo LIST_LIMIT processos: com a lista cheia, o total só é conhecido sem busca nem filtro.
+  const listedCount = view.status === 'ready' ? view.items.length : null;
+  const full = listedCount === LIST_LIMIT;
+  const count = listedCount === null ? '' : !full ? (listedCount === 1 ? '1 processo' : `${listedCount} processos`)
+    : !filtering && total !== undefined && total >= listedCount ? `${listedCount} de ${total.toLocaleString('pt-BR')}` : `${listedCount} primeiros`;
+
   // Abrir, trocar e fechar o card acontecem numa transição: o <ViewTransition> do card desliza para dentro, para fora ou
   // esmaece de um processo para o outro (motion.css). Sem movimento, a transição dura zero e o card troca na hora.
   function openProcess(item: LawProcessListItem) {
@@ -252,6 +293,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
 
   return (
     <>
+    <AcervoHeading count={count} canCreate={canCreate} />
     {registeredOk && (
       <p className="processes-help" role="status" style={{ margin: '0 0 12px', padding: '10px 14px', background: 'var(--law-surface)', border: '1px solid var(--law-border)', borderRadius: 8 }}>
         Processo {registeredCnj} cadastrado com sigilo {registeredLevel} · {secrecyLabel(registeredLevel)}
@@ -263,30 +305,21 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         <div className="processes-filters">
           <input type="search" placeholder="Buscar por CNJ ou nome da parte" aria-label="Buscar por CNJ ou nome da parte" value={query}
             onChange={(event) => setQuery(event.target.value)} />
-          <select aria-label="Filtrar por classe" value={classFilter ?? ''} onChange={(event) => writeParams({ classe: event.target.value || null })}>
-            <option value="">Todas as classes</option>
-            {classFilter && !classOptions.includes(classFilter) && <option value={classFilter}>{classFilter}</option>}
-            {classOptions.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
-          <select aria-label="Filtrar por situação" value={situationOk ? (situationFilter ?? '') : ''} onChange={(event) => writeParams({ situacao: event.target.value || null })}>
-            <option value="">Todas as situações</option>
-            <option value="none">Sem situação</option>
-            {LAW_PROCESS_UNIT_SITUATIONS.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
-          <select aria-label="Filtrar por setor" value={sectorFilter ?? ''} onChange={(event) => writeParams({ setor: event.target.value || null })}>
-            <option value="">Todos os setores</option>
-            {targets.map((target) => <option key={target.id} value={target.id}>{target.name}</option>)}
-          </select>
-          <select aria-label="Filtrar por origem do setor" value={sectorOriginFilter ?? ''} onChange={(event) => writeParams({ origemSetor: event.target.value || null })}>
-            <option value="">Todas as origens do setor</option>
-            {SECTOR_MOVE_ORIGINS.map((origin) => <option key={origin} value={origin}>{sectorOriginLabels[origin]}</option>)}
-          </select>
-          <select aria-label="Filtrar por prioridade" value={priorityFilter ?? ''} onChange={(event) => writeParams({ prioridade: event.target.value || null })}>
-            <option value="">Todas as prioridades</option>
-            {LAW_LEGAL_PRIORITY_CODES.map((code) => <option key={code} value={code}>{legalPriorityLabels[code]}</option>)}
-          </select>
+          {filters.map((filter) => <FilterSelect key={filter.param} filter={filter} onChange={(value) => writeParams({ [filter.param]: value })} />)}
           {filtering && <Button onClick={clearFilters}>Limpar filtros</Button>}
         </div>
+        <button type="button" className="processes-filter-button on-phone" aria-haspopup="dialog"
+          aria-label={`Filtros${chips.length === 0 ? '' : chips.length === 1 ? ', 1 ativo' : `, ${chips.length} ativos`}`} onClick={() => setFiltersOpen(true)}>
+          Filtros{chips.length > 0 && <b>{chips.length}</b>}
+        </button>
+        {chips.length > 0 && (
+          <div className="processes-chips on-phone" role="group" aria-label="Filtros ativos">
+            {chips.map(({ param, text }) => (
+              <button key={param} type="button" onClick={() => writeParams({ [param]: null })}><span className="visually-hidden">Remover </span>{text}<Icon name="x" size={13} /></button>
+            ))}
+            <button type="button" onClick={clearFilters}>Limpar</button>
+          </div>
+        )}
         <div className="processes-actions-group">
         <div className="processes-display">
           <Button onClick={() => setMenuOpen((current) => !current)} aria-expanded={menuOpen}>Display</Button>
@@ -323,6 +356,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
           <button type="button" className="fs-btn" disabled={markingSeen} aria-busy={markingSeen || undefined} onClick={() => void markPickedSeen()}>
             {markingSeen ? 'Marcando…' : 'Marcar como visto'}
           </button>
+          {!allNewsPicked && <button type="button" className="fs-btn on-phone" disabled={markingSeen} onClick={togglePickAllNews}>Selecionar todos com novidade</button>}
           <button type="button" className="fs-btn" disabled={markingSeen} onClick={() => setPicked(new Set())}>Limpar seleção</button>
         </div>
       )}
@@ -358,19 +392,21 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
                   onClick={(event) => {
                     event.currentTarget.focus({ preventScroll: true });
                     openProcess(item);
-                  }}>{item.cnj}</button>{item.hasNews && <NewMark />}</span>
+                  }}>{item.cnj}</button>{item.hasNews && <><NewMark /><span className="processes-news on-phone" aria-hidden="true">Novo</span></>}</span>
                 <span className={item.className ? 'processes-class' : 'processes-class processes-class--empty'}>{item.className ?? 'Classe não informada'}</span>
               </>
             ) },
-            { id: 'sector', header: 'Setor', cell: (item) => (item.sector ? (
+            { id: 'sector', header: 'Setor', className: 'processes-cell-sector', cell: (item) => (item.sector ? (
                 <span className="processes-sector"><span className={`processes-tag ${SECTOR_CLASS(item.sector.name)}`}>{item.sector.name}</span>
                   {item.sector.since && item.sector.origin && <span className="processes-sector-note">{`${daysAgo(item.sector.since)} · ${item.sector.act ? `${item.sector.act} · ` : ''}${sectorOriginNoteLabels[item.sector.origin]}`}</span>}</span>
-              ) : '—') },
-            { id: 'sectorOrigin', header: 'Origem do setor', cell: (item) => sectorOriginColumnLabel(item.sector?.origin) },
-            { id: 'subjects', header: 'Assuntos', cell: (item) => (item.subjects.length > 0 ? item.subjects.join(' · ') : '—') },
-            { id: 'situation', header: 'Situação', cell: (item) => item.situation?.text ?? '—' },
-            { id: 'lastConsulted', header: 'Última consulta', className: 'processes-date', cell: (item) => (item.lastConsultedAt && item.lastConsultedSource ? shortDate(item.lastConsultedAt) : '—') },
-            { id: 'secrecy', header: 'Sigilo', cell: (item) => (
+              ) : <span className="off-phone">—</span>) },
+            { id: 'sectorOrigin', header: 'Origem do setor', className: 'processes-cell-extra', cell: (item) => sectorOriginColumnLabel(item.sector?.origin) },
+            { id: 'subjects', header: 'Assuntos', className: 'processes-cell-subjects', cell: (item) => (item.subjects.length > 0 ? item.subjects.join(' · ') : <span className="off-phone">—</span>) },
+            { id: 'situation', header: 'Situação', className: 'processes-cell-situation', cell: (item) => (item.situation
+              ? <span className="processes-situation" data-paused={item.situation.text === 'Suspenso' || undefined}>{item.situation.text}</span>
+              : <><span className="off-phone">—</span><span className="processes-situation on-phone" data-none>Sem situação</span></>) },
+            { id: 'lastConsulted', header: 'Última consulta', className: 'processes-date processes-cell-extra', cell: (item) => (item.lastConsultedAt && item.lastConsultedSource ? shortDate(item.lastConsultedAt) : '—') },
+            { id: 'secrecy', header: 'Sigilo', className: 'processes-cell-secrecy', cell: (item) => (
               <span className={`processes-tag${item.confidentialityLevel > 0 ? ' processes-tag--secret' : ''}`}>{secrecyLabel(item.confidentialityLevel)}</span>
             ) },
             { id: 'actions', header: 'Ações', hiddenHeader: true, cell: (item) => {
@@ -383,43 +419,29 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             } },
           ]} />
       )}
+      <AnimatePresence>
+        {filtersOpen && (
+          <AcervoFilters filters={filters} result={view.status === 'ready' && !full ? count : null} filtering={chips.length > 0}
+            onChange={(param, value) => writeParams({ [param]: value })} onClear={clearFilters} onClose={() => setFiltersOpen(false)} />
+        )}
+      </AnimatePresence>
       {open && typeof document !== 'undefined' && createPortal(
-        <ViewTransition enter="law-slide-in" exit="law-slide-out" update={processSwap} default="none">
-          <Dialog placement="none" modal={false} key={open.cnj} id="process-detail" className="processes-detail"
-            aria-label="Detalhe do processo" aria-describedby="process-detail-number" onDismiss={closeProcess}>
-            <header className="pd-head">
-              <div className="pd-title">
-                <h2 id="process-detail-number">{open.cnj}</h2>
-                <p>{[open.className ?? 'Classe não informada', ...open.subjects].join(' · ')}</p>
-              </div>
-              {open.situation && <span className="pd-chip pd-chip--status">{open.situation.text}</span>}
-              <Link className="pd-chip" href={`/processos/${encodeURIComponent(open.cnj)}`}>Abrir página do processo</Link>
-            </header>
-            <ProcessDetailBody
-              canRegisterPeople={Boolean(authorization?.permissions.includes('person.manage'))}
-              item={open}
-              canCreate={canCreate}
-              canManageInclusions={canManageInclusions}
-              onMetadataSaved={(process: LawProcess) => {
-                if (process.cnj !== selectedCnj) return;
-                setPanelPatch((current) => ({
-                  ...current,
-                  className: process.className,
-                  subjects: process.subjects,
-                  confidentialityLevel: process.confidentialityLevel,
-                }));
-                reload();
-              }}
-              onSituationSaved={(situation) => {
-                setPanelPatch((current) => ({ ...current, situation }));
-                reload();
-              }}
-            />
-            <footer className="pd-foot">
-              <button type="button" className="fs-btn" onClick={closeProcess}>Fechar</button>
-            </footer>
-          </Dialog>
-        </ViewTransition>,
+        <ProcessCard item={open} canCreate={canCreate} canManageInclusions={canManageInclusions} canRegisterPeople={Boolean(authorization?.permissions.includes('person.manage'))}
+          onClose={closeProcess}
+          onMetadataSaved={(process: LawProcess) => {
+            if (process.cnj !== selectedCnj) return;
+            setPanelPatch((current) => ({
+              ...current,
+              className: process.className,
+              subjects: process.subjects,
+              confidentialityLevel: process.confidentialityLevel,
+            }));
+            reload();
+          }}
+          onSituationSaved={(situation) => {
+            setPanelPatch((current) => ({ ...current, situation }));
+            reload();
+          }} />,
         document.body,
       )}
     </section>
