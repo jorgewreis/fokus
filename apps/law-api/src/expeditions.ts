@@ -360,7 +360,7 @@ export class ExpeditionService {
       await connection.rollback();
       throw error;
     } finally { connection.release(); }
-    // Expedição nascida de modelo (de expedição ou de tarefa) cujo ato é Despacho, Sentença... leva o processo do Gabinete ao Cartório (REI-683).
+    // Expedição nascida de modelo (de expedição ou de tarefa) cujo ato está na lista da unidade leva o processo ao setor desse ato (REI-932).
     if (source || modelTerms.some(Boolean)) {
       await new SectorMoveService(this.pool).applyActs(session.tenant, process.processId, [input.determinationTitle, input.origin], 'model').catch(() => false);
     }

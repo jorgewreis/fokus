@@ -383,7 +383,7 @@ export class CourtConsultationService {
           FROM law_court_consultations ${where} FOR UPDATE`, key);
         const current = locked[0];
         if (!current) { await connection.rollback(); return; }
-        // Andamentos novos do DataJud que citam um ato (Despacho, Sentença...) levam o processo ao Cartório. A primeira consulta é só linha de base.
+        // Andamentos novos do DataJud que citam um ato da unidade levam o processo ao setor desse ato. A primeira consulta é só linha de base.
         let titles: string[] = [];
         if (row.source === 'datajud' && current.resultHash !== null) {
           const before = new Set(previousEntryKeys(current.resultEntries));
@@ -391,7 +391,7 @@ export class CourtConsultationService {
             && isFreshEntry(entry, entries.length >= MAX_ENTRIES, current.lastConsultedAt)).map((entry) => entry.title);
         }
         // Uma movimentação ainda pendente não se perde quando chega outra resposta.
-        if (current.movementStatus === 'pending') titles = [...new Set([...readTitles(current.movementTitles), ...titles])];
+        if (current.movementStatus === 'pending') titles = [...new Set([...titles, ...readTitles(current.movementTitles)])];
         if (titles.length) {
           movementKey = createHash('sha256').update(JSON.stringify([row.organizationId, row.unitId, row.processId, row.source, hash, titles])).digest('hex');
         }

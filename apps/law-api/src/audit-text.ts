@@ -73,7 +73,7 @@ const VERBS: Record<string, string> = {
   task_added: 'incluiu uma tarefa em', settings_changed: 'alterou a configuração de', movement: 'registrou um andamento em',
 };
 const RESOURCES: Record<string, string> = {
-  process: 'um processo', person: 'uma pessoa', work_item: 'uma tarefa', sector: 'um setor', task_model: 'um modelo de tarefa',
+  process: 'um processo', person: 'uma pessoa', work_item: 'uma tarefa', sector: 'um setor', sector_entry: 'o setor inicial dos processos', task_model: 'um modelo de tarefa',
   work_space: 'um espaço de trabalho', work_item_type: 'um tipo de tarefa', allocation_rule: 'uma regra de distribuição',
   hierarchy_rule: 'uma regra de hierarquia', production_policy: 'uma política de produção', unit: 'a unidade', message_delivery: 'uma mensagem',
   analytics_report: 'um relatório', sector_move_acts: 'os atos de movimentação de setor', unit_invitation: 'um convite',

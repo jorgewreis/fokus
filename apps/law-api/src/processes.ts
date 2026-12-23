@@ -564,9 +564,9 @@ export class ProcessListService {
   }): Promise<LawProcessList> {
     const moves = new SectorMoveService(this.pool);
     const resolved = await moves.resolve(session.tenant);
-    // Quem nunca foi movido está no Cartório: o filtro por Cartório inclui os processos sem registro.
+    // Quem nunca foi movido está no setor inicial: o filtro por ele inclui os processos sem registro.
     const bySector = options.sector && resolved
-      ? options.sector === resolved.cartorio.id
+      ? options.sector === resolved.entry.id
         ? { sql: ' AND (NOT EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id) OR EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id AND ps.sector_id = ?))', values: [options.sector] }
         : { sql: ' AND EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id AND ps.sector_id = ?)', values: [options.sector] }
       : { sql: '', values: [] as string[] };

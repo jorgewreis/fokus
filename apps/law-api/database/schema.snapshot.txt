@@ -649,6 +649,15 @@ TABLE law_process_defendants ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_process_defendants_process_fk (organization_id, unit_id, process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_process_defendants_identity_ck (((`cpf_hmac` is not null) and regexp_like(`cpf_last4`,_utf8mb4\'^[0-9]{4}$\')) or ((`alternative_id` is not null) and (char_length(trim(`alternative_id`)) between 1 and 120)))
 
+TABLE law_process_entry_sectors ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN sector_id char(36) COLLATE ascii_bin NOT NULL
+  PRIMARY KEY (organization_id, unit_id)
+  INDEX law_process_entry_sectors_sector_fk (organization_id, unit_id, space_id, sector_id)
+  FOREIGN KEY law_process_entry_sectors_sector_fk (organization_id, unit_id, space_id, sector_id) REFERENCES law_sectors (organization_id, unit_id, space_id, sector_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+
 TABLE law_process_inclusions ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN inclusion_id char(36) COLLATE ascii_bin NOT NULL
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
@@ -881,6 +890,16 @@ TABLE law_schema_migrations ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN applied_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
   COLUMN checksum char(64) COLLATE ascii_bin NULL DEFAULT NULL
   PRIMARY KEY (migration_name)
+
+TABLE law_sector_move_act_targets ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN act varchar(80) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN sector_id char(36) COLLATE ascii_bin NOT NULL
+  PRIMARY KEY (organization_id, unit_id, act)
+  INDEX law_sector_move_act_targets_sector_fk (organization_id, unit_id, space_id, sector_id)
+  FOREIGN KEY law_sector_move_act_targets_sector_fk (organization_id, unit_id, space_id, sector_id) REFERENCES law_sectors (organization_id, unit_id, space_id, sector_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 
 TABLE law_sector_move_acts ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL

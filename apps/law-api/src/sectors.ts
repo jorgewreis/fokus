@@ -6,6 +6,7 @@ import { hasLawPermission, type AuthorizationSnapshot } from './authorization.js
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { recordAudit } from './audit-log.js';
+import { keepEntrySector } from './sector-moves.js';
 
 /**
  * Setores da vara (REI-681): Cartório, Gabinete, Secretaria. Cada setor tem responsável, suplente e fila.
@@ -49,6 +50,9 @@ export class SectorPersonInAnotherSectorError extends Error {
   constructor(readonly subject: string, readonly sector: string) { super('person_in_another_sector'); }
 }
 
+/** O setor inicial dos processos não se arquiva: a unidade escolhe outro antes (REI-932). */
+export class SectorIsEntryError extends Error {}
+
 /** Erros dos setores traduzidos pelo handler central (http-errors.ts). */
 export const sectorErrors: readonly DomainErrorMapping[] = [
   [SectorNotFoundError, 404, 'sector_not_found'],
@@ -56,6 +60,7 @@ export const sectorErrors: readonly DomainErrorMapping[] = [
   [SectorPersonNotFoundError, 422, 'invalid_person'],
   [SectorNameTakenError, 409, 'sector_name_taken'],
   [SectorInUseError, 409, 'sector_in_use'],
+  [SectorIsEntryError, 409, 'sector_is_entry'],
   [SectorPersonInAnotherSectorError, (error) => ({ statusCode: 409, body: { error: 'person_in_another_sector', reason: (error as SectorPersonInAnotherSectorError).sector } })],
 ];
 
@@ -144,6 +149,7 @@ export class SectorService {
     try {
       await connection.beginTransaction();
       await this.requireActiveSpace(connection, session, spaceId);
+      await keepEntrySector(connection, session.tenant);
       await this.requirePeople(connection, session, [input.responsibleSubject, input.deputySubject, ...input.queue]);
       await this.requireOneSectorEach(connection, session, sectorId, [input.responsibleSubject, input.deputySubject, ...input.queue]);
       try {
@@ -171,6 +177,7 @@ export class SectorService {
       [session.tenant.organizationId, session.tenant.unitId, spaceId, sectorId]);
       const current = rows[0];
       if (!current || current.status === 'archived') throw new SectorNotFoundError();
+      await keepEntrySector(connection, session.tenant);
       if (current.name !== input.name && await this.usageOf(connection, session, spaceId, current.name) > 0) throw new SectorInUseError();
       await this.requirePeople(connection, session, [input.responsibleSubject, input.deputySubject, ...input.queue]);
       await this.requireOneSectorEach(connection, session, sectorId, [input.responsibleSubject, input.deputySubject, ...input.queue]);
@@ -197,6 +204,7 @@ export class SectorService {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
+      if ((await keepEntrySector(connection, session.tenant))?.entry.id === sectorId) throw new SectorIsEntryError();
       const [result] = await connection.execute<RowDataPacket[] & { affectedRows: number }>(`UPDATE law_sectors SET status = 'archived'
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND sector_id = ? AND status = 'active'`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, sectorId]);

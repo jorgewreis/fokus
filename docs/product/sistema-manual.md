@@ -18,7 +18,7 @@ Dois botões na tela Usuários, visíveis só para a chefia e o administrador. A
 Mostra a matriz de permissões de cada perfil. Somente o administrador altera a matriz. As permissões reservadas (gerir perfis, políticas da unidade, assinatura) só podem ser concedidas ao perfil administrador, e o motivo dos afastamentos só à magistrada e à chefia.
 
 ## Setores
-Fica em Sistema > Setores, para quem tem a permissão de gerir o catálogo de processos (`process.catalog.manage`, separada da de catálogo de Expedições). Define os setores onde o processo fica (por exemplo, Gabinete e Cartório), os servidores de cada setor (um setor por servidor) e os atos que movem o processo para o Cartório. Detalhes de uso em [Processos](processos-manual.md#setores).
+Fica em Sistema > Setores, para quem tem a permissão de gerir o catálogo de processos (`process.catalog.manage`, separada da de catálogo de Expedições). Define os setores onde o processo fica (por exemplo, Gabinete e Cartório), os servidores de cada setor (um setor por servidor) o setor inicial dos processos e o setor de destino de cada ato que move o processo. Detalhes de uso em [Processos](processos-manual.md#setores).
 
 ## Agenda
 Reúne os feriados, os dias sem expediente e a escala de afastamentos. Todos consultam. A chefia cadastra eventos e afastamentos. O motivo e a observação de um afastamento só aparecem para quem tem a permissão específica (magistrada e chefia); os demais veem apenas o nome e o período. O botão "Carregar feriados nacionais" lança os feriados nacionais do ano para conferência. Feriados estaduais, municipais e o recesso forense são lançados à mão pela chefia.

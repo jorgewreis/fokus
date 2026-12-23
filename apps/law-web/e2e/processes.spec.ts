@@ -1001,7 +1001,7 @@ test('shows the sector of each process, filters by sector and moves it from the 
   await page.getByRole('button', { name: 'Limpar filtros' }).click();
   await expect(page).not.toHaveURL(/setor=/);
   await table.getByRole('button', { name: `Ações do processo ${cnj}` }).click();
-  await page.getByRole('button', { name: 'Mover para o Cartório' }).click();
+  await page.getByRole('button', { name: 'Mover para Cartório' }).click();
   await expect.poll(() => moved).toEqual({ sectorId: 's-car' });
 });
 

@@ -19,7 +19,7 @@ Execute com três contas: servidor, chefia e administrador (e uma conta sem aces
 | 13 | chefia | Aba Pessoas: vincular pessoa sem CPF com documento provisório | aceita; sem o provisório, recusa | |
 | 14 | chefia | Unidade sem o adicional Réus: abrir Vincular pessoa | o papel Réu não aparece | |
 | 15 | chefia | Aba Tarefas | só as tarefas daquele número | |
-| 16 | chefia | Sistema > Setores: criar um ato que move para o Cartório | o processo muda de setor ao receber o ato | |
+| 16 | chefia | Sistema > Setores: criar um ato com um setor de destino | o processo muda de setor ao receber o ato | |
 | 17 | servidor | Digitar /sistema/setores | acesso negado | |
 | 18 | qualquer | Tela de 360 px e só teclado | tudo alcançável, rótulos legíveis; o Tab percorre o card e segue para a página; Escape fecha o card | |
 | 19 | administrador | Módulo fora do plano | esmaecido com ícone e aviso ao passar o mouse e ao focar | |
