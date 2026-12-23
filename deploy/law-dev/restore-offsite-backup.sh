@@ -5,7 +5,8 @@
 #
 # Uso, como root: bash restore-offsite-backup.sh <nome.sql.gz> <arquivo da chave privada age> [banco de ensaio]
 #   nome.sql.gz      como aparece em `rclone ls <OFFSITE_REMOTE>` (sem o sufixo .age)
-#   banco de ensaio  padrão fokus_dev_restore_ensaio; precisa começar por fokus_dev_restore_ (regra do restore-dev-database.sh)
+#   banco de ensaio  padrão fokus_<ambiente>_restore_ensaio, do mesmo ambiente do arquivo (regra do restore-dev-database.sh)
+# Numa assinatura: OFFSITE_CONF=/root/.fokus-offsite-<sufixo>.env DROP_AFTER=1 (apaga a cópia ao fim) antes do comando.
 set -euo pipefail
 
 CONF="${OFFSITE_CONF:-/root/.fokus-offsite.env}"
@@ -15,8 +16,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 die() { echo "ERRO: $*" >&2; exit 1; }
 [[ "$(id -u)" -eq 0 ]] || die "rode como root."
 [[ $# -ge 2 ]] || die "uso: $0 <nome.sql.gz> <chave privada age> [banco de ensaio]"
-name="$1"; key="$2"; target="${3:-fokus_dev_restore_ensaio}"
-[[ "$name" =~ ^fokus_[a-z]+-[0-9]{8}-[0-9]{6}\.sql\.gz$ ]] || die "nome inesperado: ${name}."
+name="$1"; key="$2"
+[[ "$name" =~ ^fokus_[a-z0-9]+-[0-9]{8}-[0-9]{6}\.sql\.gz$ ]] || die "nome inesperado: ${name}."
+target="${3:-${name%%-*}_restore_ensaio}"
 [[ -r "$key" ]] || die "chave privada ilegível: ${key}."
 [[ -r "$CONF" ]] || die "configuração ausente: ${CONF}."
 # shellcheck disable=SC1090
