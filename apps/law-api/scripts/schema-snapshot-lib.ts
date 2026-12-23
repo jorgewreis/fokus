@@ -35,7 +35,8 @@ const oneLine = (value: string) => value.replace(/\s+/g, ' ').trim();
 
 function defaultOf(column: SnapshotColumn): string {
   if (column.defaultValue === null) return column.nullable ? ' DEFAULT NULL' : '';
-  return ` DEFAULT ${oneLine(column.defaultValue)}`;
+  const value = oneLine(column.defaultValue);
+  return value ? ` DEFAULT ${value}` : '';
 }
 
 /** O MySQL 8 descreve o padrão de colunas de expressão com `DEFAULT_GENERATED`; o resto de EXTRA é comportamento. */

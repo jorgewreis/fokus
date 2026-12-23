@@ -86,14 +86,29 @@ jobs:
           RELEASE_REF: ${{ inputs.ref }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/law-promotion.mjs
+      # Empacota a fonte validada sem checkout de inputs.ref no job de build (CodeQL cache poisoning).
+      - name: Empacotar fonte da release
+        if: inputs.rollback_to == ''
+        env:
+          SHA: ${{ steps.politica.outputs.sha }}
+        run: |
+          set -euo pipefail
+          git archive --format=tar.gz -o "$RUNNER_TEMP/law-src.tar.gz" "$SHA"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.rollback_to == ''
+        with:
+          name: law-src-${{ steps.politica.outputs.sha }}
+          path: ${{ runner.temp }}/law-src.tar.gz
+          retention-days: 1
+          if-no-files-found: error
   deploy:
     needs: confirmar
     uses: ./.github/workflows/law-deploy.yml
     with:
       environment: law-prod
-      ref: ${{ needs.confirmar.outputs.sha }}
-      rollback_to: ${{ inputs.rollback_to }}
+      source_artifact: ${{ inputs.rollback_to == '' && format('law-src-{0}', needs.confirmar.outputs.sha) || '' }}
+      release_sha: ${{ inputs.rollback_to == '' && needs.confirmar.outputs.sha || '' }}
+      rollback_to: ${{ inputs.rollback_to || '' }}
       apply_migrations: ${{ github.event_name == 'push' && true || inputs.apply_migrations }}
-      immutable_ref: true
       keep_artifact: true
     secrets: inherit
