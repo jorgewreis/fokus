@@ -165,9 +165,9 @@ export function EntryItem({ name, children, editable, error, primary, onPrimary,
       <span className="people-form__list-text">{children}{primary ? <span className="people-form__badge"> Principal</span> : null}</span>
       {editable && (
         <span className="people-form__list-actions">
-          {onPrimary && !primary && <button type="button" className="fs-btn act-mark act-sm people-form__add" aria-label={`Tornar ${name} principal`} onClick={onPrimary}>Tornar principal</button>}
-          <button type="button" className="fs-btn act-edit act-sm people-form__add" aria-label={`Editar ${name.toLowerCase()}`} onClick={onEdit}>Editar</button>
-          <button type="button" className="fs-btn act-delete act-sm people-form__remove" aria-label={`Remover ${name.toLowerCase()}`} onClick={onRemove}>Remover</button>
+          {onPrimary && !primary && <button type="button" className="fs-btn act-mark act-sm" aria-label={`Tornar ${name} principal`} onClick={onPrimary}>Tornar principal</button>}
+          <button type="button" className="fs-btn act-edit act-sm act-only" title={`Editar ${name.toLowerCase()}`} aria-label={`Editar ${name.toLowerCase()}`} onClick={onEdit} />
+          <button type="button" className="fs-btn act-delete act-sm act-only" title={`Remover ${name.toLowerCase()}`} aria-label={`Remover ${name.toLowerCase()}`} onClick={onRemove} />
         </span>
       )}
       {error && <p className="panel-error people-form__list-error">{error}</p>}

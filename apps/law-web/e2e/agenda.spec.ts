@@ -319,18 +319,18 @@ test('keeps every field of the Agenda windows with one height, inside the window
     await page.getByRole('button', { name }).click();
     const dialog = page.getByRole('dialog', { name });
     await expect(dialog).toBeVisible();
-    const fields = await dialog.locator('input, select').evaluateAll((elements) => elements.map((element) => {
+    // Tudo no mesmo quadro: a janela ainda pode estar deslizando para dentro da tela.
+    const { fields, edge } = await dialog.locator('form').evaluate((form) => ({ edge: form.getBoundingClientRect().right, fields: [...form.querySelectorAll('input, select')].map((element) => {
       const { left, right, height } = element.getBoundingClientRect();
       const { appearance, borderTopLeftRadius: radius } = getComputedStyle(element);
-      return { native: element.matches('select, [type="date"]') && appearance !== 'none', left, right, height, radius };
-    }));
+      return { date: element.matches('[type="date"]'), native: element.matches('select, [type="date"]') && appearance !== 'none', left, right, height, radius };
+    }) }));
     expect(new Set(fields.map((field) => `${field.height} ${field.radius}`)), name).toEqual(new Set(['36 8px']));
     // Com o desenho nativo, o Safari do iPhone ignora a altura e a largura declaradas.
     expect(fields.filter((field) => field.native), name).toEqual([]);
-    const [start, end] = await Promise.all(['Início', 'Fim'].map((label) => dialog.getByLabel(label).boundingBox()));
-    expect(start!.x + start!.width, name).toBeLessThan(end!.x);
-    const box = (await dialog.locator('form').boundingBox())!;
-    for (const field of fields) expect(field.right, name).toBeLessThanOrEqual(box.x + box.width + 0.5);
+    const [start, end] = fields.filter((field) => field.date);
+    expect(start!.right, name).toBeLessThan(end!.left);
+    for (const field of fields) expect(field.right, name).toBeLessThanOrEqual(edge + 0.5);
     await dialog.getByRole('button', { name: 'Cancelar' }).click();
   }
 });

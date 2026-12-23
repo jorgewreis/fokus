@@ -30,6 +30,8 @@
 .fs-btn.fs-btn[class*=' act-'].act-clear:not(:disabled):hover { text-decoration: underline; text-underline-offset: 3px; }
 .fs-btn.fs-btn[class*=' act-']:disabled { opacity: .5; cursor: not-allowed; }
 .fs-btn.fs-btn.act-sm { height: 30px; min-height: 30px; min-block-size: 30px; padding-inline: 10px; font-size: 12.5px; }
+/* Só o ícone, em item de lista: o nome vai em aria-label. */
+.fs-btn.fs-btn.act-only { width: 34px; height: 34px; min-height: 34px; min-block-size: 34px; padding: 0; }
 
 /* O ícone da ação. Quem traz o próprio ícone fica com ele. */
 .fs-btn[class*=' act-']:not(.act-step)::before { content: ''; flex: none; width: 15px; height: 15px; background: currentColor; mask: var(--act-icon) center / contain no-repeat; }
@@ -47,6 +49,6 @@
 .act-cancel { --act-icon: url("./button-icons/cancel.svg"); }
 .act-clear { --act-icon: url("./button-icons/clear.svg"); }
 
-@media (max-width: 767px) { .fs-btn.fs-btn.act-sm { height: 36px; min-height: 36px; min-block-size: 36px; } }
+@media (max-width: 767px) { .fs-btn.fs-btn.act-sm { height: 36px; min-height: 36px; min-block-size: 36px; } .fs-btn.fs-btn.act-only { width: 40px; height: 40px; min-height: 40px; min-block-size: 40px; } }
 @media (prefers-reduced-motion: reduce) { .fs-btn.fs-btn[class*=' act-'] { transition: none; } }
 @media (forced-colors: active) { .fs-btn.fs-btn[class*=' act-'] { border-color: ButtonText; } .fs-btn[class*=' act-']::before { background: ButtonText; } }
