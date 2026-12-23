@@ -48,7 +48,7 @@
 | Casos executados e evidências | Os 16 passos do [roteiro](./rei-873-roteiro-aceite.md), por declaração de Jorge ("Tudo ok"); sem resultado por passo, capturas nem versões |
 | Incidentes/severidade/responsável | Nenhum defeito relatado |
 | Revisão funcional (Jorge) | Aprovada em 22/12/2026 |
-| Revisão técnica | Jorge acumula o papel técnico; CI verde na versão `63254d8` |
+| Revisão técnica | Sem revisor técnico separado; CI verde na versão `63254d8` |
 | Decisão | Continuar (Jorge, 22/12/2026, 21:07) |
 
 **Regra de bloqueio:** não promover este piloto à produção até o [checklist de entrada](../security/checklist-entrada-producao-law.md) estar completo e assinado, com teste por uma segunda conta e revisão da limitação de leitor de tela. Nenhuma falha ou cenário indisponível conta como aprovação.
