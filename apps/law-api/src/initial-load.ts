@@ -626,12 +626,14 @@ class InitialLoad {
       const loaded = this.processes.get(ref);
       if (!loaded) { this.skip('processSectors', ref, 'parent_not_loaded'); continue; }
       const resolved = await moves.resolve(this.session.tenant);
-      // No ensaio, o Cartório e o Gabinete podem ainda não existir: valem os do arquivo, num espaço que também será carregado.
-      const willResolve = resolved !== null || (this.dryRun && [...this.knownSpaces].some((space) => plannedSectors.has(`${space}\ncartorio`) && plannedSectors.has(`${space}\ngabinete`)));
-      if (!willResolve) { this.skip('processSectors', ref, 'sectors_missing'); continue; }
-      // Sem registro de movimentação, o processo está no Cartório (regra do SectorMoveService).
+      const wanted = plain(process.sector);
+      const target = resolved?.sectors.find((sector) => plain(sector.name) === wanted) ?? null;
+      // No ensaio, o setor pode ainda não existir: vale o do arquivo, num espaço que também será carregado.
+      const planned = this.dryRun && [...this.knownSpaces].some((space) => (!resolved || space === resolved.spaceId) && plannedSectors.has(`${space}\n${wanted}`));
+      if (!target && !planned) { this.skip('processSectors', ref, 'sectors_missing'); continue; }
+      // Sem registro de movimentação, o processo está no setor inicial; na unidade ainda sem setores, será o Cartório.
       const state = loaded.processId && resolved ? await moves.current(this.session.tenant, loaded.processId) : null;
-      const same = plain(state?.name ?? 'Cartório') === plain(process.sector);
+      const same = plain(state?.name ?? resolved?.entry.name ?? 'Cartório') === plain(process.sector);
       // O setor do arquivo só vale para processo cadastrado nesta execução ou ainda sem movimentação registrada. Depois disso,
       // quem move é a tela: rodar o arquivo de novo não desfaz a movimentação.
       if (!same && !loaded.created && state?.since) {
@@ -644,8 +646,8 @@ class InitialLoad {
       }
       const outcome: InitialLoadOutcome = same ? 'kept' : 'created';
       if (outcome === 'created' && !this.dryRun) {
-        if (!resolved || !loaded.processId) throw new Error('Processo ou setores sumiram durante a carga.');
-        await moves.move(this.session, loaded.processId, plain(process.sector) === 'gabinete' ? resolved.gabinete.id : resolved.cartorio.id);
+        if (!target || !loaded.processId) throw new Error('Processo ou setores sumiram durante a carga.');
+        await moves.move(this.session, loaded.processId, target.id);
       }
       this.outcome('processSectors', outcome, ref, async () => {
         const stored = await this.storedProcess(loaded.item.value.cnjDigits);

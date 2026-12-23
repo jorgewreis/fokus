@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
-import type { LawProcessSectorMove, LawSectorMoveAct } from '@fokus/contracts';
+import type { LawProcessSectorMove, LawSectorMoveAct, LawSectorMoveActInput } from '@fokus/contracts';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { hasLawPermission } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
@@ -9,12 +9,15 @@ import { lawContext } from './permission-gate.js';
 import { recordAudit } from './audit-log.js';
 
 /**
- * Movimentação do processo entre Gabinete e Cartório (REI-683).
- * Sem registro, o processo está no Cartório. Atos como Despacho, Sentença, Decisão interlocutória e Termo de audiência
- * movem o processo do Gabinete para o Cartório, por consulta nova ao DataJud ou por modelo; o caminho inverso é manual.
+ * Movimentação do processo entre os setores da unidade (REI-683 e REI-932).
+ * Sem registro, o processo está no setor inicial da unidade. Cada ato da lista tem um setor de destino: quando um modelo ou uma
+ * consulta nova ao DataJud o traz, o processo vai para lá, venha de onde vier. O nome do setor não conta: a regra guarda o id.
  */
 export type SectorMoveOrigin = 'manual' | 'model' | 'datajud';
 export interface UnitScope { organizationId: string; unitId: string }
+type SectorRef = { id: string; name: string };
+/** Os setores entre os quais o processo circula: os ativos do espaço do setor inicial, com ele em primeiro lugar. */
+export interface ProcessSectors { spaceId: string; entry: SectorRef; sectors: SectorRef[] }
 export interface ProcessSectorState { id: string; name: string; since: string | null; origin: SectorMoveOrigin | null; act: string | null }
 
 export class MoveSectorNotFoundError extends Error {}
@@ -23,16 +26,61 @@ export class MoveActsInvalidError extends Error {}
 /** Compara sem acento, caixa nem espaços repetidos. */
 export const plain = (value: string): string => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** Título do andamento que cita um ato habilitado: "Expedição de despacho" e "Despacho" valem o mesmo. */
+/**
+ * Título do andamento que cita um ato: "Expedição de despacho" e "Despacho" valem o mesmo. Vale o primeiro título que cita algum
+ * (a consulta traz o mais novo antes) e, nele, o ato que aparece primeiro: "Conclusão para despacho" é conclusão.
+ */
 export function matchingAct(titles: readonly string[], acts: readonly string[]): string | null {
-  const wanted = acts.map((act) => [act, plain(act)] as const);
+  const wanted = acts.map((act) => [act, plain(act)] as const).filter(([, key]) => key.length > 0);
   for (const title of titles) {
-    const normalized = plain(title);
-    const hit = wanted.find(([, key]) => key.length > 0 && normalized.includes(key));
-    if (hit) return hit[0];
+    const normalized = ` ${plain(title)}`;
+    const hits = wanted.map(([act, key]) => ({ act, at: normalized.search(new RegExp(`[^a-z0-9]${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)), size: key.length }))
+      .filter((hit) => hit.at >= 0).sort((one, other) => one.at - other.at || other.size - one.size);
+    if (hits[0]) return hits[0].act;
   }
   return null;
 }
+
+type SectorListRow = RowDataPacket & { spaceId: string; id: string; name: string; entry: number };
+
+/**
+ * Setor inicial da unidade. O escolhido fica gravado; sem escolha (unidade nova), vale o Cartório do primeiro espaço que tem
+ * Cartório e Gabinete, os setores com que todo espaço começa, ou o primeiro setor que houver.
+ */
+function pickSectors(rows: readonly SectorListRow[]): ProcessSectors | null {
+  const inSpace = (spaceId: string) => rows.filter((row) => row.spaceId === spaceId);
+  const named = (own: readonly SectorListRow[], name: string) => own.find((row) => plain(row.name) === name);
+  const chosen = rows.find((row) => row.entry)
+    ?? rows.find((row) => plain(row.name) === 'cartorio' && named(inSpace(row.spaceId), 'gabinete')) ?? rows.find((row) => plain(row.name) === 'cartorio') ?? rows[0];
+  if (!chosen) return null;
+  const sectors = inSpace(chosen.spaceId).sort((one, other) => Number(other.id === chosen.id) - Number(one.id === chosen.id)).map(({ id, name }) => ({ id, name }));
+  return { spaceId: chosen.spaceId, entry: sectors[0]!, sectors };
+}
+
+export async function processSectors(database: Pick<Pool, 'execute'>, scope: UnitScope): Promise<ProcessSectors | null> {
+  const [rows] = await database.execute<SectorListRow[]>(`SELECT s.space_id AS spaceId, s.sector_id AS id, s.name, e.sector_id IS NOT NULL AS entry
+    FROM law_sectors AS s JOIN law_work_spaces AS w ON w.organization_id = s.organization_id AND w.unit_id = s.unit_id AND w.space_id = s.space_id AND w.status = 'active'
+    LEFT JOIN law_process_entry_sectors AS e ON e.organization_id = s.organization_id AND e.unit_id = s.unit_id AND e.space_id = s.space_id AND e.sector_id = s.sector_id
+    WHERE s.organization_id = ? AND s.unit_id = ? AND s.status = 'active' ORDER BY s.space_id, s.name`, [scope.organizationId, scope.unitId]);
+  return pickSectors(rows);
+}
+
+/** Grava o setor inicial de quem ainda não tem um, antes de criar, renomear ou arquivar setor: depois, o nome já não diria qual era. */
+export async function keepEntrySector(database: Pick<Pool, 'execute'>, scope: UnitScope): Promise<ProcessSectors | null> {
+  const found = await processSectors(database, scope);
+  if (found) await database.execute('INSERT IGNORE INTO law_process_entry_sectors (organization_id, unit_id, space_id, sector_id) VALUES (?, ?, ?, ?)',
+    [scope.organizationId, scope.unitId, found.spaceId, found.entry.id]);
+  return found;
+}
+
+/** Limite da lista. Era 30; a migração 088 soma dois atos a quem já tinha a lista cheia. */
+const MAX_ACTS = 40;
+
+/** Atos com que a unidade nova começa, e o setor de cada um pelo nome com que todo espaço nasce. */
+const DEFAULT_ACTS: ReadonlyArray<readonly [act: string, sector: string]> = [
+  ['Despacho', 'cartorio'], ['Sentença', 'cartorio'], ['Decisão interlocutória', 'cartorio'], ['Termo de audiência', 'cartorio'],
+  ['Conclusão', 'gabinete'], ['Conclusos', 'gabinete'],
+];
 
 const iso = (value: Date | string): string => (value instanceof Date ? value : new Date(value)).toISOString();
 
@@ -40,51 +88,74 @@ export class SectorMoveService {
   constructor(private readonly pool: Pool) {}
 
   /** Unidade criada depois da migração começa com os atos padrão; só semeia quando não há nenhum (a lista nunca fica vazia). */
-  private async seedActs(scope: UnitScope): Promise<void> {
-    await this.pool.execute(`INSERT IGNORE INTO law_sector_move_acts (organization_id, unit_id, act, position)
-      SELECT ?, ?, d.act, d.position FROM (SELECT 'Despacho' AS act, 1 AS position UNION ALL SELECT 'Sentença', 2 UNION ALL SELECT 'Decisão interlocutória', 3
-        UNION ALL SELECT 'Termo de audiência', 4) AS d WHERE NOT EXISTS (SELECT 1 FROM law_sector_move_acts WHERE organization_id = ? AND unit_id = ?)`,
-    [scope.organizationId, scope.unitId, scope.organizationId, scope.unitId]);
+  private async seedActs(scope: UnitScope, found: ProcessSectors): Promise<void> {
+    const unit = [scope.organizationId, scope.unitId];
+    const [own] = await this.pool.execute<RowDataPacket[]>('SELECT 1 FROM law_sector_move_acts WHERE organization_id = ? AND unit_id = ? LIMIT 1', unit);
+    if (own.length) return;
+    for (const [index, [act, sector]] of DEFAULT_ACTS.entries()) {
+      const target = found.sectors.find((item) => plain(item.name) === sector);
+      if (target) await this.pool.execute('INSERT IGNORE INTO law_sector_move_act_targets (organization_id, unit_id, act, space_id, sector_id) VALUES (?, ?, ?, ?, ?)', [...unit, act, found.spaceId, target.id]);
+      await this.pool.execute('INSERT IGNORE INTO law_sector_move_acts (organization_id, unit_id, act, position) VALUES (?, ?, ?, ?)', [...unit, act, index + 1]);
+    }
   }
 
+  /** O destino arquivado, ou de outro espaço que não o do setor inicial, sai como nulo: o ato não move nada até a chefia escolher outro. */
   async listActs(scope: UnitScope): Promise<LawSectorMoveAct[]> {
-    await this.seedActs(scope);
-    const [rows] = await this.pool.execute<Array<RowDataPacket & { act: string; enabled: number }>>(`SELECT act, enabled FROM law_sector_move_acts
-      WHERE organization_id = ? AND unit_id = ? ORDER BY position`, [scope.organizationId, scope.unitId]);
-    return rows.map((row) => ({ act: row.act, enabled: Boolean(row.enabled) }));
+    const found = await keepEntrySector(this.pool, scope);
+    if (!found) return DEFAULT_ACTS.map(([act]) => ({ act, enabled: true, sectorId: null }));
+    await this.seedActs(scope, found);
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { act: string; enabled: number; sectorId: string | null }>>(`SELECT a.act, a.enabled, t.sector_id AS sectorId
+      FROM law_sector_move_acts AS a LEFT JOIN law_sector_move_act_targets AS t ON t.organization_id = a.organization_id AND t.unit_id = a.unit_id AND t.act = a.act
+      WHERE a.organization_id = ? AND a.unit_id = ? ORDER BY a.position`, [scope.organizationId, scope.unitId]);
+    const active = new Set(found.sectors.map((sector) => sector.id));
+    return rows.map((row) => ({ act: row.act, enabled: Boolean(row.enabled), sectorId: row.sectorId && active.has(row.sectorId) ? row.sectorId : null }));
   }
 
-  async saveActs(session: LawSession, acts: readonly LawSectorMoveAct[]): Promise<LawSectorMoveAct[]> {
+  /** Grava a lista inteira. Quem não manda o destino de um ato (versão anterior da tela) mantém o que ele tinha. */
+  async saveActs(session: LawSession, acts: readonly LawSectorMoveActInput[]): Promise<LawSectorMoveAct[]> {
     const names = acts.map((item) => plain(item.act));
-    if (acts.length < 1 || acts.length > 30 || acts.some((item) => typeof item.act !== 'string' || item.act.trim() !== item.act || !item.act || item.act.length > 80)
+    if (acts.length < 1 || acts.length > MAX_ACTS || acts.some((item) => typeof item.act !== 'string' || item.act.trim() !== item.act || !item.act || item.act.length > 80)
       || new Set(names).size !== names.length) throw new MoveActsInvalidError();
+    const before = new Map((await this.listActs(session.tenant)).map((item) => [plain(item.act), item.sectorId]));
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
+      const found = await processSectors(connection, session.tenant);
+      const targets = acts.map((item) => (item.sectorId === undefined ? before.get(plain(item.act)) ?? null : item.sectorId));
+      if (targets.some((id) => id !== null && !found?.sectors.some((sector) => sector.id === id))) throw new MoveSectorNotFoundError();
       const scope = [session.tenant.organizationId, session.tenant.unitId];
       await connection.execute('DELETE FROM law_sector_move_acts WHERE organization_id = ? AND unit_id = ?', scope);
+      await connection.execute('DELETE FROM law_sector_move_act_targets WHERE organization_id = ? AND unit_id = ?', scope);
       for (const [index, item] of acts.entries()) {
         await connection.execute('INSERT INTO law_sector_move_acts (organization_id, unit_id, act, position, enabled) VALUES (?, ?, ?, ?, ?)',
           [...scope, item.act, index + 1, item.enabled ? 1 : 0]);
+        if (targets[index]) await connection.execute('INSERT INTO law_sector_move_act_targets (organization_id, unit_id, act, space_id, sector_id) VALUES (?, ?, ?, ?, ?)',
+          [...scope, item.act, found!.spaceId, targets[index]!]);
       }
-      await this.audit(connection, session, 'work.sector_move_acts.updated', 'acts', { total: acts.length, enabled: acts.filter((item) => item.enabled).length });
+      await this.audit(connection, session, 'work.sector_move_acts.updated', 'acts', { total: acts.length, enabled: acts.filter((item) => item.enabled).length,
+        targets: acts.map((item, index) => ({ act: item.act, enabled: item.enabled, sectorId: targets[index] })) });
       await connection.commit();
     } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
     return this.listActs(session.tenant);
   }
 
-  /** Cartório e Gabinete ativos do mesmo espaço da unidade. Sem eles, a movimentação não existe. */
-  async resolve(scope: UnitScope): Promise<{ spaceId: string; cartorio: { id: string; name: string }; gabinete: { id: string; name: string } } | null> {
-    const [rows] = await this.pool.execute<Array<RowDataPacket & { spaceId: string; id: string; name: string }>>(`SELECT s.space_id AS spaceId, s.sector_id AS id, s.name
-      FROM law_sectors AS s JOIN law_work_spaces AS w ON w.organization_id = s.organization_id AND w.unit_id = s.unit_id AND w.space_id = s.space_id AND w.status = 'active'
-      WHERE s.organization_id = ? AND s.unit_id = ? AND s.status = 'active' ORDER BY s.space_id, s.name`, [scope.organizationId, scope.unitId]);
-    for (const spaceId of new Set(rows.map((row) => row.spaceId))) {
-      const own = rows.filter((row) => row.spaceId === spaceId);
-      const cartorio = own.find((row) => plain(row.name) === 'cartorio');
-      const gabinete = own.find((row) => plain(row.name) === 'gabinete');
-      if (cartorio && gabinete) return { spaceId, cartorio: { id: cartorio.id, name: cartorio.name }, gabinete: { id: gabinete.id, name: gabinete.name } };
-    }
-    return null;
+  /** Setores ativos entre os quais o processo circula. Sem nenhum, a movimentação não existe. */
+  async resolve(scope: UnitScope): Promise<ProcessSectors | null> { return processSectors(this.pool, scope); }
+
+  /** Troca o setor inicial. Vale também para os processos que nunca foram movidos: eles passam a constar no novo. */
+  async setEntry(session: LawSession, sectorId: string): Promise<ProcessSectors> {
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const found = await keepEntrySector(connection, session.tenant);
+      if (!found?.sectors.some((sector) => sector.id === sectorId)) throw new MoveSectorNotFoundError();
+      if (found.entry.id !== sectorId) {
+        await connection.execute('UPDATE law_process_entry_sectors SET sector_id = ? WHERE organization_id = ? AND unit_id = ?', [sectorId, session.tenant.organizationId, session.tenant.unitId]);
+        await this.audit(connection, session, 'work.sector_entry.updated', sectorId, { from: found.entry.id, to: sectorId }, 'sector_entry');
+      }
+      await connection.commit();
+    } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
+    return (await this.resolve(session.tenant))!;
   }
 
   async current(scope: UnitScope, processId: string): Promise<ProcessSectorState | null> {
@@ -95,7 +166,7 @@ export class SectorMoveService {
       AND s.space_id = p.space_id AND s.sector_id = p.sector_id WHERE p.organization_id = ? AND p.unit_id = ? AND p.process_id = ? LIMIT 1`,
     [scope.organizationId, scope.unitId, processId]);
     const row = rows[0];
-    if (!row) return { id: resolved.cartorio.id, name: resolved.cartorio.name, since: null, origin: null, act: null };
+    if (!row) return { id: resolved.entry.id, name: resolved.entry.name, since: null, origin: null, act: null };
     return { id: row.id, name: row.name, since: iso(row.since), origin: row.origin, act: row.act };
   }
 
@@ -113,18 +184,18 @@ export class SectorMoveService {
       const row = known.get(processId);
       result.set(processId, row
         ? { id: row.id, name: row.name, since: iso(row.since), origin: row.origin, act: row.act }
-        : { id: resolved.cartorio.id, name: resolved.cartorio.name, since: null, origin: null, act: null });
+        : { id: resolved.entry.id, name: resolved.entry.name, since: null, origin: null, act: null });
     }
     return result;
   }
 
-  /** Quantos processos estão no setor; quem nunca foi movido conta no Cartório. */
+  /** Quantos processos estão no setor; quem nunca foi movido conta no setor inicial. */
   async countIn(scope: UnitScope, sectorId: string): Promise<number> {
     const [own] = await this.pool.execute<Array<RowDataPacket & { total: number | string }>>(`SELECT COUNT(*) AS total FROM law_process_sectors
       WHERE organization_id = ? AND unit_id = ? AND sector_id = ?`, [scope.organizationId, scope.unitId, sectorId]);
     let total = Number(own[0]?.total ?? 0);
     const resolved = await this.resolve(scope);
-    if (resolved?.cartorio.id === sectorId) {
+    if (resolved?.entry.id === sectorId) {
       const [free] = await this.pool.execute<Array<RowDataPacket & { total: number | string }>>(`SELECT COUNT(*) AS total FROM law_processes AS p
         WHERE p.organization_id = ? AND p.unit_id = ? AND NOT EXISTS (SELECT 1 FROM law_process_sectors AS ps WHERE ps.organization_id = p.organization_id
           AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id)`, [scope.organizationId, scope.unitId]);
@@ -157,22 +228,23 @@ export class SectorMoveService {
   }
 
   /**
-   * Andamentos novos de uma consulta ao DataJud, ou a origem/ato de uma expedição criada por modelo: se citam um ato habilitado
-   * e o processo está no Gabinete, ele vai para o Cartório. Quem já está no Cartório fica onde está.
+   * Andamentos novos de uma consulta ao DataJud (o mais novo primeiro), ou a origem/ato de uma expedição criada por modelo: se citam
+   * um ato habilitado, o processo vai para o setor desse ato. Quem já está lá fica onde está.
    */
   async applyActs(scope: UnitScope, processId: string, titles: readonly string[], origin: 'datajud' | 'model',
     idempotencyKey: string | null = null): Promise<boolean> {
     if (titles.length === 0) return false;
     // Uma nova tentativa da mesma movimentação (REI-829) reconhece a que já foi gravada e não move de novo.
     if (idempotencyKey && await this.movedWith(scope, idempotencyKey)) return true;
-    const acts = (await this.listActs(scope)).filter((item) => item.enabled).map((item) => item.act);
-    const act = matchingAct(titles, acts);
-    if (!act) return false;
+    const acts = (await this.listActs(scope)).filter((item) => item.enabled && item.sectorId);
+    const act = matchingAct(titles, acts.map((item) => item.act));
+    const target = acts.find((item) => item.act === act)?.sectorId;
+    if (!act || !target) return false;
     const resolved = await this.resolve(scope);
     if (!resolved) return false;
     const current = await this.current(scope, processId);
-    if (!current || current.id !== resolved.gabinete.id) return false;
-    await this.record(scope, resolved.spaceId, processId, resolved.cartorio.id, origin, act, null, idempotencyKey);
+    if (!current || current.id === target) return false;
+    await this.record(scope, resolved.spaceId, processId, target, origin, act, null, idempotencyKey);
     return true;
   }
 
@@ -192,7 +264,7 @@ export class SectorMoveService {
       let fromId: string | null = rows[0]?.sectorId ?? null;
       if (!fromId) {
         const resolved = await this.resolve(scope);
-        fromId = resolved?.cartorio.id ?? null;
+        fromId = resolved?.entry.id ?? null;
       }
       if (fromId === toSectorId) { await connection.rollback(); return; }
       await connection.execute(`INSERT INTO law_process_sectors (organization_id, unit_id, process_id, space_id, sector_id, moved_at, origin, act)
@@ -212,8 +284,8 @@ export class SectorMoveService {
     } finally { connection.release(); }
   }
 
-  private async audit(connection: { execute: Pool['execute'] }, session: LawSession, action: string, resourceId: string, eventData: Record<string, unknown>): Promise<void> {
-    await recordAudit(connection, session, { action: action, resourceType: 'sector_move_acts', resourceId: resourceId, data: eventData });
+  private async audit(connection: { execute: Pool['execute'] }, session: LawSession, action: string, resourceId: string, eventData: Record<string, unknown>, resourceType = 'sector_move_acts'): Promise<void> {
+    await recordAudit(connection, session, { action, resourceType, resourceId, data: eventData });
   }
 }
 
@@ -235,17 +307,27 @@ export function registerSectorMoveRoutes(app: FastifyInstance, pool: Pool,
 
   app.get('/process-sectors', { config: { permission: 'process.read' } }, async (request) => {
     const resolved = await service.resolve(lawContext(request).session.tenant);
-    return { sectors: resolved ? [resolved.gabinete, resolved.cartorio] : [] };
+    return { sectors: resolved?.sectors ?? [], entrySectorId: resolved?.entry.id ?? null };
+  });
+  app.put<{ Body: { sectorId: string } }>('/process-sectors/entry', {
+    schema: { body: { type: 'object', additionalProperties: false, required: ['sectorId'], properties: { sectorId: { type: 'string', minLength: 1, maxLength: 64 } } } },
+    config: { permission: 'process.catalog.manage' },
+  }, async (request) => {
+    const saved = await service.setEntry(lawContext(request).session, request.body.sectorId);
+    return { sectors: saved.sectors, entrySectorId: saved.entry.id };
   });
   // Quem lê processos ou trabalho vê os atos: uma permissão ou a outra, decidida aqui.
   app.get('/sector-move-acts', { config: { permission: 'authorized' } }, async (request, reply) => {
     const { session, authorization } = lawContext(request);
     if (!(hasLawPermission(authorization, 'process.read') || hasLawPermission(authorization, 'work.read'))) return reply.code(403).send({ error: 'permission_denied' });
-    return { acts: await service.listActs(session.tenant) };
+    const acts = await service.listActs(session.tenant);
+    const resolved = await service.resolve(session.tenant);
+    return { acts, sectors: resolved?.sectors ?? [], entrySectorId: resolved?.entry.id ?? null };
   });
-  app.put<{ Body: { acts: LawSectorMoveAct[] } }>('/sector-move-acts', {
-    schema: { body: { type: 'object', additionalProperties: false, required: ['acts'], properties: { acts: { type: 'array', minItems: 1, maxItems: 30, items: {
-      type: 'object', additionalProperties: false, required: ['act', 'enabled'], properties: { act: { type: 'string', minLength: 1, maxLength: 80 }, enabled: { type: 'boolean' } },
+  app.put<{ Body: { acts: LawSectorMoveActInput[] } }>('/sector-move-acts', {
+    schema: { body: { type: 'object', additionalProperties: false, required: ['acts'], properties: { acts: { type: 'array', minItems: 1, maxItems: MAX_ACTS, items: {
+      type: 'object', additionalProperties: false, required: ['act', 'enabled'], properties: { act: { type: 'string', minLength: 1, maxLength: 80 }, enabled: { type: 'boolean' },
+      sectorId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 64 }, { type: 'null' }] } },
     } } } } },
     config: { permission: 'process.catalog.manage' },
   }, async (request) => ({ acts: await service.saveActs(lawContext(request).session, request.body.acts) }));

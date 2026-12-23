@@ -17,6 +17,8 @@ const manager = {
   ...signedIn,
   'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.catalog.manage'] } },
   'GET /workspaces/space/sectors': { status: 200, body: sectors },
+  'GET /sector-move-acts': { status: 200, body: { entrySectorId: 's-cartorio', sectors: [{ id: 's-cartorio', name: 'Cartório' }, { id: 's-gabinete', name: 'Gabinete' }, { id: 's-custodia', name: 'Central de Custódia' }],
+    acts: [{ act: 'Despacho', enabled: true, sectorId: 's-cartorio' }, { act: 'Conclusão', enabled: true, sectorId: 's-gabinete' }, { act: 'Auto de prisão', enabled: true, sectorId: null }] } },
   'GET /workspaces/space/members': { status: 200, body: members },
   'PUT /workspaces/space/sectors/s-gabinete': { status: 200, body: { ...sectors[1], responsible: person('ana', 'Ana Sintética') } },
   'DELETE /workspaces/space/sectors/s-cartorio': { status: 204 },
@@ -122,4 +124,32 @@ test('shows no permission with only the expedition catalog permission (REI-702)'
   await mockApi(page, { ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage'] } } });
   await page.goto('/sistema/setores');
   await expect(page.getByText('Sem permissão para configurar os setores')).toBeVisible();
+});
+
+test('sends each act to a sector of the unit, whatever its name, and changes the entry sector (REI-932)', async ({ page }) => {
+  const rules = manager['GET /sector-move-acts'].body;
+  const calls = await mockApi(page, {
+    ...manager,
+    'PUT /sector-move-acts': { status: 200, body: { acts: rules.acts.map((item) => ({ ...item, sectorId: item.sectorId ?? 's-custodia' })) } },
+    'PUT /process-sectors/entry': { status: 200, body: { sectors: rules.sectors, entrySectorId: 's-custodia' } },
+  });
+  await page.goto('/sistema/setores');
+  const panel = page.getByRole('region', { name: 'Movimentação dos processos' });
+  await expect(panel.getByLabel('Setor de destino de Conclusão')).toHaveValue('s-gabinete');
+  // Destino arquivado: a tela avisa e o ato só volta a mover depois da escolha.
+  await expect(panel).toContainText('Há ato sem setor de destino');
+  await panel.getByLabel('Setor de destino de Auto de prisão').selectOption({ label: 'Central de Custódia' });
+  await expect(panel).not.toContainText('Há ato sem setor de destino');
+  expect(calls.findLast((call) => call.key === 'PUT /sector-move-acts')?.body).toEqual({ acts: [rules.acts[0], rules.acts[1], { act: 'Auto de prisão', enabled: true, sectorId: 's-custodia' }] });
+
+  await expect(panel.getByRole('button', { name: 'Adicionar ato' })).toBeDisabled();
+  await panel.getByLabel('Novo ato', { exact: true }).fill('Decisão');
+  await panel.getByLabel('Setor de destino do novo ato').selectOption('s-gabinete');
+  await panel.getByRole('button', { name: 'Adicionar ato' }).click();
+  await expect(panel.getByLabel('Novo ato', { exact: true })).toHaveValue('');
+  expect((calls.findLast((call) => call.key === 'PUT /sector-move-acts')?.body as { acts: unknown[] }).acts.at(-1)).toEqual({ act: 'Decisão', enabled: true, sectorId: 's-gabinete' });
+
+  await panel.getByLabel('Setor inicial').selectOption('s-custodia');
+  await expect(panel.getByLabel('Setor inicial')).toHaveValue('s-custodia');
+  expect(calls.find((call) => call.key === 'PUT /process-sectors/entry')?.body).toEqual({ sectorId: 's-custodia' });
 });

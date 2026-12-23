@@ -59,7 +59,8 @@ export interface InitialLoadExpeditionTemplate {
   questions?: string[];
 }
 
-export type InitialLoadProcessSector = 'Cartório' | 'Gabinete';
+/** Nome de um setor ativo da unidade (REI-932). */
+export type InitialLoadProcessSector = string;
 export type InitialLoadProcess = LawProcessRegistration & { sector?: InitialLoadProcessSector };
 
 export interface InitialLoadInput {
@@ -175,7 +176,7 @@ export const initialLoadSchema: Schema = obj({
     subjects: opt(list(str(255), 50)),
     subjectCodes: opt(list(int(0, Number.MAX_SAFE_INTEGER), 50)),
     legalPriorities: opt(list(str(64), 20)),
-    sector: opt(oneOf('Cartório', 'Gabinete')),
+    sector: opt(str(80)),
   }), 100_000)),
 });
 
@@ -269,7 +270,7 @@ export const SKIP_REASONS = {
   ambiguous_in_unit: 'há mais de um ativo com esse nome na unidade',
   invalid_cnj: 'número CNJ inválido (formato ou dígito verificador)',
   invalid_process: 'cadastro do processo fora das regras (classe, assuntos, prioridades legais)',
-  sectors_missing: 'a unidade não tem Cartório e Gabinete ativos no mesmo espaço',
+  sectors_missing: 'a unidade não tem um setor ativo com esse nome no espaço do setor inicial',
   process_unreadable: 'o processo já existe e não pôde ser lido pela carga',
   confidential_not_queued: 'processo com sigilo: cadastrado, mas não vai à consulta externa (DataJud)',
   parent_not_loaded: 'o registro de que este depende foi pulado',

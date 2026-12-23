@@ -28643,6 +28643,39 @@
         }
       }
     },
+    "/process-sectors/entry": {
+      "put": {
+        "tags": [
+          "Processos"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sectorId"
+                ],
+                "properties": {
+                  "sectorId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/sector-move-acts": {
       "get": {
         "tags": [
@@ -28672,7 +28705,7 @@
                   "acts": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": 30,
+                    "maxItems": 40,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -28688,6 +28721,18 @@
                         },
                         "enabled": {
                           "type": "boolean"
+                        },
+                        "sectorId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       }
                     }

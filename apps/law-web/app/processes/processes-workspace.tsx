@@ -38,7 +38,8 @@ const columnNames: Record<Column, string> = {
 const defaultColumns: Column[] = ['sector', 'subjects', 'situation', 'lastConsulted', 'secrecy'];
 const allColumns = Object.keys(columnNames) as Column[];
 
-const SECTOR_CLASS = (name: string) => (name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() === 'gabinete' ? 'processes-sector--gabinete' : 'processes-sector--cartorio');
+/** O setor inicial da unidade tem uma cor; os demais, outra. O nome não conta (REI-932). */
+const SECTOR_CLASS = (id: string, entry: string | null | undefined) => (entry && id !== entry ? 'processes-sector--other' : 'processes-sector--entry');
 
 function daysAgo(iso: string): string {
   const days = elapsedDays(iso);
@@ -163,7 +164,8 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const pageSize = list.data?.pageSize ?? 1;
   const lastPage = Math.max(Math.ceil(total / pageSize), 1);
   const turning = list.isPlaceholderData;
-  const targets = useQuery(lawQuery<{ sectors: Array<{ id: string; name: string }> }>('/process-sectors')).data?.sectors ?? noTargets;
+  const unitSectors = useQuery(lawQuery<{ sectors: Array<{ id: string; name: string }>; entrySectorId?: string | null }>('/process-sectors')).data;
+  const targets = unitSectors?.sectors ?? noTargets;
   /** Relê a lista, o resumo e o card aberto depois de uma mudança (setor, cadastro ou edição no card). */
   const reload = () => void invalidateLaw('/processes');
 
@@ -413,7 +415,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
               </>
             ) },
             { id: 'sector', header: 'Setor', className: 'processes-cell-sector', cell: (item) => (item.sector ? (
-                <span className="processes-sector"><span className={`processes-tag ${SECTOR_CLASS(item.sector.name)}`}>{item.sector.name}</span>
+                <span className="processes-sector"><span className={`processes-tag ${SECTOR_CLASS(item.sector.id, unitSectors?.entrySectorId)}`}>{item.sector.name}</span>
                   {item.sector.since && item.sector.origin && <span className="processes-sector-note">{`${daysAgo(item.sector.since)} · ${item.sector.act ? `${item.sector.act} · ` : ''}${sectorOriginNoteLabels[item.sector.origin]}`}</span>}</span>
               ) : <span className="off-phone">—</span>) },
             { id: 'sectorOrigin', header: 'Origem do setor', className: 'processes-cell-extra', cell: (item) => sectorOriginColumnLabel(item.sector?.origin) },
@@ -426,10 +428,10 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
               <span className={`processes-tag${item.confidentialityLevel > 0 ? ' processes-tag--secret' : ''}`}>{secrecyLabel(item.confidentialityLevel)}</span>
             ) },
             { id: 'actions', header: 'Ações', hiddenHeader: true, cell: (item) => {
-              const other = targets.find((target) => target.id !== item.sector?.id);
-              return other && (
+              const others = targets.filter((target) => target.id !== item.sector?.id);
+              return others.length > 0 && (
                 <ActionMenu label={`Ações do processo ${item.cnj}`}>
-                  <li><button type="button" onClick={() => void moveTo(item, other.id)}>Mover para o {other.name}</button></li>
+                  {others.map((other) => <li key={other.id}><button type="button" onClick={() => void moveTo(item, other.id)}>Mover para {other.name}</button></li>)}
                 </ActionMenu>
               );
             } },

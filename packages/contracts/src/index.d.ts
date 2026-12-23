@@ -303,7 +303,9 @@ export interface LawProcessSectorMove {
   movedAt: string;
 }
 
-export interface LawSectorMoveAct { act: string; enabled: boolean }
+/** Ato que move o processo (REI-932). `sectorId` é o setor de destino; nulo quando falta escolher ou o setor foi arquivado. */
+export interface LawSectorMoveAct { act: string; enabled: boolean; sectorId: string | null }
+export type LawSectorMoveActInput = Omit<LawSectorMoveAct, 'sectorId'> & { sectorId?: string | null };
 
 export interface LawProcessDefendant {
   id: string;

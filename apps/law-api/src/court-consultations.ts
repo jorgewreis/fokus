@@ -8,7 +8,7 @@ import type { LawRole } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { formatCnjNumber, ProcessService } from './processes.js';
-import { SectorMoveService } from './sector-moves.js';
+import { matchingAct, SectorMoveService } from './sector-moves.js';
 import { DEFAULT_UNIT_TIME_ZONE, safeTimeZone, unitTimeZones } from './unit-time-zone.js';
 import { recordAudit } from './audit-log.js';
 import { emit } from './domain-events.js';
@@ -84,10 +84,26 @@ export function consultationHasNews(previousHash: string | null, nextHash: strin
   return entryCount > 0 && (previousHash === null || previousHash !== nextHash);
 }
 
+const moment = (entry: LawCourtEntry): string => entry.at ?? entry.date ?? '';
+/** Compara a hora só quando os dois a têm; sem data, não há como dizer que é anterior. */
+const isEarlier = (one: string, other: string): boolean => {
+  const size = one.length > 10 && other.length > 10 ? undefined : 10;
+  return one !== '' && one.slice(0, size) < other.slice(0, size);
+};
+
+/**
+ * Títulos dos andamentos novos, do mais recente para o mais antigo: a fonte não garante a ordem, e o ato mais recente decide o setor.
+ * Um andamento atrasado, anterior a um ato que já era conhecido, não desfaz a movimentação desse ato (REI-932).
+ */
+export function movementTitles(entries: readonly LawCourtEntry[], isNew: (entry: LawCourtEntry) => boolean, acts: readonly string[]): string[] {
+  const lastKnown = entries.filter((entry) => !isNew(entry) && matchingAct([entry.title], acts)).map(moment).sort().at(-1) ?? '';
+  return entries.filter((entry) => isNew(entry) && !isEarlier(moment(entry), lastKnown))
+    .sort((one, other) => moment(other).localeCompare(moment(one))).map((entry) => entry.title);
+}
+
 /** Os `max` andamentos mais recentes, na ordem em que a fonte os deu: a fonte não garante a ordem, e um corte simples perderia os últimos. */
 export function newestEntries(entries: readonly LawCourtEntry[], max: number): LawCourtEntry[] {
   if (entries.length <= max) return [...entries];
-  const moment = (entry: LawCourtEntry) => entry.at ?? entry.date ?? '';
   const kept = new Set(entries.map((_, index) => index).sort((a, b) => moment(entries[b]!).localeCompare(moment(entries[a]!)) || a - b).slice(0, max));
   return entries.filter((_, index) => kept.has(index));
 }
@@ -373,6 +389,7 @@ export class CourtConsultationService {
       const hash = fingerprint(entries);
       const news = consultationHasNews(row.resultHash, hash, entries.length);
       const scope = { organizationId: row.organizationId, unitId: row.unitId };
+      const acts = row.source === 'datajud' ? (await this.moves.listActs(scope)).filter((item) => item.enabled).map((item) => item.act) : [];
       let movementKey: string | null = null;
       const connection = await this.pool.getConnection();
       try {
@@ -383,15 +400,15 @@ export class CourtConsultationService {
           FROM law_court_consultations ${where} FOR UPDATE`, key);
         const current = locked[0];
         if (!current) { await connection.rollback(); return; }
-        // Andamentos novos do DataJud que citam um ato (Despacho, Sentença...) levam o processo ao Cartório. A primeira consulta é só linha de base.
+        // Andamentos novos do DataJud que citam um ato da unidade levam o processo ao setor desse ato. A primeira consulta é só linha de base.
         let titles: string[] = [];
         if (row.source === 'datajud' && current.resultHash !== null) {
           const before = new Set(previousEntryKeys(current.resultEntries));
-          titles = entries.filter((entry) => !before.has(`${entry.date}|${entry.title}`)
-            && isFreshEntry(entry, entries.length >= MAX_ENTRIES, current.lastConsultedAt)).map((entry) => entry.title);
+          titles = movementTitles(entries, (entry) => !before.has(`${entry.date}|${entry.title}`)
+            && isFreshEntry(entry, entries.length >= MAX_ENTRIES, current.lastConsultedAt), acts);
         }
         // Uma movimentação ainda pendente não se perde quando chega outra resposta.
-        if (current.movementStatus === 'pending') titles = [...new Set([...readTitles(current.movementTitles), ...titles])];
+        if (current.movementStatus === 'pending') titles = [...new Set([...titles, ...readTitles(current.movementTitles)])];
         if (titles.length) {
           movementKey = createHash('sha256').update(JSON.stringify([row.organizationId, row.unitId, row.processId, row.source, hash, titles])).digest('hex');
         }
