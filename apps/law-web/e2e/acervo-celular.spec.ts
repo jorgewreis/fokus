@@ -47,7 +47,7 @@ for (const width of [320, 440, 767]) {
 test('o cartão mostra novidade, situação e sigilo, e abre o processo em qualquer ponto', async ({ page }) => {
   await open(page);
   await expect(page.getByRole('heading', { level: 1, name: 'Acervo' })).toBeVisible();
-  await expect(page.locator('.processes-heading')).toContainText('4 processos');
+  await expect(page.locator('.phone-list__heading')).toContainText('4 processos');
   await expect(page.getByRole('link', { name: 'Novo processo' })).toHaveAttribute('href', '/processos/novo');
   await expect(card(page, 0).getByText('Novo', { exact: true })).toBeVisible();
   await expect(card(page, 1).getByText('Sem situação')).toBeVisible();

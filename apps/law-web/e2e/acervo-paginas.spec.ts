@@ -76,7 +76,10 @@ test('abrir um processo e voltar mantém a página e a busca', async ({ page }) 
   await expect(process(page, 51)).toBeVisible();
   await expect(search).toHaveValue('0000');
   await expect(page.locator('.processes-pages')).toContainText('51–100 de 120');
-  await expect(page.getByRole('dialog', { name: 'Detalhe do processo' })).toBeVisible();
+  const reopened = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await expect(reopened).toBeVisible();
+  // O card só ouve o Escape depois de receber o foco, um instante depois de aparecer.
+  await expect(reopened.locator(':focus')).toHaveCount(1);
   // Trocar de página com o card aberto fecha o card, sem buscar pelo processo que ficou para trás.
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Detalhe do processo' })).toHaveCount(0);

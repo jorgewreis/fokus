@@ -27,6 +27,7 @@ import {
 } from './sector-origin';
 import { FilterSelect, type AcervoFilter } from './filter-select';
 import './processes-workspace.css';
+import '../phone-list.css';
 import { elapsedDays } from '../../lib/dates';
 
 type Column = 'sector' | 'sectorOrigin' | 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
@@ -62,7 +63,7 @@ export function ProcessesWorkspace() {
   const allowed = Boolean(authorization?.moduleEnabled && authorization.permissions.includes('process.read'));
   const canCreate = Boolean(authorization?.permissions.includes('process.create'));
   return (
-    <PageShell className="tasks processes">
+    <PageShell className="tasks processes phone-list">
       {!allowed && <AcervoHeading />}
       {allowed ? <ProcessList canCreate={canCreate} /> : (
         <StateCard title="Sem permissão para ver os processos">
@@ -76,7 +77,7 @@ export function ProcessesWorkspace() {
 /** Título da tela. No celular, com o total e o cadastro ao lado, no lugar da explicação (REI-923). */
 function AcervoHeading({ count, canCreate }: { count?: string; canCreate?: boolean }) {
   return (
-    <header className="tasks-heading processes-heading">
+    <header className="tasks-heading phone-list__heading">
       <h1>Acervo</h1>
       <p>Processos da unidade, com a consulta ao DataJud e ao DJEN em segundo plano.</p>
       <span className="on-phone" role="status">{count}</span>
@@ -379,7 +380,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         </div>
       )}
       {view.status === 'ready' && view.items.length > 0 && (
-        <DataTable className="task-table processes-table" scroll={{ className: 'task-table-scroll' }} rows={view.items} getRowId={(item) => item.id}
+        <DataTable className="task-table processes-table phone-cards" scroll={{ className: 'task-table-scroll' }} rows={view.items} getRowId={(item) => item.id}
           rowClassName={(item) => (open?.id === item.id ? 'is-open' : undefined)}
           hidden={[
             ...allColumns.filter((column) => !show(column)),
