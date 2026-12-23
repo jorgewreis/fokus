@@ -43,6 +43,20 @@ mkdir -p "$out/web/apps/law-web/.next"
 cp -R apps/law-web/.next/static "$out/web/apps/law-web/.next/static"
 if [ -d apps/law-web/public ]; then cp -R apps/law-web/public "$out/web/apps/law-web/public"; fi
 
+# O cwd do PM2 é a raiz do app standalone. Sem o BUILD_ID (oculto dentro de .next),
+# `server.js` sobe e encerra em loop com "Could not find a production build".
+test -s "$out/web/apps/law-web/.next/BUILD_ID" || {
+  echo "Bundle Law incompleto: falta o BUILD_ID do Next em web/apps/law-web/.next." >&2
+  exit 1
+}
+test -f "$out/web/apps/law-web/server.js" || {
+  echo "Bundle Law incompleto: falta web/apps/law-web/server.js." >&2
+  exit 1
+}
+
 cp deploy/law-dev/ecosystem.config.cjs "$out/ecosystem.config.cjs"
-git rev-parse HEAD > "$out/REVISION"
+# Em produção a fonte chega como pacote (git archive), sem .git: a versão vem de LAW_RELEASE_SHA.
+revision="${LAW_RELEASE_SHA:-$(git rev-parse HEAD)}"
+[[ "$revision" =~ ^[0-9a-f]{40}$ ]] || { echo "Versão da release inválida: informe LAW_RELEASE_SHA (SHA completo)." >&2; exit 1; }
+printf '%s\n' "$revision" > "$out/REVISION"
 echo "Bundle pronto em $out"

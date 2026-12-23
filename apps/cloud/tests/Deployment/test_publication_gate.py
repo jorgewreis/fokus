@@ -75,7 +75,14 @@ class PublicationProof(unittest.TestCase):
         self.assertIn("needs.isolated-release-validation.result == 'success'", deploy)
         self.assertIn('EXPECTED_CANDIDATE: ${{ inputs.candidate_sha || github.sha }}', deploy)
         self.assertNotIn('continue-on-error', deploy)
-        self.assertEqual(deploy.count('always()'), 1)
+        self.assertEqual(deploy.count('always()'), 2)
+        # Nenhum segredo de conexão antes do portão; o túnel só sobe depois dele e sempre é encerrado.
+        before, after = deploy.split('      - name: Require exact main revision and latest successful Linux validation\n')
+        self.assertNotIn('secrets.', before)
+        local, rest = after.split('      - name: Reach the server through WireGuard\n')
+        self.assertNotIn('secrets.DEPLOY_SSH', local)
+        self.assertIn('WG_CLIENT_PRIVATE_KEY: ${{ secrets.WG_CLIENT_PRIVATE_KEY }}', rest)
+        self.assertIn('if: ${{ always() }}', deploy.split('- name: Tear down WireGuard')[1])
 
     def test_entry_point_refuses_without_exact_main_and_github_confirmation(self):
         with patch.dict(os.environ, ENV, clear=True), \

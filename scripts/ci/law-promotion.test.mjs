@@ -14,6 +14,25 @@ test('the DEV caller passes type-safe defaults to the reusable workflow on push'
   assert.match(caller, /apply_migrations: \$\{\{ github\.event_name == 'push' \|\| inputs\.apply_migrations \}\}/);
 });
 
+test('production builds the validated source without keys, and the tunnel is opt-in', () => {
+  const deploy = workflowSource('law-deploy.yml');
+  const [build, publish] = deploy.split('\n  publish:\n');
+  assert.doesNotMatch(build.split('\njobs:\n')[1], /secrets\./, 'npm da release nunca roda com segredos');
+  assert.doesNotMatch(publish, /npm (ci|run)/);
+  assert.doesNotMatch(deploy, /^\s+ref: \$\{\{ inputs\./m);
+  for (const step of publish.split('\n      - ').filter((part) => /WG_CLIENT_PRIVATE_KEY: |wireguard_ci\.py\n/.test(part))) assert.match(step, /if: .*env\.VIA_WIREGUARD == 'true'/);
+  const caller = workflowSource('law-prod-deploy.yml');
+  assert.match(caller, /git archive --format=tar\.gz/);
+  assert.match(caller, /release_sha: \$\{\{ inputs\.rollback_to == '' && needs\.confirmar\.outputs\.sha/);
+});
+
+test('each environment queues the whole flow, so an older build never lands over a newer one', () => {
+  for (const [caller, group] of [['law-dev-deploy.yml', 'law-dev-fluxo'], ['law-prod-deploy.yml', 'law-prod-fluxo']]) {
+    assert.match(workflowSource(caller), new RegExp(`^concurrency:\\n  group: ${group}\\n  cancel-in-progress: false$`, 'm'));
+  }
+  assert.match(workflowSource('law-deploy.yml'), /^      group: law-deploy-\$\{\{ inputs\.environment \}\}$/m);
+});
+
 test('checks follow the Law push filters for API, Web, shared code and docs', () => {
   assert.deepEqual(expectedChecks(['apps/law-api/src/server.ts'], workflowSource), [api]);
   assert.deepEqual(expectedChecks(['apps/law-web/app/page.tsx'], workflowSource), [web]);
