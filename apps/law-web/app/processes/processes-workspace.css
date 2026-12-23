@@ -27,6 +27,10 @@
 .processes-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .processes-filters select { height: 32px; padding: 0 10px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-ink); max-width: 220px; }
 
+/* Páginas do Acervo (REI-924): o mesmo rodapé das Tarefas, com a escolha direta da página. */
+.processes-panel { scroll-margin-top: 90px; outline: none; }
+.processes-pages select { height: 32px; margin: 0 4px; padding: 0 6px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); color: var(--law-ink); background: var(--law-surface); font: inherit; }
+
 /* Acervo no celular (REI-923): cada linha da tabela vira um cartão, e os filtros vão para um painel (acervo-filters.css). */
 @media (min-width: 768px) { .processes .on-phone { display: none; } }
 @media (max-width: 767px) {
@@ -67,4 +71,8 @@
   .processes-situation { color: light-dark(#0b5a72, #7fe0f2); background: light-dark(#dff2f7, #193d50); }
   .processes-situation[data-paused] { color: var(--law-warning); background: var(--law-warning-pale); }
   .processes-situation[data-none] { color: var(--law-ink-soft); background: var(--law-glass-field); }
+  .processes-panel { scroll-margin-top: 150px; }
+  .processes .processes-pages { flex-direction: column; padding: 6px 0 12px; font-size: 14px; }
+  .processes-pages nav { justify-content: space-between; width: 100%; }
+  .processes-pages nav :is(.fs-btn, select) { min-height: 44px; font-size: 15px; }
 }

@@ -72,17 +72,32 @@ integration('process sector moves in isolated MySQL', { timeout: 30_000 }, () =>
 
   it('lists the sector of each process and filters by sector, counting unmoved ones as Cartório', async () => {
     const lists = new ProcessListService(pool);
-    const all = await lists.list(lead, 'lead', { limit: 100 });
+    const { processes: all } = await lists.list(lead, 'lead', { limit: 100 });
     expect(all.find((item) => item.id === processId)?.sector).toMatchObject({ name: 'Gabinete', origin: 'manual' });
-    expect((await lists.list(lead, 'lead', { limit: 100, sector: ids.gabinete })).map((item) => item.id)).toContain(processId);
-    expect((await lists.list(lead, 'lead', { limit: 100, sector: ids.cartorio })).map((item) => item.id)).not.toContain(processId);
+    expect((await lists.list(lead, 'lead', { limit: 100, sector: ids.gabinete })).processes.map((item) => item.id)).toContain(processId);
+    expect((await lists.list(lead, 'lead', { limit: 100, sector: ids.cartorio })).processes.map((item) => item.id)).not.toContain(processId);
   });
 
   it('runs the process summary query on MySQL and counts the same processes as the list (REI-700)', async () => {
     const lists = new ProcessListService(pool);
-    const all = await lists.list(lead, 'lead', { limit: 100 });
+    const { processes: all } = await lists.list(lead, 'lead', { limit: 100 });
     const summary = await lists.summary(lead, 'lead');
     expect(summary.total).toBe(all.length);
     expect(summary.situations.reduce((sum, item) => sum + item.value, 0)).toBe(summary.total);
+  });
+
+  it('walks the pages without repeating or skipping a process, and answers the last one past the end (REI-924)', async () => {
+    const lists = new ProcessListService(pool);
+    const processes = new ProcessService(pool);
+    for (const sequence of ['9000924', '9000925', '9000926', '9000927']) {
+      await processes.createOrReuse(lead, 'lead', { cnj: cnjFor(sequence), className: 'Classe sintética das páginas', defendantName: 'Réu sintético das páginas', confidentialityLevel: 0, legalPriorities: [] });
+    }
+    const only = { className: 'Classe sintética das páginas' };
+    const whole = await lists.list(lead, 'lead', { limit: 100, ...only });
+    expect(whole).toMatchObject({ total: 4, page: 1, pageSize: 100 });
+    const first = await lists.list(lead, 'lead', { limit: 3, page: 1, ...only });
+    const second = await lists.list(lead, 'lead', { limit: 3, page: 2, ...only });
+    expect([...first.processes, ...second.processes].map((item) => item.id)).toEqual(whole.processes.map((item) => item.id));
+    expect(await lists.list(lead, 'lead', { limit: 3, page: 9, ...only })).toEqual(second);
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import type { LawProcessListItem } from '@fokus/contracts';
+import type { LawProcessList } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { LoadingState, PageShell } from '@fokus/ui';
@@ -20,7 +20,7 @@ import '../tasks/tasks.css';
 export function ProcessPage({ cnj }: { cnj: string }) {
   const { authorization } = useLawSession();
   const permissions = authorization?.permissions ?? [];
-  const found = useQuery({ ...lawQuery<{ processes: LawProcessListItem[] }>(`/processes?q=${encodeURIComponent(cnj)}&limit=5`) });
+  const found = useQuery({ ...lawQuery<LawProcessList>(`/processes?q=${encodeURIComponent(cnj)}&limit=5`) });
   const item = found.data?.processes.find((process) => process.cnj === cnj) ?? null;
   const reload = () => void invalidateLaw('/processes');
 
