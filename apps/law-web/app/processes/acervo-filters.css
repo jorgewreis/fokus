@@ -1,0 +1,10 @@
+.acervo-filters { position: fixed; inset: auto 0 0; width: 100%; max-width: none; max-height: 92dvh; margin: 0; padding: 18px 18px max(22px, env(safe-area-inset-bottom)); overflow-y: auto; border: 0; border-top: 1.5px solid var(--neon-a); border-radius: var(--law-radius-xl) var(--law-radius-xl) 0 0; color: var(--law-ink); background: light-dark(#fbfafd, #1d2b40); }
+.acervo-filters::backdrop { background: light-dark(rgb(32 27 45 / .46), rgb(5 8 14 / .6)); }
+.acervo-filters header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.acervo-filters h2 { margin: 0; font-size: 20px; font-weight: 600; }
+.acervo-filters header button { display: grid; width: 44px; height: 44px; margin: -6px -10px -6px 0; place-items: center; border: 0; color: inherit; background: none; cursor: pointer; }
+.acervo-filters__field { display: grid; gap: 5px; margin-bottom: 12px; color: var(--law-ink-soft); font-size: 13px; }
+.processes .acervo-filters .acervo-filters__field select { width: 100%; height: 46px; padding: 0 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-lg); color: var(--law-ink); background: light-dark(#fff, #26364d); font: inherit; font-size: 16px; }
+.processes .acervo-filters .acervo-filters__field[data-active] select { border-color: var(--law-primary); font-weight: 600; }
+.acervo-filters footer { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 18px; }
+.acervo-filters footer .fs-btn { height: 48px; border-radius: var(--law-radius-lg); font-size: 15px; }

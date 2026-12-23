@@ -18,6 +18,12 @@ const placements = {
     animate: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.2, ease: [0.2, 0, 0, 1] } },
     exit: { opacity: 0, y: 4, scale: 0.98, transition: { duration: 0.14, ease: [0.4, 0, 1, 1] } },
   },
+  // Painel do celular: sobe da base da tela e desce ao sair.
+  bottom: {
+    initial: { y: '100%' },
+    animate: { y: 0, transition: { duration: 0.22, ease: [0.2, 0, 0, 1] } },
+    exit: { y: '100%', transition: { duration: 0.16, ease: [0.4, 0, 1, 1] } },
+  },
   // Sem movimento próprio: quem anima é o CSS ou um <ViewTransition> em volta (o card do processo).
   none: { initial: undefined, animate: undefined, exit: undefined },
 } as const;
