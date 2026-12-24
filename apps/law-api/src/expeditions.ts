@@ -1236,6 +1236,8 @@ export class ExpeditionService {
       await saveAnswers(connection, scope, answers);
       await this.audit(connection, session, 'work.expedition.answers_changed', 'work_item', expeditionId, { changes: answers.flatMap((option, index) => (option === before[index] ? []
         : [{ question: questions[index]!.text, from: before[index] ? questions[index]!.options[before[index]! - 1] : null, to: questions[index]!.options[option! - 1] }])) });
+      // A resposta pode trazer uma tarefa cuja vez já chegou: as anteriores terminaram e só uma tarefa avulsa mantinha a expedição aberta.
+      await this.releaseNext(connection, session, spaceId, expeditionId);
     });
   }
 

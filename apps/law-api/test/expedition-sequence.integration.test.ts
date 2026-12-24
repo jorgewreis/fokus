@@ -119,6 +119,18 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     expect((await read(id)).questions!.map((question) => question.changeable)).toEqual([false, true]);
   });
 
+  it('releases at once the task an answer brings in when everything before it is already finished', async () => {
+    const template = await expeditions.createTemplate(lead, space, { name: 'Resposta tardia', questions: ['Certifica?'],
+      tasks: [days('Expedir'), days('Certificar', { entry: 'conditional', question: 1 })] });
+    const { id } = await create(template.id, { answers: [2] });
+    await expeditions.addTask(lead, 'lead', space, id, { title: 'Incluída', dueInDays: 2, assigneeSubject: 'server-synthetic' });
+    await finish(id, 'Expedir');
+    await expeditions.changeAnswers(lead, 'lead', space, id, [{ question: 1, option: 1 }]);
+    const now = await shape(id);
+    expect(now.tasks).toContain('Certificar');
+    expect(now).toMatchObject({ upcoming: [], stage: 'in_progress' });
+  });
+
   it('counts by the rule of the model a task that only enters after a newer version was published, and checks the limits on the whole plan', async () => {
     const model = await models.create(lead, space, { ...base, name: 'Certificar em dias úteis', maximumDays: 6, deadlineRule: 'CPC_219' });
     const template = await expeditions.createTemplate(lead, space, { name: 'Versão antiga', questions: ['Certifica?'],
@@ -148,6 +160,13 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     await drafts.save(lead, space, first, template.id, content);
     await drafts.save(lead, space, first, template.id, { ...content, name: 'Mudou' });
     await expect(drafts.save(lead, space, second, template.id, content)).rejects.toBeInstanceOf(TemplateDraftConflictError);
+    const other = await expeditions.createTemplate(lead, space, { name: 'Duas abas', tasks: [days('Minutar')] });
+    const tabs = ['20000000-0000-4000-8000-000000000001', '20000000-0000-4000-8000-000000000002'];
+    const saved = await Promise.allSettled(tabs.map((tab) => drafts.save(lead, space, tab, other.id, { ...content, name: tab })));
+    expect(saved.map((result) => result.status).sort()).toEqual(['fulfilled', 'rejected']);
+    const kept = (await drafts.list(lead, space)).find((draft) => draft.templateId === other.id)!;
+    expect(kept.content.name).toBe(kept.id);
+    await drafts.discard(lead, space, kept.id);
     await drafts.save(lead, space, second, null, content);
     expect((await drafts.list(lead, space)).map((draft) => [draft.id, draft.templateId, draft.content.name]).sort()).toEqual([[first, template.id, 'Mudou'], [second, null, 'Com rascunho']]);
     await expeditions.publishTemplateVersion(lead, space, template.id, [days('Minutar'), days('Enviar')], [], { draftId: first, name: 'Nome novo' });

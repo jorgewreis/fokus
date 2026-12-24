@@ -1,7 +1,7 @@
 import type { LawSession } from '@fokus/auth';
 import type { LawExpeditionTemplateDraft, LawExpeditionTemplateDraftContent } from '@fokus/contracts';
 import type { FastifyInstance } from 'fastify';
-import type { Pool, RowDataPacket } from 'mysql2/promise';
+import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { recordAudit } from './audit-log.js';
 import { ExpeditionTemplateNotFoundError, ExpeditionWorkspaceNotFoundError } from './expedition-errors.js';
 import { registerDomainErrors } from './http-errors.js';
@@ -29,13 +29,20 @@ export class TemplateDraftService {
         AND template_id = ? AND status = 'active' LIMIT 1`, [...scope, templateId]);
       if (!templates.length) throw new ExpeditionTemplateNotFoundError();
     }
-    // Outro rascunho do mesmo modelo, aberto em outra aba ou por outra pessoa, não é trocado em silêncio.
-    const [others] = await this.pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_expedition_template_drafts WHERE organization_id = ? AND unit_id = ? AND space_id = ?
-      AND ((template_id = ? AND draft_id <> ?) OR (draft_id = ? AND NOT template_id <=> ?)) LIMIT 1`, [...scope, templateId, draftId, draftId, templateId]);
-    if (others.length) throw new TemplateDraftConflictError();
-    await this.pool.execute(`INSERT INTO law_expedition_template_drafts (organization_id, unit_id, space_id, draft_id, template_id, content, updated_by_issuer, updated_by_subject)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE content = VALUES(content), updated_by_issuer = VALUES(updated_by_issuer), updated_by_subject = VALUES(updated_by_subject)`,
-    [...scope, draftId, templateId, JSON.stringify(content), session.issuer, session.subject]);
+    const update = async (): Promise<boolean> => {
+      const [saved] = await this.pool.execute<ResultSetHeader>(`UPDATE law_expedition_template_drafts SET content = ?, updated_by_issuer = ?, updated_by_subject = ?
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND draft_id = ? AND template_id <=> ?`, [JSON.stringify(content), session.issuer, session.subject, ...scope, draftId, templateId]);
+      return saved.affectedRows > 0;
+    };
+    if (await update()) return;
+    // Outro rascunho do mesmo modelo, aberto em outra aba ou por outra pessoa, não é trocado em silêncio: a chave única recusa o segundo.
+    try {
+      await this.pool.execute(`INSERT INTO law_expedition_template_drafts (organization_id, unit_id, space_id, draft_id, template_id, content, updated_by_issuer, updated_by_subject)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [...scope, draftId, templateId, JSON.stringify(content), session.issuer, session.subject]);
+    } catch (error) {
+      if ((error as { code?: string }).code !== 'ER_DUP_ENTRY') throw error;
+      if (!await update()) throw new TemplateDraftConflictError();
+    }
   }
 
   async discard(session: LawSession, spaceId: string, draftId: string): Promise<void> {
