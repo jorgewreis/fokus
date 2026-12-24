@@ -3,6 +3,7 @@
 # Rodar como root no VPS:
 #   bash preparar-publicacao.sh            cria as chaves, autoriza o acesso e testa (pode repetir sem duplicar nada)
 #   bash preparar-publicacao.sh enviar     envia os valores ao GitHub direto daqui, sem copiar nada; pede só um código de 8 letras no celular
+#   bash preparar-publicacao.sh conferir   diz se o GitHub já alcançou o servidor e se a resposta tem caminho de volta (sem segredos)
 #   bash preparar-publicacao.sh mostrar    mostra, um por vez, os valores para cadastrar no GitHub (environment cloud-dev)
 #   bash preparar-publicacao.sh apagar     apaga do servidor as cópias das chaves privadas, depois de cadastradas
 # Não reabre portas, não reinicia o WireGuard e não mexe no peer de produção (.4) nem no da Vara (.3).
@@ -25,7 +26,7 @@ fail() { echo "ERRO: $*" >&2; exit 1; }
 
 preparar() {
   local home shell pub addr used n server_pub public_ip auth line stamp
-  for c in wg ssh ssh-keygen base64 getent; do command -v "$c" >/dev/null || fail "$c não encontrado."; done
+  for c in wg ip ssh ssh-keygen base64 getent; do command -v "$c" >/dev/null || fail "$c não encontrado."; done
   [ -f "$WG_CONF" ] || fail "$WG_CONF não existe."
   wg show "$WG_IF" >/dev/null || fail "a interface $WG_IF não está ativa."
   [ "$(wg show "$WG_IF" listen-port)" = "$WG_PORT" ] || fail "o WireGuard não escuta na porta $WG_PORT."
@@ -61,6 +62,7 @@ preparar() {
   fi
   # Entra em vigor sem reiniciar: as outras conexões da rede privada não caem.
   wg set "$WG_IF" peer "$pub" allowed-ips "$addr/32"
+  liberar_volta "$addr"
 
   echo "2/4 Chave de acesso à conta $SITE_USER, válida só pela rede privada"
   [ -s "$KEYS/ssh.key" ] || ssh-keygen -q -t ed25519 -N '' -C cloud-dev-github-actions -f "$KEYS/ssh.key"
@@ -92,6 +94,7 @@ preparar() {
      test -w "$HOME/fokus/.git" && test -f "$HOME/fokus/apps/cloud/.env"' \
     || fail "o acesso de teste falhou; nada foi publicado. Envie esta mensagem para eu corrigir."
   rm -f "$KEYS/known_hosts.teste"
+  conferir
   echo "Pronto. Agora rode: bash $0 enviar"
 }
 
@@ -103,6 +106,43 @@ valor() { # nome, arquivo ou texto já pronto
 
 chave_curta() { # arquivo: só os 32 bytes da chave ed25519, em 44 caracteres; a publicação remonta o resto
   sed '1d;$d' "$1" | base64 -d | tail -c +162 | head -c 32 | base64
+}
+
+# O wg-quick só cria a rota de um peer ao subir a rede; o "wg set" não cria. Sem rota, o servidor recebe e responde pelo caminho errado.
+liberar_volta() { # endereço
+  if ! ip -4 route get "$1" 2>/dev/null | grep -qE "dev $WG_IF( |$)"; then
+    ip -4 route replace "$1/32" dev "$WG_IF"
+    echo "   Rota de volta criada para $1."
+  fi
+  # O firewall libera o SSH para a rede privada; se liberar só endereços específicos, entra uma regra para este, e só pela rede privada.
+  if command -v ufw >/dev/null && ufw status | grep '^Status: active' >/dev/null && ! ssh_liberado "$1"; then
+    ufw insert 1 allow in on "$WG_IF" from "$1" to any port 22 proto tcp comment 'Fokus Cloud DEV' >/dev/null
+    echo "   Firewall: SSH liberado para $1, só pela rede privada."
+  fi
+}
+
+ssh_liberado() { # endereço: há regra de SSH para ele, para a rede privada inteira ou para a interface dela?
+  ufw status | awk -v addr="$1" -v net="$WG_NET.0/24" -v dev="$WG_IF" '
+    { where = index($0, "ALLOW"); if (!where) next
+      to = substr($0, 1, where - 1); from = substr($0, where + 5); sub(/^ IN/, "", from); split(from, source, " ")
+      if (to !~ /(^| )(22|22\/tcp|OpenSSH) /) next
+      if (source[1] == addr || source[1] == net || (source[1] == "Anywhere" && (to !~ / on / || index(to, " on " dev " ")))) found = 1 }
+    END { exit !found }'
+}
+
+conferir() { # só leitura e sem segredos: pode ser enviado na conversa
+  local pub addr last age rx
+  [ -s "$KEYS/wg.key" ] && [ -s "$KEYS/address" ] || fail "faltam as chaves; rode primeiro sem argumento."
+  pub="$(wg pubkey < "$KEYS/wg.key")"; addr="$(cut -d/ -f1 "$KEYS/address")"
+  last="$(wg show "$WG_IF" latest-handshakes | awk -v k="$pub" '$1==k{print $2}')"
+  rx="$(wg show "$WG_IF" transfer | awk -v k="$pub" '$1==k{print $2}')"
+  echo "Conferência (pode enviar na conversa):"
+  echo "   endereço do DEV: $addr"
+  if [ "${last:-0}" -gt 0 ]; then age=$(( ($(date +%s) - last) / 60 )); echo "   último contato do GitHub: há $age min, $rx bytes recebidos"; else echo "   último contato do GitHub: nunca"; fi
+  echo "   rota de volta: $(ip -4 route get "$addr" 2>/dev/null | head -1)"
+  if command -v ufw >/dev/null; then
+    if ssh_liberado "$addr"; then echo "   firewall: SSH liberado"; else echo "   firewall: $(ufw status | head -1), sem regra de SSH para este endereço"; fi
+  fi
 }
 
 cadastrar() { # nome; o valor chega pela entrada padrão, sem aparecer na tela nem na lista de processos
@@ -162,7 +202,8 @@ apagar() {
 case "$MODE" in
   preparar) preparar ;;
   enviar) enviar ;;
+  conferir) conferir ;;
   mostrar) mostrar ;;
   apagar) apagar ;;
-  *) echo "Uso: $0 [enviar|mostrar|apagar]" >&2; exit 2 ;;
+  *) echo "Uso: $0 [enviar|conferir|mostrar|apagar]" >&2; exit 2 ;;
 esac
