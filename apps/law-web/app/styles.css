@@ -145,7 +145,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .inbox .tool-menu > button { height: 28px; font-size: 13px; }
 
 /* Consultas externas: cabeçalho com ações, filtro por origem e linha do tempo por dia. */
-.panel-consultations.consult, .processes-detail .panel-consultations.consult { display: block; padding: 0; }
+.panel-consultations.consult, .process-scope .panel-consultations.consult { display: block; padding: 0; }
 @keyframes consult-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
 
 /* Avisos no estilo do painel: resumo com números, divisão por tipo, faixa de insight, gradiente e cards translúcidos. */

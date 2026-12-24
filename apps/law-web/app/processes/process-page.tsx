@@ -36,7 +36,7 @@ export function ProcessPage({ cnj }: { cnj: string }) {
   }
 
   return (
-    <PageShell className="process-page">
+    <PageShell className="process-page process-scope">
       <header className="pd-head process-page__cover">
         <div className="pd-title">
           <p className="process-page__crumb"><Link href={`/processos/acervo?cnj=${encodeURIComponent(item.cnj)}`}>Acervo</Link></p>

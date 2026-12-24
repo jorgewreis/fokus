@@ -13,7 +13,8 @@
 .task-columns__panel { position: absolute; z-index: 10; top: calc(100% + 4px); right: 0; min-width: 310px; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); background: var(--law-surface); box-shadow: 0 8px 24px light-dark(#09132326, oklch(0.12 0.03 259.4 / 0.328)); font-size: 13px; }
 .task-columns__panel ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .task-columns__panel li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.task-table-scroll { overflow-x: auto; }
+/* Posicionada: sem isso, o texto só para leitor de tela de uma coluna rolada para fora alarga a página. */
+.task-table-scroll { position: relative; overflow-x: auto; }
 .task-table-scroll:focus-visible { outline: 2px solid var(--task-accent); outline-offset: -2px; }
 .task-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; table-layout: auto; }
 .task-table th, .task-table td { padding: 0 8px; border-bottom: 1px solid var(--task-line); vertical-align: middle; }

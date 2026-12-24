@@ -40,6 +40,10 @@
   .processes-table td.processes-cell-subjects { order: 2; width: 100%; color: var(--law-ink-soft); font-size: 13.5px; }
   .processes-table td:has(:is(input, .task-menu-trigger)) { z-index: 1; order: 5; margin-left: auto; }
   .processes-table td:has(input) { order: 4; }
+  /* As etiquetas ficam juntas numa linha; a origem do setor vai sozinha para a última. */
+  .processes-table td.processes-cell-sector, .processes-table .processes-sector { display: contents; }
+  .processes-table .processes-sector > .processes-tag { order: 3; }
+  .processes-table .processes-sector-note { order: 6; width: 100%; }
   .processes-table tr:has(input) td:has(.task-menu-trigger) { margin-left: 0; }
   .processes-table .processes-number { display: flex; align-items: center; justify-content: space-between; line-height: 20px; }
   .processes-table button.processes-row { font-size: clamp(13px, 4vw, 15px); }

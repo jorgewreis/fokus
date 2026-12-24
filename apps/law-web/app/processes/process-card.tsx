@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { ViewTransition } from 'react';
 import { ProcessDetailBody } from './process-detail';
 import { PROCESS_SWAP } from './process-swap';
-import './process-card.css';
 
 const processSwap = { [PROCESS_SWAP]: 'law-swap', default: 'none' };
 
@@ -15,7 +14,7 @@ export function ProcessCard({ item, onClose, ...body }: {
 }) {
   return (
     <ViewTransition enter="law-slide-in" exit="law-slide-out" update={processSwap} default="none">
-      <Dialog placement="none" modal={false} key={item.cnj} id="process-detail" className="processes-detail"
+      <Dialog placement="none" modal={false} key={item.cnj} id="process-detail" className="processes-detail process-scope"
         aria-label="Detalhe do processo" aria-describedby="process-detail-number" onDismiss={onClose}>
         <header className="pd-head">
           <div className="pd-title">

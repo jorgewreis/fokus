@@ -80,7 +80,13 @@ test('shows the week view, moves week by week and keeps the buttons in place', a
   await expect(page.getByRole('button', { name: 'Feriado sintético' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Maria Sintética' }).first()).toBeVisible();
   const next = page.getByRole('button', { name: 'Próxima semana' });
-  const before = await next.boundingBox();
+  // A entrada da página ainda pode estar deslizando: mede só depois de duas leituras iguais.
+  let before = await next.boundingBox();
+  await expect.poll(async () => {
+    const last = before;
+    before = await next.boundingBox();
+    return JSON.stringify(before) === JSON.stringify(last);
+  }, { intervals: [150] }).toBe(true);
   await next.click();
   await expect(page.getByRole('heading', { name: '13/12 – 19/12/2026' })).toBeVisible();
   expect(await next.boundingBox()).toEqual(before);

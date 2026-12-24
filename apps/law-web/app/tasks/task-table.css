@@ -26,3 +26,5 @@
 .task-status { display: inline-flex; align-items: center; justify-content: center; width: 16px; margin-right: 6px; color: var(--task-accent); font-size: 12.5px; text-align: center; }
 .task-table .task-menu-trigger { margin-left: 6px; }
 .task-status .law-icon { margin-inline-end: 0; }
+/* No celular, o alvo do toque é maior que o desenho. */
+@media (max-width: 767px) { .task-menu-trigger { min-width: 40px; height: 40px; } .task-menu-panel button { min-height: 44px; font-size: 14px; } }

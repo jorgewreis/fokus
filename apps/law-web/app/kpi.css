@@ -12,7 +12,7 @@
   color: var(--law-text-title); font-variant-numeric: tabular-nums;
 }
 .kpi-tile__value--alert { color: var(--law-text-error); }
-.kpi-tile__unit { font-family: var(--law-font-text); font-size: 13px; letter-spacing: 0; color: var(--law-text-support); }
+.kpi-tile__unit { font-family: var(--law-font-text); font-size: 13px; line-height: 17px; letter-spacing: 0; color: var(--law-text-support); }
 .kpi-tile__hint, .kpi-tile__change { margin: 0; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
 
 /* Número animado: em repouso é texto simples; o odômetro só existe durante a transição, fora da árvore de acessibilidade.

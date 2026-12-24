@@ -1069,6 +1069,49 @@ test('the old process page address opens the process page, which links back to t
   await expect(page.locator('.process-page__crumb').getByRole('link', { name: 'Acervo', exact: true })).toHaveAttribute('href', `/processos/acervo?cnj=${encodeURIComponent(cnj)}`);
 });
 
+// A página própria usa a mesma ficha do card: as abas e os lápis não podem voltar ao desenho padrão do navegador.
+test('the process page draws the same tabs and pencils as the card', async ({ page }) => {
+  await mockApi(page, {
+    ...both, ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+  });
+  const looks = async () => page.getByRole('tab', { name: /^Dados/ }).evaluate((tab) => {
+    const style = getComputedStyle(tab);
+    return [style.height, style.borderBottomWidth, style.borderTopWidth, style.backgroundColor, style.color];
+  });
+  await page.goto('/processos/acervo');
+  await page.getByRole('button', { name: cnj, exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Detalhe do processo' })).toBeVisible();
+  const card = await looks();
+  await page.goto(`/processos/${cnj}`);
+  await expect(page.getByRole('heading', { level: 1, name: cnj })).toBeVisible();
+  expect(await looks()).toEqual(card);
+  expect(card.slice(0, 3)).toEqual(['40px', '2px', '0px']);
+});
+
+// Celular: nada da ficha pode passar da largura do card. Tablet: a tabela rola por dentro, sem alargar a página.
+test('the process card fits the phone and the Acervo fits the tablet', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, {
+    ...both, ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+  });
+  await page.goto('/processos/acervo');
+  await page.getByRole('button', { name: cnj, exact: true }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  for (const name of [/^Dados/, /^Pessoas/]) {
+    await detail.getByRole('tab', { name }).click();
+    await expect.poll(() => detail.locator('.pd-scroll').evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+    expect(await detail.evaluate((card) => card.scrollLeft)).toBe(0);
+  }
+  await page.setViewportSize({ width: 820, height: 1000 });
+  await page.goto('/processos/acervo');
+  await expect(page.getByRole('button', { name: cnj, exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
 test('the non-modal process card and its modal keep separate keyboard behavior (REI-824)', async ({ page }) => {
   await mockApi(page, {
     ...both,

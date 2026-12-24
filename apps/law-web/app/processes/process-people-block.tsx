@@ -94,8 +94,8 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
                 menuClassName="pd-row-menu" menuWidth={190}>
                 {({ close }) => (
                   <ul>
-                    <li><button className="fs-btn act-edit act-sm" type="button" role="menuitem" onClick={() => { close(); setError(null); setChanging(person); }}>Alterar papel</button></li>
-                    <li><button type="button" role="menuitem" className="fs-btn act-delete act-sm pd-danger" onClick={() => { close(); void unlink(person); }}>Remover do processo</button></li>
+                    <li><button type="button" role="menuitem" onClick={() => { close(); setError(null); setChanging(person); }}>Alterar papel</button></li>
+                    <li><button type="button" role="menuitem" className="pd-danger" onClick={() => { close(); void unlink(person); }}>Remover do processo</button></li>
                   </ul>
                 )}
               </FloatingMenu>
