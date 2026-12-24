@@ -13,6 +13,11 @@ from pathlib import Path
 BEGIN = '-----BEGIN OPENSSH PRIVATE KEY-----'
 END = '-----END OPENSSH PRIVATE KEY-----'
 MARKER = 'LS0tLS1CRUdJTi'  # base64 de "-----BEGIN"
+# Começo igual em toda chave ed25519 sem senha gerada pelo ssh-keygen: não é segredo. Vai até antes da parte pública.
+FIXED_BODY = base64.b64encode(
+    b'openssh-key-v1\0' + b'\0\0\0\x04none' * 2 + b'\0' * 4 + b'\0\0\0\x01' + b'\0\0\0\x33' + b'\0\0\0\x0bssh-ed25519' + b'\0\0\0\x20'
+).decode()[:80]
+FIXED_START = base64.b64encode(f'{BEGIN}\n{FIXED_BODY[:70]}\n{FIXED_BODY[70:]}'.encode()).decode().rstrip('=')[:-2]
 
 
 class KeyFormatError(ValueError):
@@ -28,15 +33,24 @@ def rebuild(text: str) -> str:
     return '\n'.join([BEGIN, *re.findall('.{1,70}', body), END, ''])
 
 
+def restore_start(clean: str) -> str:
+    """Completa o começo fixo quando a cópia perdeu os primeiros caracteres. O ssh-keygen confere a chave depois."""
+    for lost in range(1, len(FIXED_START) - 23):
+        at = clean.find(FIXED_START[lost:lost + 24])
+        if at >= 0:
+            return FIXED_START[:lost] + clean[at:]
+    return ''
+
+
 def parse(value: str) -> str:
     if BEGIN in value:
         return rebuild(value)
     # Limpa antes de procurar o começo: a sobra pode estar dentro dele.
     clean = re.sub(r'[^A-Za-z0-9+/]', '', value)
     start = clean.find(MARKER)
-    if start < 0:
+    clean = clean[start:] if start >= 0 else restore_start(clean)
+    if not clean:
         raise KeyFormatError('não começa como a chave gerada no servidor; parece outro valor')
-    clean = clean[start:]
     decoded = base64.b64decode(clean[:len(clean) // 4 * 4])
     tail = clean[len(clean) // 4 * 4:]
     if len(tail) > 1:
