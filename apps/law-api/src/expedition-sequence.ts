@@ -1,4 +1,4 @@
-import { evaluateTemplateConditions, templateAnswer, templateCondition, templateSteps, type LawExpedition, type LawExpeditionConditionInput, type LawExpeditionTemplate, type LawTemplateAnswer,
+import { evaluateTemplateConditions, templateAnswer, templateCondition, templateSteps, type LawAllocationCreationMode, type LawExpedition, type LawExpeditionConditionInput, type LawExpeditionTemplate, type LawTemplateAnswer,
   type LawTemplateQuestion, YES_NO_OPTIONS } from '@fokus/contracts';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { DeadlineRule } from './deadline-engine.js';
@@ -10,8 +10,10 @@ import type { DeadlineRule } from './deadline-engine.js';
 type Database = Pick<Pool, 'execute'> | Pick<PoolConnection, 'execute'>;
 export type ExpeditionScope = readonly [organizationId: string, unitId: string, spaceId: string, expeditionId: string];
 type TemplateVersion = LawExpeditionTemplate['versions'][number];
-export type PlannedTask = TemplateVersion['tasks'][number] & { step: number };
-export interface PlanRow { position: number; step: number; title: string; dueInDays: number; deadlineRule: DeadlineRule | null; taskModelId: string | null; taskId: string | null }
+export type PlannedTask = TemplateVersion['tasks'][number] & { step: number; allocation?: LawAllocationCreationMode };
+export interface PlanRow { position: number; step: number; title: string; dueInDays: number; deadlineRule: DeadlineRule | null; taskModelId: string | null;
+  /** Como quem criou a expedição pediu que a tarefa fosse distribuída; nulo segue o modelo. */
+  allocation: LawAllocationCreationMode | null; taskId: string | null }
 
 /** Condições de uma tarefa condicional: as informadas ou, nas versões antigas, a pergunta única com resposta sim. */
 export const conditionsOf = (task: { question?: number; conditions?: readonly LawExpeditionConditionInput[] }) =>
@@ -43,12 +45,13 @@ export function lockingStep(tasks: readonly { startsWithPrevious?: boolean; ques
   return Math.min(Infinity, ...tasks.flatMap((task, index) => (conditionsOf(task).some((condition) => condition.question === question) ? [steps[index]!] : [])));
 }
 
-export async function readPlan(db: Database, scope: ExpeditionScope, lock = false): Promise<PlanRow[]> {
+/** Quem vai mudar o plano já travou a expedição. Travar também as linhas daqui prenderia as vizinhas, de outras expedições, e causaria impasse. */
+export async function readPlan(db: Database, scope: ExpeditionScope): Promise<PlanRow[]> {
   const [rows] = await db.execute<Array<RowDataPacket & PlanRow>>(`SELECT position, step, title, due_in_days AS dueInDays, deadline_rule AS deadlineRule,
-      task_model_id AS taskModelId, task_id AS taskId FROM law_expedition_plan_tasks
-    WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ? ORDER BY step, position${lock ? ' FOR UPDATE' : ''}`, [...scope]);
+      task_model_id AS taskModelId, allocation_mode AS allocation, task_id AS taskId FROM law_expedition_plan_tasks
+    WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ? ORDER BY step, position`, [...scope]);
   return rows.map((row) => ({ position: Number(row.position), step: Number(row.step), title: row.title, dueInDays: Number(row.dueInDays),
-    deadlineRule: row.deadlineRule, taskModelId: row.taskModelId, taskId: row.taskId }));
+    deadlineRule: row.deadlineRule, taskModelId: row.taskModelId, allocation: row.allocation, taskId: row.taskId }));
 }
 
 export const currentStep = (plan: readonly PlanRow[]): number => Math.max(0, ...plan.filter((row) => row.taskId).map((row) => row.step));
@@ -56,8 +59,8 @@ export const currentStep = (plan: readonly PlanRow[]): number => Math.max(0, ...
 export async function insertPlan(db: Database, scope: ExpeditionScope, tasks: readonly PlannedTask[], taskIds: ReadonlyMap<number, string> = new Map()): Promise<void> {
   for (const task of tasks) {
     await db.execute(`INSERT INTO law_expedition_plan_tasks (organization_id, unit_id, space_id, expedition_id, position, step, title, due_in_days, deadline_rule,
-      task_model_id, task_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...scope, task.position, task.step, task.title, task.dueInDays, task.deadlineRule ?? null,
-      task.taskModelId ?? null, taskIds.get(task.position) ?? null]);
+      task_model_id, allocation_mode, task_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...scope, task.position, task.step, task.title, task.dueInDays, task.deadlineRule ?? null,
+      task.taskModelId ?? null, task.allocation ?? null, taskIds.get(task.position) ?? null]);
   }
 }
 

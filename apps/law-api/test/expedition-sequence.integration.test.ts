@@ -140,6 +140,15 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     expect(await taskRow(task.id)).toMatchObject({ modelId: model.id, points: 3, rule: 'CPC_219', days: 4 });
   });
 
+  it('keeps the allocation chosen at creation for a task released later', async () => {
+    const model = await models.create(lead, space, { ...base, name: 'Com regra', maximumDays: 2 });
+    const tasks = ['A', 'B', 'C'].map((title) => (title === 'A' ? days('A') : { title: model.name, dueInDays: 2, taskModelId: model.id, ...(title === 'C' ? { startsWithPrevious: true } : {}) }));
+    const template = await expeditions.createTemplate(lead, space, { name: 'Autoatribuição depois', tasks });
+    const { id } = await expeditions.createFromTemplate(lead, 'lead', space, { processCnj: cnj, origin: 'Audiência', priority: 'medium', templateId: template.id, allocationModes: ['self_claim', 'self_claim', null] });
+    await finish(id, 'A');
+    expect((await read(id)).tasks.slice(1).map((task) => task.assigneeSubject).sort()).toEqual([null, 'server-synthetic'].sort());
+  });
+
   it('releases at once the task an answer brings in when everything before it is already finished', async () => {
     const template = await expeditions.createTemplate(lead, space, { name: 'Resposta tardia', questions: ['Certifica?'],
       tasks: [days('Expedir'), days('Certificar', { entry: 'conditional', question: 1 })] });

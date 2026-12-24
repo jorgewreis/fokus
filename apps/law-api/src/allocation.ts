@@ -184,7 +184,7 @@ export class AllocationService {
       JOIN law_processes AS p ON p.organization_id = wi.organization_id AND p.unit_id = wi.unit_id
         AND p.process_id = COALESCE(parent.process_id, wi.process_id)
       WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ?
-      FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
+      FOR UPDATE OF wi`, [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
     const task = rows[0];
     if (!task || !await canReadProcessInScope(connection, task, session, role)) throw new AllocationItemNotFoundError();
     if (task.terminal) throw new AlreadyAllocatedError();

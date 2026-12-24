@@ -1080,7 +1080,7 @@ export class AuthorizationService {
         FROM law_work_items AS wi
         JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
           AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
-        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.work_item_id = ? FOR UPDATE`,
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.work_item_id = ? FOR UPDATE OF wi`,
       [session.tenant.organizationId, session.tenant.unitId, workItemId]);
       if (items.length !== 1) throw new WorkItemNotFoundError();
       // Expedition items inherit the secrecy of the process linked to their root.

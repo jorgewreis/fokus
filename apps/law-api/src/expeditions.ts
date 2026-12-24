@@ -561,14 +561,15 @@ export class ExpeditionService {
     const needsAnswers = version.tasks.some((task) => task.entry === 'conditional');
     if (needsAnswers && !input.answers) throw new TypeError('Answer every template question.');
     // The adjusted days belong to this expedition; the template version keeps its own.
-    const plan = plannedTasks(version.tasks.map((task, index) => ({ ...task, dueInDays: input.dueInDays?.[index] ?? task.dueInDays })), answers, included);
+    const plan = plannedTasks(version.tasks.map((task, index) => ({ ...task, dueInDays: input.dueInDays?.[index] ?? task.dueInDays })), answers, included)
+      .map((task) => ({ ...task, allocation: input.allocationModes?.[task.position - 1] ?? undefined }));
     // Só o primeiro passo nasce agora; os outros são liberados quando o anterior termina.
     const planned = plan.filter((task) => task.step === plan[0]!.step).map((task) => ({ ...task, index: task.position - 1 }));
     // The days count from the creation of the expedition, in calendar days.
     const created = new Date();
     const tasks = planned.map((task) => ({
       title: task.title, assigneeSubject: input.assigneeSubjects?.[task.index] ?? undefined,
-      allocation: input.allocationModes?.[task.index] ?? undefined,
+      allocation: task.allocation,
       dueAt: new Date(created.getTime() + task.dueInDays * DAY_MS).toISOString(),
     }));
     // Cada tarefa leva do seu modelo de tarefa o piso de prioridade, a pontuação, as regras de alocação e a contagem do prazo.
@@ -768,7 +769,7 @@ export class ExpeditionService {
           AND state.state_id = wi.state_id) AS terminal FROM law_work_items AS wi
         JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
           AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code = 'expedition'
-        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? AND wi.process_id IS NOT NULL FOR UPDATE`,
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? AND wi.process_id IS NOT NULL FOR UPDATE OF wi`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
       const root = roots[0];
       const [processRows] = await connection.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
@@ -799,7 +800,7 @@ export class ExpeditionService {
         JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id
           AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id = ? AND t.code NOT IN ('expedition', 'determination')
-        ORDER BY wi.created_at, wi.work_item_id FOR UPDATE`,
+        ORDER BY wi.created_at, wi.work_item_id FOR UPDATE OF wi`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
       // In an expedition that came from a template, only the tasks the template created answer for its
       // positions: a task added by hand is never rewritten.
@@ -1035,7 +1036,7 @@ export class ExpeditionService {
         s.code AS currentStage, wi.parent_item_id AS parentId, wi.assignee_subject AS assigneeSubject, wi.created_at AS createdAt, t.code FROM law_work_items AS wi
         JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id
         JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
-        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? LIMIT 1 FOR UPDATE`,
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? LIMIT 1 FOR UPDATE OF wi`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
       const item = items[0];
       if (!item || !isTaskKindCode(item.code)) throw new ExpeditionItemNotFoundError();
@@ -1173,9 +1174,9 @@ export class ExpeditionService {
       const terms = termsOf(model, root.priority, startedAt, row.dueInDays,
         { ...(root.minimumPriority ? { minimumPriority: root.minimumPriority } : {}), ...(root.daysPerLevel ? { overdueDaysPerLevel: root.daysPerLevel } : {}) });
       const dueAt = await engine.count(session.tenant, startedAt, row.dueInDays, row.deadlineRule ?? terms?.deadline.rule);
-      const fromModel = terms?.rules.length ? await resolveModelAssignee(connection, session, spaceId, terms.rules, { priority: terms.priority, actClass: root.origin }, root) : undefined;
+      const fromModel = terms?.rules.length && !row.allocation ? await resolveModelAssignee(connection, session, spaceId, terms.rules, { priority: terms.priority, actClass: root.origin }, root) : undefined;
       // Sem ninguém que possa receber, a tarefa nasce livre: a falta de responsável não impede quem concluiu a anterior.
-      const allocation: Allocation = await this.allocate(connection, session, spaceId, root.typeId, root, { ...(fromModel ? { modelSubject: fromModel } : {}), lotteryFallback: true })
+      const allocation: Allocation = await this.allocate(connection, session, spaceId, root.typeId, root, { ...(fromModel ? { modelSubject: fromModel } : {}), ...(row.allocation ? { allocation: row.allocation } : {}), lotteryFallback: true })
         .catch((error: unknown) => {
           if (error instanceof ExpeditionAssigneeNotFoundError) return { subject: null, origin: null } satisfies Allocation;
           throw error;
@@ -1201,7 +1202,7 @@ export class ExpeditionService {
     await this.correcting(session, role, spaceId, expeditionId, async (connection, item) => {
       if (item.code !== 'expedition') throw new ExpeditionItemNotFoundError();
       const scope: ExpeditionScope = [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId];
-      const plan = await readPlan(connection, scope, true);
+      const plan = await readPlan(connection, scope);
       const [sources] = await connection.execute<Array<RowDataPacket & { templateId: string | null; version: number | null }>>(`SELECT source_template_id AS templateId,
         source_template_version AS version FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`, [...scope]);
       const source = sources[0];
@@ -1267,7 +1268,7 @@ export class ExpeditionService {
         AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code = 'expedition'
       JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
         AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
-      WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? FOR UPDATE`,
+      WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? FOR UPDATE OF wi`,
     [...scope, expeditionId]);
     const root = roots[0];
     if (!root || root.terminal) return;
@@ -1496,7 +1497,7 @@ export class ExpeditionService {
           AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
         LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
           AND parent.space_id = wi.space_id AND parent.work_item_id = wi.parent_item_id
-        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? FOR UPDATE`,
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? FOR UPDATE OF wi`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
       const item = items[0];
       if (!item) throw new ExpeditionItemNotFoundError();
@@ -1525,7 +1526,7 @@ export class ExpeditionService {
       JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
         AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
       WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id = ? AND state.is_terminal = FALSE
-      ORDER BY wi.created_at, wi.work_item_id FOR UPDATE`,
+      ORDER BY wi.created_at, wi.work_item_id FOR UPDATE OF wi`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
     return children;
   }

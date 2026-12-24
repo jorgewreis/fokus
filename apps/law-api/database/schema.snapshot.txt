@@ -284,6 +284,7 @@ TABLE law_expedition_plan_tasks ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN due_in_days int unsigned NOT NULL
   COLUMN deadline_rule varchar(16) COLLATE ascii_bin NULL DEFAULT NULL
   COLUMN task_model_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN allocation_mode varchar(16) COLLATE ascii_bin NULL DEFAULT NULL
   COLUMN task_id varchar(64) COLLATE ascii_bin NULL DEFAULT NULL
   PRIMARY KEY (organization_id, unit_id, space_id, expedition_id, position)
   INDEX law_expedition_plan_tasks_task (organization_id, unit_id, space_id, task_id)

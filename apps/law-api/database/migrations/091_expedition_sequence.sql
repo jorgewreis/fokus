@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS law_expedition_plan_tasks (
   due_in_days INT UNSIGNED NOT NULL,
   deadline_rule VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NULL,
   task_model_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  allocation_mode VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NULL,
   task_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
   PRIMARY KEY (organization_id, unit_id, space_id, expedition_id, position),
   KEY law_expedition_plan_tasks_task (organization_id, unit_id, space_id, task_id),
