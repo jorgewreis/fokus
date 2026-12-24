@@ -71,6 +71,11 @@ assert.deepEqual(merged([vara], [{ id: 'E2', name: 'Escritório Fictício' }, { 
 ]);
 assert.deepEqual(merged([vara], []), [vara], 'sem a empresa no servidor, a Vara continua na lista');
 assert.deepEqual(merged([], []), [], 'sistema sem empresa: o campo some');
+const opcoes = [{ value: 'E1', text: 'Nome Igual' }, { value: 'E2', text: 'Nome Igual' }];
+assert.equal(unit.keptValue(opcoes, { value: 'E2', text: 'Nome Igual', dataset: { empresa: 'E2' } }), 'E2', 'homônimas não se confundem');
+assert.equal(unit.keptValue(opcoes, { value: 'E9', text: 'Nome Igual', dataset: { empresa: 'E9' } }), '', 'outra empresa de mesmo nome não assume a escolha');
+assert.equal(unit.keptValue([{ value: 'E1', text: vara.name }], { value: vara.name, text: vara.name, dataset: {} }), 'E1', 'a Vara escolhida antes da lista ganha a empresa');
+assert.equal(unit.keptValue(opcoes, null), '');
 const css = fs.readFileSync(path.join(__dirname, '../../public/auth/entrar.css'), 'utf8');
 assert.match(html, /<label class="form-field law-login-unidade" for="login-unit">/);
 assert.match(css, /\.law-login-unidade\[hidden\]\{display:none\}/);

@@ -45,5 +45,18 @@
     return [...fixed.filter((unit) => !names.has(key(unit.name))), ...companies].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   };
 
-  return { HEARING_MODULE, studentSignupUrl, systemToOpen, mergeUnits };
+  /**
+   * Valor que continua escolhido quando a lista é refeita no mesmo sistema. A unidade fixa, ainda sem empresa, é reconhecida
+   * pelo nome; as demais, só pelo identificador.
+   * @param {Array<{ value: string, text: string }>} options
+   * @param {{ value: string, text: string, dataset?: { empresa?: string } } | null | undefined} current
+   */
+  const keptValue = (options, current) => {
+    if (!current?.value) return '';
+    const same = options.find((option) => option.value === current.value)
+      || (current.dataset?.empresa ? null : options.find((option) => key(option.text) === key(current.text)));
+    return same ? same.value : '';
+  };
+
+  return { HEARING_MODULE, studentSignupUrl, systemToOpen, mergeUnits, keptValue };
 }));
