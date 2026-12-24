@@ -12,7 +12,7 @@ FOLDERS = ('app', 'bootstrap', 'config', 'routes', 'vendor', 'public')
 print('=== Fokus Cloud: diagnóstico da versão em produção (só leitura) ===')
 
 roots = set()
-for depth in range(1, 7):
+for depth in range(0, 7):
     for link in glob.glob(HOME + '/*' * depth + '/current'):
         real = os.path.realpath(link)
         if os.path.islink(link) and os.path.isfile(real + '/.release/manifest.json'):
