@@ -204,6 +204,13 @@ integration('who receives and who signs a task', { timeout: 30_000 }, () => {
       await concluding;
     } finally { claiming.release(); }
     expect((await read(id)).tasks.find((item) => item.id === free.id)!.assigneeSubject).toBe(bruno);
+
+    // A assinatura também é uma conclusão: sendo a primeira, quem assinou recebe a que estava livre.
+    const other = await create(await template('Assinatura primeiro', [sign]));
+    const idle = await expeditions.addTask(lead, 'lead', space, other, { taskModelId: work.id, allocation: 'self_claim' });
+    const signing = await current(other, 'Assina e nada mais');
+    await expeditions.completeSignature(as(ana!), 'server', space, (await signaturesOf(ana!)).find((item) => item.workItemId === signing.id)!.id, undefined, true);
+    expect((await read(other)).tasks.find((item) => item.id === idle.id)!.assigneeSubject).toBe(ana);
   });
 
   it('gives the later tasks nobody holds to whoever concluded the first one, but never a signature', async () => {

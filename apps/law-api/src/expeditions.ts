@@ -1277,14 +1277,14 @@ export class ExpeditionService {
   }
 
   /** The signer's single click: records the signature made elsewhere and concludes the task. */
-  async completeSignature(session: LawSession, role: LawRole, spaceId: string, signatureId: string, numberSectorId?: string): Promise<void> {
+  async completeSignature(session: LawSession, role: LawRole, spaceId: string, signatureId: string, numberSectorId?: string, claimsAllowed = false): Promise<void> {
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
     const [requests] = await this.pool.execute<Array<RowDataPacket & { workItemId: string }>>(`SELECT work_item_id AS workItemId
       FROM law_signature_requests WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND signature_id = ?
         AND signer_issuer = ? AND signer_subject = ? LIMIT 1`, [...scope, signatureId, session.issuer, session.subject]);
     const workItemId = requests[0]?.workItemId;
     if (!workItemId) throw new SignatureNotFoundError();
-    await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
+    await this.correcting(session, role, spaceId, workItemId, async (connection, item, process) => {
       // Na tarefa de assinatura, quem assina é o responsável, seja qual for o perfil dele.
       if (!await isSignatureTask(connection, session, spaceId, workItemId)) await assertStillSigner(connection, session);
       // Read again now that the task is locked: it may have been returned meanwhile.
@@ -1301,6 +1301,7 @@ export class ExpeditionService {
         { signatureId, systemName: pending[0].systemName });
       await confirmExecutor(connection, session, spaceId, item.id, item.parentId);
       if (item.parentId) await this.propagateToExpedition(connection, session, spaceId, item.parentId, 'completed');
+      if (item.parentId && claimsAllowed) await this.assignIdle(connection, session, spaceId, item.parentId, process);
     }).catch((error) => {
       // A finished task has no signature left to give.
       throw error instanceof ExpeditionClosedError ? new SignatureClosedError() : error;
