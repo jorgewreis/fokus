@@ -87,6 +87,8 @@ for conf in sorted(glob.glob(PHP + '/*/fpm/pool.d/*.conf')):
         text = open(conf, encoding='utf-8', errors='replace').read()
     except OSError:
         continue
+    if os.path.basename(conf) == 'global.conf':
+        continue
     listen = re.search(r'^\s*listen\s*=\s*(\S+)', text, re.M)
     pools.setdefault(listen.group(1) if listen else '?', []).append(conf.replace(PHP + '/', ''))
     if 'fokus' in os.path.basename(conf):
@@ -111,6 +113,30 @@ for root in sorted(roots):
                 out = subprocess.run([binary, *flags, '-r', code, root], stdin=subprocess.DEVNULL, capture_output=True, text=True)
                 print('   conferência no terminal, %s: %s' % (label, (out.stdout or out.stderr).strip()[-120:]))
                 break
+
+print('\nServidor web (precisa usar $realpath_root, a pasta real da versão):')
+seen = set()
+for conf in sorted(glob.glob('/etc/nginx/sites-enabled/*fokuscloud.com.br*')):
+    if os.path.basename(conf).startswith(('dev.', 'styles.', 'law.')) or os.path.realpath(conf) in seen:
+        continue
+    seen.add(os.path.realpath(conf))
+    try:
+        text = open(conf, encoding='utf-8', errors='replace').read()
+    except OSError:
+        print('   ' + os.path.basename(conf) + ': sem permissão de leitura para este usuário')
+        continue
+    print('   %s, alterado em %s' % (os.path.basename(conf), when(os.stat(conf).st_mtime)))
+    for line in text.splitlines():
+        if re.search(r'SCRIPT_FILENAME|DOCUMENT_ROOT|fastcgi_pass|^\s*root\s|_deployment|open_file_cache', line) and not line.strip().startswith('#'):
+            print('      ' + line.strip())
+print('\nPermissões do selo:')
+for root in sorted(roots):
+    for name in ('', '/.release', '/.release/identity.php', '/.release/manifest.json', '/.release/verify.lock'):
+        info = os.stat(root + name)
+        print('   %-26s %o, alterado em %s' % (name or '(pasta da versão)', info.st_mode & 0o777, when(info.st_ctime)))
+    current = os.path.join(os.path.dirname(os.path.dirname(root)), 'current')
+    if os.path.islink(current):
+        print('   atalho current trocado em ' + when(os.lstat(current).st_mtime))
 
 print('\nRESULTADO: ' + ('; '.join(causes) if causes else 'arquivos íntegros e conferência rápida; a causa provável é o OPcache acima'))
 PY
