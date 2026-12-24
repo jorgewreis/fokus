@@ -79,13 +79,35 @@ def parse(value: str) -> str:
     return rebuild(decoded.decode('latin-1'))
 
 
+def parse_host_key(value: str, host: str) -> str:
+    """Linha do known_hosts a partir da chave pública ed25519 do servidor (68 caracteres), com ou sem o resto da linha."""
+    pattern = r'AAAAC3NzaC1lZDI1NTE5AAAAI[A-Za-z0-9+/]{43}(?![A-Za-z0-9+/=])'
+    found = re.search(pattern, value) or re.search(pattern, re.sub(r'\s', '', value))
+    if not found:
+        raise KeyFormatError('não traz a chave pública inteira do servidor (68 caracteres, começando por AAAAC3NzaC1lZDI1NTE5AAAAI)')
+    return f'{host} ssh-ed25519 {found.group(0)}\n'
+
+
 def describe(value: str) -> str:
     clean = re.sub(r'[^A-Za-z0-9+/=]', '', value)
     return (f'chegaram {len(clean)} caracteres úteis (o esperado é 44) em {len(value.splitlines())} linha(s); '
             f'começo esperado: {"sim" if MARKER in clean or BEGIN in value else "não"}')
 
 
+def write_known_hosts(target: Path) -> int:
+    try:
+        line = parse_host_key(os.environ.get('DEPLOY_KNOWN_HOSTS', ''), os.environ['DEPLOY_SSH_HOST_PUBLIC'].strip())
+    except KeyFormatError as error:
+        print(f'::error::CLOUD_DEV_SSH_KNOWN_HOSTS {error}.', file=sys.stderr)
+        return 1
+    target.write_text(line, encoding='ascii')
+    print('CLOUD_DEV_SSH_KNOWN_HOSTS: formato correto.')
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1] == '--known-hosts':
+        return write_known_hosts(Path(sys.argv[2]))
     value = os.environ.get('DEPLOY_SSH_KEY_B64', '')
     try:
         key = parse(value)
