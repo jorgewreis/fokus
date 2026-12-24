@@ -12,6 +12,7 @@ import { recordStage } from './stage-history.js';
 const DEFAULT_SYSTEM = 'Sistema de origem';
 type TaskRow = RowDataPacket & { assigneeIssuer: string | null; assigneeSubject: string | null; workflowId: string; stateId: string; stage: string; terminal: number };
 
+/** Fluxo próprio sem a etapa de assinatura não tem onde pedi-la: ali a tarefa segue e é concluída como as outras. */
 async function signatureTask(connection: PoolConnection, session: LawSession, taskId: string, spaceId: string): Promise<TaskRow | undefined> {
   const [rows] = await connection.execute<TaskRow[]>(`SELECT wi.assignee_issuer AS assigneeIssuer, wi.assignee_subject AS assigneeSubject, wi.workflow_id AS workflowId, wi.state_id AS stateId,
       state.code AS stage, state.is_terminal AS terminal
@@ -21,7 +22,9 @@ async function signatureTask(connection: PoolConnection, session: LawSession, ta
       AND v.version_number = tr.model_version_number AND v.is_signature = TRUE
     JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id AND state.space_id = wi.space_id
       AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
-    WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, taskId]);
+    WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ?
+      AND EXISTS (SELECT 1 FROM law_workflow_states AS signing WHERE signing.organization_id = wi.organization_id AND signing.unit_id = wi.unit_id AND signing.space_id = wi.space_id
+        AND signing.workflow_id = wi.workflow_id AND signing.code = '${LAW_SIGNATURE_STAGE}') LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, taskId]);
   return rows[0];
 }
 
@@ -49,7 +52,6 @@ export async function syncSignatureTask(connection: PoolConnection, session: Law
   if (task.stage !== LAW_SIGNATURE_STAGE) {
     const [states] = await connection.execute<Array<RowDataPacket & { id: string }>>(`SELECT state_id AS id FROM law_workflow_states
       WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = ? LIMIT 1`, [...scope, task.workflowId, LAW_SIGNATURE_STAGE]);
-    // Fluxo próprio sem a etapa de assinatura: a tarefa segue como as outras.
     if (!states[0]) return;
     await connection.execute('UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?', [states[0].id, ...scope, taskId]);
     await recordStage(connection, session, spaceId, taskId, task.workflowId, task.stateId, states[0].id);

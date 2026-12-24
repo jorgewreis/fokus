@@ -1534,7 +1534,14 @@ export class ExpeditionService {
       if (!type) throw new ExpeditionCatalogConflictError();
       await this.assertRuleCapacity(connection, session, spaceId, type.ruleId, item.id, 1);
       const startedAt = new Date();
-      const terms = termsOf(model, item.priority, startedAt, current.maximumDays)!;
+      // A prioridade mínima e a subida por atraso são da expedição, como nas tarefas que nascem com ela.
+      const [settings] = await connection.execute<Array<RowDataPacket & { minimumPriority: TaskPriority | null; daysPerLevel: number | null }>>(`SELECT version.minimum_priority AS minimumPriority,
+          version.overdue_days_per_level AS daysPerLevel FROM law_work_items AS root
+        JOIN law_expedition_template_versions AS version ON version.organization_id = root.organization_id AND version.unit_id = root.unit_id AND version.space_id = root.space_id
+          AND version.template_id = root.source_template_id AND version.version_number = root.source_template_version
+        WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.work_item_id = ? LIMIT 1`, [...scope, item.id]);
+      const terms = termsOf(model, item.priority, startedAt, current.maximumDays, { ...(settings[0]?.minimumPriority ? { minimumPriority: settings[0].minimumPriority } : {}),
+        ...(settings[0]?.daysPerLevel ? { overdueDaysPerLevel: Number(settings[0].daysPerLevel) } : {}) })!;
       const dueAt = await new DeadlineEngine(connection).count(session.tenant, startedAt, terms.deadline.days, terms.deadline.rule);
       const allocation: Allocation = await this.allocate(connection, session, spaceId, type.typeId, process,
         { ...input, ...(input.assigneeSubject || input.allocation ? {} : await this.indicated(connection, session, spaceId, terms, item.origin, process)) });

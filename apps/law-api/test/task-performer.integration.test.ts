@@ -102,6 +102,28 @@ integration('who receives and who signs a task', { timeout: 30_000 }, () => {
     await expect(expeditions.addTask(lead, 'lead', space, id, { taskModelId: '30000000-0000-4000-8000-000000000002' })).rejects.toBeInstanceOf(TypeError);
   });
 
+  it('gives a later task the priority settings of the expedition, not the ones the model keeps for loose tasks', async () => {
+    const slow = await model('Sobe devagar', { sectorId, minimumPriority: 'critical', overdueDaysPerLevel: 90 });
+    const templateId = (await expeditions.createTemplate(lead, space, { name: 'Sobe em 7', minimumPriority: 'low', overdueDaysPerLevel: 7, tasks: [{ title: 'Qualquer', dueInDays: 2 }] })).id;
+    const added = await expeditions.addTask(lead, 'lead', space, await create(templateId), { taskModelId: slow.id });
+    const [rows] = await pool.execute<RowDataPacket[]>('SELECT base_priority AS base, days_per_level AS days FROM law_task_model_tracking WHERE task_id = ?', [added.id]);
+    expect(rows[0]).toMatchObject({ base: 'medium', days: 7 });
+  });
+
+  it('concludes normally a signature task whose workflow has no signature stage', async () => {
+    const sign = await model('Assinar sem etapa', { isSignature: true, rules: [{ criterion: 'user', assigneeSubject: 'server-synthetic' }] });
+    const templateId = await template('Fluxo sem assinatura', [sign]);
+    const rename = (from: string, to: string) => pool.execute('UPDATE law_workflow_states SET code = ? WHERE space_id = ? AND code = ?', [to, space, from]);
+    await rename('awaiting_signature', 'other_stage');
+    try {
+      const id = await create(templateId);
+      const task = await current(id, 'Assinar sem etapa');
+      expect(task.stage).toBe('pending');
+      await expeditions.transitionTask(as('server-synthetic'), 'server', space, task.id, 'completed');
+      expect((await read(id)).stage).toBe('completed');
+    } finally { await rename('other_stage', 'awaiting_signature'); }
+  });
+
   it('puts the signature task in the list of its responsible, follows a new responsible, and releases the next on signing', async () => {
     const draft = await model('Redigir', { sectorId }); const sending = await model('Enviar', { sectorId });
     const sign = await model('Assinar', { isSignature: true, rules: [{ criterion: 'user', assigneeSubject: 'server-synthetic' }] });
