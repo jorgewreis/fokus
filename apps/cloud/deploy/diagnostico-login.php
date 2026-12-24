@@ -1,5 +1,6 @@
 <?php
 
+use App\Support\SubscriptionAccess;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -29,6 +30,24 @@ try {
             : 'NÃO há conta com esse CPF em produção')."\n";
     }
     echo 'Último acesso aceito de qualquer conta: '.$when($events('customer.login_succeeded')->max('created_at'))."\n";
+    // Sistemas a que chega a conta do último acesso aceito, pelas mesmas regras do login. Sem nomes de empresa.
+    $last = $events('customer.login_succeeded')->orderByDesc('created_at')->first(['entity_id', 'created_at']);
+    if ($last) {
+        $links = DB::table('company_memberships as membership')->join('companies as company', 'company.id', '=', 'membership.company_id')
+            ->where('membership.user_id', $last->entity_id)->whereNull('membership.deleted_at')->whereNull('company.deleted_at')
+            ->orderBy('company.id')->get(['company.id', 'company.status', 'membership.status as link']);
+        echo "Conta do último acesso aceito:\n";
+        foreach ($links as $position => $company) {
+            $products = DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')
+                ->where('subscription.company_id', $company->id)->get(['product.code', 'subscription.status', 'subscription.id']);
+            $usable = DB::table('subscriptions as subscription')->where('subscription.company_id', $company->id)
+                ->where(fn ($query) => SubscriptionAccess::usable($query))->pluck('subscription.id')->all();
+            echo '   empresa '.($position + 1).' ('.$company->status.', vínculo '.$company->link.'): '.($products
+                ->map(fn ($item) => $item->code.' '.$item->status.(in_array($item->id, $usable, true) ? '' : ' (sem acesso)'))->implode(', ') ?: 'sem assinatura')."\n";
+        }
+    }
+    $lawAddress = (string) config('services.fokus_oidc.redirect_uri');
+    echo 'Endereço do módulo novo do Fokus Law configurado: '.($lawAddress !== '' ? 'sim' : 'não')."\n";
 } finally {
     DB::rollBack();
 }
