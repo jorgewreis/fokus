@@ -15,6 +15,12 @@ class LoginCompaniesTest extends TestCase
 
     private const PASSWORD = 'SenhaSegura!2026';
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+    }
+
     public function test_login_screen_lists_the_companies_of_each_system_with_only_id_and_name(): void
     {
         $beta = $this->company('Beta Advocacia Ltda', '11222333000181');
