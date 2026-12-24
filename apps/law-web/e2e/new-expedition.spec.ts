@@ -5,7 +5,35 @@ const cnj = '0000001-59.2026.8.05.0001';
 const version = (number: number, tasks: { title: string; dueInDays: number }[]) =>
   ({ number, publishedAt: '2026-12-01T12:00:00.000Z', tasks: tasks.map((task, index) => ({ ...task, position: index + 1 })) });
 
-const origins = ['Escolher origem…', 'Despacho', 'Decisão', 'Audiência', 'Petição', 'Ofício', 'Interno da unidade'];
+const origins = ['Escolher ato…', 'Despacho', 'Decisão', 'Audiência', 'Petição', 'Ofício', 'Interno da unidade'];
+
+test('suggests the template of the chosen act without replacing one picked by hand', async ({ page }) => {
+  const act = (name: string, templateId: string | null) => ({ act: name, enabled: true, sectorId: null, sectorArchived: false, templateId, movements: [], uses: 0 });
+  const model = (id: string, name: string) => ({ id, name, status: 'active', currentVersion: 1, versions: [version(1, [{ title: 'Minutar', dueInDays: 2 }])] });
+  await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'process.read'] } },
+    'GET /sector-move-acts': { status: 200, body: { sectors: [], entrySectorId: null, acts: [act('Despacho', 'oficio'), act('Decisão', 'decisao'), act('Petição', null)] } },
+    'GET /workspaces/space/expedition-templates': { status: 200, body: [model('oficio', 'Expedição de ofício'), model('decisao', 'Cumprimento de decisão')] },
+  });
+  await page.goto('/expedicoes/tarefas?nova=expedicao');
+  const panel = page.getByRole('dialog', { name: 'Nova expedição' });
+  const origin = panel.getByRole('combobox', { name: /^Ato de origem/ });
+  const chosen = panel.locator('select[data-after-review]').first();
+  await origin.selectOption('Despacho');
+  await expect(chosen).toHaveValue('oficio');
+  await origin.selectOption('Decisão');
+  await expect(chosen).toHaveValue('decisao');
+  await origin.selectOption('Petição');
+  await expect(chosen).toHaveValue('');
+  await origin.selectOption('Despacho');
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await panel.getByRole('button', { name: /Avançar|Próxim|Continuar/ }).click();
+  await chosen.selectOption('decisao');
+  await panel.getByRole('button', { name: 'Voltar' }).click();
+  await origin.selectOption('Petição');
+  await expect(chosen).toHaveValue('decisao');
+});
 
 test('creates an expedition from an active template after review, without adjusting anything the task model owns', async ({ page }) => {
   // The days count from the creation, so the clock is fixed at the moment the panel opens.
@@ -33,7 +61,7 @@ test('creates an expedition from an active template after review, without adjust
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await expect(panel.getByLabel('Modelo').locator('option')).toHaveText(['Escolher modelo…', 'Modelo sintético']);
-  await expect(panel.getByRole('combobox', { name: /^Origem/ }).locator('option')).toHaveText(origins);
+  await expect(panel.getByRole('combobox', { name: /^Ato de origem/ }).locator('option')).toHaveText(origins);
   // Determinação e documento emitido saíram do cadastro: o modelo de expedição já descreve as etapas.
   for (const label of ['Determinação', 'Tipo do documento', 'Número do documento', 'Destinatário', 'Data de envio prevista', 'Setor de origem', 'Setor de cumprimento']) {
     await expect(panel.getByLabel(label)).toHaveCount(0);
@@ -42,7 +70,7 @@ test('creates an expedition from an active template after review, without adjust
   await expect(panel.getByLabel(/Alocação de|Direcionar/)).toHaveCount(0);
 
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Audiência');
+  await panel.getByRole('combobox', { name: /^Ato de origem/ }).selectOption('Audiência');
   await panel.getByRole('button', { name: 'Avançar: diligências' }).click();
   // Sem parágrafos explicativos: o prazo, a pontuação, a prioridade e a alocação do modelo aparecem na própria linha da tarefa.
   await expect(panel.getByText(/vêm do modelo de tarefa e não são alterados/)).toHaveCount(0);
@@ -96,7 +124,7 @@ test('review allows editing without creating and keeps the template version read
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Despacho');
+  await panel.getByRole('combobox', { name: /^Ato de origem/ }).selectOption('Despacho');
   await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
@@ -128,7 +156,7 @@ test('does not offer days or manual assignment at creation, even to who can assi
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Despacho');
+  await panel.getByRole('combobox', { name: /^Ato de origem/ }).selectOption('Despacho');
   await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
   await expect(panel.getByRole('list', { name: 'Tarefas do modelo' })).toHaveCount(0);
@@ -154,14 +182,14 @@ test('shows an error summary, focuses the first invalid field, keeps values and 
 
   const alert = panel.getByRole('alert');
   await expect(alert).toContainText('Informe o número do processo.');
-  await expect(alert).toContainText('Escolha a origem.');
+  await expect(alert).toContainText('Escolha o ato de origem.');
   await expect(panel.getByLabel('Número do processo (CNJ)')).toBeFocused();
 
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await expect(panel.getByRole('combobox', { name: /^Origem/ })).toHaveAttribute('aria-invalid', 'true');
-  await expect(panel.locator('#new-expedition-origin-error')).toHaveText('Escolha a origem.');
-  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Despacho');
-  await expect(panel.getByRole('combobox', { name: /^Origem/ })).toHaveValue('Despacho');
+  await expect(panel.getByRole('combobox', { name: /^Ato de origem/ })).toHaveAttribute('aria-invalid', 'true');
+  await expect(panel.locator('#new-expedition-origin-error')).toHaveText('Escolha o ato de origem.');
+  await panel.getByRole('combobox', { name: /^Ato de origem/ }).selectOption('Despacho');
+  await expect(panel.getByRole('combobox', { name: /^Ato de origem/ })).toHaveValue('Despacho');
 
   await panel.getByRole('button', { name: 'Cancelar' }).click();
   await page.getByRole('alertdialog', { name: 'Descartar edições?' }).getByRole('button', { name: 'Continuar editando' }).click();
@@ -191,7 +219,7 @@ test('decides a conditional task by several yes or no conditions joined by "e"',
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Despacho');
+  await panel.getByRole('combobox', { name: /^Ato de origem/ }).selectOption('Despacho');
   await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
   await panel.getByRole('radiogroup', { name: 'O réu está preso?' }).getByLabel('Sim').check();
@@ -223,7 +251,7 @@ test('asks the template questions and includes optional and conditional tasks on
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Despacho');
+  await panel.getByRole('combobox', { name: /^Ato de origem/ }).selectOption('Despacho');
   await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
 

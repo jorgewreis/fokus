@@ -1,6 +1,6 @@
 # Roteiro de homologação do módulo Gestão de Expedições
 
-Execute com três contas: servidor, chefia e administrador. Anote em cada linha "ok" ou o defeito. Os testes automáticos (`apps/law-web/e2e/new-expedition.spec.ts`, `expedition-view.spec.ts`, `new-task.spec.ts`, `board.spec.ts`, `calendar.spec.ts`, `expedition-options.spec.ts` e `restricted-items.spec.ts`) cobrem o comportamento básico com dados fictícios; este roteiro confere o ambiente real. Use somente dados sintéticos.
+Execute com três contas: servidor, chefia e administrador. Anote em cada linha "ok" ou o defeito. Os testes automáticos (`apps/law-web/e2e/new-expedition.spec.ts`, `expedition-view.spec.ts`, `new-task.spec.ts`, `board.spec.ts`, `calendar.spec.ts`, `acts.spec.ts` e `restricted-items.spec.ts`) cobrem o comportamento básico com dados fictícios; este roteiro confere o ambiente real. Use somente dados sintéticos.
 
 | # | Perfil | Passo | Resultado esperado | Resultado obtido |
 |---|---|---|---|---|

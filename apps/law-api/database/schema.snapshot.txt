@@ -1,5 +1,22 @@
 # Snapshot do schema do law-api (REI-844). Gerado por scripts/schema-snapshot.ts; não editar à mão.
 
+TABLE law_act_cnj_movements ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN movement_code int unsigned NOT NULL
+  COLUMN act varchar(80) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  PRIMARY KEY (organization_id, unit_id, movement_code)
+
+TABLE law_act_templates ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN act varchar(80) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN template_id char(36) COLLATE ascii_bin NOT NULL
+  PRIMARY KEY (organization_id, unit_id, act)
+  INDEX law_act_templates_template (organization_id, unit_id, space_id, template_id)
+  FOREIGN KEY law_act_templates_template_fk (organization_id, unit_id, space_id, template_id) REFERENCES law_expedition_templates (organization_id, unit_id, space_id, template_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+
 TABLE law_allocation_rules ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL

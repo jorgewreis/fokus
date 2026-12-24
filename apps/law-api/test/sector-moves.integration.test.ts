@@ -1,9 +1,11 @@
 import type { LawSession } from '@fokus/auth';
+import type { LawSectorMoveAct } from '@fokus/contracts';
 import type { Pool } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLawDatabase } from '../src/database.js';
 import { ProcessListService, ProcessService } from '../src/processes.js';
-import { MoveActIsStateError, MoveActsInvalidError, MoveSectorNotFoundError, SectorMoveService } from '../src/sector-moves.js';
+import { ExpeditionService } from '../src/expeditions.js';
+import { MoveActIsStateError, MoveActMovementRepeatedError, MoveActsInvalidError, MoveActTemplateNotFoundError, MoveSectorNotFoundError, SectorMoveService } from '../src/sector-moves.js';
 import { SectorIsEntryError, SectorService } from '../src/sectors.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
@@ -18,6 +20,8 @@ const lead: LawSession = {
   issuer: 'https://cloud.synthetic.test', subject: 'lead-synthetic', cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(), mfaVerifiedAt: Date.now(),
   mfaMethods: ['totp'], tenant: { organizationId: 'synthetic-org', unitId: 'synthetic-unit' },
 };
+const act = (name: string, sectorId: string | null): LawSectorMoveAct => ({ act: name, enabled: true, sectorId, sectorArchived: false, templateId: null, movements: [], uses: 0 });
+const input = ({ act: name, enabled: on, sectorId, templateId, movements }: LawSectorMoveAct) => ({ act: name, enabled: on, sectorId, templateId, movements: movements.map((item) => item.code) });
 const cnjFor = (sequence: string) => `${sequence}-${String(98n - (BigInt(`${sequence}2026805000100`) % 97n)).padStart(2, '0')}.2026.8.05.0001`;
 
 integration('process sector moves in isolated MySQL', { timeout: 30_000 }, () => {
@@ -41,8 +45,8 @@ integration('process sector moves in isolated MySQL', { timeout: 30_000 }, () =>
   it('starts every process in the Cartório and ships the default acts with their sectors', async () => {
     expect(await moves.current(lead.tenant, processId)).toMatchObject({ name: 'Cartório', since: null, origin: null });
     expect(await moves.listActs(lead.tenant)).toEqual([
-      ...['Despacho', 'Sentença', 'Decisão interlocutória', 'Termo de audiência'].map((act) => ({ act, enabled: true, sectorId: ids.cartorio })),
-      { act: 'Conclusão', enabled: true, sectorId: ids.gabinete },
+      ...['Despacho', 'Sentença', 'Decisão interlocutória', 'Termo de audiência'].map((name) => act(name, ids.cartorio)), act('Conclusão', ids.gabinete),
+      act('Decisão', ids.cartorio), ...['Audiência', 'Petição', 'Ofício', 'Interno da unidade'].map((name) => act(name, null)),
     ]);
   });
 
@@ -51,8 +55,8 @@ integration('process sector moves in isolated MySQL', { timeout: 30_000 }, () =>
     const acts = await moves.listActs(lead.tenant);
     expect(acts.map((item) => item.act)).not.toContain('Conclusos');
     expect(await moves.applyActs(lead.tenant, processId, ['Conclusos para sentença'], 'datajud')).toBe(false);
-    await expect(moves.saveActs(lead, [...acts, { act: 'Conclusos', enabled: true, sectorId: ids.gabinete }])).rejects.toBeInstanceOf(MoveActIsStateError);
-    expect(await moves.saveActs(lead, acts)).toEqual(acts);
+    await expect(moves.saveActs(lead, [...acts.map(input), { act: 'Conclusos', enabled: true, sectorId: ids.gabinete }])).rejects.toBeInstanceOf(MoveActIsStateError);
+    expect(await moves.saveActs(lead, acts.map(input))).toEqual(acts);
   });
 
   it('moves manually, ignores the same sector and keeps the history', async () => {
@@ -77,7 +81,7 @@ integration('process sector moves in isolated MySQL', { timeout: 30_000 }, () =>
     await moves.move(lead, processId, ids.gabinete);
     const saved = await moves.saveActs(lead, [{ act: 'Despacho', enabled: false }, { act: 'Sentença', enabled: true }]);
     // Sem o destino no pedido (versão anterior da tela), cada ato mantém o que tinha.
-    expect(saved).toEqual([{ act: 'Despacho', enabled: false, sectorId: ids.cartorio }, { act: 'Sentença', enabled: true, sectorId: ids.cartorio }]);
+    expect(saved).toEqual([{ ...act('Despacho', ids.cartorio), enabled: false }, act('Sentença', ids.cartorio)]);
     expect(await moves.applyActs(lead.tenant, processId, ['Despacho'], 'datajud')).toBe(false);
     await expect(moves.saveActs(lead, [{ act: 'Despacho', enabled: true }, { act: 'despacho', enabled: true }])).rejects.toBeInstanceOf(MoveActsInvalidError);
     await expect(moves.saveActs(lead, [{ act: 'Despacho', enabled: true, sectorId: 'inexistente' }])).rejects.toBeInstanceOf(MoveSectorNotFoundError);
@@ -98,9 +102,33 @@ integration('process sector moves in isolated MySQL', { timeout: 30_000 }, () =>
     expect(await moves.current(lead.tenant, processId)).toMatchObject({ name: 'Núcleo de Garantias' });
     await moves.move(lead, processId, ids.gabinete);
     await service.archive(lead, space, custody.id);
-    expect(await moves.listActs(lead.tenant)).toContainEqual({ act: 'Auto de prisão', enabled: true, sectorId: null });
+    expect(await moves.listActs(lead.tenant)).toContainEqual({ ...act('Auto de prisão', null), sectorArchived: true });
     expect(await moves.applyActs(lead.tenant, processId, ['Auto de prisão'], 'datajud')).toBe(false);
     expect(await moves.current(lead.tenant, processId)).toMatchObject({ name: 'Gabinete' });
+  });
+
+  it('links an act to a model and to CNJ movements, and the code of the movement decides before its title', async () => {
+    const template = await new ExpeditionService(pool).createTemplate(lead, space, { name: 'Expedição de ofício', tasks: [{ title: 'Minutar', dueInDays: 2 }] });
+    const list = [{ act: 'Despacho', enabled: true, sectorId: ids.cartorio, templateId: template.id, movements: [11009] },
+      { act: 'Conclusão', enabled: true, sectorId: ids.gabinete, templateId: null, movements: [51] }, { act: 'Petição', enabled: true, sectorId: null, movements: [85] }];
+    const saved = await moves.saveActs(lead, list);
+    expect(saved.map((item) => [item.act, item.templateId, item.movements.map((movement) => movement.code)]))
+      .toEqual([['Despacho', template.id, [11009]], ['Conclusão', null, [51]], ['Petição', null, [85]]]);
+    // O que não vem no pedido fica como estava.
+    expect((await moves.saveActs(lead, list.map(({ act: name }) => ({ act: name, enabled: true }))))).toEqual(saved);
+    await expect(moves.saveActs(lead, [list[0]!, { ...list[1]!, movements: [11009] }])).rejects.toBeInstanceOf(MoveActMovementRepeatedError);
+    await expect(moves.saveActs(lead, [{ ...list[0]!, templateId: '00000000-0000-4000-8000-000000000000' }])).rejects.toBeInstanceOf(MoveActTemplateNotFoundError);
+
+    await moves.move(lead, processId, ids.cartorio);
+    expect(await moves.applyActs(lead.tenant, processId, [{ title: 'Remessa ao gabinete, após despacho', code: 51 }], 'datajud')).toBe(true);
+    expect(await moves.current(lead.tenant, processId)).toMatchObject({ name: 'Gabinete', act: 'Conclusão' });
+    // Ato sem setor não move, ainda que o código bata.
+    expect(await moves.applyActs(lead.tenant, processId, [{ title: 'Petição', code: 85 }], 'datajud')).toBe(false);
+
+    await new ExpeditionService(pool).archiveOrDeleteTemplate(lead, space, template.id, false);
+    expect((await moves.listActs(lead.tenant))[0]).toMatchObject({ act: 'Despacho', templateId: null });
+    await moves.move(lead, processId, ids.cartorio);
+    await moves.move(lead, processId, ids.gabinete);
   });
 
   it('keeps the entry sector by id: it survives a rename, is not archived and can be changed (REI-932)', async () => {

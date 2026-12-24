@@ -2,11 +2,13 @@
 
 import { Button, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useCallback, useState, type FormEvent } from 'react';
-import type { LawSector, LawSectorHealth, LawSectorInput, LawSectorMoveAct, LawUnitMember } from '@fokus/contracts';
+import type { LawSector, LawSectorHealth, LawSectorInput, LawUnitMember } from '@fokus/contracts';
 import { LawApiError, lawSend } from '../../../lib/law-api';
-import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey, spaceMembersQuery, useWorkspaces } from '../../../lib/law-query';
+import { invalidateLaw, lawQuery, spaceMembersQuery, useWorkspaces } from '../../../lib/law-query';
 import { useLawSession } from '../../session-context';
+import { ACTS_PATH, keepActs, useActs, type ActRules } from '../../tasks/act-catalog';
 import '../../tasks/tasks.css';
 import './sectors.css';
 
@@ -62,13 +64,6 @@ export function SectorsWorkspace() {
     </PageShell>
   );
 }
-
-const ACTS_PATH = '/sector-move-acts';
-const actFailures: Record<string, string> = {
-  sector_not_found: 'O setor escolhido não está mais ativo. Atualize a página.',
-  act_is_state: 'Concluso é a situação de quem já está no gabinete. O ato é "Conclusão".',
-};
-type MoveRules = { acts: LawSectorMoveAct[]; sectors: Array<{ id: string; name: string }>; entrySectorId: string | null };
 
 type Draft = { name: string; headTitle: string; responsible: string; deputy: string; queue: string[] };
 const blank: Draft = { name: '', headTitle: '', responsible: '', deputy: '', queue: [] };
@@ -126,7 +121,7 @@ function SectorsBoard() {
           elsewhere={placedElsewhere(sectors, members, creating ? null : current?.id ?? null)}
           onSaved={(id) => { setSelected(id); reload(); }} onArchived={() => { setSelected(''); reload(); }} />
       </div>
-      <MoveActs />
+      <EntrySector />
     </>
   );
 }
@@ -249,73 +244,33 @@ function SectorEditor({ spaceId, sector, members, elsewhere, onSaved, onArchived
 }
 
 /** Atos que movem o processo, cada um para o seu setor, e o setor inicial (REI-932). Valem para modelos e para nova consulta ao DataJud. */
-function MoveActs() {
-  const query = useQuery(lawQuery<MoveRules>(ACTS_PATH));
-  const rules = query.data ?? null;
-  const [draft, setDraft] = useState({ act: '', sectorId: '' });
+/** O setor inicial dos processos. Para onde cada ato os leva fica em Expedições > Atos. */
+function EntrySector() {
+  const query = useActs();
+  const { authorization } = useLawSession();
   const [message, setMessage] = useState<string | null>(null);
-  if (!rules) return query.isError ? <p className="panel-error" role="alert">Não foi possível carregar os atos.</p> : null;
-  const { acts, sectors, entrySectorId } = rules;
-  const keep = (next: Partial<MoveRules>) => getLawQueryClient().setQueryData(lawQueryKey(ACTS_PATH), { ...rules, ...next });
-
-  async function save(next: LawSectorMoveAct[]): Promise<boolean> {
-    setMessage(null);
-    try {
-      const response = await lawSend('PUT', ACTS_PATH, { acts: next });
-      keep(await response.json() as Pick<MoveRules, 'acts'>);
-      return true;
-    } catch (error) {
-      setMessage((error instanceof LawApiError ? actFailures[error.code] : undefined) ?? 'Não foi possível salvar. Confira se o ato já não está na lista.');
-      return false;
-    }
-  }
-  const change = (act: string, patch: Partial<LawSectorMoveAct>) => void save(acts.map((item) => (item.act === act ? { ...item, ...patch } : item)));
+  if (!query.data) return query.isError ? <p className="panel-error" role="alert">Não foi possível carregar o setor inicial.</p> : null;
+  const { sectors, entrySectorId } = query.data;
   async function changeEntry(sectorId: string) {
     setMessage(null);
     try {
       const response = await lawSend('PUT', '/process-sectors/entry', { sectorId });
-      keep(await response.json() as Pick<MoveRules, 'sectors' | 'entrySectorId'>);
+      keepActs(await response.json() as Pick<ActRules, 'sectors' | 'entrySectorId'>);
       void invalidateLaw('/process-sectors');
     } catch { setMessage('Não foi possível trocar o setor inicial. Atualize a página.'); }
   }
-  async function add(event: FormEvent) {
-    event.preventDefault();
-    const act = draft.act.trim();
-    if (act && draft.sectorId && await save([...acts, { act, enabled: true, sectorId: draft.sectorId }])) setDraft({ act: '', sectorId: '' });
-  }
-  const options = sectors.map((sector) => <option key={sector.id} value={sector.id}>{sector.name}</option>);
-  const pending = acts.some((item) => item.enabled && !item.sectorId);
   return (
     <section className="tasks-panel sectors-acts" aria-label="Movimentação dos processos">
       <h2>Movimentação dos processos</h2>
-      <p className="panel-note">Quando um modelo ou uma nova consulta ao DataJud traz um destes atos, o processo vai para o setor indicado, venha de onde vier.</p>
       <label className="sectors-entry">Setor inicial
         <select value={entrySectorId ?? ''} aria-describedby="sectors-entry-help" onChange={(event) => void changeEntry(event.target.value)}>
-          {!entrySectorId && <option value="">Nenhum setor ativo</option>}{options}
+          {!entrySectorId && <option value="">Nenhum setor ativo</option>}
+          {sectors.map((sector) => <option key={sector.id} value={sector.id}>{sector.name}</option>)}
         </select>
       </label>
       <p className="panel-note" id="sectors-entry-help">Onde está o processo que nunca foi movido. A troca vale também para os que já estão no Acervo sem movimentação.</p>
-      <h3>Atos</h3>
-      <ul className="sectors-acts-list">
-        {acts.map((item) => (
-          <li key={item.act}>
-            <label><input type="checkbox" checked={item.enabled} onChange={() => change(item.act, { enabled: !item.enabled })} /> {item.act}</label>
-            <select value={item.sectorId ?? ''} aria-label={`Setor de destino de ${item.act}`} aria-invalid={(item.enabled && !item.sectorId) || undefined}
-              onChange={(event) => change(item.act, { sectorId: event.target.value })}>
-              {!item.sectorId && <option value="" disabled>Escolha o setor</option>}{options}
-            </select>
-            {acts.length > 1 && <Button action="delete" small onClick={() => void save(acts.filter((entry) => entry.act !== item.act))} aria-label={`Retirar ${item.act}`}>Retirar</Button>}
-          </li>
-        ))}
-      </ul>
-      {pending && <p className="panel-error">Há ato sem setor de destino. Ele não move o processo até você escolher um.</p>}
-      <form onSubmit={(event) => void add(event)}>
-        <input value={draft.act} maxLength={80} placeholder="Outro ato, como Decisão" aria-label="Novo ato" onChange={(event) => setDraft({ ...draft, act: event.target.value })} />
-        <select value={draft.sectorId} aria-label="Setor de destino do novo ato" onChange={(event) => setDraft({ ...draft, sectorId: event.target.value })}>
-          <option value="">Vai para…</option>{options}
-        </select>
-        <Button action="add" type="submit" isDisabled={!draft.act.trim() || !draft.sectorId}>Adicionar ato</Button>
-      </form>
+      {authorization?.permissions.includes('work.catalog.manage')
+        && <p className="panel-note">O setor para onde cada ato leva o processo fica em <Link href="/expedicoes/configuracao/atos">Expedições, Atos</Link>.</p>}
       {message && <p className="panel-error" role="alert">{message}</p>}
     </section>
   );

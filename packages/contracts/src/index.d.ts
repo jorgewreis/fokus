@@ -307,8 +307,21 @@ export interface LawProcessSectorMove {
 }
 
 /** Ato que move o processo (REI-932). `sectorId` é o setor de destino; nulo quando falta escolher ou o setor foi arquivado. */
-export interface LawSectorMoveAct { act: string; enabled: boolean; sectorId: string | null }
-export type LawSectorMoveActInput = Omit<LawSectorMoveAct, 'sectorId'> & { sectorId?: string | null };
+/** Ato do cadastro único: o que acontece no processo, o setor para onde ele vai, o modelo sugerido e os movimentos do CNJ que valem por ele. */
+export interface LawSectorMoveAct {
+  act: string;
+  enabled: boolean;
+  /** Nulo: o ato não move o processo. */
+  sectorId: string | null;
+  /** O setor escolhido foi arquivado, e o ato deixou de mover o processo. */
+  sectorArchived: boolean;
+  templateId: string | null;
+  movements: readonly { code: number; name: string | null }[];
+  /** Quantas expedições nasceram deste ato. */
+  uses: number;
+}
+/** O que faltar no pedido fica como estava. */
+export interface LawSectorMoveActInput { act: string; enabled: boolean; sectorId?: string | null; templateId?: string | null; movements?: readonly number[] }
 
 export interface LawProcessDefendant {
   id: string;

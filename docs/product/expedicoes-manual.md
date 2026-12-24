@@ -14,7 +14,7 @@ A tela alterna entre **Tarefas** e **Expedições** e tem três visões da mesma
 - A escolha de colunas, densidade e largura fica no navegador; os filtros não ficam guardados.
 
 ## Nova expedição e nova tarefa
-Em painéis laterais sobre a lista: **Nova expedição** a partir de um modelo e **Nova tarefa avulsa**. A expedição exige o número do processo, a origem, a prioridade operacional, o título da determinação e uma ou mais tarefas com responsável ativo e prazo. O responsável precisa ter atribuição na unidade; indicar a pessoa exige a permissão de atribuir (`work.assign`). O prazo de cada tarefa é contado como o modelo de tarefa mandar, em dias úteis ou corridos, tanto na expedição quanto na tarefa avulsa, pela Agenda da unidade. Nome e prazo vêm sempre do modelo de tarefa atual: se ele mudar, as próximas expedições já seguem a mudança, e as abertas continuam como nasceram. Um modelo de tarefa usado por um modelo de expedição ativo não pode ser arquivado.
+Em painéis laterais sobre a lista: **Nova expedição** a partir de um modelo e **Nova tarefa avulsa**. A expedição exige o número do processo, o ato de origem, a prioridade operacional, o título da determinação e uma ou mais tarefas com responsável ativo e prazo. O responsável precisa ter atribuição na unidade; indicar a pessoa exige a permissão de atribuir (`work.assign`). O prazo de cada tarefa é contado como o modelo de tarefa mandar, em dias úteis ou corridos, tanto na expedição quanto na tarefa avulsa, pela Agenda da unidade. Nome e prazo vêm sempre do modelo de tarefa atual: se ele mudar, as próximas expedições já seguem a mudança, e as abertas continuam como nasceram. Um modelo de tarefa usado por um modelo de expedição ativo não pode ser arquivado.
 
 ## Detalhe da tarefa e da expedição
 Mostra os dados do processo (para quem tem `process.read`), a edição, o cancelamento e o histórico de etapas. Dá para incluir nova tarefa em expedição aberta; em expedição encerrada, a inclusão é recusada.
@@ -29,7 +29,9 @@ Cada mudança fica no histórico e na Auditoria, com quem a fez.
 A Central analítica: tarefas por situação do prazo em cada grupo, evolução das vencidas e proporção no prazo, com **Exportar CSV auditado**. Mostra somente itens visíveis ao perfil.
 
 ## Configuração (catálogo)
-Para quem gerencia o catálogo (`work.catalog.manage`): **Modelos** de expedição, **Espaços e etapas**, **Hierarquia de tipos** e **Origem**. O catálogo padrão é aplicado de forma explícita à unidade, não pela migração, e a ação consta na Auditoria.
+Para quem gerencia o catálogo (`work.catalog.manage`): **Modelos** de expedição, **Espaços e etapas**, **Hierarquia de tipos** e **Atos**. O catálogo padrão é aplicado de forma explícita à unidade, não pela migração, e a ação consta na Auditoria.
+
+**Atos** é a lista única do que acontece no processo e dá início ao trabalho. Cada ato tem o setor para onde leva o processo (ou "Não move"), o modelo de expedição que sugere e os movimentos do CNJ que valem por ele. Um movimento do CNJ pertence a um ato só e decide antes do título do andamento. A nova expedição pede o ato de origem e já traz o modelo sugerido, que pode ser trocado. Renomear ou excluir um ato não altera as expedições que já existem.
 
 ## Permissões
 | Ação | Permissão |
@@ -37,7 +39,7 @@ Para quem gerencia o catálogo (`work.catalog.manage`): **Modelos** de expediç�
 | Ver painel, tarefas, expedições e relatórios | `work.read` |
 | Criar tarefa ou expedição | `work.create` |
 | Indicar ou trocar responsável | `work.assign` |
-| Gerir modelos, espaços, hierarquia e origem | `work.catalog.manage` |
+| Gerir modelos, espaços, hierarquia e atos | `work.catalog.manage` |
 
 ## Regras do menu
 O módulo aparece esmaecido, com aviso, se o plano da unidade não incluir Expedições. Sem o módulo Processos, as telas de Expedições não são oferecidas.

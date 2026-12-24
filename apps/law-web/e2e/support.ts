@@ -75,9 +75,8 @@ export const signedIn: Replies = {
   'GET /workspaces/space/notifications': { status: 200, body: { items: [], unread: 0 } },
   'GET /workspaces/space/task-catalog': { status: 200, body: { workflow: { stages: [{ code: 'open', name: 'Aberta', terminal: false }, { code: 'done', name: 'Encerrada', terminal: true }] }, taskTypes: [{ id: 'type-task', code: 'task', name: 'Tarefa' }] } },
   'GET /workspaces/space/task-models': { status: 200, body: [] },
-  'GET /workspaces/space/expedition-options': { status: 200, body: {
-    origins: ['Despacho', 'Decisão', 'Audiência', 'Petição', 'Ofício', 'Interno da unidade'],
-  } },
+  'GET /sector-move-acts': { status: 200, body: { sectors: [], entrySectorId: null,
+    acts: ['Despacho', 'Decisão', 'Audiência', 'Petição', 'Ofício', 'Interno da unidade'].map((act) => ({ act, enabled: true, sectorId: null, sectorArchived: false, templateId: null, movements: [], uses: 0 })) } },
   'GET /me/view-preferences/tasks': { status: 200, body: preferences },
   'PUT /me/view-preferences/tasks': { status: 204 },
 };

@@ -22,6 +22,8 @@ export interface ProcessSectorState { id: string; name: string; since: string | 
 
 export class MoveSectorNotFoundError extends Error {}
 export class MoveActsInvalidError extends Error {}
+export class MoveActTemplateNotFoundError extends Error {}
+export class MoveActMovementRepeatedError extends Error {}
 
 /** Compara sem acento, caixa nem espaços repetidos. */
 export const plain = (value: string): string => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -34,13 +36,20 @@ const STATE = /(?<![a-z0-9])conclus[oa]s?(?![a-z0-9])/;
 const isState = (act: string): boolean => plain(act).search(STATE) === 0;
 export class MoveActIsStateError extends Error {}
 
+/** Andamento que pode citar um ato: só o título ou, quando a fonte informa, também o código do movimento do CNJ. */
+export type Citation = string | { title: string; code: number };
+
 /**
- * Título do andamento que cita um ato: "Expedição de despacho" e "Despacho" valem o mesmo. Vale o primeiro título que cita algum
+ * O código do CNJ ligado ao ato decide antes do título. Título do andamento que cita um ato: "Expedição de despacho" e "Despacho" valem o mesmo. Vale o primeiro título que cita algum
  * (a consulta traz o mais novo antes) e, nele, o ato que aparece primeiro: "Conclusão para despacho" é conclusão.
  */
-export function matchingAct(titles: readonly string[], acts: readonly string[]): string | null {
-  const wanted = acts.map((act) => [act, plain(act)] as const).filter(([, key]) => key.length > 0);
-  for (const title of titles) {
+export function matchingAct(citations: readonly Citation[], acts: ReadonlyArray<string | { act: string; codes: readonly number[] }>): string | null {
+  const known = acts.map((item) => (typeof item === 'string' ? { act: item, codes: [] as readonly number[] } : item));
+  const wanted = known.map(({ act }) => [act, plain(act)] as const).filter(([, key]) => key.length > 0);
+  for (const citation of citations) {
+    const { title, code } = typeof citation === 'string' ? { title: citation, code: null } : citation;
+    const byCode = code ? known.find((item) => item.codes.includes(code)) : undefined;
+    if (byCode) return byCode.act;
     const normalized = ` ${plain(title).split(STATE)[0]}`;
     const hits = wanted.map(([act, key]) => ({ act, at: normalized.search(new RegExp(`[^a-z0-9]${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)), size: key.length }))
       .filter((hit) => hit.at >= 0).sort((one, other) => one.at - other.at || other.size - one.size);
@@ -81,13 +90,14 @@ export async function keepEntrySector(database: Pick<Pool, 'execute'>, scope: Un
   return found;
 }
 
-/** Limite da lista. Era 30; a migração 088 soma dois atos a quem já tinha a lista cheia. */
-const MAX_ACTS = 40;
+/** Limite da lista. A migração 090 soma as origens de expedição (até 100) aos atos (até 40). */
+const MAX_ACTS = 150;
+const MAX_MOVEMENTS = 50;
 
-/** Atos com que a unidade nova começa, e o setor de cada um pelo nome com que todo espaço nasce. */
-const DEFAULT_ACTS: ReadonlyArray<readonly [act: string, sector: string]> = [
+/** Atos com que a unidade nova começa, e o setor de cada um pelo nome com que todo espaço nasce. Sem setor, o ato não move o processo. */
+const DEFAULT_ACTS: ReadonlyArray<readonly [act: string, sector: string | null]> = [
   ['Despacho', 'cartorio'], ['Sentença', 'cartorio'], ['Decisão interlocutória', 'cartorio'], ['Termo de audiência', 'cartorio'],
-  ['Conclusão', 'gabinete'],
+  ['Conclusão', 'gabinete'], ['Decisão', 'cartorio'], ['Audiência', null], ['Petição', null], ['Ofício', null], ['Interno da unidade', null],
 ];
 
 const iso = (value: Date | string): string => (value instanceof Date ? value : new Date(value)).toISOString();
@@ -105,35 +115,65 @@ export class SectorMoveService {
       if (target) await this.pool.execute('INSERT IGNORE INTO law_sector_move_act_targets (organization_id, unit_id, act, space_id, sector_id) VALUES (?, ?, ?, ?, ?)', [...unit, act, found.spaceId, target.id]);
       await this.pool.execute('INSERT IGNORE INTO law_sector_move_acts (organization_id, unit_id, act, position) VALUES (?, ?, ?, ?)', [...unit, act, index + 1]);
     }
+    // Origem que a unidade já tinha gravado, antes de as origens virarem atos (migração 090).
+    await this.pool.execute(`INSERT IGNORE INTO law_sector_move_acts (organization_id, unit_id, act, position) SELECT organization_id, unit_id, label, 100 + MIN(position)
+      FROM law_expedition_options WHERE organization_id = ? AND unit_id = ? AND kind = 'origin' AND CHAR_LENGTH(label) <= 80 GROUP BY organization_id, unit_id, label`, unit);
   }
 
   /** O destino arquivado, ou de outro espaço que não o do setor inicial, sai como nulo: o ato não move nada até a chefia escolher outro. */
   async listActs(scope: UnitScope): Promise<LawSectorMoveAct[]> {
     const found = await keepEntrySector(this.pool, scope);
-    if (!found) return DEFAULT_ACTS.map(([act]) => ({ act, enabled: true, sectorId: null }));
+    if (!found) return DEFAULT_ACTS.map(([act]) => ({ act, enabled: true, sectorId: null, sectorArchived: false, templateId: null, movements: [], uses: 0 }));
     await this.seedActs(scope, found);
     const [rows] = await this.pool.execute<Array<RowDataPacket & { act: string; enabled: number; sectorId: string | null }>>(`SELECT a.act, a.enabled, t.sector_id AS sectorId
       FROM law_sector_move_acts AS a LEFT JOIN law_sector_move_act_targets AS t ON t.organization_id = a.organization_id AND t.unit_id = a.unit_id AND t.act = a.act
       WHERE a.organization_id = ? AND a.unit_id = ? ORDER BY a.position`, [scope.organizationId, scope.unitId]);
+    const unit = [scope.organizationId, scope.unitId];
+    const [templates] = await this.pool.execute<Array<RowDataPacket & { act: string; templateId: string }>>(`SELECT a.act, a.template_id AS templateId
+      FROM law_act_templates AS a JOIN law_expedition_templates AS t ON t.organization_id = a.organization_id AND t.unit_id = a.unit_id AND t.space_id = a.space_id
+        AND t.template_id = a.template_id AND t.status = 'active' WHERE a.organization_id = ? AND a.unit_id = ?`, unit);
+    const [movements] = await this.pool.execute<Array<RowDataPacket & { act: string; code: number; name: string | null }>>(`SELECT m.act, m.movement_code AS code, c.name
+      FROM law_act_cnj_movements AS m LEFT JOIN law_cnj_table_items AS c ON c.kind = 'movement' AND c.code = m.movement_code
+      WHERE m.organization_id = ? AND m.unit_id = ? ORDER BY m.movement_code`, unit);
+    const [uses] = await this.pool.execute<Array<RowDataPacket & { act: string; total: number | string }>>(`SELECT origin AS act, COUNT(*) AS total
+      FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND parent_item_id IS NULL AND origin <> '' GROUP BY origin`, unit);
+    const templateOf = new Map(templates.map((row) => [plain(row.act), row.templateId]));
+    const usesOf = new Map(uses.map((row) => [plain(row.act), Number(row.total)]));
     const active = new Set(found.sectors.map((sector) => sector.id));
     // A migração 088 chegou a cadastrar "Conclusos"; a linha é desconsiderada e sai na próxima gravação da lista.
-    return rows.filter((row) => !isState(row.act)).map((row) => ({ act: row.act, enabled: Boolean(row.enabled), sectorId: row.sectorId && active.has(row.sectorId) ? row.sectorId : null }));
+    return rows.filter((row) => !isState(row.act)).map((row) => {
+      const key = plain(row.act);
+      return { act: row.act, enabled: Boolean(row.enabled), sectorId: row.sectorId && active.has(row.sectorId) ? row.sectorId : null,
+        sectorArchived: Boolean(row.sectorId && !active.has(row.sectorId)), templateId: templateOf.get(key) ?? null,
+        movements: movements.filter((item) => plain(item.act) === key).map(({ code, name }) => ({ code, name })), uses: usesOf.get(key) ?? 0 };
+    });
   }
 
-  /** Grava a lista inteira. Quem não manda o destino de um ato (versão anterior da tela) mantém o que ele tinha. */
+  /** Grava a lista inteira. O que o pedido não traz de um ato (destino, modelo, movimentos) fica como estava. */
   async saveActs(session: LawSession, acts: readonly LawSectorMoveActInput[]): Promise<LawSectorMoveAct[]> {
     const names = acts.map((item) => plain(item.act));
     if (acts.length < 1 || acts.length > MAX_ACTS || acts.some((item) => typeof item.act !== 'string' || item.act.trim() !== item.act || !item.act || item.act.length > 80)
       || new Set(names).size !== names.length) throw new MoveActsInvalidError();
     if (acts.some((item) => isState(item.act))) throw new MoveActIsStateError();
-    const before = new Map((await this.listActs(session.tenant)).map((item) => [plain(item.act), item.sectorId]));
+    const before = new Map((await this.listActs(session.tenant)).map((item) => [plain(item.act), item]));
+    const templates = acts.map((item) => (item.templateId === undefined ? before.get(plain(item.act))?.templateId ?? null : item.templateId));
+    const movements = acts.map((item) => [...new Set(item.movements ?? before.get(plain(item.act))?.movements.map((movement) => movement.code) ?? [])]);
+    const codes = movements.flat();
+    if (movements.some((own) => own.length > MAX_MOVEMENTS)) throw new MoveActsInvalidError();
+    if (new Set(codes).size !== codes.length) throw new MoveActMovementRepeatedError();
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
       const found = await processSectors(connection, session.tenant);
-      const targets = acts.map((item) => (item.sectorId === undefined ? before.get(plain(item.act)) ?? null : item.sectorId));
+      const targets = acts.map((item) => (item.sectorId === undefined ? before.get(plain(item.act))?.sectorId ?? null : item.sectorId));
       if (targets.some((id) => id !== null && !found?.sectors.some((sector) => sector.id === id))) throw new MoveSectorNotFoundError();
       const scope = [session.tenant.organizationId, session.tenant.unitId];
+      const [known] = await connection.execute<Array<RowDataPacket & { id: string; spaceId: string }>>(`SELECT template_id AS id, space_id AS spaceId
+        FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND status = 'active'`, scope);
+      const spaceOf = new Map(known.map((row) => [row.id, row.spaceId]));
+      if (templates.some((id) => id !== null && !spaceOf.has(id))) throw new MoveActTemplateNotFoundError();
+      await connection.execute('DELETE FROM law_act_templates WHERE organization_id = ? AND unit_id = ?', scope);
+      await connection.execute('DELETE FROM law_act_cnj_movements WHERE organization_id = ? AND unit_id = ?', scope);
       await connection.execute('DELETE FROM law_sector_move_acts WHERE organization_id = ? AND unit_id = ?', scope);
       await connection.execute('DELETE FROM law_sector_move_act_targets WHERE organization_id = ? AND unit_id = ?', scope);
       for (const [index, item] of acts.entries()) {
@@ -141,9 +181,14 @@ export class SectorMoveService {
           [...scope, item.act, index + 1, item.enabled ? 1 : 0]);
         if (targets[index]) await connection.execute('INSERT INTO law_sector_move_act_targets (organization_id, unit_id, act, space_id, sector_id) VALUES (?, ?, ?, ?, ?)',
           [...scope, item.act, found!.spaceId, targets[index]!]);
+        const templateId = templates[index];
+        if (templateId) await connection.execute('INSERT INTO law_act_templates (organization_id, unit_id, act, space_id, template_id) VALUES (?, ?, ?, ?, ?)',
+          [...scope, item.act, spaceOf.get(templateId)!, templateId]);
+        for (const code of movements[index]!) await connection.execute('INSERT INTO law_act_cnj_movements (organization_id, unit_id, act, movement_code) VALUES (?, ?, ?, ?)',
+          [...scope, item.act, code]);
       }
       await this.audit(connection, session, 'work.sector_move_acts.updated', 'acts', { total: acts.length, enabled: acts.filter((item) => item.enabled).length,
-        targets: acts.map((item, index) => ({ act: item.act, enabled: item.enabled, sectorId: targets[index] })) });
+        targets: acts.map((item, index) => ({ act: item.act, enabled: item.enabled, sectorId: targets[index], templateId: templates[index], movements: movements[index] })) });
       await connection.commit();
     } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
     return this.listActs(session.tenant);
@@ -241,13 +286,13 @@ export class SectorMoveService {
    * Andamentos novos de uma consulta ao DataJud (o mais novo primeiro), ou a origem/ato de uma expedição criada por modelo: se citam
    * um ato habilitado, o processo vai para o setor desse ato. Quem já está lá fica onde está.
    */
-  async applyActs(scope: UnitScope, processId: string, titles: readonly string[], origin: 'datajud' | 'model',
+  async applyActs(scope: UnitScope, processId: string, titles: readonly Citation[], origin: 'datajud' | 'model',
     idempotencyKey: string | null = null): Promise<boolean> {
     if (titles.length === 0) return false;
     // Uma nova tentativa da mesma movimentação (REI-829) reconhece a que já foi gravada e não move de novo.
     if (idempotencyKey && await this.movedWith(scope, idempotencyKey)) return true;
     const acts = (await this.listActs(scope)).filter((item) => item.enabled && item.sectorId);
-    const act = matchingAct(titles, acts.map((item) => item.act));
+    const act = matchingAct(titles, acts.map((item) => ({ act: item.act, codes: item.movements.map((movement) => movement.code) })));
     const target = acts.find((item) => item.act === act)?.sectorId;
     if (!act || !target) return false;
     const resolved = await this.resolve(scope);
@@ -307,6 +352,8 @@ const cnjParams = {
 export const sectorMoveErrors: readonly DomainErrorMapping[] = [
   [MoveActsInvalidError, 422, 'invalid_acts'],
   [MoveActIsStateError, 422, 'act_is_state'],
+  [MoveActMovementRepeatedError, 422, 'movement_repeated'],
+  [MoveActTemplateNotFoundError, 404, 'expedition_template_not_found'],
   [MoveSectorNotFoundError, 404, 'sector_not_found'],
 ];
 
@@ -338,9 +385,11 @@ export function registerSectorMoveRoutes(app: FastifyInstance, pool: Pool,
   app.put<{ Body: { acts: LawSectorMoveActInput[] } }>('/sector-move-acts', {
     schema: { body: { type: 'object', additionalProperties: false, required: ['acts'], properties: { acts: { type: 'array', minItems: 1, maxItems: MAX_ACTS, items: {
       type: 'object', additionalProperties: false, required: ['act', 'enabled'], properties: { act: { type: 'string', minLength: 1, maxLength: 80 }, enabled: { type: 'boolean' },
-      sectorId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 64 }, { type: 'null' }] } },
+      sectorId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 64 }, { type: 'null' }] },
+      templateId: { anyOf: [{ type: 'string', format: 'uuid' }, { type: 'null' }] },
+      movements: { type: 'array', maxItems: MAX_MOVEMENTS, items: { type: 'integer', minimum: 1, maximum: 9_999_999 } } },
     } } } } },
-    config: { permission: 'process.catalog.manage' },
+    config: { permission: 'work.catalog.manage' },
   }, async (request) => ({ acts: await service.saveActs(lawContext(request).session, request.body.acts) }));
   app.get<{ Params: { cnj: string } }>('/processes/:cnj/sector-moves', { schema: { params: cnjParams }, config: { permission: 'process.read' } }, async (request, reply) => {
     const { session, authorization } = lawContext(request);

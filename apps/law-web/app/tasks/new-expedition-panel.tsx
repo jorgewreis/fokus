@@ -17,7 +17,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { lawQuery } from '../../lib/law-query';
 import { DEADLINE_DISCLAIMER } from './deadline-presentation-model';
-import { useExpeditionOptionCatalog } from './expedition-option-catalog';
+import { useActs } from './act-catalog';
 import { plural, priorityLabels } from './format';
 import './new-task-panel.css';
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
@@ -87,13 +87,18 @@ const linesOf = (template: LawExpeditionTemplate | undefined): Line[] =>
 const questionsOf = (template: LawExpeditionTemplate | undefined): readonly string[] =>
   template?.versions.find((version) => version.number === template.currentVersion)?.questions ?? [];
 
+function withTemplate(templates: readonly LawExpeditionTemplate[], templateId: string): Pick<Fields, 'templateId' | 'lines' | 'included' | 'answers'> {
+  const chosen = templates.find((item) => item.id === templateId);
+  return { templateId, lines: linesOf(chosen), included: [], answers: questionsOf(chosen).map(() => null) };
+}
+
 /** A task of an expedition takes at least one day, as in the template. */
 const taskDays = (value: string): number | null => parseDays(value) || null;
 
 function validateDocumentStep(fields: Fields): Errors {
   const errors: Errors = {};
   if (!fields.cnj.trim()) errors.cnj = 'Informe o número do processo.';
-  if (!fields.origin) errors.origin = 'Escolha a origem.';
+  if (!fields.origin) errors.origin = 'Escolha o ato de origem.';
   return errors;
 }
 
@@ -152,8 +157,8 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   // The server counts the days from the submission, so an open panel must not keep yesterday as base.
   const now = useNow();
   const process = useProcess(fields.cnj, canReadProcess);
-  const optionState = useExpeditionOptionCatalog(spaceId);
-  const options = optionState.catalog;
+  const actsQuery = useActs();
+  const acts = actsQuery.data?.acts ?? [];
   const summary = listedErrors(errors);
 
   const templatesQuery = useQuery({
@@ -161,6 +166,10 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
     select: (list) => list.filter((template) => template.status === 'active'),
   });
   const templates = templatesQuery.data ?? null;
+  // O ato sugere o modelo, mesmo que os modelos cheguem depois da escolha. A sugestão troca com o ato e nunca passa por cima de um modelo escolhido à mão.
+  const [picked, setPicked] = useState(false);
+  const suggestion = templates?.find((item) => item.id === acts.find((entry) => entry.act === fields.origin)?.templateId)?.id ?? '';
+  if (templates && !picked && fields.templateId !== suggestion) setFields((value) => ({ ...value, ...withTemplate(templates, suggestion) }));
   const loadFailed = templatesQuery.isError && !templatesQuery.data;
   // Os dados do modelo de tarefa só ilustram a tela; se faltarem, a criação segue com o que o modelo de expedição define.
   const taskModels = useQuery({ ...lawQuery<LawTaskModel[]>(`${base}/task-models`), retry: false }).data ?? noTaskModels;
@@ -286,10 +295,10 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
           {message('cnj')}
           <ProcessBlock state={process} />
 
-          <label>Origem
+          <label>Ato de origem
             <select value={fields.origin} required {...described('origin')} onChange={(event) => change({ origin: event.target.value })}>
-              <option value="">Escolher origem…</option>
-              {options.origins.map((origin) => <option key={origin} value={origin}>{origin}</option>)}
+              <option value="">Escolher ato…</option>
+              {acts.map((item) => <option key={item.act} value={item.act}>{item.act}</option>)}
             </select>
           </label>
           {message('origin')}
@@ -307,8 +316,8 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
             <select data-after-review value={fields.templateId} required disabled={!templates} {...described('templateId')}
               title={template ? `Versão vigente do modelo: ${template.currentVersion}. Esta criação usa essa versão; o modelo permanece inalterado.` : undefined}
               onChange={(event) => {
-                const chosen = templates?.find((item) => item.id === event.target.value);
-                change({ templateId: event.target.value, lines: linesOf(chosen), included: [], answers: questionsOf(chosen).map(() => null) });
+                setPicked(true);
+                change(withTemplate(templates ?? [], event.target.value));
               }}>
               <option value="">{templates ? 'Escolher modelo…' : 'Carregando modelos…'}</option>
               {templates?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
@@ -316,7 +325,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
           </label>
           {message('templateId')}
           {loadFailed && <p className="panel-error" role="alert">Não foi possível carregar os modelos.</p>}
-          {optionState.status === 'failed' && <p className="panel-error" role="alert">Não foi possível carregar as opções de origem e determinação.</p>}
+          {actsQuery.isError && !actsQuery.data && <p className="panel-error" role="alert">Não foi possível carregar os atos.</p>}
           {templates?.length === 0 && <p className="panel-note">Não há modelos ativos neste espaço.</p>}
           {questions.length > 0 && (
             <fieldset className="panel-questions">

@@ -8,7 +8,7 @@ import type { LawRole } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { formatCnjNumber, ProcessService } from './processes.js';
-import { matchingAct, SectorMoveService } from './sector-moves.js';
+import { matchingAct, SectorMoveService, type Citation } from './sector-moves.js';
 import { DEFAULT_UNIT_TIME_ZONE, safeTimeZone, unitTimeZones } from './unit-time-zone.js';
 import { recordAudit } from './audit-log.js';
 import { emit } from './domain-events.js';
@@ -91,14 +91,17 @@ const isEarlier = (one: string, other: string): boolean => {
   return one !== '' && one.slice(0, size) < other.slice(0, size);
 };
 
+/** O código do CNJ vai junto quando a fonte o informa: ele diz o ato sem depender do texto. */
+const citation = (entry: LawCourtEntry): Citation => (entry.code ? { title: entry.title, code: entry.code } : entry.title);
+
 /**
  * Títulos dos andamentos novos, do mais recente para o mais antigo: a fonte não garante a ordem, e o ato mais recente decide o setor.
  * Um andamento atrasado, anterior a um ato que já era conhecido, não desfaz a movimentação desse ato (REI-932).
  */
-export function movementTitles(entries: readonly LawCourtEntry[], isNew: (entry: LawCourtEntry) => boolean, acts: readonly string[]): string[] {
-  const lastKnown = entries.filter((entry) => !isNew(entry) && matchingAct([entry.title], acts)).map(moment).sort().at(-1) ?? '';
+export function movementTitles(entries: readonly LawCourtEntry[], isNew: (entry: LawCourtEntry) => boolean, acts: Parameters<typeof matchingAct>[1]): Citation[] {
+  const lastKnown = entries.filter((entry) => !isNew(entry) && matchingAct([citation(entry)], acts)).map(moment).sort().at(-1) ?? '';
   return entries.filter((entry) => isNew(entry) && !isEarlier(moment(entry), lastKnown))
-    .sort((one, other) => moment(other).localeCompare(moment(one))).map((entry) => entry.title);
+    .sort((one, other) => moment(other).localeCompare(moment(one))).map(citation);
 }
 
 /** Os `max` andamentos mais recentes, na ordem em que a fonte os deu: a fonte não garante a ordem, e um corte simples perderia os últimos. */
@@ -138,10 +141,11 @@ type PendingMovement = RowDataPacket & {
   issuer: string; subject: string;
 };
 
-function readTitles(raw: unknown): string[] {
+function readTitles(raw: unknown): Citation[] {
   let value: unknown = raw;
   if (typeof raw === 'string') { try { value = JSON.parse(raw); } catch { return []; } }
-  return Array.isArray(value) ? value.filter((title): title is string => typeof title === 'string') : [];
+  return Array.isArray(value) ? value.filter((item): item is Citation => typeof item === 'string'
+    || (typeof item?.title === 'string' && Number.isInteger(item.code))) : [];
 }
 
 /** Causa de uma falha da movimentação, curta o bastante para a coluna e sem dado do processo. */
@@ -389,7 +393,8 @@ export class CourtConsultationService {
       const hash = fingerprint(entries);
       const news = consultationHasNews(row.resultHash, hash, entries.length);
       const scope = { organizationId: row.organizationId, unitId: row.unitId };
-      const acts = row.source === 'datajud' ? (await this.moves.listActs(scope)).filter((item) => item.enabled).map((item) => item.act) : [];
+      const acts = row.source === 'datajud' ? (await this.moves.listActs(scope)).filter((item) => item.enabled && item.sectorId)
+        .map((item) => ({ act: item.act, codes: item.movements.map((movement) => movement.code) })) : [];
       let movementKey: string | null = null;
       const connection = await this.pool.getConnection();
       try {
@@ -401,14 +406,14 @@ export class CourtConsultationService {
         const current = locked[0];
         if (!current) { await connection.rollback(); return; }
         // Andamentos novos do DataJud que citam um ato da unidade levam o processo ao setor desse ato. A primeira consulta é só linha de base.
-        let titles: string[] = [];
+        let titles: Citation[] = [];
         if (row.source === 'datajud' && current.resultHash !== null) {
           const before = new Set(previousEntryKeys(current.resultEntries));
           titles = movementTitles(entries, (entry) => !before.has(`${entry.date}|${entry.title}`)
             && isFreshEntry(entry, entries.length >= MAX_ENTRIES, current.lastConsultedAt), acts);
         }
         // Uma movimentação ainda pendente não se perde quando chega outra resposta.
-        if (current.movementStatus === 'pending') titles = [...new Set([...titles, ...readTitles(current.movementTitles)])];
+        if (current.movementStatus === 'pending') titles = [...new Map([...titles, ...readTitles(current.movementTitles)].map((item) => [JSON.stringify(item), item])).values()];
         if (titles.length) {
           movementKey = createHash('sha256').update(JSON.stringify([row.organizationId, row.unitId, row.processId, row.source, hash, titles])).digest('hex');
         }

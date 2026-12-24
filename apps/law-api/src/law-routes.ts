@@ -21,7 +21,6 @@ import { registerTaskModelRoutes } from './task-models.js';
 import { registerAgendaRoutes } from './agenda.js';
 import { registerSectorRoutes } from './sectors.js';
 import { registerTaskStageRoutes } from './task-stages.js';
-import { registerExpeditionOptionRoutes } from './expedition-options.js';
 import { registerWorkListingRoutes } from './work-listing.js';
 import { registerOrderingRoutes } from './ordering.js';
 import { registerAllocationRoutes } from './allocation.js';
@@ -84,7 +83,6 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   registerSectorRoutes(app, database);
   registerAgendaRoutes(app, database, cpfIdentitySecret, deps.adjustDeadlines);
   registerTaskStageRoutes(app, database);
-  registerExpeditionOptionRoutes(app, database);
   registerWorkListingRoutes(app, database);
   registerOrderingRoutes(app, database);
   registerSpaceConfigurationRoutes(app, database);
