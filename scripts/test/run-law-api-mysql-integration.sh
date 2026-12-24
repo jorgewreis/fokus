@@ -160,9 +160,11 @@ check_migration_preview empty "$LAW_TEST_DATABASE" "$all_migrations"
 check_migration_preview legacy "$legacy_database" "$report_dir/expected-legacy-migration-list.txt"
 # Trava de dados (REI-926): a mesma instalação com --protect-data. Num banco com tabelas, uma migração que apaga é
 # recusada na conferência (conta só de leitura) e na aplicação, mesmo com a linha de contrato, sem mudar nada.
+# O npm pode instalar o tsx na raiz ou em apps/law-api; quem sabe o lugar é a resolução feita a partir da API.
+tsx_loader="$(cd "$repo_root/apps/law-api" && node -p 'require.resolve("tsx")')"
 migrate_from() { # $1 = pasta com database/migrations; o resto são variáveis e argumentos
   local from="$1"; shift
-  (cd "$from" && env "$@" node --import "$repo_root/node_modules/tsx/dist/loader.mjs" "$repo_root/apps/law-api/scripts/migrate.ts" ${MIGRATE_FLAG:-})
+  (cd "$from" && env "$@" node --import "$tsx_loader" "$repo_root/apps/law-api/scripts/migrate.ts" ${MIGRATE_FLAG:-})
 }
 check_as_preview=("LAW_DATABASE_USER=$preview_user" "LAW_DATABASE_PASSWORD=$preview_password")
 test "$(MIGRATE_FLAG=--check-data migrate_from apps/law-api "${check_as_preview[@]}")" = novo
