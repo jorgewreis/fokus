@@ -41,7 +41,7 @@ promoção desfaz a alteração. Mude a fonte e rode a promoção.
 | `cloud-server-readonly-diagnostics.yml` | Manual, environment `production` | Diagnóstico somente leitura do servidor |
 | `cloud-datajud-diagnostics.yml` | Manual, environment `production` | Diagnóstico do acesso ao Datajud, sem alterar registros |
 
-Para habilitar o primeiro deploy Cloud DEV, configure no environment `cloud-dev` os secrets `CLOUD_DEV_SSH_HOST`, `CLOUD_DEV_SSH_USER`, `CLOUD_DEV_SSH_KEY_B64`, `CLOUD_DEV_SSH_KNOWN_HOSTS` e `WG_CLIENT_PRIVATE_KEY`. Os secrets `DEPLOY_WG_HOST`, `DEPLOY_WG_ADDRESS`, `DEPLOY_WG_PEER_PUBLIC_KEY` e `DEPLOY_WG_ENDPOINT` são opcionais quando a configuração padrão do peer da Cloud ainda for válida; `CLOUD_DEV_SSH_PORT`, se definido, precisa ser `22`. O workflow falha fechado se faltar algum requisito.
+Para habilitar o primeiro deploy Cloud DEV, configure no environment `cloud-dev` os secrets `CLOUD_DEV_SSH_HOST`, `CLOUD_DEV_SSH_USER`, `CLOUD_DEV_SSH_KEY_B64`, `CLOUD_DEV_SSH_KNOWN_HOSTS` e `WG_CLIENT_PRIVATE_KEY`. Os secrets `DEPLOY_WG_HOST`, `DEPLOY_WG_ADDRESS`, `DEPLOY_WG_PEER_PUBLIC_KEY` e `DEPLOY_WG_ENDPOINT` são opcionais quando a configuração padrão do peer da Cloud ainda for válida; `CLOUD_DEV_SSH_PORT`, se definido, precisa ser `22`. O workflow falha fechado se faltar algum requisito. O script `deploy/cloud-dev/preparar-publicacao.sh`, rodado como root no VPS, cria a chave SSH e um peer WireGuard só do DEV (endereço próprio, para não disputar o `.4` com a publicação de produção), testa o acesso e mostra os valores a cadastrar, incluindo `DEPLOY_WG_ADDRESS`.
 
 ## Fokus Styles (`packages/styles`)
 
