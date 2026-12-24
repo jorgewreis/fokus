@@ -67,7 +67,7 @@ test('toda ação aponta para um controle que existe na página dela', async () 
 });
 
 test('a busca ignora acentos e maiúsculas e exige todas as palavras', () => {
-    assert.deepEqual(matched(superAdmin, 'MODULO'), ['Módulos', 'Novo módulo']);
+    assert.deepEqual(matched(superAdmin, 'MODULO'), ['Módulos', 'Módulos por plano', 'Novo módulo']);
     assert.deepEqual(matched(superAdmin, 'nova emp'), ['Nova empresa']);
     assert.deepEqual(matched(superAdmin, 'conciliacao'), ['Conciliação']);
     // A área e as palavras-chave também contam: "cobranca" acha o que está na área Cobrança.
@@ -80,8 +80,8 @@ test('a busca ignora acentos e maiúsculas e exige todas as palavras', () => {
 });
 
 test('o nome que começa pelo texto digitado vem antes; sem texto, vêm todos os comandos', () => {
-    // "pla" começa "Planos"; "Novo plano" só contém.
-    assert.deepEqual(matched(superAdmin, 'pla'), ['Planos', 'Novo plano']);
+    // "pla" começa "Planos"; os outros dois só contêm.
+    assert.deepEqual(matched(superAdmin, 'pla'), ['Planos', 'Novo plano', 'Módulos por plano']);
     assert.deepEqual(matched(superAdmin, 'emp'), ['Empresas', 'Nova empresa']);
     const all = commandsFor(superAdmin);
     assert.deepEqual(matched(superAdmin, '   '), all.map((command) => command.label));

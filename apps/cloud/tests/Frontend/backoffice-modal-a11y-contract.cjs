@@ -15,7 +15,6 @@ const pagesDir = path.join(root, 'public/backoffice/pages');
 const dialogs = [
     ['modules.html', 'module-destructive-dialog', 'module-dialog-title', null],
     ['pagamentos.html', 'billing-action-modal', 'billing-action-title', 'billing-action-description'],
-    ['products.html', 'product-action-dialog', 'product-action-title', null],
     ['subscription-plans.html', 'plan-destructive-dialog', 'plan-dialog-title', null],
     ['ui-components.html', 'component-modal', 'component-modal-title', 'component-modal-description'],
     ['users.html', 'user-action-dialog', 'user-action-title', null],

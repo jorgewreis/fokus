@@ -113,14 +113,14 @@ foco e devolve o foco à linha também depois do modal com motivo; a sexta é Au
 sem nenhuma ação que altere dados, e a elas se somou Eventos do sistema
 (`pages/audit-events.html`, mesmo módulo, modo `events`), que lista só eventos de rotinas
 internas e do gateway; a sétima e última é o Catálogo (etapa 4c):
-Visão geral (`pages/catalog-overview.html`), Produtos (`pages/products.html`),
+Produtos (`pages/products.html`),
 Módulos (`pages/modules.html`), Planos (`pages/subscription-plans.html`) e
 Interessados (`pages/product-interests.html`, script legado
 `assets/js/product-interests-page.js`). As demais listagens seguem o
 mesmo roteiro. As classes ficam em `assets/css/components/list-page.css`,
 importado por `components.css`; a página não traz CSS próprio para a anatomia
 abaixo. Peças que só uma página tem ficam no CSS da página (`pages/vouchers.css`, `pages/companies.css`, `pages/users.css`, `pages/audit.css`,
-`pages/products.css`, `pages/subscription-plans.css`, `pages/catalog-overview.css`,
+`pages/products.css`, `pages/subscription-plans.css`,
 carregado pelo `<link data-page-css>` do fragmento), também só com tokens.
 
 Referência no Law (só leitura, nada é importado do React):
@@ -680,8 +680,9 @@ foco, basta o âmbar ou o contorno atingir 3:1. Tabela gerada com
 
 ## Páginas em React
 
-A Ficha da empresa (`/backoffice/empresa?id=...`) e a Fila de trabalho da
-Cobrança (`/backoffice/cobranca`) são escritas em React e TypeScript. As regras
+A Ficha da empresa (`/backoffice/empresa?id=...`), a Fila de trabalho da
+Cobrança (`/backoffice/cobranca`), os Módulos por plano (`/backoffice/catalogo`) e
+as Publicações (`/backoffice/publicacoes`) do Catálogo são escritas em React e TypeScript. As regras
 das próximas são as mesmas:
 
 - O código fica em `resources/js/backoffice/<página>/`, e a entrada
@@ -694,10 +695,12 @@ das próximas são as mesmas:
   `backoffice:contract:check` falha se ele estiver desatualizado.
 - O React e as peças comuns do nosso código
   (`resources/js/backoffice/shared/`) saem uma vez só, em
-  `react-shared-<hash>.js`, que as páginas importam. O gerador apaga a versão
-  anterior desse arquivo; versione a troca inteira.
+  `react-shared-<hash>.js`, que as páginas importam; o que só parte delas usa pode
+  sair num segundo arquivo com o mesmo prefixo. O gerador apaga as versões
+  anteriores; versione a troca inteira.
 - O fragmento HTML traz só o `<main>` e o `<link>` da folha da página. Classes,
-  tokens e ícones são os mesmos das demais páginas.
+  tokens e ícones são os mesmos das demais páginas. Páginas da mesma área podem dividir
+  o módulo e o fragmento, como as duas do Catálogo: `context.page` diz qual delas abrir.
 - O que a página precisa para abrir vai no endereço, e outra página a abre com
   `context.router.navigate(id, { search: "?id=..." })`.
 

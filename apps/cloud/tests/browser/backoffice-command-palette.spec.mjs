@@ -36,11 +36,11 @@ test('Ctrl+K abre a paleta com as ações e as páginas do perfil', async ({ pag
     await expect(field(page)).toBeFocused();
     await expect(field(page)).toHaveAttribute('aria-expanded', 'true');
     await expect(group(page, 'Ações').getByRole('option')).toHaveText([/^Nova empresa/, /^Nova assinatura/, /^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Novo usuário/]);
-    await expect(group(page, 'Ir para').getByRole('option')).toHaveCount(18);
+    await expect(group(page, 'Ir para').getByRole('option')).toHaveCount(19);
     // Cada item diz onde fica: a ação mostra a página, a página mostra a área.
     await expect(group(page, 'Ações').getByRole('option', { name: 'Nova assinatura' })).toContainText('Assinaturas');
-    await expect(group(page, 'Ir para').getByRole('option', { name: 'Planos' })).toContainText('Catálogo');
-    await expect(page.locator('#admin-global-search-status')).toHaveText('25 comandos. Digite para filtrar ou use as setas para percorrer.');
+    await expect(group(page, 'Ir para').getByRole('option', { name: /^Planos/ })).toContainText('Catálogo');
+    await expect(page.locator('#admin-global-search-status')).toHaveText('26 comandos. Digite para filtrar ou use as setas para percorrer.');
     // Nada vem escolhido sem texto: Enter não executa ação por engano.
     await expect(chosen(page)).toHaveCount(0);
     await page.keyboard.press('Enter');
@@ -68,7 +68,7 @@ test('digitar filtra na hora, sem acento, e Enter executa o primeiro comando', a
     await setup(page);
     await page.keyboard.press('Control+k');
     await page.keyboard.type('modulo');
-    await expect(palette(page).getByRole('option')).toHaveText([/^Módulos/, /^Novo módulo/]);
+    await expect(palette(page).getByRole('option')).toHaveText([/^Módulos(?! por)/, /^Módulos por plano/, /^Novo módulo/]);
     await field(page).fill('planos');
     await expect(palette(page).getByRole('option')).toHaveText([/^Planos/, /^Novo plano/]);
     await page.keyboard.press('Enter');

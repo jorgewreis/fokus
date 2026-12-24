@@ -56,6 +56,7 @@ const setup = async (page, { failures = 0, products, plans, interests } = {}) =>
     await page.route((url) => url.pathname.startsWith('/api/backoffice/catalog') || url.pathname === '/api/backoffice/plans', (route) => {
         const request = route.request();
         const { pathname } = new URL(request.url());
+        if (pathname.endsWith('/impact')) return route.fulfill({ json: { companies: 0, law_units: 0 } });
         if (request.method() === 'GET') {
             state.listRequests += 1;
             if (fail(route)) return undefined;
@@ -148,6 +149,11 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('.backoffice-list-header .fs-btn-primary')).toHaveCount(1);
         await create.focus();
         await expectAmberRing(create);
+        // As abas da área vêm logo depois do cabeçalho, uma parada por página.
+        const tabs = page.getByRole('navigation', { name: 'Seções de Catálogo' }).getByRole('link');
+        await page.keyboard.press('Tab');
+        await expect(tabs.first()).toBeFocused();
+        await tabUntil(page, tabs.last(), { limit: 5 });
         const order = [];
         for (let step = 0; step < 8 && order.at(-1) !== 'product-filter-submit'; step += 1) {
             await page.keyboard.press('Tab');
@@ -241,6 +247,11 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('.backoffice-list-header .fs-btn-primary')).toHaveCount(1);
         await create.focus();
         await expectAmberRing(create);
+        // As abas da área vêm logo depois do cabeçalho, uma parada por página.
+        const tabs = page.getByRole('navigation', { name: 'Seções de Catálogo' }).getByRole('link');
+        await page.keyboard.press('Tab');
+        await expect(tabs.first()).toBeFocused();
+        await tabUntil(page, tabs.last(), { limit: 5 });
         const order = [];
         for (let step = 0; step < 8 && order.at(-1) !== 'plan-filter-submit'; step += 1) {
             await page.keyboard.press('Tab');
@@ -455,27 +466,13 @@ test('Interessados: falha de carregamento mostra o estado de erro com um único 
     expect(state.listRequests).toBe(2);
 });
 
-test('Produtos: publicar pelo diálogo com campo devolve o foco à linha ao cancelar', async ({ page }) => {
-    const state = await setup(page, { products: [product('PRD_LAW', 'Fokus Law', 'law', 'ativo', { publication_pending: true })] });
-    await page.goto('/backoffice/produtos');
-    const publish = page.getByRole('button', { name: 'Publicar nova versão do catálogo Fokus Law', exact: true });
-    await page.locator('#product-filter-submit').focus();
-    await tabUntil(page, publish, { limit: 8 });
-    await page.keyboard.press('Enter');
-    await expect(page.locator('#product-action-dialog')).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#product-action-dialog')).toBeHidden();
-    await expect(publish).toBeFocused();
-    expect(state.mutations).toHaveLength(0);
-});
-
 test('Planos: atualização da lista com o foco numa linha mantém o foco nela', async ({ page }) => {
     const state = await setup(page);
     await page.goto('/backoffice/planos');
     await expect(page.locator('#plan-list tr')).toHaveCount(3);
     const details = page.getByRole('button', { name: 'Ver detalhes do plano Antigo', exact: true });
-    // As seis áreas e as quatro páginas do Catálogo vêm antes do conteúdo.
-    await tabUntil(page, details, { limit: 26 });
+    // As seis áreas e as cinco páginas do Catálogo, no menu e nas abas, vêm antes do conteúdo.
+    await tabUntil(page, details, { limit: 34 });
     // Um redesenho vindo de fora (filtro reenviado) recria todas as linhas da lista.
     state.plans.unshift(plan('PLN_NOVO', 'Novo', 'law-novo', 'ativo', 'publicado'));
     await page.locator('#plan-filter-form').evaluate((form) => form.requestSubmit());

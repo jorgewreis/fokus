@@ -141,3 +141,30 @@ publicacao.
 ## Operações administrativas do Marco 4
 
 Planos e funcionalidades expõem DELETE físico somente sem dependências; publicações permitem DELETE apenas da versão corrente, restaurando a anterior. Vouchers expõem PATCH antes do primeiro resgate, archive e consulta detalhada de resgates/reservas. Erros de dependência são 422 explicativos. O contrato público continua 0.0.3.
+
+## Revisão antes de publicar
+
+O backoffice publica o catálogo em um lugar só, a página Publicações, depois de
+mostrar o que muda. As leituras exigem `platform.catalog.manage`:
+
+- `GET /api/backoffice/catalog/review?product=<código>` compara o rascunho com a
+  última versão publicada. Devolve os módulos por plano, as alterações, os
+  impedimentos com o item de cada um, as empresas com contrato do que muda, as
+  unidades do Law ligadas a elas, os alertas do Law e o `fingerprint` do conteúdo.
+- `GET /api/backoffice/catalog/{produto}/compare?from=<versão>&to=<versão|rascunho>`
+  devolve as alterações entre duas versões.
+- `GET /api/backoffice/catalog/{modules|plans}/{id}/impact` devolve quantas empresas
+  têm o item no contrato e quantas unidades do Law estão ligadas a elas. A tela o
+  consulta antes de pausar.
+
+`POST /api/backoffice/catalog/{produto}/publish` aceita o `fingerprint` da revisão e
+responde 409, sem publicar, se o catálogo mudou desde então.
+
+Os contratos vigentes mantêm os módulos e o preço. Três efeitos não esperam a
+publicação: o nome e o código do módulo e as ofertas de plano seguem para o Law como
+estão no cadastro, e um módulo pausado deixa de abrir na hora no Law de advocacia,
+que funciona dentro do portal.
+
+O que cada código libera no Law está em `App\Support\LawModuleManifest`, cópia de
+`LAW_MODULE_MANIFEST` (`packages/contracts`) conferida por um teste da `law-api`.
+Código sem correspondência é alerta e não impede a publicação.

@@ -2,7 +2,9 @@
 export interface PageContext {
     /** Abas da área em HTML, já com as páginas que o perfil pode abrir. */
     areaTabs: string;
-    api: { request<T>(path: string, options?: { method?: string; signal?: AbortSignal }): Promise<T> };
+    api: { request<T>(path: string, options?: { method?: string; body?: unknown; signal?: AbortSignal }): Promise<T> };
+    /** Identificador da página no registro, para um módulo que desenha mais de uma. */
+    page: string;
     permissions: ReadonlySet<string>;
     router: { navigate(pageId: string, options?: { search?: string }): Promise<void> };
     signal: AbortSignal;

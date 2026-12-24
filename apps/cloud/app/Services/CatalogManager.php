@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\CatalogDiff;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -440,13 +441,15 @@ class CatalogManager
         });
     }
 
-    public function publish(string $productId, ?string $adminId, string $reason, string $releaseType = 'minor'): array
+    /** Com $reviewed, publica só se o catálogo ainda for o que a pessoa revisou. */
+    public function publish(string $productId, ?string $adminId, string $reason, string $releaseType = 'minor', ?string $reviewed = null): array
     {
         $publicationId = PrefixedUlid::make('CPB');
 
-        $publication = DB::transaction(function () use ($productId, $adminId, $reason, $publicationId, $releaseType): array {
+        $publication = DB::transaction(function () use ($productId, $adminId, $reason, $publicationId, $releaseType, $reviewed): array {
             $product = DB::table('products')->where('id', $productId)->lockForUpdate()->first();
             abort_unless($product, 404, 'Produto não encontrado.');
+            abort_if($reviewed !== null && ! hash_equals(CatalogDiff::fingerprint($this->draft($productId)['content']), $reviewed), 409, 'O catálogo mudou depois da sua revisão. Confira as alterações de novo antes de publicar.');
 
             // An item promoted as part of the product release receives its first
             // version here. Items explicitly published beforehand keep that version.
@@ -742,9 +745,28 @@ class CatalogManager
 
     private function buildPublicationSnapshot(string $productId): array
     {
+        ['content' => $content, 'blockers' => $blockers] = $this->draft($productId);
+        abort_if($blockers !== [], 422, $blockers[0]['message'] ?? 'O catálogo não pode ser publicado.');
+
+        return $content;
+    }
+
+    /**
+     * Conteúdo que a próxima publicação teria agora e o que a impede, com o item de cada impedimento.
+     *
+     * @return array{content: array<string, mixed>, blockers: list<array{message: string, item: ?string}>}
+     */
+    public function draft(string $productId): array
+    {
         $product = DB::table('products')->where('id', $productId)->first();
         abort_unless($product, 404, 'Produto não encontrado.');
-        abort_if($product->status !== 'ativo' || ! $product->active, 422, 'O produto precisa estar ativo para gerar a versão técnica do catálogo.');
+        $blockers = [];
+        $block = function (bool $blocked, string $message, ?string $item = null) use (&$blockers): void {
+            if ($blocked) {
+                $blockers[] = ['message' => $message, 'item' => $item];
+            }
+        };
+        $block($product->status !== 'ativo' || ! $product->active, 'O produto precisa estar ativo para gerar a versão técnica do catálogo.');
 
         $modules = DB::table('modules')
             ->where('product_id', $productId)
@@ -752,39 +774,29 @@ class CatalogManager
             ->orderBy('display_order')
             ->orderBy('name')
             ->get();
-        abort_if($modules->isEmpty(), 422, 'Cadastre ao menos uma funcionalidade ativa antes de publicar.');
-        $modules->each(function (object $module): void {
-            abort_if(trim((string) $module->name) === '' || trim((string) $module->code) === '', 422, 'Toda funcionalidade publicada precisa de nome e código.');
-            abort_if((float) $module->monthly_price < 0, 422, 'Funcionalidade publicada não pode ter preço negativo.');
-            abort_if($module->publication_state === 'arquivado', 422, 'Funcionalidade arquivada não pode ser publicada.');
-        });
+        $block($modules->isEmpty(), 'Cadastre ao menos uma funcionalidade ativa antes de publicar.');
+        foreach ($modules as $module) {
+            $block(trim((string) $module->name) === '' || trim((string) $module->code) === '', 'Toda funcionalidade publicada precisa de nome e código.', $module->name ?: $module->code);
+            $block((float) $module->monthly_price < 0, 'Funcionalidade publicada não pode ter preço negativo.', $module->name);
+            $block($module->publication_state === 'arquivado', 'Funcionalidade arquivada não pode ser publicada.', $module->name);
+        }
 
         $plans = $this->managementPlans()->where('product_id', $productId)->where('status', 'ativo')->values();
-        abort_if($plans->isEmpty(), 422, 'Cadastre ao menos um plano ativo antes de publicar.');
-        $moduleByCode = $modules->keyBy('code');
-
-        $plans->each(function (array $plan) use ($moduleByCode): void {
-            abort_if($plan['modules_count'] < 1, 422, 'Todo plano publicado precisa ter ao menos uma funcionalidade.');
-            abort_if((float) $plan['monthly_amount'] < 0, 422, 'Plano publicado não pode ter preço negativo.');
-
-            $moduleCodes = collect($plan['modules'])->pluck('code')->all();
-            foreach ($moduleCodes as $moduleCode) {
-                abort_unless($moduleByCode->has($moduleCode), 422, 'Plano publicado contém funcionalidade indisponível.');
-            }
-
-            foreach ($plan['modules'] as $module) {
-                foreach (collect($module['dependencies'] ?? [])->pluck('code')->all() as $dependency) {
-                    abort_unless(in_array($dependency, $moduleCodes, true), 422, 'Plano publicado não atende dependências de funcionalidade.');
-                }
-                foreach (collect($module['incompatibilities'] ?? [])->pluck('code')->all() as $incompatibility) {
-                    abort_if(in_array($incompatibility, $moduleCodes, true), 422, 'Plano publicado contém funcionalidades incompatíveis.');
-                }
-            }
-        });
+        $block($plans->isEmpty(), 'Cadastre ao menos um plano ativo antes de publicar.');
+        $activeCodes = $modules->pluck('code')->all();
+        foreach ($plans as $plan) {
+            $codes = array_column($plan['modules'], 'code');
+            $related = fn (string $relation): array => collect($plan['modules'])->flatMap(fn (array $module): array => array_column($module[$relation], 'code'))->all();
+            $block($plan['modules_count'] < 1, 'Todo plano publicado precisa ter ao menos uma funcionalidade.', $plan['full_name']);
+            $block((float) $plan['monthly_amount'] < 0, 'Plano publicado não pode ter preço negativo.', $plan['full_name']);
+            $block(array_diff($codes, $activeCodes) !== [], 'Plano publicado contém funcionalidade indisponível.', $plan['full_name']);
+            $block(array_diff($related('dependencies'), $codes) !== [], 'Plano publicado não atende dependências de funcionalidade.', $plan['full_name']);
+            $block(array_intersect($related('incompatibilities'), $codes) !== [], 'Plano publicado contém funcionalidades incompatíveis.', $plan['full_name']);
+        }
 
         $catalogName = $product->code === 'lead' ? 'Fokus Cloud Lead' : $product->name;
 
-        return [
+        return ['blockers' => $blockers, 'content' => [
             'contract_version' => self::CONTRACT_VERSION,
             'product' => $this->productPayload($product),
             'name' => $catalogName,
@@ -793,7 +805,6 @@ class CatalogManager
                 ...$this->modulePayload($module),
                 'description' => (string) ($module->commercial_content ?: $module->technical_description),
                 'monthly_amount' => (float) $module->monthly_price,
-                'personalizations' => $this->modulePayload($module)['personalizations'],
             ])->values()->all(),
             'plans' => $plans->map(fn (array $plan): array => [
                 'id' => $plan['id'],
@@ -810,7 +821,7 @@ class CatalogManager
                 'module_codes' => collect($plan['modules'])->pluck('code')->values()->all(),
                 'personalization_defaults' => $plan['personalization_defaults'] ?? [],
             ])->values()->all(),
-        ];
+        ]];
     }
 
     private function adminPublications(): array

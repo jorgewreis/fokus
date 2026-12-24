@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BackofficeController;
 use App\Http\Controllers\Api\BillingQueueController;
+use App\Http\Controllers\Api\CatalogReviewController;
 use App\Http\Controllers\Api\CompanyIdempotencyController;
 use App\Http\Controllers\Api\CompanyUserController;
 use App\Http\Controllers\Api\LawAccessController;
@@ -232,6 +233,9 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::get('/dashboard', [BackofficeController::class, 'dashboard'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
     Route::get('/search', [BackofficeController::class, 'search'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
     Route::get('/alerts', [BackofficeController::class, 'alerts'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
+    Route::get('/catalog/review', [CatalogReviewController::class, 'show'])->middleware(EnsurePlatformPermission::class.':platform.catalog.manage');
+    Route::get('/catalog/{product}/compare', [CatalogReviewController::class, 'compare'])->middleware(EnsurePlatformPermission::class.':platform.catalog.manage');
+    Route::get('/catalog/{type}/{id}/impact', [CatalogReviewController::class, 'impact'])->whereIn('type', ['modules', 'plans'])->middleware(EnsurePlatformPermission::class.':platform.catalog.manage');
     Route::get('/catalog', [BackofficeController::class, 'catalog'])->middleware(EnsurePlatformPermission::class.':platform.catalog.manage');
     Route::middleware(EnsurePlatformSuperadmin::class)->group(function (): void {
         Route::get('/support/law-context', [PlatformSupportController::class, 'lawContext']);

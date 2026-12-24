@@ -16,7 +16,7 @@ import { build } from 'vite';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const directory = 'public/backoffice/assets/js';
-const pages = ['billing-queue', 'company-record'];
+const pages = ['billing-queue', 'catalog', 'company-record'];
 const check = process.argv.includes('--check');
 
 const [result] = await build({

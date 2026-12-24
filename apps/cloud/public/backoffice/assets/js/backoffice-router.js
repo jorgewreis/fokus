@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261224-area-cobranca";
+    const ASSET_VERSION = "20261224-area-catalogo";
     const ICON_BASE = "/backoffice/assets/icons/";
     const ICON_VERSION = "20260915-sidebar-icons-v2";
 
@@ -58,8 +58,9 @@
         { id: "refunds", route: "reembolsos", label: "Reembolsos", group: "cobranca", icon: "Ticket-Exchange--Streamline-Ultimate.png", fragment: "pagamentos", module: "/backoffice/assets/js/payments-page.js", permission: "platform.refunds.request", keywords: "estorno devolução" },
         { id: "reconciliation", route: "conciliacao", label: "Conciliação", group: "cobranca", icon: "Common-File-Check--Streamline-Ultimate.png", fragment: "pagamentos", module: "/backoffice/assets/js/payments-page.js", permission: "platform.reconciliation.view", keywords: "divergência conferência" },
         { id: "vouchers", route: "vouchers", label: "Vouchers", group: "cobranca", icon: "Tickets--Streamline-Ultimate.png", module: "/backoffice/assets/js/vouchers-page.js", permission: "platform.vouchers.manage", commands: [{ id: "novo-voucher", label: "Novo voucher", trigger: "#voucher-create", keywords: "criar desconto cupom" }] },
-        { id: "catalog-overview", route: "visao-geral-catalogo", label: "Visão geral", group: "catalogo", icon: "Layout-Dashboard-1--Streamline-Ultimate.png", module: "/backoffice/assets/js/catalog-overview-page.js", permission: "platform.catalog.manage" },
-        { id: "products", route: "produtos", aliases: ["catalogo"], label: "Produtos", group: "catalogo", icon: "Shopping-Basket-Edit--Streamline-Ultimate.png", module: "/backoffice/assets/js/products-page.js", role: "superadministrador", commands: [{ id: "novo-produto", label: "Novo produto", trigger: "#product-new", keywords: "criar cadastrar" }] },
+        { id: "catalog-matrix", route: "catalogo", aliases: ["visao-geral-catalogo"], label: "Módulos por plano", group: "catalogo", icon: "Layout-Dashboard-1--Streamline-Ultimate.png", fragment: "catalog", module: "/backoffice/assets/js/catalog-page.js", permission: "platform.catalog.manage", keywords: "visão geral comparar oferta law" },
+        { id: "catalog-publications", route: "publicacoes", label: "Publicações", group: "catalogo", icon: "File-Code-2--Streamline-Ultimate.png", fragment: "catalog", module: "/backoffice/assets/js/catalog-page.js", permission: "platform.catalog.manage", keywords: "publicar versão revisar comparar histórico" },
+        { id: "products", route: "produtos", label: "Produtos", group: "catalogo", icon: "Shopping-Basket-Edit--Streamline-Ultimate.png", module: "/backoffice/assets/js/products-page.js", role: "superadministrador", commands: [{ id: "novo-produto", label: "Novo produto", trigger: "#product-new", keywords: "criar cadastrar" }] },
         { id: "modules", route: "modulos", aliases: ["modules"], label: "Módulos", group: "catalogo", icon: "Folder-File--Streamline-Ultimate.png", module: "/backoffice/assets/js/modules-page.js", permission: "platform.catalog.manage", commands: [{ id: "novo-modulo", label: "Novo módulo", trigger: "#module-new", keywords: "criar cadastrar" }] },
         { id: "subscription-plans", route: "planos", label: "Planos", group: "catalogo", icon: "Tags-Cash--Streamline-Ultimate.png", module: "/backoffice/assets/js/subscription-plans-page.js", permission: "platform.catalog.manage", commands: [{ id: "novo-plano", label: "Novo plano", trigger: "#plan-new", keywords: "criar oferta preço" }] },
         { id: "users", route: "usuarios", aliases: ["seguranca"], label: "Usuários", group: "equipe", icon: "Multiple-Actions-Setting--Streamline-Ultimate.png", module: "/backoffice/assets/js/users-page.js", permission: "platform.users.view", commands: [{ id: "novo-usuario", label: "Novo usuário", trigger: "#user-invite", keywords: "convidar administrador conta", role: "superadministrador", permission: "platform.security.manage" }] },
@@ -123,7 +124,8 @@
 
     /**
      * Comandos que contêm todas as palavras digitadas (no nome, na página, na área ou nas
-     * palavras-chave). O nome que começa pelo texto vem primeiro, depois o que tem uma palavra
+     * palavras-chave). Vem primeiro o nome que o texto completa sem outra palavra ("modulo" acha "Módulos"
+     * antes de "Módulos por plano"), depois o que começa pelo texto e o que tem uma palavra
      * começando por ele; sem texto, devolve todos na ordem do registro.
      */
     const matchCommands = (commands, query) => {
@@ -132,8 +134,8 @@
         const words = text.split(/\s+/);
         const rank = (command) => {
             const label = searchText(command.label);
-            if (label.startsWith(text)) return 0;
-            return label.split(/\s+/).some((word) => word.startsWith(words[0])) ? 1 : 2;
+            if (label.startsWith(text)) return label.includes(" ", text.length) ? 1 : 0;
+            return label.split(/\s+/).some((word) => word.startsWith(words[0])) ? 2 : 3;
         };
         return commands
             .filter((command) => { const haystack = searchText(`${command.label} ${command.hint} ${command.area} ${command.keywords}`); return words.every((word) => haystack.includes(word)); })
