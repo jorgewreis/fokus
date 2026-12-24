@@ -317,7 +317,10 @@
                 const link = document.createElement("link");
                 link.rel = "stylesheet";
                 link.dataset.pageCss = pageId;
-                link.href = style.href;
+                // O servidor guarda os estilos no navegador por anos: a versão do roteador renova todos a cada publicação.
+                const address = new URL(style.getAttribute("href"), location.origin);
+                address.searchParams.set("v", ASSET_VERSION);
+                link.href = address.href;
                 document.head.append(link);
             });
 

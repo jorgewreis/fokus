@@ -232,3 +232,12 @@ test('o resumo avisa a inadimplência e leva aos pagamentos', async ({ page }) =
     await page.getByRole('button', { name: 'Ver pagamentos' }).click();
     await expect(page.getByRole('tab', { name: 'Pagamentos' })).toHaveAttribute('aria-selected', 'true');
 });
+
+test('o estilo da página acompanha a versão do roteador, para o navegador não usar o antigo', async ({ page }) => {
+    await open(page);
+    const style = page.locator('link[data-page-css]');
+    await expect(style).toHaveCount(1);
+    // O index.html retira as tags de script depois de carregá-las: a versão é lida do arquivo servido.
+    const version = /backoffice-router\.js\?v=([\w-]+)/.exec(await (await page.request.get('/backoffice/index.html')).text())[1];
+    expect(new URL(await style.getAttribute('href'), page.url()).searchParams.get('v')).toBe(version);
+});
