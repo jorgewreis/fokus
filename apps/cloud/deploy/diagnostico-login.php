@@ -46,6 +46,13 @@ try {
                 ->map(fn ($item) => $item->code.' '.$item->status.(in_array($item->id, $usable, true) ? '' : ' (sem acesso)'))->implode(', ') ?: 'sem assinatura')."\n";
         }
     }
+    foreach (['Fokus Law' => ['law', 'fokus-law'], 'Fokus Lead' => ['lead', 'fokus-lead']] as $name => $codes) {
+        $clients = DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')
+            ->join('companies as company', 'company.id', '=', 'subscription.company_id')->whereNull('company.deleted_at')->whereIn('product.code', $codes);
+        $total = (clone $clients)->distinct()->count('company.id');
+        $active = (clone $clients)->where('company.status', 'ativa')->where(fn ($query) => SubscriptionAccess::usable($query))->distinct()->count('company.id');
+        echo $name.': '.$total.' empresa(s) com assinatura, '.$active." com acesso em uso\n";
+    }
     $lawAddress = (string) config('services.fokus_oidc.redirect_uri');
     echo 'Endereço do módulo novo do Fokus Law configurado: '.($lawAddress !== '' ? 'sim' : 'não')."\n";
 } finally {
