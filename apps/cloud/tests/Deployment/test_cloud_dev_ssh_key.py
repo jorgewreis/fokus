@@ -65,6 +65,19 @@ class CloudDevSshKeyTests(unittest.TestCase):
                           for item in (path, rebuilt)]
                 self.assertEqual(public[0], public[1])
 
+    def test_reads_the_server_key_whole_wrapped_or_alone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'host'
+            subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', path], check=True)
+            key = path.with_suffix('.pub').read_text().split()[1]
+        line = f'203.0.113.9 ssh-ed25519 {key}'
+        for value in (line, key, f'{line} root@srv', f'{line[:60]}\r\n{line[60:]}\n', f'{line[:24]}\n{line[24:]}'):
+            with self.subTest(value.replace(key, 'chave')):
+                self.assertEqual(reader.parse_host_key(value, '203.0.113.9'), f'{line}\n')
+        for value in ('', line[:-1], line[:60], f'{key}A'):
+            with self.assertRaises(reader.KeyFormatError):
+                reader.parse_host_key(value, '203.0.113.9')
+
     def test_rejects_incomplete_or_wrong_value_without_leaking_it(self):
         for value in ('', self.b64[:300], self.b64[200:], 'ssh-ed25519 AAAAC3Nza outro valor'):
             with self.subTest(len(value)):

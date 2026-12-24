@@ -86,12 +86,7 @@ jobs:
           install -d -m 700 ~/.ssh
           # Confere os dois antes de parar, para apontar de uma vez tudo o que precisa ser recadastrado.
           failed=0
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          if [ -n "$(ssh-keygen -F "$DEPLOY_SSH_HOST_PUBLIC" -f ~/.ssh/known_hosts 2>/dev/null)" ] && ssh-keygen -l -f ~/.ssh/known_hosts >/dev/null 2>&1; then
-            echo "CLOUD_DEV_SSH_KNOWN_HOSTS: formato correto."
-          else
-            echo "::error::CLOUD_DEV_SSH_KNOWN_HOSTS está incompleto, quebrado em duas linhas ou não é do endereço de CLOUD_DEV_SSH_HOST; cadastre em uma linha só."; failed=1
-          fi
+          python3 deploy/cloud-dev/read_ssh_key.py --known-hosts ~/.ssh/known_hosts || failed=1
           if ! python3 deploy/cloud-dev/read_ssh_key.py ~/.ssh/id_ed25519; then failed=1
           elif ! ssh-keygen -y -P '' -f ~/.ssh/id_ed25519 >/dev/null 2>&1; then
             echo "::error::CLOUD_DEV_SSH_KEY_B64 não contém uma chave inteira; cadastre de novo."; failed=1
