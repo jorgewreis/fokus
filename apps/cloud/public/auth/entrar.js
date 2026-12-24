@@ -146,20 +146,23 @@
     studentBox.hidden = !url;
   };
   unitSelect?.addEventListener('change', syncStudentSignup);
-  // Cada sistema mostra só as empresas dele. Sem nenhuma, o campo some. A escolha feita enquanto a lista carrega é mantida.
+  // Cada sistema mostra só as empresas dele. Sem nenhuma, o campo some. Trocar de sistema desfaz a escolha; a chegada da
+  // lista mantém a que já foi feita. O valor é o identificador, porque duas empresas podem ter o mesmo nome.
+  let shownSystem = null;
   function syncUnitField() {
     if (!unitSelect) return;
     const list = units[chosenSystem()];
-    const current = unitSelect.value;
+    const current = shownSystem === chosenSystem() ? unitSelect.selectedOptions[0] : null;
+    shownSystem = chosenSystem();
     const options = list.map((unit) => {
-      const option = new Option(unit.name, unit.name);
+      const option = new Option(unit.name, unit.companyId || unit.name);
       if (unit.companyId) option.dataset.empresa = unit.companyId;
       if (unit.modulos) option.dataset.modulos = unit.modulos;
       if (unit.estudantesUrl) option.dataset.estudantesUrl = unit.estudantesUrl;
       return option;
     });
     unitSelect.replaceChildren(unitSelect.options[0], ...options);
-    unitSelect.value = list.some((unit) => unit.name === current) ? current : '';
+    unitSelect.value = window.FokusLoginUnit.keptValue(options, current);
     unitField.hidden = !list.length;
     syncStudentSignup();
   }
