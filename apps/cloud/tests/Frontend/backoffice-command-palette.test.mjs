@@ -40,27 +40,21 @@ test('cada página do menu do perfil vira um comando "ir para", com endereço e 
 
 test('ações só aparecem para quem pode abrir a página e cumpre a regra da ação', () => {
     assert.deepEqual(labels(commandsFor(superAdmin), 'action'), [
-        'Nova empresa', 'Nova assinatura', 'Reembolsos', 'Conciliação', 'Novo voucher', 'Novo produto', 'Novo módulo', 'Novo plano', 'Novo usuário',
+        'Nova empresa', 'Nova assinatura', 'Novo voucher', 'Novo produto', 'Novo módulo', 'Novo plano', 'Novo usuário',
     ]);
     // O perfil comercial abre Usuários, mas só o superadministrador com platform.security.manage convida.
     const commercialActions = labels(commandsFor(commercialAdmin), 'action');
     assert.ok(!commercialActions.includes('Novo usuário'));
     assert.ok(commercialActions.includes('Nova assinatura'));
-    assert.ok(commercialActions.includes('Reembolsos'));
     // Cadastrar empresa exige platform.companies.manage no servidor: quem só consulta não vê a ação.
     assert.ok(!commercialActions.includes('Nova empresa'));
     // Só platform.access: abre Hoje e Empresas, sem nenhuma ação.
     assert.deepEqual(labels(commandsFor(minimal), 'action'), []);
-    // Reembolsos e Conciliação são abas de Pagamentos com permissão própria.
-    const payments = (...extra) => labels(commandsFor({ admin: commercialAdmin.admin, permissions: ['platform.payments.view', ...extra] }), 'action');
-    assert.deepEqual(payments(), []);
-    assert.deepEqual(payments('platform.refunds.request'), ['Reembolsos']);
-    assert.deepEqual(payments('platform.reconciliation.view'), ['Conciliação']);
 });
 
 test('toda ação aponta para um controle que existe na página dela', async () => {
     const actions = commandsFor(superAdmin).filter((command) => command.kind === 'action');
-    assert.ok(actions.length >= 9);
+    assert.ok(actions.length >= 7);
     for (const command of actions) {
         assert.match(command.id, /^[a-z0-9-]+$/);
         assert.match(command.trigger, /^#[a-z0-9-]+$/, command.id);
@@ -77,8 +71,9 @@ test('a busca ignora acentos e maiúsculas e exige todas as palavras', () => {
     assert.deepEqual(matched(superAdmin, 'nova emp'), ['Nova empresa']);
     assert.deepEqual(matched(superAdmin, 'conciliacao'), ['Conciliação']);
     // A área e as palavras-chave também contam: "cobranca" acha o que está na área Cobrança.
-    assert.deepEqual(matched(superAdmin, 'cobranca').sort(), ['Assinaturas', 'Conciliação', 'Nova assinatura', 'Novo voucher', 'Pagamentos', 'Reembolsos', 'Vouchers'].sort());
+    assert.deepEqual(matched(superAdmin, 'cobranca').sort(), ['Assinaturas', 'Conciliação', 'Fila de trabalho', 'Nova assinatura', 'Novo voucher', 'Pagamentos', 'Reembolsos', 'Vouchers'].sort());
     assert.deepEqual(matched(superAdmin, 'estorno'), ['Reembolsos']);
+    assert.deepEqual(matched(superAdmin, 'atraso'), ['Fila de trabalho']);
     assert.deepEqual(matched(superAdmin, 'abrir reembolsos'), ['Reembolsos']);
     assert.deepEqual(matched(superAdmin, 'ir para vouchers'), ['Vouchers']);
     assert.deepEqual(matched(superAdmin, 'zzz inexistente'), []);

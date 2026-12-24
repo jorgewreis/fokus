@@ -1,7 +1,8 @@
 import type { PageContext } from '../page-context';
-import { day, moment, money, paymentStatus } from './format';
+import { day, moment, money } from '../shared/format';
+import { paymentStatus } from './format';
 import { PagedPanel } from './paged-panel';
-import { Status } from './parts';
+import { Status } from '../shared/parts';
 import type { Payment } from './types';
 
 const COLUMNS = [

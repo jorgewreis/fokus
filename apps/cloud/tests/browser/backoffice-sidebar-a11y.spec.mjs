@@ -5,7 +5,7 @@ import { areas } from './support/backoffice-navigation.mjs';
 // Tudo sai do registro de páginas (backoffice-router.js).
 const superAdmin = {
     id: 'PAD_TEST', name: 'Admin Teste', role: 'superadministrador',
-    permissions: ['platform.security.manage', 'platform.catalog.manage', 'platform.catalog.publish', 'platform.users.view', 'platform.subscriptions.manage', 'platform.payments.view', 'platform.vouchers.manage', 'platform.product_interests.manage'],
+    permissions: ['platform.security.manage', 'platform.catalog.manage', 'platform.catalog.publish', 'platform.users.view', 'platform.subscriptions.manage', 'platform.payments.view', 'platform.refunds.request', 'platform.reconciliation.view', 'platform.vouchers.manage', 'platform.product_interests.manage'],
 };
 const routeAdmin = (page, admin = superAdmin) => page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ json: { admin } }));
 
@@ -36,7 +36,7 @@ test('menu tem marco nomeado, nomes acessíveis e aria-current', async ({ page }
     const groups = [
         ['Hoje', []],
         ['Clientes', ['Empresas', 'Interessados']],
-        ['Cobrança', ['Assinaturas', 'Pagamentos', 'Vouchers']],
+        ['Cobrança', ['Fila de trabalho', 'Assinaturas', 'Pagamentos', 'Reembolsos', 'Conciliação', 'Vouchers']],
         ['Catálogo', ['Visão geral', 'Produtos', 'Módulos', 'Planos']],
         ['Equipe e acessos', ['Usuários', 'Controle de acessos']],
         ['Auditoria e saúde', ['Visão geral', 'Atividade recente']],
@@ -65,8 +65,8 @@ test('menu é operável por teclado com foco visível âmbar', async ({ page }) 
     const finance = areas(page).getByRole('link', { name: 'Cobrança' });
     await finance.focus();
     await page.keyboard.press('Enter');
-    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'subscriptions');
-    await expect(page).toHaveURL(/\/backoffice\/assinaturas$/);
+    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'billing-queue');
+    await expect(page).toHaveURL(/\/backoffice\/cobranca$/);
 
     const payments = areas(page).getByRole('link', { name: 'Pagamentos' });
     await payments.focus();
@@ -78,10 +78,10 @@ test('menu é operável por teclado com foco visível âmbar', async ({ page }) 
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'pagamentos');
     await expect(areas(page).getByRole('link', { name: 'Pagamentos' })).toHaveAttribute('aria-current', 'page');
 
-    // Depois de Pagamentos vem Vouchers, na ordem do registro.
+    // Depois de Pagamentos vem Reembolsos, na ordem do registro.
     await areas(page).getByRole('link', { name: 'Pagamentos' }).focus();
     await page.keyboard.press('Tab');
-    await expect(areas(page).getByRole('link', { name: 'Vouchers' })).toBeFocused();
+    await expect(areas(page).getByRole('link', { name: 'Reembolsos' })).toBeFocused();
 });
 
 test('menu recolhe para os ícones e expande, sem perder a página', async ({ page }) => {
@@ -110,13 +110,13 @@ test('menu recolhe para os ícones e expande, sem perder a página', async ({ pa
 
     // A escolha vale para as próximas páginas.
     await areas(page).getByRole('link', { name: 'Cobrança' }).click();
-    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'subscriptions');
+    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'billing-queue');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
     await toggle.focus();
     await page.keyboard.press('Space');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(areas(page).getByRole('link', { name: 'Assinaturas' })).toHaveAttribute('aria-current', 'page');
+    await expect(areas(page).getByRole('link', { name: 'Fila de trabalho' })).toHaveAttribute('aria-current', 'page');
 });
 
 test('em notebook o menu começa recolhido e o conteúdo ocupa a largura', async ({ page }) => {

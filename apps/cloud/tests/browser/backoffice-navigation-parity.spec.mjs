@@ -11,7 +11,7 @@ const commercialPermissions = [
     'platform.product_interests.manage', 'platform.users.view',
 ];
 // Eventos do sistema (REI-792) entra no fim de Auditoria e saúde, com platform.audit.view_all.
-const allPages = ['platform-dashboard-final', 'companies', 'product-interests', 'subscriptions', 'pagamentos', 'vouchers', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'users', 'audit-access', 'audit-overview', 'audit-activity', 'audit-events'];
+const allPages = ['platform-dashboard-final', 'companies', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'users', 'audit-access', 'audit-overview', 'audit-activity', 'audit-events'];
 const profiles = [
     {
         name: 'superadministrador',
@@ -23,7 +23,7 @@ const profiles = [
         name: 'administrador_comercial',
         admin: { id: 'PAD_COMERCIAL', name: 'Comercial Teste', role: 'administrador_comercial', permissions: commercialPermissions },
         modules: ['Hoje', 'Clientes', 'Cobrança', 'Catálogo', 'Equipe e acessos'],
-        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'subscriptions', 'pagamentos', 'vouchers', 'catalog-overview', 'modules', 'subscription-plans', 'users'],
+        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-overview', 'modules', 'subscription-plans', 'users'],
     },
     {
         name: 'somente platform.access',

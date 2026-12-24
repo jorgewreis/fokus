@@ -1,5 +1,6 @@
-import { activityDetail, activityLabel, civilDay, count, day, moment, money, subscriptionStatus } from './format';
-import { Empty, Metric, Panel, Status } from './parts';
+import { civilDay, count, day, moment, money } from '../shared/format';
+import { activityDetail, activityLabel, subscriptionStatus } from './format';
+import { Empty, Metric, Panel, Status } from '../shared/parts';
 import type { CompanyRecord, LawUnit } from './types';
 
 export function SummaryTab({ record, onOpenUnit, onOpenPayments }: { record: CompanyRecord; onOpenUnit: (unit: LawUnit) => void; onOpenPayments: (() => void) | null }) {
@@ -29,7 +30,7 @@ export function SummaryTab({ record, onOpenUnit, onOpenPayments }: { record: Com
                 </div>
             )}
 
-            <dl className="company-record-metrics">
+            <dl className="backoffice-metrics">
                 <Metric label="Mensalidade" value={money(monthly)} note={count(current.length, 'assinatura em vigor', 'assinaturas em vigor')} />
                 <Metric label="Pessoas ativas" value={record.people.toLocaleString('pt-BR')} note="Com acesso à empresa" />
                 <Metric label="Módulos do Law" value={String(law.contract?.modules.length ?? 0)} note={law.contract?.plan_name ?? 'Sem plano do Law'} />

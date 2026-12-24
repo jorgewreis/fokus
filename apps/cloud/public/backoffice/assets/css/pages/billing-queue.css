@@ -1,0 +1,92 @@
+/*
+ * Fila de trabalho da cobrança: a página em React (resources/js/backoffice/billing-queue).
+ *
+ * Cabeçalho, abas, indicadores, painel, filtros, tabela e selos vêm de
+ * components/list-page.css. Aqui ficam só as peças próprias da fila. Só tokens.
+ */
+html[data-role="admin"] .billing-queue-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-self: flex-end;
+    gap: 8px;
+}
+html[data-role="admin"] .billing-queue-tabs {
+    display: contents;
+}
+
+/* Tipo de item: botões que ficam pressionados, com a contagem ao lado do nome. */
+html[data-role="admin"] .billing-queue-kinds {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+html[data-role="admin"] .billing-queue-kind {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--bo-line);
+    border-radius: var(--radius-control);
+    background: var(--bo-surface);
+    color: var(--bo-ink);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+    cursor: pointer;
+    transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
+}
+html[data-role="admin"] .billing-queue-kind:hover {
+    background: var(--bo-surface-subtle);
+}
+html[data-role="admin"] .billing-queue-kind[aria-pressed="true"] {
+    border-color: var(--bo-ink);
+    background: var(--bo-ink);
+    color: var(--bo-surface);
+}
+html[data-role="admin"] .billing-queue-kind span {
+    color: var(--bo-ink-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+html[data-role="admin"] .billing-queue-kind[aria-pressed="true"] span {
+    color: inherit;
+}
+
+/* O selo ocupa sempre a mesma largura: os títulos ficam alinhados de uma linha para a outra. */
+html[data-role="admin"] .billing-queue-event {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+}
+html[data-role="admin"] .billing-queue-event > .backoffice-status {
+    justify-self: start;
+}
+html[data-role="admin"] .billing-queue-open {
+    color: var(--bo-ink);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--bo-line);
+    text-underline-offset: 3px;
+    white-space: nowrap;
+}
+html[data-role="admin"] .billing-queue-open:hover {
+    text-decoration-color: currentColor;
+}
+
+/* Em painel estreito as linhas viram cartões: o selo fica acima do que houve. */
+@container backoffice-list (max-width: 719px) {
+    html[data-role="admin"] .billing-queue-event {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-role="admin"] .billing-queue-kind {
+        transition: none;
+    }
+}

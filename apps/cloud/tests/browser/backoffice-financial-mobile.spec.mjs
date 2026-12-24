@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 for (const width of [320, 375, 1440]) {
-    for (const [route, pageId] of [['pagamentos', 'pagamentos'], ['vouchers', 'vouchers']]) {
+    for (const [route, pageId] of [['pagamentos', 'pagamentos'], ['conciliacao', 'reconciliation'], ['reembolsos', 'refunds'], ['vouchers', 'vouchers']]) {
         test(`${route}: filtros acessíveis e contidos em ${width}px`, async ({ page }) => {
             await page.setViewportSize({ width, height: 900 });
             await page.route('**/*', (route) => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
@@ -10,47 +10,47 @@ for (const width of [320, 375, 1440]) {
             await page.mouse.move(width - 10, 890);
             await page.goto(`/backoffice/${route}`);
             await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', pageId);
-            const forms = route === 'pagamentos'
-                ? [['#billing-payments-filter-form', '#billing-payments-query', null], ['#billing-reconciliation-filter-form', '#billing-reconciliation-query', '#billing-reconciliation-tab'], ['#billing-refunds-filter-form', '#billing-refunds-query', '#billing-refunds-tab']]
-                : [['#voucher-filter-form', '#voucher-search', null]];
-            for (const [formSelector, searchSelector, tabSelector] of forms) {
-                if (tabSelector) await page.locator(tabSelector).click();
-                const form = page.locator(formSelector);
-                await expect(form).toBeVisible();
-                const controls = form.locator('input, select, button');
-                // REI-792 4b: Pagamentos segue a "Página de lista"; o cartão dos filtros é o painel
-                // da lista (.backoffice-list-panel) e "Limpar filtros" só aparece com filtro ativo.
-                const measure = (control) => control.evaluate((element) => {
-                    const rect = (item) => { const r = item.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; };
-                    return { control: rect(element), card: rect(element.closest('.fs-card-panel, .backoffice-list-panel')), viewport: innerWidth };
-                });
-                const expectContained = (bounds) => {
-                    expect(bounds.control.width).toBeGreaterThan(0);
-                    expect(bounds.control.left).toBeGreaterThanOrEqual(bounds.card.left - 1);
-                    expect(bounds.control.right).toBeLessThanOrEqual(bounds.card.right + 1);
-                    expect(bounds.control.right).toBeLessThanOrEqual(bounds.viewport + 1);
-                };
-                const deferred = [];
-                for (let i = 0; i < await controls.count(); i++) {
-                    const control = controls.nth(i);
-                    // Só "Limpar filtros" pode estar oculto sem filtro; ele é medido depois de filtrar.
-                    if (await control.isHidden()) {
-                        await expect(control).toHaveText('Limpar filtros');
-                        deferred.push(control);
-                        continue;
-                    }
-                    expectContained(await measure(control));
+            const [formSelector, searchSelector] = {
+                pagamentos: ['#billing-payments-filter-form', '#billing-payments-query'],
+                conciliacao: ['#billing-reconciliation-filter-form', '#billing-reconciliation-query'],
+                reembolsos: ['#billing-refunds-filter-form', '#billing-refunds-query'],
+                vouchers: ['#voucher-filter-form', '#voucher-search'],
+            }[route];
+            const form = page.locator(formSelector);
+            await expect(form).toBeVisible();
+            const controls = form.locator('input, select, button');
+            // REI-792 4b: Pagamentos segue a "Página de lista"; o cartão dos filtros é o painel
+            // da lista (.backoffice-list-panel) e "Limpar filtros" só aparece com filtro ativo.
+            const measure = (control) => control.evaluate((element) => {
+                const rect = (item) => { const r = item.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; };
+                return { control: rect(element), card: rect(element.closest('.fs-card-panel, .backoffice-list-panel')), viewport: innerWidth };
+            });
+            const expectContained = (bounds) => {
+                expect(bounds.control.width).toBeGreaterThan(0);
+                expect(bounds.control.left).toBeGreaterThanOrEqual(bounds.card.left - 1);
+                expect(bounds.control.right).toBeLessThanOrEqual(bounds.card.right + 1);
+                expect(bounds.control.right).toBeLessThanOrEqual(bounds.viewport + 1);
+            };
+            const deferred = [];
+            for (let i = 0; i < await controls.count(); i++) {
+                const control = controls.nth(i);
+                // Só "Limpar filtros" pode estar oculto sem filtro; ele é medido depois de filtrar.
+                if (await control.isHidden()) {
+                    await expect(control).toHaveText('Limpar filtros');
+                    deferred.push(control);
+                    continue;
                 }
-                const search = page.locator(searchSelector);
-                await search.fill('Filtro sintético');
-                await expect(search).toHaveValue('Filtro sintético');
-                const listRequest = page.waitForRequest((request) => request.method() === 'GET' && new URL(request.url()).searchParams.get(route === 'vouchers' ? 'search' : 'q') === 'Filtro sintético');
-                await search.press('Enter');
-                await listRequest;
-                for (const control of deferred) {
-                    await expect(control).toBeVisible();
-                    expectContained(await measure(control));
-                }
+                expectContained(await measure(control));
+            }
+            const search = page.locator(searchSelector);
+            await search.fill('Filtro sintético');
+            await expect(search).toHaveValue('Filtro sintético');
+            const listRequest = page.waitForRequest((request) => request.method() === 'GET' && new URL(request.url()).searchParams.get(route === 'vouchers' ? 'search' : 'q') === 'Filtro sintético');
+            await search.press('Enter');
+            await listRequest;
+            for (const control of deferred) {
+                await expect(control).toBeVisible();
+                expectContained(await measure(control));
             }
         });
     }

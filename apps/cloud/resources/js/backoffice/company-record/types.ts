@@ -1,4 +1,3 @@
-export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'secondary';
 export type UnitState = 'atualizada' | 'desatualizada' | 'sem_envio' | 'sem_vinculo';
 
 export interface UnitModule {
@@ -103,9 +102,4 @@ export interface AuditEvent {
     actor_type: string;
     actor_name: string | null;
     created_at: string;
-}
-
-export interface Page<T> {
-    data: T[];
-    meta: { total: number; current_page: number; last_page: number };
 }

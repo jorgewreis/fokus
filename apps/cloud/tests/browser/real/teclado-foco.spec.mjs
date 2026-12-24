@@ -30,17 +30,15 @@ test('teclado alcança as ações financeiras e o foco volta a quem abriu cada c
     await expect(drawer).toBeHidden();
     await expect(page.locator(`#billing-payments-list [data-billing-detail="${paymentKey}"]`)).toBeFocused();
 
-    // Aba de reembolsos: Shift+Tab até a aba ativa e setas até Reembolsos
-    // (as abas ativam ao receber foco pelas setas, padrão WAI-ARIA automático).
-    await tabTo(page, page.locator('#billing-tabs .fs-nav-link.is-active'), { reverse: true });
+    // Abas da área: Shift+Tab até Reembolsos e Enter abre a página, com o foco na aba dela.
+    const refundsTab = page.locator('.backoffice-list-tabs').getByRole('link', { name: 'Reembolsos' });
+    await tabTo(page, refundsTab, { reverse: true });
     let listed = page.waitForResponse(isRefundList);
-    for (let presses = 0; presses < 4; presses += 1) {
-        if (await page.locator('#billing-refunds-tab').evaluate((element) => element === document.activeElement)) break;
-        await page.keyboard.press('ArrowRight');
-    }
-    await expect(page.locator('#billing-refunds-tab')).toBeFocused();
+    await page.keyboard.press('Enter');
     await listed;
-    await expect(page.locator('#billing-refunds-tab')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'refunds');
+    await expect(refundsTab).toBeFocused();
+    await expect(refundsTab).toHaveAttribute('aria-current', 'page');
     await expect(page.locator('#billing-refunds-panel')).toBeVisible();
 
     // Filtro pelo teclado: Tab até a busca, digita e Enter envia o formulário.

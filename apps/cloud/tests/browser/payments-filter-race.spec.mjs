@@ -12,8 +12,7 @@ for (const kind of ['payments', 'reconciliation', 'refunds']) {
         const data = query ? [{ id: query, company_name: query, status: 'aprovado', amount: 10, currency: 'BRL' }] : [];
         await route.fulfill({ json: { data, meta: { current_page: 1, per_page: 15, total: data.length, last_page: 1 } } }).catch(() => {});
     });
-    await page.goto('/backoffice/pagamentos');
-    if (kind !== 'payments') await page.locator(`#billing-${kind}-tab`).click();
+    await page.goto(`/backoffice/${{ payments: 'pagamentos', reconciliation: 'conciliacao', refunds: 'reembolsos' }[kind]}`);
     await expect.poll(() => seen.includes('')).toBe(true);
     await page.locator(`#billing-${kind}-query`).fill('antigo');
     await page.locator(`#billing-${kind}-filter-form`).evaluate((form) => form.requestSubmit());

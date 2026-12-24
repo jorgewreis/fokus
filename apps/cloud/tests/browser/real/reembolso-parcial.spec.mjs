@@ -34,8 +34,8 @@ test('reembolso parcial passa por solicitação, aprovação e execução com pe
     expect(createdResponse.status()).toBe(201);
     const refund = await createdResponse.json();
     expect(refund).toMatchObject({ status: 'solicitado', amount: PARTIAL_AMOUNT, payment_id: payment.id, requested_by_platform_admin_id: data.admins.requester.id });
-    await expect(page.locator('#billing-message')).toContainText('registrada para aprovação');
-    await expect(page.locator('#billing-refunds-tab')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#backoffice-toast-container')).toContainText('registrada para aprovação');
+    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'refunds');
 
     // Quem solicitou vê a solicitação, mas não pode decidir sobre ela.
     await openRefundDetail(page, payment.provider_payment_id);
