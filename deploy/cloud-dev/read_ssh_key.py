@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Lê a chave SSH do secret CLOUD_DEV_SSH_KEY_B64 mesmo colada com sobras do terminal.
+
+Aceita base64 em uma ou várias linhas, com espaços, caracteres invisíveis, comando ou prompt em volta, e também a
+chave OpenSSH sem base64. Em erro, descreve só o formato do que chegou (tamanho, começo e fim), nunca o conteúdo.
+"""
+import base64
+import os
+import re
+import sys
+from pathlib import Path
+
+BEGIN = '-----BEGIN OPENSSH PRIVATE KEY-----'
+END = '-----END OPENSSH PRIVATE KEY-----'
+MARKER = 'LS0tLS1CRUdJTi'  # base64 de "-----BEGIN"
+
+
+class KeyFormatError(ValueError):
+    pass
+
+
+def rebuild(text: str) -> str:
+    """Refaz a chave a partir do texto entre os marcadores, sem depender das quebras de linha."""
+    start, end = text.find(BEGIN), text.find(END)
+    if start < 0 or end < start:
+        raise KeyFormatError('faltam o começo ou o fim da chave')
+    body = re.sub(r'[^A-Za-z0-9+/=]', '', text[start + len(BEGIN):end])
+    return '\n'.join([BEGIN, *re.findall('.{1,70}', body), END, ''])
+
+
+def parse(value: str) -> str:
+    if BEGIN in value:
+        return rebuild(value)
+    # Limpa antes de procurar o começo: a sobra pode estar dentro dele.
+    clean = re.sub(r'[^A-Za-z0-9+/]', '', value)
+    start = clean.find(MARKER)
+    if start < 0:
+        raise KeyFormatError('não começa como a chave gerada no servidor; parece outro valor')
+    clean = clean[start:]
+    decoded = base64.b64decode(clean[:len(clean) // 4 * 4])
+    tail = clean[len(clean) // 4 * 4:]
+    if len(tail) > 1:
+        decoded += base64.b64decode(tail + '=' * (4 - len(tail)))
+    return rebuild(decoded.decode('latin-1'))
+
+
+def describe(value: str) -> str:
+    clean = re.sub(r'[^A-Za-z0-9+/=]', '', value)
+    return (f'chegaram {len(clean)} caracteres úteis (o normal é cerca de 560) em {len(value.splitlines())} linha(s); '
+            f'começo esperado: {"sim" if MARKER in clean or BEGIN in value else "não"}')
+
+
+def main() -> int:
+    value = os.environ.get('DEPLOY_SSH_KEY_B64', '')
+    try:
+        key = parse(value)
+    except KeyFormatError as error:
+        print(f'::error::CLOUD_DEV_SSH_KEY_B64: {error}; {describe(value)}.', file=sys.stderr)
+        return 1
+    target = Path(sys.argv[1])
+    descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, 'w', encoding='ascii') as handle:
+        handle.write(key)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
