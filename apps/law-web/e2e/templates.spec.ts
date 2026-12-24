@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { authorization, mockApi, signedIn, type Replies } from './support';
 
 const templateId = '6f1c0f7e-6a1e-4d55-9d7b-2a3b4c5d6e7f';
@@ -34,28 +34,146 @@ test('hides the expedition templates from profiles that do not manage the catalo
   expect(calls.some((call) => call.key.includes('expedition-templates'))).toBe(false);
 });
 
-test('publishes a new version as a draft and compares it with the previous one', async ({ page }) => {
-  const calls = await mockApi(page, {
-    ...lead,
-    [`POST /workspaces/space/expedition-templates/${templateId}/versions`]: { status: 200, body: template },
-  });
+const forecast = (_url: URL, body: unknown) => ({ status: 200, body: { start: '2027-03-01T15:00:00.000Z', dues: (body as { tasks: unknown[] }).tasks.map((_, index) => `2027-03-0${index + 3}T23:59:59.000Z`) } });
+const act = (name: string, suggested: string | null) => ({ act: name, enabled: true, sectorId: null, sectorArchived: false, templateId: suggested, movements: [], uses: 0 });
+const builder: Replies = {
+  ...lead,
+  'GET /sector-move-acts': { status: 200, body: { sectors: [], entrySectorId: null, acts: [act('Despacho', templateId), act('Decisão', null)] } },
+  'PUT /sector-move-acts': (_url: URL, body: unknown) => ({ status: 200, body: { acts: (body as { acts: object[] }).acts.map((item) => ({ ...act('', null), ...item, movements: [] })) } }),
+  'POST /workspaces/space/expedition-templates/forecast': forecast,
+  [`POST /workspaces/space/expedition-templates/${templateId}/versions`]: { status: 200, body: { ...template, currentVersion: 3 } },
+};
+const editTemplate = async (page: Page) => {
   await page.goto('/templates');
-  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
+  await page.getByLabel('Ações de Expedição padrão').click();
+  await page.getByRole('dialog', { name: 'Ações de Expedição padrão' }).getByRole('button', { name: 'Editar' }).click();
+};
+
+test('lists the templates as a chain of tasks, with the act that suggests each one', async ({ page }) => {
+  await mockApi(page, builder);
+  await page.goto('/templates');
   await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('link', { name: 'Modelos', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('tab', { name: 'Expedições 1' })).toHaveAttribute('aria-selected', 'true');
+  const card = page.getByRole('list', { name: 'Modelos de expedição' }).locator(':scope > li');
+  await expect(card).toContainText('Sugerido em Despacho · 2 tarefas');
+  await expect(card.locator('.template-chain span')).toHaveText(['Intimar', 'Publicar']);
+});
 
-  await page.getByRole('button', { name: 'Nova versão', exact: true }).click();
-  const editor = page.getByRole('form', { name: 'Nova versão de Expedição padrão' });
-  await editor.getByRole('button', { name: 'Remover tarefa 2' }).click();
-  await editor.getByRole('button', { name: 'Adicionar tarefa' }).click();
-  await editor.getByRole('combobox', { name: 'Tarefa 2', exact: true }).selectOption('Ouvir partes');
-  await expect(editor.getByLabel('Prazo da tarefa 2')).toHaveText('4 dias');
-  await expect(editor.getByText('Incluída: Ouvir partes, em 4 dias')).toBeVisible();
-  await editor.getByRole('button', { name: 'Publicar versão 3' }).click();
+test('builds the next version: order, simultaneous tasks, free options and the act, and saves the draft on the way', async ({ page }) => {
+  const drafts: unknown[] = [];
+  await mockApi(page, builder);
+  await page.route('**/expedition-template-drafts/*', (route) => { drafts.push(route.request().postDataJSON()); return route.fulfill({ status: 204 }); });
+  await editTemplate(page);
+  await expect(page.getByText('Rascunho da versão 3. A versão 2 continua valendo até você publicar.')).toBeVisible();
+  await page.getByLabel('Ato que sugere').selectOption('Decisão');
+  await page.getByLabel('Prioridade mínima').selectOption('high');
 
-  await expect.poll(() => calls.find((call) => call.key.endsWith('/versions'))?.body).toEqual({
-    tasks: [{ title: 'Intimar', dueInDays: 7 }, { title: 'Ouvir partes', dueInDays: 4, taskModelId: 'model-ouvir' }],
-  });
+  await page.getByRole('button', { name: 'Adicionar tarefa' }).click();
+  await page.getByRole('combobox', { name: 'Tarefa', exact: true }).selectOption('Ouvir partes');
+  await page.getByRole('button', { name: 'Adicionar pergunta' }).click();
+  await page.getByLabel('Texto da pergunta 1').fill('Como enviar?');
+  await page.getByLabel('Opção 1 da pergunta 1').fill('Pelo sistema');
+  await page.getByLabel('Opção 2 da pergunta 1').fill('Por e-mail');
+  const third = page.getByRole('article', { name: 'Ouvir partes' });
+  await third.getByRole('radio', { name: 'Depende' }).check({ force: true });
+  await third.getByLabel('Resposta da condição 1').selectOption({ label: 'Por e-mail' });
+  await third.getByRole('button', { name: 'Pronto' }).click();
+  await expect(third).toContainText('Se “Como enviar?” for “Por e-mail”');
+  await page.getByRole('button', { name: 'Editar Publicar' }).click();
+  await page.getByLabel('Fazer junto com a próxima').check();
+  await expect(page.getByText('Feitas ao mesmo tempo')).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Como vai ficar' })).toContainText('03/03');
+  await expect(page.getByText('Rascunho salvo.')).toBeVisible();
+  expect((drafts.at(-1) as { templateId: string; content: { act: string; tasks: unknown[] } })).toMatchObject({ templateId, content: { act: 'Decisão', minimumPriority: 'high' } });
 
+  await page.getByRole('button', { name: 'Publicar' , exact: true }).click();
+  // "Intimar" e "Publicar" vieram de antes do cadastro de tarefas: a tela pede a escolha.
+  await expect(page.locator('.tasks-alert')).toContainText('Há tarefa fora do cadastro');
+});
+
+test('publishes a version with the steps, the options and the act that suggests it', async ({ page }) => {
+  const models = ['Intimar', 'Publicar'].map((name, index) => ({ ...ouvirModel, id: `m${index}`, name }));
+  const calls = await mockApi(page, { ...builder, 'GET /workspaces/space/task-models': { status: 200, body: [...models, ouvirModel] } });
+  await page.route('**/expedition-template-drafts/*', (route) => route.fulfill({ status: 204 }));
+  await editTemplate(page);
+  await page.getByLabel('Nome', { exact: true }).fill('Expedição revista');
+  await page.getByLabel('Ato que sugere').selectOption('Decisão');
+  await page.getByRole('button', { name: 'Descer Intimar' }).click();
+  await page.getByRole('button', { name: 'Editar Publicar' }).click();
+  await page.getByLabel('Fazer junto com a próxima').check();
+  await page.getByRole('button', { name: 'Publicar', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'publicado, versão 3' })).toBeVisible();
+  expect(calls.find((call) => call.key.endsWith('/versions'))?.body).toMatchObject({ name: 'Expedição revista', minimumPriority: 'low', overdueDaysPerLevel: 5, questions: [],
+    tasks: [{ title: 'Publicar', dueInDays: 4 }, { title: 'Intimar', dueInDays: 4, startsWithPrevious: true }] });
+  const acts = (calls.findLast((call) => call.key === 'PUT /sector-move-acts')?.body as { acts: { act: string; templateId: string | null }[] }).acts;
+  expect(acts.map((item) => [item.act, item.templateId])).toEqual([['Despacho', null], ['Decisão', templateId]]);
+});
+
+test('creates a task without leaving the template, and drops the conditions of a removed question', async ({ page }) => {
+  const created = { ...ouvirModel, id: 'model-novo', name: 'Protocolar' };
+  let models = [ouvirModel];
+  const calls = await mockApi(page, { ...builder, 'GET /workspaces/space/task-models': () => ({ status: 200, body: models }),
+    'POST /workspaces/space/task-models': () => { models = [...models, created]; return { status: 201, body: created }; } });
+  await page.route('**/expedition-template-drafts/*', (route) => route.fulfill({ status: 204 }));
+  await page.goto('/templates');
+  await page.getByRole('button', { name: 'Novo modelo' }).click();
+  await page.getByRole('button', { name: 'Adicionar tarefa' }).click();
+  await page.getByRole('combobox', { name: 'Tarefa', exact: true }).selectOption('Nova tarefa…');
+  const form = page.getByRole('group', { name: 'Nova tarefa' });
+  await form.getByLabel('Nome da tarefa').fill('Protocolar');
+  await form.getByLabel('Prazo em dias').fill('4');
+  await form.getByRole('button', { name: 'Criar tarefa' }).click();
+  const card = page.getByRole('article', { name: 'Protocolar' });
+  await expect(card).toContainText('2 pontos');
+  expect(calls.find((call) => call.key === 'POST /workspaces/space/task-models')?.body).toMatchObject({ name: 'Protocolar', maximumDays: 4, points: 1 });
+
+  await page.getByRole('button', { name: 'Adicionar pergunta' }).click();
+  await page.getByLabel('Texto da pergunta 1').fill('Preso?');
+  await card.getByRole('radio', { name: 'Depende' }).check({ force: true });
+  await page.getByRole('button', { name: 'Remover pergunta 1' }).click();
+  await page.getByLabel('Nome', { exact: true }).fill('Modelo novo');
+  await page.getByRole('button', { name: 'Publicar', exact: true }).click();
+  await expect(page.locator('.tasks-alert')).toContainText('Escolha a pergunta e a resposta de que a tarefa 1 depende');
+});
+
+test('continues and discards a saved draft', async ({ page }) => {
+  let drafts: object[] = [{ id: '20000000-0000-4000-8000-000000000001', templateId: null, updatedAt: '2026-12-20T12:00:00.000Z',
+    content: { name: 'Preparação de audiência', tasks: [{ title: 'Ouvir partes', dueInDays: 4, taskModelId: 'model-ouvir' }], questions: [] } }];
+  const working = { ...ouvirModel, versions: [{ ...ouvirModel.versions[0]!, deadlineRule: 'CPC_219' }] };
+  const calls = await mockApi(page, { ...builder, 'GET /workspaces/space/task-models': { status: 200, body: [working] }, 'GET /workspaces/space/expedition-template-drafts': () => ({ status: 200, body: drafts }),
+    'DELETE /workspaces/space/expedition-template-drafts/20000000-0000-4000-8000-000000000001': () => { drafts = []; return { status: 204 }; } });
+  await page.goto('/templates');
+  const cards = page.getByRole('list', { name: 'Modelos de expedição' }).locator(':scope > li');
+  await expect(cards.first()).toContainText('ainda não pode ser usado');
+  await page.getByLabel('Ações de Preparação de audiência').click();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await expect(page.getByLabel('Nome', { exact: true })).toHaveValue('Preparação de audiência');
+  // O rascunho não guarda a contagem: a previsão usa a do modelo de tarefa.
+  await expect.poll(() => calls.findLast((call) => call.key.endsWith('/forecast'))?.body).toEqual({ tasks: [{ dueInDays: 4, deadlineRule: 'CPC_219' }] });
+  await page.getByRole('button', { name: 'Voltar' }).click();
+  await page.getByLabel('Ações de Preparação de audiência').click();
+  await page.getByRole('button', { name: 'Descartar' }).click();
+  await page.getByRole('button', { name: 'Descartar', exact: true }).last().click();
+  await expect(cards).toHaveCount(1);
+});
+
+test('fits the phone, list and builder', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, builder);
+  await page.goto('/templates');
+  await expect(page.locator('.template-card')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await editTemplate(page);
+  await page.getByRole('button', { name: 'Editar Intimar' }).click();
+  await page.getByRole('button', { name: 'Adicionar pergunta' }).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('compares two published versions', async ({ page }) => {
+  await mockApi(page, lead);
+  await page.goto('/templates');
+  await page.getByLabel('Ações de Expedição padrão').click();
+  await page.getByRole('button', { name: 'Versões' }).click();
   await expect(page.getByText('Prazo alterado: Intimar, de 5 para 7 dias')).toBeVisible();
   await expect(page.getByText('Removida: Certificar, que tinha 2 dias')).toBeVisible();
   await expect(page.getByText('Incluída: Publicar, em 3 dias')).toBeVisible();
@@ -67,70 +185,14 @@ test('archives a model only after an explicit confirmation', async ({ page }) =>
     [`DELETE /workspaces/space/expedition-templates/${templateId}`]: { status: 204 },
   });
   await page.goto('/templates');
-  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
 
-  await page.getByLabel('Mais ações do modelo').click();
-  await page.getByRole('button', { name: 'Arquivar', exact: true }).click();
+  await page.getByLabel('Ações de Expedição padrão').click();
+  await page.getByRole('dialog', { name: 'Ações de Expedição padrão' }).getByRole('button', { name: 'Arquivar' }).click();
   await expect(page.getByRole('region', { name: 'Confirmar arquivamento' })).toBeVisible();
   expect(calls.some((call) => call.key.startsWith('DELETE'))).toBe(false);
   await page.getByRole('button', { name: 'Confirmar arquivamento' }).click();
 
   await expect.poll(() => calls.find((call) => call.key.startsWith('DELETE'))?.body).toEqual({ permanent: false });
-});
-
-test('summarises the templates with indicators and an insight', async ({ page }) => {
-  await mockApi(page, lead);
-  await page.goto('/templates');
-  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
-  const summary = page.getByRole('region', { name: 'Resumo dos modelos' });
-  await expect(summary).toContainText('Modelos ativos1modelo');
-  await expect(summary).toContainText('Versões publicadas2versões');
-  await expect(summary).toContainText('Prazo médio5dias');
-  await expect(summary).toContainText('O modelo “Expedição padrão” é o mais extenso, com 2 tarefas na versão 2');
-});
-
-test('marks a task as conditional on a template question and publishes it with the version', async ({ page }) => {
-  const calls = await mockApi(page, {
-    ...lead,
-    [`POST /workspaces/space/expedition-templates/${templateId}/versions`]: { status: 200, body: template },
-  });
-  await page.goto('/templates');
-  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
-  await page.getByRole('button', { name: 'Nova versão', exact: true }).click();
-  const editor = page.getByRole('form', { name: 'Nova versão de Expedição padrão' });
-  await editor.getByRole('button', { name: 'Adicionar pergunta' }).click();
-  await editor.getByRole('textbox', { name: 'Pergunta 1' }).fill('O réu está preso?');
-  await editor.getByRole('combobox', { name: 'Entrada da tarefa 2' }).selectOption('conditional');
-  await editor.getByRole('combobox', { name: 'Pergunta da condição 1 da tarefa 2' }).selectOption('0');
-  await editor.getByRole('combobox', { name: 'Entrada da tarefa 1' }).selectOption('always');
-  await editor.getByRole('button', { name: 'Adicionar pergunta' }).click();
-  await editor.getByRole('textbox', { name: 'Pergunta 2' }).fill('Há advogado constituído?');
-  await editor.getByRole('button', { name: 'Adicionar condição' }).click();
-  await editor.getByRole('combobox', { name: 'Ligação da condição 2 da tarefa 2' }).selectOption('or');
-  await editor.getByRole('combobox', { name: 'Resposta da condição 2 da tarefa 2' }).selectOption('no');
-  await editor.getByRole('combobox', { name: 'Pergunta da condição 2 da tarefa 2' }).selectOption('1');
-  await editor.getByRole('button', { name: 'Publicar versão 3' }).click();
-  await expect.poll(() => calls.find((call) => call.key.endsWith('/versions'))?.body).toEqual({
-    tasks: [{ title: 'Intimar', dueInDays: 7 }, { title: 'Publicar', dueInDays: 3, entry: 'conditional',
-      conditions: [{ question: 1, answer: 'yes' }, { question: 2, answer: 'no', join: 'or' }] }],
-    questions: ['O réu está preso?', 'Há advogado constituído?'],
-  });
-});
-
-test('refuses a conditional task whose question was removed', async ({ page }) => {
-  const calls = await mockApi(page, lead);
-  await page.goto('/templates');
-  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
-  await page.getByRole('button', { name: 'Nova versão', exact: true }).click();
-  const editor = page.getByRole('form', { name: 'Nova versão de Expedição padrão' });
-  await editor.getByRole('button', { name: 'Adicionar pergunta' }).click();
-  await editor.getByRole('textbox', { name: 'Pergunta 1' }).fill('O réu está preso?');
-  await editor.getByRole('combobox', { name: 'Entrada da tarefa 2' }).selectOption('conditional');
-  await editor.getByRole('combobox', { name: 'Pergunta da condição 1 da tarefa 2' }).selectOption('0');
-  await editor.getByRole('button', { name: 'Remover pergunta 1' }).click();
-  await editor.getByRole('button', { name: 'Publicar versão 3' }).click();
-  await expect(editor.getByRole('alert')).toContainText('Escolha a pergunta da tarefa condicional 2');
-  expect(calls.some((call) => call.key.endsWith('/versions'))).toBe(false);
 });
 
 test('reviews and migrates an open expedition that still uses an older version', async ({ page }) => {
@@ -143,7 +205,8 @@ test('reviews and migrates an open expedition that still uses an older version',
     'POST /workspaces/space/expeditions/exp-1/migrate-template': () => { open = []; return { status: 204 }; },
   });
   await page.goto('/templates');
-  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
+  await page.getByLabel('Ações de Expedição padrão').click();
+  await page.getByRole('button', { name: 'Versões' }).click();
   const section = page.getByRole('region', { name: 'Expedições abertas em versão anterior' });
   await expect(section.getByText('0000832-36.1997.8.19.0001').first()).toBeVisible();
   await expect(section.getByText('1 de 2 tarefas concluídas')).toBeVisible();
@@ -159,17 +222,18 @@ test('reviews and migrates an open expedition that still uses an older version',
 });
 
 test('shows when each task of the published version enters and how its deadline is counted', async ({ page }) => {
-  const conditional = { ...template, versions: [template.versions[0], { number: 2, publishedAt: '2026-12-03T12:00:00.000Z', questions: ['O réu está preso?'], tasks: [
+  const conditional = { ...template, versions: [template.versions[0], { number: 2, publishedAt: '2026-12-03T12:00:00.000Z', questions: [{ text: 'O réu está preso?', options: ['Sim', 'Não'] }], tasks: [
     { position: 1, title: 'Intimar', dueInDays: 1, deadlineRule: 'CPC_219' }, { position: 2, title: 'Publicar', dueInDays: 3, entry: 'optional' },
-    { position: 3, title: 'Escolta', dueInDays: 2, deadlineRule: 'CPP_798', entry: 'conditional', conditions: [{ question: 1, answer: 'no' }] },
+    { position: 3, title: 'Escolta', dueInDays: 2, deadlineRule: 'CPP_798', entry: 'conditional', conditions: [{ question: 1, option: 2 }] },
   ] }] };
   await mockApi(page, { ...lead, 'GET /workspaces/space/expedition-templates': { status: 200, body: [conditional] } });
   await page.goto('/templates');
-  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
+  await page.getByLabel('Ações de Expedição padrão').click();
+  await page.getByRole('button', { name: 'Versões' }).click();
   const rows = page.getByRole('table', { name: 'Tarefas da versão 2' }).locator('tbody tr');
   await expect(rows.nth(0)).toContainText('1 dia útil');
   await expect(rows.nth(0)).toContainText('Sempre');
   await expect(rows.nth(1)).toContainText('Se quem cria marcar');
   await expect(rows.nth(2)).toContainText('2 dias corridos');
-  await expect(rows.nth(2)).toContainText('Se “O réu está preso?” for não');
+  await expect(rows.nth(2)).toContainText('Se “O réu está preso?” for “Não”');
 });

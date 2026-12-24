@@ -1,4 +1,5 @@
 import { isLawProcessRegistration, isValidCnjNumber, type LawExpeditionTemplateTaskInput, type LawProcessRegistration } from '@fokus/contracts';
+import { templateCondition, templateQuestion, type LawTemplateQuestionInput } from '@fokus/contracts';
 import { LAW_ROLES, type LawRole } from './authorization.js';
 import { validateExpeditionTemplateInput } from './expeditions.js';
 import { plain } from './sector-moves.js';
@@ -426,16 +427,16 @@ export const sameTerms = (left: TaskModelTerms, right: TaskModelTerms): boolean 
   && left.overdueDaysPerLevel === right.overdueDaysPerLevel && left.rules === right.rules;
 
 /** Tarefas e perguntas do modelo de expedição em forma canônica (entrada padrão "always", condições explícitas). */
-export function canonicalTemplate(tasks: readonly LawExpeditionTemplateTaskInput[], questions: readonly string[] = []): string {
+export function canonicalTemplate(tasks: readonly LawExpeditionTemplateTaskInput[], questions: readonly LawTemplateQuestionInput[] = []): string {
   return JSON.stringify({
     tasks: tasks.map((task) => {
       const entry = task.entry ?? 'always';
       const conditions = entry !== 'conditional' ? []
         : (task.conditions ?? (task.question !== undefined ? [{ question: task.question, answer: 'yes' as const }] : []))
-          .map((condition, index) => ({ question: condition.question, answer: condition.answer, join: index === 0 ? null : condition.join ?? 'and' }));
+          .map((condition, index) => ({ ...templateCondition(condition), join: index === 0 ? null : condition.join ?? 'and' }));
       return { title: task.title, dueInDays: task.dueInDays, entry, conditions };
     }),
-    questions: [...questions],
+    questions: questions.map(templateQuestion),
   });
 }
 

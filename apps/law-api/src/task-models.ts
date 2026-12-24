@@ -206,18 +206,19 @@ const iso = (value: Date | string): string => value instanceof Date ? value.toIS
 export class TaskModelService {
   constructor(private readonly pool: Pool) {}
 
-  async list(session: LawSession, spaceId: string): Promise<TaskModel[]> {
+  /** Quem já está em uma transação passa a conexão dela: pedir outra ao pool, com todas em uso, travaria a API. */
+  async list(session: LawSession, spaceId: string, db: Pick<Pool, 'execute'> | Pick<PoolConnection, 'execute'> = this.pool): Promise<TaskModel[]> {
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId];
-    const [models] = await this.pool.execute<ModelRow[]>(`SELECT model_id AS id, name, status, current_version_number AS currentVersion
+    const [models] = await db.execute<ModelRow[]>(`SELECT model_id AS id, name, status, current_version_number AS currentVersion
       FROM law_task_models WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY name`, scope);
-    const [versions] = await this.pool.execute<VersionRow[]>(`SELECT model_id AS modelId, version_number AS number, published_at AS publishedAt,
+    const [versions] = await db.execute<VersionRow[]>(`SELECT model_id AS modelId, version_number AS number, published_at AS publishedAt,
       points, minimum_priority AS minimumPriority, maximum_days AS maximumDays, overdue_days_per_level AS overdueDaysPerLevel,
       deadline_rule AS deadlineRule
       FROM law_task_model_versions WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY model_id, version_number`, scope);
-    const [rules] = await this.pool.execute<RuleRow[]>(`SELECT model_id AS modelId, version_number AS version, position, criterion,
+    const [rules] = await db.execute<RuleRow[]>(`SELECT model_id AS modelId, version_number AS version, position, criterion,
       assignee_subject AS assigneeSubject, role_code AS role, conditions_json AS conditions
       FROM law_task_model_allocation_rules WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY model_id, version_number, position`, scope);
-    const [stages] = await this.pool.execute<StageRow[]>(`SELECT model_id AS modelId, version_number AS version, position, name,
+    const [stages] = await db.execute<StageRow[]>(`SELECT model_id AS modelId, version_number AS version, position, name,
       maximum_days AS maximumDays, notify, nature, transitions FROM law_task_model_stages
       WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY model_id, version_number, position`, scope);
     return models.map((model) => ({

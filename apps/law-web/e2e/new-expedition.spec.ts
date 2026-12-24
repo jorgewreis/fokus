@@ -86,16 +86,17 @@ test('creates an expedition from an active template after review, without adjust
   await expect(panel).toContainText('Modelo sintético');
   await expect(panel.locator('dt', { hasText: /^Origem$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('Audiência');
   await expect(panel.locator('dt', { hasText: /^Versão do modelo$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('2');
-  await expect(panel).toContainText('Criação da expedição, com a contagem de cada modelo de tarefa');
-  const tasks = panel.getByRole('list', { name: 'Tarefas que serão criadas' }).locator(':scope > li');
+  await expect(panel).toContainText('Liberação de cada tarefa, com a contagem do modelo dela');
+  const tasks = panel.getByRole('list', { name: 'Tarefas da sequência' }).locator(':scope > li');
   await expect(tasks).toHaveCount(2);
   await expect(tasks.nth(0)).toContainText('Conclusão prevista para 12/12');
   await expect(tasks.nth(0)).toContainText('3');
   await expect(tasks.nth(0)).toContainText('Média');
   await expect(tasks.nth(0).getByRole('img', { name: /Alocação: .*chefia/ })).toBeVisible();
   await expect(panel.getByRole('list', { name: 'Etapas de Minutar' })).toContainText('Redigir');
-  await expect(tasks.nth(1)).toContainText('Conclusão prevista para 15/12');
-  await expect(panel.getByText('2 tarefas serão criadas.')).toBeVisible();
+  // A segunda só é liberada quando a primeira termina: o prazo dela conta de lá.
+  await expect(tasks.nth(1)).toContainText('Prazo de 5 dias, a partir da liberação');
+  await expect(panel.getByText('2 tarefas na sequência, 1 começa agora.')).toBeVisible();
   expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template')).toHaveLength(0);
 
   await panel.getByRole('button', { name: 'Confirmar criação' }).click();
@@ -202,10 +203,10 @@ test('shows an error summary, focuses the first invalid field, keeps values and 
 
 test('decides a conditional task by several yes or no conditions joined by "e"', async ({ page }) => {
   const version = {
-    number: 1, publishedAt: '2026-12-01T12:00:00.000Z', questions: ['O réu está preso?', 'Há advogado constituído?'], tasks: [
+    number: 1, publishedAt: '2026-12-01T12:00:00.000Z', questions: [{ text: 'O réu está preso?', options: ['Sim', 'Não'] }, { text: 'Há advogado constituído?', options: ['Sim', 'Não'] }], tasks: [
       { position: 1, title: 'Minutar', dueInDays: 2, entry: 'always' },
       { position: 2, title: 'Requisitar escolta', dueInDays: 3, entry: 'conditional', question: 1,
-        conditions: [{ question: 1, answer: 'yes' }, { question: 2, answer: 'no', join: 'and' }] },
+        conditions: [{ question: 1, option: 1 }, { question: 2, option: 2, join: 'and' }] },
     ],
   };
   await mockApi(page, {
@@ -225,16 +226,16 @@ test('decides a conditional task by several yes or no conditions joined by "e"',
   await panel.getByRole('radiogroup', { name: 'O réu está preso?' }).getByLabel('Sim').check();
   await panel.getByRole('radiogroup', { name: 'Há advogado constituído?' }).getByLabel('Sim').check();
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
-  await expect(panel.getByText('1 tarefa será criada.')).toBeVisible();
+  await expect(panel.getByText('1 tarefa na sequência, 1 começa agora.')).toBeVisible();
   await panel.getByRole('button', { name: 'Voltar e editar' }).click();
   await panel.getByRole('radiogroup', { name: 'Há advogado constituído?' }).getByLabel('Não').check();
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
-  await expect(panel.getByText('2 tarefas serão criadas.')).toBeVisible();
+  await expect(panel.getByText('2 tarefas na sequência, 1 começa agora.')).toBeVisible();
 });
 
 test('asks the template questions and includes optional and conditional tasks only as chosen', async ({ page }) => {
   const conditional = {
-    number: 1, publishedAt: '2026-12-01T12:00:00.000Z', questions: ['O réu está preso?'], tasks: [
+    number: 1, publishedAt: '2026-12-01T12:00:00.000Z', questions: [{ text: 'O réu está preso?', options: ['Sim', 'Não'] }], tasks: [
       { position: 1, title: 'Minutar', dueInDays: 2, entry: 'always' }, { position: 2, title: 'Requisitar escolta', dueInDays: 3, entry: 'conditional', question: 1 },
       { position: 3, title: 'Juntar certidão', dueInDays: 2, deadlineRule: 'CPC_219', entry: 'optional' },
     ],
@@ -261,14 +262,14 @@ test('asks the template questions and includes optional and conditional tasks on
   await panel.getByRole('radiogroup', { name: 'O réu está preso?' }).getByLabel('Sim').check();
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
   // Na conferência a opcional aparece desmarcada e pode ser incluída antes de criar.
-  await expect(panel.getByText('2 tarefas serão criadas.')).toBeVisible();
+  await expect(panel.getByText('2 tarefas na sequência, 1 começa agora.')).toBeVisible();
   await panel.getByRole('checkbox', { name: 'Incluir Juntar certidão' }).check();
-  await expect(panel.getByText('3 tarefas serão criadas.')).toBeVisible();
-  await expect(panel.getByRole('list', { name: 'Tarefas que serão criadas' })).toContainText('Requisitar escolta');
-  await expect(panel.getByRole('list', { name: 'Tarefas que serão criadas' })).toContainText('Prazo de 2 dias úteis, pela agenda da unidade');
+  await expect(panel.getByText('3 tarefas na sequência, 1 começa agora.')).toBeVisible();
+  await expect(panel.getByRole('list', { name: 'Tarefas da sequência' })).toContainText('Requisitar escolta');
+  await expect(panel.getByRole('list', { name: 'Tarefas da sequência' })).toContainText('Prazo de 2 dias úteis, a partir da liberação');
   await panel.getByRole('button', { name: 'Confirmar criação' }).click();
   await expect(panel).toHaveCount(0);
   expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/from-template')?.body).toMatchObject({
-    templateId: 'template', includedPositions: [3], answers: [true],
+    templateId: 'template', includedPositions: [3], answers: [1],
   });
 });

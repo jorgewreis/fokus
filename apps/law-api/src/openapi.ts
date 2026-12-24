@@ -15,7 +15,7 @@ const TAGS: Record<string, string> = {
   auth: 'Sessão e autorização', authorization: 'Sessão e autorização',
   people: 'Pessoas', processes: 'Processos', 'process-sectors': 'Processos', 'sector-move-acts': 'Processos', 'cnj-tables': 'Tabelas do CNJ',
   'task-catalog': 'Catálogo de tarefas', 'task-types': 'Catálogo de tarefas', 'task-models': 'Catálogo de tarefas', 'hierarchy-rules': 'Catálogo de tarefas',
-  'expedition-catalog': 'Expedições', 'expedition-templates': 'Expedições', expeditions: 'Expedições', 'standalone-tasks': 'Expedições',
+  'expedition-catalog': 'Expedições', 'expedition-templates': 'Expedições', 'expedition-template-drafts': 'Expedições', expeditions: 'Expedições', 'standalone-tasks': 'Expedições',
   'work-items': 'Tarefas', 'work-listing': 'Tarefas', tasks: 'Tarefas', 'ordering-weights': 'Tarefas', 'assignment-candidates': 'Tarefas', allocations: 'Tarefas',
   signatures: 'Assinaturas', notifications: 'Avisos', notices: 'Avisos', 'message-preview': 'Mensagens externas', messages: 'Mensagens externas',
   compliance: 'Cumprimento', consultations: 'Consultas aos tribunais', 'movement-links': 'Movimentações',

@@ -21482,8 +21482,7 @@
                             "type": "object",
                             "additionalProperties": false,
                             "required": [
-                              "question",
-                              "answer"
+                              "question"
                             ],
                             "properties": {
                               "question": {
@@ -21498,6 +21497,11 @@
                                   "no"
                                 ]
                               },
+                              "option": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10
+                              },
                               "join": {
                                 "type": "string",
                                 "enum": [
@@ -21507,6 +21511,9 @@
                               }
                             }
                           }
+                        },
+                        "startsWithPrevious": {
+                          "type": "boolean"
                         }
                       }
                     }
@@ -21515,10 +21522,58 @@
                     "type": "array",
                     "maxItems": 20,
                     "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 200
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "text",
+                            "options"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "options": {
+                              "type": "array",
+                              "minItems": 2,
+                              "maxItems": 10,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80
+                              }
+                            }
+                          }
+                        }
+                      ]
                     }
+                  },
+                  "minimumPriority": {
+                    "type": "string",
+                    "enum": [
+                      "low",
+                      "medium",
+                      "high",
+                      "urgent",
+                      "critical"
+                    ]
+                  },
+                  "overdueDaysPerLevel": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 90
+                  },
+                  "draftId": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 }
               }
@@ -21593,6 +21648,11 @@
                   "tasks"
                 ],
                 "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
                   "tasks": {
                     "type": "array",
                     "minItems": 1,
@@ -21640,8 +21700,7 @@
                             "type": "object",
                             "additionalProperties": false,
                             "required": [
-                              "question",
-                              "answer"
+                              "question"
                             ],
                             "properties": {
                               "question": {
@@ -21656,6 +21715,11 @@
                                   "no"
                                 ]
                               },
+                              "option": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 10
+                              },
                               "join": {
                                 "type": "string",
                                 "enum": [
@@ -21665,6 +21729,9 @@
                               }
                             }
                           }
+                        },
+                        "startsWithPrevious": {
+                          "type": "boolean"
                         }
                       }
                     }
@@ -21673,10 +21740,58 @@
                     "type": "array",
                     "maxItems": 20,
                     "items": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 200
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "text",
+                            "options"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "options": {
+                              "type": "array",
+                              "minItems": 2,
+                              "maxItems": 10,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 80
+                              }
+                            }
+                          }
+                        }
+                      ]
                     }
+                  },
+                  "minimumPriority": {
+                    "type": "string",
+                    "enum": [
+                      "low",
+                      "medium",
+                      "high",
+                      "urgent",
+                      "critical"
+                    ]
+                  },
+                  "overdueDaysPerLevel": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 90
+                  },
+                  "draftId": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 }
               }
@@ -21701,6 +21816,78 @@
             },
             "in": "path",
             "name": "templateId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/workspaces/{spaceId}/expedition-templates/forecast": {
+      "post": {
+        "tags": [
+          "Expedições"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "tasks"
+                ],
+                "properties": {
+                  "start": {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  "tasks": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "dueInDays"
+                      ],
+                      "properties": {
+                        "dueInDays": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3650
+                        },
+                        "deadlineRule": {
+                          "type": "string",
+                          "enum": [
+                            "CPP_798",
+                            "CPC_219"
+                          ]
+                        },
+                        "startsWithPrevious": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "spaceId",
             "required": true
           }
         ],
@@ -21867,7 +22054,16 @@
                     "type": "array",
                     "maxItems": 20,
                     "items": {
-                      "type": "boolean"
+                      "anyOf": [
+                        {
+                          "type": "boolean"
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10
+                        }
+                      ]
                     }
                   },
                   "allocationModes": {
@@ -22327,6 +22523,81 @@
                           }
                         }
                       }
+                    },
+                    "upcoming": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "position",
+                          "step",
+                          "title",
+                          "dueInDays",
+                          "deadlineRule"
+                        ],
+                        "properties": {
+                          "position": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "step": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          "dueInDays": {
+                            "type": "integer"
+                          },
+                          "deadlineRule": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "questions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "position",
+                          "text",
+                          "options",
+                          "answer",
+                          "changeable"
+                        ],
+                        "properties": {
+                          "position": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "answer": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "changeable": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
                     }
                   }
                 }
@@ -22527,6 +22798,81 @@
                           "dueAt": {
                             "type": "string",
                             "format": "date-time"
+                          }
+                        }
+                      }
+                    },
+                    "upcoming": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "position",
+                          "step",
+                          "title",
+                          "dueInDays",
+                          "deadlineRule"
+                        ],
+                        "properties": {
+                          "position": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "step": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "title": {
+                            "type": "string",
+                            "maxLength": 500
+                          },
+                          "dueInDays": {
+                            "type": "integer"
+                          },
+                          "deadlineRule": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "questions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "position",
+                          "text",
+                          "options",
+                          "answer",
+                          "changeable"
+                        ],
+                        "properties": {
+                          "position": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "answer": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "changeable": {
+                            "type": "boolean"
                           }
                         }
                       }
@@ -23016,6 +23362,326 @@
             },
             "in": "path",
             "name": "workItemId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/workspaces/{spaceId}/expeditions/{expeditionId}/answers": {
+      "patch": {
+        "tags": [
+          "Expedições"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "answers"
+                ],
+                "properties": {
+                  "answers": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 20,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "question",
+                        "option"
+                      ],
+                      "properties": {
+                        "question": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 20
+                        },
+                        "option": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "spaceId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "expeditionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/workspaces/{spaceId}/expedition-template-drafts": {
+      "get": {
+        "tags": [
+          "Expedições"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "spaceId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/workspaces/{spaceId}/expedition-template-drafts/{draftId}": {
+      "put": {
+        "tags": [
+          "Expedições"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "templateId",
+                  "content"
+                ],
+                "properties": {
+                  "templateId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "content": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "name",
+                      "tasks",
+                      "questions"
+                    ],
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "maxLength": 160
+                      },
+                      "act": {
+                        "type": "string",
+                        "maxLength": 120
+                      },
+                      "minimumPriority": {
+                        "type": "string",
+                        "enum": [
+                          "low",
+                          "medium",
+                          "high",
+                          "urgent",
+                          "critical"
+                        ]
+                      },
+                      "overdueDaysPerLevel": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 90
+                      },
+                      "tasks": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "title",
+                            "dueInDays"
+                          ],
+                          "properties": {
+                            "title": {
+                              "type": "string",
+                              "maxLength": 500
+                            },
+                            "dueInDays": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 3650
+                            },
+                            "taskModelId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "entry": {
+                              "type": "string",
+                              "enum": [
+                                "always",
+                                "optional",
+                                "conditional"
+                              ]
+                            },
+                            "startsWithPrevious": {
+                              "type": "boolean"
+                            },
+                            "conditions": {
+                              "type": "array",
+                              "maxItems": 6,
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "question",
+                                  "option"
+                                ],
+                                "properties": {
+                                  "question": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 20
+                                  },
+                                  "option": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 10
+                                  },
+                                  "join": {
+                                    "type": "string",
+                                    "enum": [
+                                      "and",
+                                      "or"
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "questions": {
+                        "type": "array",
+                        "maxItems": 20,
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "text",
+                            "options"
+                          ],
+                          "properties": {
+                            "text": {
+                              "type": "string",
+                              "maxLength": 200
+                            },
+                            "options": {
+                              "type": "array",
+                              "maxItems": 10,
+                              "items": {
+                                "type": "string",
+                                "maxLength": 80
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "spaceId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "draftId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Expedições"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "spaceId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "in": "path",
+            "name": "draftId",
             "required": true
           }
         ],

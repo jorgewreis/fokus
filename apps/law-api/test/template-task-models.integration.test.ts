@@ -85,6 +85,8 @@ integration('expedition templates follow their task models', { timeout: 30_000 }
     await expeditions.updateTask(lead, 'lead', space, created.tasks[0]!.id, { dueAt: new Date(Date.now() + 40 * 86_400_000).toISOString() });
     expect((await taskRow(created.tasks[0]!.id)).startedAt).toBeNull();
     await expeditions.publishTemplateVersion(lead, space, template.id, [{ title: first.name, dueInDays: 2, taskModelId: first.id }, { title: second.name, dueInDays: 4, taskModelId: second.id }]);
+    // Anterior à sequência: sem plano.
+    await pool.execute('DELETE FROM law_expedition_plan_tasks WHERE expedition_id = ?', [created.id]);
     await expeditions.migrateExpedition(lead, 'lead', space, created.id, template.id);
     const after = await expeditions.get(lead, 'lead', space, created.id);
     expect(after!.tasks).toHaveLength(2);

@@ -77,6 +77,24 @@ test('corrects an expedition and reports a record closed meanwhile', async ({ pa
   expect(calls.find((call) => call.key === 'PATCH /workspaces/space/expeditions/exp-late')?.body).toEqual({ priority: 'high' });
 });
 
+test('shows what the sequence still has to release and changes an answer that is not locked', async ({ page }) => {
+  const question = (position: number, changeable: boolean) => ({ position, text: `Pergunta ${position}?`, options: ['Pelo sistema', 'Por e-mail'], answer: 1, changeable });
+  const calls = await mockApi(page, {
+    ...replies,
+    'GET /workspaces/space/expeditions/exp-late': { status: 200, body: { ...replies['GET /workspaces/space/expeditions/exp-late'].body,
+      upcoming: [{ position: 2, step: 2, title: 'Certificar', dueInDays: 3, deadlineRule: 'CPC_219' }], questions: [question(1, false), question(2, true)] } },
+    'PATCH /workspaces/space/expeditions/exp-late/answers': { status: 204 },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Ações da expedição Ofício sintético' }).click();
+  await page.getByRole('button', { name: 'Dados da expedição Ofício sintético' }).click();
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByRole('region', { name: 'Tarefas da expedição' })).toContainText('Certificar · A liberar, prazo de 3 dias úteis');
+  await expect(panel.getByLabel('Pergunta 1?')).toBeDisabled();
+  await panel.getByLabel('Pergunta 2?').selectOption('Por e-mail');
+  await expect.poll(() => calls.find((call) => call.key.endsWith('/answers'))?.body).toEqual({ answers: [{ question: 2, option: 2 }] });
+});
+
 test('adds a task to an expedition without leaving the list', async ({ page }) => {
   const calls = await mockApi(page, {
     ...replies,

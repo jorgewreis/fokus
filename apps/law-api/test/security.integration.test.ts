@@ -70,6 +70,11 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
 
   afterAll(async () => pool?.end());
 
+  /** Expedição anterior à sequência: sem plano, com todas as tarefas abertas desde a criação. */
+  const beforeSequence = async (expeditionId: string) => {
+    await pool.execute('DELETE FROM law_expedition_plan_tasks WHERE expedition_id = ?', [expeditionId]);
+  };
+
   it('persists unit profiles, enforces server permissions, and audits changes atomically', async () => {
     const admin = sessionFor('profile-admin-synthetic');
     await pool.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status)
@@ -397,7 +402,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const server = sessionFor('server-synthetic');
     await service.initializeCatalog(server, spaceId);
     const templateV1 = await service.createTemplate(server, spaceId, {
-      name: 'Intimação de testemunha', tasks: [{ title: 'Preparar intimação', dueInDays: 3 }, { title: 'Aguardar devolução', dueInDays: 4 }],
+      name: 'Intimação de testemunha', tasks: [{ title: 'Preparar intimação', dueInDays: 3 }, { title: 'Aguardar devolução', dueInDays: 4, startsWithPrevious: true }],
     });
     expect(templateV1).toMatchObject({ currentVersion: 1, versions: [{ number: 1, tasks: [{ dueInDays: 3 }, { dueInDays: 4 }] }] });
     const expedition = await service.createFromTemplate(server, 'server', spaceId, {
@@ -426,6 +431,10 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       { number: 1, tasks: [{ title: 'Preparar intimação', dueInDays: 3 }, { title: 'Aguardar devolução' }] },
       { number: 2, tasks: [{ title: 'Preparar intimação revisada' }, { title: 'Confirmar recebimento' }] },
     ] });
+    // Em sequência, ela continua como nasceu; a migração serve às expedições anteriores.
+    expect(await service.openExpeditionsOnOlderVersion(server, 'server', spaceId, templateV1.id)).toEqual([]);
+    await expect(service.migrateExpedition(server, 'server', spaceId, expedition.id, templateV1.id)).rejects.toBeInstanceOf(ExpeditionInvalidStateError);
+    await beforeSequence(expedition.id);
     const pending = await service.openExpeditionsOnOlderVersion(server, 'server', spaceId, templateV1.id);
     expect(pending).toEqual([{ id: expedition.id, processCnj: '0000832-36.1997.8.19.0001', version: 1, tasks: [
       { position: 1, title: 'Preparar intimação', dueInDays: 3, done: true },
@@ -988,9 +997,9 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await expect(expeditions.createTemplate(lead, spaceId, { name: 'Sem pergunta', tasks: [
       { title: 'Minutar', dueInDays: 2 }, { title: 'Escolta', dueInDays: 3, entry: 'conditional', question: 1 }] })).rejects.toBeInstanceOf(TypeError);
     const template = await expeditions.createTemplate(lead, spaceId, { name: 'Modelo condicional', questions: ['O réu está preso?'], tasks: [
-      { title: 'Minutar', dueInDays: 2 }, { title: 'Escolta', dueInDays: 3, entry: 'conditional', question: 1 },
-      { title: 'Certidão', dueInDays: 2, entry: 'optional' }, { title: 'Expedir', dueInDays: 5 }] });
-    expect(template.versions[0]!.questions).toEqual(['O réu está preso?']);
+      { title: 'Minutar', dueInDays: 2 }, { title: 'Escolta', dueInDays: 3, entry: 'conditional', question: 1, startsWithPrevious: true },
+      { title: 'Certidão', dueInDays: 2, entry: 'optional', startsWithPrevious: true }, { title: 'Expedir', dueInDays: 5, startsWithPrevious: true }] });
+    expect(template.versions[0]!.questions).toEqual([{ text: 'O réu está preso?', options: ['Sim', 'Não'] }]);
     expect(template.versions[0]!.tasks.map((task) => [task.entry, task.question ?? null])).toEqual([['always', null], ['conditional', 1], ['optional', null], ['always', null]]);
     const input = {
       processCnj, origin: 'Audiência', priority: 'medium' as const, determinationTitle: 'Determinação condicional', templateId: template.id,
@@ -1022,7 +1031,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await new TaskModelService(pool).create(lead, spaceId, { name: 'Com regra que não serve', points: 1, minimumPriority: 'low', maximumDays: 10,
       rules: [{ criterion: 'role', role: 'lead', conditions: { actClasses: ['Outra classe'] } }] });
     const template = await expeditions.createTemplate(lead, spaceId, { name: 'Sem regra', tasks: [
-      { title: 'Com regra que não serve', dueInDays: 3 }, { title: 'Sem modelo', dueInDays: 4 }] });
+      { title: 'Com regra que não serve', dueInDays: 3 }, { title: 'Sem modelo', dueInDays: 4, startsWithPrevious: true }] });
     const created = await expeditions.createFromTemplate(lead, 'lead', spaceId,
       { processCnj, origin: 'Audiência', priority: 'medium', templateId: template.id });
     expect(created.tasks).toHaveLength(2);
@@ -1078,8 +1087,8 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
       { title: 'Escolta', dueInDays: 3, entry: 'conditional', conditions: [{ question: 1, answer: 'yes' }, { question: 2, answer: 'no' }] }] })).rejects.toBeInstanceOf(TypeError);
     const template = await expeditions.createTemplate(lead, spaceId, { name: 'Condições múltiplas', questions: ['O réu está preso?', 'Há advogado constituído?'], tasks: [
       { title: 'Minutar', dueInDays: 2 },
-      { title: 'Escolta', dueInDays: 3, entry: 'conditional', conditions: [{ question: 1, answer: 'yes' }, { question: 2, answer: 'no', join: 'and' }] }] });
-    expect(template.versions[0]!.tasks[1]!.conditions).toEqual([{ question: 1, answer: 'yes' }, { question: 2, answer: 'no', join: 'and' }]);
+      { title: 'Escolta', dueInDays: 3, entry: 'conditional', startsWithPrevious: true, conditions: [{ question: 1, answer: 'yes' }, { question: 2, answer: 'no', join: 'and' }] }] });
+    expect(template.versions[0]!.tasks[1]!.conditions).toEqual([{ question: 1, option: 1 }, { question: 2, option: 2, join: 'and' }]);
     const input = { processCnj, origin: 'Audiência', priority: 'medium' as const, determinationTitle: 'Determinação com condições', templateId: template.id,
       allocationModes: ['self_claim' as const, 'self_claim' as const] };
     const blocked = await expeditions.createFromTemplate(lead, 'lead', spaceId, { ...input, answers: [true, true] });
@@ -1269,6 +1278,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     await audit.detail(server, 'server', spaceId, secret!.id);
     expect(await accesses()).toBe(before + 1);
 
+    await beforeSequence(created.id);
     await expeditions.migrateExpedition(lead, 'lead', spaceId, created.id, template.id);
     const migrated = await audit.detail(lead, 'lead', spaceId, created.id);
     expect(migrated.template).toMatchObject({ version: 1 });
@@ -1317,6 +1327,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     });
     await expeditions.addTask(lead, 'lead', spaceId, modelled.id, { title: 'Feita à mão', dueInDays: 2, allocation: 'self_claim' });
     await expeditions.publishTemplateVersion(lead, spaceId, template.id, [{ title: 'Do modelo revista', dueInDays: 3 }, { title: 'Nova do modelo', dueInDays: 6 }]);
+    await beforeSequence(modelled.id);
     await expeditions.migrateExpedition(lead, 'lead', spaceId, modelled.id, template.id);
     expect((await expeditions.get(lead, 'lead', spaceId, modelled.id))!.tasks.map((item) => bare(item.title)).sort())
       .toEqual(['Do modelo revista', 'Feita à mão', 'Nova do modelo']);

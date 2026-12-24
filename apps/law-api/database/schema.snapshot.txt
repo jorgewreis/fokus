@@ -211,6 +211,16 @@ TABLE law_custom_field_item_types ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_custom_field_item_types_field_fk (organization_id, unit_id, space_id, field_id) REFERENCES law_custom_field_definitions (organization_id, unit_id, space_id, field_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   FOREIGN KEY law_custom_field_item_types_type_fk (organization_id, unit_id, space_id, item_type_id) REFERENCES law_work_item_types (organization_id, unit_id, space_id, item_type_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 
+TABLE law_expedition_answers ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN expedition_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN question_position smallint unsigned NOT NULL
+  COLUMN option_position smallint unsigned NOT NULL
+  PRIMARY KEY (organization_id, unit_id, space_id, expedition_id, question_position)
+  FOREIGN KEY law_expedition_answers_expedition_fk (organization_id, unit_id, space_id, expedition_id) REFERENCES law_work_items (organization_id, unit_id, space_id, work_item_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+
 TABLE law_expedition_compliance_events ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
@@ -263,6 +273,23 @@ TABLE law_expedition_options ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   PRIMARY KEY (organization_id, unit_id, space_id, kind, position)
   FOREIGN KEY law_expedition_options_space_fk (organization_id, unit_id, space_id) REFERENCES law_work_spaces (organization_id, unit_id, space_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 
+TABLE law_expedition_plan_tasks ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN expedition_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN position smallint unsigned NOT NULL
+  COLUMN step smallint unsigned NOT NULL
+  COLUMN title varchar(500) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  COLUMN due_in_days int unsigned NOT NULL
+  COLUMN deadline_rule varchar(16) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN task_model_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN allocation_mode varchar(16) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN task_id varchar(64) COLLATE ascii_bin NULL DEFAULT NULL
+  PRIMARY KEY (organization_id, unit_id, space_id, expedition_id, position)
+  INDEX law_expedition_plan_tasks_task (organization_id, unit_id, space_id, task_id)
+  FOREIGN KEY law_expedition_plan_tasks_expedition_fk (organization_id, unit_id, space_id, expedition_id) REFERENCES law_work_items (organization_id, unit_id, space_id, work_item_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+
 TABLE law_expedition_recipients ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
@@ -297,6 +324,32 @@ TABLE law_expedition_task_snapshots ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_expedition_task_snapshots_template_version_fk (organization_id, unit_id, space_id, template_id, template_version_number) REFERENCES law_expedition_template_versions (organization_id, unit_id, space_id, template_id, version_number) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_expedition_task_snapshots_days_ck (`due_in_days` between 1 and 3650)
 
+TABLE law_expedition_template_drafts ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN draft_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN template_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN content json NOT NULL
+  COLUMN updated_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
+  COLUMN updated_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
+  COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, space_id, draft_id)
+  UNIQUE law_expedition_template_drafts_template (organization_id, unit_id, space_id, template_id)
+  FOREIGN KEY law_expedition_template_drafts_space_fk (organization_id, unit_id, space_id) REFERENCES law_work_spaces (organization_id, unit_id, space_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+
+TABLE law_expedition_template_question_options ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN template_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN version_number int unsigned NOT NULL
+  COLUMN question_position smallint unsigned NOT NULL
+  COLUMN position smallint unsigned NOT NULL
+  COLUMN label varchar(80) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  PRIMARY KEY (organization_id, unit_id, space_id, template_id, version_number, question_position, position)
+  FOREIGN KEY law_expedition_template_question_options_question_fk (organization_id, unit_id, space_id, template_id, version_number, question_position) REFERENCES law_expedition_template_version_questions (organization_id, unit_id, space_id, template_id, version_number, position) ON UPDATE NO ACTION ON DELETE RESTRICT
+
 TABLE law_expedition_template_task_conditions ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
@@ -308,6 +361,7 @@ TABLE law_expedition_template_task_conditions ENGINE=InnoDB COLLATE=utf8mb4_0900
   COLUMN question_position smallint unsigned NOT NULL
   COLUMN expected_answer enum('yes','no') COLLATE utf8mb4_0900_ai_ci NOT NULL
   COLUMN join_with enum('and','or') COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
+  COLUMN expected_option smallint unsigned NULL DEFAULT NULL
   PRIMARY KEY (organization_id, unit_id, space_id, template_id, version_number, task_position, position)
   FOREIGN KEY law_expedition_template_task_conditions_task_fk (organization_id, unit_id, space_id, template_id, version_number, task_position) REFERENCES law_expedition_template_version_tasks (organization_id, unit_id, space_id, template_id, version_number, position) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_expedition_template_task_conditions_join_ck (((`position` = 1) and (`join_with` is null)) or ((`position` > 1) and (`join_with` is not null)))
@@ -335,6 +389,7 @@ TABLE law_expedition_template_version_tasks ENGINE=InnoDB COLLATE=utf8mb4_0900_a
   COLUMN entry_mode enum('always','optional','conditional') COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT always
   COLUMN question_position smallint unsigned NULL DEFAULT NULL
   COLUMN task_model_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN starts_with_previous tinyint(1) NOT NULL DEFAULT 0
   PRIMARY KEY (organization_id, unit_id, space_id, template_id, version_number, position)
   INDEX law_expedition_template_version_tasks_model (organization_id, unit_id, space_id, task_model_id)
   FOREIGN KEY law_expedition_template_version_tasks_model_fk (organization_id, unit_id, space_id, task_model_id) REFERENCES law_task_models (organization_id, unit_id, space_id, model_id) ON UPDATE NO ACTION ON DELETE RESTRICT
@@ -350,6 +405,8 @@ TABLE law_expedition_template_versions ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN published_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
   COLUMN created_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
   COLUMN created_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
+  COLUMN minimum_priority enum('low','medium','high','urgent','critical') COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
+  COLUMN overdue_days_per_level smallint unsigned NULL DEFAULT NULL
   PRIMARY KEY (organization_id, unit_id, space_id, template_id, version_number)
   INDEX law_expedition_template_versions_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id)
   FOREIGN KEY law_expedition_template_versions_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id) REFERENCES law_user_unit_assignments (issuer, subject, organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT

@@ -1,6 +1,6 @@
 import type { LawSectorMoveAct } from '@fokus/contracts';
 import { describe, expect, it } from 'vitest';
-import { blankAct, draftOfAct, withAct, withoutAct } from './act-catalog';
+import { blankAct, draftOfAct, withAct, withoutAct, withSuggestion } from './act-catalog';
 
 const act = (name: string, more: Partial<LawSectorMoveAct> = {}): LawSectorMoveAct => ({
   act: name, enabled: true, sectorId: null, sectorArchived: false, templateId: null, movements: [], uses: 0, ...more,
@@ -21,5 +21,11 @@ describe('cadastro de atos', () => {
   it('mostra o ato desligado como o que não move, e retira só o pedido', () => {
     expect(draftOfAct(acts[2]!).sectorId).toBe('');
     expect(withoutAct(acts, 'Petição').map((item) => item.act)).toEqual(['Despacho', 'Sentença']);
+  });
+  it('troca a sugestão do modelo sem religar o ato nem perder o setor dele', () => {
+    const saved = withSuggestion(acts, 't2', 'Despacho', 'Sentença');
+    expect(saved[0]).toMatchObject({ act: 'Despacho', enabled: true, sectorId: 's1', templateId: null });
+    expect(saved[2]).toEqual({ act: 'Sentença', enabled: false, sectorId: 's1', templateId: 't2', movements: [] });
+    expect(withSuggestion(acts, 't1', 'Despacho', '')[0]).toMatchObject({ templateId: null, sectorId: 's1' });
   });
 });
