@@ -1,15 +1,16 @@
 <?php
 
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
 // Por que o login do Fokus Cloud recusa: só lê o banco, dentro de uma transação somente leitura.
 // Não mostra nome, CPF, e-mail, identificador nem senha: o registro do GitHub é público.
 // Uso pelo GitHub: "Read-only production server diagnostics", escopo login.
 $root = realpath($argv[1] ?? '.');
 require $root.'/vendor/autoload.php';
 $app = require $root.'/bootstrap/app.php';
-$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
+$app->make(Kernel::class)->bootstrap();
 
 $when = fn ($value): string => $value ? Carbon::parse($value, config('app.timezone'))->setTimezone('America/Bahia')->format('d/m H:i') : 'nunca';
 DB::statement('SET SESSION TRANSACTION READ ONLY');
