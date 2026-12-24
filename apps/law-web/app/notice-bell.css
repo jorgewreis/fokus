@@ -4,5 +4,5 @@
 .law-app-shell[data-legacy-host='true'] :is(.notice-bell, .topbar-action) { display: none; }
 .notice-bell__trigger { position: relative; display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 50%; color: var(--law-primary-dark); background: var(--law-primary-pale); cursor: pointer; }
 .notice-bell__trigger:focus-visible { outline: 2px solid var(--law-primary-dark); outline-offset: 2px; }
-.notice-bell__badge { position: absolute; top: -2px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--law-radius-lg); color: light-dark(#ffffff, oklch(0.211 0.028 250)); background: light-dark(#b3261e, oklch(0.7 0.16 25)); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.notice-bell__badge { position: absolute; top: -2px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--law-radius-lg); color: light-dark(#ffffff, oklch(0.211 0.028 250)); background: var(--law-err-ink); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .notice-bell__failed { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: max-content; max-width: 240px; padding: 8px 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); color: var(--law-red); background: var(--law-surface); }

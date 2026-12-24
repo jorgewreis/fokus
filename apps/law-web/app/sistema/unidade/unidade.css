@@ -17,4 +17,4 @@
 .un-switch[aria-checked='true'] { background: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); border-color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); color: light-dark(#fff, oklch(0.262 0.028 250)); }
 .un-switch:disabled { opacity: 0.6; cursor: not-allowed; }
 .un-badge { min-width: 72px; padding: 4px 10px; border-radius: var(--law-radius-lg); background: light-dark(#ECE7F3, oklch(0.312 0.028 250)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); font-size: 12px; text-align: center; }
-.un-badge[data-status='suspended'], .un-badge[data-status='expired'] { background: light-dark(#F4E3E3, oklch(0.315 0.017 17.5)); color: light-dark(#7A1F1F, oklch(0.817 0.103 25.2)); }
+.un-badge[data-status='suspended'], .un-badge[data-status='expired'] { background: var(--law-err-bg); color: var(--law-err-ink); }

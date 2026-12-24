@@ -1,38 +1,34 @@
 /* Tokens de visualização de dados do Law (Etapa 4g). Os gráficos usam papéis, não hexadecimais soltos.
-   Paleta categórica derivada da marca e conferida com o validador de paleta (modo claro, superfície #fff):
-   lightness band, chroma, separação para daltonismo (pior par vizinho ΔE 10,1), visão normal (ΔE ≥ 20,1)
-   e contraste ≥ 3:1. Os três primeiros tons também passam par a par: rosca e pizza usam no máximo três
-   tons categóricos, e o resto vira "Outras" em neutro. Cada papel tem uma função:
+   Paleta categórica "menta e rosa" (Jorge, 24/12/2026), conferida com o validador de paleta nos dois temas, sobre as
+   superfícies de vidro (#f7f4fd e #263240): faixa de luminosidade, croma, contraste ≥ 3:1 e separação para daltonismo e
+   visão normal entre vizinhas. Os três primeiros tons também passam par a par: rosca e pizza usam no máximo três tons
+   categóricos, e o resto vira "Outras" em neutro. Cada papel tem uma função:
    - categórica: identidade, sempre na mesma ordem e seguindo a entidade, nunca a posição;
    - sequencial: grandeza, um matiz do claro ao escuro;
    - status: reservada para situação de prazo, sempre com texto ao lado.
-   Modo escuro (Etapa 4k): cada token declara o par light-dark(claro, escuro). Os seis categóricos e o âmbar de
-   status foram escolhidos para a superfície escura (#211f25) e conferidos com o mesmo validador: todos na faixa
-   L 0,48–0,70, croma ≥ 0,1, pior par vizinho para daltonismo ΔE 12,4, visão normal ΔE ≥ 20,1, contraste ≥ 3:1; os
-   três primeiros passam também todos os pares (ΔE normal 15,4). Os demais seguem a inversão de theme/dark-color.ts,
-   que mantém as rampas sequenciais monótonas: no escuro, mais valor fica mais claro, longe da superfície. */
+   As cores de situação vêm de styles.css (ok, warn, err, info e done); aqui só ganham o nome do papel no gráfico. */
 :root {
-  --law-chart-cat-1: light-dark(#6f4ea3, #a886e5); /* roxo */
-  --law-chart-cat-2: light-dark(#7d8636, #939d4d); /* oliva */
-  --law-chart-cat-3: light-dark(#d4709f, #bb5988); /* rosa */
-  --law-chart-cat-4: light-dark(#2c6db8, #609eea); /* azul */
-  --law-chart-cat-5: light-dark(#b4760a, #bf801f); /* âmbar */
-  --law-chart-cat-6: light-dark(#00928d, #31a9a3); /* verde-água */
+  --law-chart-cat-1: light-dark(#9477dd, #a386ee); /* roxo */
+  --law-chart-cat-2: light-dark(#019675, #35b08d); /* menta */
+  --law-chart-cat-3: light-dark(#ab7328, #d3891a); /* âmbar */
+  --law-chart-cat-4: light-dark(#9e246b, #c2528d); /* vinho */
+  --law-chart-cat-5: light-dark(#1973d5, #4599ff); /* azul */
+  --law-chart-cat-6: light-dark(#b4512f, #d8663f); /* terracota */
   --law-chart-neutral: light-dark(#c9c4d1, oklch(0.463 0.019 303.4)); /* "Outras", "Sem classe", cancelado */
 
   --law-chart-seq-purple-1: light-dark(#c7b9d9, oklch(0.478 0.047 305.1));
   --law-chart-seq-purple-2: light-dark(#9c84ba, oklch(0.615 0.083 304.5));
   --law-chart-seq-purple-3: light-dark(#6b4a91, oklch(0.761 0.115 303.8));
   --law-chart-seq-purple-4: var(--law-primary);
-  --law-chart-seq-olive-1: light-dark(#e1e5c2, oklch(0.327 0.04 235));
-  --law-chart-seq-olive-2: var(--law-accent);
-  --law-chart-seq-olive-3: var(--law-accent-strong);
-  --law-chart-seq-olive-4: var(--law-accent-ink);
+  --law-chart-seq-mint-1: light-dark(#cdebe2, #24505a);
+  --law-chart-seq-mint-2: var(--law-accent);
+  --law-chart-seq-mint-3: var(--law-accent-strong);
+  --law-chart-seq-mint-4: var(--law-accent-ink);
 
-  --law-chart-status-critical: var(--law-red); /* vencida; antes #B0463A, fora do token */
-  --law-chart-status-warning: light-dark(#d9a62e, #d9a440); /* vence em breve */
-  --law-chart-status-good: var(--law-green); /* no prazo */
-  --law-chart-status-done: light-dark(#c9d08f, oklch(0.457 0.086 113.3)); /* concluída */
+  --law-chart-status-critical: var(--law-err); /* vencida */
+  --law-chart-status-warning: var(--law-warn); /* vence em breve */
+  --law-chart-status-good: var(--law-ok); /* no prazo */
+  --law-chart-status-done: var(--law-done); /* concluída */
 
   --law-chart-line: var(--law-primary);
   --law-chart-comparison: light-dark(#8e88a0, oklch(0.629 0.036 296.8)); /* período anterior, tracejado */

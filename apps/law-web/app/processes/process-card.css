@@ -5,7 +5,7 @@
 .process-scope ul.processes-inclusions li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; font-size: 13px; }
 .process-scope .processes-inclusion-meta { color: var(--law-ink-soft); font-size: 12px; }
 .process-scope .panel-consultations { display: grid; gap: 4px; padding: 8px 12px; background: var(--law-surface); border: 1px solid var(--law-border); border-radius: var(--law-radius-md); }
-.process-scope .panel-consultations.panel-consultations--ok { background: light-dark(#f9faf1, oklch(0.225 0.028 250)); border-color: light-dark(#e6eac8, oklch(0.318 0.04 235)); }
+.process-scope .panel-consultations.panel-consultations--ok { background: var(--law-ok-bg); border-color: var(--law-ok-line); }
 .process-scope .panel-consultations ul { margin: 0; padding: 0; list-style: none; }
 .process-scope .panel-consultations .panel-note { font-size: 11px; line-height: 14px; }
 /* <dialog> não modal (Dialog do @fokus/ui com modal={false}): a lista atrás continua clicável para trocar de processo. */
@@ -30,7 +30,7 @@
 .process-scope .fs-btn { border-radius: var(--law-radius-md); white-space: nowrap; }
 .process-scope input:not([type='checkbox']), .process-scope select { box-sizing: border-box; height: var(--law-control-h); padding: 0 10px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-ink); font: inherit; font-size: 13px; min-width: 0; }
 .process-scope .pd-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: var(--law-radius-sm); background: var(--law-primary-pale); border: 1px solid light-dark(#e1d8ec, oklch(0.336 0.026 306)); color: var(--law-ink); font-size: 12px; white-space: nowrap; }
-.process-scope .pd-chip--status { flex: none; height: 24px; background: light-dark(#eef0d9, oklch(0.305 0.04 235)); border-color: light-dark(#e3e7c4, oklch(0.324 0.04 235)); color: light-dark(#3e4713, oklch(0.823 0.074 118.5)); font-weight: 600; }
+.process-scope .pd-chip--status { flex: none; height: 24px; background: var(--law-info-bg); border-color: var(--law-info-line); color: var(--law-info-ink); font-weight: 600; }
 .process-scope .pd-chip--source { background: var(--law-canvas-deep); border-color: transparent; color: var(--law-ink-soft); font-size: 11px; }
 .process-scope .pd-chip-x { all: unset; cursor: pointer; padding: 0 2px; color: var(--law-ink-soft); font-size: 13px; line-height: 1; }
 .process-scope .pd-chip-x:hover, .process-scope .pd-chip-x:focus-visible { color: var(--law-red); }
@@ -93,7 +93,7 @@
 .process-scope .processes-linked-list li { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; padding: 8px 0; border-top: 0; border-bottom: 1px solid var(--pd-line); }
 .process-scope .processes-linked-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .process-scope .processes-linked-title i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: light-dark(#7b5aa6, oklch(0.721 0.12 302.6)); }
-.process-scope .processes-linked-title i.is-closed { background: light-dark(#b7be7e, oklch(0.498 0.085 113.5)); }
+.process-scope .processes-linked-title i.is-closed { background: var(--law-done); }
 .process-scope .processes-linked-stage { font-size: 12px; color: var(--law-ink-soft); white-space: nowrap; }
 .process-scope .processes-linked-meta { grid-column: 1 / -1; padding-left: 16px; }
 @media (max-width: 720px) {

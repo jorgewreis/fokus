@@ -14,7 +14,7 @@
 .home-add__option:hover, .home-add__option:focus-visible { background: var(--law-canvas-deep); }
 
 .home-card__btn svg { display: block; margin: auto; }
-.home-card__badge { display: inline-block; padding: 0 8px; font-size: var(--law-fs-label); line-height: 16px; border-radius: 999px; background: light-dark(#eef0d8, oklch(0.305 0.04 235)); color: light-dark(#4c5513, oklch(0.793 0.088 117.1)); }
+.home-card__badge { display: inline-block; padding: 0 8px; font-size: var(--law-fs-label); line-height: 16px; border-radius: 999px; background: var(--law-ok-bg); color: var(--law-ok-ink); }
 .home-filter { display: grid; gap: 10px; padding: 12px; border-radius: var(--law-radius-md); background: var(--law-surface); border: 1px solid var(--law-border); box-shadow: 0 8px 24px light-dark(#32244a1f, oklch(0.12 0.03 299.2 / 0.267)); }
 .home-filter__field { display: grid; gap: 4px; font-size: 12px; color: var(--law-text-support); }
 .home-filter__field select { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: light-dark(#fff, oklch(0.262 0.028 250)); color: var(--law-text-main); }
@@ -29,11 +29,11 @@
 /* Identificação do módulo: aba vertical estreita na borda, fundo suave, número e letra em marca-d'água na cor do módulo. */
 .home-card { --mod: light-dark(#3b1f5c, oklch(0.863 0.081 301.7)); --mod-ink: light-dark(#3b1f5c, oklch(0.863 0.081 301.7)); }
 .central-widget.home-card { padding-left: 26px; }
-.home-card[data-module='Expedições'] { --mod: light-dark(#7d8636, oklch(0.669 0.105 115)); --mod-ink: light-dark(#4f5a1c, oklch(0.783 0.086 118.6)); }
+.home-card[data-module='Expedições'] { --mod: var(--law-ok); --mod-ink: var(--law-ok-ink); }
 .home-card[data-module='Pessoas'] { --mod: light-dark(#b45a33, oklch(0.693 0.128 42.9)); --mod-ink: light-dark(#8a3f1f, oklch(0.773 0.112 42.2)); }
 .home-card[data-module='Sistema'] { --mod: light-dark(#3d5a73, oklch(0.776 0.054 245.4)); --mod-ink: light-dark(#2c4558, oklch(0.823 0.045 242.2)); }
 .home-card__tab { position: absolute; left: 0; top: 0; bottom: 0; width: 20px; background: var(--mod); color: light-dark(#fff, oklch(0.262 0.028 250)); display: grid; place-items: center; }
-/* O oliva de Expedições dá 3,9:1 com o branco; no tema claro a aba usa o tom de texto do módulo (7,5:1), como pede o WCAG AA. */
+/* No tema claro a aba de Expedições usa o tom de texto do módulo, para o branco passar no contraste do WCAG AA. */
 .home-card[data-module='Expedições'] .home-card__tab { background: light-dark(var(--mod-ink), var(--mod)); }
 .home-card__tab > span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: var(--law-fs-label); line-height: 1; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; white-space: nowrap; }
 .home-card__mark { position: absolute; right: 10px; bottom: -26px; font-family: var(--law-font-display); font-size: 110px; line-height: 1; color: var(--mod); opacity: .09; pointer-events: none; }
@@ -53,7 +53,7 @@
 .home .central-kpi__value small { font-size: var(--law-fs-small); line-height: 20px; }
 
 /* Modelo visual (REI-892): o fundo da página é que tem cor; os cartões são vidro neutro direto sobre ele. No claro a borda é
-   refratada (oliva e lilás); no escuro é neutra com luz interna, porque o contorno colorido é só do menu. */
+   refratada, em lilás; no escuro é neutra com luz interna, porque o contorno colorido é só do menu. */
 .home {
   --law-radius-card: 14px;
   --law-text-main: light-dark(#1e1a26, #f7fbff); --law-text-support: light-dark(#565163, #b7c5d3); --law-ink-soft: var(--law-text-support);
@@ -67,7 +67,7 @@
 .home-card { border: 1px solid; border-radius: var(--law-radius-card); }
 
 /* Indicadores do topo: 104 px, cor própria no número, no traço e, no escuro, também no fundo. */
-.home-kpi { container-type: inline-size; height: 100%; padding: 13px 17px; display: grid; grid-template: 20px minmax(0, 1fr) / max-content minmax(0, 1fr); gap: 4px 8px; animation: kpi-rise var(--law-motion-duration-base) var(--law-motion-ease-out) both; --tone: light-dark(#6f7830, #3fc9c9); --tone-ink: var(--law-text-main); }
+.home-kpi { container-type: inline-size; height: 100%; padding: 13px 17px; display: grid; grid-template: 20px minmax(0, 1fr) / max-content minmax(0, 1fr); gap: 4px 8px; animation: kpi-rise var(--law-motion-duration-base) var(--law-motion-ease-out) both; --tone: light-dark(#04896a, #3fc9c9); --tone-ink: var(--law-text-main); }
 .home-kpi[data-tone='dueSoon'] { --glass-a: light-dark(rgb(255 244 224 / .7), rgb(215 160 85 / .2)); --tone: light-dark(#8f5508, #f5ab4e); --tone-ink: var(--tone); --home-text-second: var(--tone); }
 .home-kpi[data-tone='hearings'] { --glass-a: light-dark(rgb(255 255 255 / .5), rgb(95 170 200 / .2)); }
 .home-kpi[data-tone='signatures'] { --glass-a: light-dark(rgb(255 255 255 / .5), rgb(140 122 215 / .22)); --tone-ink: light-dark(#3b1f5c, #a587f9); }
@@ -75,7 +75,7 @@
 .home-kpi:has(.home-kpi__change) .home-kpi__head { padding-right: 62px; }
 .home-kpi h2 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 400; color: var(--home-text-second); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .home-kpi__change { grid-area: 1 / 2; justify-self: end; margin: 0; padding: 1px 8px; border-radius: var(--law-radius-sm); font-size: 12px; line-height: 18px; font-weight: 600; color: var(--home-text-second); }
-.home-kpi__change--up { color: light-dark(#26683f, #5fd6a4); background: light-dark(rgb(47 125 79 / .14), rgb(95 214 164 / .14)); }
+.home-kpi__change--up { color: var(--law-ok-ink); background: var(--law-ok-bg); }
 .home-kpi__value { grid-area: 2 / 1; margin: 0; overflow: hidden; font-family: var(--law-font-display); font-size: var(--law-fs-number-hero); line-height: .92; letter-spacing: .02em; color: var(--tone-ink); }
 .home-kpi .kpi-spark { grid-area: 2 / 2; align-self: end; justify-self: end; width: min(84px, 100%); height: 34px; margin: 0; color: var(--tone); }
 .home-kpi .kpi-spark path:not(.kpi-spark__area) { stroke-width: 2; }

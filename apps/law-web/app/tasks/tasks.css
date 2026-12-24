@@ -1,4 +1,4 @@
-.tasks { --task-accent: var(--law-primary); --task-line: var(--law-border); --task-soft: light-dark(#f1edf9, var(--law-canvas-deep)); --task-selected: var(--law-primary-pale); --task-changed: light-dark(#fff7e0, oklch(0.3 0.028 91)); --task-overdue: var(--law-red); --task-today: light-dark(#8a5a00, oklch(0.74 0.108 73.3)); --task-done: var(--law-accent-ink); }
+.tasks { --task-accent: var(--law-primary); --task-line: var(--law-border); --task-soft: light-dark(#f1edf9, var(--law-canvas-deep)); --task-selected: var(--law-primary-pale); --task-changed: var(--law-warn-bg); --task-overdue: var(--law-red); --task-today: var(--law-warn-ink); --task-done: var(--law-accent-ink); }
 .page-shell__content.tasks { width: 100%; max-width: 1600px; font-family: var(--law-font-text); }
 /* Local width preference (REI-641): standard keeps the shell cap; wide uses the available panel. */
 .tasks-list-display--standard { width: 100%; max-width: 1600px; margin-inline: auto; }

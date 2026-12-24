@@ -8,8 +8,8 @@
 .analytics__table th, .analytics__table td { padding: 6px 8px; border-bottom: 1px solid var(--task-line); text-align: left; }
 .analytics__table td { text-align: right; font-variant-numeric: tabular-nums; }
 .analytics__card h2 { font-size: 17px; font-weight: 600; margin: 4px 0 14px; }
-.cube--alert { background: light-dark(#B0463A, oklch(0.721 0.141 29.1)); }
-.cube--soon { background: light-dark(#B7BE7E, oklch(0.498 0.085 113.5)); }
+.cube--alert { background: var(--law-err); }
+.cube--soon { background: var(--law-warn); }
 .analytics__chart { display: grid; gap: 8px; }
 .analytics__columns { display: flex; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .analytics__columns li { flex: 0 1 72px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
@@ -38,12 +38,12 @@
 }
 /* Cubos e pontos da linguagem da Central, repetidos aqui porque o estilo da Central só carrega naquela rota. */
 .analytics .cube { display: block; width: 6px; height: 6px; border-radius: var(--law-radius-xs); background: light-dark(#EEF0EE, oklch(0.301 0.028 250)); }
-.analytics .cube--high { background: light-dark(#5F6D1A, oklch(0.741 0.106 118.8)); }
-.analytics .cube--alert { background: light-dark(#B0463A, oklch(0.721 0.141 29.1)); }
-.analytics .cube--soon { background: light-dark(#B7BE7E, oklch(0.498 0.085 113.5)); }
+.analytics .cube--high { background: var(--law-ok); }
+.analytics .cube--alert { background: var(--law-err); }
+.analytics .cube--soon { background: var(--law-warn); }
 .analytics .central-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: light-dark(#E4E6E2, oklch(0.32 0.028 250)); }
-.analytics .central-dot--alert { background: light-dark(#B0463A, oklch(0.721 0.141 29.1)); }
-.analytics .central-dot--soon { background: light-dark(#B7BE7E, oklch(0.498 0.085 113.5)); }
+.analytics .central-dot--alert { background: var(--law-err); }
+.analytics .central-dot--soon { background: var(--law-warn); }
 .analytics__columns li { flex: 1 1 0; max-width: 150px; }
 
 /* Tipografia aprovada em 08/12/2026: título da página e números grandes em Bebas Neue, números de tabela em JetBrains Mono. */

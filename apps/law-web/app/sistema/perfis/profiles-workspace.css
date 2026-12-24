@@ -22,7 +22,7 @@
   position: relative; border: 0; background: transparent; padding: 4px 8px; border-radius: var(--law-radius-xs); font: inherit; color: inherit; cursor: pointer;
 }
 .perm-matrix__profile.is-active { background: light-dark(#ECE7F3, oklch(0.312 0.028 250)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); font-weight: 600; }
-.perm-matrix__pending { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: light-dark(#D9A62E, oklch(0.518 0.106 83.8)); vertical-align: middle; }
+.perm-matrix__pending { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--law-warn); vertical-align: middle; }
 
 .perm-dot {
   width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 1.5px solid light-dark(#B8B2C2, oklch(0.503 0.023 302.8)); background: transparent;

@@ -88,10 +88,10 @@
 .cube { display: block; width: 6px; height: 6px; border-radius: var(--law-radius-xs); background: var(--law-chart-track); }
 .cube--zero { background: var(--law-chart-track); }
 .cube--gap { background: transparent; box-shadow: inset 0 0 0 1px var(--law-chart-track); }
-/* Volume do dia: um matiz, do claro ao escuro (antes ia de verde-menta a oliva, dois matizes). */
-.cube--low { background: var(--law-chart-seq-olive-1); }
-.cube--mid { background: var(--law-chart-seq-olive-2); }
-.cube--high { background: var(--law-chart-seq-olive-4); }
+/* Volume do dia: um matiz, do claro ao escuro. */
+.cube--low { background: var(--law-chart-seq-mint-1); }
+.cube--mid { background: var(--law-chart-seq-mint-2); }
+.cube--high { background: var(--law-chart-seq-mint-4); }
 
 /* Deadline bars fill the card: the track grows with it, the labels stay under the bars. */
 .central-widget:has(.deadlines-chart) .central-widget__body { display: flex; flex-direction: column; }

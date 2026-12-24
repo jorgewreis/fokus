@@ -57,9 +57,7 @@ export function EmptyState({ title, children, action, illustration = 'cards' }: 
 }
 
 export function WorkStatusBadge({ name, category }: { name: string; category: 'open' | 'active' | 'completed' | 'cancelled' }) {
-  const appearance = category === 'active' ? ' fs-badge-primary'
-    : category === 'open' ? '' : ' fs-badge-success';
-  return <span className={`fs-badge${appearance}`}>{name}</span>;
+  return <span className={`fs-badge work-status work-status--${category}`}>{name}</span>;
 }
 
 /** `compact` shows only the padlock, named for screen readers and on hover. Rótulos = LAW_CONFIDENTIALITY_LABELS (REI-855). */

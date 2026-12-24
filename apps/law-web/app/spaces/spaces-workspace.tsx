@@ -88,7 +88,7 @@ type Adding = null | 'stage' | 'type';
 type Row = { label: string; value: number; color: string; active?: boolean };
 
 /** Etapas em ordem de andamento (um matiz, do claro ao escuro); cancelada fica neutra, porque não é alarme. */
-const stageColors: Record<string, string> = { open: 'var(--law-chart-seq-olive-2)', active: 'var(--law-chart-seq-olive-3)', completed: 'var(--law-chart-seq-olive-4)', cancelled: 'var(--law-chart-neutral)' };
+const stageColors: Record<string, string> = { open: 'var(--law-chart-seq-mint-2)', active: 'var(--law-chart-seq-mint-3)', completed: 'var(--law-chart-seq-mint-4)', cancelled: 'var(--law-chart-neutral)' };
 
 function RowMenu({ label, items }: { label: string; items: Array<{ label: string; onSelect: () => void; disabled?: boolean; danger?: boolean }> }) {
   return (
@@ -236,7 +236,7 @@ function Sections({ space, configuration, canManage, onChanged }: {
       </section>
     );
     distribution = <Distribution title="Itens por tipo" subtitle="Itens existentes de cada tipo ativo"
-      rows={types.map((item) => ({ label: item.name, value: item.itemCount, color: item.id === type.id ? 'var(--law-chart-cat-1)' : 'var(--law-chart-seq-olive-2)', active: item.id === type.id }))} />;
+      rows={types.map((item) => ({ label: item.name, value: item.itemCount, color: item.id === type.id ? 'var(--law-chart-cat-1)' : 'var(--law-chart-seq-mint-2)', active: item.id === type.id }))} />;
   }
 
   const form = adding === 'stage' ? (
