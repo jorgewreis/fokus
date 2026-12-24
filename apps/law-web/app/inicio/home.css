@@ -29,7 +29,7 @@
 /* Identificação do módulo: aba vertical estreita na borda, fundo suave, número e letra em marca-d'água na cor do módulo. */
 .home-card { --mod: light-dark(#3b1f5c, oklch(0.863 0.081 301.7)); --mod-ink: light-dark(#3b1f5c, oklch(0.863 0.081 301.7)); }
 .central-widget.home-card { padding-left: 26px; }
-.home-card[data-module='Expedições'] { --mod: var(--law-ok); --mod-ink: var(--law-ok-ink); }
+.home-card[data-module='Expedições'] { --mod: light-dark(#7a4fd6, #a386ee); --mod-ink: light-dark(#4a1f9c, #d9c7ff); }
 .home-card[data-module='Pessoas'] { --mod: light-dark(#b45a33, oklch(0.693 0.128 42.9)); --mod-ink: light-dark(#8a3f1f, oklch(0.773 0.112 42.2)); }
 .home-card[data-module='Sistema'] { --mod: light-dark(#3d5a73, oklch(0.776 0.054 245.4)); --mod-ink: light-dark(#2c4558, oklch(0.823 0.045 242.2)); }
 .home-card__tab { position: absolute; left: 0; top: 0; bottom: 0; width: 20px; background: var(--mod); color: light-dark(#fff, oklch(0.262 0.028 250)); display: grid; place-items: center; }
