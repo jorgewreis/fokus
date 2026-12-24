@@ -318,10 +318,12 @@ export class ExpeditionService {
       const itemBase = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id,
-         source_template_id, source_template_version, origin, priority, confidentiality_level)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+         source_template_id, source_template_version, origin, priority, confidentiality_level, deadline_started_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
         ...itemBase, expeditionId, expeditionType.id, expeditionType.workflowId, pending.id, input.determinationTitle,
         process.processId, source?.templateId ?? null, source?.version ?? null, input.origin, input.priority, process.confidentialityLevel,
+        // O início da expedição fica nela: o da tarefa some quando alguém troca o prazo à mão.
+        modelTerms.find((terms) => terms?.deadline)?.deadline?.startedAt ?? null,
       ]);
       const taskIds: string[] = [];
       for (const [index, task] of input.tasks.entries()) {
@@ -406,6 +408,8 @@ export class ExpeditionService {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
+      // Mesma trava do arquivamento do modelo de tarefa: sem ela, a versão nova poderia nascer apontando para um modelo recém-arquivado.
+      await this.requireActiveSpace(connection, session, spaceId);
       const [templates] = await connection.execute<Array<RowDataPacket & { status: 'active' | 'archived'; version: number }>>(`SELECT status,
         current_version_number AS version FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ?
           AND template_id = ? LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
@@ -732,9 +736,9 @@ export class ExpeditionService {
     try {
       await connection.beginTransaction();
       const [roots] = await connection.execute<Array<RowDataPacket & {
-        id: string; processId: string; createdAt: Date | string; sourceTemplateId: string | null; sourceVersion: number | null; terminal: number;
+        id: string; processId: string; createdAt: Date | string; startedAt: Date | null; sourceTemplateId: string | null; sourceVersion: number | null; terminal: number;
         origin: string; priority: TaskPriority;
-      }>>(`SELECT wi.work_item_id AS id, wi.process_id AS processId, wi.created_at AS createdAt, wi.origin, wi.priority,
+      }>>(`SELECT wi.work_item_id AS id, wi.process_id AS processId, wi.created_at AS createdAt, wi.deadline_started_at AS startedAt, wi.origin, wi.priority,
         wi.source_template_id AS sourceTemplateId, wi.source_template_version AS sourceVersion,
         (SELECT state.is_terminal FROM law_workflow_states AS state WHERE state.organization_id = wi.organization_id
           AND state.unit_id = wi.unit_id AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id
@@ -792,11 +796,8 @@ export class ExpeditionService {
         due_in_days AS dueInDays FROM law_expedition_task_snapshots WHERE organization_id = ? AND unit_id = ? AND space_id = ?
           AND expedition_id = ? ORDER BY created_at, template_version_number LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
-      const [counted] = await connection.execute<Array<RowDataPacket & { startedAt: Date }>>(`SELECT MIN(deadline_started_at) AS startedAt FROM law_work_items
-        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND parent_item_id = ? AND deadline_started_at IS NOT NULL HAVING startedAt IS NOT NULL`,
-      [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
-      // Prazo contado pela regra do modelo já guarda o início; dias úteis não voltam a ele por subtração.
-      const schedulingBase = counted[0] ? new Date(counted[0].startedAt) : anchor[0]
+      // Prazo contado pela regra do modelo guarda o início na expedição; dias úteis não voltam a ele por subtração.
+      const schedulingBase = root.startedAt ? new Date(root.startedAt) : anchor[0]
         ? new Date(new Date(anchor[0].dueAt).getTime() - Number(anchor[0].dueInDays) * 86_400_000)
         : new Date(root.createdAt);
       const migrationCalendar = await deadlineCalendar(connection, session.tenant, schedulingBase, Math.max(...version.tasks.map((definition) => definition.dueInDays)));

@@ -25,6 +25,7 @@ import { recordAudit } from './audit-log.js';
 import {
   TaskModelAssigneeNotFoundError, TaskModelInvalidError, TaskModelNameTakenError, TaskModelNotFoundError, TaskModelService, type TaskModelInput,
 } from './task-models.js';
+import { withCurrentModel } from './template-task-models.js';
 
 /**
  * Executor da carga inicial (REI-693). Ordem: unidade, lotação técnica, pessoas, espaços, catálogo, setores, modelos de tarefa,
@@ -542,7 +543,12 @@ class InitialLoad {
         .filter((row) => row.status === 'active' && nameKey(row.name) === nameKey(template.name));
       if (active.length > 1) { this.skip('expeditionTemplates', item.ref, 'ambiguous_in_unit'); continue; }
       const current = active[0];
-      const wanted = canonicalTemplate(template.tasks, template.questions ?? []);
+      // Nome e prazo de cada tarefa são os do modelo de tarefa em uso; o arquivo só decide quando não há um.
+      const wantedNow = async () => {
+        const models = await new TaskModelService(this.pool).list(this.session, template.spaceId);
+        return canonicalTemplate(template.tasks.map((task) => withCurrentModel(models, task)), template.questions ?? []);
+      };
+      const wanted = await wantedNow();
       const exists = async () => (await this.rows(`SELECT 1 FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND name = ? AND status = 'active'`,
         [...this.scope, template.spaceId, current?.name ?? template.name])).length >= 1;
       // Mesma regra dos modelos de tarefa: o que já existe é da tela, sem versão nova publicada pela carga.
@@ -565,7 +571,7 @@ class InitialLoad {
       this.outcome('expeditionTemplates', outcome, item.ref, async () => {
         const found = (await service.listTemplates(this.session, template.spaceId)).filter((row) => row.status === 'active' && nameKey(row.name) === nameKey(template.name));
         if (found.length !== 1) return 'modelo não encontrado ou repetido';
-        return currentTerms(found[0]!) === wanted ? null : 'tarefas, prazos ou perguntas diferentes';
+        return currentTerms(found[0]!) === await wantedNow() ? null : 'tarefas, prazos ou perguntas diferentes';
       }, exists);
     }
   }
