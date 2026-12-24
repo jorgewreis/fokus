@@ -193,7 +193,7 @@ class FormDesignSystemTest extends TestCase
         $this->assertStringContainsString('product-view-panel', $products);
         $this->assertStringContainsString('resetDrawerState', $products);
         $this->assertStringContainsString('form.elements.namedItem("code").disabled = true', $products);
-        $this->assertStringContainsString('route: "produtos", aliases: ["catalogo"], label: "Produtos"', $this->backofficeRegistryEntry('products'));
+        $this->assertStringContainsString('route: "produtos", label: "Produtos"', $this->backofficeRegistryEntry('products'));
         $this->assertStringContainsString('role: "superadministrador"', $this->backofficeRegistryEntry('products'));
         $this->assertStringNotContainsString('product-confirm-dialog', $products);
         $this->assertStringNotContainsString('action("deactivate"', $products);

@@ -9033,20 +9033,20 @@ var e = (e, t) => () => (t || (e((t = { exports: {} }).exports, t, t.exports), e
 		}
 	}
 	n(), t.exports = s();
-})), l = i(), u = "America/Bahia", d = (e) => e.toLocaleString("pt-BR", {
+})), l = "America/Bahia", u = (e) => e.toLocaleString("pt-BR", {
 	style: "currency",
 	currency: "BRL"
-}), f = (e, t, n) => `${e.toLocaleString("pt-BR")} ${e === 1 ? t : n}`, p = (e) => new Date(e).toLocaleDateString("pt-BR", { timeZone: u }), m = (e) => e.split("-").reverse().join("/"), h = (e, t = u) => new Date(e).toLocaleString("pt-BR", {
+}), d = (e, t, n) => `${e.toLocaleString("pt-BR")} ${e === 1 ? t : n}`, f = (e) => new Date(e).toLocaleDateString("pt-BR", { timeZone: l }), p = (e) => e.split("-").reverse().join("/"), m = (e, t = l) => new Date(e).toLocaleString("pt-BR", {
 	timeZone: t,
 	day: "2-digit",
 	month: "2-digit",
 	year: "numeric",
 	hour: "2-digit",
 	minute: "2-digit"
-}), g = (e) => {
+}), h = (e) => {
 	let t = e.replaceAll("_", " ");
 	return t.charAt(0).toUpperCase() + t.slice(1);
-}, _ = /* @__PURE__ */ e(((e) => {
+}, g = /* @__PURE__ */ e(((e) => {
 	var t = Symbol.for("react.transitional.element"), n = Symbol.for("react.fragment");
 	function r(e, n, r) {
 		var i = null;
@@ -9061,82 +9061,63 @@ var e = (e, t) => () => (t || (e((t = { exports: {} }).exports, t, t.exports), e
 		};
 	}
 	e.Fragment = n, e.jsx = r, e.jsxs = r;
-})), v = /* @__PURE__ */ e(((e, t) => {
-	t.exports = _();
-})), y = v();
-function b({ label: e, meta: t, loading: n, onPage: r }) {
-	let i = (0, l.useRef)(null), a = (0, l.useRef)(!1);
-	return (0, l.useEffect)(() => {
-		!n && a.current && (a.current = !1, i.current?.querySelector("[aria-current=\"page\"]")?.focus());
-	}, [n]), t.last_page <= 1 ? null : /* @__PURE__ */ (0, y.jsx)("nav", {
-		ref: i,
-		"aria-label": e,
-		onClick: (e) => {
-			let t = e.target.closest("[data-list-page]");
-			t && !n && (a.current = !0, r(Number(t.dataset.listPage)));
-		},
-		dangerouslySetInnerHTML: { __html: window.BackofficePagination.compact({
-			attribute: "data-list-page",
-			current: t.current_page,
-			last: t.last_page
-		}) }
-	});
-}
-// resources/js/backoffice/shared/parts.tsx
-function ee({ value: e, labels: t }) {
-	let [n, r] = t[e] ?? [g(e), "secondary"];
-	return /* @__PURE__ */ (0, y.jsx)("span", {
+})), _ = /* @__PURE__ */ e(((e, t) => {
+	t.exports = g();
+})), v = _();
+function y({ value: e, labels: t }) {
+	let [n, r] = t[e] ?? [h(e), "secondary"];
+	return /* @__PURE__ */ (0, v.jsx)("span", {
 		className: `fs-badge fs-badge-soft-${r} backoffice-status`,
 		"data-tone": r,
 		children: n
 	});
 }
-function te({ id: e, title: t, subtitle: n, action: r, children: i }) {
-	return /* @__PURE__ */ (0, y.jsxs)("section", {
+function b({ id: e, title: t, subtitle: n, action: r, children: i }) {
+	return /* @__PURE__ */ (0, v.jsxs)("section", {
 		className: "backoffice-list-panel",
 		"aria-labelledby": e,
-		children: [/* @__PURE__ */ (0, y.jsxs)("div", {
+		children: [/* @__PURE__ */ (0, v.jsxs)("div", {
 			className: "backoffice-list-panel__head",
-			children: [/* @__PURE__ */ (0, y.jsxs)("div", { children: [/* @__PURE__ */ (0, y.jsx)("h2", {
+			children: [/* @__PURE__ */ (0, v.jsxs)("div", { children: [/* @__PURE__ */ (0, v.jsx)("h2", {
 				className: "backoffice-list-panel__title",
 				id: e,
 				tabIndex: -1,
 				children: t
-			}), n && /* @__PURE__ */ (0, y.jsx)("p", {
+			}), n && /* @__PURE__ */ (0, v.jsx)("p", {
 				className: "backoffice-list-panel__subtitle",
 				children: n
 			})] }), r]
 		}), i]
 	});
 }
-function ne({ label: e, value: t, note: n }) {
-	return /* @__PURE__ */ (0, y.jsxs)("div", {
+function ee({ label: e, value: t, note: n }) {
+	return /* @__PURE__ */ (0, v.jsxs)("div", {
 		className: "backoffice-metric",
-		children: [/* @__PURE__ */ (0, y.jsx)("dt", { children: e }), /* @__PURE__ */ (0, y.jsxs)("dd", { children: [/* @__PURE__ */ (0, y.jsx)("strong", { children: t }), /* @__PURE__ */ (0, y.jsx)("span", { children: n })] })]
+		children: [/* @__PURE__ */ (0, v.jsx)("dt", { children: e }), /* @__PURE__ */ (0, v.jsxs)("dd", { children: [/* @__PURE__ */ (0, v.jsx)("strong", { children: t }), /* @__PURE__ */ (0, v.jsx)("span", { children: n })] })]
 	});
 }
-var re = ({ children: e }) => /* @__PURE__ */ (0, y.jsx)("p", {
+var te = ({ children: e }) => /* @__PURE__ */ (0, v.jsx)("p", {
 	className: "backoffice-list-note",
 	children: e
-}), x = (e) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
-function ie({ context: e, page: t, href: n, search: r = "", className: i, children: a }) {
-	return /* @__PURE__ */ (0, y.jsx)("a", {
+}), ne = (e) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+function re({ context: e, page: t, href: n, search: r = "", className: i, children: a }) {
+	return /* @__PURE__ */ (0, v.jsx)("a", {
 		className: i,
 		href: `${n}${r}`,
 		onClick: (n) => {
-			x(n) && (n.preventDefault(), e.router.navigate(t, { search: r }));
+			ne(n) && (n.preventDefault(), e.router.navigate(t, { search: r }));
 		},
 		children: a
 	});
 }
-function S({ message: e, onRetry: t }) {
-	return /* @__PURE__ */ (0, y.jsxs)("div", {
+function x({ message: e, onRetry: t }) {
+	return /* @__PURE__ */ (0, v.jsxs)("div", {
 		className: "backoffice-list-failure",
-		children: [/* @__PURE__ */ (0, y.jsx)("div", {
+		children: [/* @__PURE__ */ (0, v.jsx)("div", {
 			className: "fs-alert fs-alert-danger",
 			role: "alert",
-			children: /* @__PURE__ */ (0, y.jsx)("p", { children: e })
-		}), /* @__PURE__ */ (0, y.jsx)("button", {
+			children: /* @__PURE__ */ (0, v.jsx)("p", { children: e })
+		}), /* @__PURE__ */ (0, v.jsx)("button", {
 			className: "fs-btn fs-btn-outline-primary",
 			type: "button",
 			onClick: t,
@@ -9145,18 +9126,18 @@ function S({ message: e, onRetry: t }) {
 	});
 }
 // resources/js/backoffice/shared/use-request.ts
-var ae = (e, t) => e instanceof Error && e.message || t;
-function oe(e, t, n) {
-	let [r, i] = (0, l.useState)(null), [a, o] = (0, l.useState)(null), [s, c] = (0, l.useState)(!0), [u, d] = (0, l.useState)(0);
-	return (0, l.useEffect)(() => {
+var ie = i(), S = (e, t) => e instanceof Error && e.message || t;
+function ae(e, t, n) {
+	let [r, i] = (0, ie.useState)(null), [a, o] = (0, ie.useState)(null), [s, c] = (0, ie.useState)(!0), [l, u] = (0, ie.useState)(0);
+	return (0, ie.useEffect)(() => {
 		let r = new AbortController(), a = AbortSignal.any([r.signal, e.signal]);
 		return c(!0), o(null), e.api.request(t, { signal: a }).then((e) => {
 			a.aborted || (i(e), c(!1));
 		}, (e) => {
-			a.aborted || (o(ae(e, n)), c(!1));
+			a.aborted || (o(S(e, n)), c(!1));
 		}), () => r.abort();
 	}, [
-		u,
+		l,
 		e,
 		n,
 		t
@@ -9164,7 +9145,7 @@ function oe(e, t, n) {
 		data: r,
 		error: a,
 		loading: s,
-		retry: (0, l.useCallback)(() => d((e) => e + 1), [])
+		retry: (0, ie.useCallback)(() => u((e) => e + 1), [])
 	};
 }
-export { g as _, ne as a, ee as c, v as d, m as f, d as g, h, S as i, x as l, p as m, oe as n, ie as o, f as p, re as r, te as s, ae as t, b as u, c as v, i as y };
+export { c as _, ee as a, y as c, p as d, d as f, h as g, u as h, x as i, ne as l, m, ae as n, re as o, f as p, te as r, b as s, S as t, _ as u, i as v };

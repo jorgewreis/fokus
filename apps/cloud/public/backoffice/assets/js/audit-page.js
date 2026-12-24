@@ -14,6 +14,7 @@ const EVENT_LABELS = {
     "backoffice.mfa_failed": "Falha na validação MFA", "backoffice.mfa_requested": "MFA solicitado", "backoffice.login_origin_locked": "Origem bloqueada",
     "backoffice.subscriptions_viewed": "Página de assinaturas visualizada", "backoffice.dashboard_viewed": "Painel visualizado", "backoffice.company_viewed": "Empresa visualizada", "backoffice.law_unit_resent": "Dados da unidade reenviados ao Law",
     "backoffice.billing_queue_viewed": "Fila de cobrança visualizada", "backoffice.billing_queue_exported": "Fila de cobrança exportada",
+    "backoffice.catalog_review_viewed": "Revisão do catálogo visualizada", "backoffice.catalog_published": "Catálogo publicado",
     "backoffice.companies viewed": "Empresas visualizadas", "backoffice.companies_viewed": "Empresas visualizadas",
 };
 const eventLabel = (value) => {

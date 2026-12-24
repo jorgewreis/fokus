@@ -23,7 +23,7 @@ const profiles = {
         admin: { role: 'superadministrador' },
         permissions: [...commercialPermissions, 'platform.audit.view_all', 'platform.security.manage', 'platform.catalog.publish', 'platform.commercial.override', 'platform.reconciliation.manage', 'platform.refunds.manage', 'platform.companies.manage', 'platform.law_support'],
         // Eventos do sistema (REI-792) exige platform.audit.view_all, que o superadministrador tem.
-        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'users', 'audit-access', 'audit-overview', 'audit-activity', 'audit-events'],
+        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'products', 'modules', 'subscription-plans', 'users', 'audit-access', 'audit-overview', 'audit-activity', 'audit-events'],
         groups: ['hoje', 'clientes', 'cobranca', 'catalogo', 'equipe', 'saude'],
     },
     // Superadministrador cujo papel perdeu platform.audit.view_all: abre as outras telas da
@@ -31,13 +31,13 @@ const profiles = {
     'superadministrador sem platform.audit.view_all': {
         admin: { role: 'superadministrador' },
         permissions: [...commercialPermissions, 'platform.security.manage', 'platform.catalog.publish'],
-        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'users', 'audit-access', 'audit-overview', 'audit-activity'],
+        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'products', 'modules', 'subscription-plans', 'users', 'audit-access', 'audit-overview', 'audit-activity'],
         groups: ['hoje', 'clientes', 'cobranca', 'catalogo', 'equipe', 'saude'],
     },
     administrador_comercial: {
         admin: { role: 'administrador_comercial' },
         permissions: commercialPermissions,
-        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-overview', 'modules', 'subscription-plans', 'users'],
+        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'modules', 'subscription-plans', 'users'],
         groups: ['hoje', 'clientes', 'cobranca', 'catalogo', 'equipe'],
     },
     'somente platform.access': {
@@ -71,8 +71,8 @@ test('registro declara rota, rótulo, ícone, grupo e regra de acesso de cada p�
     assert.deepEqual(Object.values(registry).filter((page) => page.navigation === false).map((page) => page.id), ['company-record', 'ui-components']);
     // Endereços antigos continuam válidos (REI-793).
     assert.deepEqual(
-        Object.fromEntries(['catalogo', 'modules', 'billing', 'seguranca', 'product-interests'].map((route) => [route, aliases[route]])),
-        { catalogo: 'products', modules: 'modules', billing: 'pagamentos', seguranca: 'users', 'product-interests': 'product-interests' },
+        Object.fromEntries(['visao-geral-catalogo', 'modules', 'billing', 'seguranca', 'product-interests'].map((route) => [route, aliases[route]])),
+        { 'visao-geral-catalogo': 'catalog-matrix', modules: 'modules', billing: 'pagamentos', seguranca: 'users', 'product-interests': 'product-interests' },
     );
 });
 
@@ -85,7 +85,8 @@ test('regras de acesso do registro são as dos endpoints de cada página', () =>
         'company-record': ['platform.companies.view', null],
         users: ['platform.users.view', null],
         'product-interests': ['platform.product_interests.manage', null],
-        'catalog-overview': ['platform.catalog.manage', null],
+        'catalog-matrix': ['platform.catalog.manage', null],
+        'catalog-publications': ['platform.catalog.manage', null],
         products: [null, 'superadministrador'],
         modules: ['platform.catalog.manage', null],
         'subscription-plans': ['platform.catalog.manage', null],

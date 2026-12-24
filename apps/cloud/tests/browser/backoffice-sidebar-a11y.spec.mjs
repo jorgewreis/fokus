@@ -37,7 +37,7 @@ test('menu tem marco nomeado, nomes acessíveis e aria-current', async ({ page }
         ['Hoje', []],
         ['Clientes', ['Empresas', 'Interessados']],
         ['Cobrança', ['Fila de trabalho', 'Assinaturas', 'Pagamentos', 'Reembolsos', 'Conciliação', 'Vouchers']],
-        ['Catálogo', ['Visão geral', 'Produtos', 'Módulos', 'Planos']],
+        ['Catálogo', ['Módulos por plano', 'Publicações', 'Produtos', 'Módulos', 'Planos']],
         ['Equipe e acessos', ['Usuários', 'Controle de acessos']],
         ['Auditoria e saúde', ['Visão geral', 'Atividade recente']],
     ];

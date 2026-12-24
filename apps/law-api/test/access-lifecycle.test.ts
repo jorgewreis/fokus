@@ -184,3 +184,15 @@ describe('tipos de vínculo iguais no Cloud e no Law (REI-845, Decisão 3)', () 
     expect(listOf('TEMPORARY')).toEqual([...LAW_TEMPORARY_BOND_TYPES]);
   });
 });
+
+describe('módulos que o catálogo do Cloud libera no Law', () => {
+  it('a lista do Cloud é a mesma do manifesto de módulos', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const { LAW_MODULE_MANIFEST } = await import('@fokus/contracts');
+    const php = await readFile(new URL('../../cloud/app/Support/LawModuleManifest.php', import.meta.url), 'utf8');
+    const cloud = [...php.matchAll(/'([a-z_.]+)' => \['name' => '([^']+)', 'requires' => \[([^\]]*)\]\]/g)]
+      .map((match) => ({ code: match[1], name: match[2], requires: [...match[3]!.matchAll(/'([a-z_.]+)'/g)].map((item) => item[1]) }));
+    const planCode = (key: string) => LAW_MODULE_MANIFEST.find((entry) => entry.key === key)!.planCodes[0];
+    expect(cloud).toEqual(LAW_MODULE_MANIFEST.flatMap((entry) => entry.planCodes.map((code) => ({ code, name: entry.name, requires: entry.requires.map(planCode) }))));
+  });
+});

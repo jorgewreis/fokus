@@ -1,6 +1,7 @@
-import { a as e, c as t, d as n, g as r, i, l as a, m as o, n as s, o as c, p as l, r as u, s as d, u as f, v as p, y as m } from "./react-shared-oT5Rjxyo.js";
+import { _ as e, a as t, c as n, f as r, h as i, i as a, l as o, n as s, o as c, p as l, r as u, s as d, u as f, v as p } from "./react-shared-DvN3Hcqv.js";
+import { t as m } from "./react-shared-IaQmzoIg.js";
 // resources/js/backoffice/billing-queue/billing-queue.tsx
-var h = p(), g = m(), _ = n(), v = [
+var h = e(), g = p(), _ = f(), v = [
 	{
 		id: "atraso",
 		label: ["Atraso", "danger"],
@@ -23,36 +24,36 @@ var h = p(), g = m(), _ = n(), v = [
 	}
 ], y = Object.fromEntries(v.map(({ id: e, label: t }) => [e, t]));
 function b({ context: e }) {
-	let t = v.filter(({ permission: t }) => e.permissions.has(t)), [n, r] = (0, g.useState)(() => {
+	let t = v.filter(({ permission: t }) => e.permissions.has(t)), [n, i] = (0, g.useState)(() => {
 		let e = new URLSearchParams(location.search);
 		return {
 			kind: t.find(({ id: t }) => t === e.get("tipo"))?.id ?? null,
 			term: e.get("q")?.trim() ?? "",
 			page: Math.max(1, Math.trunc(Number(e.get("page"))) || 1)
 		};
-	}), o = (0, g.useRef)(null), { kind: c, term: p, page: m } = n, h = new URLSearchParams({
-		...c && { kind: c },
-		...p && { q: p }
-	}), { data: y, error: b, loading: T, retry: E } = s(e, `/backoffice/billing/queue?${new URLSearchParams([...h, ["page", String(m)]])}`, "Não foi possível carregar a fila."), D = (e) => {
+	}), c = (0, g.useRef)(null), { kind: l, term: f, page: p } = n, h = new URLSearchParams({
+		...l && { kind: l },
+		...f && { q: f }
+	}), { data: y, error: b, loading: T, retry: E } = s(e, `/backoffice/billing/queue?${new URLSearchParams([...h, ["page", String(p)]])}`, "Não foi possível carregar a fila."), D = (e) => {
 		let t = {
 			...n,
 			page: 1,
 			...e
-		}, i = new URLSearchParams({
+		}, r = new URLSearchParams({
 			...t.kind && { tipo: t.kind },
 			...t.term && { q: t.term },
 			...t.page > 1 && { page: String(t.page) }
 		});
-		history.replaceState(history.state, "", `${location.pathname}${i.size ? `?${i}` : ""}`), r(t);
+		history.replaceState(history.state, "", `${location.pathname}${r.size ? `?${r}` : ""}`), i(t);
 	}, O = (e) => {
-		e.preventDefault(), D({ term: o.current?.value.trim() ?? "" });
+		e.preventDefault(), D({ term: c.current?.value.trim() ?? "" });
 	}, k = () => {
-		o.current && (o.current.value = ""), o.current?.focus(), D({
+		c.current && (c.current.value = ""), c.current?.focus(), D({
 			kind: null,
 			term: ""
 		});
 	}, A = window.BackofficeCommands.find("nova-assinatura"), j = (e) => {
-		A && a(e) && (e.preventDefault(), window.BackofficeCommands.run(A));
+		A && o(e) && (e.preventDefault(), window.BackofficeCommands.run(A));
 	}, M = Object.values(y?.counts ?? {}).reduce((e, t) => e + t, 0);
 	return /* @__PURE__ */ (0, _.jsxs)(_.Fragment, { children: [
 		/* @__PURE__ */ (0, _.jsxs)("header", {
@@ -95,7 +96,7 @@ function b({ context: e }) {
 		y && /* @__PURE__ */ (0, _.jsx)(S, { summary: y.summary }),
 		/* @__PURE__ */ (0, _.jsxs)(d, {
 			id: "billing-queue-list",
-			title: y ? `${l(y.meta.total, "item", "itens")} na fila` : "Itens na fila",
+			title: y ? `${r(y.meta.total, "item", "itens")} na fila` : "Itens na fila",
 			subtitle: "Do mais urgente ao menos urgente.",
 			children: [/* @__PURE__ */ (0, _.jsxs)("form", {
 				className: "fs-filter-form backoffice-list-toolbar",
@@ -110,12 +111,12 @@ function b({ context: e }) {
 						children: [/* @__PURE__ */ (0, _.jsx)(C, {
 							label: "Tudo",
 							total: y ? M : null,
-							pressed: c === null,
+							pressed: l === null,
 							onClick: () => D({ kind: null })
 						}), t.map(({ id: e, label: t }) => /* @__PURE__ */ (0, _.jsx)(C, {
 							label: t[0],
 							total: y?.counts[e] ?? null,
-							pressed: c === e,
+							pressed: l === e,
 							onClick: () => D({ kind: e })
 						}, e))]
 					}),
@@ -133,14 +134,14 @@ function b({ context: e }) {
 									alt: ""
 								})
 							}), /* @__PURE__ */ (0, _.jsx)("input", {
-								ref: o,
+								ref: c,
 								className: "fs-form-control",
 								id: "billing-queue-search",
 								type: "search",
 								placeholder: "Nome da empresa",
 								maxLength: 150,
 								autoComplete: "off",
-								defaultValue: p
+								defaultValue: f
 							})]
 						})]
 					}),
@@ -150,7 +151,7 @@ function b({ context: e }) {
 							className: "fs-btn fs-btn-outline-primary",
 							type: "submit",
 							children: "Filtrar"
-						}), (c || p) && /* @__PURE__ */ (0, _.jsx)("button", {
+						}), (l || f) && /* @__PURE__ */ (0, _.jsx)("button", {
 							className: "fs-btn backoffice-btn-ghost",
 							type: "button",
 							onClick: k,
@@ -158,10 +159,10 @@ function b({ context: e }) {
 						})]
 					})
 				]
-			}), b ? /* @__PURE__ */ (0, _.jsx)(i, {
+			}), b ? /* @__PURE__ */ (0, _.jsx)(a, {
 				message: b,
 				onRetry: E
-			}) : y ? y.data.length === 0 ? /* @__PURE__ */ (0, _.jsx)(u, { children: x(t.length > 0, !!(c || p)) }) : /* @__PURE__ */ (0, _.jsxs)(_.Fragment, { children: [/* @__PURE__ */ (0, _.jsx)("div", {
+			}) : y ? y.data.length === 0 ? /* @__PURE__ */ (0, _.jsx)(u, { children: x(t.length > 0, !!(l || f)) }) : /* @__PURE__ */ (0, _.jsxs)(_.Fragment, { children: [/* @__PURE__ */ (0, _.jsx)("div", {
 				className: "fs-table-responsive backoffice-data-table",
 				"aria-busy": T,
 				children: /* @__PURE__ */ (0, _.jsxs)("table", {
@@ -205,7 +206,7 @@ function b({ context: e }) {
 				})
 			}), /* @__PURE__ */ (0, _.jsxs)("div", {
 				className: "backoffice-list-panel__footer",
-				children: [/* @__PURE__ */ (0, _.jsx)("span", { children: l(y.meta.total, "item", "itens") }), /* @__PURE__ */ (0, _.jsx)(f, {
+				children: [/* @__PURE__ */ (0, _.jsx)("span", { children: r(y.meta.total, "item", "itens") }), /* @__PURE__ */ (0, _.jsx)(m, {
 					label: "Paginação da fila",
 					meta: y.meta,
 					loading: T,
@@ -220,28 +221,28 @@ function b({ context: e }) {
 	] });
 }
 var x = (e, t) => e ? t ? "Nenhum item encontrado com estes filtros." : "Nada atrasado, pendente ou divergente." : "O seu perfil não consulta assinaturas, reembolsos nem divergências, que formam a fila.";
-function S({ summary: { overdue: t, upcoming: n, refunds: i, divergences: a } }) {
-	return !t && !n && !i && a === null ? null : /* @__PURE__ */ (0, _.jsxs)("dl", {
+function S({ summary: { overdue: e, upcoming: n, refunds: a, divergences: o } }) {
+	return !e && !n && !a && o === null ? null : /* @__PURE__ */ (0, _.jsxs)("dl", {
 		className: "backoffice-metrics",
 		children: [
-			t && /* @__PURE__ */ (0, _.jsx)(e, {
+			e && /* @__PURE__ */ (0, _.jsx)(t, {
 				label: "Em atraso",
-				value: r(t.amount),
-				note: l(t.count, "assinatura", "assinaturas")
+				value: i(e.amount),
+				note: r(e.count, "assinatura", "assinaturas")
 			}),
-			n && /* @__PURE__ */ (0, _.jsx)(e, {
+			n && /* @__PURE__ */ (0, _.jsx)(t, {
 				label: "A receber em 7 dias",
-				value: r(n.amount),
-				note: l(n.count, "renovação", "renovações")
+				value: i(n.amount),
+				note: r(n.count, "renovação", "renovações")
 			}),
-			i && /* @__PURE__ */ (0, _.jsx)(e, {
+			a && /* @__PURE__ */ (0, _.jsx)(t, {
 				label: "Reembolsos a decidir",
-				value: r(i.amount),
-				note: l(i.count, "pedido", "pedidos")
+				value: i(a.amount),
+				note: r(a.count, "pedido", "pedidos")
 			}),
-			a !== null && /* @__PURE__ */ (0, _.jsx)(e, {
+			o !== null && /* @__PURE__ */ (0, _.jsx)(t, {
 				label: "Divergências",
-				value: a.toLocaleString("pt-BR"),
+				value: o.toLocaleString("pt-BR"),
 				note: "entre o Cloud e o Mercado Pago"
 			})
 		]
@@ -256,51 +257,51 @@ function C({ label: e, total: t, pressed: n, onClick: r }) {
 		children: [e, t !== null && /* @__PURE__ */ (0, _.jsx)("span", { children: t.toLocaleString("pt-BR") })]
 	});
 }
-function w({ context: e, item: n }) {
-	let { law: i } = n, a = [n.product_name, n.plan_name].filter(Boolean).join(", ");
+function w({ context: e, item: t }) {
+	let { law: r } = t, a = [t.product_name, t.plan_name].filter(Boolean).join(", ");
 	return /* @__PURE__ */ (0, _.jsxs)("tr", { children: [
 		/* @__PURE__ */ (0, _.jsxs)("th", {
 			className: "backoffice-col--primary",
 			scope: "row",
 			"data-label": "Empresa",
-			children: [/* @__PURE__ */ (0, _.jsx)("strong", { children: n.company_name }), a && /* @__PURE__ */ (0, _.jsx)("small", { children: a })]
+			children: [/* @__PURE__ */ (0, _.jsx)("strong", { children: t.company_name }), a && /* @__PURE__ */ (0, _.jsx)("small", { children: a })]
 		}),
 		/* @__PURE__ */ (0, _.jsx)("td", {
 			"data-label": "O que houve",
 			children: /* @__PURE__ */ (0, _.jsxs)("div", {
 				className: "billing-queue-event",
-				children: [/* @__PURE__ */ (0, _.jsx)(t, {
-					value: n.kind,
+				children: [/* @__PURE__ */ (0, _.jsx)(n, {
+					value: t.kind,
 					labels: y
-				}), /* @__PURE__ */ (0, _.jsxs)("div", { children: [/* @__PURE__ */ (0, _.jsx)("strong", { children: n.title }), n.note && /* @__PURE__ */ (0, _.jsx)("small", { children: n.note })] })]
+				}), /* @__PURE__ */ (0, _.jsxs)("div", { children: [/* @__PURE__ */ (0, _.jsx)("strong", { children: t.title }), t.note && /* @__PURE__ */ (0, _.jsx)("small", { children: t.note })] })]
 			})
 		}),
 		/* @__PURE__ */ (0, _.jsx)("td", {
 			"data-label": "Data",
-			children: n.at ? o(n.at) : "Não informada"
+			children: t.at ? l(t.at) : "Não informada"
 		}),
 		/* @__PURE__ */ (0, _.jsx)("td", {
 			className: "backoffice-col--number",
 			"data-label": "Valor",
-			children: n.amount === null ? "Não informado" : r(n.amount)
+			children: t.amount === null ? "Não informado" : i(t.amount)
 		}),
 		/* @__PURE__ */ (0, _.jsx)("td", {
 			"data-label": "Efeito no Law",
-			children: i ? /* @__PURE__ */ (0, _.jsxs)("div", { children: [/* @__PURE__ */ (0, _.jsx)("strong", { children: i.effect }), /* @__PURE__ */ (0, _.jsx)("small", { children: T(i) })] }) : "Nenhum"
+			children: r ? /* @__PURE__ */ (0, _.jsxs)("div", { children: [/* @__PURE__ */ (0, _.jsx)("strong", { children: r.effect }), /* @__PURE__ */ (0, _.jsx)("small", { children: T(r) })] }) : "Nenhum"
 		}),
 		/* @__PURE__ */ (0, _.jsx)("td", {
 			className: "backoffice-col--action",
 			"data-label": "Ações",
 			children: /* @__PURE__ */ (0, _.jsx)(E, {
 				context: e,
-				item: n
+				item: t
 			})
 		})
 	] });
 }
 var T = ({ until: e, units: t }) => {
-	let n = t ? l(t, "unidade", "unidades") : null;
-	return e ? `Até ${o(e)}, ${n ? `em ${n}` : "nenhuma unidade ligada"}` : n ? `Em ${n}` : "Nenhuma unidade ligada";
+	let n = t ? r(t, "unidade", "unidades") : null;
+	return e ? `Até ${l(e)}, ${n ? `em ${n}` : "nenhuma unidade ligada"}` : n ? `Em ${n}` : "Nenhuma unidade ligada";
 };
 function E({ context: e, item: t }) {
 	let n = encodeURIComponent(t.id), r = t.kind === "reembolso" ? {

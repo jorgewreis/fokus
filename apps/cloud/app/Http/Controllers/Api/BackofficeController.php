@@ -1337,12 +1337,12 @@ class BackofficeController extends Controller
 
     public function publishCatalog(Request $request, string $product, CatalogManager $catalog, PlatformAudit $audit)
     {
-        $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000'], 'release_type' => ['sometimes', 'in:minor,major']]);
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000'], 'release_type' => ['sometimes', 'in:minor,major'], 'fingerprint' => ['sometimes', 'string', 'size:64']]);
         $reason = app(AuditSanitizer::class)->sanitizeText(trim((string) ($data['reason'] ?? '')) ?: 'Publicação do catálogo pelo Backoffice.');
         $productBefore = DB::table('products')->where('id', $product)->first();
         abort_unless($productBefore, 404, 'Produto não encontrado.');
         $previousPublication = DB::table('catalog_publications')->where('product_id', $product)->orderByDesc('version')->first();
-        $publication = $catalog->publish($product, $request->user()->id, $reason, $data['release_type'] ?? 'minor');
+        $publication = $catalog->publish($product, $request->user()->id, $reason, $data['release_type'] ?? 'minor', $data['fingerprint'] ?? null);
         $audit->record($request->user()->id, 'backoffice.catalog_published', 'product', $product, reason: $reason, metadata: ['version' => $publication['version']],
             before: ['published_version' => $previousPublication?->version, 'publication_pending' => (bool) $productBefore->publication_pending, 'catalog_snapshot' => $previousPublication ? json_decode($previousPublication->snapshot, true) : []],
             after: ['published_version' => $publication['version'], 'release_version' => $publication['release_version'], 'publication_pending' => false, 'catalog_snapshot' => $publication['snapshot']], request: $request);

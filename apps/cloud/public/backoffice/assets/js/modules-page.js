@@ -1,5 +1,6 @@
 import { createRecordsDrawer } from "./records-drawer.js";
 import { compact } from "./backoffice-pagination.js";
+import { pauseReach } from "./catalog-reach.js";
 
 const mutationStates = new Map();
 
@@ -389,7 +390,7 @@ export async function mount(root, context = {}) {
             if (!alive() || operationDrawerGeneration !== drawerGeneration) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; }
             closeDrawer(); const refreshed = await load();
             if (!refreshed) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; }
-            if (alive()) showMessage(editing ? "Módulo salvo. Ative, publique o módulo e republique o catálogo em Produtos." : "Módulo cadastrado como inativo.", "success");
+            if (alive()) showMessage(editing ? "Módulo salvo. Ative, publique o módulo e republique o catálogo em Publicações." : "Módulo cadastrado como inativo.", "success");
         } catch (error) {
             if (alive() && operationDrawerGeneration === drawerGeneration && [409, 422].includes(error.status)) {
                 mutation.inFlight = false; notifyMutation();
@@ -411,9 +412,11 @@ export async function mount(root, context = {}) {
         // Pausar não tem campos: usa o diálogo único do backoffice (alertdialog, foco em "Voltar").
         // Só "Pausar módulo" chama a API; Esc ou Voltar não alteram nada e devolvem o foco à linha.
         if (type === "pause") {
+            const reach = await pauseReach(api, "modules", module, context.signal);
+            if (!alive()) return;
             const confirmed = await (window.BackofficeDialog?.confirm({
                 title: "Pausar módulo?",
-                message: `O catálogo de ${module.product_name || "do produto"} ficará indisponível até a nova publicação em Produtos. Módulo: ${module.name}.`,
+                message: `O catálogo de ${module.product_name || "do produto"} ficará indisponível para novas contratações até a nova publicação. Módulo: ${module.name}. ${reach}`,
                 confirmText: "Pausar módulo",
                 cancelText: "Voltar",
                 variant: "warning",
@@ -444,7 +447,7 @@ export async function mount(root, context = {}) {
             return;
         }
         if (!beginMutation()) return;
-        try { await api.request(`/backoffice/catalog/modules/${module.id}/activate`, { method: "POST" }); if (!alive()) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; } const refreshed = await load(); if (!refreshed) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; } if (alive()) showMessage("Módulo ativado. Publique o módulo e o catálogo em Produtos.", "success"); } catch (error) { mutationError(error, "Não foi possível atualizar o módulo."); } finally { finishMutation(); if (alive() && (focusLost() || list.contains(document.activeElement))) focusRowAction(origin); }
+        try { await api.request(`/backoffice/catalog/modules/${module.id}/activate`, { method: "POST" }); if (!alive()) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; } const refreshed = await load(); if (!refreshed) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; } if (alive()) showMessage("Módulo ativado. Publique o módulo e, em Publicações, o catálogo.", "success"); } catch (error) { mutationError(error, "Não foi possível atualizar o módulo."); } finally { finishMutation(); if (alive() && (focusLost() || list.contains(document.activeElement))) focusRowAction(origin); }
     });
     $("#module-pagination").addEventListener("click", (event) => {
         const button = event.target.closest("[data-module-page]");
@@ -468,7 +471,7 @@ export async function mount(root, context = {}) {
             if (!alive()) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; }
             destructiveModal?.hide(); state.pending = null; const refreshed = await load();
             if (!refreshed) { mutation.confirmedStale = true; mutation.uncertain = true; notifyMutation(); return; }
-            if (alive()) showMessage(type === "publish" ? `Módulo publicado na versão ${response.release_version || `v${Number(response.published_version)}.0`}. Publique também o catálogo em Produtos.` : type === "pause" ? "Módulo pausado. O catálogo está pendente de republicação." : "Ação concluída.", "success");
+            if (alive()) showMessage(type === "publish" ? `Módulo publicado na versão ${response.release_version || `v${Number(response.published_version)}.0`}. Publique também o catálogo em Publicações.` : type === "pause" ? "Módulo pausado. O catálogo está pendente de republicação." : "Ação concluída.", "success");
         } catch (error) { mutationError(error, "Não foi possível concluir a ação."); } finally { finishMutation(); if (origin && alive() && focusLost()) focusRowAction(origin); }
     });
     // Cancelar arquivar, excluir ou publicar (Esc, Fechar ou Cancelar): o foco volta ao botão da linha.
