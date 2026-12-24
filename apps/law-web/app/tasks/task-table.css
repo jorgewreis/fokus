@@ -14,23 +14,11 @@
 .task-ranking p, .task-ranking ul { margin: 2px 0; }
 .task-assignee { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .task-changed { margin-left: 8px; padding: 1px 6px; border: 1px solid currentColor; border-radius: var(--law-radius-xs); color: var(--task-today); font-size: 11px; }
-.task-menu-trigger { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 6px; border: 0; border-radius: var(--law-radius-sm); background: transparent; color: var(--law-ink-soft); cursor: pointer; vertical-align: middle; }
-.task-menu-trigger:hover, .task-menu-trigger[aria-expanded='true'] { background: light-dark(rgb(59 31 92 / .08), oklch(0.863 0.081 301.7 / 0.08)); }
-.task-menu-trigger:focus-visible { outline: 2px solid var(--task-accent); outline-offset: 1px; }
-.task-menu-panel { padding: 4px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); background: var(--law-surface); box-shadow: 0 4px 12px light-dark(rgba(0, 0, 0, 0.12), oklch(0 0 300 / 0.264)); }
-.task-menu-panel ul { margin: 0; padding: 0; list-style: none; }
-.task-menu-panel li { list-style: none; }
-.task-menu-panel li::marker { content: ''; }
-.task-menu-panel button { width: 100%; padding: 6px 8px; border: 0; border-radius: var(--law-radius-xs); background: transparent; color: var(--law-ink); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
-.task-menu-panel button:hover:not(:disabled), .task-menu-panel button:focus-visible { background: var(--task-soft); }
-.task-menu-panel button:disabled { color: var(--law-ink-soft); cursor: default; }
 
 /* Lista, opção 3 (REI-631): ícone de status na tarefa e um menu "⋯" por linha e por expedição. */
 .task-status { display: inline-flex; align-items: center; justify-content: center; width: 16px; margin-right: 6px; color: var(--task-accent); font-size: 12.5px; text-align: center; vertical-align: middle; flex: none; }
 .task-table .task-menu-trigger { margin-left: 6px; }
 .task-status .law-icon { margin-inline-end: 0; }
-/* No celular, o alvo do toque é maior que o desenho. */
-@media (max-width: 767px) { .task-menu-trigger { min-width: 40px; height: 40px; } .task-menu-panel button { min-height: 44px; font-size: 14px; } }
 
 /* No celular a tabela vira uma pilha de cartões: nada de rolar para o lado para saber etapa, responsável e prazo.
    A lista de tarefas e a de expedições usam as mesmas regras (as duas são .task-table). */

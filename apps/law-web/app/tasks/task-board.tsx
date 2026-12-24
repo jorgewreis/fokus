@@ -7,7 +7,7 @@ import { AnimatePresence, LayoutGroup } from 'motion/react';
 import * as m from 'motion/react-m';
 import { settleSpring } from '../motion-provider';
 import { Button, ConfidentialityBadge, useToast } from '@fokus/ui';
-import { ActionMenu } from './task-table';
+import { ActionMenu } from './action-menu';
 import type { LawDocumentNumberPreview, LawTaskListGroup, LawTaskListRow } from '@fokus/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';

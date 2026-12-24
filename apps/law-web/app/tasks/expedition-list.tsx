@@ -24,7 +24,7 @@ import {
   type ListDensity,
   type ListWidth,
 } from './list-display-preferences';
-import { ActionMenu } from './task-table';
+import { ActionMenu } from './action-menu';
 import { ToolMenu } from './tool-menu';
 import { DeadlineIcon } from '../law-icons';
 import './task-table.css';

@@ -12,7 +12,7 @@ import { ToolMenu } from './tool-menu';
 import { useQuery } from '@tanstack/react-query';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { lawQuery } from '../../lib/law-query';
-import { ActionMenu } from './task-table';
+import { ActionMenu } from './action-menu';
 import { Count, percent, stagger } from '../analytics/chart-basics';
 import {
   NOTICE_DISCLAIMER,

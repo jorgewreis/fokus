@@ -17,7 +17,7 @@ import { deadlineKindFromExpedition, deadlineListHint } from './deadline-present
 import { columnLabels, criterionLabel, dueLabel, groupDetails, groupKey, groupTitle, legalPriorityLabels, plural, taskRowKey } from './format';
 import { AssigneeName } from './assignee-name';
 import { ExpeditionStep } from './expedition-step';
-import { FloatingMenu } from '../floating-menu';
+import { ActionMenu } from './action-menu';
 import { DueMark, StatusIcon } from '../law-icons';
 import { shortTaskTitle, TaskTitle } from './task-title';
 import './task-table.css';
@@ -87,20 +87,6 @@ function Ranking({ row }: { row: LawTaskListRow }) {
         : <p>{row.dueStatus === 'closed' ? 'Tarefas encerradas não pontuam.' : 'Nenhum critério somou pontos.'}</p>}
       <p className="task-muted">As expedições seguem a maior pontuação entre suas tarefas. Em caso de empate, a criada primeiro vem antes.</p>
     </>
-  );
-}
-
-
-
-/** A "⋯" menu rendered in a portal, so scroll areas and cards never clip it; closes on Escape, outside click and after an action. */
-export function ActionMenu({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <FloatingMenu label={label} triggerClassName="task-menu-trigger" triggerContent={<Icon name="ellipsis" />}
-      menuClassName="task-menu-panel" menuWidth={200}>
-      {({ close }) => (
-        <ul onClick={(event) => { if ((event.target as HTMLElement).closest('button')) close(); }}>{children}</ul>
-      )}
-    </FloatingMenu>
   );
 }
 
