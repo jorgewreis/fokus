@@ -5,7 +5,7 @@
 set -euo pipefail
 command -v python3 >/dev/null || { echo "Falta o python3 neste servidor."; exit 1; }
 exec python3 - "${1:-/home}" "${2:-/etc/php}" <<'PY'
-import glob, hashlib, json, os, pwd, re, shutil, subprocess, sys, time
+import glob, hashlib, json, os, pwd, re, shutil, socket, struct, subprocess, sys, time
 
 HOME, PHP = sys.argv[1], sys.argv[2]
 FOLDERS = ('app', 'bootstrap', 'config', 'routes', 'vendor', 'public')
@@ -137,6 +137,59 @@ for root in sorted(roots):
     current = os.path.join(os.path.dirname(os.path.dirname(root)), 'current')
     if os.path.islink(current):
         print('   atalho current trocado em ' + when(os.lstat(current).st_mtime))
+
+# A mesma consulta pública, feita direto ao PHP do site, sem passar pelo servidor web.
+def ask_php(address, script, docroot):
+    probe = os.urandom(24).hex()
+    params = {'GATEWAY_INTERFACE': 'FastCGI/1.0', 'REQUEST_METHOD': 'GET', 'SCRIPT_FILENAME': script, 'SCRIPT_NAME': '/index.php',
+              'REQUEST_URI': '/_deployment/release?deploy_probe=' + probe, 'QUERY_STRING': 'deploy_probe=' + probe,
+              'DOCUMENT_ROOT': docroot, 'SERVER_PROTOCOL': 'HTTP/1.1', 'HTTP_HOST': 'www.fokuscloud.com.br', 'HTTPS': 'on',
+              'SERVER_NAME': 'www.fokuscloud.com.br', 'SERVER_PORT': '443', 'REMOTE_ADDR': '127.0.0.1'}
+    size = lambda n: bytes([n]) if n < 128 else struct.pack('>I', n | 0x80000000)
+    body = b''.join(size(len(k)) + size(len(v)) + k.encode() + v.encode() for k, v in params.items())
+    record = lambda kind, data: struct.pack('>BBHHBB', 1, kind, 1, len(data), 0, 0) + data
+    if address.startswith('/'):
+        link = socket.socket(socket.AF_UNIX)
+    else:
+        link = socket.socket()
+        address = (address.rsplit(':', 1)[0].strip('[]') or '127.0.0.1', int(address.rsplit(':', 1)[1])) if ':' in address else ('127.0.0.1', int(address))
+    link.settimeout(10)
+    try:
+        link.connect(address)
+        link.sendall(record(1, struct.pack('>HB5x', 1, 0)) + record(4, body) + record(4, b'') + record(5, b''))
+        raw, answer = b'', b''
+        while True:
+            chunk = link.recv(65536)
+            if not chunk:
+                break
+            raw += chunk
+        while len(raw) >= 8:
+            _, kind, _, length, padding, _ = struct.unpack('>BBHHBB', raw[:8])
+            if kind == 6:
+                answer += raw[8:8 + length]
+            raw = raw[8 + length + padding:]
+        status = re.search(rb'^Status: (\d+)', answer, re.M)
+        return status.group(1).decode() if status else ('200' if b'"ok"' in answer else 'sem resposta')
+    except OSError as error:
+        return type(error).__name__
+    finally:
+        link.close()
+
+
+print('\nConsulta direta ao PHP do site:')
+for listen, names in pools.items():
+    if '8.5/fpm/pool.d/fokuscloud.com.br.conf' not in names:
+        continue
+    for root in sorted(roots):
+        base = os.path.dirname(os.path.dirname(root))
+        real = ask_php(listen, root + '/public/index.php', root + '/public')
+        link = ask_php(listen, base + '/current/public/index.php', base + '/current/public')
+        print('   pela pasta real da versão: ' + real)
+        print('   pelo atalho current:       ' + link)
+        if real == '200' and link != '200':
+            causes.append('o PHP aprova pela pasta real e recusa pelo atalho: o servidor web deixou de usar $realpath_root')
+        elif real != '200':
+            causes.append('o PHP do site recusa mesmo pela pasta real')
 
 print('\nRESULTADO: ' + ('; '.join(causes) if causes else 'arquivos íntegros e conferência rápida; a causa provável é o OPcache acima'))
 PY
