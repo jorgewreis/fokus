@@ -5,7 +5,7 @@
 set -euo pipefail
 command -v python3 >/dev/null || { echo "Falta o python3 neste servidor."; exit 1; }
 exec python3 - "${1:-/home}" "${2:-/etc/php}" <<'PY'
-import glob, hashlib, json, os, re, sys, time
+import glob, hashlib, json, os, pwd, re, shutil, subprocess, sys, time
 
 HOME, PHP = sys.argv[1], sys.argv[2]
 FOLDERS = ('app', 'bootstrap', 'config', 'routes', 'vendor', 'public')
@@ -68,6 +68,49 @@ for conf in sorted(glob.glob(PHP + '/8.5/fpm/php.ini') + glob.glob(PHP + '/8.5/f
             print('   ' + conf.replace(PHP, '') + ': ' + line.strip())
 if not found:
     print('   nenhuma linha encontrada: vale o padrão do PHP, que é LIGADO')
+
+# O que o PHP em execução leu: configuração mudada depois da última carga não vale até recarregar.
+def when(value):
+    return time.strftime('%d/%m %H:%M', time.localtime(value))
+
+
+def unit(name, prop):
+    out = subprocess.run(['systemctl', 'show', name, '--property=' + prop, '--value', '--timestamp=unix'],
+                         stdin=subprocess.DEVNULL, capture_output=True, text=True).stdout.strip()
+    return out.lstrip('@')
+
+
+print('\nPHP em execução:')
+pools = {}
+for conf in sorted(glob.glob(PHP + '/*/fpm/pool.d/*.conf')):
+    try:
+        text = open(conf, encoding='utf-8', errors='replace').read()
+    except OSError:
+        continue
+    listen = re.search(r'^\s*listen\s*=\s*(\S+)', text, re.M)
+    pools.setdefault(listen.group(1) if listen else '?', []).append(conf.replace(PHP + '/', ''))
+    if 'fokus' in os.path.basename(conf):
+        owner = re.search(r'^\s*user\s*=\s*(\S+)', text, re.M)
+        version = conf.replace(PHP + '/', '').split('/')[0]
+        started = unit('php' + version + '-fpm.service', 'ExecMainStartTimestamp')
+        print('   %s: arquivo de %s; PHP iniciado em %s' % (conf.replace(PHP + '/', ''), when(os.path.getmtime(conf)),
+              when(int(started)) if started.isdigit() else '?'))
+        same = owner and roots and all(pwd.getpwuid(os.stat(r + '/.release/verify.lock').st_uid).pw_name == owner.group(1) for r in roots)
+        print('      mesmo usuário dono da versão: ' + ('sim' if same else 'não'))
+for names in pools.values():
+    if len(names) > 1:
+        print('   DOIS SITES NA MESMA PORTA: ' + ', '.join(names))
+        causes.append('dois sites do PHP na mesma porta')
+for root in sorted(roots):
+    for label, flags in (('sem OPcache', ['-d', 'opcache.enable=0', '-d', 'opcache.enable_cli=0']), ('com a configuração geral', [])):
+        code = ('require $argv[1]."/app/Support/Deployment/ReleaseIdentity.php"; $i = require $argv[1]."/.release/identity.php";'
+                'try { (new App\\Support\\Deployment\\ReleaseIdentity($i, $argv[1]))->verifiedRelease(); echo "aprovada"; }'
+                'catch (Throwable $e) { echo "recusada na linha ".$e->getLine(); }')
+        for binary in ('php8.5', 'php'):
+            if shutil.which(binary):
+                out = subprocess.run([binary, *flags, '-r', code, root], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                print('   conferência no terminal, %s: %s' % (label, (out.stdout or out.stderr).strip()[-120:]))
+                break
 
 print('\nRESULTADO: ' + ('; '.join(causes) if causes else 'arquivos íntegros e conferência rápida; a causa provável é o OPcache acima'))
 PY
