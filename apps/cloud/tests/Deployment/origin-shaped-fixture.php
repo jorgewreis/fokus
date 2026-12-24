@@ -183,7 +183,7 @@ if ($mode === 'fresh-noop') {
     $json = $response->getData(true);
     originRequire($client->preferences === 1 && $response->getStatusCode() === 200, 'one fake preference and actual controller response');
     if ($beforeRepair) {
-        originRequire($error !== null && $error['mentions_checkout_column'] && ($driver !== 'mysql' || ($error['driver_code'] === 1064 && $error['sqlstate'] === '42S22')), 'missing column failure is specifically reproduced');
+        originRequire($error !== null && $error['mentions_checkout_column'] && ($driver !== 'mysql' || ($error['driver_code'] === 1054 && $error['sqlstate'] === '42S22')), 'missing column failure is specifically reproduced');
         originRequire($payment['status'] === 'cancelado' && $changeRow['status'] === 'falhou', 'actual checkout failure states');
         if ($driver === 'mysql') {
             originRequire(count($json['payments']) === 0 && $log->warnings === ['Fokus Law subscription payments could not be loaded.'], 'actual MySQL history hidden before repair');
