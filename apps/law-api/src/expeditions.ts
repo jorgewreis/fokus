@@ -2,7 +2,7 @@ import { adjustToBusinessDay, loadCalendarFor } from './unit-calendar.js';
 import { countDeadline, deadlineCalendar, DEFAULT_DEADLINE_RULE, DeadlineEngine, type DeadlineRule } from './deadline-engine.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import { expeditionWorkspacePreset, type LawAllocationDraw, type LawAllocationCreationMode, type LawAllocationOrigin, type LawExpedition, type LawExpeditionDocument, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplate, type LawExpeditionTemplateRegistration, type LawStandaloneTaskRegistration, type ExpeditionPriority, type LawExpeditionTaskAddition, type LawExpeditionUpdate, type LawWorkTaskUpdate, LAW_SIGNATURE_STAGE, type LawSignatureChoice } from '@fokus/contracts';
+import { expeditionWorkspacePreset, type LawAllocationDraw, type LawAllocationCreationMode, type LawAllocationOrigin, type LawExpedition, type LawExpeditionDocument, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplate, type LawExpeditionTemplateRegistration, type LawStandaloneTaskRegistration, type ExpeditionPriority, type LawExpeditionTaskAddition, type LawExpeditionUpdate, type LawWorkTaskUpdate, LAW_SIGNATURE_STAGE } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { resolveRuleAssignee } from './allocation-rules.js';
 import { nextTaskCode, withTaskCode } from './task-code.js';
@@ -20,7 +20,7 @@ import { retryingDeadlock } from './deadlock-retry.js';
 import { recordStage } from './stage-history.js';
 import { sectorAssignee } from './sector-distribution.js';
 import { isSignatureTask, syncSignatureTask } from './signature-tasks.js';
-import { requestSignature, withdrawSignature, assertStillSigner } from './signatures.js';
+import { withdrawSignature, assertStillSigner } from './signatures.js';
 import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionAnswerLockedError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
 import { recordAudit } from './audit-log.js';
 import { cancelNumbers, issueNumber } from './document-numbers.js';
@@ -975,9 +975,7 @@ export class ExpeditionService {
   }
 
   private async transitionOnce(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
-    claimsAllowed = false, signature?: LawSignatureChoice,
-    numberSectorId?: string): Promise<void> {
-    if (signature && targetStageCode !== LAW_SIGNATURE_STAGE) throw new ExpeditionInvalidStateError();
+    claimsAllowed = false, numberSectorId?: string): Promise<void> {
     const connection = await this.pool.getConnection();
     try {
       await this.beginOnExpedition(connection, session, spaceId, workItemId);
@@ -1013,8 +1011,9 @@ export class ExpeditionService {
       [session.tenant.organizationId, session.tenant.unitId, spaceId, item.workflowId, item.currentStageId, target.id, item.createdAt, item.createdAt]);
       if (!transitions.length) throw new ExpeditionInvalidStateError();
       const leavingSignature = item.currentStage === LAW_SIGNATURE_STAGE;
-      // Only the signer concludes a task that waits for a signature, from the list of their own.
+      // Só a tarefa marcada "É assinatura" vai para a assinatura, e só quem assina a conclui, pela própria lista.
       const signatureTask = await isSignatureTask(connection, session, spaceId, workItemId);
+      if (targetStageCode === LAW_SIGNATURE_STAGE && !signatureTask) throw new ExpeditionInvalidStateError();
       if ((leavingSignature || signatureTask) && target.category === 'completed') throw new SignatureRequiredError();
       if (leavingSignature && signatureTask && item.parentId && !target.terminal
         && await this.returnToPrevious(connection, session, spaceId, item.parentId, { id: workItemId, stateId: item.currentStageId, workflowId: item.workflowId, stage: item.currentStage, terminal: 0, createdAt: item.createdAt } as StagedItemRow, null)) {
@@ -1024,15 +1023,11 @@ export class ExpeditionService {
       if (target.category === 'completed') {
         await issueNumber(connection, this.pool, session, role, spaceId, workItemId, numberSectorId);
       }
-      if (targetStageCode === LAW_SIGNATURE_STAGE) {
-        if (!signatureTask) await requestSignature(connection, session, spaceId, workItemId, processes[0], signature);
-      } else if (leavingSignature) {
-        await withdrawSignature(connection, session, spaceId, workItemId);
-      }
+      if (leavingSignature) await withdrawSignature(connection, session, spaceId, workItemId);
       await connection.execute(`UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
         [target.id, session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
       await recordStage(connection, session, spaceId, workItemId, item.workflowId, item.currentStageId, target.id);
-      if (signatureTask && targetStageCode === LAW_SIGNATURE_STAGE) await syncSignatureTask(connection, session, spaceId, workItemId);
+      if (targetStageCode === LAW_SIGNATURE_STAGE) await syncSignatureTask(connection, session, spaceId, workItemId);
       await this.audit(connection, session, 'work.task.stage_changed', 'work_item', workItemId, {
         fromStage: item.currentStage, toStage: targetStageCode,
       });

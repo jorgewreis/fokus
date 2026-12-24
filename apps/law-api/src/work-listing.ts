@@ -1,7 +1,9 @@
 import { pendingNumbers } from './document-numbers.js';
+import { signatureTaskIds } from './signature-tasks.js';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import {
+  LAW_SIGNATURE_STAGE,
   defaultLawTaskListPreferences,
   isLawTaskListPreferences,
   lawExpeditionListQuerySchema,
@@ -113,7 +115,7 @@ type TaskRow = RowDataPacket & RankingColumns & {
 /** Grupo da página: no escopo agregado, a mesma expedição só se repete dentro do próprio espaço. */
 const groupOf = (spaceId: string, expeditionId: string | null): string => `${spaceId}\u0000${expeditionId ?? ''}`;
 // Uma saída da tabela de transições e o intervalo em que vale (REI-662: tabela versionada).
-type TransitionVersion = { code: string; name: string; validFrom: Date; validTo: Date | null };
+type TransitionVersion = { code: string; name: string; category: string; validFrom: Date; validTo: Date | null };
 type ExpeditionRow = RowDataPacket & {
   id: string; processId: string; cnjDigits: string; title: string | null; origin: string; priority: ExpeditionPriority;
   stageCode: string; stageName: string; stageCategory: WorkflowStageCategory; confidentialityLevel: number; createdAt: Date;
@@ -272,7 +274,8 @@ export class WorkListingService {
 
     const numbering = await pendingNumbers(this.pool, session, rows.map((row) => row.id));
     const pageSpaces = [...new Set(rows.map((row) => row.spaceId))];
-    const [groups, priorities, transitions] = await Promise.all([
+    const [signing, groups, priorities, transitions] = await Promise.all([
+      signatureTaskIds(this.pool, session, rows.map((row) => row.id)),
       this.groupSummaries(session, role, scope, rows),
       this.legalPriorities(session, [...new Set(rows.map((row) => row.processId))]),
       // Cada espaço tem o próprio fluxo: as transições são lidas por espaço da página.
@@ -298,6 +301,8 @@ export class WorkListingService {
           stage: { code: row.stageCode, name: row.stageName, category: row.stageCategory },
           nextStages: (transitions.get(row.spaceId)?.get(`${row.workflowId}/${row.stageId}`) ?? [])
             .filter((route) => route.validFrom <= row.createdAt && (!route.validTo || route.validTo > row.createdAt))
+            // Só a tarefa marcada "É assinatura" vai para a assinatura; ela, por sua vez, só é concluída por quem assina.
+            .filter((route) => (signing.has(row.id) ? route.category !== 'completed' : route.code !== LAW_SIGNATURE_STAGE))
             .map(({ code, name }) => ({ code, name })),
           assignmentPending: Boolean(row.assignmentPending),
           allowSelfClaimWhenAllocated: Boolean(row.allowSelfClaimWhenAllocated),
@@ -656,8 +661,8 @@ export class WorkListingService {
   private async transitions(session: LawSession, spaceId: string, workflowIds: readonly string[]): Promise<Map<string, TransitionVersion[]>> {
     const result = new Map<string, TransitionVersion[]>();
     if (!workflowIds.length) return result;
-    const [rows] = await this.pool.execute<Array<RowDataPacket & { workflowId: string; fromId: string; code: string; name: string; validFrom: Date; validTo: Date | null }>>(`SELECT
-      tr.workflow_id AS workflowId, tr.from_state_id AS fromId, target.code, target.name,
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { workflowId: string; fromId: string; code: string; name: string; category: string; validFrom: Date; validTo: Date | null }>>(`SELECT
+      tr.workflow_id AS workflowId, tr.from_state_id AS fromId, target.code, target.name, target.category,
       tr.valid_from AS validFrom, tr.valid_to AS validTo
       FROM law_workflow_transitions AS tr
       JOIN law_workflow_states AS target ON target.organization_id = tr.organization_id AND target.unit_id = tr.unit_id
@@ -670,7 +675,7 @@ export class WorkListingService {
       ORDER BY target.position`, [session.tenant.organizationId, session.tenant.unitId, spaceId, ...workflowIds]);
     for (const row of rows) {
       const key = `${row.workflowId}/${row.fromId}`;
-      result.set(key, [...(result.get(key) ?? []), { code: row.code, name: row.name, validFrom: row.validFrom, validTo: row.validTo }]);
+      result.set(key, [...(result.get(key) ?? []), { code: row.code, name: row.name, category: row.category, validFrom: row.validFrom, validTo: row.validTo }]);
     }
     return result;
   }

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { LAW_SIGNATURE_STAGE } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
-import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { recordAudit } from './audit-log.js';
 import { recordStage } from './stage-history.js';
 
@@ -30,6 +30,20 @@ async function signatureTask(connection: PoolConnection, session: LawSession, ta
 
 export const isSignatureTask = async (connection: PoolConnection, session: LawSession, spaceId: string, taskId: string): Promise<boolean> =>
   Boolean(await signatureTask(connection, session, taskId, spaceId));
+
+/** Entre as tarefas pedidas, as de assinatura (a mesma regra de `isSignatureTask`, para uma página da lista). */
+export async function signatureTaskIds(pool: Pick<Pool, 'execute'>, session: LawSession, taskIds: readonly string[]): Promise<Set<string>> {
+  if (!taskIds.length) return new Set();
+  const [rows] = await pool.execute<Array<RowDataPacket & { id: string }>>(`SELECT DISTINCT wi.work_item_id AS id FROM law_work_items AS wi
+    JOIN law_task_model_tracking AS tr ON tr.organization_id = wi.organization_id AND tr.unit_id = wi.unit_id AND tr.space_id = wi.space_id AND tr.task_id = wi.work_item_id
+    JOIN law_task_model_versions AS v ON v.organization_id = tr.organization_id AND v.unit_id = tr.unit_id AND v.space_id = tr.space_id AND v.model_id = tr.model_id
+      AND v.version_number = tr.model_version_number AND v.is_signature = TRUE
+    JOIN law_workflow_states AS signing ON signing.organization_id = wi.organization_id AND signing.unit_id = wi.unit_id AND signing.space_id = wi.space_id
+      AND signing.workflow_id = wi.workflow_id AND signing.code = '${LAW_SIGNATURE_STAGE}'
+    WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.work_item_id IN (${taskIds.map(() => '?').join(', ')})`,
+  [session.tenant.organizationId, session.tenant.unitId, ...taskIds]);
+  return new Set(rows.map((row) => row.id));
+}
 
 /** Deixa o pedido de assinatura com o responsável atual. Quem chama já travou a tarefa. Tarefa que não é de assinatura não muda. */
 export async function syncSignatureTask(connection: PoolConnection, session: LawSession, spaceId: string, taskId: string): Promise<void> {

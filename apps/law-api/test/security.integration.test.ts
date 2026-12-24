@@ -22,7 +22,8 @@ import { TaskStageBoundaryError, TaskStageNotAllowedError, TaskStageService } fr
 import { NotificationService } from '../src/notifications.js';
 import { MessagePreviewService } from '../src/messages.js';
 import { CourtConsultationRestrictedError, CourtConsultationService, CourtConsultationUnavailableError, CourtProcessNotFoundError, type CourtSource } from '../src/court-consultations.js';
-import { SignatureService, SignatureSignerMissingError, SignatureSystemMissingError, SignerNoLongerEligibleError, SignerNotFoundError } from '../src/signatures.js';
+import { earlierSignatureRequest } from './helpers/earlier-signature-request.js';
+import { SignatureService, SignerNoLongerEligibleError, SignerNotFoundError } from '../src/signatures.js';
 
 const integration = process.env.LAW_MYSQL_INTEGRATION === '1' ? describe : describe.skip;
 // Scenarios that build whole workspaces take longer than the default limit on a loaded machine.
@@ -583,7 +584,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     ]);
     expect(forColleague.items[0]).toMatchObject({
       cnj: openCnj, priority: 'high', legalPriorities: ['elderly'], dueStatus: 'overdue',
-      stage: { code: 'pending' }, nextStages: [{ code: 'in_progress' }, { code: 'awaiting_signature' }, { code: 'completed' }],
+      stage: { code: 'pending' }, nextStages: [{ code: 'in_progress' }, { code: 'completed' }],
     });
 
     // The lead reads every grade.
@@ -1349,7 +1350,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(events.map((event) => event.action)).toEqual(expect.arrayContaining(['work.task.updated', 'work.task.cancelled']));
   });
 
-  it('raises a signature on entering the stage and lets only the signer conclude it', async () => {
+  it('refuses the signature of an unmarked task, and lets only the signer conclude a request made before that rule', async () => {
     const spaceId = 'signature-synthetic';
     await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
       VALUES (?, ?, ?, ?, ?, 'active')`, ['synthetic-org', 'synthetic-unit', spaceId, 'signature', 'Signature']);
@@ -1378,11 +1379,12 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     };
     const open = await register('9810001');
     const taskId = open.tasks[0]!.id;
-    const request = (id: string, choice?: { signerSubject?: string; systemName?: string }) =>
-      expeditions.transitionTask(server, 'server', spaceId, id, 'awaiting_signature', true, choice);
+    const request = (id: string, systemName = 'Sistema externo sintético') =>
+      earlierSignatureRequest(pool, server, spaceId, id, { signerSubject: judge.subject, systemName });
 
-    await expect(request(taskId)).rejects.toBeInstanceOf(SignatureSignerMissingError);
     await judgeStatus('active');
+    // Só a tarefa marcada "É assinatura" vai para a assinatura (Jorge, 24/12/2026).
+    await expect(expeditions.transitionTask(server, 'server', spaceId, taskId, 'awaiting_signature', true)).rejects.toBeInstanceOf(ExpeditionInvalidStateError);
     await expect(expeditions.createStandaloneTask(server, 'server', spaceId, { processCnj: syntheticCnj('9810001'), title: 'Direto na assinatura',
       dueInDays: 2, stage: 'awaiting_signature' })).rejects.toThrow('Unknown initial stage.');
 
@@ -1392,12 +1394,11 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
         AND character_set_name <> 'utf8mb4'`);
     expect(Number(columns[0]!.narrow)).toBe(0);
 
-    // The only magistrate of the unit is taken by default, but no system can be guessed.
-    await expect(request(taskId)).rejects.toBeInstanceOf(SignatureSystemMissingError);
     await expect(signatures.saveSettings(lead, spaceId, { signerSubject: 'server-synthetic', systemName: null }))
       .rejects.toBeInstanceOf(SignerNotFoundError);
     await signatures.saveSettings(lead, spaceId, { signerSubject: judge.subject, systemName: 'Sistema externo sintético' });
 
+    await expeditions.transitionTask(server, 'server', spaceId, taskId, 'in_progress', true);
     await request(taskId);
     expect((await expeditions.get(server, 'server', spaceId, open.id))!)
       .toMatchObject({ stage: 'in_progress', tasks: [{ stage: 'awaiting_signature', assigneeSubject: 'server-synthetic' }] });
@@ -1418,7 +1419,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(await signatures.pending(judge, 'judge', spaceId)).toEqual([]);
     await expect(expeditions.completeSignature(judge, 'judge', spaceId, first!.id)).rejects.toBeInstanceOf(SignatureClosedError);
 
-    await request(taskId, { systemName: 'Outro sistema sintético' });
+    await request(taskId, 'Outro sistema sintético');
     const [second] = await signatures.pending(judge, 'judge', spaceId);
     expect(second).toMatchObject({ systemName: 'Outro sistema sintético' });
     const setRole = async (role: string) => {
@@ -1442,6 +1443,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     // Notices follow the current state and each user marks their own.
     const notifications = new NotificationService(pool);
     const another = await register('9810004');
+    await expeditions.transitionTask(server, 'server', spaceId, another.tasks[0]!.id, 'in_progress', true);
     await request(another.tasks[0]!.id);
     const mine = await notifications.list(server, 'server', spaceId, false);
     expect(mine.items.map((item) => item.type)).toContain('assignment');

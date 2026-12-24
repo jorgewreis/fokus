@@ -1168,9 +1168,7 @@ export interface LawExpeditionTaskAddition {
 }
 export declare const lawExpeditionTaskAdditionSchema: Readonly<Record<string, unknown>>;
 export declare const LAW_SIGNATURE_STAGE: 'awaiting_signature';
-export declare const lawSignatureChoiceSchema: Readonly<Record<string, unknown>>;
 export declare const lawSignatureSettingsSchema: Readonly<Record<string, unknown>>;
-export interface LawSignatureChoice { signerSubject?: string; systemName?: string }
 export interface LawSignatureSettings { signerSubject: string | null; systemName: string | null }
 export interface LawSignatureSettingsView extends LawSignatureSettings {
   signers: { subject: string; displayName: string | null }[];

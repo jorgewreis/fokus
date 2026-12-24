@@ -1,20 +1,16 @@
-import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import {
   lawSignatureSettingsSchema,
   type LawPendingSignature,
   type LawSignatureCount,
-  type LawSignatureChoice,
   type LawSignatureSettings,
   type LawSignatureSettingsView,
 } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import {
-  canReadProcessInScope,
   processVisibilitySql,
   type LawRole,
-  type ProcessAccess,
 } from './authorization.js';
 import { recordConfidentialAccess } from './access-audit.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
@@ -24,9 +20,6 @@ import { recordAudit } from './audit-log.js';
 
 export class SignatureWorkspaceNotFoundError extends Error {}
 export class SignerNotFoundError extends Error {}
-export class SignatureSignerMissingError extends Error {}
-export class SignatureSystemMissingError extends Error {}
-export class SignerWithoutAccessError extends Error {}
 export class SignerNoLongerEligibleError extends Error {}
 
 /** Erros das rotas de assinatura (http-errors.ts). Os erros lançados ao pedir a assinatura ficam na tabela das expedições. */
@@ -76,32 +69,6 @@ async function storedSettings(db: Querier, session: LawSession, spaceId: string)
 async function audit(db: Querier, session: LawSession, action: string, resourceType: string, resourceId: string,
   data: Readonly<Record<string, unknown>>): Promise<void> {
   await recordAudit(db, session, { action: action, resourceType: resourceType, resourceId: resourceId, data: data });
-}
-
-/**
- * Raises the pending signature of a task entering the stage. Signer and system come from the space
- * settings unless the request names them, and the signer must be able to read the process.
- */
-export async function requestSignature(connection: PoolConnection, session: LawSession, spaceId: string, workItemId: string,
-  process: ProcessAccess & { processId: string }, choice: LawSignatureChoice = {}): Promise<void> {
-  const settings = await storedSettings(connection, session, spaceId);
-  const available = await signers(connection, session);
-  const configured = available.find((signer) => signer.subject === settings.signerSubject)?.subject;
-  // With a single magistrate there is nothing to choose.
-  const subject = choice.signerSubject ?? configured ?? (available.length === 1 ? available[0]!.subject : undefined);
-  if (!subject) throw new SignatureSignerMissingError();
-  if (!available.some((signer) => signer.subject === subject)) throw new SignerNotFoundError();
-  const systemName = (choice.systemName ?? settings.systemName ?? '').trim();
-  if (!systemName) throw new SignatureSystemMissingError();
-  if (!await canReadProcessInScope(connection, process, { ...session, subject }, 'judge')) throw new SignerWithoutAccessError();
-  const id = randomUUID();
-  await connection.execute(`INSERT INTO law_signature_requests
-    (organization_id, unit_id, space_id, signature_id, work_item_id, signer_issuer, signer_subject, system_name,
-     requested_by_issuer, requested_by_subject)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, id, workItemId,
-    session.issuer, subject, systemName, session.issuer, session.subject]);
-  await audit(connection, session, 'work.signature.requested', 'work_item', workItemId,
-    { signatureId: id, signerSubject: subject, systemName });
 }
 
 /** A task that leaves the stage without being signed no longer waits for anybody. */

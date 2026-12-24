@@ -50,7 +50,7 @@ integration('document numbers per sector', { timeout: 30_000 }, () => {
   }, 60_000);
   afterAll(async () => pool?.end());
   const create = async () => { const item = await expeditions.createFromTemplate(lead, 'lead', space, { processCnj: cnj, origin: 'Ofício', priority: 'medium', templateId }); return { id: item.id, task: item.tasks[0]!.id }; };
-  const conclude = (session: LawSession, role: 'lead' | 'server', task: string, sectorId?: string) => expeditions.transitionTask(session, role, space, task, 'completed', false, undefined, sectorId);
+  const conclude = (session: LawSession, role: 'lead' | 'server', task: string, sectorId?: string) => expeditions.transitionTask(session, role, space, task, 'completed', false, sectorId);
   const documentOf = async (id: string) => (await expeditions.get(lead, 'lead', space, id))!.document;
   const board = () => numbers.list(lead, 'lead', space, undefined, undefined);
 
@@ -93,7 +93,7 @@ integration('document numbers per sector', { timeout: 30_000 }, () => {
       const fresh = new ExpeditionService(other);
       const items: Array<Awaited<ReturnType<typeof create>>> = [];
       for (let index = 0; index < 24; index += 1) items.push(await create());
-      await Promise.all(items.map((item) => fresh.transitionTask(lead, 'lead', space, item.task, 'completed', false, undefined, sectors.cartorio)));
+      await Promise.all(items.map((item) => fresh.transitionTask(lead, 'lead', space, item.task, 'completed', false, sectors.cartorio)));
       const issued = await Promise.all(items.map(async (item) => Number((await documentOf(item.id))!.number!.split('/')[0])));
       expect(new Set(issued).size).toBe(24);
       expect(Math.max(...issued) - Math.min(...issued)).toBe(23);
