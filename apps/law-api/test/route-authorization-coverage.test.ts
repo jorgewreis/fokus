@@ -41,6 +41,8 @@ const intentionallyUnguarded = new Set([
   'POST /internal/unit-summaries',
   // Revogação das sessões de suporte pelo Fokus Cloud, mesma assinatura (REI-791, I4).
   'POST /internal/support-revocations',
+  // Entradas de suporte por chamado, consultadas pelo Fokus Cloud com a mesma assinatura (ADR-0003).
+  'POST /internal/support-ticket-accesses',
 ]);
 
 function routeBlocks(source: string): Array<{ key: string; block: string; source: string }> {

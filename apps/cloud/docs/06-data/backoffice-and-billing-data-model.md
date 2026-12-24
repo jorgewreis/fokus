@@ -66,6 +66,7 @@ em migrations futuras.
 | `platform_admins` | Contas internas do Backoffice. |
 | `platform_login_challenges` | Desafios legados de MFA por e-mail. O login interno usa TOTP; a tabela so e limpa pela rotina de expiracao. |
 | `platform_admin_sessions` | Sessoes do Backoffice, com aparelho, IP, inicio, ultima atividade e fim. |
+| `support_tickets` | Chamados de suporte, por empresa e unidade, com solucao e quem abriu e resolveu. |
 | `platform_audit_events` | Auditoria das acoes internas do Backoffice. |
 | `platform_alerts` | Alertas operacionais por fila, severidade e estado. |
 | `platform_alert_comments` | Comentarios e historico de suporte interno do alerta. |
@@ -145,6 +146,22 @@ uma sessao a distancia. O identificador da sessao do navegador nunca e gravado, 
 - `ended_by_platform_admin_id`: quem encerrou, quando foi outra pessoa.
 
 As linhas saem 30 dias depois, pela rotina `PruneExpiredData`.
+
+### `support_tickets`
+
+Chamados de suporte registrados pela equipe em `/backoffice/suporte`.
+
+- `id`: numero do chamado; o codigo mostrado e enviado ao Law e `CH-0142`;
+- `company_id`;
+- `law_unit_id`: unidade do Law, opcional; vira nulo se a unidade for apagada;
+- `subject`, `details`: texto livre, sem documento, e-mail ou senha;
+- `status`: `aberto` ou `resolvido`;
+- `resolution`, `resolved_at`, `resolved_by_platform_admin_id`;
+- `opened_by_platform_admin_id`, `opened_at`.
+
+Abertura, solucao, reabertura e cada entrada no Law ficam em `platform_audit_events`,
+de onde sai o historico do chamado. O Cloud nao conta as entradas: quem conta e recusa
+a sexta e o Law.
 
 ### `platform_audit_events`
 
@@ -572,6 +589,8 @@ correcao interna exige revisao manual e acao de superadministrador.
 ```text
 platform_admins ──< platform_login_challenges
 platform_admins ──< platform_admin_sessions
+platform_admins ──< support_tickets
+companies ──< support_tickets
 platform_admins ──< platform_audit_events
 platform_admins ──< platform_alert_comments
 platform_admins ──< platform_notifications

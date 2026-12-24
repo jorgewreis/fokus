@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261224-area-equipe";
+    const ASSET_VERSION = "20261224-suporte";
     const ICON_BASE = "/backoffice/assets/icons/";
     const ICON_VERSION = "20260915-sidebar-icons-v2";
 
@@ -64,6 +64,7 @@
         { id: "products", route: "produtos", label: "Produtos", group: "catalogo", icon: "Shopping-Basket-Edit--Streamline-Ultimate.png", module: "/backoffice/assets/js/products-page.js", role: "superadministrador", commands: [{ id: "novo-produto", label: "Novo produto", trigger: "#product-new", keywords: "criar cadastrar" }] },
         { id: "modules", route: "modulos", aliases: ["modules"], label: "Módulos", group: "catalogo", icon: "Folder-File--Streamline-Ultimate.png", module: "/backoffice/assets/js/modules-page.js", permission: "platform.catalog.manage", commands: [{ id: "novo-modulo", label: "Novo módulo", trigger: "#module-new", keywords: "criar cadastrar" }] },
         { id: "subscription-plans", route: "planos", label: "Planos", group: "catalogo", icon: "Tags-Cash--Streamline-Ultimate.png", module: "/backoffice/assets/js/subscription-plans-page.js", permission: "platform.catalog.manage", commands: [{ id: "novo-plano", label: "Novo plano", trigger: "#plan-new", keywords: "criar oferta preço" }] },
+        { id: "team-support", route: "suporte", label: "Suporte", group: "equipe", icon: "Programming-User-Chat--Streamline-Ultimate.png", fragment: "team", module: "/backoffice/assets/js/team-page.js", permission: "platform.companies.manage", keywords: "chamado atendimento law segundo fator recuperação", commands: [{ id: "novo-chamado", label: "Abrir chamado", trigger: "#ticket-open", keywords: "novo registrar atendimento" }] },
         { id: "team-admins", route: "administradores", aliases: ["seguranca"], label: "Administradores", group: "equipe", icon: "Settings-User--Streamline-Ultimate.png", fragment: "team", module: "/backoffice/assets/js/team-page.js", permission: "platform.security.manage", keywords: "equipe conta segurança bloquear suporte law", commands: [{ id: "novo-administrador", label: "Convidar administrador", trigger: "#admin-invite", keywords: "novo criar conta equipe" }] },
         { id: "team-roles", route: "papeis", label: "Papéis", group: "equipe", icon: "Single-Man-Actions-Setting--Streamline-Ultimate.png", fragment: "team", module: "/backoffice/assets/js/team-page.js", permission: "platform.security.manage", keywords: "permissão perfil" },
         { id: "team-sessions", route: "sessoes", aliases: ["sessoes-ativas"], label: "Sessões", group: "equipe", icon: "Browser-Hand--Streamline-Ultimate.png", fragment: "team", module: "/backoffice/assets/js/team-page.js", permission: "platform.security.manage", keywords: "conectado encerrar aparelho" },

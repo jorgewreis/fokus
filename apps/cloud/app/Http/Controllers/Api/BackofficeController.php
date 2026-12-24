@@ -23,6 +23,7 @@ use App\Services\PrefixedUlid;
 use App\Services\RefundManager;
 use App\Services\SubscriptionBillingManager;
 use App\Services\SubscriptionChangeManager;
+use App\Services\SupportTickets;
 use App\Services\VoucherCodeGenerator;
 use App\Support\BrazilianDocuments;
 use Carbon\Carbon;
@@ -826,7 +827,7 @@ class BackofficeController extends Controller
     }
 
     /** Ficha da empresa: resumo, contrato e situação das unidades diante do Fokus Law, sem CPF nem documento completos. */
-    public function companyRecord(Request $request, string $company, PlatformAudit $audit, LawUnitDeliveries $deliveries, LawUnitSummaryProjection $summary)
+    public function companyRecord(Request $request, string $company, PlatformAudit $audit, LawUnitDeliveries $deliveries, LawUnitSummaryProjection $summary, SupportTickets $tickets)
     {
         $entity = DB::table('companies')->where('id', $company)->whereNull('deleted_at')->first();
         abort_unless($entity, 404, 'Empresa não encontrada.');
@@ -857,6 +858,7 @@ class BackofficeController extends Controller
                 'units' => $deliveries->unitsFor($company, $contract['modules']),
             ],
             'can_resend' => $request->user()->hasPermission('platform.companies.manage'),
+            'support' => $request->user()->hasPermission('platform.companies.manage') ? $tickets->openForCompany($company) : null,
         ]);
     }
 

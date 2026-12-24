@@ -65,6 +65,24 @@ test('o nome na lista abre a ficha e o botão voltar retorna à lista', async ({
     await expect(page.getByRole('heading', { level: 1, name: 'Empresas' })).toBeVisible();
 });
 
+test('o resumo mostra os chamados abertos e leva a eles', async ({ page }) => {
+    const support = { open: 6, tickets: [{ id: 142, code: 'CH-0142', subject: 'Expedições não aparece no menu', unit: '2ª Vara Modelo', opened_at: at(60) }] };
+    await open(page, { payload: { ...record(), support } });
+    const panel = page.getByRole('region', { name: 'Chamados', exact: true });
+    await expect(panel).toContainText('6 abertos');
+    await expect(panel).toContainText('Expedições não aparece no menu');
+    await expect(panel.getByRole('link', { name: 'Abrir chamado' })).toHaveAttribute('href', '/backoffice/suporte?empresa=COM-1');
+    await panel.getByRole('link', { name: 'CH-0142' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Suporte' })).toBeVisible();
+    await expect(page).toHaveURL(/suporte\?chamado=142$/);
+});
+
+test('quem não atende empresas não vê os chamados no resumo', async ({ page }) => {
+    await open(page, { payload: { ...record(), support: null } });
+    await expect(page.getByRole('region', { name: 'Cadastro', exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Chamados', exact: true })).toHaveCount(0);
+});
+
 test('o resumo mostra o contrato e leva à unidade com problema', async ({ page }) => {
     await open(page);
     await expect(page.getByRole('tab', { name: 'Resumo' })).toHaveAttribute('aria-selected', 'true');

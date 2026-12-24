@@ -203,7 +203,7 @@ $serveBackofficeShell = function () {
 };
 Route::get('/backoffice/index.html', $serveBackofficeShell);
 Route::get('/backoffice/{page?}', $serveBackofficeShell)
-    ->where('page', 'painel|empresas|empresa|cobranca|reembolsos|conciliacao|produtos|modulos|modules|planos|catalogo|publicacoes|visao-geral-catalogo|assinaturas|vouchers|pagamentos|billing|seguranca|usuarios|interesses|product-interests|componentes|auditoria|atividade-recente|controle-de-acessos|sessoes-ativas|administradores|papeis|sessoes|eventos-do-sistema|relatorios-de-auditoria');
+    ->where('page', 'painel|empresas|empresa|cobranca|reembolsos|conciliacao|produtos|modulos|modules|planos|catalogo|publicacoes|visao-geral-catalogo|assinaturas|vouchers|pagamentos|billing|seguranca|usuarios|interesses|product-interests|componentes|auditoria|atividade-recente|controle-de-acessos|sessoes-ativas|suporte|administradores|papeis|sessoes|eventos-do-sistema|relatorios-de-auditoria');
 Route::get('/produtos', fn () => response()->file(public_path('marketing/products/index.html')));
 Route::get('/produtos/fokus-styles', fn () => response()->file(public_path('marketing/products/fokus-styles.html')));
 Route::get('/produtos/fokus-law', fn () => response()->file(public_path('marketing/products/fokus-law.html')));

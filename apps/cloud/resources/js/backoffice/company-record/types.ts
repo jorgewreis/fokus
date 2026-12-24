@@ -65,6 +65,8 @@ export interface CompanyRecord {
         units: LawUnit[];
     };
     can_resend: boolean;
+    /** Chamados abertos; nulo para quem não atende empresas. */
+    support: { open: number; tickets: { id: number; code: string; subject: string; unit: string | null; opened_at: string }[] } | null;
 }
 
 export interface Contract extends Subscription {

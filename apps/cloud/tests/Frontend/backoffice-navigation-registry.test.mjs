@@ -23,7 +23,7 @@ const profiles = {
         admin: { role: 'superadministrador' },
         permissions: [...commercialPermissions, 'platform.audit.view_all', 'platform.security.manage', 'platform.catalog.publish', 'platform.commercial.override', 'platform.reconciliation.manage', 'platform.refunds.manage', 'platform.companies.manage', 'platform.law_support'],
         // Eventos do sistema (REI-792) exige platform.audit.view_all, que o superadministrador tem.
-        visible: ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'products', 'modules', 'subscription-plans', 'team-admins', 'team-roles', 'team-sessions', 'audit-overview', 'audit-activity', 'audit-access', 'audit-events'],
+        visible: ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'products', 'modules', 'subscription-plans', 'team-support', 'team-admins', 'team-roles', 'team-sessions', 'audit-overview', 'audit-activity', 'audit-access', 'audit-events'],
         groups: ['hoje', 'clientes', 'cobranca', 'catalogo', 'equipe', 'saude'],
     },
     // Superadministrador cujo papel perdeu platform.audit.view_all: abre as outras telas da
@@ -84,6 +84,7 @@ test('regras de acesso do registro são as dos endpoints de cada página', () =>
         // Ficha da empresa, com a permissão do endpoint /companies/{id}/record.
         'company-record': ['platform.companies.view', null],
         users: ['platform.users.view', null],
+        'team-support': ['platform.companies.manage', null],
         'team-admins': ['platform.security.manage', null],
         'team-roles': ['platform.security.manage', null],
         'team-sessions': ['platform.security.manage', null],

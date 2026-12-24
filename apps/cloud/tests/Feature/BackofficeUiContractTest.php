@@ -89,10 +89,10 @@ class BackofficeUiContractTest extends TestCase
         // As contas das empresas ficam em Clientes; as da equipe, em Equipe e acessos.
         $this->assertStringContainsString('group: "clientes"', $this->backofficeRegistryEntry('users'));
         $this->assertLessThan($overview, $users, 'Usuários deve anteceder o Catálogo.');
-        foreach (['team-admins' => 'administradores', 'team-roles' => 'papeis', 'team-sessions' => 'sessoes'] as $page => $route) {
+        foreach (['team-support' => 'suporte', 'team-admins' => 'administradores', 'team-roles' => 'papeis', 'team-sessions' => 'sessoes'] as $page => $route) {
             $entry = $this->backofficeRegistryEntry($page);
             $this->assertStringContainsString('group: "equipe"', $entry);
-            $this->assertStringContainsString('permission: "platform.security.manage"', $entry);
+            $this->assertStringContainsString($page === 'team-support' ? 'permission: "platform.companies.manage"' : 'permission: "platform.security.manage"', $entry);
             $this->get('/backoffice/'.$route)->assertRedirect('/?acesso=administrativo');
         }
         $this->assertLessThan($products, $overview, 'Módulos por plano deve anteceder Produtos.');
