@@ -9,7 +9,7 @@
   --law-radius-xl: 16px;
   /* Raio dos cards: 12px (decisão do Jorge, 09/12/2026). Campos e botões seguem com 8px (12/12/2026) e tags com 4px. */
   --law-radius-card: var(--law-radius-lg);
-  /* Paleta do Fokus Law (roxo escuro e verde oliva claro), aprovada em 07/12/2026. */
+  /* Paleta do Fokus Law: roxo da marca; as situações vêm logo abaixo. */
   --law-ink: light-dark(#1e1a26, oklch(0.913 0.024 299.8));
   --law-ink-soft: light-dark(#565163, oklch(0.835 0.022 255));
   --law-border: light-dark(#e6e3ea, oklch(0.321 0.028 250));
@@ -19,14 +19,36 @@
   --law-primary: light-dark(#3b1f5c, oklch(0.863 0.081 301.7));
   --law-primary-dark: light-dark(#2b1544, oklch(0.897 0.06 302.2));
   --law-primary-pale: light-dark(#efe9f6, oklch(0.308 0.028 250));
-  --law-accent: light-dark(#b7be7e, oklch(0.498 0.085 113.5));
-  --law-accent-strong: light-dark(#7d8636, oklch(0.669 0.105 115));
-  --law-accent-pale: light-dark(#e7ebc9, oklch(0.316 0.04 235));
-  --law-accent-ink: light-dark(#4f5a1c, oklch(0.783 0.086 118.6));
-  --law-warning: light-dark(#85520a, oklch(0.82 0.115 72));
-  --law-warning-pale: light-dark(#fff5dd, oklch(0.3 0.03 88.1));
-  --law-green: light-dark(#515e14, oklch(0.83 0.115 120));
-  --law-red: light-dark(#a81c23, oklch(0.81 0.105 22));
+  /* Cores de situação "menta e rosa", no lugar do verde oliva (Jorge, 24/12/2026). Uma cor por significado, em todo o Law:
+     ok (sucesso, no prazo, concluída), warn (atenção, vence hoje), err (erro, vencida) e info (informação, em andamento).
+     A cor pura pinta barras, bolinhas e gráficos; -ink é texto e ícone; -bg e -line são o fundo e a borda de selos e avisos.
+     A situação sempre tem também texto ou ícone. Contraste e daltonismo conferidos nos dois temas. */
+  --law-ok: light-dark(#04896a, #32b08d);
+  --law-ok-ink: light-dark(#0b5a47, #8ff0d3);
+  --law-warn: light-dark(#b17000, #d08507);
+  --law-warn-ink: light-dark(#744700, #ffd48c);
+  --law-err: light-dark(#de5770, #eb667d);
+  --law-err-ink: light-dark(#9c1c39, #ffb3c2);
+  --law-info: light-dark(#5a6ee0, #7d92ff);
+  --law-info-ink: light-dark(#3347b0, #c3ccff);
+  --law-done: light-dark(#a99bc2, #7a7196);
+  --law-ok-bg: color-mix(in srgb, var(--law-ok) 16%, transparent);
+  --law-warn-bg: color-mix(in srgb, var(--law-warn) 16%, transparent);
+  --law-err-bg: color-mix(in srgb, var(--law-err) 16%, transparent);
+  --law-info-bg: color-mix(in srgb, var(--law-info) 16%, transparent);
+  --law-ok-line: color-mix(in srgb, var(--law-ok) 45%, transparent);
+  --law-warn-line: color-mix(in srgb, var(--law-warn) 45%, transparent);
+  --law-err-line: color-mix(in srgb, var(--law-err) 45%, transparent);
+  --law-info-line: color-mix(in srgb, var(--law-info) 45%, transparent);
+  /* Nomes antigos, que continuam em uso: o realce e os textos de situação. */
+  --law-accent: light-dark(#7ccdb8, #2a7d68);
+  --law-accent-strong: var(--law-ok);
+  --law-accent-pale: light-dark(#dcf1eb, #21434a);
+  --law-accent-ink: var(--law-ok-ink);
+  --law-warning: var(--law-warn-ink);
+  --law-warning-pale: var(--law-warn-bg);
+  --law-green: var(--law-ok-ink);
+  --law-red: var(--law-err-ink);
   /* Campos e trilhos sobre o vidro das superfícies (glass.css). */
   --law-glass-field: light-dark(rgb(59 31 92 / .06), rgb(255 255 255 / .06));
   font-family: var(--law-font-text, "Google Sans", Arial, sans-serif);
@@ -60,8 +82,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .topbar-date { font-size: 13px; white-space: nowrap; }
 .topbar-action .law-icon { margin: 0; opacity: 1; }
 .brand-lockup { display: none; align-items: center; gap: 8px; color: var(--law-text-main); font: 400 24px/1 var(--law-font-display); letter-spacing: .03em; text-decoration: none; }
-/* Símbolo oficial (REI-890). No claro, a sombra escura desenha a borda do metal; no escuro, ela some no fundo. */
-.fokus-symbol { flex: none; filter: drop-shadow(0 1px 1px light-dark(#1e1a2699, #0009)); }
 .unit-context { display: grid; min-width: 0; gap: 2px; font-size: 13px; }
 .eyebrow { margin: 0; color: var(--law-ink-soft); font-size: 10px; font-weight: 750; letter-spacing: .12em; }
 .unit-context strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -72,7 +92,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .app-topbar__user small { margin-top: 3px; color: var(--law-ink-soft); font-size: 11px; }
 .app-topbar__avatar { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; color: var(--law-primary-dark); background: var(--law-primary-pale); font-size: 12px; font-weight: 700; }
 .app-frame { display: grid; grid-template-columns: auto minmax(0, 1fr); min-height: 100vh; }
-.environment-indicator { display: inline-block; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: light-dark(#44a478, oklch(0.621 0.113 160.8)); box-shadow: 0 0 0 3px light-dark(#44a47822, oklch(0.12 0.027 160.8 / 0.293)); }
+.environment-indicator { display: inline-block; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--law-ok); box-shadow: 0 0 0 3px var(--law-ok-bg); }
 :root { --law-page-bg: radial-gradient(1000px 700px at 92% -5%, light-dark(rgb(150 120 210 / .5), transparent), transparent 60%), radial-gradient(900px 640px at 0% 100%, light-dark(rgb(190 170 235 / .34), transparent), transparent 60%), radial-gradient(500px 400px at 40% 45%, light-dark(rgb(255 255 255 / .6), transparent), transparent 70%), radial-gradient(1200px 1000px at 8% 78%, light-dark(transparent, rgb(30 78 86 / .42)), transparent 68%), radial-gradient(1000px 760px at 100% 0%, light-dark(transparent, rgb(66 60 112 / .42)), transparent 65%), linear-gradient(160deg, light-dark(#f8f6fb, #0f1828), light-dark(#f1eef7, #111b29) 55%, light-dark(#ece8f3, #13182b)); }
 .law-app-shell { background: var(--law-page-bg); background-attachment: fixed; }
 .app-main { width: 100%; min-width: 0; padding: 30px clamp(20px, 3vw, 44px) 56px; border: 1px solid; border-radius: var(--law-radius-xl); }
@@ -114,7 +134,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .page-heading__actions > * { width: 100%; }
   .panel { padding: 16px; }
 }
-.shell-alert { max-width: 480px; margin: 0 auto 16px; padding: 11px 14px; border: 1px solid light-dark(#e3c3c5, oklch(0.451 0.036 13.6)); border-radius: var(--law-radius-sm); color: var(--law-red); background: light-dark(#fdf3f3, oklch(0.214 0.011 17.3)); font-size: 12px; }
+.shell-alert { max-width: 480px; margin: 0 auto 16px; padding: 11px 14px; border: 1px solid var(--law-err-line); border-radius: var(--law-radius-sm); color: var(--law-err-ink); background: var(--law-err-bg); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
@@ -152,7 +172,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 @keyframes inbox-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .inbox .analytics__insight { margin: 0; }
 
-.support-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid light-dark(#EBD998, oklch(0.342 0.06 94.5)); border-radius: var(--law-radius-sm); background: light-dark(#FBF0C4, oklch(0.301 0.052 95.6)); color: light-dark(#5C4300, oklch(0.81 0.082 84.4)); font-size: 13px; }
+.support-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--law-warn-line); border-radius: var(--law-radius-sm); background: var(--law-warn-bg); color: var(--law-warn-ink); font-size: 13px; }
 
 /* Ícones (Fokus Icons, base Lucide; componente Icon do @fokus/ui): traço em currentColor, tamanho na linha do texto.
    Sem tom, o ícone acompanha o texto um pouco mais claro; com tom, a cor vem do token (o desenho já distingue o estado). */

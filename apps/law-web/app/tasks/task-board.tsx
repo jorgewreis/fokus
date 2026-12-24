@@ -1,8 +1,6 @@
 'use client';
 
 import { tipProps } from '../hint-layer';
-import { draggable, dropTargetForElements, monitorForElements } from '@atlaskit/pragmatic-drag-and-drop/element/adapter';
-import { setCustomNativeDragPreview } from '@atlaskit/pragmatic-drag-and-drop/element/set-custom-native-drag-preview';
 import { AnimatePresence, LayoutGroup } from 'motion/react';
 import * as m from 'motion/react-m';
 import { settleSpring } from '../motion-provider';
@@ -15,6 +13,7 @@ import { deadlineKindFromExpedition, deadlineListHint } from './deadline-present
 import { dueLabel } from './format';
 import { AssigneeName } from './assignee-name';
 import { CompletionDialog } from './completion-dialog';
+import { dragBoardCard } from './board-drag';
 import {
   allowsStage,
   boardCardMovable,
@@ -26,7 +25,6 @@ import {
   boardMoveSucceeded,
   boardPermissionNotice,
   boardRefusalReason,
-  readBoardDragSource,
   resolveStageName,
   withOptimisticMove,
   type BoardDragSource,
@@ -44,46 +42,27 @@ import './task-board.css';
 
 // Status is shown by an icon, so the card reads at a glance; the name stays in the accessible label.
 
-// Room around the drag preview, so its shadow and tilt are not cut off by the drag image.
-const PREVIEW_GUTTER = 10;
-
-/** The card under the pointer while dragging: a copy of the card, lifted, keeping the point where it was grabbed. */
-function dragPreview(card: HTMLElement, pointer: { clientX: number; clientY: number }, nativeSetDragImage: Parameters<typeof setCustomNativeDragPreview>[0]['nativeSetDragImage']) {
-  const box = card.getBoundingClientRect();
-  setCustomNativeDragPreview({
-    nativeSetDragImage,
-    getOffset: () => ({ x: pointer.clientX - box.left + PREVIEW_GUTTER, y: pointer.clientY - box.top + PREVIEW_GUTTER }),
-    render: ({ container }) => {
-      const frame = document.createElement('div');
-      frame.className = 'task-card-preview';
-      frame.style.padding = `${PREVIEW_GUTTER}px`;
-      const copy = card.cloneNode(true) as HTMLElement;
-      copy.removeAttribute('style');
-      copy.style.width = `${box.width}px`;
-      copy.classList.remove('is-dragging');
-      frame.append(copy);
-      container.append(frame);
-    },
-  });
-}
-
-function Card({ row, group, canMove, busy, pending, onMove, onOpen }: {
+function Card({ row, group, canMove, busy, pending, onMove, onOpen, onDrag }: {
   row: LawTaskListRow; group: LawTaskListGroup | undefined; canMove: boolean; busy: boolean; pending: boolean; onMove: (stage: string) => void; onOpen: () => void;
+  /** O cartão que está sendo movido e a coluna sob ele; nulo quando termina. */
+  onDrag: (drag: BoardDrag | null) => void;
 }) {
   const element = useRef<HTMLLIElement>(null);
   const [dragging, setDragging] = useState(false);
   const movable = boardCardMovable(canMove, busy, row.nextStages);
-  const data = boardDragData(row);
-  const dragData = useRef(data);
-  useEffect(() => { dragData.current = data; });
+  // O arrastar atravessa várias renderizações: lê o cartão atual por aqui.
+  const current = useRef({ row, onMove, onDrag });
+  useEffect(() => { current.current = { row, onMove, onDrag }; });
   useEffect(() => {
     if (!movable || !element.current) return;
-    return draggable({
-      element: element.current,
-      getInitialData: () => ({ ...dragData.current }),
-      onGenerateDragPreview: ({ nativeSetDragImage, location, source }) => dragPreview(source.element, location.current.input, nativeSetDragImage),
-      onDragStart: () => setDragging(true),
-      onDrop: () => setDragging(false),
+    return dragBoardCard(element.current, {
+      onStart: () => setDragging(true),
+      onOver: (over) => current.current.onDrag({ source: boardDragData(current.current.row), over }),
+      onEnd: (stage) => {
+        setDragging(false);
+        current.current.onDrag(null);
+        if (stage) current.current.onMove(stage);
+      },
     });
   }, [movable]);
 
@@ -136,24 +115,15 @@ const hintClass: Record<BoardDropHint, string> = {
   blocked: ' task-board__column--blocked',
 };
 
+type BoardDrag = { source: BoardDragSource; over: string | null };
+
 function Column({ stage, count, regionLabel, drag, note, children }: {
-  stage: BoardStage; count: number; regionLabel: string; drag: BoardDragSource | null; note: string | null; children: React.ReactNode;
+  stage: BoardStage; count: number; regionLabel: string; drag: BoardDrag | null; note: string | null; children: React.ReactNode;
 }) {
-  const element = useRef<HTMLElement>(null);
-  const [over, setOver] = useState(false);
-  const hint = drag ? boardDropHint(drag, stage.code) : null;
-  useEffect(() => {
-    if (!element.current) return;
-    return dropTargetForElements({
-      element: element.current,
-      getData: () => ({ stage: stage.code }),
-      onDragEnter: () => setOver(true),
-      onDragLeave: () => setOver(false),
-      onDrop: () => setOver(false),
-    });
-  }, [stage.code]);
+  const over = drag?.over === stage.code;
+  const hint = drag ? boardDropHint(drag.source, stage.code) : null;
   return (
-    <section ref={element} className={`task-board__column${hint ? hintClass[hint] : ''}`} aria-label={regionLabel}>
+    <section data-board-stage={stage.code} className={`task-board__column${hint ? hintClass[hint] : ''}`} aria-label={regionLabel}>
       {/* One indicator for the whole board: it glides to the column under the card and says whether the move is allowed. */}
       {over && hint && hint !== 'origin' ? (
         <m.span layoutId="task-board-drop" className={`task-board__drop task-board__drop--${hint}`} transition={settleSpring} aria-hidden="true" />
@@ -199,7 +169,7 @@ export function TaskBoard({ spaceId, rows, groups = [], stages, canMove, refresh
   const [completing, setCompleting] = useState<{ row: LawTaskListRow; code: string } | null>(null);
   const [completionProblem, setCompletionProblem] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<BoardFeedback | null>(null);
-  const [drag, setDrag] = useState<BoardDragSource | null>(null);
+  const [drag, setDrag] = useState<BoardDrag | null>(null);
   // The card goes to its new column at once. After the server accepts, the guess stays until fresh rows arrive
   // (`basis` is the list it was made on); a refusal drops it, and the card glides back.
   const [optimistic, setOptimistic] = useState<{ move: OptimisticMove; basis: readonly LawTaskListRow[] | null } | null>(null);
@@ -269,23 +239,6 @@ export function TaskBoard({ spaceId, rows, groups = [], stages, canMove, refresh
     undo.current = (moved, stage) => void move(rows.find((item) => item.id === moved.id) ?? moved, stage, { undoing: true });
   });
 
-  // The monitor outlives renders, so it reaches the current cards through a ref.
-  const drop = useRef<(taskId: unknown, stage: unknown) => void>(() => {});
-  useEffect(() => {
-    drop.current = (taskId, stage) => {
-      const row = rows.find((item) => item.id === taskId);
-      if (row && typeof stage === 'string') void move(row, stage);
-    };
-  });
-  useEffect(() => monitorForElements({
-    canMonitor: ({ source }) => readBoardDragSource(source.data) !== null,
-    onDragStart: ({ source }) => setDrag(readBoardDragSource(source.data)),
-    onDrop: ({ source, location }) => {
-      setDrag(null);
-      drop.current(source.data.taskId, location.current.dropTargets[0]?.data.stage);
-    },
-  }), []);
-
   const liveMessage = feedback?.message ?? permissionNotice ?? '';
   const liveTone = feedback?.tone ?? 'status';
 
@@ -316,7 +269,7 @@ export function TaskBoard({ spaceId, rows, groups = [], stages, canMove, refresh
               note={hidesFinished && column.count === 0 && column.stage.terminal ? 'Concluídas ocultas. Para ver, use Filtros.' : null}>
               {shown.filter((row) => row.stage.code === column.stage.code).map((row) => (
                 <Card key={row.id} row={row} group={groups.find((group) => group.expeditionId === row.expeditionId && group.spaceId === row.spaceId)} canMove={canMove} busy={busy} pending={moving && shownMove?.taskId === row.id}
-                  onMove={(code) => void move(row, code)} onOpen={() => onOpen(row)} />
+                  onMove={(code) => void move(row, code)} onOpen={() => onOpen(row)} onDrag={setDrag} />
               ))}
             </Column>
           ))}

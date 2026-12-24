@@ -127,6 +127,8 @@ const systemModule: LawModule = {
     { href: '/sistema/agenda', label: 'Agenda', anyPermission: ANY_READ },
     // Unidade é de consulta para quem tem perfil ativo; só gerencia as políticas quem tem unit.policies.manage.
     { href: '/sistema/unidade', label: 'Unidade', anyPermission: ANY_READ },
+    // Cada pessoa ajusta as próprias preferências; saíram do sino (Jorge, 24/12/2026).
+    { href: '/sistema/notificacoes', label: 'Notificações', anyPermission: ANY_READ },
     // Setores é a estrutura da unidade (lotação, permissões, sigilo), usada por Expedições e Tarefas; Processos só o consome.
     { href: '/sistema/setores', label: 'Setores', permission: 'process.catalog.manage' },
     { href: '/sistema/assinatura', label: 'Assinatura', permission: 'subscription.read' },

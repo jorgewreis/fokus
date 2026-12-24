@@ -21,7 +21,7 @@
 .processes-sector { display: grid; gap: 2px; justify-items: start; }
 .processes-sector-note { color: var(--law-muted); font-size: 12px; }
 .processes-tag.processes-sector--other { background: light-dark(#E4DCEF, oklch(0.329 0.024 304.8)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); }
-.processes-tag.processes-sector--entry { background: light-dark(#F1F4DC, oklch(0.3 0.04 235)); color: light-dark(#4F5A14, oklch(0.784 0.092 118.2)); }
+.processes-tag.processes-sector--entry { background: var(--law-ok-bg); color: var(--law-ok-ink); }
 
 /* Filtros do Acervo e página própria do processo (REI-736). */
 .processes-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }

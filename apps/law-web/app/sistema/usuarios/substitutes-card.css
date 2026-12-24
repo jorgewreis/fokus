@@ -9,7 +9,7 @@
 .perm-subs__who span { font-size: 12px; }
 .perm-subs__track { position: relative; height: 22px; background: light-dark(#F3F0F6, oklch(0.2 0.028 250)); border-radius: var(--law-radius-xs); }
 .perm-subs__bar { position: absolute; top: 0; bottom: 0; border-radius: var(--law-radius-xs); transform-origin: left center; animation: perm-subs-grow var(--law-motion-duration-base) ease-out both; animation-delay: calc(var(--i, 0) * var(--law-motion-stagger)); }
-.perm-subs__bar--active { background: light-dark(#5F6D1A, oklch(0.741 0.106 118.8)); }
+.perm-subs__bar--active { background: var(--law-ok); }
 .perm-subs__bar--scheduled { background: light-dark(#9B84B5, oklch(0.618 0.076 305.8)); }
 .perm-subs__bar--ended, .perm-subs__bar--revoked { background: light-dark(#C5B8D6, oklch(0.482 0.044 305)); }
 .perm-subs__empty { margin: 12px 0; }

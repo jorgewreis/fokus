@@ -30,7 +30,7 @@
 }
 .ov-kpi > small { color: var(--law-ink-soft); font-size: 12px; }
 .ov-kpi--danger > strong { color: var(--law-red); }
-.ov-kpi--soon > strong { color: light-dark(#7A5C0A, oklch(0.83 0.11 86.5)); }
+.ov-kpi--soon > strong { color: var(--law-warn-ink); }
 
 .ov-insight {
   margin: 0; padding: 10px 14px; border-radius: var(--law-radius-sm); border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.028 250));

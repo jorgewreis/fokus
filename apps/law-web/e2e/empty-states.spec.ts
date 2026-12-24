@@ -39,9 +39,9 @@ test('paints the process classes with distinct categorical colors and folds the 
   await page.goto('/processos');
   const stroke = (label: string) => page.locator(`circle[aria-label^="${label}:"]`).evaluate((element) => window.lawRgb(getComputedStyle(element).stroke));
   await expect(page.locator('circle[aria-label^="Outras:"]')).toBeVisible();
-  expect(await stroke('Ação penal')).toBe('rgb(111, 78, 163)');
-  expect(await stroke('Inquérito policial')).toBe('rgb(125, 134, 54)');
-  expect(await stroke('Execução penal')).toBe('rgb(212, 112, 159)');
+  expect(await stroke('Ação penal')).toBe('rgb(148, 119, 221)');
+  expect(await stroke('Inquérito policial')).toBe('rgb(1, 150, 117)');
+  expect(await stroke('Execução penal')).toBe('rgb(171, 115, 40)');
   expect(await stroke('Outras')).toBe('rgb(201, 196, 209)');
 });
 

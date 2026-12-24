@@ -14,10 +14,11 @@ export const replies: Replies = {
   'GET /authorization/profiles': { status: 200, body: [{ profileCode: 'server', displayName: 'Servidor', baseRole: 'server', custom: false, permissions: ['work.read'] }] },
   'GET /authorization/members': { status: 200, body: [{ subject: 'server-synthetic', displayName: 'Servidora Sintética', role: 'server', profileCode: 'server', profileName: 'Servidor', status: 'active', updatedAt: '2026-12-01T12:00:00.000Z' }] },
   'GET /unit/audit': { status: 200, body: { events: [], truncated: false, people: [], topics: [{ id: 'agenda', label: 'Agenda' }] } },
+  'GET /me/notice-preferences': { status: 200, body: [] },
   'GET /agenda/events': { status: 200, body: [] }, 'GET /agenda/absences': { status: 200, body: [] }, 'GET /agenda/absent': { status: 200, body: [] },
 };
 const ROUTES = ['/', '/expedicoes', '/expedicoes/tarefas', '/expedicoes/relatorios', '/expedicoes/configuracao/espacos', '/expedicoes/configuracao/hierarquia', '/expedicoes/configuracao/modelos', '/expedicoes/configuracao/atos', '/expedicoes/configuracao/numeracao',
-  '/processos', '/processos/acervo', '/processos/novo', '/pessoas', '/pessoas/lista', '/sistema/agenda', '/sistema/assinatura', '/sistema/auditoria', '/sistema/paineis', '/sistema/perfis', '/sistema/setores', '/sistema/unidade', '/sistema/usuarios'];
+  '/processos', '/processos/acervo', '/processos/novo', '/pessoas', '/pessoas/lista', '/sistema/agenda', '/sistema/assinatura', '/sistema/auditoria', '/sistema/notificacoes', '/sistema/paineis', '/sistema/perfis', '/sistema/setores', '/sistema/unidade', '/sistema/usuarios'];
 
 async function open(page: Page, path: string, theme: 'light' | 'dark', width: number, height = 900) {
   await page.setViewportSize({ width, height });

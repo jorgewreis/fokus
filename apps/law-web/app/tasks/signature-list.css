@@ -13,5 +13,5 @@
 .signature-item__history { margin: 6px 0 0; padding-left: 18px; font-size: 12px; font-weight: 400; color: var(--law-ink-soft); }
 .signature-outcome { font-weight: 600; }
 .signature-outcome.is-waiting { color: var(--task-accent, light-dark(#5b3d8f, oklch(0.788 0.123 297.6))); }
-.signature-outcome.is-registered { color: var(--task-done, light-dark(#3d6b4f, oklch(0.755 0.068 156.1))); }
-.signature-outcome.is-blocked { color: var(--task-overdue, light-dark(#a33b2d, oklch(0.747 0.141 30.4))); }
+.signature-outcome.is-registered { color: var(--task-done, var(--law-ok-ink)); }
+.signature-outcome.is-blocked { color: var(--task-overdue, var(--law-err-ink)); }

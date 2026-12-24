@@ -10,7 +10,6 @@ import {
   boardMoveSucceeded,
   boardPermissionNotice,
   boardRefusalReason,
-  readBoardDragSource,
   resolveStageName,
   withOptimisticMove,
 } from './task-board-model';
@@ -121,13 +120,6 @@ describe('board drag', () => {
 
   it('carries the task, its stage and the stages the server allows', () => {
     expect(source).toEqual({ taskId: 'a', from: 'open', allowed: ['doing'] });
-    expect(readBoardDragSource({ ...source })).toEqual(source);
-  });
-
-  it('ignores drag data that is not a board card', () => {
-    expect(readBoardDragSource({ taskId: 'a' })).toBeNull();
-    expect(readBoardDragSource({ taskId: 1, from: 'open', allowed: [] })).toBeNull();
-    expect(readBoardDragSource({ taskId: 'a', from: 'open', allowed: ['doing', 3] })).toEqual({ taskId: 'a', from: 'open', allowed: ['doing'] });
   });
 
   it('tells its own column, an allowed stage and a refused one apart', () => {

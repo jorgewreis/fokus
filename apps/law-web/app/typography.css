@@ -8,23 +8,23 @@
   --law-text-title: light-dark(#3b1f5c, #f7fbff);
   --law-text-main: light-dark(#1e1a26, #f7fbff);
   --law-text-support: var(--law-ink-soft);
-  --law-text-error: light-dark(#a03a2f, oklch(0.81 0.105 27));
-  --law-text-warning: light-dark(#7f5a00, oklch(0.749 0.102 80.7));
+  --law-text-error: var(--law-err-ink);
+  --law-text-warning: var(--law-warn-ink);
   --law-text-success: var(--law-green);
   --law-text-link: var(--law-primary);
 
-  --law-alert-error-bg: light-dark(#f7e3e0, oklch(0.314 0.02 27.8));
-  --law-alert-error-ink: light-dark(#8e2f25, oklch(0.783 0.127 29.3));
-  --law-alert-error-border: light-dark(#ebc4bf, oklch(0.445 0.045 26.6));
-  --law-alert-warning-bg: light-dark(#fbf0c4, oklch(0.301 0.052 95.6));
-  --law-alert-warning-ink: light-dark(#5c4300, oklch(0.81 0.082 84.4));
-  --law-alert-warning-border: light-dark(#ebd998, oklch(0.342 0.06 94.5));
-  --law-alert-success-bg: light-dark(#f1f4dc, oklch(0.3 0.04 235));
-  --law-alert-success-ink: light-dark(#4f5a14, oklch(0.784 0.092 118.2));
-  --law-alert-success-border: light-dark(#dde2bc, oklch(0.334 0.04 235));
-  --law-alert-info-bg: light-dark(#ece6f3, oklch(0.313 0.028 250));
-  --law-alert-info-ink: var(--law-primary);
-  --law-alert-info-border: light-dark(#d9cfe8, oklch(0.351 0.032 303.8));
+  --law-alert-error-bg: var(--law-err-bg);
+  --law-alert-error-ink: var(--law-err-ink);
+  --law-alert-error-border: var(--law-err-line);
+  --law-alert-warning-bg: var(--law-warn-bg);
+  --law-alert-warning-ink: var(--law-warn-ink);
+  --law-alert-warning-border: var(--law-warn-line);
+  --law-alert-success-bg: var(--law-ok-bg);
+  --law-alert-success-ink: var(--law-ok-ink);
+  --law-alert-success-border: var(--law-ok-line);
+  --law-alert-info-bg: var(--law-info-bg);
+  --law-alert-info-ink: var(--law-info-ink);
+  --law-alert-info-border: var(--law-info-line);
 
   --law-fs-number-xl: 40px;
 
@@ -34,13 +34,15 @@
      - fast: abrir e fechar menus, janelas, a paleta, trocas de visão (220ms);
      - base: entrada de cartões e painéis (420ms);
      - slow: barras e anéis crescendo até o valor (600ms);
-     - slower: linhas e áreas dos gráficos aparecendo (900ms).
+     - slower: linhas e áreas dos gráficos aparecendo (900ms);
+     - hold: segurar um cartão até ele se soltar para mover (2s, igual a HOLD_TO_MOVE_MS em lib/press-hold.ts).
      Animações contínuas (`infinite`: carregando, ao vivo) têm ritmo próprio e ficam fora da escala. */
   --law-motion-duration-quick: var(--fs-motion-duration-fast);
   --law-motion-duration-fast: var(--fs-motion-duration-normal);
   --law-motion-duration-base: 420ms;
   --law-motion-duration-slow: 600ms;
   --law-motion-duration-slower: 900ms;
+  --law-motion-duration-hold: 2000ms;
   --law-motion-ease-out: cubic-bezier(.2, .7, .2, 1);
   --law-motion-ease-in: cubic-bezier(.4, 0, 1, 1);
   --law-motion-stagger: 60ms;

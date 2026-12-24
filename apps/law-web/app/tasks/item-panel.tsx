@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import type { AssignmentCandidate } from './assignment-candidate';
 
 import { Button, Dialog, LoadingState, Icon } from '@fokus/ui';
@@ -30,7 +31,6 @@ import { priorityLabels } from './format';
 import { plural } from './format';
 import { daysLabel } from '../templates/template-versions';
 import { CompliancePanel } from './compliance-section';
-import { CourtConsultationsBlock } from './court-consultations';
 import { PanelHistory } from './panel-history';
 import { ProcessBlock, useProcess } from './process-block';
 import { signatureRefusals } from './signature-refusals';
@@ -47,6 +47,11 @@ import { ModelStagePanel } from './model-stage-panel';
 import { stageProgressModel } from './stage-progress-model';
 import './item-panel.css';
 import { courtDay, courtNoon } from '../../lib/dates';
+
+// Só existe com a janela aberta: traz o próprio JS e CSS nessa hora, fora do que a página de Tarefas carrega de início.
+const CourtConsultationsBlock = dynamic(() => import('./court-consultations').then((module) => module.CourtConsultationsBlock),
+  // Sem `loading`, a espera subiria até a página e fecharia a janela.
+  { loading: () => <LoadingState variant="lines" label="Carregando as consultas externas…" /> });
 
 const failures: Record<string, string> = {
   work_item_closed: 'O item já foi encerrado e não pode mais ser alterado.',

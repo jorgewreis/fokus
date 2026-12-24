@@ -21,7 +21,7 @@
 .profile-switcher__theme-option:hover:not(:disabled) { background: var(--ps-hover); }
 .profile-switcher__theme-option.is-active { color: var(--law-primary); background: var(--ps-line); font-weight: 700; }
 .profile-switcher__theme-option:focus-visible { outline: 2px solid var(--law-primary); outline-offset: -2px; }
-.profile-switcher__error { margin: 4px 10px 2px; color: light-dark(#a63c34, oklch(0.742 0.142 27.6)); font-size: 11px; }
+.profile-switcher__error { margin: 4px 10px 2px; color: var(--law-err-ink); font-size: 11px; }
 /* Em telas estreitas o nome some e sobra só o avatar, no canto direito: a lista se alinha à direita para caber na tela. */
 @media (max-width: 540px) { .profile-switcher__menu { left: auto; right: 0; max-width: calc(100vw - 16px); } }
 @keyframes profile-switcher-enter { from { opacity: 0; filter: blur(6px); transform: translateY(-4px); } to { opacity: 1; filter: blur(0); transform: none; } }

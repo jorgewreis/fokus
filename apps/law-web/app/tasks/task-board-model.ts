@@ -176,13 +176,6 @@ export function boardDragData(row: Pick<LawTaskListRow, 'id' | 'stage' | 'nextSt
   return { taskId: row.id, from: row.stage.code, allowed: row.nextStages.map((stage) => stage.code) };
 }
 
-/** Reads the drag data back; anything that is not a board card yields null. */
-export function readBoardDragSource(data: Record<string | symbol, unknown>): BoardDragSource | null {
-  const { taskId, from, allowed } = data;
-  if (typeof taskId !== 'string' || typeof from !== 'string' || !Array.isArray(allowed)) return null;
-  return { taskId, from, allowed: allowed.filter((code): code is string => typeof code === 'string') };
-}
-
 /** How a column answers the card being dragged: its own column, a stage it may move to, or one it may not. */
 export type BoardDropHint = 'origin' | 'allowed' | 'blocked';
 

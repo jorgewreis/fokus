@@ -1,0 +1,27 @@
+/* Grade de notificações: uma linha por aviso, uma célula igual por canal. */
+.notice-grid { --cell-line: color-mix(in srgb, var(--law-ink-soft) 30%, transparent); width: 100%; padding: 12px 18px 18px; border-collapse: separate; border-spacing: 0; border-radius: var(--law-radius-card); }
+.notice-grid th { padding: 9px 0; font-weight: 600; text-align: left; }
+.notice-grid td { width: 140px; padding: 9px 0 9px 10px; }
+.notice-grid :is(thead, .notice-grid__group) th { color: var(--law-ink-soft); font-size: 13px; }
+.notice-grid thead th + th { padding-left: 10px; text-align: center; }
+.notice-grid__group th { padding: 18px 0 6px; }
+.notice-grid tbody tr:not(.notice-grid__group) > * { border-top: 1px solid var(--law-border); }
+.notice-grid__cell { width: 100%; min-height: 36px; padding: 0 6px; border: 1.5px solid var(--cell-line); border-radius: var(--law-radius-md); color: var(--law-ink-soft); background: transparent; font-size: 13px; cursor: pointer; }
+.notice-grid__cell.is-on { border-color: var(--neon); color: var(--law-ink); background: color-mix(in srgb, var(--neon) 20%, transparent); font-weight: 600; }
+.notice-grid__cell:hover { border-color: var(--neon); }
+.notice-grid__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; color: var(--law-ink-soft); font-size: 13px; }
+.notice-grid__foot p { margin: 0; }
+.notice-grid__status { min-height: 20px; margin: 10px 0 0; font-size: 13px; }
+@media (max-width: 767px) {
+  .notice-grid, .notice-grid :is(thead, tbody) { display: block; }
+  .notice-grid { padding: 8px 14px 14px; }
+  .notice-grid tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 8px; padding: 10px 0; }
+  .notice-grid tr:not(.notice-grid__group) { border-top: 1px solid var(--law-border); }
+  .notice-grid thead tr { border: 0 !important; padding-bottom: 0; }
+  .notice-grid thead th:first-child { display: none; }
+  .notice-grid tbody tr:not(.notice-grid__group) > * { border: 0; }
+  .notice-grid :is(th, td) { width: auto; padding: 0 !important; }
+  .notice-grid tbody th { grid-column: 1 / -1; }
+  .notice-grid__group { padding-bottom: 4px !important; }
+  .notice-grid__cell { min-height: 40px; }
+}

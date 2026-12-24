@@ -44,3 +44,9 @@
 @starting-style { .law-panel[open]::backdrop { opacity: 0; } }
 .law-panel[data-leaving]::backdrop { opacity: 0; transition-duration: calc(var(--law-motion-duration-fast) * .8); transition-timing-function: var(--law-motion-ease-in); }
 @media (prefers-reduced-motion: reduce) { .law-panel::backdrop { transition: none; } }
+/* Segurar para mover: a barra enche no tempo da espera; cheia, o cartão se solta. Um toque rápido não chega a mostrá-la. */
+[data-holding] { position: relative; }
+[data-holding]::before { content: ''; position: absolute; z-index: 2; right: 8px; bottom: 3px; left: 8px; height: 3px; border-radius: var(--law-radius-xs); background: var(--neon); transform-origin: left; pointer-events: none; animation: law-hold var(--law-motion-duration-hold) linear both; }
+[data-held] { cursor: grabbing; }
+.central-grid :has(> [data-held], > * > [data-held]) { --halo: color-mix(in srgb, var(--neon) 65%, transparent); }
+@keyframes law-hold { 0%, 10% { opacity: 0; transform: scaleX(.1); } 14% { opacity: 1; } to { opacity: 1; transform: scaleX(1); } }

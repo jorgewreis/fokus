@@ -2,7 +2,7 @@
 .templates-heading > div { flex: 1 1 280px; }
 .templates-heading .templates-buttons { margin: 0; }
 .template-tag { display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px; border-radius: var(--law-radius-sm); color: var(--law-ink-soft); background: var(--law-primary-pale); font-size: 12.5px; }
-.template-tag--live { color: light-dark(#4F5A14, oklch(0.784 0.092 118.2)); background: light-dark(#F1F4DC, oklch(0.3 0.04 235)); }
+.template-tag--live { color: var(--law-ok-ink); background: var(--law-ok-bg); }
 .template-tag--draft { color: var(--law-warning); background: var(--law-warning-pale); }
 
 .template-cards { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
