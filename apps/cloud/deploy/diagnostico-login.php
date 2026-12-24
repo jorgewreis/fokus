@@ -1,6 +1,6 @@
 <?php
 
-use App\Support\SubscriptionAccess;
+use App\Services\SubscriptionAccess;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
