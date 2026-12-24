@@ -29,7 +29,7 @@ export type PresentationSourceItem = {
   processId: string;
   confidentialityLevel: WorkItemConfidentialityLevel;
   /** Metadados do grupo de expedição preservados na projeção. */
-  group: Pick<LawTaskListGroup, 'title' | 'createdAt' | 'origin' | 'progress'> & { step?: LawTaskListGroup['step'] };
+  group: Pick<LawTaskListGroup, 'title' | 'createdAt' | 'origin' | 'progress'> & { step?: LawTaskListGroup['step']; document?: LawTaskListGroup['document'] };
   row: LawTaskListRow;
 };
 
@@ -72,6 +72,7 @@ function groupsOf(visible: readonly PresentationSourceItem[]): LawTaskListGroup[
     origin: string | null;
     progress: number;
     step: LawTaskListGroup['step'];
+    document: LawTaskListGroup['document'];
     items: LawTaskListRow[];
   }>();
 
@@ -88,6 +89,7 @@ function groupsOf(visible: readonly PresentationSourceItem[]): LawTaskListGroup[
         origin: item.group.origin,
         progress: item.group.progress,
         step: item.group.step ?? null,
+        document: item.group.document ?? null,
         items: [],
       };
       buckets.set(key, bucket);
@@ -109,6 +111,7 @@ function groupsOf(visible: readonly PresentationSourceItem[]): LawTaskListGroup[
       dueToday: bucket.items.filter((row) => row.dueStatus === 'today').length,
       progress: bucket.progress,
       step: bucket.step,
+      document: bucket.document,
     };
   });
 }

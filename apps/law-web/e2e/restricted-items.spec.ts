@@ -28,6 +28,7 @@ function syntheticRow(
     assignee: null,
     assignmentPending: false,
     allowSelfClaimWhenAllocated: false,
+    document: null,
     dueAt: null,
     dueStatus: 'upcoming',
     daysUntilDue: 4,

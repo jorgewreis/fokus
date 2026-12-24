@@ -1,4 +1,4 @@
-import { pendingNumbers } from './document-numbers.js';
+import { expeditionDocuments, issuedNumbers, itemKey, pendingNumbers } from './document-numbers.js';
 import { expeditionSteps, stepKey } from './expedition-executor.js';
 import { signatureTaskIds } from './signature-tasks.js';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
@@ -27,6 +27,7 @@ import {
   type LawExpeditionList,
   type LawExpeditionListQuery,
   type LawLegalPriorityCode,
+  type LawTaskDocument,
   type LawTaskDueStatus,
   type LawTaskList,
   type LawCentralLayout,
@@ -153,6 +154,10 @@ export function withLockedCards(layout: LawHomeLayout, unitDefault: LawHomeUnitD
   return { ...layout, cards: [...layout.cards, ...restored] };
 }
 
+/** O número que a tarefa gerou ou, sem um próprio, o da expedição dela. */
+const documentOf = (own: Omit<LawTaskDocument, 'own'> | undefined, ofExpedition: Omit<LawTaskDocument, 'own'> | undefined): LawTaskDocument | null =>
+  (own ? { ...own, own: true } : ofExpedition ? { ...ofExpedition, own: false } : null);
+
 export class WorkListingService {
   constructor(
     private readonly pool: Pool,
@@ -277,8 +282,11 @@ export class WorkListingService {
     const pageSpaces = [...new Set(rows.map((row) => row.spaceId))];
     const groupRows = new Map<string, TaskRow>();
     for (const row of rows) if (!groupRows.has(groupOf(row.spaceId, row.expeditionId))) groupRows.set(groupOf(row.spaceId, row.expeditionId), row);
-    const [steps, signing, groups, priorities, transitions] = await Promise.all([
-      expeditionSteps(this.pool, session, [...groupRows.values()].flatMap((row) => (row.expeditionId ? [{ spaceId: row.spaceId, id: row.expeditionId }] : []))),
+    const expeditions = [...groupRows.values()].flatMap((row) => (row.expeditionId ? [{ spaceId: row.spaceId, id: row.expeditionId }] : []));
+    const [issued, documents, steps, signing, groups, priorities, transitions] = await Promise.all([
+      issuedNumbers(this.pool, session, rows),
+      expeditionDocuments(this.pool, session, expeditions),
+      expeditionSteps(this.pool, session, expeditions),
       signatureTaskIds(this.pool, session, rows.map((row) => row.id)),
       this.groupSummaries(session, role, scope, rows),
       this.legalPriorities(session, [...new Set(rows.map((row) => row.processId))]),
@@ -317,6 +325,7 @@ export class WorkListingService {
           updatedAt: row.updatedAt.toISOString(),
           ranking: explainRanking(row, due.dueStatus, ranking.weights.legalPriorityCap),
           ...(numbering.has(row.id) ? { numbers: numbering.get(row.id)! } : {}),
+          document: documentOf(issued.get(itemKey(row.spaceId, row.id)), row.expeditionId ? documents.get(itemKey(row.spaceId, row.expeditionId)) : undefined),
         };
       }),
       groups: [...groupRows].map(([key, row]) => {
@@ -331,6 +340,7 @@ export class WorkListingService {
           overdue: Number(row.groupOverdue ?? 0),
           dueToday: Number(row.groupDueToday ?? 0),
           progress: progressOf(Number(summary?.completed ?? 0), Number(summary?.countable ?? 0)),
+          document: (row.expeditionId && documents.get(itemKey(row.spaceId, row.expeditionId))) || null,
           step: row.expeditionId ? steps.get(stepKey(row.spaceId, row.expeditionId)) ?? null : null,
         };
       }),

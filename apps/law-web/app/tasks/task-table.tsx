@@ -18,6 +18,7 @@ import { columnLabels, criterionLabel, dueLabel, groupDetails, groupKey, groupTi
 import { AssigneeName } from './assignee-name';
 import { ExpeditionStep } from './expedition-step';
 import { ActionMenu } from './action-menu';
+import { DocumentNumber } from './document-number';
 import { DueMark, StatusIcon } from '../law-icons';
 import { shortTaskTitle, TaskTitle } from './task-title';
 import './task-table.css';
@@ -46,7 +47,9 @@ const columns = helper.columns([
     ),
   }),
   helper.display({ id: 'type', cell: ({ row }) => <span className="task-tag">{row.original.type.name}</span> }),
-  helper.display({ id: 'title', cell: ({ row }) => <TaskTitle title={row.original.title} /> }),
+  helper.display({ id: 'title', cell: ({ row }) => (
+    <span><TaskTitle title={row.original.title} />{row.original.document?.own && <> <DocumentNumber document={row.original.document} /></>}</span>
+  ) }),
   helper.display({ id: 'stage', cell: ({ row }) => <WorkStatusBadge name={row.original.stage.name} category={row.original.stage.category} /> }),
   helper.display({
     id: 'assignee',
@@ -158,6 +161,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                     </button>
                     {aggregate && <span className="task-muted task-space">Espaço: {spaceName?.(group.spaceId) ?? group.spaceId}</span>}
                     {group.expeditionId && <ExpeditionStep step={group.step} />}
+                    <DocumentNumber document={group.document} />
                     {group.overdue > 0 && <span className="task-due--overdue">{plural(group.overdue, 'vencida', 'vencidas')}</span>}
                     {group.dueToday > 0 && <span className="task-due--today">{group.dueToday} a vencer</span>}
                     <span className="task-muted task-group__details">{group.expeditionId ? groupDetails(group) : plural(group.total, 'tarefa', 'tarefas')}</span>

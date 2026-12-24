@@ -91,7 +91,7 @@
 /* Aba Tarefas */
 .process-scope .processes-linked { display: grid; gap: 6px; }
 .process-scope .processes-linked-list li { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; padding: 8px 0; border-top: 0; border-bottom: 1px solid var(--pd-line); }
-.process-scope .processes-linked-title { display: flex; align-items: center; gap: 8px; }
+.process-scope .processes-linked-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .process-scope .processes-linked-title i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: light-dark(#7b5aa6, oklch(0.721 0.12 302.6)); }
 .process-scope .processes-linked-title i.is-closed { background: light-dark(#b7be7e, oklch(0.498 0.085 113.5)); }
 .process-scope .processes-linked-stage { font-size: 12px; color: var(--law-ink-soft); white-space: nowrap; }

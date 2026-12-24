@@ -6,6 +6,8 @@ export type NavIdentity = {
   authorization: LawAuthorizationView | null; logout: () => void; leaving: boolean;
 };
 
+export const UNNAMED = 'Sem nome cadastrado';
+
 export function initials(name: string): string {
   const parts = name.split(' ').filter(Boolean);
   return [parts[0], parts.length > 1 ? parts.at(-1) : undefined]
@@ -14,6 +16,9 @@ export function initials(name: string): string {
     .toUpperCase();
 }
 
+/** Só o primeiro nome, para o card ficar compacto (Jorge, 24/12/2026). Quem não tem nome cadastrado vê o aviso inteiro. */
+const firstName = (name: string): string => (name === UNNAMED ? name : name.trim().split(/\s+/)[0] || name);
+
 /** Quem está na sessão, logo abaixo da marca. Abre a troca de perfil e o tema; o Sair tem botão próprio no rodapé do menu. */
 export function NavUserCard({ identity, onNavigate }: { identity: NavIdentity; onNavigate?: () => void }) {
   return (
@@ -21,7 +26,7 @@ export function NavUserCard({ identity, onNavigate }: { identity: NavIdentity; o
       <ProfileSwitcher authorization={identity.authorization} onNavigate={onNavigate}>
         <span className="law-navigation__avatar" aria-hidden="true">{initials(identity.name)}</span>
         <span className="law-navigation__identity">
-          <strong>{identity.name}</strong><small>{identity.role} • {identity.unit}</small>
+          <strong title={identity.name}>{firstName(identity.name)}</strong><small>{identity.role} • {identity.unit}</small>
         </span>
       </ProfileSwitcher>
     </div>

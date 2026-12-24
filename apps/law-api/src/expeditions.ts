@@ -24,7 +24,7 @@ import { isSignatureTask, syncSignatureTask } from './signature-tasks.js';
 import { withdrawSignature, assertStillSigner } from './signatures.js';
 import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionAnswerLockedError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
 import { recordAudit } from './audit-log.js';
-import { cancelNumbers, issueNumber } from './document-numbers.js';
+import { cancelNumbers, issuedNumbers, issueNumber, itemKey } from './document-numbers.js';
 export * from './expedition-errors.js';
 
 type CorrectableRow = RowDataPacket & {
@@ -953,6 +953,7 @@ export class ExpeditionService {
       FROM law_expedition_documents WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ? LIMIT 1`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
     const doc = documents[0];
+    const issued = await issuedNumbers(this.pool, session, rows.map((row) => ({ spaceId, id: row.id })));
     return {
       id: root.id, spaceId, processId: root.processId, origin: root.origin, priority: root.priority,
       stage: root.stage, confidentialityLevel: root.confidentialityLevel as LawExpedition['confidentialityLevel'],
@@ -963,7 +964,7 @@ export class ExpeditionService {
         fulfillmentSector: doc.fulfillmentSector, plannedSendDate: doc.plannedSendDate } : null,
       tasks: rows.filter((row) => isTaskKindCode(row.typeCode)).map((row) => ({
         id: row.id, title: row.title, type: row.typeName, stage: row.stage, assigneeSubject: row.assigneeSubject,
-        dueAt: asIso(row.dueAt!),
+        dueAt: asIso(row.dueAt!), document: issued.get(itemKey(spaceId, row.id)) ?? null,
       })),
       ...await readSequence(this.pool, [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId],
         { id: root.sourceTemplateId, version: root.sourceVersion }),

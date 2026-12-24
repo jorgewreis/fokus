@@ -64,7 +64,7 @@ integration('document numbers per sector', { timeout: 30_000 }, () => {
   it('numbers by the sector of the server, and by the one the lead chooses, each with its own count', async () => {
     const first = await create();
     const listed = await new WorkListingService(pool).listTasks(lead, 'lead', space, {} as never);
-    expect(listed.items.find((item) => item.id === first.task)).toMatchObject({ numbers: 'Ofício' });
+    expect(listed.items.find((item) => item.id === first.task)).toMatchObject({ numbers: 'Ofício', document: null });
     // Fora de qualquer setor, o servidor não numera, e a tarefa continua aberta.
     await expect(conclude(server, 'server', first.task)).rejects.toBeInstanceOf(NumberSectorMissingError);
     expect((await expeditions.get(lead, 'lead', space, first.id))!.tasks[0]!.stage).not.toBe('completed');
@@ -75,6 +75,14 @@ integration('document numbers per sector', { timeout: 30_000 }, () => {
     // O setor que o servidor mandar não conta: vale o dele.
     await conclude(server, 'server', first.task, sectors.gabinete);
     expect(await documentOf(first.id)).toMatchObject({ type: 'Ofício', number: `48/${year}` });
+    // A tarefa que gerou mostra o número como dela; a seguinte mostra o da expedição.
+    const after = await new WorkListingService(pool).listTasks(lead, 'lead', space, {} as never);
+    const shown = { type: 'Ofício', number: `48/${year}`, cancelled: false };
+    const ofExpedition = after.items.filter((item) => item.expeditionId === first.id);
+    expect(ofExpedition).toHaveLength(2);
+    expect(ofExpedition.find((item) => item.id === first.task)!.document).toEqual({ ...shown, own: true });
+    expect(ofExpedition.find((item) => item.id !== first.task)!.document).toEqual({ ...shown, own: false });
+    expect((await expeditions.get(lead, 'lead', space, first.id))!.tasks.map((task) => task.document)).toEqual([shown, null]);
     await expect(numbers.start(lead, space, typeId, sectors.cartorio, 10)).rejects.toBeInstanceOf(NumberingStartedError);
 
     const second = await create();

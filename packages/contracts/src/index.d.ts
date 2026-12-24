@@ -52,7 +52,8 @@ export interface LawExpedition {
   createdAt: string;
   determination: { id: string; title: string; stage: string };
   document: LawExpeditionDocumentView | null;
-  tasks: readonly { id: string; title: string; type: string; stage: string; assigneeSubject: string | null; dueAt: string }[];
+  tasks: readonly { id: string; title: string; type: string; stage: string; assigneeSubject: string | null; dueAt: string;
+    /** Número que a tarefa gerou. */ document?: Omit<LawTaskDocument, 'own'> | null }[];
   /** Tarefas da sequência que ainda não foram liberadas. Vazio nas expedições anteriores à sequência. */
   upcoming?: readonly { position: number; step: number; title: string; dueInDays: number; deadlineRule: LawDeadlineRule | null }[];
   /** Perguntas do modelo com a resposta dada. A resposta trava quando a sequência chega à primeira tarefa que depende dela. */
@@ -804,6 +805,8 @@ export interface LawTaskListRow {
   ranking: LawTaskRanking;
   /** Tipo de documento que concluir a tarefa numera; ausente quando não gera número ou já gerou. */
   numbers?: string;
+  /** Documento já numerado: o que a tarefa gerou ou, sem um próprio, o da expedição dela. */
+  document: LawTaskDocument | null;
 }
 
 export type LawTaskRankingCriterionCode =
@@ -843,6 +846,9 @@ export interface LawTaskOrderingWeights {
   legalPriorities: Record<LawLegalPriorityCode, number>;
 }
 
+/** Documento com número gerado, como "Ofício 48/2026". `own` diz se foi esta tarefa que o gerou. */
+export interface LawTaskDocument { type: string; number: string; cancelled: boolean; own: boolean }
+
 /** Etapa em que a expedição está: a tarefa por fazer (e quantas mais correm juntas) e a posição dela na sequência. */
 export interface LawExpeditionStep { position: number; total: number; title: string; others: number }
 
@@ -861,6 +867,8 @@ export interface LawTaskListGroup {
   dueToday: number;
   /** Completed share of the visible, non-cancelled tasks of the group, regardless of filters. */
   progress: number;
+  /** Documento numerado da expedição; nulo enquanto nenhum número foi gerado. */
+  document: Omit<LawTaskDocument, 'own'> | null;
   /** Nulo nas tarefas avulsas e quando não falta nenhuma tarefa. */
   step: LawExpeditionStep | null;
 }

@@ -60,7 +60,7 @@ export function LinkedExpeditionsBlock({ cnj, onCount }: { cnj: string; onCount?
             <li key={row.id}>
               <span className="processes-linked-title">
                 <i aria-hidden="true" className={row.stage.category === 'completed' || row.stage.category === 'cancelled' ? 'is-closed' : undefined} />
-                {row.title}
+                {row.title}{row.document?.number && <> <span className="task-tag">{row.document.type} {row.document.number}</span></>}
               </span>
               <span className="processes-linked-stage">{row.stage.name}</span>
               <span className="processes-linked-meta">

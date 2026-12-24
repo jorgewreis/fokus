@@ -35,7 +35,7 @@ export function row(overrides: RowOverrides) {
     stage: { code: 'open', name: 'Aberta', category: 'open' }, nextStages: [{ code: 'doing', name: 'Em andamento' }],
     assignee: null, assignmentPending: false, allowSelfClaimWhenAllocated: false,
     dueAt: null, dueStatus: 'upcoming', daysUntilDue: null, priority: 'medium', legalPriorities: [],
-    confidentialityLevel: 0, updatedAt: '2026-12-01T12:00:00.000Z', ranking: { score: 0, criteria: [] }, ...overrides,
+    confidentialityLevel: 0, updatedAt: '2026-12-01T12:00:00.000Z', ranking: { score: 0, criteria: [] }, document: null, ...overrides,
   };
 }
 

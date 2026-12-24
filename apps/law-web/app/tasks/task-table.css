@@ -43,7 +43,7 @@
   .task-group__line > button:not(.task-menu-trigger) { flex: 1 1 0; min-width: 0; min-height: 40px; font-size: 15px; }
   .task-group__line .expedition-step { flex: 1 0 100%; order: 2; font-size: 13.5px; }
   .task-group__line .expedition-step__track { max-width: none; }
-  .task-group__line > :is(.task-due--overdue, .task-due--today, .task-space) { order: 3; font-size: 13px; }
+  .task-group__line > :is(.task-due--overdue, .task-due--today, .task-space, .task-tag) { order: 3; font-size: 13px; }
   .task-group__details { order: 4; }
 
   .task-table tbody tr:has(> .task-col--select) { grid-template-columns: 28px minmax(0, 1fr) auto; }
