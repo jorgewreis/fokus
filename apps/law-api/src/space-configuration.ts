@@ -2,12 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { LawSession } from '@fokus/auth';
-import { fieldConditionFieldIds, type LawFieldCondition, type LawFieldMoment } from '@fokus/contracts';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import {
-  requireCode, requireFieldCondition, requireFieldMoment, requireFieldOptions, requireFieldType, requireName, requireStageCategory, requireTransitionTable, requireUniqueIds,
-  SpaceConfigurationInvalidError, type ConfigurableFieldType, type ConfigurableStageCategory, type FieldOptionInput,
+  requireCode, requireName, requireStageCategory, requireTransitionTable,
+  SpaceConfigurationInvalidError, type ConfigurableStageCategory,
 } from './space-configuration-rules.js';
 import { recordAudit } from './audit-log.js';
 
@@ -38,7 +37,6 @@ const parseJson = <T,>(value: unknown): T => (typeof value === 'string' ? JSON.p
 interface StageRow extends RowDataPacket { id: string; workflowId: string; code: string; name: string; category: string; position: number; terminal: number; itemCount: number }
 interface TransitionRow extends RowDataPacket { code: string; fromStageId: string; toStageId: string; name: string }
 interface TypeRow extends RowDataPacket { id: string; code: string; name: string; workflowId: string; requiresAssignee: number; requiresDueDate: number; status: string; itemCount: number }
-interface FieldRow extends RowDataPacket { id: string; code: string; name: string; fieldType: ConfigurableFieldType; isRequired: number; status: string; definitionJson: unknown }
 interface VersionRow extends RowDataPacket { number: number; action: string; resourceType: string; resourceId: string; summary: unknown; actorSubject: string; createdAt: Date }
 
 export interface SpaceConfiguration {
@@ -49,7 +47,6 @@ export interface SpaceConfiguration {
     transitions: Array<{ code: string; fromStageId: string; toStageId: string; name: string }>;
   }>;
   itemTypes: Array<{ id: string; code: string; name: string; workflowId: string; requiresAssignee: boolean; requiresDueDate: boolean; status: string; itemCount: number }>;
-  customFields: Array<{ id: string; code: string; name: string; fieldType: string; isRequired: boolean; moment: LawFieldMoment; visibleWhen: LawFieldCondition | null; status: string; options: FieldOptionInput[]; itemTypeIds: string[] }>;
   versions: Array<{ number: number; action: string; resourceType: string; resourceId: string; summary: Record<string, unknown>; actorSubject: string; createdAt: string }>;
 }
 
@@ -82,12 +79,6 @@ export class SpaceConfigurationService {
         AND wi.space_id = t.space_id AND wi.item_type_id = t.item_type_id) AS itemCount
       FROM law_work_item_types AS t WHERE t.organization_id = ? AND t.unit_id = ? AND t.space_id = ? ORDER BY t.code`,
     [organizationId, unitId, spaceId]);
-    const [fields] = await this.pool.execute<FieldRow[]>(`SELECT field_id AS id, code, name, field_type AS fieldType,
-      is_required AS isRequired, status, definition_json AS definitionJson
-      FROM law_custom_field_definitions WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY code`,
-    [organizationId, unitId, spaceId]);
-    const [links] = await this.pool.execute<RowDataPacket[]>(`SELECT field_id AS fieldId, item_type_id AS itemTypeId
-      FROM law_custom_field_item_types WHERE organization_id = ? AND unit_id = ? AND space_id = ?`, [organizationId, unitId, spaceId]);
     const [versions] = await this.pool.execute<VersionRow[]>(`SELECT version_number AS number, action_code AS action,
       resource_type AS resourceType, resource_id AS resourceId, summary_json AS summary, actor_subject AS actorSubject, created_at AS createdAt
       FROM law_space_configuration_versions WHERE organization_id = ? AND unit_id = ? AND space_id = ?
@@ -108,14 +99,6 @@ export class SpaceConfigurationService {
       itemTypes: types.map((type) => ({
         id: type.id, code: type.code, name: type.name, workflowId: type.workflowId, requiresAssignee: Boolean(type.requiresAssignee),
         requiresDueDate: Boolean(type.requiresDueDate), status: type.status, itemCount: Number(type.itemCount),
-      })),
-      customFields: fields.map((field) => ({
-        id: field.id, code: field.code, name: field.name, fieldType: field.fieldType, isRequired: Boolean(field.isRequired),
-        status: field.status,
-        moment: parseJson<{ moment?: LawFieldMoment }>(field.definitionJson).moment ?? 'create',
-        visibleWhen: parseJson<{ visibleWhen?: LawFieldCondition | null }>(field.definitionJson).visibleWhen ?? null,
-        options: parseJson<{ options?: FieldOptionInput[] }>(field.definitionJson).options ?? [],
-        itemTypeIds: links.filter((link) => link.fieldId === field.id).map((link) => String(link.itemTypeId)),
       })),
       versions: versions.map((version) => ({
         number: Number(version.number), action: version.action, resourceType: version.resourceType, resourceId: version.resourceId,
@@ -262,59 +245,6 @@ export class SpaceConfigurationService {
     });
   }
 
-  async createCustomField(session: LawSession, spaceId: string, input: {
-    code: unknown; name: unknown; fieldType: unknown; isRequired: unknown; options?: unknown; itemTypeIds: unknown;
-    moment?: unknown; visibleWhen?: unknown;
-  }): Promise<void> {
-    const code = requireCode(input.code, 'Field code');
-    const name = requireName(input.name, 'Field name');
-    const fieldType = requireFieldType(input.fieldType);
-    const options = requireFieldOptions(fieldType, input.options);
-    const itemTypeIds = requireUniqueIds(input.itemTypeIds);
-    const isRequired = input.isRequired === true;
-    const moment = requireFieldMoment(input.moment);
-    const visibleWhen = requireFieldCondition(input.visibleWhen);
-    await this.change(session, spaceId, 'work.configuration.custom_field_created', 'custom_field', async (connection, change) => {
-      const [dup] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_custom_field_definitions WHERE organization_id = ? AND unit_id = ?
-        AND space_id = ? AND code = ? LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, code]);
-      if (dup.length) throw new SpaceConfigurationConflictError('field_code_taken');
-      for (const itemTypeId of itemTypeIds) {
-        const [type] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_work_item_types WHERE organization_id = ? AND unit_id = ?
-          AND space_id = ? AND item_type_id = ? AND status = 'active' LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, itemTypeId]);
-        if (!type[0]) throw new SpaceConfigurationNotFoundError();
-      }
-      for (const citedId of new Set(fieldConditionFieldIds(visibleWhen))) {
-        const [cited] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_custom_field_definitions WHERE organization_id = ? AND unit_id = ?
-          AND space_id = ? AND field_id = ? AND status = 'active' LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, citedId]);
-        if (!cited[0]) throw new SpaceConfigurationInvalidError('The field condition cites an unknown field.');
-      }
-      const fieldId = randomUUID();
-      await connection.execute(`INSERT INTO law_custom_field_definitions
-        (organization_id, unit_id, space_id, field_id, code, name, field_type, is_required, definition_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [session.tenant.organizationId, session.tenant.unitId, spaceId, fieldId, code, name, fieldType, isRequired, JSON.stringify({ options, moment, visibleWhen })]);
-      for (const itemTypeId of itemTypeIds) {
-        await connection.execute(`INSERT INTO law_custom_field_item_types (organization_id, unit_id, space_id, field_id, item_type_id)
-          VALUES (?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, fieldId, itemTypeId]);
-      }
-      change.resourceId = fieldId;
-      change.summary = { code, name, fieldType, isRequired, moment, hasCondition: visibleWhen !== null, optionCodes: options.map((option) => option.code), itemTypeIds };
-    });
-  }
-
-  /** Arquivar campo não apaga os valores já gravados nos itens. */
-  async archiveCustomField(session: LawSession, spaceId: string, fieldId: string): Promise<void> {
-    await this.change(session, spaceId, 'work.configuration.custom_field_archived', 'custom_field', async (connection, change) => {
-      const [rows] = await connection.execute<RowDataPacket[]>(`SELECT name FROM law_custom_field_definitions WHERE organization_id = ? AND unit_id = ?
-        AND space_id = ? AND field_id = ? AND status = 'active' LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, spaceId, fieldId]);
-      if (!rows[0]) throw new SpaceConfigurationNotFoundError();
-      await connection.execute(`UPDATE law_custom_field_definitions SET status = 'archived' WHERE organization_id = ? AND unit_id = ?
-        AND space_id = ? AND field_id = ?`, [session.tenant.organizationId, session.tenant.unitId, spaceId, fieldId]);
-      change.resourceId = fieldId;
-      change.summary = { name: rows[0].name };
-    });
-  }
-
   /**
    * Substitui a tabela de transições de um fluxo (REI-662, pergunta 9): a chefia define quais saídas
    * cada etapa permite, e o sistema bloqueia as demais. A alteração vale para itens criados depois;
@@ -435,11 +365,5 @@ export function registerSpaceConfigurationRoutes(app: FastifyInstance, pool: Poo
   }, 204);
   write('/workspaces/:spaceId/item-types/:itemTypeId/archive', 'post', ['spaceId', 'itemTypeId'], async (session, request) => {
     await service.archiveItemType(session, params(request).spaceId, params(request).itemTypeId);
-  }, 204);
-  write('/workspaces/:spaceId/custom-fields', 'post', ['spaceId'], async (session, request) => {
-    await service.createCustomField(session, params(request).spaceId, body(request) as never);
-  }, 201);
-  write('/workspaces/:spaceId/custom-fields/:fieldId/archive', 'post', ['spaceId', 'fieldId'], async (session, request) => {
-    await service.archiveCustomField(session, params(request).spaceId, params(request).fieldId);
   }, 204);
 }

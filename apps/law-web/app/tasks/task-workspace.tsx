@@ -9,7 +9,6 @@ import {
   LAW_ALL_SPACES,
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
   type LawWorkSpaceSummary,
-  type LawTaskCustomField,
   type LawTaskListGroup,
   type LawTaskListRow,
 } from '@fokus/contracts';
@@ -28,7 +27,7 @@ import { ToolMenu } from './tool-menu';
 import { ExpeditionList } from './expedition-list';
 import { ExpeditionPanel, TaskDetailPanel } from './item-panel';
 import { NewExpeditionPanel } from './new-expedition-panel';
-import { NewTaskPanel, type NewTaskCatalog } from './new-task-panel';
+import { NewTaskPanel } from './new-task-panel';
 import { ExpeditionsOverview } from './overview-panel';
 import { emptyFilters, groupKey, hasFilters, personName, plural, priorityLabels, taskQuery, taskRowKey, type TaskFilters } from './format';
 import { TaskTable } from './task-table';
@@ -59,8 +58,8 @@ import { useAbsentToday, withAbsence } from './absent-today';
 import './task-workspace.css';
 
 type Catalog = {
-  workflow: NewTaskCatalog['workflow'];
-  taskTypes: { id: string; code: string; name: string; customFields?: readonly LawTaskCustomField[] }[];
+  workflow: null | { stages: { code: string; name: string; terminal: boolean }[] };
+  taskTypes: { id: string; code: string; name: string }[];
 };
 
 type Choices = { query: string; selection: RowSelectionState; groups: Record<string, boolean> };
@@ -518,8 +517,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
         )}
         {list && rows.length > 0 && view === 'board' && (
           <TaskBoard spaceId={spaceId} rows={rows} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing}
-            onMoved={reload} onOpen={(task) => setOpened({ task })}
-            completionFields={(row) => (catalog?.taskTypes.find((type) => type.code === row.type.code)?.customFields ?? []).filter((field) => field.moment === 'complete')} />
+            onMoved={reload} onOpen={(task) => setOpened({ task })} />
         )}
         {list && rows.length > 0 && view === 'tasks' && (
           <fieldset className="tasks-lock" disabled={running} aria-busy={pending || refreshing}>
@@ -547,7 +545,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
       {/* Os painéis saem animados: o AnimatePresence os mantém na página até o fim da saída (Dialog do @fokus/ui). */}
       <AnimatePresence>
       {creating === 'task' && canCreate && catalog && (
-        <NewTaskPanel key="new-task" spaceId={spaceId} catalog={catalog} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
+        <NewTaskPanel key="new-task" spaceId={spaceId} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
           onCreated={reload} onClose={() => setCreating(null)} />
       )}
       {creating === 'expedition' && canCreate && (

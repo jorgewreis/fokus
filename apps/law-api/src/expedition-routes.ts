@@ -5,7 +5,7 @@ import { lawExpeditionRegistrationSchema, lawExpeditionTemplateRegistrationSchem
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission, type AuthorizationSnapshot } from './authorization.js';
 import { SignatureSignerMissingError, SignatureSystemMissingError, SignerNotFoundError, SignerWithoutAccessError, SignerNoLongerEligibleError } from './signatures.js';
-import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionCustomFieldError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionAnswerLockedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
+import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionAnswerLockedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
 import { ExpeditionService } from './expeditions.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
@@ -27,7 +27,6 @@ export const expeditionErrors: readonly DomainErrorMapping[] = [
   [ExpeditionProcessNotFoundError, 404, 'process_not_found'],
   [ExpeditionAssigneeNotFoundError, 422, 'invalid_assignee'],
   [ExpeditionAssigneeRequiredError, 422, 'assignee_required'],
-  [ExpeditionCustomFieldError, 422, 'invalid_custom_field'],
   [ExpeditionItemNotFoundError, 404, 'work_item_not_found'],
   [ExpeditionClosedError, 409, 'work_item_closed'],
   [ExpeditionInvalidStateError, 409, 'invalid_stage_transition'],
@@ -188,18 +187,16 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     if (!history) return reply.code(404).send({ error: 'work_item_not_found' });
     return history;
   });
-  app.patch<{ Params: ItemParams; Body: { stage: string; numberSectorId?: string; signature?: LawSignatureChoice; customFieldValues?: { fieldId: string; value: unknown }[] } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
+  app.patch<{ Params: ItemParams; Body: { stage: string; numberSectorId?: string; signature?: LawSignatureChoice } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
     schema: { params: itemParams, body: { type: 'object', additionalProperties: false, required: ['stage'], properties: {
       stage: { type: 'string', minLength: 1, maxLength: 80 }, signature: lawSignatureChoiceSchema,
       numberSectorId: { type: 'string', minLength: 1, maxLength: 64 },
-      customFieldValues: { type: 'array', maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['fieldId', 'value'],
-        properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, value: {} } } },
     } } },
     config: { permission: 'work.update' },
   }, async (request, reply) => {
     const { session, authorization } = lawContext(request);
     await service.transitionTask(session, authorization.role, request.params.spaceId, request.params.workItemId, request.body.stage,
-      Boolean(authorization.policies.assignment_changes_enabled), request.body.signature, request.body.customFieldValues, request.body.numberSectorId);
+      Boolean(authorization.policies.assignment_changes_enabled), request.body.signature, request.body.numberSectorId);
     return reply.code(204).send();
   });
 

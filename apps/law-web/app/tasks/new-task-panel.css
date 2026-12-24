@@ -5,7 +5,6 @@
 .new-task-review dl { display: grid; grid-template-columns: minmax(110px, 35%) minmax(0, 1fr); gap: 8px 12px; margin: 0; }
 .new-task-review dt { color: var(--law-ink-soft); }
 .new-task-review dd { margin: 0; color: var(--law-ink); }
-.new-task-review-field { display: contents; }
 @media (max-width: 360px) { .new-task-review dl { grid-template-columns: 1fr; gap: 4px; } .new-task-review dd { margin-bottom: 8px; } }
 .expedition-step:not([hidden]) { display: grid; gap: 10px; }
 .expedition-steps { display: flex; gap: 16px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--law-ink-soft); }
