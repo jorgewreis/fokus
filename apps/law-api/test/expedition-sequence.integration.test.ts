@@ -119,6 +119,15 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     expect((await read(id)).questions!.map((question) => question.changeable)).toEqual([false, true]);
   });
 
+  it('releases many expeditions at the same time without waiting for a second connection', async () => {
+    const template = await expeditions.createTemplate(lead, space, { name: 'Muitas ao mesmo tempo', questions: ['Certifica?'], tasks: [days('A'), days('B'), days('C', { entry: 'conditional', question: 1 })] });
+    const ids: string[] = [];
+    for (let index = 0; index < 24; index += 1) ids.push((await create(template.id, { answers: [2] })).id);
+    await Promise.all(ids.map((id) => expeditions.changeAnswers(lead, 'lead', space, id, [{ question: 1, option: 1 }])));
+    await Promise.all(ids.map((id) => finish(id, 'A')));
+    for (const id of ids) expect((await shape(id)).upcoming).toEqual(['C']);
+  }, 60_000);
+
   it('releases at once the task an answer brings in when everything before it is already finished', async () => {
     const template = await expeditions.createTemplate(lead, space, { name: 'Resposta tardia', questions: ['Certifica?'],
       tasks: [days('Expedir'), days('Certificar', { entry: 'conditional', question: 1 })] });
@@ -147,6 +156,15 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     const limit = (max: number | null) => pool.execute('UPDATE law_work_item_hierarchy_rules SET min_children = 2, max_children = ? WHERE space_id = ?', [max, space]);
     await limit(2);
     await expect(create(long.id)).rejects.toBeInstanceOf(ExpeditionRuleLimitError);
+    // A tarefa incluída à mão e as que ainda vão ser liberadas contam para o limite.
+    const answered = await expeditions.createTemplate(lead, space, { name: 'Dois lugares', questions: ['Certifica?'], tasks: [days('A'), days('B'), days('C', { entry: 'conditional', question: 1 })] });
+    const full = await create(answered.id, { answers: [2] });
+    const extra = { title: 'Incluída', dueInDays: 2, assigneeSubject: 'server-synthetic' };
+    await expect(expeditions.addTask(lead, 'lead', space, full.id, extra)).rejects.toBeInstanceOf(ExpeditionRuleLimitError);
+    await limit(3);
+    await expeditions.addTask(lead, 'lead', space, full.id, extra);
+    await expect(expeditions.changeAnswers(lead, 'lead', space, full.id, [{ question: 1, option: 1 }])).rejects.toBeInstanceOf(ExpeditionRuleLimitError);
+    expect((await shape(full.id)).upcoming).toEqual(['B']);
     await limit(null);
     expect((await shape((await create(long.id)).id)).upcoming).toEqual(['B', 'C']);
     await pool.execute('UPDATE law_work_item_hierarchy_rules SET min_children = 1 WHERE space_id = ?', [space]);
