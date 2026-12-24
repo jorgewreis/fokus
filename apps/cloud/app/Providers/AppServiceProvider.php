@@ -2,11 +2,17 @@
 
 namespace App\Providers;
 
+use App\Mail\Transport\ObservedMailManager;
+use App\Services\PlatformHealth;
 use App\Support\LikeSearch;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\ScheduledBackgroundTaskFinished;
+use Illuminate\Console\Events\ScheduledTaskFailed;
+use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -17,7 +23,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Cada e-mail deixa na página Saúde só se saiu ou não.
+        $this->app->extend('mail.manager', fn ($manager, $app) => new ObservedMailManager($app, fn (bool $sent) => $app->make(PlatformHealth::class)->recordMail($sent)));
     }
 
     /**
@@ -37,6 +44,12 @@ class AppServiceProvider extends ServiceProvider
                 }
             });
         });
+
+        // Resultado das rotinas agendadas para a página Saúde. Com código de saída, a falha já veio em "Finished".
+        $record = static fn (object $event, bool $succeeded) => app(PlatformHealth::class)->recordRoutine($event->task, $succeeded);
+        Event::listen(ScheduledTaskFinished::class, static fn (ScheduledTaskFinished $event) => $event->task->exitCode === null ?: $record($event, $event->task->exitCode === 0));
+        Event::listen(ScheduledBackgroundTaskFinished::class, static fn (ScheduledBackgroundTaskFinished $event) => $record($event, $event->task->exitCode === 0));
+        Event::listen(ScheduledTaskFailed::class, static fn (ScheduledTaskFailed $event) => $event->task->exitCode !== null ?: $record($event, false));
 
         // Keep provider retries possible while bounding work from one source.
         RateLimiter::for('mercado-pago-webhook', static fn (Request $request): Limit => Limit::perMinute((int) config('services.mercado_pago.webhook_rate_limit', 300))

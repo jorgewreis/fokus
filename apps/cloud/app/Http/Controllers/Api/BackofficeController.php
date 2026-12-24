@@ -13,7 +13,7 @@ use App\Services\CatalogPricing;
 use App\Services\CompanyIdempotencyFactory;
 use App\Services\CompanyIdempotencyMutation;
 use App\Services\LawUnitDeliveries;
-use App\Services\LawUnitProjection;
+use App\Services\LawUnitResend;
 use App\Services\LawUnitSummaryProjection;
 use App\Services\LawUsageMeter;
 use App\Services\MercadoPagoClient;
@@ -862,27 +862,15 @@ class BackofficeController extends Controller
         ]);
     }
 
-    /** Reenvia ao Law o resumo e as lotações de uma unidade. O Law grava de forma idempotente. */
-    public function resendLawUnit(Request $request, string $company, string $unit, PlatformAudit $audit, LawUnitDeliveries $deliveries, LawUnitSummaryProjection $summary, LawUnitProjection $people)
+    /** Reenvia ao Law o resumo e as lotações de uma unidade. */
+    public function resendLawUnit(Request $request, string $company, string $unit, PlatformAudit $audit, LawUnitDeliveries $deliveries, LawUnitSummaryProjection $summary, LawUnitResend $resend)
     {
         $entity = DB::table('law_units')->where('id', $unit)->where('company_id', $company)->first();
         abort_unless($entity, 404, 'Unidade não encontrada nesta empresa.');
         abort_if($entity->law_organization_id === null || $entity->law_unit_id === null, 422, 'Esta unidade ainda não está ligada ao Fokus Law.');
         abort_unless($summary->enabled(), 503, 'O envio ao Fokus Law não está configurado neste ambiente.');
 
-        $accepted = $summary->forUnit($company, $unit);
-        if ($accepted) {
-            // Cada envio espera até 5 segundos; o limite evita prender a tela quando o Law fica lento no meio.
-            $deadline = microtime(true) + 20;
-            $memberships = DB::table('law_unit_memberships')->where('law_unit_id', $unit)->distinct()->pluck('company_membership_id');
-            foreach ($memberships as $membership) {
-                if (microtime(true) > $deadline) {
-                    $accepted = false;
-                    break;
-                }
-                $accepted = $people->forMembership((string) $membership, $unit) > 0 && $accepted;
-            }
-        }
+        $accepted = $resend->send($company, $unit, microtime(true) + LawUnitResend::SECONDS);
         $audit->record($request->user()->id, 'backoffice.law_unit_resent', 'law_unit', $unit, $company, metadata: ['accepted' => $accepted], request: $request);
 
         return response()->json(['accepted' => $accepted, 'unit' => $deliveries->unitPayload($entity, $summary->subscription($company)['modules'])]);
