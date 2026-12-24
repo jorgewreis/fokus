@@ -19,7 +19,6 @@ test('usa candidatos por finalidade e preserva membros nos filtros', async ({ pa
   await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: 'Mais filtros', exact: true }).click();
   await expect(page.getByRole('combobox', { name: 'Responsável', exact: true }).locator('option')).toContainText(['Todos', 'Pessoa elegível', 'Pessoa histórica']);
-  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova tarefa' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
   await expect(panel.getByRole('group', { name: 'Alocação' })).toHaveCount(0);
@@ -35,7 +34,6 @@ test('falha de candidatos não usa membros e mantém ações sem escolha de pess
   });
   await page.goto('/tasks');
   await expect(page.getByRole('alert').filter({ hasText: 'Não foi possível carregar as pessoas' })).toBeVisible();
-  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Nova tarefa' })).toBeDisabled();
   await page.getByRole('checkbox', { name: 'Selecionar Certidão avulsa' }).check({ force: true });
   const bar = page.getByRole('region', { name: 'Ações em lote' });

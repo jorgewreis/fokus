@@ -2,7 +2,7 @@ import type { LawTaskListRow } from '@fokus/contracts';
 import { plural } from './format';
 import { numberRefusals, signatureRefusals } from './signature-refusals';
 
-export type BoardStage = { code: string; name: string; category?: string };
+export type BoardStage = { code: string; name: string; category?: string; terminal?: boolean };
 
 export type BoardColumn = {
   stage: BoardStage;

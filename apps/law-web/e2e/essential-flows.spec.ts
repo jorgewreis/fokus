@@ -35,7 +35,6 @@ async function demonstrateFilters(page: Page) {
 }
 
 async function demonstrateCreateAndDetail(page: Page) {
-  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova tarefa' }).click();
   const create = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
   await expect(create).toBeVisible();

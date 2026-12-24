@@ -18,6 +18,7 @@ O botão declara **o que faz**, não a cor: `<Button action="edit">`. A ação d
 
 - **Neon discreto em repouso:** contorno fino, sem brilho. Ele acende com o mouse, o toque, o foco ou o menu aberto. Voltar e Limpar nunca brilham.
 - **Destaque:** vidro cheio só em Cadastrar e Confirmar. Dentro de um formulário que já tem Salvar, o acréscimo usa `add`, não `create`.
+- **Ação principal da página:** `act-main` junto de `create` deixa o botão preenchido e aceso em repouso. Uma por tela (hoje, Nova expedição).
 - **Janelas:** Cancelar à esquerda, ação principal à direita; Excluir, quando existe, isolado no canto esquerdo.
 - **Tamanho:** 36 px; `small` (30 px, 36 px no celular) em linhas de tabela e listas.
 - **Só ícone:** em item de lista (telefone, endereço, documento), editar e remover usam `act-only`: o lápis e a lixeira, com o nome em `aria-label`.

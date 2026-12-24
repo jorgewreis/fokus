@@ -131,8 +131,8 @@ const hintClass: Record<BoardDropHint, string> = {
   blocked: ' task-board__column--blocked',
 };
 
-function Column({ stage, count, regionLabel, drag, children }: {
-  stage: BoardStage; count: number; regionLabel: string; drag: BoardDragSource | null; children: React.ReactNode;
+function Column({ stage, count, regionLabel, drag, note, children }: {
+  stage: BoardStage; count: number; regionLabel: string; drag: BoardDragSource | null; note: string | null; children: React.ReactNode;
 }) {
   const element = useRef<HTMLElement>(null);
   const [over, setOver] = useState(false);
@@ -158,6 +158,7 @@ function Column({ stage, count, regionLabel, drag, children }: {
         {' '}
         <span className="task-board__column-count" {...tipProps(regionLabel)}>{count}</span>
       </h3>
+      {note ? <p className="task-muted">{note}</p> : null}
       <ul>{children}</ul>
     </section>
   );
@@ -180,10 +181,12 @@ export type TaskBoardProps = {
   refreshing: boolean;
   onMoved: () => void;
   onOpen: (row: LawTaskListRow) => void;
+  /** As concluídas estão fora da lista: a coluna delas diz isso em vez de parecer vazia. */
+  hidesFinished?: boolean;
 };
 
 /** The same tasks and filters of the list, by stage. The server decides whether each move is valid. */
-export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved, onOpen }: TaskBoardProps) {
+export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved, onOpen, hidesFinished = false }: TaskBoardProps) {
   const toast = useToast();
   const [moving, setMoving] = useState(false);
   const [completing, setCompleting] = useState<{ row: LawTaskListRow; code: string } | null>(null);
@@ -222,7 +225,7 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
       toast({
         message: `${boardMoveSucceeded(shortTaskTitle(row.title), name).message}${issued ? ` Número gerado: ${issued}.` : ''}`,
         // Undoing is a move back like any other: the server decides whether the stage allows it.
-        ...(undoing ? {} : { action: { label: 'Desfazer', run: () => undo.current(row.id, origin.code) } }),
+        ...(undoing ? {} : { action: { label: 'Desfazer', run: () => undo.current({ ...row, stage: { ...row.stage, code, name }, nextStages: [origin] }, origin.code) } }),
       });
       setCompleting(null);
       setOptimistic({ move: { taskId: row.id, stage: target }, basis: rows });
@@ -253,13 +256,10 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
   }
 
   // A notice outlives the render that made it, so undoing reaches the current cards through a ref.
-  const undo = useRef<(taskId: string, stage: string) => void>(() => {});
+  const undo = useRef<(moved: LawTaskListRow, stage: string) => void>(() => {});
   useEffect(() => {
-    undo.current = (taskId, stage) => {
-      const row = rows.find((item) => item.id === taskId);
-      if (row) void move(row, stage, { undoing: true });
-      else setFeedback({ message: 'Não foi possível desfazer: a tarefa não está mais nesta lista.', tone: 'alert', retry: null });
-    };
+    // Uma tarefa concluída sai da lista quando as concluídas estão ocultas: vale a linha guardada no aviso.
+    undo.current = (moved, stage) => void move(rows.find((item) => item.id === moved.id) ?? moved, stage, { undoing: true });
   });
 
   // The monitor outlives renders, so it reaches the current cards through a ref.
@@ -305,7 +305,8 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
       <LayoutGroup id={`task-board-${spaceId}`}>
         <div className={`task-board${drag ? ' is-dragging' : ''}`}>
           {layout.columns.map((column) => (
-            <Column key={column.stage.code} stage={column.stage} count={column.count} regionLabel={column.regionLabel} drag={drag}>
+            <Column key={column.stage.code} stage={column.stage} count={column.count} regionLabel={column.regionLabel} drag={drag}
+              note={hidesFinished && column.count === 0 && column.stage.terminal ? 'Concluídas ocultas. Para ver, use Filtros.' : null}>
               {shown.filter((row) => row.stage.code === column.stage.code).map((row) => (
                 <Card key={row.id} row={row} canMove={canMove} busy={busy} pending={moving && shownMove?.taskId === row.id}
                   onMove={(code) => void move(row, code)} onOpen={() => onOpen(row)} />

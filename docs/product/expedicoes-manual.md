@@ -11,6 +11,7 @@ A tela alterna entre **Tarefas** e **Expedições** e tem três visões da mesma
 - **Expedições:** uma linha por expedição visível, com processo, determinação, documento com o número gerado, origem, prioridade, situação, andamento, tarefas vencidas, vencendo hoje, aguardando confirmação e próximo prazo. Filtros por busca, "minhas", prazo, pendência, etapa e prioridade; ordenação por atenção (padrão), prazo ou criação.
 - **Tarefas:** agrupadas pela expedição, ordenadas pela pontuação de prioridade da unidade ou pelo prazo.
 - O sigilo do processo vale dentro de cada consulta: linhas, busca, totais e contadores nunca revelam itens de processo que o perfil não vê.
+- **Concluídas e canceladas ficam ocultas** em todas as visões. Para vê-las, use **Filtros > Mostrar concluídas**. Escolher uma etapa no filtro mostra o que há nela, e quem chega por uma busca já vê tudo.
 - A escolha de colunas, densidade e largura fica no navegador; os filtros não ficam guardados.
 
 ## Nova expedição e nova tarefa

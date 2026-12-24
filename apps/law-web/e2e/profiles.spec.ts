@@ -36,7 +36,6 @@ for (const profile of profiles) {
     const navigation = page.getByRole('navigation', { name: 'Navegação principal' });
     await expect(navigation.locator('.module-panel__link, .module-panel__action')).toHaveText([...profile.areas]);
 
-    await page.getByRole('button', { name: 'Nova', exact: true }).click();
     await page.getByRole('button', { name: 'Nova tarefa' }).click();
     const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
     await panel.getByLabel('Número do processo (CNJ)').fill(testProcess);

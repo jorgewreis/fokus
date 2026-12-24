@@ -358,7 +358,7 @@ export class WorkListingService {
     const visibility = processVisibilitySql('p', session, role);
     const base = `(SELECT wi.work_item_id AS id, p.process_id AS processId, p.cnj_digits AS cnjDigits,
         wi.title AS title,
-        wi.origin, wi.priority, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory,
+        wi.origin, wi.priority, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory, s.is_terminal AS closed,
         p.confidentiality_level AS confidentialityLevel, wi.created_at AS createdAt,
         COALESCE(counts.tasks, 0) + IF(s.is_terminal, 0, COALESCE(plan.waiting, 0)) AS tasks, COALESCE(counts.completed, 0) AS completed,
         COALESCE(counts.overdue, 0) AS overdue, COALESCE(counts.dueToday, 0) AS dueToday,
@@ -409,6 +409,7 @@ export class WorkListingService {
     if (query.due === 'overdue') add('overdue > 0');
     if (query.due === 'today') add('dueToday > 0');
     if (query.pending) add('pendingConfirmation > 0');
+    if (query.open) add('closed = FALSE');
     if (query.stage) add('stageCode = ?', query.stage);
     if (query.priority) add('priority = ?', query.priority);
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';

@@ -71,7 +71,7 @@ test('"Ver todos" abre a lista pelo prazo e o ato abre a tarefa', async ({ page 
   await mockApi(page, replies());
   await page.goto('/');
   const due = card(page, 'Prazos mais próximos');
-  await expect(due.getByRole('link', { name: 'Ver todos' })).toHaveAttribute('href', '/expedicoes/tarefas?espaco=todos&abertas=1&de=2026-12-21&ordem=prazo');
+  await expect(due.getByRole('link', { name: 'Ver todos' })).toHaveAttribute('href', '/expedicoes/tarefas?espaco=todos&de=2026-12-21&ordem=prazo');
   await expect(due.getByRole('link', { name: 'Alegações Finais' })).toHaveAttribute('href', /abrir=t2&espaco=todos$/);
 });
 

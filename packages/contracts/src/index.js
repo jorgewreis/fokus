@@ -957,6 +957,7 @@ export const lawExpeditionListQuerySchema = {
     q: { type: 'string', maxLength: 100 },
     mine: { type: 'boolean' },
     pending: { type: 'boolean' },
+    open: { type: 'boolean' },
     due: { type: 'string', enum: ['overdue', 'today'] },
     stage: { type: 'string', minLength: 1, maxLength: 80 },
     priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
