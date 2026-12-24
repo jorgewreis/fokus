@@ -757,6 +757,8 @@ export interface LawExpeditionListRow {
   dueToday: number;
   pendingConfirmation: number;
   progress: number;
+  /** Nulo quando não falta nenhuma tarefa. */
+  step: LawExpeditionStep | null;
   /** Earliest due date among the open tasks. */
   nextDueAt: string | null;
   createdAt: string;
@@ -841,6 +843,9 @@ export interface LawTaskOrderingWeights {
   legalPriorities: Record<LawLegalPriorityCode, number>;
 }
 
+/** Etapa em que a expedição está: a tarefa por fazer (e quantas mais correm juntas) e a posição dela na sequência. */
+export interface LawExpeditionStep { position: number; total: number; title: string; others: number }
+
 export interface LawTaskListGroup {
   /** Espaço do grupo: no escopo agregado, o grupo é identificado por espaço e expedição. */
   spaceId: string;
@@ -856,6 +861,8 @@ export interface LawTaskListGroup {
   dueToday: number;
   /** Completed share of the visible, non-cancelled tasks of the group, regardless of filters. */
   progress: number;
+  /** Nulo nas tarefas avulsas e quando não falta nenhuma tarefa. */
+  step: LawExpeditionStep | null;
 }
 
 export interface LawTaskList {

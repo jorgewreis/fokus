@@ -31,7 +31,7 @@ export const HOME_CARDS: Readonly<Record<LawHomeCardId, HomeCardInfo>> = {
   'exp.mine': { title: 'Minhas tarefas', sub: 'Atribuídas a você', module: 'Expedições', permission: 'work.read', kpi: true },
   'exp.overdue': { title: 'Vencidas', sub: 'Prazo antes de hoje', module: 'Expedições', permission: 'work.read', kpi: true },
   'exp.dueToday': { title: 'Vencem hoje', sub: 'Prazo no dia de hoje', module: 'Expedições', permission: 'work.read', kpi: true },
-  'exp.pendingConfirmation': { title: 'Aguardando confirmação', sub: 'Atribuições a aceitar', module: 'Expedições', permission: 'work.read', kpi: true },
+  'exp.pendingConfirmation': { title: 'Responsável a confirmar', sub: 'Atribuições a aceitar', module: 'Expedições', permission: 'work.read', kpi: true },
   'exp.deadlines': { title: 'Prazos dos últimos 15 dias', sub: 'Prazo de cada dia e como está agora', module: 'Expedições', permission: 'work.read' },
   'exp.pendencies': { title: 'Pendências', sub: 'O que precisa de atenção agora', module: 'Expedições', permission: 'work.read' },
   'exp.expeditions': { title: 'Expedição mais urgente', sub: 'A expedição que pede atenção primeiro', module: 'Expedições', permission: 'work.read' },

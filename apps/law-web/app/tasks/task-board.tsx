@@ -8,7 +8,7 @@ import * as m from 'motion/react-m';
 import { settleSpring } from '../motion-provider';
 import { Button, ConfidentialityBadge, useToast } from '@fokus/ui';
 import { ActionMenu } from './task-table';
-import type { LawDocumentNumberPreview, LawTaskListRow } from '@fokus/contracts';
+import type { LawDocumentNumberPreview, LawTaskListGroup, LawTaskListRow } from '@fokus/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
@@ -38,6 +38,7 @@ import {
 } from './task-board-model';
 import { DueMark, StatusIcon } from '../law-icons';
 import { shortTaskTitle, TaskTitle } from './task-title';
+import { stepLabel } from './expedition-step-model';
 import './task-board.css';
 
 // Status is shown by an icon, so the card reads at a glance; the name stays in the accessible label.
@@ -65,8 +66,8 @@ function dragPreview(card: HTMLElement, pointer: { clientX: number; clientY: num
   });
 }
 
-function Card({ row, canMove, busy, pending, onMove, onOpen }: {
-  row: LawTaskListRow; canMove: boolean; busy: boolean; pending: boolean; onMove: (stage: string) => void; onOpen: () => void;
+function Card({ row, group, canMove, busy, pending, onMove, onOpen }: {
+  row: LawTaskListRow; group: LawTaskListGroup | undefined; canMove: boolean; busy: boolean; pending: boolean; onMove: (stage: string) => void; onOpen: () => void;
 }) {
   const element = useRef<HTMLLIElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -106,13 +107,15 @@ function Card({ row, canMove, busy, pending, onMove, onOpen }: {
           </ActionMenu>
         )}
       </div>
+      {group?.expeditionId && (
+        <span className="task-card__expedition">{group.title ?? 'Expedição sem título'}{group.step && <> · <b>{stepLabel(group.step).toLowerCase()}</b></>}</span>
+      )}
       <span className="task-cnj">
         {row.cnj}
         {row.confidentialityLevel > 0 && <ConfidentialityBadge level={row.confidentialityLevel} compact />}
       </span>
       <span className="task-card__meta">
         <AssigneeName assignee={row.assignee} />
-        {' · '}
         <span
           className={`task-due task-due--${row.dueStatus}`}
           {...tipProps(deadlineListHint(deadlineKindFromExpedition(row.expeditionId), row))}
@@ -120,7 +123,7 @@ function Card({ row, canMove, busy, pending, onMove, onOpen }: {
           <DueMark dueStatus={row.dueStatus} daysUntilDue={row.daysUntilDue} stageCategory={row.stage.category} />{dueLabel(row)}
         </span>
       </span>
-      {row.assignmentPending && <span className="task-pending">Aguardando confirmação</span>}
+      {row.assignmentPending && <span className="task-pending">Responsável a confirmar</span>}
     </m.li>
   );
 }
@@ -175,6 +178,8 @@ async function issuedNumber(spaceId: string, taskId: string): Promise<string | n
 export type TaskBoardProps = {
   spaceId: string;
   rows: readonly LawTaskListRow[];
+  /** As expedições das tarefas, para o cartão dizer de qual é e em que etapa ela está. */
+  groups?: readonly LawTaskListGroup[];
   stages: readonly BoardStage[];
   canMove: boolean;
   /** True while the cards are being read again and their allowed moves may be stale. */
@@ -186,7 +191,7 @@ export type TaskBoardProps = {
 };
 
 /** The same tasks and filters of the list, by stage. The server decides whether each move is valid. */
-export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved, onOpen, hidesFinished = false }: TaskBoardProps) {
+export function TaskBoard({ spaceId, rows, groups = [], stages, canMove, refreshing, onMoved, onOpen, hidesFinished = false }: TaskBoardProps) {
   const toast = useToast();
   const [moving, setMoving] = useState(false);
   const [completing, setCompleting] = useState<{ row: LawTaskListRow; code: string } | null>(null);
@@ -308,7 +313,7 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
             <Column key={column.stage.code} stage={column.stage} count={column.count} regionLabel={column.regionLabel} drag={drag}
               note={hidesFinished && column.count === 0 && column.stage.terminal ? 'Concluídas ocultas. Para ver, use Filtros.' : null}>
               {shown.filter((row) => row.stage.code === column.stage.code).map((row) => (
-                <Card key={row.id} row={row} canMove={canMove} busy={busy} pending={moving && shownMove?.taskId === row.id}
+                <Card key={row.id} row={row} group={groups.find((group) => group.expeditionId === row.expeditionId && group.spaceId === row.spaceId)} canMove={canMove} busy={busy} pending={moving && shownMove?.taskId === row.id}
                   onMove={(code) => void move(row, code)} onOpen={() => onOpen(row)} />
               ))}
             </Column>

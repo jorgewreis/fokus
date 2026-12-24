@@ -1,4 +1,4 @@
-.tasks { --task-accent: var(--law-primary); --task-line: var(--law-border); --task-soft: var(--law-canvas-deep); --task-selected: var(--law-primary-pale); --task-changed: light-dark(#fff7e0, oklch(0.3 0.028 91)); --task-overdue: var(--law-red); --task-today: light-dark(#8a5a00, oklch(0.74 0.108 73.3)); --task-done: var(--law-accent-ink); }
+.tasks { --task-accent: var(--law-primary); --task-line: var(--law-border); --task-soft: light-dark(#f1edf9, var(--law-canvas-deep)); --task-selected: var(--law-primary-pale); --task-changed: light-dark(#fff7e0, oklch(0.3 0.028 91)); --task-overdue: var(--law-red); --task-today: light-dark(#8a5a00, oklch(0.74 0.108 73.3)); --task-done: var(--law-accent-ink); }
 .page-shell__content.tasks { width: 100%; max-width: 1600px; font-family: var(--law-font-text); }
 /* Local width preference (REI-641): standard keeps the shell cap; wide uses the available panel. */
 .tasks-list-display--standard { width: 100%; max-width: 1600px; margin-inline: auto; }
@@ -19,7 +19,7 @@
 .task-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 13px; table-layout: auto; }
 .task-table th, .task-table td { padding: 0 8px; border-bottom: 1px solid var(--task-line); vertical-align: middle; }
 .task-table thead th { height: 32px; color: var(--law-ink-soft); font-size: 12px; font-weight: 500; white-space: nowrap; }
-.task-table tbody td { height: 36px; }
+.task-table tbody td { height: 36px; padding-block: 5px; }
 .task-col--select { width: 34px; }
 .task-col--cnj, .task-col--title { min-width: 200px; }
 .task-col--type, .task-col--stage, .task-col--due, .task-col--origin, .task-col--priority, .task-col--overdue, .task-col--pending, .task-col--created { min-width: 112px; }
@@ -31,6 +31,9 @@
 .task-table tr.is-selected td { background: var(--task-selected); }
 .task-cnj { display: inline-flex; align-items: center; gap: 8px; font-family: var(--law-font-mono); font-size: 12px; white-space: nowrap; }
 .task-tag { padding: 1px 6px; border: 1px solid var(--task-line); border-radius: var(--law-radius-xs); background: var(--task-soft); font-size: 12px; white-space: nowrap; }
+/* O código da tarefa apoia o nome, sem disputar com ele. */
+.task-code { color: var(--law-ink-soft); font-weight: 400; font-variant-numeric: tabular-nums; }
+.task-only-card { display: none; }
 .task-muted { color: var(--law-ink-soft); font-weight: 400; }
 .task-due { white-space: nowrap; }
 .task-due--overdue { color: var(--task-overdue); font-weight: 500; }

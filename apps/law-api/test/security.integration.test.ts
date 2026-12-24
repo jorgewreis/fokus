@@ -740,9 +740,10 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     expect(waiting.items.map((item) => [item.id, item.assignmentPending])).toEqual([[indicated.id, true]]);
     expect(waiting.quickCounts.pendingConfirmation).toBe(1);
 
-    // The indicated person may start before the confirmation, which stays pending.
-    await expeditions.transitionTask(server, 'server', spaceId, indicated.id, 'in_progress');
-    expect((await listing.listTasks(server, 'server', spaceId, { pending: true })).total).toBe(1);
+    // Quem começa a tarefa indicada não precisa mais ser confirmado (Jorge, 24/12/2026).
+    const started = await expeditions.createStandaloneTask(lead, 'lead', spaceId, { ...task, title: 'Iniciada' });
+    await expeditions.transitionTask(server, 'server', spaceId, started.id, 'in_progress');
+    expect((await listing.listTasks(server, 'server', spaceId, { pending: true })).items.map((item) => item.id)).toEqual([indicated.id]);
 
     const stored = async (id: string) => (await pool.execute<Array<RowDataPacket & { origin: string; pending: number }>>(
       `SELECT assignment_origin AS origin, assignment_pending AS pending FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND work_item_id = ?`,

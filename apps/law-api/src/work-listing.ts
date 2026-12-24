@@ -1,4 +1,5 @@
 import { pendingNumbers } from './document-numbers.js';
+import { expeditionSteps, stepKey } from './expedition-executor.js';
 import { signatureTaskIds } from './signature-tasks.js';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
@@ -274,7 +275,10 @@ export class WorkListingService {
 
     const numbering = await pendingNumbers(this.pool, session, rows.map((row) => row.id));
     const pageSpaces = [...new Set(rows.map((row) => row.spaceId))];
-    const [signing, groups, priorities, transitions] = await Promise.all([
+    const groupRows = new Map<string, TaskRow>();
+    for (const row of rows) if (!groupRows.has(groupOf(row.spaceId, row.expeditionId))) groupRows.set(groupOf(row.spaceId, row.expeditionId), row);
+    const [steps, signing, groups, priorities, transitions] = await Promise.all([
+      expeditionSteps(this.pool, session, [...groupRows.values()].flatMap((row) => (row.expeditionId ? [{ spaceId: row.spaceId, id: row.expeditionId }] : []))),
       signatureTaskIds(this.pool, session, rows.map((row) => row.id)),
       this.groupSummaries(session, role, scope, rows),
       this.legalPriorities(session, [...new Set(rows.map((row) => row.processId))]),
@@ -285,8 +289,6 @@ export class WorkListingService {
 
     await recordConfidentialAccess(this.pool, session, rows, 'task.list');
 
-    const groupRows = new Map<string, TaskRow>();
-    for (const row of rows) if (!groupRows.has(groupOf(row.spaceId, row.expeditionId))) groupRows.set(groupOf(row.spaceId, row.expeditionId), row);
 
     return {
       items: rows.map((row) => {
@@ -329,6 +331,7 @@ export class WorkListingService {
           overdue: Number(row.groupOverdue ?? 0),
           dueToday: Number(row.groupDueToday ?? 0),
           progress: progressOf(Number(summary?.completed ?? 0), Number(summary?.countable ?? 0)),
+          step: row.expeditionId ? steps.get(stepKey(row.spaceId, row.expeditionId)) ?? null : null,
         };
       }),
       total: Number(filtered[0]?.total ?? 0),
@@ -429,6 +432,7 @@ export class WorkListingService {
       ORDER BY ${expeditionOrder[sort]} LIMIT ${Number(pageSize)} OFFSET ${(page - 1) * pageSize}`,
     [...baseValues, ...values]);
     await recordConfidentialAccess(this.pool, session, rows, 'expedition.list');
+    const steps = await expeditionSteps(this.pool, session, rows.filter((row) => !Number(row.closed)).map((row) => ({ spaceId, id: row.id })));
 
     return {
       items: rows.map((row) => ({
@@ -444,6 +448,7 @@ export class WorkListingService {
         dueToday: Number(row.dueToday),
         pendingConfirmation: Number(row.pendingConfirmation),
         progress: progressOf(Number(row.completed), Number(row.tasks)),
+        step: steps.get(stepKey(spaceId, row.id)) ?? null,
         nextDueAt: row.nextDueAt ? new Date(row.nextDueAt).toISOString() : null,
         createdAt: row.createdAt.toISOString(),
         confidentialityLevel: row.confidentialityLevel as WorkItemConfidentialityLevel,

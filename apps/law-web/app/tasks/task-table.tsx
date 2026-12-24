@@ -14,8 +14,9 @@ import {
 } from '@tanstack/react-table';
 import { Fragment, useState } from 'react';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
-import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, plural, taskRowKey } from './format';
+import { columnLabels, criterionLabel, dueLabel, groupDetails, groupKey, groupTitle, legalPriorityLabels, plural, taskRowKey } from './format';
 import { AssigneeName } from './assignee-name';
+import { ExpeditionStep } from './expedition-step';
 import { FloatingMenu } from '../floating-menu';
 import { DueMark, StatusIcon } from '../law-icons';
 import { shortTaskTitle, TaskTitle } from './task-title';
@@ -52,7 +53,7 @@ const columns = helper.columns([
     cell: ({ row }) => (
       <span className="task-assignee">
         <AssigneeName assignee={row.original.assignee} />
-        {row.original.assignmentPending && <span className="task-pending">Aguardando confirmação</span>}
+        {row.original.assignmentPending && <span className="task-pending">Responsável a confirmar</span>}
       </span>
     ),
   }),
@@ -151,7 +152,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                     isChecked={allSelected}
                     isIndeterminate={!allSelected && table.getIsSomeRowsSelected()}
                     onChange={() => table.toggleAllRowsSelected(!allSelected)}
-                    label={<span className="visually-hidden">Selecionar todas desta página</span>}
+                    label={<span className="visually-hidden task-select-all">Selecionar todas desta página</span>}
                   />
                 ) : columnLabels[column.id as keyof typeof columnLabels]}
               </th>
@@ -165,22 +166,15 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
               <tr className="task-group">
                 <th colSpan={visible.length} scope="colgroup">
                   <div className="task-group__line">
-                    <button type="button" aria-expanded={open} onClick={() => onToggle(group)}>
+                    <button type="button" aria-expanded={open} aria-label={groupTitle(group)} onClick={() => onToggle(group)}>
                       <Icon name="chevron-down" rotate={open ? 0 : -90} />
-                      {groupTitle(group)}
+                      {group.expeditionId ? group.title ?? 'Expedição sem título' : groupTitle(group)}
                     </button>
                     {aggregate && <span className="task-muted task-space">Espaço: {spaceName?.(group.spaceId) ?? group.spaceId}</span>}
-                    {group.origin && <span className="task-muted">Origem: {group.origin}</span>}
-                    <span className="task-muted">{plural(group.total, 'tarefa', 'tarefas')}</span>
+                    {group.expeditionId && <ExpeditionStep step={group.step} />}
                     {group.overdue > 0 && <span className="task-due--overdue">{plural(group.overdue, 'vencida', 'vencidas')}</span>}
                     {group.dueToday > 0 && <span className="task-due--today">{group.dueToday} a vencer</span>}
-                    {group.overdue === 0 && group.dueToday === 0 && <span className="task-muted">nenhuma vencida</span>}
-                    {group.expeditionId && (
-                      <span className="task-progress">
-                        <progress max={100} value={group.progress} aria-label={`Progresso de ${groupTitle(group)}`} />
-                        <span aria-hidden="true">{group.progress}%</span>
-                      </span>
-                    )}
+                    <span className="task-muted task-group__details">{group.expeditionId ? groupDetails(group) : plural(group.total, 'tarefa', 'tarefas')}</span>
                     {group.expeditionId && onOpenExpedition && (
                       <ActionMenu label={`Ações da expedição ${group.title ?? 'sem título'}`}>
                         <ul>

@@ -318,7 +318,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
   const activeFilters = [
     search.trim() && `Busca: ${search.trim()}`,
     filters.mine && 'Minhas tarefas',
-    filters.pending && 'Aguardando confirmação',
+    filters.pending && 'Responsável a confirmar',
     filters.finished && 'Com as concluídas',
     filters.due === 'overdue' && 'Vencidas',
     filters.due === 'today' && 'Vencendo hoje',
@@ -457,7 +457,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
           </button>
           <button type="button" aria-pressed={filters.due === 'today'} onClick={() => change({ due: filters.due === 'today' ? '' : 'today' })}>Vencendo hoje</button>
           <button type="button" aria-pressed={filters.pending} onClick={() => change({ pending: !filters.pending })}>
-            Aguardando confirmação {list && <b>{list.quickCounts.pendingConfirmation}</b>}
+            Responsável a confirmar {list && <b>{list.quickCounts.pendingConfirmation}</b>}
           </button>
           <button type="button" aria-pressed={filters.finished} onClick={() => change({ finished: !filters.finished })}>Mostrar concluídas</button>
           <hr className="tool-menu__sep" />
@@ -549,7 +549,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
         )}
         {/* Sem linhas, o quadro fica enquanto oculta as concluídas: o Desfazer da última concluída depende dele. */}
         {list && (rows.length > 0 || (hidesFinished && list.visibleTotal > 0)) && view === 'board' && (
-          <TaskBoard spaceId={spaceId} rows={rows} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing} hidesFinished={hidesFinished}
+          <TaskBoard spaceId={spaceId} rows={rows} groups={list?.groups} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing} hidesFinished={hidesFinished}
             onMoved={reload} onOpen={(task) => setOpened({ task })} />
         )}
         {list && rows.length > 0 && view === 'tasks' && (
