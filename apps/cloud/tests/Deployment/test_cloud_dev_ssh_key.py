@@ -1,5 +1,6 @@
 import base64
 import importlib.util
+import re
 import subprocess
 import tempfile
 import unittest
@@ -39,6 +40,12 @@ class CloudDevSshKeyTests(unittest.TestCase):
         for name, value in cases.items():
             with self.subTest(name):
                 self.assertEqual(reader.parse(value), self.key)
+
+    def test_restores_the_fixed_start_when_the_copy_lost_it(self):
+        self.assertTrue(self.b64.startswith(reader.FIXED_START))
+        for lost in (1, 8, 14, 15, 16, 30, 60):
+            with self.subTest(lost):
+                self.assertEqual(reader.parse('\n'.join(re.findall('.{1,200}', self.b64[lost:]))), self.key)
 
     def test_rejects_incomplete_or_wrong_value_without_leaking_it(self):
         for value in ('', self.b64[:300], self.b64[200:], 'ssh-ed25519 AAAAC3Nza outro valor'):
