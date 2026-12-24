@@ -10,6 +10,7 @@ import {
   DONE_KEY, NATURE_NAMES, NATURE_OPTIONS, NOTIFY_NAMES, NOTIFY_OPTIONS, removeStage, stageTargets, stagesTotal, toggleStageTarget, withNature, PRIORITIES, PRIORITY_NAMES, describeRule, emptyStage, draftFromVersion, emptyDraft, emptyRule, inputFromDraft, validateModelDraft,
   type ModelDraft, type RuleDraft, type StageDraft,
 } from './task-model-form';
+import { NumberTypeField } from './number-type-field';
 import { useAbsentToday, withAbsence } from '../tasks/absent-today';
 import { formatCourtDate } from '../../lib/dates';
 
@@ -22,6 +23,7 @@ const failures: Record<string, string> = {
   invalid_assignee: 'O servidor escolhido não pertence a esta unidade.',
   task_model_name_taken: 'Já existe um modelo de tarefa com esse nome.',
   task_model_in_use: 'Este modelo de tarefa está em um modelo de expedição ativo. Retire-o de lá antes de arquivar.',
+  document_type_not_found: 'O tipo de documento escolhido não existe mais. Escolha outro.',
   task_model_not_found: 'O modelo não existe mais.',
 };
 const messageFor = (error: unknown): string =>
@@ -167,6 +169,7 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
           </select>
         </label>
       </div>
+      <NumberTypeField spaceId={spaceId} value={draft.numberTypeId} onChange={(numberTypeId) => set({ numberTypeId })} />
       <p className="task-models__notice">
         Tarefa vencida sobe 1 nível de prioridade a cada{' '}
         <input className="task-models__step" aria-label="Dias vencidos por nível" inputMode="numeric" value={draft.overdueDaysPerLevel}

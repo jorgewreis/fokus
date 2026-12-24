@@ -8,9 +8,9 @@ import * as m from 'motion/react-m';
 import { settleSpring } from '../motion-provider';
 import { Button, ConfidentialityBadge, useToast } from '@fokus/ui';
 import { ActionMenu } from './task-table';
-import type { LawTaskCustomField, LawTaskListRow } from '@fokus/contracts';
+import type { LawDocumentNumberPreview, LawTaskCustomField, LawTaskListRow } from '@fokus/contracts';
 import { useEffect, useRef, useState } from 'react';
-import { LawApiError, lawSend } from '../../lib/law-api';
+import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
 import { dueLabel } from './format';
 import { AssigneeName } from './assignee-name';
@@ -163,6 +163,14 @@ function Column({ stage, count, regionLabel, drag, children }: {
   );
 }
 
+/** O número que a conclusão acabou de gerar. A tarefa já está concluída: sem resposta, o aviso só não traz o número. */
+async function issuedNumber(spaceId: string, taskId: string): Promise<string | null> {
+  try {
+    const { numbering } = await lawGet<{ numbering: LawDocumentNumberPreview | null }>(`/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(taskId)}/number`);
+    return numbering?.issued ? `${numbering.type} ${numbering.issued}` : null;
+  } catch { return null; }
+}
+
 export type TaskBoardProps = {
   spaceId: string;
   rows: readonly LawTaskListRow[];
@@ -193,7 +201,7 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
   const layout = boardLayout(stages, shown);
   const permissionNotice = boardPermissionNotice(canMove);
 
-  async function move(row: LawTaskListRow, code: string, customFieldValues?: { fieldId: string; value: unknown }[], undoing = false) {
+  async function move(row: LawTaskListRow, code: string, customFieldValues?: { fieldId: string; value: unknown }[], undoing = false, numberSectorId?: string) {
     const name = resolveStageName(code, layout.columns, row.nextStages);
     if (busy || !code || row.stage.code === code) return;
     if (!canMove || !allowsStage(row, code)) {
@@ -201,7 +209,7 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
       return;
     }
     const required = code === 'completed' && !customFieldValues ? completionFields?.(row) ?? [] : [];
-    if (required.length) { setCompletionProblem(null); setCompleting({ row, code, fields: required }); return; }
+    if (required.length || (code === 'completed' && !customFieldValues && row.numbers)) { setCompletionProblem(null); setCompleting({ row, code, fields: required }); return; }
     const retry: BoardMoveRetry = { taskId: row.id, title: shortTaskTitle(row.title), stageCode: code, stageName: name };
     const target = layout.columns.find((column) => column.stage.code === code)?.stage
       ?? row.nextStages.find((stage) => stage.code === code) ?? { code, name };
@@ -210,11 +218,12 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
     setOptimistic({ move: { taskId: row.id, stage: target }, basis: null });
     try {
       await lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/stage`,
-        { stage: code, ...(customFieldValues ? { customFieldValues } : {}) });
+        { stage: code, ...(customFieldValues?.length ? { customFieldValues } : {}), ...(numberSectorId ? { numberSectorId } : {}) });
+      const issued = code === 'completed' && row.numbers ? await issuedNumber(spaceId, row.id) : null;
       // The notice goes to the toaster's live region; the board's own region stays for refusals and their retry.
       const origin = row.stage;
       toast({
-        message: boardMoveSucceeded(shortTaskTitle(row.title), name).message,
+        message: `${boardMoveSucceeded(shortTaskTitle(row.title), name).message}${issued ? ` Número gerado: ${issued}.` : ''}`,
         // Undoing is a move back like any other: the server decides whether the stage allows it.
         ...(undoing ? {} : { action: { label: 'Desfazer', run: () => undo.current(row.id, origin.code) } }),
       });
@@ -292,8 +301,9 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
       <AnimatePresence>
       {completing ? (
         <CompletionDialog key="completion" title={shortTaskTitle(completing.row.title)} fields={completing.fields} saving={moving} problem={completionProblem}
+          numbered={completing.row.numbers ? { spaceId, taskId: completing.row.id } : null}
           onCancel={() => { setCompleting(null); setCompletionProblem(null); }}
-          onSubmit={(values) => void move(completing.row, completing.code, values)} />
+          onSubmit={(values, sectorId) => void move(completing.row, completing.code, values, false, sectorId)} />
       ) : null}
       </AnimatePresence>
       <LayoutGroup id={`task-board-${spaceId}`}>

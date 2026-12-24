@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { personName, plural } from './format';
 import { maySelfClaim } from './self-claim-policy';
-import { signatureRefusals } from './signature-refusals';
+import { numberRefusals, signatureRefusals } from './signature-refusals';
 import './bulk-bar.css';
 
 export type BulkReport = { done: number; total: number; failures: { id: string; title: string; reason: string }[] };
@@ -23,6 +23,7 @@ const failureReasons: Record<string, string> = {
   invalid_stage_transition: INVALID_MOVE,
   work_item_closed: 'tarefa encerrada',
   ...signatureRefusals,
+  ...numberRefusals,
   already_allocated: 'já tem responsável definido',
   self_claim_blocked: 'autoalocação impedida enquanto outro usuário estiver alocado',
   no_allocation_candidate: 'não há quem possa ser indicado',

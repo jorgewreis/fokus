@@ -53,6 +53,8 @@ export interface TaskModelInput {
   deadlineRule?: DeadlineRule;
   /** Dias de atraso para a prioridade subir um nível. Padrão 5. */
   overdueDaysPerLevel?: number;
+  /** Tipo de documento que a tarefa numera ao ser concluída. */
+  numberTypeId?: string | null;
   /** Avaliadas em ordem: a primeira cuja condição servir define o único responsável. */
   rules: readonly TaskModelRuleInput[];
   /** Ordenadas: a tarefa nasce na primeira. Vazia mantém o fluxo padrão. */
@@ -67,6 +69,7 @@ export interface TaskModelVersion {
   maximumDays: number;
   deadlineRule: DeadlineRule;
   overdueDaysPerLevel: number;
+  numberTypeId: string | null;
   rules: readonly (TaskModelRuleInput & { position: number })[];
   stages: readonly (TaskModelStageInput & { position: number; nature: StageNature; transitions: readonly number[] })[];
 }
@@ -190,7 +193,7 @@ export async function resolveModelAssignee(connection: Pool | PoolConnection, se
 type ModelRow = RowDataPacket & { id: string; name: string; status: TaskModel['status']; currentVersion: number };
 type VersionRow = RowDataPacket & {
   modelId: string; number: number; publishedAt: Date | string; points: number; minimumPriority: TaskPriority;
-  maximumDays: number; overdueDaysPerLevel: number; deadlineRule?: string | null;
+  maximumDays: number; overdueDaysPerLevel: number; deadlineRule?: string | null; numberTypeId: string | null;
 };
 type RuleRow = RowDataPacket & {
   modelId: string; version: number; position: number; criterion: TaskModelRuleInput['criterion'];
@@ -213,7 +216,7 @@ export class TaskModelService {
       FROM law_task_models WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY name`, scope);
     const [versions] = await db.execute<VersionRow[]>(`SELECT model_id AS modelId, version_number AS number, published_at AS publishedAt,
       points, minimum_priority AS minimumPriority, maximum_days AS maximumDays, overdue_days_per_level AS overdueDaysPerLevel,
-      deadline_rule AS deadlineRule
+      deadline_rule AS deadlineRule, number_type_id AS numberTypeId
       FROM law_task_model_versions WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY model_id, version_number`, scope);
     const [rules] = await db.execute<RuleRow[]>(`SELECT model_id AS modelId, version_number AS version, position, criterion,
       assignee_subject AS assigneeSubject, role_code AS role, conditions_json AS conditions
@@ -227,7 +230,7 @@ export class TaskModelService {
         number: Number(version.number), publishedAt: iso(version.publishedAt), points: Number(version.points),
         minimumPriority: version.minimumPriority, maximumDays: Number(version.maximumDays),
         deadlineRule: isDeadlineRule(version.deadlineRule) ? version.deadlineRule : DEFAULT_DEADLINE_RULE,
-        overdueDaysPerLevel: Number(version.overdueDaysPerLevel),
+        overdueDaysPerLevel: Number(version.overdueDaysPerLevel), numberTypeId: version.numberTypeId ?? null,
         stages: (() => {
           const own = stages.filter((stage) => stage.modelId === model.id && Number(stage.version) === Number(version.number));
           return own.map((stage) => ({
@@ -372,11 +375,16 @@ export class TaskModelService {
 
   private async insertVersion(connection: PoolConnection, session: LawSession, spaceId: string, modelId: string, version: number, input: TaskModelInput): Promise<void> {
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId, modelId, version];
+    if (input.numberTypeId) {
+      const [types] = await connection.execute<RowDataPacket[]>('SELECT 1 FROM law_document_types WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND type_id = ? LIMIT 1',
+        [session.tenant.organizationId, session.tenant.unitId, spaceId, input.numberTypeId]);
+      if (!types.length) throw new TaskModelInvalidError('numberTypeId');
+    }
     await connection.execute(`INSERT INTO law_task_model_versions
       (organization_id, unit_id, space_id, model_id, version_number, points, minimum_priority, maximum_days, overdue_days_per_level,
-       created_by_issuer, created_by_subject, deadline_rule) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       created_by_issuer, created_by_subject, deadline_rule, number_type_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [...scope, input.points, input.minimumPriority, input.maximumDays, input.overdueDaysPerLevel ?? 5, session.issuer, session.subject,
-      input.deadlineRule ?? DEFAULT_DEADLINE_RULE]);
+      input.deadlineRule ?? DEFAULT_DEADLINE_RULE, input.numberTypeId ?? null]);
     for (const [index, rule] of input.rules.entries()) {
       if (rule.criterion === 'user') {
         const [people] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_user_unit_assignments
@@ -460,6 +468,7 @@ const bodySchema = {
     maximumDays: { type: 'integer', minimum: 1, maximum: 3650 },
     deadlineRule: { type: 'string', enum: [...DEADLINE_RULES] },
     overdueDaysPerLevel: { type: 'integer', minimum: 1, maximum: 90 },
+    numberTypeId: { anyOf: [{ type: 'string', format: 'uuid' }, { type: 'null' }] },
     rules: { type: 'array', maxItems: 20, items: ruleSchema },
     stages: { type: 'array', maxItems: 20, items: stageSchema },
   },

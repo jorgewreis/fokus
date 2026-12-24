@@ -76,6 +76,13 @@ export const signedIn: Replies = {
   'GET /workspaces/space/task-catalog': { status: 200, body: { workflow: { stages: [{ code: 'open', name: 'Aberta', terminal: false }, { code: 'done', name: 'Encerrada', terminal: true }] }, taskTypes: [{ id: 'type-task', code: 'task', name: 'Tarefa' }] } },
   'GET /workspaces/space/task-models': { status: 200, body: [] },
   'GET /workspaces/space/expedition-template-drafts': { status: 200, body: [] },
+  'GET /workspaces/space/document-types': { status: 200, body: [{ id: 'type-oficio', name: 'Ofício' }] },
+  'GET /workspaces/space/document-numbers': { status: 200, body: { types: [{ id: 'type-oficio', name: 'Ofício' }], typeId: 'type-oficio', year: 2026, years: [2026],
+    counters: [{ sectorId: 's-cartorio', sector: 'Cartório', last: 48, editable: false }, { sectorId: 's-gabinete', sector: 'Gabinete', last: 0, editable: true }],
+    numbers: [
+      { number: 48, sector: 'Cartório', cnj: '0000001-59.2026.8.05.0001', expeditionId: 'exp-1', issuedBy: 'Servidora Sintética', issuedAt: '2026-12-22T15:00:00.000Z', status: 'issued' },
+      { number: 47, sector: 'Cartório', cnj: null, expeditionId: null, issuedBy: 'Servidora Sintética', issuedAt: '2026-12-21T15:00:00.000Z', status: 'cancelled' },
+    ] } },
   'GET /sector-move-acts': { status: 200, body: { sectors: [], entrySectorId: null,
     acts: ['Despacho', 'Decisão', 'Audiência', 'Petição', 'Ofício', 'Interno da unidade'].map((act) => ({ act, enabled: true, sectorId: null, sectorArchived: false, templateId: null, movements: [], uses: 0 })) } },
   'GET /me/view-preferences/tasks': { status: 200, body: preferences },

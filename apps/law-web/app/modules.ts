@@ -67,6 +67,7 @@ const moduleScreens: Readonly<Record<string, ModuleScreens>> = {
     ],
     settings: [
       { href: '/expedicoes/configuracao/modelos', label: 'Modelos', permission: 'work.catalog.manage' },
+      { href: '/expedicoes/configuracao/numeracao', label: 'Numeração', permission: 'work.catalog.manage' },
       { href: '/expedicoes/configuracao/espacos', label: 'Espaços e etapas', permission: 'work.catalog.manage' },
       { href: '/expedicoes/configuracao/hierarquia', label: 'Hierarquia de tipos', permission: 'work.catalog.manage' },
       { href: '/expedicoes/configuracao/atos', label: 'Atos', permission: 'work.catalog.manage' },

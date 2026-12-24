@@ -9,6 +9,7 @@ export const failureMessages: Record<string, string> = {
   invalid_expedition_template: 'Há dados inválidos no modelo. Revise nomes, títulos e prazos.',
   template_draft_conflict: 'Outra pessoa já tem um rascunho deste modelo. Volte à lista e abra o rascunho dela.',
   task_model_name_taken: 'Já existe uma tarefa com esse nome. Escolha-a na lista.',
+  document_type_not_found: 'O tipo de documento escolhido não existe mais. Escolha outro.',
   invalid_task_model: 'Confira o nome, o prazo e os pontos da tarefa.',
   workspace_not_found: 'O espaço de Gestão de Expedições não está ativo.',
   template_archived_in_use: 'O modelo já foi usado em expedições, então foi arquivado em vez de excluído.',

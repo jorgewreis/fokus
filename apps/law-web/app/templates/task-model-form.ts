@@ -30,6 +30,8 @@ export interface ModelDraft {
   stages: StageDraft[];
   /** Como o prazo máximo é contado (REI-841). Ausente vale dias corridos (CPP_798). */
   deadlineRule?: LawDeadlineRule;
+  /** Tipo de documento que a tarefa numera ao ser concluída. */
+  numberTypeId?: string;
 }
 export const NOTIFY_NAMES: Record<LawTaskModelStageNotify, string> = {
   assignee: 'Responsável', lead: 'Chefia', both: 'Chefia e responsável', nobody: 'Ninguém',
@@ -86,6 +88,7 @@ export const draftFromVersion = (name: string, version: LawTaskModelVersion): Mo
   name, points: String(version.points), minimumPriority: version.minimumPriority, maximumDays: String(version.maximumDays),
   overdueDaysPerLevel: String(version.overdueDaysPerLevel),
   ...(version.deadlineRule && version.deadlineRule !== 'CPP_798' ? { deadlineRule: version.deadlineRule } : {}),
+  ...(version.numberTypeId ? { numberTypeId: version.numberTypeId } : {}),
   stages: draftStages(version.stages ?? []),
   rules: version.rules.map((rule) => ({
     criterion: rule.criterion, assigneeSubject: rule.assigneeSubject ?? '', role: rule.role ?? 'server',
@@ -134,6 +137,7 @@ export function inputFromDraft(draft: ModelDraft): LawTaskModelInput {
     name: draft.name.trim(), points: Number(draft.points), minimumPriority: draft.minimumPriority,
     maximumDays: Number(draft.maximumDays), overdueDaysPerLevel: Number(draft.overdueDaysPerLevel),
     ...(draft.deadlineRule ? { deadlineRule: draft.deadlineRule } : {}),
+    ...(draft.numberTypeId ? { numberTypeId: draft.numberTypeId } : {}),
     stages: draft.stages.map((stage) => ({
       name: stage.name.trim(), maximumDays: Number(stage.maximumDays), notify: stage.notify,
       nature: stage.nature,
