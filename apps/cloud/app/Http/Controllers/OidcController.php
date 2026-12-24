@@ -343,6 +343,17 @@ class OidcController extends Controller
             return $this->issueCode($auth, $user);
         }
         $units = $this->lawUnitsFor($user);
+        // Empresa escolhida na tela de login: vale uma vez, para não prender a sessão a ela.
+        $login = $request->session()->pull('oidc_login_company');
+        if ($units && is_array($login) && ($login['user_id'] ?? null) === (string) $user->id) {
+            $inCompany = array_values(array_filter($units, fn (array $unit): bool => $unit['company_id'] === ($login['company_id'] ?? null)));
+            if (! $inCompany) {
+                $this->rememberUnitChoice($request, $auth, $user);
+
+                return $this->unitChoicePage($request, $units, 'Sua conta não tem unidade do Fokus Law na empresa escolhida. Escolha uma destas.');
+            }
+            $units = $inCompany;
+        }
         if (count($units) <= 1) {
             return $this->issueCode($auth, $user, $units[0] ?? null);
         }
@@ -353,15 +364,20 @@ class OidcController extends Controller
         if ($remembered) {
             return $this->issueCode($auth, $user, $remembered);
         }
-        $request->session()->put('oidc_unit_choice', ['auth' => $auth, 'user_id' => (string) $user->id, 'at' => now()->timestamp]);
+        $this->rememberUnitChoice($request, $auth, $user);
 
         return $this->unitChoicePage($request, $units);
+    }
+
+    private function rememberUnitChoice(Request $request, array $auth, User $user): void
+    {
+        $request->session()->put('oidc_unit_choice', ['auth' => $auth, 'user_id' => (string) $user->id, 'at' => now()->timestamp]);
     }
 
     /**
      * Lotações ativas da conta em setores ligados ao Law, com perfil que dá acesso ao Law.
      *
-     * @return list<array{key: string, organization_id: string, unit_id: string, unit_name: string, company_name: string, role: string}>
+     * @return list<array{key: string, company_id: string, organization_id: string, unit_id: string, unit_name: string, company_name: string, role: string}>
      */
     private function lawUnitsFor(User $user): array
     {
@@ -378,13 +394,13 @@ class OidcController extends Controller
             ->where('company.status', 'ativa')->whereNull('company.deleted_at')
             ->whereIn('role.code', array_keys(LawUnitProjection::ROLE_MAP))
             ->orderBy('company.legal_name')->orderBy('unit.name')->limit(50)
-            ->get(['unit.law_organization_id', 'unit.law_unit_id', 'unit.name as unit_name', 'company.legal_name as company_name', 'role.code as role_code']);
+            ->get(['lum.company_id', 'unit.law_organization_id', 'unit.law_unit_id', 'unit.name as unit_name', 'company.legal_name as company_name', 'role.code as role_code']);
 
         $units = [];
         foreach ($rows as $row) {
             $key = $row->law_organization_id.'|'.$row->law_unit_id;
             $units[$key] ??= [
-                'key' => $key, 'organization_id' => (string) $row->law_organization_id, 'unit_id' => (string) $row->law_unit_id,
+                'key' => $key, 'company_id' => (string) $row->company_id, 'organization_id' => (string) $row->law_organization_id, 'unit_id' => (string) $row->law_unit_id,
                 'unit_name' => (string) $row->unit_name, 'company_name' => (string) $row->company_name,
                 'role' => self::ROLE_LABELS[$row->role_code] ?? 'Servidor',
             ];

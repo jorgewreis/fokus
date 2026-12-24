@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\AuditRecorder;
 use App\Services\LawAuthorizationService;
 use App\Services\LawUnitProjection;
+use App\Services\LoginCompanies;
 use App\Services\PasswordSecurity;
 use App\Services\PlatformAudit;
 use App\Services\PrefixedUlid;
@@ -113,12 +114,19 @@ class AuthController extends Controller
         ], 201);
     }
 
+    /** Público: a tela de login mostra as empresas antes da senha. Só nome e identificador. */
+    public function loginCompanies(LoginCompanies $companies)
+    {
+        return response()->json($companies->bySystem());
+    }
+
     public function login(Request $request)
     {
         $data = $request->validate([
             'document' => ['nullable', 'string', 'required_without:cpf'],
             'cpf' => ['nullable', 'string', 'required_without:document'],
             'password' => ['required', 'string'],
+            'company_id' => ['nullable', 'string', 'size:30'],
         ]);
         $document = BrazilianDocuments::digits($data['document'] ?? $data['cpf'] ?? '');
         $companyId = null;
@@ -163,14 +171,25 @@ class AuthController extends Controller
             'status' => $user->status === 'bloqueada' ? 'ativa' : $user->status,
         ])->save();
         $companies = $this->companiesFor($user);
+        if (! empty($data['company_id'])) {
+            // Só depois da senha conferida: antes disso, a resposta revelaria a quais empresas o CPF está ligado.
+            if (! in_array($data['company_id'], array_column($companies, 'id'), true)) {
+                return response()->json(['message' => 'Sua conta não está ligada à empresa escolhida. Escolha outra ou fale com o responsável por ela.'], 422);
+            }
+            $companyId = $data['company_id'];
+        }
         $companyId ??= count($companies) === 1 ? $companies[0]->id : null;
         // Login aberto por um sistema (OIDC) segue para o autenticador; aberto direto no /entrar, a pessoa escolhe o sistema.
         $oidcPending = $request->hasSession() && is_array($request->session()->get('oidc_authorization_request'));
         $this->authenticateIntoSession($request, $user, $companyId);
         // A etapa do autenticador logo em seguida não pede a senha outra vez (OidcController::PASSWORD_REUSE_SECONDS).
         // O estado de segundo fator de outra conta não sobrevive à troca de conta na mesma sessão.
-        $request->session()->forget(['oidc_unit_choice', 'oidc_unit_selected', 'oidc_mfa_method', 'oidc_authenticated_at', 'oidc_authenticated_user', 'oidc_recovery_codes_display', OidcController::TOTP_ACCEPTED_KEY]);
+        $request->session()->forget(['oidc_unit_choice', 'oidc_unit_selected', 'oidc_login_company', 'oidc_mfa_method', 'oidc_authenticated_at', 'oidc_authenticated_user', 'oidc_recovery_codes_display', OidcController::TOTP_ACCEPTED_KEY]);
         $request->session()->put('cloud_password_verified_at', now()->timestamp);
+        if (! empty($data['company_id'])) {
+            // O Law oferece só as unidades da empresa escolhida nesta entrada (OidcController::finishAuthorization).
+            $request->session()->put('oidc_login_company', ['user_id' => (string) $user->id, 'company_id' => $companyId]);
+        }
 
         return response()->json([
             'user' => $this->userPayload($user), 'companies' => $companies, 'active_company_id' => $companyId,

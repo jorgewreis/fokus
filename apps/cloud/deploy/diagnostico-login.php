@@ -4,6 +4,7 @@ use App\Services\SubscriptionAccess;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 // Por que o login do Fokus Cloud recusa: só lê o banco, dentro de uma transação somente leitura.
 // Não mostra nome, CPF, e-mail, identificador nem senha: o registro do GitHub é público.
@@ -52,6 +53,24 @@ try {
         $total = (clone $clients)->distinct()->count('company.id');
         $active = (clone $clients)->where('company.status', 'ativa')->where(fn ($query) => SubscriptionAccess::usable($query))->distinct()->count('company.id');
         echo $name.': '.$total.' empresa(s) com assinatura, '.$active." com acesso em uso\n";
+    }
+    // O que a lista de empresas da tela de login encontraria. Sem nomes: só o que decide como cada uma aparece.
+    foreach (['Fokus Law' => ['law', 'fokus-law'], 'Fokus Lead' => ['lead', 'fokus-lead']] as $name => $codes) {
+        $listed = DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')
+            ->join('companies as company', 'company.id', '=', 'subscription.company_id')->whereNull('company.deleted_at')->where('company.status', 'ativa')
+            ->whereIn('product.code', $codes)->where(fn ($query) => SubscriptionAccess::usable($query))->orderBy('company.id')
+            ->get(['company.id', 'company.legal_name', 'company.document_type', 'subscription.public_name'])->unique('id')->values();
+        foreach ($listed as $position => $company) {
+            $people = DB::table('company_memberships')->where('company_id', $company->id)->where('status', 'ativo')->whereNull('deleted_at')->count();
+            echo '   '.$name.' '.($position + 1).': documento '.$company->document_type.'; nome público '.($company->public_name ? 'sim' : 'não')
+                .'; nome de vara judicial '.(preg_match('/\bvara\b/iu', $company->public_name.' '.$company->legal_name) ? 'sim' : 'não')
+                .'; igual ao nome da Vara na tela '.(Str::slug((string) $company->public_name) === 'primeira-vara-crime-de-ilheus' ? 'sim' : 'não')
+                .'; módulo de audiências '.(DB::table('subscription_items as item')->join('modules as module', 'module.id', '=', 'item.module_id')
+                    ->join('subscriptions as owner', 'owner.id', '=', 'item.subscription_id')->where('owner.company_id', $company->id)->whereNull('item.deleted_at')
+                    ->where(fn ($query) => $query->where('module.code', 'like', '%audien%')->orWhere('module.name', 'like', '%udiên%'))->exists() ? 'sim' : 'não')
+                .'; ligada à conta do último acesso '.($last && DB::table('company_memberships')->where('company_id', $company->id)->where('user_id', $last->entity_id)
+                    ->where('status', 'ativo')->whereNull('deleted_at')->exists() ? 'sim' : 'não').'; pessoas ativas '.$people."\n";
+        }
     }
     $lawAddress = (string) config('services.fokus_oidc.redirect_uri');
     echo 'Endereço do módulo novo do Fokus Law configurado: '.($lawAddress !== '' ? 'sim' : 'não')."\n";
