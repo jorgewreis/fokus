@@ -425,6 +425,7 @@ Cada página é declarada uma vez, com:
 | `permission` | Permissão da plataforma exigida (`platform.*`). |
 | `role` | Papel exigido, para áreas restritas a um papel. |
 | `navigation: false` | Página fora do menu, com o motivo em `navigationExclusion`. |
+| `parent` | Página do menu que fica marcada (`aria-current="true"`) quando esta, fora do menu, está aberta. |
 
 Desse registro saem a lista de rotas aceitas pelo router
 (`BackofficeRouteAliases`), o trilho de módulos, o painel e o menu do celular
@@ -647,6 +648,26 @@ foco, basta o âmbar ou o contorno atingir 3:1. Tabela gerada com
    autorizada de `/backoffice/auth/me`.
 9. Criar CSS local somente para um caso exclusivo do shell e registrar a
    razão. Necessidades genéricas pertencem ao repositório `fokus-styles`.
+
+## Páginas em React
+
+A Ficha da empresa (`/backoffice/empresa?id=...`) é a primeira página do
+Backoffice escrita em React e TypeScript. As regras das próximas são as mesmas:
+
+- O código fica em `resources/js/backoffice/<página>/`, e a entrada
+  (`index.tsx`) exporta `mount(root, context)` e devolve a função de descarte,
+  como qualquer outro módulo. O tipo do contexto está em
+  `resources/js/backoffice/page-context.ts`.
+- `npm run backoffice:react:build` confere os tipos e grava o módulo em
+  `public/backoffice/assets/js/<página>-page.js`. Esse arquivo é versionado,
+  porque a publicação não roda npm, e não deve ser editado à mão. O
+  `backoffice:contract:check` falha se ele estiver desatualizado.
+- Cada página leva a sua cópia do React. Ao criar a segunda, separe o React em
+  um arquivo comum antes de repetir o peso.
+- O fragmento HTML traz só o `<main>` e o `<link>` da folha da página. Classes,
+  tokens e ícones são os mesmos das demais páginas.
+- O que a página precisa para abrir vai no endereço, e outra página a abre com
+  `context.router.navigate(id, { search: "?id=..." })`.
 
 ## Contrato imutável de ciclo de vida
 

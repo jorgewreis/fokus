@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261215-rei-792-etapa-6-modo-escuro";
+    const ASSET_VERSION = "20261224-ficha-da-empresa";
     const ICON_BASE = "/backoffice/assets/icons/";
     const ICON_VERSION = "20260915-sidebar-icons-v2";
 
@@ -31,6 +31,7 @@
      * - module: módulo ES da página, quando ela já saiu do script legado;
      * - permission: permissão da plataforma exigida (context.admin.permissions);
      * - role: papel exigido, para áreas restritas a um papel;
+     * - parent: página do menu que fica marcada quando esta, fora do menu, está aberta;
      * - navigation: false só para página que fica fora do menu, com o motivo
      *   em navigationExclusion.
      */
@@ -45,6 +46,7 @@
     const pageList = [
         { id: "platform-dashboard-final", route: "painel", label: "Dashboard", group: "inicio", icon: "Layout-Dashboard--Streamline-Ultimate.png" },
         { id: "companies", route: "empresas", label: "Empresas", group: "cadastros", icon: "Small-Office-Tall-Building--Streamline-Ultimate.png", module: "/backoffice/assets/js/companies-page.js" },
+        { id: "company-record", route: "empresa", label: "Ficha da empresa", group: "cadastros", parent: "companies", icon: "Small-Office-Tall-Building--Streamline-Ultimate.png", module: "/backoffice/assets/js/company-record-page.js", permission: "platform.companies.view", navigation: false, navigationExclusion: "Mostra uma empresa: abre pelo nome dela na lista de Empresas." },
         { id: "users", route: "usuarios", aliases: ["seguranca"], label: "Usuários", group: "cadastros", icon: "Multiple-Actions-Setting--Streamline-Ultimate.png", module: "/backoffice/assets/js/users-page.js", permission: "platform.users.view" },
         { id: "product-interests", route: "interesses", aliases: ["product-interests"], label: "Interessados", group: "cadastros", icon: "Programming-User-Chat--Streamline-Ultimate.png", permission: "platform.product_interests.manage" },
         { id: "catalog-overview", route: "visao-geral-catalogo", label: "Visão geral", group: "catalogo", icon: "Layout-Dashboard-1--Streamline-Ultimate.png", module: "/backoffice/assets/js/catalog-overview-page.js", permission: "platform.catalog.manage" },
@@ -100,7 +102,8 @@
 
     const pageLink = (page, activePageId, { className, sidebar }) => {
         const current = page.id === activePageId;
-        return `<li><a class="${className}${current ? " is-active" : ""}" href="${escapeHtml(pageHref(page))}" data-page-link="${escapeHtml(page.id)}"${sidebar ? ` data-sidebar-item="${escapeHtml(page.id)}"` : ""}${current ? ' aria-current="page"' : ""}>`
+        const parent = !current && pages[activePageId]?.parent === page.id;
+        return `<li><a class="${className}${current || parent ? " is-active" : ""}" href="${escapeHtml(pageHref(page))}" data-page-link="${escapeHtml(page.id)}"${sidebar ? ` data-sidebar-item="${escapeHtml(page.id)}"` : ""}${current ? ' aria-current="page"' : parent ? ' aria-current="true"' : ""}>`
             + `<img class="${className}-icon" src="${escapeHtml(iconSrc(page.icon))}" alt="" width="18" height="18" />`
             + `<span class="${className}-label">${escapeHtml(page.label)}</span></a></li>`;
     };
@@ -142,6 +145,7 @@
             this.abortController = null;
             this.disposeCurrent = null;
             this.currentPage = null;
+            this.currentSearch = "";
             this.navigationId = 0;
             this.leaveGuard = null;
             this.leavePending = null;
@@ -200,11 +204,11 @@
             return canAccessPage(page, this.admin, this.permissions());
         }
 
-        async navigate(pageId, { history: updateHistory = true, popState = false } = {}) {
+        async navigate(pageId, { history: updateHistory = true, popState = false, search = "" } = {}) {
             if (this.leaveGuard && this.currentPage && !await this.confirmLeave()) {
                 // O botão voltar do navegador já trocou o endereço: devolve o da página que ficou.
                 const current = pages[this.currentPage];
-                if (popState && current) window.history.pushState({ backofficePage: this.currentPage }, "", `/backoffice/${current.route}`);
+                if (popState && current) window.history.pushState({ backofficePage: this.currentPage }, "", `/backoffice/${current.route}${this.currentSearch}`);
                 return;
             }
             const page = pages[pageId];
@@ -226,9 +230,12 @@
             this.setActivePage(allowedPageId);
             this.showLoading();
 
-            if (updateHistory && location.pathname !== `/backoffice/${allowedPage.route}`) {
-                window.history.pushState({ backofficePage: allowedPageId }, "", `/backoffice/${allowedPage.route}`);
+            // search leva o que a página precisa para abrir, como ?id= na ficha da empresa.
+            const address = `/backoffice/${allowedPage.route}`;
+            if (updateHistory && (location.pathname !== address || (search && location.search !== search))) {
+                window.history.pushState({ backofficePage: allowedPageId }, "", `${address}${search}`);
             }
+            this.currentSearch = location.search;
 
             try {
                 const response = await fetch(`/backoffice/pages/${allowedPage.fragment}.html?v=${ASSET_VERSION}`, {

@@ -25,8 +25,10 @@ final class LawUnitProjection
         'operator' => 'server',
     ];
 
-    /** Projeta todas as lotações do vínculo que possuem setor ligado ao Law. Retorna quantas foram enviadas. */
-    public function forMembership(string $membershipId): int
+    public function __construct(private readonly LawUnitDeliveries $deliveries) {}
+
+    /** Projeta as lotações do vínculo em setores ligados ao Law, ou só a do setor informado. Retorna quantas foram enviadas. */
+    public function forMembership(string $membershipId, ?string $cloudUnitId = null): int
     {
         $settings = config('services.law_api');
         if (empty($settings['url']) || empty($settings['issuer']) || empty($settings['projection_secret'])) {
@@ -44,6 +46,7 @@ final class LawUnitProjection
             ->where('lum.company_membership_id', $membershipId)
             ->whereNotNull('unit.law_unit_id')
             ->whereNotNull('unit.law_organization_id')
+            ->when($cloudUnitId !== null, fn ($query) => $query->where('unit.id', $cloudUnitId))
             ->get([
                 'membership.user_id as subject', 'unit.law_organization_id', 'unit.law_unit_id',
                 'role.code as role_code', 'lum.status as status', 'lum.id as id', 'lum.company_id as company_id',
@@ -63,7 +66,9 @@ final class LawUnitProjection
             $membership = (object) ['id' => $row->id, 'status' => $row->status, 'deleted_at' => $row->deleted_at, 'company_membership_id' => $row->company_membership_id,
                 'law_access_role_id' => $row->law_access_role_id, 'valid_until' => $row->valid_until, 'law_unit_id' => $row->cloud_unit_id, 'company_id' => $row->company_id];
             $validUntil = $active && app(LawAccessLifecycle::class)->protectedFromExpiry($membership) ? null : $row->valid_until;
-            if ($this->send((string) $row->subject, (string) $row->law_organization_id, (string) $row->law_unit_id, $roleCode, $row->bond_type, $validUntil)) {
+            [$accepted, $httpStatus] = $this->send((string) $row->subject, (string) $row->law_organization_id, (string) $row->law_unit_id, $roleCode, $row->bond_type, $validUntil);
+            $this->deliveries->record((string) $row->company_id, (string) $row->cloud_unit_id, LawUnitDeliveries::MEMBERSHIP, $accepted, $httpStatus, $membershipId);
+            if ($accepted) {
                 $sent++;
             }
         }
@@ -71,7 +76,8 @@ final class LawUnitProjection
         return $sent;
     }
 
-    private function send(string $subject, string $organizationId, string $unitId, ?string $roleCode, ?string $bondType, ?string $validUntil): bool
+    /** @return array{bool, ?int} aceito pelo Law e o código HTTP, nulo quando não houve resposta */
+    private function send(string $subject, string $organizationId, string $unitId, ?string $roleCode, ?string $bondType, ?string $validUntil): array
     {
         $settings = config('services.law_api');
         $issuer = (string) $settings['issuer'];
@@ -89,15 +95,15 @@ final class LawUnitProjection
         } catch (ConnectionException $exception) {
             Log::error('Projeção de lotação no Law não concluída: Law inacessível.', ['unit_id' => $unitId, 'error' => $exception->getMessage()]);
 
-            return false;
+            return [false, null];
         }
 
         if (! $response->successful()) {
             Log::error('Projeção de lotação no Law não concluída.', ['status' => $response->status(), 'unit_id' => $unitId]);
 
-            return false;
+            return [false, $response->status()];
         }
 
-        return true;
+        return [true, $response->status()];
     }
 }

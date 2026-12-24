@@ -37,6 +37,10 @@ Este arquivo deve descrever tabelas, colunas, tipos, obrigatoriedade e significa
 | law_unit_memberships | law_access_role_id | string | Sim | Perfil associado ao vínculo usuário-empresa naquele setor. |
 | law_unit_memberships | status | enum | Sim | Estado do acesso ao setor: `pendente`, `ativo`, `suspenso` ou `removido`. |
 | law_unit_memberships | version | integer | Sim | Versão para concorrência otimista de atribuições de acesso. |
+| law_unit_deliveries | kind | enum | Sim | O que o Cloud enviou ao Law: `resumo` (plano e módulos da unidade) ou `lotacao` (acesso de uma pessoa). |
+| law_unit_deliveries | status | enum | Sim | Resultado do envio: `aceito` ou `falhou`. |
+| law_unit_deliveries | reason | enum | Não | Motivo da falha: `sem_resposta` ou `recusado`, este com o código em `http_status`. |
+| law_unit_deliveries | content | json | Não | Plano e módulos do resumo aceito; nunca guarda dados pessoais nem texto de erro. |
 | law_cases | operational_status | enum | Sim | Estado operacional interno do processo: `active`, `pending`, `suspended`, `archived` ou `cancelled`. |
 | law_cases | official_status_code | string | Nao | Codigo/situacao oficial sincronizada de fonte externa, sem controlar o status interno. |
 | law_cases | official_status_text | string | Nao | Situacao oficial; inicia provisoriamente como `Em andamento` enquanto a consulta Datajud está pendente. |

@@ -281,15 +281,23 @@ test('Empresas: atualização da lista com o foco numa linha mantém o foco nela
     await page.goto('/backoffice/empresas');
     await expect(page.locator('#company-list tr')).toHaveCount(3);
     const edit = page.getByRole('button', { name: 'Editar empresa Beta Imóveis Ltda', exact: true });
-    await tabUntil(page, edit, { limit: 20 });
+    await tabUntil(page, edit, { limit: 22 });
     // Um redesenho vindo de fora (outra aba concluiu a operação, filtro reenviado) troca as linhas.
     state.companies.unshift(base('CMP_NOVA', 'Nova Empresa Ltda', 'ativa'));
     await page.locator('#company-filter-form').evaluate((form) => form.requestSubmit());
     await expect(page.locator('#company-list tr')).toHaveCount(4);
     await expect(edit).toBeFocused();
+    // O nome, que abre a ficha, também guarda o foco.
+    const record = page.getByRole('link', { name: 'Beta Imóveis Ltda', exact: true });
+    await record.focus();
+    await page.locator('#company-filter-form').evaluate((form) => form.requestSubmit());
+    await expect.poll(() => state.listRequests).toBe(3);
+    await expect(page.locator('#company-list tr')).toHaveCount(4);
+    await expect(page.locator('[data-fs-datatable-loading]')).toBeHidden();
+    await expect(record).toBeFocused();
     // Com o foco fora da lista, o redesenho não o move.
     await page.locator('#company-query').focus();
     await page.locator('#company-filter-form').evaluate((form) => form.requestSubmit());
-    await expect.poll(() => state.listRequests).toBe(3);
+    await expect.poll(() => state.listRequests).toBe(4);
     await expect(page.locator('#company-query')).toBeFocused();
 });

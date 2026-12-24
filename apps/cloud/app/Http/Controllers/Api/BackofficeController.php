@@ -12,6 +12,9 @@ use App\Services\CatalogManager;
 use App\Services\CatalogPricing;
 use App\Services\CompanyIdempotencyFactory;
 use App\Services\CompanyIdempotencyMutation;
+use App\Services\LawUnitDeliveries;
+use App\Services\LawUnitProjection;
+use App\Services\LawUnitSummaryProjection;
 use App\Services\LawUsageMeter;
 use App\Services\MercadoPagoClient;
 use App\Services\PasswordSecurity;
@@ -818,6 +821,83 @@ class BackofficeController extends Controller
             'subscriptions' => $subscriptions->map(fn (object $subscription): array => $this->subscriptionPayload($subscription, true))->values(),
             'usage' => DB::table('usage_snapshots as usage')->join('products as product', 'product.id', '=', 'usage.product_id')->where('usage.company_id', $company)->select('usage.*', 'product.name as product_name')->latest('reported_on')->limit(30)->get(),
         ]);
+    }
+
+    /** Ficha da empresa: resumo, contrato e situação das unidades diante do Fokus Law, sem CPF nem documento completos. */
+    public function companyRecord(Request $request, string $company, PlatformAudit $audit, LawUnitDeliveries $deliveries, LawUnitSummaryProjection $summary)
+    {
+        $entity = DB::table('companies')->where('id', $company)->whereNull('deleted_at')->first();
+        abort_unless($entity, 404, 'Empresa não encontrada.');
+        $audit->record($request->user()->id, 'backoffice.company_viewed', 'company', $company, $company, request: $request);
+
+        $admin = DB::table('company_memberships as membership')->join('users as user', 'user.id', '=', 'membership.user_id')
+            ->join('roles as role', 'role.id', '=', 'membership.role_id')
+            ->where('membership.company_id', $company)->where('membership.status', 'ativo')->whereNull('membership.deleted_at')
+            ->where('role.code', 'admin')->orderBy('membership.created_at')->first(['user.name', 'user.email']);
+        $subscriptions = DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')
+            ->where('subscription.company_id', $company)->whereNull('subscription.deleted_at')
+            ->select('subscription.*', 'product.code as product_code', 'product.name as product_name')
+            ->orderByRaw("CASE WHEN subscription.status = 'encerrada' THEN 1 ELSE 0 END")->orderByDesc('subscription.created_at')->get();
+        $contract = $summary->subscription($company);
+
+        return response()->json([
+            'company' => [
+                'id' => $entity->id, 'legal_name' => $entity->legal_name, 'status' => $entity->status, 'created_at' => $entity->created_at,
+                'document_type' => $entity->document_type, 'document_masked' => $this->maskDocument($entity->document_type, $entity->document_number),
+                'admin' => $admin ? ['name' => $admin->name, 'email_masked' => $this->maskEmail($admin->email)] : null,
+            ],
+            'people' => DB::table('company_memberships')->where('company_id', $company)->where('status', 'ativo')->whereNull('deleted_at')->count(),
+            'subscriptions' => $subscriptions->map(fn (object $subscription): array => $this->subscriptionPayload($subscription))->values(),
+            'activity' => $this->companyActivity($company),
+            'law' => [
+                'enabled' => $summary->enabled(),
+                'contract' => $contract['status'] === 'none' ? null : array_diff_key($contract, ['offers' => true]),
+                'units' => $deliveries->unitsFor($company, $contract['modules']),
+            ],
+            'can_resend' => $request->user()->hasPermission('platform.companies.manage'),
+        ]);
+    }
+
+    /** Reenvia ao Law o resumo e as lotações de uma unidade. O Law grava de forma idempotente. */
+    public function resendLawUnit(Request $request, string $company, string $unit, PlatformAudit $audit, LawUnitDeliveries $deliveries, LawUnitSummaryProjection $summary, LawUnitProjection $people)
+    {
+        $entity = DB::table('law_units')->where('id', $unit)->where('company_id', $company)->first();
+        abort_unless($entity, 404, 'Unidade não encontrada nesta empresa.');
+        abort_if($entity->law_organization_id === null || $entity->law_unit_id === null, 422, 'Esta unidade ainda não está ligada ao Fokus Law.');
+        abort_unless($summary->enabled(), 503, 'O envio ao Fokus Law não está configurado neste ambiente.');
+
+        $accepted = $summary->forUnit($company, $unit);
+        if ($accepted) {
+            // Cada envio espera até 5 segundos; o limite evita prender a tela quando o Law fica lento no meio.
+            $deadline = microtime(true) + 20;
+            $memberships = DB::table('law_unit_memberships')->where('law_unit_id', $unit)->distinct()->pluck('company_membership_id');
+            foreach ($memberships as $membership) {
+                if (microtime(true) > $deadline) {
+                    $accepted = false;
+                    break;
+                }
+                $accepted = $people->forMembership((string) $membership, $unit) > 0 && $accepted;
+            }
+        }
+        $audit->record($request->user()->id, 'backoffice.law_unit_resent', 'law_unit', $unit, $company, metadata: ['accepted' => $accepted], request: $request);
+
+        return response()->json(['accepted' => $accepted, 'unit' => $deliveries->unitPayload($entity, $summary->subscription($company)['modules'])]);
+    }
+
+    /** Últimos pagamentos e mudanças de contrato da empresa, do mais recente ao mais antigo. */
+    private function companyActivity(string $company): array
+    {
+        $payments = DB::table('payments')->join('subscriptions as subscription', 'subscription.id', '=', 'payments.subscription_id')
+            ->where('subscription.company_id', $company)->orderByDesc('payments.created_at')->limit(6)
+            ->get(['payments.id', 'payments.status', 'payments.amount', 'payments.created_at'])
+            ->map(fn (object $row): array => ['id' => $row->id, 'type' => 'pagamento', 'status' => $row->status, 'amount' => (float) $row->amount, 'at' => $row->created_at]);
+        $changes = DB::table('subscription_changes as change')->join('subscriptions as subscription', 'subscription.id', '=', 'change.subscription_id')
+            ->where('subscription.company_id', $company)->orderByDesc('change.created_at')->limit(6)
+            ->get(['change.id', 'change.type', 'change.status', 'change.created_at'])
+            ->map(fn (object $row): array => ['id' => $row->id, 'type' => $row->type, 'status' => $row->status, 'amount' => null, 'at' => $row->created_at]);
+
+        return $payments->concat($changes)->sortByDesc('at')->take(6)
+            ->map(fn (array $item): array => [...$item, 'at' => Carbon::parse($item['at'])->toIso8601String()])->values()->all();
     }
 
     public function subscriptions(Request $request, PlatformAudit $audit)

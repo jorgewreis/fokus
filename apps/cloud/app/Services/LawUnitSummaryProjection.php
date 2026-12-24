@@ -18,6 +18,8 @@ final class LawUnitSummaryProjection
 {
     private const TIMEZONE = 'America/Bahia';
 
+    public function __construct(private readonly LawUnitDeliveries $deliveries) {}
+
     /** Situação da assinatura no Cloud para o vocabulário do Law. */
     private const STATUS_MAP = [
         'ativa' => 'active',
@@ -110,7 +112,8 @@ final class LawUnitSummaryProjection
         ]);
     }
 
-    private function subscription(string $companyId): array
+    /** Plano, situação e módulos do Law contratados pela empresa, como seguem no resumo. */
+    public function subscription(string $companyId): array
     {
         $product = DB::table('products')->where('code', 'law')->first(['id']);
         $subscription = $product === null ? null : DB::table('subscriptions')
@@ -188,10 +191,18 @@ final class LawUnitSummaryProjection
         return $date->copy()->setTimezone(self::TIMEZONE)->toDateString();
     }
 
+    /** O envio ao Law depende do endereço, do emissor e do segredo configurados. */
+    public function enabled(): bool
+    {
+        $settings = config('services.law_api');
+
+        return ! empty($settings['url']) && ! empty($settings['issuer']) && ! empty($settings['projection_secret']);
+    }
+
     private function send(object $unit): bool
     {
         $settings = config('services.law_api');
-        if (empty($settings['url']) || empty($settings['issuer']) || empty($settings['projection_secret'])) {
+        if (! $this->enabled()) {
             Log::warning('Envio do resumo da unidade ao Law desativado: configuração ausente.');
 
             return false;
@@ -200,7 +211,10 @@ final class LawUnitSummaryProjection
         $issuer = (string) $settings['issuer'];
         $organizationId = (string) $unit->law_organization_id;
         $unitId = (string) $unit->law_unit_id;
-        $encoded = base64_encode(json_encode($this->payload($unit), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        $payload = $this->payload($unit);
+        $content = array_intersect_key($payload['subscription'], array_flip(['plan_code', 'plan_name', 'status', 'modules']));
+        $record = fn (bool $accepted, ?int $status = null) => $this->deliveries->record((string) $unit->company_id, (string) $unit->id, LawUnitDeliveries::SUMMARY, $accepted, $status, content: $content);
+        $encoded = base64_encode(json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
         $headers = LawInternalSignature::headers((string) $settings['projection_secret'], '/internal/unit-summaries', [$issuer, $organizationId, $unitId, $encoded]);
 
         try {
@@ -211,15 +225,18 @@ final class LawUnitSummaryProjection
                 ]);
         } catch (\Throwable $exception) {
             Log::error('Resumo da unidade não enviado ao Law.', ['unit_id' => $unitId, 'erro' => $exception::class]);
+            $record(false);
 
             return false;
         }
 
         if (! $response->successful()) {
             Log::error('Resumo da unidade recusado pelo Law.', ['status' => $response->status(), 'unit_id' => $unitId]);
+            $record(false, $response->status());
 
             return false;
         }
+        $record(true, $response->status());
 
         return true;
     }

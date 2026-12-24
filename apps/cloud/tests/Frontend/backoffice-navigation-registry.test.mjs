@@ -66,8 +66,8 @@ test('registro declara rota, rótulo, ícone, grupo e regra de acesso de cada p�
         if (page.navigation === false) assert.ok(page.navigationExclusion, `${page.id} precisa explicar por que fica fora do menu`);
         else assert.ok(groupIds.includes(page.group), `${page.id} em grupo inexistente`);
     }
-    // A única página fora do menu é a vitrine de componentes.
-    assert.deepEqual(Object.values(registry).filter((page) => page.navigation === false).map((page) => page.id), ['ui-components']);
+    // Fora do menu só a ficha, que abre pela lista de Empresas, e a vitrine de componentes.
+    assert.deepEqual(Object.values(registry).filter((page) => page.navigation === false).map((page) => page.id), ['company-record', 'ui-components']);
     // Endereços antigos continuam válidos (REI-793).
     assert.deepEqual(
         Object.fromEntries(['catalogo', 'modules', 'billing', 'seguranca', 'product-interests'].map((route) => [route, aliases[route]])),
@@ -80,6 +80,8 @@ test('regras de acesso do registro são as mesmas de antes do trilho', () => {
     assert.deepEqual(rules, {
         'platform-dashboard-final': [null, null],
         companies: [null, null],
+        // Ficha da empresa, com a permissão do endpoint /companies/{id}/record.
+        'company-record': ['platform.companies.view', null],
         users: ['platform.users.view', null],
         'product-interests': ['platform.product_interests.manage', null],
         'catalog-overview': ['platform.catalog.manage', null],
@@ -143,6 +145,14 @@ for (const [name, profile] of Object.entries(profiles)) {
         delete sandbox.window.__backofficePermissions;
     });
 }
+
+test('a ficha da empresa mantém Empresas marcada no painel, sem dizer que é a página atual', () => {
+    const model = navigation.model(profiles.superadministrador.admin, new Set(profiles.superadministrador.permissions));
+    const panel = navigation.panelMarkup(model, 'company-record');
+    assert.match(panel, /class="admin-panel__link is-active" href="\/backoffice\/empresas"[^>]*aria-current="true"/);
+    assert.ok(!panel.includes('aria-current="page"'));
+    assert.match(navigation.railMarkup(model, 'company-record'), /is-active"[^>]*data-rail-group="cadastros"/);
+});
 
 test('rótulos e rotas saem escapados no HTML do menu', () => {
     const model = [{ id: 'x', label: '<b>"Grupo"</b>', icon: 'a.png', pages: [{ id: 'p"1', route: 'r', label: '<script>&', icon: 'b.png' }] }];
