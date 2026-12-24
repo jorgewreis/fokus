@@ -208,8 +208,10 @@ class AuthController extends Controller
         $lawCallback = (string) config('services.fokus_oidc.redirect_uri');
         $lawOrigin = $lawCallback !== '' ? parse_url($lawCallback, PHP_URL_SCHEME).'://'.parse_url($lawCallback, PHP_URL_HOST)
             .(parse_url($lawCallback, PHP_URL_PORT) ? ':'.parse_url($lawCallback, PHP_URL_PORT) : '') : null;
-        if ($lawOrigin && array_intersect($codes, ['law', 'fokus-law'])) {
-            $systems[] = ['code' => 'law', 'name' => 'Fokus Law', 'url' => $lawOrigin.'/auth/login'];
+        // Sem o endereço do módulo novo configurado, o Law é o do próprio Cloud. Deixar o sistema de fora da lista
+        // fazia quem assina Law e Lead cair no Lead mesmo tendo escolhido o Law (24/12/2026).
+        if (array_intersect($codes, ['law', 'fokus-law'])) {
+            $systems[] = ['code' => 'law', 'name' => 'Fokus Law', 'url' => $lawOrigin ? $lawOrigin.'/auth/login' : '/portal/fokus-law'];
         }
         if (array_intersect($codes, ['lead', 'fokus-lead'])) {
             $systems[] = ['code' => 'lead', 'name' => 'Fokus Lead', 'url' => '/portal/fokus-lead'];

@@ -1,0 +1,61 @@
+<?php
+
+use App\Services\SubscriptionAccess;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+
+// Por que o login do Fokus Cloud recusa: só lê o banco, dentro de uma transação somente leitura.
+// Não mostra nome, CPF, e-mail, identificador nem senha: o registro do GitHub é público.
+// Uso pelo GitHub: "Read-only production server diagnostics", escopo login.
+$root = realpath($argv[1] ?? '.');
+require $root.'/vendor/autoload.php';
+$app = require $root.'/bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+$when = fn ($value): string => $value ? Carbon::parse($value, config('app.timezone'))->setTimezone('America/Bahia')->format('d/m H:i') : 'nunca';
+DB::statement('SET SESSION TRANSACTION READ ONLY');
+DB::beginTransaction();
+try {
+    $events = fn (string $action) => DB::table('platform_audit_events')->where('action', $action);
+    $recent = $events('customer.login_failed')->where('created_at', '>=', now()->subHours(3))->orderByDesc('created_at')->limit(8)->get(['entity_id', 'created_at']);
+    echo "=== Login do Fokus Cloud em produção (só leitura) ===\n";
+    echo 'Recusas nas últimas 3 horas (até 8): '.$recent->count()."\n";
+    foreach ($recent as $event) {
+        $user = $event->entity_id ? DB::table('users')->where('id', $event->entity_id)->first(['password', 'status', 'locked_until']) : null;
+        $format = $user && $user->password ? password_get_info($user->password)['algoName'] : 'sem senha';
+        echo '   '.$when($event->created_at).': '.($user
+            ? 'conta existe; situação '.$user->status.'; '.($user->locked_until && now()->lt(Carbon::parse($user->locked_until)) ? 'BLOQUEADA até '.$when($user->locked_until) : 'sem bloqueio').'; formato da senha '.$format
+                .'; último acesso aceito em '.$when($events('customer.login_succeeded')->where('entity_id', $event->entity_id)->max('created_at'))
+            : 'NÃO há conta com esse CPF em produção')."\n";
+    }
+    echo 'Último acesso aceito de qualquer conta: '.$when($events('customer.login_succeeded')->max('created_at'))."\n";
+    // Sistemas a que chega a conta do último acesso aceito, pelas mesmas regras do login. Sem nomes de empresa.
+    $last = $events('customer.login_succeeded')->orderByDesc('created_at')->first(['entity_id', 'created_at']);
+    if ($last) {
+        $links = DB::table('company_memberships as membership')->join('companies as company', 'company.id', '=', 'membership.company_id')
+            ->where('membership.user_id', $last->entity_id)->whereNull('membership.deleted_at')->whereNull('company.deleted_at')
+            ->orderBy('company.id')->get(['company.id', 'company.status', 'membership.status as link']);
+        echo "Conta do último acesso aceito:\n";
+        foreach ($links as $position => $company) {
+            $products = DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')
+                ->where('subscription.company_id', $company->id)->get(['product.code', 'subscription.status', 'subscription.id']);
+            $usable = DB::table('subscriptions as subscription')->where('subscription.company_id', $company->id)
+                ->where(fn ($query) => SubscriptionAccess::usable($query))->pluck('subscription.id')->all();
+            echo '   empresa '.($position + 1).' ('.$company->status.', vínculo '.$company->link.'): '.($products
+                ->map(fn ($item) => $item->code.' '.$item->status.(in_array($item->id, $usable, true) ? '' : ' (sem acesso)'))->implode(', ') ?: 'sem assinatura')."\n";
+        }
+    }
+    foreach (['Fokus Law' => ['law', 'fokus-law'], 'Fokus Lead' => ['lead', 'fokus-lead']] as $name => $codes) {
+        $clients = DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')
+            ->join('companies as company', 'company.id', '=', 'subscription.company_id')->whereNull('company.deleted_at')->whereIn('product.code', $codes);
+        $total = (clone $clients)->distinct()->count('company.id');
+        $active = (clone $clients)->where('company.status', 'ativa')->where(fn ($query) => SubscriptionAccess::usable($query))->distinct()->count('company.id');
+        echo $name.': '.$total.' empresa(s) com assinatura, '.$active." com acesso em uso\n";
+    }
+    $lawAddress = (string) config('services.fokus_oidc.redirect_uri');
+    echo 'Endereço do módulo novo do Fokus Law configurado: '.($lawAddress !== '' ? 'sim' : 'não')."\n";
+} finally {
+    DB::rollBack();
+}
+echo "RESULTADO: fim\n";

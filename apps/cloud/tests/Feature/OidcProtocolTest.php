@@ -246,6 +246,8 @@ class OidcProtocolTest extends TestCase
 
     public function test_recent_authenticator_confirmation_is_reused_by_a_new_authorization_request_of_the_same_session(): void
     {
+        // Relógio parado: a comparação abaixo é em segundos e falhava quando o segundo virava no meio do teste.
+        $this->freezeSecond();
         $user = $this->mfaUser('USR'.str_repeat('C', 27), '12345678903');
         $query = $this->authorizationQuery();
 
