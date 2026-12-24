@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { authorization, list, mockApi, row, signedIn } from './support';
 
 const waiting = row({ id: 'waiting', title: 'Preparar mandado', nextStages: [{ code: 'done', name: 'Encerrada' }] });
@@ -13,6 +13,20 @@ async function openBoard(page: Page) {
   await page.getByRole('button', { name: 'Quadro' }).click();
 }
 const column = (page: Page, name: RegExp) => page.getByRole('region', { name });
+/** Um ponto do cartão fora dos botões dele: o título e o menu não soltam o cartão. */
+async function press(page: Page, card: Locator) {
+  await card.scrollIntoViewIfNeeded();
+  const box = (await card.boundingBox())!;
+  await page.mouse.move(box.x + box.width - 8, box.y + box.height - 5);
+  await page.mouse.down();
+}
+/** Segura o cartão pelos dois segundos e o leva até a coluna. */
+async function holdAndDrag(page: Page, card: Locator, target: Locator) {
+  await press(page, card);
+  await expect(card).toHaveClass(/is-dragging/);
+  await target.hover({ position: { x: 40, y: 60 }, force: true });
+  await page.mouse.up();
+}
 
 test('shows the tasks by stage with the same filters and asks for more of them', async ({ page }) => {
   const calls = await mockApi(page, replies);
@@ -56,12 +70,66 @@ test('moves a task by dragging and opens the same panel of the list', async ({ p
     'GET /workspaces/space/work-items/waiting/stage-history': { status: 200, body: [] },
   });
   await openBoard(page);
-  await page.locator('.task-card', { hasText: 'Preparar mandado' }).dragTo(column(page, /^Encerrada/));
+  await holdAndDrag(page, page.locator('.task-board .task-card', { hasText: 'Preparar mandado' }), column(page, /^Encerrada/));
   await expect(page.getByRole('status').getByText('“Preparar mandado” movida para Encerrada.')).toBeVisible();
   expect(calls.filter((call) => call.key === 'PATCH /workspaces/space/work-items/waiting/stage')).toHaveLength(1);
 
   await page.getByRole('button', { name: 'Preparar mandado', exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('heading', { name: 'Detalhes da tarefa' })).toBeVisible();
+});
+
+test('keeps the card in place until it is held for two seconds (Jorge, 24/12/2026)', async ({ page }) => {
+  const calls = await mockApi(page, { ...replies, 'PATCH /workspaces/space/work-items/waiting/stage': { status: 204 } });
+  await openBoard(page);
+  const card = page.locator('.task-board .task-card', { hasText: 'Preparar mandado' });
+  const done = column(page, /^Encerrada/);
+  // Mover logo é rolar ou selecionar, não arrastar.
+  await press(page, card);
+  await done.hover({ position: { x: 40, y: 60 } });
+  await page.waitForTimeout(2300);
+  await expect(card).not.toHaveClass(/is-dragging/);
+  await page.mouse.up();
+  // Um segundo e meio ainda não solta; a barra mostra a espera.
+  await press(page, card);
+  await expect(card).toHaveAttribute('data-holding', '');
+  await page.waitForTimeout(1500);
+  await expect(card).not.toHaveClass(/is-dragging/);
+  await expect(card).toHaveClass(/is-dragging/);
+  await expect(page.locator('.task-card-preview')).toHaveCount(1);
+  // Esc desiste, e soltar depois não move.
+  await done.hover({ position: { x: 40, y: 60 } });
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.task-card-preview')).toHaveCount(0);
+  await page.mouse.up();
+  await expect(card).not.toHaveClass(/is-dragging/);
+  expect(calls.some((call) => call.key.startsWith('PATCH'))).toBe(false);
+});
+
+test.describe('on a touch screen', () => {
+  test.use({ hasTouch: true, viewport: { width: 820, height: 900 } });
+  test('moves the card held by the finger for two seconds, without scrolling the page', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'o toque real só é simulado pelo protocolo do Chromium');
+    const calls = await mockApi(page, { ...replies, 'PATCH /workspaces/space/work-items/waiting/stage': { status: 204 } });
+    await openBoard(page);
+    const card = page.locator('.task-board .task-card', { hasText: 'Preparar mandado' });
+    const done = column(page, /^Encerrada/);
+    await done.scrollIntoViewIfNeeded();
+    const from = (await card.boundingBox())!;
+    const to = (await done.boundingBox())!;
+    const scroll = await page.evaluate(() => window.scrollY);
+    const touch = await page.context().newCDPSession(page);
+    const at = (x: number, y: number) => [{ x: Math.round(x), y: Math.round(y) }];
+    const start = { x: from.x + from.width - 8, y: from.y + from.height - 5 };
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(start.x, start.y) });
+    await expect(card).toHaveClass(/is-dragging/);
+    for (let step = 1; step <= 8; step += 1) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(start.x + ((to.x + 40 - start.x) * step) / 8, start.y + ((to.y + 60 - start.y) * step) / 8) });
+    }
+    await expect(done.locator('.task-board__drop--allowed')).toHaveCount(1);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect.poll(() => calls.find((call) => call.key === 'PATCH /workspaces/space/work-items/waiting/stage')?.body).toEqual({ stage: 'done' });
+  });
 });
 
 test('represents missing move permission without offering drag or keyboard moves', async ({ page }) => {
@@ -111,7 +179,7 @@ test('concludes a task that numbers nothing at once, without asking anything', a
     'PATCH /workspaces/space/work-items/send/stage': { status: 204 },
   });
   await openBoard(page);
-  await page.locator('.task-card', { hasText: 'Enviar ofício' }).dragTo(column(page, /^Concluída/));
+  await holdAndDrag(page, page.locator('.task-board .task-card', { hasText: 'Enviar ofício' }), column(page, /^Concluída/));
   await expect.poll(() => calls.find((call) => call.key === 'PATCH /workspaces/space/work-items/send/stage')?.body).toEqual({ stage: 'completed' });
   await expect(page.getByRole('dialog', { name: 'Concluir tarefa' })).toHaveCount(0);
 });
@@ -147,7 +215,7 @@ test('moves the card at once and keeps it there when the server accepts', async 
     },
   });
   await openBoard(page);
-  await page.locator('.task-card', { hasText: 'Preparar mandado' }).dragTo(column(page, /^Encerrada/));
+  await holdAndDrag(page, page.locator('.task-board .task-card', { hasText: 'Preparar mandado' }), column(page, /^Encerrada/));
   // Before the server answers, the card and the counts already show the move, and the card says it is waiting.
   const card = column(page, /^Encerrada: 2 tarefas/).locator('.task-card', { hasText: 'Preparar mandado' });
   await expect(card).toHaveAttribute('aria-busy', 'true');
@@ -168,7 +236,7 @@ test('brings the card back to its column when the server refuses the move', asyn
     }),
   });
   await openBoard(page);
-  await page.locator('.task-card', { hasText: 'Preparar mandado' }).dragTo(column(page, /^Encerrada/));
+  await holdAndDrag(page, page.locator('.task-board .task-card', { hasText: 'Preparar mandado' }), column(page, /^Encerrada/));
   await expect(column(page, /^Encerrada: 2 tarefas/)).toBeVisible();
   await expect.poll(() => release !== undefined).toBe(true);
   release?.();
@@ -184,10 +252,9 @@ test('marks where the dragged card may go and moves one indicator to the column 
   const review = column(page, /^Em revisão/);
   const done = column(page, /^Encerrada/);
   await expect(review).toBeVisible();
-  const card = page.locator('.task-card', { hasText: 'Preparar mandado' });
-  // Grab it by the middle, as dragTo does: a drag does not start from the title button.
-  await card.hover();
-  await page.mouse.down();
+  const card = page.locator('.task-board .task-card', { hasText: 'Preparar mandado' });
+  await press(page, card);
+  await expect(card).toHaveClass(/is-dragging/);
   await done.hover({ position: { x: 40, y: 60 } });
   await expect(card).toHaveClass(/is-dragging/);
   await expect(done).toHaveClass(/task-board__column--allowed/);
@@ -223,7 +290,7 @@ for (const reduced of [false, true]) {
         }
       }).observe(board, { subtree: true, attributes: true, attributeFilter: ['style'] });
     });
-    await page.locator('.task-card', { hasText: 'Preparar mandado' }).dragTo(column(page, /^Encerrada/));
+    await holdAndDrag(page, page.locator('.task-board .task-card', { hasText: 'Preparar mandado' }), column(page, /^Encerrada/));
     await expect(page.getByRole('alert').getByText(/não foi movida/)).toBeVisible();
     await expect(column(page, /^Aberta: 1 tarefa/).getByRole('button', { name: 'Preparar mandado', exact: true })).toBeVisible();
     await page.waitForTimeout(600);

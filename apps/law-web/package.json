@@ -16,7 +16,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@atlaskit/pragmatic-drag-and-drop": "^4.0.1",
     "@fokus/auth": "*",
     "@fokus/contracts": "*",
     "@fokus/ui": "*",

@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ResponsiveGridLayout, useContainerWidth, type Layout } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
+import { holdGridHandles } from '../../lib/press-hold';
 import { TaskDataProvider } from '../central/central-widgets';
 import { useSpaceBase } from '../central/central-workspace';
 import { LayoutControls } from '../central/layout-controls';
@@ -116,6 +117,10 @@ function Grid({ layout, cards, base, baseNote, locked, persistedLocked, canManag
   const saveFrom = (next: Layout) => {
     if (!narrow && canEdit) onGridChange(next);
   };
+
+  // Os cartões só se soltam depois de segurados, para um toque ou uma rolagem não tirá-los do lugar.
+  const movable = mounted && !narrow && canEdit;
+  useEffect(() => (movable && containerRef.current ? holdGridHandles(containerRef.current, '.home-card__handle') : undefined), [movable, containerRef]);
 
   return (
     <div ref={containerRef} className="central-grid-host">

@@ -11,15 +11,16 @@
 /* The indicator glides between columns (Motion layoutId); it sits over the column and never takes the pointer. */
 .task-board__drop { position: absolute; inset: -1px; z-index: 1; border: 2px solid var(--task-accent); border-radius: var(--law-radius-sm); background: color-mix(in srgb, var(--task-accent) 7%, transparent); pointer-events: none; }
 .task-board__drop--blocked { border-color: var(--task-overdue); background: color-mix(in srgb, var(--task-overdue) 6%, transparent); }
-/* The drag image: a copy of the card, lifted. The frame gives room to the shadow and the tilt. */
-.task-card-preview { --task-accent: var(--law-primary); --task-line: var(--law-border); width: max-content; }
+/* Cópia do cartão sob o ponteiro, erguida. Fica fora do quadro, no fim do corpo da página, e nunca recebe o ponteiro. */
+.task-card-preview { --task-accent: var(--law-primary); --task-line: var(--law-border); position: fixed; z-index: 60; top: 0; left: 0; width: max-content; pointer-events: none; }
 .task-card-preview .task-card { transform: rotate(-1.5deg); border-color: var(--task-accent); box-shadow: 0 10px 22px light-dark(rgb(9 19 35 / .18), oklch(0.12 0.03 259.4 / 0.396)); }
 .task-board__column h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 0 6px; font-size: 13px; font-weight: 600; }
 .task-board__column-name { min-width: 0; }
 .task-board__column-count { flex: none; min-width: 1.5em; padding: 0 6px; border-radius: var(--law-radius-xs); background: var(--law-surface); color: var(--law-ink-soft); font-variant-numeric: tabular-nums; font-weight: 600; text-align: center; }
 .task-board__column ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .task-card { display: grid; gap: 4px; justify-items: start; padding: 8px; border: 1px solid var(--task-line); border-radius: var(--law-radius-card); background: var(--law-surface); }
-.task-card--movable { cursor: grab; }
+.task-card--movable { position: relative; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.task-card--movable .task-card__title { user-select: none; -webkit-user-select: none; }
 .task-card__title { padding: 0; border: 0; color: var(--law-ink); background: transparent; font-weight: 600; text-align: left; cursor: pointer; }
 .task-card .task-cnj { flex-wrap: wrap; white-space: normal; }
 
