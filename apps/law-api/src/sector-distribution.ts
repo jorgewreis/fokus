@@ -1,5 +1,5 @@
 import type { LawSession } from '@fokus/auth';
-import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
+import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { canReadProcessInScope, type LawRole, type ProcessAccess } from './authorization.js';
 import { absentSubjectsOn, unitToday } from './unit-calendar.js';
 import { addCivilDays, civilDaysBetween } from './unit-time-zone.js';
@@ -34,9 +34,11 @@ export function absentDaysIn(periods: readonly { from: string; to: string }[], f
 }
 
 /** Quem do setor recebe a próxima tarefa. Sem fila, o responsável e depois o suplente. Undefined: ninguém presente pode receber. */
-export async function sectorAssignee(connection: Pool | PoolConnection, session: LawSession, spaceId: string, sectorId: string,
+export async function sectorAssignee(connection: PoolConnection, session: LawSession, spaceId: string, sectorId: string,
   process: ProcessAccess & { processId: string }): Promise<string | undefined> {
   const tenant = [session.tenant.organizationId, session.tenant.unitId];
+  // Uma distribuição por vez no espaço: a seguinte só escolhe depois que a tarefa desta está gravada, e conta os pontos dela.
+  await connection.execute('SELECT 1 FROM law_work_spaces WHERE organization_id = ? AND unit_id = ? AND space_id = ? FOR UPDATE', [...tenant, spaceId]);
   const [sectors] = await connection.execute<Array<RowDataPacket & { responsible: string | null; deputy: string | null }>>(`SELECT responsible_subject AS responsible, deputy_subject AS deputy
     FROM law_sectors WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND sector_id = ? AND status = 'active' LIMIT 1`, [...tenant, spaceId, sectorId]);
   if (!sectors[0]) return undefined;

@@ -102,6 +102,34 @@ integration('who receives and who signs a task', { timeout: 30_000 }, () => {
     await expect(expeditions.addTask(lead, 'lead', space, id, { taskModelId: '30000000-0000-4000-8000-000000000002' })).rejects.toBeInstanceOf(TypeError);
   });
 
+  it('shares the tasks released at the same time in different expeditions', async () => {
+    const first = await model('Abrir', { rules: [{ criterion: 'user', assigneeSubject: 'server-synthetic' }] }); const shared = await model('Dividir', { sectorId, points: 5 });
+    const templateId = await template('Ao mesmo tempo', [first, shared]);
+    // Todos começam do zero: só contam os pontos desta rodada.
+    await pool.execute('UPDATE law_work_items SET created_at = DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL 40 DAY) WHERE assignee_subject IN (?, ?, ?)', [ana, bruno, carla]);
+    const ids: string[] = [];
+    for (let index = 0; index < 12; index += 1) ids.push(await create(templateId));
+    await Promise.all(ids.map(async (id) => expeditions.transitionTask(lead, 'lead', space, (await current(id, 'Abrir')).id, 'completed')));
+    const received = await Promise.all(ids.map(async (id) => (await current(id, 'Dividir')).assigneeSubject));
+    expect([ana, bruno, carla].map((subject) => received.filter((item) => item === subject).length)).toEqual([4, 4, 4]);
+  });
+
+  it('returns two parallel signatures to the same task before them', async () => {
+    const start = await model('Autuar', { sectorId }); const draft = await model('Preparar', { sectorId });
+    const rules = [{ criterion: 'user', assigneeSubject: 'server-synthetic' }];
+    const one = await model('Assina um', { isSignature: true, rules }); const two = await model('Assina dois', { isSignature: true, rules });
+    const id = await create(await template('Duas assinaturas', [start, draft, one, two], [{}, {}, {}, { startsWithPrevious: true }]));
+    for (const name of ['Autuar', 'Preparar']) await expeditions.transitionTask(lead, 'lead', space, (await current(id, name)).id, 'completed');
+    for (const name of ['Assina um', 'Assina dois']) {
+      const [request] = (await signaturesOf('server-synthetic')).filter((item) => item.title.endsWith(name));
+      await expeditions.returnSignature(as('server-synthetic'), 'server', space, request!.id, undefined);
+    }
+    expect((await tasksOf(id)).map(([name, stage]) => [name, stage]).slice(0, 2)).toEqual([['Autuar', 'completed'], ['Preparar', 'in_progress']]);
+    expect((await read(id)).upcoming!.map((task) => task.title).sort()).toEqual(['Assina dois', 'Assina um']);
+    await expeditions.transitionTask(lead, 'lead', space, (await current(id, 'Preparar')).id, 'completed');
+    expect((await current(id, 'Assina dois')).stage).toBe('awaiting_signature');
+  });
+
   it('gives a later task the priority settings of the expedition, not the ones the model keeps for loose tasks', async () => {
     const slow = await model('Sobe devagar', { sectorId, minimumPriority: 'critical', overdueDaysPerLevel: 90 });
     const templateId = (await expeditions.createTemplate(lead, space, { name: 'Sobe em 7', minimumPriority: 'low', overdueDaysPerLevel: 7, tasks: [{ title: 'Qualquer', dueInDays: 2 }] })).id;

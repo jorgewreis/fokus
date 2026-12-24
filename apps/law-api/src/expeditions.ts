@@ -1145,6 +1145,8 @@ export class ExpeditionService {
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId];
     const [rows] = await connection.execute<Array<RowDataPacket & { parentId: string | null }>>(`SELECT parent_item_id AS parentId FROM law_work_items
       WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ? LIMIT 1`, [...scope, workItemId]);
+    // Cada leitura vê o que já foi gravado: a distribuição do setor, depois de esperar a vez, conta a tarefa que a anterior acabou de dar.
+    await connection.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
     await connection.beginTransaction();
     if (rows[0]?.parentId) await connection.execute(`SELECT 1 FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ? FOR UPDATE`,
       [...scope, rows[0].parentId]);
@@ -1353,24 +1355,25 @@ export class ExpeditionService {
 
   /**
    * Devolve a assinatura à tarefa anterior: ela reabre com o prazo contado de agora, com a mesma pessoa e o mesmo número de documento, e a de
-   * assinatura é encerrada e volta para o plano, para ser liberada de novo. Falso: não há tarefa anterior concluída para reabrir.
+   * assinatura é encerrada e volta para o plano, para ser liberada de novo. Falso: não há tarefa anterior na sequência.
    */
   private async returnToPrevious(connection: PoolConnection, session: LawSession, spaceId: string, expeditionId: string, item: StagedItemRow, reason: string | null): Promise<boolean> {
     const scope: ExpeditionScope = [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId];
     const plan = await readPlan(connection, scope);
     const row = plan.find((candidate) => candidate.taskId === item.id);
     if (!row) return false;
-    const [finished] = await connection.execute<Array<RowDataPacket & { id: string; step: number; stateId: string; workflowId: string; active: string; rule: DeadlineRule | null; days: number }>>(`SELECT
-        wi.work_item_id AS id, plan.step, wi.state_id AS stateId, wi.workflow_id AS workflowId, active.state_id AS active, COALESCE(wi.deadline_rule, plan.deadline_rule) AS rule, COALESCE(wi.deadline_days, plan.due_in_days) AS days
+    // A tarefa anterior é a do passo logo antes, mesmo que outra assinatura do mesmo passo já a tenha reaberto.
+    const [earlier] = await connection.execute<Array<RowDataPacket & { id: string; step: number; stateId: string; workflowId: string; active: string; category: string; rule: DeadlineRule | null; days: number }>>(`SELECT
+        wi.work_item_id AS id, plan.step, wi.state_id AS stateId, wi.workflow_id AS workflowId, active.state_id AS active, state.category, COALESCE(wi.deadline_rule, plan.deadline_rule) AS rule, COALESCE(wi.deadline_days, plan.due_in_days) AS days
       FROM law_expedition_plan_tasks AS plan
       JOIN law_work_items AS wi ON wi.organization_id = plan.organization_id AND wi.unit_id = plan.unit_id AND wi.space_id = plan.space_id AND wi.work_item_id = plan.task_id
       JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id AND state.space_id = wi.space_id
-        AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id AND state.category = 'completed'
+        AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id AND state.category <> 'cancelled'
       JOIN law_workflow_states AS active ON active.organization_id = wi.organization_id AND active.unit_id = wi.unit_id AND active.space_id = wi.space_id
         AND active.workflow_id = wi.workflow_id AND active.code = 'in_progress'
       WHERE plan.organization_id = ? AND plan.unit_id = ? AND plan.space_id = ? AND plan.expedition_id = ? AND plan.step < ? ORDER BY plan.step DESC, plan.position FOR UPDATE OF wi`, [...scope, row.step]);
-    const previous = finished.filter((task) => Number(task.step) === Number(finished[0]!.step));
-    if (!previous.length) return false;
+    if (!earlier.length) return false;
+    const previous = earlier.filter((task) => Number(task.step) === Number(earlier[0]!.step) && task.category === 'completed');
     if (!await this.moveItem(connection, session, spaceId, item, 'cancelled', reason ?? 'Devolvida para a tarefa anterior')) throw new ExpeditionInvalidStateError();
     await connection.execute(`UPDATE law_expedition_plan_tasks SET task_id = NULL WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ? AND position = ?`, [...scope, row.position]);
     const now = new Date();
