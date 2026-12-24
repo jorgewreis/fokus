@@ -65,6 +65,7 @@ em migrations futuras.
 | --- | --- |
 | `platform_admins` | Contas internas do Backoffice. |
 | `platform_login_challenges` | Desafios legados de MFA por e-mail. O login interno usa TOTP; a tabela so e limpa pela rotina de expiracao. |
+| `platform_admin_sessions` | Sessoes do Backoffice, com aparelho, IP, inicio, ultima atividade e fim. |
 | `platform_audit_events` | Auditoria das acoes internas do Backoffice. |
 | `platform_alerts` | Alertas operacionais por fila, severidade e estado. |
 | `platform_alert_comments` | Comentarios e historico de suporte interno do alerta. |
@@ -129,6 +130,21 @@ Campos alvo:
 O codigo MFA nunca deve ser persistido em texto puro.
 
 ## Auditoria do Backoffice
+
+### `platform_admin_sessions`
+
+Registro de cada entrada no Backoffice, para mostrar quem esta conectado e encerrar
+uma sessao a distancia. O identificador da sessao do navegador nunca e gravado, so o hash.
+
+- `id`: prefixed ULID (`PAS`);
+- `platform_admin_id`;
+- `session_hash`: SHA-256 do identificador da sessao, unico;
+- `ip_address`, `user_agent`;
+- `started_at`, `last_seen_at` (atualizado no maximo uma vez por minuto);
+- `ended_at`, `end_reason` (`saida`, `encerrada` ou `revogada`);
+- `ended_by_platform_admin_id`: quem encerrou, quando foi outra pessoa.
+
+As linhas saem 30 dias depois, pela rotina `PruneExpiredData`.
 
 ### `platform_audit_events`
 
@@ -555,6 +571,7 @@ correcao interna exige revisao manual e acao de superadministrador.
 
 ```text
 platform_admins ──< platform_login_challenges
+platform_admins ──< platform_admin_sessions
 platform_admins ──< platform_audit_events
 platform_admins ──< platform_alert_comments
 platform_admins ──< platform_notifications

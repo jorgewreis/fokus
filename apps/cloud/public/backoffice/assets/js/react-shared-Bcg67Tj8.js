@@ -1,6 +1,6 @@
-import { u as e, v as t } from "./react-shared-DvN3Hcqv.js";
+import { b as e, f as t } from "./react-shared--t8ZLAtA.js";
 // resources/js/backoffice/shared/pagination.tsx
-var n = t(), r = e();
+var n = e(), r = t();
 function i({ label: e, meta: t, loading: i, onPage: a }) {
 	let o = (0, n.useRef)(null), s = (0, n.useRef)(!1);
 	return (0, n.useEffect)(() => {

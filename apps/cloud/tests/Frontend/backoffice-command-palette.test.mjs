@@ -40,7 +40,7 @@ test('cada página do menu do perfil vira um comando "ir para", com endereço e 
 
 test('ações só aparecem para quem pode abrir a página e cumpre a regra da ação', () => {
     assert.deepEqual(labels(commandsFor(superAdmin), 'action'), [
-        'Nova empresa', 'Nova assinatura', 'Novo voucher', 'Novo produto', 'Novo módulo', 'Novo plano', 'Novo usuário',
+        'Nova empresa', 'Novo usuário', 'Nova assinatura', 'Novo voucher', 'Novo produto', 'Novo módulo', 'Novo plano', 'Convidar administrador',
     ]);
     // O perfil comercial abre Usuários, mas só o superadministrador com platform.security.manage convida.
     const commercialActions = labels(commandsFor(commercialAdmin), 'action');
@@ -60,8 +60,10 @@ test('toda ação aponta para um controle que existe na página dela', async () 
         assert.match(command.trigger, /^#[a-z0-9-]+$/, command.id);
         assert.equal(command.href, `/backoffice/${registry[command.pageId].route}`);
         assert.equal(command.hint, registry[command.pageId].label);
-        const fragment = await readFile(new URL(`../../public/backoffice/pages/${registry[command.pageId].fragment}.html`, import.meta.url), 'utf8');
-        assert.ok(fragment.includes(`id="${command.trigger.slice(1)}"`), `${command.trigger} não existe em ${command.pageId}`);
+        // O controle está no fragmento ou, nas páginas em React, no módulo que as desenha.
+        const { fragment, module } = registry[command.pageId];
+        const sources = await Promise.all([`pages/${fragment}.html`, module.replace('/backoffice/', '')].map((file) => readFile(new URL(`../../public/backoffice/${file}`, import.meta.url), 'utf8')));
+        assert.ok(sources.some((source) => source.includes(`id="${command.trigger.slice(1)}"`) || source.includes(`id: "${command.trigger.slice(1)}"`)), `${command.trigger} não existe em ${command.pageId}`);
     }
     assert.equal(new Set(commandsFor(superAdmin).map((command) => command.id)).size, commandsFor(superAdmin).length, 'ids únicos');
 });

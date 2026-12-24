@@ -1,11 +1,11 @@
-<link data-page-css="users" rel="stylesheet" href="/backoffice/assets/css/pages/users.css?v=20261215-rei-792-etapa-6-modo-escuro" />
+<link data-page-css="users" rel="stylesheet" href="/backoffice/assets/css/pages/users.css?v=20261224-area-equipe" />
 
 <main class="backoffice-users-page backoffice-records-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="users-page-title">
     <header class="fs-page-layout backoffice-list-header">
         <div class="fs-page-header-display">
-            <span>Equipe e acessos</span>
-            <h1 id="users-page-title">Usuarios</h1>
-            <p>Consulte contas internas e usuários vinculados às empresas.</p>
+            <span>Clientes</span>
+            <h1 id="users-page-title">Usuários</h1>
+            <p>Quem acessa os produtos contratados, com o perfil em cada empresa.</p>
         </div>
         <button class="fs-btn fs-btn-primary backoffice-list-header__action" id="user-invite" type="button" disabled>Novo usuário</button>
     </header>
@@ -17,7 +17,7 @@
         <div class="backoffice-list-panel__head">
             <div>
                 <h2 class="backoffice-list-panel__title" id="users-list-title" tabindex="-1">Contas cadastradas</h2>
-                <p class="backoffice-list-panel__subtitle">Cada linha representa uma conta da plataforma ou de uma empresa.</p>
+                <p class="backoffice-list-panel__subtitle">Uma linha por pessoa. As contas da equipe ficam em Equipe e acessos.</p>
             </div>
             <span class="backoffice-list-panel__count" id="users-table-summary">Carregando usuários...</span>
         </div>
@@ -38,7 +38,7 @@
 
         <div class="fs-table-responsive fs-datatable backoffice-data-table" data-fs="datatable" data-fs-page-size="1000" aria-busy="true">
             <table class="fs-table fs-table-records fs-table-hover" aria-labelledby="users-list-title">
-                <thead><tr><th class="fs-width-600" scope="col">Usuário</th><th class="fs-width-400" scope="col">Tipo de conta</th><th class="fs-width-500" scope="col">Perfil ou vínculos</th><th class="fs-width-300" scope="col">Status</th><th class="fs-width-400" scope="col"><span class="fs-u-visually-hidden">Ações</span></th></tr></thead>
+                <thead><tr><th class="fs-width-600" scope="col">Usuário</th><th class="fs-width-500" scope="col">Perfil e empresas</th><th class="fs-width-300" scope="col">Status</th><th class="fs-width-400" scope="col"><span class="fs-u-visually-hidden">Ações</span></th></tr></thead>
                 <tbody id="users-list"></tbody>
             </table>
             <div data-fs-datatable-loading class="backoffice-list-skeleton">
@@ -84,19 +84,14 @@
         </div>
         <form id="user-form" class="fs-offcanvas-body fs-form" hidden novalidate>
             <section class="fs-card fs-card-panel" aria-labelledby="user-form-data-title">
-                <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title" id="user-form-data-title">Dados da conta</h3><p class="fs-card-subtitle" id="user-form-help">Informe os dados do convite.</p></div></div>
+                <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title" id="user-form-data-title">Vínculo com empresa</h3><p class="fs-card-subtitle" id="user-form-help">Informe os dados da pessoa e a empresa dela.</p></div></div>
                 <div class="fs-card-body fs-u-d-flex fs-u-flex-column fs-u-gap-3">
-                    <label class="fs-form-label" id="user-account-type-field" for="user-account-type"><span>Tipo de conta</span><select class="fs-form-select" id="user-account-type" name="account_type"><option value="plataforma">Usuário interno - FokusCloud</option><option value="empresa">Usuário externo - Assinatura</option></select></label>
                     <label class="fs-form-label" for="user-name"><span>Nome</span><input class="fs-form-control" id="user-name" name="name" maxlength="255" autocomplete="name" required></label>
                     <label class="fs-form-label" for="user-email"><span>E-mail</span><input class="fs-form-control" id="user-email" name="email" type="email" maxlength="255" autocomplete="email" required></label>
-                    <label class="fs-form-label" id="user-internal-role-field" for="user-role"><span>Perfil interno</span><select class="fs-form-select" id="user-role" name="role"><option value="administrador_comercial">Administrador comercial</option><option value="superadministrador">Superadministrador</option></select></label>
-                    <div class="fs-u-d-flex fs-u-flex-column fs-u-gap-3" id="user-external-fields" hidden>
-                        <label class="fs-form-label" for="user-cpf"><span>CPF</span><input class="fs-form-control" id="user-cpf" name="cpf" inputmode="numeric" autocomplete="off" data-brazilian-document="cpf"></label>
-                        <label class="fs-form-label" for="user-company"><span>Empresa e sistema</span><select class="fs-form-select" id="user-company" name="company_id" disabled><option value="">Carregando empresas...</option></select></label>
-                        <label class="fs-form-label" for="user-external-role"><span>Perfil no sistema</span><select class="fs-form-select" id="user-external-role" name="role"><option value="gestor">Gerente</option><option value="usuario">Usuário comum</option></select></label>
-                        <p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary">O vínculo será enviado para confirmação por e-mail. O perfil Administrador é definido pelo fluxo formal de transferência da empresa.</p>
-                    </div>
-                    <p class="fs-u-fs-sm fs-u-color-secondary" id="user-email-change-help" hidden>O e-mail atual continua ativo até o titular confirmar o novo endereço. O link expira em 24 horas.</p>
+                    <label class="fs-form-label" for="user-cpf"><span>CPF</span><input class="fs-form-control" id="user-cpf" name="cpf" inputmode="numeric" autocomplete="off" data-brazilian-document="cpf" required></label>
+                    <label class="fs-form-label" for="user-company"><span>Empresa e sistema</span><select class="fs-form-select" id="user-company" name="company_id" disabled required><option value="">Carregando empresas...</option></select></label>
+                    <label class="fs-form-label" for="user-external-role"><span>Perfil no sistema</span><select class="fs-form-select" id="user-external-role" name="role"><option value="gestor">Gerente</option><option value="usuario">Usuário comum</option></select></label>
+                    <p class="fs-u-m-0 fs-u-fs-sm fs-u-color-secondary">O vínculo será enviado para confirmação por e-mail. O perfil Administrador é definido pelo fluxo formal de transferência da empresa.</p>
                 </div>
             </section>
             <footer class="fs-offcanvas-footer" id="user-form-footer">
@@ -110,11 +105,11 @@
     <button id="user-action-trigger" type="button" data-fs="modal" data-fs-target="#user-action-dialog" hidden></button>
     <div class="fs-modal" id="user-action-dialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="user-action-title">
         <div class="fs-modal-dialog"><div class="fs-modal-content">
-            <div class="fs-modal-header"><div><span class="fs-u-fs-sm fs-u-color-secondary">SEGURANÇA</span><h2 class="fs-modal-title" id="user-action-title">Confirmar ação</h2><p id="user-action-description">Informe o motivo para registrar esta ação.</p></div><button class="fs-btn-close" type="button" data-fs-dismiss="modal" aria-label="Fechar"></button></div>
+            <div class="fs-modal-header"><div><span class="fs-u-fs-sm fs-u-color-secondary">SEGURANÇA</span><h2 class="fs-modal-title" id="user-action-title">Redefinir segundo fator?</h2><p id="user-action-description"></p></div><button class="fs-btn-close" type="button" data-fs-dismiss="modal" aria-label="Fechar"></button></div>
             <form class="fs-form fs-modal-body fs-u-d-flex fs-u-flex-column fs-u-gap-3" id="user-action-form">
-                <ul class="fs-u-fs-sm fs-u-m-0" id="user-action-effects" hidden></ul>
-                <label class="fs-form-label" for="user-action-reason"><span id="user-action-reason-label">Motivo obrigatório</span><textarea class="fs-form-control" id="user-action-reason" name="reason" rows="3" maxlength="1000" required></textarea></label>
-                <div class="fs-modal-footer"><button class="fs-btn fs-btn-outline-primary" type="button" data-fs-dismiss="modal">Cancelar</button><button class="fs-btn fs-btn-primary" id="user-action-submit" type="submit">Confirmar</button></div>
+                <ul class="fs-u-fs-sm fs-u-m-0" id="user-action-effects"></ul>
+                <label class="fs-form-label" for="user-action-reason"><span>Motivo (opcional)</span><textarea class="fs-form-control" id="user-action-reason" name="reason" rows="3" maxlength="1000"></textarea></label>
+                <div class="fs-modal-footer"><button class="fs-btn fs-btn-outline-primary" type="button" data-fs-dismiss="modal">Cancelar</button><button class="fs-btn fs-btn-primary" id="user-action-submit" type="submit">Redefinir segundo fator</button></div>
             </form>
         </div></div>
     </div>

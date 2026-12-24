@@ -114,6 +114,7 @@ class PlatformUserDirectoryController extends Controller
     {
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:120'],
+            'type' => ['nullable', Rule::in(['plataforma', 'empresa'])],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
@@ -125,7 +126,12 @@ class PlatformUserDirectoryController extends Controller
             ->selectRaw("admin.id, admin.name, admin.email, 'plataforma' as account_type, role.name as role_name, CASE WHEN admin.deactivated_at IS NOT NULL THEN 'desativado' WHEN admin.manual_blocked_at IS NOT NULL THEN 'bloqueado' WHEN admin.locked_until > CURRENT_TIMESTAMP THEN 'bloqueio_temporario' ELSE admin.status END as status");
         $company = DB::table('users as account')
             ->selectRaw("account.id, account.name, account.email, 'empresa' as account_type, NULL as role_name, account.status");
-        $directory = DB::query()->fromSub($platform->unionAll($company), 'directory')
+        $accounts = match ($filters['type'] ?? null) {
+            'plataforma' => $platform,
+            'empresa' => $company,
+            default => $platform->unionAll($company),
+        };
+        $directory = DB::query()->fromSub($accounts, 'directory')
             // Sem acesso ao e-mail completo, a busca por e-mail exige o endereço
             // exato: busca parcial permitiria descobrir o endereço por tentativa.
             ->when($term !== '', fn ($builder) => $builder->where(fn ($search) => $fullEmail

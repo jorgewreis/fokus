@@ -192,7 +192,10 @@
         root.querySelectorAll?.(controls).forEach((field) => {
             if (field.dataset.fsValidationBound === "true") return;
             field.dataset.fsValidationBound = "true";
-            field.addEventListener("blur", () => validateField(field));
+            // O aviso empurra o que vem depois: se apareceu entre o apertar e o soltar, o clique no botão se
+            // perdia. Quem vai para um botão está cancelando ou enviando, e o envio valida por conta própria.
+            field.addEventListener("blur", (event) => { if (!event.relatedTarget?.closest?.("button")) validateField(field); });
+            field.addEventListener("input", () => { if (field.getAttribute("aria-invalid") === "true" && field.checkValidity()) clearField(field); });
         });
     }
 

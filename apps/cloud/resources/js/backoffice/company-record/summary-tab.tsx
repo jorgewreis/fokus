@@ -37,10 +37,10 @@ export function SummaryTab({ record, onOpenUnit, onOpenPayments }: { record: Com
                 <Metric label="Unidades ligadas" value={String(linked.length)} note={`de ${count(law.units.length, 'unidade cadastrada', 'unidades cadastradas')}`} />
             </dl>
 
-            <div className="company-record-columns">
+            <div className="backoffice-columns">
                 <Panel id="company-record-activity" title="O que aconteceu" subtitle="Cadastro, convites, cobranças e mudanças de contrato mais recentes.">
                     {activity.length === 0 ? <Empty>Nada registrado ainda.</Empty> : (
-                        <ul className="company-record-timeline">
+                        <ul className="backoffice-timeline">
                             {activity.map((item) => (
                                 <li key={item.id}>
                                     <time dateTime={item.at}>{moment(item.at)}</time>
@@ -54,7 +54,7 @@ export function SummaryTab({ record, onOpenUnit, onOpenPayments }: { record: Com
                 <div className="company-record-stack">
                     <Panel id="company-record-contract" title="Contratos">
                         {subscriptions.length === 0 ? <Empty>Esta empresa ainda não tem assinatura.</Empty> : (
-                            <ul className="company-record-contracts">
+                            <ul className="backoffice-entries">
                                 {subscriptions.map((subscription) => (
                                     <li key={subscription.id}>
                                         <div><strong>{subscription.plan_name ?? 'Plano sem nome'}</strong><span>{subscription.product_name}{subscription.monthly_amount !== null && `, ${money(subscription.monthly_amount)} por mês`}</span></div>
@@ -66,7 +66,7 @@ export function SummaryTab({ record, onOpenUnit, onOpenPayments }: { record: Com
                         {law.contract?.valid_until && <p className="company-record-footnote">Vigência do Law até {civilDay(law.contract.valid_until)}.</p>}
                     </Panel>
                     <Panel id="company-record-details" title="Cadastro">
-                        <dl className="company-record-facts">
+                        <dl className="backoffice-facts">
                             <div><dt>{company.document_type === 'cpf' ? 'CPF' : 'CNPJ'}</dt><dd>{company.document_masked}</dd></div>
                             <div><dt>Administração</dt><dd>{company.admin ? <>{company.admin.name}<span>{company.admin.email_masked}</span></> : 'Sem administrador ativo'}</dd></div>
                             <div><dt>Cliente desde</dt><dd>{company.created_at ? day(company.created_at) : 'Não informado'}</dd></div>

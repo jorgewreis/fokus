@@ -117,6 +117,7 @@ Todas as entidades abaixo possuem `company_id NOT NULL`:
 | `voucher_redemptions` | VRD | Resgates de vouchers com snapshot comercial. |
 | `refund_requests` | REE | Solicitacoes e execucoes de reembolso. |
 | `payment_reconciliation_alerts` | RCA | Divergencias entre status interno e Mercado Pago. |
+| `platform_admin_sessions` | PAS | Sessoes do Backoffice: quem esta conectado, de onde e desde quando; retidas por 30 dias desde a ultima atividade. |
 | `platform_alerts` | ALT | Alertas operacionais do Backoffice. |
 | `platform_alert_comments` | ALC | Comentarios e historico de alerta. |
 | `platform_incidents` | INC | Incidentes criticos e ciclo de resposta. |
@@ -165,6 +166,7 @@ companies ──< company_units ──< membership_units >── company_members
 users ──< user_sessions
 user_sessions ──< mobile_refresh_tokens
 platform_admins ──< platform_login_challenges
+platform_admins ──< platform_admin_sessions
 platform_admins ──< platform_audit_events
 platform_alerts ──< platform_alert_comments
 platform_incidents ──< platform_alerts

@@ -86,8 +86,15 @@ class BackofficeUiContractTest extends TestCase
         $areas = array_map(fn (string $area): int|false => strpos($router, '{ id: "'.$area.'", label: "'), ['hoje', 'clientes', 'cobranca', 'catalogo', 'equipe', 'saude']);
         $this->assertNotContains(false, $areas, 'O menu tem as seis áreas.');
         $this->assertSame(collect($areas)->sort()->values()->all(), $areas, 'As áreas seguem a ordem aprovada.');
-        $this->assertStringContainsString('group: "equipe"', $this->backofficeRegistryEntry('users'));
-        $this->assertLessThan($users, $plans, 'Usuários deve aparecer depois do Catálogo, em Equipe e acessos.');
+        // As contas das empresas ficam em Clientes; as da equipe, em Equipe e acessos.
+        $this->assertStringContainsString('group: "clientes"', $this->backofficeRegistryEntry('users'));
+        $this->assertLessThan($overview, $users, 'Usuários deve anteceder o Catálogo.');
+        foreach (['team-admins' => 'administradores', 'team-roles' => 'papeis', 'team-sessions' => 'sessoes'] as $page => $route) {
+            $entry = $this->backofficeRegistryEntry($page);
+            $this->assertStringContainsString('group: "equipe"', $entry);
+            $this->assertStringContainsString('permission: "platform.security.manage"', $entry);
+            $this->get('/backoffice/'.$route)->assertRedirect('/?acesso=administrativo');
+        }
         $this->assertLessThan($products, $overview, 'Módulos por plano deve anteceder Produtos.');
         $this->assertLessThan($modules, $products, 'Produtos deve anteceder Módulos.');
         $this->assertLessThan($plans, $modules, 'Módulos deve anteceder Planos.');
@@ -125,24 +132,21 @@ class BackofficeUiContractTest extends TestCase
         $module = file_get_contents(base_path('public/backoffice/assets/js/users-page.js'));
 
         $this->assertStringContainsString('id="user-invite" type="button" disabled>Novo usuário</button>', $markup);
-        $this->assertStringContainsString('<h1 id="users-page-title">Usuarios</h1>', $markup);
+        $this->assertStringContainsString('<h1 id="users-page-title">Usuários</h1>', $markup);
         $this->assertStringContainsString('<h1 id="modules-page-title">Modulos</h1>', file_get_contents(base_path('public/backoffice/pages/modules.html')));
-        $this->assertStringContainsString('actionButton("details", user.id, "Ver detalhes")', $module);
-        $this->assertStringContainsString('actions.push(actionButton("edit", user.id, "Editar"))', $module);
-        $this->assertStringContainsString('Usuário interno - FokusCloud', $module);
-        $this->assertStringContainsString('Usuário Externo - Assinatura', $module);
-        $this->assertStringContainsString('data-label="Perfil ou vínculos"><strong>${esc(profile)}</strong>', $module);
+        $this->assertStringContainsString('Ver detalhes de ${user.name', $module);
+        // Só as contas das empresas: as da equipe ficam em Administradores.
+        $this->assertStringContainsString('type: "empresa"', $module);
+        $this->assertStringNotContainsString('/backoffice/admins', $module);
+        $this->assertStringContainsString('data-label="Perfil e empresas"><strong>${esc(profile)}</strong>', $module);
         $this->assertStringContainsString('company_names', $module);
         $this->assertStringContainsString('Encerrado', $module);
-        $this->assertStringContainsString('id="user-account-type"', $markup);
         $this->assertStringContainsString('id="user-external-role"', $markup);
-        $this->assertMatchesRegularExpression('/<thead>\s*<tr><th class="fs-width-600".*?<th class="fs-width-400".*?<th class="fs-width-500".*?<th class="fs-width-300".*?<th class="fs-width-400"/s', $markup);
-        foreach (['fs-width-600" data-label="Usuário', 'fs-width-400" data-label="Tipo', 'fs-width-500" data-label="Perfil ou vínculos', 'fs-width-300" data-label="Status', 'fs-width-400" data-label="Ações'] as $cell) {
+        $this->assertMatchesRegularExpression('/<thead>\s*<tr><th class="fs-width-600".*?<th class="fs-width-500".*?<th class="fs-width-300".*?<th class="fs-width-400"/s', $markup);
+        foreach (['fs-width-600" data-label="Usuário', 'fs-width-500" data-label="Perfil e empresas', 'fs-width-300" data-label="Status', 'fs-width-400" data-label="Ações'] as $cell) {
             $this->assertStringContainsString($cell, $module);
         }
-        foreach (['Single-Man-Actions-Text--Streamline-Ultimate.png', 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png', 'Single-Man-Actions-Subtract--Streamline-Ultimate.png', 'Single-Neutral-Actions-Remove--Streamline-Ultimate.png', 'Single-Man-Actions-Key--Streamline-Ultimate.png'] as $icon) {
-            $this->assertStringContainsString($icon, $module);
-        }
+        $this->assertStringContainsString('Single-Man-Actions-Text--Streamline-Ultimate.png', $module);
         // REI-793: a paginação vem do componente único; a página só informa o atributo de clique.
         $pager = file_get_contents(base_path('public/backoffice/assets/js/backoffice-pagination.js'));
         $this->assertStringContainsString('import { compact } from "./backoffice-pagination.js";', $module);

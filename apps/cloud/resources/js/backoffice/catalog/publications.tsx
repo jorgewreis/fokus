@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import type { PageContext } from '../page-context';
 import { count, moment } from '../shared/format';
-import { Empty, LoadError, PageLink, Panel } from '../shared/parts';
+import { Alert, Empty, LoadError, type Notice, PageLink, Panel } from '../shared/parts';
 import { errorText, useRequest } from '../shared/use-request';
 import { ChangesTable, Header, KEEPS, reach, replaceSearch, useReview } from './parts';
 import type { CatalogChange, Review } from './types';
@@ -12,7 +12,7 @@ interface Range { from: string; to: string }
 
 export function Publications({ context }: { context: PageContext }) {
     const { data, error, loading, retry, choose } = useReview(context);
-    const [message, setMessage] = useState<{ tone: 'success' | 'danger'; text: string } | null>(null);
+    const [message, setMessage] = useState<Notice | null>(null);
     const [range, setRange] = useState<Range | null>(() => {
         const params = new URLSearchParams(location.search);
         const [from, to] = [params.get('de'), params.get('para')];
@@ -38,7 +38,7 @@ export function Publications({ context }: { context: PageContext }) {
     return (
         <>
             <Header context={context} title="Publicações" description="O que muda na próxima versão, quem é afetado e o que as anteriores mudaram." review={data} onProduct={change} />
-            {message && <div className={`fs-alert fs-alert-${message.tone}`} role={message.tone === 'danger' ? 'alert' : 'status'}><p>{message.text}</p></div>}
+            {message && <Alert {...message} />}
             {error ? <LoadError message={error} onRetry={retry} />
                 : !data ? <p className="backoffice-list-note" role="status">Carregando…</p> : (
                     <>
@@ -51,7 +51,7 @@ export function Publications({ context }: { context: PageContext }) {
     );
 }
 
-function NextPublication({ context, review, loading, onResult }: { context: PageContext; review: Review; loading: boolean; onResult: (message: { tone: 'success' | 'danger'; text: string }) => void }) {
+function NextPublication({ context, review, loading, onResult }: { context: PageContext; review: Review; loading: boolean; onResult: (message: Notice) => void }) {
     const { product, changes, blockers, impact, law_alerts: alerts } = review;
     const [publishing, setPublishing] = useState(false);
     const pending = changes.length > 0 || product.sales !== 'abertas';
@@ -84,7 +84,7 @@ function NextPublication({ context, review, loading, onResult }: { context: Page
             {changes.length > 0 && <ChangesTable changes={changes} labelledBy="catalog-next-title" />}
             <div className="catalog-review">
                 {changes.length > 0 && <p>{reach(impact)} {KEEPS}</p>}
-                {alerts.length > 0 && <p><PageLink context={context} className="catalog-link" page="catalog-matrix" href="/backoffice/catalogo" search={`?produto=${encodeURIComponent(product.code)}`}>{count(alerts.length, 'alerta do Law', 'alertas do Law')}</PageLink> para conferir. Não {alerts.length === 1 ? 'impede' : 'impedem'} a publicação.</p>}
+                {alerts.length > 0 && <p><PageLink context={context} className="backoffice-link" page="catalog-matrix" href="/backoffice/catalogo" search={`?produto=${encodeURIComponent(product.code)}`}>{count(alerts.length, 'alerta do Law', 'alertas do Law')}</PageLink> para conferir. Não {alerts.length === 1 ? 'impede' : 'impedem'} a publicação.</p>}
                 {blockers.length > 0 ? (
                     <div className="fs-alert fs-alert-danger">
                         <p>Corrija antes de publicar:</p>
@@ -97,7 +97,7 @@ function NextPublication({ context, review, loading, onResult }: { context: Page
                             <label><input type="radio" name="release_type" value="minor" defaultChecked /><span><strong>Minor</strong><small>Compatível com o que já é vendido, como um texto ou um preço.</small></span></label>
                             <label><input type="radio" name="release_type" value="major" /><span><strong>Major</strong><small>Muda a oferta, como um plano que entra, sai ou troca de módulos.</small></span></label>
                         </fieldset>
-                        <label className="catalog-field" htmlFor="catalog-reason">
+                        <label className="backoffice-field" htmlFor="catalog-reason">
                             <span>Motivo</span>
                             <textarea className="fs-form-control" id="catalog-reason" name="reason" rows={3} maxLength={1000} placeholder="Aparece no histórico de versões" />
                         </label>
@@ -140,7 +140,7 @@ function History({ review: { publications, publications_total: total }, onCompar
                                     <td data-label="Quem publicou">{by ?? 'Não informado'}</td>
                                     <td data-label="Motivo">{reason ?? 'Não informado'}</td>
                                     <td className="backoffice-col--actions" data-label={previous && 'Ações'}>
-                                        {previous && <button className="catalog-link" type="button" onClick={() => onCompare({ from: String(previous.version), to: String(version) })}>O que mudou<span className="fs-u-visually-hidden"> na versão {name}</span></button>}
+                                        {previous && <button className="backoffice-link" type="button" onClick={() => onCompare({ from: String(previous.version), to: String(version) })}>O que mudou<span className="fs-u-visually-hidden"> na versão {name}</span></button>}
                                     </td>
                                 </tr>
                             );
@@ -160,8 +160,8 @@ function Comparison({ context, review: { product, publications }, range, onRange
     return (
         <Panel id="catalog-compare-title" title="Comparar versões" action={(
             <div className="catalog-range">
-                <label className="catalog-field" htmlFor="catalog-from"><span>De</span><select className="fs-form-select" id="catalog-from" value={range.from} onChange={(event) => onRange({ ...range, from: event.target.value })}>{versions}</select></label>
-                <label className="catalog-field" htmlFor="catalog-to"><span>Com</span><select className="fs-form-select" id="catalog-to" value={range.to} onChange={(event) => onRange({ ...range, to: event.target.value })}><option value={DRAFT}>Rascunho</option>{versions}</select></label>
+                <label className="backoffice-field" htmlFor="catalog-from"><span>De</span><select className="fs-form-select" id="catalog-from" value={range.from} onChange={(event) => onRange({ ...range, from: event.target.value })}>{versions}</select></label>
+                <label className="backoffice-field" htmlFor="catalog-to"><span>Com</span><select className="fs-form-select" id="catalog-to" value={range.to} onChange={(event) => onRange({ ...range, to: event.target.value })}><option value={DRAFT}>Rascunho</option>{versions}</select></label>
             </div>
         )}>
             {error ? <LoadError message={error} onRetry={retry} />

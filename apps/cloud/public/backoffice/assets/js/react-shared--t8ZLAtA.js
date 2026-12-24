@@ -9072,7 +9072,31 @@ function y({ value: e, labels: t }) {
 		children: n
 	});
 }
-function b({ id: e, title: t, subtitle: n, action: r, children: i }) {
+function b({ context: e, area: t, title: n, description: r, children: i }) {
+	return /* @__PURE__ */ (0, v.jsxs)(v.Fragment, { children: [/* @__PURE__ */ (0, v.jsxs)("header", {
+		className: "fs-page-layout backoffice-list-header",
+		children: [/* @__PURE__ */ (0, v.jsxs)("div", {
+			className: "fs-page-header-display",
+			children: [
+				/* @__PURE__ */ (0, v.jsx)("span", { children: t }),
+				/* @__PURE__ */ (0, v.jsx)("h1", { children: n }),
+				/* @__PURE__ */ (0, v.jsx)("p", { children: r })
+			]
+		}), i && /* @__PURE__ */ (0, v.jsx)("div", {
+			className: "backoffice-list-actions",
+			children: i
+		})]
+	}), /* @__PURE__ */ (0, v.jsx)("div", {
+		className: "backoffice-area-tabs",
+		dangerouslySetInnerHTML: { __html: e.areaTabs }
+	})] });
+}
+var ee = ({ tone: e, text: t }) => /* @__PURE__ */ (0, v.jsx)("div", {
+	className: `fs-alert fs-alert-${e}`,
+	role: e === "danger" ? "alert" : "status",
+	children: /* @__PURE__ */ (0, v.jsx)("p", { children: t })
+});
+function te({ id: e, title: t, subtitle: n, action: r, children: i }) {
 	return /* @__PURE__ */ (0, v.jsxs)("section", {
 		className: "backoffice-list-panel",
 		"aria-labelledby": e,
@@ -9090,27 +9114,27 @@ function b({ id: e, title: t, subtitle: n, action: r, children: i }) {
 		}), i]
 	});
 }
-function ee({ label: e, value: t, note: n }) {
+function ne({ label: e, value: t, note: n }) {
 	return /* @__PURE__ */ (0, v.jsxs)("div", {
 		className: "backoffice-metric",
 		children: [/* @__PURE__ */ (0, v.jsx)("dt", { children: e }), /* @__PURE__ */ (0, v.jsxs)("dd", { children: [/* @__PURE__ */ (0, v.jsx)("strong", { children: t }), /* @__PURE__ */ (0, v.jsx)("span", { children: n })] })]
 	});
 }
-var te = ({ children: e }) => /* @__PURE__ */ (0, v.jsx)("p", {
+var re = ({ children: e }) => /* @__PURE__ */ (0, v.jsx)("p", {
 	className: "backoffice-list-note",
 	children: e
-}), ne = (e) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
-function re({ context: e, page: t, href: n, search: r = "", className: i, children: a }) {
+}), x = (e) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+function ie({ context: e, page: t, href: n, search: r = "", className: i, children: a }) {
 	return /* @__PURE__ */ (0, v.jsx)("a", {
 		className: i,
 		href: `${n}${r}`,
 		onClick: (n) => {
-			ne(n) && (n.preventDefault(), e.router.navigate(t, { search: r }));
+			x(n) && (n.preventDefault(), e.router.navigate(t, { search: r }));
 		},
 		children: a
 	});
 }
-function x({ message: e, onRetry: t }) {
+function S({ message: e, onRetry: t }) {
 	return /* @__PURE__ */ (0, v.jsxs)("div", {
 		className: "backoffice-list-failure",
 		children: [/* @__PURE__ */ (0, v.jsx)("div", {
@@ -9126,15 +9150,15 @@ function x({ message: e, onRetry: t }) {
 	});
 }
 // resources/js/backoffice/shared/use-request.ts
-var ie = i(), S = (e, t) => e instanceof Error && e.message || t;
-function ae(e, t, n) {
-	let [r, i] = (0, ie.useState)(null), [a, o] = (0, ie.useState)(null), [s, c] = (0, ie.useState)(!0), [l, u] = (0, ie.useState)(0);
-	return (0, ie.useEffect)(() => {
+var ae = i(), oe = (e, t) => e instanceof Error && e.message || t;
+function se(e, t, n) {
+	let [r, i] = (0, ae.useState)(null), [a, o] = (0, ae.useState)(null), [s, c] = (0, ae.useState)(!0), [l, u] = (0, ae.useState)(0);
+	return (0, ae.useEffect)(() => {
 		let r = new AbortController(), a = AbortSignal.any([r.signal, e.signal]);
 		return c(!0), o(null), e.api.request(t, { signal: a }).then((e) => {
 			a.aborted || (i(e), c(!1));
 		}, (e) => {
-			a.aborted || (o(S(e, n)), c(!1));
+			a.aborted || (o(oe(e, n)), c(!1));
 		}), () => r.abort();
 	}, [
 		l,
@@ -9145,7 +9169,7 @@ function ae(e, t, n) {
 		data: r,
 		error: a,
 		loading: s,
-		retry: (0, ie.useCallback)(() => u((e) => e + 1), [])
+		retry: (0, ae.useCallback)(() => u((e) => e + 1), [])
 	};
 }
-export { c as _, ee as a, y as c, p as d, d as f, h as g, u as h, x as i, ne as l, m, ae as n, re as o, f as p, te as r, b as s, S as t, _ as u, i as v };
+export { u as _, re as a, i as b, ie as c, x as d, _ as f, m as g, f as h, b as i, te as l, d as m, se as n, S as o, p, ee as r, ne as s, oe as t, y as u, h as v, c as y };

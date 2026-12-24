@@ -106,7 +106,7 @@ class FormDesignSystemTest extends TestCase
     public function test_admin_invite_form_does_not_reuse_sidebar_admin_id(): void
     {
         $panel = $this->backofficeShellSource();
-        // O convite de administrador fica na página de Usuários; a antiga página de segurança saiu (REI-793).
+        // O convite de administrador fica em Equipe e acessos; a antiga página de segurança saiu (REI-793).
         $users = file_get_contents(base_path('public/backoffice/pages/users.html'));
 
         $this->assertStringNotContainsString('id="admin-name"', $panel);

@@ -107,7 +107,8 @@ linha e o fluxo do arquivo do lote no drawer; a quarta é Empresas
 (`pages/companies.html` e `assets/js/companies-page.js`, etapa 4c), que mantém
 o foco ao redesenhar a lista e leva os filtros à URL; a quinta é Usuários
 (`pages/users.html` e `assets/js/users-page.js`, etapa 4c), que segue Empresas no
-foco e devolve o foco à linha também depois do modal com motivo; a sexta é Auditoria
+foco e devolve o foco à linha também depois do modal do segundo fator, e lista só as
+contas das empresas (as da equipe ficam em Administradores); a sexta é Auditoria
 (`pages/audit-overview.html`, `audit-activity.html` e `audit-access.html`, com
 `assets/js/audit-page.js`, etapa 4c), três páginas de consulta com paginação no servidor,
 sem nenhuma ação que altere dados, e a elas se somou Eventos do sistema
@@ -216,11 +217,10 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   (Suspender e Reativar se alternam), depois "Ver dados"; se a linha saiu da
   lista, o foco vai ao título da lista. Só vale quando o foco estava na lista:
   redesenhar nunca tira o foco da busca, do drawer ou de outro diálogo. Usuários
-  segue a mesma regra (Bloquear e Desbloquear se alternam; Desativar cai em "Ver
-  detalhes") e também a aplica ao fechar o modal com motivo e o drawer, cujos
-  gatilhos são botões ocultos: o foco volta ao botão da linha que os abriu, ou ao
-  "Novo usuário". Com uma alteração em andamento os botões da linha ficam
-  desabilitados, e o foco espera o fim dela para voltar. Ao trocar a busca ou a
+  segue a mesma regra e também a aplica ao fechar o modal do segundo fator e o
+  drawer, cujos gatilhos são botões ocultos: o foco volta ao "Ver detalhes" da linha
+  que os abriu, ou ao "Novo usuário". Com uma alteração em andamento o "Novo usuário"
+  fica desabilitado, e o foco espera o fim dela para voltar. Ao trocar a busca ou a
   página as linhas antigas saem logo (uma resposta atrasada de outra busca não
   aparece); só a recarga depois de uma alteração mantém as linhas no lugar.
 - **Larguras legadas**: células com `fs-width-*` dentro de `.backoffice-data-table`
@@ -278,10 +278,9 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   `fs-modal` e no contrato. A guarda de saída do arquivo do lote (fechar o
   drawer, trocar de página ou recarregar sem confirmar o arquivo) não mudou.
   Em Empresas, suspender, reativar e remover já usavam `BackofficeDialog.confirm`
-  e continuam; o cadastro e a edição seguem no drawer. Em Usuários, bloquear,
-  desbloquear, desativar e redefinir o segundo fator pedem motivo (obrigatório,
-  ou opcional no segundo fator) em `user-action-dialog`, que continua `fs-modal`
-  e no contrato; convite e edição seguem no drawer, cujo cabeçalho tem "Mais
+  e continuam; o cadastro e a edição seguem no drawer. Em Usuários,
+  redefinir o segundo fator aceita um motivo opcional em `user-action-dialog`, que
+  continua `fs-modal` e no contrato; o convite segue no drawer, cujo cabeçalho tem "Mais
   ações" e Fechar como botões de ícone de 32px. Auditoria não tem confirmação nem
   diálogo: as três páginas só consultam. O detalhe do acesso é um drawer
   `backoffice-list-drawer` aberto por um gatilho oculto; ao fechar (Esc ou Fechar),
@@ -682,7 +681,8 @@ foco, basta o âmbar ou o contorno atingir 3:1. Tabela gerada com
 
 A Ficha da empresa (`/backoffice/empresa?id=...`), a Fila de trabalho da
 Cobrança (`/backoffice/cobranca`), os Módulos por plano (`/backoffice/catalogo`) e
-as Publicações (`/backoffice/publicacoes`) do Catálogo são escritas em React e TypeScript. As regras
+as Publicações (`/backoffice/publicacoes`) do Catálogo e os Administradores, os Papéis
+e as Sessões de Equipe e acessos são escritos em React e TypeScript. As regras
 das próximas são as mesmas:
 
 - O código fica em `resources/js/backoffice/<página>/`, e a entrada
@@ -701,6 +701,14 @@ das próximas são as mesmas:
 - O fragmento HTML traz só o `<main>` e o `<link>` da folha da página. Classes,
   tokens e ícones são os mesmos das demais páginas. Páginas da mesma área podem dividir
   o módulo e o fragmento, como as duas do Catálogo: `context.page` diz qual delas abrir.
+- O cabeçalho com as abas da área é `AreaHeader`, e o aviso do resultado de uma ação é
+  `Alert`, ambos em `shared/parts.tsx`. As classes que mais de uma página usa (campo com
+  rótulo, link, colunas, linha do tempo, pares de rótulo e valor e matriz) ficam em
+  `components/list-page.css`, com o prefixo `backoffice-`; a folha da página traz só o que é dela.
+- Uma alteração com motivo usa um formulário na própria página, junto do registro, com o
+  efeito escrito antes do envio. Recusa do servidor mostra o motivo e mantém o
+  preenchido; sem resposta, ou com erro interno, a tela recarrega e pede para conferir a
+  situação antes de tentar de novo. Confirmação sem campo usa `window.BackofficeDialog.confirm`.
 - O que a página precisa para abrir vai no endereço, e outra página a abre com
   `context.router.navigate(id, { search: "?id=..." })`.
 

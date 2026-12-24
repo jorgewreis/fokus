@@ -164,15 +164,15 @@ test('guarda de saída do router usa o diálogo e devolve um booleano', async ({
     expect(await page.evaluate(() => window.__leave)).toBe(true);
 
     // Link do menu: ficar mantém a página e devolve o foco ao link.
-    const users = areas(page).getByRole('link', { name: 'Equipe e acessos' });
-    await users.click();
+    const team = areas(page).getByRole('link', { name: 'Equipe e acessos' });
+    await team.click();
     await expect(dialog).toBeVisible();
     await expect(stay).toBeFocused();
     await stay.press('Enter');
     await expect(dialog).toHaveCount(0);
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'companies');
     await expect(page).toHaveURL(/\/backoffice\/empresas$/);
-    await expect(users).toBeFocused();
+    await expect(team).toBeFocused();
 
     // Voltar do navegador: ficar devolve o endereço da página que ficou.
     await page.goBack();
@@ -183,11 +183,11 @@ test('guarda de saída do router usa o diálogo e devolve um booleano', async ({
     await expect(page).toHaveURL(/\/backoffice\/empresas$/);
 
     // Confirmar sai da página.
-    await users.click();
+    await team.click();
     await dialog.getByRole('button', { name: 'Sair da página' }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'users');
-    await expect(page).toHaveURL(/\/backoffice\/usuarios$/);
+    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'team-admins');
+    await expect(page).toHaveURL(/\/backoffice\/administradores$/);
 });
 
 test('backoffice suspenso pelo bfcache fecha o diálogo com false e não abre outro', async ({ page }) => {

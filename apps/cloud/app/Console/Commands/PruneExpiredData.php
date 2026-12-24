@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\LawUnitDeliveries;
+use App\Services\PlatformAdminSessions;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -12,7 +13,7 @@ class PruneExpiredData extends Command
 
     protected $description = 'Remove dados cuja retenção documentada terminou.';
 
-    public function handle(LawUnitDeliveries $lawDeliveries): int
+    public function handle(LawUnitDeliveries $lawDeliveries, PlatformAdminSessions $adminSessions): int
     {
         $tokens = DB::table('security_tokens')->where('expires_at', '<', now()->subDays(90))->delete();
         $audits = DB::table('audit_events')->where('expires_at', '<=', now())->delete();
@@ -23,7 +24,8 @@ class PruneExpiredData extends Command
         $expiredInvitations = DB::table('company_invitations')->where('expires_at', '<', now()->subDays(90))->delete();
         $memberships = DB::table('company_memberships')->where('status', 'removido')->whereNotNull('deleted_at')->where('deleted_at', '<', now()->subDays(90))->delete();
         $deliveries = $lawDeliveries->prune();
-        $this->info("Tokens removidos: {$tokens}; auditorias removidas: {$audits}; auditorias internas removidas: {$platformAudits}; desafios MFA removidos: {$platformChallenges}; tentativas internas removidas: {$platformAttempts}; convites internos removidos: {$platformInvitations}; convites removidos: {$expiredInvitations}; vínculos removidos: {$memberships}; envios ao Law removidos: {$deliveries}.");
+        $sessions = $adminSessions->prune();
+        $this->info("Tokens removidos: {$tokens}; auditorias removidas: {$audits}; auditorias internas removidas: {$platformAudits}; desafios MFA removidos: {$platformChallenges}; tentativas internas removidas: {$platformAttempts}; convites internos removidos: {$platformInvitations}; convites removidos: {$expiredInvitations}; vínculos removidos: {$memberships}; envios ao Law removidos: {$deliveries}; sessões internas removidas: {$sessions}.");
 
         return self::SUCCESS;
     }
