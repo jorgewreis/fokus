@@ -31,6 +31,7 @@ class CloudDevSshKeyTests(unittest.TestCase):
             'invisíveis': '\u200b\u00a0\n'.join(lines) + '\ufeff',
             'comando e prompt': f'root@srv:~# base64 -w 60 /root/ssh.key\n{wrapped}\nroot@srv1053508:~# ',
             'nome do secret': f'Valor (copie a linha inteira):\n{self.b64}\n\nCadastrou? Enter para o próximo.',
+            'espaço no começo': f'{self.b64[:8]} {self.b64[8:]}',
             'aspas': f'"{self.b64}"',
             'chave sem base64': self.key,
             'chave em uma linha': self.key.replace('\n', ' '),

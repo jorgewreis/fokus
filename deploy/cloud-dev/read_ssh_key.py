@@ -31,18 +31,23 @@ def rebuild(text: str) -> str:
 def parse(value: str) -> str:
     if BEGIN in value:
         return rebuild(value)
-    start = value.find(MARKER)
+    # Limpa antes de procurar o começo: a sobra pode estar dentro dele.
+    clean = re.sub(r'[^A-Za-z0-9+/]', '', value)
+    start = clean.find(MARKER)
     if start < 0:
         raise KeyFormatError('não começa como a chave gerada no servidor; parece outro valor')
-    clean = re.sub(r'[^A-Za-z0-9+/]', '', value[start:])
-    decoded = base64.b64decode(clean[:len(clean) // 4 * 4] + ('' if len(clean) % 4 < 2 else clean[-(len(clean) % 4):] + '=' * (4 - len(clean) % 4)))
+    clean = clean[start:]
+    decoded = base64.b64decode(clean[:len(clean) // 4 * 4])
+    tail = clean[len(clean) // 4 * 4:]
+    if len(tail) > 1:
+        decoded += base64.b64decode(tail + '=' * (4 - len(tail)))
     return rebuild(decoded.decode('latin-1'))
 
 
 def describe(value: str) -> str:
-    useful = len(re.sub(r'[^A-Za-z0-9+/=]', '', value))
-    return (f'chegaram {useful} caracteres úteis (o normal é cerca de 560) em {len(value.splitlines())} linha(s); '
-            f'começo esperado: {"sim" if MARKER in value or BEGIN in value else "não"}')
+    clean = re.sub(r'[^A-Za-z0-9+/=]', '', value)
+    return (f'chegaram {len(clean)} caracteres úteis (o normal é cerca de 560) em {len(value.splitlines())} linha(s); '
+            f'começo esperado: {"sim" if MARKER in clean or BEGIN in value else "não"}')
 
 
 def main() -> int:
