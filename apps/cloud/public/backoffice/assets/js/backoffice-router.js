@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261224-suporte";
+    const ASSET_VERSION = "20261224-saude";
     const ICON_BASE = "/backoffice/assets/icons/";
     const ICON_VERSION = "20260915-sidebar-icons-v2";
 
@@ -68,11 +68,10 @@
         { id: "team-admins", route: "administradores", aliases: ["seguranca"], label: "Administradores", group: "equipe", icon: "Settings-User--Streamline-Ultimate.png", fragment: "team", module: "/backoffice/assets/js/team-page.js", permission: "platform.security.manage", keywords: "equipe conta segurança bloquear suporte law", commands: [{ id: "novo-administrador", label: "Convidar administrador", trigger: "#admin-invite", keywords: "novo criar conta equipe" }] },
         { id: "team-roles", route: "papeis", label: "Papéis", group: "equipe", icon: "Single-Man-Actions-Setting--Streamline-Ultimate.png", fragment: "team", module: "/backoffice/assets/js/team-page.js", permission: "platform.security.manage", keywords: "permissão perfil" },
         { id: "team-sessions", route: "sessoes", aliases: ["sessoes-ativas"], label: "Sessões", group: "equipe", icon: "Browser-Hand--Streamline-Ultimate.png", fragment: "team", module: "/backoffice/assets/js/team-page.js", permission: "platform.security.manage", keywords: "conectado encerrar aparelho" },
-        { id: "audit-overview", route: "auditoria", label: "Visão geral", group: "saude", icon: "Lock-1--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
-        { id: "audit-activity", route: "atividade-recente", label: "Atividade recente", group: "saude", icon: "Single-Man-Actions-Time--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
-        { id: "audit-access", route: "controle-de-acessos", label: "Controle de acessos", group: "saude", icon: "Single-Man-Actions-Key--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
-        // Eventos do sistema (REI-792): a permissão é a mesma do endpoint /audit/system-events.
-        { id: "audit-events", route: "eventos-do-sistema", label: "Eventos do sistema", group: "saude", icon: "Cog--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", permission: "platform.audit.view_all" },
+        { id: "health", route: "saude", label: "Saúde", group: "saude", icon: "Alarm-Bell--Streamline-Ultimate-Regular.png", module: "/backoffice/assets/js/health-page.js", permission: "platform.audit.view_all", keywords: "serviço rotina parou integração fila law mercado pago e-mail" },
+        // Os acessos aparecem só para o superadministrador; o servidor confere em cada consulta.
+        { id: "health-trail", route: "auditoria", aliases: ["atividade-recente", "controle-de-acessos"], label: "Trilha de auditoria", group: "saude", icon: "Single-Man-Actions-Time--Streamline-Ultimate.png", fragment: "health", module: "/backoffice/assets/js/health-page.js", permission: "platform.audit.view_commercial", keywords: "atividade acesso login entrada histórico exportar" },
+        { id: "health-events", route: "eventos-do-sistema", label: "Eventos do sistema", group: "saude", icon: "Cog--Streamline-Ultimate.png", fragment: "health", module: "/backoffice/assets/js/health-page.js", permission: "platform.audit.view_all", keywords: "rotina gateway mercado pago" },
         { id: "ui-components", route: "componentes", label: "Componentes", icon: "File-Code-2--Streamline-Ultimate.png", navigation: false, navigationExclusion: "Vitrine interna dos componentes visuais: abre pelo endereço direto e não é área de operação." },
     ];
 

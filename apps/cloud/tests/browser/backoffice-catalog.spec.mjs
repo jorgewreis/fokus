@@ -213,12 +213,6 @@ test('publicar em Produtos leva à revisão do produto', async ({ page }) => {
     await expect(next(page)).toBeVisible();
 });
 
-test('a auditoria nomeia a revisão e a publicação do catálogo', async ({ page }) => {
-    await page.route('**/api/backoffice/audit?**', (route) => route.fulfill({ json: { data: ['backoffice.catalog_review_viewed', 'backoffice.catalog_published'].map((action) => ({ action, actor_name: 'Admin sintético' })), meta: { total: 2, current_page: 1, last_page: 1, per_page: 20 } } }));
-    await open(page, '/backoffice/atividade-recente');
-    await expect(page.locator('#audit-events-body').getByRole('rowheader')).toHaveText(['Revisão do catálogo visualizada', 'Catálogo publicado']);
-});
-
 for (const [name, path] of [['módulos por plano', matrix], ['publicações', `${publications}?produto=law&de=1&para=2`]]) {
     test(`${name}: acessível nos dois temas e sem rolagem lateral`, async ({ page }) => {
         const respond = ({ path: called }) => called === 'review' ? review() : { changes: review().changes };

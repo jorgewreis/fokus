@@ -43,7 +43,8 @@ class PlatformAuditTrailTest extends TestCase
         $user = $this->user('Pessoa Sintética', 'pessoa@example.test');
         $action = $this->event('backoffice.company_updated', 'admin', now()->subMinutes(5), [
             'platform_admin_id' => $this->admin->id, 'company_id' => $company, 'entity_type' => 'company', 'entity_id' => $company, 'reason' => 'Correção do cadastro', 'support_ticket' => 'CH-0142',
-            'before_masked' => json_encode(['status' => 'ativa', 'trade_name' => 'Antiga']), 'after_masked' => json_encode(['status' => 'ativa', 'trade_name' => 'Nova']),
+            // O estado anterior costuma ser a linha inteira da tabela; o novo, só o que foi enviado.
+            'before_masked' => json_encode(['status' => 'ativa', 'trade_name' => 'Antiga', 'legal_name' => 'Comarca Sintética', 'version' => 1]), 'after_masked' => json_encode(['status' => 'ativa', 'trade_name' => 'Nova', 'version' => 2]),
             'ip_address' => '192.0.2.10', 'user_agent' => 'Navegador sintético',
         ]);
         $access = $this->event('customer.login_failed', 'customer', now()->subMinutes(10), ['entity_type' => 'user', 'entity_id' => $user, 'company_id' => $company, 'metadata' => json_encode(['status' => 'failed', 'user_name' => 'Outro nome'])]);
@@ -57,6 +58,8 @@ class PlatformAuditTrailTest extends TestCase
             'changes' => [['field' => 'trade_name', 'before' => 'Antiga', 'after' => 'Nova']], 'failed' => null,
             'email' => null, 'ip_address' => '192.0.2.10', 'user_agent' => 'Navegador sintético', 'created_at' => '2026-12-24T14:55:00+00:00',
         ]);
+        $removed = $this->event('backoffice.plan_deleted', 'admin', now()->subMinutes(15), ['before_masked' => json_encode(['name' => 'Plano sintético'])]);
+        $this->assertSame([['field' => 'name', 'before' => 'Plano sintético', 'after' => null]], $this->getJson(self::URL)->json('data.2.changes'), $removed);
         $response->assertJsonPath('data.1.id', $access)->assertJsonPath('data.1.kind', 'acesso')->assertJsonPath('data.1.actor', 'Pessoa Sintética')
             ->assertJsonPath('data.1.email', 'pessoa@example.test')->assertJsonPath('data.1.failed', true)->assertJsonPath('data.1.reason', null);
     }

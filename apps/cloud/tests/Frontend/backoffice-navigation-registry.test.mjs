@@ -22,23 +22,22 @@ const profiles = {
     superadministrador: {
         admin: { role: 'superadministrador' },
         permissions: [...commercialPermissions, 'platform.audit.view_all', 'platform.security.manage', 'platform.catalog.publish', 'platform.commercial.override', 'platform.reconciliation.manage', 'platform.refunds.manage', 'platform.companies.manage', 'platform.law_support'],
-        // Eventos do sistema (REI-792) exige platform.audit.view_all, que o superadministrador tem.
-        visible: ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'products', 'modules', 'subscription-plans', 'team-support', 'team-admins', 'team-roles', 'team-sessions', 'audit-overview', 'audit-activity', 'audit-access', 'audit-events'],
+        visible: ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'products', 'modules', 'subscription-plans', 'team-support', 'team-admins', 'team-roles', 'team-sessions', 'health', 'health-trail', 'health-events'],
         groups: ['hoje', 'clientes', 'cobranca', 'catalogo', 'equipe', 'saude'],
     },
-    // Superadministrador cujo papel perdeu platform.audit.view_all: abre as outras telas da
-    // Auditoria, mas não Eventos do sistema (REI-792).
+    // Superadministrador cujo papel perdeu platform.audit.view_all: abre só a trilha,
+    // sem Saúde nem Eventos do sistema.
     'superadministrador sem platform.audit.view_all': {
         admin: { role: 'superadministrador' },
         permissions: [...commercialPermissions, 'platform.security.manage', 'platform.catalog.publish'],
-        visible: ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'products', 'modules', 'subscription-plans', 'team-admins', 'team-roles', 'team-sessions', 'audit-overview', 'audit-activity', 'audit-access'],
+        visible: ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'products', 'modules', 'subscription-plans', 'team-admins', 'team-roles', 'team-sessions', 'health-trail'],
         groups: ['hoje', 'clientes', 'cobranca', 'catalogo', 'equipe', 'saude'],
     },
     administrador_comercial: {
         admin: { role: 'administrador_comercial' },
         permissions: commercialPermissions,
-        visible: ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'modules', 'subscription-plans'],
-        groups: ['hoje', 'clientes', 'cobranca', 'catalogo'],
+        visible: ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'modules', 'subscription-plans', 'health-trail'],
+        groups: ['hoje', 'clientes', 'cobranca', 'catalogo', 'saude'],
     },
     'somente platform.access': {
         admin: { role: 'administrador_comercial' },
@@ -101,11 +100,10 @@ test('regras de acesso do registro são as dos endpoints de cada página', () =>
         refunds: ['platform.refunds.request', null],
         reconciliation: ['platform.reconciliation.view', null],
         vouchers: ['platform.vouchers.manage', null],
-        'audit-overview': [null, 'superadministrador'],
-        'audit-activity': [null, 'superadministrador'],
-        'audit-access': [null, 'superadministrador'],
-        // Página nova (REI-792), com a permissão do endpoint /audit/system-events.
-        'audit-events': ['platform.audit.view_all', null],
+        // Cada página pede a permissão da rota que a alimenta.
+        health: ['platform.audit.view_all', null],
+        'health-trail': ['platform.audit.view_commercial', null],
+        'health-events': ['platform.audit.view_all', null],
         'ui-components': [null, null],
     });
 });

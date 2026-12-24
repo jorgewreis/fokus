@@ -106,7 +106,7 @@ test('nenhuma página do backoffice monta a paginação à mão', async () => {
         if (/BackofficePagination|from "\.\/backoffice-pagination\.js"/.test(source)) users.push(page.replace(/^react-shared-.+/, 'react-shared'));
     }
     assert.deepEqual(users.sort(), [
-        'audit-page.js', 'companies-page.js', 'modules-page.js', 'payments-page.js', 'product-interests-page.js',
+        'companies-page.js', 'modules-page.js', 'payments-page.js', 'product-interests-page.js',
         'products-page.js', 'react-shared', 'subscription-plans-page.js', 'subscriptions-page.js', 'users-page.js', 'vouchers-page.js',
     ]);
 });

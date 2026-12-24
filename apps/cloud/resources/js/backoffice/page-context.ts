@@ -1,7 +1,7 @@
 /** Contrato entre o roteador do backoffice (backoffice-router.js) e uma página em React. */
 export interface PageContext {
     /** Quem está usando o backoffice. */
-    admin: { id: string } | null;
+    admin: { id: string; role: string | null } | null;
     /** Abas da área em HTML, já com as páginas que o perfil pode abrir. */
     areaTabs: string;
     api: { request<T>(path: string, options?: { method?: string; body?: unknown; signal?: AbortSignal }): Promise<T> };

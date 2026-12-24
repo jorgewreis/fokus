@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import type { PageContext } from '../page-context';
-import type { Notice } from '../shared/parts';
-import { errorText } from '../shared/use-request';
+import type { Notice } from './parts';
+import { errorText } from './use-request';
 
 /** Vale para a área inteira: quem sai da página e volta não repete um envio ainda sem resposta. */
 let sending = false;
 
-interface Options<T> { body?: unknown; method?: string; done: string; onDone?: (response: T) => void }
+interface Options<T> { body?: unknown; method?: string; done: string | ((response: T) => Notice); onDone?: (response: T) => void }
 
 /**
  * Envio de uma alteração. Recusa do servidor mostra o motivo; sem resposta, ou com erro interno, a
@@ -27,7 +27,7 @@ export function useAction(context: PageContext, onSettled: () => void, subject =
         try {
             const response = await context.api.request<T & { message?: string }>(path, { method, body });
             if (context.signal.aborted) return false;
-            setNotice({ tone: 'success', text: response.message ?? done });
+            setNotice(typeof done === 'function' ? done(response) : { tone: 'success', text: response.message ?? done });
             onDone?.(response);
             onSettled();
             return true;

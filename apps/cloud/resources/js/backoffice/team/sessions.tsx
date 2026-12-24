@@ -1,10 +1,10 @@
 import type { PageContext } from '../page-context';
-import { count, moment } from '../shared/format';
+import { count, device, moment } from '../shared/format';
 import { Alert, AreaHeader, LoadError, Panel } from '../shared/parts';
 import { useRequest } from '../shared/use-request';
-import { device, roleName } from './format';
+import { roleName } from './format';
 import type { AdminSession } from './types';
-import { useAction } from './use-action';
+import { useAction } from '../shared/use-action';
 
 export function Sessions({ context }: { context: PageContext }) {
     const { data, error, loading, retry } = useRequest<{ data: AdminSession[] }>(context, '/backoffice/admins/sessions', 'Não foi possível carregar as sessões.');

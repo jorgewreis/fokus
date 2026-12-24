@@ -4,7 +4,7 @@ import { day } from '../shared/format';
 import { Alert, Empty, LoadError, Panel } from '../shared/parts';
 import { useRequest } from '../shared/use-request';
 import type { Candidate, LawSupport } from './types';
-import { useAction } from './use-action';
+import { useAction } from '../shared/use-action';
 
 /** ADR-0003: a conta de acesso, com segundo fator, que a pessoa usa para entrar como suporte no Fokus Law. */
 export function LawSupportPanel({ context, adminId, support, onChange }: { context: PageContext; adminId: string; support: LawSupport; onChange: () => void }) {

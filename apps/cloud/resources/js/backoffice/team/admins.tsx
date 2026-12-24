@@ -6,7 +6,7 @@ import { useRequest } from '../shared/use-request';
 import { AdminRecord } from './admin-record';
 import { ROLES, roleName, situation, SITUATIONS } from './format';
 import type { Admin } from './types';
-import { useAction } from './use-action';
+import { useAction } from '../shared/use-action';
 
 export function Admins({ context }: { context: PageContext }) {
     const { data, error, loading, retry } = useRequest<{ admins: Admin[] }>(context, '/backoffice/admins', 'Não foi possível carregar os administradores.');

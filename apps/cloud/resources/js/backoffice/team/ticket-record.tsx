@@ -5,7 +5,7 @@ import { Empty, LoadError, PageLink, Panel, Status } from '../shared/parts';
 import { useRequest } from '../shared/use-request';
 import { TICKET_STATUS, ticketEventName } from './format';
 import type { TicketDetail } from './types';
-import type { Action } from './use-action';
+import type { Action } from '../shared/use-action';
 
 interface Props { context: PageContext; id: number; action: Action; canEnter: boolean; entering: boolean; onEntering: (entering: boolean) => void }
 

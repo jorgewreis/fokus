@@ -8,7 +8,7 @@ import { Recoveries } from './recoveries';
 import { TicketForm } from './ticket-form';
 import { TicketRecord } from './ticket-record';
 import type { TicketRow, TicketsResponse } from './types';
-import { useAction } from './use-action';
+import { useAction } from '../shared/use-action';
 
 /** Entradas: "1 de 5". O limite é por pessoa em cada chamado, e quem conta e recusa é o Law. */
 const entries = ({ unit, law_entries: used }: TicketRow, { account, limit }: TicketsResponse['law']) => {

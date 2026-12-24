@@ -5,7 +5,7 @@ import { areas } from './support/backoffice-navigation.mjs';
 // Tudo sai do registro de páginas (backoffice-router.js).
 const superAdmin = {
     id: 'PAD_TEST', name: 'Admin Teste', role: 'superadministrador',
-    permissions: ['platform.security.manage', 'platform.catalog.manage', 'platform.catalog.publish', 'platform.users.view', 'platform.subscriptions.manage', 'platform.payments.view', 'platform.refunds.request', 'platform.reconciliation.view', 'platform.vouchers.manage', 'platform.product_interests.manage'],
+    permissions: ['platform.security.manage', 'platform.catalog.manage', 'platform.catalog.publish', 'platform.users.view', 'platform.subscriptions.manage', 'platform.payments.view', 'platform.refunds.request', 'platform.reconciliation.view', 'platform.vouchers.manage', 'platform.product_interests.manage', 'platform.audit.view_all', 'platform.audit.view_commercial'],
 };
 const routeAdmin = (page, admin = superAdmin) => page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ json: { admin } }));
 
@@ -39,7 +39,7 @@ test('menu tem marco nomeado, nomes acessíveis e aria-current', async ({ page }
         ['Cobrança', ['Fila de trabalho', 'Assinaturas', 'Pagamentos', 'Reembolsos', 'Conciliação', 'Vouchers']],
         ['Catálogo', ['Módulos por plano', 'Publicações', 'Produtos', 'Módulos', 'Planos']],
         ['Equipe e acessos', ['Administradores', 'Papéis', 'Sessões']],
-        ['Auditoria e saúde', ['Visão geral', 'Atividade recente', 'Controle de acessos']],
+        ['Auditoria e saúde', ['Saúde', 'Trilha de auditoria', 'Eventos do sistema']],
     ];
     await expect(menu.locator('[data-area]')).toHaveText(groups.map(([name]) => name));
     for (const [name, pages] of groups) {

@@ -4,7 +4,7 @@ import { moment } from '../shared/format';
 import { Alert, Empty, LoadError, Panel } from '../shared/parts';
 import { useRequest } from '../shared/use-request';
 import type { Recovery } from './types';
-import { useAction } from './use-action';
+import { useAction } from '../shared/use-action';
 
 /** Pedidos de quem perdeu o autenticador. O administrador da empresa também pode aprovar, pelo portal. */
 export function Recoveries({ context }: { context: PageContext }) {

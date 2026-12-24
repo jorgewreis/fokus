@@ -146,14 +146,19 @@ final class PlatformAuditTrail
             ->orWhere(fn (Builder $unmarked) => $unmarked->whereNull('event.metadata->status')->whereIn('event.action', $refused, not: ! $failed)));
     }
 
-    /** @return list<array{field: string, before: ?string, after: ?string}> só os campos que mudaram */
+    /**
+     * Só os campos que mudaram. O estado anterior pode trazer a linha inteira da tabela: havendo estado novo, vale o
+     * que foi enviado nele.
+     *
+     * @return list<array{field: string, before: ?string, after: ?string}>
+     */
     private function changes(object $event): array
     {
         $before = json_decode((string) $event->before_masked, true) ?: [];
         $after = json_decode((string) $event->after_masked, true) ?: [];
         $text = fn (mixed $value): ?string => $value === null || is_string($value) ? $value : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $changes = [];
-        foreach (array_keys($before + $after) as $field) {
+        foreach (array_diff(array_keys($after ?: $before), ['id', 'version', 'created_at', 'updated_at', 'updated_by']) as $field) {
             if (($before[$field] ?? null) !== ($after[$field] ?? null)) {
                 $changes[] = ['field' => (string) $field, 'before' => $text($before[$field] ?? null), 'after' => $text($after[$field] ?? null)];
             }
