@@ -24,13 +24,20 @@ const NEW_TASK = 'new';
 const contentOf = (draft: Draft): LawExpeditionTemplateDraftContent => ({ name: draft.name, ...(draft.act ? { act: draft.act } : {}), minimumPriority: draft.minimumPriority,
   overdueDaysPerLevel: draft.overdueDaysPerLevel, tasks: tasksPayload(draft.tasks), questions: draft.questions });
 
-function initialDraft(base: LawExpeditionTemplate | null, saved: LawExpeditionTemplateDraft | null, act: string): Draft {
+/** Prazo e contagem são os que o modelo de tarefa tem agora; o rascunho guarda só qual é ele. */
+function withModelTerms(task: DraftTask, models: readonly LawTaskModel[]): DraftTask {
+  const model = models.find((item) => (task.taskModelId ? item.id === task.taskModelId : item.name === task.title));
+  const current = model?.versions.find((version) => version.number === model.currentVersion);
+  return current ? { ...task, dueInDays: current.maximumDays, deadlineRule: current.deadlineRule } : task;
+}
+
+function initialDraft(base: LawExpeditionTemplate | null, saved: LawExpeditionTemplateDraft | null, act: string, models: readonly LawTaskModel[]): Draft {
   const content = saved?.content;
   const version = base?.versions.find((item) => item.number === base.currentVersion);
   return {
     name: content?.name ?? base?.name ?? '', act: content ? content.act ?? '' : act,
     minimumPriority: (content ?? version)?.minimumPriority ?? 'low', overdueDaysPerLevel: (content ?? version)?.overdueDaysPerLevel ?? 5,
-    tasks: draftFromVersion((content ?? version)?.tasks ?? []), questions: [...((content ?? version)?.questions ?? [])],
+    tasks: draftFromVersion((content ?? version)?.tasks ?? []).map((task) => withModelTerms(task, models)), questions: [...((content ?? version)?.questions ?? [])],
   };
 }
 
@@ -50,7 +57,7 @@ function Builder({ spaceId, base, draft: saved, taskModels, suggestedBy, onClose
   const confirm = useConfirm();
   const acts = useActs().data?.acts ?? [];
   const [draftId] = useState(() => saved?.id ?? crypto.randomUUID());
-  const [draft, setDraft] = useState<Draft>(() => initialDraft(base, saved, suggestedBy));
+  const [draft, setDraft] = useState<Draft>(() => initialDraft(base, saved, suggestedBy, taskModels));
   const [editing, setEditing] = useState<number | null>(null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);

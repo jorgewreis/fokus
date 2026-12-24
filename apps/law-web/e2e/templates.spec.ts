@@ -104,7 +104,7 @@ test('publishes a version with the steps, the options and the act that suggests 
   await page.getByRole('button', { name: 'Publicar', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'publicado, versão 3' })).toBeVisible();
   expect(calls.find((call) => call.key.endsWith('/versions'))?.body).toMatchObject({ name: 'Expedição revista', minimumPriority: 'low', overdueDaysPerLevel: 5, questions: [],
-    tasks: [{ title: 'Publicar', dueInDays: 3 }, { title: 'Intimar', dueInDays: 7, startsWithPrevious: true }] });
+    tasks: [{ title: 'Publicar', dueInDays: 4 }, { title: 'Intimar', dueInDays: 4, startsWithPrevious: true }] });
   const acts = (calls.findLast((call) => call.key === 'PUT /sector-move-acts')?.body as { acts: { act: string; templateId: string | null }[] }).acts;
   expect(acts.map((item) => [item.act, item.templateId])).toEqual([['Despacho', null], ['Decisão', templateId]]);
 });
@@ -139,7 +139,8 @@ test('creates a task without leaving the template, and drops the conditions of a
 test('continues and discards a saved draft', async ({ page }) => {
   let drafts: object[] = [{ id: '20000000-0000-4000-8000-000000000001', templateId: null, updatedAt: '2026-12-20T12:00:00.000Z',
     content: { name: 'Preparação de audiência', tasks: [{ title: 'Ouvir partes', dueInDays: 4, taskModelId: 'model-ouvir' }], questions: [] } }];
-  await mockApi(page, { ...builder, 'GET /workspaces/space/expedition-template-drafts': () => ({ status: 200, body: drafts }),
+  const working = { ...ouvirModel, versions: [{ ...ouvirModel.versions[0]!, deadlineRule: 'CPC_219' }] };
+  const calls = await mockApi(page, { ...builder, 'GET /workspaces/space/task-models': { status: 200, body: [working] }, 'GET /workspaces/space/expedition-template-drafts': () => ({ status: 200, body: drafts }),
     'DELETE /workspaces/space/expedition-template-drafts/20000000-0000-4000-8000-000000000001': () => { drafts = []; return { status: 204 }; } });
   await page.goto('/templates');
   const cards = page.getByRole('list', { name: 'Modelos de expedição' }).locator(':scope > li');
@@ -147,6 +148,8 @@ test('continues and discards a saved draft', async ({ page }) => {
   await page.getByLabel('Ações de Preparação de audiência').click();
   await page.getByRole('button', { name: 'Continuar' }).click();
   await expect(page.getByLabel('Nome', { exact: true })).toHaveValue('Preparação de audiência');
+  // O rascunho não guarda a contagem: a previsão usa a do modelo de tarefa.
+  await expect.poll(() => calls.findLast((call) => call.key.endsWith('/forecast'))?.body).toEqual({ tasks: [{ dueInDays: 4, deadlineRule: 'CPC_219' }] });
   await page.getByRole('button', { name: 'Voltar' }).click();
   await page.getByLabel('Ações de Preparação de audiência').click();
   await page.getByRole('button', { name: 'Descartar' }).click();

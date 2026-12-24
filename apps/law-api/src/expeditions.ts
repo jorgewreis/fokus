@@ -312,8 +312,9 @@ export class ExpeditionService {
       if (!taskRule) throw new ExpeditionCatalogConflictError('hierarchy_rule_missing:task', true);
       // A quantidade de tarefas da expedição nova tem de respeitar os limites editáveis da regra (REI-541).
       const taskLimits = rules.find((rule) => rule.id === taskRule);
-      if (taskLimits && (input.tasks.length < Number(taskLimits.minChildren)
-        || (taskLimits.maxChildren !== null && input.tasks.length > Number(taskLimits.maxChildren)))) {
+      const taskCount = source?.plan.length ?? input.tasks.length;
+      if (taskLimits && (taskCount < Number(taskLimits.minChildren)
+        || (taskLimits.maxChildren !== null && taskCount > Number(taskLimits.maxChildren)))) {
         throw new ExpeditionRuleLimitError();
       }
 
@@ -1169,7 +1170,7 @@ export class ExpeditionService {
     for (const row of plan.filter((item) => !item.taskId && item.step === next.step)) {
       const terms = termsOf(modelOfTemplateTask(models, { title: row.title, ...(row.taskModelId ? { taskModelId: row.taskModelId } : {}) }), root.priority, startedAt, row.dueInDays,
         { ...(root.minimumPriority ? { minimumPriority: root.minimumPriority } : {}), ...(root.daysPerLevel ? { overdueDaysPerLevel: root.daysPerLevel } : {}) });
-      const dueAt = await engine.count(session.tenant, startedAt, row.dueInDays, row.deadlineRule ?? undefined);
+      const dueAt = await engine.count(session.tenant, startedAt, row.dueInDays, row.deadlineRule ?? terms?.deadline.rule);
       const fromModel = terms?.rules.length ? await resolveModelAssignee(connection, session, spaceId, terms.rules, { priority: terms.priority, actClass: root.origin }, root) : undefined;
       // Sem ninguém que possa receber, a tarefa nasce livre: a falta de responsável não impede quem concluiu a anterior.
       const allocation: Allocation = await this.allocate(connection, session, spaceId, root.typeId, root, { ...(fromModel ? { modelSubject: fromModel } : {}), lotteryFallback: true })
@@ -1217,6 +1218,14 @@ export class ExpeditionService {
       }
       const optional = new Set(version.tasks.filter((task) => task.entry === 'optional').map((task) => task.position));
       const wanted = plannedTasks(version.tasks, answers, new Set(plan.map((row) => row.position).filter((position) => optional.has(position))));
+      const [limits] = await connection.execute<Array<RowDataPacket & { minimum: number; maximum: number | null }>>(`SELECT rule.min_children AS minimum, rule.max_children AS maximum
+        FROM law_work_items AS root JOIN law_work_item_hierarchy_rules AS rule ON rule.organization_id = root.organization_id AND rule.unit_id = root.unit_id
+          AND rule.space_id = root.space_id AND rule.parent_item_type_id = root.item_type_id
+        JOIN law_work_item_types AS child ON child.organization_id = rule.organization_id AND child.unit_id = rule.unit_id AND child.space_id = rule.space_id
+          AND child.item_type_id = rule.child_item_type_id AND child.code = 'task'
+        WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.work_item_id = ? LIMIT 1`, [...scope]);
+      const limit = limits[0];
+      if (limit && (wanted.length < Number(limit.minimum) || (limit.maximum !== null && wanted.length > Number(limit.maximum)))) throw new ExpeditionRuleLimitError();
       const keep = new Set(wanted.map((task) => task.position));
       for (const row of plan) {
         if (!row.taskId && !keep.has(row.position)) await connection.execute(`DELETE FROM law_expedition_plan_tasks WHERE organization_id = ? AND unit_id = ? AND space_id = ?

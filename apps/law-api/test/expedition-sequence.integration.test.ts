@@ -2,7 +2,7 @@ import type { LawSession } from '@fokus/auth';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLawDatabase } from '../src/database.js';
-import { ExpeditionAnswerLockedError, ExpeditionService } from '../src/expeditions.js';
+import { ExpeditionAnswerLockedError, ExpeditionRuleLimitError, ExpeditionService } from '../src/expeditions.js';
 import { ProcessService } from '../src/processes.js';
 import { TemplateDraftConflictError, TemplateDraftService } from '../src/template-drafts.js';
 import { WorkListingService } from '../src/work-listing.js';
@@ -117,6 +117,27 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     await expeditions.changeAnswers(lead, 'lead', space, id, [{ question: 2, option: 1 }]);
     expect((await shape(id)).upcoming).toEqual(['Juntar recibo', 'Certificar resposta']);
     expect((await read(id)).questions!.map((question) => question.changeable)).toEqual([false, true]);
+  });
+
+  it('counts by the rule of the model a task that only enters after a newer version was published, and checks the limits on the whole plan', async () => {
+    const model = await models.create(lead, space, { ...base, name: 'Certificar em dias úteis', maximumDays: 6, deadlineRule: 'CPC_219' });
+    const template = await expeditions.createTemplate(lead, space, { name: 'Versão antiga', questions: ['Certifica?'],
+      tasks: [days('Expedir'), { title: model.name, dueInDays: 6, taskModelId: model.id, entry: 'conditional', question: 1 }] });
+    const { id } = await create(template.id, { answers: [2] });
+    await expeditions.publishTemplateVersion(lead, space, template.id, [days('Outra')]);
+    await expeditions.changeAnswers(lead, 'lead', space, id, [{ question: 1, option: 1 }]);
+    await finish(id, 'Expedir');
+    const row = await taskRow((await read(id)).tasks[1]!.id);
+    expect(row.rule).toBe('CPC_219');
+    expect(new Date(row.dueAt).getTime() - new Date(row.startedAt).getTime()).toBeGreaterThan(7.5 * 86_400_000);
+
+    const long = await expeditions.createTemplate(lead, space, { name: 'Três passos', tasks: [days('A'), days('B'), days('C')] });
+    const limit = (max: number | null) => pool.execute('UPDATE law_work_item_hierarchy_rules SET min_children = 2, max_children = ? WHERE space_id = ?', [max, space]);
+    await limit(2);
+    await expect(create(long.id)).rejects.toBeInstanceOf(ExpeditionRuleLimitError);
+    await limit(null);
+    expect((await shape((await create(long.id)).id)).upcoming).toEqual(['B', 'C']);
+    await pool.execute('UPDATE law_work_item_hierarchy_rules SET min_children = 1 WHERE space_id = ?', [space]);
   });
 
   it('keeps one draft per template until it is published, and forecasts the dates step by step', async () => {
