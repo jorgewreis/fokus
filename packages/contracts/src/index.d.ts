@@ -21,7 +21,6 @@ export declare const healthResponseSchema: {
 };
 
 export type WorkItemConfidentialityLevel = 0 | 1 | 2 | 3 | 4 | 5;
-export type WorkItemFieldType = 'text' | 'integer' | 'decimal' | 'date' | 'boolean' | 'single_select' | 'multi_select';
 export type WorkflowStageCategory = 'open' | 'active' | 'completed' | 'cancelled';
 export type TaskAssignmentMode = 'manual' | 'rule' | 'lottery' | 'self_claim';
 export type ExpeditionPriority = 'low' | 'medium' | 'high' | 'urgent' | 'critical';
@@ -206,8 +205,6 @@ export interface LawStandaloneTaskRegistration {
    * (usado quando dueAt e dueInDays faltam); com modelo, taskPoints é ignorado.
    */
   taskModelId?: string;
-  /** Values of the custom fields linked to the chosen type. Required fields must be present. */
-  customFieldValues?: { fieldId: string; value: unknown }[];
 }
 
 export type LawLegalPriorityCode =
@@ -406,35 +403,7 @@ export interface LawTaskType {
   defaultAssignmentMode: TaskAssignmentMode;
   /** Used by the rule allocation mode. Null when none is defined or the person is no longer active. */
   defaultAssigneeSubject: string | null;
-  /** Active custom fields linked to this type, in the order of their codes. */
-  customFields?: readonly LawTaskCustomField[];
 }
-
-export interface LawTaskCustomField {
-  id: string;
-  code: string;
-  name: string;
-  fieldType: LawWorkItemCustomFieldValue['fieldType'];
-  isRequired: boolean;
-  /** Quando o campo é pedido; ao criar quando ausente. */
-  moment?: LawFieldMoment;
-  /** Condição e/ou para o campo se aplicar; sempre se aplica quando ausente ou nula. */
-  visibleWhen?: LawFieldCondition | null;
-  options: readonly { code: string; label: string }[];
-}
-
-export type LawFieldMoment = 'create' | 'complete';
-export type LawFieldConditionLeaf =
-  | { fieldId: string; test: 'equals' | 'not_equals'; value: string | number | boolean }
-  | { fieldId: string; test: 'filled' | 'empty'; value?: undefined };
-export interface LawFieldConditionGroup { connector: 'and' | 'or'; items: readonly LawFieldCondition[] }
-export type LawFieldCondition = LawFieldConditionLeaf | LawFieldConditionGroup;
-export declare const LAW_FIELD_MOMENTS: readonly LawFieldMoment[];
-export declare const LAW_FIELD_CONDITION_MAX_DEPTH: number;
-export declare const LAW_FIELD_CONDITION_MAX_LEAVES: number;
-export declare function isFieldCondition(value: unknown): value is LawFieldCondition;
-export declare function evaluateFieldCondition(condition: LawFieldCondition | null | undefined, values: Readonly<Record<string, unknown>>): boolean;
-export declare function fieldConditionFieldIds(condition: LawFieldCondition | null | undefined): string[];
 
 export interface InitialTaskCatalogPreset {
   readonly version: 1;
@@ -516,18 +485,6 @@ export interface LawWorkItemHierarchyRule {
   maxChildren: number | null;
 }
 
-export interface LawCustomFieldDefinition {
-  organizationId: string;
-  unitId: string;
-  spaceId: string;
-  id: string;
-  code: string;
-  name: string;
-  fieldType: WorkItemFieldType;
-  required: boolean;
-  definition: JsonValue;
-}
-
 export interface LawWorkBoard {
   organizationId: string;
   unitId: string;
@@ -556,7 +513,6 @@ export interface LawWorkItem {
   confidentialityLevel: WorkItemConfidentialityLevel;
   assignee: WorkItemAssignee | null;
   dueAt: string | null;
-  customFieldValues?: readonly LawWorkItemCustomFieldValue[];
 }
 
 /** Task-specific contract enforces the required assignee and deadline. */
@@ -564,12 +520,6 @@ export interface LawTaskWorkItem extends Omit<LawWorkItem, 'assignee' | 'dueAt' 
   typeCode: 'task';
   assignee: WorkItemAssignee;
   dueAt: string;
-}
-
-export interface LawWorkItemCustomFieldValue {
-  fieldId: string;
-  fieldType: WorkItemFieldType;
-  value: string | number | boolean | readonly string[];
 }
 
 export interface ExpeditionWorkspacePreset {
@@ -615,11 +565,9 @@ export interface ExpeditionWorkspacePreset {
     readonly kind: 'kanban' | 'backlog';
     readonly columns?: readonly string[];
   }[];
-  readonly customFields: readonly never[];
 }
 
 export declare const WORK_ITEM_CONFIDENTIALITY_LEVELS: readonly WorkItemConfidentialityLevel[];
-export declare const WORK_ITEM_FIELD_TYPES: readonly WorkItemFieldType[];
 export declare const WORKFLOW_STAGE_CATEGORIES: readonly WorkflowStageCategory[];
 export declare const lawWorkItemSchema: {
   type: 'object';
@@ -627,7 +575,6 @@ export declare const lawWorkItemSchema: {
   required: readonly string[];
   properties: Record<string, unknown>;
 };
-export declare const lawWorkItemCustomFieldValueSchema: { oneOf: readonly Record<string, unknown>[] };
 export declare const lawTaskWorkItemSchema: {
   type: 'object';
   additionalProperties: false;
@@ -637,7 +584,6 @@ export declare const lawTaskWorkItemSchema: {
 export declare function isWorkItemConfidentialityLevel(value: unknown): value is WorkItemConfidentialityLevel;
 export declare function isLawWorkItem(value: unknown): value is LawWorkItem;
 export declare function isLawTaskWorkItem(value: unknown): value is LawTaskWorkItem;
-export declare function isWorkItemCustomFieldValue(value: unknown): value is LawWorkItemCustomFieldValue;
 export declare const expeditionWorkspacePreset: ExpeditionWorkspacePreset;
 
 export declare const LAW_PROCESS_CONFIDENTIALITY_LEVELS: readonly WorkItemConfidentialityLevel[];

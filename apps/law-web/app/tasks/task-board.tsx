@@ -8,7 +8,7 @@ import * as m from 'motion/react-m';
 import { settleSpring } from '../motion-provider';
 import { Button, ConfidentialityBadge, useToast } from '@fokus/ui';
 import { ActionMenu } from './task-table';
-import type { LawDocumentNumberPreview, LawTaskCustomField, LawTaskListRow } from '@fokus/contracts';
+import type { LawDocumentNumberPreview, LawTaskListRow } from '@fokus/contracts';
 import { useEffect, useRef, useState } from 'react';
 import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
@@ -180,15 +180,13 @@ export type TaskBoardProps = {
   refreshing: boolean;
   onMoved: () => void;
   onOpen: (row: LawTaskListRow) => void;
-  /** Campos que o tipo da tarefa exige ao concluir; vazio quando não exige nenhum. */
-  completionFields?: (row: LawTaskListRow) => readonly LawTaskCustomField[];
 };
 
 /** The same tasks and filters of the list, by stage. The server decides whether each move is valid. */
-export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved, onOpen, completionFields }: TaskBoardProps) {
+export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved, onOpen }: TaskBoardProps) {
   const toast = useToast();
   const [moving, setMoving] = useState(false);
-  const [completing, setCompleting] = useState<{ row: LawTaskListRow; code: string; fields: readonly LawTaskCustomField[] } | null>(null);
+  const [completing, setCompleting] = useState<{ row: LawTaskListRow; code: string } | null>(null);
   const [completionProblem, setCompletionProblem] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<BoardFeedback | null>(null);
   const [drag, setDrag] = useState<BoardDragSource | null>(null);
@@ -201,15 +199,14 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
   const layout = boardLayout(stages, shown);
   const permissionNotice = boardPermissionNotice(canMove);
 
-  async function move(row: LawTaskListRow, code: string, customFieldValues?: { fieldId: string; value: unknown }[], undoing = false, numberSectorId?: string) {
+  async function move(row: LawTaskListRow, code: string, { confirmed = false, undoing = false, numberSectorId }: { confirmed?: boolean; undoing?: boolean; numberSectorId?: string } = {}) {
     const name = resolveStageName(code, layout.columns, row.nextStages);
     if (busy || !code || row.stage.code === code) return;
     if (!canMove || !allowsStage(row, code)) {
       setFeedback(boardMoveBlockedClient(row.title, name, row.stage.name));
       return;
     }
-    const required = code === 'completed' && !customFieldValues ? completionFields?.(row) ?? [] : [];
-    if (required.length || (code === 'completed' && !customFieldValues && row.numbers)) { setCompletionProblem(null); setCompleting({ row, code, fields: required }); return; }
+    if (code === 'completed' && !confirmed && row.numbers) { setCompletionProblem(null); setCompleting({ row, code }); return; }
     const retry: BoardMoveRetry = { taskId: row.id, title: shortTaskTitle(row.title), stageCode: code, stageName: name };
     const target = layout.columns.find((column) => column.stage.code === code)?.stage
       ?? row.nextStages.find((stage) => stage.code === code) ?? { code, name };
@@ -218,7 +215,7 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
     setOptimistic({ move: { taskId: row.id, stage: target }, basis: null });
     try {
       await lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/stage`,
-        { stage: code, ...(customFieldValues?.length ? { customFieldValues } : {}), ...(numberSectorId ? { numberSectorId } : {}) });
+        { stage: code, ...(numberSectorId ? { numberSectorId } : {}) });
       const issued = code === 'completed' && row.numbers ? await issuedNumber(spaceId, row.id) : null;
       // The notice goes to the toaster's live region; the board's own region stays for refusals and their retry.
       const origin = row.stage;
@@ -232,8 +229,7 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
     } catch (error) {
       setOptimistic(null);
       const reason = boardRefusalReason(error instanceof LawApiError ? error.code : undefined);
-      if (customFieldValues) setCompletionProblem(error instanceof LawApiError && error.code === 'invalid_custom_field'
-        ? 'Os campos informados foram recusados. Revise e tente de novo.' : `Não foi possível concluir: ${reason}.`);
+      if (confirmed) setCompletionProblem(`Não foi possível concluir: ${reason}.`);
       else setFeedback(boardMoveRefused(shortTaskTitle(row.title), reason, retry));
     } finally {
       setMoving(false);
@@ -261,7 +257,7 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
   useEffect(() => {
     undo.current = (taskId, stage) => {
       const row = rows.find((item) => item.id === taskId);
-      if (row) void move(row, stage, undefined, true);
+      if (row) void move(row, stage, { undoing: true });
       else setFeedback({ message: 'Não foi possível desfazer: a tarefa não está mais nesta lista.', tone: 'alert', retry: null });
     };
   });
@@ -300,10 +296,10 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
       </div>
       <AnimatePresence>
       {completing ? (
-        <CompletionDialog key="completion" title={shortTaskTitle(completing.row.title)} fields={completing.fields} saving={moving} problem={completionProblem}
-          numbered={completing.row.numbers ? { spaceId, taskId: completing.row.id } : null}
+        <CompletionDialog key="completion" title={shortTaskTitle(completing.row.title)} saving={moving} problem={completionProblem}
+          numbered={{ spaceId, taskId: completing.row.id }}
           onCancel={() => { setCompleting(null); setCompletionProblem(null); }}
-          onSubmit={(values, sectorId) => void move(completing.row, completing.code, values, false, sectorId)} />
+          onSubmit={(numberSectorId) => void move(completing.row, completing.code, { confirmed: true, numberSectorId })} />
       ) : null}
       </AnimatePresence>
       <LayoutGroup id={`task-board-${spaceId}`}>

@@ -31,9 +31,6 @@ export const LAW_CONFIDENTIALITY_LABELS = Object.freeze([
 export const confidentialityLabel = (level) => (
   LAW_CONFIDENTIALITY_LABELS[Number(level)] ?? 'Desconhecido'
 );
-export const WORK_ITEM_FIELD_TYPES = Object.freeze([
-  'text', 'integer', 'decimal', 'date', 'boolean', 'single_select', 'multi_select',
-]);
 export const WORKFLOW_STAGE_CATEGORIES = Object.freeze(['open', 'active', 'completed', 'cancelled']);
 export const TASK_ASSIGNMENT_MODES = Object.freeze(['manual', 'rule', 'lottery', 'self_claim']);
 export const EXPEDITION_PRIORITIES = Object.freeze(['low', 'medium', 'high', 'urgent', 'critical']);
@@ -195,10 +192,6 @@ export const lawStandaloneTaskRegistrationSchema = {
     stage: { type: 'string', minLength: 1, maxLength: 80 },
     taskTypeId: { type: 'string', minLength: 1, maxLength: 64 },
     taskModelId: { type: 'string', minLength: 1, maxLength: 64 },
-    customFieldValues: { type: 'array', maxItems: 50, items: {
-      type: 'object', additionalProperties: false, required: ['fieldId', 'value'],
-      properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, value: {} },
-    } },
   },
 };
 
@@ -519,31 +512,12 @@ export const lawProcessDefendantRegistrationSchema = {
   },
 };
 
-/** Campo personalizado ativo vinculado a um tipo de tarefa, como o cadastro de itens o usa (REI-566). */
-export const lawTaskCustomFieldSchema = {
-  type: 'object', additionalProperties: false, required: ['id', 'code', 'name', 'fieldType', 'isRequired', 'options'],
-  properties: {
-    id: { type: 'string', minLength: 1, maxLength: 64 },
-    code: { type: 'string', minLength: 1, maxLength: 80 },
-    name: { type: 'string', minLength: 1, maxLength: 120 },
-    fieldType: { type: 'string', enum: WORK_ITEM_FIELD_TYPES },
-    isRequired: { type: 'boolean' },
-    moment: { type: 'string', enum: ['create', 'complete'] },
-    visibleWhen: { type: ['object', 'null'], additionalProperties: true },
-    options: { type: 'array', items: {
-      type: 'object', additionalProperties: false, required: ['code', 'label'],
-      properties: { code: { type: 'string', minLength: 1, maxLength: 80 }, label: { type: 'string', minLength: 1, maxLength: 80 } },
-    } },
-  },
-};
-
 export const lawTaskTypeSchema = {
   type: 'object',
   additionalProperties: false,
   required: ['organizationId', 'unitId', 'spaceId', 'id', 'code', 'name', 'workflowId', 'defaultAssignmentMode',
     'defaultAssigneeSubject'],
   properties: {
-    customFields: { type: 'array', items: lawTaskCustomFieldSchema },
     organizationId: { type: 'string', minLength: 1, maxLength: 64 },
     unitId: { type: 'string', minLength: 1, maxLength: 64 },
     spaceId: { type: 'string', minLength: 1, maxLength: 64 },
@@ -607,18 +581,6 @@ export const lawTaskCatalogSchema = {
   },
 };
 
-export const lawWorkItemCustomFieldValueSchema = {
-  oneOf: [
-    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'text' }, value: { type: 'string' } } },
-    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'integer' }, value: { type: 'integer' } } },
-    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'decimal' }, value: { type: 'number' } } },
-    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'date' }, value: { type: 'string', format: 'date' } } },
-    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'boolean' }, value: { type: 'boolean' } } },
-    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'single_select' }, value: { type: 'string' } } },
-    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'multi_select' }, value: { type: 'array', items: { type: 'string' } } } },
-  ],
-};
-
 export const lawWorkItemSchema = {
   type: 'object',
   additionalProperties: false,
@@ -651,7 +613,6 @@ export const lawWorkItemSchema = {
       ],
     },
     dueAt: { type: ['string', 'null'], format: 'date-time' },
-    customFieldValues: { type: 'array', items: lawWorkItemCustomFieldValueSchema },
   },
 };
 
@@ -705,7 +666,7 @@ export const isLawWorkItem = (value) => {
   if (!isRecord(value)) return false;
   const allowedKeys = new Set([
     'organizationId', 'unitId', 'spaceId', 'id', 'typeId', 'typeCode', 'workflowId', 'stageId',
-    'parentId', 'title', 'confidentialityLevel', 'assignee', 'dueAt', 'customFieldValues',
+    'parentId', 'title', 'confidentialityLevel', 'assignee', 'dueAt',
   ]);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return false;
   if (!['organizationId', 'unitId', 'spaceId', 'id', 'typeId', 'workflowId', 'stageId']
@@ -716,88 +677,11 @@ export const isLawWorkItem = (value) => {
   if (value.assignee !== null && (!isRecord(value.assignee)
     || !nonEmptyString(value.assignee.issuer, 255) || !nonEmptyString(value.assignee.subject, 255))) return false;
   if (value.dueAt !== null && !isDateTime(value.dueAt)) return false;
-  if (value.customFieldValues !== undefined && (!Array.isArray(value.customFieldValues)
-    || !value.customFieldValues.every(isWorkItemCustomFieldValue))) return false;
   return true;
 };
 
 export const isLawTaskWorkItem = (value) => isLawWorkItem(value)
   && !['expedition', 'determination'].includes(value.typeCode) && value.assignee !== null && value.dueAt !== null;
-
-export const isWorkItemCustomFieldValue = (value) => {
-  if (!isRecord(value) || !nonEmptyString(value.fieldId, 64)
-    || !WORK_ITEM_FIELD_TYPES.includes(value.fieldType)) return false;
-  if (Object.keys(value).some((key) => !['fieldId', 'fieldType', 'value'].includes(key))) return false;
-  switch (value.fieldType) {
-    case 'text':
-    case 'single_select':
-      return typeof value.value === 'string';
-    case 'date':
-      return isCalendarDate(value.value);
-    case 'integer':
-      return Number.isSafeInteger(value.value);
-    case 'decimal':
-      return typeof value.value === 'number' && Number.isFinite(value.value);
-    case 'boolean':
-      return typeof value.value === 'boolean';
-    case 'multi_select':
-      return Array.isArray(value.value) && value.value.every((item) => typeof item === 'string');
-    default:
-      return false;
-  }
-};
-
-/** Momentos em que um campo personalizado é pedido: ao criar a tarefa ou ao concluí-la. */
-export const LAW_FIELD_MOMENTS = Object.freeze(['create', 'complete']);
-const FIELD_CONDITION_TESTS = ['equals', 'not_equals', 'filled', 'empty'];
-export const LAW_FIELD_CONDITION_MAX_DEPTH = 3;
-export const LAW_FIELD_CONDITION_MAX_LEAVES = 12;
-
-const conditionLeaves = (node, depth) => {
-  if (!isRecord(node) || depth > LAW_FIELD_CONDITION_MAX_DEPTH) return -1;
-  if (node.connector !== undefined) {
-    if (Object.keys(node).some((key) => !['connector', 'items'].includes(key))) return -1;
-    if (!['and', 'or'].includes(node.connector) || !Array.isArray(node.items) || node.items.length < 1) return -1;
-    let total = 0;
-    for (const item of node.items) {
-      const count = conditionLeaves(item, depth + 1);
-      if (count < 0) return -1;
-      total += count;
-    }
-    return total;
-  }
-  if (Object.keys(node).some((key) => !['fieldId', 'test', 'value'].includes(key))) return -1;
-  if (!nonEmptyString(node.fieldId, 64) || !FIELD_CONDITION_TESTS.includes(node.test)) return -1;
-  const needsValue = node.test === 'equals' || node.test === 'not_equals';
-  if (needsValue ? !['string', 'number', 'boolean'].includes(typeof node.value) : node.value !== undefined) return -1;
-  return 1;
-};
-
-/** Árvore de condições com conectores e/ou: no máximo 3 níveis e 12 condições, para ficar legível como frase. */
-export const isFieldCondition = (value) => {
-  const leaves = conditionLeaves(value, 1);
-  return leaves >= 1 && leaves <= LAW_FIELD_CONDITION_MAX_LEAVES;
-};
-
-const isFilled = (value) => !(value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0));
-
-/** Avalia a condição contra os valores já informados (campo → valor). Sem condição, o campo sempre se aplica. */
-export const evaluateFieldCondition = (condition, values) => {
-  if (!condition) return true;
-  if (condition.connector !== undefined) {
-    const results = condition.items.map((item) => evaluateFieldCondition(item, values));
-    return condition.connector === 'and' ? results.every(Boolean) : results.some(Boolean);
-  }
-  const current = values[condition.fieldId];
-  if (condition.test === 'filled') return isFilled(current);
-  if (condition.test === 'empty') return !isFilled(current);
-  const matches = Array.isArray(current) ? current.includes(condition.value) : current === condition.value;
-  return condition.test === 'equals' ? matches : !matches;
-};
-
-/** Campos citados pela condição, para recusar referência a campo inexistente e ciclos. */
-export const fieldConditionFieldIds = (condition) => condition
-  ? (condition.connector !== undefined ? condition.items.flatMap(fieldConditionFieldIds) : [condition.fieldId]) : [];
 
 export const lawExpeditionTaskAdditionSchema = deepFreeze({
   type: 'object', additionalProperties: false, required: ['taskModelId'],
@@ -904,7 +788,6 @@ export const expeditionWorkspacePreset = deepFreeze({
     { code: 'backlog', name: 'Backlog', kind: 'backlog' },
     { code: 'operational-board', name: 'Quadro operacional', kind: 'kanban', columns: ['pending', 'in_progress', 'awaiting_signature', 'completed'] },
   ],
-  customFields: [],
 });
 
 export const initialTaskCatalogPreset = deepFreeze({

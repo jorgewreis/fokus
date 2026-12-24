@@ -2,13 +2,13 @@ import { adjustToBusinessDay, loadCalendarFor } from './unit-calendar.js';
 import { countDeadline, deadlineCalendar, DEFAULT_DEADLINE_RULE, DeadlineEngine, type DeadlineRule } from './deadline-engine.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import { expeditionWorkspacePreset, type LawAllocationDraw, type LawAllocationCreationMode, type LawAllocationOrigin, type LawExpedition, type LawExpeditionDocument, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplate, type LawExpeditionTemplateRegistration, type LawStandaloneTaskRegistration, type ExpeditionPriority, type LawExpeditionTaskAddition, type LawExpeditionUpdate, type LawWorkTaskUpdate, LAW_SIGNATURE_STAGE, type LawSignatureChoice, type LawFieldCondition, type LawFieldMoment } from '@fokus/contracts';
+import { expeditionWorkspacePreset, type LawAllocationDraw, type LawAllocationCreationMode, type LawAllocationOrigin, type LawExpedition, type LawExpeditionDocument, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplate, type LawExpeditionTemplateRegistration, type LawStandaloneTaskRegistration, type ExpeditionPriority, type LawExpeditionTaskAddition, type LawExpeditionUpdate, type LawWorkTaskUpdate, LAW_SIGNATURE_STAGE, type LawSignatureChoice } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { resolveRuleAssignee } from './allocation-rules.js';
 import { nextTaskCode, withTaskCode } from './task-code.js';
 import { TaskModelService, effectivePriority, resolveModelAssignee, type TaskModel, type TaskModelRuleInput, type TaskPriority } from './task-models.js';
 import { modelOfTemplateTask, withCurrentModel } from './template-task-models.js';
-import { CustomFieldValueError, INITIAL_MODEL_TASK_CODE, isTaskKindCode, resolveCustomFieldValues, type CustomFieldDefinitionForType } from './work-item-kinds.js';
+import { INITIAL_MODEL_TASK_CODE, isTaskKindCode } from './work-item-kinds.js';
 import { claimOnExecution, drawLottery } from './allocation.js';
 import { formatCnjNumber, ProcessService } from './processes.js';
 import { SectorMoveService } from './sector-moves.js';
@@ -21,7 +21,7 @@ import { recordStage } from './stage-history.js';
 import { sectorAssignee } from './sector-distribution.js';
 import { isSignatureTask, syncSignatureTask } from './signature-tasks.js';
 import { requestSignature, withdrawSignature, assertStillSigner } from './signatures.js';
-import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionCustomFieldError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionAnswerLockedError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
+import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionAnswerLockedError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
 import { recordAudit } from './audit-log.js';
 import { cancelNumbers, issueNumber } from './document-numbers.js';
 export * from './expedition-errors.js';
@@ -662,7 +662,6 @@ export class ExpeditionService {
       // continua valendo para o tipo task do modelo inicial, que a usa desde a origem (REI-566).
       const selfClaimOfInitialModel = mode === 'self_claim' && type.code === INITIAL_MODEL_TASK_CODE;
       if (type.requiresAssignee && !allocation.subject && !selfClaimOfInitialModel && !free) throw new ExpeditionAssigneeRequiredError();
-      const customValues = await this.resolveCustomValues(connection, session, spaceId, type.id, input.customFieldValues);
       const allowSelfClaimWhenAllocated = Boolean(input.allowSelfClaimWhenAllocated);
       let taskPoints: number;
       try {
@@ -688,15 +687,8 @@ export class ExpeditionService {
         VALUES (?, ?, ?, ?, ?, NULL)`, [
         session.tenant.organizationId, session.tenant.unitId, spaceId, id, taskPoints,
       ]);
-      for (const value of customValues) {
-        await connection.execute(`INSERT INTO law_work_item_custom_values
-          (organization_id, unit_id, space_id, work_item_id, item_type_id, field_id, value_json) VALUES (?, ?, ?, ?, ?, ?, ?)`, [
-          session.tenant.organizationId, session.tenant.unitId, spaceId, id, type.id, value.fieldId, JSON.stringify(value.value),
-        ]);
-      }
       await this.audit(connection, session, 'work.task.created_standalone', 'work_item', id,
         { processId: process.processId, expeditionId: null, dueAt: dueAt.toISOString(), initialStage, itemTypeCode: type.code,
-          customFieldIds: customValues.map((value) => value.fieldId),
           ...(input.dueInDays === undefined ? {} : { dueInDays: input.dueInDays }),
           allowSelfClaimWhenAllocated, taskPoints, ...(terms ? { taskModelId: terms.modelId, taskModelVersion: terms.version } : {}),
           assigneeSubject: allocation.subject, allocationOrigin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}) });
@@ -706,50 +698,6 @@ export class ExpeditionService {
         assigneeSubject: allocation.subject, dueAt: dueAt.toISOString(), taskPoints };
     } catch (error) { await connection.rollback(); throw error; }
     finally { connection.release(); }
-  }
-
-  /** Confere os valores de campos personalizados contra as definições ativas vinculadas ao tipo do item, no momento dado. */
-  private async resolveCustomValues(connection: PoolConnection, session: LawSession, spaceId: string, itemTypeId: string,
-    provided: LawStandaloneTaskRegistration['customFieldValues'], moment: LawFieldMoment = 'create',
-    context: Readonly<Record<string, unknown>> = {}): Promise<ReturnType<typeof resolveCustomFieldValues>> {
-    const [rows] = await connection.execute<Array<RowDataPacket & {
-      fieldId: string; fieldType: string; isRequired: number;
-      definitionJson: string | { options?: Array<{ code: string }>; moment?: LawFieldMoment; visibleWhen?: LawFieldCondition | null } | null;
-    }>>(`SELECT d.field_id AS fieldId, d.field_type AS fieldType, d.is_required AS isRequired, d.definition_json AS definitionJson
-      FROM law_custom_field_item_types AS l JOIN law_custom_field_definitions AS d ON d.organization_id = l.organization_id
-        AND d.unit_id = l.unit_id AND d.space_id = l.space_id AND d.field_id = l.field_id
-      WHERE l.organization_id = ? AND l.unit_id = ? AND l.space_id = ? AND l.item_type_id = ? AND d.status = 'active'`,
-    [session.tenant.organizationId, session.tenant.unitId, spaceId, itemTypeId]);
-    const definitions: CustomFieldDefinitionForType[] = rows.map((row) => {
-      const json = typeof row.definitionJson === 'string'
-        ? JSON.parse(row.definitionJson) as { options?: Array<{ code: string }>; moment?: LawFieldMoment; visibleWhen?: LawFieldCondition | null }
-        : (row.definitionJson ?? {});
-      return { fieldId: row.fieldId, fieldType: row.fieldType, isRequired: Boolean(row.isRequired), options: json.options ?? [],
-        moment: json.moment ?? 'create', visibleWhen: json.visibleWhen ?? null };
-    });
-    try {
-      return resolveCustomFieldValues(definitions, provided, moment, context);
-    } catch (error) {
-      if (error instanceof CustomFieldValueError) throw new ExpeditionCustomFieldError();
-      throw error;
-    }
-  }
-
-  /** Ao concluir, grava os campos pedidos na conclusão; os valores da criação entram como contexto das condições e/ou. */
-  private async saveCompletionValues(connection: PoolConnection, session: LawSession, spaceId: string, itemTypeId: string,
-    workItemId: string, provided: LawStandaloneTaskRegistration['customFieldValues']): Promise<void> {
-    const [stored] = await connection.execute<Array<RowDataPacket & { fieldId: string; value: unknown }>>(`SELECT field_id AS fieldId, value_json AS value
-      FROM law_work_item_custom_values WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
-    [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
-    const context = Object.fromEntries(stored.map((row) => [row.fieldId, row.value]));
-    const values = await this.resolveCustomValues(connection, session, spaceId, itemTypeId, provided, 'complete', context);
-    for (const value of values) {
-      await connection.execute(`INSERT INTO law_work_item_custom_values
-        (organization_id, unit_id, space_id, work_item_id, item_type_id, field_id, value_json) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE value_json = VALUES(value_json)`, [
-        session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId, itemTypeId, value.fieldId, JSON.stringify(value.value),
-      ]);
-    }
   }
 
   async migrateExpedition(session: LawSession, role: LawRole, spaceId: string, expeditionId: string, templateId: string): Promise<void> {
@@ -1028,7 +976,7 @@ export class ExpeditionService {
 
   private async transitionOnce(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
     claimsAllowed = false, signature?: LawSignatureChoice,
-    customFieldValues?: LawStandaloneTaskRegistration['customFieldValues'], numberSectorId?: string): Promise<void> {
+    numberSectorId?: string): Promise<void> {
     if (signature && targetStageCode !== LAW_SIGNATURE_STAGE) throw new ExpeditionInvalidStateError();
     const connection = await this.pool.getConnection();
     try {
@@ -1074,10 +1022,8 @@ export class ExpeditionService {
         return;
       }
       if (target.category === 'completed') {
-        await this.saveCompletionValues(connection, session, spaceId, item.itemTypeId, workItemId, customFieldValues);
         await issueNumber(connection, this.pool, session, role, spaceId, workItemId, numberSectorId);
       }
-      else if (customFieldValues?.length) throw new ExpeditionCustomFieldError();
       if (targetStageCode === LAW_SIGNATURE_STAGE) {
         if (!signatureTask) await requestSignature(connection, session, spaceId, workItemId, processes[0], signature);
       } else if (leavingSignature) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  requireCode, requireFieldCondition, requireFieldMoment, requireFieldOptions, requireName, requireStageCategory, requireTransitionTable, requireUniqueIds,
+  requireCode, requireName, requireStageCategory, requireTransitionTable,
   SpaceConfigurationInvalidError,
 } from '../src/space-configuration-rules.js';
 
@@ -24,42 +24,6 @@ describe('new stages', () => {
     expect(requireStageCategory('active')).toBe('active');
     expect(() => requireStageCategory('completed')).toThrow(SpaceConfigurationInvalidError);
     expect(() => requireStageCategory('cancelled')).toThrow(SpaceConfigurationInvalidError);
-  });
-});
-
-describe('custom field options', () => {
-  it('requires options on select fields and none elsewhere', () => {
-    expect(requireFieldOptions('single_select', [{ code: 'sim', label: 'Sim' }])).toEqual([{ code: 'sim', label: 'Sim' }]);
-    expect(() => requireFieldOptions('multi_select', [])).toThrow(SpaceConfigurationInvalidError);
-    expect(() => requireFieldOptions('text', [{ code: 'sim', label: 'Sim' }])).toThrow(SpaceConfigurationInvalidError);
-    expect(requireFieldOptions('text', undefined)).toEqual([]);
-  });
-
-  it('rejects duplicated option codes', () => {
-    expect(() => requireFieldOptions('single_select', [{ code: 'a', label: 'A' }, { code: 'a', label: 'B' }]))
-      .toThrow(SpaceConfigurationInvalidError);
-  });
-});
-
-describe('item type identifiers', () => {
-  it('removes duplicates and rejects empty identifiers', () => {
-    expect(requireUniqueIds(['a', 'a', 'b'])).toEqual(['a', 'b']);
-    expect(() => requireUniqueIds(['']) ).toThrow(SpaceConfigurationInvalidError);
-  });
-});
-
-describe('field moment and condition', () => {
-  it('defaults to creation and refuses unknown moments', () => {
-    expect(requireFieldMoment(undefined)).toBe('create');
-    expect(requireFieldMoment('complete')).toBe('complete');
-    expect(() => requireFieldMoment('later')).toThrow(SpaceConfigurationInvalidError);
-  });
-
-  it('accepts a well formed and/or condition and refuses a malformed one', () => {
-    expect(requireFieldCondition(undefined)).toBeNull();
-    const ok = { connector: 'or', items: [{ fieldId: 'a', test: 'equals', value: 'x' }] };
-    expect(requireFieldCondition(ok)).toEqual(ok);
-    expect(() => requireFieldCondition({ connector: 'nor', items: [] })).toThrow(SpaceConfigurationInvalidError);
   });
 });
 

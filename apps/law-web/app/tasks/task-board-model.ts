@@ -38,7 +38,6 @@ const moveRefusals: Record<string, string> = {
   invalid_stage_transition: 'a etapa não permite essa mudança',
   permission_denied: 'seu perfil não permite essa mudança',
   work_item_not_found: 'a tarefa não foi encontrada',
-  invalid_custom_field: 'faltam informações da conclusão; abra a tarefa e conclua pelo formulário',
   ...signatureRefusals,
   ...numberRefusals,
 };

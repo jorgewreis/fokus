@@ -1,5 +1,8 @@
 # REI-508 — schema de work management e contratos
 
+> Atualização de 24/12/2026: os campos personalizados saíram das telas, da API e dos contratos. As tabelas
+> `law_custom_field_definitions`, `law_custom_field_item_types` e `law_work_item_custom_values` continuam no banco, sem uso.
+
 ## Requisitos atendidos
 
 O modelo oferece espaços de trabalho por organização e unidade, tipos de item,
