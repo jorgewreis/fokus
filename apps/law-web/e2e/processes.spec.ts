@@ -780,7 +780,7 @@ test('shows the tasks linked to the process in the detail, only those of its num
     ...detailReads,
     'GET /processes': { status: 200, body: { processes: items } },
     'GET /workspaces/space/tasks': { status: 200, body: { ...list, items: [
-      row({ id: 't1', title: 'Preparar mandado', cnj, nextStages: [] }),
+      row({ id: 't1', title: 'Preparar mandado', cnj, nextStages: [], document: { type: 'Ofício', number: '48/2026', cancelled: false, own: true } }),
       row({ id: 't2', title: 'Outra tarefa do número parecido', cnj: '0000009-17.2026.8.05.0001', nextStages: [] }),
     ] } },
     [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
@@ -796,6 +796,8 @@ test('shows the tasks linked to the process in the detail, only those of its num
   const linked = detail.getByRole('region', { name: 'Tarefas vinculadas' });
   await expect(linked).toContainText('1 tarefa vinculada');
   await expect(linked).toContainText('Preparar mandado');
+  // O número já gerado aparece junto da tarefa (Jorge, 24/12/2026).
+  await expect(linked.getByText('Ofício 48/2026', { exact: true })).toBeVisible();
   await expect(linked).not.toContainText('Outra tarefa do número parecido');
   await expect(linked.getByRole('link', { name: 'Abrir em Tarefas' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
   await shot(page, 'detalhe-tarefas');
@@ -813,7 +815,7 @@ test('shows the expeditions linked to the process in the detail (REI-857)', asyn
     stage: { code: 'open', name: 'Aberta', category: 'open' },
     tasks: 2, completed: 1, overdue: 0, dueToday: 0, pendingConfirmation: 0, progress: 50,
     nextDueAt: '2026-12-10T15:00:00.000Z', createdAt: '2026-12-01T12:00:00.000Z',
-    confidentialityLevel: 0, document: null,
+    confidentialityLevel: 0, document: { type: 'Ofício', number: '48/2026', recipient: null, fulfillmentSector: null, plannedSendDate: null },
   };
   await mockApi(page, {
     ...both,
@@ -838,6 +840,7 @@ test('shows the expeditions linked to the process in the detail (REI-857)', asyn
   const linked = detail.getByRole('region', { name: 'Expedições vinculadas' });
   await expect(linked).toContainText('1 expedição vinculada');
   await expect(linked).toContainText('Ofício sintético');
+  await expect(linked.getByText('Ofício 48/2026', { exact: true })).toBeVisible();
   await expect(linked).not.toContainText('Outra expedição');
   await expect(linked.getByRole('link', { name: 'Abrir em Expedições' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
 });

@@ -38,6 +38,7 @@ import {
 } from './task-board-model';
 import { DueMark, StatusIcon } from '../law-icons';
 import { shortTaskTitle, TaskTitle } from './task-title';
+import { DocumentNumber } from './document-number';
 import { stepLabel } from './expedition-step-model';
 import './task-board.css';
 
@@ -110,6 +111,7 @@ function Card({ row, group, canMove, busy, pending, onMove, onOpen }: {
       {group?.expeditionId && (
         <span className="task-card__expedition">{group.title ?? 'Expedição sem título'}{group.step && <> · <b>{stepLabel(group.step).toLowerCase()}</b></>}</span>
       )}
+      <DocumentNumber document={row.document} />
       <span className="task-cnj">
         {row.cnj}
         {row.confidentialityLevel > 0 && <ConfidentialityBadge level={row.confidentialityLevel} compact />}

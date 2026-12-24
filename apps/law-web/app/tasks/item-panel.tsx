@@ -36,6 +36,7 @@ import { ProcessBlock, useProcess } from './process-block';
 import { signatureRefusals } from './signature-refusals';
 import { SignatureStagePanel } from './signature-stage-panel';
 import { shortTaskTitle } from './task-title';
+import { DocumentNumber } from './document-number';
 import {
   REQUEST_SIGNATURE_SUBMIT_LABEL,
   SIGNATURE_DISCLAIMER,
@@ -405,7 +406,7 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
           <h3>Tarefas da expedição</h3>
           <ol>
             {expedition.tasks.map((item) => (
-              <li key={item.id}>{shortTaskTitle(item.title)}<span className="panel-note"> · {stages.find((stage) => stage.code === item.stage)?.name ?? item.stage}</span></li>
+              <li key={item.id}>{shortTaskTitle(item.title)}{item.document && <> <DocumentNumber document={item.document} /></>}<span className="panel-note"> · {stages.find((stage) => stage.code === item.stage)?.name ?? item.stage}</span></li>
             ))}
             {!closed && expedition.upcoming?.map((item) => (
               <li key={`upcoming-${item.position}`} className="panel-upcoming">{item.title}<span className="panel-note"> · A liberar, prazo de {daysLabel(item.dueInDays, item.deadlineRule ?? undefined)}</span></li>
