@@ -41,7 +41,7 @@ html:has(.law-login-page){background:#1b1028}
 .law-login-glass.law-checkout-card #login-form .law-login-olho{all:unset;box-sizing:border-box;position:absolute;top:50%;right:.15rem;width:44px;height:44px;transform:translateY(-50%);display:grid;place-items:center;border-radius:12px;color:rgba(255,255,255,.7);cursor:pointer;transition:color .15s}
 .law-login-glass.law-checkout-card #login-form .law-login-olho:is(:hover,[aria-pressed="true"]){color:var(--login-olive-soft)}
 .law-login-glass.law-checkout-card #login-form .law-login-olho:focus-visible{outline:2px solid var(--login-olive-soft);outline-offset:-4px}
-.law-login-glass .law-login-olho[aria-pressed="false"] .law-login-olho-risco{display:none}
+.law-login-glass .law-login-olho[aria-pressed="false"] .law-login-olho-ocultar,.law-login-glass .law-login-olho[aria-pressed="true"] .law-login-olho-ver{display:none}
 .law-login-glass :is(#login-form,[data-login-leave]) .law-submit{
   justify-self:stretch;width:100%;min-height:3rem;margin-top:.4rem;border:0;border-radius:999px;
   display:flex;align-items:center;justify-content:center;gap:.6rem;text-align:center;
