@@ -1,7 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 
-const admin = { id: 'PAD_FICHA', name: 'Admin sintético', role: 'superadministrador', permissions: ['platform.companies.view', 'platform.companies.manage', 'platform.subscriptions.manage'] };
+const admin = { id: 'PAD_FICHA', name: 'Admin sintético', role: 'superadministrador', permissions: ['platform.companies.view', 'platform.companies.manage', 'platform.subscriptions.manage', 'platform.payments.view', 'platform.users.view', 'platform.audit.view_commercial'] };
 const at = (minutes) => new Date(Date.parse('2026-12-24T14:15:00Z') - minutes * 60_000).toISOString();
 const delivery = (id, minutes, status = 'aceito', reason = null, http_status = 200, kind = 'resumo') => ({ id, kind, status, reason, http_status, attempted_at: at(minutes) });
 const modules = (late) => ['Gestão de Processos', 'Gestão de Contatos', 'Gestão de Expedições'].map((name, index) => ({ code: `m${index}`, name, status: 'active', state: late && index === 2 ? 'aguardando' : 'recebido' }));
@@ -24,10 +24,33 @@ const record = () => ({
     can_resend: true,
 });
 
-const open = async (page, { payload = record(), path = '/backoffice/empresa?id=COM-1', width = 1440 } = {}) => {
+const meta = (total, last_page = 1, current_page = 1) => ({ total, last_page, current_page, per_page: 20 });
+const contract = {
+    ...record().subscriptions[0], monthly_amount: 2160, base_monthly_amount: 2400, current_period_starts_at: '2026-12-04T03:00:00Z', cancel_at: null,
+    items: [{ id: 'ITM-1', name: 'Gestão de Processos', quantity: 1, unit_price: 1200 }, { id: 'ITM-2', name: 'Gestão de Contatos', quantity: 2, unit_price: 480 }],
+    history: [{ id: 'CHG-1', type: 'upgrade', status: 'aplicada', reason: 'Inclusão de módulo', effective_at: '2026-12-01T13:00:00Z', created_at: '2026-12-01T13:00:00Z' }],
+};
+const payments = [
+    { id: 'PAG-2', status: 'aguardando_pagamento', amount: 2160, currency: 'BRL', created_at: '2026-12-20T13:00:00Z', paid_at: null, billing_period_starts_at: '2027-01-04T03:00:00Z', billing_period_ends_at: '2027-02-04T03:00:00Z' },
+    { id: 'PAG-1', status: 'aprovado', amount: 2400, currency: 'BRL', created_at: '2026-12-04T13:00:00Z', paid_at: '2026-12-04T13:05:00Z', billing_period_starts_at: '2026-12-04T03:00:00Z', billing_period_ends_at: '2027-01-04T03:00:00Z' },
+];
+const people = [
+    { id: 'VNC-1', name: 'Servidora Modelo', email: 'servidora@example.test', role: 'Usuário', status: 'ativo', invitation_expires_at: null, units: [{ id: 'LUN-1', name: '1ª Vara Modelo', role: 'Servidor', status: 'ativo', valid_until: null, delivery: 'aceito' }, { id: 'LUN-2', name: '2ª Vara Modelo', role: 'Estagiário', status: 'ativo', valid_until: '2027-03-31', delivery: 'falhou' }] },
+    { id: 'VNC-2', name: 'Pessoa Convidada', email: 'convidada@example.test', role: 'Gestor', status: 'pendente', invitation_expires_at: '2099-12-25T13:00:00Z', units: [] },
+];
+const auditEvents = [
+    { id: 'EVT-1', action: 'backoffice.company_updated', actor_type: 'admin', actor_name: 'Equipe Modelo', created_at: at(30) },
+    { id: 'EVT-2', action: 'billing.payment_status_updated', actor_type: 'gateway', actor_name: null, created_at: at(60) },
+];
+
+const open = async (page, { payload = record(), path = '/backoffice/empresa?id=COM-1', width = 1440, permissions = admin.permissions } = {}) => {
     await page.setViewportSize({ width, height: 900 });
     await page.route('**/*', (route) => new URL(route.request().url()).hostname === '127.0.0.1' ? route.fallback() : route.abort());
-    await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ json: { admin } }));
+    await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ json: { admin: { ...admin, permissions } } }));
+    await page.route('**/api/backoffice/subscriptions/ASS-1', (route) => route.fulfill({ json: contract }));
+    await page.route('**/api/backoffice/payments?**', (route) => route.fulfill({ json: { data: payments, meta: meta(2) } }));
+    await page.route('**/api/backoffice/companies/COM-1/people?**', (route) => route.fulfill({ json: { data: people, meta: meta(2) } }));
+    await page.route('**/api/backoffice/companies/COM-1/audit?**', (route) => route.fulfill({ json: { data: auditEvents, meta: meta(2) } }));
     await page.route('**/api/backoffice/companies/COM-1/record', (route) => typeof payload === 'function' ? payload(route) : route.fulfill({ json: payload }));
     await page.goto(path);
 };
@@ -103,8 +126,10 @@ test('endereço sem empresa explica o que fazer', async ({ page }) => {
 for (const [width, theme] of [[1440, 'light'], [375, 'light'], [1440, 'dark']]) {
     test(`ficha acessível e sem rolagem lateral em ${width}px, tema ${theme}`, async ({ page }) => {
         await open(page, { width });
-        for (const tab of ['Resumo', 'Unidades']) {
+        for (const [tab, ready] of [['Resumo', 'O que aconteceu'], ['Unidades', 'Unidades no Fokus Law'], ['Contrato', 'Fokus Law'], ['Pagamentos', 'Pagamentos'], ['Pessoas', 'Pessoas da empresa'], ['Auditoria', 'Auditoria da empresa']]) {
             await page.getByRole('tab', { name: tab }).click();
+            await expect(page.getByRole('heading', { name: ready, exact: true })).toBeVisible();
+            await expect(page.getByText('Carregando', { exact: false })).toHaveCount(0);
             await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
             await expect(page.getByRole('tabpanel')).toBeVisible();
             // Os painéis são contêineres de consulta: sem largura definida, encolhem até quase zero.
@@ -126,4 +151,93 @@ test('as setas trocam de aba', async ({ page }) => {
     await page.keyboard.press('ArrowRight');
     await expect(page.getByRole('tab', { name: 'Unidades' })).toBeFocused();
     await expect(page.getByRole('tab', { name: 'Unidades' })).toHaveAttribute('aria-selected', 'true');
+});
+
+const row = (page, name) => page.getByRole('row').filter({ hasText: name });
+
+test('o contrato mostra itens, desconto e mudanças da assinatura', async ({ page }) => {
+    await open(page);
+    await page.getByRole('tab', { name: 'Contrato' }).click();
+    await expect(page).toHaveURL(/aba=contrato/);
+    const panel = page.getByRole('region', { name: 'Fokus Law' });
+    await expect(panel).toContainText('Law Institucional');
+    await expect(panel).toContainText('R$ 2.160,00');
+    await expect(panel).toContainText('R$ 240,00 por mês');
+    await expect(panel).toContainText('2 × R$ 480,00');
+    await expect(panel).toContainText('Inclusão de módulo');
+    await page.getByRole('link', { name: 'Abrir em Assinaturas' }).click();
+    await expect(page).toHaveURL(/\/backoffice\/assinaturas\?q=Comarca/);
+});
+
+test('os pagamentos pedem só a empresa da ficha e trocam de página', async ({ page }) => {
+    const asked = [];
+    await open(page, { path: '/backoffice/empresa?id=COM-1&aba=pagamentos' });
+    await expect(row(page, 'R$ 2.400,00')).toContainText('Pago');
+    await page.route('**/api/backoffice/payments?**', (route) => { asked.push(new URL(route.request().url()).searchParams); return route.fulfill({ json: { data: payments, meta: meta(25, 2, Number(asked.at(-1).get('page'))) } }); });
+    await page.reload();
+    await page.getByRole('button', { name: 'Próxima página' }).click();
+    await expect(page.getByRole('button', { name: 'Página 2 de 2' })).toBeFocused();
+    expect(asked.map((params) => [params.get('company_id'), params.get('page')])).toEqual([['COM-1', '1'], ['COM-1', '2']]);
+});
+
+test('as pessoas mostram a lotação por unidade e a situação do envio', async ({ page }) => {
+    await open(page, { path: '/backoffice/empresa?id=COM-1&aba=pessoas' });
+    await expect(row(page, 'Servidora Modelo')).toContainText('2ª Vara Modelo');
+    await expect(row(page, 'Servidora Modelo')).toContainText('Estagiário, até 31/03/2027');
+    await expect(row(page, 'Servidora Modelo')).toContainText('O Law não recebeu');
+    await expect(row(page, 'Pessoa Convidada')).toContainText('Convite pendente');
+    await expect(row(page, 'Pessoa Convidada')).toContainText('Sem unidade');
+});
+
+test('a auditoria esconde as consultas até a pessoa pedir', async ({ page }) => {
+    const asked = [];
+    await open(page, { path: '/backoffice/empresa?id=COM-1&aba=auditoria' });
+    await expect(row(page, 'Cadastro da empresa alterado')).toContainText('Equipe Modelo');
+    await expect(row(page, 'Situação do pagamento atualizada')).toContainText('Mercado Pago');
+    await page.route('**/api/backoffice/companies/COM-1/audit?**', (route) => { asked.push(new URL(route.request().url()).searchParams.get('views')); return route.fulfill({ json: { data: [...auditEvents, { id: 'EVT-3', action: 'backoffice.company_viewed', actor_type: 'admin', actor_name: 'Equipe Modelo', created_at: at(90) }], meta: meta(3) } }); });
+    await page.getByText('Mostrar consultas').click();
+    await expect(page.getByRole('checkbox', { name: 'Mostrar consultas' })).toBeChecked();
+    await expect(row(page, 'Ficha da empresa aberta')).toBeVisible();
+    expect(asked).toEqual(['1']);
+});
+
+test('cada aba aparece só para quem pode consultar o assunto', async ({ page }) => {
+    const requests = [];
+    page.on('request', (request) => requests.push(request.url()));
+    await open(page, { permissions: ['platform.companies.view'], path: '/backoffice/empresa?id=COM-1&aba=pessoas' });
+    await expect(page.getByRole('tab')).toHaveText(['Resumo', 'Unidades']);
+    await expect(page.getByRole('tab', { name: 'Resumo' })).toHaveAttribute('aria-selected', 'true');
+    expect(requests.filter((url) => /people|payments|audit|subscriptions/.test(new URL(url).pathname))).toEqual([]);
+});
+
+test('a falha de uma aba não derruba a ficha e pode ser repetida', async ({ page }) => {
+    let requests = 0;
+    await open(page);
+    await page.route('**/api/backoffice/companies/COM-1/people?**', (route) => ++requests === 1 ? route.fulfill({ status: 500, json: { message: 'Falha sintética' } }) : route.fulfill({ json: { data: [], meta: meta(0) } }));
+    await page.getByRole('tab', { name: 'Pessoas' }).click();
+    await expect(page.getByRole('alert')).toContainText('Falha sintética');
+    await expect(page.getByRole('heading', { level: 1, name: 'Comarca Modelo' })).toBeVisible();
+    await page.getByRole('button', { name: 'Tentar novamente' }).click();
+    await expect(page.getByText('Nenhuma pessoa vinculada a esta empresa.')).toBeVisible();
+});
+
+test('o resumo avisa a inadimplência e leva aos pagamentos', async ({ page }) => {
+    const overdue = record();
+    overdue.subscriptions[0].status = 'inadimplente';
+    overdue.activity.push({ id: 'CNV-1', type: 'convite', status: 'vencido', amount: null, at: at(5000) }, { id: 'COM-1', type: 'cadastro', status: 'concluido', amount: null, at: at(9000) });
+    await open(page, { payload: overdue });
+    await expect(page.getByText('Convite enviado')).toBeVisible();
+    await expect(page.getByText('Empresa cadastrada')).toBeVisible();
+    await expect(page.getByText('A assinatura do Fokus Law está inadimplente.')).toBeVisible();
+    await page.getByRole('button', { name: 'Ver pagamentos' }).click();
+    await expect(page.getByRole('tab', { name: 'Pagamentos' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('o estilo da página acompanha a versão do roteador, para o navegador não usar o antigo', async ({ page }) => {
+    await open(page);
+    const style = page.locator('link[data-page-css]');
+    await expect(style).toHaveCount(1);
+    // O index.html retira as tags de script depois de carregá-las: a versão é lida do arquivo servido.
+    const version = /backoffice-router\.js\?v=([\w-]+)/.exec(await (await page.request.get('/backoffice/index.html')).text())[1];
+    expect(new URL(await style.getAttribute('href'), page.url()).searchParams.get('v')).toBe(version);
 });

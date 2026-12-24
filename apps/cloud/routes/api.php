@@ -267,6 +267,8 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::post('/company-idempotency/revoke', [CompanyIdempotencyController::class, 'revoke'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', RejectCompanyIdempotencyEndpoints::class]);
     Route::get('/companies/{company}', [BackofficeController::class, 'company'])->middleware(EnsurePlatformPermission::class.':platform.companies.view');
     Route::get('/companies/{company}/record', [BackofficeController::class, 'companyRecord'])->middleware(EnsurePlatformPermission::class.':platform.companies.view');
+    Route::get('/companies/{company}/people', [PlatformUserDirectoryController::class, 'companyPeople'])->middleware(EnsurePlatformPermission::class.':platform.users.view');
+    Route::get('/companies/{company}/audit', [BackofficeController::class, 'companyAudit'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
     Route::post('/companies/{company}/law-units/{unit}/resend', [BackofficeController::class, 'resendLawUnit'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:10,1']);
     Route::post('/companies', [BackofficeController::class, 'createCompany'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', RejectUnimplementedCompanyIdempotency::class]);
     Route::patch('/companies/{company}', [BackofficeController::class, 'updateCompany'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', RejectUnimplementedCompanyIdempotency::class]);

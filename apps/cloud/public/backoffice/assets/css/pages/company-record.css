@@ -147,6 +147,63 @@ html[data-role="admin"] .company-record-footnote {
     padding-top: 12px;
 }
 
+/* Contrato: dados, itens e mudanças lado a lado quando há largura. */
+html[data-role="admin"] .company-record-contract {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+    align-items: start;
+}
+html[data-role="admin"] .company-record-contract h3 {
+    margin: 0;
+    padding: 10px 20px;
+    color: var(--bo-ink-soft);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+}
+html[data-role="admin"] .company-record-contract .company-record-contracts > li > span {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+}
+html[data-role="admin"] .company-record-more {
+    align-self: flex-start;
+}
+html[data-role="admin"] .company-record-failure {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+}
+html[data-role="admin"] .backoffice-list-panel > .company-record-failure {
+    padding: 4px 20px 16px;
+}
+
+/* Lotação de cada pessoa: a unidade, o perfil nela e se o Law já recebeu o acesso. */
+html[data-role="admin"] .company-record-units {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+html[data-role="admin"] .company-record-units > li {
+    display: flex;
+    flex-direction: column;
+}
+html[data-role="admin"] .company-record-units strong {
+    font-weight: 500;
+}
+html[data-role="admin"] .company-record-units span {
+    color: var(--bo-ink-muted);
+    font-size: 12px;
+    line-height: 16px;
+}
+html[data-role="admin"] .company-record-units li[data-status="falhou"] .company-record-delivery {
+    color: var(--bo-danger-ink);
+}
+
 /* A unidade escolhida mostra os módulos e os envios logo abaixo. */
 html[data-role="admin"] .company-record-unit {
     padding: 4px 0;
