@@ -63,7 +63,7 @@ export async function stubCalls(providerPaymentId) {
 export const isRefundList = (response) => response.request().method() === 'GET' && /\/api\/backoffice\/refunds\?/.test(response.url());
 
 /**
- * Entra pela raiz do backoffice e abre a página pelo menu (trilho de módulos e painel,
+ * Entra pela raiz do backoffice e abre a página pelo menu (áreas e páginas,
  * REI-792 etapa 4a), como uma pessoa faria. O item é o id da página no registro.
  * Sob `php artisan serve`, o servidor embutido do PHP trata /backoffice/<página> como
  * PATH_INFO de public/backoffice/index.html e responde 404 antes de chegar à rota do

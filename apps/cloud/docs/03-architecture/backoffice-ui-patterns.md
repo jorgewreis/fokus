@@ -420,7 +420,7 @@ Cada página é declarada uma vez, com:
 | `route` | Endereço canônico `/backoffice/<route>`. |
 | `aliases` | Endereços antigos que continuam abrindo a página. |
 | `label` e `icon` | Texto e ícone Streamline (PNG em `assets/icons`) no menu. |
-| `group` | Grupo do trilho de módulos (`navigationGroups`). |
+| `group` | Área do menu (`navigationGroups`). |
 | `module` | Módulo ES da página, quando ela já saiu do script legado. |
 | `permission` | Permissão da plataforma exigida (`platform.*`). |
 | `role` | Papel exigido, para áreas restritas a um papel. |
@@ -428,26 +428,30 @@ Cada página é declarada uma vez, com:
 | `parent` | Página do menu que fica marcada (`aria-current="true"`) quando esta, fora do menu, está aberta. |
 
 Desse registro saem a lista de rotas aceitas pelo router
-(`BackofficeRouteAliases`), o trilho de módulos, o painel e o menu do celular
+(`BackofficeRouteAliases`), o menu lateral e o menu do celular
 (`window.BackofficeNavigation`). O shell (`index.html` e
 `backoffice-shell.js`) não tem lista de páginas, permissões ou rotas própria, e
 `npm run backoffice:contract:check` falha se uma lista assim voltar.
 
 A navegação segue o Fokus Law:
 
-- **Trilho de módulos** (`<nav aria-label="Módulos">`): um círculo por grupo,
-  com o nome do grupo como nome acessível e `aria-current="true"` no grupo da
-  página aberta. O clique abre a primeira página do grupo que o perfil pode
-  abrir.
-- **Painel** (`<nav aria-label="Navegação administrativa">`): título do grupo
-  e as páginas dele, com `aria-current="page"` na página aberta. Abre por
-  padrão a partir de 1280 px e recolhe pelo botão do trilho
-  (`aria-expanded`, `aria-controls="backoffice-panel"`).
-- **Celular** (até 760 px): o trilho sai da tela e o botão do cabeçalho abre um
-  `<dialog>` com todos os grupos e páginas; Esc, "Fechar" ou clique no fundo
-  fecham e o foco volta ao botão. O cabeçalho fica fixo no topo ao rolar.
+- **Menu lateral** (`<nav aria-label="Áreas">`): seis áreas, uma por tarefa da
+  equipe (Hoje, Clientes, Cobrança, Catálogo, Equipe e acessos, Auditoria e
+  saúde). O clique abre a primeira página da área que o perfil pode abrir. A
+  área da página aberta tem `aria-current="true"` e mostra as páginas dela logo
+  abaixo, com `aria-current="page"` na página aberta. Área com uma página só é
+  o link direto da página.
+- **Menu recolhido**: até 1279 px o menu começa só com os ícones das áreas, e o
+  botão no fim dele expande ou recolhe (`aria-expanded`,
+  `aria-controls="backoffice-areas"`). O nome da área continua acessível e
+  aparece no `title`.
+- **Celular** (até 760 px): o menu lateral sai da tela e o botão do cabeçalho
+  abre um `<dialog>` com todas as áreas e páginas; Esc, "Fechar" ou clique no
+  fundo fecham e o foco volta ao botão. O cabeçalho fica fixo no topo ao rolar.
 
-Grupo sem página acessível ao perfil não aparece. Página que o perfil não pode
+O nome acima do título de cada página é o da área dela no menu.
+
+Área sem página acessível ao perfil não aparece. Página que o perfil não pode
 abrir não é desenhada; o endereço direto mostra "Você não tem acesso a esta
 página". O menu só esconde: quem autoriza é o servidor, em cada endpoint. A
 regra de acesso (`role` e `permission`) é uma só, usada pelo router e pelo
@@ -578,10 +582,10 @@ foco, basta o âmbar ou o contorno atingir 3:1. Tabela gerada com
 | Contorno do anel contra o âmbar | 3:1 | 7.94:1 (#1a1714 / #ed9b33) | 8.63:1 (#0f0d0b / #ed9b33) |
 | Foco do cabeçalho (fs-focus-color) na superfície | 3:1 | 14.33:1 (#2c2620 / #fbfaf8) | 11.22:1 (#e1d1c0 / #211d1a) |
 | Linha do gráfico na superfície | 3:1 | 6.03:1 (#706051 / #ffffff) | 7.40:1 (#c6ac94 / #25211d) |
-| Navegação: texto no trilho | 4.5:1 | 16.41:1 (#f7f5f3 / #1a1714) | 16.90:1 (#f2f0ed / #100e0c) |
-| Navegação: título no painel | 4.5:1 | 13.74:1 (#f7f5f3 / #2c2620) | 16.05:1 (#f2f0ed / #181411) |
-| Navegação: link no painel | 4.5:1 | 12.50:1 (#eeeae7 / #2c2620) | 13.78:1 (#e4dfda / #181411) |
-| Navegação: rótulo de grupo e rodapé | 4.5:1 | 8.02:1 (#c7bcb3 / #2c2620) | 9.44:1 (#c2b9b0 / #181411) |
+| Navegação: área aberta | 4.5:1 | 9.58:1 (#f7f5f3 / #443f39) | 11.73:1 (#f2f0ed / #322f2c) |
+| Navegação: nome do sistema | 4.5:1 | 13.74:1 (#f7f5f3 / #2c2620) | 16.05:1 (#f2f0ed / #181411) |
+| Navegação: link do menu | 4.5:1 | 12.50:1 (#eeeae7 / #2c2620) | 13.78:1 (#e4dfda / #181411) |
+| Navegação: texto de apoio | 4.5:1 | 8.02:1 (#c7bcb3 / #2c2620) | 9.44:1 (#c2b9b0 / #181411) |
 | Navegação: link sob o ponteiro | 4.5:1 | 10.21:1 (#f7f5f3 / #403b35) | 12.47:1 (#f2f0ed / #2d2a27) |
 | Navegação: item ativo | 4.5:1 | 16.41:1 (#1a1714 / #f7f5f3) | 13.77:1 (#181411 / #e6ded8) |
 | Sucesso: selo de status | 4.5:1 | 7.34:1 (#076042 / #edfff8) | 8.30:1 (#80daac / #153223) |

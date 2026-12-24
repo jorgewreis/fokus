@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { expectNavigationAtRest, navigateByMenu } from './support/backoffice-navigation.mjs';
+import { areas, expectNavigationAtRest, navigateByMenu } from './support/backoffice-navigation.mjs';
 
 const selectFokusOption = async (page, label, option) => {
     await page.getByRole('button', { name: label, exact: true }).click();
@@ -60,7 +60,7 @@ for (const [name, viewport] of viewports) {
             // Menu em repouso e determinístico por largura (REI-792 etapa 4a).
             await expectNavigationAtRest(page, viewport.width);
             if (viewport.width > 760) {
-                await expect(page.getByRole('navigation', { name: 'Módulos', exact: true }).locator('[aria-current="true"]')).toHaveCount(1);
+                await expect(areas(page).locator('[data-area][aria-current]')).toHaveCount(1);
             }
             await expect(page).toHaveScreenshot(`${pageId}-${name}.png`, {
                 fullPage: true,
@@ -106,15 +106,14 @@ test('perfil comercial vê o menu da sua permissão e rota negada ou desconhecid
     expect(new URL(page.url()).pathname).toBe('/backoffice/produtos');
     // O menu só desenha o que o perfil pode abrir (REI-792 etapa 4a): o que é
     // negado não existe no DOM. A rota negada mostra o grupo pedido, sem item atual.
-    const rail = page.getByRole('navigation', { name: 'Módulos', exact: true });
-    const panel = page.getByRole('navigation', { name: 'Navegação administrativa' });
-    await expect(rail.getByRole('link')).toHaveText(['Início', 'Cadastros', 'Catálogo', 'Financeiro']);
-    await expect(rail.locator('[aria-current]')).toHaveCount(0);
-    await expect(panel.locator('[aria-current]')).toHaveCount(0);
-    for (const [group, items] of [['Catálogo', ['catalog-overview', 'modules', 'subscription-plans']], ['Financeiro', ['subscriptions', 'vouchers']], ['Cadastros', ['companies']], ['Início', ['platform-dashboard-final']]]) {
-        if (group !== 'Catálogo') await rail.getByRole('link', { name: group }).click();
-        const ids = await panel.locator('[data-sidebar-item]').evaluateAll((links) => links.map((link) => link.dataset.sidebarItem));
-        expect(ids, group).toEqual(items);
+    const menu = areas(page);
+    await expect(menu.locator('[data-area]')).toHaveText(['Hoje', 'Clientes', 'Cobrança', 'Catálogo']);
+    await expect(menu.locator('[aria-current]')).toHaveCount(0);
+    for (const [area, items] of [['Catálogo', ['catalog-overview', 'modules', 'subscription-plans']], ['Cobrança', ['subscriptions', 'vouchers']], ['Clientes', []], ['Hoje', []]]) {
+        if (area !== 'Catálogo') await menu.getByRole('link', { name: area }).click();
+        const pages = menu.locator('[data-sidebar-item]');
+        await expect(pages, area).toHaveCount(items.length);
+        expect(await pages.evaluateAll((links) => links.map((link) => link.dataset.sidebarItem)), area).toEqual(items);
     }
     await expect(page.locator('[data-sidebar-item="products"], [data-sidebar-item="pagamentos"], [data-sidebar-item="users"], [data-sidebar-item="product-interests"], [data-page-link^="audit-"]')).toHaveCount(0);
     await page.goto('/backoffice/produtos');
@@ -141,53 +140,49 @@ test('navegação cancela a página anterior e mantém somente um drawer portale
     await expect(page.locator('body > #company-drawer')).toHaveCount(1);
 });
 
-test('menu abre no Dashboard, Catálogo é módulo do trilho e destinos sem permissão não aparecem', async ({ page }) => {
+test('menu abre em Hoje, Catálogo é uma área com páginas e destinos sem permissão não aparecem', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.route('**/api/backoffice/dashboard', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardPayload) }));
     await page.route('**/api/backoffice/subscriptions?**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardSubscriptions) }));
 
     await page.goto('/backoffice/');
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'platform-dashboard-final');
-    await expect(page.locator('#dashboard-page-title')).toHaveText('Dashboard');
-    const rail = page.getByRole('navigation', { name: 'Módulos', exact: true });
-    const panel = page.getByRole('navigation', { name: 'Navegação administrativa' });
-    await expect(rail.getByRole('link', { name: 'Início' })).toHaveAttribute('aria-current', 'true');
-    await expect(panel.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page');
+    await expect(page.locator('#dashboard-page-title')).toHaveText('Hoje');
+    const menu = areas(page);
+    const pages = menu.locator('[data-sidebar-item]');
+    await expect(menu.getByRole('link', { name: 'Hoje' })).toHaveAttribute('aria-current', 'page');
 
-    // O módulo Catálogo abre a primeira página dele e lista as demais na ordem do registro.
-    await rail.getByRole('link', { name: 'Catálogo' }).click();
+    // A área Catálogo abre a primeira página dela e lista as demais na ordem do registro.
+    await menu.getByRole('link', { name: 'Catálogo' }).click();
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'catalog-overview');
     await expect(page).toHaveURL(/\/backoffice\/visao-geral-catalogo$/);
-    await expect(rail.getByRole('link', { name: 'Catálogo' })).toHaveAttribute('aria-current', 'true');
-    await expect(panel.locator('.admin-panel__title')).toHaveText('Catálogo');
-    await expect(panel.getByRole('link')).toHaveText(['Visão geral', 'Produtos', 'Módulos', 'Planos']);
-    await expect(panel.getByRole('link', { name: 'Visão geral' })).toHaveAttribute('aria-current', 'page');
+    await expect(menu.getByRole('link', { name: 'Catálogo' })).toHaveAttribute('aria-current', 'true');
+    await expect(pages).toHaveText(['Visão geral', 'Produtos', 'Módulos', 'Planos']);
+    await expect(menu.getByRole('link', { name: 'Visão geral' })).toHaveAttribute('aria-current', 'page');
 
     // Interessados só aparece com platform.product_interests.manage; itens sem página saíram do menu (REI-793).
-    await rail.getByRole('link', { name: 'Cadastros' }).click();
-    await expect(panel.getByRole('link')).toHaveText(['Empresas', 'Usuários']);
-    await expect(page.locator('[data-sidebar-item="product-interests"]')).toHaveCount(0);
+    await menu.getByRole('link', { name: 'Clientes' }).click();
+    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'companies');
+    await expect(pages).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Configurações' })).toHaveCount(0);
     await expect(page.locator('[data-sidebar-item="audit-sessions"], [data-sidebar-item="audit-events"], [data-sidebar-item="audit-reports"]')).toHaveCount(0);
 
-    // Rótulos cabem no painel sem cortar e os ícones são pequenos e decorativos.
-    await rail.getByRole('link', { name: 'Auditoria' }).click();
-    await expect(panel.getByRole('link')).toHaveText(['Visão geral', 'Atividade recente', 'Controle de acessos']);
-    const menuLayout = await page.locator('#backoffice-panel').evaluate((element) => {
+    // Rótulos cabem no menu sem cortar.
+    await menu.getByRole('link', { name: 'Auditoria e saúde' }).click();
+    await expect(pages).toHaveText(['Visão geral', 'Atividade recente']);
+    const menuLayout = await page.locator('#backoffice-areas').evaluate((element) => {
         const panelBox = element.getBoundingClientRect();
-        return [...element.querySelectorAll('.admin-panel__link')].map((link) => {
+        return [...element.querySelectorAll('a')].map((link) => {
             const box = link.getBoundingClientRect();
-            const label = link.querySelector('.admin-panel__link-label');
-            const icon = link.querySelector('img').getBoundingClientRect();
-            return { right: box.right, left: box.left, panelLeft: panelBox.left, panelRight: panelBox.right, labelFits: label.scrollWidth <= label.clientWidth + 1, iconWidth: icon.width };
+            const label = link.querySelector('.admin-area__label, .admin-area__page-label');
+            return { right: box.right, left: box.left, panelLeft: panelBox.left, panelRight: panelBox.right, labelFits: label.scrollWidth <= label.clientWidth + 1 };
         });
     });
-    expect(menuLayout).toHaveLength(3);
+    expect(menuLayout).toHaveLength(8);
     for (const item of menuLayout) {
         expect(item.left).toBeGreaterThanOrEqual(item.panelLeft);
         expect(item.right).toBeLessThanOrEqual(item.panelRight + 1);
         expect(item.labelFits).toBe(true);
-        expect(item.iconWidth).toBeLessThanOrEqual(18);
     }
 });
 
@@ -1869,9 +1864,9 @@ test('checkout continua acessível pelo teclado depois de passar pelo menu', asy
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'subscriptions');
     const toggle = page.locator('[data-backoffice-panel-toggle]');
     await expectNavigationAtRest(page, 1280);
-    const railItem = page.getByRole('navigation', { name: 'Módulos', exact: true }).getByRole('link', { name: 'Início' });
-    await railItem.focus();
-    await expect(railItem).toBeFocused();
+    const areaLink = areas(page).getByRole('link', { name: 'Hoje' });
+    await areaLink.focus();
+    await expect(areaLink).toBeFocused();
     const open = page.getByRole('button', { name: 'Nova assinatura' });
     let reached = false;
     for (let step = 0; step < 80; step++) {

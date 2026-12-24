@@ -1,101 +1,181 @@
 /*
- * Navegação do backoffice (REI-792, etapa 4a): trilho de módulos e painel.
+ * Navegação do backoffice: menu lateral com as seis áreas.
  *
  * O markup é gerado do registro de páginas em backoffice-router.js. Este
  * arquivo vem depois de admin-dashboard.css no index.html e é a única fonte
  * de estilo do menu: paleta carvão e couro (tokens umber), foco âmbar de 3px.
  */
 html[data-role="admin"] .admin-shell {
-    --admin-rail-width: 72px;
-    --admin-panel-width: 216px;
-    --admin-navigation-width: calc(var(--admin-rail-width) + var(--admin-panel-width));
-    --admin-navigation-focus: var(--admin-signal);
+    --admin-menu-gap: 16px;
+    --admin-menu-width: 264px;
+    --admin-navigation-width: calc(var(--admin-menu-gap) + var(--admin-menu-width));
 }
 html[data-role="admin"] .admin-shell[data-panel-state="collapsed"] {
-    --admin-navigation-width: var(--admin-rail-width);
+    --admin-menu-width: 72px;
 }
 
-/* Área de navegação: coluna fixa à esquerda, com trilho e painel lado a lado. */
+/* O fundo da página aparece em volta do menu. */
+html[data-role="admin"] body {
+    background: var(--admin-cream);
+}
+
+/* Menu: cartão fixo à esquerda, afastado das bordas da janela, como no Law. */
 html[data-role="admin"] .admin-navigation {
     position: fixed;
     z-index: 30;
-    top: 0;
-    bottom: 0;
-    left: 0;
+    top: var(--admin-menu-gap);
+    bottom: var(--admin-menu-gap);
+    left: var(--admin-menu-gap);
     display: flex;
-    width: var(--admin-navigation-width);
+    flex-direction: column;
+    gap: 16px;
     box-sizing: border-box;
+    width: var(--admin-menu-width);
+    padding: 20px 12px 14px;
+    border-radius: 14px;
+    background: var(--bo-sidebar-panel);
     color: var(--bo-sidebar-ink);
     font-family: var(--font-body);
 }
-/* Sem animar a largura: recolher o painel não pode redimensionar a página aos poucos. */
+/* Sem animar a largura: recolher o menu não pode redimensionar a página aos poucos. */
 html[data-role="admin"] .admin-shell .container-content {
     left: var(--admin-navigation-width);
     width: calc(100% - var(--admin-navigation-width));
     transition: none;
     will-change: auto;
 }
-
-/* Trilho de módulos: um círculo por grupo do registro. */
-html[data-role="admin"] .admin-rail {
-    display: flex;
-    flex: 0 0 var(--admin-rail-width);
-    flex-direction: column;
-    align-items: center;
-    gap: 18px;
-    box-sizing: border-box;
-    width: var(--admin-rail-width);
-    padding: 20px 0 16px;
-    background: var(--bo-sidebar-rail);
-}
-html[data-role="admin"] .admin-rail__brand {
-    flex: 0 0 auto;
-    width: 30px;
-    height: 30px;
+html[data-role="admin"] :is(.admin-navigation__brand, .admin-navigation__toggle, .admin-area__link) img {
     filter: brightness(0) invert(1);
 }
-html[data-role="admin"] .admin-rail__nav {
+
+html[data-role="admin"] .admin-navigation__brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 9px;
+}
+html[data-role="admin"] .admin-navigation__brand img {
+    flex: 0 0 30px;
+}
+html[data-role="admin"] .admin-navigation__brand p {
+    margin: 0;
+    color: var(--bo-sidebar-ink);
+    font-family: var(--font-display);
+    font-size: 28px;
+    letter-spacing: 0.025em;
+    line-height: 28px;
+}
+html[data-role="admin"] .admin-navigation__brand span {
+    display: block;
+    color: var(--bo-sidebar-ink-muted);
+    font-family: var(--font-body);
+    font-size: 12px;
+    letter-spacing: 0;
+    line-height: 16px;
+}
+html[data-role="admin"] .admin-navigation__areas {
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
-    scrollbar-width: none;
+    scrollbar-width: thin;
+    scrollbar-color: var(--bo-sidebar-scrollbar) transparent;
 }
-html[data-role="admin"] .admin-rail__list {
+html[data-role="admin"] :is(.admin-areas, .admin-area__pages) {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 14px;
+    gap: 4px;
     margin: 0;
-    padding: 8px;
+    padding: 3px;
     list-style: none;
 }
-html[data-role="admin"] .admin-rail__module {
-    display: grid;
-    width: 42px;
-    height: 42px;
-    place-items: center;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--bo-sidebar-ink) 8%, transparent);
+
+/* Área: ícone, nome e seta; a área aberta ganha a barra âmbar. */
+html[data-role="admin"] .admin-area__link {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    box-sizing: border-box;
+    min-height: 46px;
+    padding: 0 12px;
+    border-radius: 12px;
+    color: var(--bo-sidebar-ink-soft);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 20px;
+    text-decoration: none;
     transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
 }
-html[data-role="admin"] .admin-rail__module:hover {
-    background: color-mix(in srgb, var(--bo-sidebar-ink) 18%, transparent);
+html[data-role="admin"] :is(.admin-area__link, .admin-area__page):hover {
+    background: color-mix(in srgb, var(--bo-sidebar-ink) 10%, transparent);
+    color: var(--bo-sidebar-ink);
 }
-html[data-role="admin"] .admin-rail__module.is-active {
+html[data-role="admin"] .admin-area__link[aria-current] {
+    background: color-mix(in srgb, var(--bo-sidebar-ink) 12%, transparent);
+    box-shadow: inset 3px 0 0 var(--admin-signal);
+    color: var(--bo-sidebar-ink);
+}
+html[data-role="admin"] .admin-area__icon {
+    flex: 0 0 22px;
+}
+html[data-role="admin"] .admin-area__label {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+html[data-role="admin"] .admin-area__chevron {
+    flex: 0 0 14px;
+    opacity: 0.7;
+    transform: rotate(-90deg);
+}
+html[data-role="admin"] .is-open > .admin-area__chevron {
+    transform: none;
+}
+
+/* Páginas da área aberta. */
+html[data-role="admin"] .admin-areas .admin-area__pages {
+    gap: 2px;
+    margin: 4px 0 8px 20px;
+    padding: 3px 3px 3px 12px;
+    border-left: 1px solid color-mix(in srgb, var(--bo-sidebar-ink) 22%, transparent);
+}
+html[data-role="admin"] .admin-area__page {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: var(--radius-md);
+    color: var(--bo-sidebar-ink-soft);
+    font-size: 14px;
+    line-height: 18px;
+    text-decoration: none;
+    transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
+}
+html[data-role="admin"] .admin-area__page[aria-current] {
     background: var(--bo-sidebar-active);
-    outline: 2px solid var(--bo-sidebar-active);
-    outline-offset: 3px;
+    color: var(--bo-sidebar-on-active);
+    font-weight: 600;
 }
-html[data-role="admin"] .admin-rail__icon {
-    width: 22px;
-    height: 22px;
-    filter: brightness(0) invert(1);
+
+html[data-role="admin"] .admin-navigation .admin-navigation__toggle {
+    display: grid;
+    margin: 0 3px;
+    padding: 0;
+    place-items: center;
+    height: 42px;
+    border: 1px solid color-mix(in srgb, var(--bo-sidebar-ink) 22%, transparent);
+    border-radius: var(--radius-md);
+    background: transparent;
+    cursor: pointer;
 }
-html[data-role="admin"] .admin-rail__module.is-active .admin-rail__icon {
-    filter: brightness(0);
+html[data-role="admin"] .admin-navigation .admin-navigation__toggle:hover {
+    background: color-mix(in srgb, var(--bo-sidebar-ink) 12%, transparent);
 }
-/* O nome do grupo fica para leitores de tela; o texto visível está no painel. */
-html[data-role="admin"] .admin-rail__label {
+
+/* Recolhido: só os ícones. O nome da área continua para leitores de tela e no title. */
+html[data-role="admin"] [data-panel-state="collapsed"] :is(.admin-navigation__brand p, .admin-area__chevron, .admin-area__pages) {
+    display: none;
+}
+html[data-role="admin"] [data-panel-state="collapsed"] .admin-area__label {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -103,132 +183,18 @@ html[data-role="admin"] .admin-rail__label {
     clip-path: inset(50%);
     white-space: nowrap;
 }
-html[data-role="admin"] .admin-rail .admin-rail__toggle {
-    display: grid;
-    flex: 0 0 auto;
-    align-self: center;
-    width: 42px;
-    height: 42px;
-    margin: 0;
+html[data-role="admin"] [data-panel-state="collapsed"] .admin-area__link {
+    justify-content: center;
     padding: 0;
-    place-items: center;
-    border: 1px solid color-mix(in srgb, var(--bo-sidebar-ink) 22%, transparent);
-    border-radius: var(--radius-md);
-    background: transparent;
-    cursor: pointer;
-}
-html[data-role="admin"] .admin-rail .admin-rail__toggle:hover {
-    background: color-mix(in srgb, var(--bo-sidebar-ink) 12%, transparent);
-}
-html[data-role="admin"] .admin-rail .admin-rail__toggle img {
-    width: 22px;
-    height: 22px;
-    filter: brightness(0) invert(1);
-}
-
-/* Painel de módulos: título do grupo e páginas que o perfil pode abrir. */
-html[data-role="admin"] .admin-panel {
-    display: flex;
-    flex: 0 0 var(--admin-panel-width);
-    flex-direction: column;
-    gap: 18px;
-    box-sizing: border-box;
-    width: var(--admin-panel-width);
-    min-width: 0;
-    padding: 24px 12px 18px;
-    background: var(--bo-sidebar-panel);
-}
-html[data-role="admin"] .admin-shell[data-panel-state="collapsed"] .admin-panel {
-    display: none;
-}
-html[data-role="admin"] .admin-panel__brand {
-    margin: 0;
-    padding: 0 10px;
-    color: var(--bo-sidebar-ink);
-    font-size: 15px;
-    font-weight: 500;
-    letter-spacing: 0.06em;
-    line-height: 1.3;
-}
-html[data-role="admin"] .admin-panel__brand strong {
-    font-weight: 700;
-}
-html[data-role="admin"] .admin-panel__nav {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--bo-sidebar-scrollbar) transparent;
-}
-html[data-role="admin"] .admin-panel__title {
-    margin: 0 0 10px;
-    padding: 0 10px;
-    color: var(--bo-sidebar-ink-muted);
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    line-height: 1.4;
-    text-transform: uppercase;
-}
-html[data-role="admin"] .admin-panel__list {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    margin: 0;
-    padding: 4px;
-    list-style: none;
-}
-html[data-role="admin"] .admin-panel__link {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 40px;
-    box-sizing: border-box;
-    padding: 8px 10px;
-    border-radius: var(--radius-md);
-    color: var(--bo-sidebar-ink-soft);
-    font-size: 14px;
-    font-weight: 500;
-    line-height: 1.3;
-    text-decoration: none;
-    transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
-}
-html[data-role="admin"] .admin-panel__link:hover {
-    background: color-mix(in srgb, var(--bo-sidebar-ink) 10%, transparent);
-    color: var(--bo-sidebar-ink);
-}
-html[data-role="admin"] .admin-panel__link.is-active {
-    background: var(--bo-sidebar-active);
-    color: var(--bo-sidebar-on-active);
-    font-weight: 600;
-}
-html[data-role="admin"] .admin-panel__link-icon {
-    flex: 0 0 18px;
-    width: 18px;
-    height: 18px;
-    filter: brightness(0) invert(1);
-}
-html[data-role="admin"] .admin-panel__link.is-active .admin-panel__link-icon {
-    filter: brightness(0);
-}
-html[data-role="admin"] .admin-panel__footer {
-    margin: 0;
-    padding: 0 10px;
-    color: var(--bo-sidebar-ink-muted);
-    font-size: 12px;
-    line-height: 1.45;
 }
 
 /* Foco visível âmbar em todo item do menu, inclusive no menu do celular. */
-html[data-role="admin"] :is(.admin-rail__module, .admin-rail__toggle, .admin-panel__link, .admin-menu-button, .admin-mobile-menu__close):focus-visible {
-    outline: 3px solid var(--admin-navigation-focus);
-    outline-offset: 2px;
-}
-html[data-role="admin"] .admin-rail__module.is-active:focus-visible {
-    outline-offset: 3px;
+html[data-role="admin"] :is(.admin-area__link, .admin-area__page, .admin-navigation__toggle, .admin-menu-button, .admin-mobile-menu__close):focus-visible {
+    outline: 3px solid var(--admin-signal);
+    outline-offset: 0;
 }
 
-/* Botão do menu no cabeçalho: só aparece quando o trilho some (celular). */
+/* Botão do menu no cabeçalho: só aparece quando o menu lateral some (celular). */
 html[data-role="admin"] .admin-final-header .admin-menu-button {
     display: none;
     width: 42px;
@@ -247,7 +213,7 @@ html[data-role="admin"] .admin-final-header .admin-menu-button img {
     height: 22px;
 }
 
-/* Menu do celular: diálogo nativo com todos os grupos e páginas do perfil. */
+/* Menu do celular: diálogo nativo com todas as áreas e páginas do perfil. */
 html[data-role="admin"] .admin-mobile-menu {
     box-sizing: border-box;
     width: min(100vw, 360px);
@@ -287,10 +253,21 @@ html[data-role="admin"] .admin-mobile-menu .admin-mobile-menu__close {
     cursor: pointer;
 }
 html[data-role="admin"] .admin-mobile-menu__section + .admin-mobile-menu__section {
-    margin-top: 18px;
+    margin-top: 12px;
+}
+html[data-role="admin"] .admin-mobile-menu__title {
+    margin: 0 0 4px;
+    padding: 6px 15px 0;
+    color: var(--bo-sidebar-ink-muted);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0;
+    line-height: 18px;
+    text-transform: none;
 }
 
-/* Celular: o trilho sai da tela e o menu abre pelo botão do cabeçalho (como no Law). */
+/* Celular: o menu lateral sai da tela e o menu abre pelo botão do cabeçalho (como no Law). */
 @media (max-width: 760px) {
     html[data-role="admin"] .admin-navigation {
         display: none;
@@ -312,16 +289,16 @@ html[data-role="admin"] .admin-mobile-menu__section + .admin-mobile-menu__sectio
 }
 
 @media (prefers-reduced-motion: reduce) {
-    html[data-role="admin"] :is(.admin-rail__module, .admin-panel__link) {
+    html[data-role="admin"] :is(.admin-area__link, .admin-area__page) {
         transition: none;
     }
 }
 
 @media (forced-colors: active) {
-    html[data-role="admin"] :is(.admin-rail__module, .admin-panel__link).is-active {
+    html[data-role="admin"] :is(.admin-area__link, .admin-area__page)[aria-current] {
         outline: 2px solid CanvasText;
     }
-    html[data-role="admin"] :is(.admin-rail__module, .admin-rail__toggle, .admin-panel__link, .admin-menu-button, .admin-mobile-menu__close):focus-visible {
+    html[data-role="admin"] :is(.admin-area__link, .admin-area__page, .admin-navigation__toggle, .admin-menu-button, .admin-mobile-menu__close):focus-visible {
         outline-color: Highlight;
     }
 }
@@ -331,7 +308,7 @@ html[data-role="admin"] .admin-mobile-menu__section + .admin-mobile-menu__sectio
  * align-self: flex-start) com seletor mais específico que os daqui; os botões
  * do menu têm tamanho fixo e mantêm essa medida.
  */
-html[data-role="admin"] :is(.admin-rail__toggle, .admin-menu-button) {
+html[data-role="admin"] :is(.admin-navigation__toggle, .admin-menu-button) {
     width: 42px !important;
     inline-size: 42px !important;
     flex: 0 0 42px !important;
