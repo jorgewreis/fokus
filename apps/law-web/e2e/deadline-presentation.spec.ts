@@ -176,35 +176,3 @@ test('shows managerial explanation with dates or sem prazo in the task detail', 
   await expect(panel.getByText(/ausência de prazo gerencial/)).toBeVisible();
   await expect(panel.getByText('Este prazo é gerencial e não substitui prazo processual.')).toBeVisible();
 });
-
-test('explains managerial origin when adding a task to an expedition', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-08T15:00:00.000Z'));
-  await mockApi(page, {
-    ...withCreate,
-    'GET /workspaces/space/tasks': { status: 200, body: list },
-    'GET /workspaces/space/expeditions/exp-late': {
-      status: 200,
-      body: {
-        id: 'exp-late',
-        spaceId: 'space',
-        processId: 'process',
-        origin: 'Audiência',
-        priority: 'medium',
-        stage: 'open',
-        confidentialityLevel: 0,
-        createdAt: '2026-11-20T12:00:00.000Z',
-        determination: { id: 'determination', title: 'Ofício sintético', stage: 'open' },
-        tasks: [],
-      },
-    },
-    'POST /workspaces/space/expeditions/exp-late/tasks': { status: 201, body: { id: 'new' } },
-  });
-  await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Ações da expedição Ofício sintético' }).click();
-  await page.getByRole('button', { name: 'Dados da expedição Ofício sintético' }).click();
-  const panel = page.getByRole('dialog');
-  await panel.getByLabel('Prazo em dias corridos').fill('5');
-  await expect(panel.getByText('Conclusão prevista a partir da criação: 13/12/2026')).toBeVisible();
-  await expect(panel.getByText(/Exemplo: 5 dias corridos a partir de 08\/12\/2026/)).toBeVisible();
-  await expect(panel.getByText('Este prazo é gerencial e não substitui prazo processual.')).toBeVisible();
-});

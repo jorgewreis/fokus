@@ -800,10 +800,9 @@ export const fieldConditionFieldIds = (condition) => condition
   ? (condition.connector !== undefined ? condition.items.flatMap(fieldConditionFieldIds) : [condition.fieldId]) : [];
 
 export const lawExpeditionTaskAdditionSchema = deepFreeze({
-  type: 'object', additionalProperties: false, required: ['title', 'dueInDays'],
+  type: 'object', additionalProperties: false, required: ['taskModelId'],
   properties: {
-    title: { type: 'string', minLength: 1, maxLength: 500 },
-    dueInDays: { type: 'integer', minimum: 0, maximum: 3650 },
+    taskModelId: { type: 'string', format: 'uuid' },
     assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
     allocation: { type: 'string', enum: ['rule', 'lottery', 'self_claim'] },
   },

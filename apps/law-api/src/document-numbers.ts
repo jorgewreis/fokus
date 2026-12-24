@@ -45,8 +45,8 @@ async function sectorOf(db: Database, scope: readonly string[], subject: string)
 
 /** O tipo que a tarefa numera, pela versão do modelo de tarefa que ela segue, e o número que ela já tem. */
 async function numberingOf(db: Database, scope: readonly string[], taskId: string) {
-  const [rows] = await db.execute<Array<RowDataPacket & { typeId: string; typeName: string; expeditionId: string | null; assignee: string | null; number: number | null; year: number | null }>>(`SELECT
-      t.type_id AS typeId, t.name AS typeName, wi.parent_item_id AS expeditionId, wi.assignee_subject AS assignee, n.number, n.year
+  const [rows] = await db.execute<Array<RowDataPacket & { typeId: string; typeName: string; expeditionId: string | null; assignee: string | null; sectorId: string | null; number: number | null; year: number | null }>>(`SELECT
+      t.type_id AS typeId, t.name AS typeName, wi.parent_item_id AS expeditionId, wi.assignee_subject AS assignee, v.performer_sector_id AS sectorId, n.number, n.year
     FROM law_work_items AS wi
     JOIN law_task_model_tracking AS tr ON tr.organization_id = wi.organization_id AND tr.unit_id = wi.unit_id AND tr.space_id = wi.space_id AND tr.task_id = wi.work_item_id
     JOIN law_task_model_versions AS v ON v.organization_id = tr.organization_id AND v.unit_id = tr.unit_id AND v.space_id = tr.space_id AND v.model_id = tr.model_id
@@ -212,7 +212,7 @@ export class DocumentNumberService {
     const base = { type: target.typeName, issued: target.number === null ? null : `${target.number}/${target.year}` };
     if (!choosesSector(role)) return { ...base, sector: await sectorOf(this.pool, scope, session.subject), choices: null };
     const choices = await activeSectors(this.pool, scope);
-    const suggested = target.assignee ? await sectorOf(this.pool, scope, target.assignee) : null;
+    const suggested = choices.find((sector) => sector.id === target.sectorId) ?? (target.assignee ? await sectorOf(this.pool, scope, target.assignee) : null);
     return { ...base, sector: suggested ?? choices[0] ?? null, choices };
   }
 }

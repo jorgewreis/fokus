@@ -127,6 +127,7 @@ const modelOf = (models: readonly LawTaskModel[], line: Line): LawTaskModel | un
 /** Primeira regra do modelo em frase curta; sem modelo, vale a regra da tarefa e, na falta dela, o sorteio. */
 function allocationOfModel(model: LawTaskModel | undefined): string {
   const version = model?.versions.find((item) => item.number === model.currentVersion);
+  if (version?.sectorId) return 'setor da tarefa';
   const rule = version?.rules[0];
   if (!rule) return 'Regra da tarefa, senão sorteio';
   const who = rule.criterion === 'user' ? 'servidor definido'

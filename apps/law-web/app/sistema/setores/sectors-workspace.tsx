@@ -202,7 +202,7 @@ function SectorEditor({ spaceId, sector, members, elsewhere, onSaved, onArchived
       {body.responsibleSubject && body.responsibleSubject === body.deputySubject && <span className="panel-error">Responsável e suplente devem ser pessoas diferentes.</span>}
       <section aria-label="Fila do setor">
         <h3>Fila do setor</h3>
-        <p className="sectors-note">Ordem em que as tarefas do setor são distribuídas.</p>
+        <p className="sectors-note">A tarefa do setor vai para quem teve menos pontos nos últimos 30 dias. A ordem da fila só desempata.</p>
         {draft.queue.length === 0 ? <p className="sectors-note">A fila está vazia.</p> : (
           <ol className="sectors-queue">
             {draft.queue.map((subject, index) => (

@@ -85,6 +85,24 @@ test('asks for the sector when the signed task also numbers a document', async (
   expect(calls.findLast((call) => call.key.endsWith('/completion'))?.body).toEqual({ numberSectorId: 's-gabinete' });
 });
 
+test('returns a signature with the reason, and it leaves the list', async ({ page }) => {
+  let returned = false;
+  const calls = await mockApi(page, {
+    ...replies,
+    'GET /workspaces/space/signatures': () => ({ status: 200, body: returned ? [] : [pending] }),
+    'POST /workspaces/space/signatures/sig-1/return': () => { returned = true; return { status: 204 }; },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Assinaturas (1)' }).click();
+  await page.getByRole('button', { name: 'Devolver Minutar ofício' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Devolver assinatura' });
+  await dialog.getByLabel('O que precisa ser corrigido').fill('Falta o endereço');
+  await dialog.getByRole('button', { name: 'Devolver' }).click();
+  await expect(page.getByText('“Minutar ofício” foi devolvida.')).toBeVisible();
+  expect(calls.find((call) => call.key.endsWith('/return'))?.body).toEqual({ reason: 'Falta o endereço' });
+  await expect(page.getByRole('button', { name: 'Devolver Minutar ofício' })).toHaveCount(0);
+});
+
 test('shows blocked status and next step when the profile cannot complete', async ({ page }) => {
   await mockApi(page, {
     ...replies,

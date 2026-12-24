@@ -9,10 +9,12 @@ const session = {
 
 function fixture(targets: Target[]) {
   const execute = vi.fn(async (sql: string, values?: unknown[]) => {
-    if (sql.includes('SELECT state.is_terminal')) return [[{ terminal: 0, assigneeSubject: null, pending: 0 }], []];
+    if (sql.includes('state.is_terminal AS terminal, wi.assignee_subject')) return [[{ spaceId: 'space', terminal: 0, assigneeSubject: null, pending: 0 }], []];
     if (sql.includes('JOIN law_processes AS p')) return [[{ processId: 'process', confidentialityLevel: 0 }], []];
     if (sql.includes('UPDATE law_work_items')) return [{ affectedRows: 1, values }, []];
     if (sql.includes('INSERT INTO law_audit_events')) return [{ affectedRows: 1 }, []];
+    // A tarefa não é de assinatura: nada a acompanhar na troca de responsável.
+    if (sql.includes('v.is_signature = TRUE')) return [[], []];
     throw new Error(`Unexpected transactional query: ${sql}`);
   });
   const connection = { beginTransaction: vi.fn(), commit: vi.fn(), rollback: vi.fn(), release: vi.fn(), execute };

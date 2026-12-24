@@ -88,6 +88,10 @@ export interface LawDocumentNumberList {
 export interface LawTaskModelInput {
   /** Tipo de documento que a tarefa numera ao ser concluída. */
   numberTypeId?: string | null;
+  /** Setor que recebe a tarefa; com ele, `rules` fica vazio. */
+  sectorId?: string | null;
+  /** A tarefa é a assinatura, e quem assina é o responsável por ela. */
+  isSignature?: boolean;
   name: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
   /** Como o prazo máximo é contado (REI-841). Padrão CPP_798. */
   deadlineRule?: LawDeadlineRule;
@@ -102,7 +106,7 @@ export interface LawTaskModelStage {
 }
 export interface LawTaskModelVersion {
   number: number; publishedAt: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
-  deadlineRule: LawDeadlineRule; numberTypeId?: string | null;
+  deadlineRule: LawDeadlineRule; numberTypeId?: string | null; sectorId?: string | null; isSignature?: boolean;
   overdueDaysPerLevel: number; rules: readonly (LawTaskModelRule & { position: number })[];
   stages: readonly (LawTaskModelStage & { position: number; nature: LawTaskModelStageNature; transitions: readonly number[] })[];
 }
@@ -1209,9 +1213,8 @@ export interface LawAuditRecordDetail extends LawAuditRecord {
 }
 
 export interface LawExpeditionTaskAddition {
-  title: string;
-  /** Calendar days counted from the addition. */
-  dueInDays: number;
+  /** O modelo dá nome, prazo, pontos e responsável. */
+  taskModelId: string;
   assigneeSubject?: string;
   allocation?: LawAllocationCreationMode;
 }

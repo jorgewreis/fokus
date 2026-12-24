@@ -12,7 +12,8 @@ import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { saveActs, useActs, withSuggestion } from '../tasks/act-catalog';
 import { plural } from '../tasks/format';
 import { NumberTypeField } from './number-type-field';
-import { PRIORITIES, PRIORITY_NAMES } from './task-model-form';
+import { PerformerField, usePerformers } from './performer-field';
+import { noPerformer, performerInput, performerOf, performerProblem, PRIORITIES, PRIORITY_NAMES } from './task-model-form';
 import { draftsPath, messageFor, templatesPath } from './template-messages';
 import { daysLabel, draftFromVersion, ENTRY_NAMES, entryText, firstUnjoined, MAX_CONDITIONS, MAX_OPTIONS, MAX_QUESTIONS, MAX_TEMPLATE_TASKS, movedTask, stepsOf, tasksPayload, validateDraft,
   withFirstAlone, withoutOption, withoutQuestion, type DraftCondition, type DraftTask, type TaskEntry } from './template-versions';
@@ -65,6 +66,7 @@ function Builder({ spaceId, base, draft: saved, taskModels, suggestedBy, onClose
   const [saving, setSaving] = useState<'idle' | 'saving' | 'saved' | 'failed'>(saved ? 'saved' : 'idle');
   const models = taskModels.filter((model) => model.status === 'active');
   const modelOf = (task: DraftTask) => taskModels.find((model) => (task.taskModelId ? model.id === task.taskModelId : model.name === task.title));
+  const { nameOf } = usePerformers(spaceId);
   const versionOf = (task: DraftTask) => { const model = modelOf(task); return model?.versions.find((version) => version.number === model.currentVersion); };
 
   // O rascunho é gravado um instante depois da última mudança, uma gravação de cada vez, e uma última ao sair.
@@ -211,7 +213,7 @@ function Builder({ spaceId, base, draft: saved, taskModels, suggestedBy, onClose
             <Button action="add" isDisabled={draft.questions.length >= MAX_QUESTIONS} onClick={() => change({ questions: [...draft.questions, { text: '', options: [...YES_NO_OPTIONS] }] })}>Adicionar pergunta</Button>
           </section>
         </section>
-        <Forecast spaceId={spaceId} tasks={draft.tasks} pointsOf={(task) => versionOf(task)?.points ?? 0} questions={draft.questions} />
+        <Forecast spaceId={spaceId} tasks={draft.tasks} pointsOf={(task) => versionOf(task)?.points ?? 0} doerOf={(task) => { const performer = performerOf(versionOf(task) ?? { rules: [] }); return performer ? nameOf(performer) : null; }} questions={draft.questions} />
       </div>
     </div>
   );
@@ -225,6 +227,8 @@ function TaskCard({ index, task, total, models, known, version, questions, withN
   const name = task.title || `Tarefa ${index + 1}`;
   const entry = task.entry ?? 'always';
   const [creating, setCreating] = useState(false);
+  const { nameOf } = usePerformers(spaceId);
+  const performer = version && performerOf(version);
   const choose = (model: LawTaskModel) => {
     const current = model.versions.find((item) => item.number === model.currentVersion);
     onChange({ title: model.name, taskModelId: model.id, dueInDays: current?.maximumDays ?? 1, deadlineRule: current?.deadlineRule });
@@ -242,6 +246,8 @@ function TaskCard({ index, task, total, models, known, version, questions, withN
         <p className="builder-task__meta">
           <span><Icon name="calendar-clock" /> {daysLabel(version?.maximumDays ?? task.dueInDays, version?.deadlineRule ?? task.deadlineRule)}</span>
           {version && <span><Icon name="trending-up" /> {plural(version.points, 'ponto', 'pontos')}</span>}
+          {performer && <span><Icon name="users" /> {nameOf(performer)}</span>}
+          {version?.isSignature && <span className="template-tag template-tag--draft">É assinatura</span>}
           {version?.numberTypeId && <span className="template-tag template-tag--draft">Gera número</span>}
           {!known && <span className="template-tag template-tag--draft">Fora do cadastro</span>}
         </p>
@@ -269,7 +275,7 @@ function TaskCard({ index, task, total, models, known, version, questions, withN
           {entry === 'conditional' && (questions.length === 0 ? <p className="panel-note">Adicione uma pergunta abaixo para esta tarefa depender dela.</p>
             : <Conditions conditions={task.conditions ?? []} questions={questions} onChange={(conditions) => onChange({ conditions })} />)}
           {index < total - 1 && <label className="builder-check"><input type="checkbox" checked={withNext} onChange={(event) => onWithNext(event.target.checked)} /> Fazer junto com a próxima</label>}
-          <p className="panel-note">Prazo, pontos e responsável vêm da aba Tarefas e valem para todos os modelos que usam esta tarefa.</p>
+          <p className="panel-note">Prazo, pontos e quem faz vêm da aba Tarefas e valem para todos os modelos que usam esta tarefa.</p>
           <div className="builder-task__buttons"><Button action="confirm" onClick={() => onOpen(false)}>Pronto</Button></div>
         </div>
       )}
@@ -305,16 +311,18 @@ function Conditions({ conditions, questions, onChange }: { conditions: readonly 
 }
 
 function NewTask({ spaceId, onCancel, onCreated }: { spaceId: string; onCancel: () => void; onCreated: (model: LawTaskModel) => void }) {
-  const [fields, setFields] = useState({ name: '', days: '5', rule: LAW_DEADLINE_RULES.includes('CPC_219') ? 'CPC_219' as LawDeadlineRule : LAW_DEADLINE_RULES[0]!, points: 1, numberTypeId: undefined as string | undefined });
+  const [fields, setFields] = useState({ name: '', days: '5', rule: LAW_DEADLINE_RULES.includes('CPC_219') ? 'CPC_219' as LawDeadlineRule : LAW_DEADLINE_RULES[0]!, points: 1, numberTypeId: undefined as string | undefined, performer: noPerformer, isSignature: false });
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
   const path = `/workspaces/${encodeURIComponent(spaceId)}/task-models`;
   async function create() {
     const maximumDays = Number(fields.days);
     if (!fields.name.trim() || !Number.isInteger(maximumDays) || maximumDays < 1) { setProblem('Informe o nome e o prazo em dias.'); return; }
+    const missing = performerProblem(fields.performer);
+    if (missing) { setProblem(missing); return; }
     setSaving(true); setProblem('');
     try {
-      const response = await lawSend('POST', path, { name: fields.name.trim(), points: fields.points, minimumPriority: 'low', maximumDays, deadlineRule: fields.rule, rules: [{ criterion: 'least_loaded' }], ...(fields.numberTypeId ? { numberTypeId: fields.numberTypeId } : {}) });
+      const response = await lawSend('POST', path, { name: fields.name.trim(), points: fields.points, minimumPriority: 'low', maximumDays, deadlineRule: fields.rule, isSignature: fields.isSignature, ...performerInput(fields.performer), ...(fields.numberTypeId ? { numberTypeId: fields.numberTypeId } : {}) });
       const model = await response.json() as LawTaskModel;
       await invalidateLaw(path);
       onCreated(model);
@@ -331,6 +339,7 @@ function NewTask({ spaceId, onCancel, onCreated }: { spaceId: string; onCancel: 
       <fieldset className="builder-choice"><legend>Pontos</legend>
         {[1, 2, 3, 4, 5].map((points) => <label key={points}><input type="radio" name="new-task-points" checked={fields.points === points} onChange={() => setFields({ ...fields, points })} /><span>{points}</span></label>)}
       </fieldset>
+      <PerformerField spaceId={spaceId} name="new-task" value={fields.performer} isSignature={fields.isSignature} onChange={(performer) => setFields({ ...fields, performer })} onSignature={(isSignature) => setFields({ ...fields, isSignature })} />
       <NumberTypeField spaceId={spaceId} value={fields.numberTypeId} onChange={(numberTypeId) => setFields({ ...fields, numberTypeId })} />
       {problem && <p className="panel-error" role="alert">{problem}</p>}
       <div className="builder-task__buttons"><Button action="cancel" onClick={onCancel} isDisabled={saving}>Cancelar</Button><Button action="create" onClick={() => void create()} isDisabled={saving}>Criar tarefa</Button></div>
@@ -362,7 +371,7 @@ function QuestionEditor({ index, question, onChange, onRemoveOption, onRemove }:
 }
 
 /** Como vai ficar: as datas se a expedição começasse agora e cada tarefa usasse o prazo inteiro, pela Agenda da unidade. */
-function Forecast({ spaceId, tasks, pointsOf, questions }: { spaceId: string; tasks: readonly DraftTask[]; pointsOf: (task: DraftTask) => number; questions: readonly LawTemplateQuestion[] }) {
+function Forecast({ spaceId, tasks, pointsOf, doerOf, questions }: { spaceId: string; tasks: readonly DraftTask[]; pointsOf: (task: DraftTask) => number; doerOf: (task: DraftTask) => string | null; questions: readonly LawTemplateQuestion[] }) {
   const chosen = tasks.filter((task) => task.title);
   const wanted = useDebouncedValue(JSON.stringify(tasksPayload(chosen).map((task, index) => ({ dueInDays: Math.max(1, task.dueInDays), ...(chosen[index]!.deadlineRule ? { deadlineRule: chosen[index]!.deadlineRule } : {}),
     ...(task.startsWithPrevious ? { startsWithPrevious: true } : {}) }))), 300);
@@ -387,7 +396,7 @@ function Forecast({ spaceId, tasks, pointsOf, questions }: { spaceId: string; ta
           <ol>
             {chosen.map((task, index) => (
               <li key={index}><time dateTime={dues?.[index]}>{dues ? formatCourtDate(dues[index]!).slice(0, 5) : '…'}</time>
-                <span>{task.title}{(task.entry ?? 'always') !== 'always' && <small>{task.entry === 'optional' ? 'Opcional'
+                <span>{task.title}{doerOf(task) && <small>{doerOf(task)}</small>}{(task.entry ?? 'always') !== 'always' && <small>{task.entry === 'optional' ? 'Opcional'
                   : entryText({ entry: task.entry, conditions: task.conditions?.map((condition) => ({ ...condition, question: condition.question + 1 })) }, questions)}</small>}</span></li>
             ))}
           </ol>

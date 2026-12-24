@@ -20,6 +20,7 @@ import {
   type LawRole,
   type ProcessAccess,
 } from './authorization.js';
+import { syncSignatureTask } from './signature-tasks.js';
 import { recordAudit } from './audit-log.js';
 
 export class AllocationItemNotFoundError extends Error {}
@@ -106,6 +107,7 @@ async function writeAssignee(connection: PoolConnection, session: LawSession, sp
     WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
   [subject ? session.issuer : null, subject, origin, pending,
     session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
+  await syncSignatureTask(connection, session, spaceId, workItemId);
   return pending;
 }
 

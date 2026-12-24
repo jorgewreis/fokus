@@ -203,6 +203,17 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     return reply.code(204).send();
   });
 
+  app.post<{ Params: { spaceId: string; signatureId: string }; Body: { reason?: string } | null | undefined }>('/workspaces/:spaceId/signatures/:signatureId/return', {
+    schema: { body: { type: ['object', 'null'], additionalProperties: false, properties: { reason: { type: 'string', maxLength: 500 } } }, params: { type: 'object', additionalProperties: false, required: ['spaceId', 'signatureId'], properties: {
+      spaceId: { type: 'string', minLength: 1, maxLength: 64 }, signatureId: { type: 'string', minLength: 1, maxLength: 64 },
+    } } },
+    config: { permission: 'work.update', errors: [[ExpeditionItemNotFoundError, 404, 'signature_not_found']] },
+  }, async (request, reply) => {
+    const { session, authorization } = lawContext(request);
+    await service.returnSignature(session, authorization.role, request.params.spaceId, request.params.signatureId, request.body?.reason);
+    return reply.code(204).send();
+  });
+
   app.post<{ Params: { spaceId: string; signatureId: string }; Body: { numberSectorId?: string } | null | undefined }>('/workspaces/:spaceId/signatures/:signatureId/completion', {
     schema: { body: { type: ['object', 'null'], additionalProperties: false, properties: { numberSectorId: { type: 'string', minLength: 1, maxLength: 64 } } }, params: { type: 'object', additionalProperties: false, required: ['spaceId', 'signatureId'], properties: {
       spaceId: { type: 'string', minLength: 1, maxLength: 64 }, signatureId: { type: 'string', minLength: 1, maxLength: 64 },

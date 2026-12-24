@@ -42,6 +42,8 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj, defendantName: 'Réu sintético da sequência', confidentialityLevel: 0 });
   }, 60_000);
   afterAll(async () => pool?.end());
+  const loose = async () => (await models.list(lead, space)).find((model) => model.name === 'Incluída')?.id
+    ?? (await models.create(lead, space, { ...base, name: 'Incluída', maximumDays: 2 })).id;
   const bare = (title: string) => title.replace(/^TAR\d+ - /, '');
   const create = (templateId: string, more: { answers?: number[]; includedPositions?: number[]; priority?: 'low' | 'medium' | 'high' } = {}) =>
     expeditions.createFromTemplate(lead, 'lead', space, { processCnj: cnj, origin: 'Audiência', priority: 'medium', templateId, ...more });
@@ -76,7 +78,7 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     await finish(id, 'Assinar ofício');
     expect((await shape(id)).tasks.sort()).toEqual(['Assinar ofício', 'Comunicar a defesa', 'Enviar', 'Minutar']);
     // Uma tarefa incluída à mão não segura a sequência, mas a expedição só termina com ela.
-    const added = await expeditions.addTask(lead, 'lead', space, id, { title: 'Incluída', dueInDays: 2, assigneeSubject: 'server-synthetic' });
+    const added = await expeditions.addTask(lead, 'lead', space, id, { taskModelId: await loose(), assigneeSubject: 'server-synthetic' });
     await Promise.all([finish(id, 'Enviar'), finish(id, 'Comunicar a defesa')]);
     expect((await shape(id)).stage).toBe('in_progress');
     await expeditions.cancel(lead, 'lead', space, added.id, 'Não precisa', true);
@@ -162,7 +164,7 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     const template = await expeditions.createTemplate(lead, space, { name: 'Resposta tardia', questions: ['Certifica?'],
       tasks: [days('Expedir'), days('Certificar', { entry: 'conditional', question: 1 })] });
     const { id } = await create(template.id, { answers: [2] });
-    await expeditions.addTask(lead, 'lead', space, id, { title: 'Incluída', dueInDays: 2, assigneeSubject: 'server-synthetic' });
+    await expeditions.addTask(lead, 'lead', space, id, { taskModelId: await loose(), assigneeSubject: 'server-synthetic' });
     await finish(id, 'Expedir');
     await expeditions.changeAnswers(lead, 'lead', space, id, [{ question: 1, option: 1 }]);
     const now = await shape(id);
@@ -189,7 +191,7 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     // A tarefa incluída à mão e as que ainda vão ser liberadas contam para o limite.
     const answered = await expeditions.createTemplate(lead, space, { name: 'Dois lugares', questions: ['Certifica?'], tasks: [days('A'), days('B'), days('C', { entry: 'conditional', question: 1 })] });
     const full = await create(answered.id, { answers: [2] });
-    const extra = { title: 'Incluída', dueInDays: 2, assigneeSubject: 'server-synthetic' };
+    const extra = { taskModelId: await loose(), assigneeSubject: 'server-synthetic' };
     await expect(expeditions.addTask(lead, 'lead', space, full.id, extra)).rejects.toBeInstanceOf(ExpeditionRuleLimitError);
     await limit(3);
     await expeditions.addTask(lead, 'lead', space, full.id, extra);

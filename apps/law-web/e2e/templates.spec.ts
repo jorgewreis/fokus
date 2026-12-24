@@ -123,9 +123,13 @@ test('creates a task without leaving the template, and drops the conditions of a
   await form.getByLabel('Nome da tarefa').fill('Protocolar');
   await form.getByLabel('Prazo em dias').fill('4');
   await form.getByRole('button', { name: 'Criar tarefa' }).click();
+  await expect(form.getByRole('alert')).toContainText('Escolha o setor que faz a tarefa.');
+  await form.getByRole('combobox', { name: 'Setor' }).selectOption({ label: 'Cartório' });
+  await form.getByLabel('Gera número ao concluir').check();
+  await form.getByRole('button', { name: 'Criar tarefa' }).click();
   const card = page.getByRole('article', { name: 'Protocolar' });
   await expect(card).toContainText('2 pontos');
-  expect(calls.find((call) => call.key === 'POST /workspaces/space/task-models')?.body).toMatchObject({ name: 'Protocolar', maximumDays: 4, points: 1 });
+  expect(calls.find((call) => call.key === 'POST /workspaces/space/task-models')?.body).toMatchObject({ name: 'Protocolar', maximumDays: 4, points: 1, sectorId: 's-cartorio', rules: [], numberTypeId: 'type-oficio' });
 
   await page.getByRole('button', { name: 'Adicionar pergunta' }).click();
   await page.getByLabel('Texto da pergunta 1').fill('Preso?');

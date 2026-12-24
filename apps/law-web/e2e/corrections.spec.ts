@@ -100,6 +100,7 @@ test('adds a task to an expedition without leaving the list', async ({ page }) =
     ...replies,
     'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.create'] } },
     'POST /workspaces/space/expeditions/exp-late/tasks': { status: 201, body: { id: 'new' } },
+    'GET /workspaces/space/task-models': { status: 200, body: [{ id: 'm-certificar', name: 'Certificar prazo', status: 'active', currentVersion: 1, versions: [{ number: 1, publishedAt: '2026-12-01T12:00:00Z', points: 2, maximumDays: 5, deadlineRule: 'CPC_219', minimumPriority: 'low', overdueDaysPerLevel: 5, rules: [], stages: [] }] }] },
   });
   await page.goto('/tasks');
 
@@ -108,13 +109,12 @@ test('adds a task to an expedition without leaving the list', async ({ page }) =
   await page.getByRole('button', { name: 'Dados da expedição Ofício sintético' }).click();
   const panel = page.getByRole('dialog');
   await panel.getByRole('button', { name: 'Adicionar tarefa' }).click();
-  await expect(panel.getByRole('alert')).toContainText('Informe o título');
-  await panel.getByLabel('Título da nova tarefa').fill('Certificar prazo');
-  await panel.getByLabel('Prazo em dias corridos').fill('5');
-  await expect(panel.getByText(/O sistema verifica primeiro se a tarefa tem regra de alocação/)).toBeVisible();
+  await expect(panel.getByRole('alert')).toContainText('Escolha a tarefa.');
+  await panel.getByRole('combobox', { name: 'Tarefa', exact: true }).selectOption({ label: 'Certificar prazo' });
+  await expect(panel.getByText('Prazo de 5 dias úteis, contado de hoje, e 2 pontos.')).toBeVisible();
+  await expect(panel.getByText(/quem teve menos pontos nos últimos 30 dias/)).toBeVisible();
   await panel.getByRole('button', { name: 'Adicionar tarefa' }).click();
-  await expect(panel.getByLabel('Título da nova tarefa')).toHaveValue('');
-  expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/exp-late/tasks')?.body)
-    .toEqual({ title: 'Certificar prazo', dueInDays: 5 });
+  await expect(panel.getByRole('combobox', { name: 'Tarefa', exact: true })).toHaveValue('');
+  expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/exp-late/tasks')?.body).toEqual({ taskModelId: 'm-certificar' });
 });
 

@@ -8,7 +8,7 @@ import {
   LAW_SIGNATURE_STAGE,
   type ExpeditionPriority,
   type LawExpedition,
-  type LawExpeditionTaskAddition,
+  type LawExpeditionTaskAddition, LawTaskModel,
   type LawExpeditionUpdate,
   type LawTaskListRow,
   type LawUnitMember,
@@ -21,20 +21,18 @@ import { lawQuery } from '../../lib/law-query';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
 import {
   DEADLINE_DISCLAIMER,
-  deadlineCreationHint,
   deadlineDetailModel,
-  deadlineExampleLine,
   deadlineKindFromExpedition,
 } from './deadline-presentation-model';
 import { DetailHeader } from './detail-header';
 import { detailHeaderModel } from './detail-header-model';
 import { priorityLabels } from './format';
+import { plural } from './format';
 import { daysLabel } from '../templates/template-versions';
 import { CompliancePanel } from './compliance-section';
 import { CourtConsultationsBlock } from './court-consultations';
 import { PanelHistory } from './panel-history';
 import { ProcessBlock, useProcess } from './process-block';
-import { forecastLabel, parseDays } from './schedule';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';
 import { signatureRefusals } from './signature-refusals';
 import { SignatureStagePanel } from './signature-stage-panel';
@@ -47,8 +45,6 @@ import {
 import { StageProgress } from './stage-progress';
 import { ModelStagePanel } from './model-stage-panel';
 import { stageProgressModel } from './stage-progress-model';
-import { useNow } from './use-now';
-import { GlyphText } from '../law-icons';
 import './item-panel.css';
 import { courtDay, courtNoon } from '../../lib/dates';
 
@@ -273,29 +269,25 @@ export type ExpeditionPanelProps = {
   onClose: () => void;
 };
 
-function NewTaskOfExpedition({ path, adding, onAdded }: {
-  path: string; adding: NonNullable<ExpeditionPanelProps['adding']>; onAdded: () => void;
+/** A tarefa incluída depois também vem de um modelo: ele dá nome, prazo, pontos e quem faz. */
+function NewTaskOfExpedition({ spaceId, path, adding, onAdded }: {
+  spaceId: string; path: string; adding: NonNullable<ExpeditionPanelProps['adding']>; onAdded: () => void;
 }) {
-  const empty = { title: '', days: '', allocation: { mode: 'automatic', assignee: '', allowSelfClaimWhenAllocated: false } as AllocationChoice };
+  const empty = { taskModelId: '', allocation: { mode: 'automatic', assignee: '', allowSelfClaimWhenAllocated: false } as AllocationChoice };
   const [fields, setFields] = useState(empty);
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
-  const now = useNow();
-  const forecast = forecastLabel(now, fields.days);
-  const days = parseDays(fields.days);
-  const example = days === null ? null : deadlineExampleLine(now, days);
+  const models = (useQuery(lawQuery<LawTaskModel[]>(`/workspaces/${encodeURIComponent(spaceId)}/task-models`)).data ?? []).filter((model) => model.status === 'active');
+  const model = models.find((item) => item.id === fields.taskModelId);
+  const version = model?.versions.find((item) => item.number === model.currentVersion);
 
   async function add() {
-    const parsedDays = parseDays(fields.days);
     const { mode, assignee } = fields.allocation;
-    if (!fields.title.trim() || parsedDays === null || (mode === 'manual' && !assignee)) {
-      setProblem('Informe o título, o prazo em dias corridos e, se for o caso, a pessoa da alocação manual.');
+    if (!model || (mode === 'manual' && !assignee)) {
+      setProblem(model ? 'Escolha a pessoa responsável.' : 'Escolha a tarefa.');
       return;
     }
-    const body: LawExpeditionTaskAddition = {
-      title: fields.title.trim(), dueInDays: parsedDays,
-      ...(mode === 'manual' ? { assigneeSubject: assignee } : {}),
-    };
+    const body: LawExpeditionTaskAddition = { taskModelId: model.id, ...(mode === 'manual' ? { assigneeSubject: assignee } : {}) };
     setSaving(true);
     setProblem('');
     try {
@@ -312,19 +304,13 @@ function NewTaskOfExpedition({ path, adding, onAdded }: {
   return (
     <fieldset className="panel-allocation">
       <legend>Adicionar tarefa</legend>
-      <label>Título da nova tarefa
-        <input value={fields.title} maxLength={500} onChange={(event) => setFields({ ...fields, title: event.target.value })} />
+      <label>Tarefa
+        <select value={fields.taskModelId} onChange={(event) => setFields({ ...fields, taskModelId: event.target.value })}>
+          <option value="" disabled>Escolha a tarefa</option>
+          {models.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
       </label>
-      <label>Prazo em dias corridos
-        <input value={fields.days} inputMode="numeric" maxLength={4} aria-describedby="added-task-deadline-help"
-          onChange={(event) => setFields({ ...fields, days: event.target.value })} />
-      </label>
-      <div id="added-task-deadline-help" className="panel-deadline" role="status">
-        <p className="panel-note">{deadlineCreationHint('expedition')}</p>
-        {forecast && <p className="panel-note">Conclusão prevista a partir da criação: {forecast}</p>}
-        {example && <p className="panel-note"><GlyphText text={example} /></p>}
-        <p className="panel-note">{DEADLINE_DISCLAIMER}</p>
-      </div>
+      {version && <p className="panel-note" role="status">Prazo de {daysLabel(version.maximumDays, version.deadlineRule)}, contado de hoje, e {plural(version.points, 'ponto', 'pontos')}. {DEADLINE_DISCLAIMER}</p>}
       <AllocationFields name="added-task-allocation" legend="Alocação" value={fields.allocation} members={adding.members}
         onChange={(allocation) => setFields({ ...fields, allocation })} />
       {problem && <p className="panel-error" role="alert">{problem}</p>}
@@ -449,7 +435,7 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
       )}
       {expedition && <CompliancePanel path={path} canChange={canChange && !closed} />}
       {expedition && !closed && adding && (
-        <NewTaskOfExpedition path={path} adding={adding} onAdded={() => { void query.refetch(); onChanged(); }} />
+        <NewTaskOfExpedition spaceId={spaceId} path={path} adding={adding} onAdded={() => { void query.refetch(); onChanged(); }} />
       )}
       {editable && canCancel && (
         <Cancellation label="Cancelar expedição" saving={saving}
