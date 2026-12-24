@@ -67,6 +67,8 @@ em migrations futuras.
 | `platform_login_challenges` | Desafios legados de MFA por e-mail. O login interno usa TOTP; a tabela so e limpa pela rotina de expiracao. |
 | `platform_admin_sessions` | Sessoes do Backoffice, com aparelho, IP, inicio, ultima atividade e fim. |
 | `support_tickets` | Chamados de suporte, por empresa e unidade, com solucao e quem abriu e resolveu. |
+| `platform_health_signals` | Ultimo resultado de cada rotina agendada e do envio de e-mail. |
+| `platform_health_failures` | Falhas dessas rotinas e do e-mail, uma a uma, so para conta-las. |
 | `platform_audit_events` | Auditoria das acoes internas do Backoffice. |
 | `platform_alerts` | Alertas operacionais por fila, severidade e estado. |
 | `platform_alert_comments` | Comentarios e historico de suporte interno do alerta. |
@@ -163,6 +165,20 @@ Abertura, solucao, reabertura e cada entrada no Law ficam em `platform_audit_eve
 de onde sai o historico do chamado. O Cloud nao conta as entradas: quem conta e recusa
 a sexta e o Law.
 
+### `platform_health_signals` e `platform_health_failures`
+
+Alimentam a pagina Saude (`/backoffice/saude`). `platform_health_signals` tem uma linha
+por rotina agendada, mais uma para o e-mail:
+
+- `code`: nome do comando, ou `email`;
+- `last_run_at`, `last_success_at`, `last_failure_at`;
+- `expected_by`: ate quando a proxima execucao deveria ocorrer; depois disso, pede atencao.
+
+`platform_health_failures` guarda `id`, `code` e `occurred_at`. Nenhuma das duas guarda
+mensagem de erro, destinatario ou conteudo. As falhas saem 30 dias depois, pela rotina
+`PruneExpiredData`. As consultas aos tribunais nao ficam aqui: o Cloud pergunta os numeros
+ao Law na hora (`/internal/unit-consultation-status`).
+
 ### `platform_audit_events`
 
 Registra acoes sensiveis executadas por contas internas ou por processos do
@@ -192,7 +208,7 @@ Campos alvo:
 
 Retencao: 180 dias.
 
-Índices: `(company_id, created_at)`, `(action, created_at)`, `pae_expires_idx` (`expires_at`), a chave estrangeira de `platform_admin_id` e `pae_actor_created_idx` (`actor_type`, `created_at`), usado por Eventos do sistema e pelas contagens da Auditoria (`2026_12_15_000002`).
+Índices: `(company_id, created_at)`, `(action, created_at)`, `pae_expires_idx` (`expires_at`), a chave estrangeira de `platform_admin_id` e `pae_actor_created_idx` (`actor_type`, `created_at`), usado por Eventos do sistema (`2026_12_15_000002`).
 
 O serviço de auditoria compartilhado grava também em `audit_events` para ações
 no contexto da empresa, preservando os limites de leitura atuais. Os dois

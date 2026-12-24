@@ -119,6 +119,8 @@ Todas as entidades abaixo possuem `company_id NOT NULL`:
 | `payment_reconciliation_alerts` | RCA | Divergencias entre status interno e Mercado Pago. |
 | `platform_admin_sessions` | PAS | Sessoes do Backoffice: quem esta conectado, de onde e desde quando; retidas por 30 dias desde a ultima atividade. |
 | `support_tickets` | bigint | Chamados de suporte abertos pela equipe, ligados a uma empresa e, quando houver, a uma unidade do Law. |
+| `platform_health_signals` | codigo | Ultimo resultado de cada rotina agendada e do envio de e-mail, mostrado na pagina Saude. |
+| `platform_health_failures` | PHF | Falhas dessas rotinas, so para conta-las; retidas por 30 dias. |
 | `platform_alerts` | ALT | Alertas operacionais do Backoffice. |
 | `platform_alert_comments` | ALC | Comentarios e historico de alerta. |
 | `platform_incidents` | INC | Incidentes criticos e ciclo de resposta. |
