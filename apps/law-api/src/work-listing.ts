@@ -357,7 +357,7 @@ export class WorkListingService {
         wi.title AS title,
         wi.origin, wi.priority, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory,
         p.confidentiality_level AS confidentialityLevel, wi.created_at AS createdAt,
-        COALESCE(counts.tasks, 0) AS tasks, COALESCE(counts.completed, 0) AS completed,
+        COALESCE(counts.tasks, 0) + IF(s.is_terminal, 0, COALESCE(plan.waiting, 0)) AS tasks, COALESCE(counts.completed, 0) AS completed,
         COALESCE(counts.overdue, 0) AS overdue, COALESCE(counts.dueToday, 0) AS dueToday,
         COALESCE(counts.pendingConfirmation, 0) AS pendingConfirmation, COALESCE(counts.mine, 0) AS mine,
         counts.nextDueAt, doc.document_type AS documentType, doc.document_number AS documentNumber,
@@ -385,8 +385,10 @@ export class WorkListingService {
           AND cs.space_id = c.space_id AND cs.workflow_id = c.workflow_id AND cs.state_id = c.state_id
         WHERE c.organization_id = ? AND c.unit_id = ? AND c.space_id = ? AND c.parent_item_id IS NOT NULL
         GROUP BY c.parent_item_id) AS counts ON counts.expeditionId = wi.work_item_id
+      LEFT JOIN (SELECT expedition_id AS expeditionId, COUNT(*) AS waiting FROM law_expedition_plan_tasks
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND task_id IS NULL GROUP BY expedition_id) AS plan ON plan.expeditionId = wi.work_item_id
       WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND ${visibility.sql}) AS expedition`;
-    const baseValues: SqlValue[] = [day.start, day.start, day.end, session.issuer, session.subject, ...scope, ...scope, ...visibility.values];
+    const baseValues: SqlValue[] = [day.start, day.start, day.end, session.issuer, session.subject, ...scope, ...scope, ...scope, ...visibility.values];
 
     const clauses: string[] = [];
     const values: SqlValue[] = [];

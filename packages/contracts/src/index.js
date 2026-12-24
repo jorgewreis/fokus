@@ -83,11 +83,17 @@ export const lawExpeditionSchema = {
       type: { type: 'string', minLength: 1, maxLength: 120 }, stage: { type: 'string', minLength: 1, maxLength: 80 },
       assigneeSubject: { type: ['string', 'null'], minLength: 1, maxLength: 255 }, dueAt: { type: 'string', format: 'date-time' },
     } } },
+    upcoming: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['position', 'step', 'title', 'dueInDays', 'deadlineRule'], properties: {
+      position: { type: 'integer', minimum: 1 }, step: { type: 'integer', minimum: 1 }, title: { type: 'string', maxLength: 500 }, dueInDays: { type: 'integer' }, deadlineRule: { type: ['string', 'null'] },
+    } } },
+    questions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['position', 'text', 'options', 'answer', 'changeable'], properties: {
+      position: { type: 'integer', minimum: 1 }, text: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, answer: { type: ['integer', 'null'] }, changeable: { type: 'boolean' },
+    } } },
   },
 };
 
 /**
- * Resultado das condições de uma tarefa condicional dadas as respostas (true = sim, false = não, ausente = sem resposta).
+ * Resultado das condições de uma tarefa condicional dadas as respostas (a opção escolhida; ausente = sem resposta).
  * "e" é avaliado antes de "ou". Devolve true (entra), false (não entra) ou undefined (falta resposta para decidir).
  */
 export function evaluateTemplateConditions(conditions, answers) {
@@ -99,7 +105,7 @@ export function evaluateTemplateConditions(conditions, answers) {
   const results = groups.map((group) => {
     const values = group.map((condition) => {
       const answer = answers[condition.question - 1];
-      return answer === undefined || answer === null ? undefined : answer === (condition.answer === 'yes');
+      return answer === undefined || answer === null ? undefined : templateAnswer(answer) === templateCondition(condition).option;
     });
     if (values.includes(false)) return false;
     return values.includes(undefined) ? undefined : true;
@@ -107,6 +113,20 @@ export function evaluateTemplateConditions(conditions, answers) {
   if (results.includes(true)) return true;
   return results.includes(undefined) ? undefined : false;
 }
+
+export const YES_NO_OPTIONS = Object.freeze(['Sim', 'Não']);
+export const templateQuestion = (question) => (typeof question === 'string' ? { text: question, options: YES_NO_OPTIONS } : question);
+export const templateCondition = ({ question, option, answer, join }) => ({ question, option: option ?? (answer === 'no' ? 2 : 1), ...(join ? { join } : {}) });
+export const templateAnswer = (answer) => (answer === true ? 1 : answer === false ? 2 : answer);
+export function templateSteps(tasks) {
+  let step = 0;
+  return tasks.map((task, index) => (index > 0 && task.startsWithPrevious ? step : (step += 1)));
+}
+
+const templateQuestionSchema = { anyOf: [{ type: 'string', minLength: 1, maxLength: 200 }, { type: 'object', additionalProperties: false, required: ['text', 'options'], properties: {
+  text: { type: 'string', minLength: 1, maxLength: 200 },
+  options: { type: 'array', minItems: 2, maxItems: 10, items: { type: 'string', minLength: 1, maxLength: 80 } },
+} }] };
 
 export const lawExpeditionTemplateRegistrationSchema = {
   type: 'object', additionalProperties: false,
@@ -121,15 +141,20 @@ export const lawExpeditionTemplateRegistrationSchema = {
         entry: { type: 'string', enum: ['always', 'optional', 'conditional'] },
         question: { type: 'integer', minimum: 1, maximum: 20 },
         conditions: { type: 'array', minItems: 1, maxItems: 6, items: {
-          type: 'object', additionalProperties: false, required: ['question', 'answer'], properties: {
+          type: 'object', additionalProperties: false, required: ['question'], properties: {
             question: { type: 'integer', minimum: 1, maximum: 20 },
             answer: { type: 'string', enum: ['yes', 'no'] },
+            option: { type: 'integer', minimum: 1, maximum: 10 },
             join: { type: 'string', enum: ['and', 'or'] },
           },
         } },
+        startsWithPrevious: { type: 'boolean' },
       },
     } },
-    questions: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 200 } },
+    questions: { type: 'array', maxItems: 20, items: templateQuestionSchema },
+    minimumPriority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
+    overdueDaysPerLevel: { type: 'integer', minimum: 1, maximum: 90 },
+    draftId: { type: 'string', format: 'uuid' },
   },
 };
 

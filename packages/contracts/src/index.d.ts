@@ -54,6 +54,10 @@ export interface LawExpedition {
   determination: { id: string; title: string; stage: string };
   document: LawExpeditionDocumentView | null;
   tasks: readonly { id: string; title: string; type: string; stage: string; assigneeSubject: string | null; dueAt: string }[];
+  /** Tarefas da sequência que ainda não foram liberadas. Vazio nas expedições anteriores à sequência. */
+  upcoming?: readonly { position: number; step: number; title: string; dueInDays: number; deadlineRule: LawDeadlineRule | null }[];
+  /** Perguntas do modelo com a resposta dada. A resposta trava quando a sequência chega à primeira tarefa que depende dela. */
+  questions?: readonly (LawTemplateQuestion & { position: number; answer: number | null; changeable: boolean })[];
 }
 
 /** Expedição aberta em versão anterior do modelo, com as tarefas que tem hoje (REI-677). */
@@ -97,20 +101,51 @@ export interface LawTaskModel {
 export type LawExpeditionTaskEntry = 'always' | 'optional' | 'conditional';
 /** `entry` omitted means 'always'. `question` is the 1-based position of the yes/no question a conditional task depends on. */
 export interface LawExpeditionCondition {
-  /** Posição, a partir de 1, da pergunta de sim ou não. */
+  /** Posição, a partir de 1, da pergunta do modelo. */
   question: number;
-  /** Resposta que satisfaz a condição. */
-  answer: 'yes' | 'no';
+  /** Opção da pergunta, a partir de 1, que satisfaz a condição. */
+  option: number;
   /** Como esta condição se liga à anterior; ausente na primeira. "e" é avaliado antes de "ou". */
   join?: 'and' | 'or';
 }
 /** Entra (true), não entra (false) ou falta resposta para decidir (undefined). */
-export declare function evaluateTemplateConditions(conditions: readonly LawExpeditionCondition[], answers: readonly (boolean | null | undefined)[]): boolean | undefined;
+export declare function evaluateTemplateConditions(conditions: readonly LawExpeditionConditionInput[], answers: readonly (LawTemplateAnswer | null | undefined)[]): boolean | undefined;
+/** Na entrada, `answer` ainda vale: sim é a opção 1 e não, a 2. */
+export type LawExpeditionConditionInput = LawExpeditionCondition | { question: number; answer: 'yes' | 'no'; join?: 'and' | 'or' };
+/** A opção escolhida, a partir de 1. true e false valem 1 e 2, como nas perguntas de sim ou não. */
+export type LawTemplateAnswer = number | boolean;
+export interface LawTemplateQuestion { text: string; options: readonly string[] }
+/** Só o texto: pergunta de sim ou não. */
+export type LawTemplateQuestionInput = string | LawTemplateQuestion;
+export declare const YES_NO_OPTIONS: readonly string[];
+export declare function templateQuestion(question: LawTemplateQuestionInput): LawTemplateQuestion;
+export declare function templateCondition(condition: LawExpeditionConditionInput): LawExpeditionCondition;
+export declare function templateAnswer(answer: LawTemplateAnswer): number;
+/** Passo de cada tarefa na sequência, a partir de 1: a que começa junto com a anterior fica no mesmo passo. */
+export declare function templateSteps(tasks: readonly { startsWithPrevious?: boolean }[]): number[];
+/** Prioridade mínima da expedição e em quantos dias de atraso ela sobe um nível. */
+export interface LawExpeditionTemplatePriority { minimumPriority?: LawTaskPriority; overdueDaysPerLevel?: number }
 /** Uma tarefa condicional traz `conditions`; `question` (primeira pergunta, resposta sim) permanece por compatibilidade. */
 export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number;
   /** Modelo de tarefa que esta tarefa segue. Ausente nas tarefas antigas, ligadas pelo nome. */
-  taskModelId?: string; entry?: LawExpeditionTaskEntry; question?: number; conditions?: readonly LawExpeditionCondition[] }
-export interface LawExpeditionTemplateRegistration { name: string; tasks: readonly LawExpeditionTemplateTaskInput[]; questions?: readonly string[] }
+  taskModelId?: string; entry?: LawExpeditionTaskEntry; question?: number; conditions?: readonly LawExpeditionConditionInput[];
+  /** Começa junto com a tarefa anterior, em vez de esperar que ela termine. */
+  startsWithPrevious?: boolean }
+export interface LawExpeditionTemplateVersionInput extends LawExpeditionTemplatePriority {
+  tasks: readonly LawExpeditionTemplateTaskInput[]; questions?: readonly LawTemplateQuestionInput[];
+  /** Rascunho que esta publicação encerra. */
+  draftId?: string;
+  /** Nome novo do modelo; ausente, o nome fica. */
+  name?: string;
+}
+export interface LawExpeditionTemplateRegistration extends LawExpeditionTemplateVersionInput { name: string }
+/** Modelo em rascunho: nada é conferido além do tamanho, e nenhuma expedição nasce dele. */
+export interface LawExpeditionTemplateDraftContent extends LawExpeditionTemplatePriority {
+  name: string; tasks: readonly LawExpeditionTemplateTaskInput[]; questions: readonly LawTemplateQuestion[];
+  /** Ato que passa a sugerir o modelo quando ele for publicado. */
+  act?: string;
+}
+export interface LawExpeditionTemplateDraft { id: string; templateId: string | null; content: LawExpeditionTemplateDraftContent; updatedAt: string }
 export interface LawExpeditionTemplate {
   id: string;
   name: string;
@@ -120,8 +155,10 @@ export interface LawExpeditionTemplate {
     number: number;
     publishedAt: string;
     /** Na versão atual, nome, prazo e contagem são os que o modelo de tarefa tem agora. */
-    tasks: readonly (LawExpeditionTemplateTaskInput & { position: number; deadlineRule?: LawDeadlineRule })[];
-    questions?: readonly string[];
+    tasks: readonly (Omit<LawExpeditionTemplateTaskInput, 'conditions'> & { position: number; deadlineRule?: LawDeadlineRule; conditions?: readonly LawExpeditionCondition[] })[];
+    questions?: readonly LawTemplateQuestion[];
+    minimumPriority?: LawTaskPriority;
+    overdueDaysPerLevel?: number;
   }[];
 }
 export interface LawStandaloneTaskRegistration {
@@ -1114,8 +1151,8 @@ export interface LawExpeditionFromTemplate {
   templateVersion?: number;
   /** Positions (1-based, in the template) of the optional tasks the creator chose to include. */
   includedPositions?: readonly number[];
-  /** Answers to the template questions, in order: true includes the conditional tasks that depend on the question. */
-  answers?: readonly boolean[];
+  /** Answers to the template questions, in order, by the 1-based option. */
+  answers?: readonly LawTemplateAnswer[];
   /** Service only: the HTTP route refuses it, because days belong to the task model and are never adjusted at creation. */
   dueInDays?: readonly number[];
   /** Service only: the HTTP route refuses it; the responsible is chosen by the task model rules, and the lead swaps it later on the task. */

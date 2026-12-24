@@ -1,12 +1,12 @@
 /** Rotas HTTP das expedições, separadas do serviço (REI-777). Permissão e erros declarados na rota (etapa 3 do plano de 12/12). */
 import type { Pool } from 'mysql2/promise';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { lawExpeditionRegistrationSchema, lawExpeditionTemplateRegistrationSchema, lawStandaloneTaskRegistrationSchema, lawExpeditionSchema, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplateRegistration, type LawStandaloneTaskRegistration, lawCancellationSchema, lawExpeditionUpdateSchema, lawExpeditionTaskAdditionSchema, type LawExpeditionTaskAddition, lawWorkTaskUpdateSchema, type LawCancellation, type LawExpeditionUpdate, type LawWorkTaskUpdate, lawSignatureChoiceSchema, type LawSignatureChoice } from '@fokus/contracts';
+import { lawExpeditionRegistrationSchema, lawExpeditionTemplateRegistrationSchema, lawStandaloneTaskRegistrationSchema, lawExpeditionSchema, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplateRegistration, type LawExpeditionTemplateVersionInput, type LawDeadlineRule, LAW_DEADLINE_RULES, type LawStandaloneTaskRegistration, lawCancellationSchema, lawExpeditionUpdateSchema, lawExpeditionTaskAdditionSchema, type LawExpeditionTaskAddition, lawWorkTaskUpdateSchema, type LawCancellation, type LawExpeditionUpdate, type LawWorkTaskUpdate, lawSignatureChoiceSchema, type LawSignatureChoice } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission, type AuthorizationSnapshot } from './authorization.js';
 import { SignatureSignerMissingError, SignatureSystemMissingError, SignerNotFoundError, SignerWithoutAccessError, SignerNoLongerEligibleError } from './signatures.js';
-import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionCustomFieldError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
-import { ExpeditionService, type TemplateTask } from './expeditions.js';
+import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionCustomFieldError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionAnswerLockedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
+import { ExpeditionService } from './expeditions.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 
@@ -31,6 +31,7 @@ export const expeditionErrors: readonly DomainErrorMapping[] = [
   [ExpeditionItemNotFoundError, 404, 'work_item_not_found'],
   [ExpeditionClosedError, 409, 'work_item_closed'],
   [ExpeditionInvalidStateError, 409, 'invalid_stage_transition'],
+  [ExpeditionAnswerLockedError, 409, 'answer_locked'],
   [ExpeditionChangeNotAllowedError, 403, 'permission_denied'],
   [SignatureRequiredError, 409, 'signature_required'],
   [SignatureSignerMissingError, 409, 'signature_signer_missing'],
@@ -84,13 +85,24 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     schema: { params, body: lawExpeditionTemplateRegistrationSchema },
     config: { permission: 'work.catalog.manage', errors: invalid('invalid_expedition_template') },
   }, async (request, reply) => reply.code(201).send(await service.createTemplate(lawContext(request).session, request.params.spaceId, request.body)));
-  app.post<{ Params: TemplateParams; Body: { tasks: readonly TemplateTask[]; questions?: readonly string[] } }>('/workspaces/:spaceId/expedition-templates/:templateId/versions', {
+  app.post<{ Params: TemplateParams; Body: LawExpeditionTemplateVersionInput }>('/workspaces/:spaceId/expedition-templates/:templateId/versions', {
     schema: { params: templateParams, body: { type: 'object', additionalProperties: false, required: ['tasks'], properties: {
-      tasks: (lawExpeditionTemplateRegistrationSchema as { properties: { tasks: Record<string, unknown> } }).properties.tasks,
-      questions: (lawExpeditionTemplateRegistrationSchema as { properties: { questions: Record<string, unknown> } }).properties.questions,
+      ...(lawExpeditionTemplateRegistrationSchema as { properties: Record<string, unknown> }).properties,
     } } },
     config: { permission: 'work.catalog.manage', errors: invalid('invalid_expedition_template') },
-  }, async (request) => service.publishTemplateVersion(lawContext(request).session, request.params.spaceId, request.params.templateId, request.body.tasks, request.body.questions ?? []));
+  }, async (request) => service.publishTemplateVersion(lawContext(request).session, request.params.spaceId, request.params.templateId, request.body.tasks, request.body.questions ?? [], request.body));
+  app.post<{ Params: { spaceId: string }; Body: { start?: string; tasks: { dueInDays: number; deadlineRule?: LawDeadlineRule; startsWithPrevious?: boolean }[] } }>('/workspaces/:spaceId/expedition-templates/forecast', {
+    schema: { params, body: { type: 'object', additionalProperties: false, required: ['tasks'], properties: {
+      start: { type: 'string', format: 'date-time' },
+      tasks: { type: 'array', maxItems: 100, items: { type: 'object', additionalProperties: false, required: ['dueInDays'], properties: {
+        dueInDays: { type: 'integer', minimum: 1, maximum: 3650 }, deadlineRule: { type: 'string', enum: [...LAW_DEADLINE_RULES] }, startsWithPrevious: { type: 'boolean' } } } },
+    } } },
+    config: { permission: 'work.catalog.manage' },
+  }, async (request) => {
+    const start = request.body.start ? new Date(request.body.start) : new Date();
+    const dues = await service.forecast(lawContext(request).session, start, request.body.tasks);
+    return { start: start.toISOString(), dues: dues.map((due) => due.toISOString()) };
+  });
   app.delete<{ Params: TemplateParams; Body: { permanent: boolean } }>('/workspaces/:spaceId/expedition-templates/:templateId', {
     schema: { params: templateParams, body: { type: 'object', additionalProperties: false, required: ['permanent'], properties: { permanent: { type: 'boolean' } } } },
     config: { permission: 'work.catalog.manage' },
@@ -111,7 +123,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
           fulfillmentSector: { type: 'string', minLength: 1, maxLength: 80 }, plannedSendDate: { type: 'string', minLength: 10, maxLength: 10 },
         } },
         includedPositions: { type: 'array', maxItems: 100, items: { type: 'integer', minimum: 1, maximum: 100 } },
-        answers: { type: 'array', maxItems: 20, items: { type: 'boolean' } },
+        answers: { type: 'array', maxItems: 20, items: { anyOf: [{ type: 'boolean' }, { type: 'integer', minimum: 1, maximum: 10 }] } },
         // Sem dueInDays nem assigneeSubjects: prazo, pontuação, prioridade mínima e regra pertencem ao modelo de tarefa.
         allocationModes: { type: 'array', minItems: 1, maxItems: 100,
           items: { type: ['string', 'null'], enum: ['rule', 'lottery', 'self_claim', null] } },
@@ -233,4 +245,10 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     { schema: { params: expeditionParams, body: lawExpeditionUpdateSchema }, config: correction },
     (request, reply) => correct(request, reply, (session, authorization) => service.updateExpedition(session, authorization.role,
       request.params.spaceId, request.params.expeditionId, request.body)));
+  app.patch<{ Params: ExpeditionParams; Body: { answers: { question: number; option: number }[] } }>('/workspaces/:spaceId/expeditions/:expeditionId/answers',
+    { schema: { params: expeditionParams, body: { type: 'object', additionalProperties: false, required: ['answers'], properties: {
+      answers: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['question', 'option'], properties: {
+        question: { type: 'integer', minimum: 1, maximum: 20 }, option: { type: 'integer', minimum: 1, maximum: 10 } } } } } } }, config: correction },
+    (request, reply) => correct(request, reply, (session, authorization) => service.changeAnswers(session, authorization.role,
+      request.params.spaceId, request.params.expeditionId, request.body.answers)));
 }

@@ -6,10 +6,13 @@ import { Button, Dialog, fieldErrors, useConfirm, Icon } from '@fokus/ui';
 import {
   EXPEDITION_PRIORITIES,
   evaluateTemplateConditions,
+  templateSteps,
   type ExpeditionPriority,
   type LawExpeditionFromTemplate,
   type LawDeadlineRule,
   type LawExpeditionTemplate,
+  type LawExpeditionCondition,
+  type LawTemplateQuestion,
   type LawTaskModel,
 } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
@@ -29,13 +32,13 @@ import './new-expedition-panel.css';
 
 /** Somente leitura: prazo, pontuação, prioridade mínima e regra vêm do modelo; a criação não altera nada disso. */
 type Line = { title: string; days: string; taskModelId?: string; deadlineRule?: LawDeadlineRule; position: number; entry: 'always' | 'optional' | 'conditional'; question?: number;
-  conditions?: readonly { question: number; answer: 'yes' | 'no'; join?: 'and' | 'or' }[] };
+  conditions?: readonly LawExpeditionCondition[]; step: number };
 
 /** Condições da linha: as do modelo ou, nas versões antigas, a pergunta única com resposta sim. */
-const conditionsOfLine = (line: Line) => line.conditions ?? (line.question !== undefined ? [{ question: line.question, answer: 'yes' as const }] : []);
+const conditionsOfLine = (line: Line) => line.conditions ?? (line.question !== undefined ? [{ question: line.question, option: 1 }] : []);
 
-/** Sempre entra; opcional entra se quem cria marcou; condicional entra se a resposta da pergunta foi sim. */
-const enters = (line: Line, included: readonly number[], answers: readonly (boolean | null)[]): boolean =>
+/** Sempre entra; opcional entra se quem cria marcou; condicional entra conforme a resposta. */
+const enters = (line: Line, included: readonly number[], answers: readonly (number | null)[]): boolean =>
   line.entry === 'always' || (line.entry === 'optional' && included.includes(line.position))
   || (line.entry === 'conditional' && evaluateTemplateConditions(conditionsOfLine(line), answers) === true);
 
@@ -49,8 +52,8 @@ type Fields = {
   lines: Line[];
   /** Posições (de 1) das tarefas opcionais marcadas em Incluir. */
   included: number[];
-  /** Resposta a cada pergunta do modelo: null enquanto não respondida. */
-  answers: (boolean | null)[];
+  /** Opção escolhida (de 1) em cada pergunta do modelo: null enquanto não respondida. */
+  answers: (number | null)[];
 };
 
 type Errors = Partial<Record<'cnj' | 'origin' | 'templateId' | 'tasks' | 'form', string>>;
@@ -76,15 +79,18 @@ function unexpectedFailure(error: unknown): string {
 const currentTasks = (template: LawExpeditionTemplate | undefined) =>
   template?.versions.find((version) => version.number === template.currentVersion)?.tasks ?? [];
 
-const linesOf = (template: LawExpeditionTemplate | undefined): Line[] =>
-  currentTasks(template).map((task) => ({
+const linesOf = (template: LawExpeditionTemplate | undefined): Line[] => {
+  const steps = templateSteps(currentTasks(template));
+  return currentTasks(template).map((task, index) => ({
+    step: steps[index]!,
     title: task.title, days: String(task.dueInDays), position: task.position, entry: task.entry ?? 'always',
     ...(task.taskModelId ? { taskModelId: task.taskModelId } : {}), ...(task.deadlineRule ? { deadlineRule: task.deadlineRule } : {}),
     ...(task.question !== undefined ? { question: task.question } : {}),
     ...(task.conditions ? { conditions: task.conditions } : {}),
   }));
+};
 
-const questionsOf = (template: LawExpeditionTemplate | undefined): readonly string[] =>
+const questionsOf = (template: LawExpeditionTemplate | undefined): readonly LawTemplateQuestion[] =>
   template?.versions.find((version) => version.number === template.currentVersion)?.questions ?? [];
 
 function withTemplate(templates: readonly LawExpeditionTemplate[], templateId: string): Pick<Fields, 'templateId' | 'lines' | 'included' | 'answers'> {
@@ -181,6 +187,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const template = templates?.find((item) => item.id === fields.templateId);
   const questions = questionsOf(template);
   const activeLines = fields.lines.filter((line) => enters(line, fields.included, fields.answers));
+  const firstStep = Math.min(...activeLines.map((line) => line.step));
 
   async function requestClose() {
     if (saving) return;
@@ -236,7 +243,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
       templateId: template.id,
       templateVersion: template.currentVersion,
       ...(fields.included.length ? { includedPositions: fields.included } : {}),
-      ...(questions.length ? { answers: fields.answers.map((answer) => answer === true) } : {}),
+      ...(questions.length ? { answers: fields.answers.map((answer) => answer ?? 0) } : {}),
       // Prazo, pontuação e regra de alocação pertencem ao modelo; o servidor aplica a regra da tarefa e sorteia na falta dela.
     };
     setSaving(true);
@@ -330,13 +337,13 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
           {questions.length > 0 && (
             <fieldset className="panel-questions">
               <legend>Perguntas do modelo</legend>
-              {questions.map((text, index) => (
+              {questions.map(({ text, options }, index) => (
                 <div key={index} className="panel-question" role="radiogroup" aria-label={text}>
                   <span>{text}</span>
-                  {([['Sim', true], ['Não', false]] as const).map(([label, value]) => (
+                  {options.map((label, at) => (
                     <label key={label}>
-                      <input type="radio" name={`new-expedition-question-${index}`} checked={fields.answers[index] === value}
-                        onChange={() => change({ answers: fields.answers.map((answer, position) => (position === index ? value : answer)) })} />
+                      <input type="radio" name={`new-expedition-question-${index}`} checked={fields.answers[index] === at + 1}
+                        onChange={() => change({ answers: fields.answers.map((answer, position) => (position === index ? at + 1 : answer)) })} />
                       {label}
                     </label>
                   ))}
@@ -357,7 +364,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
         {reviewing && template && (
           <section className="new-task-review" aria-labelledby="new-expedition-review-title">
             <h3 id="new-expedition-review-title" ref={reviewHeading} tabIndex={-1}>Conferir expedição</h3>
-            <p>Confira o que será criado. A versão do modelo não muda com esta operação.</p>
+            <p>As tarefas seguem esta ordem. As do primeiro passo começam agora; as outras são liberadas quando o passo anterior termina.</p>
             <dl>
               <dt>Processo</dt><dd>{fields.cnj.trim()}</dd>
               <dt>Origem</dt><dd>{fields.origin.trim()}</dd>
@@ -365,9 +372,9 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
               <dt>Modelo</dt><dd>{template.name}</dd>
               <dt>Versão do modelo</dt><dd>{template.currentVersion}</dd>
               <dt>Origem do prazo</dt>
-              <dd>Criação da expedição, com a contagem de cada modelo de tarefa</dd>
+              <dd>Liberação de cada tarefa, com a contagem do modelo dela</dd>
             </dl>
-            <ul className="panel-task-list" aria-label="Tarefas que serão criadas">
+            <ul className="panel-task-list" aria-label="Tarefas da sequência">
               {fields.lines.filter((line) => line.entry === 'optional' || enters(line, fields.included, fields.answers)).map((line) => {
                 const days = taskDays(line.days);
                 const forecast = days ? forecastLabel(now, line.days)?.slice(0, 5) : null;
@@ -378,7 +385,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
                 const allocation = `Alocação: ${allocationOfModel(model)}`;
                 return (
                   <li key={line.position} className={enter ? undefined : 'is-excluded'}>
-                    <span className="panel-task-title">{line.title}</span>
+                    <span className="panel-task-title"><b className="panel-task-step" title={`Passo ${line.step}`}>{line.step}</b> {line.title}</span>
                     <span className="panel-task-meta">
                       {line.entry === 'optional' && (
                         <label>
@@ -390,7 +397,8 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
                       {current && <span>{plural(current.points, 'pt', 'pts')} · {priorityOfModel[current.minimumPriority]}</span>}
                       <span role="img" aria-label={allocation} data-tip={allocation}><Icon name="info" /></span>
                     </span>
-                    <span className="panel-task-due">{days && line.deadlineRule === 'CPC_219' ? `Prazo de ${daysLabel(days, line.deadlineRule)}, pela agenda da unidade`
+                    <span className="panel-task-due">{line.step > firstStep ? `Prazo de ${daysLabel(days ?? 0, line.deadlineRule)}, a partir da liberação`
+                      : days && line.deadlineRule === 'CPC_219' ? `Prazo de ${daysLabel(days, line.deadlineRule)}, pela agenda da unidade`
                       : forecast ? `Conclusão prevista para ${forecast}` : 'Sem previsão'}</span>
                     {stages.length > 0 && (
                       <ol className="panel-task-stages" aria-label={`Etapas de ${line.title}`}>
@@ -404,7 +412,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
               })}
             </ul>
             <p className="panel-note" role="status">
-              {plural(activeLines.length, 'tarefa será criada', 'tarefas serão criadas')}. {DEADLINE_DISCLAIMER}
+              {plural(activeLines.length, 'tarefa', 'tarefas')} na sequência, {plural(activeLines.filter((line) => line.step === firstStep).length, 'começa', 'começam')} agora. {DEADLINE_DISCLAIMER}
             </p>
           </section>
         )}

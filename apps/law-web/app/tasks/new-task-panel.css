@@ -30,3 +30,5 @@
 .panel-question > span { flex: 1 1 220px; }
 .panel-question label { display: inline-flex; align-items: center; gap: 4px; }
 .panel-task-list > li.is-excluded .panel-task-title, .panel-task-list > li.is-excluded .panel-task-due { opacity: 0.55; }
+.panel-task-step { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--neon); border-radius: 50%; font-size: 12px; }
+.panel-upcoming { color: var(--law-ink-soft); }

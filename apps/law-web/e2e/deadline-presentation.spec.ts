@@ -81,7 +81,7 @@ test('clarifies joint expedition initial date and keeps calendar-day forecasts',
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
   await expect(panel.getByText('Conclusão prevista para 18/12')).toBeVisible();
   await expect(panel.locator('dt', { hasText: /^Origem do prazo$/ }).locator('xpath=following-sibling::dd[1]'))
-    .toContainText('Criação da expedição, com a contagem de cada modelo de tarefa');
+    .toContainText('Liberação de cada tarefa, com a contagem do modelo dela');
   await expect(panel.getByText('Este prazo é gerencial e não substitui prazo processual.')).toBeVisible();
 });
 

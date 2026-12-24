@@ -29,6 +29,7 @@ import {
 import { DetailHeader } from './detail-header';
 import { detailHeaderModel } from './detail-header-model';
 import { priorityLabels } from './format';
+import { daysLabel } from '../templates/template-versions';
 import { CompliancePanel } from './compliance-section';
 import { CourtConsultationsBlock } from './court-consultations';
 import { PanelHistory } from './panel-history';
@@ -332,6 +333,35 @@ function NewTaskOfExpedition({ path, adding, onAdded }: {
   );
 }
 
+/** Respostas do modelo. Cada uma pode mudar até a sequência chegar à primeira tarefa que depende dela. */
+function ExpeditionAnswers({ path, questions, canChange, onChanged }: {
+  path: string; questions: NonNullable<LawExpedition['questions']>; canChange: boolean; onChanged: () => void;
+}) {
+  const [problem, setProblem] = useState('');
+  const [saving, setSaving] = useState(false);
+  async function answer(question: number, option: number) {
+    setSaving(true); setProblem('');
+    try { await lawSend('PATCH', `${path}/answers`, { answers: [{ question, option }] }); onChanged(); }
+    catch (failure) { setProblem(failure instanceof LawApiError && failure.code === 'answer_locked' ? 'A sequência já chegou à tarefa que depende desta resposta.' : failureMessage(failure)); }
+    finally { setSaving(false); }
+  }
+  return (
+    <fieldset className="panel-questions">
+      <legend>Respostas do modelo</legend>
+      {questions.map((question) => (
+        <label key={question.position}>{question.text}
+          <select value={question.answer ?? ''} disabled={!canChange || !question.changeable || saving} title={question.changeable ? undefined : 'A tarefa que depende desta resposta já foi liberada.'}
+            onChange={(event) => void answer(question.position, Number(event.target.value))}>
+            {question.answer === null && <option value="" disabled>Sem resposta</option>}
+            {question.options.map((option, at) => <option key={option} value={at + 1}>{option}</option>)}
+          </select>
+        </label>
+      ))}
+      {problem && <p className="panel-error" role="alert">{problem}</p>}
+    </fieldset>
+  );
+}
+
 export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canCancel, adding, onChanged, onClose }: ExpeditionPanelProps) {
   const { saving, error, apply } = useChange(onChanged, onClose);
   const root = `/workspaces/${encodeURIComponent(spaceId)}`;
@@ -408,8 +438,14 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
             {expedition.tasks.map((item) => (
               <li key={item.id}>{shortTaskTitle(item.title)}<span className="panel-note"> · {stages.find((stage) => stage.code === item.stage)?.name ?? item.stage}</span></li>
             ))}
+            {!closed && expedition.upcoming?.map((item) => (
+              <li key={`upcoming-${item.position}`} className="panel-upcoming">{item.title}<span className="panel-note"> · A liberar, prazo de {daysLabel(item.dueInDays, item.deadlineRule ?? undefined)}</span></li>
+            ))}
           </ol>
         </section>
+      )}
+      {expedition && !closed && Boolean(expedition.questions?.length) && (
+        <ExpeditionAnswers path={path} questions={expedition.questions!} canChange={editable} onChanged={() => { void query.refetch(); onChanged(); }} />
       )}
       {expedition && <CompliancePanel path={path} canChange={canChange && !closed} />}
       {expedition && !closed && adding && (

@@ -31,6 +31,8 @@ A Central analítica: tarefas por situação do prazo em cada grupo, evolução 
 ## Configuração (catálogo)
 Para quem gerencia o catálogo (`work.catalog.manage`): **Modelos** de expedição, **Espaços e etapas**, **Hierarquia de tipos** e **Atos**. O catálogo padrão é aplicado de forma explícita à unidade, não pela migração, e a ação consta na Auditoria.
 
+**Modelos** monta a expedição como uma sequência de tarefas. A primeira nasce com a expedição; cada uma das seguintes é liberada quando a anterior termina, com o prazo contado da liberação, e as marcadas para o mesmo passo são feitas ao mesmo tempo. Cancelar uma tarefa também libera a próxima. Uma tarefa entra sempre, quando quem cria marca, ou conforme a resposta a uma pergunta do modelo, com opções escritas pela chefia. A resposta pode mudar na expedição até a sequência chegar à primeira tarefa que depende dela. A prioridade mínima e a subida por atraso são do modelo de expedição. O que está sendo montado fica em rascunho e só vale depois de publicado; **Como vai ficar** mostra as datas pela Agenda da unidade. Expedições abertas antes da sequência continuam com todas as tarefas liberadas.
+
 **Atos** é a lista única do que acontece no processo e dá início ao trabalho. Cada ato tem o setor para onde leva o processo (ou "Não move"), o modelo de expedição que sugere e os movimentos do CNJ que valem por ele. Um movimento do CNJ pertence a um ato só e decide antes do título do andamento. A nova expedição pede o ato de origem e já traz o modelo sugerido, que pode ser trocado. Renomear ou excluir um ato não altera as expedições que já existem.
 
 ## Permissões
