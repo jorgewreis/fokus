@@ -10,7 +10,7 @@ const judge = [...lead, 'process.inclusions.manage'];
 const administrator = [...lead, 'profiles.manage', 'unit.policies.manage'];
 // REI-699: the rail lists the modules; the panel lists the pages of the current module.
 const leadModules = ['Expedições', 'Processos', 'Sistema'];
-const leadAreas = ['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Relatórios', 'Modelos', 'Numeração', 'Espaços e etapas', 'Hierarquia de tipos', 'Atos', '+ Nova expedição'];
+const leadAreas = ['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Relatórios', 'Modelos', 'Numeração', 'Atos', '+ Nova expedição'];
 
 const profiles = [
   { role: 'judge', permissions: judge, modules: leadModules, areas: leadAreas, manual: true },

@@ -6,4 +6,3 @@
 .expedition-progress__bar i { display: block; height: 100%; background: light-dark(#B7BE7E, oklch(0.498 0.085 113.5)); }
 
 .expedition-document { display: inline-flex; gap: 4px; align-items: baseline; font-size: 12px; white-space: nowrap; }
-.expedition-recipient { display: grid; gap: 2px; font-size: 12px; }

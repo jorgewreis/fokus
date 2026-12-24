@@ -29,7 +29,7 @@ import { DeadlineIcon } from '../law-icons';
 import './expedition-list.css';
 
 const labels: Record<string, string> = {
-  title: 'Expedição', document: 'Documento', recipient: 'Destinatário', origin: 'Origem', priority: 'Prioridade', stage: 'Situação',
+  title: 'Expedição', document: 'Documento', origin: 'Origem', priority: 'Prioridade', stage: 'Situação',
   progress: 'Andamento', overdue: 'Atrasos', pending: 'Confirmações', due: 'Próximo prazo', created: 'Criada em', open: 'Ações',
 };
 const essential = ['title', 'open'];
@@ -63,17 +63,6 @@ const columnsFor = (onOpen: (row: LawExpeditionListRow) => void): DataColumn<Law
     id: 'document',
     cell: (row) => row.document
       ? <span className="expedition-document"><span className="task-tag">{row.document.type}</span>{row.document.number && <b> {row.document.number}</b>}</span>
-      : <span className="task-muted">—</span>,
-  },
-  {
-    id: 'recipient',
-    cell: (row) => row.document?.recipient
-      ? (
-        <span className="expedition-recipient">
-          {row.document.recipient}
-          {row.document.fulfillmentSector && <span className="task-muted"> Cumpre: {row.document.fulfillmentSector}</span>}
-        </span>
-      )
       : <span className="task-muted">—</span>,
   },
   { id: 'origin', cell: (row) => <span className="task-muted">{row.origin}</span> },

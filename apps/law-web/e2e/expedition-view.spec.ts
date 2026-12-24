@@ -48,16 +48,14 @@ test('switches to expeditions and shows delays and indications waiting', async (
     && call.query.includes('due=overdue') && call.query.includes('sort=created'))).toBe(true);
 });
 
-test('shows the issued document and its recipient in the expedition list', async ({ page }) => {
+test('shows the issued document with its number, and leaves the recipient to the expedition itself', async ({ page }) => {
   await mockApi(page, replies);
   await openExpeditions(page);
   const table = page.getByRole('table', { name: 'Expedições' });
   await expect(table.getByRole('columnheader', { name: 'Documento' })).toBeVisible();
-  await expect(table.getByRole('columnheader', { name: 'Destinatário' })).toBeVisible();
+  await expect(table.getByRole('columnheader', { name: 'Destinatário' })).toHaveCount(0);
   await expect(table.getByText('Intimação')).toBeVisible();
   await expect(table.getByText('118/2026')).toBeVisible();
-  await expect(table.getByText('Testemunha de acusação')).toBeVisible();
-  await expect(table.getByText('Cumpre: Cartório')).toBeVisible();
 });
 
 test('keeps the chosen expedition columns', async ({ page }) => {
