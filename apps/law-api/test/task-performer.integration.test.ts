@@ -183,6 +183,29 @@ integration('who receives and who signs a task', { timeout: 30_000 }, () => {
     expect(await stepOf(id)).toBeNull();
   });
 
+  it('does not take waiting for a signature as having worked, and leaves a task somebody claimed meanwhile', async () => {
+    const sign = await model('Assina e nada mais', { isSignature: true, rules: [{ criterion: 'user', assigneeSubject: ana }] });
+    const work = await model('Fazer', { rules: [{ criterion: 'user', assigneeSubject: ana }] });
+    const id = await create(await template('Assinatura na fila', [sign]));
+    expect((await current(id, 'Assina e nada mais')).stage).toBe('awaiting_signature');
+    await expeditions.addTask(lead, 'lead', space, id, { taskModelId: work.id });
+    expect((await pendingOf(id)).find(([name]) => name === 'Fazer')).toEqual(['Fazer', ana, true]);
+
+    // Bruno assume a tarefa livre (transação ainda aberta) enquanto Ana conclui outra: a escolha dele vale.
+    const free = await expeditions.addTask(lead, 'lead', space, id, { taskModelId: work.id, allocation: 'self_claim' });
+    const claiming = await pool.getConnection();
+    try {
+      await claiming.beginTransaction();
+      await claiming.execute('UPDATE law_work_items SET assignee_issuer = ?, assignee_subject = ? WHERE work_item_id = ?', [lead.issuer, bruno, free.id]);
+      const task = (await read(id)).tasks.find((item) => bare(item.title) === 'Fazer' && item.assigneeSubject === ana)!;
+      const concluding = expeditions.transitionTask(as(ana!), 'server', space, task.id, 'completed', true);
+      await new Promise((resolve) => { setTimeout(resolve, 300); });
+      await claiming.commit();
+      await concluding;
+    } finally { claiming.release(); }
+    expect((await read(id)).tasks.find((item) => item.id === free.id)!.assigneeSubject).toBe(bruno);
+  });
+
   it('gives the later tasks nobody holds to whoever concluded the first one, but never a signature', async () => {
     const start = await model('Começar', { sectorId: null, rules: [{ criterion: 'user', assigneeSubject: carla }] });
     const middle = await model('Seguir', { rules: [{ criterion: 'user', assigneeSubject: ana }] });

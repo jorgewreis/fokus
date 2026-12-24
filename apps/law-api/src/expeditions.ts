@@ -1035,7 +1035,7 @@ export class ExpeditionService {
       if (claimsAllowed && item.assigneeSubject === null && target.category !== 'open') {
         await claimOnExecution(connection, session, spaceId, workItemId);
       }
-      if (target.category === 'active' || target.category === 'completed') await confirmExecutor(connection, session, spaceId, workItemId, item.parentId);
+      if ((target.category === 'active' || target.category === 'completed') && targetStageCode !== LAW_SIGNATURE_STAGE) await confirmExecutor(connection, session, spaceId, workItemId, item.parentId);
 
       if (item.parentId) await this.propagateToExpedition(connection, session, spaceId, item.parentId, targetStageCode);
       if (item.parentId && claimsAllowed && target.category === 'completed') await this.assignIdle(connection, session, spaceId, item.parentId, processes[0]);

@@ -1,5 +1,5 @@
 import type { LawSession } from '@fokus/auth';
-import type { LawExpeditionStep } from '@fokus/contracts';
+import { LAW_SIGNATURE_STAGE, type LawExpeditionStep } from '@fokus/contracts';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { ExpeditionScope } from './expedition-sequence.js';
 import { TASK_CODE_PATTERN } from './task-code.js';
@@ -23,9 +23,9 @@ export async function confirmExecutor(connection: PoolConnection, session: LawSe
       AND ${expeditionId ? 'parent_item_id = ?' : 'work_item_id = ?'}`, [session.issuer, session.subject, ...scope, task.issuer, task.subject, expeditionId ?? taskId]);
 }
 
-/** Se a pessoa já iniciou ou concluiu alguma tarefa da expedição. */
+/** Se a pessoa já iniciou ou concluiu alguma tarefa da expedição. Esperar a assinatura não conta: a tarefa de assinatura chega ali sozinha. */
 export async function hasExecuted(connection: PoolConnection, session: LawSession, scope: ExpeditionScope, subject: string): Promise<boolean> {
-  const [rows] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_work_items AS child ${childState} AND state.category IN ('active', 'completed')
+  const [rows] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_work_items AS child ${childState} AND state.category IN ('active', 'completed') AND state.code <> '${LAW_SIGNATURE_STAGE}'
     WHERE child.organization_id = ? AND child.unit_id = ? AND child.space_id = ? AND child.parent_item_id = ? AND child.assignee_issuer = ? AND child.assignee_subject = ? LIMIT 1`,
   [...scope, session.issuer, subject]);
   return rows.length > 0;
@@ -42,14 +42,14 @@ export async function executors(connection: PoolConnection, session: LawSession,
   return [...new Set(rows.map((row) => row.subject))];
 }
 
-/** Tarefas da expedição que ninguém começou e ninguém tem. As de assinatura ficam de fora: quem assina é indicado de propósito. */
+/** Trava e devolve as tarefas da expedição que ninguém começou e ninguém tem: quem assumir uma delas ao mesmo tempo espera, ou já a tirou daqui. As de assinatura ficam de fora: quem assina é indicado de propósito. */
 export async function idleTasks(connection: PoolConnection, scope: ExpeditionScope): Promise<string[]> {
   const [rows] = await connection.execute<Array<RowDataPacket & { id: string }>>(`SELECT child.work_item_id AS id FROM law_work_items AS child ${childState} AND state.category = 'open'
     LEFT JOIN law_task_model_tracking AS tr ON tr.organization_id = child.organization_id AND tr.unit_id = child.unit_id AND tr.space_id = child.space_id AND tr.task_id = child.work_item_id
     LEFT JOIN law_task_model_versions AS version ON version.organization_id = tr.organization_id AND version.unit_id = tr.unit_id AND version.space_id = tr.space_id
       AND version.model_id = tr.model_id AND version.version_number = tr.model_version_number
     WHERE child.organization_id = ? AND child.unit_id = ? AND child.space_id = ? AND child.parent_item_id = ? AND child.assignee_subject IS NULL
-      AND COALESCE(version.is_signature, FALSE) = FALSE ORDER BY child.created_at, child.work_item_id`, [...scope]);
+      AND COALESCE(version.is_signature, FALSE) = FALSE ORDER BY child.created_at, child.work_item_id FOR UPDATE OF child`, [...scope]);
   return rows.map((row) => row.id);
 }
 
