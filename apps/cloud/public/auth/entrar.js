@@ -163,6 +163,22 @@
   cpfInput.addEventListener('input', () => { message.textContent = ''; if (!cpfError.hidden) checkCpf(); });
   passwordInput.addEventListener('input', () => { message.textContent = ''; if (!passwordError.hidden) checkPassword(); });
 
+  // Olho dentro do campo: mostra ou oculta a senha sem perder o texto nem a posição do cursor.
+  const passwordToggle = form.querySelector('#login-password-toggle');
+  const showPassword = (visible) => {
+    const { selectionStart, selectionEnd } = passwordInput;
+    passwordInput.type = visible ? 'text' : 'password';
+    passwordInput.setSelectionRange(selectionStart, selectionEnd);
+    const label = visible ? 'Ocultar senha' : 'Mostrar senha';
+    passwordToggle.setAttribute('aria-pressed', String(visible));
+    passwordToggle.setAttribute('aria-label', label);
+    passwordToggle.title = label;
+  };
+  // O campo mantém o foco no clique: no celular o teclado não fecha, e a validação ao sair não dispara.
+  passwordToggle.addEventListener('pointerdown', (event) => event.preventDefault());
+  passwordToggle.addEventListener('mousedown', (event) => event.preventDefault());
+  passwordToggle.addEventListener('click', () => showPassword(passwordInput.type === 'password'));
+
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const submit = form.querySelector('button[type="submit"]');
@@ -176,6 +192,8 @@
       (cpfOk ? passwordInput : cpfInput).focus();
       return;
     }
+    // A senha não segue à vista enquanto o acesso é conferido.
+    showPassword(false);
     submit.disabled = true;
     message.dataset.state = '';
     message.textContent = 'Entrando…';
