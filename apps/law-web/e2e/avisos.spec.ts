@@ -28,9 +28,15 @@ test('opens the notices from the bell, marks them as read and closes on Escape',
 
 test('changes how each notice arrives, channel by channel, and undoes what was not saved', async ({ page }) => {
   let refused = false;
+  let saved = [{ type: 'invite', channel: 'whatsapp', frequency: 'immediate' }, { type: 'tasks', channel: 'email', frequency: 'digest' }];
   const calls = await mockApi(page, { ...replies,
-    'GET /me/notice-preferences': { status: 200, body: [{ type: 'invite', channel: 'whatsapp', frequency: 'immediate' }, { type: 'tasks', channel: 'email', frequency: 'digest' }] },
-    'PUT /me/notice-preferences': () => (refused ? { status: 500, body: {} } : { status: 204 }), 'POST /notices/test': { status: 204 } });
+    'GET /me/notice-preferences': () => ({ status: 200, body: saved }), 'POST /notices/test': { status: 204 },
+    'PUT /me/notice-preferences': (_url, body) => {
+      if (refused) return { status: 500, body: {} };
+      const [next] = (body as { preferences: typeof saved }).preferences;
+      saved = [...saved.filter((item) => item.type !== next!.type || item.channel !== next!.channel), next!];
+      return { status: 204 };
+    } });
   await page.goto('/sistema/notificacoes');
   const cell = (name: RegExp) => page.getByRole('button', { name });
   await expect(page.locator('.notice-grid__cell')).toHaveCount(21);

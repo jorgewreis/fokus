@@ -32,11 +32,15 @@ export function NotificacoesWorkspace() {
     const before = valueOf(type, channel);
     const frequency = nextFrequency(type, before);
     const name = `${LAW_NOTICE_TYPE_LABELS[type]}, ${CHANNEL_LABELS[channel]}`;
+    // A releitura em andamento traria o valor antigo por cima do novo.
+    await client.cancelQueries({ queryKey: key });
     put({ type, channel, frequency });
     const response = await lawSend('PUT', PREFERENCES_PATH, { preferences: [{ type, channel, frequency }] }).catch(() => null);
     if (!response?.ok) put({ type, channel, frequency: before });
     setStatus(response?.ok ? { text: `${name}: ${FREQUENCY_LABELS[frequency].toLowerCase()}. Preferência salva.` } : { text: `${name}: não foi possível salvar. Tente de novo.`, failed: true });
     saving.current.delete(cell);
+    // Com outra célula ainda gravando, a última a terminar relê.
+    if (!saving.current.size) await client.invalidateQueries({ queryKey: key });
   }
 
   async function test() {
