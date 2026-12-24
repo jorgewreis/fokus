@@ -16,6 +16,7 @@ import { canReadProcessInScope, processVisibilitySql, type LawRole } from './aut
 import { isValidCnjNumber, templateCondition, templateQuestion, type LawExpeditionCondition, type LawExpeditionConditionInput, type LawExpeditionTemplatePriority, type LawTemplateQuestionInput } from '@fokus/contracts';
 import { chosenOptions, conditionsOf, currentStep, insertPlan, lockingStep, plannedTasks, readAnswers, readPlan, readQuestions, readSequence, saveAnswers, type ExpeditionScope, type PlannedTask } from './expedition-sequence.js';
 import { normalizeRegisteredTaskPoints } from './production-score.js';
+import { retryingDeadlock } from './deadlock-retry.js';
 import { requestSignature, withdrawSignature, assertStillSigner } from './signatures.js';
 import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionCustomFieldError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionAnswerLockedError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
 import { recordAudit } from './audit-log.js';
@@ -1023,7 +1024,11 @@ export class ExpeditionService {
   }
 
   /** claimsAllowed follows the unit's assignment policy: when changes are frozen, executing assigns nobody. */
-  async transitionTask(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
+  async transitionTask(...input: Parameters<ExpeditionService['transitionOnce']>): Promise<void> {
+    return retryingDeadlock(() => this.transitionOnce(...input));
+  }
+
+  private async transitionOnce(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
     claimsAllowed = false, signature?: LawSignatureChoice,
     customFieldValues?: LawStandaloneTaskRegistration['customFieldValues'], numberSectorId?: string): Promise<void> {
     if (signature && targetStageCode !== LAW_SIGNATURE_STAGE) throw new ExpeditionInvalidStateError();
@@ -1488,7 +1493,11 @@ export class ExpeditionService {
   }
 
   /** Locks a task or an expedition the profile may read, refusing what is already finished. */
-  private async correcting(session: LawSession, role: LawRole, spaceId: string, workItemId: string,
+  private async correcting(...input: Parameters<ExpeditionService['correctOnce']>): Promise<void> {
+    return retryingDeadlock(() => this.correctOnce(...input));
+  }
+
+  private async correctOnce(session: LawSession, role: LawRole, spaceId: string, workItemId: string,
     change: (connection: PoolConnection, item: CorrectableRow, process: ProcessRow) => Promise<void>): Promise<void> {
     const connection = await this.pool.getConnection();
     try {
