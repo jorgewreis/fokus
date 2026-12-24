@@ -82,8 +82,6 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .topbar-date { font-size: 13px; white-space: nowrap; }
 .topbar-action .law-icon { margin: 0; opacity: 1; }
 .brand-lockup { display: none; align-items: center; gap: 8px; color: var(--law-text-main); font: 400 24px/1 var(--law-font-display); letter-spacing: .03em; text-decoration: none; }
-/* Símbolo oficial (REI-890). No claro, a sombra escura desenha a borda do metal; no escuro, ela some no fundo. */
-.fokus-symbol { flex: none; filter: drop-shadow(0 1px 1px light-dark(#1e1a2699, #0009)); }
 .unit-context { display: grid; min-width: 0; gap: 2px; font-size: 13px; }
 .eyebrow { margin: 0; color: var(--law-ink-soft); font-size: 10px; font-weight: 750; letter-spacing: .12em; }
 .unit-context strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

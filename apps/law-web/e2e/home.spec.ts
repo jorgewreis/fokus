@@ -141,18 +141,38 @@ for (const theme of ['light', 'dark']) {
   test(`shows the official symbol in the menu, mobile header and sign-in, ${theme} theme (REI-890)`, async ({ page }) => {
     await page.addInitScript((value) => localStorage.setItem('fokus-law.theme', value), theme);
     await mockApi(page, withHome(signedIn));
-    const loaded = (img: HTMLImageElement) => img.complete && img.naturalWidth >= img.width * 2;
+    // O desenho é o fundo do elemento, um por tema: confere que o arquivo carrega e tem definição para telas de alta densidade.
+    const loaded = async (element: HTMLElement) => {
+      const image = new Image();
+      image.src = /url\("([^"]+)"\)/.exec(getComputedStyle(element).backgroundImage)![1]!;
+      await image.decode();
+      return `${/symbol-(\w+)\.webp/.exec(image.src)![1]} ${image.naturalWidth >= element.offsetWidth * 2}`;
+    };
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('data-law-theme', theme);
     const brand = page.getByRole('link', { name: 'Fokus Law, início' });
     const menu = page.locator('.app-sidebar .law-navigation__brand');
     await expect(menu).toContainText('Gestão Jurídica • SaaS Penal');
-    await expect.poll(() => menu.locator('img').evaluate(loaded)).toBe(true);
-    await expect(menu.locator('img')).toHaveAttribute('alt', '');
+    await expect.poll(() => menu.locator('.fokus-symbol').evaluate(loaded)).toBe(`${theme} true`);
+    await expect(menu.locator('.fokus-symbol')).toHaveAttribute('aria-hidden', 'true');
     await page.setViewportSize({ width: 375, height: 800 });
     await expect(brand).toHaveText('FOKUS LAW');
-    await expect.poll(() => brand.locator('img').evaluate(loaded)).toBe(true);
+    await expect.poll(() => brand.locator('.fokus-symbol').evaluate(loaded)).toBe(`${theme} true`);
     await page.goto('/signed-out');
-    await expect.poll(() => page.getByRole('img', { name: 'Fokus', exact: true }).evaluate(loaded)).toBe(true);
+    await expect.poll(() => page.getByRole('img', { name: 'Fokus', exact: true }).evaluate(loaded)).toBe(`${theme} true`);
   });
 }
+
+test('turns the symbol into the aurora while the pointer is over the brand', async ({ page }) => {
+  await mockApi(page, signedIn);
+  await page.goto('/expedicoes');
+  const symbol = page.locator('.law-navigation__brand .fokus-symbol');
+  const aurora = () => symbol.evaluate((element) => { const style = getComputedStyle(element, '::after'); return `${style.opacity} ${style.animationPlayState}`; });
+  await expect(symbol).toBeVisible();
+  await page.mouse.move(700, 500);
+  await expect.poll(aurora).toBe('0 paused');
+  await page.getByRole('link', { name: 'Fokus Law, início' }).hover();
+  await expect.poll(aurora).toBe('1 running');
+  await page.mouse.move(700, 500);
+  await expect.poll(aurora).toBe('0 paused');
+});
