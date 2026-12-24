@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261224-seis-areas";
+    const ASSET_VERSION = "20261224-paleta-de-comandos";
     const ICON_BASE = "/backoffice/assets/icons/";
     const ICON_VERSION = "20260915-sidebar-icons-v2";
 
@@ -33,6 +33,9 @@
      * - parent: página do menu que fica marcada quando esta, fora do menu, está aberta;
      * - navigation: false só para página que fica fora do menu, com o motivo
      *   em navigationExclusion.
+     * - commands: ações da página na paleta de comandos (Ctrl+K). Cada uma tem id,
+     *   label, trigger (o controle da página que a ação aciona), keywords e, quando
+     *   a página restringe a ação, role e permission. O servidor autoriza de novo.
      */
     const navigationGroups = [
         { id: "hoje", label: "Hoje", icon: "Layout-Dashboard--Streamline-Ultimate.png" },
@@ -44,17 +47,17 @@
     ];
     const pageList = [
         { id: "platform-dashboard-final", route: "painel", label: "Hoje", group: "hoje", icon: "Layout-Dashboard--Streamline-Ultimate.png" },
-        { id: "companies", route: "empresas", label: "Empresas", group: "clientes", icon: "Small-Office-Tall-Building--Streamline-Ultimate.png", module: "/backoffice/assets/js/companies-page.js" },
+        { id: "companies", route: "empresas", label: "Empresas", group: "clientes", icon: "Small-Office-Tall-Building--Streamline-Ultimate.png", module: "/backoffice/assets/js/companies-page.js", commands: [{ id: "nova-empresa", label: "Nova empresa", trigger: "#company-create", keywords: "cadastrar criar cliente", permission: "platform.companies.manage" }] },
         { id: "company-record", route: "empresa", label: "Ficha da empresa", group: "clientes", parent: "companies", icon: "Small-Office-Tall-Building--Streamline-Ultimate.png", module: "/backoffice/assets/js/company-record-page.js", permission: "platform.companies.view", navigation: false, navigationExclusion: "Mostra uma empresa: abre pelo nome dela na lista de Empresas." },
         { id: "product-interests", route: "interesses", aliases: ["product-interests"], label: "Interessados", group: "clientes", icon: "Programming-User-Chat--Streamline-Ultimate.png", permission: "platform.product_interests.manage" },
-        { id: "subscriptions", route: "assinaturas", label: "Assinaturas", group: "cobranca", icon: "Seo-Search--Streamline-Ultimate.png", module: "/backoffice/assets/js/subscriptions-page.js", permission: "platform.subscriptions.manage" },
-        { id: "pagamentos", route: "pagamentos", aliases: ["billing"], label: "Pagamentos", group: "cobranca", icon: "Accounting-Coins--Streamline-Ultimate.png", module: "/backoffice/assets/js/payments-page.js", permission: "platform.payments.view" },
-        { id: "vouchers", route: "vouchers", label: "Vouchers", group: "cobranca", icon: "Tickets--Streamline-Ultimate.png", module: "/backoffice/assets/js/vouchers-page.js", permission: "platform.vouchers.manage" },
+        { id: "subscriptions", route: "assinaturas", label: "Assinaturas", group: "cobranca", icon: "Seo-Search--Streamline-Ultimate.png", module: "/backoffice/assets/js/subscriptions-page.js", permission: "platform.subscriptions.manage", commands: [{ id: "nova-assinatura", label: "Nova assinatura", trigger: "#subscription-create-open", keywords: "criar contrato checkout" }] },
+        { id: "pagamentos", route: "pagamentos", aliases: ["billing"], label: "Pagamentos", group: "cobranca", icon: "Accounting-Coins--Streamline-Ultimate.png", module: "/backoffice/assets/js/payments-page.js", permission: "platform.payments.view", commands: [{ id: "reembolsos", label: "Reembolsos", trigger: "#billing-refunds-tab", keywords: "abrir estorno devolução", permission: "platform.refunds.request" }, { id: "conciliacao", label: "Conciliação", trigger: "#billing-reconciliation-tab", keywords: "abrir divergência conferência", permission: "platform.reconciliation.view" }] },
+        { id: "vouchers", route: "vouchers", label: "Vouchers", group: "cobranca", icon: "Tickets--Streamline-Ultimate.png", module: "/backoffice/assets/js/vouchers-page.js", permission: "platform.vouchers.manage", commands: [{ id: "novo-voucher", label: "Novo voucher", trigger: "#voucher-create", keywords: "criar desconto cupom" }] },
         { id: "catalog-overview", route: "visao-geral-catalogo", label: "Visão geral", group: "catalogo", icon: "Layout-Dashboard-1--Streamline-Ultimate.png", module: "/backoffice/assets/js/catalog-overview-page.js", permission: "platform.catalog.manage" },
-        { id: "products", route: "produtos", aliases: ["catalogo"], label: "Produtos", group: "catalogo", icon: "Shopping-Basket-Edit--Streamline-Ultimate.png", module: "/backoffice/assets/js/products-page.js", role: "superadministrador" },
-        { id: "modules", route: "modulos", aliases: ["modules"], label: "Módulos", group: "catalogo", icon: "Folder-File--Streamline-Ultimate.png", module: "/backoffice/assets/js/modules-page.js", permission: "platform.catalog.manage" },
-        { id: "subscription-plans", route: "planos", label: "Planos", group: "catalogo", icon: "Tags-Cash--Streamline-Ultimate.png", module: "/backoffice/assets/js/subscription-plans-page.js", permission: "platform.catalog.manage" },
-        { id: "users", route: "usuarios", aliases: ["seguranca"], label: "Usuários", group: "equipe", icon: "Multiple-Actions-Setting--Streamline-Ultimate.png", module: "/backoffice/assets/js/users-page.js", permission: "platform.users.view" },
+        { id: "products", route: "produtos", aliases: ["catalogo"], label: "Produtos", group: "catalogo", icon: "Shopping-Basket-Edit--Streamline-Ultimate.png", module: "/backoffice/assets/js/products-page.js", role: "superadministrador", commands: [{ id: "novo-produto", label: "Novo produto", trigger: "#product-new", keywords: "criar cadastrar" }] },
+        { id: "modules", route: "modulos", aliases: ["modules"], label: "Módulos", group: "catalogo", icon: "Folder-File--Streamline-Ultimate.png", module: "/backoffice/assets/js/modules-page.js", permission: "platform.catalog.manage", commands: [{ id: "novo-modulo", label: "Novo módulo", trigger: "#module-new", keywords: "criar cadastrar" }] },
+        { id: "subscription-plans", route: "planos", label: "Planos", group: "catalogo", icon: "Tags-Cash--Streamline-Ultimate.png", module: "/backoffice/assets/js/subscription-plans-page.js", permission: "platform.catalog.manage", commands: [{ id: "novo-plano", label: "Novo plano", trigger: "#plan-new", keywords: "criar oferta preço" }] },
+        { id: "users", route: "usuarios", aliases: ["seguranca"], label: "Usuários", group: "equipe", icon: "Multiple-Actions-Setting--Streamline-Ultimate.png", module: "/backoffice/assets/js/users-page.js", permission: "platform.users.view", commands: [{ id: "novo-usuario", label: "Novo usuário", trigger: "#user-invite", keywords: "convidar administrador conta", role: "superadministrador", permission: "platform.security.manage" }] },
         { id: "audit-access", route: "controle-de-acessos", label: "Controle de acessos", group: "equipe", icon: "Single-Man-Actions-Key--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
         { id: "audit-overview", route: "auditoria", label: "Visão geral", group: "saude", icon: "Lock-1--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
         { id: "audit-activity", route: "atividade-recente", label: "Atividade recente", group: "saude", icon: "Single-Man-Actions-Time--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
@@ -63,7 +66,7 @@
         { id: "ui-components", route: "componentes", label: "Componentes", icon: "File-Code-2--Streamline-Ultimate.png", navigation: false, navigationExclusion: "Vitrine interna dos componentes visuais: abre pelo endereço direto e não é área de operação." },
     ];
 
-    const freezeEntry = (entry) => Object.freeze({ ...entry, aliases: Object.freeze([...(entry.aliases || [])]) });
+    const freezeEntry = (entry) => Object.freeze({ ...entry, aliases: Object.freeze([...(entry.aliases || [])]), commands: Object.freeze((entry.commands || []).map((command) => Object.freeze({ ...command }))) });
     const pages = Object.freeze(Object.fromEntries(pageList.map((page) => [page.id, freezeEntry({ fragment: page.id, ...page })])));
     const groups = Object.freeze(navigationGroups.map((group) => Object.freeze({ ...group })));
     // Lista de rotas aceitas pelo router (whitelist), gerada do registro.
@@ -95,6 +98,44 @@
     const pageHref = (page) => `/backoffice/${page.route}`;
     const iconSrc = (file) => `${ICON_BASE}${file}?v=${ICON_VERSION}`;
     const escapeHtml = (value) => String(value ?? "").replace(/[&<>'"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#039;", "\"": "&quot;" })[character]);
+
+    /**
+     * Comandos da paleta (Ctrl+K) para o perfil: primeiro as ações das páginas que ele pode
+     * abrir, depois um "ir para" por página do menu. Tudo sai do registro de páginas.
+     */
+    const commandList = (admin, permissions = admin?.permissions) => {
+        const model = navigationModel(admin, permissions);
+        const entries = model.flatMap((group) => group.pages.map((page) => ({ group, page })));
+        const actions = entries.flatMap(({ group, page }) => page.commands
+            .filter((command) => canAccessPage(command, admin, permissions))
+            .map((command) => Object.freeze({ id: command.id, kind: "action", label: command.label, hint: page.label, area: group.label, keywords: command.keywords || "", pageId: page.id, href: pageHref(page), trigger: command.trigger })));
+        const destinations = entries.map(({ group, page }) => Object.freeze({ id: `ir-${page.route}`, kind: "page", label: page.label, hint: group.label, area: group.label, keywords: "abrir ir para", pageId: page.id, href: pageHref(page) }));
+        return Object.freeze([...actions, ...destinations]);
+    };
+
+    /** Minúsculas e sem acentos, para "modulo" achar "Módulo". */
+    const searchText = (value) => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+    /**
+     * Comandos que contêm todas as palavras digitadas (no nome, na página, na área ou nas
+     * palavras-chave). O nome que começa pelo texto vem primeiro, depois o que tem uma palavra
+     * começando por ele; sem texto, devolve todos na ordem do registro.
+     */
+    const matchCommands = (commands, query) => {
+        const text = searchText(query);
+        if (!text) return [...commands];
+        const words = text.split(/\s+/);
+        const rank = (command) => {
+            const label = searchText(command.label);
+            if (label.startsWith(text)) return 0;
+            return label.split(/\s+/).some((word) => word.startsWith(words[0])) ? 1 : 2;
+        };
+        return commands
+            .filter((command) => { const haystack = searchText(`${command.label} ${command.hint} ${command.area} ${command.keywords}`); return words.every((word) => haystack.includes(word)); })
+            .map((command, index) => ({ command, index, rank: rank(command) }))
+            .sort((first, second) => first.rank - second.rank || first.index - second.index)
+            .map((entry) => entry.command);
+    };
 
     const icon = (className, file, size) => `<img class="${className}" src="${escapeHtml(iconSrc(file))}" alt="" width="${size}" height="${size}" />`;
 
@@ -448,6 +489,8 @@
         pageHref,
         areasMarkup,
         mobileMarkup,
+        commands: commandList,
+        matchCommands,
     });
     window.BackofficeRouter = {
         create(options) { return new BackofficeRouter(options); },

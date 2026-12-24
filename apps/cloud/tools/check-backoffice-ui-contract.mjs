@@ -109,9 +109,9 @@ for (const page of registry) {
 for (const route of shellRoutes) {
     if (!registryRoutes.has(route) && !legacyServerRoutes.has(route)) errors.push(`routes/web.php serve /backoffice/${route}, que não existe no registro de páginas.`);
 }
-const shellSources = await Promise.all(['public/backoffice/index.html', 'public/backoffice/assets/js/backoffice-shell.js'].map((path) => readFile(resolve(root, path), 'utf8')));
+const shellSources = await Promise.all(['public/backoffice/index.html', 'public/backoffice/assets/js/backoffice-shell.js', 'public/backoffice/assets/js/backoffice-command-palette.js'].map((path) => readFile(resolve(root, path), 'utf8')));
 for (const [index, source] of shellSources.entries()) {
-    const file = index === 0 ? 'index.html' : 'backoffice-shell.js';
+    const file = ['index.html', 'backoffice-shell.js', 'backoffice-command-palette.js'][index];
     for (const forbidden of ['data-sidebar-item=', 'data-platform-permission', 'data-platform-role', 'data-sidebar-group']) {
         if (source.includes(forbidden)) errors.push(`${file} voltou a ter lista de menu própria (${forbidden}); o menu sai do registro de páginas.`);
     }

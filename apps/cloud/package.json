@@ -18,7 +18,7 @@
         "tokens:check": "node tools/validate-css-tokens.mjs",
         "backoffice:react:build": "tsc -p resources/js/backoffice && node tools/build-backoffice-react.mjs",
         "backoffice:react:check": "tsc -p resources/js/backoffice && node tools/build-backoffice-react.mjs --check",
-        "backoffice:contract:check": "npm run backoffice:react:check && node tools/check-backoffice-ui-contract.mjs && node tools/check-backoffice-theme-contrast.mjs && node --test tests/Frontend/backoffice-pagination.test.mjs tests/Frontend/backoffice-navigation-registry.test.mjs tests/Frontend/backoffice-dialog.test.mjs && node tests/Frontend/backoffice-modal-a11y-contract.cjs",
+        "backoffice:contract:check": "npm run backoffice:react:check && node tools/check-backoffice-ui-contract.mjs && node tools/check-backoffice-theme-contrast.mjs && node --test tests/Frontend/backoffice-pagination.test.mjs tests/Frontend/backoffice-navigation-registry.test.mjs tests/Frontend/backoffice-command-palette.test.mjs tests/Frontend/backoffice-dialog.test.mjs && node tests/Frontend/backoffice-modal-a11y-contract.cjs",
         "backoffice:page:new": "node tools/create-backoffice-page.mjs",
         "test:backoffice:visual": "playwright test --config=playwright.backoffice.config.mjs",
         "test:security:homologation": "playwright test --config=playwright.security.config.mjs",
