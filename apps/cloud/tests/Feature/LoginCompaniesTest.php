@@ -63,9 +63,10 @@ class LoginCompaniesTest extends TestCase
             $this->link($user, $company);
         }
 
-        $this->login()->assertOk()->assertJsonPath('active_company_id', null);
+        $this->login()->assertOk()->assertJsonPath('active_company_id', null)->assertSessionMissing('oidc_login_company');
         $this->postJson('/api/auth/logout')->assertNoContent();
-        $this->login($second)->assertOk()->assertJsonPath('active_company_id', $second);
+        $this->login($second)->assertOk()->assertJsonPath('active_company_id', $second)
+            ->assertSessionHas('oidc_login_company', ['user_id' => $user->id, 'company_id' => $second]);
         $this->getJson('/api/auth/me')->assertOk()->assertJsonPath('active_company_id', $second);
     }
 
