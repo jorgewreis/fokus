@@ -14,7 +14,7 @@ A tela alterna entre **Tarefas** e **Expedições** e tem três visões da mesma
 - A escolha de colunas, densidade e largura fica no navegador; os filtros não ficam guardados.
 
 ## Nova expedição e nova tarefa
-Em painéis laterais sobre a lista: **Nova expedição** a partir de um modelo e **Nova tarefa avulsa**. A expedição exige o número do processo, a origem, a prioridade operacional, o título da determinação e uma ou mais tarefas com responsável ativo e prazo. O responsável precisa ter atribuição na unidade; indicar a pessoa exige a permissão de atribuir (`work.assign`). Prazos em dias úteis seguem a Agenda da unidade: um vencimento que cai em feriado passa ao próximo dia útil.
+Em painéis laterais sobre a lista: **Nova expedição** a partir de um modelo e **Nova tarefa avulsa**. A expedição exige o número do processo, a origem, a prioridade operacional, o título da determinação e uma ou mais tarefas com responsável ativo e prazo. O responsável precisa ter atribuição na unidade; indicar a pessoa exige a permissão de atribuir (`work.assign`). O prazo de cada tarefa é contado como o modelo de tarefa mandar, em dias úteis ou corridos, tanto na expedição quanto na tarefa avulsa, pela Agenda da unidade. Nome e prazo vêm sempre do modelo de tarefa atual: se ele mudar, as próximas expedições já seguem a mudança, e as abertas continuam como nasceram. Um modelo de tarefa usado por um modelo de expedição ativo não pode ser arquivado.
 
 ## Detalhe da tarefa e da expedição
 Mostra os dados do processo (para quem tem `process.read`), a edição, o cancelamento e o histórico de etapas. Dá para incluir nova tarefa em expedição aberta; em expedição encerrada, a inclusão é recusada.

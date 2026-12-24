@@ -107,7 +107,9 @@ export interface LawExpeditionCondition {
 /** Entra (true), não entra (false) ou falta resposta para decidir (undefined). */
 export declare function evaluateTemplateConditions(conditions: readonly LawExpeditionCondition[], answers: readonly (boolean | null | undefined)[]): boolean | undefined;
 /** Uma tarefa condicional traz `conditions`; `question` (primeira pergunta, resposta sim) permanece por compatibilidade. */
-export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number; entry?: LawExpeditionTaskEntry; question?: number; conditions?: readonly LawExpeditionCondition[] }
+export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number;
+  /** Modelo de tarefa que esta tarefa segue. Ausente nas tarefas antigas, ligadas pelo nome. */
+  taskModelId?: string; entry?: LawExpeditionTaskEntry; question?: number; conditions?: readonly LawExpeditionCondition[] }
 export interface LawExpeditionTemplateRegistration { name: string; tasks: readonly LawExpeditionTemplateTaskInput[]; questions?: readonly string[] }
 export interface LawExpeditionTemplate {
   id: string;
@@ -117,7 +119,8 @@ export interface LawExpeditionTemplate {
   versions: readonly {
     number: number;
     publishedAt: string;
-    tasks: readonly (LawExpeditionTemplateTaskInput & { position: number })[];
+    /** Na versão atual, nome, prazo e contagem são os que o modelo de tarefa tem agora. */
+    tasks: readonly (LawExpeditionTemplateTaskInput & { position: number; deadlineRule?: LawDeadlineRule })[];
     questions?: readonly string[];
   }[];
 }

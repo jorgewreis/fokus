@@ -1,3 +1,5 @@
+import type { LawDeadlineRule } from '@fokus/contracts';
+
 /** Regras de um modelo de expedição, espelhando o contrato da API (título até 500, prazo de 1 a 3650 dias). */
 export const MAX_TEMPLATE_NAME = 160;
 export const MAX_TEMPLATE_TASKS = 100;
@@ -9,7 +11,7 @@ export const ENTRY_NAMES: Record<TaskEntry, string> = { always: 'Sempre', option
 /** `question` é o índice (de 0) da pergunta do modelo; `join` liga a condição à anterior e falta na primeira. */
 export type DraftCondition = { question: number; answer: 'yes' | 'no'; join?: 'and' | 'or' };
 export const MAX_CONDITIONS = 6;
-export type DraftTask = { title: string; dueInDays: number; entry?: TaskEntry; conditions?: readonly DraftCondition[] };
+export type DraftTask = { title: string; dueInDays: number; taskModelId?: string; deadlineRule?: LawDeadlineRule; entry?: TaskEntry; conditions?: readonly DraftCondition[] };
 export const MAX_QUESTIONS = 20;
 export const MAX_QUESTION_TEXT = 200;
 
@@ -18,6 +20,13 @@ export type TaskChange =
   | { kind: 'removed'; title: string; from: number }
   | { kind: 'changed'; title: string; from: number; to: number }
   | { kind: 'unchanged'; title: string; to: number };
+
+/** "3 dias úteis" ou "3 dias corridos", pela contagem do modelo de tarefa; sem modelo, só "3 dias". */
+export function daysLabel(days: number, rule?: LawDeadlineRule): string {
+  const one = days === 1;
+  const kind = rule === 'CPC_219' ? (one ? ' útil' : ' úteis') : rule ? (one ? ' corrido' : ' corridos') : '';
+  return `${days} ${one ? 'dia' : 'dias'}${kind}`;
+}
 
 /** Mensagem do primeiro problema encontrado no rascunho, ou null quando ele pode ser publicado. */
 export function validateDraft(name: string, tasks: readonly DraftTask[], questions: readonly string[] = []): string | null {
@@ -58,13 +67,14 @@ export function validateDraft(name: string, tasks: readonly DraftTask[], questio
 }
 
 /** Cópia editável das tarefas de uma versão publicada; a versão original não é alterada. */
-export function draftFromVersion(tasks: readonly { title: string; dueInDays: number; entry?: TaskEntry; question?: number;
+export function draftFromVersion(tasks: readonly { title: string; dueInDays: number; taskModelId?: string; deadlineRule?: LawDeadlineRule; entry?: TaskEntry; question?: number;
   conditions?: readonly { question: number; answer: 'yes' | 'no'; join?: 'and' | 'or' }[] }[]): DraftTask[] {
   // A API conta as perguntas a partir de 1; o rascunho, a partir de 0. Versões antigas têm só a pergunta única, com resposta sim.
   return tasks.map((task) => {
     const conditions = task.conditions ?? (task.question !== undefined ? [{ question: task.question, answer: 'yes' as const }] : []);
     return {
       title: task.title, dueInDays: task.dueInDays, entry: task.entry ?? 'always',
+      ...(task.taskModelId ? { taskModelId: task.taskModelId } : {}), ...(task.deadlineRule ? { deadlineRule: task.deadlineRule } : {}),
       ...(task.entry === 'conditional' && conditions.length
         ? { conditions: conditions.map((condition, index) => ({ question: condition.question - 1, answer: condition.answer, ...(index > 0 ? { join: condition.join ?? 'and' } : {}) })) }
         : {}),
@@ -75,7 +85,7 @@ export function draftFromVersion(tasks: readonly { title: string; dueInDays: num
 /** Corpo da API para as tarefas do rascunho. */
 export function tasksPayload(tasks: readonly DraftTask[]) {
   return tasks.map((task) => ({
-    title: task.title.trim(), dueInDays: task.dueInDays,
+    title: task.title.trim(), dueInDays: task.dueInDays, ...(task.taskModelId ? { taskModelId: task.taskModelId } : {}),
     ...(task.entry && task.entry !== 'always' ? { entry: task.entry } : {}),
     ...(task.entry === 'conditional' && task.conditions?.length
       ? { conditions: task.conditions.map((condition, index) => ({ question: condition.question + 1, answer: condition.answer, ...(index > 0 ? { join: condition.join ?? 'and' } : {}) })) }

@@ -21,6 +21,7 @@ const failures: Record<string, string> = {
   invalid_task_model: 'Há dados inválidos no modelo. Revise pontuação, prazo e regras.',
   invalid_assignee: 'O servidor escolhido não pertence a esta unidade.',
   task_model_name_taken: 'Já existe um modelo de tarefa com esse nome.',
+  task_model_in_use: 'Este modelo de tarefa está em um modelo de expedição ativo. Retire-o de lá antes de arquivar.',
   task_model_not_found: 'O modelo não existe mais.',
 };
 const messageFor = (error: unknown): string =>

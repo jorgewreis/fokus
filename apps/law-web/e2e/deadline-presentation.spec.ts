@@ -44,7 +44,7 @@ test('clarifies standalone managerial deadline origin with a dated example', asy
   await expect(panel.getByRole('heading', { name: 'Conferir tarefa' })).toBeFocused();
   await expect(panel.locator('dt', { hasText: /^Conclusão prevista$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('23/12/2026');
   await expect(panel.locator('dt', { hasText: /^Origem do prazo$/ }).locator('xpath=following-sibling::dd[1]'))
-    .toHaveText('Criação desta tarefa avulsa · dias corridos a partir desse instante');
+    .toHaveText('Criação desta tarefa, em dias corridos');
   await expect(panel.getByText('Este prazo é gerencial e não substitui prazo processual.')).toBeVisible();
   await expect(panel.getByText(/prazo judicial|produz efeito processual/i)).toHaveCount(0);
 });
@@ -81,7 +81,7 @@ test('clarifies joint expedition initial date and keeps calendar-day forecasts',
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
   await expect(panel.getByText('Conclusão prevista para 18/12')).toBeVisible();
   await expect(panel.locator('dt', { hasText: /^Origem do prazo$/ }).locator('xpath=following-sibling::dd[1]'))
-    .toContainText('Data inicial da expedição conjunta');
+    .toContainText('Criação da expedição, com a contagem de cada modelo de tarefa');
   await expect(panel.getByText('Este prazo é gerencial e não substitui prazo processual.')).toBeVisible();
 });
 

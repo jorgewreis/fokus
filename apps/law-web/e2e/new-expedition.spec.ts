@@ -58,7 +58,7 @@ test('creates an expedition from an active template after review, without adjust
   await expect(panel).toContainText('Modelo sintético');
   await expect(panel.locator('dt', { hasText: /^Origem$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('Audiência');
   await expect(panel.locator('dt', { hasText: /^Versão do modelo$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('2');
-  await expect(panel).toContainText('Data inicial da expedição conjunta');
+  await expect(panel).toContainText('Criação da expedição, com a contagem de cada modelo de tarefa');
   const tasks = panel.getByRole('list', { name: 'Tarefas que serão criadas' }).locator(':scope > li');
   await expect(tasks).toHaveCount(2);
   await expect(tasks.nth(0)).toContainText('Conclusão prevista para 12/12');
@@ -208,7 +208,7 @@ test('asks the template questions and includes optional and conditional tasks on
   const conditional = {
     number: 1, publishedAt: '2026-12-01T12:00:00.000Z', questions: ['O réu está preso?'], tasks: [
       { position: 1, title: 'Minutar', dueInDays: 2, entry: 'always' }, { position: 2, title: 'Requisitar escolta', dueInDays: 3, entry: 'conditional', question: 1 },
-      { position: 3, title: 'Juntar certidão', dueInDays: 2, entry: 'optional' },
+      { position: 3, title: 'Juntar certidão', dueInDays: 2, deadlineRule: 'CPC_219', entry: 'optional' },
     ],
   };
   const calls = await mockApi(page, {
@@ -237,6 +237,7 @@ test('asks the template questions and includes optional and conditional tasks on
   await panel.getByRole('checkbox', { name: 'Incluir Juntar certidão' }).check();
   await expect(panel.getByText('3 tarefas serão criadas.')).toBeVisible();
   await expect(panel.getByRole('list', { name: 'Tarefas que serão criadas' })).toContainText('Requisitar escolta');
+  await expect(panel.getByRole('list', { name: 'Tarefas que serão criadas' })).toContainText('Prazo de 2 dias úteis, pela agenda da unidade');
   await panel.getByRole('button', { name: 'Confirmar criação' }).click();
   await expect(panel).toHaveCount(0);
   expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/from-template')?.body).toMatchObject({

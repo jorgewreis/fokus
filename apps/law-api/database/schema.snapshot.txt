@@ -317,7 +317,10 @@ TABLE law_expedition_template_version_tasks ENGINE=InnoDB COLLATE=utf8mb4_0900_a
   COLUMN due_in_days smallint unsigned NOT NULL
   COLUMN entry_mode enum('always','optional','conditional') COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT always
   COLUMN question_position smallint unsigned NULL DEFAULT NULL
+  COLUMN task_model_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
   PRIMARY KEY (organization_id, unit_id, space_id, template_id, version_number, position)
+  INDEX law_expedition_template_version_tasks_model (organization_id, unit_id, space_id, task_model_id)
+  FOREIGN KEY law_expedition_template_version_tasks_model_fk (organization_id, unit_id, space_id, task_model_id) REFERENCES law_task_models (organization_id, unit_id, space_id, model_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   FOREIGN KEY law_expedition_template_version_tasks_version_fk (organization_id, unit_id, space_id, template_id, version_number) REFERENCES law_expedition_template_versions (organization_id, unit_id, space_id, template_id, version_number) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_expedition_template_version_tasks_days_ck (`due_in_days` between 1 and 3650)
 
