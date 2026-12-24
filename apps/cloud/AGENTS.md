@@ -2,6 +2,7 @@
 
 - Investigue primeiro o código, os testes e `docs/README.md`. Resolva decisões técnicas reversíveis dentro do escopo autorizado sem pedir confirmações intermediárias. Pergunte somente quando uma decisão material não puder ser obtida das fontes existentes; faça uma pergunta por vez, com até cinco opções e uma recomendada.
 - Nunca use caracteres textuais para representar ícones ou símbolos de interface, como setas. Use imagens PNG oficiais do Streamline, da família Ultimate; para ícones pequenos, use Ultimate Bold quando aplicável.
+  - Exceção temporária (Jorge, 24/12/2026): os ícones já feitos com o Fokus Icons ficam como estão por enquanto, inclusive o de mostrar a senha em `/entrar`. A regra do Streamline continua valendo.
 
 ## Arquitetura e autorização
 
