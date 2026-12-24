@@ -1,0 +1,71 @@
+// Base do botão do Fokus Styles (cópia de scss/components/_buttons.scss), sem as variantes por cor, tamanho e fechar:
+// no Law a cor vem da ação (buttons.css), e as variantes pesavam 4,6 KB em toda tela.
+@use "packages/fokus-core/scss/settings" as *;
+@use "packages/fokus-core/scss/tools" as *;
+
+@layer components {
+  .fs-btn {
+    --fs-btn-color: var(--fs-color-text-primary);
+    --fs-btn-bg: var(--fs-color-bg-subtle);
+    --fs-btn-border-color: var(--fs-color-border-default);
+
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--fs-space-1);
+    min-height: var(--fs-control-height);
+    min-block-size: var(--fs-control-height);
+    padding-block: 0;
+    padding-inline: var(--fs-control-padding-x);
+    border: var(--fs-border-width) solid var(--fs-btn-border-color);
+    border-radius: var(--fs-radius-sm);
+    color: var(--fs-btn-color);
+    background-color: var(--fs-btn-bg);
+    font-size: $font-size-md;
+    font-weight: $font-weight-medium;
+    text-decoration: none;
+    cursor: pointer;
+    transition: var(--fs-control-transition);
+    white-space: nowrap;
+  }
+
+  .fs-btn:hover {
+    --fs-btn-bg: var(--fs-btn-hover-bg, var(--fs-color-subtle));
+  }
+
+  .fs-btn:active {
+    --fs-btn-bg: var(--fs-btn-active-bg, var(--fs-color-border));
+  }
+
+  .fs-btn:focus-visible {
+    @include focus-ring;
+  }
+
+  .fs-btn:disabled,
+  .fs-btn[aria-disabled="true"] {
+    opacity: var(--fs-disabled-opacity);
+    cursor: not-allowed;
+  }
+
+  .fs-btn[aria-disabled="true"] {
+    pointer-events: none;
+  }
+
+  .fs-btn[aria-busy="true"] {
+    cursor: wait;
+    pointer-events: none;
+  }
+
+  .fs-btn[aria-busy="true"]::after {
+    width: 1em;
+    height: 1em;
+    border: 2px solid currentcolor;
+    border-inline-end-color: transparent;
+    border-radius: 50%;
+    content: "";
+    animation: fokus-spin 650ms linear infinite;
+  }
+}
+
+// O giro do botão ocupado (aria-busy): no pacote ele mora no módulo do spinner, que o Law não carrega.
+@keyframes fokus-spin { to { transform: rotate(360deg); } }

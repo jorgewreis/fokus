@@ -29,22 +29,22 @@ export function ExpeditionsOverview({ groups, total, shown = total }: Props) {
   return (
     <section className="ov-panel" aria-label="Resumo das expedições">
       <div className="ov-kpis">
-        <article className="ov-card ov-kpi" style={stagger(0)}>
+        <article className="ov-card law-glass ov-kpi" style={stagger(0)}>
           <span>Expedições</span>
           <strong><Count value={expeditions.length} /></strong>
           <small>{lateExpeditions} com tarefa vencida</small>
         </article>
-        <article className="ov-card ov-kpi" style={stagger(1)}>
+        <article className="ov-card law-glass ov-kpi" style={stagger(1)}>
           <span>Tarefas na consulta</span>
           <strong><Count value={total} /></strong>
           <small>avulsas e de expedição</small>
         </article>
-        <article className="ov-card ov-kpi ov-kpi--danger" style={stagger(2)}>
+        <article className="ov-card law-glass ov-kpi ov-kpi--danger" style={stagger(2)}>
           <span>Vencidas</span>
           <strong><Count value={overdue} /></strong>
           <small>{overduePct}% das tarefas</small>
         </article>
-        <article className="ov-card ov-kpi ov-kpi--soon" style={stagger(3)}>
+        <article className="ov-card law-glass ov-kpi ov-kpi--soon" style={stagger(3)}>
           <span>Vencendo hoje</span>
           <strong><Count value={dueToday} /></strong>
           <small>prazo termina hoje</small>
@@ -58,7 +58,7 @@ export function ExpeditionsOverview({ groups, total, shown = total }: Props) {
       </p>
 
       <div className="ov-charts">
-        <article className="ov-card" style={stagger(5)} aria-labelledby="ov-progress-title">
+        <article className="ov-card law-glass" style={stagger(5)} aria-labelledby="ov-progress-title">
           <header className="ov-card__head"><div><PanelHeading id="ov-progress-title" text="Andamento por expedição" /><p>Tarefas concluídas em cada expedição</p></div></header>
           {expeditions.length === 0
             ? <p className="ov-empty">Nenhuma expedição nesta consulta.</p>
@@ -75,7 +75,7 @@ export function ExpeditionsOverview({ groups, total, shown = total }: Props) {
               </ul>}
         </article>
 
-        <article className="ov-card ov-situation" style={stagger(6)} aria-labelledby="ov-situation-title">
+        <article className="ov-card law-glass ov-situation" style={stagger(6)} aria-labelledby="ov-situation-title">
           <header className="ov-card__head"><div><PanelHeading id="ov-situation-title" text="Situação dos prazos" /><p>{scope.partial ? `Sobre ${scope.base} de ${total} tarefas desta consulta` : `Sobre ${total} tarefas desta consulta`}</p></div></header>
           <div className="ov-donut">
             <div className="ov-donut__chart">

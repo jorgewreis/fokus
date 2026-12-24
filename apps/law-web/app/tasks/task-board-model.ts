@@ -1,8 +1,8 @@
 import type { LawTaskListRow } from '@fokus/contracts';
 import { plural } from './format';
-import { signatureRefusals } from './signature-refusals';
+import { numberRefusals, signatureRefusals } from './signature-refusals';
 
-export type BoardStage = { code: string; name: string; category?: string };
+export type BoardStage = { code: string; name: string; category?: string; terminal?: boolean };
 
 export type BoardColumn = {
   stage: BoardStage;
@@ -38,8 +38,8 @@ const moveRefusals: Record<string, string> = {
   invalid_stage_transition: 'a etapa não permite essa mudança',
   permission_denied: 'seu perfil não permite essa mudança',
   work_item_not_found: 'a tarefa não foi encontrada',
-  invalid_custom_field: 'faltam informações da conclusão; abra a tarefa e conclua pelo formulário',
   ...signatureRefusals,
+  ...numberRefusals,
 };
 
 /** Maps a server refusal code to the short reason shown on the board. */

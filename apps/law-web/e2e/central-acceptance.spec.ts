@@ -57,7 +57,7 @@ const baseReplies: Replies = {
   } },
 };
 
-const componentHeadings = ['Minhas tarefas', 'Vencidas', 'Vencem hoje', 'Aguardando confirmação', 'Prazos dos últimos 15 dias', 'Pendências', 'Expedições'];
+const componentHeadings = ['Minhas tarefas', 'Vencidas', 'Vencem hoje', 'Responsável a confirmar', 'Prazos dos últimos 15 dias', 'Pendências', 'Expedições'];
 
 async function unnamedControls(page: Page): Promise<string[]> {
   return page.evaluate(() => [...document.querySelectorAll<HTMLElement>('button, a[href], input:not([type=hidden]), select, textarea, [role=button], [role=tab]')]
@@ -120,7 +120,7 @@ test('Central has one page title, named controls and a keyboard skip path to mai
   await openCentral(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
   await expect(page.getByRole('navigation', { name: 'Navegação principal' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Buscar ou ir para/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Buscar processo, parte ou ato/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Avisos/ })).toBeVisible();
   expect(await unnamedControls(page)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.lang)).toBe('pt-BR');
@@ -209,7 +209,7 @@ test('M1 shows unit-wide synthetic totals and opens the task list from Pendênci
   };
   const calls = await openCentral(page, replies);
   await expect(page.getByTestId('central-scope')).toHaveText('Todos os espaços da unidade · 2 espaços');
-  for (const [label, count] of [['Minhas tarefas', '7'], ['Vencidas', '6'], ['Vencem hoje', '3'], ['Aguardando confirmação', '2']]) {
+  for (const [label, count] of [['Minhas tarefas', '7'], ['Vencidas', '6'], ['Vencem hoje', '3'], ['Responsável a confirmar', '2']]) {
     await expect(page.getByRole('article', { name: label }).locator('.central-kpi__value')).toContainText(count);
   }
   await expect(page.getByRole('article', { name: 'Pendências' })).toContainText('Intimação sintética da homologação');
@@ -220,7 +220,7 @@ test('M1 shows unit-wide synthetic totals and opens the task list from Pendênci
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
   await expect(page.getByTestId('central-scope')).toHaveText('Todos os espaços da unidade · 2 espaços');
-  for (const [label, count] of [['Minhas tarefas', '7'], ['Vencidas', '6'], ['Vencem hoje', '3'], ['Aguardando confirmação', '2']]) {
+  for (const [label, count] of [['Minhas tarefas', '7'], ['Vencidas', '6'], ['Vencem hoje', '3'], ['Responsável a confirmar', '2']]) {
     await expect(page.getByRole('article', { name: label }).locator('.central-kpi__value')).toContainText(count);
   }
   await page.screenshot({ path: 'docs/testing/evidence/rei-871/central-flows-mobile.png', fullPage: true });

@@ -21,7 +21,6 @@ export declare const healthResponseSchema: {
 };
 
 export type WorkItemConfidentialityLevel = 0 | 1 | 2 | 3 | 4 | 5;
-export type WorkItemFieldType = 'text' | 'integer' | 'decimal' | 'date' | 'boolean' | 'single_select' | 'multi_select';
 export type WorkflowStageCategory = 'open' | 'active' | 'completed' | 'cancelled';
 export type TaskAssignmentMode = 'manual' | 'rule' | 'lottery' | 'self_claim';
 export type ExpeditionPriority = 'low' | 'medium' | 'high' | 'urgent' | 'critical';
@@ -53,7 +52,12 @@ export interface LawExpedition {
   createdAt: string;
   determination: { id: string; title: string; stage: string };
   document: LawExpeditionDocumentView | null;
-  tasks: readonly { id: string; title: string; type: string; stage: string; assigneeSubject: string | null; dueAt: string }[];
+  tasks: readonly { id: string; title: string; type: string; stage: string; assigneeSubject: string | null; dueAt: string;
+    /** Número que a tarefa gerou. */ document?: Omit<LawTaskDocument, 'own'> | null }[];
+  /** Tarefas da sequência que ainda não foram liberadas. Vazio nas expedições anteriores à sequência. */
+  upcoming?: readonly { position: number; step: number; title: string; dueInDays: number; deadlineRule: LawDeadlineRule | null }[];
+  /** Perguntas do modelo com a resposta dada. A resposta trava quando a sequência chega à primeira tarefa que depende dela. */
+  questions?: readonly (LawTemplateQuestion & { position: number; answer: number | null; changeable: boolean })[];
 }
 
 /** Expedição aberta em versão anterior do modelo, com as tarefas que tem hoje (REI-677). */
@@ -70,7 +74,24 @@ export interface LawTaskModelRule {
   role?: 'lead' | 'server';
   conditions?: LawTaskModelRuleConditions;
 }
+/** O que concluir a tarefa vai numerar. `choices` nulo: o setor é o da pessoa; lista: quem conclui escolhe, e `sector` é a sugestão. */
+export interface LawDocumentNumberPreview {
+  type: string; issued: string | null; sector: { id: string; name: string } | null; choices: readonly { id: string; name: string }[] | null;
+}
+export interface LawDocumentNumberList {
+  types: readonly { id: string; name: string }[]; typeId: string; year: number; years: readonly number[];
+  /** `last` 0: nenhum número no ano. `editable`: ainda dá para informar o último já usado. */
+  counters: readonly { sectorId: string; sector: string; last: number; editable: boolean }[];
+  numbers: readonly { number: number; sector: string; /** Nulo quando o perfil não vê o processo. */ cnj: string | null; expeditionId: string | null;
+    issuedBy: string | null; issuedAt: string; status: 'issued' | 'cancelled' }[];
+}
 export interface LawTaskModelInput {
+  /** Tipo de documento que a tarefa numera ao ser concluída. */
+  numberTypeId?: string | null;
+  /** Setor que recebe a tarefa; com ele, `rules` fica vazio. */
+  sectorId?: string | null;
+  /** A tarefa é a assinatura, e quem assina é o responsável por ela. */
+  isSignature?: boolean;
   name: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
   /** Como o prazo máximo é contado (REI-841). Padrão CPP_798. */
   deadlineRule?: LawDeadlineRule;
@@ -85,7 +106,7 @@ export interface LawTaskModelStage {
 }
 export interface LawTaskModelVersion {
   number: number; publishedAt: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
-  deadlineRule: LawDeadlineRule;
+  deadlineRule: LawDeadlineRule; numberTypeId?: string | null; sectorId?: string | null; isSignature?: boolean;
   overdueDaysPerLevel: number; rules: readonly (LawTaskModelRule & { position: number })[];
   stages: readonly (LawTaskModelStage & { position: number; nature: LawTaskModelStageNature; transitions: readonly number[] })[];
 }
@@ -97,18 +118,51 @@ export interface LawTaskModel {
 export type LawExpeditionTaskEntry = 'always' | 'optional' | 'conditional';
 /** `entry` omitted means 'always'. `question` is the 1-based position of the yes/no question a conditional task depends on. */
 export interface LawExpeditionCondition {
-  /** Posição, a partir de 1, da pergunta de sim ou não. */
+  /** Posição, a partir de 1, da pergunta do modelo. */
   question: number;
-  /** Resposta que satisfaz a condição. */
-  answer: 'yes' | 'no';
+  /** Opção da pergunta, a partir de 1, que satisfaz a condição. */
+  option: number;
   /** Como esta condição se liga à anterior; ausente na primeira. "e" é avaliado antes de "ou". */
   join?: 'and' | 'or';
 }
 /** Entra (true), não entra (false) ou falta resposta para decidir (undefined). */
-export declare function evaluateTemplateConditions(conditions: readonly LawExpeditionCondition[], answers: readonly (boolean | null | undefined)[]): boolean | undefined;
+export declare function evaluateTemplateConditions(conditions: readonly LawExpeditionConditionInput[], answers: readonly (LawTemplateAnswer | null | undefined)[]): boolean | undefined;
+/** Na entrada, `answer` ainda vale: sim é a opção 1 e não, a 2. */
+export type LawExpeditionConditionInput = LawExpeditionCondition | { question: number; answer: 'yes' | 'no'; join?: 'and' | 'or' };
+/** A opção escolhida, a partir de 1. true e false valem 1 e 2, como nas perguntas de sim ou não. */
+export type LawTemplateAnswer = number | boolean;
+export interface LawTemplateQuestion { text: string; options: readonly string[] }
+/** Só o texto: pergunta de sim ou não. */
+export type LawTemplateQuestionInput = string | LawTemplateQuestion;
+export declare const YES_NO_OPTIONS: readonly string[];
+export declare function templateQuestion(question: LawTemplateQuestionInput): LawTemplateQuestion;
+export declare function templateCondition(condition: LawExpeditionConditionInput): LawExpeditionCondition;
+export declare function templateAnswer(answer: LawTemplateAnswer): number;
+/** Passo de cada tarefa na sequência, a partir de 1: a que começa junto com a anterior fica no mesmo passo. */
+export declare function templateSteps(tasks: readonly { startsWithPrevious?: boolean }[]): number[];
+/** Prioridade mínima da expedição e em quantos dias de atraso ela sobe um nível. */
+export interface LawExpeditionTemplatePriority { minimumPriority?: LawTaskPriority; overdueDaysPerLevel?: number }
 /** Uma tarefa condicional traz `conditions`; `question` (primeira pergunta, resposta sim) permanece por compatibilidade. */
-export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number; entry?: LawExpeditionTaskEntry; question?: number; conditions?: readonly LawExpeditionCondition[] }
-export interface LawExpeditionTemplateRegistration { name: string; tasks: readonly LawExpeditionTemplateTaskInput[]; questions?: readonly string[] }
+export interface LawExpeditionTemplateTaskInput { title: string; dueInDays: number;
+  /** Modelo de tarefa que esta tarefa segue. Ausente nas tarefas antigas, ligadas pelo nome. */
+  taskModelId?: string; entry?: LawExpeditionTaskEntry; question?: number; conditions?: readonly LawExpeditionConditionInput[];
+  /** Começa junto com a tarefa anterior, em vez de esperar que ela termine. */
+  startsWithPrevious?: boolean }
+export interface LawExpeditionTemplateVersionInput extends LawExpeditionTemplatePriority {
+  tasks: readonly LawExpeditionTemplateTaskInput[]; questions?: readonly LawTemplateQuestionInput[];
+  /** Rascunho que esta publicação encerra. */
+  draftId?: string;
+  /** Nome novo do modelo; ausente, o nome fica. */
+  name?: string;
+}
+export interface LawExpeditionTemplateRegistration extends LawExpeditionTemplateVersionInput { name: string }
+/** Modelo em rascunho: nada é conferido além do tamanho, e nenhuma expedição nasce dele. */
+export interface LawExpeditionTemplateDraftContent extends LawExpeditionTemplatePriority {
+  name: string; tasks: readonly LawExpeditionTemplateTaskInput[]; questions: readonly LawTemplateQuestion[];
+  /** Ato que passa a sugerir o modelo quando ele for publicado. */
+  act?: string;
+}
+export interface LawExpeditionTemplateDraft { id: string; templateId: string | null; content: LawExpeditionTemplateDraftContent; updatedAt: string }
 export interface LawExpeditionTemplate {
   id: string;
   name: string;
@@ -117,8 +171,11 @@ export interface LawExpeditionTemplate {
   versions: readonly {
     number: number;
     publishedAt: string;
-    tasks: readonly (LawExpeditionTemplateTaskInput & { position: number })[];
-    questions?: readonly string[];
+    /** Na versão atual, nome, prazo e contagem são os que o modelo de tarefa tem agora. */
+    tasks: readonly (Omit<LawExpeditionTemplateTaskInput, 'conditions'> & { position: number; deadlineRule?: LawDeadlineRule; conditions?: readonly LawExpeditionCondition[] })[];
+    questions?: readonly LawTemplateQuestion[];
+    minimumPriority?: LawTaskPriority;
+    overdueDaysPerLevel?: number;
   }[];
 }
 export interface LawStandaloneTaskRegistration {
@@ -149,8 +206,6 @@ export interface LawStandaloneTaskRegistration {
    * (usado quando dueAt e dueInDays faltam); com modelo, taskPoints é ignorado.
    */
   taskModelId?: string;
-  /** Values of the custom fields linked to the chosen type. Required fields must be present. */
-  customFieldValues?: { fieldId: string; value: unknown }[];
 }
 
 export type LawLegalPriorityCode =
@@ -234,6 +289,14 @@ export interface LawProcessListItem {
   createdAt: string;
 }
 
+/** Uma página do Acervo (REI-924): `total` conta os processos visíveis ao perfil com os mesmos filtros. */
+export interface LawProcessList {
+  processes: LawProcessListItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
 /** Uma contagem do painel; `label` nulo é "sem situação" ou "classe não informada". */
 export interface LawProcessSummaryCount {
   label: string | null;
@@ -258,6 +321,24 @@ export interface LawProcessSummary {
   generatedAt: string;
 }
 
+/** Um dia civil da unidade na série do painel do Início (REI-895). Nulo é dia sem registro, nunca zero. */
+export interface LawProcessDailySeriesDay {
+  day: string;
+  /** Processos não arquivados no dia. */
+  activeProcesses: number | null;
+  /** Tarefas abertas que venciam do dia até o quinto dia seguinte. Nulo também para quem não lê tarefas. */
+  dueSoonTasks: number | null;
+  /** Andamentos do DataJud com a data do dia. O dia corrente é sempre nulo, porque não terminou. */
+  movements: number | null;
+}
+export interface LawProcessDailySeries {
+  /** Fuso da unidade em que os dias foram cortados. */
+  timeZone: string;
+  from: string;
+  to: string;
+  days: LawProcessDailySeriesDay[];
+}
+
 /** Saúde da fila DataJud/DJEN no painel de Processos (REI-853). */
 export interface LawConsultationHealth {
   available: boolean;
@@ -277,7 +358,22 @@ export interface LawProcessSectorMove {
   movedAt: string;
 }
 
-export interface LawSectorMoveAct { act: string; enabled: boolean }
+/** Ato que move o processo (REI-932). `sectorId` é o setor de destino; nulo quando falta escolher ou o setor foi arquivado. */
+/** Ato do cadastro único: o que acontece no processo, o setor para onde ele vai, o modelo sugerido e os movimentos do CNJ que valem por ele. */
+export interface LawSectorMoveAct {
+  act: string;
+  enabled: boolean;
+  /** Nulo: o ato não move o processo. */
+  sectorId: string | null;
+  /** O setor escolhido foi arquivado, e o ato deixou de mover o processo. */
+  sectorArchived: boolean;
+  templateId: string | null;
+  movements: readonly { code: number; name: string | null }[];
+  /** Quantas expedições nasceram deste ato. */
+  uses: number;
+}
+/** O que faltar no pedido fica como estava. */
+export interface LawSectorMoveActInput { act: string; enabled: boolean; sectorId?: string | null; templateId?: string | null; movements?: readonly number[] }
 
 export interface LawProcessDefendant {
   id: string;
@@ -308,35 +404,7 @@ export interface LawTaskType {
   defaultAssignmentMode: TaskAssignmentMode;
   /** Used by the rule allocation mode. Null when none is defined or the person is no longer active. */
   defaultAssigneeSubject: string | null;
-  /** Active custom fields linked to this type, in the order of their codes. */
-  customFields?: readonly LawTaskCustomField[];
 }
-
-export interface LawTaskCustomField {
-  id: string;
-  code: string;
-  name: string;
-  fieldType: LawWorkItemCustomFieldValue['fieldType'];
-  isRequired: boolean;
-  /** Quando o campo é pedido; ao criar quando ausente. */
-  moment?: LawFieldMoment;
-  /** Condição e/ou para o campo se aplicar; sempre se aplica quando ausente ou nula. */
-  visibleWhen?: LawFieldCondition | null;
-  options: readonly { code: string; label: string }[];
-}
-
-export type LawFieldMoment = 'create' | 'complete';
-export type LawFieldConditionLeaf =
-  | { fieldId: string; test: 'equals' | 'not_equals'; value: string | number | boolean }
-  | { fieldId: string; test: 'filled' | 'empty'; value?: undefined };
-export interface LawFieldConditionGroup { connector: 'and' | 'or'; items: readonly LawFieldCondition[] }
-export type LawFieldCondition = LawFieldConditionLeaf | LawFieldConditionGroup;
-export declare const LAW_FIELD_MOMENTS: readonly LawFieldMoment[];
-export declare const LAW_FIELD_CONDITION_MAX_DEPTH: number;
-export declare const LAW_FIELD_CONDITION_MAX_LEAVES: number;
-export declare function isFieldCondition(value: unknown): value is LawFieldCondition;
-export declare function evaluateFieldCondition(condition: LawFieldCondition | null | undefined, values: Readonly<Record<string, unknown>>): boolean;
-export declare function fieldConditionFieldIds(condition: LawFieldCondition | null | undefined): string[];
 
 export interface InitialTaskCatalogPreset {
   readonly version: 1;
@@ -418,18 +486,6 @@ export interface LawWorkItemHierarchyRule {
   maxChildren: number | null;
 }
 
-export interface LawCustomFieldDefinition {
-  organizationId: string;
-  unitId: string;
-  spaceId: string;
-  id: string;
-  code: string;
-  name: string;
-  fieldType: WorkItemFieldType;
-  required: boolean;
-  definition: JsonValue;
-}
-
 export interface LawWorkBoard {
   organizationId: string;
   unitId: string;
@@ -458,7 +514,6 @@ export interface LawWorkItem {
   confidentialityLevel: WorkItemConfidentialityLevel;
   assignee: WorkItemAssignee | null;
   dueAt: string | null;
-  customFieldValues?: readonly LawWorkItemCustomFieldValue[];
 }
 
 /** Task-specific contract enforces the required assignee and deadline. */
@@ -466,12 +521,6 @@ export interface LawTaskWorkItem extends Omit<LawWorkItem, 'assignee' | 'dueAt' 
   typeCode: 'task';
   assignee: WorkItemAssignee;
   dueAt: string;
-}
-
-export interface LawWorkItemCustomFieldValue {
-  fieldId: string;
-  fieldType: WorkItemFieldType;
-  value: string | number | boolean | readonly string[];
 }
 
 export interface ExpeditionWorkspacePreset {
@@ -517,11 +566,9 @@ export interface ExpeditionWorkspacePreset {
     readonly kind: 'kanban' | 'backlog';
     readonly columns?: readonly string[];
   }[];
-  readonly customFields: readonly never[];
 }
 
 export declare const WORK_ITEM_CONFIDENTIALITY_LEVELS: readonly WorkItemConfidentialityLevel[];
-export declare const WORK_ITEM_FIELD_TYPES: readonly WorkItemFieldType[];
 export declare const WORKFLOW_STAGE_CATEGORIES: readonly WorkflowStageCategory[];
 export declare const lawWorkItemSchema: {
   type: 'object';
@@ -529,7 +576,6 @@ export declare const lawWorkItemSchema: {
   required: readonly string[];
   properties: Record<string, unknown>;
 };
-export declare const lawWorkItemCustomFieldValueSchema: { oneOf: readonly Record<string, unknown>[] };
 export declare const lawTaskWorkItemSchema: {
   type: 'object';
   additionalProperties: false;
@@ -539,7 +585,6 @@ export declare const lawTaskWorkItemSchema: {
 export declare function isWorkItemConfidentialityLevel(value: unknown): value is WorkItemConfidentialityLevel;
 export declare function isLawWorkItem(value: unknown): value is LawWorkItem;
 export declare function isLawTaskWorkItem(value: unknown): value is LawTaskWorkItem;
-export declare function isWorkItemCustomFieldValue(value: unknown): value is LawWorkItemCustomFieldValue;
 export declare const expeditionWorkspacePreset: ExpeditionWorkspacePreset;
 
 export declare const LAW_PROCESS_CONFIDENTIALITY_LEVELS: readonly WorkItemConfidentialityLevel[];
@@ -578,6 +623,7 @@ export declare const lawProcessSchema: {
 export declare const lawProcessListItemSchema: Record<string, unknown>;
 export declare const lawProcessListSchema: Record<string, unknown>;
 export declare const lawProcessSummarySchema: Record<string, unknown>;
+export declare const lawProcessDailySeriesSchema: Record<string, unknown>;
 export declare const lawConsultationHealthSchema: Record<string, unknown>;
 export declare const LAW_PROCESS_UNIT_SITUATIONS: readonly string[];
 export declare const lawProcessSituationInputSchema: Record<string, unknown>;
@@ -666,8 +712,8 @@ export interface LawTaskListQuery {
   stage?: string;
   assignee?: string;
   priority?: ExpeditionPriority;
-  /** The unit's scoring when absent; `due` puts the nearest due date first. */
-  sort?: 'ranking' | 'due';
+  /** The unit's scoring when absent; `due` orders the groups by their nearest due date; `nearest`, the tasks alone, without groups. */
+  sort?: 'ranking' | 'due' | 'nearest';
   /** Calendar days in America/Bahia, both inclusive. */
   dueFrom?: string;
   dueTo?: string;
@@ -679,6 +725,8 @@ export interface LawExpeditionListQuery {
   q?: string;
   mine?: boolean;
   pending?: boolean;
+  /** Only expeditions whose stage is not terminal. */
+  open?: boolean;
   due?: 'overdue' | 'today';
   stage?: string;
   priority?: ExpeditionPriority;
@@ -710,6 +758,8 @@ export interface LawExpeditionListRow {
   dueToday: number;
   pendingConfirmation: number;
   progress: number;
+  /** Nulo quando não falta nenhuma tarefa. */
+  step: LawExpeditionStep | null;
   /** Earliest due date among the open tasks. */
   nextDueAt: string | null;
   createdAt: string;
@@ -753,6 +803,10 @@ export interface LawTaskListRow {
   confidentialityLevel: WorkItemConfidentialityLevel;
   updatedAt: string;
   ranking: LawTaskRanking;
+  /** Tipo de documento que concluir a tarefa numera; ausente quando não gera número ou já gerou. */
+  numbers?: string;
+  /** Documento já numerado: o que a tarefa gerou ou, sem um próprio, o da expedição dela. */
+  document: LawTaskDocument | null;
 }
 
 export type LawTaskRankingCriterionCode =
@@ -792,6 +846,12 @@ export interface LawTaskOrderingWeights {
   legalPriorities: Record<LawLegalPriorityCode, number>;
 }
 
+/** Documento com número gerado, como "Ofício 48/2026". `own` diz se foi esta tarefa que o gerou. */
+export interface LawTaskDocument { type: string; number: string; cancelled: boolean; own: boolean }
+
+/** Etapa em que a expedição está: a tarefa por fazer (e quantas mais correm juntas) e a posição dela na sequência. */
+export interface LawExpeditionStep { position: number; total: number; title: string; others: number }
+
 export interface LawTaskListGroup {
   /** Espaço do grupo: no escopo agregado, o grupo é identificado por espaço e expedição. */
   spaceId: string;
@@ -807,6 +867,10 @@ export interface LawTaskListGroup {
   dueToday: number;
   /** Completed share of the visible, non-cancelled tasks of the group, regardless of filters. */
   progress: number;
+  /** Documento numerado da expedição; nulo enquanto nenhum número foi gerado. */
+  document: Omit<LawTaskDocument, 'own'> | null;
+  /** Nulo nas tarefas avulsas e quando não falta nenhuma tarefa. */
+  step: LawExpeditionStep | null;
 }
 
 export interface LawTaskList {
@@ -869,6 +933,8 @@ export declare function isLawCentralLayout(value: unknown): value is LawCentralL
 export type LawHomeCardId =
   | 'exp.mine' | 'exp.overdue' | 'exp.dueToday' | 'exp.pendingConfirmation' | 'exp.deadlines' | 'exp.pendencies' | 'exp.expeditions'
   | 'proc.total' | 'proc.withNews' | 'proc.noSituation' | 'proc.restricted' | 'proc.situations'
+  | 'proc.active' | 'exp.dueSoon' | 'proc.hearings' | 'exp.signatures'
+  | 'proc.movements' | 'exp.nextDeadlines' | 'proc.agenda'
   | 'pes.total' | 'pes.natural' | 'pes.legal' | 'pes.recent'
   | 'sis.members' | 'sis.suspended' | 'sis.withoutCpf' | 'sis.profiles' | 'sis.accessChanges';
 
@@ -905,12 +971,14 @@ export declare function isLawHomeCardFilter(value: unknown, id: LawHomeCardId): 
 
 /** Painel geral: os cartões que o usuário escolheu e onde ficam. Ausente da lista = removido. */
 export interface LawHomeLayout {
-  version: 1;
+  /** Escala das alturas: a 2 é a atual (REI-892); a 1 é aceita e convertida por `upgradeLawHomeLayout`. */
+  version: 1 | 2;
   cards: readonly LawHomePlacement[];
 }
 
 export declare const LAW_HOME_CARD_IDS: readonly LawHomeCardId[];
-export declare const LAW_HOME_LAYOUT_VERSION: 1;
+export declare const LAW_HOME_LAYOUT_VERSION: 2;
+export declare function upgradeLawHomeLayout<T extends { version: 1 | 2; cards: readonly LawHomePlacement[] }>(layout: T): T;
 export declare const lawHomeLayoutSchema: Record<string, unknown>;
 export declare function defaultLawHomeLayout(): LawHomeLayout;
 export declare function isLawHomeLayout(value: unknown): value is LawHomeLayout;
@@ -918,7 +986,7 @@ export declare const LAW_HOME_TITLE_MAX: number;
 
 /** Padrão da unidade (REI-699): disposição inicial de quem não personalizou e cartões que ninguém remove. */
 export interface LawHomeUnitDefault {
-  version: 1;
+  version: 1 | 2;
   cards: readonly LawHomePlacement[];
   locked: readonly LawHomeCardId[];
 }
@@ -1065,8 +1133,8 @@ export interface LawExpeditionFromTemplate {
   templateVersion?: number;
   /** Positions (1-based, in the template) of the optional tasks the creator chose to include. */
   includedPositions?: readonly number[];
-  /** Answers to the template questions, in order: true includes the conditional tasks that depend on the question. */
-  answers?: readonly boolean[];
+  /** Answers to the template questions, in order, by the 1-based option. */
+  answers?: readonly LawTemplateAnswer[];
   /** Service only: the HTTP route refuses it, because days belong to the task model and are never adjusted at creation. */
   dueInDays?: readonly number[];
   /** Service only: the HTTP route refuses it; the responsible is chosen by the task model rules, and the lead swaps it later on the task. */
@@ -1108,17 +1176,14 @@ export interface LawAuditRecordDetail extends LawAuditRecord {
 }
 
 export interface LawExpeditionTaskAddition {
-  title: string;
-  /** Calendar days counted from the addition. */
-  dueInDays: number;
+  /** O modelo dá nome, prazo, pontos e responsável. */
+  taskModelId: string;
   assigneeSubject?: string;
   allocation?: LawAllocationCreationMode;
 }
 export declare const lawExpeditionTaskAdditionSchema: Readonly<Record<string, unknown>>;
 export declare const LAW_SIGNATURE_STAGE: 'awaiting_signature';
-export declare const lawSignatureChoiceSchema: Readonly<Record<string, unknown>>;
 export declare const lawSignatureSettingsSchema: Readonly<Record<string, unknown>>;
-export interface LawSignatureChoice { signerSubject?: string; systemName?: string }
 export interface LawSignatureSettings { signerSubject: string | null; systemName: string | null }
 export interface LawSignatureSettingsView extends LawSignatureSettings {
   signers: { subject: string; displayName: string | null }[];
@@ -1136,7 +1201,13 @@ export interface LawPendingSignature {
   requestedBy: string | null;
   requestedAt: string;
   dueAt: string | null;
+  /** Quem deve assinar. */
+  signerName: string | null;
+  /** Falso quando a chefia acompanha o ato de outra pessoa (REI-896): só quem foi indicado registra a assinatura. */
+  isDesignatedSigner: boolean;
 }
+/** Atos à espera de assinatura: os de toda a unidade para a chefia, os próprios para os demais (REI-896). */
+export interface LawSignatureCount { total: number; scope: 'unit' | 'own' }
 export declare const LAW_NEAR_DUE_DAYS: 3;
 export type LawNotificationType = 'signature' | 'overdue' | 'due_soon' | 'confirmation' | 'assignment' | 'priority_raised' | 'stage_overdue' | 'sector_unattended';
 export declare const LAW_NOTIFICATION_TYPES: readonly LawNotificationType[];

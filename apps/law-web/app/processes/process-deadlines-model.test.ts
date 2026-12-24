@@ -7,7 +7,7 @@ const row = (overrides: Partial<LawTaskListRow> & Pick<LawTaskListRow, 'id' | 'd
   type: { code: 't', name: 'Tipo' }, stage: { code: 'open', name: 'Aberta', category: 'open' },
   nextStages: [], assignee: null, assignmentPending: false, allowSelfClaimWhenAllocated: false,
   daysUntilDue: 0, priority: 'medium', legalPriorities: [], confidentialityLevel: 0,
-  updatedAt: '2026-12-16T12:00:00.000Z', ranking: { score: 0, criteria: [] },
+  updatedAt: '2026-12-16T12:00:00.000Z', ranking: { score: 0, criteria: [] }, document: null,
   ...overrides,
 });
 

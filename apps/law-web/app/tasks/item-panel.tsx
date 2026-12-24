@@ -8,7 +8,7 @@ import {
   LAW_SIGNATURE_STAGE,
   type ExpeditionPriority,
   type LawExpedition,
-  type LawExpeditionTaskAddition,
+  type LawExpeditionTaskAddition, LawTaskModel,
   type LawExpeditionUpdate,
   type LawTaskListRow,
   type LawUnitMember,
@@ -21,23 +21,22 @@ import { lawQuery } from '../../lib/law-query';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
 import {
   DEADLINE_DISCLAIMER,
-  deadlineCreationHint,
   deadlineDetailModel,
-  deadlineExampleLine,
   deadlineKindFromExpedition,
 } from './deadline-presentation-model';
 import { DetailHeader } from './detail-header';
 import { detailHeaderModel } from './detail-header-model';
 import { priorityLabels } from './format';
+import { plural } from './format';
+import { daysLabel } from '../templates/template-versions';
 import { CompliancePanel } from './compliance-section';
 import { CourtConsultationsBlock } from './court-consultations';
 import { PanelHistory } from './panel-history';
 import { ProcessBlock, useProcess } from './process-block';
-import { forecastLabel, parseDays } from './schedule';
-import { SignatureFields, useSignatureDefaults } from './signature-fields';
 import { signatureRefusals } from './signature-refusals';
 import { SignatureStagePanel } from './signature-stage-panel';
 import { shortTaskTitle } from './task-title';
+import { DocumentNumber } from './document-number';
 import {
   REQUEST_SIGNATURE_SUBMIT_LABEL,
   SIGNATURE_DISCLAIMER,
@@ -46,8 +45,6 @@ import {
 import { StageProgress } from './stage-progress';
 import { ModelStagePanel } from './model-stage-panel';
 import { stageProgressModel } from './stage-progress-model';
-import { useNow } from './use-now';
-import { GlyphText } from '../law-icons';
 import './item-panel.css';
 import { courtDay, courtNoon } from '../../lib/dates';
 
@@ -123,31 +120,17 @@ function Cancellation({ label, warning, saving, onConfirm }: {
     <fieldset className="panel-allocation">
       <legend>{label}</legend>
       <p className="panel-note"><Icon name="circle-alert" /> {warning}</p>
-      <Button appearance="danger" isDisabled={saving} onClick={() => onConfirm()}>{label}</Button>
+      <Button action="interrupt" isDisabled={saving} onClick={() => onConfirm()}>{label}</Button>
     </fieldset>
   );
 }
 
-function SignatureRequest({ spaceBase, saving, onRequest }: {
-  spaceBase: string; saving: boolean; onRequest: (signature: { signerSubject?: string; systemName?: string }) => void;
-}) {
-  const [asked, setAsked] = useState(false);
-  const { settings, value, setValue, failed } = useSignatureDefaults(spaceBase, asked);
+function SignatureRequest({ saving, onRequest }: { saving: boolean; onRequest: () => void }) {
   return (
     <fieldset className="panel-allocation">
       <legend>Assinatura</legend>
-      <p className="panel-note">{SIGNATURE_DISCLAIMER}</p>
-      {!asked && <Button isDisabled={saving} onClick={() => setAsked(true)}>Pedir assinatura</Button>}
-      {asked && !settings && (failed ? <p className="panel-note" role="alert">Não foi possível carregar o padrão.</p> : <LoadingState variant="lines" label="Carregando padrão…" count={2} />)}
-      {settings && (
-        <>
-          <SignatureFields settings={settings} value={value} disabled={saving} onChange={setValue} />
-          <Button isDisabled={saving} onClick={() => onRequest({
-            ...(value.signerSubject ? { signerSubject: value.signerSubject } : {}),
-            ...(value.systemName.trim() ? { systemName: value.systemName.trim() } : {}),
-          })}>{REQUEST_SIGNATURE_SUBMIT_LABEL}</Button>
-        </>
-      )}
+      <p className="panel-note">{SIGNATURE_DISCLAIMER} Quem assina é o responsável pela tarefa.</p>
+      <Button action="confirm" isDisabled={saving} onClick={onRequest}>{REQUEST_SIGNATURE_SUBMIT_LABEL}</Button>
     </fieldset>
   );
 }
@@ -233,14 +216,12 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
       </div>
       {error && <p className="panel-error" role="alert">{error}</p>}
       <div className="panel-actions">
-        <Button appearance="subtle" onClick={onClose} isDisabled={saving}>Fechar</Button>
-        {editable && <Button type="submit" appearance="primary" isDisabled={saving || !dirty || !title.trim()}>Salvar alterações</Button>}
+        <Button action="cancel" onClick={onClose} isDisabled={saving}>Fechar</Button>
+        {editable && <Button action="confirm" type="submit" isDisabled={saving || !dirty || !title.trim()}>Salvar alterações</Button>}
       </div>
       {signatureDetail && <SignatureStagePanel model={signatureDetail} />}
       {canRequestSignature && (
-        <SignatureRequest spaceBase={`/workspaces/${encodeURIComponent(spaceId)}`} saving={saving}
-          onRequest={(signature) => void apply(() => lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(opened.id)}/stage`,
-            { stage: LAW_SIGNATURE_STAGE, signature }))} />
+        <SignatureRequest saving={saving} onRequest={() => void apply(() => lawSend('PATCH', `${base}/stage`, { stage: LAW_SIGNATURE_STAGE }))} />
       )}
       {editable && (
         <Cancellation label="Cancelar tarefa" saving={saving}
@@ -272,29 +253,25 @@ export type ExpeditionPanelProps = {
   onClose: () => void;
 };
 
-function NewTaskOfExpedition({ path, adding, onAdded }: {
-  path: string; adding: NonNullable<ExpeditionPanelProps['adding']>; onAdded: () => void;
+/** A tarefa incluída depois também vem de um modelo: ele dá nome, prazo, pontos e quem faz. */
+function NewTaskOfExpedition({ spaceId, path, adding, onAdded }: {
+  spaceId: string; path: string; adding: NonNullable<ExpeditionPanelProps['adding']>; onAdded: () => void;
 }) {
-  const empty = { title: '', days: '', allocation: { mode: 'automatic', assignee: '', allowSelfClaimWhenAllocated: false } as AllocationChoice };
+  const empty = { taskModelId: '', allocation: { mode: 'automatic', assignee: '', allowSelfClaimWhenAllocated: false } as AllocationChoice };
   const [fields, setFields] = useState(empty);
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
-  const now = useNow();
-  const forecast = forecastLabel(now, fields.days);
-  const days = parseDays(fields.days);
-  const example = days === null ? null : deadlineExampleLine(now, days);
+  const models = (useQuery(lawQuery<LawTaskModel[]>(`/workspaces/${encodeURIComponent(spaceId)}/task-models`)).data ?? []).filter((model) => model.status === 'active');
+  const model = models.find((item) => item.id === fields.taskModelId);
+  const version = model?.versions.find((item) => item.number === model.currentVersion);
 
   async function add() {
-    const parsedDays = parseDays(fields.days);
     const { mode, assignee } = fields.allocation;
-    if (!fields.title.trim() || parsedDays === null || (mode === 'manual' && !assignee)) {
-      setProblem('Informe o título, o prazo em dias corridos e, se for o caso, a pessoa da alocação manual.');
+    if (!model || (mode === 'manual' && !assignee)) {
+      setProblem(model ? 'Escolha a pessoa responsável.' : 'Escolha a tarefa.');
       return;
     }
-    const body: LawExpeditionTaskAddition = {
-      title: fields.title.trim(), dueInDays: parsedDays,
-      ...(mode === 'manual' ? { assigneeSubject: assignee } : {}),
-    };
+    const body: LawExpeditionTaskAddition = { taskModelId: model.id, ...(mode === 'manual' ? { assigneeSubject: assignee } : {}) };
     setSaving(true);
     setProblem('');
     try {
@@ -311,23 +288,46 @@ function NewTaskOfExpedition({ path, adding, onAdded }: {
   return (
     <fieldset className="panel-allocation">
       <legend>Adicionar tarefa</legend>
-      <label>Título da nova tarefa
-        <input value={fields.title} maxLength={500} onChange={(event) => setFields({ ...fields, title: event.target.value })} />
+      <label>Tarefa
+        <select value={fields.taskModelId} onChange={(event) => setFields({ ...fields, taskModelId: event.target.value })}>
+          <option value="" disabled>Escolha a tarefa</option>
+          {models.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
       </label>
-      <label>Prazo em dias corridos
-        <input value={fields.days} inputMode="numeric" maxLength={4} aria-describedby="added-task-deadline-help"
-          onChange={(event) => setFields({ ...fields, days: event.target.value })} />
-      </label>
-      <div id="added-task-deadline-help" className="panel-deadline" role="status">
-        <p className="panel-note">{deadlineCreationHint('expedition')}</p>
-        {forecast && <p className="panel-note">Conclusão prevista a partir da criação: {forecast}</p>}
-        {example && <p className="panel-note"><GlyphText text={example} /></p>}
-        <p className="panel-note">{DEADLINE_DISCLAIMER}</p>
-      </div>
+      {version && <p className="panel-note" role="status">Prazo de {daysLabel(version.maximumDays, version.deadlineRule)}, contado de hoje, e {plural(version.points, 'ponto', 'pontos')}. {DEADLINE_DISCLAIMER}</p>}
       <AllocationFields name="added-task-allocation" legend="Alocação" value={fields.allocation} members={adding.members}
         onChange={(allocation) => setFields({ ...fields, allocation })} />
       {problem && <p className="panel-error" role="alert">{problem}</p>}
-      <Button isDisabled={saving} onClick={() => void add()}>Adicionar tarefa</Button>
+      <Button action="add" isDisabled={saving} onClick={() => void add()}>Adicionar tarefa</Button>
+    </fieldset>
+  );
+}
+
+/** Respostas do modelo. Cada uma pode mudar até a sequência chegar à primeira tarefa que depende dela. */
+function ExpeditionAnswers({ path, questions, canChange, onChanged }: {
+  path: string; questions: NonNullable<LawExpedition['questions']>; canChange: boolean; onChanged: () => void;
+}) {
+  const [problem, setProblem] = useState('');
+  const [saving, setSaving] = useState(false);
+  async function answer(question: number, option: number) {
+    setSaving(true); setProblem('');
+    try { await lawSend('PATCH', `${path}/answers`, { answers: [{ question, option }] }); onChanged(); }
+    catch (failure) { setProblem(failure instanceof LawApiError && failure.code === 'answer_locked' ? 'A sequência já chegou à tarefa que depende desta resposta.' : failureMessage(failure)); }
+    finally { setSaving(false); }
+  }
+  return (
+    <fieldset className="panel-questions">
+      <legend>Respostas do modelo</legend>
+      {questions.map((question) => (
+        <label key={question.position}>{question.text}
+          <select value={question.answer ?? ''} disabled={!canChange || !question.changeable || saving} title={question.changeable ? undefined : 'A tarefa que depende desta resposta já foi liberada.'}
+            onChange={(event) => void answer(question.position, Number(event.target.value))}>
+            {question.answer === null && <option value="" disabled>Sem resposta</option>}
+            {question.options.map((option, at) => <option key={option} value={at + 1}>{option}</option>)}
+          </select>
+        </label>
+      ))}
+      {problem && <p className="panel-error" role="alert">{problem}</p>}
     </fieldset>
   );
 }
@@ -398,22 +398,28 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
       )}
       {error && <p className="panel-error" role="alert">{error}</p>}
       <div className="panel-actions">
-        <Button appearance="subtle" onClick={onClose} isDisabled={saving}>Fechar</Button>
-        {editable && <Button type="submit" appearance="primary" isDisabled={saving || !dirty || !complete}>Salvar alterações</Button>}
+        <Button action="cancel" onClick={onClose} isDisabled={saving}>Fechar</Button>
+        {editable && <Button action="confirm" type="submit" isDisabled={saving || !dirty || !complete}>Salvar alterações</Button>}
       </div>
       {expedition && (
         <section aria-label="Tarefas da expedição" className="panel-history">
           <h3>Tarefas da expedição</h3>
           <ol>
             {expedition.tasks.map((item) => (
-              <li key={item.id}>{shortTaskTitle(item.title)}<span className="panel-note"> · {stages.find((stage) => stage.code === item.stage)?.name ?? item.stage}</span></li>
+              <li key={item.id}>{shortTaskTitle(item.title)}{item.document && <> <DocumentNumber document={item.document} /></>}<span className="panel-note"> · {stages.find((stage) => stage.code === item.stage)?.name ?? item.stage}</span></li>
+            ))}
+            {!closed && expedition.upcoming?.map((item) => (
+              <li key={`upcoming-${item.position}`} className="panel-upcoming">{item.title}<span className="panel-note"> · A liberar, prazo de {daysLabel(item.dueInDays, item.deadlineRule ?? undefined)}</span></li>
             ))}
           </ol>
         </section>
       )}
+      {expedition && !closed && Boolean(expedition.questions?.length) && (
+        <ExpeditionAnswers path={path} questions={expedition.questions!} canChange={editable} onChanged={() => { void query.refetch(); onChanged(); }} />
+      )}
       {expedition && <CompliancePanel path={path} canChange={canChange && !closed} />}
       {expedition && !closed && adding && (
-        <NewTaskOfExpedition path={path} adding={adding} onAdded={() => { void query.refetch(); onChanged(); }} />
+        <NewTaskOfExpedition spaceId={spaceId} path={path} adding={adding} onAdded={() => { void query.refetch(); onChanged(); }} />
       )}
       {editable && canCancel && (
         <Cancellation label="Cancelar expedição" saving={saving}

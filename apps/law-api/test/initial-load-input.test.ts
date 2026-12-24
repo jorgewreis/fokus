@@ -32,7 +32,7 @@ describe('initial load input (REI-693)', () => {
     const problems = problemsOf({
       version: 2, issuer: 'http://insecure.test', organizationId: 'Org Errada', unitId: 'unit', extra: true,
       members: [{ subject: ' 123.456.789-09 ', profiles: 'server' }],
-      processes: [{ cnj: 12, confidentialityLevel: 9, sector: 'Secretaria' }],
+      processes: [{ cnj: 12, confidentialityLevel: 9, sector: 7 }],
       spaces: {}, sectors: [{ spaceId: 's', name: 'Cartório', responsible: 1 }],
     });
     expect(problems).toEqual(expect.arrayContaining([
@@ -44,7 +44,7 @@ describe('initial load input (REI-693)', () => {
       'members[0].profiles: esperado lista, veio texto',
       'processes[0].cnj: esperado texto, veio número',
       'processes[0].confidentialityLevel: deve estar entre 0 e 5',
-      expect.stringMatching(/^processes\[0\]\.sector: deve ser um de/),
+      expect.stringMatching(/^processes\[0\]\.sector: /),
       'spaces: esperado lista, veio objeto',
       'sectors[0].responsible: esperado texto ou nulo, veio número',
       'sectors[0].deputy: obrigatório',

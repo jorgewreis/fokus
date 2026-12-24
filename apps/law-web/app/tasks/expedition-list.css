@@ -2,8 +2,21 @@
 .expedition-title { display: grid; gap: 2px; }
 .expedition-title b { font-weight: 600; }
 .expedition-progress { display: grid; gap: 4px; min-width: 120px; font-size: 12px; }
-.expedition-progress__bar { height: 6px; border-radius: var(--law-radius-xs); background: light-dark(#EEEBF3, oklch(0.306 0.01 303.1)); overflow: hidden; }
+.expedition-progress__bar { height: 6px; border-radius: var(--law-radius-xs); background: light-dark(#EEEBF3, oklch(0.306 0.028 250)); overflow: hidden; }
 .expedition-progress__bar i { display: block; height: 100%; background: light-dark(#B7BE7E, oklch(0.498 0.085 113.5)); }
 
 .expedition-document { display: inline-flex; gap: 4px; align-items: baseline; font-size: 12px; white-space: nowrap; }
-.expedition-recipient { display: grid; gap: 2px; font-size: 12px; }
+
+@media (max-width: 767px) {
+  .task-table--expeditions tbody { margin: 0; border: 0; background: none; }
+  .task-table--expeditions tbody tr, .task-table--expeditions tbody tr + tr { grid-template-columns: minmax(0, 1fr) auto; margin: 0 10px 10px; border: 1px solid var(--task-line); border-radius: var(--law-radius-card); background: var(--law-surface); }
+  .task-table--expeditions thead { display: none; }
+  .task-table--expeditions td.task-col--title { grid-row: 1; grid-column: 1; display: block; min-height: 0; font-weight: 400; }
+  .task-table--expeditions td.task-col--open { grid-row: 1; grid-column: 2; justify-self: end; width: auto; }
+  .task-table--expeditions td.task-col--step { grid-row: 2; grid-column: 1 / -1; font-size: 13.5px; }
+  .task-table--expeditions td.task-col--step .expedition-step { font-size: 13.5px; }
+  .task-table--expeditions td.task-col--step .expedition-step__track { max-width: none; }
+  .task-table--expeditions td.task-col--stage { grid-row: 3; grid-column: 1; }
+  .task-table--expeditions td.task-col--due { grid-row: 3; grid-column: 2; }
+  .task-table--expeditions td:is(.task-col--document, .task-col--origin, .task-col--priority, .task-col--progress, .task-col--overdue, .task-col--pending, .task-col--created) { grid-row: auto; grid-column: 1 / -1; }
+}

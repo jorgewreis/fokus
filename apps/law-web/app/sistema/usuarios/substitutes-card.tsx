@@ -110,7 +110,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
       <section className="perm-card perm-subs" style={stagger(7)} aria-labelledby="subs-title">
         <header className="perm-card__head">
           <div><h2 id="subs-title">Substituições de chefia</h2><p>Linha do tempo dos próximos {WINDOW_DAYS} dias, a partir de {day(windowStart)}.</p></div>
-          <button type="button" className="fs-btn fs-btn-primary" onClick={openDialog} disabled={leads.length === 0}><span>Nova substituição</span></button>
+          <button type="button" className="fs-btn act-create" onClick={openDialog} disabled={leads.length === 0}><span>Nova substituição</span></button>
         </header>
         {failed && <p className="task-muted" role="alert">Não foi possível carregar as substituições.</p>}
         {!failed && items !== null && <>
@@ -134,7 +134,7 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
                 <div className="perm-row-actions">{endable && <FloatingMenu label={`Mais ações da substituição de ${item.leadName ?? item.leadSubject}`}
                   triggerClassName="perm-menu-trigger" triggerContent={<Icon name="ellipsis" />}
                   menuClassName="perm-menu" menuWidth={200}>
-                  {({ close }) => <button type="button" role="menuitem" onClick={() => { close(); void end(item); }}><Icon name="x" /> Encerrar substituição</button>}
+                  {({ close }) => <button className="fs-btn act-interrupt act-sm" type="button" role="menuitem" onClick={() => { close(); void end(item); }}><Icon name="x" /> Encerrar substituição</button>}
                 </FloatingMenu>}</div>
               </li>;
             })}</ul>}
@@ -157,8 +157,8 @@ export function SubstitutesCard({ members, authorization }: { members: LawUnitMe
               {servers.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.userIdentifier}</option>)}</select>}</Field>
             <Field className="permissions-field" label="Início">{(control) => <input {...control} type="datetime-local" required value={from} onChange={(event) => setFrom(event.target.value)} />}</Field>
             <Field className="permissions-field" label="Fim (opcional)">{(control) => <input {...control} type="datetime-local" min={from} value={until} onChange={(event) => setUntil(event.target.value)} />}</Field>
-            <div className="permissions-form-actions"><button type="button" className="fs-btn" onClick={() => setCreating(false)}>Cancelar</button>
-              <button type="submit" className="fs-btn fs-btn-primary" disabled={saving || !substitute}>{saving ? 'Salvando…' : 'Registrar substituição'}</button></div>
+            <div className="permissions-form-actions"><button type="button" className="fs-btn act-cancel" onClick={() => setCreating(false)}>Cancelar</button>
+              <button type="submit" className="fs-btn act-confirm" disabled={saving || !substitute}>{saving ? 'Salvando…' : 'Registrar substituição'}</button></div>
           </form>
         </Dialog>}
     </>

@@ -7,10 +7,10 @@ import { AnimatePresence, LayoutGroup } from 'motion/react';
 import * as m from 'motion/react-m';
 import { settleSpring } from '../motion-provider';
 import { Button, ConfidentialityBadge, useToast } from '@fokus/ui';
-import { ActionMenu } from './task-table';
-import type { LawTaskCustomField, LawTaskListRow } from '@fokus/contracts';
+import { ActionMenu } from './action-menu';
+import type { LawDocumentNumberPreview, LawTaskListGroup, LawTaskListRow } from '@fokus/contracts';
 import { useEffect, useRef, useState } from 'react';
-import { LawApiError, lawSend } from '../../lib/law-api';
+import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
 import { dueLabel } from './format';
 import { AssigneeName } from './assignee-name';
@@ -38,6 +38,8 @@ import {
 } from './task-board-model';
 import { DueMark, StatusIcon } from '../law-icons';
 import { shortTaskTitle, TaskTitle } from './task-title';
+import { DocumentNumber } from './document-number';
+import { stepLabel } from './expedition-step-model';
 import './task-board.css';
 
 // Status is shown by an icon, so the card reads at a glance; the name stays in the accessible label.
@@ -65,8 +67,8 @@ function dragPreview(card: HTMLElement, pointer: { clientX: number; clientY: num
   });
 }
 
-function Card({ row, canMove, busy, pending, onMove, onOpen }: {
-  row: LawTaskListRow; canMove: boolean; busy: boolean; pending: boolean; onMove: (stage: string) => void; onOpen: () => void;
+function Card({ row, group, canMove, busy, pending, onMove, onOpen }: {
+  row: LawTaskListRow; group: LawTaskListGroup | undefined; canMove: boolean; busy: boolean; pending: boolean; onMove: (stage: string) => void; onOpen: () => void;
 }) {
   const element = useRef<HTMLLIElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -106,13 +108,16 @@ function Card({ row, canMove, busy, pending, onMove, onOpen }: {
           </ActionMenu>
         )}
       </div>
+      {group?.expeditionId && (
+        <span className="task-card__expedition">{group.title ?? 'Expedição sem título'}{group.step && <> · <b>{stepLabel(group.step).toLowerCase()}</b></>}</span>
+      )}
+      <DocumentNumber document={row.document} />
       <span className="task-cnj">
         {row.cnj}
         {row.confidentialityLevel > 0 && <ConfidentialityBadge level={row.confidentialityLevel} compact />}
       </span>
       <span className="task-card__meta">
         <AssigneeName assignee={row.assignee} />
-        {' · '}
         <span
           className={`task-due task-due--${row.dueStatus}`}
           {...tipProps(deadlineListHint(deadlineKindFromExpedition(row.expeditionId), row))}
@@ -120,7 +125,7 @@ function Card({ row, canMove, busy, pending, onMove, onOpen }: {
           <DueMark dueStatus={row.dueStatus} daysUntilDue={row.daysUntilDue} stageCategory={row.stage.category} />{dueLabel(row)}
         </span>
       </span>
-      {row.assignmentPending && <span className="task-pending">Aguardando confirmação</span>}
+      {row.assignmentPending && <span className="task-pending">Responsável a confirmar</span>}
     </m.li>
   );
 }
@@ -131,8 +136,8 @@ const hintClass: Record<BoardDropHint, string> = {
   blocked: ' task-board__column--blocked',
 };
 
-function Column({ stage, count, regionLabel, drag, children }: {
-  stage: BoardStage; count: number; regionLabel: string; drag: BoardDragSource | null; children: React.ReactNode;
+function Column({ stage, count, regionLabel, drag, note, children }: {
+  stage: BoardStage; count: number; regionLabel: string; drag: BoardDragSource | null; note: string | null; children: React.ReactNode;
 }) {
   const element = useRef<HTMLElement>(null);
   const [over, setOver] = useState(false);
@@ -158,29 +163,40 @@ function Column({ stage, count, regionLabel, drag, children }: {
         {' '}
         <span className="task-board__column-count" {...tipProps(regionLabel)}>{count}</span>
       </h3>
+      {note ? <p className="task-muted">{note}</p> : null}
       <ul>{children}</ul>
     </section>
   );
 }
 
+/** O número que a conclusão acabou de gerar. A tarefa já está concluída: sem resposta, o aviso só não traz o número. */
+async function issuedNumber(spaceId: string, taskId: string): Promise<string | null> {
+  try {
+    const { numbering } = await lawGet<{ numbering: LawDocumentNumberPreview | null }>(`/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(taskId)}/number`);
+    return numbering?.issued ? `${numbering.type} ${numbering.issued}` : null;
+  } catch { return null; }
+}
+
 export type TaskBoardProps = {
   spaceId: string;
   rows: readonly LawTaskListRow[];
+  /** As expedições das tarefas, para o cartão dizer de qual é e em que etapa ela está. */
+  groups?: readonly LawTaskListGroup[];
   stages: readonly BoardStage[];
   canMove: boolean;
   /** True while the cards are being read again and their allowed moves may be stale. */
   refreshing: boolean;
   onMoved: () => void;
   onOpen: (row: LawTaskListRow) => void;
-  /** Campos que o tipo da tarefa exige ao concluir; vazio quando não exige nenhum. */
-  completionFields?: (row: LawTaskListRow) => readonly LawTaskCustomField[];
+  /** As concluídas estão fora da lista: a coluna delas diz isso em vez de parecer vazia. */
+  hidesFinished?: boolean;
 };
 
 /** The same tasks and filters of the list, by stage. The server decides whether each move is valid. */
-export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved, onOpen, completionFields }: TaskBoardProps) {
+export function TaskBoard({ spaceId, rows, groups = [], stages, canMove, refreshing, onMoved, onOpen, hidesFinished = false }: TaskBoardProps) {
   const toast = useToast();
   const [moving, setMoving] = useState(false);
-  const [completing, setCompleting] = useState<{ row: LawTaskListRow; code: string; fields: readonly LawTaskCustomField[] } | null>(null);
+  const [completing, setCompleting] = useState<{ row: LawTaskListRow; code: string } | null>(null);
   const [completionProblem, setCompletionProblem] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<BoardFeedback | null>(null);
   const [drag, setDrag] = useState<BoardDragSource | null>(null);
@@ -193,15 +209,14 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
   const layout = boardLayout(stages, shown);
   const permissionNotice = boardPermissionNotice(canMove);
 
-  async function move(row: LawTaskListRow, code: string, customFieldValues?: { fieldId: string; value: unknown }[], undoing = false) {
+  async function move(row: LawTaskListRow, code: string, { confirmed = false, undoing = false, numberSectorId }: { confirmed?: boolean; undoing?: boolean; numberSectorId?: string } = {}) {
     const name = resolveStageName(code, layout.columns, row.nextStages);
     if (busy || !code || row.stage.code === code) return;
     if (!canMove || !allowsStage(row, code)) {
       setFeedback(boardMoveBlockedClient(row.title, name, row.stage.name));
       return;
     }
-    const required = code === 'completed' && !customFieldValues ? completionFields?.(row) ?? [] : [];
-    if (required.length) { setCompletionProblem(null); setCompleting({ row, code, fields: required }); return; }
+    if (code === 'completed' && !confirmed && row.numbers) { setCompletionProblem(null); setCompleting({ row, code }); return; }
     const retry: BoardMoveRetry = { taskId: row.id, title: shortTaskTitle(row.title), stageCode: code, stageName: name };
     const target = layout.columns.find((column) => column.stage.code === code)?.stage
       ?? row.nextStages.find((stage) => stage.code === code) ?? { code, name };
@@ -210,21 +225,21 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
     setOptimistic({ move: { taskId: row.id, stage: target }, basis: null });
     try {
       await lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/stage`,
-        { stage: code, ...(customFieldValues ? { customFieldValues } : {}) });
+        { stage: code, ...(numberSectorId ? { numberSectorId } : {}) });
+      const issued = code === 'completed' && row.numbers ? await issuedNumber(spaceId, row.id) : null;
       // The notice goes to the toaster's live region; the board's own region stays for refusals and their retry.
       const origin = row.stage;
       toast({
-        message: boardMoveSucceeded(shortTaskTitle(row.title), name).message,
+        message: `${boardMoveSucceeded(shortTaskTitle(row.title), name).message}${issued ? ` Número gerado: ${issued}.` : ''}`,
         // Undoing is a move back like any other: the server decides whether the stage allows it.
-        ...(undoing ? {} : { action: { label: 'Desfazer', run: () => undo.current(row.id, origin.code) } }),
+        ...(undoing ? {} : { action: { label: 'Desfazer', run: () => undo.current({ ...row, stage: { ...row.stage, code, name }, nextStages: [origin] }, origin.code) } }),
       });
       setCompleting(null);
       setOptimistic({ move: { taskId: row.id, stage: target }, basis: rows });
     } catch (error) {
       setOptimistic(null);
       const reason = boardRefusalReason(error instanceof LawApiError ? error.code : undefined);
-      if (customFieldValues) setCompletionProblem(error instanceof LawApiError && error.code === 'invalid_custom_field'
-        ? 'Os campos informados foram recusados. Revise e tente de novo.' : `Não foi possível concluir: ${reason}.`);
+      if (confirmed) setCompletionProblem(`Não foi possível concluir: ${reason}.`);
       else setFeedback(boardMoveRefused(shortTaskTitle(row.title), reason, retry));
     } finally {
       setMoving(false);
@@ -248,13 +263,10 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
   }
 
   // A notice outlives the render that made it, so undoing reaches the current cards through a ref.
-  const undo = useRef<(taskId: string, stage: string) => void>(() => {});
+  const undo = useRef<(moved: LawTaskListRow, stage: string) => void>(() => {});
   useEffect(() => {
-    undo.current = (taskId, stage) => {
-      const row = rows.find((item) => item.id === taskId);
-      if (row) void move(row, stage, undefined, true);
-      else setFeedback({ message: 'Não foi possível desfazer: a tarefa não está mais nesta lista.', tone: 'alert', retry: null });
-    };
+    // Uma tarefa concluída sai da lista quando as concluídas estão ocultas: vale a linha guardada no aviso.
+    undo.current = (moved, stage) => void move(rows.find((item) => item.id === moved.id) ?? moved, stage, { undoing: true });
   });
 
   // The monitor outlives renders, so it reaches the current cards through a ref.
@@ -286,22 +298,24 @@ export function TaskBoard({ spaceId, rows, stages, canMove, refreshing, onMoved,
       >
         {liveMessage ? <p className="task-muted">{liveMessage}</p> : null}
         {feedback?.retry ? (
-          <Button appearance="subtle" onClick={retryMove} isDisabled={busy}>Tentar novamente</Button>
+          <Button action="retry" onClick={retryMove} isDisabled={busy}>Tentar novamente</Button>
         ) : null}
       </div>
       <AnimatePresence>
       {completing ? (
-        <CompletionDialog key="completion" title={shortTaskTitle(completing.row.title)} fields={completing.fields} saving={moving} problem={completionProblem}
+        <CompletionDialog key="completion" title={shortTaskTitle(completing.row.title)} saving={moving} problem={completionProblem}
+          numbered={{ spaceId, taskId: completing.row.id }}
           onCancel={() => { setCompleting(null); setCompletionProblem(null); }}
-          onSubmit={(values) => void move(completing.row, completing.code, values)} />
+          onSubmit={(numberSectorId) => void move(completing.row, completing.code, { confirmed: true, numberSectorId })} />
       ) : null}
       </AnimatePresence>
       <LayoutGroup id={`task-board-${spaceId}`}>
         <div className={`task-board${drag ? ' is-dragging' : ''}`}>
           {layout.columns.map((column) => (
-            <Column key={column.stage.code} stage={column.stage} count={column.count} regionLabel={column.regionLabel} drag={drag}>
+            <Column key={column.stage.code} stage={column.stage} count={column.count} regionLabel={column.regionLabel} drag={drag}
+              note={hidesFinished && column.count === 0 && column.stage.terminal ? 'Concluídas ocultas. Para ver, use Filtros.' : null}>
               {shown.filter((row) => row.stage.code === column.stage.code).map((row) => (
-                <Card key={row.id} row={row} canMove={canMove} busy={busy} pending={moving && shownMove?.taskId === row.id}
+                <Card key={row.id} row={row} group={groups.find((group) => group.expeditionId === row.expeditionId && group.spaceId === row.spaceId)} canMove={canMove} busy={busy} pending={moving && shownMove?.taskId === row.id}
                   onMove={(code) => void move(row, code)} onOpen={() => onOpen(row)} />
               ))}
             </Column>

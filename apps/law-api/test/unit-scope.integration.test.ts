@@ -111,6 +111,17 @@ integration('unit-wide scope and unit time zone in isolated MySQL', { timeout: 6
   }, 60_000);
   afterAll(async () => pool?.end());
 
+  it('keeps the document number of a task in its own space, even when both spaces use the same id', async () => {
+    await pool.execute(`INSERT INTO law_sectors (organization_id, unit_id, space_id, sector_id, name) VALUES (?, ?, ?, 'sec', 'Cartório')`, [org, unitA, spaceA1]);
+    await pool.execute(`INSERT INTO law_document_types (organization_id, unit_id, space_id, type_id, name) VALUES (?, ?, ?, 'oficio', 'Ofício')`, [org, unitA, spaceA1]);
+    await pool.execute(`INSERT INTO law_document_counters (organization_id, unit_id, space_id, type_id, sector_id, year, last_number) VALUES (?, ?, ?, 'oficio', 'sec', 2026, 7)`, [org, unitA, spaceA1]);
+    await pool.execute(`INSERT INTO law_document_numbers (organization_id, unit_id, space_id, type_id, sector_id, year, number, task_id, issued_by_issuer, issued_by_subject)
+      VALUES (?, ?, ?, 'oficio', 'sec', 2026, 7, 'rei830-same', ?, 'lead-synthetic')`, [org, unitA, spaceA1, issuer]);
+    const { items } = await new WorkListingService(pool, () => NOW).listTasks(leadA, 'lead', 'all', {});
+    const same = Object.fromEntries(items.filter((item) => item.id === 'rei830-same').map((item) => [item.spaceId, item.document]));
+    expect(same).toEqual({ [spaceA1]: { type: 'Ofício', number: '7/2026', cancelled: false, own: true }, [spaceA2]: null });
+  });
+
   it('reads the zone of each unit and falls back to Salvador for an unknown one', async () => {
     const zones = new UnitTimeZoneResolver(pool);
     expect(await zones.zoneOf(serverA.tenant)).toBe('America/Bahia');
@@ -130,6 +141,9 @@ integration('unit-wide scope and unit time zone in isolated MySQL', { timeout: 6
     ]);
     expect(all.visibleTotal).toBe(5);
     expect(all.quickCounts).toMatchObject({ overdue: 1, dueToday: 2 });
+    // `nearest` (REI-893) ordena as tarefas uma a uma pelo prazo, sem agrupar por espaço ou expedição.
+    const nearest = await listing.listTasks(serverA, 'server', 'all', { open: true, dueFrom: '2026-12-15', sort: 'nearest', pageSize: 2 });
+    expect(nearest.items.map((item) => `${item.spaceId}/${item.id}`)).toEqual([`${spaceA1}/rei830-same`, `${spaceA2}/rei830-same`]);
     // Um grupo de tarefas avulsas por espaço, cada um com o seu espaço.
     expect(all.groups.map((group) => [group.spaceId, group.expeditionId, group.total]).sort()).toEqual([[spaceA1, null, 2], [spaceA2, null, 3]]);
     const lead = await listing.listTasks(leadA, 'lead', 'all', {});
@@ -153,6 +167,19 @@ integration('unit-wide scope and unit time zone in isolated MySQL', { timeout: 6
     const other = await listing.listTasks(serverB, 'server', 'all', {});
     expect(other.items.every((item) => item.spaceId === spaceB1)).toBe(true);
     expect(other.items.map((item) => item.id).sort()).toEqual(['b1-overdue', 'b1-today', 'b1-tomorrow']);
+  });
+
+  it('keeps one theme per person across the units of the organization, with the latest choice winning (REI-888)', async () => {
+    const listing = new WorkListingService(pool, () => NOW);
+    expect(await listing.readTheme(serverA)).toEqual({ choice: null });
+    await listing.saveTheme(serverA, 'dark');
+    expect(await listing.readTheme(serverB)).toEqual({ choice: 'dark' });
+    await listing.saveTheme(serverB, 'light');
+    expect(await listing.readTheme(serverA)).toEqual({ choice: 'light' });
+    await listing.saveTheme(serverA, 'dark');
+    expect(await listing.readTheme(serverB)).toEqual({ choice: 'dark' });
+    expect(await listing.readTheme(leadA)).toEqual({ choice: null });
+    expect(await listing.readTheme({ ...serverA, tenant: { ...serverA.tenant, organizationId: 'another-org' } })).toEqual({ choice: null });
   });
 
   it('cuts the day in the zone of each unit', async () => {

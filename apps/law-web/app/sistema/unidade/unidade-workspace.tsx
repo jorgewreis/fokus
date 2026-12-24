@@ -67,7 +67,7 @@ export function UnidadeWorkspace() {
   if (failed) {
     return <PageShell className="permissions-page perm-page">{heading}
       <p className="permissions-live-notice" role="alert">Não foi possível carregar os dados da unidade. Confira sua conexão e tente novamente.</p>
-      <button className="fs-btn" type="button" onClick={() => { setFailed(false); void load().catch(() => setFailed(true)); }}>Tentar novamente</button>
+      <button className="fs-btn act-retry" type="button" onClick={() => { setFailed(false); void load().catch(() => setFailed(true)); }}>Tentar novamente</button>
     </PageShell>;
   }
 
@@ -78,7 +78,7 @@ export function UnidadeWorkspace() {
       <section className="perm-card un-card" aria-labelledby="un-data-title">
         <div className="un-head">
           <h2 id="un-data-title">Dados da unidade</h2>
-          {summary?.portalUrl && <a className="fs-btn un-portal" href={`${summary.portalUrl}/empresa`} target="_blank" rel="noreferrer">Gerenciar no portal</a>}
+          {summary?.portalUrl && <a className="fs-btn act-open" href={`${summary.portalUrl}/empresa`} target="_blank" rel="noreferrer">Gerenciar no portal</a>}
         </div>
         {!summary ? <LoadingState variant="lines" label="Carregando…" />
           : !summary.synced || !summary.unit ? <p className="un-empty">O portal ainda não enviou os dados desta unidade. Eles aparecem aqui assim que a próxima sincronização terminar.</p>

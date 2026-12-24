@@ -1,3 +1,4 @@
+import type { LawSession } from '@fokus/auth';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Pool } from 'mysql2/promise';
@@ -158,6 +159,28 @@ describe('central layout routes', () => {
   });
 });
 
+describe('theme preference (REI-888)', () => {
+  let app: FastifyInstance;
+  afterEach(async () => { await app.close(); });
+
+  it('reads null before any choice, saves a valid one for any profile and refuses the rest', async () => {
+    let stored: string | null = null;
+    const pool = { execute: async (sql: string, values: unknown[]) => {
+      if (sql.startsWith('INSERT')) { stored = (JSON.parse(String(values.at(-1))) as { choice: string }).choice; return [{}]; }
+      return [stored ? [{ choice: stored }] : []];
+    } } as unknown as Pool;
+    app = routeApp([]);
+    registerWorkListingRoutes(app, pool, new WorkListingService(pool));
+    await app.ready();
+    const url = '/me/view-preferences/theme';
+    expect((await app.inject(url)).json()).toEqual({ choice: null });
+    expect((await app.inject({ method: 'PUT', url, payload: { choice: 'dark' } })).statusCode).toBe(204);
+    expect((await app.inject(url)).json()).toEqual({ choice: 'dark' });
+    expect((await app.inject({ method: 'PUT', url, payload: { choice: 'sepia' } })).statusCode).toBe(400);
+    expect((await app.inject(url)).json()).toEqual({ choice: 'dark' });
+  });
+});
+
 describe('home layout preferences', () => {
   let app: FastifyInstance;
   afterEach(async () => { await app.close(); });
@@ -178,6 +201,18 @@ describe('home layout preferences', () => {
     expect((await app.inject('/me/view-preferences/home')).json()).toEqual(defaultLawHomeLayout());
     expect((await app.inject({ method: 'PUT', url: '/me/view-preferences/home', payload: { version: 1, cards: [] } })).statusCode).toBe(204);
     expect(saved).toEqual([{ version: 1, cards: [] }]);
+  });
+
+  it('reads a layout and a unit default saved in the old row scale already converted (REI-892)', async () => {
+    const session = { issuer: 'https://cloud.synthetic.test', subject: 's', tenant: { organizationId: 'org', unitId: 'unit' } } as LawSession;
+    const old = { version: 1, cards: [{ id: 'exp.overdue', x: 0, y: 0, w: 3, h: 2 }] };
+    const pool = (stored: unknown, unit: unknown) => ({ execute: async (sql: string) => [sql.includes('law_home_unit_defaults')
+      ? (unit ? [{ layout: unit, locked_cards: ['exp.overdue'] }] : []) : (stored ? [{ preferences: stored }] : [])] }) as unknown as Pool;
+    const converted = { version: 2, cards: [{ id: 'exp.overdue', x: 0, y: 0, w: 3, h: 3 }] };
+    expect(await new WorkListingService(pool(old, null)).readHomeLayout(session)).toEqual(converted);
+    expect(await new WorkListingService(pool(null, old)).readHomeLayout(session)).toEqual(converted);
+    expect(await new WorkListingService(pool({ version: 1, cards: [] }, converted)).readHomeLayout(session)).toEqual(converted);
+    app = routeApp(['work.read']);
   });
 
   it('refuses a profile that reads nothing', async () => {

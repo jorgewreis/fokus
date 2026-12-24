@@ -42,6 +42,12 @@ Abra o workflow de homologação por `workflow_dispatch` ou em uma pull request 
 
 O workflow cobre o ciclo de expiração do cliente e revogação de sessão no conjunto PHP; a evidência dos dois guards deve incluir login/MFA, logout e revogação administrativa conforme os testes existentes. Os testes HTTP automatizados não comprovam o fluxo Sandbox do gateway: esse passo permanece separado e deve registrar falha/timeout, estado financeiro não confirmado, repetição segura e reconciliação concluída sem dados de pagamento nos logs.
 
+## Publicação com SSH restrito
+
+TCP 22 e 8443 ficam no UFW só para allowlist + WireGuard. Os runners do GitHub
+Actions usam o túnel documentado em [deploy-wireguard.md](deploy-wireguard.md).
+Não reabra 22 para o mundo nem as portas MySQL 3306/33060 fechadas pelo bind.
+
 ## Sessões e suporte
 
 Em produção sem `SESSION_DOMAIN`, o cookie de sessão usa o prefixo `__Host-`, fica limitado ao host, exige HTTPS e usa o driver `database` para revogação. Para o MFA e a sessão do Cloud valerem em apex, `www` e demais hosts `*.fokuscloud.com.br`, defina `SESSION_DOMAIN=.fokuscloud.com.br`: o cookie passa a `__Secure-fokuscloud-session` com `Domain=.fokuscloud.com.br`, mantendo `Secure`, `HttpOnly`, `Path=/` e `SameSite=Lax`. Não use esse domínio pai no DEV se ele compartilhar o registrador com produção sem nome de cookie distinto. A mudança do nome ou do domínio do cookie encerra sessões antigas; usuários e administradores devem autenticar novamente. O acesso de suporte termina após 30 minutos absolutos, na próxima requisição ou pelo comando agendado `fokus:expire-support-sessions`, além da saída manual.

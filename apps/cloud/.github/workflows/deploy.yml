@@ -203,19 +203,32 @@ jobs:
           python3 tools/ci/verify-deployment.py preflight
           python3 tools/ci/verify-deployment.py probe-current
 
+      # Public SSH (TCP 22) is restricted by UFW; GitHub runners reach the host
+      # through WireGuard (UDP 51820) and then SSH to the tunnel address.
       # Publish a new sealed directory and switch current atomically. The legacy
       # in-place entry point still refuses; this publisher fails closed with the
       # same reason when the destination is the tree current already serves.
+      - name: Reach the server through WireGuard
+        id: wireguard
+        env:
+          WG_CLIENT_PRIVATE_KEY: ${{ secrets.WG_CLIENT_PRIVATE_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_WG_HOST: ${{ secrets.DEPLOY_WG_HOST }}
+          DEPLOY_WG_ADDRESS: ${{ secrets.DEPLOY_WG_ADDRESS }}
+          DEPLOY_WG_PEER_PUBLIC_KEY: ${{ secrets.DEPLOY_WG_PEER_PUBLIC_KEY }}
+          DEPLOY_WG_ENDPOINT: ${{ secrets.DEPLOY_WG_ENDPOINT }}
+        run: python3 deploy/wireguard_ci.py up
+
       - name: Configure SSH
         id: ssh
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           test -n "$DEPLOY_HOST"
+          test -n "$DEPLOY_HOST_PUBLIC"
           test -n "$DEPLOY_PORT"
           test -n "$DEPLOY_USER"
           test -n "$DEPLOY_SSH_KEY"
@@ -230,6 +243,7 @@ jobs:
           fi
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/known_hosts
+          python3 deploy/wireguard_ci.py remap-known-hosts
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ConnectionAttempts=1 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" exit
 
       - name: Seal inactive release at the remote root
@@ -242,7 +256,6 @@ jobs:
         id: fpm_preflight
         timeout-minutes: 2
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         run: python3 deploy/fpm_guard_cli.py preflight
@@ -250,7 +263,6 @@ jobs:
       - name: Verify Law schema before publishing application code
         id: schema
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
@@ -272,7 +284,6 @@ jobs:
       - name: Transfer sealed release into a new directory
         id: stage
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
@@ -292,7 +303,6 @@ jobs:
         id: switch
         env:
           BOOTSTRAP_FIRST_SEALED_RELEASE: ${{ inputs.bootstrap_first_sealed_release == true && 'true' || 'false' }}
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
@@ -308,7 +318,6 @@ jobs:
         id: services
         timeout-minutes: 2
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
         run: python3 deploy/fpm_guard_cli.py activate
@@ -323,7 +332,6 @@ jobs:
         if: ${{ failure() && (steps.switch.outcome == 'failure' || (steps.switch.outcome == 'success' && (steps.services.outcome == 'failure' || steps.release.outcome == 'failure'))) }}
         timeout-minutes: 4
         env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
@@ -405,3 +413,7 @@ jobs:
           PHASE_RELEASE: ${{ steps.release.outcome }}
           PHASE_RECOVERY: ${{ steps.recovery.outcome }}
         run: python3 tools/ci/summarize-deployment.py
+
+      - name: Tear down WireGuard
+        if: ${{ always() }}
+        run: python3 deploy/wireguard_ci.py down

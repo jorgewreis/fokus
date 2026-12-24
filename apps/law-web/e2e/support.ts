@@ -35,7 +35,7 @@ export function row(overrides: RowOverrides) {
     stage: { code: 'open', name: 'Aberta', category: 'open' }, nextStages: [{ code: 'doing', name: 'Em andamento' }],
     assignee: null, assignmentPending: false, allowSelfClaimWhenAllocated: false,
     dueAt: null, dueStatus: 'upcoming', daysUntilDue: null, priority: 'medium', legalPriorities: [],
-    confidentialityLevel: 0, updatedAt: '2026-12-01T12:00:00.000Z', ranking: { score: 0, criteria: [] }, ...overrides,
+    confidentialityLevel: 0, updatedAt: '2026-12-01T12:00:00.000Z', ranking: { score: 0, criteria: [] }, document: null, ...overrides,
   };
 }
 
@@ -53,9 +53,9 @@ export const rows = [
 export const list = {
   items: rows,
   groups: [
-    { expeditionId: null, title: null, createdAt: null, origin: null, total: 1, overdue: 0, dueToday: 0, progress: 0 },
-    { expeditionId: 'exp-late', title: 'Ofício sintético', createdAt: '2026-11-20T12:00:00.000Z', origin: null, total: 1, overdue: 1, dueToday: 0, progress: 33 },
-    { expeditionId: 'exp-calm', title: 'Carta sintética', createdAt: '2026-11-18T12:00:00.000Z', origin: null, total: 1, overdue: 0, dueToday: 0, progress: 75 },
+    { expeditionId: null, title: null, createdAt: null, origin: null, total: 1, overdue: 0, dueToday: 0, progress: 0, step: null },
+    { expeditionId: 'exp-late', title: 'Ofício sintético', createdAt: '2026-11-20T12:00:00.000Z', origin: null, total: 1, overdue: 1, dueToday: 0, progress: 33, step: { position: 2, total: 3, title: 'Enviar intimação', others: 0 } },
+    { expeditionId: 'exp-calm', title: 'Carta sintética', createdAt: '2026-11-18T12:00:00.000Z', origin: null, total: 1, overdue: 0, dueToday: 0, progress: 75, step: { position: 4, total: 4, title: 'Preparar mandado', others: 0 } },
   ],
   total: 3, visibleTotal: 3, page: 1, pageSize: 25, quickCounts: { mine: 0, overdue: 1, dueToday: 0, pendingConfirmation: 1 },
 };
@@ -75,9 +75,17 @@ export const signedIn: Replies = {
   'GET /workspaces/space/notifications': { status: 200, body: { items: [], unread: 0 } },
   'GET /workspaces/space/task-catalog': { status: 200, body: { workflow: { stages: [{ code: 'open', name: 'Aberta', terminal: false }, { code: 'done', name: 'Encerrada', terminal: true }] }, taskTypes: [{ id: 'type-task', code: 'task', name: 'Tarefa' }] } },
   'GET /workspaces/space/task-models': { status: 200, body: [] },
-  'GET /workspaces/space/expedition-options': { status: 200, body: {
-    origins: ['Despacho', 'Decisão', 'Audiência', 'Petição', 'Ofício', 'Interno da unidade'],
-  } },
+  'GET /workspaces/space/sectors': { status: 200, body: [{ id: 's-cartorio', name: 'Cartório' }, { id: 's-gabinete', name: 'Gabinete' }].map((sector) => ({ ...sector, headTitle: null, status: 'active', responsible: null, deputy: null, queue: [], inUse: 0, health: 'complete' })) },
+  'GET /workspaces/space/expedition-template-drafts': { status: 200, body: [] },
+  'GET /workspaces/space/document-types': { status: 200, body: [{ id: 'type-oficio', name: 'Ofício' }] },
+  'GET /workspaces/space/document-numbers': { status: 200, body: { types: [{ id: 'type-oficio', name: 'Ofício' }], typeId: 'type-oficio', year: 2026, years: [2026],
+    counters: [{ sectorId: 's-cartorio', sector: 'Cartório', last: 48, editable: false }, { sectorId: 's-gabinete', sector: 'Gabinete', last: 0, editable: true }],
+    numbers: [
+      { number: 48, sector: 'Cartório', cnj: '0000001-59.2026.8.05.0001', expeditionId: 'exp-1', issuedBy: 'Servidora Sintética', issuedAt: '2026-12-22T15:00:00.000Z', status: 'issued' },
+      { number: 47, sector: 'Cartório', cnj: null, expeditionId: null, issuedBy: 'Servidora Sintética', issuedAt: '2026-12-21T15:00:00.000Z', status: 'cancelled' },
+    ] } },
+  'GET /sector-move-acts': { status: 200, body: { sectors: [], entrySectorId: null,
+    acts: ['Despacho', 'Decisão', 'Audiência', 'Petição', 'Ofício', 'Interno da unidade'].map((act) => ({ act, enabled: true, sectorId: null, sectorArchived: false, templateId: null, movements: [], uses: 0 })) } },
   'GET /me/view-preferences/tasks': { status: 200, body: preferences },
   'PUT /me/view-preferences/tasks': { status: 204 },
 };
@@ -91,8 +99,16 @@ function unitWideFallback(key: string): string {
   return key.replace(/^GET \/workspaces\/all\/(tasks|central\/history|central\/deadlines|notifications|signatures)$/, 'GET /workspaces/space/$1');
 }
 
-export async function mockApi(page: Page, replies: Replies): Promise<Call[]> {
+/** A lista do Acervo responde uma página com o total (REI-924); quem só simula os processos recebe a página única. */
+function withPage(key: string, body: unknown): unknown {
+  const listed = key === 'GET /processes' ? (body as { processes?: unknown } | undefined)?.processes : undefined;
+  return Array.isArray(listed) ? { total: listed.length, page: 1, pageSize: 50, ...(body as object) } : body;
+}
+
+export async function mockApi(page: Page, replies: Replies, menuEntry = false): Promise<Call[]> {
   const calls: Call[] = [];
+  // O menu já entrou nesta sessão: os testes medem o painel parado. A entrada tem o teste dela (menu-entrada.spec.ts).
+  if (!menuEntry) await page.addInitScript(() => { try { sessionStorage.setItem('law-nav-entered', '1'); } catch { /* quadro sem armazenamento */ } });
   await page.route(`${API}/**`, async (route: Route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -102,7 +118,7 @@ export async function mockApi(page: Page, replies: Replies): Promise<Call[]> {
     const entry = replies[key] ?? replies[unitWideFallback(key)] ?? { status: 404, body: { error: 'not_found' } };
     const reply = typeof entry === 'function' ? entry(url, sent) : entry;
     await reply.hold;
-    await route.fulfill({ status: reply.status, headers: cors, contentType: 'application/json', body: reply.body === undefined ? '' : JSON.stringify(reply.body) });
+    await route.fulfill({ status: reply.status, headers: cors, contentType: 'application/json', body: reply.body === undefined ? '' : JSON.stringify(withPage(key, reply.body)) });
   });
   return calls;
 }

@@ -10,7 +10,7 @@ Lista os processos da unidade que o perfil pode ver. Processos com sigilo que o 
 
 - **Busca por número CNJ ou nome da parte** (réu, vítima e demais pessoas vinculadas) e **filtros** (classe, situação, setor, origem do setor e prioridade). A origem do setor separa movimento manual, por modelo, pelo DataJud ou processos ainda sem movimento. Os filtros são aplicados no servidor, sobre todos os processos, e não só sobre a página aberta; o botão de limpar volta à lista inteira.
 - **Display** escolhe as colunas exibidas: Setor, Origem do setor, Assuntos, Situação, Última consulta e Sigilo. Por padrão a origem do setor fica desligada; a escolha vale só enquanto a tela está aberta e volta ao padrão ao recarregar.
-- **Menu da linha:** "Mover para o <setor>" muda o processo de setor, e o card abre ao clicar na linha.
+- **Menu da linha:** "Mover para <setor>", um item por setor da unidade, muda o processo de setor, e o card abre ao clicar na linha.
 - **Cadastrar processo** leva à tela Novo processo e só aparece para quem pode criar (`process.create`).
 
 Abrir um processo mostra o **card** em painel lateral, com o endereço do processo na barra (`?cnj=`), de modo que o link pode ser copiado e reaberto. O endereço antigo de página própria do processo abre o mesmo card. Escape fecha o card e devolve o foco à linha de origem.
@@ -48,7 +48,7 @@ Formulário com **Número CNJ**, **Sigilo** e **Prioridades legais**. A classe e
 Os graus 0 a 5 usam um glossário só (Decreto Judiciário nº 218/2025): **Público**, **Segredo de justiça**, **Sigilo mínimo**, **Sigilo médio**, **Sigilo intenso** e **Sigilo absoluto**. O seletor do cadastro e o selo de sigilo nas tarefas e expedições mostram os mesmos nomes.
 
 ## Setores
-Configuração em **Sistema > Setores** (permissão `process.catalog.manage`, separada da de catálogo de Expedições). Define os setores onde o processo fica (por exemplo, Gabinete e Cartório) e os **atos que movem o processo para o Cartório**. Cada servidor pertence a um setor. O setor do processo também pode ser mudado à mão no Acervo, e a origem da mudança aparece como "movido manualmente", "modelo" ou "DataJud".
+Configuração em **Sistema > Setores** (permissão `process.catalog.manage`, separada da de catálogo de Expedições). Define os setores onde o processo fica (por exemplo, Gabinete e Cartório) e o **setor inicial** (onde está o processo que nunca foi movido). Os **atos que movem o processo**, cada um para o setor escolhido, venha o processo de onde vier, ficam em **Expedições > Atos** (`work.catalog.manage`). A regra vale para qualquer setor ativo e segue o setor mesmo que ele mude de nome; se o setor de destino for arquivado, o ato fica pendente até a escolha de outro. A unidade começa com Despacho, Sentença, Decisão, Decisão interlocutória e Termo de audiência para o Cartório, e Conclusão para o Gabinete. "Conclusos" não é ato, é a situação de quem já está no gabinete: um andamento como "Conclusos para despacho" não move o processo. Cada servidor pertence a um setor. O setor do processo também pode ser mudado à mão no Acervo, e a origem da mudança aparece como "movido manualmente", "modelo" ou "DataJud".
 
 ## Permissões
 | Ação | Permissão |

@@ -50,7 +50,7 @@ test('summarises the expedition list with indicators, insight and charts', async
   await expect(summary.getByRole('img', { name: '33% das tarefas vencidas' })).toBeVisible();
 });
 
-test('the task legend reflows at 320px independently of the scrollable table (REI-825)', async ({ page }) => {
+test('the task legend reflows at 320px and the list needs no sideways scroll (REI-825)', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await mockApi(page, signedIn);
   await page.goto('/tasks');
@@ -65,7 +65,7 @@ test('the task legend reflows at 320px independently of the scrollable table (RE
   expect(legend!.x + legend!.width).toBeLessThanOrEqual(320);
   const filter = page.getByRole('button', { name: 'Filtros', exact: true });
   await expect(filter).toBeEnabled();
-  await expect.poll(() => page.locator('.task-table-scroll').evaluate((table) => table.scrollWidth > table.clientWidth)).toBe(true);
+  await expect.poll(() => page.locator('.task-table-scroll').evaluate((table) => table.scrollWidth > table.clientWidth)).toBe(false);
   await filter.press('Enter');
   await expect(filter).toHaveAttribute('aria-expanded', 'true');
 });
@@ -274,7 +274,8 @@ test('locks the selection and the query while a batch runs and until the rows ar
   const gate = () => new Promise<void>((resolve) => { release = resolve; });
   const calls = await mockApi(page, {
     ...signedIn,
-    'GET /workspaces/space/tasks': () => ({ status: 200, body: list, hold: ++reads === 2 ? gate() : undefined }),
+    // Só as leituras da lista: o selo de prazos do menu (REI-897) lê o mesmo recurso, com o intervalo de vencimento.
+    'GET /workspaces/space/tasks': (url) => ({ status: 200, body: list, hold: !url.searchParams.has('dueFrom') && ++reads === 2 ? gate() : undefined }),
     'PATCH /work-items/loose/assignment': () => ({ status: 403, body: { error: 'unit_policy_denied' }, hold: gate() }),
   });
   await page.goto('/tasks');
@@ -322,8 +323,8 @@ test('does not bring a selection back when the user returns to a previous query'
 test('shows the indications waiting for confirmation and confirms them keeping the person', async ({ page }) => {
   const calls = await mockApi(page, { ...signedIn, 'PATCH /work-items/late/assignment': { status: 204 } });
   await page.goto('/tasks');
-  await expect(page.getByRole('row', { name: /Enviar intimação/ })).toContainText('Aguardando confirmação');
-  const chip = page.getByRole('button', { name: /^Aguardando confirmação/ });
+  await expect(page.getByRole('row', { name: /Selecionar Enviar intimação/ })).toContainText('Responsável a confirmar');
+  const chip = page.getByRole('button', { name: /^Responsável a confirmar/ });
   await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await expect(chip).toContainText('1');
 

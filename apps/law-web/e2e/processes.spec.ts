@@ -780,7 +780,7 @@ test('shows the tasks linked to the process in the detail, only those of its num
     ...detailReads,
     'GET /processes': { status: 200, body: { processes: items } },
     'GET /workspaces/space/tasks': { status: 200, body: { ...list, items: [
-      row({ id: 't1', title: 'Preparar mandado', cnj, nextStages: [] }),
+      row({ id: 't1', title: 'Preparar mandado', cnj, nextStages: [], document: { type: 'Ofício', number: '48/2026', cancelled: false, own: true } }),
       row({ id: 't2', title: 'Outra tarefa do número parecido', cnj: '0000009-17.2026.8.05.0001', nextStages: [] }),
     ] } },
     [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
@@ -796,6 +796,8 @@ test('shows the tasks linked to the process in the detail, only those of its num
   const linked = detail.getByRole('region', { name: 'Tarefas vinculadas' });
   await expect(linked).toContainText('1 tarefa vinculada');
   await expect(linked).toContainText('Preparar mandado');
+  // O número já gerado aparece junto da tarefa (Jorge, 24/12/2026).
+  await expect(linked.getByText('Ofício 48/2026', { exact: true })).toBeVisible();
   await expect(linked).not.toContainText('Outra tarefa do número parecido');
   await expect(linked.getByRole('link', { name: 'Abrir em Tarefas' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
   await shot(page, 'detalhe-tarefas');
@@ -813,7 +815,7 @@ test('shows the expeditions linked to the process in the detail (REI-857)', asyn
     stage: { code: 'open', name: 'Aberta', category: 'open' },
     tasks: 2, completed: 1, overdue: 0, dueToday: 0, pendingConfirmation: 0, progress: 50,
     nextDueAt: '2026-12-10T15:00:00.000Z', createdAt: '2026-12-01T12:00:00.000Z',
-    confidentialityLevel: 0, document: null,
+    confidentialityLevel: 0, document: { type: 'Ofício', number: '48/2026', recipient: null, fulfillmentSector: null, plannedSendDate: null },
   };
   await mockApi(page, {
     ...both,
@@ -838,6 +840,7 @@ test('shows the expeditions linked to the process in the detail (REI-857)', asyn
   const linked = detail.getByRole('region', { name: 'Expedições vinculadas' });
   await expect(linked).toContainText('1 expedição vinculada');
   await expect(linked).toContainText('Ofício sintético');
+  await expect(linked.getByText('Ofício 48/2026', { exact: true })).toBeVisible();
   await expect(linked).not.toContainText('Outra expedição');
   await expect(linked.getByRole('link', { name: 'Abrir em Expedições' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
 });
@@ -934,7 +937,8 @@ test('opens the process detail from ?cnj= and keeps the URL in sync', async ({ p
 
   await detail.getByRole('button', { name: 'Fechar' }).click();
   await expect(detail).toHaveCount(0);
-  await expect(page).toHaveURL(/\/processos\/acervo\/?$/);
+  // O texto do campo fica no endereço (REI-924); o processo e a página 1, não.
+  await expect(page).toHaveURL((url) => url.pathname.replace(/\/$/, '') === '/processos/acervo' && url.search === `?q=${cnj}`);
 });
 
 test('keeps the open panel situation after saving while the list reloads', async ({ page }) => {
@@ -1000,7 +1004,7 @@ test('shows the sector of each process, filters by sector and moves it from the 
   await page.getByRole('button', { name: 'Limpar filtros' }).click();
   await expect(page).not.toHaveURL(/setor=/);
   await table.getByRole('button', { name: `Ações do processo ${cnj}` }).click();
-  await page.getByRole('button', { name: 'Mover para o Cartório' }).click();
+  await page.getByRole('button', { name: 'Mover para Cartório' }).click();
   await expect.poll(() => moved).toEqual({ sectorId: 's-car' });
 });
 
@@ -1066,6 +1070,49 @@ test('the old process page address opens the process page, which links back to t
   await expect(page).toHaveURL(new RegExp(`/processos/${encodeURIComponent(cnj).replaceAll('.', '\\.')}$`));
   await expect(page.getByRole('heading', { level: 1, name: cnj })).toBeVisible();
   await expect(page.locator('.process-page__crumb').getByRole('link', { name: 'Acervo', exact: true })).toHaveAttribute('href', `/processos/acervo?cnj=${encodeURIComponent(cnj)}`);
+});
+
+// A página própria usa a mesma ficha do card: as abas e os lápis não podem voltar ao desenho padrão do navegador.
+test('the process page draws the same tabs and pencils as the card', async ({ page }) => {
+  await mockApi(page, {
+    ...both, ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+  });
+  const looks = async () => page.getByRole('tab', { name: /^Dados/ }).evaluate((tab) => {
+    const style = getComputedStyle(tab);
+    return [style.height, style.borderBottomWidth, style.borderTopWidth, style.backgroundColor, style.color];
+  });
+  await page.goto('/processos/acervo');
+  await page.getByRole('button', { name: cnj, exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Detalhe do processo' })).toBeVisible();
+  const card = await looks();
+  await page.goto(`/processos/${cnj}`);
+  await expect(page.getByRole('heading', { level: 1, name: cnj })).toBeVisible();
+  expect(await looks()).toEqual(card);
+  expect(card.slice(0, 3)).toEqual(['40px', '2px', '0px']);
+});
+
+// Celular: nada da ficha pode passar da largura do card. Tablet: a tabela rola por dentro, sem alargar a página.
+test('the process card fits the phone and the Acervo fits the tablet', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, {
+    ...both, ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+  });
+  await page.goto('/processos/acervo');
+  await page.getByRole('button', { name: cnj, exact: true }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  for (const name of [/^Dados/, /^Pessoas/]) {
+    await detail.getByRole('tab', { name }).click();
+    await expect.poll(() => detail.locator('.pd-scroll').evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0);
+    expect(await detail.evaluate((card) => card.scrollLeft)).toBe(0);
+  }
+  await page.setViewportSize({ width: 820, height: 1000 });
+  await page.goto('/processos/acervo');
+  await expect(page.getByRole('button', { name: cnj, exact: true })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
 
 test('the non-modal process card and its modal keep separate keyboard behavior (REI-824)', async ({ page }) => {

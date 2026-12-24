@@ -151,7 +151,7 @@ function Board() {
           <div className="distribution-actions">
             <button
               type="button"
-              className="fs-btn"
+              className="fs-btn act-confirm"
               disabled={saveEligibility.isPending || !status.active}
               onClick={() => saveEligibility.mutate([...picked])}
             >
@@ -159,7 +159,7 @@ function Board() {
             </button>
             <button
               type="button"
-              className="fs-btn fs-btn-primary"
+              className="fs-btn act-advance"
               disabled={runPreview.isPending || !status.active || picked.size === 0}
               onClick={() => runPreview.mutate({ key: statusKey, subjects: [...picked], picked })}
             >

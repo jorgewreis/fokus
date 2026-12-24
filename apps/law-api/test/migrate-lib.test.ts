@@ -26,9 +26,12 @@ describe('migrador: funções puras', () => {
     expect(plan).toEqual({ pending: ['004_d.sql'], changed: ['002_b.sql'], unchecked: ['003_c.sql'] });
   });
 
-  it('aceita só --list e recusa argumento desconhecido', () => {
-    expect(parseMigrateArgs([])).toEqual({ list: false });
-    expect(parseMigrateArgs(['--list'])).toEqual({ list: true });
+  it('aceita só os argumentos conhecidos, um por vez', () => {
+    expect(parseMigrateArgs([])).toEqual({ list: false, checkData: false, protectData: false });
+    expect(parseMigrateArgs(['--list'])).toEqual({ list: true, checkData: false, protectData: false });
+    expect(parseMigrateArgs(['--check-data'])).toMatchObject({ checkData: true });
+    expect(parseMigrateArgs(['--protect-data'])).toMatchObject({ protectData: true });
+    expect(() => parseMigrateArgs(['--list', '--protect-data'])).toThrow(/um argumento/);
     expect(() => parseMigrateArgs(['--force'])).toThrow(/--force/);
   });
 });

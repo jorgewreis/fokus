@@ -64,7 +64,7 @@ async function assertHierarchy(page: Page, panel: ReturnType<Page['getByRole']>)
   await expect(header).toContainText('Situação: Aberta');
   await expect(header).toContainText('Servidora Sintética');
   await expect(panel.getByRole('region', { name: 'Dados do processo' })).toContainText('Réu Sintético');
-  await expect(panel.getByRole('button', { name: 'Pedir assinatura' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Registrar pedido de assinatura' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Salvar alterações' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth))
     .toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
@@ -94,6 +94,6 @@ test('closed task keeps Fechar as the available primary action', async ({ page }
   await expect(header.locator('.panel-detail-header__cnj-number')).toHaveText(cnj);
   await expect(header).toContainText('Situação: Encerrada');
   await expect(panel.getByRole('button', { name: 'Salvar alterações' })).toHaveCount(0);
-  await expect(panel.getByRole('button', { name: 'Pedir assinatura' })).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Registrar pedido de assinatura' })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: 'Fechar' })).toBeVisible();
 });

@@ -1,6 +1,10 @@
+import { expeditionDocuments, issuedNumbers, itemKey, pendingNumbers } from './document-numbers.js';
+import { expeditionSteps, stepKey } from './expedition-executor.js';
+import { signatureTaskIds } from './signature-tasks.js';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import {
+  LAW_SIGNATURE_STAGE,
   defaultLawTaskListPreferences,
   isLawTaskListPreferences,
   lawExpeditionListQuerySchema,
@@ -10,6 +14,7 @@ import {
   lawCentralLayoutSchema,
   defaultLawHomeLayout,
   isLawHomeLayout,
+  upgradeLawHomeLayout,
   lawHomeLayoutSchema,
   lawHomeUnitDefaultSchema,
   isLawHomeUnitDefault,
@@ -22,6 +27,7 @@ import {
   type LawExpeditionList,
   type LawExpeditionListQuery,
   type LawLegalPriorityCode,
+  type LawTaskDocument,
   type LawTaskDueStatus,
   type LawTaskList,
   type LawCentralLayout,
@@ -50,6 +56,9 @@ import {
 const TASK_VIEW = 'tasks';
 const CENTRAL_VIEW = 'central';
 const HOME_VIEW = 'home';
+const THEME_VIEW = 'theme';
+const THEME_CHOICES = ['system', 'light', 'dark'] as const;
+export type ThemeChoice = typeof THEME_CHOICES[number];
 type AssignmentCandidatePurpose = 'manual' | 'creation_rule';
 export type AssignmentCandidate = { subject: string; displayName: string | null; role: LawRole; openTasks: number };
 
@@ -108,7 +117,7 @@ type TaskRow = RowDataPacket & RankingColumns & {
 /** Grupo da página: no escopo agregado, a mesma expedição só se repete dentro do próprio espaço. */
 const groupOf = (spaceId: string, expeditionId: string | null): string => `${spaceId}\u0000${expeditionId ?? ''}`;
 // Uma saída da tabela de transições e o intervalo em que vale (REI-662: tabela versionada).
-type TransitionVersion = { code: string; name: string; validFrom: Date; validTo: Date | null };
+type TransitionVersion = { code: string; name: string; category: string; validFrom: Date; validTo: Date | null };
 type ExpeditionRow = RowDataPacket & {
   id: string; processId: string; cnjDigits: string; title: string | null; origin: string; priority: ExpeditionPriority;
   stageCode: string; stageName: string; stageCategory: WorkflowStageCategory; confidentialityLevel: number; createdAt: Date;
@@ -144,6 +153,10 @@ export function withLockedCards(layout: LawHomeLayout, unitDefault: LawHomeUnitD
   });
   return { ...layout, cards: [...layout.cards, ...restored] };
 }
+
+/** O número que a tarefa gerou ou, sem um próprio, o da expedição dela. */
+const documentOf = (own: Omit<LawTaskDocument, 'own'> | undefined, ofExpedition: Omit<LawTaskDocument, 'own'> | undefined): LawTaskDocument | null =>
+  (own ? { ...own, own: true } : ofExpedition ? { ...ofExpedition, own: false } : null);
 
 export class WorkListingService {
   constructor(
@@ -259,14 +272,22 @@ export class WorkListingService {
       ${visible.from}
         ${ranking.legalJoin}
       WHERE ${where}) AS scored) AS ranked
-      ORDER BY ${query.sort === 'due'
+      ORDER BY ${query.sort === 'nearest' ? 'ranked.openDueAt IS NULL, ranked.openDueAt, ranked.createdAt, ranked.spaceId, ranked.id' : query.sort === 'due'
         ? 'groupDueAt IS NULL, groupDueAt, groupCreatedAt, ranked.spaceId, ranked.expeditionId, ranked.openDueAt IS NULL, ranked.openDueAt, ranked.createdAt, ranked.id'
         : 'groupScore DESC, groupCreatedAt, ranked.spaceId, ranked.expeditionId, ranked.score DESC, ranked.createdAt, ranked.id'}
       LIMIT ${Number(pageSize)} OFFSET ${(page - 1) * pageSize}`,
     [day.start, day.start, day.end, ...ranking.columnValues, ...ranking.legalJoinValues, ...values]);
 
+    const numbering = await pendingNumbers(this.pool, session, rows.map((row) => row.id));
     const pageSpaces = [...new Set(rows.map((row) => row.spaceId))];
-    const [groups, priorities, transitions] = await Promise.all([
+    const groupRows = new Map<string, TaskRow>();
+    for (const row of rows) if (!groupRows.has(groupOf(row.spaceId, row.expeditionId))) groupRows.set(groupOf(row.spaceId, row.expeditionId), row);
+    const expeditions = [...groupRows.values()].flatMap((row) => (row.expeditionId ? [{ spaceId: row.spaceId, id: row.expeditionId }] : []));
+    const [issued, documents, steps, signing, groups, priorities, transitions] = await Promise.all([
+      issuedNumbers(this.pool, session, rows),
+      expeditionDocuments(this.pool, session, expeditions),
+      expeditionSteps(this.pool, session, expeditions),
+      signatureTaskIds(this.pool, session, rows.map((row) => row.id)),
       this.groupSummaries(session, role, scope, rows),
       this.legalPriorities(session, [...new Set(rows.map((row) => row.processId))]),
       // Cada espaço tem o próprio fluxo: as transições são lidas por espaço da página.
@@ -276,8 +297,6 @@ export class WorkListingService {
 
     await recordConfidentialAccess(this.pool, session, rows, 'task.list');
 
-    const groupRows = new Map<string, TaskRow>();
-    for (const row of rows) if (!groupRows.has(groupOf(row.spaceId, row.expeditionId))) groupRows.set(groupOf(row.spaceId, row.expeditionId), row);
 
     return {
       items: rows.map((row) => {
@@ -292,6 +311,8 @@ export class WorkListingService {
           stage: { code: row.stageCode, name: row.stageName, category: row.stageCategory },
           nextStages: (transitions.get(row.spaceId)?.get(`${row.workflowId}/${row.stageId}`) ?? [])
             .filter((route) => route.validFrom <= row.createdAt && (!route.validTo || route.validTo > row.createdAt))
+            // Só a tarefa marcada "É assinatura" vai para a assinatura; ela, por sua vez, só é concluída por quem assina.
+            .filter((route) => (signing.has(row.id) ? route.category !== 'completed' : route.code !== LAW_SIGNATURE_STAGE))
             .map(({ code, name }) => ({ code, name })),
           assignmentPending: Boolean(row.assignmentPending),
           allowSelfClaimWhenAllocated: Boolean(row.allowSelfClaimWhenAllocated),
@@ -303,6 +324,8 @@ export class WorkListingService {
           confidentialityLevel: row.confidentialityLevel as WorkItemConfidentialityLevel,
           updatedAt: row.updatedAt.toISOString(),
           ranking: explainRanking(row, due.dueStatus, ranking.weights.legalPriorityCap),
+          ...(numbering.has(row.id) ? { numbers: numbering.get(row.id)! } : {}),
+          document: documentOf(issued.get(itemKey(row.spaceId, row.id)), row.expeditionId ? documents.get(itemKey(row.spaceId, row.expeditionId)) : undefined),
         };
       }),
       groups: [...groupRows].map(([key, row]) => {
@@ -317,6 +340,8 @@ export class WorkListingService {
           overdue: Number(row.groupOverdue ?? 0),
           dueToday: Number(row.groupDueToday ?? 0),
           progress: progressOf(Number(summary?.completed ?? 0), Number(summary?.countable ?? 0)),
+          document: (row.expeditionId && documents.get(itemKey(row.spaceId, row.expeditionId))) || null,
+          step: row.expeditionId ? steps.get(stepKey(row.spaceId, row.expeditionId)) ?? null : null,
         };
       }),
       total: Number(filtered[0]?.total ?? 0),
@@ -351,9 +376,9 @@ export class WorkListingService {
     const visibility = processVisibilitySql('p', session, role);
     const base = `(SELECT wi.work_item_id AS id, p.process_id AS processId, p.cnj_digits AS cnjDigits,
         wi.title AS title,
-        wi.origin, wi.priority, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory,
+        wi.origin, wi.priority, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory, s.is_terminal AS closed,
         p.confidentiality_level AS confidentialityLevel, wi.created_at AS createdAt,
-        COALESCE(counts.tasks, 0) AS tasks, COALESCE(counts.completed, 0) AS completed,
+        COALESCE(counts.tasks, 0) + IF(s.is_terminal, 0, COALESCE(plan.waiting, 0)) AS tasks, COALESCE(counts.completed, 0) AS completed,
         COALESCE(counts.overdue, 0) AS overdue, COALESCE(counts.dueToday, 0) AS dueToday,
         COALESCE(counts.pendingConfirmation, 0) AS pendingConfirmation, COALESCE(counts.mine, 0) AS mine,
         counts.nextDueAt, doc.document_type AS documentType, doc.document_number AS documentNumber,
@@ -381,8 +406,10 @@ export class WorkListingService {
           AND cs.space_id = c.space_id AND cs.workflow_id = c.workflow_id AND cs.state_id = c.state_id
         WHERE c.organization_id = ? AND c.unit_id = ? AND c.space_id = ? AND c.parent_item_id IS NOT NULL
         GROUP BY c.parent_item_id) AS counts ON counts.expeditionId = wi.work_item_id
+      LEFT JOIN (SELECT expedition_id AS expeditionId, COUNT(*) AS waiting FROM law_expedition_plan_tasks
+        WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND task_id IS NULL GROUP BY expedition_id) AS plan ON plan.expeditionId = wi.work_item_id
       WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND ${visibility.sql}) AS expedition`;
-    const baseValues: SqlValue[] = [day.start, day.start, day.end, session.issuer, session.subject, ...scope, ...scope, ...visibility.values];
+    const baseValues: SqlValue[] = [day.start, day.start, day.end, session.issuer, session.subject, ...scope, ...scope, ...scope, ...visibility.values];
 
     const clauses: string[] = [];
     const values: SqlValue[] = [];
@@ -400,6 +427,7 @@ export class WorkListingService {
     if (query.due === 'overdue') add('overdue > 0');
     if (query.due === 'today') add('dueToday > 0');
     if (query.pending) add('pendingConfirmation > 0');
+    if (query.open) add('closed = FALSE');
     if (query.stage) add('stageCode = ?', query.stage);
     if (query.priority) add('priority = ?', query.priority);
     const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
@@ -414,6 +442,7 @@ export class WorkListingService {
       ORDER BY ${expeditionOrder[sort]} LIMIT ${Number(pageSize)} OFFSET ${(page - 1) * pageSize}`,
     [...baseValues, ...values]);
     await recordConfidentialAccess(this.pool, session, rows, 'expedition.list');
+    const steps = await expeditionSteps(this.pool, session, rows.filter((row) => !Number(row.closed)).map((row) => ({ spaceId, id: row.id })));
 
     return {
       items: rows.map((row) => ({
@@ -429,6 +458,7 @@ export class WorkListingService {
         dueToday: Number(row.dueToday),
         pendingConfirmation: Number(row.pendingConfirmation),
         progress: progressOf(Number(row.completed), Number(row.tasks)),
+        step: steps.get(stepKey(spaceId, row.id)) ?? null,
         nextDueAt: row.nextDueAt ? new Date(row.nextDueAt).toISOString() : null,
         createdAt: row.createdAt.toISOString(),
         confidentialityLevel: row.confidentialityLevel as WorkItemConfidentialityLevel,
@@ -479,7 +509,8 @@ export class WorkListingService {
   async readHomeLayout(session: LawSession): Promise<LawHomeLayout> {
     const stored = await this.readStored(session, HOME_VIEW);
     const unitDefault = await this.readUnitDefault(session);
-    const base = isLawHomeLayout(stored) ? stored : unitDefault ? { version: 1 as const, cards: unitDefault.cards } : defaultLawHomeLayout();
+    const base = isLawHomeLayout(stored) ? upgradeLawHomeLayout(stored)
+      : unitDefault ? { version: unitDefault.version, cards: unitDefault.cards } : defaultLawHomeLayout();
     return withLockedCards(base, unitDefault);
   }
 
@@ -488,7 +519,27 @@ export class WorkListingService {
     const locked = (await this.readUnitDefault(session))?.locked ?? [];
     const kept = new Set(layout.cards.map((card) => card.id));
     if (locked.some((id) => !kept.has(id))) throw new LockedCardRemovedError();
-    await this.writeStored(session, HOME_VIEW, layout);
+    await this.writeStored(session, HOME_VIEW, upgradeLawHomeLayout(layout));
+  }
+
+  /**
+   * Tema escolhido pela pessoa (REI-888): acompanha a pessoa em todas as unidades da organização. A tabela guarda uma
+   * linha por lotação; vence a escolha mais recente. `null`: nunca escolheu, e a tela usa o claro.
+   */
+  async readTheme(session: LawSession): Promise<{ choice: ThemeChoice | null }> {
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { choice: unknown }>>(`SELECT preferences->>'$.choice' AS choice
+      FROM law_user_view_preferences WHERE issuer = ? AND subject = ? AND organization_id = ? AND view_code = ?
+      ORDER BY updated_at DESC LIMIT 1`,
+    [session.issuer, session.subject, session.tenant.organizationId, THEME_VIEW]);
+    return { choice: THEME_CHOICES.find((item) => item === rows[0]?.choice) ?? null };
+  }
+
+  async saveTheme(session: LawSession, choice: ThemeChoice): Promise<void> {
+    // A data muda mesmo quando o valor se repete: é ela que diz qual lotação tem a escolha mais recente.
+    await this.pool.execute(`INSERT INTO law_user_view_preferences
+      (issuer, subject, organization_id, unit_id, view_code, preferences) VALUES (?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE preferences = VALUES(preferences), updated_at = CURRENT_TIMESTAMP(3)`,
+    [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, THEME_VIEW, JSON.stringify({ choice })]);
   }
 
   async readHomeSettings(session: LawSession, canManage: boolean): Promise<LawHomeSettings> {
@@ -501,9 +552,9 @@ export class WorkListingService {
     const row = rows[0];
     if (!row) return null;
     const parse = (value: unknown) => (typeof value === 'string' ? JSON.parse(value) : value);
-    const layout = parse(row.layout) as { cards?: unknown };
-    const found = { version: 1, cards: layout?.cards, locked: parse(row.locked_cards) };
-    return isLawHomeUnitDefault(found) ? found : null;
+    const layout = parse(row.layout) as { version?: unknown; cards?: unknown };
+    const found = { version: layout?.version ?? 1, cards: layout?.cards, locked: parse(row.locked_cards) };
+    return isLawHomeUnitDefault(found) ? upgradeLawHomeLayout(found) : null;
   }
 
   async saveUnitDefault(session: LawSession, value: LawHomeUnitDefault): Promise<void> {
@@ -511,7 +562,7 @@ export class WorkListingService {
     await this.pool.execute(`INSERT INTO law_home_unit_defaults (organization_id, unit_id, layout, locked_cards, updated_by)
       VALUES (?, ?, ?, ?, ?)
       ON DUPLICATE KEY UPDATE layout = VALUES(layout), locked_cards = VALUES(locked_cards), updated_by = VALUES(updated_by)`,
-    [session.tenant.organizationId, session.tenant.unitId, JSON.stringify({ version: 1, cards: value.cards }), JSON.stringify(value.locked), session.subject]);
+    [session.tenant.organizationId, session.tenant.unitId, JSON.stringify(upgradeLawHomeLayout({ version: value.version, cards: value.cards })), JSON.stringify(value.locked), session.subject]);
   }
 
   async clearUnitDefault(session: LawSession): Promise<void> {
@@ -625,8 +676,8 @@ export class WorkListingService {
   private async transitions(session: LawSession, spaceId: string, workflowIds: readonly string[]): Promise<Map<string, TransitionVersion[]>> {
     const result = new Map<string, TransitionVersion[]>();
     if (!workflowIds.length) return result;
-    const [rows] = await this.pool.execute<Array<RowDataPacket & { workflowId: string; fromId: string; code: string; name: string; validFrom: Date; validTo: Date | null }>>(`SELECT
-      tr.workflow_id AS workflowId, tr.from_state_id AS fromId, target.code, target.name,
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { workflowId: string; fromId: string; code: string; name: string; category: string; validFrom: Date; validTo: Date | null }>>(`SELECT
+      tr.workflow_id AS workflowId, tr.from_state_id AS fromId, target.code, target.name, target.category,
       tr.valid_from AS validFrom, tr.valid_to AS validTo
       FROM law_workflow_transitions AS tr
       JOIN law_workflow_states AS target ON target.organization_id = tr.organization_id AND target.unit_id = tr.unit_id
@@ -639,7 +690,7 @@ export class WorkListingService {
       ORDER BY target.position`, [session.tenant.organizationId, session.tenant.unitId, spaceId, ...workflowIds]);
     for (const row of rows) {
       const key = `${row.workflowId}/${row.fromId}`;
-      result.set(key, [...(result.get(key) ?? []), { code: row.code, name: row.name, validFrom: row.validFrom, validTo: row.validTo }]);
+      result.set(key, [...(result.get(key) ?? []), { code: row.code, name: row.name, category: row.category, validFrom: row.validFrom, validTo: row.validTo }]);
     }
     return result;
   }
@@ -698,6 +749,17 @@ export function registerWorkListingRoutes(app: FastifyInstance, pool: Pool, serv
     schema: { body: lawCentralLayoutSchema }, config: { permission: 'work.read' },
   }, async (request, reply) => {
     await service.saveCentralLayout(lawContext(request).session, request.body);
+    return reply.code(204).send();
+  });
+
+  // O tema vale em qualquer tela: basta ter perfil na unidade.
+  app.get('/me/view-preferences/theme', { config: { permission: 'authorized' } }, async (request) => service.readTheme(lawContext(request).session));
+
+  app.put<{ Body: { choice: ThemeChoice } }>('/me/view-preferences/theme', {
+    schema: { body: { type: 'object', additionalProperties: false, required: ['choice'], properties: { choice: { type: 'string', enum: [...THEME_CHOICES] } } } },
+    config: { permission: 'authorized' },
+  }, async (request, reply) => {
+    await service.saveTheme(lawContext(request).session, request.body.choice);
     return reply.code(204).send();
   });
 

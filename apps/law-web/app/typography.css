@@ -4,13 +4,14 @@
   --law-font-text: "Google Sans", Arial, sans-serif;
   --law-font-mono: "JetBrains Mono", ui-monospace, monospace;
 
-  --law-text-title: light-dark(#3b1f5c, oklch(0.863 0.081 301.7));
-  --law-text-main: light-dark(#1e1a26, oklch(0.913 0.024 299.8));
-  --law-text-support: light-dark(#6b6676, oklch(0.731 0.026 299.8));
-  --law-text-error: light-dark(#b0463a, oklch(0.721 0.141 29.1));
+  /* No tema escuro, título é branco levemente frio, igual ao do Início; o lilás fica para o que se clica (Jorge, 23/12/2026). */
+  --law-text-title: light-dark(#3b1f5c, #f7fbff);
+  --law-text-main: light-dark(#1e1a26, #f7fbff);
+  --law-text-support: var(--law-ink-soft);
+  --law-text-error: light-dark(#a03a2f, oklch(0.81 0.105 27));
   --law-text-warning: light-dark(#7f5a00, oklch(0.749 0.102 80.7));
-  --law-text-success: light-dark(#5f6d1a, oklch(0.741 0.106 118.8));
-  --law-text-link: light-dark(#3b1f5c, oklch(0.863 0.081 301.7));
+  --law-text-success: var(--law-green);
+  --law-text-link: var(--law-primary);
 
   --law-alert-error-bg: light-dark(#f7e3e0, oklch(0.314 0.02 27.8));
   --law-alert-error-ink: light-dark(#8e2f25, oklch(0.783 0.127 29.3));
@@ -18,11 +19,11 @@
   --law-alert-warning-bg: light-dark(#fbf0c4, oklch(0.301 0.052 95.6));
   --law-alert-warning-ink: light-dark(#5c4300, oklch(0.81 0.082 84.4));
   --law-alert-warning-border: light-dark(#ebd998, oklch(0.342 0.06 94.5));
-  --law-alert-success-bg: light-dark(#f1f4dc, oklch(0.3 0.029 112.8));
+  --law-alert-success-bg: light-dark(#f1f4dc, oklch(0.3 0.04 235));
   --law-alert-success-ink: light-dark(#4f5a14, oklch(0.784 0.092 118.2));
-  --law-alert-success-border: light-dark(#dde2bc, oklch(0.334 0.046 113.5));
-  --law-alert-info-bg: light-dark(#ece6f3, oklch(0.313 0.017 306.7));
-  --law-alert-info-ink: light-dark(#3b1f5c, oklch(0.863 0.081 301.7));
+  --law-alert-success-border: light-dark(#dde2bc, oklch(0.334 0.04 235));
+  --law-alert-info-bg: light-dark(#ece6f3, oklch(0.313 0.028 250));
+  --law-alert-info-ink: var(--law-primary);
   --law-alert-info-border: light-dark(#d9cfe8, oklch(0.351 0.032 303.8));
 
   --law-fs-number-xl: 40px;
@@ -50,6 +51,11 @@
   --law-fs-small: 13px;
   --law-fs-label: 12px;
   --law-fs-tag: 11px;
+  /* Escala de destaque do painel de Início (REI-889, modelo aprovado em 21/12/2026). Estende a escala acima, não a substitui:
+     título de página 46px, título de cartão 25px e número do indicador 56px, todos em Bebas Neue com espaçamento positivo. */
+  --law-fs-page-title-lg: 46px;
+  --law-fs-card-title-lg: 25px;
+  --law-fs-number-hero: 56px;
   font-family: var(--law-font-text);
 }
 body { font-family: var(--law-font-text); }

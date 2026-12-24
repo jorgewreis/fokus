@@ -124,7 +124,7 @@ export function InclusionsBlock({ processId, canManage }: { processId: string; c
                 <li key={inclusion.includedSubject}>
                   <span>{label}</span>
                   <span className="processes-inclusion-meta">{validityLabel(inclusion, shortDate)}</span>
-                  <button type="button" className="fs-btn" disabled={busy}
+                  <button type="button" className="fs-btn act-interrupt" disabled={busy}
                     onClick={() => void revoke(inclusion.includedSubject, label)}>
                     Revogar
                   </button>
@@ -151,7 +151,7 @@ export function InclusionsBlock({ processId, canManage }: { processId: string; c
           </label>
           {error && <span className="processes-error" role="alert">{error}</span>}
           <div className="processes-actions">
-            <button type="submit" className="fs-btn fs-btn-primary" disabled={busy || !subject}>Conceder inclusão</button>
+            <button type="submit" className="fs-btn act-confirm" disabled={busy || !subject}>Conceder inclusão</button>
           </div>
         </form>
       )}

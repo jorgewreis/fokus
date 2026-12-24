@@ -209,9 +209,9 @@ export function ProcessSheet({
   function editor(field: Field): ReactNode {
     const actions = (
       <div className="pd-actions">
-        <button type="submit" className="fs-btn fs-btn-primary" disabled={saving
+        <button type="submit" className="fs-btn act-confirm" disabled={saving
           || (field === 'class' && !clearClass && !classValue)}>Salvar</button>
-        <button type="button" className="fs-btn" onClick={cancel}>Cancelar</button>
+        <button type="button" className="fs-btn act-cancel" onClick={cancel}>Cancelar</button>
       </div>
     );
     const body: Record<Field, ReactNode> = {
@@ -240,8 +240,8 @@ export function ProcessSheet({
           <div className="pd-line">
             <input type="text" inputMode="numeric" aria-label="Número da classe na tabela do CNJ" placeholder="Número da classe"
               value={classInput} onChange={(event) => setClassInput(event.target.value)} />
-            <button type="button" className="fs-btn" disabled={!CODE.test(classInput.trim())} onClick={() => void applyClassNumber()}>Usar número</button>
-            {classText && <button type="button" className="pd-link" onClick={() => { setClearClass(true); setClassValue(null); }}>Limpar</button>}
+            <button type="button" className="fs-btn act-mark" disabled={!CODE.test(classInput.trim())} onClick={() => void applyClassNumber()}>Usar número</button>
+            {classText && <button type="button" className="fs-btn act-clear act-sm pd-link" onClick={() => { setClearClass(true); setClassValue(null); }}>Limpar</button>}
           </div>
         </>
       ),
@@ -260,7 +260,7 @@ export function ProcessSheet({
           <div className="pd-line">
             <input type="text" inputMode="numeric" aria-label="Número do assunto na tabela do CNJ" placeholder="Número do assunto"
               value={subjectInput} onChange={(event) => setSubjectInput(event.target.value)} />
-            <button type="button" className="fs-btn" disabled={!CODE.test(subjectInput.trim())} onClick={() => void addSubject()}>Adicionar assunto</button>
+            <button type="button" className="fs-btn act-add" disabled={!CODE.test(subjectInput.trim())} onClick={() => void addSubject()}>Adicionar assunto</button>
           </div>
           <p className="pd-help">Informar um assunto inicia a substituição da lista gravada.</p>
           {subjects.some((entry) => entry.code === null) && (
@@ -289,7 +289,7 @@ export function ProcessSheet({
                   <option key={code} value={code}>{legalPriorityLabels[code]}</option>
                 ))}
               </select>
-              <button type="button" className="fs-btn" disabled={priorityChoice === ''}
+              <button type="button" className="fs-btn act-add" disabled={priorityChoice === ''}
                 onClick={() => { setPriorities((current) => [...current, priorityChoice as LawLegalPriorityCode]); setPriorityChoice(''); }}>
                 Adicionar
               </button>
@@ -323,10 +323,10 @@ export function ProcessSheet({
             . Aceite para gravar na unidade ou mantenha a escolha manual.
           </p>
           <div className="pd-actions">
-            <button type="button" className="fs-btn fs-btn-primary" disabled={confirming} onClick={() => void acceptDatajudSuggestion()}>
+            <button type="button" className="fs-btn act-confirm" disabled={confirming} onClick={() => void acceptDatajudSuggestion()}>
               Aceitar
             </button>
-            <button type="button" className="fs-btn" disabled={confirming} onClick={() => open('situation')}>
+            <button type="button" className="fs-btn act-cancel" disabled={confirming} onClick={() => open('situation')}>
               Manter manual
             </button>
           </div>

@@ -10,7 +10,7 @@
     <link rel="stylesheet" href="/marketing/products/fokus-law.css?v=20261013-law-horizontal-overflow-v1" />
     <link rel="stylesheet" href="/auth/checkout.css?v=20261014-shared-register-consent-links-v2" />
     <link rel="stylesheet" href="/auth/recuperar-senha.css?v=20261014-shared-auth-card-v1" />
-    <link rel="stylesheet" href="/auth/entrar.css?v=20261214-unidade-v1" />
+    <link rel="stylesheet" href="/auth/entrar.css?v=20261224-mostrar-senha-v1" />
     <script>
       // Abertura animada em toda entrada na tela (pedido de 10/12/2026), exceto com movimento reduzido.
       (function () {
@@ -55,11 +55,18 @@
             <input class="fs-form-control field-size-md" id="login-cpf" name="cpf" inputmode="numeric" maxlength="14" autocomplete="username" placeholder="000.000.000-00" aria-describedby="login-cpf-error message" required />
             <span class="form-message law-recovery-message law-field-message" id="login-cpf-error" data-state="error" role="alert" hidden></span>
           </label>
-          <label class="form-field" for="login-password">
-            <span class="fs-form-label">Senha</span>
-            <input class="fs-form-control field-size-md" id="login-password" name="password" type="password" autocomplete="current-password" minlength="7" aria-describedby="login-password-error message" required />
+          <div class="form-field">
+            <label class="fs-form-label" for="login-password">Senha</label>
+            <span class="law-login-senha">
+              <input class="fs-form-control field-size-md" id="login-password" name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" minlength="7" aria-describedby="login-password-error message" required />
+              <button type="button" class="law-login-olho" id="login-password-toggle" aria-label="Mostrar senha" aria-pressed="false" aria-controls="login-password" title="Mostrar senha">
+                <!-- Ícones eye e eye-off do Fokus Icons (fokus-styles). -->
+                <svg class="law-login-olho-ver" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="law-login-olho-ocultar" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>
+              </button>
+            </span>
             <span class="form-message law-recovery-message law-field-message" id="login-password-error" data-state="error" role="alert" hidden></span>
-          </label>
+          </div>
           <button class="fs-btn fs-btn-primary law-submit" type="submit">Entrar</button>
         </form>
         <div id="student-signup" class="law-login-estudantes" hidden>
@@ -80,6 +87,6 @@
     <div class="law-login-nome law-login-nome--lead" aria-hidden="true"><b>Fokus Lead</b><span>Gestão Imobiliária</span></div>
     <script src="/auth/login-validation.js?v=20261211-login-validacao-v1"></script>
     <script src="/auth/login-unidade.js?v=20261214-unidade-v1"></script>
-    <script src="/auth/entrar.js?v=20261214-unidade-v1"></script>
+    <script src="/auth/entrar.js?v=20261224-mostrar-senha-v1"></script>
   </body>
 </html>

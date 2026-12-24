@@ -90,7 +90,7 @@ export function PersonDialog({ target, canManage, canDelete = false, onCancel, o
         <div className="people-dialog__state">
           <h2>{title}</h2>
           <p className="panel-error" role="alert">Não foi possível abrir a ficha. Tente de novo em instantes.</p>
-          <div className="panel-actions"><Button onClick={onCancel}>Fechar</Button></div>
+          <div className="panel-actions"><Button action="cancel" onClick={onCancel}>Fechar</Button></div>
         </div>
       )}
       {loaded.status === 'ready' && (
@@ -541,7 +541,7 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
                 {[address.street + (address.number ? `, ${address.number}` : ''), address.complement, address.district, `${address.city}/${address.state}`, address.postalCode]
                   .filter(Boolean).join(' · ')}
                 <ProvenanceTag value={address} />
-                {canVerify && address.source && !address.verifiedAt ? <Button appearance="subtle" onClick={() => void verifyContact('addresses', index)} isDisabled={saving}>Marcar como conferido</Button> : null}
+                {canVerify && address.source && !address.verifiedAt ? <Button action="mark" onClick={() => void verifyContact('addresses', index)} isDisabled={saving}>Marcar como conferido</Button> : null}
               </EntryItem>
             ))}
           </EntryItems>
@@ -579,7 +579,7 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
                 onPrimary={() => makePrimary('phones', index)} onEdit={() => editEntry('phones', index)} onRemove={() => removeEntry('phones', index)}>
                 <strong>{phone.number}</strong>{phone.category ? <span> · {phone.category === 'mobile' ? 'Celular' : 'Fixo'}</span> : null}{phone.label ? <span> · {phone.label}</span> : null}
                 <ProvenanceTag value={phone} />
-                {canVerify && phone.source && !phone.verifiedAt ? <Button appearance="subtle" onClick={() => void verifyContact('phones', index)} isDisabled={saving}>Marcar como conferido</Button> : null}
+                {canVerify && phone.source && !phone.verifiedAt ? <Button action="mark" onClick={() => void verifyContact('phones', index)} isDisabled={saving}>Marcar como conferido</Button> : null}
               </EntryItem>
             ))}
           </EntryItems>
@@ -606,7 +606,7 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
                 onPrimary={() => makePrimary('whatsapps', index)} onEdit={() => editEntry('whatsapps', index)} onRemove={() => removeEntry('whatsapps', index)}>
                 <strong>{channel.number}</strong>{categoryOfNumber(phoneDigitsOf(channel.number)) === 'mobile' ? <span> · celular</span> : null}{channel.label ? <span> · {channel.label}</span> : null}
                 <ProvenanceTag value={channel} />
-                {canVerify && channel.source && !channel.verifiedAt ? <Button appearance="subtle" onClick={() => void verifyContact('whatsapps', index)} isDisabled={saving}>Marcar como conferido</Button> : null}
+                {canVerify && channel.source && !channel.verifiedAt ? <Button action="mark" onClick={() => void verifyContact('whatsapps', index)} isDisabled={saving}>Marcar como conferido</Button> : null}
               </EntryItem>
             ))}
           </EntryItems>
@@ -628,7 +628,7 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
                 onEdit={() => editEntry('emails', index)} onRemove={() => removeEntry('emails', index)}>
                 {email.address}
                 <ProvenanceTag value={email} />
-                {canVerify && email.source && !email.verifiedAt ? <Button appearance="subtle" onClick={() => void verifyContact('emails', index)} isDisabled={saving}>Marcar como conferido</Button> : null}
+                {canVerify && email.source && !email.verifiedAt ? <Button action="mark" onClick={() => void verifyContact('emails', index)} isDisabled={saving}>Marcar como conferido</Button> : null}
               </EntryItem>
             ))}
           </EntryItems>
@@ -718,16 +718,16 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
         <div className="panel-error" role="alert">
           <p>Já existe {homonyms.length === 1 ? 'uma pessoa cadastrada' : 'mais de uma pessoa cadastrada'} com este nome na unidade. Confira antes de cadastrar de novo para não duplicar o cadastro.</p>
           <div className="panel-actions">
-            <Button appearance="subtle" onClick={() => setHomonyms(null)} isDisabled={saving}>Voltar e conferir</Button>
-            <Button appearance="primary" onClick={() => void submit(null, true)} isDisabled={saving}>{person ? 'Salvar mesmo assim' : 'Cadastrar mesmo assim'}</Button>
+            <Button action="back" onClick={() => setHomonyms(null)} isDisabled={saving}>Voltar e conferir</Button>
+            <Button action={person ? 'confirm' : 'create'} onClick={() => void submit(null, true)} isDisabled={saving}>{person ? 'Salvar mesmo assim' : 'Cadastrar mesmo assim'}</Button>
           </div>
         </div>
       )}
       {tried && Object.keys(problems).length > 0 && <p className="panel-error" role="alert">Corrija os campos destacados antes de salvar.</p>}
       {problem && <p className="panel-error" role="alert">{problem}</p>}
       <div className="panel-actions">
-        <Button appearance="subtle" onClick={onCancel} isDisabled={saving}>{editable ? 'Cancelar' : 'Fechar'}</Button>
-        {editable && <Button type="submit" appearance="primary" isDisabled={saving}>{person ? 'Salvar alterações' : 'Cadastrar'}</Button>}
+        <Button action="cancel" onClick={onCancel} isDisabled={saving}>{editable ? 'Cancelar' : 'Fechar'}</Button>
+        {editable && <Button action={person ? 'confirm' : 'create'} type="submit" isDisabled={saving}>{person ? 'Salvar alterações' : 'Cadastrar'}</Button>}
       </div>
       {person && canDelete && processes.status === 'ready' && processes.data.processes.length === 0 && (
         <div className="people-form__section">
@@ -735,12 +735,12 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
             <>
               <p className="panel-error" role="alert">Excluir {person.fullName}? O cadastro, com documentos e contatos, será apagado e não poderá ser recuperado.</p>
               <div className="panel-actions">
-                <Button appearance="subtle" onClick={() => setConfirmingDelete(false)} isDisabled={saving}>Manter a pessoa</Button>
-                <Button appearance="primary" onClick={() => void remove()} isDisabled={saving}>Confirmar exclusão</Button>
+                <Button action="cancel" onClick={() => setConfirmingDelete(false)} isDisabled={saving}>Manter a pessoa</Button>
+                <Button action="delete-final" onClick={() => void remove()} isDisabled={saving}>Confirmar exclusão</Button>
               </div>
             </>
           ) : (
-            <Button appearance="subtle" onClick={() => setConfirmingDelete(true)} isDisabled={saving}>Excluir pessoa</Button>
+            <Button action="delete" onClick={() => setConfirmingDelete(true)} isDisabled={saving}>Excluir pessoa</Button>
           )}
         </div>
       )}
@@ -757,12 +757,12 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
           <div className="panel-error" role="alert">
             <p>Há alterações na ficha que ainda não foram salvas. Abrir outra ficha as descarta.</p>
             <div className="panel-actions">
-              <Button appearance="subtle" onClick={() => setLeaving(null)}>Continuar nesta ficha</Button>
-              <Button appearance="primary" onClick={() => onNavigate?.(leaving)}>Descartar e abrir</Button>
+              <Button action="back" onClick={() => setLeaving(null)}>Continuar nesta ficha</Button>
+              <Button action="interrupt" onClick={() => onNavigate?.(leaving)}>Descartar e abrir</Button>
             </div>
           </div>
         )}
-        <div className="panel-actions"><Button appearance="subtle" onClick={onCancel}>Fechar</Button></div>
+        <div className="panel-actions"><Button action="cancel" onClick={onCancel}>Fechar</Button></div>
       </div>
     )}
     </>

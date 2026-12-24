@@ -24,8 +24,10 @@
 .task-card .task-cnj { flex-wrap: wrap; white-space: normal; }
 
 /* Quadro, opção 3 (REI-631): cartão compacto, status por ícone e ações num menu por cartão. */
-.task-card { gap: 3px; padding: 7px 8px; font-size: 12.5px; }
+.task-card { gap: 5px; padding: 9px 10px; font-size: 12.5px; }
 .task-card__head { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
 .task-card__status { color: var(--task-accent); font-size: 13px; line-height: 1; }
-.task-card__head .task-card__title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
-.task-card__meta { font-size: 11.5px; }
+.task-card__head .task-card__title { flex: 1; min-width: 0; font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.task-card__expedition { color: var(--law-ink-soft); font-size: 12px; }
+.task-card__expedition b { color: var(--law-ink); font-weight: 600; }
+.task-card__meta { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; width: 100%; font-size: 12px; }

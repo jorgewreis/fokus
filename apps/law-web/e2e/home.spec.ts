@@ -25,9 +25,9 @@ test.describe('touch controls for the general dashboard', () => {
     await page.getByText('Ajustar disposição', { exact: true }).tap();
     await page.getByRole('combobox', { name: 'Cartão' }).selectOption(locked.id);
     await page.getByRole('button', { name: 'Aumentar largura' }).tap();
-    await expect(page.getByRole('status').filter({ hasText: '4 colunas e 2 linhas' })).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: '4 colunas e 3 linhas' })).toBeVisible();
     await expect.poll(() => calls.find((call) => call.key === 'PUT /me/view-preferences/home')?.body)
-      .toMatchObject({ cards: expect.arrayContaining([expect.objectContaining({ ...locked, w: 4 })]) });
+      .toMatchObject({ cards: expect.arrayContaining([expect.objectContaining({ ...locked, w: 4, h: 3 })]) });
     const fixedCard = page.getByRole('article').filter({ has: page.getByRole('img', { name: 'Cartão fixado pela chefia' }) });
     await expect(fixedCard.getByRole('button', { name: /Remover o cartão/ })).toHaveCount(0);
   });
@@ -55,9 +55,12 @@ test('shows the unit, the user and the access of the real session', async ({ pag
   await expect(page).toHaveTitle('Fokus Law | Vara');
   // A raiz é o Painel geral, com os cartões que a pessoa escolheu.
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Bom dia|Boa tarde|Boa noite), Chefia$/, level: 1 })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Contexto da unidade' })).toContainText('Unidade Sintética');
-  await expect(page.getByRole('group', { name: 'Sua sessão' })).toContainText('Chefia Sintética');
+  // Só o primeiro nome no card do menu; o inteiro fica na dica (Jorge, 24/12/2026).
+  const person = page.getByRole('group', { name: 'Sua sessão' }).locator('strong');
+  await expect(person).toHaveText('Chefia');
+  await expect(person).toHaveAttribute('title', 'Chefia Sintética');
   // A Agenda é de consulta para quem lê qualquer coisa, então Gestão do Sistema aparece no trilho (REI-716).
   await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('button', { name: 'Sistema' })).toHaveCount(1);
   await expect(page.getByRole('navigation', { name: 'Navegação principal' }).locator('.module-panel__link')).toHaveText(['Painel geral']);
@@ -113,13 +116,13 @@ test('offers a retry when the service fails', async ({ page }) => {
 
   replies['GET /auth/session'] = signedIn['GET /auth/session']!;
   await page.getByRole('button', { name: 'Tentar novamente' }).click();
-  await expect(page.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Bom dia|Boa tarde|Boa noite), Chefia$/, level: 1 })).toBeVisible();
 });
 
 test('offers a visible skip link and focusable navigation', async ({ page }) => {
   await mockApi(page, withHome(signedIn));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Bom dia|Boa tarde|Boa noite), Chefia$/, level: 1 })).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Pular para o conteúdo' })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -133,3 +136,23 @@ test('keeps the light theme even when the saved preference says dark, and offers
   await page.getByRole('button', { name: 'Display' }).click();
   await expect(page.getByRole('button', { name: /^Tema/ })).toHaveCount(0);
 });
+
+for (const theme of ['light', 'dark']) {
+  test(`shows the official symbol in the menu, mobile header and sign-in, ${theme} theme (REI-890)`, async ({ page }) => {
+    await page.addInitScript((value) => localStorage.setItem('fokus-law.theme', value), theme);
+    await mockApi(page, withHome(signedIn));
+    const loaded = (img: HTMLImageElement) => img.complete && img.naturalWidth >= img.width * 2;
+    await page.goto('/');
+    await expect(page.locator('html')).toHaveAttribute('data-law-theme', theme);
+    const brand = page.getByRole('link', { name: 'Fokus Law, início' });
+    const menu = page.locator('.app-sidebar .law-navigation__brand');
+    await expect(menu).toContainText('Gestão Jurídica • SaaS Penal');
+    await expect.poll(() => menu.locator('img').evaluate(loaded)).toBe(true);
+    await expect(menu.locator('img')).toHaveAttribute('alt', '');
+    await page.setViewportSize({ width: 375, height: 800 });
+    await expect(brand).toHaveText('FOKUS LAW');
+    await expect.poll(() => brand.locator('img').evaluate(loaded)).toBe(true);
+    await page.goto('/signed-out');
+    await expect.poll(() => page.getByRole('img', { name: 'Fokus', exact: true }).evaluate(loaded)).toBe(true);
+  });
+}

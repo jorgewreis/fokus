@@ -1,4 +1,5 @@
 import { isLawProcessRegistration, isValidCnjNumber, type LawExpeditionTemplateTaskInput, type LawProcessRegistration } from '@fokus/contracts';
+import { templateCondition, templateQuestion, type LawTemplateQuestionInput } from '@fokus/contracts';
 import { LAW_ROLES, type LawRole } from './authorization.js';
 import { validateExpeditionTemplateInput } from './expeditions.js';
 import { plain } from './sector-moves.js';
@@ -59,7 +60,8 @@ export interface InitialLoadExpeditionTemplate {
   questions?: string[];
 }
 
-export type InitialLoadProcessSector = 'Cartório' | 'Gabinete';
+/** Nome de um setor ativo da unidade (REI-932). */
+export type InitialLoadProcessSector = string;
 export type InitialLoadProcess = LawProcessRegistration & { sector?: InitialLoadProcessSector };
 
 export interface InitialLoadInput {
@@ -175,7 +177,7 @@ export const initialLoadSchema: Schema = obj({
     subjects: opt(list(str(255), 50)),
     subjectCodes: opt(list(int(0, Number.MAX_SAFE_INTEGER), 50)),
     legalPriorities: opt(list(str(64), 20)),
-    sector: opt(oneOf('Cartório', 'Gabinete')),
+    sector: opt(str(80)),
   }), 100_000)),
 });
 
@@ -269,7 +271,7 @@ export const SKIP_REASONS = {
   ambiguous_in_unit: 'há mais de um ativo com esse nome na unidade',
   invalid_cnj: 'número CNJ inválido (formato ou dígito verificador)',
   invalid_process: 'cadastro do processo fora das regras (classe, assuntos, prioridades legais)',
-  sectors_missing: 'a unidade não tem Cartório e Gabinete ativos no mesmo espaço',
+  sectors_missing: 'a unidade não tem um setor ativo com esse nome no espaço do setor inicial',
   process_unreadable: 'o processo já existe e não pôde ser lido pela carga',
   confidential_not_queued: 'processo com sigilo: cadastrado, mas não vai à consulta externa (DataJud)',
   parent_not_loaded: 'o registro de que este depende foi pulado',
@@ -425,16 +427,16 @@ export const sameTerms = (left: TaskModelTerms, right: TaskModelTerms): boolean 
   && left.overdueDaysPerLevel === right.overdueDaysPerLevel && left.rules === right.rules;
 
 /** Tarefas e perguntas do modelo de expedição em forma canônica (entrada padrão "always", condições explícitas). */
-export function canonicalTemplate(tasks: readonly LawExpeditionTemplateTaskInput[], questions: readonly string[] = []): string {
+export function canonicalTemplate(tasks: readonly LawExpeditionTemplateTaskInput[], questions: readonly LawTemplateQuestionInput[] = []): string {
   return JSON.stringify({
     tasks: tasks.map((task) => {
       const entry = task.entry ?? 'always';
       const conditions = entry !== 'conditional' ? []
         : (task.conditions ?? (task.question !== undefined ? [{ question: task.question, answer: 'yes' as const }] : []))
-          .map((condition, index) => ({ question: condition.question, answer: condition.answer, join: index === 0 ? null : condition.join ?? 'and' }));
+          .map((condition, index) => ({ ...templateCondition(condition), join: index === 0 ? null : condition.join ?? 'and' }));
       return { title: task.title, dueInDays: task.dueInDays, entry, conditions };
     }),
-    questions: [...questions],
+    questions: questions.map(templateQuestion),
   });
 }
 

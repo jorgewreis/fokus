@@ -13,7 +13,6 @@ import {
   lawWorkItemSchema,
   lawTaskWorkItemSchema,
   isWorkItemConfidentialityLevel,
-  isWorkItemCustomFieldValue,
 } from '@fokus/contracts';
 
 const validItem = {
@@ -49,22 +48,7 @@ describe('work management schema and contracts', () => {
     assert.equal(isLawTaskWorkItem({ ...validItem, dueAt: null }), false);
     assert.equal(isLawWorkItem({ ...validItem, dueAt: 'not-a-date' }), false);
     assert.equal(isLawWorkItem({ ...validItem, attachedDocument: 'not allowed in this contract' }), false);
-    assert.equal(isLawWorkItem({ ...validItem, customFieldValues: [
-      { fieldId: 'field-a', fieldType: 'integer', value: 3 },
-    ] }), true);
-    assert.equal(isLawWorkItem({ ...validItem, customFieldValues: [
-      { fieldId: 'field-a', fieldType: 'integer', value: '3' },
-    ] }), false);
-  });
-
-  it('validates custom field values against their configured field type', () => {
-    assert.equal(isWorkItemCustomFieldValue({ fieldId: 'field-a', fieldType: 'integer', value: 3 }), true);
-    assert.equal(isWorkItemCustomFieldValue({ fieldId: 'field-a', fieldType: 'integer', value: 3.1 }), false);
-    assert.equal(isWorkItemCustomFieldValue({ fieldId: 'field-a', fieldType: 'date', value: '2026-02-28' }), true);
-    assert.equal(isWorkItemCustomFieldValue({ fieldId: 'field-a', fieldType: 'date', value: '2026-02-31' }), false);
-    assert.equal(isWorkItemCustomFieldValue({ fieldId: 'field-a', fieldType: 'multi_select', value: ['a', 'b'] }), true);
-    assert.equal(isWorkItemCustomFieldValue({ fieldId: 'field-a', fieldType: 'multi_select', value: ['a', 2] }), false);
-    assert.equal(isWorkItemCustomFieldValue({ fieldId: 'field-a', fieldType: 'text', value: 'x', extra: true }), false);
+    assert.equal(isLawWorkItem({ ...validItem, customFieldValues: [] }), false);
   });
 
   it('exposes a Fastify-compatible strict JSON schema for work items', async () => {
@@ -74,14 +58,6 @@ describe('work management schema and contracts', () => {
     await app.ready();
     try {
       assert.equal((await app.inject({ method: 'POST', url: '/items', payload: validItem })).statusCode, 200);
-      assert.equal((await app.inject({
-        method: 'POST', url: '/items',
-        payload: { ...validItem, customFieldValues: [{ fieldId: 'field-a', fieldType: 'integer', value: 3 }] },
-      })).statusCode, 200);
-      assert.equal((await app.inject({
-        method: 'POST', url: '/items',
-        payload: { ...validItem, customFieldValues: [{ fieldId: 'field-a', fieldType: 'integer', value: 'not-an-integer' }] },
-      })).statusCode, 400);
       assert.equal((await app.inject({
         method: 'POST', url: '/items', payload: { ...validItem, confidentialityLevel: 6 },
       })).statusCode, 400);

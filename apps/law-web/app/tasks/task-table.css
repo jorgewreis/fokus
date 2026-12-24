@@ -1,28 +1,60 @@
 /* Regras vindas de tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
 .task-table tr.is-changed td { background: var(--task-changed); }
 .task-group th { height: 40px; background: var(--task-soft); font-weight: 500; }
-.task-group__line { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+.task-group__line { display: flex; align-items: center; gap: 8px 18px; padding: 6px 0; }
 .task-group__line button { display: inline-flex; align-items: center; gap: 8px; padding: 4px 0; border: 0; color: var(--law-ink); background: transparent; font-weight: 600; text-align: left; cursor: pointer; }
-.task-progress { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--law-ink-soft); font-weight: 400; }
-.task-progress progress { width: 120px; height: 6px; accent-color: var(--law-accent-strong); }
+.task-group__line .task-menu-trigger { justify-content: center; margin: 0; }
+.task-group__line > button:not(.task-menu-trigger) { flex: 0 1 auto; font-size: 13.5px; }
+.task-group__line .expedition-step { flex: 0 1 300px; }
+.task-group__details { font-size: 12px; }
+.task-group__line > :is(.task-due--overdue, .task-due--today) { white-space: nowrap; }
 .task-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .task-due--today { color: var(--task-today); font-weight: 500; }
 .task-ranking td { padding: 8px 8px 8px 42px; background: var(--task-soft); font-size: 12px; }
 .task-ranking p, .task-ranking ul { margin: 2px 0; }
 .task-assignee { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .task-changed { margin-left: 8px; padding: 1px 6px; border: 1px solid currentColor; border-radius: var(--law-radius-xs); color: var(--task-today); font-size: 11px; }
-.task-menu-trigger { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 6px; border: 0; border-radius: var(--law-radius-sm); background: transparent; color: var(--law-ink-soft); cursor: pointer; vertical-align: middle; }
-.task-menu-trigger:hover, .task-menu-trigger[aria-expanded='true'] { background: light-dark(rgb(59 31 92 / .08), oklch(0.863 0.081 301.7 / 0.08)); }
-.task-menu-trigger:focus-visible { outline: 2px solid var(--task-accent); outline-offset: 1px; }
-.task-menu-panel { padding: 4px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); background: var(--law-surface); box-shadow: 0 4px 12px light-dark(rgba(0, 0, 0, 0.12), oklch(0 0 300 / 0.264)); }
-.task-menu-panel ul { margin: 0; padding: 0; list-style: none; }
-.task-menu-panel li { list-style: none; }
-.task-menu-panel li::marker { content: ''; }
-.task-menu-panel button { width: 100%; padding: 6px 8px; border: 0; border-radius: var(--law-radius-xs); background: transparent; color: var(--law-ink); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
-.task-menu-panel button:hover:not(:disabled), .task-menu-panel button:focus-visible { background: var(--task-soft); }
-.task-menu-panel button:disabled { color: var(--law-ink-soft); cursor: default; }
 
 /* Lista, opção 3 (REI-631): ícone de status na tarefa e um menu "⋯" por linha e por expedição. */
-.task-status { display: inline-flex; align-items: center; justify-content: center; width: 16px; margin-right: 6px; color: var(--task-accent); font-size: 12.5px; text-align: center; }
+.task-status { display: inline-flex; align-items: center; justify-content: center; width: 16px; margin-right: 6px; color: var(--task-accent); font-size: 12.5px; text-align: center; vertical-align: middle; flex: none; }
 .task-table .task-menu-trigger { margin-left: 6px; }
 .task-status .law-icon { margin-inline-end: 0; }
+
+/* No celular a tabela vira uma pilha de cartões: nada de rolar para o lado para saber etapa, responsável e prazo.
+   A lista de tarefas e a de expedições usam as mesmas regras (as duas são .task-table). */
+@media (max-width: 767px) {
+  .task-table-scroll { overflow-x: visible; }
+  .task-table, .task-table tbody, .task-table tr, .task-table th, .task-table td { display: block; }
+  .task-table thead tr > th, .task-table tbody tr > :is(th, td) { height: auto; min-width: 0; padding: 0; border: 0; }
+  .task-table :is(td, th):has(> .task-blank), .task-table .task-col--type { display: none; }
+  .task-table .task-only-card { display: inline; }
+  .task-table thead { display: block; }
+  .task-table thead tr { padding: 0 12px; }
+  .task-table thead th:not(.task-col--select) { display: none; }
+  .task-table thead .task-col--select { width: auto; height: 44px; display: flex; align-items: center; }
+  .task-table .task-select-all { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; clip-path: none; white-space: normal; font-size: 13px; }
+  .task-table tbody { margin: 0 10px 12px; border: 1px solid var(--task-line); border-radius: var(--law-radius-card); background: var(--law-surface); overflow: clip; }
+  .task-table tbody tr { display: grid; gap: 6px 10px; padding: 12px; }
+  .task-table tbody tr + tr { border-top: 1px solid var(--task-line); }
+
+  .task-table tbody .task-group { display: block; background: var(--task-soft); }
+  .task-group th { background: none; }
+  .task-group__line { flex-wrap: wrap; gap: 8px 12px; padding: 0; }
+  .task-group__line > button:not(.task-menu-trigger) { flex: 1 1 0; min-width: 0; min-height: 40px; font-size: 15px; }
+  .task-group__line .expedition-step { flex: 1 0 100%; order: 2; font-size: 13.5px; }
+  .task-group__line .expedition-step__track { max-width: none; }
+  .task-group__line > :is(.task-due--overdue, .task-due--today, .task-space, .task-tag) { order: 3; font-size: 13px; }
+  .task-group__details { order: 4; }
+
+  .task-table tbody tr:has(> .task-col--select) { grid-template-columns: 28px minmax(0, 1fr) auto; }
+  .task-table tbody tr > td.task-col--select { grid-row: 1; grid-column: 1; width: auto; padding-top: 9px; }
+  .task-table td.task-col--title { grid-row: 1; grid-column: 2 / -1; display: flex; align-items: center; gap: 4px; min-height: 40px; font-size: 14.5px; font-weight: 600; }
+  .task-table td.task-col--title > .task-menu-trigger { margin-left: auto; }
+  .task-table td.task-col--stage { grid-row: 2; grid-column: 2; }
+  .task-table td.task-col--due { grid-row: 2; grid-column: 3; align-self: center; font-size: 13px; }
+  .task-table td.task-col--assignee { grid-row: 3; grid-column: 2 / -1; font-size: 13.5px; }
+  .task-table td.task-col--cnj { grid-row: 4; grid-column: 2 / -1; color: var(--law-ink-soft); }
+  .task-table td.task-col--priorities { grid-row: 5; grid-column: 2 / -1; }
+  .task-table td.task-col--priorities:not(:has(.task-tag)) { display: none; }
+  .task-table .task-ranking td { grid-column: 1 / -1; padding: 0; background: none; }
+}

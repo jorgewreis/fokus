@@ -14,9 +14,11 @@ import {
 } from '@tanstack/react-table';
 import { Fragment, useState } from 'react';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
-import { columnLabels, criterionLabel, dueLabel, groupKey, groupTitle, legalPriorityLabels, plural, taskRowKey } from './format';
+import { columnLabels, criterionLabel, dueLabel, groupDetails, groupKey, groupTitle, legalPriorityLabels, plural, taskRowKey } from './format';
 import { AssigneeName } from './assignee-name';
-import { FloatingMenu } from '../floating-menu';
+import { ExpeditionStep } from './expedition-step';
+import { ActionMenu } from './action-menu';
+import { DocumentNumber } from './document-number';
 import { DueMark, StatusIcon } from '../law-icons';
 import { shortTaskTitle, TaskTitle } from './task-title';
 import './task-table.css';
@@ -45,14 +47,16 @@ const columns = helper.columns([
     ),
   }),
   helper.display({ id: 'type', cell: ({ row }) => <span className="task-tag">{row.original.type.name}</span> }),
-  helper.display({ id: 'title', cell: ({ row }) => <TaskTitle title={row.original.title} /> }),
+  helper.display({ id: 'title', cell: ({ row }) => (
+    <span><TaskTitle title={row.original.title} />{row.original.document?.own && <> <DocumentNumber document={row.original.document} /></>}</span>
+  ) }),
   helper.display({ id: 'stage', cell: ({ row }) => <WorkStatusBadge name={row.original.stage.name} category={row.original.stage.category} /> }),
   helper.display({
     id: 'assignee',
     cell: ({ row }) => (
       <span className="task-assignee">
         <AssigneeName assignee={row.original.assignee} />
-        {row.original.assignmentPending && <span className="task-pending">Aguardando confirmação</span>}
+        {row.original.assignmentPending && <span className="task-pending">Responsável a confirmar</span>}
       </span>
     ),
   }),
@@ -86,20 +90,6 @@ function Ranking({ row }: { row: LawTaskListRow }) {
         : <p>{row.dueStatus === 'closed' ? 'Tarefas encerradas não pontuam.' : 'Nenhum critério somou pontos.'}</p>}
       <p className="task-muted">As expedições seguem a maior pontuação entre suas tarefas. Em caso de empate, a criada primeiro vem antes.</p>
     </>
-  );
-}
-
-
-
-/** A "⋯" menu rendered in a portal, so scroll areas and cards never clip it; closes on Escape, outside click and after an action. */
-export function ActionMenu({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <FloatingMenu label={label} triggerClassName="task-menu-trigger" triggerContent={<Icon name="ellipsis" />}
-      menuClassName="task-menu-panel" menuWidth={200}>
-      {({ close }) => (
-        <ul onClick={(event) => { if ((event.target as HTMLElement).closest('button')) close(); }}>{children}</ul>
-      )}
-    </FloatingMenu>
   );
 }
 
@@ -151,7 +141,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                     isChecked={allSelected}
                     isIndeterminate={!allSelected && table.getIsSomeRowsSelected()}
                     onChange={() => table.toggleAllRowsSelected(!allSelected)}
-                    label={<span className="visually-hidden">Selecionar todas desta página</span>}
+                    label={<span className="visually-hidden task-select-all">Selecionar todas desta página</span>}
                   />
                 ) : columnLabels[column.id as keyof typeof columnLabels]}
               </th>
@@ -165,22 +155,16 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
               <tr className="task-group">
                 <th colSpan={visible.length} scope="colgroup">
                   <div className="task-group__line">
-                    <button type="button" aria-expanded={open} onClick={() => onToggle(group)}>
+                    <button type="button" aria-expanded={open} aria-label={groupTitle(group)} onClick={() => onToggle(group)}>
                       <Icon name="chevron-down" rotate={open ? 0 : -90} />
-                      {groupTitle(group)}
+                      {group.expeditionId ? group.title ?? 'Expedição sem título' : groupTitle(group)}
                     </button>
                     {aggregate && <span className="task-muted task-space">Espaço: {spaceName?.(group.spaceId) ?? group.spaceId}</span>}
-                    {group.origin && <span className="task-muted">Origem: {group.origin}</span>}
-                    <span className="task-muted">{plural(group.total, 'tarefa', 'tarefas')}</span>
+                    {group.expeditionId && <ExpeditionStep step={group.step} />}
+                    <DocumentNumber document={group.document} />
                     {group.overdue > 0 && <span className="task-due--overdue">{plural(group.overdue, 'vencida', 'vencidas')}</span>}
                     {group.dueToday > 0 && <span className="task-due--today">{group.dueToday} a vencer</span>}
-                    {group.overdue === 0 && group.dueToday === 0 && <span className="task-muted">nenhuma vencida</span>}
-                    {group.expeditionId && (
-                      <span className="task-progress">
-                        <progress max={100} value={group.progress} aria-label={`Progresso de ${groupTitle(group)}`} />
-                        <span aria-hidden="true">{group.progress}%</span>
-                      </span>
-                    )}
+                    <span className="task-muted task-group__details">{group.expeditionId ? groupDetails(group) : plural(group.total, 'tarefa', 'tarefas')}</span>
                     {group.expeditionId && onOpenExpedition && (
                       <ActionMenu label={`Ações da expedição ${group.title ?? 'sem título'}`}>
                         <ul>

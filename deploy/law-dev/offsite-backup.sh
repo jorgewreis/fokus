@@ -18,6 +18,7 @@ set -euo pipefail
 
 CONF="${OFFSITE_CONF:-/root/.fokus-offsite.env}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/fokus-law}"
+DB_NAME="${DB_NAME:-fokus_dev}"
 
 die() { echo "ERRO: $*" >&2; exit 1; }
 [[ "$(id -u)" -eq 0 ]] || die "rode como root."
@@ -32,8 +33,8 @@ source "$CONF"
 RETENTION_DAYS="${OFFSITE_RETENTION_DAYS:-90}"
 [[ "$RETENTION_DAYS" =~ ^[1-9][0-9]*$ ]] || die "OFFSITE_RETENTION_DAYS deve ser inteiro positivo."
 
-latest="$(find "$BACKUP_DIR" -maxdepth 1 -name 'fokus_*.sql.gz' -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)"
-[[ -n "$latest" ]] || die "nenhum backup em ${BACKUP_DIR}."
+latest="$(find "$BACKUP_DIR" -maxdepth 1 -name "${DB_NAME}-*.sql.gz" -printf '%T@ %p\n' | sort -n | tail -1 | cut -d' ' -f2-)"
+[[ -n "$latest" ]] || die "nenhum backup de ${DB_NAME} em ${BACKUP_DIR}."
 name="$(basename "$latest")"
 [[ -r "${latest}.sha256" ]] || die "checksum ausente: ${latest}.sha256."
 ( cd "$BACKUP_DIR" && sha256sum -c --quiet "${name}.sha256" ) || die "checksum local não confere para ${name}."

@@ -167,7 +167,7 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
             <button type="button" key={code} aria-pressed={mode === code} data-close-menu onClick={() => setMode(code)}>{text}</button>
           ))}
           <hr className="tool-menu__sep" />
-          <button type="button" data-close-menu onClick={() => { setAnchor(today); selectDay(today); }}>Ir para hoje</button>
+          <button className="fs-btn act-step act-sm" type="button" data-close-menu onClick={() => { setAnchor(today); selectDay(today); }}>Ir para hoje</button>
         </ToolMenu>
       </div>
       <p className="task-calendar-note">{CALENDAR_NATURE} {CALENDAR_DISCLAIMER}</p>

@@ -1,7 +1,7 @@
 /* Peças de gráfico usadas fora do Analytics (aviso de leitura, legenda, subtítulo): carregam com chart-basics.tsx,
    sem trazer o CSS dos gráficos para cada tela (REI-777). */
 .analytics__sub { margin: 2px 0 0; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
-.analytics__insight { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; padding: 10px 14px; border: 0; border-radius: var(--law-radius-sm); background: light-dark(rgb(241 244 220 / .8), oklch(0.3 0.029 112.8 / 0.8)); color: var(--law-alert-success-ink); font-size: 13px; line-height: 20px; font-weight: 500; backdrop-filter: blur(10px); animation: analytics-rise var(--law-motion-duration-base) var(--law-motion-ease-out) 320ms both; }
+.analytics__insight { display: flex; align-items: flex-start; gap: 8px; margin: 12px 0 0; padding: 10px 14px; border: 0; border-radius: var(--law-radius-sm); background: light-dark(rgb(236 231 243 / .85), rgb(189 157 255 / .15)); color: light-dark(#3B1F5C, #ebe2fb); font-size: 13px; line-height: 20px; font-weight: 500; backdrop-filter: blur(10px); animation: analytics-rise var(--law-motion-duration-base) var(--law-motion-ease-out) 320ms both; }
 .analytics__insight .law-icon { flex: none; margin-top: 2px; }
 .analytics__legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 12px; padding: 0; list-style: none; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
 .analytics__legend li { display: inline-flex; align-items: center; gap: 6px; }

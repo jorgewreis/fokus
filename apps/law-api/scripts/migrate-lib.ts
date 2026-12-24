@@ -41,11 +41,18 @@ export function planMigrations(files: ReadonlyMap<string, string>, applied: read
   return plan;
 }
 
-export type MigrateArgs = { list: boolean };
+export type MigrateArgs = { list: boolean; checkData: boolean; protectData: boolean };
 
-/** `--list` só imprime as pendentes (uma por linha, no stdout) e não altera nada; sem argumentos, aplica. */
+const MIGRATE_FLAGS = ['--list', '--check-data', '--protect-data'];
+
+/**
+ * `--list` só imprime as pendentes (uma por linha, no stdout). `--check-data` confere a trava de dados (REI-926) e imprime
+ * `novo` ou `com-dados`. Nenhum dos dois altera nada. Sem eles, aplica; `--protect-data` confere a trava antes, já com a
+ * trava de execução obtida.
+ */
 export function parseMigrateArgs(argv: readonly string[]): MigrateArgs {
-  const unknown = argv.filter((argument) => argument !== '--list');
+  const unknown = argv.filter((argument) => !MIGRATE_FLAGS.includes(argument));
   if (unknown.length > 0) throw new Error(`Argumento desconhecido: ${unknown.join(' ')}. Use --list para só listar as migrações pendentes.`);
-  return { list: argv.includes('--list') };
+  if (argv.length > 1) throw new Error('Use um argumento por vez.');
+  return { list: argv.includes('--list'), checkData: argv.includes('--check-data'), protectData: argv.includes('--protect-data') };
 }

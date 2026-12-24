@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Gera backup lógico do banco fokus_dev do DEV do módulo Fokus Law (REI-534).
+# Gera backup lógico de um banco do Fokus Law: o DEV por padrão, ou o de uma assinatura pelo wrapper dela (REI-534, REI-927).
 #
 # Conta usada: fokus_backup, criada pelo administrador com somente leitura:
 #   SELECT, SHOW VIEW, LOCK TABLES, TRIGGER, EVENT (sem INSERT, UPDATE, DELETE, DROP, ALTER).
@@ -69,6 +69,9 @@ fi
 )
 
 [[ -s "$tmp" ]] || die "dump vazio; backup descartado."
+# Só vale como backup o arquivo íntegro que chegou ao fim (o mysqldump encerra com esta linha).
+gzip -t "$tmp" || die "arquivo corrompido; backup descartado."
+gzip -dc "$tmp" | tail -n 1 | grep -q '^-- Dump completed' || die "dump incompleto; backup descartado."
 mv "$tmp" "$file"
 ( cd "$OUT_DIR" && sha256sum "$(basename "$file")" > "$(basename "$file").sha256" )
 chmod 600 "$file" "$file.sha256"
@@ -80,4 +83,4 @@ while IFS= read -r old; do
 done < <(find "$OUT_DIR" -maxdepth 1 -name "${DB_NAME}-*.sql.gz" -mtime +"$RETENTION_DAYS" -print)
 
 echo "Backup concluído: ${file} ($(stat -c %s "$file") bytes). Antigos removidos: ${removed}."
-echo "Teste de restauração: restore-dev-database.sh ${file} fokus_dev_restore_ensaio"
+echo "Teste de restauração: restore-dev-database.sh ${file} ${DB_NAME}_restore_ensaio"

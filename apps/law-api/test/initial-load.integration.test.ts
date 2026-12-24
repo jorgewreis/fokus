@@ -213,7 +213,7 @@ integration('initial load in isolated MySQL (REI-693)', { timeout: 180_000 }, ()
     const sectorsService = new SectorService(pool);
     const resolved = (await moves.resolve(director.tenant))!;
     const moved = await processId(syntheticInput().processes[1]!.cnj);
-    await moves.move(director, moved, resolved.cartorio.id);
+    await moves.move(director, moved, resolved.entry.id);
     const cartorio = (await sectorsService.list(director, space)).find((row) => row.name === 'Cartório')!;
     await sectorsService.update(director, space, cartorio.id, { name: 'Cartório', headTitle: cartorio.headTitle, responsibleSubject: 'USRsintetico0002',
       deputySubject: 'USRsintetico0003', queue: ['USRsintetico0004', 'USRsintetico0003'] });
@@ -243,7 +243,7 @@ integration('initial load in isolated MySQL (REI-693)', { timeout: 180_000 }, ()
       if (input === changed) expect(codes).toEqual(expect.arrayContaining(['sectors[1]: sector_differs_kept', 'taskModels[0]: task_model_differs_kept']));
     }
     expect(await versions()).toBe(versionsBefore);
-    expect((await moves.current(director.tenant, moved))?.id).toBe(resolved.cartorio.id);
+    expect((await moves.current(director.tenant, moved))?.id).toBe(resolved.entry.id);
     const queue = (await sectorsService.list(director, space)).find((row) => row.name === 'Cartório')!.queue.map((person) => person.subject);
     expect(queue).toEqual(['USRsintetico0004', 'USRsintetico0003']);
   });

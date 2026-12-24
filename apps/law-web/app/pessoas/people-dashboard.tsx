@@ -39,7 +39,7 @@ function Board({ canManage }: { canManage: boolean }) {
   if (summary.total === 0) {
     return (
       <EmptyState illustration="people" title="Nenhuma pessoa cadastrada"
-        action={canManage ? <Link href="/pessoas/lista?nova=pessoa" className="fs-btn fs-btn-primary">Cadastrar pessoa</Link> : undefined}>
+        action={canManage ? <Link href="/pessoas/lista?nova=pessoa" className="fs-btn act-create">Cadastrar pessoa</Link> : undefined}>
         <p>As pessoas cadastradas na unidade aparecem aqui. Depois, cada uma pode ser vinculada aos processos com o seu papel.</p>
       </EmptyState>
     );

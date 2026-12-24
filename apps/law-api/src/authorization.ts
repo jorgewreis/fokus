@@ -10,6 +10,7 @@ import { hasOtherActiveAdministrator, isActiveAdministrator } from './unit-admin
 import { lockOrganizationUnit } from './production-policy-lock.js';
 import { AuthorizationDeniedError, UnitPolicyDeniedError, InvalidAssignmentError, WorkItemNotFoundError, WorkItemClosedError, ProcessInclusionTargetNotFoundError, InvalidRoleProfileError, RoleProfileNotFoundError, UnitMemberNotFoundError, ActiveProfileUnavailableError, LastAdministratorError, InvalidMemberCpfError, MemberCpfAlreadyLinkedError, InvalidSectorPermissionsError, SectorScopeNotFoundError } from './authorization-errors.js';
 import { activeSectorNamesOf, ProfileLeavesManySectorsError, sectorsBlockingProfileChange } from './profile-sectors.js';
+import { syncSignatureTask } from './signature-tasks.js';
 import { recordAudit } from './audit-log.js';
 import { endUnitSessions } from './session-end.js';
 import { emit, type DomainEvent } from './domain-events.js';
@@ -1075,12 +1076,12 @@ export class AuthorizationService {
     await this.withAudit(session, confirm ? 'work.assignment.confirmed' : 'work.assignment.changed', 'work_item', workItemId,
       assignment, async (connection) => {
       const [items] = await connection.execute<Array<RowDataPacket & {
-        terminal: number; assigneeSubject: string | null; pending: number;
-      }>>(`SELECT state.is_terminal AS terminal, wi.assignee_subject AS assigneeSubject, wi.assignment_pending AS pending
+        spaceId: string; terminal: number; assigneeSubject: string | null; pending: number;
+      }>>(`SELECT wi.space_id AS spaceId, state.is_terminal AS terminal, wi.assignee_subject AS assigneeSubject, wi.assignment_pending AS pending
         FROM law_work_items AS wi
         JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
           AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
-        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.work_item_id = ? FOR UPDATE`,
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.work_item_id = ? FOR UPDATE OF wi`,
       [session.tenant.organizationId, session.tenant.unitId, workItemId]);
       if (items.length !== 1) throw new WorkItemNotFoundError();
       // Expedition items inherit the secrecy of the process linked to their root.
@@ -1115,6 +1116,7 @@ export class AuthorizationService {
         confirm ? session.issuer : null, confirm ? session.subject : null,
         session.tenant.organizationId, session.tenant.unitId, workItemId,
       ]);
+      await syncSignatureTask(connection, session, items[0]!.spaceId, workItemId);
     });
   }
 }

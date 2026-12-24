@@ -7,21 +7,8 @@ import { processPanelsFor, type ProcessPanel } from './process-panel-registry';
 // Os painéis do núcleo se registram ao importar; os de outros módulos, nos próprios arquivos.
 import './process-panels';
 import '../expedicoes/process-expeditions-panel';
+import './process-card.css';
 import './process-detail.css';
-
-export type PanelPatch = Partial<Pick<LawProcessListItem, 'situation' | 'className' | 'subjects' | 'confidentialityLevel'>>;
-
-/** Overlay local (situação/metadados) enquanto a lista ainda não refletiu o PUT. */
-export function applyPanelPatch(item: LawProcessListItem, patch: PanelPatch | null): LawProcessListItem {
-  if (!patch) return item;
-  return {
-    ...item,
-    ...(patch.situation !== undefined ? { situation: patch.situation } : {}),
-    ...(patch.className !== undefined ? { className: patch.className } : {}),
-    ...(patch.subjects !== undefined ? { subjects: patch.subjects } : {}),
-    ...(patch.confidentialityLevel !== undefined ? { confidentialityLevel: patch.confidentialityLevel } : {}),
-  };
-}
 
 /**
  * Corpo da ficha do processo, em abas vindas do registro de painéis (REI-843): Dados, Pessoas, Tarefas e o que outro

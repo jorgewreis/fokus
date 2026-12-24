@@ -89,7 +89,7 @@ export function Audit() {
   if (spacesFailed || recordsFailed) {
     return (
       <StateCard tone="alert" title="Não foi possível carregar a auditoria">
-        <Button onClick={retry}>Tentar novamente</Button>
+        <Button action="retry" onClick={retry}>Tentar novamente</Button>
       </StateCard>
     );
   }
@@ -107,13 +107,13 @@ export function Audit() {
       <form className="tasks-toolbar" role="search" onSubmit={search}>
         <input type="search" aria-label="Buscar por título da expedição ou número do processo" placeholder="Título ou número do processo"
           maxLength={100} value={text} onChange={(event) => setText(event.target.value)} />
-        <Button type="submit">Buscar</Button>
+        <Button action="open" type="submit">Buscar</Button>
       </form>
       {records && records.length > 0 && <Summary records={records} searching={query !== ''} />}
       {!records ? <LoadingState variant="list" label="Carregando registros…" /> : records.length === 0 ? (
         <EmptyState illustration="search" title="Nenhum registro"><p>Nenhuma expedição ou tarefa visível corresponde à busca.</p></EmptyState>
       ) : (
-        <section className="audit-list">
+        <section className="audit-list law-glass">
         <header className="audit-list__head"><h2>Registros</h2><p>{plural(records.length, 'registro', 'registros')}{query ? ` para “${query}”` : ', do mais recente ao mais antigo'}</p></header>
         <ul className="audit-records" aria-label="Registros encontrados">
           {records.map((record) => (
@@ -127,7 +127,7 @@ export function Audit() {
         </ul>
         {recordPages.hasNextPage && (
           <p className="audit-note audit-more">
-            <Button onClick={() => void recordPages.fetchNextPage()} isDisabled={recordPages.isFetchingNextPage}>
+            <Button action="step" onClick={() => void recordPages.fetchNextPage()} isDisabled={recordPages.isFetchingNextPage}>
               {recordPages.isFetchingNextPage ? 'Carregando…' : 'Mostrar mais registros'}
             </Button>
           </p>
@@ -159,7 +159,7 @@ function Summary({ records, searching }: { records: LawAuditRecord[]; searching:
           <KpiTile key={card.title} title={card.title} value={card.value} unit={card.unit} hint={card.hint} index={index} />
         ))}
       </div>
-      <div className="audit-summary__split" style={stagger(4)}>
+      <div className="audit-summary__split law-glass" style={stagger(4)}>
         <ul className="audit-legend" aria-label="Composição dos registros">
           <li><i style={{ background: 'var(--law-chart-cat-1)' }} />Expedições {expeditions}</li>
           <li><i style={{ background: 'var(--law-chart-cat-2)' }} />Tarefas avulsas {loose}</li>
@@ -184,7 +184,7 @@ function entryText(entry: LawAllocationTrailEntry): string {
 function Detail({ record }: { record: LawAuditRecordDetail }) {
   const version = record.templateVersion;
   return (
-    <section className="audit-detail" aria-label={`Auditoria de ${record.title}`}>
+    <section className="audit-detail law-glass" aria-label={`Auditoria de ${record.title}`}>
       <h2>{record.title}</h2>
       {record.kind === 'expedition' && (
         version && record.template ? (

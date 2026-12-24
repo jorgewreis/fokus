@@ -1,26 +1,8 @@
 /* Central de avisos no topo do shell (REI-840). */
 .notice-bell { position: relative; display: inline-flex; }
 /* No Law embutido no legado só a identidade aparece, como antes da central de avisos. */
-.law-app-shell[data-legacy-host='true'] .notice-bell { display: none; }
+.law-app-shell[data-legacy-host='true'] :is(.notice-bell, .topbar-action) { display: none; }
 .notice-bell__trigger { position: relative; display: grid; width: 36px; height: 36px; place-items: center; border: 0; border-radius: 50%; color: var(--law-primary-dark); background: var(--law-primary-pale); cursor: pointer; }
 .notice-bell__trigger:focus-visible { outline: 2px solid var(--law-primary-dark); outline-offset: 2px; }
-.notice-bell__badge { position: absolute; top: -2px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--law-radius-lg); color: light-dark(#ffffff, oklch(0.211 0.005 95.1)); background: light-dark(#b3261e, oklch(0.7 0.16 25)); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
-.notice-bell__panel { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: min(420px, calc(100vw - 16px)); max-height: min(70vh, 560px); overflow: auto; padding: 8px; border: 1px solid light-dark(rgb(255 255 255 / .55), oklch(0.245 0.012 300 / 0.55)); border-radius: var(--law-radius-md); color: var(--law-ink); background: light-dark(rgb(255 255 255 / .92), oklch(0.245 0.012 300 / 0.92)); box-shadow: 0 10px 28px light-dark(#32244a2e, oklch(0.12 0.03 299.2 / 0.397)); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); }
-.notice-bell__tabs { display: flex; gap: 4px; margin-bottom: 8px; }
-.notice-bell__tabs button { flex: 1; min-height: 28px; border: 0; border-radius: var(--law-radius-sm); color: var(--law-ink); background: transparent; cursor: pointer; font: inherit; font-size: 12px; }
-.notice-bell__tabs button[aria-selected='true'] { color: var(--law-primary-dark); background: var(--law-primary-pale); font-weight: 700; }
-.notice-bell__body { display: grid; gap: 8px; font-size: 12px; }
-.notice-bell__list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.notice-bell__item { display: grid; gap: 2px; padding: 6px 8px; border-radius: var(--law-radius-sm); }
-.notice-bell__item.is-unread { background: var(--law-primary-pale); font-weight: 600; }
-.notice-bell__item a { color: inherit; }
-.notice-bell__item small, .notice-bell__hint { color: var(--law-ink-soft); font-size: 11px; font-weight: 400; }
-.notice-bell__hint { margin: 0; }
-.notice-bell__empty { margin: 4px 8px; color: var(--law-ink-soft); }
-.notice-bell__tasks { display: block; padding: 6px 8px; border-radius: var(--law-radius-sm); color: var(--law-primary-dark); background: var(--law-primary-pale); font-weight: 600; }
-.notice-bell__action { justify-self: start; min-height: 28px; padding: 0 10px; border: 1px solid var(--law-primary-dark); border-radius: var(--law-radius-sm); color: var(--law-primary-dark); background: transparent; cursor: pointer; font: inherit; font-size: 12px; }
-.notice-bell__grid { width: 100%; border-collapse: collapse; }
-.notice-bell__grid th, .notice-bell__grid td { padding: 4px; text-align: left; vertical-align: middle; }
-.notice-bell__grid thead th { color: var(--law-ink-soft); font-size: 11px; font-weight: 600; }
-.notice-bell__grid tbody th { font-weight: 400; }
-.notice-bell__grid select { max-width: 110px; font: inherit; font-size: 11px; }
+.notice-bell__badge { position: absolute; top: -2px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--law-radius-lg); color: light-dark(#ffffff, oklch(0.211 0.028 250)); background: light-dark(#b3261e, oklch(0.7 0.16 25)); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.notice-bell__failed { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: max-content; max-width: 240px; padding: 8px 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); color: var(--law-red); background: var(--law-surface); }

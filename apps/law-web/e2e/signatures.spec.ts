@@ -66,6 +66,43 @@ test('announces waiting, records completion as registered and keeps synthetic hi
   expect(calls.find((call) => call.key.endsWith('/completion'))?.csrf).toBe('csrf-synthetic');
 });
 
+test('asks for the sector when the signed task also numbers a document', async ({ page }) => {
+  const sectors = [{ id: 's-cartorio', name: 'Cartório' }, { id: 's-gabinete', name: 'Gabinete' }];
+  const calls = await mockApi(page, {
+    ...replies,
+    'GET /workspaces/space/signatures': { status: 200, body: [pending] },
+    'GET /workspaces/space/work-items/draft/number': { status: 200, body: { numbering: { type: 'Ofício', issued: null, sector: sectors[1], choices: sectors } } },
+    'POST /workspaces/space/signatures/sig-1/completion': (_url: URL, body: unknown) => ((body as { numberSectorId?: string } | undefined)?.numberSectorId
+      ? { status: 204 } : { status: 409, body: { error: 'number_sector_required' } }),
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Assinaturas (1)' }).click();
+  await page.getByRole('button', { name: 'Dar baixa em Minutar ofício' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Concluir tarefa' });
+  await expect(dialog.getByLabel('Setor que expede: Ofício')).toHaveValue('s-gabinete');
+  await dialog.getByRole('button', { name: 'Concluir tarefa' }).click();
+  await expect(page.getByText('Baixa registrada em “Minutar ofício”.')).toBeVisible();
+  expect(calls.findLast((call) => call.key.endsWith('/completion'))?.body).toEqual({ numberSectorId: 's-gabinete' });
+});
+
+test('returns a signature with the reason, and it leaves the list', async ({ page }) => {
+  let returned = false;
+  const calls = await mockApi(page, {
+    ...replies,
+    'GET /workspaces/space/signatures': () => ({ status: 200, body: returned ? [] : [pending] }),
+    'POST /workspaces/space/signatures/sig-1/return': () => { returned = true; return { status: 204 }; },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Assinaturas (1)' }).click();
+  await page.getByRole('button', { name: 'Devolver Minutar ofício' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Devolver assinatura' });
+  await dialog.getByLabel('O que precisa ser corrigido').fill('Falta o endereço');
+  await dialog.getByRole('button', { name: 'Devolver' }).click();
+  await expect(page.getByText('“Minutar ofício” foi devolvida.')).toBeVisible();
+  expect(calls.find((call) => call.key.endsWith('/return'))?.body).toEqual({ reason: 'Falta o endereço' });
+  await expect(page.getByRole('button', { name: 'Devolver Minutar ofício' })).toHaveCount(0);
+});
+
 test('shows blocked status and next step when the profile cannot complete', async ({ page }) => {
   await mockApi(page, {
     ...replies,
@@ -116,21 +153,31 @@ test('saves the default signer and system of the stage', async ({ page }) => {
     .toEqual({ signerSubject: 'judge-synthetic', systemName: 'Outro sistema' });
 });
 
-test('asks for a signature with the defaults already filled in without implying a send', async ({ page }) => {
+test('asks for the signature of a marked task without implying a send', async ({ page }) => {
   const calls = await mockApi(page, { ...replies, 'PATCH /workspaces/space/work-items/draft/stage': { status: 204 } });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Ações de Minutar ofício' }).click();
   await page.getByRole('button', { name: 'Detalhes de Minutar ofício' }).click();
   const panel = page.getByRole('dialog');
-  await panel.getByRole('button', { name: 'Pedir assinatura' }).click();
-  await expect(panel.getByText(/não assina, não envia e não armazena/)).toBeVisible();
-  await expect(panel.getByLabel('Quem assina')).toHaveValue('judge-synthetic');
+  await expect(panel.getByText(/não assina, não envia e não armazena.*Quem assina é o responsável pela tarefa/)).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Registrar pedido de assinatura' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Enviar para assinatura' })).toHaveCount(0);
   await panel.getByRole('button', { name: 'Registrar pedido de assinatura' }).click();
   await expect(panel).toBeHidden();
   expect(calls.find((call) => call.key === 'PATCH /workspaces/space/work-items/draft/stage')?.body)
-    .toEqual({ stage: 'awaiting_signature', signature: { signerSubject: 'judge-synthetic', systemName: 'Sistema externo sintético' } });
+    .toEqual({ stage: 'awaiting_signature' });
+});
+
+test('offers no signature in the menu, the board or the detail of an unmarked task', async ({ page }) => {
+  const plain = row({ ...task, nextStages: [{ code: 'completed', name: 'Concluída' }] });
+  await mockApi(page, { ...replies, 'GET /workspaces/space/tasks': { status: 200, body: { ...list, items: [plain] } } });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Ações de Minutar ofício' }).click();
+  await expect(page.getByRole('option', { name: /assinatura/i })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Detalhes de Minutar ofício' }).click();
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByRole('button', { name: 'Fechar' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: /assinatura/i })).toHaveCount(0);
 });
 
 test('shows signature situation and next step in the task detail', async ({ page }) => {
@@ -148,4 +195,15 @@ test('shows signature situation and next step in the task detail', async ({ page
   await expect(situation.getByText('Situação:')).toContainText('Aguardando');
   await expect(situation.getByText(/Próximo passo/)).toBeVisible();
   await expect(panel.getByRole('list', { name: 'Histórico sintético da assinatura' })).toContainText('Pedido registrado');
+});
+
+test('the lead follows the requests of every signer, without completing them (REI-896)', async ({ page }) => {
+  const followed = { ...pending, signerName: 'Magistrada Sintética', isDesignatedSigner: false };
+  const calls = await mockApi(page, { ...replies, 'GET /workspaces/space/signatures': (url) => ({ status: 200, body: url.searchParams.get('all') === 'true' ? [followed] : [] }) });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Assinaturas (1)' }).click();
+  await expect(page.getByText(/para Magistrada Sintética assinar/)).toBeVisible();
+  await expect(page.getByText(/A baixa cabe à magistrada indicada/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /Dar baixa/ })).toHaveCount(0);
+  expect(calls.some((call) => call.key === 'GET /workspaces/space/signatures' && call.query === '?all=true')).toBe(true);
 });

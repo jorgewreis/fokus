@@ -23,11 +23,11 @@
   --law-chart-seq-purple-1: light-dark(#c7b9d9, oklch(0.478 0.047 305.1));
   --law-chart-seq-purple-2: light-dark(#9c84ba, oklch(0.615 0.083 304.5));
   --law-chart-seq-purple-3: light-dark(#6b4a91, oklch(0.761 0.115 303.8));
-  --law-chart-seq-purple-4: light-dark(#3b1f5c, oklch(0.863 0.081 301.7));
-  --law-chart-seq-olive-1: light-dark(#e1e5c2, oklch(0.327 0.042 112.6));
-  --law-chart-seq-olive-2: light-dark(#b7be7e, oklch(0.498 0.085 113.5));
-  --law-chart-seq-olive-3: light-dark(#7d8636, oklch(0.669 0.105 115));
-  --law-chart-seq-olive-4: light-dark(#4f5a1c, oklch(0.783 0.086 118.6));
+  --law-chart-seq-purple-4: var(--law-primary);
+  --law-chart-seq-olive-1: light-dark(#e1e5c2, oklch(0.327 0.04 235));
+  --law-chart-seq-olive-2: var(--law-accent);
+  --law-chart-seq-olive-3: var(--law-accent-strong);
+  --law-chart-seq-olive-4: var(--law-accent-ink);
 
   --law-chart-status-critical: var(--law-red); /* vencida; antes #B0463A, fora do token */
   --law-chart-status-warning: light-dark(#d9a62e, #d9a440); /* vence em breve */
@@ -37,8 +37,8 @@
   --law-chart-line: var(--law-primary);
   --law-chart-comparison: light-dark(#8e88a0, oklch(0.629 0.036 296.8)); /* período anterior, tracejado */
   --law-chart-axis: var(--law-ink-soft);
-  --law-chart-track: light-dark(#eef0ee, oklch(0.301 0.003 300));
-  --law-chart-empty: light-dark(#e4e6e2, oklch(0.32 0.005 128.5)); /* marcador sem valor (dia sem prazo) */
+  --law-chart-track: light-dark(#eef0ee, oklch(0.301 0.028 250));
+  --law-chart-empty: light-dark(#e4e6e2, oklch(0.32 0.028 250)); /* marcador sem valor (dia sem prazo) */
   --law-chart-tooltip-bg: var(--law-surface);
   --law-chart-mark-ring: var(--law-surface);
 }

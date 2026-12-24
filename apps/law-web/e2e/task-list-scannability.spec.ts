@@ -102,8 +102,9 @@ test('shows essential columns with clear headers across synthetic states and kee
   await expect(overdue).toContainText('Ofício');
   await expect(overdue).toContainText(longTitle);
   await expect(overdue).toContainText('Em andamento');
-  await expect(overdue).toContainText(longAssignee);
-  await expect(overdue).toContainText('Aguardando confirmação');
+  await expect(overdue).toContainText('Servidora responsável');
+  await expect(overdue.getByTitle(longAssignee)).toBeVisible();
+  await expect(overdue).toContainText('Responsável a confirmar');
   await expect(overdue).toContainText('Vencida há 3 dias');
 
   const today = page.getByRole('row', { name: /Certificar prazo sintético/ });
@@ -115,4 +116,21 @@ test('shows essential columns with clear headers across synthetic states and kee
   const closed = page.getByRole('row', { name: /Preparar mandado sintético/ });
   await expect(closed).toContainText('0000004-14.2026.8.05.0001');
   await expect(closed).toContainText('Encerrada');
+});
+
+test('on the phone each expedition is a card that says its step, with no sideways scroll', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await mockApi(page, signedIn);
+  await page.goto('/tasks');
+  const table = page.getByLabel('Tarefas por expedição', { exact: true });
+  await expect(table.getByText('Etapa 2 de 3', { exact: true })).toBeVisible();
+  await expect(table.getByText('Responsável a confirmar')).toBeVisible();
+  const overflow = await page.evaluate(() => {
+    const scroll = document.querySelector('.task-table-scroll')!;
+    // Nenhum texto do cartão sai da própria célula nem invade a de baixo.
+    const spill = [...document.querySelectorAll('.task-table tbody tr > *')].filter((cell) => cell.getClientRects().length
+      && (cell.scrollWidth > cell.clientWidth + 1 || cell.scrollHeight > cell.clientHeight + 1)).map((cell) => cell.className);
+    return { sideways: scroll.scrollWidth - scroll.clientWidth, spill };
+  });
+  expect(overflow).toEqual({ sideways: 0, spill: [] });
 });

@@ -40,7 +40,7 @@ export function IntegrationsWorkspace() {
   if (status.isError) {
     return <PageShell className="permissions-page perm-page">{heading}
       <p className="permissions-live-notice" role="alert">Não foi possível carregar o estado das integrações.</p>
-      <button className="fs-btn" type="button" onClick={() => void status.refetch()}>Tentar novamente</button>
+      <button className="fs-btn act-retry" type="button" onClick={() => void status.refetch()}>Tentar novamente</button>
     </PageShell>;
   }
   const { consultations, tpu } = status.data;
@@ -53,7 +53,7 @@ export function IntegrationsWorkspace() {
       <section className="perm-card int-card" aria-labelledby="int-queue-title">
         <div className="int-head">
           <h2 id="int-queue-title">Consultas aos tribunais</h2>
-          {consultations.available && <Button appearance="primary" onClick={() => void retry()} isDisabled={busy || failed === 0}>Reprocessar esgotadas ({failed})</Button>}
+          {consultations.available && <Button action="retry" onClick={() => void retry()} isDisabled={busy || failed === 0}>Reprocessar esgotadas ({failed})</Button>}
         </div>
         <p className="int-sub">{refreshText(consultations.refresh, consultations.available)}</p>
         <DataTable className="task-table int-table" rows={queueRows(consultations)} getRowId={(row) => row.source}

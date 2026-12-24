@@ -65,11 +65,11 @@ const moduleScreens: Readonly<Record<string, ModuleScreens>> = {
       { href: '/expedicoes/tarefas?visao=calendario', label: 'Calendário', permission: 'work.read' },
       { href: '/expedicoes/relatorios', label: 'Relatórios', permission: 'work.read' },
     ],
+    // Espaços e Hierarquia (tipos, fluxo e limites) são estrutura interna: as telas continuam no endereço delas, fora do menu (Jorge, 23/12/2026).
     settings: [
       { href: '/expedicoes/configuracao/modelos', label: 'Modelos', permission: 'work.catalog.manage' },
-      { href: '/expedicoes/configuracao/espacos', label: 'Espaços e etapas', permission: 'work.catalog.manage' },
-      { href: '/expedicoes/configuracao/hierarquia', label: 'Hierarquia de tipos', permission: 'work.catalog.manage' },
-      { href: '/expedicoes/configuracao/origem', label: 'Origem', permission: 'work.catalog.manage' },
+      { href: '/expedicoes/configuracao/numeracao', label: 'Numeração', permission: 'work.catalog.manage' },
+      { href: '/expedicoes/configuracao/atos', label: 'Atos', permission: 'work.catalog.manage' },
     ],
     action: { href: '/expedicoes/tarefas?nova=expedicao', label: 'Nova expedição', permission: 'work.create' },
   },
@@ -265,4 +265,28 @@ export function isCurrentLink(pathname: string, link: ModuleLink): boolean {
 export function landingPath(permissions: readonly string[]): string {
   const first = visibleModules(permissions).find((module) => !module.footer && !module.legacyOnly && module.id !== 'inicio');
   return first ? moduleHome(first) : '/expedicoes';
+}
+
+export type Crumb = { label: string; href?: string };
+
+/** Rotas fora dos módulos que também têm nome na trilha. */
+const LOOSE_PAGES: Readonly<Record<string, string>> = { '/minhas-sessoes': 'Minhas sessões' };
+
+/**
+ * Trilha da barra superior (REI-891), tirada do mesmo menu que o perfil vê: Início, módulo e página. O último item é a
+ * página atual e não tem link. Uma rota que o menu não conhece para no módulo, em vez de inventar um nome.
+ */
+export function breadcrumb(pathname: string, modules: readonly LawModule[]): Crumb[] {
+  const home: Crumb = { label: 'Início', href: '/' };
+  const loose = LOOSE_PAGES[pathname];
+  if (loose) return [home, { label: loose }];
+  const found = modules.find((module) => module.id === moduleForPath(pathname));
+  if (!found) return [home];
+  const links = [...found.items, ...found.settings, ...(found.action ? [found.action] : [])];
+  const page = links.filter((link) => isCurrentLink(pathname, link)).sort((a, b) => b.href.length - a.href.length)[0];
+  if (found.id === 'inicio') return [home, ...(page ? [{ label: page.label }] : [])];
+  const label = found.shortName ?? found.name;
+  // As telas do site antigo não têm uma página inicial do módulo.
+  if (!page) return [home, { label }];
+  return [home, found.legacyOnly || moduleHome(found) === page.href ? { label } : { label, href: moduleHome(found) }, { label: page.label }];
 }
