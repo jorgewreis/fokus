@@ -93,8 +93,16 @@ jobs:
           fi
           [ "$failed" = 0 ]
           python3 "$WG_HELPER" remap-known-hosts
-          ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
-            -o ConnectTimeout=20 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" true
+          if ! ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" true; then
+            received="$(sudo -n wg show all transfer | awk '{sum += $3} END {print sum + 0}')"
+            if [ "$received" -gt 0 ]; then
+              echo "::error::A rede privada respondeu ($received bytes), mas o SSH não: falta rota de volta, regra de firewall ou acesso no servidor."
+            else
+              echo "::error::A rede privada não respondeu: o servidor não reconhece a chave (peer) ou o endereço deste environment."
+            fi
+            exit 1
+          fi
 
       - name: Deploy exact commit and restore previous code if smoke fails
         env:
