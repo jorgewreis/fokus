@@ -1,12 +1,13 @@
 import { adjustToBusinessDay, loadCalendarFor } from './unit-calendar.js';
-import { DEFAULT_DEADLINE_RULE, DeadlineEngine, type DeadlineRule } from './deadline-engine.js';
+import { countDeadline, deadlineCalendar, DEFAULT_DEADLINE_RULE, DeadlineEngine, type DeadlineRule } from './deadline-engine.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { expeditionWorkspacePreset, type LawAllocationDraw, type LawAllocationCreationMode, type LawAllocationOrigin, type LawExpedition, type LawExpeditionDocument, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplate, type LawExpeditionTemplateRegistration, type LawStandaloneTaskRegistration, type ExpeditionPriority, type LawExpeditionTaskAddition, type LawExpeditionUpdate, type LawWorkTaskUpdate, LAW_SIGNATURE_STAGE, type LawSignatureChoice, type LawFieldCondition, type LawFieldMoment } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { resolveRuleAssignee } from './allocation-rules.js';
 import { nextTaskCode, withTaskCode } from './task-code.js';
-import { TaskModelService, effectivePriority, resolveModelAssignee, type TaskModelRuleInput, type TaskPriority } from './task-models.js';
+import { TaskModelService, effectivePriority, resolveModelAssignee, type TaskModel, type TaskModelRuleInput, type TaskPriority } from './task-models.js';
+import { modelOfTemplateTask, withCurrentModel } from './template-task-models.js';
 import { CustomFieldValueError, INITIAL_MODEL_TASK_CODE, isTaskKindCode, resolveCustomFieldValues, type CustomFieldDefinitionForType } from './work-item-kinds.js';
 import { claimOnExecution, drawLottery } from './allocation.js';
 import { formatCnjNumber, ProcessService } from './processes.js';
@@ -42,7 +43,17 @@ type ExpeditionItemRow = RowDataPacket & {
 
 /** Dados que o modelo de tarefa impõe a cada tarefa da expedição: piso de prioridade, pontuação e regras de alocação. */
 type ModelTaskTerms = { priority: TaskPriority; points: number; rules: readonly TaskModelRuleInput[];
-  modelId: string; version: number; daysPerLevel: number; hasStages: boolean };
+  modelId: string; version: number; daysPerLevel: number; hasStages: boolean;
+  /** Origem da contagem do prazo, pela regra do modelo de tarefa (REI-841). */
+  deadline: { rule: DeadlineRule; startedAt: Date; days: number } };
+
+/** O que a tarefa leva do modelo de tarefa que segue; sem modelo em uso, nada. */
+function termsOf(model: TaskModel | undefined, priority: TaskPriority, startedAt: Date, days: number): ModelTaskTerms | undefined {
+  const current = model?.versions.find((version) => version.number === model.currentVersion);
+  return model && current ? { priority: effectivePriority(priority, current.minimumPriority), points: current.points, rules: current.rules,
+    modelId: model.id, version: current.number, daysPerLevel: current.overdueDaysPerLevel, hasStages: current.stages.length > 0,
+    deadline: { rule: current.deadlineRule, startedAt, days } } : undefined;
+}
 
 type Allocation = { subject: string | null; origin: LawAllocationOrigin | null; draw?: LawAllocationDraw };
 
@@ -65,7 +76,7 @@ export interface LawOpenTemplateExpedition {
 }
 
 
-export type TemplateTask = { title: string; dueInDays: number; entry?: 'always' | 'optional' | 'conditional'; question?: number; position?: number;
+export type TemplateTask = { title: string; dueInDays: number; taskModelId?: string; deadlineRule?: DeadlineRule; entry?: 'always' | 'optional' | 'conditional'; question?: number; position?: number;
   conditions?: readonly LawExpeditionCondition[] };
 
 /** Condições de uma tarefa condicional: as informadas ou, nas versões antigas, a pergunta única com resposta sim. */
@@ -257,7 +268,12 @@ export class ExpeditionService {
     if (!process || !await canReadProcessInScope(this.pool, process, session, role)) throw new ExpeditionProcessNotFoundError();
 
     const expeditionId = randomUUID();
-    const taskDues = await Promise.all(input.tasks.map((task) => this.businessDue(this.pool, session, new Date(task.dueAt))));
+    // Com modelo de tarefa, o prazo é contado pela regra dele, como na tarefa avulsa; sem modelo, a data pedida só vai ao próximo dia útil.
+    const engine = new DeadlineEngine(this.pool);
+    const taskDues = await Promise.all(input.tasks.map((task, index) => {
+      const deadline = modelTerms[index]?.deadline;
+      return deadline ? engine.count(session.tenant, deadline.startedAt, deadline.days, deadline.rule) : this.businessDue(this.pool, session, new Date(task.dueAt));
+    }));
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -302,10 +318,12 @@ export class ExpeditionService {
       const itemBase = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id,
-         source_template_id, source_template_version, origin, priority, confidentiality_level)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+         source_template_id, source_template_version, origin, priority, confidentiality_level, deadline_started_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
         ...itemBase, expeditionId, expeditionType.id, expeditionType.workflowId, pending.id, input.determinationTitle,
         process.processId, source?.templateId ?? null, source?.version ?? null, input.origin, input.priority, process.confidentialityLevel,
+        // O início da expedição fica nela: o da tarefa some quando alguém troca o prazo à mão.
+        modelTerms.find((terms) => terms?.deadline)?.deadline?.startedAt ?? null,
       ]);
       const taskIds: string[] = [];
       for (const [index, task] of input.tasks.entries()) {
@@ -327,13 +345,7 @@ export class ExpeditionService {
           process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject, allocation.origin, awaitsConfirmation(allocation), taskDues[index]!,
           ...(terms ? [terms.priority] : []),
         ]);
-        if (terms) await connection.execute(`INSERT INTO law_work_item_production_values
-          (organization_id, unit_id, space_id, work_item_id, task_points, complexity_level) VALUES (?, ?, ?, ?, ?, NULL)`,
-        [...itemBase, id, terms.points]);
-        if (terms) await connection.execute(`INSERT INTO law_task_model_tracking
-          (organization_id, unit_id, space_id, task_id, model_id, model_version_number, base_priority, days_per_level, stage_position)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...itemBase, id, terms.modelId, terms.version, terms.priority, terms.daysPerLevel,
-          terms.hasStages ? 1 : null]);
+        if (terms) await this.followModel(connection, session, spaceId, id, terms);
         const sourceTask = source?.tasks[taskIds.length - 1];
         if (source && sourceTask) await connection.execute(`INSERT INTO law_expedition_task_snapshots
           (organization_id, unit_id, space_id, expedition_id, task_id, template_id, template_version_number,
@@ -396,6 +408,8 @@ export class ExpeditionService {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
+      // Mesma trava do arquivamento do modelo de tarefa: sem ela, a versão nova poderia nascer apontando para um modelo recém-arquivado.
+      await this.requireActiveSpace(connection, session, spaceId);
       const [templates] = await connection.execute<Array<RowDataPacket & { status: 'active' | 'archived'; version: number }>>(`SELECT status,
         current_version_number AS version FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ?
           AND template_id = ? LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
@@ -421,11 +435,13 @@ export class ExpeditionService {
       FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ?
       ORDER BY status, name, template_id`, [session.tenant.organizationId, session.tenant.unitId, spaceId]);
     const templates: LawExpeditionTemplate[] = [];
-    for (const row of rows) { const template = await this.getTemplate(session, spaceId, row.id); if (template) templates.push(template); }
+    const models = await new TaskModelService(this.pool).list(session, spaceId);
+    for (const row of rows) { const template = await this.getTemplate(session, spaceId, row.id, models); if (template) templates.push(template); }
     return templates;
   }
 
-  async getTemplate(session: LawSession, spaceId: string, templateId: string): Promise<LawExpeditionTemplate | null> {
+  async getTemplate(session: LawSession, spaceId: string, templateId: string, known?: readonly TaskModel[]): Promise<LawExpeditionTemplate | null> {
+    const models = known ?? await new TaskModelService(this.pool).list(session, spaceId);
     const [templates] = await this.pool.execute<Array<RowDataPacket & {
       id: string; name: string; status: 'active' | 'archived'; currentVersion: number;
     }>>(`SELECT template_id AS id, name, status, current_version_number AS currentVersion
@@ -439,8 +455,8 @@ export class ExpeditionService {
     const resultVersions: LawExpeditionTemplate['versions'][number][] = [];
     for (const version of versions) {
       const [tasks] = await this.pool.execute<Array<RowDataPacket & { position: number; title: string; dueInDays: number;
-        entry: 'always' | 'optional' | 'conditional'; question: number | null }>>(`SELECT position, title,
-        due_in_days AS dueInDays, entry_mode AS entry, question_position AS question FROM law_expedition_template_version_tasks
+        entry: 'always' | 'optional' | 'conditional'; question: number | null; taskModelId: string | null }>>(`SELECT position, title,
+        due_in_days AS dueInDays, entry_mode AS entry, question_position AS question, task_model_id AS taskModelId FROM law_expedition_template_version_tasks
           WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ? AND version_number = ? ORDER BY position`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, version.number]);
       const [questions] = await this.pool.execute<Array<RowDataPacket & { text: string }>>(`SELECT question_text AS text
@@ -456,7 +472,8 @@ export class ExpeditionService {
         const conditions: LawExpeditionCondition[] = own.length
           ? own.map((row, index) => ({ question: Number(row.question), answer: row.answer, ...(index > 0 && row.join ? { join: row.join } : {}) }))
           : task.entry === 'conditional' && task.question !== null ? [{ question: Number(task.question), answer: 'yes' }] : [];
-        return { position: Number(task.position), title: task.title, dueInDays: Number(task.dueInDays), entry: task.entry,
+        const stored = { position: Number(task.position), title: task.title, dueInDays: Number(task.dueInDays), ...(task.taskModelId ? { taskModelId: task.taskModelId } : {}) };
+        return { ...(Number(version.number) === Number(row.currentVersion) ? withCurrentModel(models, stored) : stored), entry: task.entry,
           ...(task.question !== null ? { question: Number(task.question) } : {}), ...(conditions.length ? { conditions } : {}) };
       }), questions: questions.map((question) => question.text) });
     }
@@ -532,14 +549,9 @@ export class ExpeditionService {
       allocation: input.allocationModes?.[task.index] ?? undefined,
       dueAt: new Date(created.getTime() + task.dueInDays * DAY_MS).toISOString(),
     }));
-    // Cada tarefa leva do modelo de tarefa de mesmo nome o piso de prioridade, a pontuação e as regras de alocação.
+    // Cada tarefa leva do seu modelo de tarefa o piso de prioridade, a pontuação, as regras de alocação e a contagem do prazo.
     const models = await new TaskModelService(this.pool).list(session, spaceId);
-    const modelTerms = planned.map((task): ModelTaskTerms | undefined => {
-      const model = models.find((candidate) => candidate.status === 'active' && candidate.name.trim().toLowerCase() === task.title.trim().toLowerCase());
-      const current = model?.versions.find((candidate) => candidate.number === model.currentVersion);
-      return model && current ? { priority: effectivePriority(input.priority, current.minimumPriority), points: current.points, rules: current.rules,
-        modelId: model.id, version: current.number, daysPerLevel: current.overdueDaysPerLevel, hasStages: current.stages.length > 0 } : undefined;
-    });
+    const modelTerms = planned.map((task) => termsOf(modelOfTemplateTask(models, task), input.priority, created, task.dueInDays));
     return this.create(session, role, spaceId, {
       processCnj: input.processCnj, origin: input.origin, priority: input.priority,
       // A determinação deixou de ser digitada: sem texto, o modelo de expedição dá o nome.
@@ -563,8 +575,7 @@ export class ExpeditionService {
       maximumDays = current.maximumDays;
       deadlineRule = current.deadlineRule;
       modelName = model.name;
-      terms = { priority: effectivePriority('medium', current.minimumPriority), points: current.points, rules: current.rules, modelId: model.id,
-        version: current.number, daysPerLevel: current.overdueDaysPerLevel, hasStages: current.stages.length > 0 };
+      terms = termsOf(model, 'medium', new Date(), current.maximumDays);
     }
     const requestedDue = standaloneDueAt(terms && input.dueAt === undefined && input.dueInDays === undefined ? { ...input, dueInDays: maximumDays } : input);
     if (terms && requestedDue && requestedDue.getTime() > Date.now() + maximumDays * DAY_MS + 60_000) throw new TypeError('Due date beyond the model maximum.');
@@ -646,10 +657,7 @@ export class ExpeditionService {
       if (deadlineOrigin) await connection.execute(`UPDATE law_work_items SET deadline_rule = ?, deadline_started_at = ?, deadline_days = ?
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
       [deadlineOrigin.rule, deadlineOrigin.startedAt, deadlineOrigin.days, session.tenant.organizationId, session.tenant.unitId, spaceId, id]);
-      if (terms) await connection.execute(`INSERT INTO law_task_model_tracking
-        (organization_id, unit_id, space_id, task_id, model_id, model_version_number, base_priority, days_per_level, stage_position)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, id, terms.modelId,
-        terms.version, terms.priority, terms.daysPerLevel, terms.hasStages ? 1 : null]);
+      if (terms) await this.track(connection, session, spaceId, id, terms);
       await connection.execute(`INSERT INTO law_work_item_production_values
         (organization_id, unit_id, space_id, work_item_id, task_points, complexity_level)
         VALUES (?, ?, ?, ?, ?, NULL)`, [
@@ -719,7 +727,8 @@ export class ExpeditionService {
   }
 
   async migrateExpedition(session: LawSession, role: LawRole, spaceId: string, expeditionId: string, templateId: string): Promise<void> {
-    const template = await this.getTemplate(session, spaceId, templateId);
+    const models = await new TaskModelService(this.pool).list(session, spaceId);
+    const template = await this.getTemplate(session, spaceId, templateId, models);
     if (!template || template.status !== 'active') throw new ExpeditionTemplateNotFoundError();
     const version = template.versions.find((item) => item.number === template.currentVersion);
     if (!version) throw new ExpeditionTemplateNotFoundError();
@@ -727,8 +736,9 @@ export class ExpeditionService {
     try {
       await connection.beginTransaction();
       const [roots] = await connection.execute<Array<RowDataPacket & {
-        id: string; processId: string; createdAt: Date | string; sourceTemplateId: string | null; sourceVersion: number | null; terminal: number;
-      }>>(`SELECT wi.work_item_id AS id, wi.process_id AS processId, wi.created_at AS createdAt,
+        id: string; processId: string; createdAt: Date | string; startedAt: Date | null; sourceTemplateId: string | null; sourceVersion: number | null; terminal: number;
+        origin: string; priority: TaskPriority;
+      }>>(`SELECT wi.work_item_id AS id, wi.process_id AS processId, wi.created_at AS createdAt, wi.deadline_started_at AS startedAt, wi.origin, wi.priority,
         wi.source_template_id AS sourceTemplateId, wi.source_template_version AS sourceVersion,
         (SELECT state.is_terminal FROM law_workflow_states AS state WHERE state.organization_id = wi.organization_id
           AND state.unit_id = wi.unit_id AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id
@@ -786,12 +796,13 @@ export class ExpeditionService {
         due_in_days AS dueInDays FROM law_expedition_task_snapshots WHERE organization_id = ? AND unit_id = ? AND space_id = ?
           AND expedition_id = ? ORDER BY created_at, template_version_number LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
-      const schedulingBase = anchor[0]
+      // Prazo contado pela regra do modelo guarda o início na expedição; dias úteis não voltam a ele por subtração.
+      const schedulingBase = root.startedAt ? new Date(root.startedAt) : anchor[0]
         ? new Date(new Date(anchor[0].dueAt).getTime() - Number(anchor[0].dueInDays) * 86_400_000)
         : new Date(root.createdAt);
-      const migrationCalendar = await loadCalendarFor(connection, { organizationId: session.tenant.organizationId, unitId: session.tenant.unitId },
-        version.tasks.map((definition) => new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000)));
-      const businessDay = (due: Date): Date => adjustToBusinessDay(migrationCalendar, due);
+      const migrationCalendar = await deadlineCalendar(connection, session.tenant, schedulingBase, Math.max(...version.tasks.map((definition) => definition.dueInDays)));
+      const dueOf = (definition: TemplateTask): Date => countDeadline(migrationCalendar, schedulingBase, definition.dueInDays, definition.deadlineRule);
+      const termsFor = (definition: TemplateTask) => termsOf(modelOfTemplateTask(models, definition), root.priority, schedulingBase, definition.dueInDays);
       for (let index = 0; index < version.tasks.length; index++) {
         const definition = version.tasks[index]!;
         const existing = positions.get(index + 1);
@@ -803,15 +814,17 @@ export class ExpeditionService {
           const preserved = oldSnapshot[0];
           await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, existing.id, templateId, version.number,
             index + 1, preserved?.title ?? definition.title, preserved?.dueInDays ?? definition.dueInDays,
-            new Date(preserved?.dueAt ?? businessDay(new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000))));
+            new Date(preserved?.dueAt ?? dueOf(definition)));
           continue;
         }
-        const dueAt = businessDay(new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000));
+        const dueAt = dueOf(definition);
+        const terms = termsFor(definition);
         if (existing) {
           const [current] = await connection.execute<Array<RowDataPacket & { title: string }>>(`SELECT title FROM law_work_items
             WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ? LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, existing.id]);
           await connection.execute(`UPDATE law_work_items SET title = ?, due_at = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
             [withTaskCode(current[0]?.title ?? '', definition.title), dueAt, session.tenant.organizationId, session.tenant.unitId, spaceId, existing.id]);
+          await this.saveDeadline(connection, session, spaceId, existing.id, terms?.deadline ?? null);
           await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, existing.id, templateId, version.number,
             index + 1, definition.title, definition.dueInDays, dueAt);
         } else if ((definition.entry ?? 'always') !== 'always') {
@@ -833,7 +846,9 @@ export class ExpeditionService {
           await this.assertRuleCapacity(connection, session, spaceId, ruleId, expeditionId, 1);
           // A tarefa nova segue a regra de atribuição do tipo, como na criação, e entra na fila de confirmação quando couber.
           // Sem regra que resolva um responsável, a tarefa fica livre para ser assumida, como no modelo de autoatribuição.
-          const allocation: Allocation = await this.allocate(connection, session, spaceId, type.id, migrationProcess, {})
+          const fromModel = terms?.rules.length
+            ? await resolveModelAssignee(connection, session, spaceId, terms.rules, { priority: terms.priority, actClass: root.origin }, migrationProcess) : undefined;
+          const allocation: Allocation = await this.allocate(connection, session, spaceId, type.id, migrationProcess, { ...(fromModel ? { modelSubject: fromModel } : {}) })
             .catch((error: unknown) => {
               if (error instanceof ExpeditionAssigneeNotFoundError) return { subject: null, origin: null } satisfies Allocation;
               throw error;
@@ -849,6 +864,11 @@ export class ExpeditionService {
             allocation.subject && session.issuer, allocation.subject, allocation.origin,
             awaitsConfirmation(allocation), dueAt, session.tenant.organizationId,
             session.tenant.unitId, spaceId, expeditionId]);
+          if (terms) {
+            await connection.execute(`UPDATE law_work_items SET priority = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
+              [terms.priority, session.tenant.organizationId, session.tenant.unitId, spaceId, taskId]);
+            await this.followModel(connection, session, spaceId, taskId, terms);
+          }
           await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, taskId, templateId, version.number,
             index + 1, definition.title, definition.dueInDays, dueAt);
           // A trilha de atribuição precisa do responsável e da origem da tarefa criada pela migração.
@@ -1402,12 +1422,17 @@ export class ExpeditionService {
       (organization_id, unit_id, space_id, template_id, version_number, created_by_issuer, created_by_subject)
       VALUES (?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
       templateId, version, session.issuer, session.subject]);
+    for (const modelId of new Set(tasks.flatMap((task) => task.taskModelId ?? []))) {
+      const [found] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_task_models WHERE organization_id = ? AND unit_id = ? AND space_id = ?
+        AND model_id = ? AND status = 'active' LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, modelId]);
+      if (!found.length) throw new TypeError('A template task follows an active task model.');
+    }
     for (const [index, task] of tasks.entries()) {
       await connection.execute(`INSERT INTO law_expedition_template_version_tasks
-        (organization_id, unit_id, space_id, template_id, version_number, position, title, due_in_days, entry_mode, question_position)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
+        (organization_id, unit_id, space_id, template_id, version_number, position, title, due_in_days, entry_mode, question_position, task_model_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
         templateId, version, index + 1, task.title, task.dueInDays, task.entry ?? 'always',
-        (task.entry ?? 'always') === 'conditional' ? conditionsOf(task)[0]?.question ?? null : null]);
+        (task.entry ?? 'always') === 'conditional' ? conditionsOf(task)[0]?.question ?? null : null, task.taskModelId ?? null]);
       if ((task.entry ?? 'always') === 'conditional') {
         for (const [position, condition] of conditionsOf(task).entries()) {
           await connection.execute(`INSERT INTO law_expedition_template_task_conditions
@@ -1422,6 +1447,29 @@ export class ExpeditionService {
         (organization_id, unit_id, space_id, template_id, version_number, position, question_text) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, version, index + 1, text]);
     }
+  }
+
+  /** Liga a tarefa ao modelo que a originou: versão, prioridade de origem e etapa. */
+  private async track(connection: PoolConnection, session: LawSession, spaceId: string, taskId: string, terms: ModelTaskTerms): Promise<void> {
+    await connection.execute(`INSERT INTO law_task_model_tracking
+      (organization_id, unit_id, space_id, task_id, model_id, model_version_number, base_priority, days_per_level, stage_position)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, taskId, terms.modelId,
+      terms.version, terms.priority, terms.daysPerLevel, terms.hasStages ? 1 : null]);
+  }
+
+  /** Tarefa de expedição nascida de um modelo: pontos, ligação com o modelo e origem do prazo, para ser recontado quando a Agenda mudar. */
+  private async followModel(connection: PoolConnection, session: LawSession, spaceId: string, taskId: string, terms: ModelTaskTerms): Promise<void> {
+    const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId];
+    await connection.execute(`INSERT INTO law_work_item_production_values
+      (organization_id, unit_id, space_id, work_item_id, task_points, complexity_level) VALUES (?, ?, ?, ?, ?, NULL)`, [...scope, taskId, terms.points]);
+    await this.track(connection, session, spaceId, taskId, terms);
+    await this.saveDeadline(connection, session, spaceId, taskId, terms.deadline);
+  }
+
+  private async saveDeadline(connection: PoolConnection, session: LawSession, spaceId: string, taskId: string, deadline: ModelTaskTerms['deadline'] | null): Promise<void> {
+    await connection.execute(`UPDATE law_work_items SET deadline_rule = ?, deadline_started_at = ?, deadline_days = ?
+      WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
+    [deadline?.rule ?? null, deadline?.startedAt ?? null, deadline?.days ?? null, session.tenant.organizationId, session.tenant.unitId, spaceId, taskId]);
   }
 
   /**

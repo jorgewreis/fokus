@@ -8,6 +8,7 @@ import {
   evaluateTemplateConditions,
   type ExpeditionPriority,
   type LawExpeditionFromTemplate,
+  type LawDeadlineRule,
   type LawExpeditionTemplate,
   type LawTaskModel,
 } from '@fokus/contracts';
@@ -21,12 +22,13 @@ import { plural, priorityLabels } from './format';
 import './new-task-panel.css';
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
+import { daysLabel } from '../templates/template-versions';
 import { forecastLabel, parseDays } from './schedule';
 import { useNow } from './use-now';
 import './new-expedition-panel.css';
 
 /** Somente leitura: prazo, pontuação, prioridade mínima e regra vêm do modelo; a criação não altera nada disso. */
-type Line = { title: string; days: string; position: number; entry: 'always' | 'optional' | 'conditional'; question?: number;
+type Line = { title: string; days: string; taskModelId?: string; deadlineRule?: LawDeadlineRule; position: number; entry: 'always' | 'optional' | 'conditional'; question?: number;
   conditions?: readonly { question: number; answer: 'yes' | 'no'; join?: 'and' | 'or' }[] };
 
 /** Condições da linha: as do modelo ou, nas versões antigas, a pergunta única com resposta sim. */
@@ -77,6 +79,7 @@ const currentTasks = (template: LawExpeditionTemplate | undefined) =>
 const linesOf = (template: LawExpeditionTemplate | undefined): Line[] =>
   currentTasks(template).map((task) => ({
     title: task.title, days: String(task.dueInDays), position: task.position, entry: task.entry ?? 'always',
+    ...(task.taskModelId ? { taskModelId: task.taskModelId } : {}), ...(task.deadlineRule ? { deadlineRule: task.deadlineRule } : {}),
     ...(task.question !== undefined ? { question: task.question } : {}),
     ...(task.conditions ? { conditions: task.conditions } : {}),
   }));
@@ -107,8 +110,8 @@ const priorityOfModel: Record<string, string> = { low: 'Baixa', medium: 'Média'
 const stagesOfModel = (model: LawTaskModel | undefined) =>
   model?.versions.find((item) => item.number === model.currentVersion)?.stages ?? [];
 
-const modelOf = (models: readonly LawTaskModel[], title: string): LawTaskModel | undefined =>
-  models.find((model) => model.status === 'active' && model.name === title);
+const modelOf = (models: readonly LawTaskModel[], line: Line): LawTaskModel | undefined =>
+  models.find((model) => model.status === 'active' && (line.taskModelId ? model.id === line.taskModelId : model.name === line.title));
 
 /** Primeira regra do modelo em frase curta; sem modelo, vale a regra da tarefa e, na falta dela, o sorteio. */
 function allocationOfModel(model: LawTaskModel | undefined): string {
@@ -353,13 +356,13 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
               <dt>Modelo</dt><dd>{template.name}</dd>
               <dt>Versão do modelo</dt><dd>{template.currentVersion}</dd>
               <dt>Origem do prazo</dt>
-              <dd>Data inicial da expedição conjunta (criação deste conjunto) · dias corridos a partir desse instante</dd>
+              <dd>Criação da expedição, com a contagem de cada modelo de tarefa</dd>
             </dl>
             <ul className="panel-task-list" aria-label="Tarefas que serão criadas">
               {fields.lines.filter((line) => line.entry === 'optional' || enters(line, fields.included, fields.answers)).map((line) => {
                 const days = taskDays(line.days);
                 const forecast = days ? forecastLabel(now, line.days)?.slice(0, 5) : null;
-                const model = modelOf(taskModels, line.title);
+                const model = modelOf(taskModels, line);
                 const current = model?.versions.find((item) => item.number === model.currentVersion);
                 const stages = stagesOfModel(model);
                 const enter = enters(line, fields.included, fields.answers);
@@ -378,7 +381,8 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
                       {current && <span>{plural(current.points, 'pt', 'pts')} · {priorityOfModel[current.minimumPriority]}</span>}
                       <span role="img" aria-label={allocation} data-tip={allocation}><Icon name="info" /></span>
                     </span>
-                    <span className="panel-task-due">{forecast ? `Conclusão prevista para ${forecast}` : 'Sem previsão'}</span>
+                    <span className="panel-task-due">{days && line.deadlineRule === 'CPC_219' ? `Prazo de ${daysLabel(days, line.deadlineRule)}, pela agenda da unidade`
+                      : forecast ? `Conclusão prevista para ${forecast}` : 'Sem previsão'}</span>
                     {stages.length > 0 && (
                       <ol className="panel-task-stages" aria-label={`Etapas de ${line.title}`}>
                         {stages.map((stage) => (

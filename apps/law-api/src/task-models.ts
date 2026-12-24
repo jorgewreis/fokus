@@ -83,6 +83,8 @@ export class TaskModelNotFoundError extends Error {}
 export class TaskModelInvalidError extends Error {}
 export class TaskModelAssigneeNotFoundError extends Error {}
 export class TaskModelNameTakenError extends Error {}
+/** Modelo de tarefa que um modelo de expedição ativo ainda usa: arquivá-lo deixaria a expedição criar tarefa sem regra. */
+export class TaskModelInUseError extends Error {}
 
 const text = (value: unknown, limit: number): value is string =>
   typeof value === 'string' && value.length >= 1 && value.length <= limit && value.trim() === value;
@@ -250,6 +252,7 @@ export class TaskModelService {
     try {
       await connection.beginTransaction();
       await this.requireActiveSpace(connection, session, spaceId);
+      await this.requireFreeName(connection, session, spaceId, input.name, modelId);
       try {
         await connection.execute(`INSERT INTO law_task_models (organization_id, unit_id, space_id, model_id, name, current_version_number)
           VALUES (?, ?, ?, ?, ?, 1)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, modelId, input.name]);
@@ -276,6 +279,10 @@ export class TaskModelService {
       [session.tenant.organizationId, session.tenant.unitId, spaceId, modelId]);
       const model = rows[0];
       if (!model || model.status === 'archived') throw new TaskModelNotFoundError();
+      if (input.name !== model.name) {
+        await this.requireFreeName(connection, session, spaceId, input.name, modelId);
+        await this.bindByName(connection, session, spaceId, modelId, model.name);
+      }
       const next = Number(model.currentVersion) + 1;
       await this.insertVersion(connection, session, spaceId, modelId, next, input);
       await connection.execute(`UPDATE law_task_models SET name = ?, status = 'active', current_version_number = ?
@@ -295,6 +302,16 @@ export class TaskModelService {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
+      await this.requireActiveSpace(connection, session, spaceId);
+      const [using] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_expedition_template_version_tasks AS task
+        JOIN law_expedition_templates AS template ON template.organization_id = task.organization_id AND template.unit_id = task.unit_id
+          AND template.space_id = task.space_id AND template.template_id = task.template_id AND template.current_version_number = task.version_number
+        LEFT JOIN law_task_models AS model ON model.organization_id = task.organization_id AND model.unit_id = task.unit_id
+          AND model.space_id = task.space_id AND model.model_id = ? AND model.status = 'active'
+        WHERE task.organization_id = ? AND task.unit_id = ? AND task.space_id = ? AND template.status = 'active'
+          AND (task.task_model_id = ? OR (task.task_model_id IS NULL AND task.title = model.name)) LIMIT 1`,
+      [modelId, session.tenant.organizationId, session.tenant.unitId, spaceId, modelId]);
+      if (using.length) throw new TaskModelInUseError();
       const [result] = await connection.execute<RowDataPacket[] & { affectedRows: number }>(`UPDATE law_task_models SET status = 'archived'
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND model_id = ? AND status <> 'archived'`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, modelId]);
@@ -384,6 +401,19 @@ export class TaskModelService {
     await recordAudit(connection, session, { action: action, resourceType: 'task_model', resourceId: resourceId, data: eventData });
   }
 
+  /** Dois modelos em uso com o mesmo nome não se distinguem em lista nenhuma. */
+  private async requireFreeName(connection: PoolConnection, session: LawSession, spaceId: string, name: string, modelId: string): Promise<void> {
+    const [taken] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_task_models WHERE organization_id = ? AND unit_id = ? AND space_id = ?
+      AND name = ? AND model_id <> ? AND status <> 'archived' LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, name, modelId]);
+    if (taken.length) throw new TaskModelNameTakenError();
+  }
+
+  /** Antes de trocar o nome, as tarefas de modelo ainda ligadas pelo nome antigo passam a apontar para o identificador (migração 089). */
+  private async bindByName(connection: PoolConnection, session: LawSession, spaceId: string, modelId: string, name: string): Promise<void> {
+    await connection.execute(`UPDATE law_expedition_template_version_tasks SET task_model_id = ? WHERE organization_id = ? AND unit_id = ?
+      AND space_id = ? AND title = ? AND task_model_id IS NULL`, [modelId, session.tenant.organizationId, session.tenant.unitId, spaceId, name]);
+  }
+
   private async requireActiveSpace(connection: PoolConnection, session: LawSession, spaceId: string): Promise<void> {
     const [spaces] = await connection.execute<Array<RowDataPacket & { status: string }>>(`SELECT status FROM law_work_spaces
       WHERE organization_id = ? AND unit_id = ? AND space_id = ? LIMIT 1 FOR UPDATE`,
@@ -440,6 +470,7 @@ export const taskModelErrors: readonly DomainErrorMapping[] = [
   [TaskModelInvalidError, 422, 'invalid_task_model'],
   [TaskModelAssigneeNotFoundError, 422, 'invalid_assignee'],
   [TaskModelNameTakenError, 409, 'task_model_name_taken'],
+  [TaskModelInUseError, 409, 'task_model_in_use'],
 ];
 
 export function registerTaskModelRoutes(app: FastifyInstance, pool: Pool): void {

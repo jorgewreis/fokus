@@ -11,7 +11,7 @@ import { Count, stagger } from '../analytics/chart-basics';
 import { TaskModelsPanel } from './task-models-panel';
 import { FloatingMenu } from '../floating-menu';
 import {
-  ENTRY_NAMES, MAX_CONDITIONS, MAX_QUESTIONS, compareVersions, draftFromVersion, summarizeChanges, tasksPayload, validateDraft, type DraftCondition, type DraftTask, type TaskChange, type TaskEntry,
+  ENTRY_NAMES, daysLabel, MAX_CONDITIONS, MAX_QUESTIONS, compareVersions, draftFromVersion, summarizeChanges, tasksPayload, validateDraft, type DraftCondition, type DraftTask, type TaskChange, type TaskEntry,
 } from './template-versions';
 import { describeMigration, migrationChangesAnything, previewMigration } from './migration-preview';
 import './templates-workspace.css';
@@ -47,6 +47,14 @@ const describeChange = (change: TaskChange): string | null => {
     case 'unchanged': return null;
   }
 };
+
+/** Quando a tarefa entra, em frase: "Sempre", "Se quem cria marcar" ou a condição com as perguntas do modelo. */
+function entryText(task: Version['tasks'][number], questions: readonly string[]): string {
+  if ((task.entry ?? 'always') === 'always') return 'Sempre';
+  if (task.entry === 'optional') return 'Se quem cria marcar';
+  const conditions = task.conditions ?? (task.question ? [{ question: task.question, answer: 'yes' as const }] : []);
+  return conditions.map((item, index) => `${index > 0 ? (item as { join?: string }).join === 'or' ? 'ou ' : 'e ' : 'Se '}“${questions[item.question - 1] ?? 'pergunta removida'}” for ${item.answer === 'yes' ? 'sim' : 'não'}`).join(', ');
+}
 
 const noModels: LawTaskModel[] = [];
 
@@ -217,11 +225,13 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
   });
   // Sem o cadastro de tarefas, o editor segue com títulos livres, como antes.
   const models = modelsQuery.data ?? (modelsQuery.isError ? noModels : null);
-  const daysOf = (model: LawTaskModel) => model.versions.find((version) => version.number === model.currentVersion)?.maximumDays ?? 7;
-  const choose = (index: number, title: string) => {
-    const model = models?.find((item) => item.name === title);
-    update(index, { title, dueInDays: model ? daysOf(model) : 7 });
+  const choose = (index: number, modelId: string) => {
+    const model = models?.find((item) => item.id === modelId);
+    const version = model?.versions.find((item) => item.number === model.currentVersion);
+    update(index, { title: model?.name ?? '', taskModelId: model?.id, dueInDays: version?.maximumDays ?? 7, deadlineRule: version?.deadlineRule });
   };
+  /** O modelo que a tarefa segue: pelo identificador ou, na tarefa antiga, pelo nome. */
+  const modelOf = (task: DraftTask) => models?.find((model) => (task.taskModelId ? model.id === task.taskModelId : model.name === task.title));
   const nextVersion = base ? base.currentVersion + 1 : 1;
   const changes = current ? compareVersions(current.tasks, tasks) : null;
   const summary = changes ? summarizeChanges(changes) : null;
@@ -316,13 +326,13 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
         {tasks.map((task, index) => (
           <li key={index} className="templates-task">
             <span className="templates-position" aria-hidden="true">{index + 1}</span>
-            <select className="templates-task__title" aria-label={`Tarefa ${index + 1}`} value={task.title} disabled={models === null}
+            <select className="templates-task__title" aria-label={`Tarefa ${index + 1}`} value={modelOf(task)?.id ?? (task.title && 'outside')} disabled={models === null}
               onChange={(event) => choose(index, event.target.value)}>
               <option value="">Escolha uma tarefa cadastrada</option>
-              {task.title && !models?.some((model) => model.name === task.title) && <option value={task.title}>{task.title} (fora do cadastro)</option>}
-              {models?.map((model) => <option key={model.id} value={model.name}>{model.name}</option>)}
+              {task.title && !modelOf(task) && <option value="outside">{task.title} (fora do cadastro)</option>}
+              {models?.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
             </select>
-            <span className="templates-task__due" aria-label={`Prazo da tarefa ${index + 1}`}>{task.dueInDays} dias</span>
+            <span className="templates-task__due" aria-label={`Prazo da tarefa ${index + 1}`}>{daysLabel(task.dueInDays, task.deadlineRule)}</span>
             <span className="templates-actions">
               <button type="button" className="task-chip" aria-label={`Subir tarefa ${index + 1}`} disabled={index === 0} onClick={() => move(index, -1)}><Icon name="arrow-up" /></button>
               <button type="button" className="task-chip" aria-label={`Descer tarefa ${index + 1}`} disabled={index === tasks.length - 1} onClick={() => move(index, 1)}><Icon name="arrow-down" /></button>
@@ -366,7 +376,7 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
       </ol>
       <section className="templates-questions" aria-label="Perguntas do modelo">
         <h3>Perguntas do modelo</h3>
-        <p className="templates-note">Quem cria a expedição responde sim ou não; as tarefas condicionais só entram se a resposta for sim.</p>
+        <p className="templates-note">Quem cria a expedição responde sim ou não; cada tarefa condicional entra conforme a resposta que você indicar nela.</p>
         {questions.map((text, index) => (
           <div key={index} className="templates-question">
             <span className="templates-position" aria-hidden="true">{index + 1}</span>
@@ -380,7 +390,7 @@ function TemplateEditor({ spaceId, base, onCancel, onSaved }: {
       {models && models.length === 0 && (
         <p className="templates-note">Nenhuma tarefa cadastrada. Cadastre as tarefas na aba Modelos de tarefa antes de montar o modelo de expedição.</p>
       )}
-      <p className="templates-note">O prazo vem do modelo de tarefa e não é alterado aqui.</p>
+      <p className="templates-note">Nome e prazo vêm do modelo de tarefa. Se ele mudar, as próximas expedições já seguem a mudança.</p>
       <Button action="add" onClick={() => setTasks((list) => [...list, { title: '', dueInDays: 7 }])} isDisabled={tasks.length >= 100}>
         Adicionar tarefa
       </Button>
@@ -505,7 +515,8 @@ function TemplateDetail({ spaceId, template, onNewVersion, onChanged, onRemoved 
               columns={[
                 { id: 'position', header: 'Ordem', cell: (task) => task.position },
                 { id: 'title', header: 'Tarefa', cell: (task) => task.title },
-                { id: 'due', header: 'Prazo', cell: (task) => `${task.dueInDays} dias` },
+                { id: 'due', header: 'Prazo', cell: (task) => daysLabel(task.dueInDays, task.deadlineRule) },
+                { id: 'entry', header: 'Entra', cell: (task) => entryText(task, viewed.questions ?? []) },
               ]} />
           </>
         )}

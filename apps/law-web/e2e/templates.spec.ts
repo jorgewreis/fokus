@@ -53,7 +53,7 @@ test('publishes a new version as a draft and compares it with the previous one',
   await editor.getByRole('button', { name: 'Publicar versão 3' }).click();
 
   await expect.poll(() => calls.find((call) => call.key.endsWith('/versions'))?.body).toEqual({
-    tasks: [{ title: 'Intimar', dueInDays: 7 }, { title: 'Ouvir partes', dueInDays: 4 }],
+    tasks: [{ title: 'Intimar', dueInDays: 7 }, { title: 'Ouvir partes', dueInDays: 4, taskModelId: 'model-ouvir' }],
   });
 
   await expect(page.getByText('Prazo alterado: Intimar, de 5 para 7 dias')).toBeVisible();
@@ -156,4 +156,20 @@ test('reviews and migrates an open expedition that still uses an older version',
   await expect(section.getByRole('status')).toContainText('passou para a versão 2');
   await expect(section.getByText('Nenhuma expedição aberta usa uma versão anterior deste modelo.')).toBeVisible();
   expect(calls.some((call) => call.key === 'POST /workspaces/space/expeditions/exp-1/migrate-template')).toBe(true);
+});
+
+test('shows when each task of the published version enters and how its deadline is counted', async ({ page }) => {
+  const conditional = { ...template, versions: [template.versions[0], { number: 2, publishedAt: '2026-12-03T12:00:00.000Z', questions: ['O réu está preso?'], tasks: [
+    { position: 1, title: 'Intimar', dueInDays: 1, deadlineRule: 'CPC_219' }, { position: 2, title: 'Publicar', dueInDays: 3, entry: 'optional' },
+    { position: 3, title: 'Escolta', dueInDays: 2, deadlineRule: 'CPP_798', entry: 'conditional', conditions: [{ question: 1, answer: 'no' }] },
+  ] }] };
+  await mockApi(page, { ...lead, 'GET /workspaces/space/expedition-templates': { status: 200, body: [conditional] } });
+  await page.goto('/templates');
+  await page.getByRole('tab', { name: 'Modelos de expedição' }).click();
+  const rows = page.getByRole('table', { name: 'Tarefas da versão 2' }).locator('tbody tr');
+  await expect(rows.nth(0)).toContainText('1 dia útil');
+  await expect(rows.nth(0)).toContainText('Sempre');
+  await expect(rows.nth(1)).toContainText('Se quem cria marcar');
+  await expect(rows.nth(2)).toContainText('2 dias corridos');
+  await expect(rows.nth(2)).toContainText('Se “O réu está preso?” for não');
 });

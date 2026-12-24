@@ -21457,6 +21457,10 @@
                           "minimum": 1,
                           "maximum": 3650
                         },
+                        "taskModelId": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
                         "entry": {
                           "type": "string",
                           "enum": [
@@ -21610,6 +21614,10 @@
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 3650
+                        },
+                        "taskModelId": {
+                          "type": "string",
+                          "format": "uuid"
                         },
                         "entry": {
                           "type": "string",

@@ -276,7 +276,7 @@ export function NewTaskPanel({ spaceId, catalog, canReadProcess, onCreated, onCl
               <dt>Processo</dt><dd>{fields.cnj.trim()}</dd>
               <dt>Nome da tarefa</dt><dd>Código automático - {selectedModel?.name}</dd>
               <dt>Conclusão prevista</dt><dd>{forecast}</dd>
-              <dt>Origem do prazo</dt><dd>Criação desta tarefa avulsa · dias corridos a partir desse instante</dd>
+              <dt>Origem do prazo</dt><dd>Criação desta tarefa, em {selectedModelVersion?.deadlineRule === 'CPC_219' ? 'dias úteis' : 'dias corridos'}</dd>
               {customFields.map((field) => {
                 const raw = fields.customValues[field.id];
                 if (customPayload(field, raw) === undefined) return null;
