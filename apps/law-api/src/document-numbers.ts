@@ -71,16 +71,19 @@ export async function pendingNumbers(db: Database, session: LawSession, taskIds:
 }
 
 type Issued = Omit<LawTaskDocument, 'own'>;
+/** O id do item é único por espaço, não na unidade: a chave leva os dois. */
+export const itemKey = (spaceId: string, id: string): string => `${spaceId}/${id}`;
 /** O número que cada tarefa dada gerou. */
-export async function issuedNumbers(db: Database, session: LawSession, taskIds: readonly string[]): Promise<Map<string, Issued>> {
-  if (!taskIds.length) return new Map();
-  const [rows] = await db.execute<Array<RowDataPacket & { taskId: string; type: string; number: number; year: number; status: string }>>(`SELECT n.task_id AS taskId, t.name AS type, n.number, n.year, n.status
+export async function issuedNumbers(db: Database, session: LawSession, tasks: readonly { spaceId: string; id: string }[]): Promise<Map<string, Issued>> {
+  if (!tasks.length) return new Map();
+  const [rows] = await db.execute<Array<RowDataPacket & { spaceId: string; taskId: string; type: string; number: number; year: number; status: string }>>(`SELECT n.space_id AS spaceId, n.task_id AS taskId,
+      t.name AS type, n.number, n.year, n.status
     FROM law_document_numbers AS n JOIN law_document_types AS t ON t.organization_id = n.organization_id AND t.unit_id = n.unit_id AND t.space_id = n.space_id AND t.type_id = n.type_id
-    WHERE n.organization_id = ? AND n.unit_id = ? AND n.task_id IN (${taskIds.map(() => '?').join(', ')})`, [session.tenant.organizationId, session.tenant.unitId, ...taskIds]);
-  return new Map(rows.map((row) => [row.taskId, { type: row.type, number: `${row.number}/${row.year}`, cancelled: row.status === 'cancelled' }]));
+    WHERE n.organization_id = ? AND n.unit_id = ? AND (n.space_id, n.task_id) IN (${tasks.map(() => '(?, ?)').join(', ')})`,
+  [session.tenant.organizationId, session.tenant.unitId, ...tasks.flatMap(({ spaceId, id }) => [spaceId, id])]);
+  return new Map(rows.map((row) => [itemKey(row.spaceId, row.taskId), { type: row.type, number: `${row.number}/${row.year}`, cancelled: row.status === 'cancelled' }]));
 }
 
-export const expeditionKey = (spaceId: string, expeditionId: string): string => `${spaceId}/${expeditionId}`;
 /** O documento numerado de cada expedição dada: o último número emitido nela, ou o informado no cadastro. */
 export async function expeditionDocuments(db: Database, session: LawSession, expeditions: readonly { spaceId: string; id: string }[]): Promise<Map<string, Issued>> {
   if (!expeditions.length) return new Map();
@@ -89,7 +92,7 @@ export async function expeditionDocuments(db: Database, session: LawSession, exp
         AND n.space_id = doc.space_id AND n.expedition_id = doc.expedition_id AND n.status = 'cancelled') AS cancelled
     FROM law_expedition_documents AS doc WHERE doc.organization_id = ? AND doc.unit_id = ? AND doc.document_number IS NOT NULL
       AND (doc.space_id, doc.expedition_id) IN (${expeditions.map(() => '(?, ?)').join(', ')})`, [session.tenant.organizationId, session.tenant.unitId, ...expeditions.flatMap(({ spaceId, id }) => [spaceId, id])]);
-  return new Map(rows.map((row) => [expeditionKey(row.spaceId, row.expeditionId), { type: row.type, number: row.number, cancelled: Boolean(Number(row.cancelled)) }]));
+  return new Map(rows.map((row) => [itemKey(row.spaceId, row.expeditionId), { type: row.type, number: row.number, cancelled: Boolean(Number(row.cancelled)) }]));
 }
 
 /** Emite o número da tarefa que está sendo concluída, quando o modelo dela pede. Tarefa reaberta e concluída de novo fica com o mesmo. */

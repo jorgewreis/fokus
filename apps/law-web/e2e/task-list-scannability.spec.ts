@@ -102,7 +102,8 @@ test('shows essential columns with clear headers across synthetic states and kee
   await expect(overdue).toContainText('Ofício');
   await expect(overdue).toContainText(longTitle);
   await expect(overdue).toContainText('Em andamento');
-  await expect(overdue).toContainText(longAssignee);
+  await expect(overdue).toContainText('Servidora responsável');
+  await expect(overdue.getByTitle(longAssignee)).toBeVisible();
   await expect(overdue).toContainText('Responsável a confirmar');
   await expect(overdue).toContainText('Vencida há 3 dias');
 

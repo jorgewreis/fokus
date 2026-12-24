@@ -32,7 +32,7 @@ import { LawSessionContext, type LawSessionContextValue } from './session-contex
 import { lockedModules, visibleModules, type LegacyOptions, type ModuleId, type PlanAvailability } from './modules';
 import { MODULE_SWITCH } from './navigation/nav-item';
 import { NavPanel } from './navigation/nav-panel';
-import { initials, type NavIdentity } from './navigation/nav-user-card';
+import { initials, UNNAMED, type NavIdentity } from './navigation/nav-user-card';
 import { legacyOrigin } from './legacy';
 import { LegacyToastBridge } from './legado/legacy-toast-bridge';
 import { CommandPalette } from './command-palette';
@@ -130,7 +130,7 @@ function SessionShell({ pathname, initialSession, initialTheme, initialRail, chi
   // REI-830: o fuso da unidade vale antes das telas renderizarem, para os cortes de dia e as datas já saírem nele.
   // É idempotente (só guarda o fuso em lib/dates.ts) e não faz nada no servidor.
   if (ready) applyCourtTimeZone(ready.session.unitTimeZone);
-  const userName = ready?.session.displayName ?? 'Sem nome cadastrado';
+  const userName = ready?.session.displayName ?? UNNAMED;
   const manyProfiles = (ready?.authorization?.availableProfiles?.length ?? 0) > 1;
   const role = !ready?.authorization ? 'Sem perfil na unidade'
     : manyProfiles ? activeProfileLabel(ready.authorization) : roleNames[ready.authorization.role];

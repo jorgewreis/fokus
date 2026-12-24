@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { fetchLaw, fetchWorkspaces } from '../../lib/law-query';
 import { LoadingState } from '@fokus/ui';
 import { DocumentNumber } from '../tasks/document-number';
+import { shortPersonName } from '../tasks/format';
 import { TaskTitle } from '../tasks/task-title';
 import './linked-tasks-block.css';
 import { formatCourtDate } from '../../lib/dates';
@@ -55,7 +56,7 @@ export function LinkedTasksBlock({ cnj, onCount }: { cnj: string; onCount?: (cou
               <span className="processes-linked-title"><i aria-hidden="true" className={row.stage.category === 'completed' || row.stage.category === 'cancelled' ? 'is-closed' : undefined} /><TaskTitle title={row.title} />{row.document && <> <DocumentNumber document={row.document} /></>}</span>
               <span className="processes-linked-stage">{row.stage.name}</span>
               <span className="processes-linked-meta">
-                {row.type.name} · {dueLabel(row.dueAt)}{row.assignee?.displayName ? ` · ${row.assignee.displayName}` : ''}
+                {row.type.name} · {dueLabel(row.dueAt)}{row.assignee?.displayName ? ` · ${shortPersonName(row.assignee)}` : ''}
               </span>
             </li>
           ))}

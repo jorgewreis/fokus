@@ -57,7 +57,10 @@ test('shows the unit, the user and the access of the real session', async ({ pag
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole('heading', { name: /^(Bom dia|Boa tarde|Boa noite), Chefia$/, level: 1 })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Contexto da unidade' })).toContainText('Unidade Sintética');
-  await expect(page.getByRole('group', { name: 'Sua sessão' })).toContainText('Chefia Sintética');
+  // Só o primeiro nome no card do menu; o inteiro fica na dica (Jorge, 24/12/2026).
+  const person = page.getByRole('group', { name: 'Sua sessão' }).locator('strong');
+  await expect(person).toHaveText('Chefia');
+  await expect(person).toHaveAttribute('title', 'Chefia Sintética');
   // A Agenda é de consulta para quem lê qualquer coisa, então Gestão do Sistema aparece no trilho (REI-716).
   await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('button', { name: 'Sistema' })).toHaveCount(1);
   await expect(page.getByRole('navigation', { name: 'Navegação principal' }).locator('.module-panel__link')).toHaveText(['Painel geral']);

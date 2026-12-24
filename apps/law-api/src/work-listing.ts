@@ -1,4 +1,4 @@
-import { expeditionDocuments, expeditionKey, issuedNumbers, pendingNumbers } from './document-numbers.js';
+import { expeditionDocuments, issuedNumbers, itemKey, pendingNumbers } from './document-numbers.js';
 import { expeditionSteps, stepKey } from './expedition-executor.js';
 import { signatureTaskIds } from './signature-tasks.js';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
@@ -284,7 +284,7 @@ export class WorkListingService {
     for (const row of rows) if (!groupRows.has(groupOf(row.spaceId, row.expeditionId))) groupRows.set(groupOf(row.spaceId, row.expeditionId), row);
     const expeditions = [...groupRows.values()].flatMap((row) => (row.expeditionId ? [{ spaceId: row.spaceId, id: row.expeditionId }] : []));
     const [issued, documents, steps, signing, groups, priorities, transitions] = await Promise.all([
-      issuedNumbers(this.pool, session, rows.map((row) => row.id)),
+      issuedNumbers(this.pool, session, rows),
       expeditionDocuments(this.pool, session, expeditions),
       expeditionSteps(this.pool, session, expeditions),
       signatureTaskIds(this.pool, session, rows.map((row) => row.id)),
@@ -325,7 +325,7 @@ export class WorkListingService {
           updatedAt: row.updatedAt.toISOString(),
           ranking: explainRanking(row, due.dueStatus, ranking.weights.legalPriorityCap),
           ...(numbering.has(row.id) ? { numbers: numbering.get(row.id)! } : {}),
-          document: documentOf(issued.get(row.id), row.expeditionId ? documents.get(expeditionKey(row.spaceId, row.expeditionId)) : undefined),
+          document: documentOf(issued.get(itemKey(row.spaceId, row.id)), row.expeditionId ? documents.get(itemKey(row.spaceId, row.expeditionId)) : undefined),
         };
       }),
       groups: [...groupRows].map(([key, row]) => {
@@ -340,7 +340,7 @@ export class WorkListingService {
           overdue: Number(row.groupOverdue ?? 0),
           dueToday: Number(row.groupDueToday ?? 0),
           progress: progressOf(Number(summary?.completed ?? 0), Number(summary?.countable ?? 0)),
-          document: (row.expeditionId && documents.get(expeditionKey(row.spaceId, row.expeditionId))) || null,
+          document: (row.expeditionId && documents.get(itemKey(row.spaceId, row.expeditionId))) || null,
           step: row.expeditionId ? steps.get(stepKey(row.spaceId, row.expeditionId)) ?? null : null,
         };
       }),

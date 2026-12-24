@@ -73,6 +73,13 @@ export const legalPriorityLabels: Record<LawLegalPriorityCode, string> = {
 
 export const personName = (person: { displayName: string | null }): string => person.displayName ?? 'Sem nome cadastrado';
 
+/** Responsável nas tarefas: nome e último sobrenome, em duas palavras (Jorge, 24/12/2026). O nome inteiro fica na dica. */
+export const shortPersonName = (person: { displayName: string | null }): string => {
+  const words = person.displayName?.trim().split(/\s+/).filter(Boolean) ?? [];
+  if (!words.length) return personName({ displayName: null });
+  return words.length > 2 ? `${words[0]} ${words.at(-1)}` : words.join(' ');
+};
+
 export const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
 export function dueLabel(row: Pick<LawTaskListRow, 'dueStatus' | 'daysUntilDue'>): string {

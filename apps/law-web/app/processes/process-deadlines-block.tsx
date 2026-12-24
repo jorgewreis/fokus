@@ -12,7 +12,7 @@ import { useEffect } from 'react';
 import { formatCourtDate } from '../../lib/dates';
 import { fetchLaw, fetchWorkspaces } from '../../lib/law-query';
 import { DocumentNumber } from '../tasks/document-number';
-import { dueLabel } from '../tasks/format';
+import { dueLabel, shortPersonName } from '../tasks/format';
 import { TaskTitle } from '../tasks/task-title';
 import {
   deadlinesCountText,
@@ -68,7 +68,7 @@ export function ProcessDeadlinesBlock({ cnj, onCount }: { cnj: string; onCount?:
               <span className="processes-linked-stage">{dueStatusLabels[row.dueStatus]}</span>
               <span className="processes-linked-meta">
                 {row.type.name} · {formatCourtDate(row.dueAt!)} · {dueLabel(row)}
-                {row.assignee?.displayName ? ` · ${row.assignee.displayName}` : ''}
+                {row.assignee?.displayName ? ` · ${shortPersonName(row.assignee)}` : ''}
               </span>
             </li>
           ))}
