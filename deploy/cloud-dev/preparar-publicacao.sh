@@ -2,6 +2,7 @@
 # Prepara o servidor para a publicação automática do Cloud DEV (.github/workflows/fokus-cloud-dev-deploy.yml).
 # Rodar como root no VPS:
 #   bash preparar-publicacao.sh            cria as chaves, autoriza o acesso e testa (pode repetir sem duplicar nada)
+#   bash preparar-publicacao.sh enviar     envia os valores ao GitHub direto daqui, sem copiar nada; pede só um código de 8 letras no celular
 #   bash preparar-publicacao.sh mostrar    mostra, um por vez, os valores para cadastrar no GitHub (environment cloud-dev)
 #   bash preparar-publicacao.sh apagar     apaga do servidor as cópias das chaves privadas, depois de cadastradas
 # Não reabre portas, não reinicia o WireGuard e não mexe no peer de produção (.4) nem no da Vara (.3).
@@ -15,6 +16,7 @@ WG_PORT=51820
 WG_NET=10.222.231
 # A mesma de apps/cloud/deploy/wireguard_ci.py (pública); se o servidor usar outra, ela entra na lista de valores.
 DEFAULT_PEER=83ZQWbfYaFvwvemWMrnmRLO9V5tGfisfapOFFTBtgEs=
+REPO=jorgewreis/fokus
 KEYS="${KEYS:-/root/cloud-dev-publicacao}"
 HOST_KEY="${HOST_KEY:-/etc/ssh/ssh_host_ed25519_key.pub}"
 
@@ -90,7 +92,7 @@ preparar() {
      test -w "$HOME/fokus/.git" && test -f "$HOME/fokus/apps/cloud/.env"' \
     || fail "o acesso de teste falhou; nada foi publicado. Envie esta mensagem para eu corrigir."
   rm -f "$KEYS/known_hosts.teste"
-  echo "Pronto. Agora rode: bash $0 mostrar"
+  echo "Pronto. Agora rode: bash $0 enviar"
 }
 
 valor() { # nome, arquivo ou texto já pronto
@@ -101,6 +103,39 @@ valor() { # nome, arquivo ou texto já pronto
 
 chave_curta() { # arquivo: só os 32 bytes da chave ed25519, em 44 caracteres; a publicação remonta o resto
   sed '1d;$d' "$1" | base64 -d | tail -c +162 | head -c 32 | base64
+}
+
+cadastrar() { # nome; o valor chega pela entrada padrão, sem aparecer na tela nem na lista de processos
+  tr -d '\n' | gh secret set "$1" --repo "$REPO" --env cloud-dev >/dev/null || fail "o GitHub recusou $1."
+  echo "   $1"
+}
+
+enviar() {
+  [ -s "$KEYS/address" ] && [ -s "$KEYS/wg.key" ] && [ -s "$KEYS/ssh.key" ] || fail "faltam as chaves; rode primeiro sem argumento."
+  if ! command -v gh >/dev/null; then
+    echo "Instalando o programa do GitHub (pacote gh do próprio sistema)..."
+    { apt-get install -y -q gh || { apt-get update -q && apt-get install -y -q gh; }; } >/dev/null 2>&1 || fail "não consegui instalar o pacote gh."
+  fi
+  # A entrada no GitHub vale só para esta execução: fica em pasta temporária, apagada ao sair, mesmo com erro.
+  GH_CONFIG_DIR="$(mktemp -d)"; export GH_CONFIG_DIR
+  trap 'rm -rf "$GH_CONFIG_DIR"' EXIT
+  unset GH_TOKEN GITHUB_TOKEN
+  local options=(--hostname github.com --web)
+  ! gh auth login --help | grep -q -- --git-protocol || options+=(--git-protocol https)
+  ! gh auth login --help | grep -q -- --skip-ssh-key || options+=(--skip-ssh-key)
+  ! gh auth login --help | grep -q -- --insecure-storage || options+=(--insecure-storage)
+  echo
+  echo "Vai aparecer um código de 8 letras. No celular, abra github.com/login/device, digite o código e autorize."
+  gh auth login "${options[@]}" || fail "a entrada no GitHub não foi concluída."
+  echo "Enviando ao environment cloud-dev de $REPO:"
+  cadastrar CLOUD_DEV_SSH_HOST < "$KEYS/host"
+  printf '%s' "$SITE_USER" | cadastrar CLOUD_DEV_SSH_USER
+  cadastrar CLOUD_DEV_SSH_KNOWN_HOSTS < "$KEYS/known_hosts"
+  chave_curta "$KEYS/ssh.key" | cadastrar CLOUD_DEV_SSH_KEY_B64
+  cadastrar WG_CLIENT_PRIVATE_KEY < "$KEYS/wg.key"
+  cadastrar DEPLOY_WG_ADDRESS < "$KEYS/address"
+  [ ! -s "$KEYS/peer" ] || cadastrar DEPLOY_WG_PEER_PUBLIC_KEY < "$KEYS/peer"
+  echo "Pronto. Os valores estão no GitHub e a entrada desta execução foi apagada do servidor."
 }
 
 mostrar() {
@@ -126,7 +161,8 @@ apagar() {
 
 case "$MODE" in
   preparar) preparar ;;
+  enviar) enviar ;;
   mostrar) mostrar ;;
   apagar) apagar ;;
-  *) echo "Uso: $0 [mostrar|apagar]" >&2; exit 2 ;;
+  *) echo "Uso: $0 [enviar|mostrar|apagar]" >&2; exit 2 ;;
 esac
