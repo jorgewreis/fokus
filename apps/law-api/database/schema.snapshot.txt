@@ -1307,6 +1307,8 @@ TABLE law_task_model_versions ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN created_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
   COLUMN created_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
   COLUMN number_type_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN performer_sector_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN is_signature tinyint(1) NOT NULL DEFAULT 0
   PRIMARY KEY (organization_id, unit_id, space_id, model_id, version_number)
   INDEX law_task_model_versions_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id)
   FOREIGN KEY law_task_model_versions_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id) REFERENCES law_user_unit_assignments (issuer, subject, organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT

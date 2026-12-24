@@ -1,7 +1,7 @@
 'use client';
 
 import { isAllSpaces, spaceBase } from '../../lib/space-scope';
-import { Button, ConfidentialityBadge, EmptyState, LoadingState } from '@fokus/ui';
+import { Button, Dialog, ConfidentialityBadge, EmptyState, LoadingState } from '@fokus/ui';
 import { useMemo, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';
@@ -59,6 +59,24 @@ function Settings({ base }: { base: string }) {
   );
 }
 
+/** A devolução leva o motivo para o histórico, onde quem refaz a tarefa o lê. */
+function ReturnDialog({ title, saving, onCancel, onSubmit }: { title: string; saving: boolean; onCancel: () => void; onSubmit: (reason: string) => void }) {
+  const [reason, setReason] = useState('');
+  return (
+    <Dialog placement="center" className="confirm-dialog completion-dialog law-panel" aria-label="Devolver assinatura" onDismiss={onCancel}>
+      <form onSubmit={(event) => { event.preventDefault(); onSubmit(reason.trim()); }}>
+        <h2>Devolver sem assinar</h2>
+        <p>{title}. Na sequência da expedição, a tarefa anterior reabre com o prazo contado de agora e a assinatura volta a ser pedida quando ela terminar.</p>
+        <label>O que precisa ser corrigido<textarea value={reason} maxLength={500} rows={3} onChange={(event) => setReason(event.target.value)} /></label>
+        <div className="panel-actions">
+          <Button action="cancel" onClick={onCancel} isDisabled={saving}>Cancelar</Button>
+          <Button action="confirm" type="submit" isDisabled={saving}>Devolver</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 export type SignatureListProps = {
   spaceId: string;
   items: readonly SignatureListSource[] | null;
@@ -75,6 +93,7 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
   const [signing, setSigning] = useState('');
   const [message, setMessage] = useState('');
   const [numbering, setNumbering] = useState<SignatureListSource | null>(null);
+  const [returning, setReturning] = useState<SignatureListSource | null>(null);
   const [registered, setRegistered] = useState<SignatureListSource[]>([]);
   const permissions = useMemo(() => ({ canComplete: canSign }), [canSign]);
 
@@ -84,6 +103,23 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
     const closed = registered.filter((item) => !stillOpen.has(item.id));
     return [...items, ...closed];
   }, [items, registered]);
+
+  async function giveBack(why: string) {
+    const item = returning!;
+    setSigning(item.id);
+    setMessage('');
+    try {
+      await lawSend('POST', `${isAllSpaces(spaceId) ? spaceBase(item.spaceId) : base}/signatures/${encodeURIComponent(item.id)}/return`, why ? { reason: why } : undefined);
+      setMessage(`“${item.title}” foi devolvida.`);
+      setReturning(null);
+    } catch (error) {
+      setMessage(`“${item.title}” não foi devolvida: ${reason(error)}.`);
+      setReturning(null);
+    } finally {
+      setSigning('');
+      onSigned();
+    }
+  }
 
   async function sign(item: SignatureListSource, numberSectorId?: string) {
     setSigning(item.id);
@@ -118,6 +154,7 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
     <section className="signature-area" aria-label="Assinaturas pendentes">
       <p className="task-muted">{SIGNATURE_DISCLAIMER} Dê baixa depois de assinar no sistema de origem.</p>
       <p role="status">{message}</p>
+      {returning && <ReturnDialog title={returning.title} saving={Boolean(signing)} onCancel={() => setReturning(null)} onSubmit={(reason) => void giveBack(reason)} />}
       {numbering && <CompletionDialog title={numbering.title} fields={[]} saving={Boolean(signing)} problem={null}
         numbered={{ spaceId: isAllSpaces(spaceId) ? numbering.spaceId ?? spaceId : spaceId, taskId: numbering.workItemId }}
         onCancel={() => setNumbering(null)} onSubmit={(_values, sectorId) => void sign(numbering, sectorId)} />}
@@ -190,6 +227,9 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
                         >
                           Dar baixa
                         </Button>
+                      )}
+                      {model.canRegisterCompletion && (
+                        <Button action="back" isDisabled={Boolean(signing)} aria-label={`Devolver ${item.title}`} onClick={() => setReturning(item)}>Devolver</Button>
                       )}
                       {model.outcome === 'blocked' && (
                         <span className="task-muted">Baixa bloqueada neste perfil</span>

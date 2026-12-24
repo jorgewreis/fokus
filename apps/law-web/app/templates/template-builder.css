@@ -47,13 +47,6 @@
 .builder-task__buttons { display: flex; justify-content: flex-end; gap: 8px; }
 .builder-new { padding: 12px; border: 1px dashed var(--neon); border-radius: var(--law-radius-md); }
 .builder-new__row { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; }
-.builder-choice { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.builder-choice legend { padding: 0 0 4px; }
-.builder .builder-choice label { position: relative; display: inline-flex; gap: 0; }
-.builder .builder-choice input[type='radio']:not(#_) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.builder-choice span { display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-sm); color: var(--law-ink-soft); font-size: 13px; font-weight: 500; }
-.builder-choice input:checked + span { border-color: var(--neon); color: var(--law-ink); font-weight: 600; box-shadow: 0 0 8px -2px var(--halo); }
-.builder-choice input:focus-visible + span { outline: 2px solid var(--law-focus, var(--neon)); outline-offset: 2px; }
 .builder label.builder-check { display: flex; align-items: center; gap: 8px; color: var(--law-ink); font-size: 14px; }
 .builder-conditions { display: grid; gap: 8px; justify-items: start; }
 .builder-condition { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; font-size: 13px; }

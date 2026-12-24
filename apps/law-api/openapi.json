@@ -23127,6 +23127,60 @@
         }
       }
     },
+    "/workspaces/{spaceId}/signatures/{signatureId}/return": {
+      "post": {
+        "tags": [
+          "Assinaturas"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "spaceId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "signatureId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/workspaces/{spaceId}/signatures/{signatureId}/completion": {
       "post": {
         "tags": [
@@ -23246,19 +23300,12 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "title",
-                  "dueInDays"
+                  "taskModelId"
                 ],
                 "properties": {
-                  "title": {
+                  "taskModelId": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 500
-                  },
-                  "dueInDays": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 3650
+                    "format": "uuid"
                   },
                   "assigneeSubject": {
                     "type": "string",
@@ -24322,6 +24369,20 @@
                       }
                     ]
                   },
+                  "sectorId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "isSignature": {
+                    "type": "boolean"
+                  },
                   "rules": {
                     "type": "array",
                     "maxItems": 20,
@@ -24532,6 +24593,20 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "sectorId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "isSignature": {
+                    "type": "boolean"
                   },
                   "rules": {
                     "type": "array",

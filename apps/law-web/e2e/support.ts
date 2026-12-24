@@ -75,6 +75,7 @@ export const signedIn: Replies = {
   'GET /workspaces/space/notifications': { status: 200, body: { items: [], unread: 0 } },
   'GET /workspaces/space/task-catalog': { status: 200, body: { workflow: { stages: [{ code: 'open', name: 'Aberta', terminal: false }, { code: 'done', name: 'Encerrada', terminal: true }] }, taskTypes: [{ id: 'type-task', code: 'task', name: 'Tarefa' }] } },
   'GET /workspaces/space/task-models': { status: 200, body: [] },
+  'GET /workspaces/space/sectors': { status: 200, body: [{ id: 's-cartorio', name: 'Cartório' }, { id: 's-gabinete', name: 'Gabinete' }].map((sector) => ({ ...sector, headTitle: null, status: 'active', responsible: null, deputy: null, queue: [], inUse: 0, health: 'complete' })) },
   'GET /workspaces/space/expedition-template-drafts': { status: 200, body: [] },
   'GET /workspaces/space/document-types': { status: 200, body: [{ id: 'type-oficio', name: 'Ofício' }] },
   'GET /workspaces/space/document-numbers': { status: 200, body: { types: [{ id: 'type-oficio', name: 'Ofício' }], typeId: 'type-oficio', year: 2026, years: [2026],

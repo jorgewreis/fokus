@@ -1,4 +1,4 @@
 .number-type { display: grid; gap: 10px; min-width: 0; }
 .number-type[data-on='true'] { padding: 12px; border: 1px solid var(--neon); border-radius: var(--law-radius-md); }
-:is(.builder, .task-models) label.number-type__check { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; color: var(--law-ink); font-size: 14px; }
-.number-type__check input { flex: none; }
+:is(.builder, .task-models) label:is(.number-type__check, .performer__check) { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 8px; color: var(--law-ink); font-size: 14px; }
+:is(.number-type__check, .performer__check) input { flex: none; }

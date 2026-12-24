@@ -1,0 +1,143 @@
+import type { LawSession } from '@fokus/auth';
+import type { Pool, RowDataPacket } from 'mysql2/promise';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createLawDatabase } from '../src/database.js';
+import { ExpeditionService, SignatureClosedError, SignatureRequiredError } from '../src/expeditions.js';
+import { AuthorizationService } from '../src/authorization.js';
+import { DocumentNumberService } from '../src/document-numbers.js';
+import { SignatureService } from '../src/signatures.js';
+import { ProcessService } from '../src/processes.js';
+import { SectorService } from '../src/sectors.js';
+import { TaskModelInvalidError, TaskModelService } from '../src/task-models.js';
+
+const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
+if (enabled && (process.env.LAW_DATABASE_HOST !== '127.0.0.1'
+  || process.env.LAW_DATABASE_NAME !== 'fokus_law_test' || process.env.LAW_DATABASE_USER !== 'fokus_law_test'
+  || !process.env.LAW_TEST_RUN_ID?.startsWith('rei517-'))) {
+  throw new Error('Task performer integration requires the isolated official MySQL runner.');
+}
+const integration = enabled ? describe : describe.skip;
+const syntheticCnj = (sequence: string) =>
+  `${sequence}-${String(98n - (BigInt(`${sequence}2026805000100`) % 97n)).padStart(2, '0')}.2026.8.05.0001`;
+const tenant = { organizationId: 'synthetic-org', unitId: 'synthetic-unit' };
+const space = 'task-performer-synthetic';
+const lead: LawSession = {
+  issuer: 'https://cloud.synthetic.test', subject: 'lead-synthetic', cpfHash: 'a'.repeat(64), issuedAt: Date.now(), authenticatedAt: Date.now(),
+  mfaVerifiedAt: Date.now(), mfaMethods: ['totp'], tenant,
+};
+
+integration('who receives and who signs a task', { timeout: 30_000 }, () => {
+  let pool: Pool; let models: TaskModelService; let expeditions: ExpeditionService; let sectorId: string; let officeId: string;
+  const cnj = syntheticCnj('9700093');
+  const as = (subject: string): LawSession => ({ ...lead, subject });
+  const [ana, bruno, carla] = ['ana-performer', 'bruno-performer', 'carla-performer'];
+  const base = { points: 2, minimumPriority: 'low' as const, maximumDays: 2, rules: [] };
+  beforeAll(async () => {
+    pool = createLawDatabase({ host: process.env.LAW_DATABASE_HOST!, port: Number(process.env.LAW_DATABASE_PORT),
+      database: process.env.LAW_DATABASE_NAME!, user: process.env.LAW_DATABASE_USER!, password: process.env.LAW_DATABASE_PASSWORD! });
+    models = new TaskModelService(pool); expeditions = new ExpeditionService(pool);
+    for (const subject of [ana!, bruno!, carla!]) {
+      await pool.execute(`INSERT INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, status) VALUES (?, ?, ?, ?, 'active')`, [lead.issuer, subject, tenant.organizationId, tenant.unitId]);
+      await pool.execute(`INSERT INTO law_user_unit_roles (issuer, subject, organization_id, unit_id, role_code, status) VALUES (?, ?, ?, ?, 'server', 'active')`, [lead.issuer, subject, tenant.organizationId, tenant.unitId]);
+      await pool.execute(`INSERT INTO law_user_unit_role_profiles (issuer, subject, organization_id, unit_id, profile_key, role_code) VALUES (?, ?, ?, ?, 'server', 'server')`, [lead.issuer, subject, tenant.organizationId, tenant.unitId]);
+    }
+    await pool.execute(`INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status)
+      VALUES (?, ?, ?, 'task-performer', 'Task performer', 'active')`, [tenant.organizationId, tenant.unitId, space]);
+    await expeditions.initializeCatalog(lead, space);
+    await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj, defendantName: 'Réu sintético da distribuição', confidentialityLevel: 0 });
+    const service = new SectorService(pool);
+    sectorId = (await service.create(lead, space, { name: 'Secretaria', headTitle: null, responsibleSubject: null, deputySubject: null, queue: [ana!, bruno!, carla!] })).id;
+    officeId = (await service.list(lead, space)).find((sector) => sector.name === 'Gabinete')!.id;
+  }, 60_000);
+  afterAll(async () => pool?.end());
+  const bare = (title: string) => title.replace(/^TAR\d+ - /, '');
+  const model = (name: string, more: object = {}) => models.create(lead, space, { ...base, name, ...more });
+  const template = async (name: string, tasks: Array<{ id: string; name: string }>, more: object[] = []) => (await expeditions.createTemplate(lead, space, { name,
+    tasks: tasks.map((task, index) => ({ title: task.name, dueInDays: 2, taskModelId: task.id, ...more[index] })) })).id;
+  const create = async (templateId: string) => (await expeditions.createFromTemplate(lead, 'lead', space, { processCnj: cnj, origin: 'Ofício', priority: 'medium', templateId })).id;
+  const read = async (id: string) => (await expeditions.get(lead, 'lead', space, id))!;
+  const tasksOf = async (id: string) => (await read(id)).tasks.map((task) => [bare(task.title), task.stage, task.assigneeSubject]);
+  const current = async (id: string, name: string) => (await read(id)).tasks.find((task) => bare(task.title) === name && !['completed', 'cancelled'].includes(task.stage))!;
+  const signaturesOf = (subject: string) => new SignatureService(pool).pending(as(subject), 'server', space);
+  const absence = (subject: string, startsAgo: number, endsAgo: number) => pool.execute(`INSERT INTO law_staff_absences
+    (organization_id, unit_id, absence_id, subject_issuer, subject, starts_on, ends_on, kind, created_by) VALUES (?, ?, UUID(), ?, ?, DATE_SUB(CURRENT_DATE, INTERVAL ? DAY), DATE_SUB(CURRENT_DATE, INTERVAL ? DAY), 'vacation', 'lead-synthetic')`,
+  [tenant.organizationId, tenant.unitId, lead.issuer, subject, startsAgo, endsAgo]);
+
+  it('gives the task of a sector to whoever received fewest points in 30 days, concluded or not, and skips who is away', async () => {
+    const small = await model('Juntar', { sectorId }); const big = await model('Minutar', { sectorId, points: 5 });
+    const one = await template('Pequena', [small]); const other = await template('Grande', [big]);
+    const receive = async (templateId: string) => (await read(await create(templateId))).tasks[0]!;
+    const first = await receive(other);
+    expect(first.assigneeSubject).toBe(ana);
+    // Concluir rápido não traz mais trabalho: os 5 pontos continuam contando.
+    await expeditions.transitionTask(as(ana!), 'server', space, first.id, 'completed');
+    expect([(await receive(one)).assigneeSubject, (await receive(one)).assigneeSubject, (await receive(one)).assigneeSubject]).toEqual([bruno, carla, bruno]);
+    // Ana 5, Bruno 4, Carla 2. Carla de férias hoje: Bruno recebe.
+    await absence(carla!, 3, -3);
+    expect((await receive(one)).assigneeSubject).toBe(bruno);
+    await pool.execute('DELETE FROM law_staff_absences WHERE subject = ?', [carla]);
+    // Ana 5, Bruno 6, Carla 2 pontos, mas Carla só esteve presente 6 dos 30 dias.
+    await absence(carla!, 25, 2);
+    expect((await receive(one)).assigneeSubject).toBe(ana);
+    // Tarefa de mais de 30 dias e tarefa cancelada não pesam.
+    await pool.execute('UPDATE law_work_items SET created_at = DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL 31 DAY) WHERE assignee_subject = ?', [bruno]);
+    expect((await receive(one)).assigneeSubject).toBe(bruno);
+    await pool.execute('DELETE FROM law_staff_absences WHERE subject = ?', [carla]);
+    await expect(model('Com setor e regra', { sectorId, rules: [{ criterion: 'least_loaded' }] })).rejects.toBeInstanceOf(TaskModelInvalidError);
+    await expect(model('Setor inexistente', { sectorId: '30000000-0000-4000-8000-000000000001' })).rejects.toBeInstanceOf(TaskModelInvalidError);
+  });
+
+  it('leaves the task waiting for someone when nobody of the sector can receive it, and takes a later task only from a model', async () => {
+    const empty = await model('Do gabinete', { sectorId: officeId });
+    const id = await create(await template('Setor vazio', [empty]));
+    expect(await tasksOf(id)).toEqual([['Do gabinete', 'pending', null]]);
+    const extra = await model('Certificar', { sectorId, points: 4 });
+    const added = await expeditions.addTask(lead, 'lead', space, id, { taskModelId: extra.id });
+    const [rows] = await pool.execute<RowDataPacket[]>('SELECT v.task_points AS points, wi.deadline_days AS days, wi.assignee_subject AS assignee FROM law_work_items AS wi JOIN law_work_item_production_values AS v ON v.work_item_id = wi.work_item_id WHERE wi.work_item_id = ?', [added.id]);
+    expect(rows[0]).toMatchObject({ points: 4, days: 2 });
+    expect([ana, bruno, carla]).toContain(rows[0]!.assignee);
+    await expect(expeditions.addTask(lead, 'lead', space, id, { taskModelId: '30000000-0000-4000-8000-000000000002' })).rejects.toBeInstanceOf(TypeError);
+  });
+
+  it('puts the signature task in the list of its responsible, follows a new responsible, and releases the next on signing', async () => {
+    const draft = await model('Redigir', { sectorId }); const sending = await model('Enviar', { sectorId });
+    const sign = await model('Assinar', { isSignature: true, rules: [{ criterion: 'user', assigneeSubject: 'server-synthetic' }] });
+    const templateId = await template('Com assinatura', [draft, sign, sending]);
+    const id = await create(templateId);
+    await expeditions.transitionTask(lead, 'lead', space, (await current(id, 'Redigir')).id, 'completed');
+    const task = await current(id, 'Assinar');
+    expect(task).toMatchObject({ stage: 'awaiting_signature', assigneeSubject: 'server-synthetic' });
+    await expect(expeditions.transitionTask(lead, 'lead', space, task.id, 'completed')).rejects.toBeInstanceOf(SignatureRequiredError);
+    expect((await signaturesOf('server-synthetic')).filter((item) => item.workItemId === task.id)).toHaveLength(1);
+    await new AuthorizationService(pool).changeWorkAssignment(lead, task.id, bruno!, true);
+    expect((await signaturesOf('server-synthetic')).filter((item) => item.workItemId === task.id)).toHaveLength(0);
+    const [request] = (await signaturesOf(bruno!)).filter((item) => item.workItemId === task.id);
+    await expeditions.completeSignature(as(bruno!), 'server', space, request!.id);
+    expect((await tasksOf(id)).map(([name, stage]) => [name, stage])).toEqual([['Redigir', 'completed'], ['Assinar', 'completed'], ['Enviar', 'pending']]);
+  });
+
+  it('returns the signature to the previous task, which reopens with the same person and number, and asks for the signature again', async () => {
+    const [type] = await new DocumentNumberService(pool).types(lead, space);
+    const draft = await model('Lavrar', { sectorId, numberTypeId: type!.id });
+    const sign = await model('Firmar', { isSignature: true, rules: [{ criterion: 'user', assigneeSubject: 'server-synthetic' }] });
+    const id = await create(await template('Devolução', [draft, sign]));
+    const first = await current(id, 'Lavrar');
+    await expeditions.transitionTask(lead, 'lead', space, first.id, 'completed', false, undefined, undefined, sectorId);
+    const number = (await read(id)).document!.number;
+    await pool.execute('UPDATE law_work_items SET due_at = DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL 5 DAY) WHERE work_item_id = ?', [first.id]);
+    const [request] = (await signaturesOf('server-synthetic')).filter((item) => item.title.endsWith('Firmar'));
+    await expect(expeditions.returnSignature(as(ana!), 'server', space, request!.id, 'Não é meu')).rejects.toThrow();
+    await expeditions.returnSignature(as('server-synthetic'), 'server', space, request!.id, 'Falta o endereço');
+    expect(await tasksOf(id)).toEqual([['Lavrar', 'in_progress', first.assigneeSubject], ['Firmar', 'cancelled', 'server-synthetic']]);
+    expect((await read(id)).upcoming!.map((task) => task.title)).toEqual(['Firmar']);
+    expect(new Date((await current(id, 'Lavrar')).dueAt!).getTime()).toBeGreaterThan(Date.now());
+    await expect(expeditions.returnSignature(as('server-synthetic'), 'server', space, request!.id, undefined)).rejects.toBeInstanceOf(SignatureClosedError);
+    await expeditions.transitionTask(lead, 'lead', space, first.id, 'completed');
+    expect((await read(id)).document!.number).toBe(number);
+    const again = await current(id, 'Firmar');
+    expect(again.stage).toBe('awaiting_signature');
+    const [second] = (await signaturesOf('server-synthetic')).filter((item) => item.workItemId === again.id);
+    await expeditions.completeSignature(as('server-synthetic'), 'server', space, second!.id);
+    expect((await read(id)).stage).toBe('completed');
+  });
+});
