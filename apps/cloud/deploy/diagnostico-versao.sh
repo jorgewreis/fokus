@@ -5,7 +5,7 @@
 set -euo pipefail
 command -v python3 >/dev/null || { echo "Falta o python3 neste servidor."; exit 1; }
 exec python3 - "${1:-/home}" "${2:-/etc/php}" <<'PY'
-import glob, hashlib, json, os, pwd, re, shutil, socket, struct, subprocess, sys, time
+import glob, hashlib, json, os, pwd, re, shutil, socket, ssl, struct, subprocess, sys, time
 
 HOME, PHP = sys.argv[1], sys.argv[2]
 FOLDERS = ('app', 'bootstrap', 'config', 'routes', 'vendor', 'public')
@@ -190,6 +190,36 @@ for listen, names in pools.items():
             causes.append('o PHP aprova pela pasta real e recusa pelo atalho: o servidor web deixou de usar $realpath_root')
         elif real != '200':
             causes.append('o PHP do site recusa mesmo pela pasta real')
+
+def ask_web(host, port, address, secure):
+    probe = os.urandom(24).hex()
+    try:
+        raw = socket.create_connection((address, port), 10)
+        if secure:
+            # Certificado de origem do Cloudflare: a consulta é local e não envia segredo.
+            context = ssl.create_default_context()
+            context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
+            raw = context.wrap_socket(raw, server_hostname=host)
+        start = time.monotonic()
+        raw.sendall(('GET /_deployment/release?deploy_probe=%s HTTP/1.1\r\nHost: %s\r\nX-Forwarded-Proto: https\r\nConnection: close\r\n\r\n' % (probe, host)).encode())
+        answer = b''
+        while True:
+            chunk = raw.recv(65536)
+            if not chunk:
+                break
+            answer += chunk
+        return '%s em %.1f s' % (answer.split(b' ', 2)[1].decode(), time.monotonic() - start)
+    except (OSError, IndexError) as error:
+        return type(error).__name__
+
+
+print('\nMesma consulta pelo servidor web local:')
+for host in ('www.fokuscloud.com.br', 'fokuscloud.com.br'):
+    for port, secure in ((443, True), (80, False), (8080, False)):
+        print('   %s, porta %d: %s' % (host, port, ask_web(host, port, '127.0.0.1', secure)))
+print('\nPHP do site em outras versões ou portas:')
+for conf in sorted(glob.glob(PHP + '/*/fpm/pool.d/*fokuscloud*')):
+    print('   ' + conf.replace(PHP + '/', ''))
 
 print('\nRESULTADO: ' + ('; '.join(causes) if causes else 'arquivos íntegros e conferência rápida; a causa provável é o OPcache acima'))
 PY
