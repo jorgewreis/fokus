@@ -47,6 +47,24 @@ class CloudDevSshKeyTests(unittest.TestCase):
             with self.subTest(lost):
                 self.assertEqual(reader.parse('\n'.join(re.findall('.{1,200}', self.b64[lost:]))), self.key)
 
+    def test_rebuilds_the_key_from_the_short_form(self):
+        script = (SCRIPT.parent / 'preparar-publicacao.sh').read_text()
+        command = re.search(r"^chave_curta\(\) \{.*?\n\}", script, re.M | re.S).group(0)
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'ssh.key'
+            path.write_text(self.key)
+            short = subprocess.run(['bash', '-c', f'{command}\nchave_curta "$1"', '-', path], check=True, capture_output=True, text=True).stdout
+            self.assertEqual(len(short.strip()), 44)
+            rebuilt = Path(folder) / 'rebuilt'
+            rebuilt.touch(0o600)
+            for value in (short, f' {short}\r\n', f'"{short.strip()}"'):
+                rebuilt.write_text(reader.parse(value))
+                rebuilt.chmod(0o600)
+                path.chmod(0o600)
+                public = [subprocess.run(['ssh-keygen', '-y', '-P', '', '-f', item], check=True, capture_output=True, text=True).stdout
+                          for item in (path, rebuilt)]
+                self.assertEqual(public[0], public[1])
+
     def test_rejects_incomplete_or_wrong_value_without_leaking_it(self):
         for value in ('', self.b64[:300], self.b64[200:], 'ssh-ed25519 AAAAC3Nza outro valor'):
             with self.subTest(len(value)):

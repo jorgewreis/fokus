@@ -99,13 +99,17 @@ valor() { # nome, arquivo ou texto já pronto
   read -rp "Cadastrou? Enter para o próximo. " _
 }
 
+chave_curta() { # arquivo: só os 32 bytes da chave ed25519, em 44 caracteres; a publicação remonta o resto
+  sed '1d;$d' "$1" | base64 -d | tail -c +162 | head -c 32 | base64
+}
+
 mostrar() {
   [ -s "$KEYS/address" ] || fail "rode primeiro sem argumento."
   [ -s "$KEYS/wg.key" ] && [ -s "$KEYS/ssh.key" ] || fail "as chaves já foram apagadas; rode sem argumento para criar outras."
   valor CLOUD_DEV_SSH_HOST "$(cat "$KEYS/host")"
   valor CLOUD_DEV_SSH_USER "$SITE_USER"
   valor CLOUD_DEV_SSH_KNOWN_HOSTS "$(cat "$KEYS/known_hosts")"
-  valor CLOUD_DEV_SSH_KEY_B64 "$(base64 -w0 "$KEYS/ssh.key")"
+  valor CLOUD_DEV_SSH_KEY_B64 "$(chave_curta "$KEYS/ssh.key")"
   valor WG_CLIENT_PRIVATE_KEY "$(cat "$KEYS/wg.key")"
   valor DEPLOY_WG_ADDRESS "$(cat "$KEYS/address")"
   [ ! -s "$KEYS/peer" ] || valor DEPLOY_WG_PEER_PUBLIC_KEY "$(cat "$KEYS/peer")"
