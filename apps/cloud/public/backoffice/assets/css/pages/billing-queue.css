@@ -4,15 +4,6 @@
  * Cabeçalho, abas, indicadores, painel, filtros, tabela e selos vêm de
  * components/list-page.css. Aqui ficam só as peças próprias da fila. Só tokens.
  */
-html[data-role="admin"] .billing-queue-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-self: flex-end;
-    gap: 8px;
-}
-html[data-role="admin"] .billing-queue-tabs {
-    display: contents;
-}
 
 /* Tipo de item: botões que ficam pressionados, com a contagem ao lado do nome. */
 html[data-role="admin"] .billing-queue-kinds {

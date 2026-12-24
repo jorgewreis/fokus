@@ -12,11 +12,12 @@ export interface PageContext {
 
 interface Command { id: string; label: string; href: string }
 
-/** O que os módulos do shell publicam em window: a paginação única e a paleta de comandos. */
+/** O que os módulos do shell publicam em window: a paginação única, a confirmação e a paleta de comandos. */
 declare global {
     interface Window {
         /** Ações da paleta de comandos, para uma página oferecer a ação de outra. */
         BackofficeCommands: { find(id: string): Command | null; run(command: Command): Promise<void> };
+        BackofficeDialog: { confirm(options: { title: string; message?: string; confirmText?: string; variant?: 'danger' | 'warning' | 'primary' }): Promise<boolean> };
         BackofficePagination: { compact(config: { attribute: string; current: number; last: number }): string };
     }
 }

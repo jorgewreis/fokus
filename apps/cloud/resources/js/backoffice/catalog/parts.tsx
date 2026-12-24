@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react';
 import type { PageContext } from '../page-context';
 import { count, type Label, money, readable } from '../shared/format';
-import { Status } from '../shared/parts';
+import { AreaHeader, Status } from '../shared/parts';
 import { useRequest } from '../shared/use-request';
 import type { CatalogChange, FieldChange, ItemType, Review } from './types';
 
@@ -36,27 +36,17 @@ export const replaceSearch = (params: Record<string, string>) => history.replace
 
 export function Header({ context, title, description, review, onProduct, children }: { context: PageContext; title: string; description: string; review: Review | null; onProduct: (code: string) => void; children?: ReactNode }) {
     return (
-        <>
-            <header className="fs-page-layout backoffice-list-header">
-                <div className="fs-page-header-display">
-                    <span>Catálogo</span>
-                    <h1>{title}</h1>
-                    <p>{description}</p>
-                </div>
-                <div className="catalog-actions">
-                    {review && review.products.length > 1 && (
-                        <label className="catalog-field" htmlFor="catalog-product">
-                            <span>Produto</span>
-                            <select className="fs-form-select" id="catalog-product" value={review.product.code} onChange={(event) => onProduct(event.target.value)}>
-                                {review.products.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
-                            </select>
-                        </label>
-                    )}
-                    {children}
-                </div>
-            </header>
-            <div className="catalog-tabs" dangerouslySetInnerHTML={{ __html: context.areaTabs }} />
-        </>
+        <AreaHeader context={context} area="Catálogo" title={title} description={description}>
+            {review && review.products.length > 1 && (
+                <label className="backoffice-field" htmlFor="catalog-product">
+                    <span>Produto</span>
+                    <select className="fs-form-select" id="catalog-product" value={review.product.code} onChange={(event) => onProduct(event.target.value)}>
+                        {review.products.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
+                    </select>
+                </label>
+            )}
+            {children}
+        </AreaHeader>
     );
 }
 

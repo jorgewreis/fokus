@@ -316,6 +316,10 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::post('/vouchers/{voucher}/code-batches/{batch}/codes/{serial}/revoke', [VoucherCodeBatchController::class, 'revokeCode'])->whereNumber('serial')->middleware(EnsurePlatformPermission::class.':platform.vouchers.manage');
     Route::get('/vouchers/{voucher}/code-batches/{batch}/report', [VoucherCodeBatchController::class, 'report'])->middleware(EnsurePlatformPermission::class.':platform.vouchers.manage');
     Route::get('/admins', [PlatformAdminController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
+    Route::get('/admins/roles', [PlatformAdminController::class, 'roles'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
+    Route::get('/admins/sessions', [PlatformAdminController::class, 'sessions'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
+    Route::post('/admins/sessions/{session}/end', [PlatformAdminController::class, 'endSession'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
+    Route::post('/admins/{admin}/invitation', [PlatformAdminController::class, 'resendInvitation'])->middleware([EnsurePlatformPermission::class.':platform.security.manage', 'throttle:10,1']);
     Route::post('/admins/invitations', [PlatformAdminController::class, 'invite'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::get('/directory/users', [PlatformUserDirectoryController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.users.view');
     Route::get('/directory/companies', [PlatformUserDirectoryController::class, 'companiesForCreation'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');

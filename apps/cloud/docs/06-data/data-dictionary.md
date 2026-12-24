@@ -41,6 +41,9 @@ Este arquivo deve descrever tabelas, colunas, tipos, obrigatoriedade e significa
 | law_unit_deliveries | status | enum | Sim | Resultado do envio: `aceito` ou `falhou`. |
 | law_unit_deliveries | reason | enum | Não | Motivo da falha: `sem_resposta` ou `recusado`, este com o código em `http_status`. |
 | law_unit_deliveries | content | json | Não | Plano e módulos do resumo aceito; nunca guarda dados pessoais nem texto de erro. |
+| platform_admin_sessions | session_hash | string | Sim | SHA-256 do id da sessão; o id em si nunca é guardado nem exposto. |
+| platform_admin_sessions | last_seen_at | timestamp | Sim | Última atividade, anotada no máximo uma vez por minuto. Sem atividade pelo tempo de vida da sessão, ela deixa de constar como aberta. |
+| platform_admin_sessions | end_reason | enum | Não | Como terminou: `saida` (a própria pessoa saiu), `encerrada` (outro administrador a encerrou, em `ended_by_platform_admin_id`) ou `revogada` (bloqueio, desativação, troca de papel, de e-mail ou do autenticador). |
 | law_cases | operational_status | enum | Sim | Estado operacional interno do processo: `active`, `pending`, `suspended`, `archived` ou `cancelled`. |
 | law_cases | official_status_code | string | Nao | Codigo/situacao oficial sincronizada de fonte externa, sem controlar o status interno. |
 | law_cases | official_status_text | string | Nao | Situacao oficial; inicia provisoriamente como `Em andamento` enquanto a consulta Datajud está pendente. |

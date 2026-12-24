@@ -66,10 +66,10 @@ export function UnitsTab({ record, selected, sending, onSelect, onResend }: Prop
             {selected.state === 'sem_vinculo' ? (
                 <Panel id="company-record-modules" title={selected.name}><Empty>Esta unidade existe no Cloud, mas ainda não foi ligada a uma unidade do Law. Sem a ligação, nada é enviado.</Empty></Panel>
             ) : (
-                <div className="company-record-columns">
+                <div className="backoffice-columns">
                     <Panel id="company-record-modules" title={`Módulos da ${selected.name}`} subtitle="A situação no contrato e, ao lado, o que o Law já recebeu.">
                         {selected.modules.length === 0 ? <Empty>Nenhum módulo contratado.</Empty> : (
-                            <ul className="company-record-contracts">
+                            <ul className="backoffice-entries">
                                 {selected.modules.map((module) => (
                                     <li key={module.code}>
                                         <div><strong>{module.name}</strong><span>{module.state === 'a_retirar' ? 'Fora do contrato' : moduleContract[module.status] ?? module.status}</span></div>
@@ -82,7 +82,7 @@ export function UnitsTab({ record, selected, sending, onSelect, onResend }: Prop
                     </Panel>
                     <Panel id="company-record-deliveries" title="Últimos envios">
                         {selected.deliveries.length === 0 ? <Empty>Nenhum envio registrado ainda.</Empty> : (
-                            <ul className="company-record-timeline">
+                            <ul className="backoffice-timeline">
                                 {selected.deliveries.map((delivery) => {
                                     const { subject, result } = deliveryLabel(delivery);
                                     return (

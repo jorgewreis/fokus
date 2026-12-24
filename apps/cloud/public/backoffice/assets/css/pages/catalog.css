@@ -4,44 +4,8 @@
  * Cabeçalho, abas, indicadores, painel, tabela e selos vêm de components/list-page.css, e a
  * escolha do tipo de atualização, de components/components.css. Só tokens.
  */
-html[data-role="admin"] .catalog-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    align-self: flex-end;
-    gap: 8px;
-}
-html[data-role="admin"] .catalog-tabs {
-    display: contents;
-}
-html[data-role="admin"] .catalog-field {
-    display: grid;
-    gap: 6px;
-    min-width: 160px;
-    margin: 0;
-    color: var(--bo-ink-soft);
-    font-size: 12px;
-    font-weight: 500;
-    line-height: 16px;
-}
-html[data-role="admin"] .catalog-field :is(.fs-form-select, .fs-form-control) {
-    box-sizing: border-box;
-    width: 100%;
-    min-height: 36px;
-    border: 1px solid var(--bo-control-line);
-    border-radius: var(--radius-control);
-    background-color: var(--bo-surface);
-    color: var(--bo-ink);
-    font-family: var(--font-body);
-    font-size: 13px;
-    font-weight: 400;
-}
-html[data-role="admin"] .catalog-field .fs-form-control::placeholder {
-    color: var(--bo-ink-muted);
-    opacity: 1;
-}
 /* No cabeçalho, o rótulo fica ao lado do campo, na altura dos botões. */
-html[data-role="admin"] .catalog-actions .catalog-field {
+html[data-role="admin"] .backoffice-list-actions .backoffice-field {
     grid-template-columns: auto minmax(140px, 1fr);
     align-items: center;
     gap: 8px;
@@ -64,30 +28,9 @@ html[data-role="admin"] .catalog-review p {
     margin: 0;
 }
 
-/* Matriz: o nome do plano quebra linha, e o que está incluído se destaca do que não está. */
-html[data-role="admin"] .backoffice-data-table .catalog-matrix thead th {
-    padding-block: 8px;
-    vertical-align: bottom;
-    white-space: normal;
-}
-html[data-role="admin"] .backoffice-data-table .catalog-matrix thead th small {
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-html[data-role="admin"] .backoffice-data-table .catalog-matrix td.catalog-plan {
-    font-weight: 600;
-}
-html[data-role="admin"] .backoffice-data-table .catalog-matrix td.catalog-plan[data-included="false"],
 html[data-role="admin"] .catalog-muted {
     color: var(--bo-ink-muted);
     font-weight: 400;
-}
-
-/* Em cartão, o módulo lista só os planos em que está. */
-@container backoffice-list (max-width: 719px) {
-    html[data-role="admin"] .backoffice-data-table .catalog-matrix tbody tr > td.catalog-plan[data-included="false"] {
-        display: none;
-    }
 }
 
 html[data-role="admin"] :is(.catalog-changes, .catalog-alerts) {
@@ -142,30 +85,6 @@ html[data-role="admin"] .catalog-publish .release-choice legend {
     font-weight: 500;
     line-height: 16px;
 }
-html[data-role="admin"] .catalog-publish .catalog-field {
+html[data-role="admin"] .catalog-publish .backoffice-field {
     width: 100%;
-}
-html[data-role="admin"] .catalog-publish textarea.fs-form-control {
-    height: auto;
-    min-height: 78px;
-    padding: 8px 12px;
-    line-height: 20px;
-    resize: vertical;
-}
-html[data-role="admin"] .catalog-link {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--bo-ink);
-    font-family: var(--font-body);
-    font-size: 13px;
-    font-weight: 600;
-    text-decoration: underline;
-    text-decoration-color: var(--bo-line);
-    text-underline-offset: 3px;
-    white-space: nowrap;
-    cursor: pointer;
-}
-html[data-role="admin"] .catalog-link:hover {
-    text-decoration-color: currentColor;
 }

@@ -2,7 +2,7 @@ import { type FormEvent, type MouseEvent, useRef, useState } from 'react';
 import type { PageContext } from '../page-context';
 import { count, day, money, type Label } from '../shared/format';
 import { Pagination } from '../shared/pagination';
-import { Empty, LoadError, Metric, PageLink, Panel, plainClick, Status } from '../shared/parts';
+import { AreaHeader, Empty, LoadError, Metric, PageLink, Panel, plainClick, Status } from '../shared/parts';
 import { useRequest } from '../shared/use-request';
 import type { Kind, QueueItem, QueueResponse } from './types';
 
@@ -59,19 +59,10 @@ export function BillingQueue({ context }: { context: PageContext }) {
 
     return (
         <>
-            <header className="fs-page-layout backoffice-list-header">
-                <div className="fs-page-header-display">
-                    <span>Cobrança</span>
-                    <h1 id="billing-queue-title">Fila de trabalho</h1>
-                    <p>O que está atrasado, pendente ou divergente, em uma só fila.</p>
-                </div>
-                <div className="billing-queue-actions">
-                    <a className="fs-btn fs-btn-outline-primary" href={`/api/backoffice/billing/queue/export${query.size ? `?${query}` : ''}`} download><img src="/backoffice/assets/icons/Download-Square-3--Streamline-Ultimate.png" alt="" />Exportar</a>
-                    {create && <a className="fs-btn fs-btn-primary" href={create.href} onClick={openCreate}><img src="/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png" alt="" />{create.label}</a>}
-                </div>
-            </header>
-
-            <div className="billing-queue-tabs" dangerouslySetInnerHTML={{ __html: context.areaTabs }} />
+            <AreaHeader context={context} area="Cobrança" title="Fila de trabalho" description="O que está atrasado, pendente ou divergente, em uma só fila.">
+                <a className="fs-btn fs-btn-outline-primary" href={`/api/backoffice/billing/queue/export${query.size ? `?${query}` : ''}`} download><img src="/backoffice/assets/icons/Download-Square-3--Streamline-Ultimate.png" alt="" />Exportar</a>
+                {create && <a className="fs-btn fs-btn-primary" href={create.href} onClick={openCreate}><img src="/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png" alt="" />{create.label}</a>}
+            </AreaHeader>
 
             {data && <Totals summary={data.summary} />}
 

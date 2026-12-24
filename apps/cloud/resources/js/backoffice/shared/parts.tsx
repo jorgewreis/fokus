@@ -7,6 +7,27 @@ export function Status({ value, labels }: { value: string; labels: Record<string
     return <span className={`fs-badge fs-badge-soft-${tone} backoffice-status`} data-tone={tone}>{text}</span>;
 }
 
+/** Cabeçalho da página, com as ações à direita e as abas da área logo abaixo. */
+export function AreaHeader({ context, area, title, description, children }: { context: PageContext; area: string; title: string; description: string; children?: ReactNode }) {
+    return (
+        <>
+            <header className="fs-page-layout backoffice-list-header">
+                <div className="fs-page-header-display">
+                    <span>{area}</span>
+                    <h1>{title}</h1>
+                    <p>{description}</p>
+                </div>
+                {children && <div className="backoffice-list-actions">{children}</div>}
+            </header>
+            <div className="backoffice-area-tabs" dangerouslySetInnerHTML={{ __html: context.areaTabs }} />
+        </>
+    );
+}
+
+export interface Notice { tone: 'success' | 'danger'; text: string }
+
+export const Alert = ({ tone, text }: Notice) => <div className={`fs-alert fs-alert-${tone}`} role={tone === 'danger' ? 'alert' : 'status'}><p>{text}</p></div>;
+
 export function Panel({ id, title, subtitle, action, children }: { id: string; title: string; subtitle?: string; action?: ReactNode; children: ReactNode }) {
     return (
         <section className="backoffice-list-panel" aria-labelledby={id}>

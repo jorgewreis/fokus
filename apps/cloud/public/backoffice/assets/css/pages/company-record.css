@@ -25,12 +25,6 @@ html[data-role="admin"] .company-record-stack {
 html[data-role="admin"] .company-record-silent {
     margin-top: -20px;
 }
-html[data-role="admin"] .company-record-columns {
-    display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    align-items: start;
-    gap: 16px;
-}
 
 html[data-role="admin"] .company-record-notice {
     display: flex;
@@ -51,51 +45,6 @@ html[data-role="admin"] .company-record-notice p {
     color: inherit;
 }
 
-html[data-role="admin"] :is(.company-record-timeline, .company-record-contracts, .company-record-facts) {
-    margin: 0;
-    padding: 0 20px 12px;
-    list-style: none;
-}
-html[data-role="admin"] :is(.company-record-timeline, .company-record-contracts) > li,
-html[data-role="admin"] .company-record-facts > div {
-    display: flex;
-    gap: 4px 16px;
-    padding: 10px 0;
-    border-top: 1px solid var(--bo-line-soft);
-    color: var(--bo-ink);
-    font-size: 13px;
-    line-height: 18px;
-}
-html[data-role="admin"] .company-record-contracts > li,
-html[data-role="admin"] .company-record-facts > div {
-    align-items: flex-start;
-    justify-content: space-between;
-}
-html[data-role="admin"] .company-record-timeline time {
-    flex: 0 0 128px;
-    color: var(--bo-ink-muted);
-    font-variant-numeric: tabular-nums;
-}
-html[data-role="admin"] :is(.company-record-timeline, .company-record-contracts) li > div,
-html[data-role="admin"] .company-record-facts dd {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    margin: 0;
-    overflow-wrap: anywhere;
-}
-html[data-role="admin"] :is(.company-record-timeline, .company-record-contracts) li > div > span,
-html[data-role="admin"] .company-record-facts dd > span,
-html[data-role="admin"] .company-record-facts dt {
-    color: var(--bo-ink-muted);
-    font-weight: 400;
-}
-html[data-role="admin"] .company-record-facts dd {
-    text-align: right;
-}
-html[data-role="admin"] .company-record-timeline li[data-status="falhou"] strong {
-    color: var(--bo-danger-ink);
-}
 html[data-role="admin"] .company-record-footnote {
     margin: 0;
     padding: 12px 20px 16px;
@@ -119,7 +68,7 @@ html[data-role="admin"] .company-record-contract h3 {
     font-weight: 600;
     line-height: 18px;
 }
-html[data-role="admin"] .company-record-contract .company-record-contracts > li > span {
+html[data-role="admin"] .company-record-contract .backoffice-entries > li > span {
     flex: none;
     font-variant-numeric: tabular-nums;
 }
@@ -177,18 +126,4 @@ html[data-role="admin"] .company-record-page .fs-btn[aria-disabled="true"] {
     cursor: progress;
     /* O fokus.css tira o clique de aria-disabled; sem isto, um segundo clique perde o foco. */
     pointer-events: auto;
-}
-
-@media (max-width: 1100px) {
-    html[data-role="admin"] .company-record-columns {
-        grid-template-columns: minmax(0, 1fr);
-    }
-}
-@media (max-width: 480px) {
-    html[data-role="admin"] .company-record-timeline > li {
-        flex-direction: column;
-    }
-    html[data-role="admin"] .company-record-timeline time {
-        flex-basis: auto;
-    }
 }

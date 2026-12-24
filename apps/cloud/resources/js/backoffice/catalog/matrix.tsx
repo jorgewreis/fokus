@@ -80,12 +80,12 @@ function ModulesTable({ review: { plans, modules }, loading }: { review: Review;
     const withLaw = modules.some(({ law }) => law);
     return (
         <div className="fs-table-responsive backoffice-data-table" aria-busy={loading}>
-            <table className="fs-table fs-table-records fs-table-hover catalog-matrix" aria-labelledby="catalog-matrix-title">
+            <table className="fs-table fs-table-records fs-table-hover backoffice-matrix" aria-labelledby="catalog-matrix-title">
                 <thead>
                     <tr>
                         <th className="backoffice-col--primary" scope="col">Módulo</th>
                         {plans.map((plan) => (
-                            <th key={plan.id} className="catalog-plan" scope="col">
+                            <th key={plan.id} className="backoffice-matrix__cell" scope="col">
                                 <span>{plan.name}</span>
                                 <small>{plan.status === 'ativo' ? money(plan.monthly_amount) : 'Pausado'}</small>
                             </th>
@@ -103,7 +103,7 @@ function ModulesTable({ review: { plans, modules }, loading }: { review: Review;
                         </th>
                         {plans.map((plan) => {
                             const included = module.plan_ids.includes(plan.id);
-                            return <td key={plan.id} className="catalog-plan" data-label={plan.name} data-included={included}>{included ? 'Incluído' : <>Não<span className="fs-u-visually-hidden"> incluído</span></>}</td>;
+                            return <td key={plan.id} className="backoffice-matrix__cell" data-label={plan.name} data-included={included}>{included ? 'Incluído' : <>Não<span className="fs-u-visually-hidden"> incluído</span></>}</td>;
                         })}
                         {withLaw && <td data-label="O que libera no Law">{module.law && <LawModule law={module.law} />}</td>}
                         <td className="backoffice-col--status" data-label="Situação"><Status value={module.situation} labels={SITUATIONS} /></td>

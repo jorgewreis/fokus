@@ -35,11 +35,11 @@ test('menu tem marco nomeado, nomes acessíveis e aria-current', async ({ page }
     const menu = areas(page);
     const groups = [
         ['Hoje', []],
-        ['Clientes', ['Empresas', 'Interessados']],
+        ['Clientes', ['Empresas', 'Usuários', 'Interessados']],
         ['Cobrança', ['Fila de trabalho', 'Assinaturas', 'Pagamentos', 'Reembolsos', 'Conciliação', 'Vouchers']],
         ['Catálogo', ['Módulos por plano', 'Publicações', 'Produtos', 'Módulos', 'Planos']],
-        ['Equipe e acessos', ['Usuários', 'Controle de acessos']],
-        ['Auditoria e saúde', ['Visão geral', 'Atividade recente']],
+        ['Equipe e acessos', ['Administradores', 'Papéis', 'Sessões']],
+        ['Auditoria e saúde', ['Visão geral', 'Atividade recente', 'Controle de acessos']],
     ];
     await expect(menu.locator('[data-area]')).toHaveText(groups.map(([name]) => name));
     for (const [name, pages] of groups) {
@@ -102,7 +102,7 @@ test('menu recolhe para os ícones e expande, sem perder a página', async ({ pa
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(toggle).toHaveAccessibleName('Expandir menu');
     // Recolhido, sobram os ícones: o nome segue acessível e aparece ao passar o ponteiro.
-    await expect(areas(page).locator('[data-sidebar-item]')).toHaveCount(2);
+    await expect(areas(page).locator('[data-sidebar-item]')).toHaveCount(3);
     await expect(areas(page).locator('[data-sidebar-item]').first()).toBeHidden();
     await expect(areas(page).getByRole('link', { name: 'Clientes' })).toBeVisible();
     await expect(areas(page).getByRole('link', { name: 'Clientes' })).toHaveAttribute('title', 'Clientes');

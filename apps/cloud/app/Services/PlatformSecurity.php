@@ -73,6 +73,7 @@ class PlatformSecurity
     public function revokeSessions(string $adminId): void
     {
         DB::table('platform_admins')->where('id', $adminId)->increment('session_generation');
+        app(PlatformAdminSessions::class)->revokeAll($adminId);
         $authoritySessionIds = app(PlatformSessionAuthority::class)->revokeForAdmin($adminId);
         if ($authoritySessionIds !== []) {
             DB::table(config('session.table', 'sessions'))->whereIn('id', $authoritySessionIds)->delete();

@@ -21,11 +21,11 @@ function ContractDetail({ context, subscription }: { context: PageContext; subsc
     ];
     return (
         <div className="company-record-contract">
-            <dl className="company-record-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+            <dl className="backoffice-facts">{facts.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
             <div>
                 <h3>Itens contratados</h3>
                 {data.items.length === 0 ? <Empty>Nenhum item informado.</Empty> : (
-                    <ul className="company-record-contracts">
+                    <ul className="backoffice-entries">
                         {data.items.map((item) => <li key={item.id}><div><strong>{item.name}</strong></div><span>{item.quantity} × {money(item.unit_price)}</span></li>)}
                     </ul>
                 )}
@@ -33,7 +33,7 @@ function ContractDetail({ context, subscription }: { context: PageContext; subsc
             <div>
                 <h3>Mudanças do contrato</h3>
                 {data.history.length === 0 ? <Empty>Nenhuma mudança registrada.</Empty> : (
-                    <ul className="company-record-contracts">
+                    <ul className="backoffice-entries">
                         {data.history.map((change) => (
                             <li key={change.id}>
                                 <div><strong>{activityLabel(change.type)}</strong><span>{moment(change.created_at)}{change.reason && `, ${change.reason}`}</span></div>
@@ -49,7 +49,7 @@ function ContractDetail({ context, subscription }: { context: PageContext; subsc
 
 export function ContractTab({ context, record }: { context: PageContext; record: CompanyRecord }) {
     const { subscriptions, company } = record;
-    if (subscriptions.length === 0) return <Panel id="company-record-contracts" title="Contratos"><Empty>Esta empresa ainda não tem assinatura.</Empty></Panel>;
+    if (subscriptions.length === 0) return <Panel id="backoffice-entries" title="Contratos"><Empty>Esta empresa ainda não tem assinatura.</Empty></Panel>;
     const search = `?${new URLSearchParams({ q: company.legal_name })}`;
     return (
         <>

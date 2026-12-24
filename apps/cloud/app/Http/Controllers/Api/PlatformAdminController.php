@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Mail\FokusLawSystemMail;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformRole;
+use App\Services\PlatformAdminSessions;
 use App\Services\PlatformAudit;
 use App\Services\PlatformSecurity;
 use App\Services\PrefixedUlid;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -22,7 +24,58 @@ class PlatformAdminController extends Controller
     {
         $audit->record($request->user()->id, 'backoffice.platform_admins_viewed', request: $request);
 
-        return response()->json(['admins' => PlatformAdmin::with('role.permissions')->orderBy('name')->get()->map(fn (PlatformAdmin $admin) => $this->payload($admin))]);
+        $supported = DB::table('users')->whereNotNull('platform_admin_id')->pluck('platform_admin_id')->flip();
+        $invitations = DB::table('platform_admin_invitations')->whereNull('accepted_at')->groupBy('platform_admin_id')
+            ->selectRaw('platform_admin_id, MAX(expires_at) as expires_at')->pluck('expires_at', 'platform_admin_id');
+
+        return response()->json(['admins' => PlatformAdmin::with('role')->orderBy('name')->get()->map(fn (PlatformAdmin $admin): array => [
+            ...$this->payload($admin),
+            'is_self' => $admin->id === $request->user()->id,
+            'mfa_enabled' => $admin->totp_enabled_at !== null,
+            'law_support' => $supported->has($admin->id),
+            'awaiting_activation' => $this->awaitsActivation($admin),
+            'invitation_expires_at' => $this->awaitsActivation($admin) ? $this->utc($invitations->get($admin->id)) : null,
+        ])]);
+    }
+
+    /** O que cada papel pode fazer e quantas contas não desativadas o têm. */
+    public function roles()
+    {
+        $grants = DB::table('platform_role_permissions as granted')->join('platform_roles as role', 'role.id', '=', 'granted.platform_role_id')
+            ->orderBy('role.code')->get(['granted.platform_permission_id', 'role.code'])->groupBy('platform_permission_id');
+
+        return response()->json([
+            'roles' => DB::table('platform_roles as role')
+                ->leftJoin('platform_admins as admin', fn ($join) => $join->on('admin.platform_role_id', '=', 'role.id')->whereNull('admin.deactivated_at'))
+                ->groupBy('role.id', 'role.code', 'role.name')->orderBy('role.name')
+                ->selectRaw('role.code, role.name, COUNT(admin.id) as admins')->get()
+                ->map(fn (object $role): array => ['code' => $role->code, 'name' => $role->name, 'admins' => (int) $role->admins]),
+            'permissions' => DB::table('platform_permissions')->orderBy('code')->get(['id', 'code', 'name'])
+                ->map(fn (object $permission): array => ['code' => $permission->code, 'name' => $permission->name, 'roles' => $grants->get($permission->id, collect())->pluck('code')->all()]),
+        ]);
+    }
+
+    public function sessions(Request $request, PlatformAdminSessions $sessions, PlatformAudit $audit)
+    {
+        $audit->record($request->user()->id, 'backoffice.admin_sessions_viewed', request: $request);
+
+        return response()->json(['data' => $sessions->listActive()->map(fn (object $session): array => [
+            'id' => $session->id,
+            'admin' => ['id' => $session->admin_id, 'name' => $session->admin_name, 'role' => $session->role_code],
+            'ip_address' => $session->ip_address,
+            'user_agent' => $session->user_agent,
+            'started_at' => $this->utc($session->started_at),
+            'last_seen_at' => $this->utc($session->last_seen_at),
+            'current' => $sessions->isCurrent($request, $session->id),
+        ])]);
+    }
+
+    public function endSession(Request $request, string $session, PlatformAdminSessions $sessions)
+    {
+        abort_if($sessions->isCurrent($request, $session), 422, 'Esta é a sua sessão atual. Para encerrá-la, use Sair no menu da conta.');
+        abort_unless($sessions->end($session, $request->user(), $request), 404, 'Esta sessão já foi encerrada.');
+
+        return response()->json(['message' => 'Sessão encerrada.']);
     }
 
     public function updateProfile(Request $request, PlatformAdmin $admin, PlatformAudit $audit)
@@ -129,22 +182,21 @@ class PlatformAdminController extends Controller
         $data = $request->validate(['name' => ['required', 'string', 'max:255'], 'email' => ['required', 'email:rfc', 'max:255', 'unique:platform_admins,email'], 'role' => ['required', Rule::in(['superadministrador', 'administrador_comercial'])]]);
         $role = PlatformRole::where('code', $data['role'])->firstOrFail();
         $admin = PlatformAdmin::create(['id' => PrefixedUlid::make('PAD'), 'name' => $data['name'], 'email' => strtolower($data['email']), 'password' => Hash::make(Str::random(64)), 'status' => 'suspenso', 'platform_role_id' => $role->id]);
-        $token = Str::random(64);
-        DB::table('platform_admin_invitations')->insert(['id' => PrefixedUlid::make('PAI'), 'platform_admin_id' => $admin->id, 'invited_by_platform_admin_id' => $request->user()->id, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addHours(24), 'created_at' => now(), 'updated_at' => now()]);
-        Mail::to($admin->email)->send(new FokusLawSystemMail(
-            subjectLine: 'Fokus Cloud: convite para Backoffice',
-            title: 'Convite para o Backoffice',
-            intro: 'Você recebeu um convite para acessar o Backoffice Fokus Cloud. Ative sua conta pelo botão abaixo.',
-            preheader: 'Ative seu acesso ao Backoffice Fokus Cloud.',
-            actionLabel: 'Ativar minha conta',
-            actionUrl: url('/backoffice/ativar?token='.$token),
-            securityTitle: 'O convite expira em 24 horas.',
-            securityText: ' Se você não esperava este convite, ignore esta mensagem e avise a pessoa responsável.',
-            details: [['label' => 'PRODUTO', 'value' => 'Fokus Law · Fokus Cloud'], ['label' => 'ACESSO', 'value' => 'Backoffice']],
-        ));
+        $this->sendInvitation($admin, $request->user()->id);
         $audit->record($request->user()->id, 'backoffice.admin_invited', 'platform_admin', $admin->id, after: $security->maskedAdmin($admin), request: $request);
 
         return response()->json(['id' => $admin->id, 'message' => 'Convite enviado.'], 201);
+    }
+
+    /** Envia um novo convite a quem ainda não ativou a conta; o link anterior deixa de valer. */
+    public function resendInvitation(Request $request, PlatformAdmin $admin, PlatformAudit $audit)
+    {
+        abort_unless($this->awaitsActivation($admin), 422, 'Esta conta não aguarda ativação.');
+        DB::table('platform_admin_invitations')->where('platform_admin_id', $admin->id)->whereNull('accepted_at')->where('expires_at', '>', now())->update(['expires_at' => now(), 'updated_at' => now()]);
+        $this->sendInvitation($admin, $request->user()->id);
+        $audit->record($request->user()->id, 'backoffice.admin_invitation_resent', 'platform_admin', $admin->id, request: $request);
+
+        return response()->json(['message' => 'Novo convite enviado. O link anterior deixou de valer.']);
     }
 
     public function updateRole(Request $request, PlatformAdmin $admin, PlatformAudit $audit, PlatformSecurity $security)
@@ -208,7 +260,9 @@ class PlatformAdminController extends Controller
 
     public function securityEvents(Request $request, PlatformAdmin $admin, PlatformAudit $audit)
     {
-        $events = DB::table('platform_audit_events')->where('entity_type', 'platform_admin')->where('entity_id', $admin->id)->orderByDesc('created_at')->limit(100)->get();
+        $events = DB::table('platform_audit_events as event')->leftJoin('platform_admins as actor', 'actor.id', '=', 'event.platform_admin_id')
+            ->where('event.entity_type', 'platform_admin')->where('event.entity_id', $admin->id)
+            ->orderByDesc('event.created_at')->orderByDesc('event.id')->limit(100)->get(['event.*', 'actor.name as actor_name']);
         // Gravado depois da leitura, para a própria consulta não aparecer na lista que ela devolve.
         $audit->record($request->user()->id, 'backoffice.platform_admin_security_events_viewed', 'platform_admin', $admin->id, request: $request);
 
@@ -247,6 +301,34 @@ class PlatformAdminController extends Controller
         }
 
         return PlatformAdmin::where('status', 'ativo')->whereNull('manual_blocked_at')->whereNull('deactivated_at')->whereHas('role', fn ($query) => $query->where('code', 'superadministrador'))->count() === 1;
+    }
+
+    private function sendInvitation(PlatformAdmin $admin, string $invitedBy): void
+    {
+        $token = Str::random(64);
+        DB::table('platform_admin_invitations')->insert(['id' => PrefixedUlid::make('PAI'), 'platform_admin_id' => $admin->id, 'invited_by_platform_admin_id' => $invitedBy, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addHours(24), 'created_at' => now(), 'updated_at' => now()]);
+        Mail::to($admin->email)->send(new FokusLawSystemMail(
+            subjectLine: 'Fokus Cloud: convite para Backoffice',
+            title: 'Convite para o Backoffice',
+            intro: 'Você recebeu um convite para acessar o Backoffice Fokus Cloud. Ative sua conta pelo botão abaixo.',
+            preheader: 'Ative seu acesso ao Backoffice Fokus Cloud.',
+            actionLabel: 'Ativar minha conta',
+            actionUrl: url('/backoffice/ativar?token='.$token),
+            securityTitle: 'O convite expira em 24 horas.',
+            securityText: ' Se você não esperava este convite, ignore esta mensagem e avise a pessoa responsável.',
+            details: [['label' => 'PRODUTO', 'value' => 'Fokus Law · Fokus Cloud'], ['label' => 'ACESSO', 'value' => 'Backoffice']],
+        ));
+    }
+
+    /** Convidada que ainda não criou a senha. */
+    private function awaitsActivation(PlatformAdmin $admin): bool
+    {
+        return $admin->status === 'suspenso' && ! $admin->email_verified_at && ! $admin->deactivated_at;
+    }
+
+    private function utc(?string $value): ?string
+    {
+        return $value === null ? null : Carbon::parse($value, 'UTC')->toIso8601String();
     }
 
     private function payload(PlatformAdmin $admin): array

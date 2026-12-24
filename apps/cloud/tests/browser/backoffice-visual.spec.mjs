@@ -115,7 +115,7 @@ test('perfil comercial vê o menu da sua permissão e rota negada ou desconhecid
         await expect(pages, area).toHaveCount(items.length);
         expect(await pages.evaluateAll((links) => links.map((link) => link.dataset.sidebarItem)), area).toEqual(items);
     }
-    await expect(page.locator('[data-sidebar-item="products"], [data-sidebar-item="pagamentos"], [data-sidebar-item="users"], [data-sidebar-item="product-interests"], [data-page-link^="audit-"]')).toHaveCount(0);
+    await expect(page.locator('[data-sidebar-item="products"], [data-sidebar-item="pagamentos"], [data-sidebar-item="users"], [data-sidebar-item="product-interests"], [data-page-link^="audit-"], [data-page-link^="team-"]')).toHaveCount(0);
     await page.goto('/backoffice/produtos');
     await expect(page.locator('[data-backoffice-route-state="denied"]')).toBeVisible();
     await expect(page.locator('#dashboard-user-role')).toHaveText('Administrador comercial');
@@ -163,13 +163,13 @@ test('menu abre em Hoje, Catálogo é uma área com páginas e destinos sem perm
     // Interessados só aparece com platform.product_interests.manage; itens sem página saíram do menu (REI-793).
     await menu.getByRole('link', { name: 'Clientes' }).click();
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'companies');
-    await expect(pages).toHaveCount(0);
+    await expect(pages).toHaveText(['Empresas', 'Usuários']);
     await expect(page.getByRole('button', { name: 'Configurações' })).toHaveCount(0);
     await expect(page.locator('[data-sidebar-item="audit-sessions"], [data-sidebar-item="audit-events"], [data-sidebar-item="audit-reports"]')).toHaveCount(0);
 
     // Rótulos cabem no menu sem cortar.
     await menu.getByRole('link', { name: 'Auditoria e saúde' }).click();
-    await expect(pages).toHaveText(['Visão geral', 'Atividade recente']);
+    await expect(pages).toHaveText(['Visão geral', 'Atividade recente', 'Controle de acessos']);
     const menuLayout = await page.locator('#backoffice-areas').evaluate((element) => {
         const panelBox = element.getBoundingClientRect();
         return [...element.querySelectorAll('a')].map((link) => {
@@ -178,7 +178,7 @@ test('menu abre em Hoje, Catálogo é uma área com páginas e destinos sem perm
             return { right: box.right, left: box.left, panelLeft: panelBox.left, panelRight: panelBox.right, labelFits: label.scrollWidth <= label.clientWidth + 1 };
         });
     });
-    expect(menuLayout).toHaveLength(8);
+    expect(menuLayout).toHaveLength(9);
     for (const item of menuLayout) {
         expect(item.left).toBeGreaterThanOrEqual(item.panelLeft);
         expect(item.right).toBeLessThanOrEqual(item.panelRight + 1);
@@ -722,14 +722,12 @@ test('diretório Usuários abre detalhes de conta e se adapta a telas menores', 
         await page.setViewportSize(viewport);
         await page.goto('/backoffice/usuarios');
         await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'users');
-        await expect(page.locator('#users-list tr[data-account-type]')).toHaveCount(2);
-        await expect(page.locator('#users-list tr[data-account-type="empresa"] [data-label="Tipo"]')).toHaveText('Usuário Externo - Assinatura');
-        await expect(page.locator('#users-list tr[data-account-type="empresa"] [data-label="Perfil ou vínculos"]')).toContainText('Administrador');
-        await expect(page.locator('#users-list tr[data-account-type="empresa"] [data-label="Perfil ou vínculos"]')).toContainText('Empresa de Demonstração');
-        await expect(page.locator('#users-list tr[data-account-type="plataforma"] [data-label="Tipo"]')).toHaveText('Usuário interno - FokusCloud');
+        await expect(page.locator('#users-list tr')).toHaveCount(1);
+        await expect(page.locator('#users-list [data-label="Perfil e empresas"]')).toContainText('Administrador');
+        await expect(page.locator('#users-list [data-label="Perfil e empresas"]')).toContainText('Empresa de Demonstração');
         const brokenActionIcons = await page.locator('#users-list button[data-user-action] img').evaluateAll((images) => images.filter((image) => image.naturalWidth === 0).map((image) => new URL(image.src).pathname));
         expect(brokenActionIcons).toEqual([]);
-        await page.getByRole('button', { name: 'Ver detalhes' }).nth(1).click();
+        await page.getByRole('button', { name: 'Ver detalhes de Ana Empresa' }).click();
         await expect(page.locator('#user-drawer')).toBeVisible();
         await expect(page.locator('#user-drawer-title')).toHaveText('Ana Empresa');
         await expect(page.locator('#user-view-panel')).toContainText('Assinaturas da empresa');
@@ -741,13 +739,11 @@ test('diretório Usuários abre detalhes de conta e se adapta a telas menores', 
     }
 });
 
-test('Novo usuário permite convidar usuário externo vinculado a empresa Fokus Law', async ({ page }) => {
+test('Novo usuário convida uma pessoa para uma empresa com Fokus Law', async ({ page }) => {
     await page.goto('/backoffice/usuarios');
     await page.locator('#user-invite').click();
     await expect(page.locator('#user-drawer')).toBeVisible();
     await expect(page.locator('#user-form')).toBeVisible();
-    await expect(page.locator('#user-account-type-field')).toBeVisible();
-    await page.locator('#user-account-type').selectOption('empresa');
     await expect(page.locator('#user-company option[value="CMP_VISUAL"]')).toHaveText('Fokus Law - Empresa de Demonstração');
     await expect(page.locator('#user-external-role')).toBeVisible();
     await page.locator('#user-name').fill('Pessoa Convidada');
@@ -756,7 +752,7 @@ test('Novo usuário permite convidar usuário externo vinculado a empresa Fokus 
     await page.locator('#user-company').selectOption('CMP_VISUAL');
     await page.locator('#user-external-role').selectOption('gestor');
     await page.locator('#user-form-submit').click();
-    await expect(page.locator('#backoffice-toast-container .fs-toast-body')).toContainText('Convite enviado ao usuário externo.');
+    await expect(page.locator('#backoffice-toast-container .fs-toast-body')).toContainText('Convite enviado ao usuário.');
 });
 
 test('acesso Fokus Law leva ao login único sem consultar e-mail antes da senha', async ({ page }) => {

@@ -44,9 +44,9 @@ for (const width of [320, 375, 700, 760]) {
         await page.keyboard.press('Enter');
         await expect(dialog).toBeVisible();
         await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-        await expect(dialog.getByRole('link', { name: 'Clientes' })).toHaveAttribute('aria-current', 'page');
-        await expect(dialog.getByRole('link', { name: 'Clientes' })).toBeFocused();
-        await expect(dialog.getByRole('link', { name: 'Clientes' })).toHaveCSS('outline-color', 'rgb(237, 155, 51)');
+        await expect(dialog.getByRole('link', { name: 'Empresas' })).toHaveAttribute('aria-current', 'page');
+        await expect(dialog.getByRole('link', { name: 'Empresas' })).toBeFocused();
+        await expect(dialog.getByRole('link', { name: 'Empresas' })).toHaveCSS('outline-color', 'rgb(237, 155, 51)');
         // Só um item atual visível: o menu lateral escondido não duplica o menu do diálogo.
         await expect(page.locator('[data-page-link][aria-current="page"]:visible')).toHaveCount(1);
         await page.keyboard.press('Escape');
@@ -80,8 +80,8 @@ test('o menu móvel lista todas as áreas do perfil e navega pelo link', async (
     await expect(dialog).toBeVisible();
     const menu = dialog.getByRole('navigation', { name: 'Navegação móvel' });
     // Área de uma página só é um link direto, sem título repetido.
-    await expect(menu.getByRole('heading')).toHaveText(['Catálogo', 'Equipe e acessos', 'Auditoria e saúde']);
-    for (const name of ['Hoje', 'Clientes', 'Cobrança']) await expect(menu.getByRole('link', { name, exact: true })).toBeVisible();
+    await expect(menu.getByRole('heading')).toHaveText(['Clientes', 'Catálogo', 'Equipe e acessos', 'Auditoria e saúde']);
+    for (const name of ['Hoje', 'Cobrança']) await expect(menu.getByRole('link', { name, exact: true })).toBeVisible();
     // O perfil padrão do servidor de teste não tem pagamentos, vouchers nem interessados.
     await expect(menu.getByRole('link', { name: 'Pagamentos' })).toHaveCount(0);
     await expect(menu.getByRole('link', { name: 'Vouchers' })).toHaveCount(0);

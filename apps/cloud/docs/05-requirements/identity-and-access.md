@@ -129,8 +129,9 @@ No Fokus Law, esses perfis legados são mapeados na migração para `chief_clerk
 
 ## Diretorio unificado de usuarios do Backoffice
 
-- Administrador comercial e superadministrador podem consultar todas as contas internas e de empresas em `/backoffice/usuarios`, com busca por nome ou e-mail e paginacao no servidor. `/backoffice/seguranca` permanece como rota compativel.
+- Administrador comercial e superadministrador consultam as contas de empresas em `/backoffice/usuarios`, com busca por nome ou e-mail e paginacao no servidor. As contas internas ficam em `/backoffice/administradores`, so para quem tem `platform.security.manage`; `/backoffice/seguranca` permanece como rota compativel e abre essa pagina.
 - Cada cadastro e uma linha propria. Contas internas (`platform_admins`) e de empresas (`users`) permanecem separadas mesmo quando usam o mesmo e-mail.
 - Os detalhes de usuarios de empresas exibem vinculos atuais e assinaturas vigentes da empresa associada. CPF completo e incluido apenas na resposta autorizada ao superadministrador.
-- Convites, bloqueio, desbloqueio, desativacao e edicao de contas internas permanecem exclusivos do superadministrador. Usuarios de empresas sao somente para consulta nesta pagina.
+- Convites, reenvio de convite, bloqueio, desbloqueio, desativacao, mudanca de papel e edicao de contas internas permanecem exclusivos do superadministrador, em Administradores. Em `/backoffice/usuarios` o superadministrador convida pessoas para empresas e redefine o segundo fator; o resto e consulta.
+- Cada entrada no backoffice abre um registro em `platform_admin_sessions`. O superadministrador ve as sessoes abertas em `/backoffice/sessoes` e encerra uma delas, menos a propria sessao atual; a sessao encerrada e recusada na requisicao seguinte. Bloqueio, desativacao e mudanca de papel encerram todas as sessoes da conta.
 - A alteracao de nome e imediata. A alteracao de e-mail interno depende de token de uso unico com hash, validade de 24 horas, confirmacao no novo endereco, encerramento das sessoes e auditoria; o endereco antigo recebe aviso e continua ativo ate a confirmacao.

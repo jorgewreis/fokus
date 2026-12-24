@@ -15,6 +15,7 @@ const EVENT_LABELS = {
     "backoffice.subscriptions_viewed": "Página de assinaturas visualizada", "backoffice.dashboard_viewed": "Painel visualizado", "backoffice.company_viewed": "Empresa visualizada", "backoffice.law_unit_resent": "Dados da unidade reenviados ao Law",
     "backoffice.billing_queue_viewed": "Fila de cobrança visualizada", "backoffice.billing_queue_exported": "Fila de cobrança exportada",
     "backoffice.catalog_review_viewed": "Revisão do catálogo visualizada", "backoffice.catalog_published": "Catálogo publicado",
+    "backoffice.admin_session_ended": "Sessão de administrador encerrada", "backoffice.admin_sessions_viewed": "Sessões da equipe visualizadas", "backoffice.admin_invitation_resent": "Convite de administrador reenviado",
     "backoffice.companies viewed": "Empresas visualizadas", "backoffice.companies_viewed": "Empresas visualizadas",
 };
 const eventLabel = (value) => {

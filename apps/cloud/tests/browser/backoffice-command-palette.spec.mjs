@@ -35,12 +35,12 @@ test('Ctrl+K abre a paleta com as ações e as páginas do perfil', async ({ pag
     await page.keyboard.press('Control+k');
     await expect(field(page)).toBeFocused();
     await expect(field(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(group(page, 'Ações').getByRole('option')).toHaveText([/^Nova empresa/, /^Nova assinatura/, /^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Novo usuário/]);
-    await expect(group(page, 'Ir para').getByRole('option')).toHaveCount(19);
+    await expect(group(page, 'Ações').getByRole('option')).toHaveText([/^Nova empresa/, /^Novo usuário/, /^Nova assinatura/, /^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Convidar administrador/]);
+    await expect(group(page, 'Ir para').getByRole('option')).toHaveCount(22);
     // Cada item diz onde fica: a ação mostra a página, a página mostra a área.
     await expect(group(page, 'Ações').getByRole('option', { name: 'Nova assinatura' })).toContainText('Assinaturas');
     await expect(group(page, 'Ir para').getByRole('option', { name: /^Planos/ })).toContainText('Catálogo');
-    await expect(page.locator('#admin-global-search-status')).toHaveText('26 comandos. Digite para filtrar ou use as setas para percorrer.');
+    await expect(page.locator('#admin-global-search-status')).toHaveText('30 comandos. Digite para filtrar ou use as setas para percorrer.');
     // Nada vem escolhido sem texto: Enter não executa ação por engano.
     await expect(chosen(page)).toHaveCount(0);
     await page.keyboard.press('Enter');
@@ -85,8 +85,10 @@ test('setas percorrem os itens e Enter no item executa a ação na página dela'
     await page.keyboard.press('Control+k');
     await page.keyboard.type('novo');
     const items = palette(page).getByRole('option');
+    await expect(chosen(page)).toHaveText(/^Novo usuário/);
+    await expect(items).toHaveText([/^Novo usuário/, /^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Convidar administrador/]);
+    await page.keyboard.press('ArrowDown');
     await expect(chosen(page)).toHaveText(/^Novo voucher/);
-    await expect(items).toHaveText([/^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Novo usuário/]);
     await page.keyboard.press('ArrowDown');
     await expect(chosen(page)).toHaveText(/^Novo produto/);
     await page.keyboard.press('ArrowDown');
@@ -160,7 +162,7 @@ test('o perfil só vê os comandos do que pode abrir e executar', async ({ page 
     await setup(page, { admin: { id: 'PAD_COMERCIAL', name: 'Comercial', role: 'administrador_comercial', permissions: ['platform.access', 'platform.dashboard.view', 'platform.companies.view', 'platform.users.view', 'platform.subscriptions.manage'] } });
     await page.keyboard.press('Control+k');
     await expect(group(page, 'Ações').getByRole('option')).toHaveText([/^Nova assinatura/]);
-    await expect(group(page, 'Ir para').getByRole('option')).toHaveText([/^Hoje/, /^Empresas/, /^Assinaturas/, /^Usuários/]);
+    await expect(group(page, 'Ir para').getByRole('option')).toHaveText([/^Hoje/, /^Empresas/, /^Usuários/, /^Assinaturas/]);
     await field(page).fill('novo usuario');
     await expect(palette(page)).toContainText('Nenhum resultado encontrado.');
 });
