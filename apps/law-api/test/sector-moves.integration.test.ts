@@ -122,11 +122,18 @@ integration('process sector moves in isolated MySQL', { timeout: 30_000 }, () =>
     await moves.move(lead, processId, ids.cartorio);
     expect(await moves.applyActs(lead.tenant, processId, [{ title: 'Remessa ao gabinete, após despacho', code: 51 }], 'datajud')).toBe(true);
     expect(await moves.current(lead.tenant, processId)).toMatchObject({ name: 'Gabinete', act: 'Conclusão' });
-    // Ato sem setor não move, ainda que o código bata.
-    expect(await moves.applyActs(lead.tenant, processId, [{ title: 'Petição', code: 85 }], 'datajud')).toBe(false);
+    // Ato sem setor não move, ainda que o título cite outro ato; o andamento seguinte ainda conta.
+    const petition = { title: 'Petição após despacho', code: 85 };
+    expect(await moves.applyActs(lead.tenant, processId, [petition], 'datajud')).toBe(false);
+    expect(await moves.applyActs(lead.tenant, processId, [petition, 'Expedição de despacho'], 'datajud')).toBe(true);
 
     await new ExpeditionService(pool).archiveOrDeleteTemplate(lead, space, template.id, false);
     expect((await moves.listActs(lead.tenant))[0]).toMatchObject({ act: 'Despacho', templateId: null });
+    // O modelo sugerido também pode ser excluído de vez.
+    const unused = await new ExpeditionService(pool).createTemplate(lead, space, { name: 'Sem uso', tasks: [{ title: 'Minutar', dueInDays: 2 }] });
+    await moves.saveActs(lead, [{ ...list[0]!, templateId: unused.id }, ...list.slice(1)]);
+    await new ExpeditionService(pool).archiveOrDeleteTemplate(lead, space, unused.id, true);
+    expect((await moves.listActs(lead.tenant))[0]).toMatchObject({ templateId: null });
     await moves.move(lead, processId, ids.cartorio);
     await moves.move(lead, processId, ids.gabinete);
   });

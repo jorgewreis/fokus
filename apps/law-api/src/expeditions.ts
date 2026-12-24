@@ -505,6 +505,8 @@ export class ExpeditionService {
         preservedInUse = permanent;
       } else {
         await this.audit(connection, session, 'work.expedition_template.deleted', 'expedition_template', templateId, { permanent: true });
+        await connection.execute(`DELETE FROM law_act_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
+          [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
         await connection.execute(`DELETE FROM law_expedition_template_version_questions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
           [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
         await connection.execute(`DELETE FROM law_expedition_template_task_conditions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,

@@ -36,6 +36,11 @@ const STATE = /(?<![a-z0-9])conclus[oa]s?(?![a-z0-9])/;
 const isState = (act: string): boolean => plain(act).search(STATE) === 0;
 export class MoveActIsStateError extends Error {}
 
+/** Ato para reconhecer num andamento, com os códigos do CNJ que valem por ele. `moves`: tem setor de destino. */
+type KnownAct = { act: string; codes: readonly number[]; moves: boolean };
+export const knownActs = (acts: readonly LawSectorMoveAct[]): KnownAct[] => acts.filter((item) => item.enabled)
+  .map((item) => ({ act: item.act, codes: item.movements.map((movement) => movement.code), moves: item.sectorId !== null }));
+
 /** Andamento que pode citar um ato: só o título ou, quando a fonte informa, também o código do movimento do CNJ. */
 export type Citation = string | { title: string; code: number };
 
@@ -43,13 +48,15 @@ export type Citation = string | { title: string; code: number };
  * O código do CNJ ligado ao ato decide antes do título. Título do andamento que cita um ato: "Expedição de despacho" e "Despacho" valem o mesmo. Vale o primeiro título que cita algum
  * (a consulta traz o mais novo antes) e, nele, o ato que aparece primeiro: "Conclusão para despacho" é conclusão.
  */
-export function matchingAct(citations: readonly Citation[], acts: ReadonlyArray<string | { act: string; codes: readonly number[] }>): string | null {
-  const known = acts.map((item) => (typeof item === 'string' ? { act: item, codes: [] as readonly number[] } : item));
-  const wanted = known.map(({ act }) => [act, plain(act)] as const).filter(([, key]) => key.length > 0);
+export function matchingAct(citations: readonly Citation[], acts: ReadonlyArray<string | KnownAct>): string | null {
+  const known = acts.map((item) => (typeof item === 'string' ? { act: item, codes: [] as readonly number[], moves: true } : item));
+  const wanted = known.filter(({ moves }) => moves).map(({ act }) => [act, plain(act)] as const).filter(([, key]) => key.length > 0);
   for (const citation of citations) {
     const { title, code } = typeof citation === 'string' ? { title: citation, code: null } : citation;
     const byCode = code ? known.find((item) => item.codes.includes(code)) : undefined;
-    if (byCode) return byCode.act;
+    if (byCode?.moves) return byCode.act;
+    // O código já disse qual é o ato, e ele não move: o título não pode apontar outro.
+    if (byCode) continue;
     const normalized = ` ${plain(title).split(STATE)[0]}`;
     const hits = wanted.map(([act, key]) => ({ act, at: normalized.search(new RegExp(`[^a-z0-9]${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)), size: key.length }))
       .filter((hit) => hit.at >= 0).sort((one, other) => one.at - other.at || other.size - one.size);
@@ -117,7 +124,7 @@ export class SectorMoveService {
     }
     // Origem que a unidade já tinha gravado, antes de as origens virarem atos (migração 090).
     await this.pool.execute(`INSERT IGNORE INTO law_sector_move_acts (organization_id, unit_id, act, position) SELECT organization_id, unit_id, label, 100 + MIN(position)
-      FROM law_expedition_options WHERE organization_id = ? AND unit_id = ? AND kind = 'origin' AND CHAR_LENGTH(label) <= 80 GROUP BY organization_id, unit_id, label`, unit);
+      FROM law_expedition_options WHERE organization_id = ? AND unit_id = ? AND kind = 'origin' GROUP BY organization_id, unit_id, label`, unit);
   }
 
   /** O destino arquivado, ou de outro espaço que não o do setor inicial, sai como nulo: o ato não move nada até a chefia escolher outro. */
@@ -152,7 +159,7 @@ export class SectorMoveService {
   /** Grava a lista inteira. O que o pedido não traz de um ato (destino, modelo, movimentos) fica como estava. */
   async saveActs(session: LawSession, acts: readonly LawSectorMoveActInput[]): Promise<LawSectorMoveAct[]> {
     const names = acts.map((item) => plain(item.act));
-    if (acts.length < 1 || acts.length > MAX_ACTS || acts.some((item) => typeof item.act !== 'string' || item.act.trim() !== item.act || !item.act || item.act.length > 80)
+    if (acts.length < 1 || acts.length > MAX_ACTS || acts.some((item) => typeof item.act !== 'string' || item.act.trim() !== item.act || !item.act || item.act.length > 120)
       || new Set(names).size !== names.length) throw new MoveActsInvalidError();
     if (acts.some((item) => isState(item.act))) throw new MoveActIsStateError();
     const before = new Map((await this.listActs(session.tenant)).map((item) => [plain(item.act), item]));
@@ -291,8 +298,8 @@ export class SectorMoveService {
     if (titles.length === 0) return false;
     // Uma nova tentativa da mesma movimentação (REI-829) reconhece a que já foi gravada e não move de novo.
     if (idempotencyKey && await this.movedWith(scope, idempotencyKey)) return true;
-    const acts = (await this.listActs(scope)).filter((item) => item.enabled && item.sectorId);
-    const act = matchingAct(titles, acts.map((item) => ({ act: item.act, codes: item.movements.map((movement) => movement.code) })));
+    const acts = await this.listActs(scope);
+    const act = matchingAct(titles, knownActs(acts));
     const target = acts.find((item) => item.act === act)?.sectorId;
     if (!act || !target) return false;
     const resolved = await this.resolve(scope);
@@ -384,7 +391,7 @@ export function registerSectorMoveRoutes(app: FastifyInstance, pool: Pool,
   });
   app.put<{ Body: { acts: LawSectorMoveActInput[] } }>('/sector-move-acts', {
     schema: { body: { type: 'object', additionalProperties: false, required: ['acts'], properties: { acts: { type: 'array', minItems: 1, maxItems: MAX_ACTS, items: {
-      type: 'object', additionalProperties: false, required: ['act', 'enabled'], properties: { act: { type: 'string', minLength: 1, maxLength: 80 }, enabled: { type: 'boolean' },
+      type: 'object', additionalProperties: false, required: ['act', 'enabled'], properties: { act: { type: 'string', minLength: 1, maxLength: 120 }, enabled: { type: 'boolean' },
       sectorId: { anyOf: [{ type: 'string', minLength: 1, maxLength: 64 }, { type: 'null' }] },
       templateId: { anyOf: [{ type: 'string', format: 'uuid' }, { type: 'null' }] },
       movements: { type: 'array', maxItems: MAX_MOVEMENTS, items: { type: 'integer', minimum: 1, maximum: 9_999_999 } } },

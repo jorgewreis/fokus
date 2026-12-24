@@ -4,13 +4,13 @@ TABLE law_act_cnj_movements ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN movement_code int unsigned NOT NULL
-  COLUMN act varchar(80) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  COLUMN act varchar(120) COLLATE utf8mb4_0900_ai_ci NOT NULL
   PRIMARY KEY (organization_id, unit_id, movement_code)
 
 TABLE law_act_templates ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
-  COLUMN act varchar(80) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  COLUMN act varchar(120) COLLATE utf8mb4_0900_ai_ci NOT NULL
   COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN template_id char(36) COLLATE ascii_bin NOT NULL
   PRIMARY KEY (organization_id, unit_id, act)
@@ -914,7 +914,7 @@ TABLE law_schema_migrations ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
 TABLE law_sector_move_act_targets ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
-  COLUMN act varchar(80) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  COLUMN act varchar(120) COLLATE utf8mb4_0900_ai_ci NOT NULL
   COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN sector_id char(36) COLLATE ascii_bin NOT NULL
   PRIMARY KEY (organization_id, unit_id, act)
@@ -924,7 +924,7 @@ TABLE law_sector_move_act_targets ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
 TABLE law_sector_move_acts ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
-  COLUMN act varchar(80) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  COLUMN act varchar(120) COLLATE utf8mb4_0900_ai_ci NOT NULL
   COLUMN position smallint unsigned NOT NULL
   COLUMN enabled tinyint(1) NOT NULL DEFAULT 1
   PRIMARY KEY (organization_id, unit_id, act)

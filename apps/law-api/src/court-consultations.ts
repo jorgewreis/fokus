@@ -8,7 +8,7 @@ import type { LawRole } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { formatCnjNumber, ProcessService } from './processes.js';
-import { matchingAct, SectorMoveService, type Citation } from './sector-moves.js';
+import { knownActs, matchingAct, SectorMoveService, type Citation } from './sector-moves.js';
 import { DEFAULT_UNIT_TIME_ZONE, safeTimeZone, unitTimeZones } from './unit-time-zone.js';
 import { recordAudit } from './audit-log.js';
 import { emit } from './domain-events.js';
@@ -393,8 +393,7 @@ export class CourtConsultationService {
       const hash = fingerprint(entries);
       const news = consultationHasNews(row.resultHash, hash, entries.length);
       const scope = { organizationId: row.organizationId, unitId: row.unitId };
-      const acts = row.source === 'datajud' ? (await this.moves.listActs(scope)).filter((item) => item.enabled && item.sectorId)
-        .map((item) => ({ act: item.act, codes: item.movements.map((movement) => movement.code) })) : [];
+      const acts = row.source === 'datajud' ? knownActs(await this.moves.listActs(scope)) : [];
       let movementKey: string | null = null;
       const connection = await this.pool.getConnection();
       try {

@@ -147,7 +147,7 @@ function ActEditor({ item, rules, templates, onClose, onSaved }: {
     <form className="acts-form" aria-label={item ? `Editar ${item.act}` : 'Novo ato'} onSubmit={(event) => void submit(event)}>
       <h2>{item?.act ?? 'Novo ato'}</h2>
       <label>Nome do ato
-        <input ref={nameField} value={draft.act} maxLength={80} autoComplete="off" onChange={(event) => change({ act: event.target.value })} />
+        <input ref={nameField} value={draft.act} maxLength={120} autoComplete="off" onChange={(event) => change({ act: event.target.value })} />
       </label>
       <label>Leva o processo para
         <select value={draft.sectorId} onChange={(event) => change({ sectorId: event.target.value })}>

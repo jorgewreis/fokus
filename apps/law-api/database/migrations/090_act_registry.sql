@@ -1,9 +1,13 @@
 -- Cadastro único de atos (Expedições, 23/12/2026): cada ato tem setor de destino, modelo sugerido e movimentos do CNJ. As origens de
 -- expedição passam a ser atos da mesma lista. Aditiva: law_expedition_options fica como está, sem uso.
+-- contrato: só alarga o ato de 80 para 120, o tamanho que a origem aceitava. A versão anterior lê e grava como antes.
+ALTER TABLE law_sector_move_acts MODIFY COLUMN act VARCHAR(120) NOT NULL;
+ALTER TABLE law_sector_move_act_targets MODIFY COLUMN act VARCHAR(120) NOT NULL;
+
 CREATE TABLE IF NOT EXISTS law_act_templates (
   organization_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   unit_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  act VARCHAR(80) NOT NULL,
+  act VARCHAR(120) NOT NULL,
   space_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   template_id CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   PRIMARY KEY (organization_id, unit_id, act),
@@ -17,7 +21,7 @@ CREATE TABLE IF NOT EXISTS law_act_cnj_movements (
   organization_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   unit_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   movement_code INT UNSIGNED NOT NULL,
-  act VARCHAR(80) NOT NULL,
+  act VARCHAR(120) NOT NULL,
   PRIMARY KEY (organization_id, unit_id, movement_code)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
@@ -25,7 +29,7 @@ CREATE TABLE IF NOT EXISTS law_act_cnj_movements (
 INSERT IGNORE INTO law_sector_move_acts (organization_id, unit_id, act, position)
 SELECT o.organization_id, o.unit_id, o.label, 100 + MIN(o.position)
 FROM law_expedition_options AS o
-WHERE o.kind = 'origin' AND CHAR_LENGTH(o.label) <= 80
+WHERE o.kind = 'origin'
   AND EXISTS (SELECT 1 FROM (SELECT DISTINCT organization_id, unit_id FROM law_sector_move_acts) AS a WHERE a.organization_id = o.organization_id AND a.unit_id = o.unit_id)
 GROUP BY o.organization_id, o.unit_id, o.label;
 
