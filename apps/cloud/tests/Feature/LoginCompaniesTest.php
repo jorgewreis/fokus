@@ -15,6 +15,8 @@ class LoginCompaniesTest extends TestCase
 
     private const PASSWORD = 'SenhaSegura!2026';
 
+    private const AUTHOR = 'USR000000000000000000000000001';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -113,7 +115,7 @@ class LoginCompaniesTest extends TestCase
         DB::table('company_memberships')->insert([
             'id' => PrefixedUlid::make('VNC'), 'company_id' => $companyId, 'user_id' => $user->id,
             'role_id' => DB::table('roles')->where('code', 'usuario')->value('id'), 'status' => 'ativo', 'version' => 1,
-            'created_at' => now(), 'updated_at' => now(),
+            'created_by' => self::AUTHOR, 'updated_by' => self::AUTHOR, 'created_at' => now(), 'updated_at' => now(),
         ]);
     }
 
@@ -124,7 +126,7 @@ class LoginCompaniesTest extends TestCase
             'id' => PrefixedUlid::make('ASS'), 'company_id' => $companyId, 'product_id' => $productId, 'public_name' => $publicName, 'status' => $status,
             'open_company_product' => $companyId.'-'.$productId, 'version' => 1, 'billing_cycle' => 'monthly',
             'current_period_starts_at' => now(), 'current_period_ends_at' => now()->addMonth(), 'provider_subscription_id' => PrefixedUlid::make('TST'),
-            'created_at' => now(), 'updated_at' => now(),
+            'created_by' => self::AUTHOR, 'updated_by' => self::AUTHOR, 'created_at' => now(), 'updated_at' => now(),
         ]);
     }
 }
