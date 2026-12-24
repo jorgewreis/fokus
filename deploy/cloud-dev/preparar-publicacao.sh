@@ -39,7 +39,11 @@ preparar() {
   [ -s "$KEYS/wg.key" ] || wg genkey > "$KEYS/wg.key"
   pub="$(wg pubkey < "$KEYS/wg.key")"
   addr="$(wg show "$WG_IF" allowed-ips | awk -v k="$pub" '$1==k{print $2}' | cut -d/ -f1)"
+  # Execução anterior interrompida entre gravar o arquivo e ativar: vale o endereço já gravado.
   if [ -z "$addr" ] || [ "$addr" = "(none)" ]; then
+    addr="$(awk -v k="$pub" '/^\[/{hit=0} $1=="PublicKey"&&$3==k{hit=1} hit&&$1=="AllowedIPs"{split($3,a,"/"); print a[1]; exit}' "$WG_CONF")"
+  fi
+  if [ -z "$addr" ]; then
     addr=""
     used="$(wg show "$WG_IF" allowed-ips; cat "$WG_CONF")"
     for n in $(seq 5 30); do
