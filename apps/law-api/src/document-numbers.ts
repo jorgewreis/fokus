@@ -84,7 +84,7 @@ export async function issueNumber(connection: PoolConnection, pool: Pool, sessio
     sector = await sectorOf(connection, scope, session.subject);
     if (!sector) throw new NumberSectorMissingError();
   }
-  const year = Number(calendarDayOf(new Date(), await unitTimeZones(pool).zoneOf(session.tenant)).slice(0, 4));
+  const year = Number(calendarDayOf(new Date(), await unitTimeZones(pool).zoneOf(session.tenant, connection)).slice(0, 4));
   const key = [...scope, target.typeId, sector.id, year];
   // A linha da contagem fica travada até o fim da transação: duas conclusões ao mesmo tempo recebem números seguidos.
   await connection.execute(`INSERT INTO law_document_counters (organization_id, unit_id, space_id, type_id, sector_id, year, last_number)

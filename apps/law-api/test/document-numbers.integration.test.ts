@@ -85,6 +85,21 @@ integration('document numbers per sector', { timeout: 30_000 }, () => {
     expect((await board()).counters.map((item) => [item.sector, item.last, item.editable])).toEqual([['Cartório', 48, false], ['Gabinete', 1, false]]);
   });
 
+  it('numbers many conclusions at once without waiting for a second connection', async () => {
+    const other = createLawDatabase({ host: process.env.LAW_DATABASE_HOST!, port: Number(process.env.LAW_DATABASE_PORT),
+      database: process.env.LAW_DATABASE_NAME!, user: process.env.LAW_DATABASE_USER!, password: process.env.LAW_DATABASE_PASSWORD! });
+    try {
+      // Pool novo: o fuso da unidade ainda não está guardado, e cada conclusão o lê dentro da própria transação.
+      const fresh = new ExpeditionService(other);
+      const items: Array<Awaited<ReturnType<typeof create>>> = [];
+      for (let index = 0; index < 24; index += 1) items.push(await create());
+      await Promise.all(items.map((item) => fresh.transitionTask(lead, 'lead', space, item.task, 'completed', false, undefined, undefined, sectors.cartorio)));
+      const issued = await Promise.all(items.map(async (item) => Number((await documentOf(item.id))!.number!.split('/')[0])));
+      expect(new Set(issued).size).toBe(24);
+      expect(Math.max(...issued) - Math.min(...issued)).toBe(23);
+    } finally { await other.end(); }
+  }, 60_000);
+
   it('gives consecutive numbers to simultaneous conclusions, and keeps the number of a cancelled expedition', async () => {
     const items = [await create(), await create(), await create()];
     await Promise.all(items.map((item) => conclude(lead, 'lead', item.task, sectors.gabinete)));
