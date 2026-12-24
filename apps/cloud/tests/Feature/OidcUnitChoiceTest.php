@@ -210,6 +210,50 @@ class OidcUnitChoiceTest extends TestCase
         $this->assertNull(session(OidcController::TOTP_ACCEPTED_KEY));
     }
 
+    /** Empresa escolhida na tela de login (24/12/2026): o Law oferece só as unidades dela, e só naquela entrada. */
+    public function test_company_chosen_at_login_limits_the_units_once(): void
+    {
+        $this->lawUnit('1ª Vara Criminal', 'vara-1', 'operator');
+        $second = $this->secondCompanyWithUnit('Escritório Sintético', 'escritorio-1');
+        $session = ['oidc_authorization_request' => $this->authorizationRequest(), 'cloud_password_verified_at' => now()->timestamp];
+
+        $response = $this->actingAs($this->user)
+            ->withSession([...$session, 'oidc_login_company' => ['user_id' => $this->user->id, 'company_id' => $second]])
+            ->post('/oauth/authorize/verify', ['code' => $this->totp(0)]);
+        $response->assertRedirect()->assertSessionMissing('oidc_login_company');
+        $this->assertSame(['organization_id' => 'tjba', 'unit_id' => 'escritorio-1'], $this->claimsFromRedirect($response->headers->get('Location'))['fokus_law_unit']);
+
+        $this->actingAs($this->user)->withSession($session)->post('/oauth/authorize/verify', ['code' => $this->totp(1)])
+            ->assertOk()->assertSee('Onde você quer entrar?')->assertSee('1ª Vara Criminal')->assertSee('Escritório Sintético');
+    }
+
+    public function test_company_without_a_law_unit_warns_instead_of_opening_another_one(): void
+    {
+        $this->lawUnit('1ª Vara Criminal', 'vara-1', 'operator');
+
+        $this->actingAs($this->user)
+            ->withSession(['oidc_authorization_request' => $this->authorizationRequest(), 'cloud_password_verified_at' => now()->timestamp,
+                'oidc_login_company' => ['user_id' => $this->user->id, 'company_id' => PrefixedUlid::make('EMP')]])
+            ->post('/oauth/authorize/verify', ['code' => $this->totp(0)])
+            ->assertOk()->assertSee('Sua conta não tem unidade do Fokus Law na empresa escolhida.')->assertSee('1ª Vara Criminal');
+        $this->assertDatabaseCount('oidc_authorization_codes', 0);
+    }
+
+    private function secondCompanyWithUnit(string $name, string $lawUnitId): string
+    {
+        [$companyId, $membershipId] = [$this->companyId, $this->membershipId];
+        $this->companyId = $second = PrefixedUlid::make('COM');
+        $this->membershipId = PrefixedUlid::make('MEM');
+        $stamps = ['created_by' => $this->user->id, 'updated_by' => $this->user->id, 'created_at' => now(), 'updated_at' => now()];
+        DB::table('companies')->insert(['id' => $second, 'document_type' => 'cnpj', 'document_number' => '11222333000181', 'legal_name' => $name, 'status' => 'ativa', 'version' => 1, ...$stamps]);
+        DB::table('company_memberships')->insert(['id' => $this->membershipId, 'company_id' => $second, 'user_id' => $this->user->id,
+            'role_id' => DB::table('roles')->where('code', 'admin')->value('id'), 'status' => 'ativo', 'version' => 1, ...$stamps]);
+        $this->lawUnit($name, $lawUnitId, 'operator');
+        [$this->companyId, $this->membershipId] = [$companyId, $membershipId];
+
+        return $second;
+    }
+
     private function lawUnit(string $name, ?string $lawUnitId, string $role): void
     {
         $unitId = PrefixedUlid::make('LUN');

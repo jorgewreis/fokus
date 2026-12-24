@@ -130,9 +130,13 @@
     }));
     choice.hidden = false;
   };
-  // Select de unidade: o botão de cadastro de estudantes só aparece depois de escolher uma unidade com o módulo
-  // de audiências (14/12/2026). Sem escolha, ou com unidade sem o módulo, ele fica escondido.
+  // Select de empresa: mostra as empresas do sistema escolhido (24/12/2026). O botão de cadastro de estudantes só aparece
+  // depois de escolher uma unidade com o módulo de audiências (14/12/2026).
   const unitSelect = document.querySelector('#login-unit');
+  const unitField = unitSelect?.closest('.form-field');
+  const fixedUnits = [...(unitSelect?.options || [])].filter((option) => option.value)
+    .map((option) => ({ name: option.textContent.trim(), modulos: option.dataset.modulos, estudantesUrl: option.dataset.estudantesUrl }));
+  const units = { law: fixedUnits, lead: [] };
   const studentBox = document.querySelector('#student-signup');
   const studentLink = document.querySelector('#student-signup-link');
   const syncStudentSignup = () => {
@@ -142,14 +146,33 @@
     studentBox.hidden = !url;
   };
   unitSelect?.addEventListener('change', syncStudentSignup);
-  // As unidades são do Fokus Law. No Lead o campo some (entrar.css) e a escolha é desfeita, junto com o botão de estudantes.
+  // Cada sistema mostra só as empresas dele. Sem nenhuma, o campo some. Trocar de sistema desfaz a escolha; a chegada da
+  // lista mantém a que já foi feita. O valor é o identificador, porque duas empresas podem ter o mesmo nome.
+  let shownSystem = null;
   function syncUnitField() {
     if (!unitSelect) return;
-    unitSelect.disabled = chosenSystem() === 'lead';
-    if (unitSelect.disabled) unitSelect.value = '';
+    const list = units[chosenSystem()];
+    const current = shownSystem === chosenSystem() ? unitSelect.selectedOptions[0] : null;
+    shownSystem = chosenSystem();
+    const options = list.map((unit) => {
+      const option = new Option(unit.name, unit.companyId || unit.name);
+      if (unit.companyId) option.dataset.empresa = unit.companyId;
+      if (unit.modulos) option.dataset.modulos = unit.modulos;
+      if (unit.estudantesUrl) option.dataset.estudantesUrl = unit.estudantesUrl;
+      return option;
+    });
+    unitSelect.replaceChildren(unitSelect.options[0], ...options);
+    unitSelect.value = window.FokusLoginUnit.keptValue(options, current);
+    unitField.hidden = !list.length;
     syncStudentSignup();
   }
   paintSwitches();
+  // Se o servidor não responder, a tela segue com a unidade fixa: a lista não pode impedir o login.
+  FokusApi.request('/auth/login-companies').then((listed) => {
+    units.law = window.FokusLoginUnit.mergeUnits(fixedUnits, listed.law);
+    units.lead = window.FokusLoginUnit.mergeUnits([], listed.lead);
+    syncUnitField();
+  }).catch(() => {});
   window.FokusDocuments.bind(cpfInput, 'cpf');
   const passwordInput = form.querySelector('#login-password');
   const cpfError = document.querySelector('#login-cpf-error');
@@ -207,7 +230,7 @@
     hideName();
     const leaving = slide('out');
     try {
-      const result = await FokusApi.request('/auth/login', { method: 'POST', body: { cpf, password: form.password.value } });
+      const result = await FokusApi.request('/auth/login', { method: 'POST', body: { cpf, password: form.password.value, company_id: unitSelect?.selectedOptions?.[0]?.dataset.empresa || null } });
       await leaving;
       if (!result.user.email_verified) return location.assign('/verificar-email');
       // A autorização OIDC pendente fica na sessão; o Cloud a retoma e pede o segundo fator.

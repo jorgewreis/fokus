@@ -62,7 +62,20 @@ assert.equal(unit.systemToOpen([law, lead], 'lead'), lead);
 assert.equal(unit.systemToOpen([lead], 'law'), null, 'escolheu o Law e só tem o Lead: a tela avisa, não abre o Lead');
 assert.equal(unit.systemToOpen([], 'law'), null);
 assert.doesNotMatch(entrar, /goTo\(systems\[0\]\)/);
-// A lista de unidades é do Law: no lado do Lead o campo não aparece.
+// Empresas por sistema (24/12/2026): a Vara fixa da página e a empresa de mesmo nome viram uma só opção.
+const merged = (fixed, listed) => JSON.parse(JSON.stringify(unit.mergeUnits(fixed, listed)));
+const vara = { name: 'Primeira Vara Crime de Ilhéus', modulos: 'audiencias', estudantesUrl: signup };
+assert.deepEqual(merged([vara], [{ id: 'E2', name: 'Escritório Fictício' }, { id: 'E1', name: 'primeira vara  crime de ilheus' }]), [
+  { name: 'Escritório Fictício', companyId: 'E2' },
+  { name: 'primeira vara  crime de ilheus', modulos: 'audiencias', estudantesUrl: signup, companyId: 'E1' },
+]);
+assert.deepEqual(merged([vara], []), [vara], 'sem a empresa no servidor, a Vara continua na lista');
+assert.deepEqual(merged([], []), [], 'sistema sem empresa: o campo some');
+const opcoes = [{ value: 'E1', text: 'Nome Igual' }, { value: 'E2', text: 'Nome Igual' }];
+assert.equal(unit.keptValue(opcoes, { value: 'E2', text: 'Nome Igual', dataset: { empresa: 'E2' } }), 'E2', 'homônimas não se confundem');
+assert.equal(unit.keptValue(opcoes, { value: 'E9', text: 'Nome Igual', dataset: { empresa: 'E9' } }), '', 'outra empresa de mesmo nome não assume a escolha');
+assert.equal(unit.keptValue([{ value: 'E1', text: vara.name }], { value: vara.name, text: vara.name, dataset: {} }), 'E1', 'a Vara escolhida antes da lista ganha a empresa');
+assert.equal(unit.keptValue(opcoes, null), '');
 const css = fs.readFileSync(path.join(__dirname, '../../public/auth/entrar.css'), 'utf8');
 assert.match(html, /<label class="form-field law-login-unidade" for="login-unit">/);
-assert.match(css, /\.sistema-lead [^{]*\.law-login-unidade\{display:none\}/);
+assert.match(css, /\.law-login-unidade\[hidden\]\{display:none\}/);
