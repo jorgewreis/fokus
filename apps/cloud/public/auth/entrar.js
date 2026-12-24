@@ -47,7 +47,10 @@
   const root = document.documentElement;
   const switches = [...document.querySelectorAll('.law-login-sistemas [data-sistema]')];
   const chosenSystem = () => (root.classList.contains('sistema-lead') ? 'lead' : 'law');
-  const paintSwitches = () => switches.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.sistema === chosenSystem())));
+  const paintSwitches = () => {
+    switches.forEach((b) => b.setAttribute('aria-checked', String(b.dataset.sistema === chosenSystem())));
+    syncUnitField();
+  };
   const choose = (code) => {
     if (code === chosenSystem()) return;
     const before = card?.getBoundingClientRect();
@@ -71,7 +74,6 @@
     choose(next);
     switches.find((x) => x.dataset.sistema === next)?.focus();
   }));
-  paintSwitches();
   const choice = document.querySelector('#system-choice');
   const lastSystem = readSystemCookie;
   const goTo = (system) => {
@@ -79,19 +81,17 @@
     location.assign(system.url);
   };
   const hints = { law: 'Varas, processos, pessoas e expedições', lead: 'Relacionamento e oportunidades' };
-  // Sem autorização OIDC pendente, a pessoa escolhe o sistema entre os vínculos ativos da conta.
+  // Quando a conta não tem o sistema escolhido na tela, a pessoa decide entre os que ela tem.
   // A unidade é escolhida depois, dentro do sistema, que conhece os vínculos de cada unidade.
   const showSystems = (systems) => {
     document.querySelector('#login-kicker').textContent = 'ACESSO CONFIRMADO';
     document.querySelector('#login-title').textContent = 'ESCOLHA O SISTEMA.';
     document.querySelector('#login-description').textContent = systems.length
-      ? 'Sua conta tem acesso aos sistemas abaixo. O segundo fator e a unidade são pedidos em seguida.'
+      ? `Sua conta não tem acesso ao ${chosenSystem() === 'lead' ? 'Fokus Lead' : 'Fokus Law'}. Escolha abaixo onde quer entrar.`
       : 'Sua conta ainda não tem acesso a nenhum sistema. Fale com o responsável pela sua unidade.';
     form.hidden = true;
     studentBox.hidden = true;
     message.textContent = '';
-    const chosen = systems.find((system) => system.code === chosenSystem());
-    if (chosen) { slide('out').then(() => goTo(chosen)); return; }
     const last = lastSystem();
     const ordered = [...systems].sort((a, b) => (b.code === last) - (a.code === last));
     choice.replaceChildren(...ordered.map((system) => {
@@ -142,7 +142,14 @@
     studentBox.hidden = !url;
   };
   unitSelect?.addEventListener('change', syncStudentSignup);
-  syncStudentSignup();
+  // As unidades são do Fokus Law. No Lead o campo some (entrar.css) e a escolha é desfeita, junto com o botão de estudantes.
+  function syncUnitField() {
+    if (!unitSelect) return;
+    unitSelect.disabled = chosenSystem() === 'lead';
+    if (unitSelect.disabled) unitSelect.value = '';
+    syncStudentSignup();
+  }
+  paintSwitches();
   window.FokusDocuments.bind(cpfInput, 'cpf');
   const passwordInput = form.querySelector('#login-password');
   const cpfError = document.querySelector('#login-cpf-error');
@@ -206,7 +213,8 @@
       // A autorização OIDC pendente fica na sessão; o Cloud a retoma e pede o segundo fator.
       if (result.oidc_pending) return location.assign('/oauth/authorize');
       const systems = Array.isArray(result.systems) ? result.systems : [];
-      if (systems.length === 1) return goTo(systems[0]);
+      const chosen = window.FokusLoginUnit.systemToOpen(systems, chosenSystem());
+      if (chosen) return goTo(chosen);
       showSystems(systems);
       await slide('in');
     } catch (error) {
