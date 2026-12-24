@@ -16,9 +16,11 @@ import { canReadProcessInScope, processVisibilitySql, type LawRole } from './aut
 import { isValidCnjNumber, templateCondition, templateQuestion, type LawExpeditionCondition, type LawExpeditionConditionInput, type LawExpeditionTemplatePriority, type LawTemplateQuestionInput } from '@fokus/contracts';
 import { chosenOptions, conditionsOf, currentStep, insertPlan, lockingStep, plannedTasks, readAnswers, readPlan, readQuestions, readSequence, saveAnswers, type ExpeditionScope, type PlannedTask } from './expedition-sequence.js';
 import { normalizeRegisteredTaskPoints } from './production-score.js';
+import { retryingDeadlock } from './deadlock-retry.js';
 import { requestSignature, withdrawSignature, assertStillSigner } from './signatures.js';
 import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionCustomFieldError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionAnswerLockedError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
 import { recordAudit } from './audit-log.js';
+import { cancelNumbers, issueNumber } from './document-numbers.js';
 export * from './expedition-errors.js';
 
 type CorrectableRow = RowDataPacket & {
@@ -1022,9 +1024,13 @@ export class ExpeditionService {
   }
 
   /** claimsAllowed follows the unit's assignment policy: when changes are frozen, executing assigns nobody. */
-  async transitionTask(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
+  async transitionTask(...input: Parameters<ExpeditionService['transitionOnce']>): Promise<void> {
+    return retryingDeadlock(() => this.transitionOnce(...input));
+  }
+
+  private async transitionOnce(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
     claimsAllowed = false, signature?: LawSignatureChoice,
-    customFieldValues?: LawStandaloneTaskRegistration['customFieldValues']): Promise<void> {
+    customFieldValues?: LawStandaloneTaskRegistration['customFieldValues'], numberSectorId?: string): Promise<void> {
     if (signature && targetStageCode !== LAW_SIGNATURE_STAGE) throw new ExpeditionInvalidStateError();
     const connection = await this.pool.getConnection();
     try {
@@ -1063,7 +1069,10 @@ export class ExpeditionService {
       const leavingSignature = item.currentStage === LAW_SIGNATURE_STAGE;
       // Only the signer concludes a task that waits for a signature, from the list of their own.
       if (leavingSignature && target.category === 'completed') throw new SignatureRequiredError();
-      if (target.category === 'completed') await this.saveCompletionValues(connection, session, spaceId, item.itemTypeId, workItemId, customFieldValues);
+      if (target.category === 'completed') {
+        await this.saveCompletionValues(connection, session, spaceId, item.itemTypeId, workItemId, customFieldValues);
+        await issueNumber(connection, this.pool, session, role, spaceId, workItemId, numberSectorId);
+      }
       else if (customFieldValues?.length) throw new ExpeditionCustomFieldError();
       if (targetStageCode === LAW_SIGNATURE_STAGE) {
         await requestSignature(connection, session, spaceId, workItemId, processes[0], signature);
@@ -1290,7 +1299,7 @@ export class ExpeditionService {
   }
 
   /** The signer's single click: records the signature made elsewhere and concludes the task. */
-  async completeSignature(session: LawSession, role: LawRole, spaceId: string, signatureId: string): Promise<void> {
+  async completeSignature(session: LawSession, role: LawRole, spaceId: string, signatureId: string, numberSectorId?: string): Promise<void> {
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
     const [requests] = await this.pool.execute<Array<RowDataPacket & { workItemId: string }>>(`SELECT work_item_id AS workItemId
       FROM law_signature_requests WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND signature_id = ?
@@ -1308,6 +1317,7 @@ export class ExpeditionService {
         closed_at = CURRENT_TIMESTAMP(3) WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND signature_id = ?`,
       [session.issuer, session.subject, ...scope, signatureId]);
       if (!await this.moveItem(connection, session, spaceId, { ...item, stage: 'signed' }, 'completed')) throw new ExpeditionInvalidStateError();
+      await issueNumber(connection, this.pool, session, role, spaceId, item.id, numberSectorId);
       await this.audit(connection, session, 'work.signature.completed', 'work_item', item.id,
         { signatureId, systemName: pending[0].systemName });
       if (item.parentId) await this.propagateToExpedition(connection, session, spaceId, item.parentId, 'completed');
@@ -1340,6 +1350,7 @@ export class ExpeditionService {
           { fromStage: child.stage, expeditionId: item.id, reason: text });
       }
       if (!await this.moveItem(connection, session, spaceId, item, 'cancelled', text)) throw new ExpeditionInvalidStateError();
+      await cancelNumbers(connection, session, spaceId, item.id);
       await this.audit(connection, session, 'work.expedition.cancelled', 'work_item', item.id,
         { fromStage: item.stage, reason: text, cancelledItemIds: children.map((child) => child.id) });
     });
@@ -1482,7 +1493,11 @@ export class ExpeditionService {
   }
 
   /** Locks a task or an expedition the profile may read, refusing what is already finished. */
-  private async correcting(session: LawSession, role: LawRole, spaceId: string, workItemId: string,
+  private async correcting(...input: Parameters<ExpeditionService['correctOnce']>): Promise<void> {
+    return retryingDeadlock(() => this.correctOnce(...input));
+  }
+
+  private async correctOnce(session: LawSession, role: LawRole, spaceId: string, workItemId: string,
     change: (connection: PoolConnection, item: CorrectableRow, process: ProcessRow) => Promise<void>): Promise<void> {
     const connection = await this.pool.getConnection();
     try {

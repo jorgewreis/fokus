@@ -28,7 +28,7 @@ export const AUDIT_TOPIC_PATTERNS: Record<AuditTopic, readonly string[]> = {
   processes: ['process.%'],
   people: ['person.%'],
   expeditions: ['work.expedition%', 'work.signature.%'],
-  work: ['work.task%', 'work.allocation%', 'work.assignment.%', 'work.configuration.%', 'work.hierarchy_rule.%', 'work.movement.%',
+  work: ['work.task%', 'work.allocation%', 'work.assignment.%', 'work.configuration.%', 'work.hierarchy_rule.%', 'work.movement.%', 'work.document_%',
     'work.ordering_weights.%', 'work.production_policy.%', 'work.sector%', 'work.space.%', 'work.type.%'],
   messages: ['message.%'],
   reports: ['analytics.%'],
@@ -223,6 +223,12 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
       return { topic: 'processes', text: `${who} revogou a inclusão de ${names.affected ?? String(data.includedSubject ?? 'uma pessoa')}.`, changes: [] };
     case 'process.inclusion.autogranted':
       return { topic: 'processes', text: `${who} recebeu inclusão automática neste processo.`, changes: [] };
+    case 'work.document_number.issued':
+      return { topic: 'work', text: `${who} concluiu uma tarefa e gerou o número ${String(data.type ?? 'do documento')} ${String(data.number ?? '')}/${String(data.year ?? '')}, setor ${String(data.sector ?? 'não informado')}.`, changes: [] };
+    case 'work.document_number.start_set':
+      return { topic: 'work', text: `${who} informou ${String(data.lastNumber ?? '')} como o último número de ${String(data.type ?? 'documento')} já usado em ${String(data.year ?? '')}, setor ${String(data.sector ?? 'não informado')}.`, changes: [] };
+    case 'work.document_type.created':
+      return { topic: 'work', text: `${who} criou o tipo de documento “${String(data.name ?? '')}”.`, changes: [] };
     default:
       return genericAudit(action, resourceType, data, who);
   }

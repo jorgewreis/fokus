@@ -1,3 +1,4 @@
+import { pendingNumbers } from './document-numbers.js';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import {
@@ -269,6 +270,7 @@ export class WorkListingService {
       LIMIT ${Number(pageSize)} OFFSET ${(page - 1) * pageSize}`,
     [day.start, day.start, day.end, ...ranking.columnValues, ...ranking.legalJoinValues, ...values]);
 
+    const numbering = await pendingNumbers(this.pool, session, rows.map((row) => row.id));
     const pageSpaces = [...new Set(rows.map((row) => row.spaceId))];
     const [groups, priorities, transitions] = await Promise.all([
       this.groupSummaries(session, role, scope, rows),
@@ -307,6 +309,7 @@ export class WorkListingService {
           confidentialityLevel: row.confidentialityLevel as WorkItemConfidentialityLevel,
           updatedAt: row.updatedAt.toISOString(),
           ranking: explainRanking(row, due.dueStatus, ranking.weights.legalPriorityCap),
+          ...(numbering.has(row.id) ? { numbers: numbering.get(row.id)! } : {}),
         };
       }),
       groups: [...groupRows].map(([key, row]) => {

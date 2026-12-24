@@ -11,6 +11,7 @@ import { invalidateLaw } from '../../lib/law-query';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { saveActs, useActs, withSuggestion } from '../tasks/act-catalog';
 import { plural } from '../tasks/format';
+import { NumberTypeField } from './number-type-field';
 import { PRIORITIES, PRIORITY_NAMES } from './task-model-form';
 import { draftsPath, messageFor, templatesPath } from './template-messages';
 import { daysLabel, draftFromVersion, ENTRY_NAMES, entryText, firstUnjoined, MAX_CONDITIONS, MAX_OPTIONS, MAX_QUESTIONS, MAX_TEMPLATE_TASKS, movedTask, stepsOf, tasksPayload, validateDraft,
@@ -241,6 +242,7 @@ function TaskCard({ index, task, total, models, known, version, questions, withN
         <p className="builder-task__meta">
           <span><Icon name="calendar-clock" /> {daysLabel(version?.maximumDays ?? task.dueInDays, version?.deadlineRule ?? task.deadlineRule)}</span>
           {version && <span><Icon name="trending-up" /> {plural(version.points, 'ponto', 'pontos')}</span>}
+          {version?.numberTypeId && <span className="template-tag template-tag--draft">Gera número</span>}
           {!known && <span className="template-tag template-tag--draft">Fora do cadastro</span>}
         </p>
       )}
@@ -303,7 +305,7 @@ function Conditions({ conditions, questions, onChange }: { conditions: readonly 
 }
 
 function NewTask({ spaceId, onCancel, onCreated }: { spaceId: string; onCancel: () => void; onCreated: (model: LawTaskModel) => void }) {
-  const [fields, setFields] = useState({ name: '', days: '5', rule: LAW_DEADLINE_RULES.includes('CPC_219') ? 'CPC_219' as LawDeadlineRule : LAW_DEADLINE_RULES[0]!, points: 1 });
+  const [fields, setFields] = useState({ name: '', days: '5', rule: LAW_DEADLINE_RULES.includes('CPC_219') ? 'CPC_219' as LawDeadlineRule : LAW_DEADLINE_RULES[0]!, points: 1, numberTypeId: undefined as string | undefined });
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
   const path = `/workspaces/${encodeURIComponent(spaceId)}/task-models`;
@@ -312,7 +314,7 @@ function NewTask({ spaceId, onCancel, onCreated }: { spaceId: string; onCancel: 
     if (!fields.name.trim() || !Number.isInteger(maximumDays) || maximumDays < 1) { setProblem('Informe o nome e o prazo em dias.'); return; }
     setSaving(true); setProblem('');
     try {
-      const response = await lawSend('POST', path, { name: fields.name.trim(), points: fields.points, minimumPriority: 'low', maximumDays, deadlineRule: fields.rule, rules: [{ criterion: 'least_loaded' }] });
+      const response = await lawSend('POST', path, { name: fields.name.trim(), points: fields.points, minimumPriority: 'low', maximumDays, deadlineRule: fields.rule, rules: [{ criterion: 'least_loaded' }], ...(fields.numberTypeId ? { numberTypeId: fields.numberTypeId } : {}) });
       const model = await response.json() as LawTaskModel;
       await invalidateLaw(path);
       onCreated(model);
@@ -329,6 +331,7 @@ function NewTask({ spaceId, onCancel, onCreated }: { spaceId: string; onCancel: 
       <fieldset className="builder-choice"><legend>Pontos</legend>
         {[1, 2, 3, 4, 5].map((points) => <label key={points}><input type="radio" name="new-task-points" checked={fields.points === points} onChange={() => setFields({ ...fields, points })} /><span>{points}</span></label>)}
       </fieldset>
+      <NumberTypeField spaceId={spaceId} value={fields.numberTypeId} onChange={(numberTypeId) => setFields({ ...fields, numberTypeId })} />
       {problem && <p className="panel-error" role="alert">{problem}</p>}
       <div className="builder-task__buttons"><Button action="cancel" onClick={onCancel} isDisabled={saving}>Cancelar</Button><Button action="create" onClick={() => void create()} isDisabled={saving}>Criar tarefa</Button></div>
     </div>

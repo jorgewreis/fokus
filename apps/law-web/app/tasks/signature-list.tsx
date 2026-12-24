@@ -11,6 +11,7 @@ import {
   signatureStageModel,
   type SignatureListSource,
 } from './signature-stage-model';
+import { CompletionDialog } from './completion-dialog';
 import './signature-list.css';
 import { formatCourtDate } from '../../lib/dates';
 
@@ -73,6 +74,7 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const [signing, setSigning] = useState('');
   const [message, setMessage] = useState('');
+  const [numbering, setNumbering] = useState<SignatureListSource | null>(null);
   const [registered, setRegistered] = useState<SignatureListSource[]>([]);
   const permissions = useMemo(() => ({ canComplete: canSign }), [canSign]);
 
@@ -83,13 +85,14 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
     return [...items, ...closed];
   }, [items, registered]);
 
-  async function sign(item: SignatureListSource) {
+  async function sign(item: SignatureListSource, numberSectorId?: string) {
     setSigning(item.id);
     setMessage('');
     try {
       // Com todos os espaços na lista (REI-830), a baixa vai para o espaço da própria assinatura.
       const target = isAllSpaces(spaceId) ? spaceBase(item.spaceId) : base;
-      await lawSend('POST', `${target}/signatures/${encodeURIComponent(item.id)}/completion`);
+      await lawSend('POST', `${target}/signatures/${encodeURIComponent(item.id)}/completion`, numberSectorId ? { numberSectorId } : undefined);
+      setNumbering(null);
       const closedAt = new Date().toISOString();
       setRegistered((current) => [
         ...current.filter((entry) => entry.id !== item.id),
@@ -102,6 +105,8 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
       ]);
       setMessage(`Baixa registrada em “${item.title}”. A peça permanece só no sistema de origem.`);
     } catch (error) {
+      // Quem escolhe o setor só é perguntado quando a tarefa assinada também gera o número do documento.
+      if (!numberSectorId && error instanceof LawApiError && error.code === 'number_sector_required') { setNumbering(item); return; }
       setMessage(`“${item.title}” não recebeu baixa: ${reason(error)}.`);
     } finally {
       setSigning('');
@@ -113,6 +118,9 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
     <section className="signature-area" aria-label="Assinaturas pendentes">
       <p className="task-muted">{SIGNATURE_DISCLAIMER} Dê baixa depois de assinar no sistema de origem.</p>
       <p role="status">{message}</p>
+      {numbering && <CompletionDialog title={numbering.title} fields={[]} saving={Boolean(signing)} problem={null}
+        numbered={{ spaceId: isAllSpaces(spaceId) ? numbering.spaceId ?? spaceId : spaceId, taskId: numbering.workItemId }}
+        onCancel={() => setNumbering(null)} onSubmit={(_values, sectorId) => void sign(numbering, sectorId)} />}
       {failed && (
         <div role="alert"><p>Não foi possível carregar as assinaturas.</p><Button action="retry" onClick={onRetry}>Tentar novamente</Button></div>
       )}

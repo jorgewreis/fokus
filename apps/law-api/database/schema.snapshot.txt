@@ -211,6 +211,50 @@ TABLE law_custom_field_item_types ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_custom_field_item_types_field_fk (organization_id, unit_id, space_id, field_id) REFERENCES law_custom_field_definitions (organization_id, unit_id, space_id, field_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   FOREIGN KEY law_custom_field_item_types_type_fk (organization_id, unit_id, space_id, item_type_id) REFERENCES law_work_item_types (organization_id, unit_id, space_id, item_type_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 
+TABLE law_document_counters ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN type_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN sector_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN year smallint unsigned NOT NULL
+  COLUMN last_number int unsigned NOT NULL
+  PRIMARY KEY (organization_id, unit_id, space_id, type_id, sector_id, year)
+  INDEX law_document_counters_sector (organization_id, unit_id, space_id, sector_id)
+  FOREIGN KEY law_document_counters_sector_fk (organization_id, unit_id, space_id, sector_id) REFERENCES law_sectors (organization_id, unit_id, space_id, sector_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  FOREIGN KEY law_document_counters_type_fk (organization_id, unit_id, space_id, type_id) REFERENCES law_document_types (organization_id, unit_id, space_id, type_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+
+TABLE law_document_numbers ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN type_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN sector_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN year smallint unsigned NOT NULL
+  COLUMN number int unsigned NOT NULL
+  COLUMN task_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN expedition_id varchar(64) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN status enum('issued','cancelled') COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT issued
+  COLUMN issued_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
+  COLUMN issued_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
+  COLUMN issued_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, space_id, type_id, sector_id, year, number)
+  INDEX law_document_numbers_expedition (organization_id, unit_id, space_id, expedition_id)
+  UNIQUE law_document_numbers_task (organization_id, unit_id, space_id, task_id)
+  FOREIGN KEY law_document_numbers_counter_fk (organization_id, unit_id, space_id, type_id, sector_id, year) REFERENCES law_document_counters (organization_id, unit_id, space_id, type_id, sector_id, year) ON UPDATE NO ACTION ON DELETE RESTRICT
+  FOREIGN KEY law_document_numbers_work_item_fk (organization_id, unit_id, space_id, task_id) REFERENCES law_work_items (organization_id, unit_id, space_id, work_item_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+
+TABLE law_document_types ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN type_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN name varchar(80) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, space_id, type_id)
+  UNIQUE law_document_types_name (organization_id, unit_id, space_id, name)
+  FOREIGN KEY law_document_types_space_fk (organization_id, unit_id, space_id) REFERENCES law_work_spaces (organization_id, unit_id, space_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+
 TABLE law_expedition_answers ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
@@ -1262,12 +1306,13 @@ TABLE law_task_model_versions ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN published_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
   COLUMN created_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
   COLUMN created_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
+  COLUMN number_type_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
   PRIMARY KEY (organization_id, unit_id, space_id, model_id, version_number)
   INDEX law_task_model_versions_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id)
   FOREIGN KEY law_task_model_versions_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id) REFERENCES law_user_unit_assignments (issuer, subject, organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   FOREIGN KEY law_task_model_versions_model_fk (organization_id, unit_id, space_id, model_id) REFERENCES law_task_models (organization_id, unit_id, space_id, model_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_task_model_versions_days_ck (`maximum_days` between 1 and 3650)
-  CHECK law_task_model_versions_deadline_rule_ck (`deadline_rule` in (_utf8mb4\'CPP_798\',_utf8mb4\'CPC_219\'))
+  CHECK law_task_model_versions_deadline_rule_ck (`deadline_rule` in (_ascii\'CPP_798\',_ascii\'CPC_219\'))
   CHECK law_task_model_versions_escalation_ck (`overdue_days_per_level` between 1 and 90)
   CHECK law_task_model_versions_points_ck (`points` between 1 and 5)
 

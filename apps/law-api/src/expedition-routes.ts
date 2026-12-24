@@ -188,9 +188,10 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     if (!history) return reply.code(404).send({ error: 'work_item_not_found' });
     return history;
   });
-  app.patch<{ Params: ItemParams; Body: { stage: string; signature?: LawSignatureChoice; customFieldValues?: { fieldId: string; value: unknown }[] } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
+  app.patch<{ Params: ItemParams; Body: { stage: string; numberSectorId?: string; signature?: LawSignatureChoice; customFieldValues?: { fieldId: string; value: unknown }[] } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
     schema: { params: itemParams, body: { type: 'object', additionalProperties: false, required: ['stage'], properties: {
       stage: { type: 'string', minLength: 1, maxLength: 80 }, signature: lawSignatureChoiceSchema,
+      numberSectorId: { type: 'string', minLength: 1, maxLength: 64 },
       customFieldValues: { type: 'array', maxItems: 50, items: { type: 'object', additionalProperties: false, required: ['fieldId', 'value'],
         properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, value: {} } } },
     } } },
@@ -198,19 +199,19 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
   }, async (request, reply) => {
     const { session, authorization } = lawContext(request);
     await service.transitionTask(session, authorization.role, request.params.spaceId, request.params.workItemId, request.body.stage,
-      Boolean(authorization.policies.assignment_changes_enabled), request.body.signature, request.body.customFieldValues);
+      Boolean(authorization.policies.assignment_changes_enabled), request.body.signature, request.body.customFieldValues, request.body.numberSectorId);
     return reply.code(204).send();
   });
 
-  app.post<{ Params: { spaceId: string; signatureId: string } }>('/workspaces/:spaceId/signatures/:signatureId/completion', {
-    schema: { params: { type: 'object', additionalProperties: false, required: ['spaceId', 'signatureId'], properties: {
+  app.post<{ Params: { spaceId: string; signatureId: string }; Body: { numberSectorId?: string } | null | undefined }>('/workspaces/:spaceId/signatures/:signatureId/completion', {
+    schema: { body: { type: ['object', 'null'], additionalProperties: false, properties: { numberSectorId: { type: 'string', minLength: 1, maxLength: 64 } } }, params: { type: 'object', additionalProperties: false, required: ['spaceId', 'signatureId'], properties: {
       spaceId: { type: 'string', minLength: 1, maxLength: 64 }, signatureId: { type: 'string', minLength: 1, maxLength: 64 },
     } } },
     // A assinatura é a peça pedida: um item de trabalho ausente responde como assinatura ausente.
     config: { permission: 'work.update', errors: [[ExpeditionItemNotFoundError, 404, 'signature_not_found']] },
   }, async (request, reply) => {
     const { session, authorization } = lawContext(request);
-    await service.completeSignature(session, authorization.role, request.params.spaceId, request.params.signatureId);
+    await service.completeSignature(session, authorization.role, request.params.spaceId, request.params.signatureId, request.body?.numberSectorId);
     return reply.code(204).send();
   });
 

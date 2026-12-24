@@ -1,0 +1,5 @@
+.completion-dialog form { display: grid; gap: 12px; }
+.completion-dialog label { display: grid; gap: 4px; color: var(--law-ink-soft); font-size: 13px; }
+.completion-dialog h2 { margin: 0; }
+.completion-dialog .number-choice { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--law-radius-sm); color: var(--law-alert-success-ink); background: var(--law-alert-success-bg); font-size: 13.5px; }
+.completion-dialog .number-choice strong { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }

@@ -74,7 +74,20 @@ export interface LawTaskModelRule {
   role?: 'lead' | 'server';
   conditions?: LawTaskModelRuleConditions;
 }
+/** O que concluir a tarefa vai numerar. `choices` nulo: o setor é o da pessoa; lista: quem conclui escolhe, e `sector` é a sugestão. */
+export interface LawDocumentNumberPreview {
+  type: string; issued: string | null; sector: { id: string; name: string } | null; choices: readonly { id: string; name: string }[] | null;
+}
+export interface LawDocumentNumberList {
+  types: readonly { id: string; name: string }[]; typeId: string; year: number; years: readonly number[];
+  /** `last` 0: nenhum número no ano. `editable`: ainda dá para informar o último já usado. */
+  counters: readonly { sectorId: string; sector: string; last: number; editable: boolean }[];
+  numbers: readonly { number: number; sector: string; /** Nulo quando o perfil não vê o processo. */ cnj: string | null; expeditionId: string | null;
+    issuedBy: string | null; issuedAt: string; status: 'issued' | 'cancelled' }[];
+}
 export interface LawTaskModelInput {
+  /** Tipo de documento que a tarefa numera ao ser concluída. */
+  numberTypeId?: string | null;
   name: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
   /** Como o prazo máximo é contado (REI-841). Padrão CPP_798. */
   deadlineRule?: LawDeadlineRule;
@@ -89,7 +102,7 @@ export interface LawTaskModelStage {
 }
 export interface LawTaskModelVersion {
   number: number; publishedAt: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
-  deadlineRule: LawDeadlineRule;
+  deadlineRule: LawDeadlineRule; numberTypeId?: string | null;
   overdueDaysPerLevel: number; rules: readonly (LawTaskModelRule & { position: number })[];
   stages: readonly (LawTaskModelStage & { position: number; nature: LawTaskModelStageNature; transitions: readonly number[] })[];
 }
@@ -835,6 +848,8 @@ export interface LawTaskListRow {
   confidentialityLevel: WorkItemConfidentialityLevel;
   updatedAt: string;
   ranking: LawTaskRanking;
+  /** Tipo de documento que concluir a tarefa numera; ausente quando não gera número ou já gerou. */
+  numbers?: string;
 }
 
 export type LawTaskRankingCriterionCode =
