@@ -12,6 +12,13 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'deploy'))
 import publication_gate as gate
 
+
+def deploy_workflow():
+    """No monorepo, o arquivo em uso; no ensaio isolado, que só recebe o app, a fonte revisada dele."""
+    promoted = ROOT.parent.parent / '.github/workflows/cloud-deploy.yml'
+    return (promoted if promoted.is_file() else ROOT / '.github/workflows/deploy.yml').read_text()
+
+
 SHA = 'a' * 40
 ENV = dict(EXPECTED_CANDIDATE=SHA, GITHUB_SHA=SHA, GITHUB_WORKFLOW_SHA=SHA,
            GITHUB_EVENT_NAME='push', GITHUB_REF='refs/heads/main',
@@ -60,16 +67,16 @@ class PublicationProof(unittest.TestCase):
             gate.context(ENV, 'b' * 40)
 
     def test_concurrency_keeps_pr_isolation_and_serializes_prod_pushes(self):
-        source = (ROOT.parent.parent / '.github/workflows/cloud-deploy.yml').read_text()
+        source = deploy_workflow()
         group = source.split('concurrency:\n')[1].split('jobs:\n')[0]
         self.assertIn("github.event_name == 'pull_request'", group)
         self.assertIn("github.event_name == 'workflow_dispatch'", group)
         self.assertIn("'production-deploy'", group)
 
     def test_deploy_waits_for_same_run_application_and_isolated_release_validation(self):
-        source = (ROOT.parent.parent / '.github/workflows/cloud-deploy.yml').read_text()
+        source = deploy_workflow()
         self.assertIn('isolated-release-validation:', source)
-        self.assertIn('uses: ./.github/workflows/cloud-security-homologation.yml', source)
+        self.assertRegex(source, r'uses: \./\.github/workflows/(cloud-)?security-homologation\.yml\n')
         deploy = source.split('  deploy:\n')[1]
         self.assertIn('needs: [validate, classify, isolated-release-validation]', deploy)
         self.assertIn("needs.isolated-release-validation.result == 'success'", deploy)

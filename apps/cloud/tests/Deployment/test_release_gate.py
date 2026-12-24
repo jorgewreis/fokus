@@ -11,7 +11,7 @@ spec.loader.exec_module(gate)
 
 
 class ReleaseEvidenceContracts(unittest.TestCase):
-    def exercise(self, count=21, repair=True, missing_check=None, substitute=False):
+    def exercise(self, count=25, repair=True, missing_check=None, substitute=False):
         with tempfile.TemporaryDirectory() as temporary:
             root = pathlib.Path(temporary)
             base, candidate = root / 'base', root / 'candidate'
@@ -47,17 +47,17 @@ class ReleaseEvidenceContracts(unittest.TestCase):
                 (root / name).write_text(json.dumps(data))
             return gate.verify(base, candidate, root / 'base.json', root / 'candidate.json', root / 'evidence.json')
 
-    def test_twenty_one_migrations_require_independent_review_not_publication(self):
+    def test_twenty_five_migrations_require_independent_review_not_publication(self):
         result = self.exercise()
         self.assertFalse(result['publication_authorized'])
         self.assertEqual(result['status'], 'local-evidence-consistent-review-required')
 
-    def test_twenty_migrations_rejected(self):
-        with self.assertRaisesRegex(ValueError, 'exactly twenty-one'):
-            self.exercise(count=20)
+    def test_twenty_four_migrations_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'exactly twenty-five'):
+            self.exercise(count=24)
 
-    def test_twenty_without_repair_rejected(self):
-        with self.assertRaisesRegex(ValueError, 'exactly twenty-one named'):
+    def test_twenty_five_without_repair_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'exactly twenty-five named'):
             self.exercise(repair=False)
 
     def test_repair_evidence_cannot_be_omitted(self):
@@ -71,7 +71,7 @@ class ReleaseEvidenceContracts(unittest.TestCase):
                 self.exercise(missing_check=check)
 
     def test_other_named_migration_cannot_be_substituted(self):
-        with self.assertRaisesRegex(ValueError, 'exactly twenty-one named'):
+        with self.assertRaisesRegex(ValueError, 'exactly twenty-five named'):
             self.exercise(substitute=True)
 
 

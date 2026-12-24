@@ -3,6 +3,6 @@
   "dependencies": {
     "@axe-core/playwright": "4.10.2",
     "@playwright/test": "1.57.0",
-    "jsdom": "26.1.0"
+    "jsdom": "29.1.1"
   }
 }
