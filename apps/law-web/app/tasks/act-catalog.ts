@@ -30,6 +30,10 @@ export function withAct(acts: readonly LawSectorMoveAct[], from: string | null, 
   return from === null ? [...acts.map(inputOf), saved] : acts.map((item) => (item.act === from ? saved : inputOf(item)));
 }
 
+/** Só troca o ato que sugere o modelo. Setor e situação dos atos ficam como estão, inclusive os desligados na tela antiga. */
+export const withSuggestion = (acts: readonly LawSectorMoveAct[], templateId: string, suggestedBy: string, act: string): LawSectorMoveActInput[] =>
+  acts.map((item) => inputOf(item.act === act ? { ...item, templateId } : item.act === suggestedBy ? { ...item, templateId: null } : item));
+
 export const withoutAct = (acts: readonly LawSectorMoveAct[], act: string): LawSectorMoveActInput[] => acts.filter((item) => item.act !== act).map(inputOf);
 
 export const useActs = () => useQuery(lawQuery<ActRules>(ACTS_PATH));

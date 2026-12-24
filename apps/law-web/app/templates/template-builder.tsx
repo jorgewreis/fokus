@@ -9,7 +9,7 @@ import { courtDay, daysBetween, formatCourtDate } from '../../lib/dates';
 import { lawSend } from '../../lib/law-api';
 import { invalidateLaw } from '../../lib/law-query';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
-import { draftOfAct, saveActs, useActs, withAct } from '../tasks/act-catalog';
+import { saveActs, useActs, withSuggestion } from '../tasks/act-catalog';
 import { plural } from '../tasks/format';
 import { PRIORITIES, PRIORITY_NAMES } from './task-model-form';
 import { draftsPath, messageFor, templatesPath } from './template-messages';
@@ -135,9 +135,7 @@ function Builder({ spaceId, base, draft: saved, taskModels, suggestedBy, onClose
     } catch (error) { stored.current = ''; setProblem(messageFor(error)); setBusy(false); }
   }
   async function suggest(templateId: string) {
-    const next = acts.map((item) => (item.act === draft.act ? { ...item, templateId } : item.act === suggestedBy ? { ...item, templateId: null } : item));
-    const target = next.find((item) => item.act === (draft.act || suggestedBy));
-    if (target) await saveActs(withAct(next, target.act, { ...draftOfAct(target) }));
+    await saveActs(withSuggestion(acts, templateId, suggestedBy, draft.act));
   }
 
   const steps = stepsOf(draft.tasks);
