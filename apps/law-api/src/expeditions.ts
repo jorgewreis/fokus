@@ -1360,8 +1360,8 @@ export class ExpeditionService {
     const plan = await readPlan(connection, scope);
     const row = plan.find((candidate) => candidate.taskId === item.id);
     if (!row) return false;
-    const [finished] = await connection.execute<Array<RowDataPacket & { id: string; step: number; stateId: string; workflowId: string; active: string; rule: DeadlineRule | null; days: number | null }>>(`SELECT
-        wi.work_item_id AS id, plan.step, wi.state_id AS stateId, wi.workflow_id AS workflowId, active.state_id AS active, wi.deadline_rule AS rule, wi.deadline_days AS days
+    const [finished] = await connection.execute<Array<RowDataPacket & { id: string; step: number; stateId: string; workflowId: string; active: string; rule: DeadlineRule | null; days: number }>>(`SELECT
+        wi.work_item_id AS id, plan.step, wi.state_id AS stateId, wi.workflow_id AS workflowId, active.state_id AS active, COALESCE(wi.deadline_rule, plan.deadline_rule) AS rule, COALESCE(wi.deadline_days, plan.due_in_days) AS days
       FROM law_expedition_plan_tasks AS plan
       JOIN law_work_items AS wi ON wi.organization_id = plan.organization_id AND wi.unit_id = plan.unit_id AND wi.space_id = plan.space_id AND wi.work_item_id = plan.task_id
       JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id AND state.space_id = wi.space_id
@@ -1377,11 +1377,11 @@ export class ExpeditionService {
     for (const task of previous) {
       await connection.execute(`UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`, [task.active, scope[0], scope[1], scope[2], task.id]);
       await recordStage(connection, session, spaceId, task.id, task.workflowId, task.stateId, task.active, reason ?? 'Devolvida pela assinatura');
-      if (task.days !== null && task.rule) {
-        const dueAt = await new DeadlineEngine(connection).count(session.tenant, now, Number(task.days), task.rule);
-        await connection.execute(`UPDATE law_work_items SET due_at = ?, deadline_started_at = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
-          [dueAt, now, scope[0], scope[1], scope[2], task.id]);
-      }
+      // Prazo trocado à mão perde a origem da contagem: vale o que o plano da expedição guardou.
+      const deadline = { rule: task.rule ?? DEFAULT_DEADLINE_RULE, startedAt: now, days: Number(task.days) };
+      const dueAt = await new DeadlineEngine(connection).count(session.tenant, now, deadline.days, deadline.rule);
+      await connection.execute(`UPDATE law_work_items SET due_at = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`, [dueAt, scope[0], scope[1], scope[2], task.id]);
+      await this.saveDeadline(connection, session, spaceId, task.id, deadline);
       await syncSignatureTask(connection, session, spaceId, task.id);
     }
     await this.audit(connection, session, 'work.signature.returned', 'work_item', item.id, { expeditionId, reopenedTaskIds: previous.map((task) => task.id), reason });
