@@ -128,6 +128,18 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     for (const id of ids) expect((await shape(id)).upcoming).toEqual(['C']);
   }, 60_000);
 
+  it('keeps the terms of a task model archived while the expedition is still running', async () => {
+    const model = await models.create(lead, space, { ...base, name: 'Etapa arquivada', maximumDays: 4, deadlineRule: 'CPC_219' });
+    const template = await expeditions.createTemplate(lead, space, { name: 'Vai perder o modelo', tasks: [days('A'), { title: model.name, dueInDays: 4, taskModelId: model.id }] });
+    const { id } = await create(template.id);
+    await expeditions.publishTemplateVersion(lead, space, template.id, [days('A')]);
+    await models.archive(lead, space, model.id);
+    await finish(id, 'A');
+    const task = (await read(id)).tasks[1]!;
+    expect(task.assigneeSubject).toBe('server-synthetic');
+    expect(await taskRow(task.id)).toMatchObject({ modelId: model.id, points: 3, rule: 'CPC_219', days: 4 });
+  });
+
   it('releases at once the task an answer brings in when everything before it is already finished', async () => {
     const template = await expeditions.createTemplate(lead, space, { name: 'Resposta tardia', questions: ['Certifica?'],
       tasks: [days('Expedir'), days('Certificar', { entry: 'conditional', question: 1 })] });

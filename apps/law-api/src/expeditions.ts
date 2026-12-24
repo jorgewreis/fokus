@@ -1168,7 +1168,9 @@ export class ExpeditionService {
     const engine = new DeadlineEngine(connection);
     const startedAt = new Date();
     for (const row of plan.filter((item) => !item.taskId && item.step === next.step)) {
-      const terms = termsOf(modelOfTemplateTask(models, { title: row.title, ...(row.taskModelId ? { taskModelId: row.taskModelId } : {}) }), root.priority, startedAt, row.dueInDays,
+      // O modelo arquivado depois que a expedição nasceu ainda dá os termos das tarefas que faltam nela.
+      const model = modelOfTemplateTask(models, { title: row.title, ...(row.taskModelId ? { taskModelId: row.taskModelId } : {}) }) ?? models.find((candidate) => candidate.id === row.taskModelId);
+      const terms = termsOf(model, root.priority, startedAt, row.dueInDays,
         { ...(root.minimumPriority ? { minimumPriority: root.minimumPriority } : {}), ...(root.daysPerLevel ? { overdueDaysPerLevel: root.daysPerLevel } : {}) });
       const dueAt = await engine.count(session.tenant, startedAt, row.dueInDays, row.deadlineRule ?? terms?.deadline.rule);
       const fromModel = terms?.rules.length ? await resolveModelAssignee(connection, session, spaceId, terms.rules, { priority: terms.priority, actClass: root.origin }, root) : undefined;
