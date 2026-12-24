@@ -1491,7 +1491,8 @@ export class ExpeditionService {
     });
   }
 
-  /** Confere se acrescentar filhos a um item respeita o máximo editável da regra de hierarquia (REI-541). */
+  /** Confere se acrescentar filhos a um item respeita o máximo editável da regra de hierarquia (REI-541).
+   * A assinatura devolvida não ocupa outro lugar: conta só a vaga dela no plano. */
   private async assertRuleCapacity(connection: PoolConnection, session: LawSession, spaceId: string, ruleId: string,
     parentId: string, adding: number, floor = false): Promise<void> {
     const [rows] = await connection.execute<Array<RowDataPacket & { minChildren: number; maxChildren: number | null; existing: number; planned: number }>>(`SELECT rule.max_children AS maxChildren, rule.min_children AS minChildren,
@@ -1499,7 +1500,10 @@ export class ExpeditionService {
         AND plan.space_id = rule.space_id AND plan.expedition_id = ? AND plan.task_id IS NULL) AS planned,
       (SELECT COUNT(*) FROM law_work_items AS child WHERE child.organization_id = rule.organization_id
         AND child.unit_id = rule.unit_id AND child.space_id = rule.space_id AND child.parent_item_id = ?
-        AND child.hierarchy_rule_id = rule.hierarchy_rule_id) AS existing
+        AND child.hierarchy_rule_id = rule.hierarchy_rule_id
+        AND NOT EXISTS (SELECT 1 FROM law_expedition_task_snapshots AS origin JOIN law_expedition_plan_tasks AS slot ON slot.organization_id = origin.organization_id AND slot.unit_id = origin.unit_id
+          AND slot.space_id = origin.space_id AND slot.expedition_id = origin.expedition_id AND slot.position = origin.template_position AND NOT slot.task_id <=> origin.task_id
+          WHERE origin.organization_id = child.organization_id AND origin.unit_id = child.unit_id AND origin.space_id = child.space_id AND origin.task_id = child.work_item_id)) AS existing
       FROM law_work_item_hierarchy_rules AS rule
       WHERE rule.organization_id = ? AND rule.unit_id = ? AND rule.space_id = ? AND rule.hierarchy_rule_id = ? LIMIT 1`,
     [parentId, parentId, session.tenant.organizationId, session.tenant.unitId, spaceId, ruleId]);

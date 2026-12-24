@@ -2,7 +2,7 @@ import type { LawSession } from '@fokus/auth';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLawDatabase } from '../src/database.js';
-import { ExpeditionService, SignatureClosedError, SignatureRequiredError } from '../src/expeditions.js';
+import { ExpeditionRuleLimitError, ExpeditionService, SignatureClosedError, SignatureRequiredError } from '../src/expeditions.js';
 import { AuthorizationService } from '../src/authorization.js';
 import { DocumentNumberService } from '../src/document-numbers.js';
 import { SignatureService } from '../src/signatures.js';
@@ -128,6 +128,12 @@ integration('who receives and who signs a task', { timeout: 30_000 }, () => {
     expect((await read(id)).upcoming!.map((task) => task.title).sort()).toEqual(['Assina dois', 'Assina um']);
     await expeditions.transitionTask(lead, 'lead', space, (await current(id, 'Preparar')).id, 'completed');
     expect((await current(id, 'Assina dois')).stage).toBe('awaiting_signature');
+    // As duas devolvidas não ocupam lugar: no limite de cinco cabe mais uma, e só uma.
+    await pool.execute('UPDATE law_work_item_hierarchy_rules SET max_children = 5 WHERE space_id = ?', [space]);
+    const extra = await model('A mais', { sectorId });
+    await expeditions.addTask(lead, 'lead', space, id, { taskModelId: extra.id });
+    await expect(expeditions.addTask(lead, 'lead', space, id, { taskModelId: extra.id })).rejects.toBeInstanceOf(ExpeditionRuleLimitError);
+    await pool.execute('UPDATE law_work_item_hierarchy_rules SET max_children = NULL WHERE space_id = ?', [space]);
   });
 
   it('gives a later task the priority settings of the expedition, not the ones the model keeps for loose tasks', async () => {
