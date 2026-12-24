@@ -71,6 +71,7 @@ def run(command, name, env, cwd=ROOT, expected=0):
     write(name + '.json', record)
     print(name, record, flush=True)
     if result.returncode != expected:
+        print('\n'.join(log.read_text(encoding='utf-8', errors='replace').splitlines()[-12:])[-3000:], flush=True)
         raise RuntimeError(name + ': unexpected exit; retained ' + str(log))
     return record
 

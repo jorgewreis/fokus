@@ -230,11 +230,16 @@ if ($mode === 'fresh-noop') {
         '2026_12_14_000001_create_usage_ingestion_credentials',
         '2026_12_15_000001_add_voucher_code_batches',
         '2026_12_15_000002_add_actor_created_index_to_platform_audit_events',
+        '2026_12_16_000001_add_institution_to_law_units',
+        '2026_12_16_000002_add_access_lifecycle_to_law_unit_memberships',
+        '2026_12_16_000003_create_law_access_reviews',
+        '2026_12_18_000001_add_time_zone_to_law_units',
+        '2026_12_24_000001_create_law_unit_deliveries',
     ];
     $expectedLedgerNames = array_merge(array_column($oldLedger, 'migration'), $expectedNewMigrations);
     sort($expectedLedgerNames, SORT_STRING);
     $actualLedgerNames = DB::table('migrations')->orderBy('migration')->pluck('migration')->all();
-    originRequire(count($oldLedger) === 79 && count($expectedLedgerNames) === 99 && $actualLedgerNames === $expectedLedgerNames, 'exact 79 original plus twenty named candidate migrations');
+    originRequire(count($oldLedger) === 79 && count($expectedLedgerNames) === 104 && $actualLedgerNames === $expectedLedgerNames, 'exact 79 original plus twenty-five named candidate migrations');
     $snapshot = ['metadata' => originMetadata(), 'ledger' => DB::table('migrations')->orderBy('id')->get()->toJson(), 'payments' => DB::table('payments')->orderBy('id')->get()->toJson(), 'changes' => DB::table('subscription_changes')->orderBy('id')->get()->toJson()];
     if ($mode === 'verify-up') {
         $save('origin-upgraded', $snapshot);

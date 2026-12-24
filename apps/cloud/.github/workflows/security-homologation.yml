@@ -63,6 +63,10 @@ jobs:
           docker run --rm --read-only --cpus=1 --memory=512m --tmpfs /tmp:rw,size=128m -e COMPOSER_HOME=/tmp/composer -e COMPOSER_CACHE_DIR=/tmp/composer-cache --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/app,readonly" -w /app composer:2.8.12@sha256:0d264a0f1e5be23ba363447768df7b30c33d542711ea12e37770ed7b13bf4eaa --no-plugins --no-scripts audit --locked --format=json > "$RUNNER_TEMP/dependency-audit/composer.json" 2> "$RUNNER_TEMP/dependency-audit/composer.stderr"
           composer_status=$?
           printf '{"npm_app":%s,"npm_qa":%s,"composer":%s}\n' "$app_status" "$qa_status" "$composer_status" > "$RUNNER_TEMP/dependency-audit/status.json"
+          # Os avisos são públicos: o nome na tela evita baixar a evidência para saber o que atualizar.
+          jq -r '.vulnerabilities[]? | select(.severity == "high" or .severity == "critical") | "npm: \(.name) \(.range) (\(.severity))"' "$RUNNER_TEMP/dependency-audit/npm-app.json" "$RUNNER_TEMP/dependency-audit/npm-qa.json"
+          jq -r '.advisories[]? | .[]? | "composer: \(.packageName) \(.affectedVersions) (\(.severity)): \(.title)"' "$RUNNER_TEMP/dependency-audit/composer.json"
+          jq -r '.abandoned // {} | to_entries[]? | "composer: \(.key) abandonado"' "$RUNNER_TEMP/dependency-audit/composer.json"
           test "$app_status" = 0 && test "$qa_status" = 0 && test "$composer_status" = 0
       - name: Preserve audit readout even when it blocks release
         if: ${{ always() }}
