@@ -16,6 +16,10 @@ export default defineConfig({
         }),
         tailwindcss(),
     ],
+    // O Cloud não tem teste do Vitest: as telas usam o Playwright e os demais arquivos, o node --test.
+    test: {
+        exclude: ['**/node_modules/**', 'tests/**', 'tools/**'],
+    },
     server: {
         watch: {
             ignored: ['**/storage/framework/views/**'],

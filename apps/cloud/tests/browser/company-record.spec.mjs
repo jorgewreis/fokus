@@ -67,6 +67,8 @@ test('o nome na lista abre a ficha e o botão voltar retorna à lista', async ({
 
 test('o resumo mostra os chamados abertos e leva a eles', async ({ page }) => {
     const support = { open: 6, tickets: [{ id: 142, code: 'CH-0142', subject: 'Expedições não aparece no menu', unit: '2ª Vara Modelo', opened_at: at(60) }] };
+    const ticket = { id: 142, code: 'CH-0142', subject: 'Expedições não aparece no menu', status: 'aberto', opened_at: at(60), resolved_at: null, company: { id: 'COM-1', name: 'Comarca Modelo' }, unit: { id: 'LUN-2', name: '2ª Vara Modelo', linked: true }, details: null, resolution: null, opened_by: 'Equipe Modelo', resolved_by: null };
+    await page.route('**/api/backoffice/support/tickets/142', (route) => route.fulfill({ json: { ticket, history: [] } }));
     await open(page, { payload: { ...record(), support } });
     const panel = page.getByRole('region', { name: 'Chamados', exact: true });
     await expect(panel).toContainText('6 abertos');
@@ -75,6 +77,7 @@ test('o resumo mostra os chamados abertos e leva a eles', async ({ page }) => {
     await panel.getByRole('link', { name: 'CH-0142' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Suporte' })).toBeVisible();
     await expect(page).toHaveURL(/suporte\?chamado=142$/);
+    await expect(page.getByRole('region', { name: /CH-0142/ })).toContainText('2ª Vara Modelo');
 });
 
 test('quem não atende empresas não vê os chamados no resumo', async ({ page }) => {
