@@ -21,5 +21,13 @@
     return /^(https:\/\/|\/(?!\/))/.test(url) ? url : '';
   };
 
-  return { HEARING_MODULE, studentSignupUrl };
+  /**
+   * Sistema em que a pessoa entra direto depois do login: só o que ela escolheu na tela, e só se a conta tiver acesso.
+   * Nunca outro no lugar dele: com o escolhido fora da lista, a tela avisa e a pessoa decide (24/12/2026).
+   * @param {Array<{ code: string, name: string, url: string }>} systems  sistemas da conta, conferidos pelo servidor
+   * @param {string} chosen  'law' ou 'lead'
+   */
+  const systemToOpen = (systems, chosen) => systems.find((system) => system.code === chosen) || null;
+
+  return { HEARING_MODULE, studentSignupUrl, systemToOpen };
 }));
