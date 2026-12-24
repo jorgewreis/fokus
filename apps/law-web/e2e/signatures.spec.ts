@@ -66,6 +66,25 @@ test('announces waiting, records completion as registered and keeps synthetic hi
   expect(calls.find((call) => call.key.endsWith('/completion'))?.csrf).toBe('csrf-synthetic');
 });
 
+test('asks for the sector when the signed task also numbers a document', async ({ page }) => {
+  const sectors = [{ id: 's-cartorio', name: 'Cartório' }, { id: 's-gabinete', name: 'Gabinete' }];
+  const calls = await mockApi(page, {
+    ...replies,
+    'GET /workspaces/space/signatures': { status: 200, body: [pending] },
+    'GET /workspaces/space/work-items/draft/number': { status: 200, body: { numbering: { type: 'Ofício', issued: null, sector: sectors[1], choices: sectors } } },
+    'POST /workspaces/space/signatures/sig-1/completion': (_url: URL, body: unknown) => ((body as { numberSectorId?: string } | undefined)?.numberSectorId
+      ? { status: 204 } : { status: 409, body: { error: 'number_sector_required' } }),
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Assinaturas (1)' }).click();
+  await page.getByRole('button', { name: 'Dar baixa em Minutar ofício' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Concluir tarefa' });
+  await expect(dialog.getByLabel('Setor que expede: Ofício')).toHaveValue('s-gabinete');
+  await dialog.getByRole('button', { name: 'Concluir tarefa' }).click();
+  await expect(page.getByText('Baixa registrada em “Minutar ofício”.')).toBeVisible();
+  expect(calls.findLast((call) => call.key.endsWith('/completion'))?.body).toEqual({ numberSectorId: 's-gabinete' });
+});
+
 test('shows blocked status and next step when the profile cannot complete', async ({ page }) => {
   await mockApi(page, {
     ...replies,

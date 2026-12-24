@@ -119,7 +119,7 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
       <p className="task-muted">{SIGNATURE_DISCLAIMER} Dê baixa depois de assinar no sistema de origem.</p>
       <p role="status">{message}</p>
       {numbering && <CompletionDialog title={numbering.title} fields={[]} saving={Boolean(signing)} problem={null}
-        numbered={{ spaceId: isAllSpaces(spaceId) ? numbering.spaceId ?? spaceId : spaceId, taskId: numbering.id }}
+        numbered={{ spaceId: isAllSpaces(spaceId) ? numbering.spaceId ?? spaceId : spaceId, taskId: numbering.workItemId }}
         onCancel={() => setNumbering(null)} onSubmit={(_values, sectorId) => void sign(numbering, sectorId)} />}
       {failed && (
         <div role="alert"><p>Não foi possível carregar as assinaturas.</p><Button action="retry" onClick={onRetry}>Tentar novamente</Button></div>
