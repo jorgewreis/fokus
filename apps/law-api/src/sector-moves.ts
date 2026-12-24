@@ -97,8 +97,8 @@ export async function keepEntrySector(database: Pick<Pool, 'execute'>, scope: Un
   return found;
 }
 
-/** Limite da lista. A migração 090 soma as origens de expedição (até 100) aos atos (até 40). */
-const MAX_ACTS = 150;
+/** Limite da lista. A migração 090 soma as origens de cada espaço (até 100) aos atos (até 40), e a tela grava a lista inteira. */
+const MAX_ACTS = 500;
 const MAX_MOVEMENTS = 50;
 
 /** Atos com que a unidade nova começa, e o setor de cada um pelo nome com que todo espaço nasce. Sem setor, o ato não move o processo. */

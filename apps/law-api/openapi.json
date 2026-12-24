@@ -28628,7 +28628,7 @@
                   "acts": {
                     "type": "array",
                     "minItems": 1,
-                    "maxItems": 150,
+                    "maxItems": 500,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
