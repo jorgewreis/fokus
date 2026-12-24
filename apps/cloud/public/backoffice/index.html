@@ -34,7 +34,7 @@
         />
         <link
             rel="stylesheet"
-            href="/backoffice/assets/css/layout/navigation.css?v=20261215-rei-792-etapa-6-modo-escuro"
+            href="/backoffice/assets/css/layout/navigation.css?v=20261224-seis-areas"
         />
         <link
             rel="stylesheet"
@@ -51,38 +51,34 @@
         <script src="/backoffice/assets/js/currency-input.js?v=20260902-currency-prefix-fix"></script>
         <script src="/backoffice/assets/js/records-page.js?v=20261113-page-owner-v1"></script>
         <script type="module" src="/backoffice/assets/js/backoffice-pagination.js?v=20261214-rei-793-paginacao"></script>
-        <script src="/backoffice/assets/js/backoffice-router.js?v=20261224-ficha-da-empresa"></script>
+        <script src="/backoffice/assets/js/backoffice-router.js?v=20261224-seis-areas"></script>
         <template id="backoffice-app-template">
         <a class="admin-skip-link" href="#page-content" data-skip-to-content>Pular para o conteúdo</a>
         <div class="admin-shell" data-panel-state="expanded">
-            <!-- REI-792 etapa 4a: trilho e painel gerados do registro de páginas (backoffice-router.js). -->
+            <!-- Menu das áreas, gerado do registro de páginas (backoffice-router.js). -->
             <aside class="admin-navigation" id="sidebar" aria-label="Área de navegação">
-                <div class="admin-rail">
-                    <img class="admin-rail__brand" src="/backoffice/assets/icons/Amazon-Web-Service-Private--Streamline-Ultimate-Regular.png" alt="" width="30" height="30" />
-                    <nav class="admin-rail__nav" aria-label="Módulos" data-backoffice-rail></nav>
-                    <button
-                        class="admin-rail__toggle"
-                        type="button"
-                        aria-controls="backoffice-panel"
-                        aria-expanded="true"
-                        aria-label="Recolher painel de navegação"
-                        data-backoffice-panel-toggle
-                    >
-                        <img src="/backoffice/assets/icons/Sidebar-Collapes--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2" alt="" width="22" height="22" />
-                    </button>
+                <div class="admin-navigation__brand">
+                    <img src="/backoffice/assets/icons/Amazon-Web-Service-Private--Streamline-Ultimate-Regular.png" alt="" width="30" height="30" />
+                    <p>Fokus Cloud <span>Administração da plataforma</span></p>
                 </div>
-                <div class="admin-panel" id="backoffice-panel">
-                    <p class="admin-panel__brand">FOKUS CLOUD <strong>ADMIN</strong></p>
-                    <nav class="admin-panel__nav" aria-label="Navegação administrativa" data-backoffice-panel></nav>
-                    <p class="admin-panel__footer">Tecnologia para um futuro mais humano.</p>
-                </div>
+                <nav class="admin-navigation__areas" id="backoffice-areas" aria-label="Áreas" data-backoffice-areas></nav>
+                <button
+                    class="admin-navigation__toggle"
+                    type="button"
+                    aria-controls="backoffice-areas"
+                    aria-expanded="true"
+                    aria-label="Recolher menu"
+                    data-backoffice-panel-toggle
+                >
+                    <img src="/backoffice/assets/icons/Sidebar-Collapes--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2" alt="" width="22" height="22" />
+                </button>
             </aside>
 
             <!-- PAGE CONTENT -->
             <div class="container-content">
                 <div class="admin-final-dashboard admin-shell-content">
                     <header class="admin-final-header">
-                        <!-- No celular o trilho some; este botão abre o menu completo (diálogo abaixo). -->
+                        <!-- No celular o menu lateral some; este botão abre o menu completo (diálogo abaixo). -->
                         <button
                             class="admin-menu-button"
                             type="button"
@@ -139,7 +135,7 @@
             <nav aria-label="Navegação móvel" data-backoffice-mobile-navigation></nav>
         </dialog>
 
-        <script src="/backoffice/assets/js/backoffice-shell.js?v=20261215-rei-792-etapa-6-modo-escuro"></script>
+        <script src="/backoffice/assets/js/backoffice-shell.js?v=20261224-seis-areas"></script>
         <!-- REI-792 etapa 5a: a pilha de toasts existe antes da primeira mensagem. -->
         <div id="backoffice-toast-container" class="fs-toast-container fs-backoffice-toast-container"></div>
         <!-- REI-792 etapa 5b: as duas regiões vivas do shell, uma educada e uma assertiva (erros). -->

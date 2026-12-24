@@ -66,8 +66,8 @@ for (const script of (await readdir(scriptsDirectory)).filter((file) => file.end
 }
 
 // REI-792 etapa 4a: o registro de páginas do router é a única lista de páginas.
-// Rota, rótulo, ícone, grupo, permissão e papel saem dele para o router, o trilho,
-// o painel e o menu do celular; o shell não pode voltar a ter lista própria.
+// Rota, rótulo, ícone, grupo, permissão e papel saem dele para o router, o menu lateral
+// e o menu do celular; o shell não pode voltar a ter lista própria.
 const registryWindow = {};
 vm.runInNewContext(router, { window: registryWindow, DOMException: class extends Error {} });
 const registry = Object.values(registryWindow.BackofficePageRegistry || {});

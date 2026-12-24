@@ -161,7 +161,7 @@ test('filtro e paginação permanecem visíveis em larguras estreitas', async ({
     }
 });
 
-// REI-792 etapa 4a: com o painel de navegação aberto (ou, no celular, com o botão
+// REI-792 etapa 4a: com o menu lateral aberto (ou, no celular, com o botão
 // do menu no cabeçalho), os controles da página seguem visíveis e clicáveis.
 const openNavigationPanel = async (page, width) => {
     if (width <= 760) {
@@ -172,10 +172,10 @@ const openNavigationPanel = async (page, width) => {
     const toggle = page.locator('[data-backoffice-panel-toggle]');
     if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.locator('#backoffice-panel')).toBeVisible();
+    await expect(page.locator('#backoffice-areas .admin-area__label').first()).toBeVisible();
 };
 
-for (const width of [701, 768, 1280, 1440, 1919, 1920]) test(`controles acessíveis com o painel de navegação aberto em ${width}px`, async ({ page }) => {
+for (const width of [701, 768, 1280, 1440, 1919, 1920]) test(`controles acessíveis com o menu lateral aberto em ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 720 });
     await page.route('**/api/backoffice/auth/me', route => route.fulfill({ json: { admin: { role: 'superadministrador', name: 'Teste', permissions: ['platform.product_interests.manage'] } } }));
     await page.route('**/api/backoffice/product-interests-options?*', route => {

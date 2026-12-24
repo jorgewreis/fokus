@@ -6,11 +6,10 @@ Manter todos os icones do menu lateral visualmente uniformes e evitar que uma
 troca futura reintroduza diferencas de tonalidade, opacidade, escala ou
 alinhamento.
 
-Desde o REI-792 (etapa 4a) o menu lateral e o trilho de modulos mais o painel,
-gerados do registro de paginas em `public/backoffice/assets/js/backoffice-router.js`.
-O icone de cada pagina e de cada grupo e o campo `icon` desse registro; o
+O menu lateral tem seis areas (`navigationGroups`), geradas do registro de paginas em `public/backoffice/assets/js/backoffice-router.js`.
+O icone de cada pagina e de cada area e o campo `icon` desse registro; o
 `index.html` so guarda os icones fixos do shell (marca, botao de recolher o
-painel e botao do menu no celular).
+menu e botao do menu no celular).
 
 ## Padrao obrigatorio
 
@@ -18,7 +17,8 @@ painel e botao do menu no celular).
 - Formato versionado no repositorio: PNG com transparencia.
 - Canvas: `48x48` pixels para icones de navegacao e controles do sidebar.
 - Exibicao no CSS: tamanho visual definido pelo layout, atualmente `22x22px`
-  no trilho e `18x18px` no painel (`layout/navigation.css`).
+  nas areas (`layout/navigation.css`). As paginas da area aberta aparecem so
+  com o nome.
 - Cor: aplicada pela regra CSS comum do menu (`layout/navigation.css`); nao
   criar filtro, opacidade ou excecao especifica para um item.
 - Ícones decorativos sempre com `alt=""`; nunca usar caractere de texto
@@ -36,7 +36,7 @@ painel e botao do menu no celular).
    dimensoes diferentes.
 3. Normalize o arquivo para um canvas `48x48` antes de copia-lo para
    `public/backoffice/assets/icons/`.
-4. Atualize o campo `icon` da pagina ou do grupo no registro de paginas
+4. Atualize o campo `icon` da pagina ou da area no registro de paginas
    (`pageList` / `navigationGroups` em `backoffice-router.js`). O
    `backoffice:contract:check` falha se o arquivo nao existir.
 5. Se o arquivo for alterado, incremente o identificador de cache do conjunto

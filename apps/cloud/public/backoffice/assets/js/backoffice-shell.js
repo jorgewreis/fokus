@@ -2,21 +2,20 @@
     const pageContent = document.querySelector("#page-content");
     // O mapa de rotas e a versão dos fragmentos ficam só em backoffice-router.js (REI-793).
     /*
-     * Navegação (REI-792, etapa 4a): trilho de módulos, painel e menu do
-     * celular são desenhados a partir do registro de páginas do router
+     * Navegação: o menu lateral das áreas e o menu do celular são
+     * desenhados a partir do registro de páginas do router
      * (window.BackofficeNavigation). O shell não guarda lista de páginas.
      */
     const navigation = window.BackofficeNavigation;
     const shell = document.querySelector(".admin-shell");
-    const railNav = document.querySelector("[data-backoffice-rail]");
-    const panelNav = document.querySelector("[data-backoffice-panel]");
+    const areasNav = document.querySelector("[data-backoffice-areas]");
     const panelToggle = document.querySelector("[data-backoffice-panel-toggle]");
     const panelToggleIcon = panelToggle?.querySelector("img");
     const mobileMenu = document.querySelector("#backoffice-mobile-navigation");
     const mobileMenuNav = mobileMenu?.querySelector("[data-backoffice-mobile-navigation]");
     const mobileMenuOpen = document.querySelector("[data-backoffice-mobile-open]");
     const mobileMenuClose = mobileMenu?.querySelector("[data-backoffice-mobile-close]");
-    // Painel aberto em telas largas; em tablet e notebook começa recolhido.
+    // Menu aberto em telas largas; em tablet e notebook começa recolhido, só com os ícones.
     const widePanelQuery = window.matchMedia("(min-width: 1280px)");
     const panelIcons = {
         expanded: "/backoffice/assets/icons/Sidebar-Collapes--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2",
@@ -30,7 +29,7 @@
         shell.dataset.panelState = state;
         const expanded = state === "expanded";
         panelToggle?.setAttribute("aria-expanded", String(expanded));
-        panelToggle?.setAttribute("aria-label", expanded ? "Recolher painel de navegação" : "Expandir painel de navegação");
+        panelToggle?.setAttribute("aria-label", expanded ? "Recolher menu" : "Expandir menu");
         if (panelToggleIcon) panelToggleIcon.src = expanded ? panelIcons.expanded : panelIcons.collapsed;
     }
 
@@ -40,8 +39,7 @@
 
     function renderNavigation() {
         const { activePageId, requestedPageId } = activeNavigation;
-        railNav.innerHTML = navigation.railMarkup(navigationModel, activePageId);
-        panelNav.innerHTML = navigation.panelMarkup(navigationModel, activePageId, requestedPageId);
+        areasNav.innerHTML = navigation.areasMarkup(navigationModel, activePageId, requestedPageId);
         if (mobileMenu?.open) mobileMenuNav.innerHTML = navigation.mobileMarkup(navigationModel, activePageId);
     }
 
@@ -62,8 +60,7 @@
         window.__backofficeRouter?.navigate(pageId);
     }
 
-    railNav.addEventListener("click", handleNavigationClick);
-    panelNav.addEventListener("click", handleNavigationClick);
+    areasNav.addEventListener("click", handleNavigationClick);
     mobileMenuNav?.addEventListener("click", handleNavigationClick);
     panelToggle?.addEventListener("click", () => {
         panelChoice = shell.dataset.panelState === "expanded" ? "collapsed" : "expanded";

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-// REI-792 etapa 4a: no celular o trilho sai e o botão do cabeçalho abre o menu
+// REI-792 etapa 4a: no celular o menu lateral sai e o botão do cabeçalho abre o menu
 // completo num diálogo nativo (como no Law), gerado do registro de páginas.
 for (const width of [320, 375, 700, 760]) {
     test(`o menu móvel não cobre o cabeçalho ou o conteúdo em ${width}px`, async ({ page }) => {
@@ -33,7 +33,7 @@ for (const width of [320, 375, 700, 760]) {
         expect(avatarBox.width).toBe(36);
         expect(avatarBox.height).toBe(36);
         expect(userBox.x + userBox.width).toBeLessThanOrEqual(width);
-        // O conteúdo começa na borda: nada reservado para o trilho escondido.
+        // O conteúdo começa na borda: nada reservado para o menu lateral escondido.
         expect((await page.locator('.container-content').boundingBox()).x).toBe(0);
 
         await toggle.focus();
@@ -44,9 +44,10 @@ for (const width of [320, 375, 700, 760]) {
         await page.keyboard.press('Enter');
         await expect(dialog).toBeVisible();
         await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-        await expect(dialog.getByRole('link', { name: 'Empresas' })).toHaveAttribute('aria-current', 'page');
-        await expect(dialog.getByRole('link', { name: 'Empresas' })).toBeFocused();
-        // Só um item atual visível: o painel escondido não duplica o menu do diálogo.
+        await expect(dialog.getByRole('link', { name: 'Clientes' })).toHaveAttribute('aria-current', 'page');
+        await expect(dialog.getByRole('link', { name: 'Clientes' })).toBeFocused();
+        await expect(dialog.getByRole('link', { name: 'Clientes' })).toHaveCSS('outline-color', 'rgb(237, 155, 51)');
+        // Só um item atual visível: o menu lateral escondido não duplica o menu do diálogo.
         await expect(page.locator('[data-page-link][aria-current="page"]:visible')).toHaveCount(1);
         await page.keyboard.press('Escape');
         await expect(dialog).toBeHidden();
@@ -70,7 +71,7 @@ for (const width of [320, 375, 700, 760]) {
     });
 }
 
-test('o menu móvel lista todos os módulos do perfil e navega pelo link', async ({ page }) => {
+test('o menu móvel lista todas as áreas do perfil e navega pelo link', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto('/backoffice/empresas');
     await expect(page.locator('#companies-page-title')).toBeVisible();
@@ -78,7 +79,9 @@ test('o menu móvel lista todos os módulos do perfil e navega pelo link', async
     const dialog = page.getByRole('dialog', { name: 'Navegação' });
     await expect(dialog).toBeVisible();
     const menu = dialog.getByRole('navigation', { name: 'Navegação móvel' });
-    await expect(menu.getByRole('heading')).toHaveText(['Início', 'Cadastros', 'Catálogo', 'Financeiro', 'Auditoria']);
+    // Área de uma página só é um link direto, sem título repetido.
+    await expect(menu.getByRole('heading')).toHaveText(['Catálogo', 'Equipe e acessos', 'Auditoria e saúde']);
+    for (const name of ['Hoje', 'Clientes', 'Cobrança']) await expect(menu.getByRole('link', { name, exact: true })).toBeVisible();
     // O perfil padrão do servidor de teste não tem pagamentos, vouchers nem interessados.
     await expect(menu.getByRole('link', { name: 'Pagamentos' })).toHaveCount(0);
     await expect(menu.getByRole('link', { name: 'Vouchers' })).toHaveCount(0);

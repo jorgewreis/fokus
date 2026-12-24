@@ -1,34 +1,34 @@
 import { test, expect } from '@playwright/test';
-import { navigateByMenu } from './support/backoffice-navigation.mjs';
+import { areas, navigateByMenu } from './support/backoffice-navigation.mjs';
 
 // REI-792 etapa 4a: paridade entre o que o perfil pode abrir e o que o menu
-// mostra. Tudo o que o perfil pode abrir é alcançável pelo trilho e pelo
-// painel; o resto não é desenhado e o router mostra "sem acesso".
+// mostra. Tudo o que o perfil pode abrir é alcançável pelas áreas do
+// menu; o resto não é desenhado e o router mostra "sem acesso".
 const commercialPermissions = [
     'platform.access', 'platform.dashboard.view', 'platform.catalog.manage', 'platform.companies.view',
     'platform.subscriptions.manage', 'platform.vouchers.manage', 'platform.audit.view_commercial',
     'platform.payments.view', 'platform.reconciliation.view', 'platform.refunds.request',
     'platform.product_interests.manage', 'platform.users.view',
 ];
-// Eventos do sistema (REI-792) entra no fim do grupo Auditoria, com platform.audit.view_all.
-const allPages = ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'subscriptions', 'pagamentos', 'vouchers', 'audit-overview', 'audit-activity', 'audit-access', 'audit-events'];
+// Eventos do sistema (REI-792) entra no fim de Auditoria e saúde, com platform.audit.view_all.
+const allPages = ['platform-dashboard-final', 'companies', 'product-interests', 'subscriptions', 'pagamentos', 'vouchers', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'users', 'audit-access', 'audit-overview', 'audit-activity', 'audit-events'];
 const profiles = [
     {
         name: 'superadministrador',
         admin: { id: 'PAD_SUPER', name: 'Super Teste', role: 'superadministrador', permissions: [...commercialPermissions, 'platform.audit.view_all', 'platform.security.manage', 'platform.catalog.publish', 'platform.commercial.override', 'platform.reconciliation.manage', 'platform.refunds.manage', 'platform.companies.manage', 'platform.law_support'] },
-        modules: ['Início', 'Cadastros', 'Catálogo', 'Financeiro', 'Auditoria'],
+        modules: ['Hoje', 'Clientes', 'Cobrança', 'Catálogo', 'Equipe e acessos', 'Auditoria e saúde'],
         visible: allPages,
     },
     {
         name: 'administrador_comercial',
         admin: { id: 'PAD_COMERCIAL', name: 'Comercial Teste', role: 'administrador_comercial', permissions: commercialPermissions },
-        modules: ['Início', 'Cadastros', 'Catálogo', 'Financeiro'],
-        visible: ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'catalog-overview', 'modules', 'subscription-plans', 'subscriptions', 'pagamentos', 'vouchers'],
+        modules: ['Hoje', 'Clientes', 'Cobrança', 'Catálogo', 'Equipe e acessos'],
+        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'subscriptions', 'pagamentos', 'vouchers', 'catalog-overview', 'modules', 'subscription-plans', 'users'],
     },
     {
         name: 'somente platform.access',
         admin: { id: 'PAD_MINIMO', name: 'Mínimo Teste', role: 'administrador_comercial', permissions: ['platform.access'] },
-        modules: ['Início', 'Cadastros'],
+        modules: ['Hoje', 'Clientes'],
         visible: ['platform-dashboard-final', 'companies'],
     },
 ];
@@ -41,25 +41,26 @@ for (const profile of profiles) {
         await page.goto('/backoffice/');
         await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'platform-dashboard-final');
 
-        const rail = page.getByRole('navigation', { name: 'Módulos', exact: true });
-        const panel = page.getByRole('navigation', { name: 'Navegação administrativa' });
-        await expect(rail.getByRole('link')).toHaveText(profile.modules);
+        const menu = areas(page);
+        await expect(menu.locator('[data-area]')).toHaveText(profile.modules);
 
-        // Tudo o que o painel mostra, grupo a grupo, a partir do trilho.
+        // Tudo o que o menu mostra, área a área; área de página única é o próprio link.
         const reachable = [];
         for (const module of profile.modules) {
-            await rail.getByRole('link', { name: module }).click();
-            await expect(rail.getByRole('link', { name: module })).toHaveAttribute('aria-current', 'true');
-            const ids = await panel.locator('[data-sidebar-item]').evaluateAll((links) => links.map((link) => link.dataset.sidebarItem));
-            await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', ids[0]);
-            reachable.push(...ids);
+            const area = menu.locator('[data-area]').filter({ hasText: module });
+            await area.click();
+            await expect(area).toHaveAttribute('aria-current', /^(true|page)$/);
+            const home = await area.getAttribute('data-page-link');
+            await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', home);
+            const ids = await menu.locator('[data-sidebar-item]').evaluateAll((links) => links.map((link) => link.dataset.sidebarItem));
+            reachable.push(...(ids.length ? ids : [home]));
         }
         expect(reachable).toEqual(profile.visible);
 
         // Cada página visível abre pelo menu e fica marcada como atual.
         for (const pageId of profile.visible) {
             await navigateByMenu(page, pageId);
-            await expect(panel.locator(`[data-sidebar-item="${pageId}"]`)).toHaveAttribute('aria-current', 'page');
+            await expect(menu.locator('[aria-current="page"]')).toHaveAttribute('data-page-link', pageId);
             await expect(page.locator('[data-backoffice-route-state]')).toHaveCount(0);
         }
 
@@ -83,7 +84,7 @@ for (const profile of profiles) {
         await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
         const dialog = page.getByRole('dialog', { name: 'Navegação' });
         await expect(dialog).toBeVisible();
-        await expect(dialog.getByRole('heading')).toHaveText(profile.modules);
+        await expect(dialog.locator('[data-mobile-area]')).toHaveCount(profile.modules.length);
         const mobileIds = await dialog.locator('[data-page-link]').evaluateAll((links) => links.map((link) => link.dataset.pageLink));
         expect(mobileIds).toEqual(profile.visible);
     });
