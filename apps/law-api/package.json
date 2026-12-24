@@ -20,7 +20,7 @@
     "@fastify/swagger": "^9.10.0",
     "@fokus/auth": "*",
     "@fokus/contracts": "*",
-    "@scalar/fastify-api-reference": "^1.88.0",
+    "@scalar/fastify-api-reference": "^1.89.0",
     "fastify": "^5.12.10",
     "mysql2": "^3.26.6",
     "nodemailer": "^10.6.7",
