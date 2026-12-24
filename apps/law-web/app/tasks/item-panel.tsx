@@ -33,7 +33,6 @@ import { CompliancePanel } from './compliance-section';
 import { CourtConsultationsBlock } from './court-consultations';
 import { PanelHistory } from './panel-history';
 import { ProcessBlock, useProcess } from './process-block';
-import { SignatureFields, useSignatureDefaults } from './signature-fields';
 import { signatureRefusals } from './signature-refusals';
 import { SignatureStagePanel } from './signature-stage-panel';
 import { shortTaskTitle } from './task-title';
@@ -125,26 +124,12 @@ function Cancellation({ label, warning, saving, onConfirm }: {
   );
 }
 
-function SignatureRequest({ spaceBase, saving, onRequest }: {
-  spaceBase: string; saving: boolean; onRequest: (signature: { signerSubject?: string; systemName?: string }) => void;
-}) {
-  const [asked, setAsked] = useState(false);
-  const { settings, value, setValue, failed } = useSignatureDefaults(spaceBase, asked);
+function SignatureRequest({ saving, onRequest }: { saving: boolean; onRequest: () => void }) {
   return (
     <fieldset className="panel-allocation">
       <legend>Assinatura</legend>
-      <p className="panel-note">{SIGNATURE_DISCLAIMER}</p>
-      {!asked && <Button action="open" isDisabled={saving} onClick={() => setAsked(true)}>Pedir assinatura</Button>}
-      {asked && !settings && (failed ? <p className="panel-note" role="alert">Não foi possível carregar o padrão.</p> : <LoadingState variant="lines" label="Carregando padrão…" count={2} />)}
-      {settings && (
-        <>
-          <SignatureFields settings={settings} value={value} disabled={saving} onChange={setValue} />
-          <Button action="confirm" isDisabled={saving} onClick={() => onRequest({
-            ...(value.signerSubject ? { signerSubject: value.signerSubject } : {}),
-            ...(value.systemName.trim() ? { systemName: value.systemName.trim() } : {}),
-          })}>{REQUEST_SIGNATURE_SUBMIT_LABEL}</Button>
-        </>
-      )}
+      <p className="panel-note">{SIGNATURE_DISCLAIMER} Quem assina é o responsável pela tarefa.</p>
+      <Button action="confirm" isDisabled={saving} onClick={onRequest}>{REQUEST_SIGNATURE_SUBMIT_LABEL}</Button>
     </fieldset>
   );
 }
@@ -235,9 +220,7 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
       </div>
       {signatureDetail && <SignatureStagePanel model={signatureDetail} />}
       {canRequestSignature && (
-        <SignatureRequest spaceBase={`/workspaces/${encodeURIComponent(spaceId)}`} saving={saving}
-          onRequest={(signature) => void apply(() => lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(opened.id)}/stage`,
-            { stage: LAW_SIGNATURE_STAGE, signature }))} />
+        <SignatureRequest saving={saving} onRequest={() => void apply(() => lawSend('PATCH', `${base}/stage`, { stage: LAW_SIGNATURE_STAGE }))} />
       )}
       {editable && (
         <Cancellation label="Cancelar tarefa" saving={saving}

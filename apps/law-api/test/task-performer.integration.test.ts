@@ -2,10 +2,11 @@ import type { LawSession } from '@fokus/auth';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLawDatabase } from '../src/database.js';
-import { ExpeditionRuleLimitError, ExpeditionService, SignatureClosedError, SignatureRequiredError } from '../src/expeditions.js';
+import { ExpeditionRuleLimitError, ExpeditionService, ExpeditionInvalidStateError, SignatureClosedError, SignatureRequiredError } from '../src/expeditions.js';
 import { AuthorizationService } from '../src/authorization.js';
 import { DocumentNumberService } from '../src/document-numbers.js';
 import { SignatureService } from '../src/signatures.js';
+import { WorkListingService } from '../src/work-listing.js';
 import { ProcessService } from '../src/processes.js';
 import { SectorService } from '../src/sectors.js';
 import { TaskModelInvalidError, TaskModelService } from '../src/task-models.js';
@@ -158,6 +159,29 @@ integration('who receives and who signs a task', { timeout: 30_000 }, () => {
     } finally { await rename('other_stage', 'awaiting_signature'); }
   });
 
+  it('offers the signature only to the task marked as one', async () => {
+    const draft = await model('Certificar sem assinar', { sectorId });
+    // Sem regra que indique alguém, a de assinatura nasce pendente, à espera do responsável.
+    const sign = await model('Assinar certidão', { isSignature: true });
+    const id = await create(await template('Oferta de assinatura', [draft, sign], [{}, { startsWithPrevious: true }]));
+    const loose = await expeditions.createStandaloneTask(lead, 'lead', space, { processCnj: cnj, title: 'Avulsa sem modelo', dueInDays: 2, assigneeSubject: ana! });
+    const offered = async (taskId: string) => {
+      const { items } = await new WorkListingService(pool).listTasks(lead, 'lead', space, { open: true, pageSize: 100 });
+      return items.find((item) => item.id === taskId)!.nextStages.map((stage) => stage.code);
+    };
+    const plain = await current(id, 'Certificar sem assinar'); const marked = await current(id, 'Assinar certidão');
+    expect(marked.stage).toBe('pending');
+    for (const task of [plain, loose]) {
+      expect(await offered(task.id)).toEqual(['in_progress', 'completed']);
+      await expect(expeditions.transitionTask(lead, 'lead', space, task.id, 'awaiting_signature')).rejects.toBeInstanceOf(ExpeditionInvalidStateError);
+    }
+    // A marcada vai para a assinatura e só é concluída por quem assina.
+    expect(await offered(marked.id)).toEqual(['in_progress', 'awaiting_signature']);
+    await expeditions.transitionTask(as(ana!), 'server', space, marked.id, 'awaiting_signature', true);
+    expect((await signaturesOf(ana!)).filter((item) => item.workItemId === marked.id)).toHaveLength(1);
+    expect(await offered(marked.id)).toEqual(['in_progress']);
+  });
+
   it('puts the signature task in the list of its responsible, follows a new responsible, and releases the next on signing', async () => {
     const draft = await model('Redigir', { sectorId }); const sending = await model('Enviar', { sectorId });
     const sign = await model('Assinar', { isSignature: true, rules: [{ criterion: 'user', assigneeSubject: 'server-synthetic' }] });
@@ -183,7 +207,7 @@ integration('who receives and who signs a task', { timeout: 30_000 }, () => {
     const first = await current(id, 'Lavrar');
     // O prazo trocado à mão perde a contagem, e mesmo assim recomeça na devolução.
     await expeditions.updateTask(lead, 'lead', space, first.id, { dueAt: new Date(Date.now() + 3_600_000).toISOString() });
-    await expeditions.transitionTask(lead, 'lead', space, first.id, 'completed', false, undefined, sectorId);
+    await expeditions.transitionTask(lead, 'lead', space, first.id, 'completed', false, sectorId);
     const number = (await read(id)).document!.number;
     await pool.execute('UPDATE law_work_items SET due_at = DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL 5 DAY) WHERE work_item_id = ?', [first.id]);
     const [request] = (await signaturesOf('server-synthetic')).filter((item) => item.title.endsWith('Firmar'));

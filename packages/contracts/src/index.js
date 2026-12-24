@@ -698,11 +698,6 @@ export const LAW_SIGNATURE_STAGE = 'awaiting_signature';
 const signerSubject = { type: 'string', minLength: 1, maxLength: 255 };
 const signatureSystem = { type: 'string', minLength: 1, maxLength: 120 };
 
-/** What a request may say besides the stage. There is deliberately no field for a document. */
-export const lawSignatureChoiceSchema = deepFreeze({
-  type: 'object', additionalProperties: false, properties: { signerSubject, systemName: signatureSystem },
-});
-
 export const lawSignatureSettingsSchema = deepFreeze({
   type: 'object', additionalProperties: false, required: ['signerSubject', 'systemName'],
   properties: {

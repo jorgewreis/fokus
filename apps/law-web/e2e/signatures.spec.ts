@@ -153,21 +153,31 @@ test('saves the default signer and system of the stage', async ({ page }) => {
     .toEqual({ signerSubject: 'judge-synthetic', systemName: 'Outro sistema' });
 });
 
-test('asks for a signature with the defaults already filled in without implying a send', async ({ page }) => {
+test('asks for the signature of a marked task without implying a send', async ({ page }) => {
   const calls = await mockApi(page, { ...replies, 'PATCH /workspaces/space/work-items/draft/stage': { status: 204 } });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Ações de Minutar ofício' }).click();
   await page.getByRole('button', { name: 'Detalhes de Minutar ofício' }).click();
   const panel = page.getByRole('dialog');
-  await panel.getByRole('button', { name: 'Pedir assinatura' }).click();
-  await expect(panel.getByText(/não assina, não envia e não armazena/)).toBeVisible();
-  await expect(panel.getByLabel('Quem assina')).toHaveValue('judge-synthetic');
+  await expect(panel.getByText(/não assina, não envia e não armazena.*Quem assina é o responsável pela tarefa/)).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Registrar pedido de assinatura' })).toBeVisible();
   await expect(panel.getByRole('button', { name: 'Enviar para assinatura' })).toHaveCount(0);
   await panel.getByRole('button', { name: 'Registrar pedido de assinatura' }).click();
   await expect(panel).toBeHidden();
   expect(calls.find((call) => call.key === 'PATCH /workspaces/space/work-items/draft/stage')?.body)
-    .toEqual({ stage: 'awaiting_signature', signature: { signerSubject: 'judge-synthetic', systemName: 'Sistema externo sintético' } });
+    .toEqual({ stage: 'awaiting_signature' });
+});
+
+test('offers no signature in the menu, the board or the detail of an unmarked task', async ({ page }) => {
+  const plain = row({ ...task, nextStages: [{ code: 'completed', name: 'Concluída' }] });
+  await mockApi(page, { ...replies, 'GET /workspaces/space/tasks': { status: 200, body: { ...list, items: [plain] } } });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Ações de Minutar ofício' }).click();
+  await expect(page.getByRole('option', { name: /assinatura/i })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Detalhes de Minutar ofício' }).click();
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByRole('button', { name: 'Fechar' })).toBeVisible();
+  await expect(panel.getByRole('button', { name: /assinatura/i })).toHaveCount(0);
 });
 
 test('shows signature situation and next step in the task detail', async ({ page }) => {

@@ -22,13 +22,13 @@ a peça: o pedido usa “Registrar pedido de assinatura”, não “Enviar”.
 
 | Rota | Permissão | Efeito |
 |---|---|---|
-| `PATCH /workspaces/:spaceId/work-items/:workItemId/stage` | `work.update` | entrar na etapa cria a pendência; `signature` opcional substitui o padrão |
+| `PATCH /workspaces/:spaceId/work-items/:workItemId/stage` | `work.update` | só a tarefa marcada "É assinatura" entra na etapa (24/12/2026); a pendência fica com o responsável |
 | `GET /workspaces/:spaceId/signatures` | `work.read` | pendências de quem pede, filtradas por sigilo |
 | `POST /workspaces/:spaceId/signatures/:signatureId/completion` | `work.update`, só quem assina | baixa e conclusão da tarefa |
 | `GET`/`PUT /workspaces/:spaceId/signature-settings` | `work.read` / `work.catalog.manage` | signatário e sistema padrão do espaço |
 
-Recusas ao pedir (409): `signature_signer_missing`, `signature_system_missing`, `invalid_signer`,
-`signer_without_access`. Concluir pela rota de etapa responde `409 signature_required`. Sair da
+Pedir a assinatura de uma tarefa não marcada responde `409 invalid_stage_transition`. Pedidos feitos antes dessa
+regra continuam valendo: podem ser assinados, devolvidos ou cancelados. Concluir pela rota de etapa responde `409 signature_required`. Sair da
 etapa por devolução ou cancelamento retira a pendência.
 
 Auditoria: `work.signature.requested`, `.completed`, `.withdrawn` e `.settings_changed`.
