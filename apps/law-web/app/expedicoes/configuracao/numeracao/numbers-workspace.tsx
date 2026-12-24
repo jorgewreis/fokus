@@ -70,7 +70,7 @@ function NumbersBoard({ creating, onCreating }: { creating: boolean; onCreating:
       {list.counters.length === 0 ? <p className="panel-note">A unidade não tem setor ativo. Cadastre os setores em Sistema, Setores.</p> : (
         <ul className="numbers-counters" aria-label={`Contagem de ${type?.name ?? 'documentos'} por setor`}>
           {list.counters.map((counter) => (
-            <Counter key={`${list.typeId}-${counter.sectorId}`} counter={counter} year={list.year} base={base} typeId={list.typeId} current={list.year === list.years[0]}
+            <Counter key={`${list.typeId}-${list.year}-${counter.sectorId}`} counter={counter} year={list.year} base={base} typeId={list.typeId} current={list.year === list.years[0]}
               onSaved={() => setNotice(`Contagem de ${counter.sector} salva.`)} />
           ))}
         </ul>

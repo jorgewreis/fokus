@@ -25,6 +25,18 @@ test('shows the count of each sector and takes the last number used while the se
   expect(calls.find((call) => call.key.startsWith('PUT'))?.body).toEqual({ sectorId: 's-gabinete', lastNumber: 12 });
 });
 
+test('closes the last number being typed when the year changes', async ({ page }) => {
+  const body = (year: number) => ({ types: [{ id: 'type-oficio', name: 'Ofício' }], typeId: 'type-oficio', year, years: [2026, 2025], numbers: [],
+    counters: [{ sectorId: 's-gabinete', sector: 'Gabinete', last: year === 2025 ? 30 : 0, editable: year === 2026 }] });
+  await mockApi(page, { ...manager, 'GET /workspaces/space/document-numbers': (url: URL) => ({ status: 200, body: body(Number(url.searchParams.get('year') ?? 2026)) }) });
+  await page.goto('/expedicoes/configuracao/numeracao');
+  await page.getByRole('button', { name: 'Informar o último número de Gabinete' }).click();
+  await expect(page.getByRole('form', { name: 'Último número de Gabinete' })).toBeVisible();
+  await page.getByLabel('Ano').selectOption('2025');
+  await expect(page.getByRole('list', { name: counters })).toContainText('30/2025');
+  await expect(page.getByRole('form', { name: 'Último número de Gabinete' })).toHaveCount(0);
+});
+
 test('creates a document type and keeps the page to who manages the catalog', async ({ page }) => {
   const calls = await mockApi(page, { ...manager, 'POST /workspaces/space/document-types': (_url: URL, body: unknown) => ((body as { name: string }).name === 'Ofício'
     ? { status: 409, body: { error: 'document_type_name_taken' } } : { status: 201, body: { id: 'type-mandado', name: 'Mandado' } }) });
