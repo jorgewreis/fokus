@@ -53,6 +53,20 @@ try {
         $active = (clone $clients)->where('company.status', 'ativa')->where(fn ($query) => SubscriptionAccess::usable($query))->distinct()->count('company.id');
         echo $name.': '.$total.' empresa(s) com assinatura, '.$active." com acesso em uso\n";
     }
+    // O que a lista de empresas da tela de login encontraria. Sem nomes: só o que decide como cada uma aparece.
+    foreach (['Fokus Law' => ['law', 'fokus-law'], 'Fokus Lead' => ['lead', 'fokus-lead']] as $name => $codes) {
+        $listed = DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')
+            ->join('companies as company', 'company.id', '=', 'subscription.company_id')->whereNull('company.deleted_at')->where('company.status', 'ativa')
+            ->whereIn('product.code', $codes)->where(fn ($query) => SubscriptionAccess::usable($query))->orderBy('company.id')
+            ->get(['company.id', 'company.legal_name', 'company.document_type', 'subscription.public_name'])->unique('id')->values();
+        foreach ($listed as $position => $company) {
+            $people = DB::table('company_memberships')->where('company_id', $company->id)->where('status', 'ativo')->whereNull('deleted_at')->count();
+            echo '   '.$name.' '.($position + 1).': documento '.$company->document_type.'; nome público '.($company->public_name ? 'sim' : 'não')
+                .'; nome de vara judicial '.(preg_match('/\bvara\b/iu', $company->public_name.' '.$company->legal_name) ? 'sim' : 'não')
+                .'; ligada à conta do último acesso '.($last && DB::table('company_memberships')->where('company_id', $company->id)->where('user_id', $last->entity_id)
+                    ->where('status', 'ativo')->whereNull('deleted_at')->exists() ? 'sim' : 'não').'; pessoas ativas '.$people."\n";
+        }
+    }
     $lawAddress = (string) config('services.fokus_oidc.redirect_uri');
     echo 'Endereço do módulo novo do Fokus Law configurado: '.($lawAddress !== '' ? 'sim' : 'não')."\n";
 } finally {
