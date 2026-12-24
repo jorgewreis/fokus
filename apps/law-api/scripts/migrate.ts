@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { createLawDatabase, readLawDatabaseConfig } from '../src/database.js';
+import { assertDataSafe } from './migration-safety.js';
 import { checksumOf, MIGRATION_FILE, MIGRATION_LOCK, parseMigrateArgs, planMigrations, splitStatements, type AppliedMigration } from './migrate-lib.js';
 
 // Migrador do law-api (REI-688). Regras: nunca renomear nem editar migração aplicada (o checksum gravado derruba a
@@ -30,6 +31,14 @@ async function readApplied(connection: PoolConnection, columns: string[]): Promi
   return rows.map((row) => ({ name: row.migration_name, checksum: row.checksum }));
 }
 
+/** Banco novo: nenhuma tabela além do registro, e o registro vazio. Uma instalação interrompida no meio já não conta como nova. */
+async function readDataState(connection: PoolConnection, applied: readonly AppliedMigration[]): Promise<{ fresh: boolean; strict: boolean }> {
+  const [rows] = await connection.execute<Array<RowDataPacket & { tables: number | string; mode: string }>>(
+    `SELECT COUNT(*) AS tables, @@SESSION.sql_mode AS mode FROM information_schema.tables
+      WHERE table_schema = DATABASE() AND table_name <> ?`, ['law_schema_migrations']);
+  return { fresh: applied.length === 0 && Number(rows[0]?.tables) === 0, strict: /STRICT_(TRANS|ALL)_TABLES/.test(rows[0]?.mode ?? '') };
+}
+
 function validatePlan(plan: ReturnType<typeof planMigrations>) {
   if (plan.changed.length > 0) {
     throw new Error(`Migrações já aplicadas tiveram o conteúdo alterado: ${plan.changed.join(', ')}. Nunca edite nem renomeie uma migração aplicada; crie a próxima.`);
@@ -44,7 +53,14 @@ try {
   // Uma só conexão para tudo: a trava do GET_LOCK pertence à conexão.
   const connection = await pool.getConnection();
   try {
-    if (args.list) {
+    if (args.checkData) {
+      const applied = await readApplied(connection, await readRegistryColumns(connection));
+      const plan = planMigrations(files, applied);
+      validatePlan(plan);
+      const state = await readDataState(connection, applied);
+      assertDataSafe(files, plan.pending, state);
+      process.stdout.write(state.fresh ? 'novo\n' : 'com-dados\n');
+    } else if (args.list) {
       // Banco vazio e registro antigo também são consultáveis com a conta de leitura.
       const plan = planMigrations(files, await readApplied(connection, await readRegistryColumns(connection)));
       validatePlan(plan);
@@ -55,8 +71,10 @@ try {
       if (locks[0]?.acquired !== 1) throw new Error('Outra execução do migrador está em andamento: a trava não foi obtida em 60 s.');
       try {
         const columns = await readRegistryColumns(connection);
-        const plan = planMigrations(files, await readApplied(connection, columns));
+        const applied = await readApplied(connection, columns);
+        const plan = planMigrations(files, applied);
         validatePlan(plan);
+        if (args.protectData) assertDataSafe(files, plan.pending, await readDataState(connection, applied));
 
         if (columns.length === 0) {
           await connection.execute(`CREATE TABLE law_schema_migrations (

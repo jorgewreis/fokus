@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { personName, plural } from './format';
 import { maySelfClaim } from './self-claim-policy';
-import { signatureRefusals } from './signature-refusals';
+import { numberRefusals, signatureRefusals } from './signature-refusals';
 import './bulk-bar.css';
 
 export type BulkReport = { done: number; total: number; failures: { id: string; title: string; reason: string }[] };
@@ -23,6 +23,7 @@ const failureReasons: Record<string, string> = {
   invalid_stage_transition: INVALID_MOVE,
   work_item_closed: 'tarefa encerrada',
   ...signatureRefusals,
+  ...numberRefusals,
   already_allocated: 'já tem responsável definido',
   self_claim_blocked: 'autoalocação impedida enquanto outro usuário estiver alocado',
   no_allocation_candidate: 'não há quem possa ser indicado',
@@ -135,21 +136,21 @@ export function BulkBar({
             {members.map((member) => <option key={member.subject} value={member.subject}>{withAbsence(personName(member), member.subject, absent)}</option>)}
           </select>
           {canConfirm && <Checkbox label="Confirmar atribuição" isChecked={confirm} onChange={() => setConfirm((value) => !value)} isDisabled={busy} />}
-          <Button onClick={assign} isDisabled={busy || !assignee || !members.some((member) => member.subject === assignee)}>Atribuir responsável</Button>
+          <Button action="edit" small onClick={assign} isDisabled={busy || !assignee || !members.some((member) => member.subject === assignee)}>Atribuir responsável</Button>
         </div>
       )}
       {canAssign && canConfirm && awaiting.length > 0 && (
-        <Button onClick={confirmPending} isDisabled={busy}>Confirmar indicação ({awaiting.length})</Button>
+        <Button action="confirm" small onClick={confirmPending} isDisabled={busy}>Confirmar indicação ({awaiting.length})</Button>
       )}
       {canAssign && undecided.length > 0 && (
         <div className="task-bulk__action">
-          <Button onClick={() => allocate('lottery')} isDisabled={busy}>Sortear ({undecided.length})</Button>
-          <Button onClick={() => allocate('rule')} isDisabled={busy}>Indicar pela regra ({undecided.length})</Button>
-          {awaiting.length > 0 && <Button onClick={() => allocate('open')} isDisabled={busy}>Deixar sem responsável ({awaiting.length})</Button>}
+          <Button action="open" small onClick={() => allocate('lottery')} isDisabled={busy}>Sortear ({undecided.length})</Button>
+          <Button action="open" small onClick={() => allocate('rule')} isDisabled={busy}>Indicar pela regra ({undecided.length})</Button>
+          {awaiting.length > 0 && <Button action="interrupt" small onClick={() => allocate('open')} isDisabled={busy}>Deixar sem responsável ({awaiting.length})</Button>}
         </div>
       )}
       {canMove && claimable.length > 0 && (
-        <Button onClick={() => allocate('self_claim')} isDisabled={busy}>Assumir ({claimable.length})</Button>
+        <Button action="mark" small onClick={() => allocate('self_claim')} isDisabled={busy}>Assumir ({claimable.length})</Button>
       )}
       {canMove && (
         <div className="task-bulk__action">
@@ -157,10 +158,10 @@ export function BulkBar({
             <option value="">{stages.length ? 'Escolher etapa…' : 'Sem etapa seguinte'}</option>
             {stages.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select>
-          <Button onClick={moveStage} isDisabled={busy || !chosenStage}>Mover de etapa</Button>
+          <Button action="open" small onClick={moveStage} isDisabled={busy || !chosenStage}>Mover de etapa</Button>
         </div>
       )}
-      <Button appearance="subtle" onClick={onClear} isDisabled={busy}>Limpar seleção</Button>
+      <Button action="clear" small onClick={onClear} isDisabled={busy}>Limpar seleção</Button>
       {running && <span role="status">Aplicando…</span>}
       <span className="task-bulk__note">Itens sigilosos fora do seu acesso não aparecem nesta seleção</span>
     </section>

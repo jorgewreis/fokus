@@ -26,6 +26,7 @@ function row(
     assignee: null,
     assignmentPending: false,
     allowSelfClaimWhenAllocated: false,
+    document: null,
     dueAt: null,
     dueStatus: 'upcoming',
     daysUntilDue: 5,

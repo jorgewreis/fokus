@@ -1,0 +1,78 @@
+/* REGRAS DO CLOUD NO FOKUS.CSS (REI-792, etapa 6)
+   O fokus.css compartilhado traz, depois das camadas do Fokus Styles, regras do Cloud
+   com cores fixas (cartão de painel, formulário de filtro, tabela de registros, selos de
+   80px). Ele é gerado (tools/sync-fokus-styles.mjs) e serve também ao portal, então não
+   é editado: o admin as repõe com os tokens semânticos de theme.css.
+   - Nos dois temas, só o texto cinza #909090 (3,2:1 sobre branco, abaixo do AA) sobe
+     para --bo-ink-neutral-soft.
+   - No escuro, o restante passa para os tokens; no claro continua o valor do fokus.css. */
+
+/* Cada seletor só ganha o prefixo html[data-role="admin"]: as regras próprias das páginas,
+   mais específicas (list-page.css, admin-dashboard.css), continuam valendo. */
+html[data-role="admin"] .fs-page-header-display > p,
+html[data-role="admin"] .fs-card-panel .fs-card-subtitle,
+html[data-role="admin"] .fs-card-panel .fs-card-header-info,
+html[data-role="admin"] .fs-filter-form .fs-form-label > span:first-child,
+html[data-role="admin"] .fs-table-records td small {
+    color: var(--bo-ink-neutral-soft);
+}
+
+html[data-role="admin"][data-theme="dark"] .fs-page-header-display > h1 {
+    color: var(--bo-ink-neutral);
+}
+html[data-role="admin"][data-theme="dark"] .fs-card-panel {
+    border-color: var(--bo-line-neutral);
+    background: var(--bo-surface-raised);
+    box-shadow: 2px 2px 10px 2px var(--bo-shadow-card);
+}
+html[data-role="admin"][data-theme="dark"] .fs-card-panel > .fs-card-header {
+    background: var(--bo-surface-neutral);
+}
+html[data-role="admin"][data-theme="dark"] .fs-card-panel > .fs-card-footer {
+    border-top-color: var(--bo-line-neutral);
+    background: var(--bo-surface-raised);
+}
+html[data-role="admin"][data-theme="dark"] .fs-filter-form .fs-form-label > span:first-child {
+    background: var(--bo-surface-raised);
+}
+html[data-role="admin"][data-theme="dark"] .fs-filter-form :is(.fs-form-control, .fs-form-select) {
+    border-color: var(--bo-line-neutral);
+    color: var(--bo-ink-neutral);
+    background: var(--bo-surface-raised);
+}
+html[data-role="admin"][data-theme="dark"] .fs-input-group-subtle > .fs-input-group-text {
+    border-color: var(--bo-line-neutral);
+    background: var(--bo-surface-gray);
+}
+html[data-role="admin"][data-theme="dark"] .fs-table-records thead {
+    border-top-color: var(--bo-line-neutral);
+    border-bottom-color: var(--bo-ink-neutral);
+    background: var(--bo-table-head);
+}
+html[data-role="admin"][data-theme="dark"] .fs-table-records td:not(:first-child) {
+    border-left-color: var(--bo-line-neutral);
+}
+html[data-role="admin"][data-theme="dark"] .fs-table-records th:not(:first-child) {
+    border-left-color: var(--bo-ink-neutral);
+}
+html[data-role="admin"][data-theme="dark"] .fs-table-records tbody {
+    border-bottom-color: var(--bo-line-neutral);
+}
+html[data-role="admin"][data-theme="dark"] .fs-table-records tbody tr:not(:first-child) {
+    border-top-color: var(--bo-line-neutral);
+}
+html[data-role="admin"][data-theme="dark"] .fs-table-records :is(th, td) {
+    color: var(--bo-ink-neutral);
+}
+html[data-role="admin"][data-theme="dark"] .fs-badge-width-80.fs-badge-soft-success {
+    --fs-badge-bg: var(--bo-success-bg);
+    --fs-badge-color: var(--bo-success-ink);
+}
+html[data-role="admin"][data-theme="dark"] .fs-badge-width-80.fs-badge-soft-warning {
+    --fs-badge-bg: var(--bo-warning-bg);
+    --fs-badge-color: var(--bo-warning-ink);
+}
+html[data-role="admin"][data-theme="dark"] .fs-badge-width-80.fs-badge-soft-info {
+    --fs-badge-bg: var(--bo-info-bg);
+    --fs-badge-color: var(--bo-info-ink);
+}

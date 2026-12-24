@@ -42,13 +42,13 @@ export function RevealDocuments({ personId }: { personId: string }) {
         <ul>{shown.map((document, index) => (
           <li key={index}><strong>{documentLabels[document.type]}</strong> {formatDocumentNumber(document.type, document.number)}{document.issuer ? ` · ${document.issuer}` : ''}</li>
         ))}</ul>
-        <Button appearance="subtle" onClick={() => setShown(null)}>Ocultar</Button>
+        <Button action="step" onClick={() => setShown(null)}>Ocultar</Button>
       </div>
     );
   }
   return (
     <div className="people-master__reveal">
-      <Button appearance="subtle" onClick={() => void reveal()} isDisabled={state === 'busy'}>Revelar documentos</Button>
+      <Button action="open" onClick={() => void reveal()} isDisabled={state === 'busy'}>Revelar documentos</Button>
       <p className="panel-note">Os números aparecem mascarados. Revelar fica registrado na auditoria da unidade.</p>
       {state === 'failed' && <p className="panel-error" role="alert">Não foi possível revelar os documentos agora.</p>}
     </div>
@@ -130,7 +130,7 @@ export function DuplicatesNotice({ person, canMerge, onChanged }: { person: LawP
             {candidate.document ? <span> · {documentLabels[candidate.document.type]} {candidate.document.masked}</span> : null}
             <span className="people-master__reason"> — {duplicateReasonsText(candidate.reasons)}</span>
             {canMerge && merging?.id !== candidate.id && (
-              <Button appearance="subtle" onClick={() => { setMerging(candidate); setReason(''); setTried(false); setProblem(null); }}>Unificar nesta ficha</Button>
+              <Button action="open" onClick={() => { setMerging(candidate); setReason(''); setTried(false); setProblem(null); }}>Unificar nesta ficha</Button>
             )}
           </li>
         ))}
@@ -145,8 +145,8 @@ export function DuplicatesNotice({ person, canMerge, onChanged }: { person: LawP
           {tried && reasonProblem && <p className="panel-error">{reasonProblem}</p>}
           {problem && <p className="panel-error" role="alert">{problem}</p>}
           <div className="panel-actions">
-            <Button appearance="subtle" onClick={() => setMerging(null)} isDisabled={busy}>Cancelar</Button>
-            <Button appearance="primary" onClick={() => void merge()} isDisabled={busy}>Confirmar unificação</Button>
+            <Button action="cancel" onClick={() => setMerging(null)} isDisabled={busy}>Cancelar</Button>
+            <Button action="confirm" onClick={() => void merge()} isDisabled={busy}>Confirmar unificação</Button>
           </div>
         </div>
       )}
@@ -186,7 +186,7 @@ export function MergeHistory({ personId, onChanged }: { personId: string; onChan
             <span className="people-master__reason"> Motivo: {merge.reason}</span>
             {merge.undoneAt
               ? <span className="panel-note"> Desfeita em {formatCourtDate(merge.undoneAt)}.</span>
-              : <Button appearance="subtle" onClick={() => void undo(merge)} isDisabled={busy !== null}>Desfazer</Button>}
+              : <Button action="interrupt" onClick={() => void undo(merge)} isDisabled={busy !== null}>Desfazer</Button>}
           </li>
         ))}
       </ul>

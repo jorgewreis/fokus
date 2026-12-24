@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 # Explicit sibling loading: never add the working directory or PYTHONPATH.
 # These pins bind this candidate launcher to its reviewed dependency bundle.
-DEPENDENCY_DIGESTS = {'publication_gate': '4bfe4f7d58b285a58428747970494e089a90dc06cc7cef58a95b78d1f99cb5c8', 'derived_assets': '593e00fbbf78d27a16f63a84eaa2158bf23e474a3e6aa64102da3b4675fd1ecd', 'generation_supervisor': 'e4de25ee3275861fd9ecf41d67fcce82a72494021c048ab3b3ec3f6ecf7ca9ac', 'runtime_evidence': '5a2ca7be60d2ed2bf2d51051dd4785453747685aaa680c39dce2919a26f9ff47', 'generation_activation': '53c94d7193ce1649bd5093b6adea3efa23689ba8396124d844cfbb0d0027fb9d', 'preparation_guard': 'c59388a2500ba39e0bb515caaaa6b841e00b88dd6bd4e5f5fb59735825b0aa0c', 'publisher': '421e3d4f4ad75eccdffaea73a26e30fc6de582f9aea1892095d3cfde7357a6de', 'artifact_receiver': 'c01c6db8da597ba0b064db43b607f6c2dae371160e0d93e3b53fe2277ba679f6'}
+DEPENDENCY_DIGESTS = {'publication_gate': 'f7829ac0000011a1bbcc84154de5dc0158746c61ea56fa778faa4805131ae17b', 'derived_assets': '593e00fbbf78d27a16f63a84eaa2158bf23e474a3e6aa64102da3b4675fd1ecd', 'generation_supervisor': 'e4de25ee3275861fd9ecf41d67fcce82a72494021c048ab3b3ec3f6ecf7ca9ac', 'runtime_evidence': '5a2ca7be60d2ed2bf2d51051dd4785453747685aaa680c39dce2919a26f9ff47', 'generation_activation': 'c6d3c5482fa20fda9d4dd7a048e1b46b55f6724f92d34168ae4887484dda095e', 'preparation_guard': 'c59388a2500ba39e0bb515caaaa6b841e00b88dd6bd4e5f5fb59735825b0aa0c', 'publisher': '421e3d4f4ad75eccdffaea73a26e30fc6de582f9aea1892095d3cfde7357a6de', 'artifact_receiver': 'c01c6db8da597ba0b064db43b607f6c2dae371160e0d93e3b53fe2277ba679f6'}
 
 def load_dependencies():
     import hashlib, types

@@ -37,8 +37,8 @@ export function RouteError({ error, reset, area, home }: RouteErrorProps & { are
       </p>
       {error.digest && <p className="task-muted">Código para o suporte: {error.digest}</p>}
       <div className="route-state__actions">
-        <Button appearance="primary" onClick={retry}>Tentar novamente</Button>
-        {home && <Link className="fs-btn" href={home.href}>{home.label}</Link>}
+        <Button action="retry" onClick={retry}>Tentar novamente</Button>
+        {home && <Link className="fs-btn act-open" href={home.href}>{home.label}</Link>}
       </div>
     </StateCard>
   );

@@ -6,7 +6,7 @@
  * carvão e couro, foco âmbar de 3px, movimento reduzido e cores forçadas.
  */
 html[data-role="admin"] .backoffice-dialog {
-    --backoffice-dialog-accent: var(--color-umber-700);
+    --backoffice-dialog-accent: var(--bo-accent-strong);
     box-sizing: border-box;
     width: min(calc(100vw - 32px), 460px);
     max-width: calc(100vw - 32px);
@@ -17,39 +17,39 @@ html[data-role="admin"] .backoffice-dialog {
     border: 0;
     border-radius: var(--radius-md);
     background: transparent;
-    color: var(--color-umber-950);
+    color: var(--bo-ink);
     font-family: var(--font-body);
 }
 html[data-role="admin"] .backoffice-dialog[data-variant="danger"] {
-    --backoffice-dialog-accent: var(--color-red-600);
+    --backoffice-dialog-accent: var(--bo-danger-fill);
 }
 html[data-role="admin"] .backoffice-dialog[data-variant="warning"] {
     --backoffice-dialog-accent: var(--admin-signal);
 }
 html[data-role="admin"] .backoffice-dialog::backdrop {
-    background: color-mix(in srgb, var(--color-umber-950) 55%, transparent);
+    background: color-mix(in srgb, var(--bo-scrim) 55%, transparent);
 }
 html[data-role="admin"] .backoffice-dialog__content {
     max-height: calc(100dvh - 32px);
     overflow: auto;
-    border: 1px solid var(--color-umber-200);
+    border: 1px solid var(--bo-line);
     border-top: 4px solid var(--backoffice-dialog-accent);
     border-radius: var(--radius-md);
-    background: var(--color-white-050);
+    background: var(--bo-surface);
 }
 html[data-role="admin"] .backoffice-dialog__body {
     padding: 22px 22px 18px;
 }
 html[data-role="admin"] .backoffice-dialog__title {
     margin: 0;
-    color: var(--color-umber-950);
+    color: var(--bo-ink);
     font-size: 18px;
     font-weight: 600;
     line-height: 1.35;
 }
 html[data-role="admin"] .backoffice-dialog__message {
     margin: 10px 0 0;
-    color: var(--color-umber-700);
+    color: var(--bo-ink-soft);
     font-size: 14px;
     line-height: 1.55;
 }
@@ -57,14 +57,14 @@ html[data-role="admin"] .backoffice-dialog__footer {
     flex-wrap: wrap;
     gap: 10px;
     padding: 14px 22px 18px;
-    border-top: 1px solid var(--color-umber-100);
+    border-top: 1px solid var(--bo-line-soft);
 }
 /* O fs-btn do Fokus Styles desenha o próprio anel azul com box-shadow; aqui o anel é
    o âmbar de 3px com o contorno carvão de 1px, que garante o 3:1 contra o fundo branco. */
 html[data-role="admin"] .backoffice-dialog__footer .fs-btn:focus-visible {
     outline: 3px solid var(--admin-signal);
     outline-offset: 2px;
-    box-shadow: 0 0 0 1px var(--color-umber-950);
+    box-shadow: 0 0 0 1px var(--bo-focus-keyline);
 }
 html[data-role="admin"] .backoffice-dialog__footer .fs-btn:focus:not(:focus-visible) {
     outline: none;

@@ -7,8 +7,9 @@
   com a pessoa inativa, a criação é recusada (`invalid_assignee`). Com responsável informado, a
   alocação é manual.
 - Em modelo, `assigneeSubjects` aceita `null` na posição que deve seguir a regra.
-- A tarefa pendente aparece como "Aguardando confirmação" e pode ser iniciada pela pessoa
-  indicada.
+- A tarefa pendente aparece como "Responsável a confirmar" e pode ser iniciada pela pessoa
+  indicada. Iniciar ou concluir confirma: nela e nas outras tarefas da mesma expedição que
+  estejam com a mesma pessoa (24/12/2026).
 - `PATCH /work-items/:id/assignment` com `confirm: true` confirma; trocar a pessoa vale como
   definição manual; repetir a mesma pessoa sem confirmar mantém a pendência. Exige `work.assign`
   (e `work.confirm_assignment` para confirmar): chefia, administrador ou substituto vigente.

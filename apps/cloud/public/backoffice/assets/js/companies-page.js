@@ -190,7 +190,7 @@ export async function mount(root, context = {}) {
     const hasActiveFilters = () => Boolean(state.query || state.status);
     // "Limpar filtros" só aparece com algum filtro aplicado.
     const syncClearFilters = () => { $("#company-filter-clear").hidden = !hasActiveFilters(); };
-    // Foco depois de redesenhar a lista: volta à mesma ação da mesma empresa; se ela sumiu,
+    // Foco depois de redesenhar a lista: volta à mesma ação (ou ao nome) da mesma empresa; se ela sumiu,
     // à ação equivalente (suspender e reativar se alternam) ou a "Ver dados"; se a linha
     // sumiu, ao título da lista. Só age quando o foco estava na lista: nunca rouba o foco.
     const EQUIVALENT_ACTION = { deactivate: "activate", activate: "deactivate" };
@@ -198,13 +198,15 @@ export async function mount(root, context = {}) {
         const active = document.activeElement;
         if (!active || !list.contains(active)) return null;
         const row = active.closest("tr");
+        if (active.matches("[data-company-record]")) return { id: active.dataset.companyRecord, action: "record" };
         const button = active.closest("[data-company-action]") || row?.querySelector("[data-company-action]");
         return { id: button?.dataset.companyId ?? "", action: active.closest("[data-company-action]")?.dataset.companyAction || "details" };
     };
     const focusRowAction = (target) => {
         if (!target || !isPageActive()) return;
         const id = CSS.escape(String(target.id));
-        const next = [target.action, EQUIVALENT_ACTION[target.action], "details"].filter(Boolean)
+        const record = target.action === "record" && list.querySelector(`[data-company-record="${id}"]`);
+        const next = record || [target.action, EQUIVALENT_ACTION[target.action], "details"].filter(Boolean)
             .map((name) => list.querySelector(`[data-company-id="${id}"][data-company-action="${name}"]`))
             .find(Boolean);
         (next || listTitle).focus();
@@ -217,7 +219,7 @@ export async function mount(root, context = {}) {
         list.innerHTML = rows.map((company) => {
             const type = company.document_type === "cpf" ? "CPF" : "CNPJ";
             return `<tr>
-                <th class="backoffice-col--primary" scope="row" data-label="Empresa"><strong>${escapeHtml(company.legal_name || "-")}</strong><small>${escapeHtml(company.name || "Cadastro comercial")}</small></th>
+                <th class="backoffice-col--primary" scope="row" data-label="Empresa"><a class="backoffice-record-link" href="/backoffice/empresa?id=${encodeURIComponent(company.id)}" data-company-record="${escapeHtml(company.id)}">${escapeHtml(company.legal_name || "-")}</a><small>${escapeHtml(company.name || "Cadastro comercial")}</small></th>
                 <td class="backoffice-col--number" data-label="Documento">${escapeHtml(formatDocument(company.document_number, company.document_type))}<small>${type}</small></td>
                 <td class="backoffice-col--status" data-label="Status">${statusBadge(company.status)}</td>
                 <td class="backoffice-col--number" data-label="Assinaturas">${Number(company.active_subscriptions || 0).toLocaleString("pt-BR")}</td>
@@ -472,6 +474,13 @@ export async function mount(root, context = {}) {
     // Paginação: o redesenho troca os botões; o foco volta ao botão equivalente ou ao título da lista.
     pagination.addEventListener("click", async (event) => { const button = event.target.closest("[data-company-page]"); if (!button || button.disabled) return; const label = button.getAttribute("aria-label"); state.page = Number(button.dataset.companyPage); await load(); if (!isPageActive() || document.activeElement !== document.body) return; const same = [...pagination.querySelectorAll("button")].find((node) => node.getAttribute("aria-label") === label && !node.disabled); (same || listTitle).focus(); });
     list.addEventListener("click", async (event) => {
+        // O nome abre a ficha; Ctrl, Shift e botão do meio seguem o link comum.
+        const record = event.target.closest("[data-company-record]");
+        if (record && isPageActive() && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault();
+            void context.router?.navigate("company-record", { search: `?id=${encodeURIComponent(record.dataset.companyRecord)}` });
+            return;
+        }
         const button = event.target.closest("[data-company-action]");
         if (!button || !isPageActive()) return;
         const id = button.dataset.companyId;

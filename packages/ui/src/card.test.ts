@@ -12,7 +12,7 @@ describe('Card and StateCard', () => {
   it('announces the state with the role of its tone, title first', () => {
     const status = renderToStaticMarkup(createElement(StateCard, { title: 'Sem permissão' }, createElement('p', null, 'Peça acesso.')));
     expect(status).toMatch(/^<section [^>]*>/);
-    expect(status).toContain('class="fs-card route-state"');
+    expect(status).toContain('class="fs-card route-state law-glass"');
     expect(status).toContain('role="status"');
     expect(status).toMatch(/><h2>Sem permissão<\/h2><p>Peça acesso.<\/p><\/section>$/);
     const alert = renderToStaticMarkup(createElement(StateCard, { title: 'Falhou', tone: 'alert', eyebrow: 'ÁREA', titleId: 't' }));

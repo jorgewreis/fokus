@@ -1,10 +1,10 @@
 # Implantação DEV do módulo Expedições no VPS da Vara
 
-Decisão e desenho de identidade: `docs/architecture/vara-modulo-embutido.md`. Este guia cobre somente o DEV. Produção terá workflow e aprovação próprios.
+Decisão e desenho de identidade: `docs/architecture/vara-modulo-embutido.md`. Este guia cobre somente o DEV. Produção usa workflow próprio com gate automático de CI e do mesmo SHA ensaiado no DEV; os pré-requisitos de infraestrutura e REI-694 permanecem obrigatórios.
 
 Desde 05/12/2026 o módulo é exibido num iframe do shell da Vara e publicado em `law.ios1vcrime.com.br` (cookies de primeira parte). O emissor OIDC do DEV é `dev.fokuscloud.com.br`, instalado com `deploy/cloud-dev/install-cloud-dev.sh`. Os passos 1 e 2 abaixo descrevem a primeira publicação em `law.fokuscloud.com.br`; os demais já usam os endereços atuais.
 
-**Endereços (decisões do Jorge, 13/12/2026).** Produção: `https://law.fokuscloud.com.br`. Não há staging: o DEV é o ensaio do que vai a produção (mesmo SHA, checklist da REI-694). Em produção o site do cartório (o shell da Vara) passa a ser servido pelo Law, no mesmo endereço, e `ios1vcrime.com.br` redireciona para `law.fokuscloud.com.br`; módulo e shell ficam no mesmo site, o que preserva os cookies `SameSite=Strict` do desenho em `docs/architecture/vara-modulo-embutido.md`. O DEV muda para `law-dev.fokuscloud.com.br` junto com essa etapa, conforme o mapa de endereços de todos os produtos em `docs/adr/0005-mapa-de-enderecos-dos-produtos.md`; até lá, continua em `law.ios1vcrime.com.br` e `dev.ios1vcrime.com.br`. Nada vai a produção sem o ok explícito do Jorge.
+**Endereços (decisões do Jorge, 13/12/2026).** Produção: `https://law.fokuscloud.com.br`. Não há staging: o DEV é o ensaio do que vai a produção (mesmo SHA, checklist da REI-694). Em produção o site do cartório (o shell da Vara) passa a ser servido pelo Law, no mesmo endereço, e `ios1vcrime.com.br` redireciona para `law.fokuscloud.com.br`; módulo e shell ficam no mesmo site, o que preserva os cookies `SameSite=Strict` do desenho em `docs/architecture/vara-modulo-embutido.md`. O DEV muda para `law-dev.fokuscloud.com.br` junto com essa etapa, conforme o mapa de endereços de todos os produtos em `docs/adr/0005-mapa-de-enderecos-dos-produtos.md`; até lá, continua em `law.ios1vcrime.com.br` e `dev.ios1vcrime.com.br`. O deploy segue os gates automáticos definidos em REI-884; produção depende dos pré-requisitos REI-689/690/694.
 
 ## 1. Cloudflare (zona fokuscloud.com.br)
 
@@ -133,7 +133,7 @@ Sem essa variável, o item "Fokus" não aparece no menu, e a página responde 40
 Secrets: `LAW_DEV_SSH_KEY_B64`, `LAW_DEV_SSH_HOST`, `LAW_DEV_SSH_USER` (usuário do site fokus no CloudPanel), `LAW_DEV_SSH_KNOWN_HOSTS` (linha conferida no console, nunca obtida por `ssh-keyscan` no CI) e `LAW_DEV_PATH`.
 Variables: `LAW_DEV_WEB_ORIGIN=https://law.ios1vcrime.com.br` e `LAW_DEV_FRAME_ANCESTORS=https://dev.ios1vcrime.com.br` (origens que podem emoldurar o módulo, lidas no build).
 
-O workflow **Fokus Law — deploy DEV** é manual. Ele roda testes e tipos no runner, monta o artefato, envia por rsync, aplica as migrações com `fokus_migr`, troca o link `current`, recria os processos do PM2 a partir de `current/` e confere, por SSH no próprio servidor (o Bot Fight Mode da zona desafia o curl do CI), `/api/health`, o `frame-ancestors` e o `noindex`.
+O workflow **Fokus Law — deploy DEV** publica automaticamente o SHA de cada push relevante em `develop`; `workflow_dispatch` permanece disponível para ensaios e reversões. Ele roda typecheck e testes da API, monta o artefato, envia por rsync, aplica as migrações de expansão com `fokus_migr`, troca o link `current`, recarrega o PM2 com `wait_ready` e confere, por SSH no próprio servidor (o Bot Fight Mode da zona desafia o curl do CI), `/api/health`, o `frame-ancestors` e o `noindex`. O resultado bem-sucedido gera o artefato `law-dev-rehearsal-<sha>` usado pelo gate de produção.
 
 A API responde em três endereços de saúde: `/health/live` (o processo está de pé, sem consultar nada), `/health/ready` (também confere o MySQL com `SELECT 1`; devolve 503 sem banco) e `/health`, alias de prontidão mantido por compatibilidade com o deploy e o nginx. Ao receber SIGTERM ou SIGINT a API para os jobs em segundo plano, fecha o servidor e só então solta o banco, com limite de 10 s.
 
@@ -171,7 +171,7 @@ GRANT SELECT, SHOW VIEW, LOCK TABLES, TRIGGER, EVENT ON fokus_dev.* TO 'fokus_ba
 Ela não tem INSERT, UPDATE, DELETE, DROP nem ALTER, e não é usada pela aplicação nem pelas migrações. As credenciais ficam em `/root/.fokus-backup.cnf` (dono root, modo 600, formato `[client]`, com `host=127.0.0.1` e `port=3306`). Ficam fora de `shared/`: a conta tem TRIGGER, que permite remover os gatilhos de auditoria da migração 022, então o usuário do site, que executa a aplicação, não pode lê-las.
 
 - `backup-dev-database.sh`, executado como root (por exemplo, por um timer do systemd), gera `/var/backups/fokus-law/fokus_dev-AAAAMMDD-HHMMSS.sql.gz` com o respectivo `.sha256`, dono root e modo 600, fora do alcance do usuário do site, e remove backups com mais de 14 dias (`RETENTION_DAYS`). Usa `--single-transaction`, portanto não bloqueia as tabelas InnoDB.
-- `restore-dev-database.sh`, executado como root, valida o checksum e restaura o backup em um banco de ensaio. O destino precisa começar por `fokus_dev_restore_`, nunca pode ser `fokus_dev`, e a contagem de tabelas e gatilhos é comparada com a origem. As credenciais do administrador ficam em arquivo de modo 600 indicado por `ADMIN_CNF`.
+- `restore-dev-database.sh`, executado como root, valida o checksum e restaura o backup em um banco de ensaio. O destino precisa ser um banco de ensaio (`fokus_<ambiente>_restore_<nome>`). As linhas do dump que escolhem o banco são retiradas e, se sobrar alguma, nada é carregado (até a REI-927, só `fokus_dev` era trocado: o ensaio de outro banco escreveria por cima dele). A contagem de tabelas e gatilhos é comparada com a origem. As credenciais do administrador ficam em arquivo de modo 600 indicado por `ADMIN_CNF`.
 
 Rotinas (procedures e functions) não entram no backup: o MySQL exige o privilégio ALTER ROUTINE para exibir sua definição, e esse privilégio permite também DROP. O projeto usa gatilhos (migração 022), que entram no backup pelo privilégio TRIGGER. Se rotinas forem criadas, esta decisão deve ser revisada.
 
@@ -183,18 +183,41 @@ Ensaio de restauração: `bash restore-dev-database.sh /var/backups/fokus-law/<a
 
 ## 11. Ambientes: DEV e produção (REI-688)
 
-Os dois ambientes usam o mesmo workflow reutilizável `.github/workflows/law-deploy.yml`; cada chamador só escolhe o environment do GitHub e as entradas. Nada publica sozinho: todos são `workflow_dispatch`. Não há staging (decisão de 13/12/2026): o ensaio de uma publicação de produção é um run do DEV com o mesmo SHA, seguido do checklist da REI-694.
+Os dois ambientes usam o mesmo workflow reutilizável `.github/workflows/law-deploy.yml`. Os pushes relevantes em `develop` publicam o DEV; pushes relevantes em `main` publicam produção somente depois de comprovar o mesmo conteúdo ensaiado no DEV e CI aplicável verde. `workflow_dispatch` continua para publicação/reversão manual. Não há staging (decisão de 13/12/2026). Se a árvore de um merge em `main` divergir da árvore do SHA ensaiado, o gate interrompe a publicação.
 
 | Ambiente | Workflow | Environment | Regras próprias |
 |---|---|---|---|
-| DEV (`law.ios1vcrime.com.br`) | `law-dev-deploy.yml` | `law-dev` | `ref` livre (padrão `develop`); migrações aplicadas por padrão; é também o ensaio de produção, rodado com o SHA que irá a produção |
-| Produção (`law.fokuscloud.com.br`) | `law-prod-deploy.yml` | `law-prod` | revisores obrigatórios no environment (o ok do Jorge); `ref` só SHA completo ou tag `law-vX.Y.Z`, já ensaiado no DEV; CI verde; migrações só com `apply_migrations=true`; confirmação digitada; bundle guardado como artefato |
+| DEV (`law.ios1vcrime.com.br`) | `law-dev-deploy.yml` | `law-dev` | push relevante em `develop` publica `github.sha`; dispatch continua para ensaio/reversão; migrações aplicadas após listagem; gera evidência de ensaio |
+| Produção (`law.fokuscloud.com.br`) | `law-prod-deploy.yml` | `law-prod` | push relevante em `main` resolve o SHA ensaiado no DEV com árvore idêntica à integrada e exige CI verde; migrações são aplicadas após listagem; dispatch requer confirmação digitada para nova publicação; bundle guardado como artefato |
 
 Segredos de cada environment (nomes genéricos; o `law-dev` ainda aceita os antigos `LAW_DEV_*`, com prioridade para os genéricos): `LAW_SSH_KEY_B64`, `LAW_SSH_HOST`, `LAW_SSH_USER`, `LAW_SSH_KNOWN_HOSTS`, `LAW_PATH`. Variáveis: `LAW_WEB_ORIGIN`, `LAW_FRAME_ANCESTORS` (origem do shell da Vara que pode embutir o módulo), `LAW_LEGACY_SITE_ORIGIN` (site antigo embutido no círculo "Antigo"; `off` desliga). Em produção as duas últimas são obrigatórias: o build grava essas origens no bundle, por isso cada ambiente tem o próprio build do mesmo commit. Valores do environment `law-prod`: `LAW_WEB_ORIGIN=https://law.fokuscloud.com.br`, `LAW_FRAME_ANCESTORS=https://law.fokuscloud.com.br` (o shell da Vara é servido pelo próprio Law; a lista gera `frame-ancestors 'self' https://law.fokuscloud.com.br`), `LAW_LEGACY_SITE_ORIGIN=off` (com `ios1vcrime.com.br` redirecionando para o Law, o site antigo não tem mais endereço para ser embutido; só muda se o Jorge der a ele um endereço próprio). No servidor, `prepare-server.sh` recebe `WEB_ORIGIN=https://law.fokuscloud.com.br` e `CLOUD_ISSUER=https://fokuscloud.com.br`, que viram `CORS_ORIGIN`, `CLOUD_OIDC_REDIRECT_URI` e `LAW_WEB_POST_LOGIN_URL`; o cliente OIDC de produção (REI-689) precisa do redirect `https://law.fokuscloud.com.br/auth/callback`.
 
 Desenho em produção (decisão de 13/12/2026): `docs/architecture/vara-modulo-embutido.md` condiciona os cookies `SameSite=Strict` do módulo a módulo e shell estarem no mesmo site registrável. A decisão foi levar o site do cartório para o Law, em `law.fokuscloud.com.br`, e redirecionar `ios1vcrime.com.br` (apex e `www`) para lá, com 301 na zona `ios1vcrime.com.br` do Cloudflare. Assim o shell e o módulo ficam na mesma origem e o desenho de cookies vale sem alteração. Pendências desse desenho no checklist da REI-694: a regra de redirecionamento, a regra de firewall de `law.fokuscloud.com.br` (REI-690) revista para o shell na mesma origem, e o teste em Safari, Edge e celular (REI-691).
 
-Mais de um ambiente no mesmo VPS: cada um tem o próprio usuário do site no CloudPanel, o próprio banco e as próprias contas MySQL (`fokus_app`, `fokus_migr`, `fokus_backup`), preparados com `prepare-server.sh` parametrizado (`SITE_USER`, `BASE`, `DB_NAME`, `WEB_ORIGIN`, `CLOUD_ISSUER`, `API_PORT`), e `shared/deploy.env` com `LAW_PM2_SUFFIX` e portas distintas (os processos viram `fokus-law-api-<sufixo>` e `fokus-law-web-<sufixo>`). O vhost do CloudPanel de cada ambiente aponta `/api/` e `/` para essas portas.
+### Assinaturas no mesmo servidor (REI-927)
+
+Cada assinatura do Fokus Law fica neste VPS, separada das demais e do DEV (decisão do Jorge de 23/12/2026). `LAW_ENV=<sufixo>` (2 a 12 letras minúsculas ou números; `dev` é recusado) escolhe a assinatura em todos os scripts. Sem `LAW_ENV`, eles continuam cuidando só do DEV.
+
+| | DEV (sem `LAW_ENV`) | `LAW_ENV=prod` |
+|---|---|---|
+| Banco | `fokus_dev` | `fokus_prod` |
+| Contas MySQL | `fokus_app`, `fokus_migr`, `fokus_backup` | `fokus_app_prod`, `fokus_migr_prod`, `fokus_backup_prod`, cada uma só no próprio banco |
+| Backups | `/var/backups/fokus-law` | `/var/backups/fokus-law-prod` |
+| Credencial do backup e cópia externa | `/root/.fokus-backup.cnf`, `/root/.fokus-offsite.env` | `/root/.fokus-backup-prod.cnf`, `/root/.fokus-offsite-prod.env` (com pasta própria no remoto) |
+| Wrappers e timer | `fokus-law-backup` etc. | `fokus-law-backup-prod` etc. |
+| PM2 e portas | `fokus-law-api`, 3401 e 3400 | `fokus-law-api-prod`, portas próprias |
+
+Ordem, como root, a partir de uma cópia do repositório. **Só com o checklist da REI-694 em dia e fora do expediente: o MySQL e o nginx são os mesmos do site antigo.**
+
+1. Crie no CloudPanel o usuário e o site da assinatura (`law-fokus-prod`), com o vhost apontando `/api/` e `/` para as portas dela.
+2. `LAW_ENV=prod bash deploy/law-dev/create-dev-database.sh` cria o banco e as contas.
+3. `LAW_ENV=prod SITE_USER=law-fokus-prod WEB_ORIGIN=https://law.fokuscloud.com.br CLOUD_ISSUER=https://fokuscloud.com.br API_PORT=3411 WEB_PORT=3410 bash deploy/law-dev/prepare-server.sh` cria pastas e segredos próprios. Valores do DEV são recusados.
+4. `LAW_ENV=prod DEPLOY_USER=law-fokus-prod bash deploy/law-dev/ops/install-ops.sh` instala wrappers, timer e sudoers. O usuário do site só pode pedir o backup, sem argumentos.
+5. `/usr/local/sbin/fokus-law-provision-backup-prod`, `/usr/local/sbin/fokus-law-backup-prod` e, com `/root/.fokus-offsite-prod.env` pronto, `/usr/local/sbin/fokus-law-offsite-backup-prod`.
+6. Publique pelo workflow. Depois, `/usr/local/sbin/fokus-law-restore-rehearsal-prod` ensaia a restauração em `fokus_prod_restore_ensaio` e apaga essa cópia ao fim, porque ela tem dados reais.
+7. `LAW_ENV=prod CLOUD_ISSUER=https://fokuscloud.com.br CLOUD_DB=<banco do Cloud> bash deploy/law-dev/provision-member.sh` libera a primeira pessoa; `LAW_ENV=prod bash deploy/law-dev/seed-work-space.sh` cria o espaço Expedições.
+
+Uma segunda assinatura também precisa de environment e workflow próprios no GitHub: hoje só existe o `law-prod`.
 
 ## 12. Publicar e reverter
 
@@ -205,9 +228,21 @@ Publicação: rode o workflow do ambiente com `ref`. O job confere entradas, rod
 3. `pm2 startOrReload` com o `ecosystem.config.cjs` da própria release (`wait_ready`: a instância antiga da API só cai quando a nova já atende) e confere no `pm2 jlist` que os processos assumiram a pasta nova; se o PM2 não trocar, cai para `delete` + `start`;
 4. espera `/health/ready` da API e `/signed-out` do web; mantém as 5 releases mais recentes.
 
-Promoção: acione a [publicação DEV](../../.github/workflows/law-dev-deploy.yml) em `develop` com o SHA completo. Quando a publicação e a conferência do vhost passam, ela guarda a evidência `law-dev-rehearsal-<sha>` no run. A produção aceita esse mesmo SHA, ou uma tag `law-vX.Y.Z` que aponte para ele, se o commit já estiver integrado na `main` que iniciou o workflow. O gate também exige CI verde em `develop` para cada workflow Law cujos filtros de push sejam atingidos pelo diff do commit com seu primeiro pai. Refaça o ensaio se o artefato expirar. A revisão no environment `law-prod` e o aceite da REI-694 continuam obrigatórios. A configuração administrativa do environment e a proteção da `main` seguem o aceite operacional.
+Promoção: o push relevante em `develop` aciona automaticamente a [publicação DEV](../../.github/workflows/law-dev-deploy.yml) com `github.sha`. Quando a publicação e a conferência do vhost passam, ela guarda a evidência `law-dev-rehearsal-<sha>` no run. O push em `main` é automático quando o SHA ensaiado tem árvore idêntica à versão integrada (inclusive merges de PR) e o gate encontra CI verde em `develop` para cada workflow Law cujos filtros sejam atingidos pelo diff do SHA ensaiado contra seu primeiro pai. O gate falha fechado para ensaio ausente/expirado, CI ausente ou árvores diferentes. A aprovação manual do environment `law-prod` não participa do fluxo; a regra de revisor será removida da configuração do environment. Os pré-requisitos REI-689/690/694 e a proteção da `main` continuam separados da publicação. Nada usa dados reais antes do aceite de segurança/privacidade.
+
+Montagem e publicação são jobs separados: `build` instala dependências, testa e monta o bundle sem nenhum segredo; `publish` recebe o bundle pronto e só então usa as chaves. Em produção a fonte chega empacotada (`git archive` do SHA conferido). O SSH é direto; com a variável `LAW_DEPLOY_VIA_WIREGUARD=true` no environment, ele passa pelo túnel WireGuard (exige `WG_CLIENT_PRIVATE_KEY`). Ligue e teste o túnel antes de fechar a porta 22 pública. Com `apply_migrations=false`, o workflow lista as migrações e para, mesmo sem pendências.
+
+**Levar a `develop` para a `main`:** antes, a `main` precisa estar contida na `develop`; depois, incorpore com **merge commit**. Com squash, o commit da `main` não tem o SHA ensaiado como pai, e o gate recusa a publicação.
 
 Reversão: rode o mesmo workflow com `rollback_to=<sha completo>` de uma release ainda em `releases/`. Não há build, rsync nem migração; só a troca de `current` e a recarga. Por isso toda migração precisa ser de expansão (criar coluna/tabela/índice, nunca remover nem renomear o que a release anterior usa); a remoção vem numa migração posterior, depois que nenhuma release em uso depende do que sai (expand/contract). O log do deploy que falhou já indica o `rollback_to` da release anterior.
+
+**Trava de dados (REI-926).** Fora do DEV, nenhuma publicação pode apagar dado real (condição do Jorge para a publicação automática, 23/12/2026). Com migrações pendentes, o deploy segue esta ordem e para no primeiro problema, com o banco e o sistema como estavam:
+
+1. **confere** cada comando (`migrate.mjs --check-data`, só leitura). Passam só os reconhecidos como seguros (`apps/law-api/scripts/migration-safety.ts`): criar tabela, índice ou coluna, inserir, ampliar `ENUM`/`VARCHAR`, preencher coluna nova ou nula e criar gatilho que só recusa a operação. Apagar, remover, renomear, sobrescrever e o que a leitura não reconhece são recusados. A linha `-- contrato:` vale só no DEV;
+2. **faz o backup** pelo wrapper de root `/usr/local/sbin/fokus-law-backup-<sufixo>` e exige a confirmação dele;
+3. **aplica** com `--protect-data`, que repete a conferência já com a trava de execução.
+
+Banco sem nenhuma tabela dispensa os passos 1 e 2: é a primeira instalação. Se ela parar no meio, o banco deixa de contar como novo, e a trava recusa continuar: apague e recrie o banco ainda vazio, à mão. A trava cobre as publicações; exclusões feitas por uma pessoa na tela seguem as permissões e a auditoria do sistema.
 
 Migrador (`apps/law-api/scripts/migrate.ts`): uma execução por vez (`GET_LOCK`), checksum de cada arquivo aplicado (editar ou renomear migração aplicada derruba a execução), `--list` só lista. DDL no MySQL não é transacional: migração que falha no meio fica pela metade e exige correção manual antes de rodar de novo.
 
@@ -230,7 +265,7 @@ O backup local (seção 9) continua no VPS; a cópia para fora é feita por `off
 3. Crie `/root/.fokus-offsite.env` (modo 600) com `OFFSITE_REMOTE`, `AGE_RECIPIENT`, `OFFSITE_RETENTION_DAYS` e, opcionalmente, `BACKUP_HEARTBEAT_URL` (monitor "push" do Uptime Kuma: sem toque diário, alerta).
 4. `bash deploy/law-dev/ops/install-ops.sh` instala os scripts, o wrapper `fokus-law-offsite-backup` e as unidades `fokus-law-backup.service` e `.timer` (todo dia às 02:30 de Salvador: dump local e, se ele der certo, cópia off-site).
 
-Pela GitHub Actions: `law-dev-ops.yml` ganhou a operação `offsite-backup`. Restauração a partir do remoto (ensaio): `bash restore-offsite-backup.sh <nome.sql.gz> <chave privada> [fokus_dev_restore_ensaio]` baixa, confere os dois checksums, decifra e chama `restore-dev-database.sh`. O ensaio no próprio servidor continua pendente (checklist em `docs/security/checklist-entrada-producao-law.md`).
+Pela GitHub Actions: `law-dev-ops.yml` ganhou a operação `offsite-backup`. Restauração a partir do remoto (ensaio): `bash restore-offsite-backup.sh <nome.sql.gz> <chave privada> [banco de ensaio]` baixa, confere os dois checksums, decifra e chama `restore-dev-database.sh`. O ensaio no próprio servidor continua pendente (checklist em `docs/security/checklist-entrada-producao-law.md`).
 
 ## 15. Logs e rotação
 

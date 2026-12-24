@@ -33,7 +33,6 @@ test('clarifies standalone managerial deadline origin with a dated example', asy
   await page.clock.setFixedTime(new Date('2026-12-08T15:00:00.000Z'));
   await mockApi(page, withCreate);
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova tarefa' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
 
@@ -44,7 +43,7 @@ test('clarifies standalone managerial deadline origin with a dated example', asy
   await expect(panel.getByRole('heading', { name: 'Conferir tarefa' })).toBeFocused();
   await expect(panel.locator('dt', { hasText: /^Conclusão prevista$/ }).locator('xpath=following-sibling::dd[1]')).toHaveText('23/12/2026');
   await expect(panel.locator('dt', { hasText: /^Origem do prazo$/ }).locator('xpath=following-sibling::dd[1]'))
-    .toHaveText('Criação desta tarefa avulsa · dias corridos a partir desse instante');
+    .toHaveText('Criação desta tarefa, em dias corridos');
   await expect(panel.getByText('Este prazo é gerencial e não substitui prazo processual.')).toBeVisible();
   await expect(panel.getByText(/prazo judicial|produz efeito processual/i)).toHaveCount(0);
 });
@@ -67,13 +66,12 @@ test('clarifies joint expedition initial date and keeps calendar-day forecasts',
     },
   });
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
 
   await expect(panel.locator('input[type="date"]')).toHaveCount(0);
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Audiência');
+  await panel.getByRole('combobox', { name: /^Ato de origem/ }).selectOption('Audiência');
   await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
   await expect(panel.getByText(/Exemplo:/)).toHaveCount(0);
@@ -81,7 +79,7 @@ test('clarifies joint expedition initial date and keeps calendar-day forecasts',
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
   await expect(panel.getByText('Conclusão prevista para 18/12')).toBeVisible();
   await expect(panel.locator('dt', { hasText: /^Origem do prazo$/ }).locator('xpath=following-sibling::dd[1]'))
-    .toContainText('Data inicial da expedição conjunta');
+    .toContainText('Liberação de cada tarefa, com a contagem do modelo dela');
   await expect(panel.getByText('Este prazo é gerencial e não substitui prazo processual.')).toBeVisible();
 });
 
@@ -174,37 +172,5 @@ test('shows managerial explanation with dates or sem prazo in the task detail', 
   await expect(panel.getByText(/criação da tarefa avulsa/)).toBeVisible();
   await expect(panel.getByText('Sem prazo gerencial definido.')).toBeVisible();
   await expect(panel.getByText(/ausência de prazo gerencial/)).toBeVisible();
-  await expect(panel.getByText('Este prazo é gerencial e não substitui prazo processual.')).toBeVisible();
-});
-
-test('explains managerial origin when adding a task to an expedition', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-08T15:00:00.000Z'));
-  await mockApi(page, {
-    ...withCreate,
-    'GET /workspaces/space/tasks': { status: 200, body: list },
-    'GET /workspaces/space/expeditions/exp-late': {
-      status: 200,
-      body: {
-        id: 'exp-late',
-        spaceId: 'space',
-        processId: 'process',
-        origin: 'Audiência',
-        priority: 'medium',
-        stage: 'open',
-        confidentialityLevel: 0,
-        createdAt: '2026-11-20T12:00:00.000Z',
-        determination: { id: 'determination', title: 'Ofício sintético', stage: 'open' },
-        tasks: [],
-      },
-    },
-    'POST /workspaces/space/expeditions/exp-late/tasks': { status: 201, body: { id: 'new' } },
-  });
-  await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Ações da expedição Ofício sintético' }).click();
-  await page.getByRole('button', { name: 'Dados da expedição Ofício sintético' }).click();
-  const panel = page.getByRole('dialog');
-  await panel.getByLabel('Prazo em dias corridos').fill('5');
-  await expect(panel.getByText('Conclusão prevista a partir da criação: 13/12/2026')).toBeVisible();
-  await expect(panel.getByText(/Exemplo: 5 dias corridos a partir de 08\/12\/2026/)).toBeVisible();
   await expect(panel.getByText('Este prazo é gerencial e não substitui prazo processual.')).toBeVisible();
 });

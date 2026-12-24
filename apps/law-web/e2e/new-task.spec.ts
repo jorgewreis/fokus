@@ -18,7 +18,6 @@ const withPermissions = (...extra: string[]): Replies => ({
 
 async function open(page: import('@playwright/test').Page) {
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova tarefa' }).click();
   return page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
 }
@@ -124,7 +123,6 @@ for (const theme of ['light', 'dark'] as const) {
     await page.addInitScript((choice) => localStorage.setItem('fokus-law.theme', choice), theme);
     await page.goto('/tasks');
     await expect(page.locator('html')).toHaveAttribute('data-law-theme', theme);
-    await page.getByRole('button', { name: 'Nova', exact: true }).click();
     await page.getByRole('button', { name: 'Nova tarefa' }).click();
     const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
     await panel.getByLabel('Número do processo (CNJ)').fill(cnj);

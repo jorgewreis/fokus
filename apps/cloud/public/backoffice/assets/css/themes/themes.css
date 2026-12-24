@@ -1,2 +1,4 @@
 /* DEFINE THEME MODES */
-@import url("theme.css?v=20261213-paleta-carvao-couro");
+@import url("theme.css?v=20261215-rei-792-etapa-6-modo-escuro");
+/* REPÕE NO ADMIN AS CORES FIXAS DAS REGRAS DO CLOUD NO FOKUS.CSS */
+@import url("fokus-cloud.css?v=20261215-rei-792-etapa-6-modo-escuro");

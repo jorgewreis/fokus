@@ -6,11 +6,13 @@
 .people-limit p { margin: 0; }
 
 .task-panel.people-dialog { width: min(600px, 100%); }
+.people-dialog > :is(h2, .people-tabs, [role='tabpanel']:not(:has(> form))) { margin: 0; padding: 18px 18px 0; }
+.people-dialog > .people-tabs { padding: 8px 12px 0; }
 .people-dialog__state { display: grid; gap: 10px; padding: 18px; }
 .people-dialog__state h2 { margin: 0; font-size: 16px; font-weight: 600; }
 .people-form { display: grid; gap: 14px; margin: 0; padding: 0; border: 0; min-width: 0; }
 .people-form__section { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--task-line, var(--law-border)); }
-.people-form__section h3 { margin: 0; color: var(--law-ink); font-size: 13px; font-weight: 600; }
+.people-form__section h3 { margin: 0; color: var(--law-text-main); font-size: 13px; font-weight: 600; }
 .people-form__section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
 /* "+" da seção: abre o formulário do item, no mesmo desenho do lápis do card de processo, mas sempre visível. */
 .people-form__plus { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-primary); cursor: pointer; transition: background-color var(--law-motion-duration-quick), border-color var(--law-motion-duration-quick); }
@@ -31,16 +33,12 @@
 .people-form__entry { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--task-line, var(--law-border)); border-radius: var(--law-radius-md); background: var(--law-canvas, var(--law-surface)); }
 .people-form__entry-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .people-form__list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.people-form__list-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 6px 10px; border: 1px solid var(--task-line, var(--law-border)); border-radius: var(--law-radius-sm); background: var(--law-surface); color: var(--law-ink); font-size: 13px; }
-.people-form__list-text { min-width: 0; overflow-wrap: anywhere; }
+.people-form__list-item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 10px; border: 1px solid var(--task-line, var(--law-border)); border-radius: var(--law-radius-sm); background: var(--law-surface); color: var(--law-ink); font-size: 13px; }
+.people-form__list-text { flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; }
 .people-form__list-text span { color: var(--law-ink-soft); }
 .people-form__list-text .people-form__badge { color: var(--law-primary); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-.people-form__list-actions { display: inline-flex; gap: 12px; }
+.people-form__list-actions { display: inline-flex; flex: none; gap: 6px; margin-left: auto; }
 .people-form__list-error { flex-basis: 100%; margin: 0; }
-.people-form__add, .people-form__remove { all: unset; cursor: pointer; justify-self: start; color: var(--law-primary); font-size: 12px; font-weight: 500; }
-.people-form__remove { color: var(--law-ink-soft); }
-.people-form__add:hover, .people-form__remove:hover { text-decoration: underline; }
-.people-form__add:focus-visible, .people-form__remove:focus-visible { outline: 2px solid var(--law-primary); outline-offset: 2px; }
 .people-form:disabled input, .people-form:disabled select { background: var(--law-canvas-deep); color: var(--law-ink); opacity: 1; }
 @media (max-width: 620px) {
   .people-form__row, .people-form__row--document, .people-form__row--street, .people-form__row--city, .people-form__row--postal { grid-template-columns: minmax(0, 1fr); }
@@ -53,20 +51,40 @@
 
 .people-form__natures { display: flex; gap: 16px; }
 .people-form .people-form__natures .people-form__nature-option { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; font-weight: 500; color: var(--law-ink); }
-.people-form input[type='radio'] { width: auto; margin: 0; accent-color: var(--law-primary); }
 .people-form__nature { margin: 0; color: var(--law-ink-soft); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .people-form__members { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--law-ink); font-size: 13px; }
 .people-form__members span { color: var(--law-ink-soft); }
 .people-trade-name { display: block; color: var(--law-ink-soft); font-size: 12px; }
 .people-toolbar__search select { min-width: 170px; }
 
+/* Contatos no celular: a base dos cartões vem de phone-list.css. */
+@media (max-width: 767px) {
+  .people-form__plus { width: 40px; height: 40px; }
+  .people-toolbar__search { flex: 1; min-width: 0; gap: 10px; }
+  .people-natures { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; width: 100%; padding: 4px; border: 1px solid var(--law-border); border-radius: var(--law-radius-lg); background: var(--law-glass-field); }
+  .people-natures button { height: 38px; padding: 0 4px; border: 1px solid transparent; border-radius: var(--law-radius-md); color: var(--law-ink-soft); background: none; font-size: 14px; }
+  .people-natures button span { font-variant-numeric: tabular-nums; }
+  .people-natures button[aria-pressed='true'] { border-color: var(--neon); color: var(--law-ink); background: var(--law-surface); box-shadow: 0 0 10px -2px var(--halo); font-weight: 600; }
+  .people-table td.people-name { order: 1; width: 100%; }
+  .people-table button.processes-row { display: block; font-size: 15.5px; line-height: 21px; overflow-wrap: anywhere; }
+  .people-table .people-trade-name { overflow: hidden; margin-top: 2px; font-size: 13.5px; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
+  .people-table td:not(.people-name) { margin-top: 3px; color: var(--law-ink-soft); font-size: 13px; }
+  .people-nature { display: block; padding: 0 9px; border-radius: var(--law-radius-sm); color: light-dark(#0b5a72, #7fe0f2); background: light-dark(#dff2f7, #193d50); font-size: 12.5px; line-height: 24px; }
+  .people-nature[data-nature='legal'] { color: light-dark(#3b1f5c, #d9c7ff); background: light-dark(#e4dcef, #3a3357); }
+  .people-limit { flex-direction: column; align-items: stretch; padding: 4px 0 12px; }
+  .people-limit .fs-btn { min-height: 44px; }
+}
+
+.processes-overview > section:has(.people-roles) { display: grid; gap: 8px; margin-top: 8px; }
+.processes-overview > section:has(.people-roles) h2 { margin: 0; font-size: 16px; font-weight: 600; }
+.processes-overview > section:has(.people-roles) .panel-note { margin: 0; }
 .people-roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .people-roles li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); font-size: 14px; }
 
 /* Hierarquia entre órgãos (REI-799): abas da ficha e árvore da aba Estrutura. */
 .people-tabs { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--law-border); }
 .people-tabs [role='tab'] { display: inline-flex; align-items: center; height: 38px; padding: 0 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--law-ink-soft); font: inherit; font-size: 13.5px; cursor: pointer; }
-.people-tabs [role='tab'][aria-selected='true'] { color: var(--law-text-title, var(--law-ink)); font-weight: 600; border-bottom-color: var(--law-primary); }
+.people-tabs [role='tab'][aria-selected='true'] { color: var(--law-primary); font-weight: 600; border-bottom-color: var(--law-primary); }
 .people-tabs [role='tab']:focus-visible { outline: 2px solid var(--law-primary); outline-offset: -2px; }
 .people-structure { display: grid; gap: 12px; }
 .people-structure__head { display: grid; gap: 8px; }

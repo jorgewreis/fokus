@@ -3,15 +3,8 @@
 @keyframes kpi-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes kpi-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 
-.kpi-tile {
-  display: grid; align-content: start; gap: 2px; min-width: 0; padding: 14px 16px;
-  background: light-dark(rgb(255 255 255 / .68), oklch(0.245 0.012 300 / 0.68)); border: 1px solid light-dark(rgb(255 255 255 / .9), oklch(0.245 0.012 300 / 0.9)); border-radius: var(--law-radius-card);
-  box-shadow: 0 1px 2px light-dark(rgb(59 31 92 / .06), oklch(0.12 0.03 301.7 / 0.132)), 0 10px 28px light-dark(rgb(59 31 92 / .07), oklch(0.12 0.03 301.7 / 0.154));
-  backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15);
-  transition: box-shadow var(--law-motion-duration-fast), border-color var(--law-motion-duration-fast);
-  animation: kpi-rise var(--law-motion-duration-base) var(--law-motion-ease-out) calc(var(--i, 0) * var(--law-motion-stagger)) both;
-}
-.kpi-tile:hover { border-color: light-dark(#fff, oklch(0.245 0.012 300)); box-shadow: 0 2px 4px light-dark(rgb(59 31 92 / .08), oklch(0.12 0.03 301.7 / 0.176)), 0 16px 36px light-dark(rgb(59 31 92 / .12), oklch(0.12 0.03 301.7 / 0.264)); }
+.kpi-tile { display: grid; align-content: start; gap: 2px; min-width: 0; padding: 14px 16px; border-radius: var(--law-radius-card); transition: box-shadow var(--law-motion-duration-fast), border-color var(--law-motion-duration-fast); animation: kpi-rise var(--law-motion-duration-base) var(--law-motion-ease-out) calc(var(--i, 0) * var(--law-motion-stagger)) both; }
+.kpi-tile:hover { border-color: var(--law-surface); }
 .kpi-tile__title { margin: 0; font-size: 13px; font-weight: 600; color: var(--law-text-main); }
 .kpi-tile__value {
   margin: 6px 0 2px; display: flex; align-items: baseline; gap: 8px; min-width: 0;
@@ -19,7 +12,7 @@
   color: var(--law-text-title); font-variant-numeric: tabular-nums;
 }
 .kpi-tile__value--alert { color: var(--law-text-error); }
-.kpi-tile__unit { font-family: var(--law-font-text); font-size: 13px; letter-spacing: 0; color: var(--law-text-support); }
+.kpi-tile__unit { font-family: var(--law-font-text); font-size: 13px; line-height: 17px; letter-spacing: 0; color: var(--law-text-support); }
 .kpi-tile__hint, .kpi-tile__change { margin: 0; font-size: 12px; line-height: 16px; color: var(--law-text-support); }
 
 /* Número animado: em repouso é texto simples; o odômetro só existe durante a transição, fora da árvore de acessibilidade.
@@ -37,14 +30,14 @@
 .kpi-change--better { background: var(--law-alert-success-bg); color: var(--law-alert-success-ink); }
 .kpi-change--flat { padding: 0; color: var(--law-text-support); font-weight: 500; }
 
-.kpi-spark { display: block; color: var(--law-text-title); width: 100%; height: 28px; margin-top: 4px; overflow: visible; }
-.kpi-spark path {
+.kpi-spark { display: block; color: var(--law-primary); width: 100%; height: 28px; margin-top: 4px; overflow: visible; }
+.kpi-spark path:not(.kpi-spark__area) {
   fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke;
   stroke-dasharray: 1; animation: kpi-draw var(--law-motion-duration-slow) var(--law-motion-ease-out) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .kpi-tile { animation: none; transition: none; }
-  .kpi-spark path { animation: none; stroke-dasharray: none; }
+  .kpi-spark path:not(.kpi-spark__area) { animation: none; stroke-dasharray: none; }
   .kpi-number--pending { opacity: 1; }
 }

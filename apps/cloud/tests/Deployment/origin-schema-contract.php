@@ -56,8 +56,44 @@ function originAllowedColumns(): array
         ['vouchers', 'code_mode', "enum('single','batch')", 'NO'],
         ['voucher_redemption_reservations', 'voucher_code_id', 'char(30)', 'YES'],
         ['voucher_redemptions', 'voucher_code_id', 'char(30)', 'YES'],
+        // Law unit institution data and access lifecycle (2026_12_16) and unit time zone (2026_12_18): additive columns only.
+        ['law_units', 'court_name', 'varchar(160)', 'YES'],
+        ['law_units', 'comarca', 'varchar(120)', 'YES'],
+        ['law_units', 'court_division', 'varchar(160)', 'YES'],
+        ['law_units', 'cnj_organ_code', 'varchar(16)', 'YES'],
+        ['law_units', 'logo_url', 'varchar(500)', 'YES'],
+        ['law_units', 'institutional_email', 'varchar(200)', 'YES'],
+        ['law_units', 'time_zone', 'varchar(64)', 'NO'],
+        ['law_unit_memberships', 'bond_type', 'varchar(24)', 'YES'],
+        ['law_unit_memberships', 'valid_until', 'date', 'YES'],
+        ['law_unit_memberships', 'suspended_at', 'timestamp', 'YES'],
+        ['law_unit_memberships', 'suspended_reason', 'varchar(40)', 'YES'],
+        ['law_unit_memberships', 'expiry_escalated_on', 'date', 'YES'],
     ];
     $tables = [
+        'law_unit_bond_policies' => [
+            'company_id' => ['char(30)', 'NO'], 'law_unit_id' => ['char(30)', 'NO'], 'bond_type' => ['varchar(24)', 'NO'],
+            'requires_validity' => ['tinyint(1)', 'NO'], 'updated_by' => ['char(30)', 'YES'],
+            'created_at' => ['timestamp', 'YES'], 'updated_at' => ['timestamp', 'YES'],
+        ],
+        'law_access_reviews' => [
+            'id' => ['char(30)', 'NO'], 'company_id' => ['char(30)', 'NO'], 'law_unit_id' => ['char(30)', 'NO'],
+            'period' => ['varchar(8)', 'NO'], 'status' => ['varchar(16)', 'NO'], 'due_on' => ['date', 'NO'],
+            'escalated_at' => ['timestamp', 'YES'], 'closed_at' => ['timestamp', 'YES'],
+            'created_at' => ['timestamp', 'YES'], 'updated_at' => ['timestamp', 'YES'],
+        ],
+        'law_access_review_items' => [
+            'id' => ['char(30)', 'NO'], 'review_id' => ['char(30)', 'NO'], 'law_unit_membership_id' => ['char(30)', 'NO'],
+            'company_membership_id' => ['char(30)', 'NO'], 'role_code' => ['varchar(32)', 'NO'], 'elevated' => ['tinyint(1)', 'NO'],
+            'decision' => ['varchar(16)', 'YES'], 'decided_by' => ['char(30)', 'YES'], 'decided_at' => ['timestamp', 'YES'],
+            'note' => ['varchar(500)', 'YES'], 'created_at' => ['timestamp', 'YES'], 'updated_at' => ['timestamp', 'YES'],
+        ],
+        'law_unit_deliveries' => [
+            'id' => ['char(30)', 'NO'], 'company_id' => ['char(30)', 'NO'], 'law_unit_id' => ['char(30)', 'NO'],
+            'company_membership_id' => ['char(30)', 'YES'], 'kind' => ['varchar(16)', 'NO'], 'status' => ['varchar(16)', 'NO'],
+            'reason' => ['varchar(32)', 'YES'], 'http_status' => ['smallint unsigned', 'YES'], 'content' => ['json', 'YES'],
+            'attempted_at' => ['timestamp', 'NO'],
+        ],
         'oidc_authorization_codes' => [
             'code_hash' => ['char(64)', 'NO'], 'user_id' => ['char(30)', 'NO'], 'client_id' => ['varchar(100)', 'NO'],
             'redirect_uri' => ['varchar(2048)', 'NO'], 'nonce' => ['varchar(256)', 'NO'], 'code_challenge' => ['char(43)', 'NO'],
@@ -234,7 +270,7 @@ function originAssertSchemaDelta(array $before, array $after, bool $reversed = f
         return ['scope' => 'Exact origin metadata contract requires MySQL; SQLite exercises functional compatibility only'];
     }
     $rei60 = originRei60Schema();
-    $newTables = $reversed ? [] : ['company_idempotency_requests', 'interest_product_index', 'interest_product_index_state', 'law_beta_applications', 'law_case_publication_reviews', 'law_contact_import_batches', 'law_task_events', 'law_tasks', 'oidc_authorization_codes', 'oidc_mfa_recovery_requests', 'oidc_recovery_codes', 'platform_mfa_reset_tokens', 'platform_session_authorities', 'usage_ingestion_credentials', 'voucher_code_batches', 'voucher_codes'];
+    $newTables = $reversed ? [] : ['company_idempotency_requests', 'interest_product_index', 'interest_product_index_state', 'law_access_review_items', 'law_access_reviews', 'law_beta_applications', 'law_case_publication_reviews', 'law_contact_import_batches', 'law_task_events', 'law_tasks', 'law_unit_bond_policies', 'law_unit_deliveries', 'oidc_authorization_codes', 'oidc_mfa_recovery_requests', 'oidc_recovery_codes', 'platform_mfa_reset_tokens', 'platform_session_authorities', 'usage_ingestion_credentials', 'voucher_code_batches', 'voucher_codes'];
     $added = [];
     foreach ($after['columns'] as $row) {
         if (! in_array($row, $before['columns'], true)) {
@@ -263,6 +299,8 @@ function originAssertSchemaDelta(array $before, array $after, bool $reversed = f
         ['voucher_redemptions', 'voucher_redemptions_voucher_code_unique'], ['voucher_redemptions', 'voucher_redemptions_voucher_code_id_foreign'],
         // Audit system-events and summary filter (2026_12_15_000002): additive index only.
         ['platform_audit_events', 'pae_actor_created_idx'],
+        // Law access expiry lookup (2026_12_16_000002): additive index only.
+        ['law_unit_memberships', 'law_unit_memberships_expiry_idx'],
     ];
     foreach (['indexes', 'foreign_keys', 'tables'] as $kind) {
         $retained = array_values(array_filter($after[$kind], fn ($row) => ! in_array($row[0], $newTables, true)

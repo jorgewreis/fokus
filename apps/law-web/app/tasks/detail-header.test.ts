@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { detailHeaderModel, primaryActionLabels } from './detail-header-model';
+import { shortPersonName } from './format';
 
 const base = {
   cnj: '0000001-00.2026.8.05.0001',
@@ -12,6 +13,13 @@ const base = {
 };
 
 describe('detailHeaderModel', () => {
+  it('shortens the assignee to the first name and the last surname', () => {
+    expect(shortPersonName({ displayName: 'Servidora  Sintética dos Santos de Teste' })).toBe('Servidora Teste');
+    expect(shortPersonName({ displayName: 'Servidora Sintética' })).toBe('Servidora Sintética');
+    expect(shortPersonName({ displayName: 'Servidora' })).toBe('Servidora');
+    expect(shortPersonName({ displayName: null })).toBe('Sem nome cadastrado');
+  });
+
   it('highlights CNJ, type and situation for an editable open task', () => {
     const model = detailHeaderModel(base, { editable: true, canRequestSignature: false });
     expect(model).toMatchObject({
@@ -47,7 +55,7 @@ describe('detailHeaderModel', () => {
       },
       { editable: true, canRequestSignature: true },
     );
-    expect(model.assigneeLine).toBe('Servidora Sintética (aguardando confirmação)');
+    expect(model.assigneeLine).toBe('Servidora Sintética (a confirmar)');
     expect(model.confidentialityLevel).toBe(1);
     expect(model.primaryAction).toBe('request_signature');
     expect(primaryActionLabels[model.primaryAction]).toBe('Pedir assinatura');

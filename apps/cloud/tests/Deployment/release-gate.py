@@ -32,7 +32,11 @@ EXPECTED_NEW_MIGRATIONS = [
     '2026_12_14_000001_create_usage_ingestion_credentials.php',
     '2026_12_15_000001_add_voucher_code_batches.php',
     '2026_12_15_000002_add_actor_created_index_to_platform_audit_events.php',
+    '2026_12_16_000001_add_institution_to_law_units.php',
+    '2026_12_16_000002_add_access_lifecycle_to_law_unit_memberships.php',
+    '2026_12_16_000003_create_law_access_reviews.php',
     '2026_12_18_000001_add_time_zone_to_law_units.php',
+    '2026_12_24_000001_create_law_unit_deliveries.php',
 ]
 EXCLUDED = {'.git', 'vendor', 'node_modules', 'storage', 'test-results', 'playwright-report', '__pycache__'}
 # These are distinct verified execution results: absence of automatic rollback in
@@ -123,7 +127,7 @@ def verify(baseline_dir, candidate_dir, baseline_manifest, candidate_manifest, e
     new = sorted(candidate_migrations - baseline_migrations)
     if (new != EXPECTED_NEW_MIGRATIONS
             or baseline_migrations - candidate_migrations or evidence.get('new_migrations') != new):
-        raise ValueError('Expected exactly twenty-one named new migrations including the unit time zone, Law Beta, forward-only authority and idempotency migrations, and no removed baseline migration')
+        raise ValueError('Expected exactly twenty-five named new migrations including the Law access lifecycle, unit deliveries, unit time zone, Law Beta, forward-only authority and idempotency migrations, and no removed baseline migration')
     if evidence.get('recovery_strategy') not in ('roll-forward', 'validated-backup-restore'):
         raise ValueError('Unsafe or missing recovery strategy')
     if evidence.get('tasks_enabled') is not False or evidence.get('publication_authorized') is not False:

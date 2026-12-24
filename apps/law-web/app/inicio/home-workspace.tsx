@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ResponsiveGridLayout, useContainerWidth, type Layout } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
-import { CENTRAL_NARROW_BREAKPOINT } from '../central/grid-layout';
+import { holdGridHandles } from '../../lib/press-hold';
 import { TaskDataProvider } from '../central/central-widgets';
 import { useSpaceBase } from '../central/central-workspace';
 import { LayoutControls } from '../central/layout-controls';
@@ -14,16 +14,18 @@ import { PanelPreferenceNotice } from '../central/panel-preference-notice';
 import '../central/central.css';
 import { landingPath } from '../modules';
 import { useLawSession } from '../session-context';
+import { useCourtNow } from '../use-court-now';
 import { HOME_CARDS, HOME_MODULE_ORDER } from './home-catalog';
 import { HomeCard, SummaryProvider } from './home-cards';
 import { useModuleLocks } from '../app-shell';
-import { addCard, applyGridItems, availableToAdd, gridItems, HOME_ROW_HEIGHT, removeCard, renameCard, resetLayout, setCardFilter, shownCards, stackedItems } from './home-layout';
+import { greeting } from './home-indicator-model';
+import { addCard, applyGridItems, availableToAdd, gridItems, HOME_GAP, HOME_PAIR_BREAKPOINT, HOME_ROW_HEIGHT, HOME_WIDE_BREAKPOINT, pairedItems, removeCard, renameCard, resetLayout, setCardFilter, shownCards, stackedItems } from './home-layout';
 import { useHomeLayout } from './use-home-layout';
 import './home.css';
 
 /** Painel geral: a página inicial, com os cartões que o usuário escolheu dos painéis de cada módulo. */
 export function HomeWorkspace() {
-  const { session, authorization } = useLawSession();
+  const { authorization } = useLawSession();
   const router = useRouter();
   const permissions = useMemo(() => (authorization?.moduleEnabled ? authorization.permissions : []), [authorization]);
   // Cartões de módulo fora do plano não aparecem nem no catálogo: a API recusa as consultas desse módulo (REI-703).
@@ -37,14 +39,18 @@ export function HomeWorkspace() {
   if (!readsAnything) return <LoadingState variant="cards" label="Abrindo o painel…" count={6} />;
   return (
     <PageShell className="central home">
-      <header className="central-heading">
-        <div>
-          <h1>Painel geral</h1>
-          <p>{session.unitName ?? 'Unidade sem nome cadastrado'}</p>
-        </div>
-      </header>
       <Board permissions={cardPermissions} />
     </PageShell>
+  );
+}
+
+function Greeting() {
+  const { session } = useLawSession();
+  return (
+    <div className="home-greeting">
+      <h1 suppressHydrationWarning>{greeting(useCourtNow(), session.displayName)}</h1>
+      <p>Resumo da sua unidade judiciária hoje</p>
+    </div>
   );
 }
 
@@ -61,7 +67,7 @@ function Board({ permissions }: { permissions: readonly string[] }) {
   const titles = new Map<string, string>(cards.map((card) => [card.id, card.title ?? HOME_CARDS[card.id].title]));
   const needsExpeditions = cards.some((card) => HOME_CARDS[card.id].module === 'Expedições');
 
-  if (!loaded && !usingDefault) return <LoadingState variant="cards" label="Carregando o painel…" count={6} />;
+  if (!loaded && !usingDefault) return <><header className="central-heading"><Greeting /></header><LoadingState variant="cards" label="Carregando o painel…" count={6} /></>;
 
   function changeGrid(items: Layout) {
     const updated = applyGridItems(layout, items);
@@ -94,7 +100,7 @@ function Board({ permissions }: { permissions: readonly string[] }) {
   );
   return (
     <>
-      {toolbar}
+      <header className="central-heading"><Greeting />{toolbar}</header>
       {empty}
       {cards.length > 0 && (needsExpeditions && base ? <TaskDataProvider base={base}>{grid}</TaskDataProvider> : grid)}
     </>
@@ -105,12 +111,16 @@ type GridProps = { layout: LawHomeLayout; cards: LawHomePlacement[]; base: strin
 
 function Grid({ layout, cards, base, baseNote, locked, persistedLocked, canManage, canEdit, onToggleLock, onCommit, onGridChange }: GridProps) {
   const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });
-  const narrow = width < CENTRAL_NARROW_BREAKPOINT;
+  const narrow = width < HOME_WIDE_BREAKPOINT;
 
-  // As posições só são guardadas pela grade larga; a estreita é uma coluna derivada delas e não se move.
+  // As posições só são guardadas pela grade larga; as estreitas (duas colunas ou uma) derivam delas e não se movem.
   const saveFrom = (next: Layout) => {
     if (!narrow && canEdit) onGridChange(next);
   };
+
+  // Os cartões só se soltam depois de segurados, para um toque ou uma rolagem não tirá-los do lugar.
+  const movable = mounted && !narrow && canEdit;
+  useEffect(() => (movable && containerRef.current ? holdGridHandles(containerRef.current, '.home-card__handle') : undefined), [movable, containerRef]);
 
   return (
     <div ref={containerRef} className="central-grid-host">
@@ -118,11 +128,11 @@ function Grid({ layout, cards, base, baseNote, locked, persistedLocked, canManag
         <ResponsiveGridLayout
           className="central-grid"
           width={width}
-          breakpoints={{ lg: CENTRAL_NARROW_BREAKPOINT, sm: 0 }}
-          cols={{ lg: 12, sm: 1 }}
-          layouts={{ lg: gridItems(cards), sm: stackedItems(cards) }}
+          breakpoints={{ lg: HOME_WIDE_BREAKPOINT, md: HOME_PAIR_BREAKPOINT, sm: 0 }}
+          cols={{ lg: 12, md: 2, sm: 1 }}
+          layouts={{ lg: gridItems(cards), md: pairedItems(cards), sm: stackedItems(cards) }}
           rowHeight={HOME_ROW_HEIGHT}
-          margin={[12, 12]}
+          margin={[HOME_GAP, HOME_GAP]}
           containerPadding={[0, 0]}
           dragConfig={{ enabled: !narrow && canEdit, bounded: true, handle: '.home-card__handle', cancel: 'button, a, input, select, textarea' }}
           resizeConfig={{ enabled: !narrow && canEdit, handles: ['se'] }}
@@ -178,7 +188,7 @@ function AddMenu({ layout, permissions, onChange, canManage, hasLocks, persisted
 
   return (
     <div className="central-display" ref={root}>
-      <button ref={trigger} type="button" className="central-display__trigger" aria-expanded={open} aria-controls="home-add-panel" onClick={() => setOpen(!open)}>
+      <button ref={trigger} type="button" className="fs-btn act-edit central-display__trigger" aria-expanded={open} aria-controls="home-add-panel" onClick={() => setOpen(!open)}>
         Adicionar cartão
       </button>
       {open && (
@@ -198,7 +208,7 @@ function AddMenu({ layout, permissions, onChange, canManage, hasLocks, persisted
               </div>
             );
           })}
-          <button type="button" className="central-display__reset" onClick={() => { onChange(persistedLocked.reduce(addCard, resetLayout())); setOpen(false); }}>
+          <button type="button" className="fs-btn act-clear act-sm central-display__reset" onClick={() => { onChange(persistedLocked.reduce(addCard, resetLayout())); setOpen(false); }}>
             Restaurar disposição padrão
           </button>
           {canManage && (

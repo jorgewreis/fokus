@@ -15,7 +15,7 @@ function recordingPool() {
   return { pool, calls };
 }
 
-const listQuery = (calls: Array<{ sql: string; values: unknown[] }>) => calls.find((call) => call.sql.includes('FROM law_processes p'))!;
+const listQuery = (calls: Array<{ sql: string; values: unknown[] }>) => calls.find((call) => call.sql.includes('SELECT p.process_id AS processId'))!;
 
 describe('filtros do Acervo (REI-736)', () => {
   it('filtra pela classe exata e pela prioridade legal declarada no processo, na ordem dos parâmetros', async () => {
@@ -65,7 +65,7 @@ describe('filtro por situação no Acervo (REI-850)', () => {
     await new ProcessListService(pool).list(session, 'lead', { limit: 50, situation: 'Suspenso' });
     const { sql } = listQuery(calls);
     // Subconsultas ainda usam LIMIT 1; a listagem em si não pagina.
-    expect(sql).not.toMatch(/LIMIT 50\s*$/);
+    expect(sql).not.toMatch(/LIMIT 50 OFFSET \d+\s*$/);
     expect(sql).not.toContain('p.manual_situation IS NULL');
   });
 
@@ -73,7 +73,7 @@ describe('filtro por situação no Acervo (REI-850)', () => {
     const { pool, calls } = recordingPool();
     await new ProcessListService(pool).list(session, 'lead', { limit: 25, situation: 'none' });
     const { sql } = listQuery(calls);
-    expect(sql).toMatch(/LIMIT 25\s*$/);
+    expect(sql).toMatch(/LIMIT 25 OFFSET 0\s*$/);
     expect(sql).toContain('p.manual_situation IS NULL');
   });
 });
@@ -133,5 +133,48 @@ describe('busca por nome da parte no Acervo (REI-856)', () => {
     // Dígitos vão ao CNJ; o trecho com nome leva o %/_ escapados.
     expect(values).toContain('100%');
     expect(values).toContain('%Zeca \\%\\_x%');
+  });
+});
+
+describe('páginas do Acervo (REI-924)', () => {
+  /** Banco sintético: `total` processos na contagem; na lista, `rows` linhas com a mesma situação. */
+  function pagedPool(total: number, rows = 0) {
+    const calls: Array<{ sql: string; values: unknown[] }> = [];
+    const listed = Array.from({ length: rows }, (_, n) => ({
+      processId: `p${n}`, cnjDigits: '00000015920268050001', className: null, confidentialityLevel: 0, createdAt: '2026-12-01T12:00:00.000Z',
+      manualSituation: n % 2 === 0 ? 'Suspenso' : 'Em andamento', subjectNames: null, datajudEntries: null, lastConsultedAt: null, lastConsultedSource: null, hasNews: 0,
+    }));
+    const pool = { execute: async (sql: string, values: unknown[] = []) => {
+      calls.push({ sql, values });
+      return [sql.startsWith('SELECT COUNT(*)') ? [{ total: String(total) }] : sql.includes('SELECT p.process_id AS processId') ? listed : [], []];
+    } } as unknown as Pool;
+    return { pool, calls };
+  }
+
+  it('conta com os mesmos filtros e a mesma visibilidade da lista', async () => {
+    const { pool, calls } = pagedPool(1300);
+    const result = await new ProcessListService(pool).list(session, 'server', { limit: 50, page: 3, query: 'Ana', className: 'Ação Penal', restricted: true });
+    expect(result).toMatchObject({ total: 1300, page: 3, pageSize: 50 });
+    const count = calls.find((call) => call.sql.startsWith('SELECT COUNT(*)'))!;
+    const list = listQuery(calls);
+    expect(list.sql).toMatch(/ORDER BY p\.created_at DESC, p\.process_id\s+LIMIT 50 OFFSET 100\s*$/);
+    expect(count.values).toEqual(list.values);
+    const where = (sql: string) => sql.slice(sql.lastIndexOf('WHERE p.organization_id = ? AND p.unit_id = ?')).replace(/\s*ORDER BY p\.created_at[\s\S]*$/, '');
+    expect(where(count.sql)).toBe(where(list.sql));
+  });
+
+  it('além da última página, responde a última; sem processos, a primeira', async () => {
+    const past = pagedPool(120);
+    expect(await new ProcessListService(past.pool).list(session, 'lead', { limit: 50, page: 9 })).toMatchObject({ total: 120, page: 3 });
+    expect(listQuery(past.calls).sql).toMatch(/OFFSET 100\s*$/);
+    const none = pagedPool(0);
+    expect(await new ProcessListService(none.pool).list(session, 'lead', { limit: 50, page: 2 })).toEqual({ processes: [], total: 0, page: 1, pageSize: 50 });
+  });
+
+  it('com situação nomeada, pagina e conta depois de derivar a situação', async () => {
+    const { pool } = pagedPool(0, 7);
+    const result = await new ProcessListService(pool).list(session, 'lead', { limit: 3, page: 2, situation: 'Suspenso' });
+    expect(result).toMatchObject({ total: 4, page: 2, pageSize: 3 });
+    expect(result.processes.map((item) => item.id)).toEqual(['p6']);
   });
 });

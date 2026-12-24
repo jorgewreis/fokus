@@ -35,7 +35,7 @@ html[data-role="admin"] .backoffice-data-table .backoffice-vouchers-row-flag {
 /* ---------- Arquivo do lote (drawer) ---------- */
 /* O cartão do arquivo leva a borda do tom de atenção: é o único momento em que os códigos existem. */
 html[data-role="admin"] .backoffice-list-drawer .fs-card.backoffice-vouchers-batch-file {
-    border-color: var(--color-yellow-300);
+    border-color: var(--bo-warning-line);
 }
 html[data-role="admin"] .backoffice-list-drawer .backoffice-vouchers-fingerprint {
     font-family: var(--font-mono);
@@ -44,10 +44,10 @@ html[data-role="admin"] .backoffice-list-drawer .backoffice-vouchers-fingerprint
 html[data-role="admin"] .backoffice-list-drawer .backoffice-vouchers-notice {
     margin: 0;
     padding: 10px 12px;
-    border: 1px solid color-mix(in srgb, var(--color-yellow-900) 22%, transparent);
+    border: 1px solid color-mix(in srgb, var(--bo-warning-ink) 22%, transparent);
     border-radius: var(--radius-md);
-    background: var(--color-yellow-100);
-    color: var(--color-yellow-900);
+    background: var(--bo-warning-bg);
+    color: var(--bo-warning-ink);
     font-size: 13px;
     line-height: 1.5;
 }

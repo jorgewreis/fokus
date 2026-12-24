@@ -123,6 +123,7 @@ Todas as entidades abaixo possuem `company_id NOT NULL`:
 | `platform_notifications` | NTF | Notificacoes imediatas por e-mail e dashboard. |
 | `law_units` | LWU | Especializacao juridica de unidade operacional para o Fokus Law. |
 | `law_unit_memberships` | LWM | Perfil e acesso do usuario em uma unidade juridica. |
+| `law_unit_deliveries` | LDV | Resultado de cada envio do Cloud ao Fokus Law, por unidade; retido por 30 dias, salvo o ultimo de cada tipo. |
 | `law_cases` | LCS | Gestao de Processos do Fokus Law, incluindo cartas recebidas como classe de processo. |
 | `law_contacts` | LCO | Gestao de Contatos do Fokus Law: pessoas, advogados, instituicoes, orgaos, partes e destinatarios reutilizaveis. |
 | `law_contact_addresses` | LDR | Enderecos vinculados a contatos. |
@@ -169,6 +170,7 @@ platform_alerts ──< platform_alert_comments
 platform_incidents ──< platform_alerts
 company_units ──< law_units
 company_memberships ──< law_unit_memberships >── law_units
+law_units ──< law_unit_deliveries
 law_units ──< law_cases
 law_units ──< law_contacts
 law_contacts ──< law_contact_addresses

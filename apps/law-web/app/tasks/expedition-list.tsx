@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LawApiError } from '../../lib/law-api';
 import { lawQuery } from '../../lib/law-query';
 import { plural, priorityLabels, shortDay } from './format';
+import { ExpeditionStep } from './expedition-step';
 import { ExpeditionPanel } from './item-panel';
 import {
   readExpeditionDisplayPreferences,
@@ -23,19 +24,20 @@ import {
   type ListDensity,
   type ListWidth,
 } from './list-display-preferences';
-import { ActionMenu } from './task-table';
+import { ActionMenu } from './action-menu';
 import { ToolMenu } from './tool-menu';
 import { DeadlineIcon } from '../law-icons';
+import './task-table.css';
 import './expedition-list.css';
 
 const labels: Record<string, string> = {
-  title: 'Expedição', document: 'Documento', recipient: 'Destinatário', origin: 'Origem', priority: 'Prioridade', stage: 'Situação',
-  progress: 'Andamento', overdue: 'Atrasos', pending: 'Confirmações', due: 'Próximo prazo', created: 'Criada em', open: 'Ações',
+  title: 'Expedição', step: 'Etapa', document: 'Documento', origin: 'Origem', priority: 'Prioridade', stage: 'Situação',
+  progress: 'Andamento', overdue: 'Atrasos', pending: 'A confirmar', due: 'Próximo prazo', created: 'Criada em', open: 'Ações',
 };
 const essential = ['title', 'open'];
 const columnIds = Object.keys(labels);
 // The columns that start hidden; the others start shown, as the approved layout.
-const startsHidden = ['origin', 'priority', 'pending', 'created'];
+const startsHidden = ['origin', 'priority', 'progress', 'pending', 'created'];
 
 function loadDisplay(): ExpeditionDisplayPreferences {
   const stored = readExpeditionDisplayPreferences(columnIds.filter((id) => !essential.includes(id)));
@@ -45,6 +47,9 @@ function loadDisplay(): ExpeditionDisplayPreferences {
     columns: Object.fromEntries(Object.entries(stored.columns).filter(([id]) => !essential.includes(id))),
   };
 }
+
+/** Célula sem valor: some no cartão do celular, onde não há cabeçalho que a explique. */
+const blank = <span className="task-muted task-blank">—</span>;
 
 const columnsFor = (onOpen: (row: LawExpeditionListRow) => void): DataColumn<LawExpeditionListRow>[] => ([
   {
@@ -59,22 +64,12 @@ const columnsFor = (onOpen: (row: LawExpeditionListRow) => void): DataColumn<Law
       </span>
     ),
   },
+  { id: 'step', cell: (row) => (row.stage.category === 'cancelled' ? blank : <ExpeditionStep step={row.step} />) },
   {
     id: 'document',
     cell: (row) => row.document
       ? <span className="expedition-document"><span className="task-tag">{row.document.type}</span>{row.document.number && <b> {row.document.number}</b>}</span>
-      : <span className="task-muted">—</span>,
-  },
-  {
-    id: 'recipient',
-    cell: (row) => row.document?.recipient
-      ? (
-        <span className="expedition-recipient">
-          {row.document.recipient}
-          {row.document.fulfillmentSector && <span className="task-muted"> Cumpre: {row.document.fulfillmentSector}</span>}
-        </span>
-      )
-      : <span className="task-muted">—</span>,
+      : blank,
   },
   { id: 'origin', cell: (row) => <span className="task-muted">{row.origin}</span> },
   { id: 'priority', cell: (row) => <span className="task-tag">{priorityLabels[row.priority]}</span> },
@@ -92,32 +87,33 @@ const columnsFor = (onOpen: (row: LawExpeditionListRow) => void): DataColumn<Law
     id: 'overdue',
     cell: (row) => row.overdue > 0
       ? <span className="task-due--overdue"><DeadlineIcon state="overdue" /> {plural(row.overdue, 'vencida', 'vencidas')}</span>
-      : <span className="task-muted">{row.dueToday > 0 ? `${row.dueToday} a vencer hoje` : 'nenhuma'}</span>,
+      : <span className={`task-muted${row.dueToday > 0 ? '' : ' task-blank'}`}>{row.dueToday > 0 ? `${row.dueToday} a vencer hoje` : 'nenhuma'}</span>,
   },
   {
     id: 'pending',
     cell: (row) => row.pendingConfirmation > 0
       ? <span className="task-pending">{row.pendingConfirmation} aguardando</span>
-      : <span className="task-muted">nenhuma</span>,
+      : <span className="task-muted task-blank">nenhum</span>,
   },
-  { id: 'due', cell: (row) => row.nextDueAt ? shortDay(row.nextDueAt) : <span className="task-muted">—</span> },
+  { id: 'due', cell: (row) => row.nextDueAt ? <><span className="task-only-card">Prazo: </span>{shortDay(row.nextDueAt)}</> : blank },
   { id: 'created', cell: (row) => <span className="task-muted">{shortDay(row.createdAt)}</span> },
   {
     id: 'open',
     cell: (row) => (
       <ActionMenu label={`Ações de ${row.title}`}>
-        <li><button type="button" aria-label={`Dados da expedição ${row.title}`} onClick={() => onOpen(row)}>Abrir expedição</button></li>
+        <li><button className="fs-btn act-open act-sm" type="button" aria-label={`Dados da expedição ${row.title}`} onClick={() => onOpen(row)}>Abrir expedição</button></li>
       </ActionMenu>
     ),
   },
 ] satisfies Omit<DataColumn<LawExpeditionListRow>, 'header'>[]).map((column) => ({ ...column, header: labels[column.id], className: `task-col task-col--${column.id}` }));
 
-type Filters = { q: string; mine: boolean; due: '' | 'overdue' | 'today'; pending: boolean; priority: string; sort: string };
-const empty: Filters = { q: '', mine: false, due: '', pending: false, priority: '', sort: '' };
+type Filters = { q: string; mine: boolean; due: '' | 'overdue' | 'today'; pending: boolean; priority: string; finished: boolean; sort: string };
+const empty: Filters = { q: '', mine: false, due: '', pending: false, priority: '', finished: false, sort: '' };
 
 function queryOf(filters: Filters, page: number): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
+    if (key === 'finished') { if (!value) params.set('open', 'true'); continue; }
     const text = typeof value === 'string' ? value.trim() : value ? 'true' : '';
     if (text) params.set(key, text);
   }
@@ -169,6 +165,7 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
     return () => window.clearTimeout(timer);
   }, [search, filters.q]);
 
+  const narrowed = Boolean(search.trim() || filters.mine || filters.due || filters.pending || filters.priority);
   const lastPage = list ? Math.max(1, Math.ceil(list.total / list.pageSize)) : 1;
   if (list && !pending && list.items.length === 0 && page > lastPage) setPage(lastPage);
 
@@ -200,7 +197,8 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
           {chip('Com tarefas minhas', filters.mine, { mine: !filters.mine })}
           {chip('Com atraso', filters.due === 'overdue', { due: filters.due === 'overdue' ? '' : 'overdue' }, list?.quickCounts.overdue)}
           {chip('Vencendo hoje', filters.due === 'today', { due: filters.due === 'today' ? '' : 'today' }, list?.quickCounts.dueToday)}
-          {chip('Aguardando confirmação', filters.pending, { pending: !filters.pending }, list?.quickCounts.pendingConfirmation)}
+          {chip('Responsável a confirmar', filters.pending, { pending: !filters.pending }, list?.quickCounts.pendingConfirmation)}
+          {chip('Mostrar concluídas', filters.finished, { finished: !filters.finished })}
           <hr className="tool-menu__sep" />
           <label className="tool-menu__field">Prioridade
             <select value={filters.priority} onChange={(event) => change({ priority: event.target.value })}>
@@ -236,18 +234,22 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
 
       {!pending && error && (
         <StateCard tone="alert" title={error === 'forbidden' ? 'Sem permissão para consultar expedições' : 'Não foi possível carregar as expedições'}>
-          {error === 'failed' && <Button onClick={reload}>Tentar novamente</Button>}
+          {error === 'failed' && <Button action="retry" onClick={reload}>Tentar novamente</Button>}
         </StateCard>
       )}
       {!list && (pending || !error) && <LoadingState variant="list" label="Carregando expedições…" />}
       {list && list.visibleTotal === 0 && <EmptyState illustration="tasks" title="Nenhuma expedição"><p>Ainda não há expedições visíveis para você neste espaço.</p></EmptyState>}
       {list && list.visibleTotal > 0 && list.total === 0 && (
-        <EmptyState illustration="search" title="Nenhuma expedição corresponde à busca" action={<Button onClick={() => { setSearch(''); change(empty); }}>Limpar filtros</Button>}>
-          <p>Altere a busca ou os filtros para ver outras expedições.</p>
+        <EmptyState illustration="search" title={narrowed ? 'Nenhuma expedição corresponde à busca' : 'Nenhuma expedição ativa'}
+          action={<>
+            {!filters.finished && <Button action="open" onClick={() => change({ finished: true })}>Mostrar concluídas</Button>}
+            {narrowed && <Button action="clear" onClick={() => { setSearch(''); change(empty); }}>Limpar filtros</Button>}
+          </>}>
+          <p>{filters.finished ? '' : 'As concluídas estão ocultas.'}{narrowed ? ' Altere a busca ou os filtros para ver outras expedições.' : ''}</p>
         </EmptyState>
       )}
       {list && list.items.length > 0 && (
-        <DataTable className={`task-table task-table--${display.density}`} aria-label="Expedições" columns={columns} rows={list.items}
+        <DataTable className={`task-table task-table--expeditions task-table--${display.density}`} aria-label="Expedições" columns={columns} rows={list.items}
           getRowId={(row) => row.id} hidden={columnIds.filter((id) => !shown(id))}
           scroll={{ className: 'task-table-scroll', label: 'Lista de expedições; role horizontalmente para ver as colunas', busy: pending }} />
       )}
@@ -255,9 +257,9 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
         <footer className="tasks-footer">
           <span>Exibindo {list.items.length} de {plural(list.total, 'expedição', 'expedições')} · {list.pageSize} por página</span>
           <nav aria-label="Paginação">
-            <Button appearance="subtle" isDisabled={pending || page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
+            <Button action="step" isDisabled={pending || page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
             <span>Página {page} de {lastPage}</span>
-            <Button appearance="subtle" isDisabled={pending || page >= lastPage} onClick={() => setPage(page + 1)}>Próxima</Button>
+            <Button action="step" isDisabled={pending || page >= lastPage} onClick={() => setPage(page + 1)}>Próxima</Button>
           </nav>
         </footer>
       )}

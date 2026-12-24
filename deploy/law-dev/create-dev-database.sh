@@ -13,13 +13,19 @@
 # de processo nem gravadas em arquivo. A senha do root do MySQL vai por um descritor
 # temporário, não por argumento. O SQL segue por stdin do cliente mysql.
 #
+# Uma assinatura (produção) usa LAW_ENV=<sufixo>: banco fokus_<sufixo> e contas fokus_migr_<sufixo> e fokus_app_<sufixo>,
+# separados do DEV e das demais (REI-927). Exemplo: LAW_ENV=prod bash create-dev-database.sh
+#
 # Uso (no servidor, como root):
 #   bash /root/create-dev-database.sh  (ou sudo bash deploy/law-dev/create-dev-database.sh)
 set -euo pipefail
 
-DB_NAME="fokus_dev"
-MIGR_USER="fokus_migr"
-APP_USER="fokus_app"
+LAW_ENV="${LAW_ENV:-}"
+[[ -z "$LAW_ENV" || ( "$LAW_ENV" =~ ^[a-z][a-z0-9]{1,11}$ && "$LAW_ENV" != dev ) ]] \
+  || { echo "ERRO: LAW_ENV deve ter de 2 a 12 letras minúsculas ou números, começar por letra e não ser 'dev' (o DEV é sem LAW_ENV)." >&2; exit 1; }
+DB_NAME="fokus_${LAW_ENV:-dev}"
+MIGR_USER="fokus_migr${LAW_ENV:+_$LAW_ENV}"
+APP_USER="fokus_app${LAW_ENV:+_$LAW_ENV}"
 # O cliente TCP da aplicação usa 127.0.0.1; o localhost cobre conexões por socket.
 HOSTS=("localhost" "127.0.0.1")
 MIN_PASSWORD_LENGTH=24
@@ -36,14 +42,17 @@ ROOT_PW=""
 read -rsp "Senha do usuário root do MySQL (deixe vazia se o acesso for pelo socket): " ROOT_PW
 echo >&2
 
+# Valor entre aspas no arquivo de opções: senhas com #, aspas ou barra invertida continuam válidas.
+option_escape() { local v="${1//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }
+
 # Executa o cliente mysql como root por TCP em 127.0.0.1: neste servidor o root existe
 # como 'root'@'127.0.0.1' (não há root@localhost). A senha, se houver, entra por um
 # descritor temporário, fora da linha de comando.
 mysql_admin() {
   if [[ -n "$ROOT_PW" ]]; then
-    mysql --protocol=TCP -h 127.0.0.1 \
-      --defaults-extra-file=<(printf '[client]\nuser=root\npassword=%s\n' "$ROOT_PW") \
-      --batch --skip-column-names "$@"
+    # O mysql só aceita --defaults-extra-file como primeira opção.
+    mysql --defaults-extra-file=<(printf '[client]\nuser=root\npassword="%s"\n' "$(option_escape "$ROOT_PW")") \
+      --protocol=TCP -h 127.0.0.1 --batch --skip-column-names "$@"
   else
     mysql --protocol=TCP -h 127.0.0.1 --batch --skip-column-names "$@"
   fi
@@ -142,14 +151,20 @@ echo "Conferindo privilégios com SHOW GRANTS..."
 problems=0
 for host in "${HOSTS[@]}"; do
   echo "-- ${MIGR_USER}@${host}"
-  run_sql "SHOW GRANTS FOR '${MIGR_USER}'@'${host}';"
+  migr_grants="$(run_sql "SHOW GRANTS FOR '${MIGR_USER}'@'${host}';")"
+  echo "$migr_grants"
+  # Numa assinatura, a conta de migração só pode enxergar o próprio banco.
+  if [[ -n "$LAW_ENV" ]] && grep -vE "^GRANT USAGE ON \*\.\* TO |^GRANT ALL PRIVILEGES ON \`${DB_NAME}\`\.\* TO " <<<"$migr_grants"; then
+    echo "ATENÇÃO: privilégio fora de ${DB_NAME} para ${MIGR_USER}@${host} (linha acima)." >&2
+    problems=1
+  fi
 
   echo "-- ${APP_USER}@${host}"
   app_grants="$(run_sql "SHOW GRANTS FOR '${APP_USER}'@'${host}';")"
   echo "$app_grants"
 
   # Só são aceitas duas linhas: USAGE global (sem privilégio) e o conjunto
-  # SELECT, INSERT, UPDATE, DELETE sobre o banco fokus_dev. Qualquer outra linha
+  # SELECT, INSERT, UPDATE, DELETE sobre o banco do ambiente. Qualquer outra linha
   # (DROP, ALTER, TRIGGER, ALL, privilégio global ou GRANT OPTION) faz o script parar.
   expected_db_line="GRANT SELECT, INSERT, UPDATE, DELETE ON \`${DB_NAME}\`.* TO "
   found_db_line=0
@@ -175,7 +190,7 @@ run_sql "SELECT CONCAT('log_bin=', @@log_bin, ' log_bin_trust_function_creators=
 echo "Se log_bin=1 e log_bin_trust_function_creators=0, a migração 022 precisa desse ajuste ou de conta privilegiada (ver README)."
 
 if [[ "$problems" -ne 0 ]]; then
-  die "privilégios de ${APP_USER} saíram do previsto. Revogue o excedente com REVOKE antes de continuar. Nenhuma senha foi exibida."
+  die "privilégios de ${APP_USER} ou ${MIGR_USER} saíram do previsto. Revogue o excedente com REVOKE antes de continuar. Nenhuma senha foi exibida."
 fi
 
 ROOT_PW=""

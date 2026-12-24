@@ -1,8 +1,8 @@
 import { expect } from '@playwright/test';
 
 /*
- * Navega como a pessoa usuária: pelo trilho de módulos e pelo painel (ou, no
- * celular, pelo menu do cabeçalho). O grupo e o rótulo vêm do registro de
+ * Navega como a pessoa usuária: pela área e pelas páginas dela (ou, no
+ * celular, pelo menu do cabeçalho). A área e o rótulo vêm do registro de
  * páginas do próprio backoffice (window.BackofficeNavigation), nunca de uma
  * lista copiada no teste. REI-792 etapa 4a.
  */
@@ -27,26 +27,29 @@ export async function navigateByMenu(page, pageId) {
         await dialog.locator(`[data-page-link="${pageId}"]`).click();
         await expect(dialog).toBeHidden();
     } else {
-        // Fora do grupo, o módulo do trilho abre a primeira página do grupo.
-        if (await page.locator(`#backoffice-panel [data-panel-group="${target.group}"]`).count() === 0) {
-            await page.getByRole('navigation', { name: 'Módulos', exact: true }).getByRole('link', { name: target.groupLabel }).click();
+        // Fora da área, o link dela abre a primeira página.
+        if (await page.locator(`[data-area-pages="${target.group}"]`).count() === 0) {
+            await areas(page).locator(`[data-area="${target.group}"]`).click();
             await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', target.home);
             if (target.home === pageId) return;
         }
         const toggle = page.locator('[data-backoffice-panel-toggle]');
         if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
-        await page.locator(`#backoffice-panel [data-sidebar-item="${pageId}"]`).click();
+        await page.locator(`#sidebar [data-sidebar-item="${pageId}"]`).click();
     }
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', pageId);
 }
 
-/** Menu em repouso: painel aberto a partir de 1280 px, recolhido abaixo e fora da tela no celular. */
+/** O menu lateral, com as áreas e as páginas da área aberta. */
+export const areas = (page) => page.getByRole('navigation', { name: 'Áreas', exact: true });
+
+/** Menu em repouso: aberto a partir de 1280 px, recolhido abaixo e fora da tela no celular. */
 export async function expectNavigationAtRest(page, width) {
     if (width <= 760) {
         await expect(page.locator('#sidebar')).toBeHidden();
         await expect(page.locator('[data-backoffice-mobile-open]')).toHaveAttribute('aria-expanded', 'false');
         return;
     }
-    await expect(page.getByRole('navigation', { name: 'Módulos', exact: true })).toBeVisible();
+    await expect(areas(page)).toBeVisible();
     await expect(page.locator('[data-backoffice-panel-toggle]')).toHaveAttribute('aria-expanded', String(width >= 1280));
 }

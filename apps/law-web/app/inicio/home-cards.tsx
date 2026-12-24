@@ -2,6 +2,7 @@
 
 import { tipProps } from '../hint-layer';
 import { EXPEDITION_PRIORITIES, LAW_ALL_SPACES, LAW_HOME_FILTER_KEYS, LAW_HOME_TITLE_MAX, type ExpeditionPriority, type LawHomeCardFilter, type LawHomeCardId, type LawPeopleSummary, type LawProcessSummary, type LawSystemSummary } from '@fokus/contracts';
+import dynamic from 'next/dynamic';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { lawQuery, taskCatalogQuery, useWorkspaces } from '../../lib/law-query';
@@ -16,6 +17,11 @@ import { HOME_CARDS } from './home-catalog';
 import { documentLabels } from '../pessoas/person-format';
 import { filterQuery, isFilterable, summaryFilterQuery } from './home-layout';
 import { LoadingState } from '@fokus/ui';
+import { IndicatorBody } from './home-indicators';
+
+// Os blocos e o CSS deles chegam sob demanda: só quem os tem no painel os carrega.
+const loadBlocks = () => import('./home-blocks').then((module) => module.BlockBody);
+const BlockBody = dynamic(loadBlocks, { loading: () => <LoadingState variant="lines" label="Carregando…" /> });
 
 type Load<T> = { status: 'idle' } | { status: 'loading' } | { status: 'failed' } | { status: 'ready'; value: T };
 type Summaries = { processes: Load<LawProcessSummary>; people: Load<LawPeopleSummary>; system: Load<LawSystemSummary> };
@@ -53,23 +59,6 @@ function Kpi({ load, value, unit, context, alert }: { load: Load<unknown>; value
           : <p className="central-kpi__ctx"><span>{context}</span></p>}
       </div>
     </div>
-  );
-}
-
-function SituationList({ summary }: { summary: LawProcessSummary }) {
-  const top = summary.situations.slice(0, 5);
-  if (top.length === 0) return <p className="central-note">Nenhum processo com situação.</p>;
-  const max = Math.max(...top.map((item) => item.value));
-  return (
-    <ul className="home-bars">
-      {top.map((item) => (
-        <li key={item.label ?? 'sem'}>
-          <span>{item.label ?? 'Sem situação'}</span>
-          <span className="home-bars__track"><span style={{ width: `${Math.max(4, Math.round((item.value / max) * 100))}%` }} /></span>
-          <strong>{item.value}</strong>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -159,6 +148,9 @@ export function CardBody({ id, base, baseNote, filter }: { id: LawHomeCardId; ba
     return id.startsWith('exp.') ? <FilteredKpi id={id} base={base!} filter={filter} /> : <FilteredSummaryCard id={id} base={base} baseNote={baseNote} filter={filter} />;
   }
   switch (id) {
+    // Desenhados pelo IndicatorBody e pelo BlockBody, com moldura própria.
+    case 'proc.active': case 'exp.dueSoon': case 'proc.hearings': case 'exp.signatures':
+    case 'proc.movements': case 'proc.situations': case 'exp.nextDeadlines': case 'proc.agenda': return null;
     case 'exp.mine': return <KpiWidget kind="mine" />;
     case 'exp.overdue': return <KpiWidget kind="overdue" />;
     case 'exp.dueToday': return <KpiWidget kind="dueToday" />;
@@ -170,7 +162,6 @@ export function CardBody({ id, base, baseNote, filter }: { id: LawHomeCardId; ba
     case 'proc.withNews': return <Kpi load={processes} value={proc?.withNews ?? null} unit="não vistos" context="Com movimentação nova" alert />;
     case 'proc.noSituation': return <Kpi load={processes} value={proc?.noSituation ?? null} unit="a consultar" context="Sem situação nem andamento" />;
     case 'proc.restricted': return <Kpi load={processes} value={proc?.restricted ?? null} unit="sem consulta externa" context="Sigilo 2 ou mais" />;
-    case 'proc.situations': return proc ? <SituationList summary={proc} /> : processes.status === 'failed' ? <p className="central-note" role="alert">Não foi possível carregar.</p> : <LoadingState variant="lines" label="Carregando…" />;
     case 'pes.total': return <Kpi load={people} value={pes?.total ?? null} unit="na unidade" context="Contatos" />;
     case 'pes.natural': return <Kpi load={people} value={pes?.natural ?? null} unit="contatos e partes" context="Físicas cadastradas" />;
     case 'pes.legal': return <Kpi load={people} value={pes?.legal ?? null} unit="empresas e órgãos" context="Jurídicas cadastradas" />;
@@ -216,39 +207,65 @@ export function HomeCard({ id, base, baseNote, title, filter, locked, removable,
     setEditing(false);
     if (save && draft.trim() !== shown) onRename(id, draft);
   };
+  const tools = (
+    <>
+      {locked && !canManage && <span className="home-card__lock" role="img" aria-label="Cartão fixado pela chefia" {...tipProps('Fixado pela chefia')}>🔒</span>}
+      {canEdit && canManage && (
+        <button type="button" className={`home-card__btn${locked ? ' is-on' : ''}`} aria-pressed={locked} aria-label={`${locked ? 'Destravar' : 'Travar'} o cartão ${shown}`} {...tipProps(locked ? 'Travado: ninguém o remove' : 'Travar para toda a unidade')} onClick={() => onToggleLock(id)}>🔒</button>
+      )}
+      {canEdit && isFilterable(id) && (id.startsWith('exp.') ? base : true) && (
+        <FloatingMenu label={`Filtrar o cartão ${shown}`} triggerClassName={`home-card__btn${filter ? ' is-on' : ''}`} triggerContent={<FunnelIcon />} menuClassName="home-filter" menuRole="dialog" menuWidth={260} panelLabel={`Filtro do cartão ${shown}`}>
+          {({ close }) => <FilterPanel id={id} base={base} filter={filter} onFilter={onFilter} close={close} />}
+        </FloatingMenu>
+      )}
+      {canEdit && <button type="button" className="home-card__btn" aria-label={`Renomear o cartão ${shown}`} {...tipProps('Renomear')} onClick={() => { setDraft(shown); setEditing(true); }}>✎</button>}
+      {canEdit && removable && !locked && <button type="button" className="home-card__btn" aria-label={`Remover o cartão ${shown}`} {...tipProps('Remover')} onClick={() => onRemove(id)}>×</button>}
+    </>
+  );
+  const heading = editing ? (
+    <input
+      className="home-card__rename"
+      aria-label={`Novo título do cartão ${info.title}`}
+      value={draft}
+      maxLength={LAW_HOME_TITLE_MAX}
+      autoFocus
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={() => finish(true)}
+      onKeyDown={(event) => { if (event.key === 'Enter') finish(true); if (event.key === 'Escape') finish(false); }}
+    />
+  ) : <h2 id={`home-${id}`} data-tip={shown}>{shown}</h2>;
+  if (info.indicator) {
+    // O cartão inteiro é um link: para arrastar há uma alça própria, que aparece com os outros botões.
+    return (
+      <article className="home-card law-glass home-kpi" data-tone={info.indicator} aria-label={shown}>
+        <header className="home-kpi__head">{heading}</header>
+        <IndicatorBody indicator={info.indicator} title={shown} base={base} baseNote={baseNote} />
+        <span className="home-card__tools">
+          {canEdit && <span className="home-card__btn home-card__handle home-kpi__grip" aria-hidden="true">⠿</span>}
+          {tools}
+        </span>
+      </article>
+    );
+  }
+  if (info.block) {
+    return (
+      <article className="home-card law-glass home-block" aria-labelledby={`home-${id}`}>
+        <BlockBody block={info.block} base={base} baseNote={baseNote} heading={<>{heading}<span className="home-card__tools">{tools}</span></>} />
+      </article>
+    );
+  }
   return (
-    <article className={`central-widget home-card${info.kpi ? ' central-widget--kpi' : ''}`} data-module={info.module} aria-labelledby={`home-${id}`}>
+    <article className={`central-widget law-glass home-card${info.kpi ? ' central-widget--kpi' : ''}`} data-module={info.module} aria-labelledby={`home-${id}`}>
       <span className="home-card__tab"><span>{info.module}</span></span>
       <span className="home-card__mark" aria-hidden="true">{MODULE_LETTER[info.module]}</span>
       <header className="central-widget__handle home-card__handle">
         <div className="home-card__head">
           <span className="home-card__spacer" aria-hidden="true" />
           <span className="home-card__tools">
-            {locked && !canManage && <span className="home-card__lock" role="img" aria-label="Cartão fixado pela chefia" {...tipProps('Fixado pela chefia')}>🔒</span>}
-            {canEdit && canManage && (
-              <button type="button" className={`home-card__btn${locked ? ' is-on' : ''}`} aria-pressed={locked} aria-label={`${locked ? 'Destravar' : 'Travar'} o cartão ${shown}`} {...tipProps(locked ? 'Travado: ninguém o remove' : 'Travar para toda a unidade')} onClick={() => onToggleLock(id)}>🔒</button>
-            )}
-            {canEdit && isFilterable(id) && (id.startsWith('exp.') ? base : true) && (
-              <FloatingMenu label={`Filtrar o cartão ${shown}`} triggerClassName={`home-card__btn${filter ? ' is-on' : ''}`} triggerContent={<FunnelIcon />} menuClassName="home-filter" menuRole="dialog" menuWidth={260} panelLabel={`Filtro do cartão ${shown}`}>
-                {({ close }) => <FilterPanel id={id} base={base} filter={filter} onFilter={onFilter} close={close} />}
-              </FloatingMenu>
-            )}
-            {canEdit && <button type="button" className="home-card__btn" aria-label={`Renomear o cartão ${shown}`} {...tipProps('Renomear')} onClick={() => { setDraft(shown); setEditing(true); }}>✎</button>}
-            {canEdit && removable && !locked && <button type="button" className="home-card__btn" aria-label={`Remover o cartão ${shown}`} {...tipProps('Remover')} onClick={() => onRemove(id)}>×</button>}
+            {tools}
           </span>
         </div>
-        {editing ? (
-          <input
-            className="home-card__rename"
-            aria-label={`Novo título do cartão ${info.title}`}
-            value={draft}
-            maxLength={LAW_HOME_TITLE_MAX}
-            autoFocus
-            onChange={(event) => setDraft(event.target.value)}
-            onBlur={() => finish(true)}
-            onKeyDown={(event) => { if (event.key === 'Enter') finish(true); if (event.key === 'Escape') finish(false); }}
-          />
-        ) : <h2 id={`home-${id}`} data-tip={shown}>{shown}</h2>}
+        {heading}
         <p className="central-widget__sub" data-tip={info.sub}>{info.sub}</p>
       </header>
       <div className="central-widget__body"><CardBody id={id} base={base} baseNote={baseNote} filter={filter} /></div>
@@ -286,8 +303,8 @@ function FilterPanel({ id, base, filter, onFilter, close }: { id: LawHomeCardId;
       {keys.includes('class') && field('Classe', 'class', labelsOf(proc?.classes, filter?.class))}
       {keys.includes('document') && field('Documento', 'document', (Object.keys(documentLabels) as (keyof typeof documentLabels)[]).map((item) => [item, documentLabels[item]] as const))}
       <div className="home-filter__actions">
-        <button type="button" className="central-display__reset" disabled={!filter} onClick={() => { onFilter(id, null); close(); }}>Limpar filtro</button>
-        <button type="button" className="central-display__trigger" onClick={close}>Fechar</button>
+        <button type="button" className="fs-btn act-clear act-sm central-display__reset" disabled={!filter} onClick={() => { onFilter(id, null); close(); }}>Limpar filtro</button>
+        <button type="button" className="fs-btn act-cancel act-sm central-display__trigger" onClick={close}>Fechar</button>
       </div>
     </>
   );

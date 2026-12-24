@@ -1,4 +1,4 @@
-import type { Pool, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { TenantContext } from '@fokus/auth';
 
 /**
@@ -145,12 +145,13 @@ export class UnitTimeZoneResolver implements UnitTimeZoneSource {
 
   constructor(private readonly pool: Pool, private readonly clock: () => number = Date.now) {}
 
-  async zoneOf(tenant: TenantContext): Promise<string> {
+  /** Quem já está em uma transação passa a conexão dela, para não esperar por outra do pool. */
+  async zoneOf(tenant: TenantContext, db: Pick<Pool, 'execute'> | Pick<PoolConnection, 'execute'> = this.pool): Promise<string> {
     const key = `${tenant.organizationId}\u0000${tenant.unitId}`;
     const now = this.clock();
     const hit = this.cache.get(key);
     if (hit && hit.until > now) return hit.zone;
-    const [rows] = await this.pool.execute<Array<RowDataPacket & { timeZone: string | null }>>(`SELECT time_zone AS timeZone
+    const [rows] = await db.execute<Array<RowDataPacket & { timeZone: string | null }>>(`SELECT time_zone AS timeZone
       FROM law_units WHERE organization_id = ? AND unit_id = ? LIMIT 1`, [tenant.organizationId, tenant.unitId]);
     const zone = safeTimeZone(rows[0]?.timeZone);
     this.cache.set(key, { zone, until: now + CACHE_MS });

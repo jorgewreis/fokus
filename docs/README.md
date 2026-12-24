@@ -35,3 +35,5 @@ Também em `product/`: [matriz de estados pessoa–processo](product/matriz-esta
 
 ### Arquitetura, domínio e governança
 [adr/](adr/), [architecture/](architecture/), [domain/](domain/), [security/](security/), [governance/](governance/), [quality/](quality/), [portfolio/](portfolio/), [ai/](ai/)
+
+- [REI-166 — plano de separação Law↔Cloud](architecture/rei-166-separacao-law-cloud.md): inventário dos contextos Law, gates de extração, contratos, checkout, rollback e lacunas comprovadas.

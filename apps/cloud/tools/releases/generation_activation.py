@@ -112,7 +112,7 @@ def load_publication_gate(source):
     gate_path = source / 'deploy' / 'publication_gate.py'
     g.require(gate_path == gate_path.resolve(strict=True) and not gate_path.is_symlink(), 'publication_gate_symlink')
     gate_code = gate_path.read_bytes()
-    g.require(hashlib.sha256(gate_code).hexdigest() == "4bfe4f7d58b285a58428747970494e089a90dc06cc7cef58a95b78d1f99cb5c8", 'publication_gate_binding')
+    g.require(hashlib.sha256(gate_code).hexdigest() == "f7829ac0000011a1bbcc84154de5dc0158746c61ea56fa778faa4805131ae17b", 'publication_gate_binding')
     # Every consumer receives freshly verified bytes; never trust an ambient module.
     publication_gate = types.ModuleType('publication_gate')
     publication_gate.__file__ = str(gate_path)
@@ -122,10 +122,11 @@ def load_publication_gate(source):
 
 
 def publication_gate_policy(candidate, previous, rollback):
-    """Revalidate exact main and GitHub history while activation locks are held.
+    """Revalidate exact main and workflow run identity while activation locks are held.
 
-    This requires an authenticated GitHub workflow context on the host; missing
-    context is a hard refusal. The operator remains in the trust boundary.
+    Same-run application and isolated Linux validation are dependencies of the
+    publish job. Missing GitHub identity is a hard refusal. The operator remains
+    in the trust boundary.
     """
     import sys
     import derived_assets

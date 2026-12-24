@@ -1,0 +1,113 @@
+/* Ficha do processo: `process-scope` vale para o card sobre o Acervo e para a página própria; `processes-detail`, só para a
+   janela do card. Carrega com a ficha (process-detail.tsx), fora do CSS inicial da lista. */
+.process-scope { --pd-line: light-dark(#ebe7f0, oklch(0.313 0.028 250)); }
+.process-scope ul.processes-inclusions { display: grid; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+.process-scope ul.processes-inclusions li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; font-size: 13px; }
+.process-scope .processes-inclusion-meta { color: var(--law-ink-soft); font-size: 12px; }
+.process-scope .panel-consultations { display: grid; gap: 4px; padding: 8px 12px; background: var(--law-surface); border: 1px solid var(--law-border); border-radius: var(--law-radius-md); }
+.process-scope .panel-consultations.panel-consultations--ok { background: var(--law-ok-bg); border-color: var(--law-ok-line); }
+.process-scope .panel-consultations ul { margin: 0; padding: 0; list-style: none; }
+.process-scope .panel-consultations .panel-note { font-size: 11px; line-height: 14px; }
+/* <dialog> não modal (Dialog do @fokus/ui com modal={false}): a lista atrás continua clicável para trocar de processo. */
+.processes-detail { position: fixed; inset: 72px 16px auto auto; margin: 0; padding: 0; color: inherit; z-index: 20; display: flex; flex-direction: column; width: 480px; max-width: calc(100vw - 32px); max-height: calc(100vh - 88px); overflow: clip; background: var(--law-surface); border: 1.5px solid var(--neon); border-radius: var(--law-radius-xl); box-shadow: 0 0 24px -4px var(--halo), 0 16px 40px light-dark(rgb(30 26 38 / .18), rgb(0 0 0 / .45)); outline: none; }
+@supports not (view-transition-name: none) {
+  .processes-detail { animation: pd-enter var(--law-motion-duration-fast) var(--law-motion-ease-out) backwards; }
+}
+.process-scope .pd-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 12px; border-bottom: 1px solid var(--pd-line); }
+.process-scope .pd-title { flex: 1 1 260px; min-width: 0; }
+.process-scope .pd-title h2 { margin: 0; font-family: var(--law-font-mono); font-size: 16px; font-weight: 600; white-space: nowrap; color: var(--law-text-title, light-dark(#3B1F5C, oklch(0.863 0.081 301.7))); font-variant-numeric: tabular-nums; }
+.process-scope .pd-title p { margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; color: var(--law-ink-soft); }
+.process-scope .pd-tabs { display: flex; flex: none; gap: 4px; padding: 0 12px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--pd-line); }
+.process-scope .pd-tabs [role='tab'] { display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 10px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--law-ink-soft); font: inherit; font-size: 13.5px; white-space: nowrap; cursor: pointer; }
+.process-scope .pd-tabs [role='tab'][aria-selected='true'] { color: var(--law-primary); font-weight: 600; border-bottom-color: light-dark(#7b5aa6, oklch(0.721 0.12 302.6)); }
+.process-scope .pd-tabs [role='tab']:focus-visible { outline: 2px solid var(--law-primary); outline-offset: -2px; }
+.process-scope .pd-counter { display: inline-flex; align-items: center; min-width: 18px; height: 18px; padding: 0 6px; border-radius: var(--law-radius-sm); background: var(--law-primary-pale); font-size: 11.5px; font-weight: 500; white-space: nowrap; justify-content: center; }
+.process-scope .pd-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.process-scope .pd-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px 20px 16px; }
+.process-scope .pd-panel[hidden] { display: none; }
+.process-scope .pd-foot { padding: 12px 20px; border-top: 1px solid var(--pd-line); }
+.process-scope .pd-foot .fs-btn { width: auto; }
+.process-scope .fs-btn { border-radius: var(--law-radius-md); white-space: nowrap; }
+.process-scope input:not([type='checkbox']), .process-scope select { box-sizing: border-box; height: var(--law-control-h); padding: 0 10px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-ink); font: inherit; font-size: 13px; min-width: 0; }
+.process-scope .pd-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: var(--law-radius-sm); background: var(--law-primary-pale); border: 1px solid light-dark(#e1d8ec, oklch(0.336 0.026 306)); color: var(--law-ink); font-size: 12px; white-space: nowrap; }
+.process-scope .pd-chip--status { flex: none; height: 24px; background: var(--law-info-bg); border-color: var(--law-info-line); color: var(--law-info-ink); font-weight: 600; }
+.process-scope .pd-chip--source { background: var(--law-canvas-deep); border-color: transparent; color: var(--law-ink-soft); font-size: 11px; }
+.process-scope .pd-chip-x { all: unset; cursor: pointer; padding: 0 2px; color: var(--law-ink-soft); font-size: 13px; line-height: 1; }
+.process-scope .pd-chip-x:hover, .process-scope .pd-chip-x:focus-visible { color: var(--law-red); }
+.process-scope .pd-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.process-scope .pd-help { margin: 0; color: var(--law-ink-soft); font-size: 12px; }
+.process-scope .pd-error { margin: 0; color: var(--law-red); font-size: 12.5px; }
+.process-scope .pd-empty { color: var(--law-ink-soft); }
+.process-scope .pd-current { margin: 0; font-size: 13px; font-weight: 500; }
+.process-scope .pd-link { all: unset; cursor: pointer; color: var(--law-primary); font-size: 12.5px; text-decoration: underline; }
+/* Ficha da aba Dados: linha fina entre as linhas; lápis só ao passar o mouse (no toque, sempre visível e claro). */
+.process-scope .pd-sheet { margin: 0; }
+.process-scope .pd-row { position: relative; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 0; align-items: start; min-height: 44px; border-bottom: 1px solid var(--pd-line); }
+.process-scope .pd-row:last-child { border-bottom: 0; }
+.process-scope .pd-row dt { padding: 12px 0; font-size: 13px; color: var(--law-ink-soft); }
+.process-scope .pd-row dd { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 0; min-width: 0; }
+.process-scope .pd-value { flex: 1 1 auto; min-width: 0; padding-top: 2px; font-size: 13.5px; line-height: 20px; }
+.process-scope .pd-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.process-scope .pd-row.is-editable:hover { background: linear-gradient(to right, transparent, light-dark(#f7f4fb, oklch(0.213 0.028 250)) 8%, light-dark(#f7f4fb, oklch(0.213 0.028 250)) 92%, transparent); }
+.process-scope .pd-pencil { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-primary); cursor: pointer; opacity: 0; transition: opacity var(--law-motion-duration-quick); }
+.process-scope .pd-row:hover .pd-pencil, .process-scope .pd-pencil:focus-visible { opacity: 1; }
+@media (hover: none) { .process-scope .pd-pencil { opacity: .55; } }
+.process-scope .pd-edit { flex: 1 1 auto; display: grid; gap: 10px; min-width: 0; padding: 12px; border: 1px dashed light-dark(#d8cde6, oklch(0.354 0.032 305.5)); border-radius: var(--law-radius-md); background: light-dark(#faf8fc, oklch(0.225 0.028 250)); }
+.process-scope .pd-line { display: flex; align-items: center; gap: 8px; }
+.process-scope .pd-line input, .process-scope .pd-line select { flex: 1 1 0; width: 0; }
+.process-scope .pd-line .fs-btn, .process-scope .pd-line .pd-link { flex: none; }
+.process-scope .pd-actions { display: flex; gap: 8px; }
+/* Aba Pessoas */
+.process-scope .pd-people { display: grid; gap: 10px; }
+.process-scope .pd-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--law-control-h); }
+.process-scope .pd-count { margin: 0; font-size: 13px; color: var(--law-ink-soft); }
+.process-scope .pd-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.process-scope .pd-table th { padding: 6px 8px; text-align: left; font-size: 12px; font-weight: 600; color: var(--law-ink-soft); border-bottom: 1px solid var(--pd-line); }
+.process-scope .pd-table td { padding: 8px; border-bottom: 1px solid var(--pd-line); vertical-align: middle; }
+.process-scope .pd-table .pd-name { font-weight: 600; }
+.process-scope .pd-table .pd-role { white-space: nowrap; }
+.process-scope .pd-doc { color: var(--law-ink-soft); white-space: nowrap; }
+.process-scope .pd-menu-cell { width: 36px; text-align: right; }
+.process-scope .pd-dots { all: unset; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: var(--law-radius-md); color: var(--law-primary); font-weight: 700; letter-spacing: 1px; }
+.process-scope .pd-dots:hover, .process-scope .pd-dots:focus-visible { background: var(--law-primary-pale); }
+.process-scope .pd-former h4 { margin: 4px 0 6px; font-size: 12.5px; color: var(--law-ink-soft); font-weight: 600; }
+.process-scope .pd-former ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13px; }
+.process-scope .pd-former li { display: flex; justify-content: space-between; gap: 8px; }
+/* Janelas sobre o card (Vincular pessoa, Alterar papel). */
+.process-scope .pd-modal::backdrop { background: light-dark(rgb(43 21 68 / .32), oklch(0.1 0.02 302.2 / 0.48)); }
+.process-scope .pd-modal { box-sizing: border-box; width: min(440px, calc(100% - 32px)); max-width: calc(100% - 32px); max-height: calc(100vh - 32px); border: 0; color: inherit; overflow: auto; padding: 18px 20px; background: var(--law-surface); border-radius: var(--law-radius-xl); box-shadow: 0 16px 40px light-dark(rgb(30 26 38 / .24), oklch(0.12 0.024 299.8 / 0.528)); animation: mp-in var(--law-motion-duration-quick) ease-out both; }
+.process-scope .pd-modal h3 { margin: 0 0 12px; font-size: 15px; }
+.process-scope .pd-modal-form { display: grid; gap: 10px; }
+.process-scope .pd-modal-form label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--law-ink-soft); }
+.process-scope .pd-modal-row { display: flex; align-items: end; gap: 12px; }
+.process-scope .pd-modal-row label:first-child { flex: 1 1 auto; }
+.process-scope .pd-modal-form label.pd-check { display: inline-flex; align-items: center; gap: 6px; height: var(--law-control-h); font-weight: 500; white-space: nowrap; }
+.process-scope .pd-results { margin: 0; padding: 0; list-style: none; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); overflow: hidden; }
+.process-scope .pd-results li + li { border-top: 1px solid var(--pd-line); }
+.process-scope .pd-results button { all: unset; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 4px 8px; width: 100%; padding: 8px 12px; cursor: pointer; font-size: 13px; }
+.process-scope .pd-results button span { color: var(--law-ink-soft); }
+.process-scope .pd-results button:hover, .process-scope .pd-results button:focus-visible { background: var(--law-primary-pale); }
+.process-scope .pd-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* Aba Tarefas */
+.process-scope .processes-linked { display: grid; gap: 6px; }
+.process-scope .processes-linked-list li { grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; padding: 8px 0; border-top: 0; border-bottom: 1px solid var(--pd-line); }
+.process-scope .processes-linked-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.process-scope .processes-linked-title i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: light-dark(#7b5aa6, oklch(0.721 0.12 302.6)); }
+.process-scope .processes-linked-title i.is-closed { background: var(--law-done); }
+.process-scope .processes-linked-stage { font-size: 12px; color: var(--law-ink-soft); white-space: nowrap; }
+.process-scope .processes-linked-meta { grid-column: 1 / -1; padding-left: 16px; }
+@media (max-width: 720px) {
+  .processes-detail { top: 8px; right: 8px; left: 8px; width: auto; max-width: none; max-height: calc(100vh - 16px); }
+  .process-scope .pd-row { grid-template-columns: 96px minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .processes-detail, .process-scope .pd-modal { animation: none; } }
+@media (max-width: 720px) {
+  /* Pessoas do processo: cada linha empilha nome, papel e documento, com o menu ao lado. */
+  .process-scope .pd-table, .process-scope .pd-table tbody { display: block; }
+  .process-scope .pd-table thead { display: none; }
+  .process-scope .pd-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 8px 0; border-bottom: 1px solid var(--pd-line); }
+  .process-scope .pd-table td { grid-column: 1; padding: 1px 0; border: 0; }
+  .process-scope .pd-table .pd-menu-cell { grid-area: 1 / 2 / span 3; align-self: center; width: auto; }
+  .process-scope :is(.pd-dots, .pd-pencil) { width: 40px; height: 40px; }
+  .process-scope a.pd-chip { height: 34px; padding: 0 12px; }
+}

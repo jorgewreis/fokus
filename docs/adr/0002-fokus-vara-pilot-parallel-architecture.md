@@ -39,6 +39,8 @@ As decisões do PRD são a autoridade para requisitos e escolhas de produto; o L
 O piloto será uma aplicação Fokus Law modular, construída no monorepo `jorgewreis/fokus`, com Next.js, React e TypeScript no frontend, Fastify e TypeScript na API e MySQL na persistência. Componentes compartilhados do Fokus Styles e Atlaskit serão usados seletivamente, conforme as decisões e contratos específicos de cada módulo.
 
 > Nota de 14/12/2026 (REI-777, Etapa 3): os componentes visuais do Atlaskit saíram. Botão, caixa de seleção, janelas, campos, cartões e tabela estão no `@fokus/ui`, e os tokens `--ds-*` e o `@atlaskit/tokens` foram removidos. Do Atlaskit fica só o `@atlaskit/pragmatic-drag-and-drop`, que não desenha nada e serve ao arrastar do Kanban.
+>
+> Nota de 24/12/2026: o `@atlaskit/pragmatic-drag-and-drop` também saiu. Ele usa o arrastar do navegador, que no tablet define sozinho o tempo de espera; Jorge pediu dois segundos segurando o cartão. O Quadro e os cartões dos painéis usam `apps/law-web/lib/press-hold.ts`.
 
 O piloto terá ambiente e processo de publicação isolados. O sistema legado `primeiravaracrime-2026` continuará operando enquanto a nova aplicação é implementada, testada e homologada. Nenhuma migração automática de código ou dados está incluída nesta decisão. A árvore `apps/law/` deve ser auditada antes de qualquer reutilização ou alteração, conforme a REI-503.
 

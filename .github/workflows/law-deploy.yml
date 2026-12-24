@@ -1,14 +1,14 @@
 name: Fokus Law — publicar (reutilizável)
 
-# Chamado por law-dev-deploy.yml e law-prod-deploy.yml; nunca dispara sozinho. Não há staging (decisão de 13/12/2026): o
-# ensaio do que vai a produção é um run do DEV com o mesmo SHA.
+# Chamado por law-dev-deploy.yml e law-prod-deploy.yml; nunca dispara sozinho. Não há staging (decisão de 13/12/2026):
+# o deploy automático da produção só aceita conteúdo já publicado no DEV com o mesmo SHA e CI aplicável verde.
 # Publica law-api + law-web no site do CloudPanel do ambiente, em $LAW_PATH/releases/<sha>, e troca o symlink `current`.
 # Reversão: `rollback_to` com o SHA de uma release que ainda está no servidor troca `current` e recarrega o PM2, sem
 # build, sem rsync e sem migração (as migrações são só de expansão; a release antiga continua válida com o esquema novo).
 #
 # Isolamento / cache poisoning (CodeQL):
 #   - O job `build` NUNCA faz checkout de inputs.ref (nem de qualquer ref livre de workflow_dispatch).
-#   - DEV: checkout só de github.sha (branch escolhida no seletor do Run workflow).
+#   - DEV: checkout só de github.sha (o push na develop ou a branch escolhida no seletor do Run workflow).
 #   - PROD: baixa artefato `source_artifact` empacotado pelo job `confirmar` (git archive do SHA validado).
 #   - Sem actions/cache e sem cache do setup-node; npm não grava cache reutilizável pela default branch.
 #   - O job `publish` só faz checkout de github.sha (helper confiável), baixa o bundle e usa os secrets — nunca roda npm.
@@ -16,9 +16,10 @@ name: Fokus Law — publicar (reutilizável)
 # Segredos do environment (nomes genéricos; o DEV ainda aceita os antigos LAW_DEV_*):
 #   LAW_SSH_KEY_B64 (chave privada ed25519 em base64), LAW_SSH_HOST, LAW_SSH_USER (usuário do site no CloudPanel),
 #   LAW_SSH_KNOWN_HOSTS (linha de known_hosts conferida no console), LAW_PATH (raiz do site Node),
-#   WG_CLIENT_PRIVATE_KEY (peer WireGuard do CI; a porta 22 pública está restrita pelo UFW)
+#   WG_CLIENT_PRIVATE_KEY (peer WireGuard do CI; só com LAW_DEPLOY_VIA_WIREGUARD=true)
 # Variáveis do environment: LAW_WEB_ORIGIN (produção: https://law.fokuscloud.com.br), LAW_FRAME_ANCESTORS (origem do shell da Vara),
-#   LAW_LEGACY_SITE_ORIGIN (site antigo embutido; `off` para não embutir)
+#   LAW_LEGACY_SITE_ORIGIN (site antigo embutido; `off` para não embutir),
+#   LAW_DEPLOY_VIA_WIREGUARD (`true` leva o SSH pelo túnel; sem ela, SSH direto. Ligue antes de fechar a porta 22 pública)
 # Layout no servidor: $LAW_PATH/{releases/<sha>, current -> releases/<sha>, shared/{api,web,migrate}.env, shared/deploy.env opcional}
 
 on:
@@ -149,11 +150,15 @@ jobs:
         env:
           GITHUB_TOKEN: ''
           NEXT_PUBLIC_LAW_API_BASE_URL: /api
+          LAW_RELEASE_SHA: ${{ steps.release.outputs.release }}
           LAW_WEB_FRAME_ANCESTORS: ${{ vars.LAW_FRAME_ANCESTORS || vars.LAW_DEV_FRAME_ANCESTORS }}
+          # REI-836: origens https dos logotipos das unidades (opcional; vazia, a marca da unidade fica só no nome).
+          LAW_WEB_BRAND_IMAGE_ORIGINS: ${{ vars.LAW_BRAND_IMAGE_ORIGINS }}
           LEGACY_ORIGIN: ${{ vars.LAW_LEGACY_SITE_ORIGIN || vars.LAW_DEV_LEGACY_SITE_ORIGIN }}
         run: |
           set -euo pipefail
           test -n "$LAW_WEB_FRAME_ANCESTORS" || { echo "Defina a variável LAW_FRAME_ANCESTORS no environment $ENVIRONMENT." >&2; exit 1; }
+          # Site antigo embutido no círculo "Antigo". O DEV mantém o padrão histórico; os demais ambientes declaram ou desligam (off).
           if [ -z "$LEGACY_ORIGIN" ]; then
             if [ "$ENVIRONMENT" = law-dev ]; then LEGACY_ORIGIN=https://dev.ios1vcrime.com.br
             else echo "Defina LAW_LEGACY_SITE_ORIGIN no environment $ENVIRONMENT (ou 'off' para não embutir o site antigo)." >&2; exit 1; fi
@@ -196,6 +201,8 @@ jobs:
       BASE: ${{ secrets.LAW_PATH || secrets.LAW_DEV_PATH }}
       WEB_ORIGIN: ${{ vars.LAW_WEB_ORIGIN || vars.LAW_DEV_WEB_ORIGIN }}
       FRAME_ORIGIN: ${{ vars.LAW_FRAME_ANCESTORS || vars.LAW_DEV_FRAME_ANCESTORS }}
+      VIA_WIREGUARD: ${{ vars.LAW_DEPLOY_VIA_WIREGUARD == 'true' }}
+      # ConnectTimeout curto: sem ele, um servidor que não responde prende o passo por ~2 min antes de falhar.
       SSH_OPTS: -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4
     steps:
       - name: Conferir entradas da publicação
@@ -211,6 +218,7 @@ jobs:
           fi
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.VIA_WIREGUARD == 'true'
         with:
           ref: ${{ github.sha }}
           sparse-checkout: |
@@ -218,6 +226,7 @@ jobs:
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Isolar helper WireGuard em RUNNER_TEMP
+        if: env.VIA_WIREGUARD == 'true'
         env:
           WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
         run: |
@@ -236,9 +245,10 @@ jobs:
           name: ${{ needs.build.outputs.bundle }}
           path: ${{ runner.temp }}/law-bundle/
 
-      # A porta 22 pública só aceita um IP allowlist + a sub-rede WireGuard. O runner do GitHub
-      # entra por UDP 51820 e fala SSH com 10.222.231.1 (mesmo desenho do deploy da Vara).
+      # Para quando a porta 22 pública estiver restrita: o runner entra por UDP 51820 e fala SSH pelo túnel.
+      # Desligado por padrão, porque o SSH direto é o caminho em uso (REI-925).
       - name: Alcançar o servidor pelo WireGuard
+        if: env.VIA_WIREGUARD == 'true'
         env:
           WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
           WG_CLIENT_PRIVATE_KEY: ${{ secrets.WG_CLIENT_PRIVATE_KEY }}
@@ -260,32 +270,39 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$KEY_B64" && test -n "$KNOWN_HOSTS" || { echo "Faltam LAW_SSH_KEY_B64 ou LAW_SSH_KNOWN_HOSTS no environment $ENVIRONMENT." >&2; exit 1; }
-          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_HOST_PUBLIC"
-          test -f "$WG_HELPER"
           install -d -m 700 ~/.ssh
           printf '%s' "$KEY_B64" | base64 -d > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
-          python3 "$WG_HELPER" remap-known-hosts
-          echo "SSH_HOST=$DEPLOY_HOST" >> "$GITHUB_ENV"
+          if [ "$VIA_WIREGUARD" = true ]; then
+            test -n "$DEPLOY_HOST" && test -n "$DEPLOY_HOST_PUBLIC" && test -f "$WG_HELPER"
+            python3 "$WG_HELPER" remap-known-hosts
+            echo "SSH_HOST=$DEPLOY_HOST" >> "$GITHUB_ENV"
+          fi
 
+      # O SSH do servidor já ficou fora do alcance do runner por alguns minutos (13/12/2026: "Connection timed out" na
+      # porta 22, e o run seguinte passou sem mudança nenhuma). Antes de enviar ou ativar, espera o servidor voltar com
+      # tentativas espaçadas (~4 min no total), e só então falha, com uma mensagem que aponta onde olhar.
       - name: Conferir acesso SSH
         run: |
           set -uo pipefail
           for wait in 0 15 30 45 60 90; do
             sleep "$wait"
             if ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" true; then echo "SSH ok."; exit 0; fi
-            echo "::warning::Sem resposta do SSH pelo túnel WireGuard; nova tentativa."
+            echo "::warning::Sem resposta do SSH do servidor; nova tentativa."
           done
-          echo "O servidor não aceitou SSH pelo WireGuard depois de 6 tentativas (~4 min). Confira se o peer" \
-            "10.222.231.4 está em /etc/wireguard/wg0.conf, se UDP 51820 responde e se WG_CLIENT_PRIVATE_KEY" \
-            "está no environment $ENVIRONMENT. Nada foi publicado." >&2
+          if [ "$VIA_WIREGUARD" = true ]; then
+            echo "Túnel WireGuard: confira se o peer do CI está no servidor, se UDP 51820 responde e se WG_CLIENT_PRIVATE_KEY está no environment $ENVIRONMENT." >&2
+          fi
+          echo "O servidor não aceitou SSH depois de 6 tentativas (~4 min). Confira se a VPS está no ar e se o firewall" \
+            "libera a porta 22 para os IPs do GitHub Actions; depois rode o workflow de novo. Nada foi publicado." >&2
           exit 1
 
       - name: Enviar release
         if: env.MODE == 'deploy'
         run: |
           set -euo pipefail
+          # O rsync é idempotente (a pasta da release só vale depois da troca de `current`): uma queda no meio repete.
           for attempt in 1 2 3; do
             rsync -az --delete -e "ssh $SSH_OPTS" "$RUNNER_TEMP/law-bundle/" "$SSH_USER@$SSH_HOST:$BASE/releases/$RELEASE/" && exit 0
             echo "::warning::rsync falhou (tentativa $attempt de 3)."
@@ -296,12 +313,14 @@ jobs:
       - name: Migrar, ativar e conferir
         env:
           APPLY_MIGRATIONS: ${{ inputs.apply_migrations }}
+          # Trava de dados (REI-926): fora do DEV, nenhuma migração pode apagar dado, e há backup antes de mudar o banco.
+          PROTECT_DATA: ${{ inputs.environment != 'law-dev' }}
         run: |
           set -euo pipefail
           ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
-            bash -s -- "$BASE" "$RELEASE" "$MODE" "$APPLY_MIGRATIONS" <<'ACTIVATE_RELEASE'
+            bash -s -- "$BASE" "$RELEASE" "$MODE" "$APPLY_MIGRATIONS" "$PROTECT_DATA" <<'ACTIVATE_RELEASE'
           set -euo pipefail
-          base="$1"; release="$2"; mode="$3"; apply="$4"; dir="$base/releases/$release"
+          base="$1"; release="$2"; mode="$3"; apply="$4"; protect="${5:-true}"; dir="$base/releases/$release"
           for file in api.env web.env migrate.env; do
             test -f "$base/shared/$file" || { echo "Falta $base/shared/$file" >&2; exit 1; }
           done
@@ -316,6 +335,7 @@ jobs:
               || { echo "Bundle incompleto: falta web/apps/law-web/server.js; nada foi ativado." >&2; exit 1; }
           fi
 
+          # Nomes no PM2 e portas por ambiente (shared/deploy.env, opcional; o padrão é o DEV).
           suffix=""; api_port=3401; web_port=3400
           if [ -f "$base/shared/deploy.env" ]; then
             v="$(sed -n 's/^LAW_PM2_SUFFIX=//p' "$base/shared/deploy.env" | tail -1)"; [ -n "$v" ] && suffix="-$v"
@@ -327,6 +347,8 @@ jobs:
           echo "Release anterior: ${previous:-nenhuma}"
 
           if [ "$mode" = deploy ]; then
+            # Migrações com conta própria (DDL); a aplicação usa conta sem DROP/ALTER/TRIGGER (REI-534).
+            # Primeiro a lista; só publica com apply_migrations=true (expand/contract: a release anterior precisa seguir válida).
             pending="$(cd "$dir/api" && node --env-file="$base/shared/api.env" migrate.mjs --list 2>/dev/null)" || {
               echo "Falha ao listar migrações com a conta da aplicação. Nada foi ativado." >&2
               exit 1
@@ -342,7 +364,29 @@ jobs:
             fi
             if [ -n "$pending" ]; then
               echo "Migrações pendentes:"; printf '%s\n' "$pending"
-              (cd "$dir/api" && node --env-file="$base/shared/migrate.env" migrate.mjs)
+              if [ "$protect" = false ]; then
+                (cd "$dir/api" && node --env-file="$base/shared/migrate.env" migrate.mjs)
+              else
+                # Só leitura, com a conta da aplicação: recusa aqui, antes do backup e de qualquer mudança.
+                data="$(cd "$dir/api" && node --env-file="$base/shared/api.env" migrate.mjs --check-data)" || {
+                  echo "Publicação interrompida pela trava de dados. Banco e sistema continuam como estavam." >&2; exit 1
+                }
+                case "$data" in
+                  novo) echo "Banco novo, sem tabelas: não há dado a proteger nem backup a fazer." ;;
+                  com-dados)
+                    # O wrapper é de dono root e sem argumentos (install-ops.sh); este usuário não lê a cópia nem a credencial.
+                    backup="/usr/local/sbin/fokus-law-backup$suffix"
+                    result="$(sudo -n "$backup")" || {
+                      echo "O backup antes da migração falhou ($backup). Nada foi publicado." >&2; exit 1
+                    }
+                    printf '%s\n' "$result"
+                    grep -q '^Backup concluído: ' <<<"$result" || {
+                      echo "O backup antes da migração não foi confirmado ($backup). Nada foi publicado." >&2; exit 1
+                    } ;;
+                  *) echo "A trava de dados não respondeu como esperado. Nada foi publicado." >&2; exit 1 ;;
+                esac
+                (cd "$dir/api" && node --env-file="$base/shared/migrate.env" migrate.mjs --protect-data)
+              fi
               echo "MIGRATIONS=$(printf '%s' "$pending" | tr '\n' ' ')"
             else
               echo "Nenhuma migração pendente."
@@ -354,6 +398,8 @@ jobs:
           ln -sfn "$dir" "$base/current.next" && mv -Tf "$base/current.next" "$base/current"
           touch "$dir"
 
+          # Recarga sem derrubar: o ecosystem da release aponta para a própria pasta e a API avisa `ready` depois do listen.
+          # Se o PM2 mantiver a pasta antiga (versões que não trocam o cwd no reload), cai para delete + start.
           pm2 startOrReload "$dir/ecosystem.config.cjs" --update-env
           sleep 2
           assumed="$(pm2 jlist | node -e '
@@ -404,10 +450,12 @@ jobs:
         if: env.WEB_ORIGIN != ''
         run: |
           set -euo pipefail
+          # O Bot Fight Mode do Cloudflare desafia o curl do CI, então a conferência roda no próprio servidor, pelo nginx do vhost.
           ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" \
             bash -s -- "$WEB_ORIGIN" "$FRAME_ORIGIN" <<'REMOTE'
           set -euo pipefail
           origin="$1"; frame="$2"; host="${origin#https://}"; host="${host%%/*}"
+          # Certificado de origem do Cloudflare: válido só atrás do proxy, por isso -k no loopback.
           local_curl() { curl -fsS -k --resolve "$host:443:127.0.0.1" "$@"; }
           local_curl "$origin/api/health/ready"
           headers="$(local_curl -D - -o /dev/null -H "Sec-Fetch-Dest: iframe" -H "Referer: $frame/" "$origin/signed-out")"
@@ -418,9 +466,7 @@ jobs:
 
       - name: Registrar evidência do ensaio DEV
         id: rehearsal
-        if: inputs.record_rehearsal && env.MODE == 'deploy' && (github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/heads/release/law-develop-')) && steps.publication.outcome == 'success'
-        env:
-          SOURCE_REF: ${{ github.ref }}
+        if: inputs.record_rehearsal && env.MODE == 'deploy' && github.ref == 'refs/heads/develop' && steps.publication.outcome == 'success'
         run: printf '%s\n' "$RELEASE" > "$RUNNER_TEMP/law-dev-rehearsal.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.rehearsal.outcome == 'success'
@@ -444,7 +490,7 @@ jobs:
         run: rm -f ~/.ssh/id_ed25519
 
       - name: Encerrar WireGuard
-        if: always()
+        if: always() && env.VIA_WIREGUARD == 'true'
         env:
           WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
         run: |

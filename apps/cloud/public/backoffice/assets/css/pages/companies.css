@@ -37,3 +37,15 @@ html[data-role="admin"] .backoffice-list-drawer .backoffice-companies-drawer-sta
 .backoffice-companies-page #company-query::placeholder {
     opacity: 1;
 }
+
+/* Nome da empresa como link para a ficha. */
+html[data-role="admin"] .backoffice-companies-page .backoffice-record-link {
+    color: var(--backoffice-list-ink);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--backoffice-list-line);
+    text-underline-offset: 3px;
+}
+html[data-role="admin"] .backoffice-companies-page .backoffice-record-link:hover {
+    text-decoration-color: currentColor;
+}

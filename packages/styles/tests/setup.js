@@ -38,10 +38,8 @@ window.cancelAnimationFrame = window.cancelAnimationFrame || ((id) => clearTimeo
 // ativa visível durante a navegação por teclado).
 Element.prototype.scrollIntoView = Element.prototype.scrollIntoView || (() => {});
 
-// jsdom não implementa URL.createObjectURL/revokeObjectURL (js/file-upload-advanced.js
-// usa pra gerar thumbnail de imagem a partir do File selecionado).
-if (!window.URL.createObjectURL) {
-  let counter = 0;
-  window.URL.createObjectURL = vi.fn(() => `blob:mock-${(counter += 1)}`);
-  window.URL.revokeObjectURL = vi.fn();
-}
+// Miniatura de imagem (js/file-upload-advanced.js): o endereço é sempre fictício. O jsdom não implementa
+// createObjectURL, e a versão que o Vitest põe no lugar não lê os arquivos do jsdom 31.3.
+let objectUrlCounter = 0;
+window.URL.createObjectURL = vi.fn(() => `blob:mock-${(objectUrlCounter += 1)}`);
+window.URL.revokeObjectURL = vi.fn();

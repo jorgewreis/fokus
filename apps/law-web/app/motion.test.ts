@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { HOLD_TO_MOVE_MS } from '../lib/press-hold';
 
 const APP = fileURLToPath(new URL('.', import.meta.url));
 const cssFiles = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -50,6 +51,10 @@ describe('motion scale', () => {
     const cycles = cssFiles(APP).flatMap((file) => [...readFileSync(file, 'utf8').matchAll(/(--[\w-]+)\s*:\s*var\(\s*\1\s*[,)]/g)]
       .map((match) => `${file.slice(APP.length).replaceAll('\\', '/')}: ${match[1]}`));
     expect(cycles).toEqual([]);
+  });
+
+  it('fills the hold bar in the same time the card takes to come loose', () => {
+    expect(readFileSync(join(APP, 'typography.css'), 'utf8')).toContain(`--law-motion-duration-hold: ${HOLD_TO_MOVE_MS}ms;`);
   });
 
   it('keeps the shortest steps on the Fokus Styles scale', () => {

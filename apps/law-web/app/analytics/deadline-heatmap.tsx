@@ -80,7 +80,7 @@ export function DeadlineHeatmap({ days, labelledBy }: { days: CentralDeadlineDay
           {steps.map((step) => <li key={step.label}><i style={{ background: step.color }} aria-hidden="true" />{step.label} {step.label === '1' ? 'prazo' : 'prazos'}</li>)}
           <li><i className="heatmap__late-sample" style={{ background: 'var(--law-chart-status-critical)' }} aria-hidden="true" />Prazo passou com tarefa aberta</li>
         </ul>
-        <button type="button" className="fs-btn heatmap__toggle" aria-expanded={table} aria-controls={tableId} onClick={() => setTable((open) => !open)}>
+        <button type="button" className="fs-btn act-step heatmap__toggle" aria-expanded={table} aria-controls={tableId} onClick={() => setTable((open) => !open)}>
           {table ? 'Ocultar tabela' : 'Ver em tabela'}
         </button>
       </div>
@@ -107,7 +107,7 @@ export function DeadlineMapCard({ spaceId, index }: { spaceId: string; index: nu
   const { days, failed } = useCentralDeadlines(`/workspaces/${encodeURIComponent(spaceId)}`, MAP_DAYS);
   const head = 'analytics-deadline-map';
   return (
-    <section className="analytics__card fs-card analytics__card--heatmap" style={stagger(index)} aria-labelledby={head}>
+    <section className="analytics__card law-glass fs-card analytics__card--heatmap" style={stagger(index)} aria-labelledby={head}>
       <CardHead id={head} title={MAP_TITLE} subtitle={`Tarefas com prazo em cada dia dos últimos ${MAP_DAYS} dias, hoje incluído`}>
         {days && <ChartExportMenu title={MAP_TITLE} />}
       </CardHead>

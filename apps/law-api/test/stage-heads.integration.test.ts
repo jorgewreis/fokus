@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLawDatabase } from '../src/database.js';
 import { ExpeditionService } from '../src/expeditions.js';
 import { ProcessService } from '../src/processes.js';
+import { earlierSignatureRequest } from './helpers/earlier-signature-request.js';
 import { SignatureService } from '../src/signatures.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
@@ -118,9 +119,8 @@ integration('stage head writer in isolated MySQL', { timeout: 30_000 }, () => {
     await pool.execute(`INSERT INTO law_user_unit_role_profiles (issuer, subject, organization_id, unit_id, profile_key, role_code)
       VALUES (?, ?, ?, ?, 'judge', 'judge')`, [issuer, judge.subject, org, unit]);
     const signatures = new SignatureService(pool);
-    await signatures.saveSettings(session('lead-synthetic', unit), space, { signerSubject: judge.subject, systemName: 'Sistema sintético' });
     const taskId = sigTasks[unit]!;
-    await service.transitionTask(session('server-synthetic', unit), 'server', space, taskId, 'awaiting_signature');
+    await earlierSignatureRequest(pool, session('server-synthetic', unit), space, taskId, { signerSubject: judge.subject, systemName: 'Sistema sintético' });
     const before = await head(unit, taskId);
     expect(before?.target).toBe('awaiting_signature');
     const request = (await signatures.pending(judge, 'judge', space)).find((item) => item.workItemId === taskId);

@@ -1,17 +1,30 @@
 name: Fokus Law — deploy PRODUÇÃO
 
-# Só manual, pela main, e com aprovação no environment "law-prod". Nenhum push dispara este workflow.
-#   - ref precisa ser SHA completo ou tag law-vX.Y.Z na main, com ensaio do mesmo SHA no DEV e CI aplicável verde;
-#   - migrações pendentes só são aplicadas com apply_migrations=true; o padrão lista e para;
-#   - o bundle publicado fica guardado como artefato do run por 14 dias.
+# Pushes relevantes em main promovem automaticamente somente o mesmo conteúdo já ensaiado no DEV, com CI aplicável
+# verde. O gate falha fechado se o SHA ensaiado não for idêntico à árvore integrada em main. workflow_dispatch continua
+# disponível para publicação/reversão explícita. Migrações são listadas antes de aplicar; o bundle fica por 14 dias.
 # Endereço de produção: https://law.fokuscloud.com.br (decisão do Jorge, 13/12/2026). Não há staging: o ensaio é o DEV
-# com o mesmo SHA. Nada vai a produção sem o ok explícito do Jorge, dado na aprovação do environment.
+# com o mesmo SHA. O deploy automático exige secrets e pré-requisitos operacionais provisionados; o checklist REI-694 continua aplicável.
 # Segredos do environment: LAW_SSH_KEY_B64, LAW_SSH_HOST, LAW_SSH_USER, LAW_SSH_KNOWN_HOSTS, LAW_PATH.
 # Variáveis: LAW_WEB_ORIGIN=https://law.fokuscloud.com.br, LAW_FRAME_ANCESTORS=https://law.fokuscloud.com.br (o site da
 # Vara passa a ser servido pelo próprio Law; ios1vcrime.com.br redireciona para lá, decisão de 13/12/2026),
 # LAW_LEGACY_SITE_ORIGIN (off, salvo endereço próprio para o site antigo).
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/law-api/**'
+      - 'apps/law-web/**'
+      - 'packages/**'
+      - 'deploy/law-dev/**'
+      - 'scripts/deploy/**'
+      - 'scripts/ci/law-promotion.mjs'
+      - '.github/workflows/law-dev-deploy.yml'
+      - '.github/workflows/law-deploy.yml'
+      - '.github/workflows/law-api-ci.yml'
+      - '.github/workflows/law-web-ci.yml'
+      - '.github/workflows/law-prod-deploy.yml'
   workflow_dispatch:
     inputs:
       ref:
@@ -27,13 +40,20 @@ on:
         type: boolean
         default: false
       confirmacao:
-        description: 'Digite exatamente: publicar em producao'
+        description: 'Para publicação manual, digite exatamente: publicar em producao'
         type: string
-        required: true
+        required: false
+        default: ''
 
 permissions:
   contents: read
   actions: read
+
+# Fila do fluxo inteiro, da construção à publicação: sem ela, um commit antigo que constrói devagar publicaria por cima
+# do mais novo. O nome difere do grupo do job publish (law-deploy-<ambiente>), senão o fluxo esperaria por si mesmo.
+concurrency:
+  group: law-prod-fluxo
+  cancel-in-progress: false
 
 jobs:
   confirmar:
@@ -42,11 +62,20 @@ jobs:
     outputs:
       sha: ${{ steps.politica.outputs.sha }}
     steps:
-      - env:
+      - name: Conferir evento e confirmação manual
+        env:
           CONFIRMACAO: ${{ inputs.confirmacao }}
+          ROLLBACK_TO: ${{ inputs.rollback_to }}
         run: |
+          set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main || { echo "Acione este workflow pela main." >&2; exit 1; }
-          test "$CONFIRMACAO" = "publicar em producao" || { echo "Confirmação ausente ou diferente de 'publicar em producao'. Nada foi feito." >&2; exit 1; }
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            if [ -n "$ROLLBACK_TO" ]; then
+              : # A reversão manual continua disponível sem confirmação de publicação nova.
+            else
+              test "$CONFIRMACAO" = "publicar em producao" || { echo "Confirmação ausente ou diferente de 'publicar em producao'. Nada foi feito." >&2; exit 1; }
+            fi
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: inputs.rollback_to == ''
         with:
@@ -85,7 +114,7 @@ jobs:
       environment: law-prod
       source_artifact: ${{ inputs.rollback_to == '' && format('law-src-{0}', needs.confirmar.outputs.sha) || '' }}
       release_sha: ${{ inputs.rollback_to == '' && needs.confirmar.outputs.sha || '' }}
-      rollback_to: ${{ inputs.rollback_to }}
-      apply_migrations: ${{ inputs.apply_migrations }}
+      rollback_to: ${{ inputs.rollback_to || '' }}
+      apply_migrations: ${{ github.event_name == 'push' && true || inputs.apply_migrations }}
       keep_artifact: true
     secrets: inherit

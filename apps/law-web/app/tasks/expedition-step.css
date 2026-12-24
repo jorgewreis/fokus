@@ -1,0 +1,10 @@
+.expedition-step { display: grid; gap: 5px; min-width: 0; color: var(--law-ink); font-size: 12.5px; font-weight: 400; line-height: 1.35; text-align: left; }
+.expedition-step__track { display: flex; gap: 3px; width: 100%; max-width: 220px; }
+.expedition-step__track i { flex: 1; height: 5px; border-radius: 999px; background: color-mix(in srgb, var(--law-primary) 16%, transparent); }
+.expedition-step__track .is-done { background: var(--law-primary); }
+/* A etapa atual: metade preenchida, para não depender só do tom. */
+.expedition-step__track .is-current { background: linear-gradient(90deg, var(--neon, var(--law-primary)) 50%, color-mix(in srgb, var(--law-primary) 16%, transparent) 50%); }
+.expedition-step__track .is-share { background: linear-gradient(90deg, var(--law-primary) var(--share), color-mix(in srgb, var(--law-primary) 16%, transparent) var(--share)); }
+.expedition-step__text { overflow-wrap: anywhere; }
+.expedition-step__text b { margin-right: 4px; font-weight: 600; }
+.expedition-step--done { color: var(--law-ink-soft); }

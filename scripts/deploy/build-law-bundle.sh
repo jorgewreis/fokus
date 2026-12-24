@@ -55,5 +55,8 @@ test -f "$out/web/apps/law-web/server.js" || {
 }
 
 cp deploy/law-dev/ecosystem.config.cjs "$out/ecosystem.config.cjs"
-git rev-parse HEAD > "$out/REVISION"
+# Em produção a fonte chega como pacote (git archive), sem .git: a versão vem de LAW_RELEASE_SHA.
+revision="${LAW_RELEASE_SHA:-$(git rev-parse HEAD)}"
+[[ "$revision" =~ ^[0-9a-f]{40}$ ]] || { echo "Versão da release inválida: informe LAW_RELEASE_SHA (SHA completo)." >&2; exit 1; }
+printf '%s\n' "$revision" > "$out/REVISION"
 echo "Bundle pronto em $out"

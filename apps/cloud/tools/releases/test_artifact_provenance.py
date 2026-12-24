@@ -20,7 +20,8 @@ class Evidence(unittest.TestCase):
         self.sha='a'*40
         self.environment={'GITHUB_EVENT_NAME':'workflow_dispatch','GITHUB_REF':'refs/heads/main',
             'EXPECTED_CANDIDATE':self.sha,'GITHUB_SHA':self.sha,'GITHUB_WORKFLOW_SHA':self.sha,
-            'GITHUB_REPOSITORY':'example/project','GITHUB_REPOSITORY_ID':'123','GH_TOKEN':'synthetic'}
+            'GITHUB_REPOSITORY':'example/project','GITHUB_REPOSITORY_ID':'123',
+            'GITHUB_RUN_ID':'12','GITHUB_RUN_ATTEMPT':'1','GH_TOKEN':'synthetic'}
         self.patches=[patch.object(provenance,'EXECUTOR_ROOT',self.source),
                       patch.object(provenance.derived_assets,'source_snapshot',return_value=(self.sha,b'',{})),
                       patch.object(provenance.publication_gate,'GitHub',return_value=object()),
@@ -60,7 +61,7 @@ class Evidence(unittest.TestCase):
     def test_changed_or_unapproved_workflow_is_rejected(self):
         self.mocks[3].side_effect=[(42,1),(43,1)]
         with self.assertRaisesRegex(ValueError,'validation_changed'):self.compare()
-        self.environment['GITHUB_EVENT_NAME']='push'
+        self.environment['GITHUB_EVENT_NAME']='pull_request'
         with self.assertRaises(provenance.publication_gate.GateError):self.compare()
     def test_untrusted_repository_context_is_rejected_before_network(self):
         self.environment['GITHUB_REPOSITORY']='attacker/project'

@@ -1,6 +1,6 @@
 'use client';
 
-import type { LawProcessListItem } from '@fokus/contracts';
+import type { LawProcessList } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { LoadingState, PageShell } from '@fokus/ui';
@@ -20,7 +20,7 @@ import '../tasks/tasks.css';
 export function ProcessPage({ cnj }: { cnj: string }) {
   const { authorization } = useLawSession();
   const permissions = authorization?.permissions ?? [];
-  const found = useQuery({ ...lawQuery<{ processes: LawProcessListItem[] }>(`/processes?q=${encodeURIComponent(cnj)}&limit=5`) });
+  const found = useQuery({ ...lawQuery<LawProcessList>(`/processes?q=${encodeURIComponent(cnj)}&limit=5`) });
   const item = found.data?.processes.find((process) => process.cnj === cnj) ?? null;
   const reload = () => void invalidateLaw('/processes');
 
@@ -30,13 +30,13 @@ export function ProcessPage({ cnj }: { cnj: string }) {
       <PageShell className="process-page">
         <h1>Processo {cnj}</h1>
         <p className="panel-error" role="alert">{found.isError ? 'Não foi possível carregar o processo. Tente de novo em instantes.' : 'Processo não encontrado no acervo da unidade, ou fora do sigilo do seu perfil.'}</p>
-        <Link className="fs-btn" href="/processos/acervo">Voltar ao acervo</Link>
+        <Link className="fs-btn act-back" href="/processos/acervo">Voltar ao acervo</Link>
       </PageShell>
     );
   }
 
   return (
-    <PageShell className="process-page">
+    <PageShell className="process-page process-scope">
       <header className="pd-head process-page__cover">
         <div className="pd-title">
           <p className="process-page__crumb"><Link href={`/processos/acervo?cnj=${encodeURIComponent(item.cnj)}`}>Acervo</Link></p>

@@ -209,7 +209,9 @@ class CompanyAdminTest extends TestCase
         ]);
 
         $this->actingAs($admin, 'platform')->getJson('/api/backoffice/search?q=Beta')
-            ->assertOk()->assertJsonCount(1, 'groups.0.items')->assertJsonCount(2, 'groups.1.items')->assertJsonCount(1, 'groups.2.items');
+            ->assertOk()->assertJsonCount(1, 'groups.0.items')->assertJsonCount(2, 'groups.1.items')->assertJsonCount(1, 'groups.2.items')
+            // A empresa encontrada abre a ficha dela, não a lista filtrada.
+            ->assertJsonPath('groups.0.items.0.href', '/backoffice/empresa?id='.$companyId);
 
         foreach (['platform.companies.view', 'platform.users.view', 'platform.subscriptions.manage'] as $index => $permission) {
             DB::table('platform_role_permissions')->where('platform_role_id', $admin->platform_role_id)

@@ -17,6 +17,8 @@ const manager = {
   ...signedIn,
   'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.catalog.manage'] } },
   'GET /workspaces/space/sectors': { status: 200, body: sectors },
+  'GET /sector-move-acts': { status: 200, body: { entrySectorId: 's-cartorio', sectors: [{ id: 's-cartorio', name: 'Cartório' }, { id: 's-gabinete', name: 'Gabinete' }, { id: 's-custodia', name: 'Central de Custódia' }],
+    acts: [{ act: 'Despacho', enabled: true, sectorId: 's-cartorio', sectorArchived: false, templateId: null, movements: [], uses: 0 }, { act: 'Conclusão', enabled: true, sectorId: 's-gabinete', sectorArchived: false, templateId: null, movements: [], uses: 0 }, { act: 'Auto de prisão', enabled: true, sectorId: null, sectorArchived: false, templateId: null, movements: [], uses: 0 }] } },
   'GET /workspaces/space/members': { status: 200, body: members },
   'PUT /workspaces/space/sectors/s-gabinete': { status: 200, body: { ...sectors[1], responsible: person('ana', 'Ana Sintética') } },
   'DELETE /workspaces/space/sectors/s-cartorio': { status: 204 },
@@ -122,4 +124,20 @@ test('shows no permission with only the expedition catalog permission (REI-702)'
   await mockApi(page, { ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage'] } } });
   await page.goto('/sistema/setores');
   await expect(page.getByText('Sem permissão para configurar os setores')).toBeVisible();
+});
+
+test('changes the entry sector and points to the acts screen (REI-932)', async ({ page }) => {
+  const rules = manager['GET /sector-move-acts'].body;
+  const calls = await mockApi(page, {
+    ...manager,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.catalog.manage', 'work.catalog.manage'] } },
+    'PUT /process-sectors/entry': { status: 200, body: { sectors: rules.sectors, entrySectorId: 's-custodia' } },
+  });
+  await page.goto('/sistema/setores');
+  const panel = page.getByRole('region', { name: 'Movimentação dos processos' });
+  await panel.getByLabel('Setor inicial').selectOption('s-custodia');
+  await expect(panel.getByLabel('Setor inicial')).toHaveValue('s-custodia');
+  expect(calls.find((call) => call.key === 'PUT /process-sectors/entry')?.body).toEqual({ sectorId: 's-custodia' });
+  await panel.getByRole('link', { name: 'Expedições, Atos' }).click();
+  await expect(page.getByRole('heading', { name: 'Atos', level: 1 })).toBeVisible();
 });

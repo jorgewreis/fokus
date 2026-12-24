@@ -8,7 +8,7 @@ a=sys.modules['generation_activation'];gate=sys.modules['publication_gate']; der
 # Only repository snapshot is synthetic here. Context enforcement is the real GitHub gate.
 with patch.object(derived,'source_snapshot',return_value=('a'*40,None,None)),patch.dict(os.environ,{},clear=True),patch.object(gate.urllib.request,'urlopen',side_effect=AssertionError('network forbidden')):
  try:a.publication_gate_policy(pathlib.Path('a'*40),pathlib.Path('b'*40),False);raise AssertionError('missing auth allowed')
- except RuntimeError as e:assert str(e)=='Manual dispatch required'
+ except RuntimeError as e:assert str(e)=='Automatic push or manual dispatch required'
 assert before==sys.path;checks.append('real activation-to-GitHub context gate rejects missing auth without network')
 for n in m.DEPENDENCY_DIGESTS:sys.modules.pop(n,None)
 with tempfile.TemporaryDirectory() as td:

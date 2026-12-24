@@ -474,7 +474,8 @@ test('Planos: atualização da lista com o foco numa linha mantém o foco nela',
     await page.goto('/backoffice/planos');
     await expect(page.locator('#plan-list tr')).toHaveCount(3);
     const details = page.getByRole('button', { name: 'Ver detalhes do plano Antigo', exact: true });
-    await tabUntil(page, details, { limit: 24 });
+    // As seis áreas e as quatro páginas do Catálogo vêm antes do conteúdo.
+    await tabUntil(page, details, { limit: 26 });
     // Um redesenho vindo de fora (filtro reenviado) recria todas as linhas da lista.
     state.plans.unshift(plan('PLN_NOVO', 'Novo', 'law-novo', 'ativo', 'publicado'));
     await page.locator('#plan-filter-form').evaluate((form) => form.requestSubmit());

@@ -31,9 +31,6 @@ export const LAW_CONFIDENTIALITY_LABELS = Object.freeze([
 export const confidentialityLabel = (level) => (
   LAW_CONFIDENTIALITY_LABELS[Number(level)] ?? 'Desconhecido'
 );
-export const WORK_ITEM_FIELD_TYPES = Object.freeze([
-  'text', 'integer', 'decimal', 'date', 'boolean', 'single_select', 'multi_select',
-]);
 export const WORKFLOW_STAGE_CATEGORIES = Object.freeze(['open', 'active', 'completed', 'cancelled']);
 export const TASK_ASSIGNMENT_MODES = Object.freeze(['manual', 'rule', 'lottery', 'self_claim']);
 export const EXPEDITION_PRIORITIES = Object.freeze(['low', 'medium', 'high', 'urgent', 'critical']);
@@ -83,11 +80,17 @@ export const lawExpeditionSchema = {
       type: { type: 'string', minLength: 1, maxLength: 120 }, stage: { type: 'string', minLength: 1, maxLength: 80 },
       assigneeSubject: { type: ['string', 'null'], minLength: 1, maxLength: 255 }, dueAt: { type: 'string', format: 'date-time' },
     } } },
+    upcoming: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['position', 'step', 'title', 'dueInDays', 'deadlineRule'], properties: {
+      position: { type: 'integer', minimum: 1 }, step: { type: 'integer', minimum: 1 }, title: { type: 'string', maxLength: 500 }, dueInDays: { type: 'integer' }, deadlineRule: { type: ['string', 'null'] },
+    } } },
+    questions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['position', 'text', 'options', 'answer', 'changeable'], properties: {
+      position: { type: 'integer', minimum: 1 }, text: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, answer: { type: ['integer', 'null'] }, changeable: { type: 'boolean' },
+    } } },
   },
 };
 
 /**
- * Resultado das condições de uma tarefa condicional dadas as respostas (true = sim, false = não, ausente = sem resposta).
+ * Resultado das condições de uma tarefa condicional dadas as respostas (a opção escolhida; ausente = sem resposta).
  * "e" é avaliado antes de "ou". Devolve true (entra), false (não entra) ou undefined (falta resposta para decidir).
  */
 export function evaluateTemplateConditions(conditions, answers) {
@@ -99,7 +102,7 @@ export function evaluateTemplateConditions(conditions, answers) {
   const results = groups.map((group) => {
     const values = group.map((condition) => {
       const answer = answers[condition.question - 1];
-      return answer === undefined || answer === null ? undefined : answer === (condition.answer === 'yes');
+      return answer === undefined || answer === null ? undefined : templateAnswer(answer) === templateCondition(condition).option;
     });
     if (values.includes(false)) return false;
     return values.includes(undefined) ? undefined : true;
@@ -107,6 +110,20 @@ export function evaluateTemplateConditions(conditions, answers) {
   if (results.includes(true)) return true;
   return results.includes(undefined) ? undefined : false;
 }
+
+export const YES_NO_OPTIONS = Object.freeze(['Sim', 'Não']);
+export const templateQuestion = (question) => (typeof question === 'string' ? { text: question, options: YES_NO_OPTIONS } : question);
+export const templateCondition = ({ question, option, answer, join }) => ({ question, option: option ?? (answer === 'no' ? 2 : 1), ...(join ? { join } : {}) });
+export const templateAnswer = (answer) => (answer === true ? 1 : answer === false ? 2 : answer);
+export function templateSteps(tasks) {
+  let step = 0;
+  return tasks.map((task, index) => (index > 0 && task.startsWithPrevious ? step : (step += 1)));
+}
+
+const templateQuestionSchema = { anyOf: [{ type: 'string', minLength: 1, maxLength: 200 }, { type: 'object', additionalProperties: false, required: ['text', 'options'], properties: {
+  text: { type: 'string', minLength: 1, maxLength: 200 },
+  options: { type: 'array', minItems: 2, maxItems: 10, items: { type: 'string', minLength: 1, maxLength: 80 } },
+} }] };
 
 export const lawExpeditionTemplateRegistrationSchema = {
   type: 'object', additionalProperties: false,
@@ -117,18 +134,24 @@ export const lawExpeditionTemplateRegistrationSchema = {
       type: 'object', additionalProperties: false, required: ['title', 'dueInDays'], properties: {
         title: { type: 'string', minLength: 1, maxLength: 500 },
         dueInDays: { type: 'integer', minimum: 1, maximum: 3650 },
+        taskModelId: { type: 'string', format: 'uuid' },
         entry: { type: 'string', enum: ['always', 'optional', 'conditional'] },
         question: { type: 'integer', minimum: 1, maximum: 20 },
         conditions: { type: 'array', minItems: 1, maxItems: 6, items: {
-          type: 'object', additionalProperties: false, required: ['question', 'answer'], properties: {
+          type: 'object', additionalProperties: false, required: ['question'], properties: {
             question: { type: 'integer', minimum: 1, maximum: 20 },
             answer: { type: 'string', enum: ['yes', 'no'] },
+            option: { type: 'integer', minimum: 1, maximum: 10 },
             join: { type: 'string', enum: ['and', 'or'] },
           },
         } },
+        startsWithPrevious: { type: 'boolean' },
       },
     } },
-    questions: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 200 } },
+    questions: { type: 'array', maxItems: 20, items: templateQuestionSchema },
+    minimumPriority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
+    overdueDaysPerLevel: { type: 'integer', minimum: 1, maximum: 90 },
+    draftId: { type: 'string', format: 'uuid' },
   },
 };
 
@@ -169,10 +192,6 @@ export const lawStandaloneTaskRegistrationSchema = {
     stage: { type: 'string', minLength: 1, maxLength: 80 },
     taskTypeId: { type: 'string', minLength: 1, maxLength: 64 },
     taskModelId: { type: 'string', minLength: 1, maxLength: 64 },
-    customFieldValues: { type: 'array', maxItems: 50, items: {
-      type: 'object', additionalProperties: false, required: ['fieldId', 'value'],
-      properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, value: {} },
-    } },
   },
 };
 
@@ -290,8 +309,11 @@ export const lawProcessListItemSchema = {
 };
 
 export const lawProcessListSchema = {
-  type: 'object', additionalProperties: false, required: ['processes'],
-  properties: { processes: { type: 'array', maxItems: 100, items: lawProcessListItemSchema } },
+  type: 'object', additionalProperties: false, required: ['processes', 'total', 'page', 'pageSize'],
+  properties: {
+    processes: { type: 'array', maxItems: 100, items: lawProcessListItemSchema },
+    total: { type: 'integer', minimum: 0 }, page: { type: 'integer', minimum: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 100 },
+  },
 };
 
 const lawProcessSummaryCountSchema = {
@@ -312,6 +334,28 @@ export const lawProcessSummarySchema = {
     situations: { type: 'array', maxItems: 50, items: lawProcessSummaryCountSchema },
     classes: { type: 'array', maxItems: 50, items: lawProcessSummaryCountSchema },
     generatedAt: { type: 'string', format: 'date-time' },
+  },
+};
+
+/** Série por dia do painel do Início (REI-895). Nulo é dia sem registro, nunca zero. */
+export const lawProcessDailySeriesSchema = {
+  type: 'object', additionalProperties: false, required: ['timeZone', 'from', 'to', 'days'],
+  properties: {
+    timeZone: { type: 'string' },
+    from: { type: 'string', format: 'date' },
+    to: { type: 'string', format: 'date' },
+    days: {
+      type: 'array', maxItems: 91,
+      items: {
+        type: 'object', additionalProperties: false, required: ['day', 'activeProcesses', 'dueSoonTasks', 'movements'],
+        properties: {
+          day: { type: 'string', format: 'date' },
+          activeProcesses: { type: ['integer', 'null'], minimum: 0 },
+          dueSoonTasks: { type: ['integer', 'null'], minimum: 0 },
+          movements: { type: ['integer', 'null'], minimum: 0 },
+        },
+      },
+    },
   },
 };
 
@@ -468,31 +512,12 @@ export const lawProcessDefendantRegistrationSchema = {
   },
 };
 
-/** Campo personalizado ativo vinculado a um tipo de tarefa, como o cadastro de itens o usa (REI-566). */
-export const lawTaskCustomFieldSchema = {
-  type: 'object', additionalProperties: false, required: ['id', 'code', 'name', 'fieldType', 'isRequired', 'options'],
-  properties: {
-    id: { type: 'string', minLength: 1, maxLength: 64 },
-    code: { type: 'string', minLength: 1, maxLength: 80 },
-    name: { type: 'string', minLength: 1, maxLength: 120 },
-    fieldType: { type: 'string', enum: WORK_ITEM_FIELD_TYPES },
-    isRequired: { type: 'boolean' },
-    moment: { type: 'string', enum: ['create', 'complete'] },
-    visibleWhen: { type: ['object', 'null'], additionalProperties: true },
-    options: { type: 'array', items: {
-      type: 'object', additionalProperties: false, required: ['code', 'label'],
-      properties: { code: { type: 'string', minLength: 1, maxLength: 80 }, label: { type: 'string', minLength: 1, maxLength: 80 } },
-    } },
-  },
-};
-
 export const lawTaskTypeSchema = {
   type: 'object',
   additionalProperties: false,
   required: ['organizationId', 'unitId', 'spaceId', 'id', 'code', 'name', 'workflowId', 'defaultAssignmentMode',
     'defaultAssigneeSubject'],
   properties: {
-    customFields: { type: 'array', items: lawTaskCustomFieldSchema },
     organizationId: { type: 'string', minLength: 1, maxLength: 64 },
     unitId: { type: 'string', minLength: 1, maxLength: 64 },
     spaceId: { type: 'string', minLength: 1, maxLength: 64 },
@@ -556,18 +581,6 @@ export const lawTaskCatalogSchema = {
   },
 };
 
-export const lawWorkItemCustomFieldValueSchema = {
-  oneOf: [
-    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'text' }, value: { type: 'string' } } },
-    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'integer' }, value: { type: 'integer' } } },
-    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'decimal' }, value: { type: 'number' } } },
-    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'date' }, value: { type: 'string', format: 'date' } } },
-    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'boolean' }, value: { type: 'boolean' } } },
-    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'single_select' }, value: { type: 'string' } } },
-    { type: 'object', additionalProperties: false, required: ['fieldId', 'fieldType', 'value'], properties: { fieldId: { type: 'string', minLength: 1, maxLength: 64 }, fieldType: { const: 'multi_select' }, value: { type: 'array', items: { type: 'string' } } } },
-  ],
-};
-
 export const lawWorkItemSchema = {
   type: 'object',
   additionalProperties: false,
@@ -600,7 +613,6 @@ export const lawWorkItemSchema = {
       ],
     },
     dueAt: { type: ['string', 'null'], format: 'date-time' },
-    customFieldValues: { type: 'array', items: lawWorkItemCustomFieldValueSchema },
   },
 };
 
@@ -654,7 +666,7 @@ export const isLawWorkItem = (value) => {
   if (!isRecord(value)) return false;
   const allowedKeys = new Set([
     'organizationId', 'unitId', 'spaceId', 'id', 'typeId', 'typeCode', 'workflowId', 'stageId',
-    'parentId', 'title', 'confidentialityLevel', 'assignee', 'dueAt', 'customFieldValues',
+    'parentId', 'title', 'confidentialityLevel', 'assignee', 'dueAt',
   ]);
   if (Object.keys(value).some((key) => !allowedKeys.has(key))) return false;
   if (!['organizationId', 'unitId', 'spaceId', 'id', 'typeId', 'workflowId', 'stageId']
@@ -665,94 +677,16 @@ export const isLawWorkItem = (value) => {
   if (value.assignee !== null && (!isRecord(value.assignee)
     || !nonEmptyString(value.assignee.issuer, 255) || !nonEmptyString(value.assignee.subject, 255))) return false;
   if (value.dueAt !== null && !isDateTime(value.dueAt)) return false;
-  if (value.customFieldValues !== undefined && (!Array.isArray(value.customFieldValues)
-    || !value.customFieldValues.every(isWorkItemCustomFieldValue))) return false;
   return true;
 };
 
 export const isLawTaskWorkItem = (value) => isLawWorkItem(value)
   && !['expedition', 'determination'].includes(value.typeCode) && value.assignee !== null && value.dueAt !== null;
 
-export const isWorkItemCustomFieldValue = (value) => {
-  if (!isRecord(value) || !nonEmptyString(value.fieldId, 64)
-    || !WORK_ITEM_FIELD_TYPES.includes(value.fieldType)) return false;
-  if (Object.keys(value).some((key) => !['fieldId', 'fieldType', 'value'].includes(key))) return false;
-  switch (value.fieldType) {
-    case 'text':
-    case 'single_select':
-      return typeof value.value === 'string';
-    case 'date':
-      return isCalendarDate(value.value);
-    case 'integer':
-      return Number.isSafeInteger(value.value);
-    case 'decimal':
-      return typeof value.value === 'number' && Number.isFinite(value.value);
-    case 'boolean':
-      return typeof value.value === 'boolean';
-    case 'multi_select':
-      return Array.isArray(value.value) && value.value.every((item) => typeof item === 'string');
-    default:
-      return false;
-  }
-};
-
-/** Momentos em que um campo personalizado é pedido: ao criar a tarefa ou ao concluí-la. */
-export const LAW_FIELD_MOMENTS = Object.freeze(['create', 'complete']);
-const FIELD_CONDITION_TESTS = ['equals', 'not_equals', 'filled', 'empty'];
-export const LAW_FIELD_CONDITION_MAX_DEPTH = 3;
-export const LAW_FIELD_CONDITION_MAX_LEAVES = 12;
-
-const conditionLeaves = (node, depth) => {
-  if (!isRecord(node) || depth > LAW_FIELD_CONDITION_MAX_DEPTH) return -1;
-  if (node.connector !== undefined) {
-    if (Object.keys(node).some((key) => !['connector', 'items'].includes(key))) return -1;
-    if (!['and', 'or'].includes(node.connector) || !Array.isArray(node.items) || node.items.length < 1) return -1;
-    let total = 0;
-    for (const item of node.items) {
-      const count = conditionLeaves(item, depth + 1);
-      if (count < 0) return -1;
-      total += count;
-    }
-    return total;
-  }
-  if (Object.keys(node).some((key) => !['fieldId', 'test', 'value'].includes(key))) return -1;
-  if (!nonEmptyString(node.fieldId, 64) || !FIELD_CONDITION_TESTS.includes(node.test)) return -1;
-  const needsValue = node.test === 'equals' || node.test === 'not_equals';
-  if (needsValue ? !['string', 'number', 'boolean'].includes(typeof node.value) : node.value !== undefined) return -1;
-  return 1;
-};
-
-/** Árvore de condições com conectores e/ou: no máximo 3 níveis e 12 condições, para ficar legível como frase. */
-export const isFieldCondition = (value) => {
-  const leaves = conditionLeaves(value, 1);
-  return leaves >= 1 && leaves <= LAW_FIELD_CONDITION_MAX_LEAVES;
-};
-
-const isFilled = (value) => !(value === undefined || value === null || value === '' || (Array.isArray(value) && value.length === 0));
-
-/** Avalia a condição contra os valores já informados (campo → valor). Sem condição, o campo sempre se aplica. */
-export const evaluateFieldCondition = (condition, values) => {
-  if (!condition) return true;
-  if (condition.connector !== undefined) {
-    const results = condition.items.map((item) => evaluateFieldCondition(item, values));
-    return condition.connector === 'and' ? results.every(Boolean) : results.some(Boolean);
-  }
-  const current = values[condition.fieldId];
-  if (condition.test === 'filled') return isFilled(current);
-  if (condition.test === 'empty') return !isFilled(current);
-  const matches = Array.isArray(current) ? current.includes(condition.value) : current === condition.value;
-  return condition.test === 'equals' ? matches : !matches;
-};
-
-/** Campos citados pela condição, para recusar referência a campo inexistente e ciclos. */
-export const fieldConditionFieldIds = (condition) => condition
-  ? (condition.connector !== undefined ? condition.items.flatMap(fieldConditionFieldIds) : [condition.fieldId]) : [];
-
 export const lawExpeditionTaskAdditionSchema = deepFreeze({
-  type: 'object', additionalProperties: false, required: ['title', 'dueInDays'],
+  type: 'object', additionalProperties: false, required: ['taskModelId'],
   properties: {
-    title: { type: 'string', minLength: 1, maxLength: 500 },
-    dueInDays: { type: 'integer', minimum: 0, maximum: 3650 },
+    taskModelId: { type: 'string', format: 'uuid' },
     assigneeSubject: { type: 'string', minLength: 1, maxLength: 255 },
     allocation: { type: 'string', enum: ['rule', 'lottery', 'self_claim'] },
   },
@@ -763,11 +697,6 @@ export const LAW_SIGNATURE_STAGE = 'awaiting_signature';
 
 const signerSubject = { type: 'string', minLength: 1, maxLength: 255 };
 const signatureSystem = { type: 'string', minLength: 1, maxLength: 120 };
-
-/** What a request may say besides the stage. There is deliberately no field for a document. */
-export const lawSignatureChoiceSchema = deepFreeze({
-  type: 'object', additionalProperties: false, properties: { signerSubject, systemName: signatureSystem },
-});
 
 export const lawSignatureSettingsSchema = deepFreeze({
   type: 'object', additionalProperties: false, required: ['signerSubject', 'systemName'],
@@ -854,7 +783,6 @@ export const expeditionWorkspacePreset = deepFreeze({
     { code: 'backlog', name: 'Backlog', kind: 'backlog' },
     { code: 'operational-board', name: 'Quadro operacional', kind: 'kanban', columns: ['pending', 'in_progress', 'awaiting_signature', 'completed'] },
   ],
-  customFields: [],
 });
 
 export const initialTaskCatalogPreset = deepFreeze({
@@ -1010,7 +938,7 @@ export const lawTaskListQuerySchema = {
     stage: { type: 'string', minLength: 1, maxLength: 80 },
     assignee: { type: 'string', minLength: 1, maxLength: 255 },
     priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
-    sort: { type: 'string', enum: ['ranking', 'due'] },
+    sort: { type: 'string', enum: ['ranking', 'due', 'nearest'] },
     dueFrom: { type: 'string', format: 'date' },
     dueTo: { type: 'string', format: 'date' },
     page: { type: 'integer', minimum: 1, maximum: 100000, default: 1 },
@@ -1024,6 +952,7 @@ export const lawExpeditionListQuerySchema = {
     q: { type: 'string', maxLength: 100 },
     mine: { type: 'boolean' },
     pending: { type: 'boolean' },
+    open: { type: 'boolean' },
     due: { type: 'string', enum: ['overdue', 'today'] },
     stage: { type: 'string', minLength: 1, maxLength: 80 },
     priority: { type: 'string', enum: EXPEDITION_PRIORITIES },
@@ -1133,23 +1062,40 @@ export function isLawCentralLayout(value) {
 export const LAW_HOME_CARD_IDS = [
   'exp.mine', 'exp.overdue', 'exp.dueToday', 'exp.pendingConfirmation', 'exp.deadlines', 'exp.pendencies', 'exp.expeditions',
   'proc.total', 'proc.withNews', 'proc.noSituation', 'proc.restricted', 'proc.situations',
+  'proc.active', 'exp.dueSoon', 'proc.hearings', 'exp.signatures',
+  'proc.movements', 'exp.nextDeadlines', 'proc.agenda',
   'pes.total', 'pes.natural', 'pes.legal', 'pes.recent',
   'sis.members', 'sis.suspended', 'sis.withoutCpf', 'sis.profiles', 'sis.accessChanges',
 ];
-export const LAW_HOME_LAYOUT_VERSION = 1;
+/**
+ * A versão 2 (REI-892) mede a altura em linhas de 42 px com 20 px entre elas; a 1 usava linhas de 72 px com 12 px.
+ * As duas têm a mesma forma e são aceitas; `upgradeLawHomeLayout` leva a 1 para a 2.
+ */
+export const LAW_HOME_LAYOUT_VERSION = 2;
+const HOME_LAYOUT_VERSIONS = [1, LAW_HOME_LAYOUT_VERSION];
+const HOME_MAX_HEIGHT = 60;
+const HOME_MAX_Y = 20000;
 /** Tamanho máximo do título que o usuário dá a um cartão. */
 export const LAW_HOME_TITLE_MAX = 60;
 
 const HOME_DEFAULT_PLACEMENT = {
-  'exp.mine': { x: 0, y: 0, w: 3, h: 2 },
-  'exp.overdue': { x: 3, y: 0, w: 3, h: 2 },
-  'exp.dueToday': { x: 6, y: 0, w: 3, h: 2 },
-  'exp.pendingConfirmation': { x: 9, y: 0, w: 3, h: 2 },
-  'exp.deadlines': { x: 0, y: 2, w: 8, h: 6 },
-  'exp.pendencies': { x: 8, y: 2, w: 4, h: 4 },
-  'proc.total': { x: 0, y: 8, w: 4, h: 2 },
-  'proc.withNews': { x: 4, y: 8, w: 4, h: 2 },
-  'pes.total': { x: 8, y: 8, w: 4, h: 2 },
+  'proc.active': { x: 0, y: 0, w: 3, h: 2 },
+  'exp.dueSoon': { x: 3, y: 0, w: 3, h: 2 },
+  'proc.hearings': { x: 6, y: 0, w: 3, h: 2 },
+  'exp.signatures': { x: 9, y: 0, w: 3, h: 2 },
+  'proc.movements': { x: 0, y: 2, w: 8, h: 5 },
+  'proc.situations': { x: 8, y: 2, w: 4, h: 5 },
+  'exp.nextDeadlines': { x: 0, y: 7, w: 8, h: 5 },
+  'proc.agenda': { x: 8, y: 7, w: 4, h: 5 },
+  'exp.mine': { x: 0, y: 12, w: 3, h: 3 },
+  'exp.overdue': { x: 3, y: 12, w: 3, h: 3 },
+  'exp.dueToday': { x: 6, y: 12, w: 3, h: 3 },
+  'exp.pendingConfirmation': { x: 9, y: 12, w: 3, h: 3 },
+  'exp.deadlines': { x: 0, y: 15, w: 8, h: 8 },
+  'exp.pendencies': { x: 8, y: 15, w: 4, h: 5 },
+  'proc.total': { x: 0, y: 23, w: 4, h: 3 },
+  'proc.withNews': { x: 4, y: 23, w: 4, h: 3 },
+  'pes.total': { x: 8, y: 23, w: 4, h: 3 },
 };
 
 /**
@@ -1190,9 +1136,9 @@ const homePlacementSchema = {
   properties: {
     id: { type: 'string', enum: LAW_HOME_CARD_IDS },
     x: { type: 'integer', minimum: 0, maximum: LAW_CENTRAL_COLUMNS - 2 },
-    y: { type: 'integer', minimum: 0, maximum: 10000 },
+    y: { type: 'integer', minimum: 0, maximum: HOME_MAX_Y },
     w: { type: 'integer', minimum: 2, maximum: LAW_CENTRAL_COLUMNS },
-    h: { type: 'integer', minimum: 2, maximum: 40 },
+    h: { type: 'integer', minimum: 2, maximum: HOME_MAX_HEIGHT },
     title: { type: 'string', minLength: 1, maxLength: LAW_HOME_TITLE_MAX },
     filter: homeCardFilterSchema,
   },
@@ -1201,7 +1147,7 @@ const homePlacementSchema = {
 export const lawHomeLayoutSchema = {
   type: 'object', additionalProperties: false, required: ['version', 'cards'],
   properties: {
-    version: { type: 'integer', enum: [LAW_HOME_LAYOUT_VERSION] },
+    version: { type: 'integer', enum: HOME_LAYOUT_VERSIONS },
     cards: { type: 'array', maxItems: LAW_HOME_CARD_IDS.length, items: homePlacementSchema },
   },
 };
@@ -1213,20 +1159,35 @@ export const defaultLawHomeLayout = () => ({
 
 /** Cada cartão no máximo uma vez, todos dentro da grade. A lista pode ficar vazia: o usuário adiciona de novo. */
 export function isLawHomeLayout(value) {
-  if (!value || typeof value !== 'object' || value.version !== LAW_HOME_LAYOUT_VERSION) return false;
+  if (!value || typeof value !== 'object' || !HOME_LAYOUT_VERSIONS.includes(value.version)) return false;
   if (!Array.isArray(value.cards) || value.cards.length > LAW_HOME_CARD_IDS.length) return false;
   const ids = new Set();
   for (const card of value.cards) {
     if (!card || typeof card !== 'object' || !LAW_HOME_CARD_IDS.includes(card.id) || ids.has(card.id)) return false;
     const { x, y, w, h } = card;
     if (![x, y, w, h].every(Number.isInteger)) return false;
-    if (x < 0 || x > LAW_CENTRAL_COLUMNS - 2 || y < 0 || y > 10000) return false;
-    if (w < 2 || w > LAW_CENTRAL_COLUMNS || x + w > LAW_CENTRAL_COLUMNS || h < 2 || h > 40) return false;
+    if (x < 0 || x > LAW_CENTRAL_COLUMNS - 2 || y < 0 || y > HOME_MAX_Y) return false;
+    if (w < 2 || w > LAW_CENTRAL_COLUMNS || x + w > LAW_CENTRAL_COLUMNS || h < 2 || h > HOME_MAX_HEIGHT) return false;
     if (card.title !== undefined && (typeof card.title !== 'string' || card.title.trim() !== card.title || card.title.length < 1 || card.title.length > LAW_HOME_TITLE_MAX)) return false;
     if (card.filter !== undefined && !isLawHomeCardFilter(card.filter, card.id)) return false;
     ids.add(card.id);
   }
   return true;
+}
+
+/** Passo da grade em cada versão: a altura da linha mais o espaço entre elas. */
+const HOME_ROW_STEP = { 1: 84, 2: 62 };
+
+/** A disposição na versão atual: as alturas da versão 1 viram o número de linhas da 2 que ocupa quase a mesma altura na tela. */
+export function upgradeLawHomeLayout(layout) {
+  if (layout.version === LAW_HOME_LAYOUT_VERSION) return layout;
+  // Converte as bordas, e não a altura: cartões encostados continuam encostados, e nenhum passa por cima do outro.
+  const edge = (row) => Math.round((row * HOME_ROW_STEP[1]) / HOME_ROW_STEP[2]);
+  return {
+    ...layout,
+    version: LAW_HOME_LAYOUT_VERSION,
+    cards: layout.cards.map((card) => ({ ...card, y: edge(card.y), h: edge(card.y + card.h) - edge(card.y) })),
+  };
 }
 
 /** Filtro de um cartão: só nos cartões filtráveis, ao menos um critério e só os critérios daquele cartão. */

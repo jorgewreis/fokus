@@ -68,7 +68,7 @@ function Hierarchy() {
   if (query.isError && !spaces) {
     return (
       <StateCard tone="alert" title="Não foi possível carregar a hierarquia">
-        <Button onClick={() => void query.refetch()}>Tentar novamente</Button>
+        <Button action="retry" onClick={() => void query.refetch()}>Tentar novamente</Button>
       </StateCard>
     );
   }
@@ -92,7 +92,7 @@ function SpaceRules({ space, spaces }: { space: LawWorkSpaceSummary; spaces: Law
   if (query.isError && !rules) {
     return (
       <StateCard tone="alert" title="Não foi possível carregar a hierarquia">
-        <Button onClick={reload}>Tentar novamente</Button>
+        <Button action="retry" onClick={reload}>Tentar novamente</Button>
       </StateCard>
     );
   }
@@ -138,7 +138,7 @@ function RuleList({ data, onChanged }: { data: Data; onChanged: () => void }) {
         ))}
       </div>
       <div className="hierarchy-split">
-        <section className="hierarchy-card" style={stagger(3)} aria-label="Mapa da hierarquia">
+        <section className="hierarchy-card law-glass" style={stagger(3)} aria-label="Mapa da hierarquia">
           <header className="hierarchy-card__head"><div><h2>Mapa da hierarquia</h2><p>Clique em uma ligação para editar os limites</p></div></header>
           <ul className="hierarchy-map">
             {rules.map((rule) => (
@@ -198,7 +198,7 @@ function LimitsEditor({ space, rule, onChanged }: { space: LawWorkSpaceSummary; 
   }
 
   return (
-    <section className="hierarchy-card hierarchy-editor" style={stagger(4)} aria-label={`${rule.parentTypeName} contém ${rule.childTypeName}`}>
+    <section className="hierarchy-card law-glass hierarchy-editor" style={stagger(4)} aria-label={`${rule.parentTypeName} contém ${rule.childTypeName}`}>
       <header className="hierarchy-card__head"><div><h2>{rule.parentTypeName} contém {rule.childTypeName}</h2><p>Limites da ligação selecionada</p></div></header>
       <form onSubmit={save} aria-label={`Editar limites de ${rule.parentTypeName} para ${rule.childTypeName}`}>
         <div className="hierarchy-field">
@@ -220,14 +220,14 @@ function LimitsEditor({ space, rule, onChanged }: { space: LawWorkSpaceSummary; 
               <button type="button" aria-label={`Aumentar máximo de ${child}`} disabled={saving} onClick={() => step('maxChildren', 1)}>+</button>
             </span>
           </div>
-          <button type="button" className="hierarchy-clear" disabled={saving || draft.maxChildren === ''} onClick={() => setDraft({ ...draft, maxChildren: '' })}>Sem limite</button>
+          <button type="button" className="fs-btn act-clear act-sm hierarchy-clear" disabled={saving || draft.maxChildren === ''} onClick={() => setDraft({ ...draft, maxChildren: '' })}>Sem limite</button>
         </div>
         <div className="hierarchy-range" aria-hidden="true"><i className={limits?.maxChildren === null ? 'is-open' : ''} style={{ left: `${left}%`, width: `${width}%` }} /></div>
         <p className="hierarchy-range__label">{limits ? `Faixa aceita: ${min} a ${limits.maxChildren ?? 'sem limite'} itens do tipo ${rule.childTypeName}` : 'Confira os valores'}</p>
         {problem && <p className="tasks-alert" role="alert">{problem}</p>}
         <div className="hierarchy-actions">
-          <Button type="submit" appearance="primary" isDisabled={saving || !dirty}>Salvar limites</Button>
-          <Button appearance="subtle" onClick={() => { setDraft({ rule, minChildren: String(rule.minChildren), maxChildren: rule.maxChildren === null ? '' : String(rule.maxChildren) }); setProblem(null); }} isDisabled={saving || !dirty}>Cancelar</Button>
+          <Button action="confirm" type="submit" isDisabled={saving || !dirty}>Salvar limites</Button>
+          <Button action="cancel" onClick={() => { setDraft({ rule, minChildren: String(rule.minChildren), maxChildren: rule.maxChildren === null ? '' : String(rule.maxChildren) }); setProblem(null); }} isDisabled={saving || !dirty}>Cancelar</Button>
         </div>
         <p className="hierarchy-note">Reduzir os limites só é aceito quando todos os itens do tipo {rule.parentTypeName} existentes continuam dentro da regra.</p>
       </form>

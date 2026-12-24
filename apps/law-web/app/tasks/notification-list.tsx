@@ -12,7 +12,7 @@ import { ToolMenu } from './tool-menu';
 import { useQuery } from '@tanstack/react-query';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { lawQuery } from '../../lib/law-query';
-import { ActionMenu } from './task-table';
+import { ActionMenu } from './action-menu';
 import { Count, percent, stagger } from '../analytics/chart-basics';
 import {
   NOTICE_DISCLAIMER,
@@ -30,6 +30,8 @@ import {
   type InboxFeedback,
 } from './notification-inbox-model';
 import { GlyphText } from '../law-icons';
+import { shortPersonName } from './format';
+import { TaskTitle } from './task-title';
 import { DEADLINE_ICON, deadlineState } from './deadline-state';
 import './notification-list.css';
 import { courtDay, formatCourtClock, formatCourtDate, relativeDay } from '../../lib/dates';
@@ -81,8 +83,6 @@ function closeRowMenu(event: MouseEvent<HTMLButtonElement>) {
 /** Most keys the API accepts in one request. */
 const readBatch = 500;
 
-const due = (item: LawNotification) => item.dueAt ? ` · prazo ${formatCourtDate(item.dueAt)}` : '';
-
 const channelNames: Record<LawMessageChannelCode, string> = { email: 'E-mail', whatsapp: 'WhatsApp', telegram: 'Telegram' };
 const channelOrder: LawMessageChannelCode[] = ['email', 'whatsapp', 'telegram'];
 const stateCopy: Record<LawMessageChannelState['state'], { label: string; tone: string; reason: string | null }> = {
@@ -130,7 +130,7 @@ function MessagePreview({ spaceId }: { spaceId: string }) {
           <h2>Mensagens externas</h2>
           <p className="task-muted">Estado de cada canal para você. Esta tela só mostra a prévia: nada é enviado.</p>
         </div>
-        <Button onClick={() => void read()}>Atualizar prévia</Button>
+        <Button action="retry" onClick={() => void read()}>Atualizar prévia</Button>
       </header>
       {problem && <p role="alert">{problem}</p>}
       {preview && (
@@ -195,14 +195,14 @@ function Summary({ all, unread }: { all: LawNotification[]; unread: LawNotificat
     <div className="inbox__summary">
       <dl className="inbox__kpis">
         {cards.map((card, index) => (
-          <div key={card.label} className="inbox__kpi" style={stagger(index)} tabIndex={0}>
+          <div key={card.label} className="inbox__kpi law-glass" style={stagger(index)} tabIndex={0}>
             <dt>{card.label}</dt>
             <dd><Count value={card.value} /><small>{card.unit}</small></dd>
             <p>{card.context}</p>
           </div>
         ))}
       </dl>
-      <div className="inbox__split" aria-label="Não lidos por tipo">
+      <div className="inbox__split law-glass" aria-label="Não lidos por tipo">
         <ul className="analytics__legend">
           {counts.map((entry) => <li key={entry.heading}><i style={{ background: meterTone[entry.heading] }} aria-hidden="true" />{entry.heading}<b>{entry.value}</b></li>)}
         </ul>
@@ -329,7 +329,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
           <button type="button" aria-pressed={by === 'type'} data-close-menu onClick={() => { reflow(); setBy('type'); }}>Tipo</button>
         </ToolMenu>
         <ActionMenu label="Ações dos avisos">
-          <li><button type="button" disabled={saving || unread.length === 0}
+          <li><button className="fs-btn act-mark act-sm" type="button" disabled={saving || unread.length === 0}
             onClick={(event) => { closeRowMenu(event); void mark(unread); }}>Marcar todos como lidos</button></li>
           {!isAllSpaces(spaceId) && <li><button type="button" aria-pressed={showPreview}
             onClick={(event) => { closeRowMenu(event); setShowPreview((value) => !value); }}>Prévia das mensagens externas</button></li>}
@@ -347,7 +347,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
       {failed && (
         <div role="alert">
           <p>{loadFailure().message}</p>
-          <Button onClick={onChanged}>Tentar novamente</Button>
+          <Button action="retry" onClick={onChanged}>Tentar novamente</Button>
         </div>
       )}
       {view === 'loading' && <LoadingState variant="list" label="Carregando avisos…" count={4} />}
@@ -361,7 +361,7 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
       {view === 'ready' && all.length > 0 && !showUnreadEmpty && (
         <div className="inbox__body">
           <div
-            className="inbox__list"
+            className="inbox__list law-glass"
             ref={listRef}
             id={listId}
             role="listbox"
@@ -401,13 +401,15 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                         >
                           <span className={`inbox__icon inbox__icon--${tone[item.type]}`} aria-hidden="true"><Icon {...noticeIcon(item)} /></span>
                           <span className="inbox__text">
-                            <b>{titles[item.type]} · {item.title}</b>
-                            <small>{item.sector ? 'Sem responsável nem suplente · avisado à chefia' : `${item.cnj}${due(item)}`} · {noticeReadLabel(item.read)}</small>
+                            <span className="inbox__kind">
+                              {titles[item.type]}
+                              <time className="inbox__time" dateTime={item.firstSeenAt}>{formatCourtClock(item.firstSeenAt)}</time>
+                              <span className={item.read ? 'inbox__dot inbox__dot--read' : 'inbox__dot'} aria-hidden="true" />
+                            </span>
+                            <b><TaskTitle title={item.title} /></b>
+                            {item.sector ? <small>Sem responsável nem suplente · avisado à chefia</small>
+                              : <small className="inbox__facts"><span>{item.cnj}</span>{item.dueAt && <span>Prazo {formatCourtDate(item.dueAt)}</span>}</small>}
                           </span>
-                          <span className={`inbox__state inbox__state--${item.read ? 'read' : 'unread'}`}>{noticeReadLabel(item.read)}</span>
-                          <span className="inbox__tag">{kindOf(item)}</span>
-                          <time className="inbox__time" dateTime={item.firstSeenAt}>{formatCourtClock(item.firstSeenAt)}</time>
-                          <span className={item.read ? 'inbox__dot inbox__dot--read' : 'inbox__dot'} aria-hidden="true" />
                         </button>
                       </li>
                     );
@@ -416,15 +418,14 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
               </div>
             ))}
           </div>
-          <aside className="inbox__detail" aria-label="Detalhe do aviso">
-            <p className="inbox__overline">Detalhe do aviso</p>
+          <aside className="inbox__detail law-glass" aria-label="Detalhe do aviso">
             {selected ? (
               <>
                 <div className="inbox__head">
                   <span className={`inbox__chip inbox__chip--${tone[selected.type]}`}>{titles[selected.type]}</span>
                   <time className="inbox__when" dateTime={selected.firstSeenAt}>{dayLabel(selected.firstSeenAt, now)}, {formatCourtClock(selected.firstSeenAt)}</time>
                 </div>
-                <h2>{selected.title}</h2>
+                <h2><TaskTitle title={selected.title} /></h2>
                 {selected.sector ? (
                   <>
                     <p className="task-muted">{selected.sector.headTitle ? `Chefe: ${selected.sector.headTitle} · ` : ''}sem responsável ativo nem suplente</p>
@@ -432,11 +433,11 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                       <div><dt>Desde</dt><dd>{dayLabel(selected.firstSeenAt, now)}, {formatCourtClock(selected.firstSeenAt)}</dd></div>
                       <div><dt>Processos no setor</dt><dd>{selected.sector.processCount}</dd></div>
                       <div><dt>Avisado</dt><dd>Chefia, no mesmo dia</dd></div>
-                      <div><dt>Situação</dt><dd><span className={`inbox__state inbox__state--${selected.read ? 'read' : 'unread'}`}>{noticeReadLabel(selected.read)}</span></dd></div>
+                      <div><dt>Situação</dt><dd>{noticeReadLabel(selected.read)}</dd></div>
                     </dl>
                     <div className="inbox__actions">
-                      <Link className="inbox__primary" href="/sistema/setores">Definir responsável em Setores</Link>
-                      {!selected.read && <Button isDisabled={saving} onClick={() => void mark([selected])}>Marcar como lido</Button>}
+                      <Link className="fs-btn act-open" href="/sistema/setores">Definir responsável em Setores</Link>
+                      {!selected.read && <Button action="mark" isDisabled={saving} onClick={() => void mark([selected])}>Marcar como lido</Button>}
                     </div>
                   </>
                 ) : (
@@ -444,22 +445,15 @@ export function NotificationList({ spaceId, list, failed, onChanged, onOpenTask 
                 <p className="task-muted">{selected.cnj}</p>
                 <dl>
                   <div><dt>Prazo</dt><dd>{selected.dueAt ? `${formatCourtDate(selected.dueAt)}${deadlineNote(selected)}` : 'Sem prazo'}</dd></div>
-                  <div><dt>Responsável</dt><dd>{selected.assigneeName ?? 'Sem responsável'}</dd></div>
-                  <div>
-                    <dt>Situação</dt>
-                    <dd>
-                      <span className={`inbox__state inbox__state--${selected.read ? 'read' : 'unread'}`}>
-                        {noticeReadLabel(selected.read)}
-                      </span>
-                    </dd>
-                  </div>
+                  <div><dt>Responsável</dt><dd title={selected.assigneeName ?? undefined}>{selected.assigneeName ? shortPersonName({ displayName: selected.assigneeName }) : 'Sem responsável'}</dd></div>
+                  <div><dt>Situação</dt><dd>{noticeReadLabel(selected.read)}</dd></div>
                   {selected.confidentialityLevel > 0 && <div><dt>Sigilo</dt><dd><ConfidentialityBadge level={selected.confidentialityLevel} /></dd></div>}
                 </dl>
                 <p className="panel-note inbox__detail-note">{NOTICE_DISCLAIMER}</p>
                 <div className="inbox__actions">
-                  {onOpenTask && <button type="button" className="inbox__primary" onClick={() => onOpenTask(selected)}>Abrir tarefa</button>}
+                  {onOpenTask && <button type="button" className="fs-btn act-open" onClick={() => onOpenTask(selected)}>Abrir tarefa</button>}
                   {!selected.read && (
-                    <Button isDisabled={saving} onClick={() => void mark([selected])}>Marcar como lido</Button>
+                    <Button action="mark" isDisabled={saving} onClick={() => void mark([selected])}>Marcar como lido</Button>
                   )}
                 </div>
                 </>

@@ -1,9 +1,16 @@
 import { defaultLawHomeLayout, LAW_HOME_CARD_IDS, LAW_HOME_FILTER_KEYS, LAW_HOME_TITLE_MAX, type LawHomeCardFilter, type LawHomeCardId, type LawHomeLayout, type LawHomePlacement } from '@fokus/contracts';
 import { HOME_CARDS } from './home-catalog';
 
-export const HOME_ROW_HEIGHT = 72;
-const MIN_SIZE = 2;
-const MAX_HEIGHT = 40;
+export const HOME_ROW_HEIGHT = 42;
+export const HOME_GAP = 20;
+/** Largura da grade a partir da qual ela tem 12 colunas e pode ser reorganizada; abaixo, duas colunas e depois uma. */
+export const HOME_WIDE_BREAKPOINT = 900;
+export const HOME_PAIR_BREAKPOINT = 520;
+const MIN_WIDTH = 2;
+const MAX_HEIGHT = 60;
+/** Os indicadores do modelo têm 104 px (2 linhas), e os blocos, 290 px (5); os demais cartões não cabem em menos de 3. */
+const minHeight = (id: LawHomeCardId): number => (HOME_CARDS[id].indicator ? 2 : HOME_CARDS[id].block ? 5 : 3);
+const minWidth = (id: LawHomeCardId): number => (HOME_CARDS[id].block ? 4 : MIN_WIDTH);
 
 export type HomeGridItem = { i: LawHomeCardId; x: number; y: number; w: number; h: number; minW: number; minH: number; maxH: number };
 
@@ -18,14 +25,33 @@ export function shownCards(layout: LawHomeLayout, permissions: readonly string[]
 }
 
 export function gridItems(cards: readonly LawHomePlacement[]): HomeGridItem[] {
-  return cards.map(({ id, x, y, w, h }) => ({ i: id, x, y, w, h, minW: MIN_SIZE, minH: MIN_SIZE, maxH: MAX_HEIGHT }));
+  return cards.map(({ id, x, y, w, h }) => ({ i: id, x, y, w, h, minW: Math.min(w, minWidth(id)), minH: Math.min(h, minHeight(id)), maxH: MAX_HEIGHT }));
 }
 
 /** Uma coluna para telas estreitas: os cartões empilhados na ordem de leitura. */
 export function stackedItems(cards: readonly LawHomePlacement[]): HomeGridItem[] {
   let y = 0;
   return [...cards].sort((a, b) => a.y - b.y || a.x - b.x).map((card) => {
-    const item = { i: card.id, x: 0, y, w: 1, h: card.h, minW: 1, minH: MIN_SIZE, maxH: MAX_HEIGHT };
+    const item = { i: card.id, x: 0, y, w: 1, h: card.h, minW: 1, minH: Math.min(card.h, minHeight(card.id)), maxH: MAX_HEIGHT };
+    y += card.h;
+    return item;
+  });
+}
+
+/** Duas colunas para telas médias: os cartões de número em pares, os demais na largura toda, na ordem de leitura. */
+export function pairedItems(cards: readonly LawHomePlacement[]): HomeGridItem[] {
+  let y = 0;
+  let open: HomeGridItem | null = null;
+  return [...cards].sort((a, b) => a.y - b.y || a.x - b.x).map((card) => {
+    const half = Boolean(HOME_CARDS[card.id].kpi);
+    const base = { i: card.id, h: card.h, minW: 1, minH: Math.min(card.h, minHeight(card.id)), maxH: MAX_HEIGHT };
+    if (half && open && open.h === card.h) {
+      const item = { ...base, x: 1, y: open.y, w: 1 };
+      open = null;
+      return item;
+    }
+    const item = { ...base, x: 0, y, w: half ? 1 : 2 };
+    open = half ? item : null;
     y += card.h;
     return item;
   });
@@ -45,8 +71,9 @@ export function applyGridItems(layout: LawHomeLayout, items: readonly { i: strin
 
 /** Largura e altura iniciais de um cartão adicionado: indicadores pequenos, listas e gráficos maiores. */
 function sizeFor(id: LawHomeCardId): { w: number; h: number } {
-  if (HOME_CARDS[id].kpi) return { w: 3, h: 2 };
-  return id === 'exp.deadlines' ? { w: 8, h: 6 } : { w: 4, h: 4 };
+  if (HOME_CARDS[id].kpi) return { w: 3, h: minHeight(id) };
+  if (HOME_CARDS[id].block) return { w: HOME_CARDS[id].block === 'movements' || HOME_CARDS[id].block === 'deadlines' ? 8 : 4, h: 5 };
+  return id === 'exp.deadlines' ? { w: 8, h: 8 } : { w: 4, h: 6 };
 }
 
 /** Adiciona um cartão no fim da disposição (abaixo de todos os outros). */

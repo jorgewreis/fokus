@@ -46,14 +46,14 @@ async function requiredAssets() {
   return [...required].sort();
 }
 
-// Exact reviewed workflow pin. This accepts only the manual-main dispatch,
-// the production environment, the publication gate and the atomic sealed
-// publisher. It is not a YAML heuristic and does not grant permission to run
+// Exact reviewed workflow pin. This accepts only a validated main push or
+// explicit dispatch, the production environment, same-run isolated validation,
+// the publication gate and the atomic sealed publisher. It does not grant permission to run
 // it. Any change needs review. The current bytes write DEPLOY_SSH_KEY with
 // exactly one trailing newline (CRLF-normalized) and validate it with
 // ssh-keygen -y without printing the key. The gate, environment, sealed
 // publisher and FPM policy are unchanged.
-const reviewedWorkflowSha256 = 'c15f7fa633658c26bbd2402e4e3226d2304b121bfd31eb4b0ac60b25c96916a1';
+const reviewedWorkflowSha256 = 'ea081fbfd575ba2fd4d8c8eaae4166127123c5857b3257a1c35fd56a71e073d0';
 // Monorepo jorgewreis/fokus (REI-315): the reviewed bytes stay in the inactive
 // source apps/cloud/.github/workflows/deploy.yml. The active root workflow
 // .github/workflows/cloud-deploy.yml is derived from it by
@@ -121,7 +121,7 @@ test('Styles uses the unchanged published CSS/license and existing deployable de
   console.log(`Verified ${assets.length} Styles files and local dependencies, published CSS and MIT license hashes.`);
 });
 
-test('publication keeps the exact manual-main gate, atomic publisher and fail-closed FPM glue', async () => {
+test('publication keeps exact validated-main gate, atomic publisher and fail-closed FPM glue', async () => {
   assert.equal(await deploymentMode(), 'atomic-sealed-release');
 });
 
@@ -131,7 +131,7 @@ test('publication contract rejects missing, malformed and permissive workflows',
     malformed: reviewedWorkflow.replace('jobs:', 'jobs: ['),
     'wrong indentation': reviewedWorkflow.replace('    environment: production', 'environment: production'),
     'shared production queue': reviewedWorkflow.replace("format('law-validation-dispatch-{0}', github.run_id)", "'production-deploy'"),
-    'automatic publishing': reviewedWorkflow.replace("github.event_name == 'workflow_dispatch' && ", ''),
+    'missing automatic release validation': reviewedWorkflow.replace('needs.isolated-release-validation.result == \'success\'', 'needs.classify.result == \'success\''),
     'missing validation proof': reviewedWorkflow.replace('python3 deploy/publication_gate.py', 'true'),
     'branch publishing': reviewedWorkflow.replace("github.ref == 'refs/heads/main'", 'true'),
     'ignored failure': reviewedWorkflow.replace('    runs-on:', '    continue-on-error: true\n    runs-on:'),

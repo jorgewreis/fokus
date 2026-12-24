@@ -11,6 +11,7 @@ import {
   type LawProcess,
   type LawProcessDefendant,
   type LawProcessDefendantRegistration,
+  type LawProcessList,
   type LawProcessListItem,
   type LawProcessSummary,
   type LawProcessSummaryCount,
@@ -421,18 +422,33 @@ export function isUnitSituation(value: string): value is UnitSituation {
   return (LAW_PROCESS_UNIT_SITUATIONS as readonly string[]).includes(value);
 }
 
-type MovementEntry = { date: string | null; title: string };
+type MovementEntry = { date: string | null; title: string; at?: string | null };
 
 /** Último andamento (maior data) do resultado do DataJud, se houver. */
 export function latestMovement(raw: unknown): MovementEntry | null {
-  let entries: unknown = raw;
-  if (typeof raw === 'string') { try { entries = JSON.parse(raw); } catch { return null; } }
-  if (!Array.isArray(entries)) return null;
-  const valid = entries.filter((entry): entry is MovementEntry =>
-    typeof entry === 'object' && entry !== null && typeof (entry as MovementEntry).title === 'string' && (entry as MovementEntry).title.trim() !== '');
-  if (valid.length === 0) return null;
-  return [...valid].sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0] ?? null;
+  return movementEntries(raw).sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))[0] ?? null;
 }
+
+/** Andamentos válidos do resultado guardado da consulta; vazio se não há resultado legível. */
+export function movementEntries(raw: unknown): MovementEntry[] {
+  let entries: unknown = raw;
+  if (typeof raw === 'string') { try { entries = JSON.parse(raw); } catch { return []; } }
+  if (!Array.isArray(entries)) return [];
+  return entries.filter((entry): entry is MovementEntry =>
+    typeof entry === 'object' && entry !== null && typeof (entry as MovementEntry).title === 'string' && (entry as MovementEntry).title.trim() !== '');
+}
+
+/** Situação do processo: a cadastrada pela unidade e, sem ela, a derivada do último andamento do DataJud. */
+export function processSituation(row: { manualSituation: string | null; datajudEntries: unknown }): string | null {
+  if (row.manualSituation) return row.manualSituation;
+  const movement = latestMovement(row.datajudEntries);
+  return movement ? situationLabel(movement.title) : null;
+}
+
+/** Ativo é todo processo que não está arquivado, inclusive o que ainda não tem situação. */
+export const isActiveSituation = (situation: string | null): boolean =>
+  situation !== 'Arquivado Provisoriamente' && situation !== 'Arquivado Definitivamente';
+
 /** Linha mínima do painel: o que basta para contar, sem os dados de cada processo. */
 export type SummaryRow = {
   className: string | null;
@@ -469,8 +485,7 @@ export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filte
   let recent = 0;
   const recentSince = now.getTime() - RECENT_DAYS * 24 * 60 * 60 * 1000;
   for (const row of rows) {
-    const movement = row.manualSituation ? null : latestMovement(row.datajudEntries);
-    const situation = row.manualSituation ?? (movement ? situationLabel(movement.title) : null);
+    const situation = processSituation(row);
     const className = row.className?.trim() || null;
     // Com filtro, só entram na contagem (inclusive nas listas de situação e classe) os processos que o atendem.
     if (filter.situation !== undefined && situation !== filter.situation) continue;
@@ -539,17 +554,19 @@ export class ProcessListService {
   }
 
   async list(session: LawSession, role: LawRole, options: {
-    query?: string; limit: number; sector?: string; className?: string; priority?: LawLegalPriorityCode;
+    query?: string; limit: number;
+    /** Página pedida, a partir de 1 (REI-924). Além da última, vale a última. */
+    page?: number; sector?: string; className?: string; priority?: LawLegalPriorityCode;
     /** Drill-down dos KPIs do painel (REI-849): mesmos critérios do summary. */
     hasNews?: boolean; restricted?: boolean; situation?: string;
     /** Origem da movimentação de setor atual (REI-860): manual, modelo, DataJud ou sem movimento. */
     sectorOrigin?: 'manual' | 'model' | 'datajud' | 'none';
-  }): Promise<LawProcessListItem[]> {
+  }): Promise<LawProcessList> {
     const moves = new SectorMoveService(this.pool);
     const resolved = await moves.resolve(session.tenant);
-    // Quem nunca foi movido está no Cartório: o filtro por Cartório inclui os processos sem registro.
+    // Quem nunca foi movido está no setor inicial: o filtro por ele inclui os processos sem registro.
     const bySector = options.sector && resolved
-      ? options.sector === resolved.cartorio.id
+      ? options.sector === resolved.entry.id
         ? { sql: ' AND (NOT EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id) OR EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id AND ps.sector_id = ?))', values: [options.sector] }
         : { sql: ' AND EXISTS (SELECT 1 FROM law_process_sectors ps WHERE ps.organization_id = p.organization_id AND ps.unit_id = p.unit_id AND ps.process_id = p.process_id AND ps.sector_id = ?)', values: [options.sector] }
       : { sql: '', values: [] as string[] };
@@ -601,7 +618,20 @@ export class ProcessListService {
       : { sql: '', values: [] as string[] };
     // Com filtro de situação nomeada, a derivação do DataJud só existe depois do map — sem LIMIT no SQL.
     const namedSituation = options.situation !== undefined && options.situation !== 'none';
-    const limitSql = namedSituation ? '' : `LIMIT ${Math.trunc(options.limit)}`;
+    const pageSize = Math.trunc(options.limit);
+    // A lista pode encolher entre uma página e outra: além da última, responde a última, e não uma página vazia.
+    const pageWithin = (total: number) => Math.min(Math.max(Math.trunc(options.page ?? 1), 1), Math.max(Math.ceil(total / pageSize), 1));
+    const where = `p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}${search}${bySector.sql}${bySectorOrigin.sql}${byClass.sql}${byPriority.sql}${byNews.sql}${byRestricted.sql}${bySituation.sql}`;
+    const values = [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...searchValues, ...bySector.values, ...bySectorOrigin.values, ...byClass.values, ...byPriority.values, ...byNews.values, ...byRestricted.values, ...bySituation.values];
+    let total = 0;
+    let page = 1;
+    if (!namedSituation) {
+      const [counted] = await this.pool.execute<Array<RowDataPacket & { total: number | string }>>(`SELECT COUNT(*) AS total FROM law_processes p WHERE ${where}`, values);
+      total = Number(counted[0]?.total ?? 0);
+      page = pageWithin(total);
+    }
+    // LIMIT e OFFSET são inteiros validados; o MySQL não os aceita como parâmetros preparados.
+    const limitSql = namedSituation ? '' : `LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
     const [rows] = await this.pool.execute<ListRow[]>(`
       SELECT p.process_id AS processId, p.cnj_digits AS cnjDigits, p.class_name AS className,
         p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt, p.manual_situation AS manualSituation,
@@ -618,10 +648,10 @@ export class ProcessListService {
         EXISTS (SELECT 1 FROM law_court_consultations c WHERE c.organization_id = p.organization_id
           AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.has_news = TRUE) AS hasNews
       FROM law_processes p
-      WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}${search}${bySector.sql}${bySectorOrigin.sql}${byClass.sql}${byPriority.sql}${byNews.sql}${byRestricted.sql}${bySituation.sql}
+      WHERE ${where}
       ORDER BY p.created_at DESC, p.process_id
       ${limitSql}
-    `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values, ...searchValues, ...bySector.values, ...bySectorOrigin.values, ...byClass.values, ...byPriority.values, ...byNews.values, ...byRestricted.values, ...bySituation.values]);
+    `, values);
     const sectors = await moves.currentFor(session.tenant, rows.map((row) => row.processId));
     const items = rows.map((row) => {
       const movement = latestMovement(row.datajudEntries);
@@ -646,11 +676,12 @@ export class ProcessListService {
       createdAt: isoDate(row.createdAt),
       };
     });
-    if (options.situation === 'none') return items.filter((item) => item.situation === null);
     if (namedSituation) {
-      return items.filter((item) => item.situation?.text === options.situation).slice(0, Math.trunc(options.limit));
+      const matching = items.filter((item) => item.situation?.text === options.situation);
+      page = pageWithin(matching.length);
+      return { processes: matching.slice((page - 1) * pageSize, page * pageSize), total: matching.length, page, pageSize };
     }
-    return items;
+    return { processes: items, total, page, pageSize };
   }
 
   /**

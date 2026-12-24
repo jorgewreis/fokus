@@ -281,3 +281,4 @@ export function registerNoticeRoutes(app: FastifyInstance, pool: Pool): void {
     return reply.code(204).send();
   });
 }
+

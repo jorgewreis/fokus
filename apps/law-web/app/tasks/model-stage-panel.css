@@ -4,10 +4,10 @@
 .model-stages h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .model-stages__head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .model-stages__head .panel-note { margin: 2px 0 0; }
-.model-stages__late { flex: none; padding: 2px 8px; border-radius: var(--law-radius-xs); background: light-dark(#F6DAD5, oklch(0.327 0.029 29.8)); color: light-dark(#7A2A20, oklch(0.809 0.109 30)); font-size: 12px; }
+.model-stages__late { flex: none; padding: 2px 8px; border-radius: var(--law-radius-xs); background: var(--law-err-bg); color: var(--law-err-ink); font-size: 12px; }
 .model-stages__list { list-style: none; margin: 0; padding: 0; }
 .model-stages__list li { display: grid; grid-template-columns: 22px 1fr auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--task-line); font-size: 13px; }
 .model-stages__dot { width: 18px; height: 18px; box-sizing: border-box; border-radius: var(--law-radius-xs); border: 2px solid var(--task-line); background: var(--law-surface); }
 .model-stages__list .is-current .model-stages__dot { border-color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); background: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); }
-.model-stages__list .is-done .model-stages__dot { border-color: light-dark(#5F6D1A, oklch(0.741 0.106 118.8)); background: light-dark(#5F6D1A, oklch(0.741 0.106 118.8)); }
+.model-stages__list .is-done .model-stages__dot { border-color: var(--law-ok); background: var(--law-ok); }
 .model-stages__actions { display: flex; gap: 6px; }

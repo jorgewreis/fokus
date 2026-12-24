@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { areas } from './support/backoffice-navigation.mjs';
 
 // Diálogo de confirmação do backoffice (REI-792 etapa 5b): <dialog> nativo com
 // showModal() atrás de window.BackofficeDialog.confirm. Só o botão de confirmar
@@ -137,8 +138,7 @@ test('guarda de saída do router usa o diálogo e devolve um booleano', async ({
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/backoffice/usuarios');
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'users');
-    const panel = page.getByRole('navigation', { name: 'Navegação administrativa' });
-    await panel.getByRole('link', { name: 'Empresas' }).click();
+    await areas(page).getByRole('link', { name: 'Clientes' }).click();
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'companies');
     await expect(page).toHaveURL(/\/backoffice\/empresas$/);
 
@@ -164,7 +164,7 @@ test('guarda de saída do router usa o diálogo e devolve um booleano', async ({
     expect(await page.evaluate(() => window.__leave)).toBe(true);
 
     // Link do menu: ficar mantém a página e devolve o foco ao link.
-    const users = panel.getByRole('link', { name: 'Usuários' });
+    const users = areas(page).getByRole('link', { name: 'Equipe e acessos' });
     await users.click();
     await expect(dialog).toBeVisible();
     await expect(stay).toBeFocused();

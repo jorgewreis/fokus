@@ -1,22 +1,30 @@
 import { adjustToBusinessDay, loadCalendarFor } from './unit-calendar.js';
-import { DEFAULT_DEADLINE_RULE, DeadlineEngine, type DeadlineRule } from './deadline-engine.js';
+import { countDeadline, deadlineCalendar, DEFAULT_DEADLINE_RULE, DeadlineEngine, type DeadlineRule } from './deadline-engine.js';
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import { expeditionWorkspacePreset, type LawAllocationDraw, type LawAllocationCreationMode, type LawAllocationOrigin, type LawExpedition, type LawExpeditionDocument, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplate, type LawExpeditionTemplateRegistration, type LawStandaloneTaskRegistration, type ExpeditionPriority, type LawExpeditionTaskAddition, type LawExpeditionUpdate, type LawWorkTaskUpdate, LAW_SIGNATURE_STAGE, type LawSignatureChoice, type LawFieldCondition, type LawFieldMoment } from '@fokus/contracts';
+import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
+import { expeditionWorkspacePreset, type LawAllocationDraw, type LawAllocationCreationMode, type LawAllocationOrigin, type LawExpedition, type LawExpeditionDocument, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplate, type LawExpeditionTemplateRegistration, type LawStandaloneTaskRegistration, type ExpeditionPriority, type LawExpeditionTaskAddition, type LawExpeditionUpdate, type LawWorkTaskUpdate, LAW_SIGNATURE_STAGE } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { resolveRuleAssignee } from './allocation-rules.js';
 import { nextTaskCode, withTaskCode } from './task-code.js';
-import { TaskModelService, effectivePriority, resolveModelAssignee, type TaskModelRuleInput, type TaskPriority } from './task-models.js';
-import { CustomFieldValueError, INITIAL_MODEL_TASK_CODE, isTaskKindCode, resolveCustomFieldValues, type CustomFieldDefinitionForType } from './work-item-kinds.js';
-import { claimOnExecution, drawLottery } from './allocation.js';
+import { TaskModelService, effectivePriority, resolveModelAssignee, type TaskModel, type TaskModelRuleInput, type TaskPriority } from './task-models.js';
+import { modelOfTemplateTask, withCurrentModel } from './template-task-models.js';
+import { INITIAL_MODEL_TASK_CODE, isTaskKindCode } from './work-item-kinds.js';
+import { claimOnExecution, drawLottery, writeAssignee } from './allocation.js';
+import { confirmExecutor, executors, hasExecuted, idleTasks } from './expedition-executor.js';
 import { formatCnjNumber, ProcessService } from './processes.js';
 import { SectorMoveService } from './sector-moves.js';
 import { canReadProcessInScope, processVisibilitySql, type LawRole } from './authorization.js';
-import { evaluateTemplateConditions, isValidCnjNumber, type LawExpeditionCondition } from '@fokus/contracts';
+import { isValidCnjNumber, templateCondition, templateQuestion, type LawExpeditionCondition, type LawExpeditionConditionInput, type LawExpeditionTemplatePriority, type LawTemplateQuestionInput } from '@fokus/contracts';
+import { chosenOptions, conditionsOf, currentStep, insertPlan, lockingStep, plannedTasks, readAnswers, readPlan, readQuestions, readSequence, saveAnswers, type ExpeditionScope, type PlannedTask } from './expedition-sequence.js';
 import { normalizeRegisteredTaskPoints } from './production-score.js';
-import { requestSignature, withdrawSignature, assertStillSigner } from './signatures.js';
-import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionCustomFieldError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
+import { retryingDeadlock } from './deadlock-retry.js';
+import { recordStage } from './stage-history.js';
+import { sectorAssignee } from './sector-distribution.js';
+import { isSignatureTask, syncSignatureTask } from './signature-tasks.js';
+import { withdrawSignature, assertStillSigner } from './signatures.js';
+import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionAnswerLockedError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
 import { recordAudit } from './audit-log.js';
+import { cancelNumbers, issuedNumbers, issueNumber, itemKey } from './document-numbers.js';
 export * from './expedition-errors.js';
 
 type CorrectableRow = RowDataPacket & {
@@ -37,12 +45,23 @@ type StageRow = RowDataPacket & { id: string; code: string; name: string; termin
 type ExpeditionItemRow = RowDataPacket & {
   id: string; parentId: string | null; typeCode: string; typeName: string; title: string; stage: string;
   assigneeSubject: string | null; dueAt: Date | string | null; processId: string | null; origin: string;
-  priority: ExpeditionPriority; confidentialityLevel: number; createdAt: Date | string;
+  priority: ExpeditionPriority; confidentialityLevel: number; createdAt: Date | string; sourceTemplateId: string | null; sourceVersion: number | null;
 };
 
 /** Dados que o modelo de tarefa impõe a cada tarefa da expedição: piso de prioridade, pontuação e regras de alocação. */
 type ModelTaskTerms = { priority: TaskPriority; points: number; rules: readonly TaskModelRuleInput[];
-  modelId: string; version: number; daysPerLevel: number; hasStages: boolean };
+  modelId: string; version: number; daysPerLevel: number; hasStages: boolean; sectorId: string | null; signature: boolean;
+  /** Origem da contagem do prazo, pela regra do modelo de tarefa (REI-841). */
+  deadline: { rule: DeadlineRule; startedAt: Date; days: number } };
+
+/** O que a tarefa leva do modelo de tarefa que segue; sem modelo em uso, nada. */
+function termsOf(model: TaskModel | undefined, priority: TaskPriority, startedAt: Date, days: number, template: LawExpeditionTemplatePriority = {}): ModelTaskTerms | undefined {
+  const current = model?.versions.find((version) => version.number === model.currentVersion);
+  // O piso e a subida por atraso são da expedição. O modelo de tarefa só os dá quando o de expedição não diz (REI-662).
+  return model && current ? { priority: effectivePriority(priority, template.minimumPriority ?? current.minimumPriority), points: current.points, rules: current.rules,
+    modelId: model.id, version: current.number, daysPerLevel: template.overdueDaysPerLevel ?? current.overdueDaysPerLevel, hasStages: current.stages.length > 0, sectorId: current.sectorId, signature: current.isSignature,
+    deadline: { rule: current.deadlineRule, startedAt, days } } : undefined;
+}
 
 type Allocation = { subject: string | null; origin: LawAllocationOrigin | null; draw?: LawAllocationDraw };
 
@@ -65,13 +84,12 @@ export interface LawOpenTemplateExpedition {
 }
 
 
-export type TemplateTask = { title: string; dueInDays: number; entry?: 'always' | 'optional' | 'conditional'; question?: number; position?: number;
-  conditions?: readonly LawExpeditionCondition[] };
+export type TemplateTask = { title: string; dueInDays: number; taskModelId?: string; deadlineRule?: DeadlineRule; entry?: 'always' | 'optional' | 'conditional'; question?: number; position?: number;
+  startsWithPrevious?: boolean; conditions?: readonly LawExpeditionConditionInput[] };
 
-/** Condições de uma tarefa condicional: as informadas ou, nas versões antigas, a pergunta única com resposta sim. */
-const conditionsOf = (task: TemplateTask): readonly LawExpeditionCondition[] =>
-  task.conditions ?? (task.question !== undefined ? [{ question: task.question, answer: 'yes' as const }] : []);
-type ExpeditionTemplateSource = { templateId: string; version: number; tasks: readonly TemplateTask[] };
+type ExpeditionTemplateSource = { templateId: string; version: number; tasks: readonly TemplateTask[];
+  /** Todas as tarefas que entram; as do primeiro passo são as de `tasks`. */
+  plan: readonly PlannedTask[]; answers: readonly number[] };
 
 /** Regras de um modelo de expedição antes de gravar (usadas também pela carga inicial, REI-693). Lança TypeError. */
 export function validateExpeditionTemplateInput(input: LawExpeditionTemplateRegistration): void {
@@ -80,9 +98,12 @@ export function validateExpeditionTemplateInput(input: LawExpeditionTemplateRegi
       || !Number.isInteger(task.dueInDays) || task.dueInDays < 1 || task.dueInDays > 3650)) {
     throw new TypeError('Invalid expedition template.');
   }
-  const questions = input.questions ?? [];
-  if (questions.length > 20 || questions.some((text) => !text.trim() || text.trim() !== text || text.length > 200)
-    || new Set(questions.map((text) => text.toLowerCase())).size !== questions.length) throw new TypeError('Invalid expedition template questions.');
+  const questions = (input.questions ?? []).map(templateQuestion);
+  const clean = (text: string, limit: number) => Boolean(text.trim()) && text.trim() === text && text.length <= limit;
+  const distinct = (texts: readonly string[]) => new Set(texts.map((text) => text.toLowerCase())).size === texts.length;
+  if (questions.length > 20 || !questions.every(({ text, options }) => clean(text, 200) && options.length >= 2 && options.length <= 10
+    && options.every((option) => clean(option, 80)) && distinct(options)) || !distinct(questions.map(({ text }) => text))) throw new TypeError('Invalid expedition template questions.');
+  if (input.overdueDaysPerLevel !== undefined && (!Number.isInteger(input.overdueDaysPerLevel) || input.overdueDaysPerLevel < 1 || input.overdueDaysPerLevel > 90)) throw new TypeError('Invalid escalation.');
   for (const task of input.tasks) {
     const entry = task.entry ?? 'always';
     if (entry === 'conditional') {
@@ -90,7 +111,7 @@ export function validateExpeditionTemplateInput(input: LawExpeditionTemplateRegi
       if (conditions.length < 1 || conditions.length > 6) throw new TypeError('A conditional task needs from one to six conditions.');
       conditions.forEach((condition, index) => {
         if (!Number.isInteger(condition.question) || condition.question < 1 || condition.question > questions.length
-          || (condition.answer !== 'yes' && condition.answer !== 'no')
+          || !Number.isInteger(condition.option) || condition.option < 1 || condition.option > questions[condition.question - 1]!.options.length
           || (index === 0 ? condition.join !== undefined : condition.join !== 'and' && condition.join !== 'or')) {
           throw new TypeError('A conditional task needs valid conditions on the template questions.');
         }
@@ -257,7 +278,12 @@ export class ExpeditionService {
     if (!process || !await canReadProcessInScope(this.pool, process, session, role)) throw new ExpeditionProcessNotFoundError();
 
     const expeditionId = randomUUID();
-    const taskDues = await Promise.all(input.tasks.map((task) => this.businessDue(this.pool, session, new Date(task.dueAt))));
+    // Com modelo de tarefa, o prazo é contado pela regra dele, como na tarefa avulsa; sem modelo, a data pedida só vai ao próximo dia útil.
+    const engine = new DeadlineEngine(this.pool);
+    const taskDues = await Promise.all(input.tasks.map((task, index) => {
+      const deadline = modelTerms[index]?.deadline;
+      return deadline ? engine.count(session.tenant, deadline.startedAt, deadline.days, deadline.rule) : this.businessDue(this.pool, session, new Date(task.dueAt));
+    }));
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
@@ -292,8 +318,9 @@ export class ExpeditionService {
       if (!taskRule) throw new ExpeditionCatalogConflictError('hierarchy_rule_missing:task', true);
       // A quantidade de tarefas da expedição nova tem de respeitar os limites editáveis da regra (REI-541).
       const taskLimits = rules.find((rule) => rule.id === taskRule);
-      if (taskLimits && (input.tasks.length < Number(taskLimits.minChildren)
-        || (taskLimits.maxChildren !== null && input.tasks.length > Number(taskLimits.maxChildren)))) {
+      const taskCount = source?.plan.length ?? input.tasks.length;
+      if (taskLimits && (taskCount < Number(taskLimits.minChildren)
+        || (taskLimits.maxChildren !== null && taskCount > Number(taskLimits.maxChildren)))) {
         throw new ExpeditionRuleLimitError();
       }
 
@@ -302,10 +329,12 @@ export class ExpeditionService {
       const itemBase = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, process_id,
-         source_template_id, source_template_version, origin, priority, confidentiality_level)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+         source_template_id, source_template_version, origin, priority, confidentiality_level, deadline_started_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
         ...itemBase, expeditionId, expeditionType.id, expeditionType.workflowId, pending.id, input.determinationTitle,
         process.processId, source?.templateId ?? null, source?.version ?? null, input.origin, input.priority, process.confidentialityLevel,
+        // O início da expedição fica nela: o da tarefa some quando alguém troca o prazo à mão.
+        modelTerms.find((terms) => terms?.deadline)?.deadline?.startedAt ?? null,
       ]);
       const taskIds: string[] = [];
       for (const [index, task] of input.tasks.entries()) {
@@ -314,10 +343,7 @@ export class ExpeditionService {
         // Allocated one at a time, so that a rule by role counts the tasks already created here.
         // A regra do modelo de tarefa vale quando ninguém foi nomeado e nenhum modo foi escolhido: a primeira que servir define o único responsável.
         const terms = modelTerms[index];
-        const fromModel = terms?.rules.length && !task.assigneeSubject && !task.allocation
-          ? await resolveModelAssignee(connection, session, spaceId, terms.rules, { priority: terms.priority, actClass: input.origin }, process)
-          : undefined;
-        const allocation = await this.allocate(connection, session, spaceId, taskType.id, process, { ...task, lotteryFallback, ...(fromModel ? { modelSubject: fromModel } : {}) });
+        const allocation = await this.allocate(connection, session, spaceId, taskType.id, process, { ...task, lotteryFallback, ...(task.assigneeSubject || task.allocation ? {} : await this.indicated(connection, session, spaceId, terms, input.origin, process)) });
         allocations[index] = allocation;
         await connection.execute(`INSERT INTO law_work_items
           (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
@@ -327,19 +353,18 @@ export class ExpeditionService {
           process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject, allocation.origin, awaitsConfirmation(allocation), taskDues[index]!,
           ...(terms ? [terms.priority] : []),
         ]);
-        if (terms) await connection.execute(`INSERT INTO law_work_item_production_values
-          (organization_id, unit_id, space_id, work_item_id, task_points, complexity_level) VALUES (?, ?, ?, ?, ?, NULL)`,
-        [...itemBase, id, terms.points]);
-        if (terms) await connection.execute(`INSERT INTO law_task_model_tracking
-          (organization_id, unit_id, space_id, task_id, model_id, model_version_number, base_priority, days_per_level, stage_position)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...itemBase, id, terms.modelId, terms.version, terms.priority, terms.daysPerLevel,
-          terms.hasStages ? 1 : null]);
+        if (terms) await this.followModel(connection, session, spaceId, id, terms);
         const sourceTask = source?.tasks[taskIds.length - 1];
         if (source && sourceTask) await connection.execute(`INSERT INTO law_expedition_task_snapshots
           (organization_id, unit_id, space_id, expedition_id, task_id, template_id, template_version_number,
            template_position, title, due_in_days, due_at)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...itemBase, expeditionId, id, source.templateId,
           source.version, sourceTask.position ?? taskIds.length, task.title, sourceTask.dueInDays, taskDues[index]!]);
+      }
+      if (source) {
+        const planScope: ExpeditionScope = [...itemBase, expeditionId];
+        await insertPlan(connection, planScope, source.plan, new Map(source.tasks.map((task, index) => [task.position ?? index + 1, taskIds[index]!])));
+        await saveAnswers(connection, planScope, source.answers);
       }
       if (document) await connection.execute(`INSERT INTO law_expedition_documents
         (organization_id, unit_id, space_id, expedition_id, document_type, document_number, recipient, origin_sector,
@@ -360,7 +385,7 @@ export class ExpeditionService {
       await connection.rollback();
       throw error;
     } finally { connection.release(); }
-    // Expedição nascida de modelo (de expedição ou de tarefa) cujo ato é Despacho, Sentença... leva o processo do Gabinete ao Cartório (REI-683).
+    // Expedição nascida de modelo (de expedição ou de tarefa) cujo ato está na lista da unidade leva o processo ao setor desse ato (REI-932).
     if (source || modelTerms.some(Boolean)) {
       await new SectorMoveService(this.pool).applyActs(session.tenant, process.processId, [input.determinationTitle, input.origin], 'model').catch(() => false);
     }
@@ -379,7 +404,8 @@ export class ExpeditionService {
       await connection.execute(`INSERT INTO law_expedition_templates
         (organization_id, unit_id, space_id, template_id, name, current_version_number)
         VALUES (?, ?, ?, ?, ?, 1)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, input.name]);
-      await this.insertTemplateVersion(connection, session, spaceId, templateId, 1, input.tasks, input.questions ?? []);
+      await this.insertTemplateVersion(connection, session, spaceId, templateId, 1, input.tasks, input.questions ?? [], input);
+      await this.closeDraft(connection, session, spaceId, input.draftId);
       await this.audit(connection, session, 'work.expedition_template.published', 'expedition_template', templateId,
         { version: 1, taskCount: input.tasks.length });
       await connection.commit();
@@ -391,21 +417,25 @@ export class ExpeditionService {
   }
 
   async publishTemplateVersion(session: LawSession, spaceId: string, templateId: string,
-    input: LawExpeditionTemplateRegistration['tasks'], questions: readonly string[] = []): Promise<LawExpeditionTemplate> {
-    this.validateTemplateInput({ name: 'version', tasks: input, questions });
+    input: LawExpeditionTemplateRegistration['tasks'], questions: readonly LawTemplateQuestionInput[] = [],
+    extra: LawExpeditionTemplatePriority & { draftId?: string; name?: string } = {}): Promise<LawExpeditionTemplate> {
+    this.validateTemplateInput({ ...extra, name: extra.name ?? 'version', tasks: input, questions });
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
+      // Mesma trava do arquivamento do modelo de tarefa: sem ela, a versão nova poderia nascer apontando para um modelo recém-arquivado.
+      await this.requireActiveSpace(connection, session, spaceId);
       const [templates] = await connection.execute<Array<RowDataPacket & { status: 'active' | 'archived'; version: number }>>(`SELECT status,
         current_version_number AS version FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ?
           AND template_id = ? LIMIT 1 FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
       const template = templates[0];
       if (!template || template.status !== 'active') throw new ExpeditionTemplateNotFoundError();
       const version = Number(template.version) + 1;
-      await this.insertTemplateVersion(connection, session, spaceId, templateId, version, input, questions);
-      await connection.execute(`UPDATE law_expedition_templates SET current_version_number = ?
+      await this.insertTemplateVersion(connection, session, spaceId, templateId, version, input, questions, extra);
+      await this.closeDraft(connection, session, spaceId, extra.draftId);
+      await connection.execute(`UPDATE law_expedition_templates SET current_version_number = ?, name = COALESCE(?, name)
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
-      [version, session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+      [version, extra.name ?? null, session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
       await this.audit(connection, session, 'work.expedition_template.published', 'expedition_template', templateId,
         { version, taskCount: input.length });
       await connection.commit();
@@ -421,44 +451,50 @@ export class ExpeditionService {
       FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ?
       ORDER BY status, name, template_id`, [session.tenant.organizationId, session.tenant.unitId, spaceId]);
     const templates: LawExpeditionTemplate[] = [];
-    for (const row of rows) { const template = await this.getTemplate(session, spaceId, row.id); if (template) templates.push(template); }
+    const models = await new TaskModelService(this.pool).list(session, spaceId);
+    for (const row of rows) { const template = await this.getTemplate(session, spaceId, row.id, models); if (template) templates.push(template); }
     return templates;
   }
 
-  async getTemplate(session: LawSession, spaceId: string, templateId: string): Promise<LawExpeditionTemplate | null> {
-    const [templates] = await this.pool.execute<Array<RowDataPacket & {
+  async getTemplate(session: LawSession, spaceId: string, templateId: string, known?: readonly TaskModel[], db: Pick<Pool, 'execute'> | Pick<PoolConnection, 'execute'> = this.pool): Promise<LawExpeditionTemplate | null> {
+    const models = known ?? await new TaskModelService(this.pool).list(session, spaceId, db);
+    const [templates] = await db.execute<Array<RowDataPacket & {
       id: string; name: string; status: 'active' | 'archived'; currentVersion: number;
     }>>(`SELECT template_id AS id, name, status, current_version_number AS currentVersion
       FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ? LIMIT 1`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
     const row = templates[0];
     if (!row) return null;
-    const [versions] = await this.pool.execute<Array<RowDataPacket & { number: number; publishedAt: Date | string }>>(`SELECT version_number AS number, published_at AS publishedAt
+    const [versions] = await db.execute<Array<RowDataPacket & { number: number; publishedAt: Date | string; minimumPriority: TaskPriority | null; overdueDaysPerLevel: number | null }>>(`SELECT version_number AS number, published_at AS publishedAt,
+      minimum_priority AS minimumPriority, overdue_days_per_level AS overdueDaysPerLevel
       FROM law_expedition_template_versions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?
       ORDER BY version_number`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
     const resultVersions: LawExpeditionTemplate['versions'][number][] = [];
     for (const version of versions) {
-      const [tasks] = await this.pool.execute<Array<RowDataPacket & { position: number; title: string; dueInDays: number;
-        entry: 'always' | 'optional' | 'conditional'; question: number | null }>>(`SELECT position, title,
-        due_in_days AS dueInDays, entry_mode AS entry, question_position AS question FROM law_expedition_template_version_tasks
+      const [tasks] = await db.execute<Array<RowDataPacket & { position: number; title: string; dueInDays: number;
+        entry: 'always' | 'optional' | 'conditional'; question: number | null; taskModelId: string | null; startsWithPrevious: number }>>(`SELECT position, title,
+        starts_with_previous AS startsWithPrevious,
+        due_in_days AS dueInDays, entry_mode AS entry, question_position AS question, task_model_id AS taskModelId FROM law_expedition_template_version_tasks
           WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ? AND version_number = ? ORDER BY position`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, version.number]);
-      const [questions] = await this.pool.execute<Array<RowDataPacket & { text: string }>>(`SELECT question_text AS text
-        FROM law_expedition_template_version_questions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?
-          AND version_number = ? ORDER BY position`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, version.number]);
-      const [conditionRows] = await this.pool.execute<Array<RowDataPacket & { task: number; question: number; answer: 'yes' | 'no'; join: 'and' | 'or' | null }>>(
-        `SELECT task_position AS task, question_position AS question, expected_answer AS answer, join_with AS \`join\`
+      const questions = await readQuestions(db, [session.tenant.organizationId, session.tenant.unitId, spaceId], templateId, Number(version.number));
+      const [conditionRows] = await db.execute<Array<RowDataPacket & { task: number; question: number; answer: 'yes' | 'no'; option: number | null; join: 'and' | 'or' | null }>>(
+        `SELECT task_position AS task, question_position AS question, expected_answer AS answer, expected_option AS \`option\`, join_with AS \`join\`
          FROM law_expedition_template_task_conditions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?
            AND version_number = ? ORDER BY task_position, position`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, version.number]);
       resultVersions.push({ number: Number(version.number), publishedAt: asIso(version.publishedAt), tasks: tasks.map((task) => {
         const own = conditionRows.filter((row) => Number(row.task) === Number(task.position));
         // Versões publicadas antes das condições múltiplas têm só a pergunta única, que vale com resposta sim.
         const conditions: LawExpeditionCondition[] = own.length
-          ? own.map((row, index) => ({ question: Number(row.question), answer: row.answer, ...(index > 0 && row.join ? { join: row.join } : {}) }))
-          : task.entry === 'conditional' && task.question !== null ? [{ question: Number(task.question), answer: 'yes' }] : [];
-        return { position: Number(task.position), title: task.title, dueInDays: Number(task.dueInDays), entry: task.entry,
+          ? own.map((row, index) => templateCondition({ question: Number(row.question), ...(row.option === null ? { answer: row.answer } : { option: Number(row.option) }),
+            ...(index > 0 && row.join ? { join: row.join } : {}) } as LawExpeditionConditionInput))
+          : task.entry === 'conditional' && task.question !== null ? [{ question: Number(task.question), option: 1 }] : [];
+        const stored = { position: Number(task.position), title: task.title, dueInDays: Number(task.dueInDays), ...(task.taskModelId ? { taskModelId: task.taskModelId } : {}) };
+        return { ...(Number(version.number) === Number(row.currentVersion) ? withCurrentModel(models, stored) : stored), entry: task.entry,
+          ...(task.startsWithPrevious ? { startsWithPrevious: true } : {}),
           ...(task.question !== null ? { question: Number(task.question) } : {}), ...(conditions.length ? { conditions } : {}) };
-      }), questions: questions.map((question) => question.text) });
+      }), questions, ...(version.minimumPriority ? { minimumPriority: version.minimumPriority } : {}),
+      ...(version.overdueDaysPerLevel ? { overdueDaysPerLevel: Number(version.overdueDaysPerLevel) } : {}) });
     }
     return { id: row.id, name: row.name, status: row.status, currentVersion: Number(row.currentVersion), versions: resultVersions };
   }
@@ -488,6 +524,12 @@ export class ExpeditionService {
         preservedInUse = permanent;
       } else {
         await this.audit(connection, session, 'work.expedition_template.deleted', 'expedition_template', templateId, { permanent: true });
+        await connection.execute(`DELETE FROM law_act_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
+          [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+        for (const table of ['law_expedition_template_question_options', 'law_expedition_template_drafts']) {
+          await connection.execute(`DELETE FROM ${table} WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
+            [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
+        }
         await connection.execute(`DELETE FROM law_expedition_template_version_questions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
           [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
         await connection.execute(`DELETE FROM law_expedition_template_task_conditions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ?`,
@@ -518,33 +560,30 @@ export class ExpeditionService {
     const questions = version.questions ?? [];
     const included = new Set(input.includedPositions ?? []);
     if ([...included].some((position) => version.tasks[position - 1]?.entry !== 'optional')) throw new TypeError('Only optional tasks can be included.');
-    if (input.answers && input.answers.length !== questions.length) throw new TypeError('Answer every template question.');
+    const answers = chosenOptions(questions, input.answers);
     const needsAnswers = version.tasks.some((task) => task.entry === 'conditional');
     if (needsAnswers && !input.answers) throw new TypeError('Answer every template question.');
     // The adjusted days belong to this expedition; the template version keeps its own.
-    const planned = version.tasks.map((task, index) => ({ ...task, dueInDays: input.dueInDays?.[index] ?? task.dueInDays, index }))
-      .filter((task) => (task.entry ?? 'always') === 'always' || (task.entry === 'optional' && included.has(task.position))
-        || (task.entry === 'conditional' && evaluateTemplateConditions(conditionsOf(task), input.answers ?? []) === true));
+    const plan = plannedTasks(version.tasks.map((task, index) => ({ ...task, dueInDays: input.dueInDays?.[index] ?? task.dueInDays })), answers, included)
+      .map((task) => ({ ...task, allocation: input.allocationModes?.[task.position - 1] ?? undefined }));
+    // Só o primeiro passo nasce agora; os outros são liberados quando o anterior termina.
+    const planned = plan.filter((task) => task.step === plan[0]!.step).map((task) => ({ ...task, index: task.position - 1 }));
     // The days count from the creation of the expedition, in calendar days.
     const created = new Date();
     const tasks = planned.map((task) => ({
       title: task.title, assigneeSubject: input.assigneeSubjects?.[task.index] ?? undefined,
-      allocation: input.allocationModes?.[task.index] ?? undefined,
+      allocation: task.allocation,
       dueAt: new Date(created.getTime() + task.dueInDays * DAY_MS).toISOString(),
     }));
-    // Cada tarefa leva do modelo de tarefa de mesmo nome o piso de prioridade, a pontuação e as regras de alocação.
+    // Cada tarefa leva do seu modelo de tarefa o piso de prioridade, a pontuação, as regras de alocação e a contagem do prazo.
     const models = await new TaskModelService(this.pool).list(session, spaceId);
-    const modelTerms = planned.map((task): ModelTaskTerms | undefined => {
-      const model = models.find((candidate) => candidate.status === 'active' && candidate.name.trim().toLowerCase() === task.title.trim().toLowerCase());
-      const current = model?.versions.find((candidate) => candidate.number === model.currentVersion);
-      return model && current ? { priority: effectivePriority(input.priority, current.minimumPriority), points: current.points, rules: current.rules,
-        modelId: model.id, version: current.number, daysPerLevel: current.overdueDaysPerLevel, hasStages: current.stages.length > 0 } : undefined;
-    });
+    const modelTerms = planned.map((task) => termsOf(modelOfTemplateTask(models, task), input.priority, created, task.dueInDays, version));
     return this.create(session, role, spaceId, {
-      processCnj: input.processCnj, origin: input.origin, priority: input.priority,
+      processCnj: input.processCnj, origin: input.origin,
+      priority: version.minimumPriority ? effectivePriority(input.priority, version.minimumPriority) : input.priority,
       // A determinação deixou de ser digitada: sem texto, o modelo de expedição dá o nome.
       determinationTitle: input.determinationTitle ?? template.name, tasks,
-    }, { templateId: template.id, version: version.number, tasks: planned }, input.document, modelTerms, true);
+    }, { templateId: template.id, version: version.number, tasks: planned, plan, answers }, input.document, modelTerms, true);
   }
 
   async createStandaloneTask(session: LawSession, role: LawRole, spaceId: string, input: LawStandaloneTaskRegistration): Promise<{
@@ -563,8 +602,7 @@ export class ExpeditionService {
       maximumDays = current.maximumDays;
       deadlineRule = current.deadlineRule;
       modelName = model.name;
-      terms = { priority: effectivePriority('medium', current.minimumPriority), points: current.points, rules: current.rules, modelId: model.id,
-        version: current.number, daysPerLevel: current.overdueDaysPerLevel, hasStages: current.stages.length > 0 };
+      terms = termsOf(model, 'medium', new Date(), current.maximumDays);
     }
     const requestedDue = standaloneDueAt(terms && input.dueAt === undefined && input.dueInDays === undefined ? { ...input, dueInDays: maximumDays } : input);
     if (terms && requestedDue && requestedDue.getTime() > Date.now() + maximumDays * DAY_MS + 60_000) throw new TypeError('Due date beyond the model maximum.');
@@ -609,24 +647,22 @@ export class ExpeditionService {
       [session.tenant.organizationId, session.tenant.unitId, spaceId, type.workflowId, initialStage]);
       if (!stage[0]) throw new TypeError('Unknown initial stage.');
       const mode = input.allocation ?? 'rule';
-      const fromModel = terms?.rules.length && !input.assigneeSubject && !input.allocation
-        ? await resolveModelAssignee(connection, session, spaceId, terms.rules, { priority: terms.priority, actClass: '' }, process)
-        : undefined;
+      const { modelSubject: fromModel, free } = input.assigneeSubject || input.allocation ? {} : await this.indicated(connection, session, spaceId, terms, '', process);
       // Alocação automática: regra do modelo; sem regra, a chefia cai na regra da unidade e depois no sorteio, e o servidor fica com a tarefa.
       let automatic: { assigneeSubject?: string; allocation?: 'lottery' } = {};
-      if (terms && !input.assigneeSubject && !input.allocation && !fromModel) {
+      // Setor sem ninguém presente, ou quem assina ausente (`free`): a tarefa espera alguém ser indicado, sem cair em quem a criou nem em sorteio.
+      if (terms && !free && !input.assigneeSubject && !input.allocation && !fromModel) {
         if (role === 'server') automatic = { assigneeSubject: session.subject };
         else if (!await resolveRuleAssignee(connection, session, spaceId, type.id, process)) automatic = { allocation: 'lottery' };
       }
-      const allocation = await this.allocate(connection, session, spaceId, type.id, process, { ...input, ...automatic, ...(fromModel ? { modelSubject: fromModel } : {}) });
+      const allocation = await this.allocate(connection, session, spaceId, type.id, process, { ...input, ...automatic, ...(fromModel ? { modelSubject: fromModel } : {}), ...(free ? { free } : {}) });
       // Toda tarefa leva o código da unidade no começo do nome (prefixo, data e hora, sequência); com modelo, o nome é o do modelo e não é digitado.
       // Tarefa avulsa sem modelo (caminho só da API) mantém o nome digitado.
       const title = terms ? `${await nextTaskCode(connection, session.tenant.organizationId, session.tenant.unitId)} - ${modelName}` : (input.title ?? '');
       // Tipo que exige responsável não aceita tarefa sem um: a regra e o sorteio precisam ter resolvido alguém. A autoatribuição
       // continua valendo para o tipo task do modelo inicial, que a usa desde a origem (REI-566).
       const selfClaimOfInitialModel = mode === 'self_claim' && type.code === INITIAL_MODEL_TASK_CODE;
-      if (type.requiresAssignee && !allocation.subject && !selfClaimOfInitialModel) throw new ExpeditionAssigneeRequiredError();
-      const customValues = await this.resolveCustomValues(connection, session, spaceId, type.id, input.customFieldValues);
+      if (type.requiresAssignee && !allocation.subject && !selfClaimOfInitialModel && !free) throw new ExpeditionAssigneeRequiredError();
       const allowSelfClaimWhenAllocated = Boolean(input.allowSelfClaimWhenAllocated);
       let taskPoints: number;
       try {
@@ -646,27 +682,18 @@ export class ExpeditionService {
       if (deadlineOrigin) await connection.execute(`UPDATE law_work_items SET deadline_rule = ?, deadline_started_at = ?, deadline_days = ?
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
       [deadlineOrigin.rule, deadlineOrigin.startedAt, deadlineOrigin.days, session.tenant.organizationId, session.tenant.unitId, spaceId, id]);
-      if (terms) await connection.execute(`INSERT INTO law_task_model_tracking
-        (organization_id, unit_id, space_id, task_id, model_id, model_version_number, base_priority, days_per_level, stage_position)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, id, terms.modelId,
-        terms.version, terms.priority, terms.daysPerLevel, terms.hasStages ? 1 : null]);
+      if (terms) await this.track(connection, session, spaceId, id, terms);
       await connection.execute(`INSERT INTO law_work_item_production_values
         (organization_id, unit_id, space_id, work_item_id, task_points, complexity_level)
         VALUES (?, ?, ?, ?, ?, NULL)`, [
         session.tenant.organizationId, session.tenant.unitId, spaceId, id, taskPoints,
       ]);
-      for (const value of customValues) {
-        await connection.execute(`INSERT INTO law_work_item_custom_values
-          (organization_id, unit_id, space_id, work_item_id, item_type_id, field_id, value_json) VALUES (?, ?, ?, ?, ?, ?, ?)`, [
-          session.tenant.organizationId, session.tenant.unitId, spaceId, id, type.id, value.fieldId, JSON.stringify(value.value),
-        ]);
-      }
       await this.audit(connection, session, 'work.task.created_standalone', 'work_item', id,
         { processId: process.processId, expeditionId: null, dueAt: dueAt.toISOString(), initialStage, itemTypeCode: type.code,
-          customFieldIds: customValues.map((value) => value.fieldId),
           ...(input.dueInDays === undefined ? {} : { dueInDays: input.dueInDays }),
           allowSelfClaimWhenAllocated, taskPoints, ...(terms ? { taskModelId: terms.modelId, taskModelVersion: terms.version } : {}),
           assigneeSubject: allocation.subject, allocationOrigin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}) });
+      await syncSignatureTask(connection, session, spaceId, id);
       await connection.commit();
       return { id, expeditionId: null, processId: process.processId, title, stage: initialStage,
         assigneeSubject: allocation.subject, dueAt: dueAt.toISOString(), taskPoints };
@@ -674,52 +701,9 @@ export class ExpeditionService {
     finally { connection.release(); }
   }
 
-  /** Confere os valores de campos personalizados contra as definições ativas vinculadas ao tipo do item, no momento dado. */
-  private async resolveCustomValues(connection: PoolConnection, session: LawSession, spaceId: string, itemTypeId: string,
-    provided: LawStandaloneTaskRegistration['customFieldValues'], moment: LawFieldMoment = 'create',
-    context: Readonly<Record<string, unknown>> = {}): Promise<ReturnType<typeof resolveCustomFieldValues>> {
-    const [rows] = await connection.execute<Array<RowDataPacket & {
-      fieldId: string; fieldType: string; isRequired: number;
-      definitionJson: string | { options?: Array<{ code: string }>; moment?: LawFieldMoment; visibleWhen?: LawFieldCondition | null } | null;
-    }>>(`SELECT d.field_id AS fieldId, d.field_type AS fieldType, d.is_required AS isRequired, d.definition_json AS definitionJson
-      FROM law_custom_field_item_types AS l JOIN law_custom_field_definitions AS d ON d.organization_id = l.organization_id
-        AND d.unit_id = l.unit_id AND d.space_id = l.space_id AND d.field_id = l.field_id
-      WHERE l.organization_id = ? AND l.unit_id = ? AND l.space_id = ? AND l.item_type_id = ? AND d.status = 'active'`,
-    [session.tenant.organizationId, session.tenant.unitId, spaceId, itemTypeId]);
-    const definitions: CustomFieldDefinitionForType[] = rows.map((row) => {
-      const json = typeof row.definitionJson === 'string'
-        ? JSON.parse(row.definitionJson) as { options?: Array<{ code: string }>; moment?: LawFieldMoment; visibleWhen?: LawFieldCondition | null }
-        : (row.definitionJson ?? {});
-      return { fieldId: row.fieldId, fieldType: row.fieldType, isRequired: Boolean(row.isRequired), options: json.options ?? [],
-        moment: json.moment ?? 'create', visibleWhen: json.visibleWhen ?? null };
-    });
-    try {
-      return resolveCustomFieldValues(definitions, provided, moment, context);
-    } catch (error) {
-      if (error instanceof CustomFieldValueError) throw new ExpeditionCustomFieldError();
-      throw error;
-    }
-  }
-
-  /** Ao concluir, grava os campos pedidos na conclusão; os valores da criação entram como contexto das condições e/ou. */
-  private async saveCompletionValues(connection: PoolConnection, session: LawSession, spaceId: string, itemTypeId: string,
-    workItemId: string, provided: LawStandaloneTaskRegistration['customFieldValues']): Promise<void> {
-    const [stored] = await connection.execute<Array<RowDataPacket & { fieldId: string; value: unknown }>>(`SELECT field_id AS fieldId, value_json AS value
-      FROM law_work_item_custom_values WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
-    [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
-    const context = Object.fromEntries(stored.map((row) => [row.fieldId, row.value]));
-    const values = await this.resolveCustomValues(connection, session, spaceId, itemTypeId, provided, 'complete', context);
-    for (const value of values) {
-      await connection.execute(`INSERT INTO law_work_item_custom_values
-        (organization_id, unit_id, space_id, work_item_id, item_type_id, field_id, value_json) VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE value_json = VALUES(value_json)`, [
-        session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId, itemTypeId, value.fieldId, JSON.stringify(value.value),
-      ]);
-    }
-  }
-
   async migrateExpedition(session: LawSession, role: LawRole, spaceId: string, expeditionId: string, templateId: string): Promise<void> {
-    const template = await this.getTemplate(session, spaceId, templateId);
+    const models = await new TaskModelService(this.pool).list(session, spaceId);
+    const template = await this.getTemplate(session, spaceId, templateId, models);
     if (!template || template.status !== 'active') throw new ExpeditionTemplateNotFoundError();
     const version = template.versions.find((item) => item.number === template.currentVersion);
     if (!version) throw new ExpeditionTemplateNotFoundError();
@@ -727,15 +711,16 @@ export class ExpeditionService {
     try {
       await connection.beginTransaction();
       const [roots] = await connection.execute<Array<RowDataPacket & {
-        id: string; processId: string; createdAt: Date | string; sourceTemplateId: string | null; sourceVersion: number | null; terminal: number;
-      }>>(`SELECT wi.work_item_id AS id, wi.process_id AS processId, wi.created_at AS createdAt,
+        id: string; processId: string; createdAt: Date | string; startedAt: Date | null; sourceTemplateId: string | null; sourceVersion: number | null; terminal: number;
+        origin: string; priority: TaskPriority;
+      }>>(`SELECT wi.work_item_id AS id, wi.process_id AS processId, wi.created_at AS createdAt, wi.deadline_started_at AS startedAt, wi.origin, wi.priority,
         wi.source_template_id AS sourceTemplateId, wi.source_template_version AS sourceVersion,
         (SELECT state.is_terminal FROM law_workflow_states AS state WHERE state.organization_id = wi.organization_id
           AND state.unit_id = wi.unit_id AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id
           AND state.state_id = wi.state_id) AS terminal FROM law_work_items AS wi
         JOIN law_work_item_types AS type ON type.organization_id = wi.organization_id AND type.unit_id = wi.unit_id
           AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code = 'expedition'
-        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? AND wi.process_id IS NOT NULL FOR UPDATE`,
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? AND wi.process_id IS NOT NULL FOR UPDATE OF wi`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
       const root = roots[0];
       const [processRows] = await connection.execute<ProcessRow[]>(`SELECT process_id AS processId, cnj_digits AS cnjDigits,
@@ -754,6 +739,8 @@ export class ExpeditionService {
         await connection.commit();
         return;
       }
+      // A expedição em sequência continua como nasceu: o que ela ainda vai liberar já está no plano dela.
+      if ((await readPlan(connection, [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId])).length) throw new ExpeditionInvalidStateError();
       // A finished expedition takes no new task; repeating the version it already has stays harmless.
       if (root.terminal) throw new ExpeditionClosedError();
       const [children] = await connection.execute<Array<RowDataPacket & {
@@ -764,7 +751,7 @@ export class ExpeditionService {
         JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id
           AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id = ? AND t.code NOT IN ('expedition', 'determination')
-        ORDER BY wi.created_at, wi.work_item_id FOR UPDATE`,
+        ORDER BY wi.created_at, wi.work_item_id FOR UPDATE OF wi`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
       // In an expedition that came from a template, only the tasks the template created answer for its
       // positions: a task added by hand is never rewritten.
@@ -786,12 +773,13 @@ export class ExpeditionService {
         due_in_days AS dueInDays FROM law_expedition_task_snapshots WHERE organization_id = ? AND unit_id = ? AND space_id = ?
           AND expedition_id = ? ORDER BY created_at, template_version_number LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
-      const schedulingBase = anchor[0]
+      // Prazo contado pela regra do modelo guarda o início na expedição; dias úteis não voltam a ele por subtração.
+      const schedulingBase = root.startedAt ? new Date(root.startedAt) : anchor[0]
         ? new Date(new Date(anchor[0].dueAt).getTime() - Number(anchor[0].dueInDays) * 86_400_000)
         : new Date(root.createdAt);
-      const migrationCalendar = await loadCalendarFor(connection, { organizationId: session.tenant.organizationId, unitId: session.tenant.unitId },
-        version.tasks.map((definition) => new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000)));
-      const businessDay = (due: Date): Date => adjustToBusinessDay(migrationCalendar, due);
+      const migrationCalendar = await deadlineCalendar(connection, session.tenant, schedulingBase, Math.max(...version.tasks.map((definition) => definition.dueInDays)));
+      const dueOf = (definition: TemplateTask): Date => countDeadline(migrationCalendar, schedulingBase, definition.dueInDays, definition.deadlineRule);
+      const termsFor = (definition: TemplateTask) => termsOf(modelOfTemplateTask(models, definition), root.priority, schedulingBase, definition.dueInDays);
       for (let index = 0; index < version.tasks.length; index++) {
         const definition = version.tasks[index]!;
         const existing = positions.get(index + 1);
@@ -803,15 +791,17 @@ export class ExpeditionService {
           const preserved = oldSnapshot[0];
           await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, existing.id, templateId, version.number,
             index + 1, preserved?.title ?? definition.title, preserved?.dueInDays ?? definition.dueInDays,
-            new Date(preserved?.dueAt ?? businessDay(new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000))));
+            new Date(preserved?.dueAt ?? dueOf(definition)));
           continue;
         }
-        const dueAt = businessDay(new Date(schedulingBase.getTime() + definition.dueInDays * 86_400_000));
+        const dueAt = dueOf(definition);
+        const terms = termsFor(definition);
         if (existing) {
           const [current] = await connection.execute<Array<RowDataPacket & { title: string }>>(`SELECT title FROM law_work_items
             WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ? LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, existing.id]);
           await connection.execute(`UPDATE law_work_items SET title = ?, due_at = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
             [withTaskCode(current[0]?.title ?? '', definition.title), dueAt, session.tenant.organizationId, session.tenant.unitId, spaceId, existing.id]);
+          await this.saveDeadline(connection, session, spaceId, existing.id, terms?.deadline ?? null);
           await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, existing.id, templateId, version.number,
             index + 1, definition.title, definition.dueInDays, dueAt);
         } else if ((definition.entry ?? 'always') !== 'always') {
@@ -833,7 +823,7 @@ export class ExpeditionService {
           await this.assertRuleCapacity(connection, session, spaceId, ruleId, expeditionId, 1);
           // A tarefa nova segue a regra de atribuição do tipo, como na criação, e entra na fila de confirmação quando couber.
           // Sem regra que resolva um responsável, a tarefa fica livre para ser assumida, como no modelo de autoatribuição.
-          const allocation: Allocation = await this.allocate(connection, session, spaceId, type.id, migrationProcess, {})
+          const allocation: Allocation = await this.allocate(connection, session, spaceId, type.id, migrationProcess, await this.indicated(connection, session, spaceId, terms, root.origin, migrationProcess))
             .catch((error: unknown) => {
               if (error instanceof ExpeditionAssigneeNotFoundError) return { subject: null, origin: null } satisfies Allocation;
               throw error;
@@ -849,6 +839,11 @@ export class ExpeditionService {
             allocation.subject && session.issuer, allocation.subject, allocation.origin,
             awaitsConfirmation(allocation), dueAt, session.tenant.organizationId,
             session.tenant.unitId, spaceId, expeditionId]);
+          if (terms) {
+            await connection.execute(`UPDATE law_work_items SET priority = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
+              [terms.priority, session.tenant.organizationId, session.tenant.unitId, spaceId, taskId]);
+            await this.followModel(connection, session, spaceId, taskId, terms);
+          }
           await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, taskId, templateId, version.number,
             index + 1, definition.title, definition.dueInDays, dueAt);
           // A trilha de atribuição precisa do responsável e da origem da tarefa criada pela migração.
@@ -886,6 +881,8 @@ export class ExpeditionService {
         AND s.workflow_id = root.workflow_id AND s.state_id = root.state_id AND s.is_terminal = FALSE
       WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.source_template_id = ?
         AND root.source_template_version < ? AND ${visibility.sql}
+        AND NOT EXISTS (SELECT 1 FROM law_expedition_plan_tasks AS plan WHERE plan.organization_id = root.organization_id AND plan.unit_id = root.unit_id
+          AND plan.space_id = root.space_id AND plan.expedition_id = root.work_item_id)
       ORDER BY root.created_at, root.work_item_id`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, template.currentVersion, ...visibility.values]);
     const result: LawOpenTemplateExpedition[] = [];
@@ -930,7 +927,7 @@ export class ExpeditionService {
     const [rows] = await this.pool.execute<ExpeditionItemRow[]>(`SELECT wi.work_item_id AS id, wi.parent_item_id AS parentId,
       wt.code AS typeCode, wt.name AS typeName, wi.title, s.code AS stage, wi.assignee_subject AS assigneeSubject,
       wi.due_at AS dueAt, wi.process_id AS processId, wi.origin, wi.priority, wi.confidentiality_level AS confidentialityLevel,
-      wi.created_at AS createdAt, p.cnj_digits AS cnjDigits, p.created_by_issuer AS processCreatorIssuer,
+      wi.created_at AS createdAt, wi.source_template_id AS sourceTemplateId, wi.source_template_version AS sourceVersion, p.cnj_digits AS cnjDigits, p.created_by_issuer AS processCreatorIssuer,
       p.created_by_subject AS processCreatorSubject, p.confidentiality_level AS processConfidentialityLevel
       FROM law_work_items AS root
       JOIN law_work_item_types AS rootType ON rootType.organization_id = root.organization_id AND rootType.unit_id = root.unit_id
@@ -956,6 +953,7 @@ export class ExpeditionService {
       FROM law_expedition_documents WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ? LIMIT 1`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
     const doc = documents[0];
+    const issued = await issuedNumbers(this.pool, session, rows.map((row) => ({ spaceId, id: row.id })));
     return {
       id: root.id, spaceId, processId: root.processId, origin: root.origin, priority: root.priority,
       stage: root.stage, confidentialityLevel: root.confidentialityLevel as LawExpedition['confidentialityLevel'],
@@ -966,19 +964,23 @@ export class ExpeditionService {
         fulfillmentSector: doc.fulfillmentSector, plannedSendDate: doc.plannedSendDate } : null,
       tasks: rows.filter((row) => isTaskKindCode(row.typeCode)).map((row) => ({
         id: row.id, title: row.title, type: row.typeName, stage: row.stage, assigneeSubject: row.assigneeSubject,
-        dueAt: asIso(row.dueAt!),
+        dueAt: asIso(row.dueAt!), document: issued.get(itemKey(spaceId, row.id)) ?? null,
       })),
+      ...await readSequence(this.pool, [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId],
+        { id: root.sourceTemplateId, version: root.sourceVersion }),
     };
   }
 
   /** claimsAllowed follows the unit's assignment policy: when changes are frozen, executing assigns nobody. */
-  async transitionTask(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
-    claimsAllowed = false, signature?: LawSignatureChoice,
-    customFieldValues?: LawStandaloneTaskRegistration['customFieldValues']): Promise<void> {
-    if (signature && targetStageCode !== LAW_SIGNATURE_STAGE) throw new ExpeditionInvalidStateError();
+  async transitionTask(...input: Parameters<ExpeditionService['transitionOnce']>): Promise<void> {
+    return retryingDeadlock(() => this.transitionOnce(...input));
+  }
+
+  private async transitionOnce(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
+    claimsAllowed = false, numberSectorId?: string): Promise<void> {
     const connection = await this.pool.getConnection();
     try {
-      await connection.beginTransaction();
+      await this.beginOnExpedition(connection, session, spaceId, workItemId);
       const [items] = await connection.execute<Array<RowDataPacket & {
         itemTypeId: string; workflowId: string; currentStageId: string; currentStage: string; parentId: string | null; code: string;
         assigneeSubject: string | null; createdAt: Date;
@@ -986,7 +988,7 @@ export class ExpeditionService {
         s.code AS currentStage, wi.parent_item_id AS parentId, wi.assignee_subject AS assigneeSubject, wi.created_at AS createdAt, t.code FROM law_work_items AS wi
         JOIN law_work_item_types AS t ON t.organization_id = wi.organization_id AND t.unit_id = wi.unit_id AND t.space_id = wi.space_id AND t.item_type_id = wi.item_type_id
         JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id
-        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? LIMIT 1 FOR UPDATE`,
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? LIMIT 1 FOR UPDATE OF wi`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
       const item = items[0];
       if (!item || !isTaskKindCode(item.code)) throw new ExpeditionItemNotFoundError();
@@ -1000,7 +1002,7 @@ export class ExpeditionService {
         WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
       if (!processes[0] || !await canReadProcessInScope(connection, processes[0], session, role)) throw new ExpeditionItemNotFoundError();
-      const [targets] = await connection.execute<Array<RowDataPacket & { id: string; category: string }>>(`SELECT state_id AS id, category
+      const [targets] = await connection.execute<Array<RowDataPacket & { id: string; category: string; terminal: number }>>(`SELECT state_id AS id, category, is_terminal AS terminal
         FROM law_workflow_states WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND workflow_id = ? AND code = ? LIMIT 1`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, item.workflowId, targetStageCode]);
       const target = targets[0];
@@ -1011,26 +1013,33 @@ export class ExpeditionService {
       [session.tenant.organizationId, session.tenant.unitId, spaceId, item.workflowId, item.currentStageId, target.id, item.createdAt, item.createdAt]);
       if (!transitions.length) throw new ExpeditionInvalidStateError();
       const leavingSignature = item.currentStage === LAW_SIGNATURE_STAGE;
-      // Only the signer concludes a task that waits for a signature, from the list of their own.
-      if (leavingSignature && target.category === 'completed') throw new SignatureRequiredError();
-      if (target.category === 'completed') await this.saveCompletionValues(connection, session, spaceId, item.itemTypeId, workItemId, customFieldValues);
-      else if (customFieldValues?.length) throw new ExpeditionCustomFieldError();
-      if (targetStageCode === LAW_SIGNATURE_STAGE) {
-        await requestSignature(connection, session, spaceId, workItemId, processes[0], signature);
-      } else if (leavingSignature) {
-        await withdrawSignature(connection, session, spaceId, workItemId);
+      // Só a tarefa marcada "É assinatura" vai para a assinatura, e só quem assina a conclui, pela própria lista.
+      const signatureTask = await isSignatureTask(connection, session, spaceId, workItemId);
+      if (targetStageCode === LAW_SIGNATURE_STAGE && !signatureTask) throw new ExpeditionInvalidStateError();
+      if ((leavingSignature || signatureTask) && target.category === 'completed') throw new SignatureRequiredError();
+      if (leavingSignature && signatureTask && item.parentId && !target.terminal
+        && await this.returnToPrevious(connection, session, spaceId, item.parentId, { id: workItemId, stateId: item.currentStageId, workflowId: item.workflowId, stage: item.currentStage, terminal: 0, createdAt: item.createdAt } as StagedItemRow, null)) {
+        await connection.commit();
+        return;
       }
+      if (target.category === 'completed') {
+        await issueNumber(connection, this.pool, session, role, spaceId, workItemId, numberSectorId);
+      }
+      if (leavingSignature) await withdrawSignature(connection, session, spaceId, workItemId);
       await connection.execute(`UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
         [target.id, session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
-      await this.recordStage(connection, session, spaceId, workItemId, item.workflowId, item.currentStageId, target.id);
+      await recordStage(connection, session, spaceId, workItemId, item.workflowId, item.currentStageId, target.id);
+      if (targetStageCode === LAW_SIGNATURE_STAGE) await syncSignatureTask(connection, session, spaceId, workItemId);
       await this.audit(connection, session, 'work.task.stage_changed', 'work_item', workItemId, {
         fromStage: item.currentStage, toStage: targetStageCode,
       });
       if (claimsAllowed && item.assigneeSubject === null && target.category !== 'open') {
         await claimOnExecution(connection, session, spaceId, workItemId);
       }
+      if ((target.category === 'active' || target.category === 'completed') && targetStageCode !== LAW_SIGNATURE_STAGE) await confirmExecutor(connection, session, spaceId, workItemId, item.parentId);
 
       if (item.parentId) await this.propagateToExpedition(connection, session, spaceId, item.parentId, targetStageCode);
+      if (item.parentId && claimsAllowed && target.category === 'completed') await this.assignIdle(connection, session, spaceId, item.parentId, processes[0]);
       await connection.commit();
     } catch (error) {
       await connection.rollback();
@@ -1073,6 +1082,170 @@ export class ExpeditionService {
       actorSubject: entry.actorSubject, occurredAt: asIso(entry.occurredAt), reason: entry.reason }));
   }
 
+  /**
+   * Abre a transação já com a expedição da tarefa travada. Duas tarefas simultâneas concluídas ao mesmo tempo passam uma de cada vez:
+   * a segunda enxerga a primeira concluída, e o passo seguinte é liberado uma vez só.
+   */
+  private async beginOnExpedition(connection: PoolConnection, session: LawSession, spaceId: string, workItemId: string): Promise<void> {
+    const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId];
+    const [rows] = await connection.execute<Array<RowDataPacket & { parentId: string | null }>>(`SELECT parent_item_id AS parentId FROM law_work_items
+      WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ? LIMIT 1`, [...scope, workItemId]);
+    // Cada leitura vê o que já foi gravado: a distribuição do setor, depois de esperar a vez, conta a tarefa que a anterior acabou de dar.
+    await connection.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
+    await connection.beginTransaction();
+    if (rows[0]?.parentId) await connection.execute(`SELECT 1 FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ? FOR UPDATE`,
+      [...scope, rows[0].parentId]);
+  }
+
+  /** Terminado o passo atual, cria as tarefas do seguinte, com o prazo contado de agora. Quem chama tem a expedição travada. */
+  private async releaseNext(connection: PoolConnection, session: LawSession, spaceId: string, expeditionId: string): Promise<void> {
+    const scope: ExpeditionScope = [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId];
+    const plan = await readPlan(connection, scope);
+    const next = plan.find((row) => !row.taskId);
+    if (!next) return;
+    const [open] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_expedition_plan_tasks AS plan
+      JOIN law_work_items AS task ON task.organization_id = plan.organization_id AND task.unit_id = plan.unit_id AND task.space_id = plan.space_id AND task.work_item_id = plan.task_id
+      JOIN law_workflow_states AS state ON state.organization_id = task.organization_id AND state.unit_id = task.unit_id AND state.space_id = task.space_id
+        AND state.workflow_id = task.workflow_id AND state.state_id = task.state_id AND state.is_terminal = FALSE
+      WHERE plan.organization_id = ? AND plan.unit_id = ? AND plan.space_id = ? AND plan.expedition_id = ? AND plan.step < ? LIMIT 1`, [...scope, next.step]);
+    if (open.length) return;
+    const [roots] = await connection.execute<Array<RowDataPacket & ProcessRow & { origin: string; priority: TaskPriority; templateId: string; version: number;
+      typeId: string; parentTypeId: string; workflowId: string; stateId: string; ruleId: string; daysPerLevel: number | null; minimumPriority: TaskPriority | null }>>(`SELECT root.origin, root.priority,
+        root.source_template_id AS templateId, root.source_template_version AS version, root.item_type_id AS parentTypeId, child.item_type_id AS typeId, child.workflow_id AS workflowId,
+        state.state_id AS stateId, rule.hierarchy_rule_id AS ruleId, version.overdue_days_per_level AS daysPerLevel, version.minimum_priority AS minimumPriority,
+        p.process_id AS processId, p.cnj_digits AS cnjDigits, p.confidentiality_level AS confidentialityLevel, p.created_by_issuer AS createdByIssuer, p.created_by_subject AS createdBySubject
+      FROM law_work_items AS root
+      JOIN law_processes AS p ON p.organization_id = root.organization_id AND p.unit_id = root.unit_id AND p.process_id = root.process_id
+      JOIN law_expedition_template_versions AS version ON version.organization_id = root.organization_id AND version.unit_id = root.unit_id AND version.space_id = root.space_id
+        AND version.template_id = root.source_template_id AND version.version_number = root.source_template_version
+      JOIN law_work_item_types AS child ON child.organization_id = root.organization_id AND child.unit_id = root.unit_id AND child.space_id = root.space_id AND child.code = 'task' AND child.status = 'active'
+      JOIN law_workflow_states AS state ON state.organization_id = child.organization_id AND state.unit_id = child.unit_id AND state.space_id = child.space_id
+        AND state.workflow_id = child.workflow_id AND state.code = 'pending'
+      JOIN law_work_item_hierarchy_rules AS rule ON rule.organization_id = root.organization_id AND rule.unit_id = root.unit_id AND rule.space_id = root.space_id
+        AND rule.parent_item_type_id = root.item_type_id AND rule.child_item_type_id = child.item_type_id
+      WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.work_item_id = ? LIMIT 1`, [...scope]);
+    const root = roots[0];
+    if (!root) throw new ExpeditionCatalogConflictError('sequence_release');
+    const models = await new TaskModelService(this.pool).list(session, spaceId, connection);
+    const engine = new DeadlineEngine(connection);
+    const startedAt = new Date();
+    for (const row of plan.filter((item) => !item.taskId && item.step === next.step)) {
+      // O modelo arquivado depois que a expedição nasceu ainda dá os termos das tarefas que faltam nela.
+      const model = modelOfTemplateTask(models, { title: row.title, ...(row.taskModelId ? { taskModelId: row.taskModelId } : {}) }) ?? models.find((candidate) => candidate.id === row.taskModelId);
+      const terms = termsOf(model, root.priority, startedAt, row.dueInDays,
+        { ...(root.minimumPriority ? { minimumPriority: root.minimumPriority } : {}), ...(root.daysPerLevel ? { overdueDaysPerLevel: root.daysPerLevel } : {}) });
+      const dueAt = await engine.count(session.tenant, startedAt, row.dueInDays, row.deadlineRule ?? terms?.deadline.rule);
+      // Sem ninguém que possa receber, a tarefa nasce livre: a falta de responsável não impede quem concluiu a anterior.
+      const indicated: Allocation = await this.allocate(connection, session, spaceId, root.typeId, root,
+        { ...(row.allocation ? { allocation: row.allocation } : await this.indicated(connection, session, spaceId, terms, root.origin, root)), lotteryFallback: true })
+        .catch((error: unknown) => {
+          if (error instanceof ExpeditionAssigneeNotFoundError) return { subject: null, origin: null } satisfies Allocation;
+          throw error;
+        });
+      const allocation = indicated.subject || terms?.signature ? indicated : await this.firstExecutor(connection, session, scope, root.typeId, root);
+      const waits = awaitsConfirmation(allocation) && !await hasExecuted(connection, session, scope, allocation.subject!);
+      const id = randomUUID();
+      await connection.execute(`INSERT INTO law_work_items
+        (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
+         hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at, priority)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [scope[0], scope[1], scope[2], id, root.typeId, root.workflowId, root.stateId, expeditionId, root.parentTypeId,
+        root.ruleId, `${await nextTaskCode(connection, scope[0], scope[1])} - ${row.title}`, root.confidentialityLevel, allocation.subject && session.issuer, allocation.subject,
+        allocation.origin, waits, dueAt, terms?.priority ?? root.priority]);
+      if (terms) await this.followModel(connection, session, spaceId, id, { ...terms, deadline: { ...terms.deadline, rule: row.deadlineRule ?? terms.deadline.rule } });
+      await connection.execute(`UPDATE law_expedition_plan_tasks SET task_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ? AND position = ?`,
+        [id, ...scope, row.position]);
+      await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, id, root.templateId, Number(root.version), row.position, row.title, row.dueInDays, dueAt);
+      await this.audit(connection, session, 'work.expedition.task_added', 'work_item', expeditionId, { taskId: id, dueAt: dueAt.toISOString(), dueInDays: row.dueInDays,
+        assigneeSubject: allocation.subject, origin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}), source: 'sequence' });
+    }
+  }
+
+  /** Quem concluiu a primeira tarefa da expedição e ainda pode receber outra; sem ninguém, a tarefa continua livre. */
+  private async firstExecutor(connection: PoolConnection, session: LawSession, scope: ExpeditionScope, taskTypeId: string, process: ProcessRow): Promise<Allocation> {
+    for (const assigneeSubject of await executors(connection, session, scope)) {
+      try {
+        return await this.allocate(connection, session, scope[2], taskTypeId, process, { assigneeSubject });
+      } catch (error) {
+        if (!(error instanceof ExpeditionAssigneeNotFoundError)) throw error;
+      }
+    }
+    return { subject: null, origin: null };
+  }
+
+  /** As tarefas que já existiam sem ninguém também vão para quem concluiu a primeira. */
+  private async assignIdle(connection: PoolConnection, session: LawSession, spaceId: string, expeditionId: string, process: ProcessRow): Promise<void> {
+    const scope: ExpeditionScope = [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId];
+    const idle = await idleTasks(connection, scope);
+    if (!idle.length) return;
+    const { subject, origin } = await this.firstExecutor(connection, session, scope, '', process);
+    if (!subject) return;
+    for (const id of idle) {
+      await writeAssignee(connection, session, spaceId, id, subject, origin);
+      await this.audit(connection, session, 'work.allocation.manual', 'work_item', id, { spaceId, assigneeSubject: subject, previousSubject: null, trigger: 'first_executor' });
+    }
+  }
+
+  /** Troca respostas do modelo enquanto a sequência não chegou à primeira tarefa que depende delas. O que ainda não foi liberado é refeito. */
+  async changeAnswers(session: LawSession, role: LawRole, spaceId: string, expeditionId: string, changes: readonly { question: number; option: number }[]): Promise<void> {
+    await this.correcting(session, role, spaceId, expeditionId, async (connection, item) => {
+      if (item.code !== 'expedition') throw new ExpeditionItemNotFoundError();
+      const scope: ExpeditionScope = [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId];
+      const plan = await readPlan(connection, scope);
+      const [sources] = await connection.execute<Array<RowDataPacket & { templateId: string | null; version: number | null }>>(`SELECT source_template_id AS templateId,
+        source_template_version AS version FROM law_work_items WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`, [...scope]);
+      const source = sources[0];
+      const template = source?.templateId ? await this.getTemplate(session, spaceId, source.templateId, undefined, connection) : null;
+      const version = template?.versions.find((candidate) => candidate.number === Number(source!.version));
+      if (!plan.length || !version) throw new ExpeditionInvalidStateError();
+      const questions = version.questions ?? [];
+      const answers = await readAnswers(connection, scope, questions.length);
+      const before = [...answers];
+      for (const { question, option } of changes) {
+        const target = questions[question - 1];
+        if (!target || option < 1 || option > target.options.length) throw new TypeError('Unknown answer to a template question.');
+        if (answers[question - 1] === option) continue;
+        if (lockingStep(version.tasks, question) <= currentStep(plan)) throw new ExpeditionAnswerLockedError();
+        answers[question - 1] = option;
+      }
+      const optional = new Set(version.tasks.filter((task) => task.entry === 'optional').map((task) => task.position));
+      const wanted = plannedTasks(version.tasks, answers, new Set(plan.map((row) => row.position).filter((position) => optional.has(position))));
+      const keep = new Set(wanted.map((task) => task.position));
+      for (const row of plan) {
+        if (!row.taskId && !keep.has(row.position)) await connection.execute(`DELETE FROM law_expedition_plan_tasks WHERE organization_id = ? AND unit_id = ? AND space_id = ?
+          AND expedition_id = ? AND position = ? AND task_id IS NULL`, [...scope, row.position]);
+      }
+      const known = new Set(plan.map((row) => row.position));
+      await insertPlan(connection, scope, wanted.filter((task) => !known.has(task.position)));
+      // Os limites valem para a expedição inteira: o que já foi criado, inclusive à mão, e o que ainda vai ser liberado.
+      const [rules] = await connection.execute<Array<RowDataPacket & { id: string }>>(`SELECT rule.hierarchy_rule_id AS id
+        FROM law_work_items AS root JOIN law_work_item_hierarchy_rules AS rule ON rule.organization_id = root.organization_id AND rule.unit_id = root.unit_id
+          AND rule.space_id = root.space_id AND rule.parent_item_type_id = root.item_type_id
+        JOIN law_work_item_types AS child ON child.organization_id = rule.organization_id AND child.unit_id = rule.unit_id AND child.space_id = rule.space_id
+          AND child.item_type_id = rule.child_item_type_id AND child.code = 'task'
+        WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.work_item_id = ? LIMIT 1`, [...scope]);
+      if (rules[0]) await this.assertRuleCapacity(connection, session, spaceId, rules[0].id, expeditionId, 0, true);
+      await saveAnswers(connection, scope, answers);
+      await this.audit(connection, session, 'work.expedition.answers_changed', 'work_item', expeditionId, { changes: answers.flatMap((option, index) => (option === before[index] ? []
+        : [{ question: questions[index]!.text, from: before[index] ? questions[index]!.options[before[index]! - 1] : null, to: questions[index]!.options[option! - 1] }])) });
+      // A resposta pode trazer uma tarefa cuja vez já chegou: as anteriores terminaram e só uma tarefa avulsa mantinha a expedição aberta.
+      await this.releaseNext(connection, session, spaceId, expeditionId);
+    });
+  }
+
+  /** Vencimentos de um modelo, se a expedição começasse em `start` e cada tarefa usasse o prazo inteiro. */
+  async forecast(session: LawSession, start: Date, tasks: readonly { dueInDays: number; deadlineRule?: DeadlineRule; startsWithPrevious?: boolean }[]): Promise<Date[]> {
+    const engine = new DeadlineEngine(this.pool);
+    const dues: Date[] = [];
+    let from = start; let latest = start;
+    for (const [index, task] of tasks.entries()) {
+      if (index > 0 && !task.startsWithPrevious) from = latest;
+      const due = await engine.count(session.tenant, from, task.dueInDays, task.deadlineRule);
+      dues.push(due);
+      if (due > latest) latest = due;
+    }
+    return dues;
+  }
+
   // A started task starts its expedition; the expedition concludes once no task remains open.
   private async propagateToExpedition(connection: PoolConnection, session: LawSession, spaceId: string,
     expeditionId: string, taskStageCode: string, reason: string | null = null): Promise<void> {
@@ -1083,10 +1256,11 @@ export class ExpeditionService {
         AND type.space_id = wi.space_id AND type.item_type_id = wi.item_type_id AND type.code = 'expedition'
       JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
         AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
-      WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? FOR UPDATE`,
+      WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? FOR UPDATE OF wi`,
     [...scope, expeditionId]);
     const root = roots[0];
     if (!root || root.terminal) return;
+    await this.releaseNext(connection, session, spaceId, expeditionId);
     const [remaining] = await connection.execute<Array<RowDataPacket & { count: number }>>(`SELECT COUNT(*) AS count
       FROM law_work_items AS child JOIN law_work_item_types AS type ON type.organization_id = child.organization_id
         AND type.unit_id = child.unit_id AND type.space_id = child.space_id AND type.item_type_id = child.item_type_id
@@ -1104,15 +1278,16 @@ export class ExpeditionService {
   }
 
   /** The signer's single click: records the signature made elsewhere and concludes the task. */
-  async completeSignature(session: LawSession, role: LawRole, spaceId: string, signatureId: string): Promise<void> {
+  async completeSignature(session: LawSession, role: LawRole, spaceId: string, signatureId: string, numberSectorId?: string, claimsAllowed = false): Promise<void> {
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
     const [requests] = await this.pool.execute<Array<RowDataPacket & { workItemId: string }>>(`SELECT work_item_id AS workItemId
       FROM law_signature_requests WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND signature_id = ?
         AND signer_issuer = ? AND signer_subject = ? LIMIT 1`, [...scope, signatureId, session.issuer, session.subject]);
     const workItemId = requests[0]?.workItemId;
     if (!workItemId) throw new SignatureNotFoundError();
-    await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
-      await assertStillSigner(connection, session);
+    await this.correcting(session, role, spaceId, workItemId, async (connection, item, process) => {
+      // Na tarefa de assinatura, quem assina é o responsável, seja qual for o perfil dele.
+      if (!await isSignatureTask(connection, session, spaceId, workItemId)) await assertStillSigner(connection, session);
       // Read again now that the task is locked: it may have been returned meanwhile.
       const [pending] = await connection.execute<Array<RowDataPacket & { systemName: string }>>(`SELECT system_name AS systemName
         FROM law_signature_requests WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND signature_id = ?
@@ -1122,13 +1297,72 @@ export class ExpeditionService {
         closed_at = CURRENT_TIMESTAMP(3) WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND signature_id = ?`,
       [session.issuer, session.subject, ...scope, signatureId]);
       if (!await this.moveItem(connection, session, spaceId, { ...item, stage: 'signed' }, 'completed')) throw new ExpeditionInvalidStateError();
+      await issueNumber(connection, this.pool, session, role, spaceId, item.id, numberSectorId);
       await this.audit(connection, session, 'work.signature.completed', 'work_item', item.id,
         { signatureId, systemName: pending[0].systemName });
+      await confirmExecutor(connection, session, spaceId, item.id, item.parentId);
       if (item.parentId) await this.propagateToExpedition(connection, session, spaceId, item.parentId, 'completed');
+      if (item.parentId && claimsAllowed) await this.assignIdle(connection, session, spaceId, item.parentId, process);
     }).catch((error) => {
       // A finished task has no signature left to give.
       throw error instanceof ExpeditionClosedError ? new SignatureClosedError() : error;
     });
+  }
+
+  /** Quem assina devolve: a tarefa de assinatura volta para a anterior da sequência; o pedido comum volta para quem o fez. */
+  async returnSignature(session: LawSession, role: LawRole, spaceId: string, signatureId: string, reason: string | undefined): Promise<void> {
+    const text = reason?.trim() || null;
+    if (text && text.length > 500) throw new TypeError('A return reason is too long.');
+    const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
+    const find = async (db: Pick<Pool, 'execute'> | Pick<PoolConnection, 'execute'>, lock = '') => (await db.execute<Array<RowDataPacket & { workItemId: string; status: string }>>(`SELECT work_item_id AS workItemId, status
+      FROM law_signature_requests WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND signature_id = ?
+        AND signer_issuer = ? AND signer_subject = ? LIMIT 1${lock}`, [...scope, signatureId, session.issuer, session.subject]))[0][0];
+    const request = await find(this.pool);
+    if (!request) throw new SignatureNotFoundError();
+    await this.correcting(session, role, spaceId, request.workItemId, async (connection, item) => {
+      if ((await find(connection, ' FOR UPDATE'))?.status !== 'pending' || item.stage !== LAW_SIGNATURE_STAGE) throw new SignatureClosedError();
+      const returned = Boolean(item.parentId) && await isSignatureTask(connection, session, spaceId, item.id)
+        && await this.returnToPrevious(connection, session, spaceId, item.parentId!, item, text);
+      if (!returned && !await this.moveItem(connection, session, spaceId, item, 'in_progress', text)) throw new ExpeditionInvalidStateError();
+    }).catch((error) => { throw error instanceof ExpeditionClosedError ? new SignatureClosedError() : error; });
+  }
+
+  /**
+   * Devolve a assinatura à tarefa anterior: ela reabre com o prazo contado de agora, com a mesma pessoa e o mesmo número de documento, e a de
+   * assinatura é encerrada e volta para o plano, para ser liberada de novo. Falso: não há tarefa anterior na sequência.
+   */
+  private async returnToPrevious(connection: PoolConnection, session: LawSession, spaceId: string, expeditionId: string, item: StagedItemRow, reason: string | null): Promise<boolean> {
+    const scope: ExpeditionScope = [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId];
+    const plan = await readPlan(connection, scope);
+    const row = plan.find((candidate) => candidate.taskId === item.id);
+    if (!row) return false;
+    // A tarefa anterior é a do passo logo antes, mesmo que outra assinatura do mesmo passo já a tenha reaberto.
+    const [earlier] = await connection.execute<Array<RowDataPacket & { id: string; step: number; stateId: string; workflowId: string; active: string; category: string; rule: DeadlineRule | null; days: number }>>(`SELECT
+        wi.work_item_id AS id, plan.step, wi.state_id AS stateId, wi.workflow_id AS workflowId, active.state_id AS active, state.category, COALESCE(wi.deadline_rule, plan.deadline_rule) AS rule, COALESCE(wi.deadline_days, plan.due_in_days) AS days
+      FROM law_expedition_plan_tasks AS plan
+      JOIN law_work_items AS wi ON wi.organization_id = plan.organization_id AND wi.unit_id = plan.unit_id AND wi.space_id = plan.space_id AND wi.work_item_id = plan.task_id
+      JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id AND state.space_id = wi.space_id
+        AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id AND state.category <> 'cancelled'
+      JOIN law_workflow_states AS active ON active.organization_id = wi.organization_id AND active.unit_id = wi.unit_id AND active.space_id = wi.space_id
+        AND active.workflow_id = wi.workflow_id AND active.code = 'in_progress'
+      WHERE plan.organization_id = ? AND plan.unit_id = ? AND plan.space_id = ? AND plan.expedition_id = ? AND plan.step < ? ORDER BY plan.step DESC, plan.position FOR UPDATE OF wi`, [...scope, row.step]);
+    if (!earlier.length) return false;
+    const previous = earlier.filter((task) => Number(task.step) === Number(earlier[0]!.step) && task.category === 'completed');
+    if (!await this.moveItem(connection, session, spaceId, item, 'cancelled', reason ?? 'Devolvida para a tarefa anterior')) throw new ExpeditionInvalidStateError();
+    await connection.execute(`UPDATE law_expedition_plan_tasks SET task_id = NULL WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ? AND position = ?`, [...scope, row.position]);
+    const now = new Date();
+    for (const task of previous) {
+      await connection.execute(`UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`, [task.active, scope[0], scope[1], scope[2], task.id]);
+      await recordStage(connection, session, spaceId, task.id, task.workflowId, task.stateId, task.active, reason ?? 'Devolvida pela assinatura');
+      // Prazo trocado à mão perde a origem da contagem: vale o que o plano da expedição guardou.
+      const deadline = { rule: task.rule ?? DEFAULT_DEADLINE_RULE, startedAt: now, days: Number(task.days) };
+      const dueAt = await new DeadlineEngine(connection).count(session.tenant, now, deadline.days, deadline.rule);
+      await connection.execute(`UPDATE law_work_items SET due_at = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`, [dueAt, scope[0], scope[1], scope[2], task.id]);
+      await this.saveDeadline(connection, session, spaceId, task.id, deadline);
+      await syncSignatureTask(connection, session, spaceId, task.id);
+    }
+    await this.audit(connection, session, 'work.signature.returned', 'work_item', item.id, { expeditionId, reopenedTaskIds: previous.map((task) => task.id), reason });
+    return true;
   }
 
   /**
@@ -1154,6 +1388,7 @@ export class ExpeditionService {
           { fromStage: child.stage, expeditionId: item.id, reason: text });
       }
       if (!await this.moveItem(connection, session, spaceId, item, 'cancelled', text)) throw new ExpeditionInvalidStateError();
+      await cancelNumbers(connection, session, spaceId, item.id);
       await this.audit(connection, session, 'work.expedition.cancelled', 'work_item', item.id,
         { fromStage: item.stage, reason: text, cancelledItemIds: children.map((child) => child.id) });
     });
@@ -1230,30 +1465,35 @@ export class ExpeditionService {
     });
   }
 
-  /** Confere se acrescentar filhos a um item respeita o máximo editável da regra de hierarquia (REI-541). */
+  /** Confere se acrescentar filhos a um item respeita o máximo editável da regra de hierarquia (REI-541).
+   * A assinatura devolvida não ocupa outro lugar: conta só a vaga dela no plano. */
   private async assertRuleCapacity(connection: PoolConnection, session: LawSession, spaceId: string, ruleId: string,
-    parentId: string, adding: number): Promise<void> {
-    const [rows] = await connection.execute<Array<RowDataPacket & { maxChildren: number | null; existing: number }>>(`SELECT rule.max_children AS maxChildren,
+    parentId: string, adding: number, floor = false): Promise<void> {
+    const [rows] = await connection.execute<Array<RowDataPacket & { minChildren: number; maxChildren: number | null; existing: number; planned: number }>>(`SELECT rule.max_children AS maxChildren, rule.min_children AS minChildren,
+      (SELECT COUNT(*) FROM law_expedition_plan_tasks AS plan WHERE plan.organization_id = rule.organization_id AND plan.unit_id = rule.unit_id
+        AND plan.space_id = rule.space_id AND plan.expedition_id = ? AND plan.task_id IS NULL) AS planned,
       (SELECT COUNT(*) FROM law_work_items AS child WHERE child.organization_id = rule.organization_id
         AND child.unit_id = rule.unit_id AND child.space_id = rule.space_id AND child.parent_item_id = ?
-        AND child.hierarchy_rule_id = rule.hierarchy_rule_id) AS existing
+        AND child.hierarchy_rule_id = rule.hierarchy_rule_id
+        AND NOT EXISTS (SELECT 1 FROM law_expedition_task_snapshots AS origin JOIN law_expedition_plan_tasks AS slot ON slot.organization_id = origin.organization_id AND slot.unit_id = origin.unit_id
+          AND slot.space_id = origin.space_id AND slot.expedition_id = origin.expedition_id AND slot.position = origin.template_position AND NOT slot.task_id <=> origin.task_id
+          WHERE origin.organization_id = child.organization_id AND origin.unit_id = child.unit_id AND origin.space_id = child.space_id AND origin.task_id = child.work_item_id)) AS existing
       FROM law_work_item_hierarchy_rules AS rule
       WHERE rule.organization_id = ? AND rule.unit_id = ? AND rule.space_id = ? AND rule.hierarchy_rule_id = ? LIMIT 1`,
-    [parentId, session.tenant.organizationId, session.tenant.unitId, spaceId, ruleId]);
+    [parentId, parentId, session.tenant.organizationId, session.tenant.unitId, spaceId, ruleId]);
     const row = rows[0];
     if (!row) throw new ExpeditionCatalogConflictError();
-    if (row.maxChildren !== null && Number(row.existing) + adding > Number(row.maxChildren)) throw new ExpeditionRuleLimitError();
+    const total = Number(row.existing) + Number(row.planned) + adding;
+    if ((floor && total < Number(row.minChildren)) || (row.maxChildren !== null && total > Number(row.maxChildren))) throw new ExpeditionRuleLimitError();
   }
 
-  /** Adds a pending task to an expedition that is still open. */
+  /** Inclui uma tarefa em expedição aberta. Ela sempre vem de um modelo de tarefa, que dá nome, prazo, pontos e responsável. */
   async addTask(session: LawSession, role: LawRole, spaceId: string, expeditionId: string,
     input: LawExpeditionTaskAddition): Promise<{ id: string }> {
-    if (!input.title.trim() || input.title.trim() !== input.title || input.title.length > 500
-      || !Number.isInteger(input.dueInDays) || input.dueInDays < 0 || input.dueInDays > 3650) {
-      throw new TypeError('Invalid task.');
-    }
     const id = randomUUID();
-    const dueAt = await this.businessDue(this.pool, session, new Date(Date.now() + input.dueInDays * DAY_MS));
+    const model = (await new TaskModelService(this.pool).list(session, spaceId)).find((candidate) => candidate.id === input.taskModelId && candidate.status === 'active');
+    const current = model?.versions.find((version) => version.number === model.currentVersion);
+    if (!model || !current) throw new TypeError('Unknown task model.');
     await this.correcting(session, role, spaceId, expeditionId, async (connection, item, process) => {
       if (item.code !== 'expedition') throw new ExpeditionItemNotFoundError();
       const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
@@ -1274,18 +1514,34 @@ export class ExpeditionService {
       const type = catalog[0];
       if (!type) throw new ExpeditionCatalogConflictError();
       await this.assertRuleCapacity(connection, session, spaceId, type.ruleId, item.id, 1);
-      const allocation = await this.allocate(connection, session, spaceId, type.typeId, process, input);
+      const startedAt = new Date();
+      // A prioridade mínima e a subida por atraso são da expedição, como nas tarefas que nascem com ela.
+      const [settings] = await connection.execute<Array<RowDataPacket & { minimumPriority: TaskPriority | null; daysPerLevel: number | null }>>(`SELECT version.minimum_priority AS minimumPriority,
+          version.overdue_days_per_level AS daysPerLevel FROM law_work_items AS root
+        JOIN law_expedition_template_versions AS version ON version.organization_id = root.organization_id AND version.unit_id = root.unit_id AND version.space_id = root.space_id
+          AND version.template_id = root.source_template_id AND version.version_number = root.source_template_version
+        WHERE root.organization_id = ? AND root.unit_id = ? AND root.space_id = ? AND root.work_item_id = ? LIMIT 1`, [...scope, item.id]);
+      const terms = termsOf(model, item.priority, startedAt, current.maximumDays, { ...(settings[0]?.minimumPriority ? { minimumPriority: settings[0].minimumPriority } : {}),
+        ...(settings[0]?.daysPerLevel ? { overdueDaysPerLevel: Number(settings[0].daysPerLevel) } : {}) })!;
+      const dueAt = await new DeadlineEngine(connection).count(session.tenant, startedAt, terms.deadline.days, terms.deadline.rule);
+      const indicated: Allocation = await this.allocate(connection, session, spaceId, type.typeId, process,
+        { ...input, ...(input.assigneeSubject || input.allocation ? {} : await this.indicated(connection, session, spaceId, terms, item.origin, process)) });
+      // Quem inclui a tarefa e pede "Livre para assumir" decide isso agora; sem escolha, ela segue com quem concluiu a primeira.
+      const expedition: ExpeditionScope = [...scope, item.id];
+      const allocation = indicated.subject || input.allocation || terms.signature ? indicated : await this.firstExecutor(connection, session, expedition, type.typeId, process);
+      const waits = awaitsConfirmation(allocation) && !await hasExecuted(connection, session, expedition, allocation.subject!);
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
-         hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+         hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at, priority)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
         ...scope, id, type.typeId, type.workflowId, type.stateId, item.id, type.parentTypeId, type.ruleId,
-        `${await nextTaskCode(connection, session.tenant.organizationId, session.tenant.unitId)} - ${input.title}`,
+        `${await nextTaskCode(connection, session.tenant.organizationId, session.tenant.unitId)} - ${model.name}`,
         process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject, allocation.origin,
-        awaitsConfirmation(allocation), dueAt,
+        waits, dueAt, terms.priority,
       ]);
+      await this.followModel(connection, session, spaceId, id, terms);
       await this.audit(connection, session, 'work.expedition.task_added', 'work_item', item.id, {
-        taskId: id, dueAt: dueAt.toISOString(), dueInDays: input.dueInDays, assigneeSubject: allocation.subject,
+        taskId: id, dueAt: dueAt.toISOString(), dueInDays: terms.deadline.days, assigneeSubject: allocation.subject, taskModelId: model.id,
         origin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}),
       });
     });
@@ -1293,11 +1549,15 @@ export class ExpeditionService {
   }
 
   /** Locks a task or an expedition the profile may read, refusing what is already finished. */
-  private async correcting(session: LawSession, role: LawRole, spaceId: string, workItemId: string,
+  private async correcting(...input: Parameters<ExpeditionService['correctOnce']>): Promise<void> {
+    return retryingDeadlock(() => this.correctOnce(...input));
+  }
+
+  private async correctOnce(session: LawSession, role: LawRole, spaceId: string, workItemId: string,
     change: (connection: PoolConnection, item: CorrectableRow, process: ProcessRow) => Promise<void>): Promise<void> {
     const connection = await this.pool.getConnection();
     try {
-      await connection.beginTransaction();
+      await this.beginOnExpedition(connection, session, spaceId, workItemId);
       const [items] = await connection.execute<CorrectableRow[]>(`SELECT wi.work_item_id AS id, wi.parent_item_id AS parentId,
         wi.state_id AS stateId, wi.workflow_id AS workflowId, state.code AS stage, state.is_terminal AS terminal, type.code, wi.created_at AS createdAt,
         wi.title, wi.due_at AS dueAt, wi.origin, wi.priority, COALESCE(parent.process_id, wi.process_id) AS processId
@@ -1308,7 +1568,7 @@ export class ExpeditionService {
           AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
         LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
           AND parent.space_id = wi.space_id AND parent.work_item_id = wi.parent_item_id
-        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? FOR UPDATE`,
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ? FOR UPDATE OF wi`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
       const item = items[0];
       if (!item) throw new ExpeditionItemNotFoundError();
@@ -1337,7 +1597,7 @@ export class ExpeditionService {
       JOIN law_workflow_states AS state ON state.organization_id = wi.organization_id AND state.unit_id = wi.unit_id
         AND state.space_id = wi.space_id AND state.workflow_id = wi.workflow_id AND state.state_id = wi.state_id
       WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.parent_item_id = ? AND state.is_terminal = FALSE
-      ORDER BY wi.created_at, wi.work_item_id FOR UPDATE`,
+      ORDER BY wi.created_at, wi.work_item_id FOR UPDATE OF wi`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]);
     return children;
   }
@@ -1359,26 +1619,8 @@ export class ExpeditionService {
     if (item.stage === LAW_SIGNATURE_STAGE) await withdrawSignature(connection, session, spaceId, item.id);
     await connection.execute(`UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
       [target.id, ...scope, item.id]);
-    await this.recordStage(connection, session, spaceId, item.id, item.workflowId, item.stateId, target.id, reason);
+    await recordStage(connection, session, spaceId, item.id, item.workflowId, item.stateId, target.id, reason);
     return true;
-  }
-
-  private async recordStage(connection: PoolConnection, session: LawSession, spaceId: string, workItemId: string,
-    workflowId: string, fromStateId: string, toStateId: string, reason: string | null = null): Promise<void> {
-    const eventId = randomUUID();
-    const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
-    await connection.execute(`INSERT INTO law_work_item_stage_history
-      (organization_id, unit_id, space_id, event_id, work_item_id, workflow_id, from_state_id, to_state_id, reason, actor_issuer, actor_subject)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...scope,
-      eventId, workItemId, workflowId, fromStateId, toStateId, reason, session.issuer, session.subject]);
-    // The caller holds the item lock and owns the transaction. Derive both head keys from the
-    // just-inserted history row, so the pointer cannot name a different item or tenant.
-    const [head] = await connection.execute<ResultSetHeader>(`INSERT INTO law_work_item_stage_heads
-      (organization_id, unit_id, space_id, work_item_id, event_id)
-      SELECT organization_id, unit_id, space_id, work_item_id, event_id FROM law_work_item_stage_history
-      WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ? AND event_id = ?
-      ON DUPLICATE KEY UPDATE event_id = VALUES(event_id)`, [...scope, workItemId, eventId]);
-    if (head.affectedRows < 1) throw new Error('Stage head was not recorded.');
   }
 
   private async audit(connection: PoolConnection, session: LawSession, action: string, resourceType: string, resourceId: string, eventData: Record<string, unknown>): Promise<void> {
@@ -1397,31 +1639,81 @@ export class ExpeditionService {
   }
 
   private async insertTemplateVersion(connection: PoolConnection, session: LawSession, spaceId: string, templateId: string,
-    version: number, tasks: readonly TemplateTask[], questions: readonly string[] = []): Promise<void> {
+    version: number, tasks: readonly TemplateTask[], questions: readonly LawTemplateQuestionInput[] = [], priority: LawExpeditionTemplatePriority = {}): Promise<void> {
     await connection.execute(`INSERT INTO law_expedition_template_versions
-      (organization_id, unit_id, space_id, template_id, version_number, created_by_issuer, created_by_subject)
-      VALUES (?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
-      templateId, version, session.issuer, session.subject]);
+      (organization_id, unit_id, space_id, template_id, version_number, created_by_issuer, created_by_subject, minimum_priority, overdue_days_per_level)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
+      templateId, version, session.issuer, session.subject, priority.minimumPriority ?? null, priority.overdueDaysPerLevel ?? null]);
+    for (const modelId of new Set(tasks.flatMap((task) => task.taskModelId ?? []))) {
+      const [found] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_task_models WHERE organization_id = ? AND unit_id = ? AND space_id = ?
+        AND model_id = ? AND status = 'active' LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, modelId]);
+      if (!found.length) throw new TypeError('A template task follows an active task model.');
+    }
     for (const [index, task] of tasks.entries()) {
       await connection.execute(`INSERT INTO law_expedition_template_version_tasks
-        (organization_id, unit_id, space_id, template_id, version_number, position, title, due_in_days, entry_mode, question_position)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
+        (organization_id, unit_id, space_id, template_id, version_number, position, title, due_in_days, entry_mode, question_position, task_model_id, starts_with_previous)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId,
         templateId, version, index + 1, task.title, task.dueInDays, task.entry ?? 'always',
-        (task.entry ?? 'always') === 'conditional' ? conditionsOf(task)[0]?.question ?? null : null]);
+        (task.entry ?? 'always') === 'conditional' ? conditionsOf(task)[0]?.question ?? null : null, task.taskModelId ?? null, index > 0 && Boolean(task.startsWithPrevious)]);
       if ((task.entry ?? 'always') === 'conditional') {
         for (const [position, condition] of conditionsOf(task).entries()) {
           await connection.execute(`INSERT INTO law_expedition_template_task_conditions
-            (organization_id, unit_id, space_id, template_id, version_number, task_position, position, question_position, expected_answer, join_with)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, version,
-            index + 1, position + 1, condition.question, condition.answer, position === 0 ? null : condition.join ?? 'and']);
+            (organization_id, unit_id, space_id, template_id, version_number, task_position, position, question_position, expected_answer, expected_option, join_with)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, version,
+            index + 1, position + 1, condition.question, condition.option === 1 ? 'yes' : 'no', condition.option, position === 0 ? null : condition.join ?? 'and']);
         }
       }
     }
-    for (const [index, text] of questions.entries()) {
+    for (const [index, { text, options }] of questions.map(templateQuestion).entries()) {
       await connection.execute(`INSERT INTO law_expedition_template_version_questions
         (organization_id, unit_id, space_id, template_id, version_number, position, question_text) VALUES (?, ?, ?, ?, ?, ?, ?)`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, version, index + 1, text]);
+      for (const [position, label] of options.entries()) {
+        await connection.execute(`INSERT INTO law_expedition_template_question_options
+          (organization_id, unit_id, space_id, template_id, version_number, question_position, position, label) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, version, index + 1, position + 1, label]);
+      }
     }
+  }
+
+  /** Publicado o modelo, o rascunho de onde ele saiu não tem mais o que guardar. */
+  private async closeDraft(connection: PoolConnection, session: LawSession, spaceId: string, draftId: string | undefined): Promise<void> {
+    if (draftId) await connection.execute('DELETE FROM law_expedition_template_drafts WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND draft_id = ?',
+      [session.tenant.organizationId, session.tenant.unitId, spaceId, draftId]);
+  }
+
+  /** Liga a tarefa ao modelo que a originou: versão, prioridade de origem e etapa. */
+  private async track(connection: PoolConnection, session: LawSession, spaceId: string, taskId: string, terms: ModelTaskTerms): Promise<void> {
+    await connection.execute(`INSERT INTO law_task_model_tracking
+      (organization_id, unit_id, space_id, task_id, model_id, model_version_number, base_priority, days_per_level, stage_position)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, taskId, terms.modelId,
+      terms.version, terms.priority, terms.daysPerLevel, terms.hasStages ? 1 : null]);
+  }
+
+  /** Tarefa de expedição nascida de um modelo: pontos, ligação com o modelo e origem do prazo, para ser recontado quando a Agenda mudar. */
+  private async followModel(connection: PoolConnection, session: LawSession, spaceId: string, taskId: string, terms: ModelTaskTerms): Promise<void> {
+    const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId];
+    await connection.execute(`INSERT INTO law_work_item_production_values
+      (organization_id, unit_id, space_id, work_item_id, task_points, complexity_level) VALUES (?, ?, ?, ?, ?, NULL)`, [...scope, taskId, terms.points]);
+    await this.track(connection, session, spaceId, taskId, terms);
+    await this.saveDeadline(connection, session, spaceId, taskId, terms.deadline);
+    await syncSignatureTask(connection, session, spaceId, taskId);
+  }
+
+  /** Quem o modelo de tarefa aponta. `free`: o setor não tem ninguém presente, ou quem assina não pode agora, e a tarefa espera alguém ser indicado. */
+  private async indicated(connection: PoolConnection, session: LawSession, spaceId: string, terms: ModelTaskTerms | undefined, actClass: string,
+    process: ProcessRow): Promise<{ modelSubject?: string; free?: true }> {
+    if (!terms) return {};
+    const subject = terms.sectorId ? await sectorAssignee(connection, session, spaceId, terms.sectorId, process)
+      : terms.rules.length ? await resolveModelAssignee(connection, session, spaceId, terms.rules, { priority: terms.priority, actClass }, process) : undefined;
+    if (subject) return { modelSubject: subject };
+    return terms.sectorId || terms.signature ? { free: true } : {};
+  }
+
+  private async saveDeadline(connection: PoolConnection, session: LawSession, spaceId: string, taskId: string, deadline: ModelTaskTerms['deadline'] | null): Promise<void> {
+    await connection.execute(`UPDATE law_work_items SET deadline_rule = ?, deadline_started_at = ?, deadline_days = ?
+      WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
+    [deadline?.rule ?? null, deadline?.startedAt ?? null, deadline?.days ?? null, session.tenant.organizationId, session.tenant.unitId, spaceId, taskId]);
   }
 
   /**
@@ -1430,11 +1722,11 @@ export class ExpeditionService {
    * whoever executes it.
    */
   private async allocate(connection: PoolConnection, session: LawSession, spaceId: string, taskTypeId: string,
-    process: ProcessRow, request: { assigneeSubject?: string; modelSubject?: string; allocation?: LawAllocationCreationMode; lotteryFallback?: boolean }): Promise<Allocation> {
+    process: ProcessRow, request: { assigneeSubject?: string; modelSubject?: string; allocation?: LawAllocationCreationMode; lotteryFallback?: boolean; free?: true }): Promise<Allocation> {
     const { organizationId, unitId } = session.tenant;
     if (request.assigneeSubject && request.allocation) throw new TypeError('A named assignee takes no allocation mode.');
     const mode = request.allocation ?? 'rule';
-    if (!request.assigneeSubject && mode === 'self_claim') return { subject: null, origin: null };
+    if (!request.assigneeSubject && (mode === 'self_claim' || request.free)) return { subject: null, origin: null };
     if (!request.assigneeSubject && mode === 'lottery') {
       const result = await drawLottery(connection, session, process);
       if (!result) throw new ExpeditionAssigneeNotFoundError();

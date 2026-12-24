@@ -1,12 +1,12 @@
 html[data-role="admin"] {
-    --admin-navy: var(--color-umber-950);
-    --admin-navy-soft: var(--color-umber-900);
-    --admin-accent: var(--color-umber-600);
-    --admin-cream: var(--color-umber-050);
-    --admin-ink: var(--color-umber-950);
-    --admin-line: rgb(42 35 30 / 12%);
-    --admin-success: #00965f;
-    --admin-warning: var(--color-yellow-700);
+    --admin-navy: var(--bo-sidebar-rail);
+    --admin-navy-soft: var(--bo-sidebar-panel);
+    --admin-accent: var(--bo-accent);
+    --admin-cream: var(--bo-canvas-alt);
+    --admin-ink: var(--bo-ink);
+    --admin-line: var(--bo-line-hairline);
+    --admin-success: var(--bo-success-fill-3);
+    --admin-warning: var(--bo-warning-ink-4);
 }
 
 @font-face {
@@ -20,8 +20,8 @@ html[data-role="admin"] {
 
 .admin-final-dashboard {
     min-height: 100vh;
-    background: #f7f4ef;
-    color: var(--color-umber-900);
+    background: var(--bo-canvas);
+    color: var(--bo-ink-emphasis);
     font-family: var(--font-body);
 }
 .admin-shell-content {
@@ -38,8 +38,8 @@ html[data-role="admin"] {
     align-items: center;
     gap: 20px;
     padding: 0 28px;
-    background: #fbfaf8;
-    border-bottom: 1px solid #e9e3db;
+    background: var(--bo-header);
+    border-bottom: 1px solid var(--bo-line-header);
 }
 .admin-header-user {
     display: flex;
@@ -49,13 +49,13 @@ html[data-role="admin"] {
 }
 .admin-user-details span {
     display: block;
-    color: var(--color-umber-500);
+    color: var(--bo-ink-subtle);
     font-size: 12px;
 }
 .admin-user-details strong {
     display: block;
     font-size: 14px;
-    color: var(--color-umber-900);
+    color: var(--bo-ink-emphasis);
 }
 .admin-global-search {
     position: relative;
@@ -64,9 +64,9 @@ html[data-role="admin"] {
     align-items: center;
     gap: 12px;
     padding: 0 12px;
-    border: 1px solid var(--color-umber-200);
+    border: 1px solid var(--bo-line);
     border-radius: var(--radius-md);
-    background: #fff;
+    background: var(--bo-surface);
 }
 .admin-global-search-results {
     position: absolute;
@@ -75,32 +75,46 @@ html[data-role="admin"] {
     left: 28px;
     width: min(620px, calc(100% - 56px));
     padding: 8px;
-    border: 1px solid var(--color-umber-200);
+    box-sizing: border-box;
+    max-height: min(560px, calc(100dvh - 96px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--bo-line);
     border-radius: var(--radius-md);
-    background: #fff;
-    box-shadow: 0 12px 30px rgb(16 43 81 / 14%);
+    background: var(--bo-surface);
+    box-shadow: 0 12px 30px var(--bo-shadow-popover);
 }
-.admin-global-search-results section + section { margin-top: 8px; }
-.admin-global-search-results section > strong {
+.admin-command-group + .admin-command-group { margin-top: 8px; }
+.admin-command-group > strong {
     display: block;
     padding: 5px 8px;
-    color: var(--color-umber-500);
+    color: var(--bo-ink-subtle);
     font-size: 12px;
     text-transform: uppercase;
 }
 .admin-global-search-results a {
-    display: block;
-    padding: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 6px 8px;
     border-radius: var(--radius-sm);
-    color: var(--color-umber-900);
+    color: var(--bo-ink-emphasis);
     text-decoration: none;
 }
 .admin-global-search-results a:hover,
-.admin-global-search-results a:focus-visible { background: var(--color-umber-050); }
-.admin-global-search-results a span,
-.admin-global-search-results a small { display: block; }
-.admin-global-search-results a small,
-.admin-global-search-empty { color: var(--color-umber-500); font-size: 12px; }
+.admin-global-search-results a[aria-selected="true"] { background: var(--bo-surface-subtle); }
+/* Item escolhido pelas setas: o foco fica no campo, então a marca é a do foco, por dentro da lista. */
+.admin-global-search-results a[aria-selected="true"] {
+    outline: 2px solid var(--fs-focus-color);
+    outline-offset: -2px;
+}
+.admin-global-search-results a small { text-align: right; }
+.admin-global-search-empty { color: var(--bo-ink-subtle); font-size: 12px; }
+/* Sob o ponteiro o fundo é umber-050: o texto sobe um tom para manter 4,5:1 (REI-792 etapa 6). */
+.admin-global-search-results a small { color: var(--bo-ink-muted); font-size: 12px; }
 .admin-global-search img {
     width: 17px;
     height: 17px;
@@ -110,16 +124,16 @@ html[data-role="admin"] {
     flex: 1;
     border: 0;
     outline: 0;
-    color: var(--color-umber-800);
+    color: var(--bo-ink-body);
     background: transparent;
     font: inherit;
 }
 .admin-global-search kbd {
     padding: 3px 6px;
-    border: 1px solid var(--color-umber-200);
+    border: 1px solid var(--bo-line);
     border-radius: var(--radius-xs);
-    color: var(--color-umber-600);
-    background: var(--color-umber-050);
+    color: var(--bo-ink-muted);
+    background: var(--bo-surface-subtle);
     font: inherit;
     font-size: 12px;
 }
@@ -142,9 +156,9 @@ html[data-role="admin"] {
     left: 8px;
     padding: 10px 14px;
     border-radius: var(--radius-sm);
-    color: var(--color-umber-900);
-    background: #fff;
-    box-shadow: 0 2px 12px rgb(40 28 20 / 20%);
+    color: var(--bo-ink-emphasis);
+    background: var(--bo-surface);
+    box-shadow: 0 2px 12px var(--bo-shadow-skip);
     font-weight: 700;
     text-decoration: none;
     transform: translateY(-160%);
@@ -168,8 +182,8 @@ html[data-role="admin"] {
     height: 36px;
     place-items: center;
     border-radius: 50%;
-    color: var(--color-umber-900);
-    background: var(--color-umber-100);
+    color: var(--bo-ink-emphasis);
+    background: var(--bo-surface-muted);
     font-size: 12px;
     font-weight: 800;
 }
@@ -256,10 +270,10 @@ html[data-role="admin"] {
     right: 28px;
     width: 190px;
     padding: 6px;
-    border: 1px solid var(--color-umber-200);
+    border: 1px solid var(--bo-line);
     border-radius: var(--radius-md);
-    background: #fff;
-    box-shadow: 0 12px 30px rgb(16 43 81 / 14%);
+    background: var(--bo-surface);
+    box-shadow: 0 12px 30px var(--bo-shadow-popover);
 }
 .admin-final-dashboard .admin-user-menu a,
 .admin-final-dashboard .admin-user-menu button {
@@ -269,7 +283,7 @@ html[data-role="admin"] {
     padding: 9px 10px;
     border: 0 !important;
     border-radius: var(--radius-sm);
-    color: var(--color-umber-800) !important;
+    color: var(--bo-ink-body) !important;
     background: transparent !important;
     font: inherit;
     font-size: 12px;
@@ -282,19 +296,68 @@ html[data-role="admin"] {
 .admin-final-dashboard .admin-user-menu a:focus-visible,
 .admin-final-dashboard .admin-user-menu button:hover,
 .admin-final-dashboard .admin-user-menu button:focus-visible {
-    background: var(--color-umber-050) !important;
+    background: var(--bo-surface-subtle) !important;
 }
 .admin-final-dashboard .admin-user-menu button:disabled {
-    color: var(--color-umber-400) !important;
+    color: var(--bo-ink-disabled) !important;
     cursor: not-allowed;
     opacity: 0.4;
 }
 .admin-final-dashboard .admin-user-menu button:disabled:hover {
     background: transparent !important;
 }
-.admin-final-dashboard .admin-user-menu button[data-dashboard-logout] { color: #c53d35 !important; }
+.admin-final-dashboard .admin-user-menu button[data-dashboard-logout] { color: var(--bo-danger-ink-3) !important; }
 .admin-final-dashboard .admin-user-menu button[data-dashboard-logout]:hover,
-.admin-final-dashboard .admin-user-menu button[data-dashboard-logout]:focus-visible { background: #fff0ee !important; }
+.admin-final-dashboard .admin-user-menu button[data-dashboard-logout]:focus-visible { background: var(--bo-danger-bg-3) !important; }
+/* Escolha de tema (REI-792, etapa 6): grupo de rádio com rótulo; o item marcado tem o
+   círculo preenchido e peso maior, além da cor, para não depender só dela. */
+.admin-final-dashboard .admin-theme-choice {
+    display: grid;
+    gap: 2px;
+    margin: 0 0 6px;
+    padding: 0 0 6px;
+    border-bottom: 1px solid var(--bo-line-soft);
+}
+.admin-final-dashboard .admin-theme-choice__label {
+    padding: 6px 10px 2px;
+    color: var(--bo-ink-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+.admin-final-dashboard .admin-user-menu .admin-theme-choice button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+}
+.admin-final-dashboard .admin-user-menu .admin-theme-choice button::before {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    border: 1px solid var(--bo-control-line);
+    border-radius: 50%;
+    background: var(--bo-surface);
+    content: "";
+}
+.admin-final-dashboard .admin-user-menu .admin-theme-choice button[aria-checked="true"] {
+    color: var(--bo-ink) !important;
+    font-weight: 600;
+}
+.admin-final-dashboard .admin-user-menu .admin-theme-choice button[aria-checked="true"]::before {
+    border: 4px solid var(--bo-primary);
+}
+.admin-final-dashboard .admin-user-menu button:focus-visible {
+    outline: 3px solid var(--bo-focus);
+    outline-offset: 0;
+    box-shadow: 0 0 0 1px var(--bo-focus-keyline);
+}
+@media (forced-colors: active) {
+    .admin-final-dashboard .admin-user-menu .admin-theme-choice button::before { border-color: ButtonText; background: Canvas; }
+    .admin-final-dashboard .admin-user-menu .admin-theme-choice button[aria-checked="true"]::before { border-color: Highlight; }
+}
 .admin-final-dashboard .admin-header-toast {
     position: fixed;
     z-index: 40;
@@ -302,11 +365,11 @@ html[data-role="admin"] {
     right: 28px;
     width: min(340px, calc(100vw - 32px));
     padding: 14px 16px;
-    border: 1px solid var(--color-umber-200);
+    border: 1px solid var(--bo-line);
     border-radius: var(--radius-md);
-    color: var(--color-umber-800);
-    background: #fff;
-    box-shadow: 0 12px 30px rgb(16 43 81 / 16%);
+    color: var(--bo-ink-body);
+    background: var(--bo-surface);
+    box-shadow: 0 12px 30px var(--bo-shadow-toast);
     opacity: 0;
     transform: translateX(18px);
     transition: opacity var(--motion-duration-fast) var(--motion-ease-out), transform var(--motion-duration-fast) var(--motion-ease-out);
@@ -324,7 +387,7 @@ html[data-role="admin"] {
     min-height: 0 !important;
     padding: 0 !important;
     border: 0 !important;
-    color: var(--color-umber-500) !important;
+    color: var(--bo-ink-subtle) !important;
     background: transparent !important;
     font-size: 20px;
     line-height: 1;
@@ -332,15 +395,15 @@ html[data-role="admin"] {
 }
 .admin-final-dashboard .admin-header-toast-close:hover,
 .admin-final-dashboard .admin-header-toast-close:focus-visible {
-    color: var(--color-umber-900) !important;
+    color: var(--bo-ink-emphasis) !important;
 }
-.admin-final-dashboard .admin-header-toast strong { display: block; color: var(--color-umber-900); font-size: 13px; }
-.admin-final-dashboard .admin-header-toast p { margin: 6px 0 0; color: var(--color-umber-500); font-size: 12px; }
+.admin-final-dashboard .admin-header-toast strong { display: block; color: var(--bo-ink-emphasis); font-size: 13px; }
+.admin-final-dashboard .admin-header-toast p { margin: 6px 0 0; color: var(--bo-ink-subtle); font-size: 12px; }
 .admin-final-dashboard .admin-header-toast ul { display: grid; gap: 9px; margin: 10px 0 0; }
 .admin-final-dashboard .admin-header-toast li { display: grid; gap: 2px; }
 .admin-final-dashboard .admin-header-toast li b { font-size: 12px; }
-.admin-final-dashboard .admin-header-toast li span { color: var(--color-umber-500); font-size: 12px; }
-.admin-global-search-empty { color: var(--color-umber-500); font-size: 12px; }
+.admin-final-dashboard .admin-header-toast li span { color: var(--bo-ink-subtle); font-size: 12px; }
+.admin-global-search-empty { color: var(--bo-ink-subtle); font-size: 12px; }
 .admin-final-dashboard .admin-notifications-button {
     display: grid;
     width: 36px;
@@ -359,7 +422,7 @@ html[data-role="admin"] {
     right: 4px;
     width: 5px;
     height: 5px;
-    border: 1px solid #fbfaf8;
+    border: 1px solid var(--bo-header);
     border-radius: 50%;
     background: var(--admin-signal);
     content: "";
@@ -379,7 +442,7 @@ html[data-role="admin"] {
     padding: 0 !important;
     border: 0 !important;
     border-radius: 0 !important;
-    color: var(--color-umber-900) !important;
+    color: var(--bo-ink-emphasis) !important;
     background: transparent !important;
     box-shadow: none !important;
     outline: none !important;
@@ -420,7 +483,7 @@ html[data-role="admin"] .container-content {
     font-size: 12px;
 }
 .admin-header-user small {
-    color: rgba(255, 255, 255, 0.64);
+    color: var(--bo-ink-subtle);
     font-size: 12px;
 }
 @media (max-width: 760px) {
@@ -433,7 +496,7 @@ html[data-role="admin"] .container-content {
 
 /* Painel administrativo - modelo final aprovado */
 .admin-final-dashboard .admin-header-user small {
-    color: var(--color-umber-500);
+    color: var(--bo-ink-subtle);
 }
 
 /* Final source-order guard for the approved dashboard. */
@@ -444,8 +507,8 @@ html[data-role="admin"] .container-content {
     align-items: center;
     gap: 20px;
     padding: 0 28px;
-    background: #fbfaf8;
-    border-bottom: 1px solid #e9e3db;
+    background: var(--bo-header);
+    border-bottom: 1px solid var(--bo-line-header);
 }
 @media (max-width: 1050px) {
     .admin-final-dashboard .admin-final-header {
@@ -522,7 +585,7 @@ html[data-role="admin"] .container-content {
 }
 .admin-final-dashboard .admin-dashboard-intro .fs-page-header-display > h1 {
     margin: 0 0 0 -1px;
-    color: #252525;
+    color: var(--bo-ink-neutral);
     font-family: "Bebas Neue", sans-serif;
     font-size: 3.5rem;
     font-weight: 600;
@@ -537,7 +600,7 @@ html[data-role="admin"] .container-content {
 .admin-final-dashboard .admin-dashboard-intro .fs-page-header-display > p {
     margin: 0;
     max-width: 100%;
-    color: #909090;
+    color: var(--bo-ink-neutral-soft);
     font-family: "Google Sans", sans-serif;
     font-size: 1rem;
     line-height: 1.5;
@@ -570,26 +633,26 @@ html[data-role="admin"] .container-content {
     position: absolute;
     inset: 0 auto 0 0;
     width: 3px;
-    background: var(--admin-metric-accent, var(--color-umber-600));
+    background: var(--admin-metric-accent, var(--bo-accent));
     content: "";
 }
-.admin-final-dashboard .admin-metric-companies { --admin-metric-accent: var(--color-umber-600); background: var(--color-umber-050); }
-.admin-final-dashboard .admin-metric-people { --admin-metric-accent: var(--color-umber-700); background: var(--color-umber-050); }
-.admin-final-dashboard .admin-metric-subscriptions { --admin-metric-accent: var(--color-umber-500); background: var(--color-umber-050); }
-.admin-final-dashboard .admin-metric-mrr { --admin-metric-accent: var(--color-umber-500); background: var(--color-umber-050); }
+.admin-final-dashboard .admin-metric-companies { --admin-metric-accent: var(--bo-accent); background: var(--bo-surface-subtle); }
+.admin-final-dashboard .admin-metric-people { --admin-metric-accent: var(--bo-accent-strong); background: var(--bo-surface-subtle); }
+.admin-final-dashboard .admin-metric-subscriptions { --admin-metric-accent: var(--bo-accent-soft); background: var(--bo-surface-subtle); }
+.admin-final-dashboard .admin-metric-mrr { --admin-metric-accent: var(--bo-accent-soft); background: var(--bo-surface-subtle); }
 .admin-final-dashboard .admin-metric-mrr {
     grid-column: span 2;
-    background: radial-gradient(circle at 92% 90%, rgba(129, 111, 95, .12) 0 18%, transparent 18.5%),
-        radial-gradient(circle at 85% 70%, rgba(129, 111, 95, .1) 0 29%, transparent 29.5%), var(--color-umber-050);
+    background: radial-gradient(circle at 92% 90%, color-mix(in srgb, var(--bo-accent-soft) 12%, transparent) 0 18%, transparent 18.5%),
+        radial-gradient(circle at 85% 70%, color-mix(in srgb, var(--bo-accent-soft) 10%, transparent) 0 29%, transparent 29.5%), var(--bo-surface-subtle);
 }
 .admin-final-dashboard .admin-metric-mrr strong { font-size: clamp(1.5rem, 2.1vw, 2rem); }
 .admin-final-dashboard .admin-metric-context {
     margin: 8px 0 0;
-    color: var(--color-umber-600);
+    color: var(--bo-ink-muted);
     font-size: .75rem;
     line-height: 1.35;
 }
-.admin-final-dashboard .admin-metric-context b { color: var(--color-umber-700); font-variant-numeric: tabular-nums; }
+.admin-final-dashboard .admin-metric-context b { color: var(--bo-ink-soft); font-variant-numeric: tabular-nums; }
 .admin-final-dashboard .admin-metric-card .fs-card-body {
     display: flex;
     flex-direction: column;
@@ -611,27 +674,27 @@ html[data-role="admin"] .container-content {
     height: 40px;
     margin: 0;
     border-radius: var(--radius-sm);
-    background: var(--color-umber-100);
+    background: var(--bo-surface-muted);
 }
-.admin-final-dashboard .admin-metric-people .admin-metric-icon { background: var(--color-umber-100); }
-.admin-final-dashboard .admin-metric-subscriptions .admin-metric-icon { background: var(--color-umber-100); }
-.admin-final-dashboard .admin-metric-mrr .admin-metric-icon { background: var(--color-umber-100); }
+.admin-final-dashboard .admin-metric-people .admin-metric-icon { background: var(--bo-surface-muted); }
+.admin-final-dashboard .admin-metric-subscriptions .admin-metric-icon { background: var(--bo-surface-muted); }
+.admin-final-dashboard .admin-metric-mrr .admin-metric-icon { background: var(--bo-surface-muted); }
 .admin-final-dashboard .admin-metric-icon img { width: 25px; height: 25px; object-fit: contain; }
 .admin-final-dashboard .admin-metric-card span {
-    color: var(--color-umber-600);
+    color: var(--bo-ink-muted);
     font-size: .75rem;
     font-weight: 500;
     line-height: 1.35;
 }
 .admin-final-dashboard .admin-metric-card strong {
     margin: 0;
-    color: var(--color-umber-900);
+    color: var(--bo-ink-emphasis);
     font-size: 1.375rem;
     font-variant-numeric: tabular-nums;
     line-height: 1.1;
 }
 .admin-final-dashboard .admin-metric-card small {
-    color: var(--color-umber-500);
+    color: var(--bo-ink-muted);
     font-size: .75rem;
     line-height: 1.35;
 }
@@ -681,7 +744,7 @@ html[data-role="admin"] .container-content {
 .admin-final-dashboard .admin-card-heading .fs-card-title,
 .admin-final-dashboard .admin-subscriptions-card .fs-card-title {
     margin: 0;
-    color: #252525;
+    color: var(--bo-ink-neutral);
     font-family: "Google Sans", sans-serif;
     font-size: 1rem;
     font-weight: 600;
@@ -689,14 +752,14 @@ html[data-role="admin"] .container-content {
 .admin-final-dashboard .admin-card-heading .fs-card-subtitle,
 .admin-final-dashboard .admin-subscriptions-card .fs-card-subtitle {
     margin: 0;
-    color: #909090;
+    color: var(--bo-ink-neutral-soft);
     font-family: "Google Sans", sans-serif;
     font-size: .8rem;
     font-weight: 400;
 }
 .admin-final-dashboard .admin-card-heading .fs-card-header-info {
     flex: 0 0 auto;
-    color: #909090;
+    color: var(--bo-ink-neutral-soft);
     font-size: .8rem;
 }
 .admin-final-dashboard .admin-chart-card-body,
@@ -737,7 +800,7 @@ html[data-role="admin"] .container-content {
     right: 0;
     left: 0;
     height: 1px;
-    background: var(--color-umber-100);
+    background: var(--bo-surface-muted);
 }
 .admin-final-dashboard .admin-chart-axis {
     position: absolute;
@@ -745,14 +808,14 @@ html[data-role="admin"] .container-content {
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    color: var(--color-umber-500);
+    color: var(--bo-ink-subtle);
     font-size: .75rem;
 }
 .admin-final-dashboard .admin-chart-labels {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     margin-left: 3px;
-    color: var(--color-umber-500);
+    color: var(--bo-ink-subtle);
     font-size: .75rem;
     text-align: center;
 }
@@ -763,7 +826,7 @@ html[data-role="admin"] .container-content {
     width: 9px;
     height: 9px;
     transform: translate(-50%, -50%);
-    border: 2px solid #fff;
+    border: 2px solid var(--bo-surface);
     border-radius: 50%;
     background: var(--admin-accent);
     box-shadow: 0 0 0 1px var(--admin-accent);
@@ -771,7 +834,7 @@ html[data-role="admin"] .container-content {
 .admin-final-dashboard .admin-chart-empty,
 .admin-final-dashboard .admin-panel-empty {
     margin: 24px 0;
-    color: var(--color-umber-500);
+    color: var(--bo-ink-subtle);
     font-size: .85rem;
     line-height: 1.5;
     text-align: center;
@@ -783,8 +846,8 @@ html[data-role="admin"] .container-content {
     gap: 12px;
     min-width: 0;
     padding: 12px 0;
-    border-top: 1px solid var(--color-umber-100);
-    color: var(--color-umber-800);
+    border-top: 1px solid var(--bo-line-soft);
+    color: var(--bo-ink-body);
     text-decoration: none;
 }
 .admin-final-dashboard .admin-attention-icon {
@@ -794,17 +857,17 @@ html[data-role="admin"] .container-content {
     width: 38px;
     height: 38px;
     border-radius: 50%;
-    background: #fff1e9;
+    background: var(--bo-signal-bg);
 }
 .admin-final-dashboard .admin-attention-icon img { width: 20px; height: 20px; object-fit: contain; }
-.admin-final-dashboard .admin-attention-company { background: var(--color-umber-050); }
-.admin-final-dashboard .admin-attention-change { background: #eaf8ef; }
-.admin-final-dashboard .admin-attention-cancellation { background: #fff5dd; }
+.admin-final-dashboard .admin-attention-company { background: var(--bo-surface-subtle); }
+.admin-final-dashboard .admin-attention-change { background: var(--bo-success-bg-3); }
+.admin-final-dashboard .admin-attention-cancellation { background: var(--bo-warning-bg-3); }
 .admin-final-dashboard .admin-attention-item > span:last-child { min-width: 0; }
 .admin-final-dashboard .admin-attention-item strong,
 .admin-final-dashboard .admin-attention-item small { display: block; }
-.admin-final-dashboard .admin-attention-item strong { color: var(--color-umber-800); font-size: .85rem; }
-.admin-final-dashboard .admin-attention-item small { margin-top: 2px; color: var(--color-umber-500); font-size: .75rem; line-height: 1.4; }
+.admin-final-dashboard .admin-attention-item strong { color: var(--bo-ink-body); font-size: .85rem; }
+.admin-final-dashboard .admin-attention-item small { margin-top: 2px; color: var(--bo-ink-subtle); font-size: .75rem; line-height: 1.4; }
 .admin-final-dashboard .admin-attention-item:hover strong { color: var(--admin-accent); }
 .admin-final-dashboard .admin-table-scroll { overflow-x: auto; margin: 0; }
 .admin-final-dashboard .admin-subscriptions-table { width: 100%; min-width: 1220px; }
@@ -817,18 +880,18 @@ html[data-role="admin"] .container-content {
     align-items: center;
     min-height: 24px;
     padding: 3px 9px;
-    border: 1px solid #d6eadc;
+    border: 1px solid var(--bo-success-line-2);
     border-radius: var(--radius-pill);
-    color: #28734b;
-    background: #eef8f1;
+    color: var(--bo-success-ink-3);
+    background: var(--bo-success-bg-2);
     font-size: .75rem;
     font-weight: 600;
 }
 .admin-final-dashboard .admin-subscription-status-inadimplente,
-.admin-final-dashboard .admin-subscription-status-encerrada { border-color: #f3d4d0; color: #a74740; background: #fff2f0; }
+.admin-final-dashboard .admin-subscription-status-encerrada { border-color: var(--bo-danger-line-2); color: var(--bo-danger-ink-2); background: var(--bo-danger-bg-2); }
 .admin-final-dashboard .admin-subscription-status-suspensa,
 .admin-final-dashboard .admin-subscription-status-cancelamento_agendado,
-.admin-final-dashboard .admin-subscription-status-aguardando_pagamento { border-color: #f0dfbd; color: #8d641d; background: #fff8e9; }
+.admin-final-dashboard .admin-subscription-status-aguardando_pagamento { border-color: var(--bo-warning-line-2); color: var(--bo-warning-ink-3); background: var(--bo-warning-bg-2); }
 .admin-final-dashboard .admin-table-footer {
     display: flex;
     align-items: center;
@@ -836,8 +899,8 @@ html[data-role="admin"] .container-content {
     gap: 16px;
     min-height: 58px;
     padding: 12px 20px;
-    border-top: 1px solid var(--color-umber-100);
-    color: var(--color-umber-500);
+    border-top: 1px solid var(--bo-line-soft);
+    color: var(--bo-ink-subtle);
     font-size: .8rem;
 }
 .admin-final-dashboard .admin-table-footer nav { display: flex; gap: 4px; }
@@ -849,7 +912,7 @@ html[data-role="admin"] .container-content {
     gap: 10px;
     min-width: 0;
     padding: 12px 0;
-    border-top: 1px solid var(--color-umber-100);
+    border-top: 1px solid var(--bo-line-soft);
 }
 .admin-final-dashboard .admin-activity-marker {
     width: 8px;
@@ -857,26 +920,26 @@ html[data-role="admin"] .container-content {
     border-radius: 50%;
     background: var(--admin-accent);
 }
-.admin-final-dashboard .admin-activity-creation .admin-activity-marker { background: #18845b; }
-.admin-final-dashboard .admin-activity-alteration .admin-activity-marker { background: var(--color-umber-500); }
-.admin-final-dashboard .admin-activity-pause .admin-activity-marker { background: #d18b22; }
-.admin-final-dashboard .admin-activity-deletion .admin-activity-marker { background: #c53d4b; }
-.admin-final-dashboard .admin-activity-publication .admin-activity-marker { background: var(--color-umber-500); }
-.admin-final-dashboard .admin-activity-warning .admin-activity-marker { background: var(--color-yellow-700); }
+.admin-final-dashboard .admin-activity-creation .admin-activity-marker { background: var(--bo-success-fill-2); }
+.admin-final-dashboard .admin-activity-alteration .admin-activity-marker { background: var(--bo-accent-soft); }
+.admin-final-dashboard .admin-activity-pause .admin-activity-marker { background: var(--bo-warning-fill-2); }
+.admin-final-dashboard .admin-activity-deletion .admin-activity-marker { background: var(--bo-danger-fill-2); }
+.admin-final-dashboard .admin-activity-publication .admin-activity-marker { background: var(--bo-accent-soft); }
+.admin-final-dashboard .admin-activity-warning .admin-activity-marker { background: var(--bo-warning-fill-3); }
 .admin-final-dashboard .admin-activity-symbol {
     display: grid;
     place-items: center;
     width: 32px;
     height: 32px;
     border-radius: var(--radius-md);
-    background: var(--color-umber-050);
+    background: var(--bo-surface-subtle);
 }
 .admin-final-dashboard .admin-activity-symbol img { width: 22px; height: 22px; object-fit: contain; }
 .admin-final-dashboard .admin-activity-item strong,
 .admin-final-dashboard .admin-activity-item small { display: block; }
-.admin-final-dashboard .admin-activity-item strong { color: var(--color-umber-800); font-size: .85rem; line-height: 1.25; }
+.admin-final-dashboard .admin-activity-item strong { color: var(--bo-ink-body); font-size: .85rem; line-height: 1.25; }
 .admin-final-dashboard .admin-activity-item small,
-.admin-final-dashboard .admin-activity-item time { color: var(--color-umber-500); font-size: .75rem; line-height: 1.4; }
+.admin-final-dashboard .admin-activity-item time { color: var(--bo-ink-subtle); font-size: .75rem; line-height: 1.4; }
 .admin-final-dashboard .admin-activity-copy { display: grid; min-width: 0; }
 .admin-final-dashboard .admin-activity-item strong,
 .admin-final-dashboard .admin-activity-item small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -896,7 +959,7 @@ html[data-role="admin"] .container-content {
     min-height: 42px;
     height: auto;
     padding: 8px 10px;
-    color: var(--color-umber-800);
+    color: var(--bo-ink-body);
     font-size: .8rem;
     line-height: 1.3;
     text-align: left;
@@ -916,7 +979,7 @@ html[data-role="admin"] .container-content {
 .admin-final-dashboard .admin-card-link:focus-visible,
 .admin-final-dashboard .admin-quick-actions-grid .fs-btn:focus-visible,
 .admin-final-dashboard .admin-attention-item:focus-visible {
-    outline: 3px solid var(--color-umber-900);
+    outline: 3px solid var(--bo-focus-strong);
     outline-offset: 2px;
 }
 @media (max-width: 1050px) {

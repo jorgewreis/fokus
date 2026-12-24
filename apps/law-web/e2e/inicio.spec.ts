@@ -30,7 +30,7 @@ test('abre na raiz com os cartões escolhidos, cada um com a etiqueta do seu mó
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApi(page, withReplies(stored));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Painel geral', level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Bom dia|Boa tarde|Boa noite), Chefia$/, level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Processos cadastrados', level: 2 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Pessoas cadastradas', level: 2 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Vencidas', level: 2 })).toBeVisible();
@@ -61,7 +61,7 @@ test('adiciona um cartão do catálogo e restaura o padrão', async ({ page }) =
   // O menu continua aberto depois de adicionar, para trazer vários cartões de uma vez.
   await page.getByRole('button', { name: 'Restaurar disposição padrão' }).click();
   await expect.poll(() => saved(calls).length).toBe(2);
-  expect(saved(calls)[1]!.cards).toHaveLength(9);
+  expect(saved(calls)[1]!.cards).toHaveLength(17);
 });
 
 test('painel vazio explica como voltar a ter cartões', async ({ page }) => {
@@ -239,3 +239,43 @@ test('não mostra no Painel geral os cartões do módulo que o plano da unidade 
   await expect(page.getByRole('heading', { name: 'Vencidas', level: 2 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Pessoas cadastradas', level: 2 })).toHaveCount(0);
 });
+
+for (const finger of [false, true]) {
+  test.describe(`segurar para mover, ${finger ? 'com o dedo' : 'com o mouse'}`, () => {
+    test.use({ hasTouch: finger, viewport: { width: 1280, height: 900 } });
+    test('o cartão só sai do lugar depois de dois segundos', async ({ page, browserName }) => {
+      test.skip(finger && browserName !== 'chromium', 'o toque real só é simulado pelo protocolo do Chromium');
+      const calls = await mockApi(page, withReplies(stored));
+      await page.goto('/');
+      const card = page.locator('[data-card="exp.overdue"]');
+      const handle = card.locator('.home-card__handle').first();
+      await expect(handle).toBeAttached();
+      await page.waitForLoadState('networkidle');
+      const box = (await handle.boundingBox())!;
+      const start = { x: Math.round(box.x + 6), y: Math.round(box.y + box.height / 2) };
+      const touch = finger ? await page.context().newCDPSession(page) : null;
+      const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number, y?: number) => touch!.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y: y! }] });
+      const down = async () => { if (finger) await send('touchStart', start.x, start.y); else { await page.mouse.move(start.x, start.y); await page.mouse.down(); } };
+      const drag = async (dx: number, dy = 0) => { for (let step = 1; step <= 6; step += 1) { const [x, y] = [Math.round(start.x + (dx * step) / 6), Math.round(start.y + (dy * step) / 6)]; if (finger) await send('touchMove', x, y); else await page.mouse.move(x, y); } };
+      const up = async () => { if (finger) await send('touchEnd'); else await page.mouse.up(); };
+
+      // Mover antes da hora é rolar a página.
+      await down();
+      await drag(0, -60);
+      await page.waitForTimeout(2300);
+      await expect(card).not.toHaveClass(/react-draggable-dragging/);
+      await up();
+      expect(saved(calls)).toHaveLength(0);
+      await page.evaluate(() => window.scrollTo(0, 0));
+
+      await down();
+      await expect(handle).toHaveAttribute('data-holding', '');
+      await expect(handle).toHaveAttribute('data-held', '');
+      await drag(320);
+      await expect(card).toHaveClass(/react-draggable-dragging/);
+      await up();
+      await expect.poll(() => saved(calls).length).toBe(1);
+      await expect(handle).not.toHaveAttribute('data-held');
+    });
+  });
+}

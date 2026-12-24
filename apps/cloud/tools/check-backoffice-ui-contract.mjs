@@ -66,8 +66,8 @@ for (const script of (await readdir(scriptsDirectory)).filter((file) => file.end
 }
 
 // REI-792 etapa 4a: o registro de páginas do router é a única lista de páginas.
-// Rota, rótulo, ícone, grupo, permissão e papel saem dele para o router, o trilho,
-// o painel e o menu do celular; o shell não pode voltar a ter lista própria.
+// Rota, rótulo, ícone, grupo, permissão e papel saem dele para o router, o menu lateral
+// e o menu do celular; o shell não pode voltar a ter lista própria.
 const registryWindow = {};
 vm.runInNewContext(router, { window: registryWindow, DOMException: class extends Error {} });
 const registry = Object.values(registryWindow.BackofficePageRegistry || {});
@@ -109,14 +109,44 @@ for (const page of registry) {
 for (const route of shellRoutes) {
     if (!registryRoutes.has(route) && !legacyServerRoutes.has(route)) errors.push(`routes/web.php serve /backoffice/${route}, que não existe no registro de páginas.`);
 }
-const shellSources = await Promise.all(['public/backoffice/index.html', 'public/backoffice/assets/js/backoffice-shell.js'].map((path) => readFile(resolve(root, path), 'utf8')));
+const shellSources = await Promise.all(['public/backoffice/index.html', 'public/backoffice/assets/js/backoffice-shell.js', 'public/backoffice/assets/js/backoffice-command-palette.js'].map((path) => readFile(resolve(root, path), 'utf8')));
 for (const [index, source] of shellSources.entries()) {
-    const file = index === 0 ? 'index.html' : 'backoffice-shell.js';
+    const file = ['index.html', 'backoffice-shell.js', 'backoffice-command-palette.js'][index];
     for (const forbidden of ['data-sidebar-item=', 'data-platform-permission', 'data-platform-role', 'data-sidebar-group']) {
         if (source.includes(forbidden)) errors.push(`${file} voltou a ter lista de menu própria (${forbidden}); o menu sai do registro de páginas.`);
     }
     for (const page of registry) {
         if (source.includes(`/backoffice/${page.route}"`) || source.includes(`"${page.route}": "${page.id}"`)) errors.push(`${file} repete a rota ${page.route}; use o registro de páginas.`);
+    }
+}
+
+// REI-792 etapa 6: cor de tela só sai de token, para o modo escuro valer em todo o admin.
+// Fora dos arquivos de token, CSS do backoffice não pode ter hex, rgb() nem rgba() literais
+// (nem como fallback de var()). Exceções exigem arquivo e valor exatos, com o motivo.
+const cssDirectory = resolve(root, 'public/backoffice/assets/css');
+const tokenFiles = new Set([
+    'base/colors.css', // paleta de base (umber, gray, blue...)
+    'base/variables.css', // variáveis globais legadas
+    'themes/theme.css', // tokens semânticos --bo-* em light-dark(claro, escuro)
+]);
+const rawColorAllowlist = new Map([
+    // Impressão sai sempre em branco e preto puros, seja qual for o tema da tela.
+    ['utilities/print.css', new Set(['#fff', '#000'])],
+]);
+const cssFiles = (await readdir(cssDirectory, { recursive: true }))
+    .map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => file.endsWith('.css'));
+for (const file of cssFiles) {
+    if (tokenFiles.has(file)) continue;
+    const css = (await readFile(resolve(cssDirectory, file), 'utf8')).replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '));
+    const allowed = rawColorAllowlist.get(file) || new Set();
+    for (const match of css.matchAll(/#[0-9a-fA-F]{3,8}\b|\brgba?\(/g)) {
+        const value = match[0].toLowerCase();
+        if (allowed.has(value)) continue;
+        // Seletor de id (#admin-menu) não é cor: só vale como cor depois de ":" de declaração.
+        if (value.startsWith('#') && !/:[^;{}]*$/.test(css.slice(css.lastIndexOf('\n', match.index) + 1, match.index))) continue;
+        const line = css.slice(0, match.index).split('\n').length;
+        errors.push(`${file}:${line} usa cor literal ${match[0]}; use um token --bo-* de themes/theme.css.`);
     }
 }
 

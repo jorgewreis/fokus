@@ -1,19 +1,29 @@
 name: Fokus Law — deploy DEV (módulo no site da Vara)
 
 # Publica law-api + law-web no site fokus do CloudPanel (VPS da Vara), em https://law.ios1vcrime.com.br, embutido em
-# iframe no DEV da Vara. Só manual: nenhum push dispara este workflow. O trabalho fica em law-deploy.yml, compartilhado
-# com a produção; aqui só se escolhe o environment e as entradas. O DEV também é o ensaio de produção (não há staging,
-# decisão de 13/12/2026): antes de publicar em produção, rode aqui o mesmo SHA e confira o checklist da REI-694.
-#
-# Escolha `develop` ou a branch protegida `release/law-develop-YYYYMMDD` no seletor do Run workflow (não há input de
-# ref livre): o build usa só github.sha, para o CodeQL não marcar checkout privilegiado de inputs.ref. O segundo caso
-# ensaia o SHA do PR de release antes do merge; a promoção exige que esse mesmo SHA já seja ancestral da main.
+# iframe no DEV da Vara. Pushes relevantes em develop publicam automaticamente este SHA; workflow_dispatch permanece
+# disponível para ensaio/reversão, com a branch escolhida no seletor (não há ref livre: o build usa só github.sha). O trabalho fica em law-deploy.yml, compartilhado com a produção. Cada publicação
+# bem-sucedida no DEV gera a evidência de mesmo SHA que o gate da produção verifica (REI-819).
 #
 # Environment GitHub "law-dev": os segredos antigos LAW_DEV_SSH_KEY_B64, LAW_DEV_SSH_HOST, LAW_DEV_SSH_USER,
 # LAW_DEV_SSH_KNOWN_HOSTS e LAW_DEV_PATH e as variáveis LAW_DEV_WEB_ORIGIN, LAW_DEV_FRAME_ANCESTORS e
 # LAW_DEV_LEGACY_SITE_ORIGIN continuam valendo; os nomes genéricos (LAW_SSH_*, LAW_PATH, LAW_WEB_ORIGIN...) têm prioridade.
 
 on:
+  push:
+    branches: [develop]
+    paths:
+      - 'apps/law-api/**'
+      - 'apps/law-web/**'
+      - 'packages/**'
+      - 'deploy/law-dev/**'
+      - 'scripts/deploy/**'
+      - 'scripts/ci/law-promotion.mjs'
+      - '.github/workflows/law-dev-deploy.yml'
+      - '.github/workflows/law-deploy.yml'
+      - '.github/workflows/law-api-ci.yml'
+      - '.github/workflows/law-web-ci.yml'
+      - '.github/workflows/law-prod-deploy.yml'
   workflow_dispatch:
     inputs:
       rollback_to:
@@ -21,7 +31,7 @@ on:
         type: string
         default: ''
       apply_migrations:
-        description: Aplicar migrações pendentes
+        description: Publicar aplicando as migrações pendentes (desmarcado, só lista e para)
         type: boolean
         default: true
 
@@ -29,12 +39,18 @@ permissions:
   contents: read
   actions: read
 
+# Fila do fluxo inteiro, da construção à publicação: sem ela, um commit antigo que constrói devagar publicaria por cima
+# do mais novo. O nome difere do grupo do job publish (law-deploy-<ambiente>), senão o fluxo esperaria por si mesmo.
+concurrency:
+  group: law-dev-fluxo
+  cancel-in-progress: false
+
 jobs:
   deploy:
     uses: ./.github/workflows/law-deploy.yml
     with:
       environment: law-dev
-      rollback_to: ${{ inputs.rollback_to }}
-      apply_migrations: ${{ inputs.apply_migrations }}
+      rollback_to: ${{ inputs.rollback_to || '' }}
+      apply_migrations: ${{ github.event_name == 'push' || inputs.apply_migrations }}
       record_rehearsal: true
     secrets: inherit

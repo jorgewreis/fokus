@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isCurrentLink, landingPath, lawModules, lockedModules, moduleForPath, moduleHome, visibleModules, type PlanAvailability } from './modules';
+import { breadcrumb, isCurrentLink, landingPath, lawModules, lockedModules, moduleForPath, moduleHome, visibleModules, type PlanAvailability } from './modules';
 
 const expedicoes = lawModules.find((module) => module.id === 'expedicoes')!;
 const link = (label: string) => expedicoes.items.find((item) => item.label === label)!;
@@ -18,17 +18,17 @@ describe('menu lateral por módulo', () => {
 
   it('opens Gestão do Sistema on Usuários, without a Painel, with Agenda and Unidade for any reader (REI-712, REI-716, REI-720)', () => {
     const sistema = (permissions: string[]) => visibleModules(permissions).find((module) => module.id === 'sistema');
-    expect(sistema(['profiles.read', 'audit.read'])?.items.map((item) => item.label)).toEqual(['Usuários', 'Perfis', 'Painéis da ficha', 'Agenda', 'Unidade', 'Auditoria']);
+    expect(sistema(['profiles.read', 'audit.read'])?.items.map((item) => item.label)).toEqual(['Usuários', 'Perfis', 'Painéis da ficha', 'Agenda', 'Unidade', 'Notificações', 'Auditoria']);
     expect(moduleHome(sistema(['profiles.read', 'audit.read'])!)).toBe('/sistema/usuarios');
-    expect(sistema(['audit.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Unidade', 'Auditoria']);
+    expect(sistema(['audit.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Unidade', 'Notificações', 'Auditoria']);
     expect(moduleHome(sistema(['audit.read'])!)).toBe('/sistema/agenda');
-    expect(sistema(['work.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Unidade']);
+    expect(sistema(['work.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Unidade', 'Notificações']);
     expect(moduleHome(sistema(['work.read'])!)).toBe('/sistema/agenda');
     expect(sistema(['subscription.read'])?.items.map((item) => item.label)).toEqual(['Assinatura']);
     // Integrações (REI-843) é de quem administra a unidade: só com unit.policies.manage, o menu tem só ela.
     expect(sistema(['unit.policies.manage'])?.items.map((item) => item.label)).toEqual(['Integrações']);
     // Setores fica entre Unidade e Assinatura e só aparece a quem gerencia os setores.
-    expect(sistema(['work.read', 'process.catalog.manage', 'subscription.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Unidade', 'Setores', 'Assinatura']);
+    expect(sistema(['work.read', 'process.catalog.manage', 'subscription.read'])?.items.map((item) => item.label)).toEqual(['Agenda', 'Unidade', 'Notificações', 'Setores', 'Assinatura']);
   });
 
   it('finds the module of a route', () => {
@@ -130,5 +130,22 @@ describe('menu por plano da unidade (REI-726)', () => {
     expect(modules.find((module) => module.id === 'expedicoes')?.locked).toContain('Gestão de Expedientes');
     expect(modules.find((module) => module.id === 'processos')?.locked).toBeUndefined();
     expect(modules.find((module) => module.id === 'pessoas')).toBeUndefined();
+  });
+});
+
+describe('trilha da barra superior (REI-891)', () => {
+  const modules = visibleModules(['work.read', 'work.create', 'process.read', 'process.create', 'person.read']);
+  const trail = (path: string) => breadcrumb(path, modules).map((crumb) => (crumb.href ? `${crumb.label}(${crumb.href})` : crumb.label));
+  it('goes from the Início to the page, with the module linking to its first screen', () => {
+    expect(trail('/')).toEqual(['Início(/)', 'Painel geral']);
+    expect(trail('/processos')).toEqual(['Início(/)', 'Processos', 'Painel']);
+    expect(trail('/processos/acervo')).toEqual(['Início(/)', 'Processos(/processos)', 'Acervo']);
+    expect(trail('/processos/novo')).toEqual(['Início(/)', 'Processos(/processos)', 'Novo processo']);
+    expect(trail('/expedicoes/tarefas')).toEqual(['Início(/)', 'Expedições(/expedicoes)', 'Tarefas e expedições']);
+    expect(trail('/minhas-sessoes')).toEqual(['Início(/)', 'Minhas sessões']);
+  });
+  it('does not name what the profile does not see, nor invents a page', () => {
+    expect(trail('/sistema/auditoria')).toEqual(['Início(/)', 'Sistema']);
+    expect(breadcrumb('/pessoas/lista', visibleModules(['work.read'])).map((crumb) => crumb.label)).toEqual(['Início']);
   });
 });

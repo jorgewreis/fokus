@@ -77,11 +77,30 @@ test('corrects an expedition and reports a record closed meanwhile', async ({ pa
   expect(calls.find((call) => call.key === 'PATCH /workspaces/space/expeditions/exp-late')?.body).toEqual({ priority: 'high' });
 });
 
+test('shows what the sequence still has to release and changes an answer that is not locked', async ({ page }) => {
+  const question = (position: number, changeable: boolean) => ({ position, text: `Pergunta ${position}?`, options: ['Pelo sistema', 'Por e-mail'], answer: 1, changeable });
+  const calls = await mockApi(page, {
+    ...replies,
+    'GET /workspaces/space/expeditions/exp-late': { status: 200, body: { ...replies['GET /workspaces/space/expeditions/exp-late'].body,
+      upcoming: [{ position: 2, step: 2, title: 'Certificar', dueInDays: 3, deadlineRule: 'CPC_219' }], questions: [question(1, false), question(2, true)] } },
+    'PATCH /workspaces/space/expeditions/exp-late/answers': { status: 204 },
+  });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Ações da expedição Ofício sintético' }).click();
+  await page.getByRole('button', { name: 'Dados da expedição Ofício sintético' }).click();
+  const panel = page.getByRole('dialog');
+  await expect(panel.getByRole('region', { name: 'Tarefas da expedição' })).toContainText('Certificar · A liberar, prazo de 3 dias úteis');
+  await expect(panel.getByLabel('Pergunta 1?')).toBeDisabled();
+  await panel.getByLabel('Pergunta 2?').selectOption('Por e-mail');
+  await expect.poll(() => calls.find((call) => call.key.endsWith('/answers'))?.body).toEqual({ answers: [{ question: 2, option: 2 }] });
+});
+
 test('adds a task to an expedition without leaving the list', async ({ page }) => {
   const calls = await mockApi(page, {
     ...replies,
     'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.create'] } },
     'POST /workspaces/space/expeditions/exp-late/tasks': { status: 201, body: { id: 'new' } },
+    'GET /workspaces/space/task-models': { status: 200, body: [{ id: 'm-certificar', name: 'Certificar prazo', status: 'active', currentVersion: 1, versions: [{ number: 1, publishedAt: '2026-12-01T12:00:00Z', points: 2, maximumDays: 5, deadlineRule: 'CPC_219', minimumPriority: 'low', overdueDaysPerLevel: 5, rules: [], stages: [] }] }] },
   });
   await page.goto('/tasks');
 
@@ -90,13 +109,12 @@ test('adds a task to an expedition without leaving the list', async ({ page }) =
   await page.getByRole('button', { name: 'Dados da expedição Ofício sintético' }).click();
   const panel = page.getByRole('dialog');
   await panel.getByRole('button', { name: 'Adicionar tarefa' }).click();
-  await expect(panel.getByRole('alert')).toContainText('Informe o título');
-  await panel.getByLabel('Título da nova tarefa').fill('Certificar prazo');
-  await panel.getByLabel('Prazo em dias corridos').fill('5');
-  await expect(panel.getByText(/O sistema verifica primeiro se a tarefa tem regra de alocação/)).toBeVisible();
+  await expect(panel.getByRole('alert')).toContainText('Escolha a tarefa.');
+  await panel.getByRole('combobox', { name: 'Tarefa', exact: true }).selectOption({ label: 'Certificar prazo' });
+  await expect(panel.getByText('Prazo de 5 dias úteis, contado de hoje, e 2 pontos.')).toBeVisible();
+  await expect(panel.getByText(/quem teve menos pontos nos últimos 30 dias/)).toBeVisible();
   await panel.getByRole('button', { name: 'Adicionar tarefa' }).click();
-  await expect(panel.getByLabel('Título da nova tarefa')).toHaveValue('');
-  expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/exp-late/tasks')?.body)
-    .toEqual({ title: 'Certificar prazo', dueInDays: 5 });
+  await expect(panel.getByRole('combobox', { name: 'Tarefa', exact: true })).toHaveValue('');
+  expect(calls.find((call) => call.key === 'POST /workspaces/space/expeditions/exp-late/tasks')?.body).toEqual({ taskModelId: 'm-certificar' });
 });
 

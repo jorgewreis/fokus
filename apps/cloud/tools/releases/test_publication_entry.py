@@ -56,7 +56,8 @@ class Entrypoint(unittest.TestCase):
         self.sha = 'a' * 40
         self.env = {'GITHUB_EVENT_NAME': 'workflow_dispatch', 'GITHUB_REF': 'refs/heads/main',
                     'EXPECTED_CANDIDATE': self.sha, 'GITHUB_SHA': self.sha, 'GITHUB_WORKFLOW_SHA': self.sha,
-                    'GITHUB_REPOSITORY': 'example/project', 'GITHUB_REPOSITORY_ID': '42', 'GH_TOKEN': 'synthetic'}
+                    'GITHUB_REPOSITORY': 'example/project', 'GITHUB_REPOSITORY_ID': '42',
+                    'GITHUB_RUN_ID': '12', 'GITHUB_RUN_ATTEMPT': '1', 'GH_TOKEN': 'synthetic'}
         self.prepare = {'root': '/synthetic/releases/' + self.sha}
         derived.source_snapshot.return_value = (self.sha, b'', {})
         self.patchers = [patch.object(entry, 'EXECUTOR_ROOT', Path(self.temp.name)),
@@ -100,7 +101,7 @@ class Entrypoint(unittest.TestCase):
         ssh.send.assert_not_called()
 
     def test_untrusted_event_is_rejected_before_build(self):
-        self.env['GITHUB_EVENT_NAME'] = 'push'
+        self.env['GITHUB_EVENT_NAME'] = 'pull_request'
         with self.assertRaises(entry.publication_gate.GateError): self.invoke()
         derived.build.assert_not_called()
         ssh.send.assert_not_called()

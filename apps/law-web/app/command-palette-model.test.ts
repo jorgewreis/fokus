@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canSearchTasks, cnjQuery, paletteLinks, processHref, taskCodeQuery, taskHref } from './command-palette-model';
+import { canSearchTasks, cnjQuery, freeSearches, matchesCommand, paletteLinks, processHref, taskCodeQuery, taskHref } from './command-palette-model';
 import { visibleModules } from './modules';
 
 const reader = ['work.read', 'work.create', 'process.read'];
@@ -68,5 +68,20 @@ describe('addresses and free search', () => {
     expect(canSearchTasks('o', reader)).toBe(false);
     expect(canSearchTasks('ofício', ['process.read'])).toBe(false);
     expect(canSearchTasks('x'.repeat(101), reader)).toBe(false);
+  });
+
+  it('matches commands by the words typed, with or without accents, and not by loose letters', () => {
+    expect(matchesCommand('Gestão de Expedições Relatórios /expedicoes/relatorios', 'relatorio')).toBe(1);
+    expect(matchesCommand('tema Escuro', 'modo escuro', ['tema', 'modo', 'dark'])).toBe(1);
+    expect(matchesCommand('Site antigo · Cartório Cartas Expedidas /legado/cartas', 'Ana')).toBe(0);
+  });
+
+  it('searches text only in the screens the profile opens and the plan includes (REI-891)', () => {
+    const places = (permissions: string[], locks = new Map<string, string>(), text = 'ana & cia') =>
+      freeSearches(text, permissions, visibleModules(permissions, { enabled: false }, locks)).map((search) => search.href);
+    expect(places(['work.read', 'process.read', 'person.read'])).toEqual(['/processos/acervo?q=ana%20%26%20cia', '/pessoas/lista?q=ana%20%26%20cia', '/expedicoes/tarefas?q=ana%20%26%20cia']);
+    expect(places(['process.read'])).toEqual(['/processos/acervo?q=ana%20%26%20cia']);
+    expect(places(['process.read', 'person.read'], new Map([['pessoas', 'fora do plano']]))).toEqual(['/processos/acervo?q=ana%20%26%20cia']);
+    expect(places(['process.read'], undefined, 'a')).toEqual([]);
   });
 });

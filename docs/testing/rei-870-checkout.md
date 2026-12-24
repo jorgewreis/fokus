@@ -1,8 +1,8 @@
 # REI-870 — Homologação de componentes da Central
 
-**Base:** `develop` em `eeeaefc39fae69581bf9f39c2869a1e4b2b4b1b5`<br>
-**Rota homologada:** `/expedicoes` (Central M1)<br>
-**Dados:** fixtures inteiramente sintéticas de Playwright<br>
+**Base:** `develop` em `eeeaefc39fae69581bf9f39c2869a1e4b2b4b1b5`  
+**Rota homologada:** `/expedicoes` (Central M1)  
+**Dados:** fixtures inteiramente sintéticas de Playwright  
 **Resultado:** verificações automatizadas aprovadas; nenhuma falha de componente encontrada nesta rodada.
 
 ## Referência visual e escopo

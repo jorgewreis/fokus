@@ -12,6 +12,8 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   // No CI, além da lista no log, um relatório HTML com traços das falhas sobe como artefato do workflow.
   reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]] : 'list',
+  // As máquinas do CI desenham sem placa de vídeo, e as do Safari e do Firefox chegam a poucos quadros por segundo.
+  expect: { timeout: process.env.CI ? 10_000 : 5_000 },
   use: {
     baseURL,
     browserName: 'chromium',

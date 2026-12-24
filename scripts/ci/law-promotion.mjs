@@ -15,12 +15,6 @@ export function expectedChecks(changed, workflowSource) {
   });
 }
 
-export function checksForRehearsalBranch(branch, changed, workflowSource) {
-  if (branch === 'develop') return expectedChecks(changed, workflowSource);
-  if (/^release\/law-develop-\d{8}$/.test(branch)) return lawCi;
-  throw new Error('O ensaio precisa vir de develop ou de release/law-develop-YYYYMMDD.');
-}
-
 export function enforcePolicy({ ref, dispatchRef, isAncestor, checks, rehearsal }) {
   if (dispatchRef !== 'refs/heads/main') throw new Error('Acione o workflow de produção pela branch main.');
   if (!/^(?:[0-9a-f]{40}|law-v\d+\.\d+\.\d+)$/.test(ref) || !isAncestor) {
@@ -35,43 +29,74 @@ export function enforcePolicy({ ref, dispatchRef, isAncestor, checks, rehearsal 
 }
 
 export function isDevRehearsal(artifact, run, sha, workflowId) {
-  const validBranch = run.head_branch === 'develop' || /^release\/law-develop-\d{8}$/.test(run.head_branch ?? '');
   return !artifact.expired && artifact.name === `law-dev-rehearsal-${sha}`
     && artifact.workflow_run?.id === run.id && run.workflow_id === workflowId
-    && run.event === 'workflow_dispatch' && validBranch
+    && ['push', 'workflow_dispatch'].includes(run.event) && run.head_branch === 'develop'
     && run.status === 'completed' && run.conclusion === 'success';
 }
 
-function main() {
-  const { GITHUB_REPOSITORY: repo, GITHUB_REF: dispatchRef, GITHUB_SHA: workflowSha, RELEASE_REF: ref } = process.env;
-  if (dispatchRef !== 'refs/heads/main' || !/^(?:[0-9a-f]{40}|law-v\d+\.\d+\.\d+)$/.test(ref ?? '')) {
-    throw new Error('Acione o workflow pela main com um SHA completo ou uma tag law-vX.Y.Z.');
+export function automaticCandidate({ pushSha, parents, treeOf, rehearsed }) {
+  const integratedTree = treeOf(pushSha);
+  const candidates = [pushSha, ...parents].filter((sha) => treeOf(sha) === integratedTree && rehearsed(sha));
+  if (candidates.length === 1) return candidates[0];
+  if (candidates.length === 0) {
+    throw new Error('Push em main sem SHA ensaiado no DEV cuja árvore seja idêntica à integrada. Nada foi publicado.');
   }
+  throw new Error('Mais de um SHA ensaiado corresponde à árvore integrada em main. Promoção automática ambígua; nada foi publicado.');
+}
+
+function main() {
+  const {
+    GITHUB_REPOSITORY: repo,
+    GITHUB_REF: dispatchRef,
+    GITHUB_SHA: workflowSha,
+    GITHUB_EVENT_NAME: eventName,
+    RELEASE_REF: requestedRef,
+  } = process.env;
+  if (dispatchRef !== 'refs/heads/main') throw new Error('Acione o workflow de produção pela branch main.');
+  if (eventName !== 'push' && eventName !== 'workflow_dispatch') {
+    throw new Error('A promoção do Law só aceita push em main ou workflow_dispatch.');
+  }
+  if (eventName === 'workflow_dispatch' && !/^(?:[0-9a-f]{40}|law-v\d+\.\d+\.\d+)$/.test(requestedRef ?? '')) {
+    throw new Error('Informe SHA completo ou tag law-vX.Y.Z para publicação manual.');
+  }
+
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trimEnd();
   const get = (path) => JSON.parse(execFileSync('gh', ['api', `repos/${repo}/actions/${path}`], { encoding: 'utf8' }));
-  const sha = git('rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`);
-  const isAncestor = git('merge-base', sha, workflowSha) === sha;
-  if (!isAncestor) throw new Error('O commit candidato precisa estar integrado na main que iniciou o deploy.');
-
   const devWorkflow = get('workflows/law-dev-deploy.yml').id;
-  const { artifacts } = get(`artifacts?name=law-dev-rehearsal-${sha}&per_page=100`);
-  let rehearsalRun = null;
-  const rehearsal = artifacts.some((artifact) => {
-    if (artifact.expired || artifact.name !== `law-dev-rehearsal-${sha}` || !artifact.workflow_run?.id) return false;
-    const run = get(`runs/${artifact.workflow_run.id}`);
-    if (!isDevRehearsal(artifact, run, sha, devWorkflow)) return false;
-    rehearsalRun = run;
-    return true;
-  });
+  const rehearsed = (sha) => {
+    const { artifacts } = get(`artifacts?name=law-dev-rehearsal-${sha}&per_page=100`);
+    const named = artifacts?.filter((artifact) => !artifact.expired && artifact.name === `law-dev-rehearsal-${sha}`) ?? [];
+    return named.some((artifact) => {
+      if (!artifact.workflow_run?.id) return false;
+      const run = get(`runs/${artifact.workflow_run.id}`);
+      return isDevRehearsal(artifact, run, sha, devWorkflow);
+    });
+  };
 
-  const branch = rehearsalRun?.head_branch;
+  let sha;
+  if (eventName === 'push') {
+    const parents = git('rev-list', '--parents', '-n', '1', workflowSha).split(' ').slice(1);
+    sha = automaticCandidate({
+      pushSha: workflowSha,
+      parents,
+      treeOf: (candidate) => git('rev-parse', `${candidate}^{tree}`),
+      rehearsed,
+    });
+  } else {
+    sha = git('rev-parse', '--verify', '--end-of-options', `${requestedRef}^{commit}`);
+  }
+
+  const isAncestor = git('merge-base', sha, workflowSha) === sha;
   const changed = git('diff', '--no-renames', '--name-only', '-z', `${sha}^1`, sha).split('\0').filter(Boolean);
-  const requiredChecks = checksForRehearsalBranch(branch, changed, (workflow) => git('show', `${sha}:.github/workflows/${workflow}`) + '\n');
-  const event = branch === 'develop' ? 'push' : 'pull_request';
-  const query = new URLSearchParams({ head_sha: sha, branch, event, per_page: '1' });
-  const checks = requiredChecks.map((workflow) => [workflow, get(`workflows/${workflow}/runs?${query}`).workflow_runs[0]]);
+  const checks = expectedChecks(changed, (workflow) => git('show', `${sha}:.github/workflows/${workflow}`) + '\n')
+    .map((workflow) => [workflow, get(`workflows/${workflow}/runs?head_sha=${sha}&branch=develop&event=push&per_page=1`).workflow_runs[0]]);
 
-  enforcePolicy({ ref, dispatchRef, isAncestor, checks, rehearsal });
+  if (eventName === 'workflow_dispatch') {
+    enforcePolicy({ ref: requestedRef, dispatchRef, isAncestor, checks, rehearsal: rehearsed(sha) });
+  } else {
+    enforcePolicy({ ref: sha, dispatchRef, isAncestor, checks, rehearsal: true });
+  }
   console.log(`${sha} tem ensaio válido no Law DEV e os CIs aplicáveis: ${checks.map(([workflow]) => workflow).join(', ') || 'nenhum caminho de CI alterado'}.`);
   return sha;
 }

@@ -2,7 +2,7 @@ import { confidentialityLabel, type WorkItemConfidentialityLevel } from '@fokus/
 import type { ReactNode } from 'react';
 import { EmptyIllustration, type EmptyIllustrationKind } from './illustrations';
 
-export { Button, Checkbox, buttonClassName, type ButtonAppearance, type ButtonProps, type CheckboxProps } from './button';
+export { Button, Checkbox, buttonClassName, BUTTON_GROUPS, type ButtonAction, type ButtonProps, type CheckboxProps } from './button';
 export { Card, Spinner, StateCard, type CardProps, type StateCardProps, type StateCardTone } from './card';
 export { fieldErrors } from './field';
 export { Field, type FieldControlProps, type FieldProps } from './field-control';
@@ -14,7 +14,7 @@ export { EmptyIllustration, type EmptyIllustrationKind } from './illustrations';
 export { LoadingState, Skeleton, SkeletonLines, type LoadingStateProps, type SkeletonVariant } from './skeleton';
 import { Icon } from './icons';
 export { Icon, iconNames, type IconName, type IconTone } from './icons';
-export { KpiChange, KpiNumber, KpiTile, Sparkline, kpiChangeText, kpiChangeTone, sparklinePath, type KpiChangeTone, type KpiChangeValue, type KpiTileProps } from './kpi';
+export { KpiChange, KpiNumber, KpiTile, Sparkline, kpiChangeText, kpiChangeTone, smoothPath, sparklineArea, sparklinePath, type KpiChangeTone, type KpiChangeValue, type KpiTileProps } from './kpi';
 
 export interface PageShellProps {
   children: ReactNode;
@@ -57,9 +57,7 @@ export function EmptyState({ title, children, action, illustration = 'cards' }: 
 }
 
 export function WorkStatusBadge({ name, category }: { name: string; category: 'open' | 'active' | 'completed' | 'cancelled' }) {
-  const appearance = category === 'active' ? ' fs-badge-primary'
-    : category === 'open' ? '' : ' fs-badge-success';
-  return <span className={`fs-badge${appearance}`}>{name}</span>;
+  return <span className={`fs-badge work-status work-status--${category}`}>{name}</span>;
 }
 
 /** `compact` shows only the padlock, named for screen readers and on hover. Rótulos = LAW_CONFIDENTIALITY_LABELS (REI-855). */

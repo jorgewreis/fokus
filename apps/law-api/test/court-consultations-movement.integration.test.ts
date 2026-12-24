@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CourtConsultationService, type CourtSource } from '../src/court-consultations.js';
 import { createLawDatabase } from '../src/database.js';
 import { ProcessService } from '../src/processes.js';
-import { SectorMoveService, type UnitScope } from '../src/sector-moves.js';
+import { SectorMoveService, type UnitScope, type Citation } from '../src/sector-moves.js';
 import { SectorService } from '../src/sectors.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
@@ -25,7 +25,7 @@ const cnjFor = (sequence: string) => `${sequence}-${String(98n - (BigInt(`${sequ
 class FlakyMoves extends SectorMoveService {
   calls = 0;
   constructor(pool: Pool, private readonly failures: number) { super(pool); }
-  override async applyActs(scope: UnitScope, processId: string, titles: readonly string[], origin: 'datajud' | 'model', key: string | null = null): Promise<boolean> {
+  override async applyActs(scope: UnitScope, processId: string, titles: readonly Citation[], origin: 'datajud' | 'model', key: string | null = null): Promise<boolean> {
     this.calls += 1;
     if (this.calls <= this.failures) throw Object.assign(new Error('Deadlock found when trying to get lock'), { code: 'ER_LOCK_DEADLOCK' });
     return super.applyActs(scope, processId, titles, origin, key);

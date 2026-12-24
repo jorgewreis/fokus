@@ -39,7 +39,7 @@ export function SessionsWorkspace() {
   if (sessions.isError) {
     return <PageShell className="permissions-page perm-page">{heading}
       <p className="permissions-live-notice" role="alert">Não foi possível carregar as sessões.</p>
-      <button className="fs-btn" type="button" onClick={() => void sessions.refetch()}>Tentar novamente</button>
+      <button className="fs-btn act-retry" type="button" onClick={() => void sessions.refetch()}>Tentar novamente</button>
     </PageShell>;
   }
   const list = orderSessions(sessions.data.sessions);
@@ -52,7 +52,7 @@ export function SessionsWorkspace() {
       <section className="perm-card" aria-labelledby="ms-title">
         <div className="ms-head">
           <h2 id="ms-title">Sessões abertas</h2>
-          <Button appearance="default" isDisabled={others === 0 || busy !== null}
+          <Button action="interrupt" isDisabled={others === 0 || busy !== null}
             onClick={() => void run('others', () => lawSend('POST', '/me/sessions/revoke-others'),
               async (response) => revokedText(((await response.json()) as { revoked: number }).revoked))}>
             Encerrar as outras ({others})
@@ -70,7 +70,7 @@ export function SessionsWorkspace() {
                 </p>
               </div>
               {!item.current && (
-                <Button appearance="subtle" isDisabled={busy !== null}
+                <Button action="interrupt" isDisabled={busy !== null}
                   onClick={() => void run(item.id, () => lawSend('DELETE', `/me/sessions/${item.id}`), async () => 'A sessão foi encerrada.')}>
                   Encerrar
                 </Button>

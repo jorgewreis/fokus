@@ -12,6 +12,17 @@ name: Isolated Linux release validation (no deploy)
         required: true
         default: 26daac7c27d246eaef64bb3f0e59499376993f8f
         type: string
+  workflow_call:
+    inputs:
+      candidate_sha:
+        description: Exact commit to validate
+        required: true
+        type: string
+      baseline_sha:
+        description: Reviewed historical baseline, full SHA
+        required: false
+        default: 26daac7c27d246eaef64bb3f0e59499376993f8f
+        type: string
 
 permissions:
   contents: read
@@ -34,7 +45,7 @@ jobs:
           node-version: '24.13.0'
       - name: Require exact source for audit
         env:
-          EXPECTED_CANDIDATE: ${{ inputs.candidate_sha }}
+          EXPECTED_CANDIDATE: ${{ inputs.candidate_sha || github.sha }}
         run: |
           set -euo pipefail
           [[ "$EXPECTED_CANDIDATE" =~ ^[0-9a-f]{40}$ ]]
@@ -52,6 +63,10 @@ jobs:
           docker run --rm --read-only --cpus=1 --memory=512m --tmpfs /tmp:rw,size=128m -e COMPOSER_HOME=/tmp/composer -e COMPOSER_CACHE_DIR=/tmp/composer-cache --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/app,readonly" -w /app composer:2.8.12@sha256:0d264a0f1e5be23ba363447768df7b30c33d542711ea12e37770ed7b13bf4eaa --no-plugins --no-scripts audit --locked --format=json > "$RUNNER_TEMP/dependency-audit/composer.json" 2> "$RUNNER_TEMP/dependency-audit/composer.stderr"
           composer_status=$?
           printf '{"npm_app":%s,"npm_qa":%s,"composer":%s}\n' "$app_status" "$qa_status" "$composer_status" > "$RUNNER_TEMP/dependency-audit/status.json"
+          # Os avisos são públicos: o nome na tela evita baixar a evidência para saber o que atualizar.
+          jq -r '.vulnerabilities[]? | select(.severity == "high" or .severity == "critical") | "npm: \(.name) \(.range) (\(.severity))"' "$RUNNER_TEMP/dependency-audit/npm-app.json" "$RUNNER_TEMP/dependency-audit/npm-qa.json"
+          jq -r '.advisories[]? | .[]? | "composer: \(.packageName) \(.affectedVersions) (\(.severity)): \(.title)"' "$RUNNER_TEMP/dependency-audit/composer.json"
+          jq -r '.abandoned // {} | to_entries[]? | "composer: \(.key) abandonado"' "$RUNNER_TEMP/dependency-audit/composer.json"
           test "$app_status" = 0 && test "$qa_status" = 0 && test "$composer_status" = 0
       - name: Preserve audit readout even when it blocks release
         if: ${{ always() }}
@@ -81,7 +96,7 @@ jobs:
     env:
       RELEASE_DISPOSABLE_TESTS: '1'
       PYTHONDONTWRITEBYTECODE: '1'
-      EXPECTED_CANDIDATE: ${{ inputs.candidate_sha }}
+      EXPECTED_CANDIDATE: ${{ inputs.candidate_sha || github.sha }}
       EXPECTED_BASELINE: ${{ inputs.baseline_sha }}
     steps:
       - name: Checkout exact candidate without persisted credentials
@@ -100,6 +115,7 @@ jobs:
           test "$GITHUB_SHA" = "$EXPECTED_CANDIDATE"
           python3 tests/Deployment/baseline-gate.py "$EXPECTED_BASELINE"
           python3 -m unittest discover -s tests/Deployment -p test_linux_release_harness.py
+          python3 -m unittest discover -s tests/Deployment -p test_release_resources.py
           python3 -m unittest discover -s tests/Deployment -p test_legacy_publication_guard.py
           python3 -m unittest discover -s tests/Deployment -p test_interest_index_guard.py
           python3 -m unittest discover -s tests/Deployment -p test_upgrade_fixture_guard.py
@@ -121,10 +137,14 @@ jobs:
           node --test tests/Deployment/font-cache.test.mjs
       - name: Validate isolated Linux backend and actual rsync
         shell: bash
-        run: python3 tests/Deployment/linux-release.py --build --backend-only --profile "${{ matrix.runtime }}" --image "${{ matrix.image }}" --dockerfile "${{ matrix.dockerfile }}" --report "$RUNNER_TEMP/linux-release-evidence"
+        run: python3 tests/Deployment/linux-release.py --build --backend-only --profile "${{ matrix.runtime }}" --image "${{ matrix.image }}" --dockerfile "${{ matrix.dockerfile }}" --report "$RUNNER_TEMP/linux-release-evidence" --defer-finalization
       - name: Require sandboxed host browser and aggregate exact source evidence
         shell: bash
-        run: python3 tests/Deployment/host-browser/run-ci-host.py --backend-report "$RUNNER_TEMP/linux-release-evidence" --report "$RUNNER_TEMP/linux-release-host-browser" --chrome /usr/bin/google-chrome
+        run: python3 tests/Deployment/host-browser/run-ci-host.py --backend-report "$RUNNER_TEMP/linux-release-evidence" --report "$RUNNER_TEMP/linux-release-host-browser" --chrome /usr/bin/google-chrome --defer-finalization
+      - name: Finalize owned Docker resources, host browser before backend
+        if: ${{ always() }}
+        shell: bash
+        run: python3 tests/Deployment/release_resources.py finalize --report "$RUNNER_TEMP/linux-release-host-browser" --report "$RUNNER_TEMP/linux-release-evidence"
       - name: Scan all collected evidence before upload
         id: canary_scan
         if: ${{ always() }}
@@ -168,7 +188,7 @@ jobs:
           persist-credentials: false
       - name: Require exact candidate
         env:
-          EXPECTED_CANDIDATE: ${{ inputs.candidate_sha }}
+          EXPECTED_CANDIDATE: ${{ inputs.candidate_sha || github.sha }}
         run: |
           set -euo pipefail
           [[ "$EXPECTED_CANDIDATE" =~ ^[0-9a-f]{40}$ ]]

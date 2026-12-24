@@ -1,8 +1,8 @@
 # REI-871 — Checkout dos fluxos da Central essencial M1
 
-**Base homologada:** `develop` em `85589ac06b920b7e66e19f2f0e54b065ac30be0d`
-**Rota:** `/expedicoes` (Central M1)<br>
-**Perfil sintético:** chefia com `work.read`, `work.update`, `work.assign` e `work.confirm_assignment`<br>
+**Base homologada:** `develop` em `85589ac06b920b7e66e19f2f0e54b065ac30be0d`  
+**Rota:** `/expedicoes` (Central M1)  
+**Perfil sintético:** chefia com `work.read`, `work.update`, `work.assign` e `work.confirm_assignment`  
 **Massa:** fixtures inventadas de dois espaços; nenhum dado de produção ou dado pessoal real.
 
 ## Fluxos e resultado

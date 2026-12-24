@@ -3,12 +3,13 @@ import type { Pool } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import { registerSectorMoveRoutes } from './sector-moves.js';
 import { registerProcessPeopleRoutes } from './process-people.js';
-import { isValidCnjNumber, isLawProcessRegistration, isLawProcessUpdate, LAW_LEGAL_PRIORITY_CODES, lawConsultationHealthSchema, lawProcessDefendantRegistrationSchema, lawProcessDefendantSchema, lawProcessHistorySchema, lawProcessListSchema, lawProcessSummarySchema, LAW_PROCESS_UNIT_SITUATIONS, lawProcessSituationInputSchema, lawProcessRegistrationSchema, lawProcessUpdateSchema, lawProcessSchema, type LawLegalPriorityCode, type LawProcessDefendantRegistration, type LawProcessRegistration, type LawProcessUpdate } from '@fokus/contracts';
+import { isValidCnjNumber, isLawProcessRegistration, isLawProcessUpdate, LAW_LEGAL_PRIORITY_CODES, lawConsultationHealthSchema, lawProcessDailySeriesSchema, lawProcessDefendantRegistrationSchema, lawProcessDefendantSchema, lawProcessHistorySchema, lawProcessListSchema, lawProcessSummarySchema, LAW_PROCESS_UNIT_SITUATIONS, lawProcessSituationInputSchema, lawProcessRegistrationSchema, lawProcessUpdateSchema, lawProcessSchema, type LawLegalPriorityCode, type LawProcessDefendantRegistration, type LawProcessRegistration, type LawProcessUpdate } from '@fokus/contracts';
 import type { CnjTableService } from './cnj-tables.js';
 import type { CourtConsultationService, CourtQueueStatus } from './court-consultations.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { hasLawPermission } from './authorization.js';
+import { DAILY_SERIES_MAX_DAYS, InvalidDailySeriesError, ProcessDailySeriesService } from './process-daily-series.js';
 import { ProcessHistoryService } from './process-history.js';
 import { InvalidCnjError, ProcessNotFoundError, ProcessPriorityLockedError, ProcessService, ProcessSummaryFilter, InvalidCpfError, InvalidDefendantIdentityError, DuplicateDefendantError, ProcessListService, DefendantService } from './processes.js';
 
@@ -66,11 +67,13 @@ export const processErrors: readonly DomainErrorMapping[] = [
   [InvalidCpfError, 422, 'invalid_cpf'],
   [InvalidDefendantIdentityError, 422, 'invalid_defendant_identity'],
   [DuplicateDefendantError, 409, 'defendant_already_registered'],
+  [InvalidDailySeriesError, 400, 'invalid_days'],
 ];
 const invalidProcess: readonly DomainErrorMapping[] = [[TypeError, 422, 'invalid_process']];
 const cnjParams = { type: 'object', additionalProperties: false, required: ['cnj'], properties: { cnj: { type: 'string', minLength: 1, maxLength: 25 } } } as const;
 
-export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecret: string, resolvers?: CodeResolvers): void {
+export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecret: string, resolvers?: CodeResolvers,
+  dailySeries: Pick<ProcessDailySeriesService, 'series'> = new ProcessDailySeriesService(pool)): void {
   const processes = new ProcessService(pool);
   const lists = new ProcessListService(pool);
   const defendants = new DefendantService(pool, cpfSecret);
@@ -104,7 +107,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
   registerSectorMoveRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
 
   app.get<{ Querystring: {
-    q?: string; limit?: number; sector?: string; class?: string; priority?: LawLegalPriorityCode;
+    q?: string; limit?: number; page?: number; sector?: string; class?: string; priority?: LawLegalPriorityCode;
     hasNews?: boolean; restricted?: boolean; situation?: string;
     sectorOrigin?: 'manual' | 'model' | 'datajud' | 'none';
   } }>('/processes', {
@@ -119,21 +122,22 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
         // Origem da movimentação de setor atual (REI-860).
         sectorOrigin: { type: 'string', enum: ['manual', 'model', 'datajud', 'none'] },
         limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
+        // Página numerada (REI-924): a resposta traz o total com os mesmos filtros e a página de fato devolvida.
+        page: { type: 'integer', minimum: 1, maximum: 100_000, default: 1 },
       } },
       response: { 200: lawProcessListSchema },
     },
     config: { permission: 'process.read' },
   }, async (request) => {
     const { session, authorization } = lawContext(request);
-    const processesList = await lists.list(session, authorization.role, {
-      query: request.query.q, limit: request.query.limit ?? 50, sector: request.query.sector,
+    return lists.list(session, authorization.role, {
+      query: request.query.q, limit: request.query.limit ?? 50, page: request.query.page ?? 1, sector: request.query.sector,
       className: request.query.class, priority: request.query.priority,
       ...(request.query.hasNews === true ? { hasNews: true } : {}),
       ...(request.query.restricted === true ? { restricted: true } : {}),
       ...(request.query.situation !== undefined ? { situation: request.query.situation } : {}),
       ...(request.query.sectorOrigin !== undefined ? { sectorOrigin: request.query.sectorOrigin } : {}),
     });
-    return { processes: processesList };
   });
 
   app.get<{ Querystring: ProcessSummaryFilter }>('/processes/summary', {
@@ -148,6 +152,19 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     return lists.summary(session, authorization.role, new Date(), {
       ...(situation !== undefined && { situation }), ...(className !== undefined && { class: className }),
     });
+  });
+
+  // Série por dia do painel do Início (REI-895): processos ativos, prazos em 5 dias e andamentos do DataJud.
+  app.get<{ Querystring: { days?: string } }>('/processes/daily-series', {
+    schema: {
+      querystring: { type: 'object', additionalProperties: false, properties: { days: { type: 'string', pattern: '^[0-9]{1,3}$' } } },
+      response: { 200: lawProcessDailySeriesSchema },
+    },
+    config: { permission: 'process.read' },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    const days = request.query.days === undefined ? DAILY_SERIES_MAX_DAYS : Number(request.query.days);
+    return dailySeries.series(session, authorization.role, days, hasLawPermission(authorization, 'work.read'));
   });
 
   // Saúde da fila no módulo Processos (REI-853): quem lê processos vê pendentes/esgotadas sem ir a Sistema › Integrações.

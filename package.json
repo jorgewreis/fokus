@@ -29,6 +29,7 @@
     "test:law-web:coverage": "npm run test:law-web -- --coverage",
     "test:law-api:integration": "bash scripts/test/run-law-api-mysql-integration.sh",
     "test:e2e": "playwright test --config=playwright.config.ts",
+    "test:e2e:cross": "playwright test --config=playwright.cross-browser.config.ts",
     "test:e2e:ci": "node scripts/test/run-e2e.mjs",
     "check:css-budget": "node scripts/ci/css-budget.mjs",
     "build": "npm run build:law-api && npm run build:law-web",
@@ -42,10 +43,10 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@vitest/coverage-v8": "^5.1.2",
-    "eslint": "^10.16.0",
-    "eslint-config-next": "^16.5.1",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "^16.5.3",
     "vitest": "^5.1.2"
   },
   "overrides": {

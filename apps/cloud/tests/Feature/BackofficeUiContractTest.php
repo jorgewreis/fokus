@@ -74,7 +74,7 @@ class BackofficeUiContractTest extends TestCase
     public function test_catalog_navigation_order_and_users_placement_are_current(): void
     {
         // O menu é gerado do registro de páginas do router (REI-792 etapa 4a): a
-        // ordem do registro é a ordem do trilho e do painel.
+        // ordem do registro é a ordem do menu.
         $panel = $this->backofficeShellSource();
         $router = (string) file_get_contents(base_path('public/backoffice/assets/js/backoffice-router.js'));
         $users = strpos($router, $this->backofficeRegistryEntry('users'));
@@ -82,14 +82,12 @@ class BackofficeUiContractTest extends TestCase
         $products = strpos($router, $this->backofficeRegistryEntry('products'));
         $modules = strpos($router, $this->backofficeRegistryEntry('modules'));
         $plans = strpos($router, $this->backofficeRegistryEntry('subscription-plans'));
-        $cadastrosGroup = strpos($router, '{ id: "cadastros", label: "Cadastros"');
-        $catalogGroup = strpos($router, '{ id: "catalogo", label: "Catálogo"');
 
-        $this->assertNotFalse($cadastrosGroup);
-        $this->assertNotFalse($catalogGroup);
-        $this->assertLessThan($catalogGroup, $cadastrosGroup, 'Cadastros (com Usuários) deve aparecer antes do grupo Catálogo.');
-        $this->assertStringContainsString('group: "cadastros"', $this->backofficeRegistryEntry('users'));
-        $this->assertLessThan($overview, $users, 'Usuários deve aparecer antes do Catálogo.');
+        $areas = array_map(fn (string $area): int|false => strpos($router, '{ id: "'.$area.'", label: "'), ['hoje', 'clientes', 'cobranca', 'catalogo', 'equipe', 'saude']);
+        $this->assertNotContains(false, $areas, 'O menu tem as seis áreas.');
+        $this->assertSame(collect($areas)->sort()->values()->all(), $areas, 'As áreas seguem a ordem aprovada.');
+        $this->assertStringContainsString('group: "equipe"', $this->backofficeRegistryEntry('users'));
+        $this->assertLessThan($users, $plans, 'Usuários deve aparecer depois do Catálogo, em Equipe e acessos.');
         $this->assertLessThan($products, $overview, 'Visão geral deve anteceder Produtos.');
         $this->assertLessThan($modules, $products, 'Produtos deve anteceder Módulos.');
         $this->assertLessThan($plans, $modules, 'Módulos deve anteceder Planos.');
