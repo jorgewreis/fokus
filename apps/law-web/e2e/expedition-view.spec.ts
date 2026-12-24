@@ -5,6 +5,7 @@ const expedition = {
   id: 'exp-late', cnj: '0000001-00.2026.8.05.0001', title: 'Ofício sintético', origin: 'Audiência', priority: 'high',
   stage: { code: 'open', name: 'Aberta', category: 'open' }, tasks: 3, completed: 1, overdue: 2, dueToday: 0, pendingConfirmation: 1,
   progress: 33, nextDueAt: '2026-11-30T15:00:00.000Z', createdAt: '2026-11-20T12:00:00.000Z', confidentialityLevel: 0,
+  step: { position: 2, total: 3, title: 'Redigir minuta', others: 1 },
   document: { type: 'Intimação', number: '118/2026', recipient: 'Testemunha de acusação', fulfillmentSector: 'Cartório', plannedSendDate: '2026-12-12' },
 };
 const expeditionList = {
@@ -35,10 +36,12 @@ test('switches to expeditions and shows delays and indications waiting', async (
   const table = page.getByRole('table', { name: 'Expedições' });
   await expect(table.getByText('2 vencidas')).toBeVisible();
   await page.getByRole('button', { name: 'Display', exact: true }).click();
-  await page.getByRole('group', { name: 'Display' }).getByText('Confirmações').click();
+  await page.getByRole('group', { name: 'Display' }).getByText('A confirmar').click();
   await page.keyboard.press('Escape');
   await expect(table.getByText('1 aguardando')).toBeVisible();
-  await expect(table.getByText('1 de 3 · 33%')).toBeVisible();
+  // A etapa substitui a porcentagem: diz onde a expedição está e o que se faz agora.
+  await expect(table.getByText('Etapa 2 de 3 Redigir minuta e mais 1')).toBeVisible();
+  await expect(table.getByText('1 de 3 · 33%')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: /Com atraso 1/ }).click();

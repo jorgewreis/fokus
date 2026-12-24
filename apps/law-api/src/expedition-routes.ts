@@ -216,7 +216,8 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     config: { permission: 'work.update', errors: [[ExpeditionItemNotFoundError, 404, 'signature_not_found']] },
   }, async (request, reply) => {
     const { session, authorization } = lawContext(request);
-    await service.completeSignature(session, authorization.role, request.params.spaceId, request.params.signatureId, request.body?.numberSectorId);
+    await service.completeSignature(session, authorization.role, request.params.spaceId, request.params.signatureId, request.body?.numberSectorId,
+      Boolean(authorization.policies.assignment_changes_enabled));
     return reply.code(204).send();
   });
 

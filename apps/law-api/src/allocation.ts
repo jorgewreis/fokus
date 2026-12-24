@@ -99,7 +99,7 @@ async function audit(connection: PoolConnection, session: LawSession, mode: LawA
 }
 
 /** Replaces the assignee of a task already locked by the caller. Any earlier confirmation is discarded. */
-async function writeAssignee(connection: PoolConnection, session: LawSession, spaceId: string, workItemId: string,
+export async function writeAssignee(connection: PoolConnection, session: LawSession, spaceId: string, workItemId: string,
   subject: string | null, origin: LawAllocationOrigin | null): Promise<boolean> {
   const pending = origin === 'rule' || origin === 'lottery';
   await connection.execute(`UPDATE law_work_items SET assignee_issuer = ?, assignee_subject = ?, assignment_origin = ?,

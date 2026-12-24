@@ -108,6 +108,11 @@ export function groupTitle(group: Pick<LawTaskListGroup, 'expeditionId' | 'title
   return `Expedição · ${group.title ?? 'sem título'}${created}`;
 }
 
+/** Dados de apoio do grupo: o ato de origem e a data, sem repetir o nome da expedição. */
+export function groupDetails(group: Pick<LawTaskListGroup, 'origin' | 'createdAt'>): string {
+  return [group.origin, group.createdAt ? `criada em ${formatCourtDate(group.createdAt)}` : null].filter(Boolean).join(' · ');
+}
+
 /** Chave do grupo na tela. Com todos os espaços (REI-830) o grupo é do espaço e da expedição, como no servidor. */
 export const groupKey = (expeditionId: string | null, spaceId?: string | null): string =>
   `${spaceId ? `${spaceId}/` : ''}${expeditionId ?? 'standalone'}`;

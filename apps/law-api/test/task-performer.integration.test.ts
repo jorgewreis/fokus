@@ -159,6 +159,86 @@ integration('who receives and who signs a task', { timeout: 30_000 }, () => {
     } finally { await rename('other_stage', 'awaiting_signature'); }
   });
 
+  const pendingOf = async (id: string) => (await pool.execute<RowDataPacket[]>('SELECT title, assignee_subject AS subject, assignment_pending AS pending FROM law_work_items WHERE parent_item_id = ? ORDER BY created_at, title', [id]))[0]
+    .map((row) => [bare(row.title), row.subject, Boolean(row.pending)]);
+  const stepOf = async (id: string) => (await new WorkListingService(pool).listExpeditions(lead, 'lead', space, { pageSize: 100 })).items.find((item) => item.id === id)!.step;
+
+  it('confirms whoever executes, in this task and in the others of the expedition, and tells the step', async () => {
+    const same = { rules: [{ criterion: 'user', assigneeSubject: ana }] };
+    const one = await model('Etapa um', same); const two = await model('Etapa dois', same);
+    const other = await model('Etapa de outra pessoa', { rules: [{ criterion: 'user', assigneeSubject: bruno }] });
+    const id = await create(await template('Confirma quem executa', [one, two, other], [{}, {}, { startsWithPrevious: true }]));
+    expect(await pendingOf(id)).toEqual([['Etapa um', ana, true]]);
+    expect(await stepOf(id)).toEqual({ position: 1, total: 2, title: 'Etapa um', others: 0 });
+    const task = await current(id, 'Etapa um');
+    await expeditions.transitionTask(as(ana!), 'server', space, task.id, 'in_progress', true);
+    expect(await pendingOf(id)).toEqual([['Etapa um', ana, false]]);
+    await expeditions.transitionTask(as(ana!), 'server', space, task.id, 'completed', true);
+    // Ana já executou; Bruno ainda não, e a indicação dele continua a confirmar.
+    expect((await pendingOf(id)).slice(1).sort()).toEqual([['Etapa de outra pessoa', bruno, true], ['Etapa dois', ana, false]]);
+    expect(await stepOf(id)).toEqual({ position: 2, total: 2, title: 'Etapa dois', others: 1 });
+    const { groups } = await new WorkListingService(pool).listTasks(lead, 'lead', space, { open: true, pageSize: 100 });
+    expect(groups.find((group) => group.expeditionId === id)!.step).toEqual({ position: 2, total: 2, title: 'Etapa dois', others: 1 });
+    for (const name of ['Etapa dois', 'Etapa de outra pessoa']) await expeditions.transitionTask(lead, 'lead', space, (await current(id, name)).id, 'completed', true);
+    expect(await stepOf(id)).toBeNull();
+  });
+
+  it('does not take waiting for a signature as having worked, and leaves a task somebody claimed meanwhile', async () => {
+    const sign = await model('Assina e nada mais', { isSignature: true, rules: [{ criterion: 'user', assigneeSubject: ana }] });
+    const work = await model('Fazer', { rules: [{ criterion: 'user', assigneeSubject: ana }] });
+    const id = await create(await template('Assinatura na fila', [sign]));
+    expect((await current(id, 'Assina e nada mais')).stage).toBe('awaiting_signature');
+    await expeditions.addTask(lead, 'lead', space, id, { taskModelId: work.id });
+    expect((await pendingOf(id)).find(([name]) => name === 'Fazer')).toEqual(['Fazer', ana, true]);
+
+    // Bruno assume a tarefa livre (transação ainda aberta) enquanto Ana conclui outra: a escolha dele vale.
+    const free = await expeditions.addTask(lead, 'lead', space, id, { taskModelId: work.id, allocation: 'self_claim' });
+    const claiming = await pool.getConnection();
+    try {
+      await claiming.beginTransaction();
+      await claiming.execute('UPDATE law_work_items SET assignee_issuer = ?, assignee_subject = ? WHERE work_item_id = ?', [lead.issuer, bruno, free.id]);
+      const task = (await read(id)).tasks.find((item) => bare(item.title) === 'Fazer' && item.assigneeSubject === ana)!;
+      const concluding = expeditions.transitionTask(as(ana!), 'server', space, task.id, 'completed', true);
+      await new Promise((resolve) => { setTimeout(resolve, 300); });
+      await claiming.commit();
+      await concluding;
+    } finally { claiming.release(); }
+    expect((await read(id)).tasks.find((item) => item.id === free.id)!.assigneeSubject).toBe(bruno);
+
+    // A assinatura também é uma conclusão: sendo a primeira, quem assinou recebe a que estava livre.
+    const other = await create(await template('Assinatura primeiro', [sign]));
+    const idle = await expeditions.addTask(lead, 'lead', space, other, { taskModelId: work.id, allocation: 'self_claim' });
+    const signing = await current(other, 'Assina e nada mais');
+    await expeditions.completeSignature(as(ana!), 'server', space, (await signaturesOf(ana!)).find((item) => item.workItemId === signing.id)!.id, undefined, true);
+    expect((await read(other)).tasks.find((item) => item.id === idle.id)!.assigneeSubject).toBe(ana);
+  });
+
+  it('gives the later tasks nobody holds to whoever concluded the first one, but never a signature', async () => {
+    const start = await model('Começar', { sectorId: null, rules: [{ criterion: 'user', assigneeSubject: carla }] });
+    const middle = await model('Seguir', { rules: [{ criterion: 'user', assigneeSubject: ana }] });
+    const empty = await model('Setor sem ninguém', { sectorId: officeId }); const sign = await model('Assina alguém', { isSignature: true });
+    const id = await create(await template('Quem fez continua', [start, middle, empty, sign], [{}, {}, {}, { startsWithPrevious: true }]));
+    await expeditions.transitionTask(as(carla!), 'server', space, (await current(id, 'Começar')).id, 'completed', true);
+    await expeditions.transitionTask(as(ana!), 'server', space, (await current(id, 'Seguir')).id, 'completed', true);
+    expect((await pendingOf(id)).slice(2).sort()).toEqual([['Assina alguém', null, false], ['Setor sem ninguém', carla, false]]);
+    // Tarefa incluída depois, sem escolha de responsável, segue a mesma regra; quem pede "livre" a mantém livre.
+    const extra = await expeditions.addTask(lead, 'lead', space, id, { taskModelId: empty.id });
+    const free = await expeditions.addTask(lead, 'lead', space, id, { taskModelId: empty.id, allocation: 'self_claim' });
+    const held = async (taskId: string) => (await read(id)).tasks.find((item) => item.id === taskId)!.assigneeSubject;
+    expect([await held(extra.id), await held(free.id)]).toEqual([carla, null]);
+    // A que continuava livre passa a quem concluiu a primeira quando a próxima tarefa é concluída.
+    await expeditions.transitionTask(as(carla!), 'server', space, extra.id, 'completed', true);
+    expect([await held(free.id), (await current(id, 'Assina alguém')).assigneeSubject]).toEqual([carla, null]);
+    // Quem saiu da unidade não recebe: vale quem concluiu em seguida.
+    const other = await create(await template('Quem saiu', [start, middle, empty]));
+    await expeditions.transitionTask(as(carla!), 'server', space, (await current(other, 'Começar')).id, 'completed', true);
+    await pool.execute(`UPDATE law_user_unit_assignments SET status = 'suspended' WHERE subject = ?`, [carla]);
+    try {
+      await expeditions.transitionTask(as(ana!), 'server', space, (await current(other, 'Seguir')).id, 'completed', true);
+      expect((await current(other, 'Setor sem ninguém')).assigneeSubject).toBe(ana);
+    } finally { await pool.execute(`UPDATE law_user_unit_assignments SET status = 'active' WHERE subject = ?`, [carla]); }
+  });
+
   it('offers the signature only to the task marked as one', async () => {
     const draft = await model('Certificar sem assinar', { sectorId });
     // Sem regra que indique alguém, a de assinatura nasce pendente, à espera do responsável.

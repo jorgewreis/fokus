@@ -47,7 +47,7 @@ describe('detailHeaderModel', () => {
       },
       { editable: true, canRequestSignature: true },
     );
-    expect(model.assigneeLine).toBe('Servidora Sintética (aguardando confirmação)');
+    expect(model.assigneeLine).toBe('Servidora Sintética (a confirmar)');
     expect(model.confidentialityLevel).toBe(1);
     expect(model.primaryAction).toBe('request_signature');
     expect(primaryActionLabels[model.primaryAction]).toBe('Pedir assinatura');

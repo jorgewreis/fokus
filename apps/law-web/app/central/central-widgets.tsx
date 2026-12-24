@@ -68,7 +68,7 @@ const KPI_SERIES: Record<KpiId, {
   mine: { label: 'Minhas tarefas', unit: 'abertas', context: 'sob sua responsabilidade', badUp: false, value: (c) => c.mine, series: (day) => day.person?.open ?? null },
   overdue: { label: 'Vencidas', unit: 'vencidas', context: 'com prazo antes de hoje', badUp: true, value: (c) => c.overdue, series: (day) => day.unit?.overdue ?? null },
   dueToday: { label: 'Vencem hoje', unit: 'hoje', context: 'com prazo no dia', badUp: true, value: (c) => c.dueToday, series: (day) => day.unit?.dueToday ?? null },
-  pendingConfirmation: { label: 'Aguardando confirmação', unit: 'a aceitar', context: 'atribuições pendentes', badUp: true, value: (c) => c.pendingConfirmation, series: (day) => day.unit?.pendingConfirmation ?? null },
+  pendingConfirmation: { label: 'Responsável a confirmar', unit: 'a aceitar', context: 'atribuições pendentes', badUp: true, value: (c) => c.pendingConfirmation, series: (day) => day.unit?.pendingConfirmation ?? null },
 };
 
 /** Variação do último dia gravado contra sete dias antes. Nulo se o histórico não cobre o intervalo. */

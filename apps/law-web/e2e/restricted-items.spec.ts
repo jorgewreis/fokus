@@ -131,7 +131,7 @@ test('hides unauthorized grades 2–5 from the list and from presented counts', 
 
   await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await expect(page.getByRole('button', { name: /Vencidas 0/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Aguardando confirmação 0/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Responsável a confirmar 0/ })).toBeVisible();
 });
 
 test('includes a grade-3 item after synthetic inclusion and recounts groups', async ({ page }) => {
@@ -153,7 +153,7 @@ test('includes a grade-3 item after synthetic inclusion and recounts groups', as
 
   await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await expect(page.getByRole('button', { name: /Vencidas 1/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Aguardando confirmação 1/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Responsável a confirmar 1/ })).toBeVisible();
   await expect(page.getByLabel('Resumo das expedições').locator('.ov-kpi--danger strong')).toHaveText('1');
 });
 

@@ -9,7 +9,8 @@ import { nextTaskCode, withTaskCode } from './task-code.js';
 import { TaskModelService, effectivePriority, resolveModelAssignee, type TaskModel, type TaskModelRuleInput, type TaskPriority } from './task-models.js';
 import { modelOfTemplateTask, withCurrentModel } from './template-task-models.js';
 import { INITIAL_MODEL_TASK_CODE, isTaskKindCode } from './work-item-kinds.js';
-import { claimOnExecution, drawLottery } from './allocation.js';
+import { claimOnExecution, drawLottery, writeAssignee } from './allocation.js';
+import { confirmExecutor, executors, hasExecuted, idleTasks } from './expedition-executor.js';
 import { formatCnjNumber, ProcessService } from './processes.js';
 import { SectorMoveService } from './sector-moves.js';
 import { canReadProcessInScope, processVisibilitySql, type LawRole } from './authorization.js';
@@ -1034,8 +1035,10 @@ export class ExpeditionService {
       if (claimsAllowed && item.assigneeSubject === null && target.category !== 'open') {
         await claimOnExecution(connection, session, spaceId, workItemId);
       }
+      if ((target.category === 'active' || target.category === 'completed') && targetStageCode !== LAW_SIGNATURE_STAGE) await confirmExecutor(connection, session, spaceId, workItemId, item.parentId);
 
       if (item.parentId) await this.propagateToExpedition(connection, session, spaceId, item.parentId, targetStageCode);
+      if (item.parentId && claimsAllowed && target.category === 'completed') await this.assignIdle(connection, session, spaceId, item.parentId, processes[0]);
       await connection.commit();
     } catch (error) {
       await connection.rollback();
@@ -1132,25 +1135,52 @@ export class ExpeditionService {
         { ...(root.minimumPriority ? { minimumPriority: root.minimumPriority } : {}), ...(root.daysPerLevel ? { overdueDaysPerLevel: root.daysPerLevel } : {}) });
       const dueAt = await engine.count(session.tenant, startedAt, row.dueInDays, row.deadlineRule ?? terms?.deadline.rule);
       // Sem ninguém que possa receber, a tarefa nasce livre: a falta de responsável não impede quem concluiu a anterior.
-      const allocation: Allocation = await this.allocate(connection, session, spaceId, root.typeId, root,
+      const indicated: Allocation = await this.allocate(connection, session, spaceId, root.typeId, root,
         { ...(row.allocation ? { allocation: row.allocation } : await this.indicated(connection, session, spaceId, terms, root.origin, root)), lotteryFallback: true })
         .catch((error: unknown) => {
           if (error instanceof ExpeditionAssigneeNotFoundError) return { subject: null, origin: null } satisfies Allocation;
           throw error;
         });
+      const allocation = indicated.subject || terms?.signature ? indicated : await this.firstExecutor(connection, session, scope, root.typeId, root);
+      const waits = awaitsConfirmation(allocation) && !await hasExecuted(connection, session, scope, allocation.subject!);
       const id = randomUUID();
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
          hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at, priority)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [scope[0], scope[1], scope[2], id, root.typeId, root.workflowId, root.stateId, expeditionId, root.parentTypeId,
         root.ruleId, `${await nextTaskCode(connection, scope[0], scope[1])} - ${row.title}`, root.confidentialityLevel, allocation.subject && session.issuer, allocation.subject,
-        allocation.origin, awaitsConfirmation(allocation), dueAt, terms?.priority ?? root.priority]);
+        allocation.origin, waits, dueAt, terms?.priority ?? root.priority]);
       if (terms) await this.followModel(connection, session, spaceId, id, { ...terms, deadline: { ...terms.deadline, rule: row.deadlineRule ?? terms.deadline.rule } });
       await connection.execute(`UPDATE law_expedition_plan_tasks SET task_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND expedition_id = ? AND position = ?`,
         [id, ...scope, row.position]);
       await this.insertTaskSnapshot(connection, session, spaceId, expeditionId, id, root.templateId, Number(root.version), row.position, row.title, row.dueInDays, dueAt);
       await this.audit(connection, session, 'work.expedition.task_added', 'work_item', expeditionId, { taskId: id, dueAt: dueAt.toISOString(), dueInDays: row.dueInDays,
         assigneeSubject: allocation.subject, origin: allocation.origin, ...(allocation.draw ? { draw: allocation.draw } : {}), source: 'sequence' });
+    }
+  }
+
+  /** Quem concluiu a primeira tarefa da expedição e ainda pode receber outra; sem ninguém, a tarefa continua livre. */
+  private async firstExecutor(connection: PoolConnection, session: LawSession, scope: ExpeditionScope, taskTypeId: string, process: ProcessRow): Promise<Allocation> {
+    for (const assigneeSubject of await executors(connection, session, scope)) {
+      try {
+        return await this.allocate(connection, session, scope[2], taskTypeId, process, { assigneeSubject });
+      } catch (error) {
+        if (!(error instanceof ExpeditionAssigneeNotFoundError)) throw error;
+      }
+    }
+    return { subject: null, origin: null };
+  }
+
+  /** As tarefas que já existiam sem ninguém também vão para quem concluiu a primeira. */
+  private async assignIdle(connection: PoolConnection, session: LawSession, spaceId: string, expeditionId: string, process: ProcessRow): Promise<void> {
+    const scope: ExpeditionScope = [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId];
+    const idle = await idleTasks(connection, scope);
+    if (!idle.length) return;
+    const { subject, origin } = await this.firstExecutor(connection, session, scope, '', process);
+    if (!subject) return;
+    for (const id of idle) {
+      await writeAssignee(connection, session, spaceId, id, subject, origin);
+      await this.audit(connection, session, 'work.allocation.manual', 'work_item', id, { spaceId, assigneeSubject: subject, previousSubject: null, trigger: 'first_executor' });
     }
   }
 
@@ -1247,14 +1277,14 @@ export class ExpeditionService {
   }
 
   /** The signer's single click: records the signature made elsewhere and concludes the task. */
-  async completeSignature(session: LawSession, role: LawRole, spaceId: string, signatureId: string, numberSectorId?: string): Promise<void> {
+  async completeSignature(session: LawSession, role: LawRole, spaceId: string, signatureId: string, numberSectorId?: string, claimsAllowed = false): Promise<void> {
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
     const [requests] = await this.pool.execute<Array<RowDataPacket & { workItemId: string }>>(`SELECT work_item_id AS workItemId
       FROM law_signature_requests WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND signature_id = ?
         AND signer_issuer = ? AND signer_subject = ? LIMIT 1`, [...scope, signatureId, session.issuer, session.subject]);
     const workItemId = requests[0]?.workItemId;
     if (!workItemId) throw new SignatureNotFoundError();
-    await this.correcting(session, role, spaceId, workItemId, async (connection, item) => {
+    await this.correcting(session, role, spaceId, workItemId, async (connection, item, process) => {
       // Na tarefa de assinatura, quem assina é o responsável, seja qual for o perfil dele.
       if (!await isSignatureTask(connection, session, spaceId, workItemId)) await assertStillSigner(connection, session);
       // Read again now that the task is locked: it may have been returned meanwhile.
@@ -1269,7 +1299,9 @@ export class ExpeditionService {
       await issueNumber(connection, this.pool, session, role, spaceId, item.id, numberSectorId);
       await this.audit(connection, session, 'work.signature.completed', 'work_item', item.id,
         { signatureId, systemName: pending[0].systemName });
+      await confirmExecutor(connection, session, spaceId, item.id, item.parentId);
       if (item.parentId) await this.propagateToExpedition(connection, session, spaceId, item.parentId, 'completed');
+      if (item.parentId && claimsAllowed) await this.assignIdle(connection, session, spaceId, item.parentId, process);
     }).catch((error) => {
       // A finished task has no signature left to give.
       throw error instanceof ExpeditionClosedError ? new SignatureClosedError() : error;
@@ -1491,8 +1523,12 @@ export class ExpeditionService {
       const terms = termsOf(model, item.priority, startedAt, current.maximumDays, { ...(settings[0]?.minimumPriority ? { minimumPriority: settings[0].minimumPriority } : {}),
         ...(settings[0]?.daysPerLevel ? { overdueDaysPerLevel: Number(settings[0].daysPerLevel) } : {}) })!;
       const dueAt = await new DeadlineEngine(connection).count(session.tenant, startedAt, terms.deadline.days, terms.deadline.rule);
-      const allocation: Allocation = await this.allocate(connection, session, spaceId, type.typeId, process,
+      const indicated: Allocation = await this.allocate(connection, session, spaceId, type.typeId, process,
         { ...input, ...(input.assigneeSubject || input.allocation ? {} : await this.indicated(connection, session, spaceId, terms, item.origin, process)) });
+      // Quem inclui a tarefa e pede "Livre para assumir" decide isso agora; sem escolha, ela segue com quem concluiu a primeira.
+      const expedition: ExpeditionScope = [...scope, item.id];
+      const allocation = indicated.subject || input.allocation || terms.signature ? indicated : await this.firstExecutor(connection, session, expedition, type.typeId, process);
+      const waits = awaitsConfirmation(allocation) && !await hasExecuted(connection, session, expedition, allocation.subject!);
       await connection.execute(`INSERT INTO law_work_items
         (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
          hierarchy_rule_id, title, confidentiality_level, assignee_issuer, assignee_subject, assignment_origin, assignment_pending, due_at, priority)
@@ -1500,7 +1536,7 @@ export class ExpeditionService {
         ...scope, id, type.typeId, type.workflowId, type.stateId, item.id, type.parentTypeId, type.ruleId,
         `${await nextTaskCode(connection, session.tenant.organizationId, session.tenant.unitId)} - ${model.name}`,
         process.confidentialityLevel, allocation.subject && session.issuer, allocation.subject, allocation.origin,
-        awaitsConfirmation(allocation), dueAt, terms.priority,
+        waits, dueAt, terms.priority,
       ]);
       await this.followModel(connection, session, spaceId, id, terms);
       await this.audit(connection, session, 'work.expedition.task_added', 'work_item', item.id, {

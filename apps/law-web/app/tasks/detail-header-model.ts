@@ -20,7 +20,7 @@ export function detailHeaderModel(
   options: { editable: boolean; canRequestSignature: boolean },
 ): DetailHeaderModel {
   const assignee = task.assignee ? personName(task.assignee) : 'Sem responsável';
-  const pending = task.assignmentPending ? ' (aguardando confirmação)' : '';
+  const pending = task.assignmentPending ? ' (a confirmar)' : '';
   let primaryAction: DetailPrimaryAction = 'close';
   if (options.editable && options.canRequestSignature) primaryAction = 'request_signature';
   else if (options.editable) primaryAction = 'save';

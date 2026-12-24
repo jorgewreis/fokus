@@ -8,7 +8,7 @@ import { LawApiError, lawSend } from '../../lib/law-api';
 import { invalidateLaw, lawQuery } from '../../lib/law-query';
 import { COURT_CONSULTATION_RESTRICTED_NOTE } from '../processes/labels';
 import { processRefreshText } from '../sistema/integracoes/integrations-model';
-import { ActionMenu } from './task-table';
+import { ActionMenu } from './action-menu';
 import { TaskTitle } from './task-title';
 import { LoadingState } from '@fokus/ui';
 import './court-consultations.css';

@@ -12,7 +12,7 @@ import { AnimatePresence } from 'motion/react';
 import dynamic from 'next/dynamic';
 import { lawSend } from '../../lib/law-api';
 import { invalidateLaw, lawQuery } from '../../lib/law-query';
-import { ActionMenu } from '../tasks/task-table';
+import { ActionMenu } from '../tasks/action-menu';
 import { useLawSession } from '../session-context';
 import { legalPriorityLabels } from '../tasks/format';
 import { applyPanelPatch, type PanelPatch } from './panel-patch';

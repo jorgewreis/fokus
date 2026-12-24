@@ -24,10 +24,7 @@ import { useLawSession } from '../session-context';
 import { BulkBar, type BulkReport } from './bulk-bar';
 import { ColumnMenu } from './column-menu';
 import { ToolMenu } from './tool-menu';
-import { ExpeditionList } from './expedition-list';
 import { ExpeditionPanel, TaskDetailPanel } from './item-panel';
-import { NewExpeditionPanel } from './new-expedition-panel';
-import { NewTaskPanel } from './new-task-panel';
 import { ExpeditionsOverview } from './overview-panel';
 import { emptyFilters, groupKey, hasFilters, personName, plural, priorityLabels, taskQuery, taskRowKey, type TaskFilters } from './format';
 import { TaskTable } from './task-table';
@@ -48,11 +45,17 @@ import { useTaskList } from './use-task-list';
 const loadBoard = () => import('./task-board').then((module) => module.TaskBoard);
 const loadCalendar = () => import('./task-calendar').then((module) => module.TaskCalendar);
 const loadNotices = () => import('./notification-list').then((module) => module.NotificationList);
+const loadExpeditions = () => import('./expedition-list').then((module) => module.ExpeditionList);
+const loadNewExpedition = () => import('./new-expedition-panel').then((module) => module.NewExpeditionPanel);
+const loadNewTask = () => import('./new-task-panel').then((module) => module.NewTaskPanel);
 const loadSignatures = () => import('./signature-list').then((module) => module.SignatureList);
 const viewLoading = () => <LoadingState variant="list" label="Carregando…" />;
 const TaskBoard = dynamic(loadBoard, { loading: viewLoading });
 const TaskCalendar = dynamic(loadCalendar, { loading: viewLoading });
 const NotificationList = dynamic(loadNotices, { loading: viewLoading });
+const ExpeditionList = dynamic(loadExpeditions, { loading: viewLoading });
+const NewExpeditionPanel = dynamic(loadNewExpedition);
+const NewTaskPanel = dynamic(loadNewTask);
 const SignatureList = dynamic(loadSignatures, { loading: viewLoading });
 import { useAbsentToday, withAbsence } from './absent-today';
 import './task-workspace.css';
@@ -186,7 +189,7 @@ function mergeCatalogs(catalogs: readonly Catalog[]): Catalog | null {
 }
 
 function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskListProps) {
-  useEffect(() => { void Promise.all([loadBoard(), loadCalendar(), loadNotices(), loadSignatures()]); }, []);
+  useEffect(() => { void Promise.all([loadBoard(), loadCalendar(), loadExpeditions(), loadNotices(), loadSignatures(), loadNewExpedition(), loadNewTask()]); }, []);
   const absent = useAbsentToday();
   const queryClient = useQueryClient();
   const { session, authorization } = useLawSession();
@@ -318,7 +321,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
   const activeFilters = [
     search.trim() && `Busca: ${search.trim()}`,
     filters.mine && 'Minhas tarefas',
-    filters.pending && 'Aguardando confirmação',
+    filters.pending && 'Responsável a confirmar',
     filters.finished && 'Com as concluídas',
     filters.due === 'overdue' && 'Vencidas',
     filters.due === 'today' && 'Vencendo hoje',
@@ -457,7 +460,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
           </button>
           <button type="button" aria-pressed={filters.due === 'today'} onClick={() => change({ due: filters.due === 'today' ? '' : 'today' })}>Vencendo hoje</button>
           <button type="button" aria-pressed={filters.pending} onClick={() => change({ pending: !filters.pending })}>
-            Aguardando confirmação {list && <b>{list.quickCounts.pendingConfirmation}</b>}
+            Responsável a confirmar {list && <b>{list.quickCounts.pendingConfirmation}</b>}
           </button>
           <button type="button" aria-pressed={filters.finished} onClick={() => change({ finished: !filters.finished })}>Mostrar concluídas</button>
           <hr className="tool-menu__sep" />
@@ -549,7 +552,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
         )}
         {/* Sem linhas, o quadro fica enquanto oculta as concluídas: o Desfazer da última concluída depende dele. */}
         {list && (rows.length > 0 || (hidesFinished && list.visibleTotal > 0)) && view === 'board' && (
-          <TaskBoard spaceId={spaceId} rows={rows} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing} hidesFinished={hidesFinished}
+          <TaskBoard spaceId={spaceId} rows={rows} groups={list?.groups} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing} hidesFinished={hidesFinished}
             onMoved={reload} onOpen={(task) => setOpened({ task })} />
         )}
         {list && rows.length > 0 && view === 'tasks' && (
