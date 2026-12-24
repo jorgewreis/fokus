@@ -1,10 +1,23 @@
-import type { LawNoticeChannel, LawNoticeFrequency } from '@fokus/contracts';
+import { LAW_NOTICE_FREQUENCIES, lawNoticeFrequencyAllowed, type LawNoticeChannel, type LawNoticeFrequency, type LawNoticePreferenceType } from '@fokus/contracts';
 
 // Textos do sino de avisos (REI-840), fora do componente para os testes.
 export const BELL_PATH = '/notices';
 
 export const CHANNEL_LABELS: Record<LawNoticeChannel, string> = { email: 'E-mail', telegram: 'Telegram', whatsapp: 'WhatsApp' };
 export const FREQUENCY_LABELS: Record<LawNoticeFrequency, string> = { immediate: 'Na hora', digest: 'Resumo do dia', off: 'Desligado' };
+
+/** Tipos de aviso na ordem da tela de Notificações. O aviso de teste não tem preferência. */
+export const NOTICE_GROUPS: readonly { title: string; types: readonly LawNoticePreferenceType[] }[] = [
+  { title: 'Tarefas e prazos', types: ['tasks', 'deadline_adjusted'] },
+  { title: 'Unidade', types: ['calendar_changed', 'consultation_failed'] },
+  { title: 'Seu acesso', types: ['invite', 'permission_changed', 'access_lifecycle'] },
+];
+
+/** A próxima opção ao tocar na célula, na ordem na hora, resumo do dia e desligado, sem as que o tipo não aceita. */
+export function nextFrequency(type: LawNoticePreferenceType, current: LawNoticeFrequency): LawNoticeFrequency {
+  const allowed = LAW_NOTICE_FREQUENCIES.filter((frequency) => lawNoticeFrequencyAllowed(type, frequency));
+  return allowed[(allowed.indexOf(current) + 1) % allowed.length]!;
+}
 
 /** Texto do contador para leitores de tela e para o selo visível (acima de 99 vira "99+"). */
 export function bellLabel(unread: number): { badge: string | null; label: string } {
