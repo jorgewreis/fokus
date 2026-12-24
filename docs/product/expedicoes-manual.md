@@ -8,7 +8,7 @@ Visão geral do trabalho da unidade, com as tarefas abertas, vencidas, com prazo
 ## Tarefas e expedições
 A tela alterna entre **Tarefas** e **Expedições** e tem três visões da mesma lista: **Lista**, **Quadro** (colunas por etapa) e **Calendário** (pelo prazo).
 
-- **Expedições:** uma linha por expedição visível, com processo, determinação, origem, prioridade, situação, andamento, tarefas vencidas, vencendo hoje, aguardando confirmação e próximo prazo. Filtros por busca, "minhas", prazo, pendência, etapa e prioridade; ordenação por atenção (padrão), prazo ou criação.
+- **Expedições:** uma linha por expedição visível, com processo, determinação, documento com o número gerado, origem, prioridade, situação, andamento, tarefas vencidas, vencendo hoje, aguardando confirmação e próximo prazo. Filtros por busca, "minhas", prazo, pendência, etapa e prioridade; ordenação por atenção (padrão), prazo ou criação.
 - **Tarefas:** agrupadas pela expedição, ordenadas pela pontuação de prioridade da unidade ou pelo prazo.
 - O sigilo do processo vale dentro de cada consulta: linhas, busca, totais e contadores nunca revelam itens de processo que o perfil não vê.
 - A escolha de colunas, densidade e largura fica no navegador; os filtros não ficam guardados.
@@ -29,7 +29,7 @@ Cada mudança fica no histórico e na Auditoria, com quem a fez.
 A Central analítica: tarefas por situação do prazo em cada grupo, evolução das vencidas e proporção no prazo, com **Exportar CSV auditado**. Mostra somente itens visíveis ao perfil.
 
 ## Configuração (catálogo)
-Para quem gerencia o catálogo (`work.catalog.manage`): **Modelos** de expedição, **Numeração**, **Espaços e etapas**, **Hierarquia de tipos** e **Atos**. O catálogo padrão é aplicado de forma explícita à unidade, não pela migração, e a ação consta na Auditoria.
+Para quem gerencia o catálogo (`work.catalog.manage`): **Modelos** de expedição, **Numeração** e **Atos**. Os tipos, o fluxo e os limites entre eles são estrutura interna e não aparecem no menu; as telas continuam no endereço delas para quem gerencia o catálogo. O catálogo padrão é aplicado de forma explícita à unidade, não pela migração, e a ação consta na Auditoria.
 
 **Modelos** monta a expedição como uma sequência de tarefas. A primeira nasce com a expedição; cada uma das seguintes é liberada quando a anterior termina, com o prazo contado da liberação, e as marcadas para o mesmo passo são feitas ao mesmo tempo. Cancelar uma tarefa também libera a próxima. Uma tarefa entra sempre, quando quem cria marca, ou conforme a resposta a uma pergunta do modelo, com opções escritas pela chefia. A resposta pode mudar na expedição até a sequência chegar à primeira tarefa que depende dela. A prioridade mínima e a subida por atraso são do modelo de expedição. O que está sendo montado fica em rascunho e só vale depois de publicado; **Como vai ficar** mostra as datas pela Agenda da unidade. Expedições abertas antes da sequência continuam com todas as tarefas liberadas.
 
@@ -47,7 +47,7 @@ A tarefa marcada **É assinatura** é assinada pelo responsável dela, seja qual
 | Ver painel, tarefas, expedições e relatórios | `work.read` |
 | Criar tarefa ou expedição | `work.create` |
 | Indicar ou trocar responsável | `work.assign` |
-| Gerir modelos, numeração, espaços, hierarquia e atos | `work.catalog.manage` |
+| Gerir modelos, numeração e atos | `work.catalog.manage` |
 
 ## Regras do menu
 O módulo aparece esmaecido, com aviso, se o plano da unidade não incluir Expedições. Sem o módulo Processos, as telas de Expedições não são oferecidas.

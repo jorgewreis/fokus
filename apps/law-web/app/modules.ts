@@ -65,11 +65,10 @@ const moduleScreens: Readonly<Record<string, ModuleScreens>> = {
       { href: '/expedicoes/tarefas?visao=calendario', label: 'Calendário', permission: 'work.read' },
       { href: '/expedicoes/relatorios', label: 'Relatórios', permission: 'work.read' },
     ],
+    // Espaços e Hierarquia (tipos, fluxo e limites) são estrutura interna: as telas continuam no endereço delas, fora do menu (Jorge, 23/12/2026).
     settings: [
       { href: '/expedicoes/configuracao/modelos', label: 'Modelos', permission: 'work.catalog.manage' },
       { href: '/expedicoes/configuracao/numeracao', label: 'Numeração', permission: 'work.catalog.manage' },
-      { href: '/expedicoes/configuracao/espacos', label: 'Espaços e etapas', permission: 'work.catalog.manage' },
-      { href: '/expedicoes/configuracao/hierarquia', label: 'Hierarquia de tipos', permission: 'work.catalog.manage' },
       { href: '/expedicoes/configuracao/atos', label: 'Atos', permission: 'work.catalog.manage' },
     ],
     action: { href: '/expedicoes/tarefas?nova=expedicao', label: 'Nova expedição', permission: 'work.create' },

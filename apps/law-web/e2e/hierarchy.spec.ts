@@ -27,7 +27,8 @@ test('shows the predefined rules and saves new limits', async ({ page }) => {
   });
   await page.goto('/hierarchy');
 
-  await expect(page.getByRole('link', { name: 'Hierarquia de tipos' })).toHaveAttribute('aria-current', 'page');
+  // Fora do menu, a tela segue no endereço dela.
+  await expect(page.getByRole('link', { name: 'Hierarquia de tipos' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Mapa da hierarquia' }).getByText('Expedição', { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Mapa da hierarquia' }).getByText('0 a ∞')).toBeVisible();
   await expect(page.getByText('Nenhuma regra impõe mínimo ou máximo')).toBeVisible();
