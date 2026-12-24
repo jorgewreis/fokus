@@ -2,6 +2,7 @@
 .processes-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .processes-card:hover, .processes-card:focus-within { border-color: light-dark(#fff, oklch(0.262 0.028 250)); }
 .processes-insight { margin: 0; }
+.processes-insight + .processes-bars { margin-top: 12px; }
 .processes-card { padding: 16px; min-height: 190px; }
 .processes-card__head { margin-bottom: 14px; }
 .processes-card__head h2 { margin: 0; font-size: 16px; font-weight: 600; }
