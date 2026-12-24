@@ -848,7 +848,7 @@ class BackofficeController extends Controller
             ],
             'people' => DB::table('company_memberships')->where('company_id', $company)->where('status', 'ativo')->whereNull('deleted_at')->count(),
             'subscriptions' => $subscriptions->map(fn (object $subscription): array => $this->subscriptionPayload($subscription))->values(),
-            'activity' => $this->companyActivity($company),
+            'activity' => $this->companyActivity($entity),
             'law' => [
                 'enabled' => $summary->enabled(),
                 'contract' => $contract['status'] === 'none' ? null : array_diff_key($contract, ['offers' => true]),
@@ -884,20 +884,58 @@ class BackofficeController extends Controller
         return response()->json(['accepted' => $accepted, 'unit' => $deliveries->unitPayload($entity, $summary->subscription($company)['modules'])]);
     }
 
-    /** Últimos pagamentos e mudanças de contrato da empresa, do mais recente ao mais antigo. */
-    private function companyActivity(string $company): array
+    /**
+     * Auditoria de uma empresa. Devolve só o que a tela mostra: nada de metadata, IP ou navegador.
+     * As consultas (cada abertura da ficha gera uma) só entram com ?views=1.
+     */
+    public function companyAudit(Request $request, string $company)
     {
-        $payments = DB::table('payments')->join('subscriptions as subscription', 'subscription.id', '=', 'payments.subscription_id')
-            ->where('subscription.company_id', $company)->orderByDesc('payments.created_at')->limit(6)
-            ->get(['payments.id', 'payments.status', 'payments.amount', 'payments.created_at'])
-            ->map(fn (object $row): array => ['id' => $row->id, 'type' => 'pagamento', 'status' => $row->status, 'amount' => (float) $row->amount, 'at' => $row->created_at]);
-        $changes = DB::table('subscription_changes as change')->join('subscriptions as subscription', 'subscription.id', '=', 'change.subscription_id')
-            ->where('subscription.company_id', $company)->orderByDesc('change.created_at')->limit(6)
-            ->get(['change.id', 'change.type', 'change.status', 'change.created_at'])
-            ->map(fn (object $row): array => ['id' => $row->id, 'type' => $row->type, 'status' => $row->status, 'amount' => null, 'at' => $row->created_at]);
+        abort_unless(DB::table('companies')->where('id', $company)->whereNull('deleted_at')->exists(), 404, 'Empresa não encontrada.');
+        $filters = $request->validate(['page' => ['nullable', 'integer', 'min:1'], 'views' => ['nullable', 'boolean']]);
+        $query = DB::table('platform_audit_events as event')
+            ->leftJoin('platform_admins as admin', 'admin.id', '=', 'event.platform_admin_id')
+            ->where('event.company_id', $company)
+            ->when(! ($filters['views'] ?? false), fn ($builder) => $builder->where('event.action', 'not like', '%viewed'))
+            ->orderByDesc('event.created_at')->orderByDesc('event.id')
+            ->select('event.id', 'event.action', 'event.actor_type', 'event.created_at', 'admin.name as actor_name');
+        if (! $request->user()->hasPermission('platform.audit.view_all')) {
+            $this->onlyCommercialAuditActions($query);
+        }
+        $events = $query->paginate(20);
 
-        return $payments->concat($changes)->sortByDesc('at')->take(6)
-            ->map(fn (array $item): array => [...$item, 'at' => Carbon::parse($item['at'])->toIso8601String()])->values()->all();
+        return response()->json([
+            'data' => collect($events->items())->map(fn (object $event): array => [
+                'id' => $event->id, 'action' => $event->action, 'actor_type' => $event->actor_type, 'actor_name' => $event->actor_name,
+                'created_at' => Carbon::parse((string) $event->created_at, 'UTC')->toIso8601String(),
+            ])->values(),
+            'meta' => $this->paginationMeta($events),
+        ]);
+    }
+
+    /** O que aconteceu com a empresa, do mais recente ao mais antigo. Convites aparecem sem dizer quem foi convidado. */
+    private function companyActivity(object $company): array
+    {
+        $limit = 10;
+        $item = fn (string $id, string $type, string $status, ?float $amount, string $at): array => compact('id', 'type', 'status', 'amount', 'at');
+        $payments = DB::table('payments')->join('subscriptions as subscription', 'subscription.id', '=', 'payments.subscription_id')
+            ->where('subscription.company_id', $company->id)->orderByDesc('payments.created_at')->limit($limit)
+            ->get(['payments.id', 'payments.status', 'payments.amount', 'payments.created_at'])
+            ->map(fn (object $row): array => $item($row->id, 'pagamento', $row->status, (float) $row->amount, $row->created_at));
+        $changes = DB::table('subscription_changes as change')->join('subscriptions as subscription', 'subscription.id', '=', 'change.subscription_id')
+            ->where('subscription.company_id', $company->id)->orderByDesc('change.created_at')->limit($limit)
+            ->get(['change.id', 'change.type', 'change.status', 'change.created_at'])
+            ->map(fn (object $row): array => $item($row->id, $row->type, $row->status, null, $row->created_at));
+        $invitations = DB::table('company_invitations')->where('company_id', $company->id)->orderByDesc('created_at')->limit($limit)
+            ->get(['id', 'accepted_at', 'expires_at', 'created_at'])
+            ->map(fn (object $row): array => $item($row->id, 'convite', match (true) {
+                $row->accepted_at !== null => 'aceito',
+                Carbon::parse($row->expires_at)->isPast() => 'vencido',
+                default => 'pendente',
+            }, null, $row->created_at));
+        $registration = $company->created_at ? [$item($company->id, 'cadastro', 'concluido', null, $company->created_at)] : [];
+
+        return $payments->concat($changes)->concat($invitations)->concat($registration)->sortByDesc('at')->take($limit)
+            ->map(fn (array $row): array => [...$row, 'at' => Carbon::parse($row['at'])->toIso8601String()])->values()->all();
     }
 
     public function subscriptions(Request $request, PlatformAudit $audit)

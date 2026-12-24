@@ -1,21 +1,32 @@
-import { type KeyboardEvent, type MouseEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react';
 import type { PageContext } from '../page-context';
+import { AuditTab } from './audit-tab';
+import { ContractTab } from './contract-tab';
 import { companyStatus, day } from './format';
-import { Status } from './parts';
+import { LoadError, PageLink, Status } from './parts';
+import { PaymentsTab } from './payments-tab';
+import { PeopleTab } from './people-tab';
 import { SummaryTab } from './summary-tab';
 import type { CompanyRecord as Record, LawUnit } from './types';
 import { UnitsTab } from './units-tab';
+import { errorText } from './use-request';
 
-const TABS = [{ id: 'resumo', label: 'Resumo' }, { id: 'unidades', label: 'Unidades' }] as const;
+// Cada aba pede a mesma permissão que a rota da API que a alimenta; sem ela, a aba não aparece.
+const TABS = [
+    { id: 'resumo', label: 'Resumo', permission: null },
+    { id: 'unidades', label: 'Unidades', permission: null },
+    { id: 'contrato', label: 'Contrato', permission: 'platform.subscriptions.manage' },
+    { id: 'pagamentos', label: 'Pagamentos', permission: 'platform.payments.view' },
+    { id: 'pessoas', label: 'Pessoas', permission: 'platform.users.view' },
+    { id: 'auditoria', label: 'Auditoria', permission: 'platform.audit.view_commercial' },
+] as const;
 type TabId = (typeof TABS)[number]['id'];
 type Load = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ready'; record: Record };
 
-const readTab = (): TabId => (new URLSearchParams(location.search).get('aba') === 'unidades' ? 'unidades' : 'resumo');
-const errorText = (error: unknown, fallback: string) => (error instanceof Error && error.message) || fallback;
-
 export function CompanyRecord({ context, companyId }: { context: PageContext; companyId: string }) {
     const [load, setLoad] = useState<Load>({ state: 'loading' });
-    const [tab, setTab] = useState<TabId>(readTab);
+    const tabs = TABS.filter(({ permission }) => permission === null || context.permissions.has(permission));
+    const [tab, setTab] = useState<TabId>(() => tabs.find(({ id }) => id === new URLSearchParams(location.search).get('aba'))?.id ?? 'resumo');
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const [sending, setSending] = useState<string | null>(null);
     const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
@@ -40,19 +51,13 @@ export function CompanyRecord({ context, companyId }: { context: PageContext; co
         if (focus) tabRefs.current.get(next)?.focus();
     };
     const onTabKey = (event: KeyboardEvent) => {
-        const index = TABS.findIndex(({ id }) => id === tab);
-        const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: TABS.length - 1 }[event.key];
+        const index = tabs.findIndex(({ id }) => id === tab);
+        const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 }[event.key];
         if (next === undefined) return;
         event.preventDefault();
-        const target = TABS.at(next % TABS.length);
+        const target = tabs.at(next % tabs.length);
         if (target) openTab(target.id, true);
     };
-    const backToList = (event: MouseEvent) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        void context.router.navigate('companies');
-    };
-
     const resend = async (unit: LawUnit) => {
         setSending(unit.id);
         setResult(null);
@@ -71,7 +76,7 @@ export function CompanyRecord({ context, companyId }: { context: PageContext; co
         }
     };
 
-    const back = <a className="company-record-back" href="/backoffice/empresas" onClick={backToList}>Voltar para Empresas</a>;
+    const back = <PageLink context={context} page="companies" href="/backoffice/empresas" className="company-record-back">Voltar para Empresas</PageLink>;
     if (load.state === 'loading') {
         return <>{back}<h1 className="fs-u-visually-hidden">Ficha da empresa</h1><p className="fs-alert fs-alert-info" role="status">Carregando a ficha da empresa…</p></>;
     }
@@ -80,8 +85,7 @@ export function CompanyRecord({ context, companyId }: { context: PageContext; co
             <>
                 {back}
                 <h1 className="fs-u-visually-hidden">Ficha da empresa</h1>
-                <div className="fs-alert fs-alert-danger" role="alert"><p>{load.message}</p></div>
-                <button className="fs-btn fs-btn-outline-primary" type="button" onClick={() => void fetchRecord()}>Tentar novamente</button>
+                <LoadError message={load.message} onRetry={() => void fetchRecord()} />
             </>
         );
     }
@@ -104,7 +108,7 @@ export function CompanyRecord({ context, companyId }: { context: PageContext; co
             </header>
 
             <div className="fs-tabs backoffice-list-tabs" role="tablist" aria-label="Seções da ficha" onKeyDown={onTabKey}>
-                {TABS.map(({ id, label }) => (
+                {tabs.map(({ id, label }) => (
                     <button key={id} ref={(node) => { if (node) tabRefs.current.set(id, node); }} className={`fs-nav-link${tab === id ? ' is-active' : ''}`} type="button" role="tab" id={`company-record-tab-${id}`} aria-selected={tab === id} aria-controls="company-record-panel" tabIndex={tab === id ? 0 : -1} onClick={() => openTab(id)}>{label}</button>
                 ))}
             </div>
@@ -114,9 +118,18 @@ export function CompanyRecord({ context, companyId }: { context: PageContext; co
             {result && !result.ok && <div className="fs-alert fs-alert-danger" role="alert">{result.text}</div>}
 
             <div className="company-record-panel" id="company-record-panel" role="tabpanel" aria-labelledby={`company-record-tab-${tab}`}>
-                {tab === 'resumo'
-                    ? <SummaryTab record={record} onOpenUnit={(unit) => { setSelectedId(unit.id); openTab('unidades', true); }} />
-                    : <UnitsTab record={record} selected={selected} sending={sending} onSelect={(unit) => setSelectedId(unit.id)} onResend={(unit) => void resend(unit)} />}
+                {tab === 'resumo' && (
+                    <SummaryTab
+                        record={record}
+                        onOpenUnit={(unit) => { setSelectedId(unit.id); openTab('unidades', true); }}
+                        onOpenPayments={tabs.some(({ id }) => id === 'pagamentos') ? () => openTab('pagamentos', true) : null}
+                    />
+                )}
+                {tab === 'unidades' && <UnitsTab record={record} selected={selected} sending={sending} onSelect={(unit) => setSelectedId(unit.id)} onResend={(unit) => void resend(unit)} />}
+                {tab === 'contrato' && <ContractTab context={context} record={record} />}
+                {tab === 'pagamentos' && <PaymentsTab context={context} companyId={companyId} />}
+                {tab === 'pessoas' && <PeopleTab context={context} companyId={companyId} />}
+                {tab === 'auditoria' && <AuditTab context={context} companyId={companyId} />}
             </div>
         </>
     );

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Mail\FokusLawSystemMail;
 use App\Models\PlatformAdmin;
 use App\Models\User;
+use App\Services\LawUnitDeliveries;
 use App\Services\PlatformAudit;
 use App\Services\PlatformLawSupportLink;
 use App\Services\PrefixedUlid;
@@ -168,6 +169,56 @@ class PlatformUserDirectoryController extends Controller
                 'last_page' => $directory->lastPage(),
                 'per_page' => $directory->perPage(),
                 'total' => $directory->total(),
+            ],
+        ]);
+    }
+
+    /** Pessoas de uma empresa: perfil, convite em aberto, setores e se o Law já recebeu cada acesso. */
+    public function companyPeople(Request $request, string $company, PlatformAudit $audit)
+    {
+        abort_unless(DB::table('companies')->where('id', $company)->whereNull('deleted_at')->exists(), 404, 'Empresa não encontrada.');
+        $request->validate(['page' => ['nullable', 'integer', 'min:1']]);
+        $people = DB::table('company_memberships as membership')
+            ->join('users as account', 'account.id', '=', 'membership.user_id')
+            ->join('roles as role', 'role.id', '=', 'membership.role_id')
+            ->where('membership.company_id', $company)->whereNull('membership.deleted_at')
+            ->orderBy('account.name')->orderBy('membership.id')
+            ->select('membership.id', 'membership.status', 'account.name', 'account.email', 'role.name as role_name')
+            ->paginate(20);
+        $ids = collect($people->items())->pluck('id')->all();
+
+        $invitations = DB::table('company_invitations')->whereIn('membership_id', $ids)->whereNull('accepted_at')
+            ->groupBy('membership_id')->selectRaw('membership_id, MAX(expires_at) as expires_at')->pluck('expires_at', 'membership_id');
+        $units = DB::table('law_unit_memberships as lotacao')
+            ->join('law_units as unit', 'unit.id', '=', 'lotacao.law_unit_id')
+            ->join('law_access_roles as role', 'role.id', '=', 'lotacao.law_access_role_id')
+            ->whereIn('lotacao.company_membership_id', $ids)->whereNull('lotacao.deleted_at')->orderBy('unit.name')
+            ->get(['lotacao.company_membership_id', 'lotacao.law_unit_id', 'lotacao.status', 'lotacao.valid_until', 'unit.name', 'role.name as role_name'])
+            ->groupBy('company_membership_id');
+        // Os ids dos envios são ULIDs: o maior de cada lotação é o mais recente.
+        $latest = DB::table('law_unit_deliveries')->where('kind', LawUnitDeliveries::MEMBERSHIP)->whereIn('law_unit_id', $units->flatten(1)->pluck('law_unit_id')->unique()->values())
+            ->whereIn('company_membership_id', $ids)->groupBy('law_unit_id', 'company_membership_id')->selectRaw('MAX(id) as id');
+        $deliveries = DB::table('law_unit_deliveries as delivery')->joinSub($latest, 'latest', 'latest.id', '=', 'delivery.id')
+            ->get(['delivery.law_unit_id', 'delivery.company_membership_id', 'delivery.status'])
+            ->mapWithKeys(fn (object $row): array => ["{$row->company_membership_id}|{$row->law_unit_id}" => $row->status]);
+
+        $fullEmail = $this->seesFullEmail($request);
+        $audit->record($request->user()->id, 'backoffice.company_people_viewed', 'company', $company, $company, request: $request);
+
+        return response()->json([
+            'data' => collect($people->items())->map(fn (object $person): array => [
+                'id' => $person->id, 'name' => $person->name, 'email' => $this->visibleEmail($person->email, $fullEmail),
+                'role' => $person->role_name, 'status' => $person->status,
+                'invitation_expires_at' => $person->status === 'pendente' && $invitations->has($person->id)
+                    ? Carbon::parse($invitations[$person->id])->toIso8601String() : null,
+                'units' => $units->get($person->id, collect())->map(fn (object $unit): array => [
+                    'id' => $unit->law_unit_id, 'name' => $unit->name, 'role' => $unit->role_name, 'status' => $unit->status, 'valid_until' => $unit->valid_until,
+                    'delivery' => $deliveries["{$person->id}|{$unit->law_unit_id}"] ?? null,
+                ])->values(),
+            ])->values(),
+            'meta' => [
+                'current_page' => $people->currentPage(), 'last_page' => $people->lastPage(),
+                'per_page' => $people->perPage(), 'total' => $people->total(),
             ],
         ]);
     }

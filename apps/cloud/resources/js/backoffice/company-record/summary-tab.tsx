@@ -1,17 +1,24 @@
-import { activityLabel, civilDay, count, day, moment, money, readable, subscriptionStatus } from './format';
+import { activityDetail, activityLabel, civilDay, count, day, moment, money, subscriptionStatus } from './format';
 import { Empty, Metric, Panel, Status } from './parts';
 import type { CompanyRecord, LawUnit } from './types';
 
-export function SummaryTab({ record, onOpenUnit }: { record: CompanyRecord; onOpenUnit: (unit: LawUnit) => void }) {
+export function SummaryTab({ record, onOpenUnit, onOpenPayments }: { record: CompanyRecord; onOpenUnit: (unit: LawUnit) => void; onOpenPayments: (() => void) | null }) {
     const { company, law, subscriptions, activity } = record;
     const current = subscriptions.filter((subscription) => subscription.status !== 'encerrada');
     const monthly = current.reduce((total, subscription) => total + (subscription.monthly_amount ?? 0), 0);
     const outdated = law.units.filter((unit) => unit.state === 'desatualizada');
     const linked = law.units.filter((unit) => unit.state !== 'sem_vinculo');
     const first = outdated[0];
+    const overdue = current.filter((subscription) => subscription.status === 'inadimplente');
 
     return (
         <>
+            {overdue.length > 0 && (
+                <div className="company-record-notice">
+                    <p><strong>{overdue.length === 1 ? `A assinatura do ${overdue[0]?.product_name} está inadimplente.` : `${overdue.length} assinaturas estão inadimplentes.`}</strong></p>
+                    {onOpenPayments && <button className="fs-btn fs-btn-outline-primary" type="button" onClick={onOpenPayments}>Ver pagamentos</button>}
+                </div>
+            )}
             {first && (
                 <div className="company-record-notice">
                     <p>
@@ -30,13 +37,13 @@ export function SummaryTab({ record, onOpenUnit }: { record: CompanyRecord; onOp
             </dl>
 
             <div className="company-record-columns">
-                <Panel id="company-record-activity" title="O que aconteceu" subtitle="Pagamentos e mudanças de contrato mais recentes.">
-                    {activity.length === 0 ? <Empty>Nenhum pagamento ou mudança de contrato registrada.</Empty> : (
+                <Panel id="company-record-activity" title="O que aconteceu" subtitle="Cadastro, convites, cobranças e mudanças de contrato mais recentes.">
+                    {activity.length === 0 ? <Empty>Nada registrado ainda.</Empty> : (
                         <ul className="company-record-timeline">
                             {activity.map((item) => (
                                 <li key={item.id}>
                                     <time dateTime={item.at}>{moment(item.at)}</time>
-                                    <div><strong>{activityLabel(item.type)}</strong><span>{readable(item.status)}{item.amount !== null && `, ${money(item.amount)}`}</span></div>
+                                    <div><strong>{activityLabel(item.type)}</strong><span>{activityDetail(item)}</span></div>
                                 </li>
                             ))}
                         </ul>

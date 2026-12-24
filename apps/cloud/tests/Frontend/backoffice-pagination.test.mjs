@@ -105,7 +105,7 @@ test('nenhuma página do backoffice monta a paginação à mão', async () => {
         if (/BackofficePagination|from "\.\/backoffice-pagination\.js"/.test(source)) users.push(page);
     }
     assert.deepEqual(users.sort(), [
-        'audit-page.js', 'companies-page.js', 'modules-page.js', 'payments-page.js', 'product-interests-page.js',
+        'audit-page.js', 'companies-page.js', 'company-record-page.js', 'modules-page.js', 'payments-page.js', 'product-interests-page.js',
         'products-page.js', 'subscription-plans-page.js', 'subscriptions-page.js', 'users-page.js', 'vouchers-page.js',
     ]);
 });

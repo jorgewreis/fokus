@@ -5,3 +5,10 @@ export interface PageContext {
     router: { navigate(pageId: string, options?: { search?: string }): Promise<void> };
     signal: AbortSignal;
 }
+
+/** Paginação única do backoffice, que o shell publica em window (backoffice-pagination.js). */
+declare global {
+    interface Window {
+        BackofficePagination: { compact(config: { attribute: string; current: number; last: number }): string };
+    }
+}
