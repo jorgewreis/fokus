@@ -146,78 +146,8 @@
         toast.hidden = false;
         window.requestAnimationFrame(() => toast.classList.add("is-visible"));
     };
-    const adminHeaderSearch = document.querySelector(".admin-global-search input");
-    const adminSearchResults = document.querySelector("#admin-global-search-results");
-    const adminSearchStatus = document.querySelector("#admin-global-search-status");
-    const adminSearchShortcut = document.querySelector(".admin-global-search-shortcut");
-    let adminHeaderSearchTimer;
+    // Muda quando a sessão é suspensa: resposta de aviso pedida antes disso é descartada.
     let adminHeaderGeneration = 0;
-    // A lista de resultados abre e fecha sempre por aqui, para o campo anunciar o estado (aria-expanded).
-    const adminSearchSetOpen = (open) => {
-        adminSearchResults.hidden = !open;
-        adminHeaderSearch.setAttribute("aria-expanded", String(open));
-    };
-    const adminSearchLinks = () => [...adminSearchResults.querySelectorAll("a")];
-    const adminHeaderLoadSearch = async (value) => {
-        const generation = adminHeaderGeneration;
-        const query = value.trim();
-        if (!query) { adminSearchSetOpen(false); adminSearchStatus.textContent = ""; return; }
-        try {
-            const response = await FokusApi.request(`/backoffice/search?q=${encodeURIComponent(query)}`);
-            if (generation !== adminHeaderGeneration) return;
-            const groups = response.groups || [];
-            const items = groups.flatMap((group) => group.items || []);
-            adminSearchResults.innerHTML = items.length ? groups.filter((group) => group.items?.length).map((group) => `<section><strong>${adminHeaderEscape(group.label)}</strong>${group.items.map((item) => `<a href="${adminHeaderEscape(item.href || "#")}"><span>${adminHeaderEscape(item.title)}</span><small>${adminHeaderEscape(item.subtitle || "")}</small></a>`).join("")}</section>`).join("") : '<p class="admin-global-search-empty">Nenhum resultado encontrado.</p>';
-            adminSearchSetOpen(true);
-            adminSearchStatus.textContent = items.length === 0
-                ? "Nenhum resultado encontrado."
-                : `${items.length} ${items.length === 1 ? "resultado encontrado" : "resultados encontrados"}. Use a seta para baixo para percorrer.`;
-        } catch { if (generation === adminHeaderGeneration) adminSearchSetOpen(false); }
-    };
-    adminHeaderSearch.addEventListener("input", (event) => { window.clearTimeout(adminHeaderSearchTimer); adminHeaderSearchTimer = window.setTimeout(() => adminHeaderLoadSearch(event.target.value), 220); });
-    adminHeaderSearch.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") {
-            adminHeaderSearch.value = "";
-            adminSearchSetOpen(false);
-            adminSearchStatus.textContent = "";
-            return;
-        }
-        if (event.key === "ArrowDown" && !adminSearchResults.hidden && adminSearchLinks().length) {
-            event.preventDefault();
-            adminSearchLinks()[0].focus();
-        }
-    });
-    // Setas percorrem os resultados; Esc fecha a lista e devolve o foco ao campo.
-    adminSearchResults.addEventListener("keydown", (event) => {
-        const links = adminSearchLinks();
-        const index = links.indexOf(document.activeElement);
-        if (event.key === "Escape") {
-            event.preventDefault();
-            adminSearchSetOpen(false);
-            adminHeaderSearch.focus();
-        } else if (event.key === "ArrowDown" && index >= 0) {
-            event.preventDefault();
-            links[Math.min(index + 1, links.length - 1)].focus();
-        } else if (event.key === "ArrowUp" && index >= 0) {
-            event.preventDefault();
-            (index === 0 ? adminHeaderSearch : links[index - 1]).focus();
-        }
-    });
-    // Ctrl+K (ou Cmd+K) leva à busca de qualquer ponto do admin, como a paleta de comandos do Law.
-    // Com modal ou gaveta aberta o atalho não faz nada: o foco fica onde o diálogo o prendeu.
-    if (/Mac|iPhone|iPad/.test(navigator.userAgentData?.platform || navigator.platform || "")) {
-        adminSearchShortcut.textContent = "⌘ K";
-    }
-    document.addEventListener("keydown", (event) => {
-        if (event.defaultPrevented || event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey)) return;
-        if (event.key.toLowerCase() !== "k") return;
-        const dialogOpen = document.querySelector(".fs-modal.is-open, .fs-offcanvas.is-open, dialog[open]")
-            || document.activeElement?.closest("[aria-modal=\"true\"], [role=\"dialog\"]");
-        if (dialogOpen || adminHeaderSearch.closest("[inert]")) return;
-        event.preventDefault();
-        adminHeaderSearch.focus();
-        adminHeaderSearch.select();
-    });
     // O link "Pular para o conteúdo" foca a área da página sem mudar o endereço:
     // um #hash dispararia popstate e o roteador recarregaria a página.
     document.querySelector("[data-skip-to-content]").addEventListener("click", (event) => {
@@ -231,7 +161,7 @@
     const adminHeaderUserDetails = document.querySelector(".admin-user-details");
     const adminHeaderUserMenu = document.querySelector("#admin-user-menu");
     adminHeaderUserDetails.addEventListener("click", () => { const open = adminHeaderUserMenu.hidden; adminHeaderUserMenu.hidden = !open; adminHeaderUserDetails.setAttribute("aria-expanded", String(open)); });
-    document.addEventListener("click", (event) => { if (!event.target.closest(".admin-global-search") && !event.target.closest(".admin-global-search-results")) adminSearchSetOpen(false); if (!event.target.closest(".admin-header-user")) { adminHeaderUserMenu.hidden = true; adminHeaderUserDetails.setAttribute("aria-expanded", "false"); } });
+    document.addEventListener("click", (event) => { if (!event.target.closest(".admin-header-user")) { adminHeaderUserMenu.hidden = true; adminHeaderUserDetails.setAttribute("aria-expanded", "false"); } });
     // Tema (REI-792, etapa 6): grupo de rádio no menu da conta. theme-boot.js, carregado no
     // <head>, aplica e guarda a escolha; aqui só o controle. Setas mudam a escolha e o foco
     // (padrão de radiogroup da WAI-ARIA), Espaço e Enter confirmam; só o item marcado entra no Tab.
@@ -298,11 +228,6 @@
     };
     window.addEventListener("fokus:backoffice-suspend", () => {
         adminHeaderGeneration++;
-        window.clearTimeout(adminHeaderSearchTimer);
-        adminHeaderSearch.value = "";
-        adminSearchResults.replaceChildren();
-        adminSearchSetOpen(false);
-        adminSearchStatus.textContent = "";
         window.__adminHeaderNotifications = [];
         document.querySelector(".admin-notifications-button").classList.remove("has-notifications");
         const toast = document.querySelector("#admin-header-toast");

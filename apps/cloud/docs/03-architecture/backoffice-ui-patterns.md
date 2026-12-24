@@ -168,7 +168,7 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   Pagamentos, que já não levava os filtros à URL, cada aba guarda os próprios
   filtros na memória da página e não há estado na URL. Vouchers também não
   levava e continua assim: filtros na memória, busca com espera de 250ms e os
-  selects filtrando ao mudar. Empresas já abria com `?q=` vindo da busca global
+  selects filtrando ao mudar. Empresas já abria com `?q=` no endereço
   e agora segue Assinaturas: busca e status lidos e gravados na URL. Usuários
   também abria com `?q=` e agora grava a busca na URL; a API só filtra por nome
   ou e-mail, então a barra tem só a busca, e "Limpar filtros" aparece com ela
@@ -424,6 +424,7 @@ Cada página é declarada uma vez, com:
 | `module` | Módulo ES da página, quando ela já saiu do script legado. |
 | `permission` | Permissão da plataforma exigida (`platform.*`). |
 | `role` | Papel exigido, para áreas restritas a um papel. |
+| `commands` | Ações da página na paleta de comandos: `id`, `label`, `trigger` (controle da página), `keywords` e, quando a ação é mais restrita que a página, `role` e `permission`. |
 | `navigation: false` | Página fora do menu, com o motivo em `navigationExclusion`. |
 | `parent` | Página do menu que fica marcada (`aria-current="true"`) quando esta, fora do menu, está aberta. |
 
@@ -463,6 +464,24 @@ superadministrador, administrador comercial e um perfil só com
 Os estilos ficam em `public/backoffice/assets/css/layout/navigation.css`, com
 os tokens `--bo-sidebar-*` da paleta carvão e couro (ver "Temas claro e
 escuro") e foco âmbar de 3px (`--admin-signal`). Ícones do menu são PNGs Streamline com `alt=""`.
+
+### Paleta de comandos
+
+O campo do cabeçalho (`Ctrl+K` ou `Cmd+K`) abre a paleta de comandos
+(`backoffice-command-palette.js`). Ela reúne, nesta ordem de origem, as ações
+declaradas em `commands`, um "ir para" por página do menu e os registros de
+`/api/backoffice/search`. O grupo do melhor resultado aparece primeiro.
+
+- **Permissão**: só aparece a ação que o perfil pode executar. Ao declarar uma
+  ação, use a mesma permissão que a rota da API exige; o servidor continua
+  autorizando.
+- **Execução**: a ação abre a página dela e aciona o `trigger`, que é o botão
+  que a pessoa usaria ali. Confirmação, validação e auditoria são as da página.
+  Se o botão não ficar disponível em 4 segundos, um aviso explica.
+- **Teclado e leitor de tela**: combobox com listbox da WAI-ARIA. O foco fica no
+  campo, as setas escolhem (`aria-activedescendant`), Enter executa e Esc fecha.
+  Sem texto digitado, nada vem escolhido.
+- **Telas de até 700 px**: o campo não aparece, e a paleta também não.
 
 ## Temas claro e escuro
 

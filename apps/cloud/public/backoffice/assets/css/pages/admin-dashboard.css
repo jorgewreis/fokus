@@ -75,13 +75,17 @@ html[data-role="admin"] {
     left: 28px;
     width: min(620px, calc(100% - 56px));
     padding: 8px;
+    box-sizing: border-box;
+    max-height: min(560px, calc(100dvh - 96px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
     border: 1px solid var(--bo-line);
     border-radius: var(--radius-md);
     background: var(--bo-surface);
     box-shadow: 0 12px 30px var(--bo-shadow-popover);
 }
-.admin-global-search-results section + section { margin-top: 8px; }
-.admin-global-search-results section > strong {
+.admin-command-group + .admin-command-group { margin-top: 8px; }
+.admin-command-group > strong {
     display: block;
     padding: 5px 8px;
     color: var(--bo-ink-subtle);
@@ -89,16 +93,25 @@ html[data-role="admin"] {
     text-transform: uppercase;
 }
 .admin-global-search-results a {
-    display: block;
-    padding: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    box-sizing: border-box;
+    min-height: 44px;
+    padding: 6px 8px;
     border-radius: var(--radius-sm);
     color: var(--bo-ink-emphasis);
     text-decoration: none;
 }
 .admin-global-search-results a:hover,
-.admin-global-search-results a:focus-visible { background: var(--bo-surface-subtle); }
-.admin-global-search-results a span,
-.admin-global-search-results a small { display: block; }
+.admin-global-search-results a[aria-selected="true"] { background: var(--bo-surface-subtle); }
+/* Item escolhido pelas setas: o foco fica no campo, então a marca é a do foco, por dentro da lista. */
+.admin-global-search-results a[aria-selected="true"] {
+    outline: 2px solid var(--fs-focus-color);
+    outline-offset: -2px;
+}
+.admin-global-search-results a small { text-align: right; }
 .admin-global-search-empty { color: var(--bo-ink-subtle); font-size: 12px; }
 /* Sob o ponteiro o fundo é umber-050: o texto sobe um tom para manter 4,5:1 (REI-792 etapa 6). */
 .admin-global-search-results a small { color: var(--bo-ink-muted); font-size: 12px; }

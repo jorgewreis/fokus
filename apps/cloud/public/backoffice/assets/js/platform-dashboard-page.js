@@ -115,14 +115,6 @@
         const greeting = document.querySelector("#dashboard-greeting-name");
         if (greeting) greeting.textContent = f.toUpperCase();
     };
-    const searchResults = (groups) => {
-        const panel = document.querySelector("#admin-global-search-results");
-        const results = groups.flatMap((group) => group.items || []);
-        panel.innerHTML = results.length
-            ? groups.filter((group) => group.items?.length).map((group) => `<section><strong>${e(group.label)}</strong>${group.items.map((item) => `<a href="${e(item.href || "#")}"><span>${e(item.title)}</span><small>${e(item.subtitle || "")}</small></a>`).join("")}</section>`).join("")
-            : '<p class="admin-global-search-empty">Nenhum resultado encontrado.</p>';
-        panel.hidden = false;
-    };
     const chart = (series) => {
         let v = series.map((x) => +x.value || 0),
             plot = document.querySelector("#subscription-chart-plot"),

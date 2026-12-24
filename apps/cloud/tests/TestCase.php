@@ -14,6 +14,7 @@ abstract class TestCase extends BaseTestCase
     {
         return implode("\n", array_map(fn (string $path): string => (string) file_get_contents(base_path($path)), [
             'public/backoffice/index.html',
+            'public/backoffice/assets/js/backoffice-command-palette.js',
             'public/backoffice/assets/js/backoffice-shell.js',
             'public/backoffice/assets/js/backoffice-bootstrap.js',
         ]));

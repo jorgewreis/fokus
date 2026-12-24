@@ -751,7 +751,7 @@ class BackofficeController extends Controller
             ->map(fn (object $company): array => [
                 'title' => $company->legal_name,
                 'subtitle' => 'Empresa · '.strtoupper($company->status),
-                'href' => '/backoffice/empresas?q='.rawurlencode($company->legal_name),
+                'href' => '/backoffice/empresa?id='.rawurlencode($company->id),
             ])->values() : collect();
 
         $users = $request->user()->hasPermission('platform.users.view') ? DB::table('users as user')
