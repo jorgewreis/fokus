@@ -84,9 +84,7 @@ jobs:
           test -n "$DEPLOY_SSH_KEY_B64" && test -n "$DEPLOY_KNOWN_HOSTS"
           test "$DEPLOY_PORT" = 22 || { echo "Cloud DEV deploy over WireGuard requires SSH port 22." >&2; exit 1; }
           install -d -m 700 ~/.ssh
-          # Terminal web quebra a linha longa ao copiar: espaços e quebras não fazem parte do base64.
-          (umask 077; printf '%s' "$DEPLOY_SSH_KEY_B64" | tr -d '[:space:]' | base64 -d > ~/.ssh/id_ed25519) ||
-            { echo "::error::CLOUD_DEV_SSH_KEY_B64 está incompleto ou tem caracteres estranhos; cadastre de novo." >&2; exit 1; }
+          python3 deploy/cloud-dev/read_ssh_key.py ~/.ssh/id_ed25519
           ssh-keygen -y -P '' -f ~/.ssh/id_ed25519 >/dev/null 2>&1 ||
             { echo "::error::CLOUD_DEV_SSH_KEY_B64 não contém uma chave inteira; cadastre de novo." >&2; exit 1; }
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
