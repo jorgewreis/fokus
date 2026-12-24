@@ -28,8 +28,7 @@
 /* Campos de formulário e das barras de filtro. */
 :is(.tasks input[type='search'], .tasks input[type='date'], .tasks select, .task-panel input:not([type='radio']):not([type='checkbox']), .task-panel select,
   .processes-toolbar input[type='search'], .processes-form input, .processes-form select,
-  .task-models input:not([type='checkbox']), .task-models select,
-  .expedition-options__add input, .expedition-options__edit input) {
+  .task-models input:not([type='checkbox']), .task-models select) {
   box-sizing: border-box; height: var(--law-control-h); border-radius: var(--law-control-r);
 }
 

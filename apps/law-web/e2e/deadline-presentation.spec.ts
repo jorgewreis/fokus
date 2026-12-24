@@ -73,7 +73,7 @@ test('clarifies joint expedition initial date and keeps calendar-day forecasts',
 
   await expect(panel.locator('input[type="date"]')).toHaveCount(0);
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
-  await panel.getByRole('combobox', { name: /^Origem/ }).selectOption('Audiência');
+  await panel.getByRole('combobox', { name: /^Ato de origem/ }).selectOption('Audiência');
   await completeDocumentStep(panel);
   await panel.getByLabel('Modelo').selectOption('template');
   await expect(panel.getByText(/Exemplo:/)).toHaveCount(0);

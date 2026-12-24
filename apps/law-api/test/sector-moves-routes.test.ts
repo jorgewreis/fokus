@@ -18,7 +18,7 @@ describe('rotas de movimentação entre setores', () => {
     app = buildRouteTestApp({ authorization: syntheticAuthorization(permissions) });
     const service = new SectorMoveService({} as Pool);
     service.resolve = vi.fn().mockResolvedValue({ spaceId: 'space-1', entry: cartorio, sectors: [cartorio, gabinete, secretaria] });
-    service.listActs = vi.fn().mockResolvedValue([{ act: 'Despacho', enabled: true, sectorId: 'sec-car' }]);
+    service.listActs = vi.fn().mockResolvedValue([{ act: 'Despacho', enabled: true, sectorId: 'sec-car', sectorArchived: false, templateId: null, movements: [], uses: 0 }]);
     service.saveActs = vi.fn().mockRejectedValue(new MoveActsInvalidError());
     service.setEntry = vi.fn().mockRejectedValue(new MoveSectorNotFoundError());
     service.history = vi.fn().mockResolvedValue([]);
@@ -43,7 +43,7 @@ describe('rotas de movimentação entre setores', () => {
     expect(sectors.statusCode).toBe(200);
     expect(sectors.headers['cache-control']).toBe('no-store');
     expect(sectors.json()).toEqual({ sectors: [cartorio, gabinete, secretaria], entrySectorId: 'sec-car' });
-    expect((await app.inject('/sector-move-acts')).json()).toEqual({ acts: [{ act: 'Despacho', enabled: true, sectorId: 'sec-car' }], sectors: [cartorio, gabinete, secretaria], entrySectorId: 'sec-car' });
+    expect((await app.inject('/sector-move-acts')).json()).toEqual({ acts: [{ act: 'Despacho', enabled: true, sectorId: 'sec-car', sectorArchived: false, templateId: null, movements: [], uses: 0 }], sectors: [cartorio, gabinete, secretaria], entrySectorId: 'sec-car' });
     expect((await app.inject(`/processes/${cnj}/sector-moves`)).json()).toEqual({ moves: [] });
     expect((await app.inject('/processes/123/sector-moves')).json()).toEqual({ error: 'invalid_cnj' });
     await app.close();
@@ -57,7 +57,7 @@ describe('rotas de movimentação entre setores', () => {
   });
 
   it('traduz os erros do serviço nos códigos de cada rota', async () => {
-    build(['process.catalog.manage', 'process.create']);
+    build(['process.catalog.manage', 'work.catalog.manage', 'process.create']);
     const acts = await app.inject({ method: 'PUT', url: '/sector-move-acts', payload: { acts: [{ act: 'Despacho', enabled: true }] } });
     expect(acts.statusCode).toBe(422);
     expect(acts.json()).toEqual({ error: 'invalid_acts' });

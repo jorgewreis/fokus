@@ -28,7 +28,7 @@ const routes = [
   '/expedicoes/configuracao/espacos',
   '/expedicoes/configuracao/hierarquia',
   '/expedicoes/configuracao/modelos',
-  '/expedicoes/configuracao/origem',
+  '/expedicoes/configuracao/atos',
   '/processos',
   '/processos/acervo',
   '/processos/novo',
