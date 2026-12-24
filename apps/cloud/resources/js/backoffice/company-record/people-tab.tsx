@@ -1,7 +1,8 @@
 import type { PageContext } from '../page-context';
-import { civilDay, moment, personStatus, readable } from './format';
+import { civilDay, moment, readable } from '../shared/format';
+import { personStatus } from './format';
 import { PagedPanel } from './paged-panel';
-import { Status } from './parts';
+import { Status } from '../shared/parts';
 import type { Person } from './types';
 
 const COLUMNS = [

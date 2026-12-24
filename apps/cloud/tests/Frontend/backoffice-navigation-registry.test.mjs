@@ -23,7 +23,7 @@ const profiles = {
         admin: { role: 'superadministrador' },
         permissions: [...commercialPermissions, 'platform.audit.view_all', 'platform.security.manage', 'platform.catalog.publish', 'platform.commercial.override', 'platform.reconciliation.manage', 'platform.refunds.manage', 'platform.companies.manage', 'platform.law_support'],
         // Eventos do sistema (REI-792) exige platform.audit.view_all, que o superadministrador tem.
-        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'subscriptions', 'pagamentos', 'vouchers', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'users', 'audit-access', 'audit-overview', 'audit-activity', 'audit-events'],
+        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'users', 'audit-access', 'audit-overview', 'audit-activity', 'audit-events'],
         groups: ['hoje', 'clientes', 'cobranca', 'catalogo', 'equipe', 'saude'],
     },
     // Superadministrador cujo papel perdeu platform.audit.view_all: abre as outras telas da
@@ -31,13 +31,13 @@ const profiles = {
     'superadministrador sem platform.audit.view_all': {
         admin: { role: 'superadministrador' },
         permissions: [...commercialPermissions, 'platform.security.manage', 'platform.catalog.publish'],
-        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'subscriptions', 'pagamentos', 'vouchers', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'users', 'audit-access', 'audit-overview', 'audit-activity'],
+        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'users', 'audit-access', 'audit-overview', 'audit-activity'],
         groups: ['hoje', 'clientes', 'cobranca', 'catalogo', 'equipe', 'saude'],
     },
     administrador_comercial: {
         admin: { role: 'administrador_comercial' },
         permissions: commercialPermissions,
-        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'subscriptions', 'pagamentos', 'vouchers', 'catalog-overview', 'modules', 'subscription-plans', 'users'],
+        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-overview', 'modules', 'subscription-plans', 'users'],
         groups: ['hoje', 'clientes', 'cobranca', 'catalogo', 'equipe'],
     },
     'somente platform.access': {
@@ -56,7 +56,7 @@ const sidebarItems = (markup) => [...markup.matchAll(/data-sidebar-item="([^"]+)
 const navigablePages = Object.values(registry).filter((page) => page.navigation !== false);
 
 test('registro declara rota, rótulo, ícone, grupo e regra de acesso de cada página', () => {
-    assert.ok(navigablePages.length >= 15);
+    assert.ok(navigablePages.length >= 18);
     const groupIds = navigation.groups.map((group) => group.id);
     for (const page of Object.values(registry)) {
         assert.match(page.route, /^[a-z0-9-]+$/, page.id);
@@ -76,7 +76,7 @@ test('registro declara rota, rótulo, ícone, grupo e regra de acesso de cada p�
     );
 });
 
-test('regras de acesso do registro são as mesmas de antes das seis áreas', () => {
+test('regras de acesso do registro são as dos endpoints de cada página', () => {
     const rules = Object.fromEntries(Object.values(registry).map((page) => [page.id, [page.permission ?? null, page.role ?? null]]));
     assert.deepEqual(rules, {
         'platform-dashboard-final': [null, null],
@@ -90,7 +90,11 @@ test('regras de acesso do registro são as mesmas de antes das seis áreas', () 
         modules: ['platform.catalog.manage', null],
         'subscription-plans': ['platform.catalog.manage', null],
         subscriptions: ['platform.subscriptions.manage', null],
+        'billing-queue': ['platform.payments.view', null],
         pagamentos: ['platform.payments.view', null],
+        // Eram abas de Pagamentos; cada uma ficou com a permissão da sua consulta.
+        refunds: ['platform.refunds.request', null],
+        reconciliation: ['platform.reconciliation.view', null],
         vouchers: ['platform.vouchers.manage', null],
         'audit-overview': [null, 'superadministrador'],
         'audit-activity': [null, 'superadministrador'],
@@ -160,10 +164,21 @@ test('a ficha da empresa mantém Clientes e Empresas marcadas, sem dizer que sã
     assert.match(navigation.areasMarkup(minimal, 'company-record'), /data-area="clientes"[^>]*aria-current="true"/);
 });
 
+test('as abas da área trazem as páginas que o perfil pode abrir e marcam a atual', () => {
+    const open = (permissions) => navigation.model(profiles.administrador_comercial.admin, new Set(permissions));
+    const markup = navigation.tabsMarkup(open(commercialPermissions), 'refunds');
+    assert.match(markup, /^<nav [^>]*aria-label="Seções de Cobrança"/);
+    assert.deepEqual(linkedPages(markup), ['billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers']);
+    assert.deepEqual([...markup.matchAll(/data-page-link="([^"]+)" aria-current="page"/g)].map((match) => match[1]), ['refunds']);
+    assert.deepEqual(linkedPages(navigation.tabsMarkup(open(['platform.payments.view']), 'pagamentos')), ['billing-queue', 'pagamentos']);
+    // Com uma página só na área, não há o que alternar.
+    assert.equal(navigation.tabsMarkup(open(['platform.vouchers.manage']), 'vouchers'), '');
+});
+
 test('rótulos e rotas saem escapados no HTML do menu', () => {
     const item = { id: 'p"1', route: 'r', label: '<script>&', icon: 'b.png' };
     const model = [{ id: 'x', label: '<b>"Área"</b>', icon: 'a.png', pages: [item, { ...item, id: 'p2' }] }];
-    const markup = navigation.areasMarkup(model, null) + navigation.mobileMarkup(model, null);
+    const markup = navigation.areasMarkup(model, null) + navigation.mobileMarkup(model, null) + navigation.tabsMarkup(model, 'p2');
     assert.ok(!markup.includes('<script>'));
     assert.ok(!markup.includes('<b>'));
     assert.match(markup, /&lt;script&gt;&amp;/);

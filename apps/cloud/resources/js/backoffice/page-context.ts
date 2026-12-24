@@ -1,14 +1,20 @@
 /** Contrato entre o roteador do backoffice (backoffice-router.js) e uma página em React. */
 export interface PageContext {
+    /** Abas da área em HTML, já com as páginas que o perfil pode abrir. */
+    areaTabs: string;
     api: { request<T>(path: string, options?: { method?: string; signal?: AbortSignal }): Promise<T> };
     permissions: ReadonlySet<string>;
     router: { navigate(pageId: string, options?: { search?: string }): Promise<void> };
     signal: AbortSignal;
 }
 
-/** Paginação única do backoffice, que o shell publica em window (backoffice-pagination.js). */
+interface Command { id: string; label: string; href: string }
+
+/** O que os módulos do shell publicam em window: a paginação única e a paleta de comandos. */
 declare global {
     interface Window {
+        /** Ações da paleta de comandos, para uma página oferecer a ação de outra. */
+        BackofficeCommands: { find(id: string): Command | null; run(command: Command): Promise<void> };
         BackofficePagination: { compact(config: { attribute: string; current: number; last: number }): string };
     }
 }

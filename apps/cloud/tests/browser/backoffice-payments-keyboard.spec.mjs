@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 // Pagamentos no padrão "Página de lista" (REI-792 etapa 4b): a jornada inteira
 // funciona só com teclado. Filtros na ordem do Tab, Filtrar e Limpar filtros,
-// tabela, detalhe no drawer, troca de aba pelas setas, decisão da conciliação no
+// tabela, detalhe no drawer, troca de página pelas abas da área, decisão da conciliação no
 // fs-modal com motivo (diálogo com campo) e, ao fechar cada camada, o foco volta a
 // quem a abriu.
 
@@ -99,18 +99,18 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('#billing-payments-filter-form')).toHaveAttribute('role', 'search');
         await expect(page.locator('#billing-payments-filter-clear')).toBeHidden();
 
-        // Filtros: depois da aba ativa e do painel, busca, status, as duas datas e Filtrar.
-        const activeTab = page.locator('#billing-tabs .fs-nav-link.is-active');
+        // Filtros: depois das abas da área (links), busca, status, as duas datas e Filtrar.
+        const activeTab = page.locator('.backoffice-list-tabs [aria-current="page"]');
         await activeTab.focus();
         await expectAmberRing(activeTab);
         const order = [];
-        for (let step = 0; step < 12 && order.at(-1) !== 'billing-payments-filter-submit'; step += 1) {
+        for (let step = 0; step < 20 && order.at(-1) !== 'billing-payments-filter-submit'; step += 1) {
             await page.keyboard.press('Tab');
             const key = await focusedKey(page);
             // Os segmentos de dia, mês e ano do campo de data são paradas do mesmo campo.
             if (order.at(-1) !== key) order.push(key);
         }
-        expect(order).toEqual(['billing-payments-panel', 'billing-payments-query', 'billing-payments-status', 'billing-payments-from', 'billing-payments-to', 'billing-payments-filter-submit']);
+        expect(order).toEqual(['A', 'billing-payments-query', 'billing-payments-status', 'billing-payments-from', 'billing-payments-to', 'billing-payments-filter-submit']);
         await expectAmberRing(page.locator('#billing-payments-filter-submit'));
 
         await tabUntil(page, page.locator('#billing-payments-query'), { key: 'Shift+Tab', limit: 10 });
@@ -145,15 +145,15 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('#billing-drawer')).toBeHidden();
         await expect(paymentRow).toBeFocused();
 
-        // Abas: Shift+Tab até a aba ativa e seta para a direita ativa Conciliação.
-        await tabUntil(page, activeTab, { key: 'Shift+Tab', limit: 30 });
-        await page.keyboard.press('ArrowRight');
-        const reconciliationTab = page.locator('#billing-reconciliation-tab');
+        // Abas da área: Shift+Tab até Conciliação e Enter abre a página, com o foco na aba dela.
+        const reconciliationTab = page.locator('.backoffice-list-tabs').getByRole('link', { name: 'Conciliação' });
+        await tabUntil(page, reconciliationTab, { key: 'Shift+Tab', limit: 30 });
+        await page.keyboard.press('Enter');
+        await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'reconciliation');
         await expect(reconciliationTab).toBeFocused();
-        await expect(reconciliationTab).toHaveAttribute('aria-selected', 'true');
+        await expect(reconciliationTab).toHaveAttribute('aria-current', 'page');
         await expectAmberRing(reconciliationTab);
         await expect(page.locator('#billing-reconciliation-panel')).toBeVisible();
-        await expect(page.locator('#billing-payments-panel')).toBeHidden();
         await expect(page.locator('#billing-reconciliation-list tr')).toHaveCount(1);
         // Status por tom: o texto diz o status; o tom vem de data-tone.
         await expect(page.locator('#billing-reconciliation-list .backoffice-status[data-tone="danger"]')).toHaveText(['Recusado', 'Alto']);

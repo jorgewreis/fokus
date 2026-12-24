@@ -101,7 +101,7 @@ Padrão das listagens do backoffice no visual do Fokus Law (REI-792, etapa 4b),
 na paleta carvão e couro. A primeira página migrada é Assinaturas
 (`pages/subscriptions.html` e `assets/js/subscriptions-page.js`); a segunda é
 Pagamentos (`pages/pagamentos.html` e `assets/js/payments-page.js`), com três
-listas em abas (Pagamentos, Conciliação e Reembolsos); a terceira é Vouchers
+listas (Pagamentos, Reembolsos e Conciliação), uma por endereço; a terceira é Vouchers
 (`pages/vouchers.html` e `assets/js/vouchers-page.js`), com várias ações por
 linha e o fluxo do arquivo do lote no drawer; a quarta é Empresas
 (`pages/companies.html` e `assets/js/companies-page.js`, etapa 4c), que mantém
@@ -139,7 +139,7 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
 ├── linha de KPIs                 só se a página já mostra esses números (Assinaturas não mostra;
 │                                 a Visão geral da Auditoria mostra cartões de atalho com contagens de 24 horas;
 │                                 a Visão geral do Catálogo mantém os três totais que já mostrava)
-├── nav.fs-tabs.backoffice-list-tabs  só com mais de uma lista na página (Pagamentos); um painel por aba
+├── nav.fs-tabs.backoffice-list-tabs  só nas áreas com abas (Cobrança), vazia e com data-area-tabs; o router preenche
 └── section.backoffice-list-panel  aria-labelledby no título da lista
     ├── .backoffice-list-panel__head    h2 (tabindex="-1"), subtítulo e contagem (__count, mono)
     ├── form.fs-filter-form.backoffice-list-toolbar  role="search" e aria-label
@@ -164,10 +164,10 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   (busca, selects, datas, Filtrar, Limpar filtros). Campo de data usa
   `backoffice-list-field--date`, mais estreito que um select. Filtrar grava os
   filtros na URL com `history.replaceState`; Limpar filtros só aparece com algum
-  filtro ativo, zera campos, URL e página e devolve o foco à busca. Em
-  Pagamentos, que já não levava os filtros à URL, cada aba guarda os próprios
-  filtros na memória da página e não há estado na URL. Vouchers também não
-  levava e continua assim: filtros na memória, busca com espera de 250ms e os
+  filtro ativo, zera campos, URL e página e devolve o foco à busca.
+  Pagamentos, Reembolsos e Conciliação também levam à URL a página da lista e o
+  registro aberto (`?id=`), e por isso outra tela pode abrir um deles direto.
+  Vouchers não levava os filtros à URL e continua assim: filtros na memória, busca com espera de 250ms e os
   selects filtrando ao mudar. Empresas já abria com `?q=` no endereço
   e agora segue Assinaturas: busca e status lidos e gravados na URL. Usuários
   também abria com `?q=` e agora grava a busca na URL; a API só filtra por nome
@@ -185,14 +185,18 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   Eventos do sistema segue o
   Controle de acessos: origem (Sistema ou Gateway), ação (trecho), "A partir de" e "Até"
   ficam na memória e só valem ao clicar em Filtrar; Limpar filtros devolve o foco à origem.
-- **Abas**: quando a página reúne mais de uma lista, `nav.fs-tabs.backoffice-list-tabs`
-  fica entre o cabeçalho e os painéis, como controle segmentado do Law (aba
-  ativa preenchida em carvão, texto branco). O Tabs do Fokus Styles cuida de
-  `role`, `aria-selected`, `tabindex` e das setas, que ativam a aba ao focar.
-  As abas não rolam (a rolagem cortaria o anel de foco): abaixo de 760px ocupam
-  a largura toda e, se faltar espaço, quebram linha. Cada aba tem o seu
-  `section.backoffice-list-panel`, com título, barra de filtros, tabela e
-  rodapé próprios. Em cores forçadas a aba ativa ganha contorno.
+- **Abas da área**: em Cobrança, `nav.fs-tabs.backoffice-list-tabs` fica entre
+  o cabeçalho e o conteúdo e repete as páginas da área no menu, como controle
+  segmentado do Law (página aberta preenchida em carvão, texto branco). São
+  links com endereço próprio, não abas ARIA: a página aberta tem
+  `aria-current="page"`, o Tab passa por todas e abrir em outra guia funciona. O
+  fragmento traz só o `<nav data-area-tabs>` vazio; o router o preenche a partir
+  do registro, só com o que o perfil pode abrir. Depois do clique, o foco vai
+  para a mesma aba na página nova. Elas não rolam (a rolagem cortaria o anel de
+  foco): abaixo de 760px ocupam a largura toda e, se faltar espaço, quebram
+  linha. Em cores forçadas a aba da página aberta ganha contorno.
+- **Números do topo**: `dl.backoffice-metrics` com `div.backoffice-metric`, uma
+  coluna no celular, duas no tablet e quatro na tela larga.
 - **Tabela**: cabeçalho fixo no rolar da página (`position: sticky` no `th`;
   por isso o painel não usa `overflow: hidden` e a tabela não tem rolagem
   própria), linhas com hover e `:focus-within`, números em JetBrains Mono, a
@@ -426,6 +430,8 @@ Cada página é declarada uma vez, com:
 | `role` | Papel exigido, para áreas restritas a um papel. |
 | `commands` | Ações da página na paleta de comandos: `id`, `label`, `trigger` (controle da página), `keywords` e, quando a ação é mais restrita que a página, `role` e `permission`. |
 | `navigation: false` | Página fora do menu, com o motivo em `navigationExclusion`. |
+| `fragment` | Fragmento de outra página, quando várias rotas usam o mesmo HTML e módulo (Reembolsos e Conciliação usam `pagamentos`); o módulo decide pela página em `context.page`. |
+| `keywords` | Termos que também acham a página na paleta de comandos. |
 | `parent` | Página do menu que fica marcada (`aria-current="true"`) quando esta, fora do menu, está aberta. |
 
 Desse registro saem a lista de rotas aceitas pelo router
@@ -674,8 +680,9 @@ foco, basta o âmbar ou o contorno atingir 3:1. Tabela gerada com
 
 ## Páginas em React
 
-A Ficha da empresa (`/backoffice/empresa?id=...`) é a primeira página do
-Backoffice escrita em React e TypeScript. As regras das próximas são as mesmas:
+A Ficha da empresa (`/backoffice/empresa?id=...`) e a Fila de trabalho da
+Cobrança (`/backoffice/cobranca`) são escritas em React e TypeScript. As regras
+das próximas são as mesmas:
 
 - O código fica em `resources/js/backoffice/<página>/`, e a entrada
   (`index.tsx`) exporta `mount(root, context)` e devolve a função de descarte,
@@ -685,8 +692,10 @@ Backoffice escrita em React e TypeScript. As regras das próximas são as mesmas
   `public/backoffice/assets/js/<página>-page.js`. Esse arquivo é versionado,
   porque a publicação não roda npm, e não deve ser editado à mão. O
   `backoffice:contract:check` falha se ele estiver desatualizado.
-- Cada página leva a sua cópia do React. Ao criar a segunda, separe o React em
-  um arquivo comum antes de repetir o peso.
+- O React e as peças comuns do nosso código
+  (`resources/js/backoffice/shared/`) saem uma vez só, em
+  `react-shared-<hash>.js`, que as páginas importam. O gerador apaga a versão
+  anterior desse arquivo; versione a troca inteira.
 - O fragmento HTML traz só o `<main>` e o `<link>` da folha da página. Classes,
   tokens e ícones são os mesmos das demais páginas.
 - O que a página precisa para abrir vai no endereço, e outra página a abre com
@@ -697,7 +706,8 @@ Backoffice escrita em React e TypeScript. As regras das próximas são as mesmas
 `public/backoffice/assets/js/backoffice-router.js` é o único carregador de
 fragmentos. Ele controla rota, histórico, permissões, cancelamento de
 requisições, estilos exclusivos e descarte da página anterior. O contexto de
-montagem contém `admin`, `permissions`, `api`, `router`, `root` e `signal`.
+montagem contém `admin`, `permissions`, `api`, `router`, `root`, `signal`, `page` (a
+página aberta) e `areaTabs` (o HTML das abas da área, para páginas em React).
 
 Os fragmentos legados continuam atendidos por uma ponte de compatibilidade
 durante a migração, mas páginas novas não podem adicionar scripts inline. Todo

@@ -1,5 +1,6 @@
-import { count, deliveryLabel, moduleContract, moduleState, moment, unitState } from './format';
-import { Empty, Panel, Status } from './parts';
+import { count, moment } from '../shared/format';
+import { deliveryLabel, moduleContract, moduleState, unitState } from './format';
+import { Empty, Panel, Status } from '../shared/parts';
 import type { CompanyRecord, LawUnit } from './types';
 
 interface Props {

@@ -156,9 +156,8 @@ html[data-role="admin"] .backoffice-list-page .fs-btn-primary > img {
     filter: var(--bo-icon-on-primary-filter);
 }
 
-/* ---------- Abas entre listas da mesma página (Pagamentos) ---------- */
-/* Controle segmentado como no Law: a aba ativa é preenchida em carvão. O Tabs do
-   Fokus Styles cuida de role, aria-selected, tabindex e setas; aqui só o visual.
+/* ---------- Abas da página (ficha) e da área (links entre as páginas de Cobrança) ---------- */
+/* Controle segmentado como no Law: a aba ativa é preenchida em carvão.
    Sem rolagem própria (que cortaria o anel de foco): em tela muito estreita as abas quebram linha. */
 html[data-role="admin"] .backoffice-list-page .fs-tabs.backoffice-list-tabs {
     display: inline-flex;
@@ -203,6 +202,70 @@ html[data-role="admin"] .backoffice-list-tabs .fs-nav-link.is-active {
 }
 html[data-role="admin"] .backoffice-list-tabs .fs-nav-link[hidden] {
     display: none;
+}
+
+/* ---------- Indicadores no alto da página ---------- */
+/* Números na fonte de título, como nos cartões do Law. */
+html[data-role="admin"] .backoffice-metrics {
+    display: grid;
+    /* container-page alinha os filhos à esquerda: sem largura, os cartões empilham. */
+    align-self: stretch;
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+    gap: 16px;
+    margin: 0;
+}
+html[data-role="admin"] .backoffice-metric {
+    padding: 16px 20px;
+    border: 1px solid var(--bo-line);
+    border-radius: var(--radius-card);
+    background: var(--bo-surface);
+}
+html[data-role="admin"] .backoffice-metric dt {
+    color: var(--bo-ink-soft);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+}
+html[data-role="admin"] .backoffice-metric dd {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 4px 0 0;
+}
+html[data-role="admin"] .backoffice-metric strong {
+    color: var(--bo-ink);
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    line-height: 36px;
+}
+html[data-role="admin"] .backoffice-metric span {
+    color: var(--bo-ink-muted);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+/* Texto curto no lugar da tabela (carregando, vazia) e falha com "Tentar novamente", nas páginas em React. */
+html[data-role="admin"] .backoffice-list-note {
+    margin: 0;
+    padding: 4px 20px 16px;
+    color: var(--bo-ink-muted);
+    font-size: 13px;
+    line-height: 20px;
+}
+html[data-role="admin"] .backoffice-list-failure {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+}
+html[data-role="admin"] .backoffice-list-panel > .backoffice-list-failure {
+    padding: 4px 20px 16px;
+}
+html[data-role="admin"] .backoffice-list-toolbar + :is(.backoffice-list-note, .backoffice-list-failure) {
+    padding-top: 16px;
 }
 
 /* ---------- Painel da lista: cabeçalho, filtros, tabela e rodapé ---------- */
@@ -322,10 +385,13 @@ html[data-role="admin"] .backoffice-list-toolbar .fs-input-group-subtle > .fs-fo
     border-radius: 0 var(--radius-control) var(--radius-control) 0;
 }
 html[data-role="admin"] .backoffice-list-toolbar .fs-input-group-subtle > .fs-input-group-text {
+    box-sizing: border-box;
     flex: 0 0 36px;
     width: 36px;
     min-width: 36px;
     height: var(--backoffice-list-control-height);
+    /* Sem isto vale o mínimo de 38px do Fokus Styles, e o ícone passa do campo. */
+    min-height: var(--backoffice-list-control-height);
     border: 1px solid var(--backoffice-list-control-line);
     border-right: 0;
     border-radius: var(--radius-control) 0 0 var(--radius-control);
@@ -1087,7 +1153,7 @@ html[data-role="admin"] .backoffice-list-drawer textarea.fs-form-control {
         font-size: 32px;
         line-height: 36px;
     }
-    /* Abas na largura toda: as três de Pagamentos cabem lado a lado até 320px. */
+    /* Abas na largura toda; as que não cabem passam para a linha de baixo. */
     html[data-role="admin"] .backoffice-list-page .fs-tabs.backoffice-list-tabs {
         display: flex;
         align-self: stretch;

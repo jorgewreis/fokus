@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { PageContext } from '../page-context';
-import { auditActor, auditLabel, moment } from './format';
+import { moment } from '../shared/format';
+import { auditActor, auditLabel } from './format';
 import { PagedPanel } from './paged-panel';
 import type { AuditEvent } from './types';
 

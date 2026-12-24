@@ -35,12 +35,12 @@ test('Ctrl+K abre a paleta com as ações e as páginas do perfil', async ({ pag
     await page.keyboard.press('Control+k');
     await expect(field(page)).toBeFocused();
     await expect(field(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(group(page, 'Ações').getByRole('option')).toHaveText([/^Nova empresa/, /^Nova assinatura/, /^Reembolsos/, /^Conciliação/, /^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Novo usuário/]);
-    await expect(group(page, 'Ir para').getByRole('option')).toHaveCount(15);
+    await expect(group(page, 'Ações').getByRole('option')).toHaveText([/^Nova empresa/, /^Nova assinatura/, /^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Novo usuário/]);
+    await expect(group(page, 'Ir para').getByRole('option')).toHaveCount(18);
     // Cada item diz onde fica: a ação mostra a página, a página mostra a área.
-    await expect(group(page, 'Ações').getByRole('option', { name: 'Reembolsos' })).toContainText('Pagamentos');
+    await expect(group(page, 'Ações').getByRole('option', { name: 'Nova assinatura' })).toContainText('Assinaturas');
     await expect(group(page, 'Ir para').getByRole('option', { name: 'Planos' })).toContainText('Catálogo');
-    await expect(page.locator('#admin-global-search-status')).toHaveText('24 comandos. Digite para filtrar ou use as setas para percorrer.');
+    await expect(page.locator('#admin-global-search-status')).toHaveText('25 comandos. Digite para filtrar ou use as setas para percorrer.');
     // Nada vem escolhido sem texto: Enter não executa ação por engano.
     await expect(chosen(page)).toHaveCount(0);
     await page.keyboard.press('Enter');
@@ -114,13 +114,13 @@ test('ação da página já aberta não recarrega a página', async ({ page }) =
     await expect(page.locator('[data-backoffice-mount]')).toHaveAttribute('data-same-mount', 'sim');
 });
 
-test('"Reembolsos" abre Pagamentos na aba de reembolsos', async ({ page }) => {
+test('"estorno" acha Reembolsos, que abre na própria página', async ({ page }) => {
     await setup(page);
     await page.keyboard.press('Control+k');
     await page.keyboard.type('estorno');
     await expect(palette(page).getByRole('option')).toHaveText([/^Reembolsos/]);
     await page.keyboard.press('Enter');
-    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'pagamentos');
+    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'refunds');
     await expect(page.locator('#billing-refunds-panel')).toBeVisible();
 });
 

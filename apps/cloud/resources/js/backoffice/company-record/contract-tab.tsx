@@ -1,13 +1,14 @@
 import type { PageContext } from '../page-context';
-import { activityLabel, billingCycle, changeStatus, day, moment, money, subscriptionStatus } from './format';
-import { Empty, LoadError, PageLink, Panel, Status } from './parts';
+import { day, moment, money } from '../shared/format';
+import { activityLabel, billingCycle, changeStatus, subscriptionStatus } from './format';
+import { Empty, LoadError, PageLink, Panel, Status } from '../shared/parts';
 import type { CompanyRecord, Contract, Subscription } from './types';
-import { useRequest } from './use-request';
+import { useRequest } from '../shared/use-request';
 
 function ContractDetail({ context, subscription }: { context: PageContext; subscription: Subscription }) {
     const { data, error, retry } = useRequest<Contract>(context, `/backoffice/subscriptions/${encodeURIComponent(subscription.id)}`, 'Não foi possível carregar este contrato.');
     if (error) return <LoadError message={error} onRetry={retry} />;
-    if (!data) return <p className="company-record-empty" role="status">Carregando…</p>;
+    if (!data) return <p className="backoffice-list-note" role="status">Carregando…</p>;
 
     const discount = (data.base_monthly_amount ?? 0) - (data.monthly_amount ?? 0);
     const facts: [string, string][] = [

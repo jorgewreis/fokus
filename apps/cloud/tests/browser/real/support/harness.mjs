@@ -86,7 +86,8 @@ export async function gotoPayments(page) {
 
 export async function openRefundsTab(page) {
     const listed = page.waitForResponse(isRefundList);
-    await page.locator('#billing-refunds-tab').click();
+    await page.locator('.backoffice-list-tabs').getByRole('link', { name: 'Reembolsos' }).click();
+    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'refunds');
     await expect(page.locator('#billing-refunds-panel')).toBeVisible();
     return (await listed).json();
 }

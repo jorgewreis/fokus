@@ -2,14 +2,15 @@ import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 're
 import type { PageContext } from '../page-context';
 import { AuditTab } from './audit-tab';
 import { ContractTab } from './contract-tab';
-import { companyStatus, day } from './format';
-import { LoadError, PageLink, Status } from './parts';
+import { day } from '../shared/format';
+import { companyStatus } from './format';
+import { LoadError, PageLink, Status } from '../shared/parts';
 import { PaymentsTab } from './payments-tab';
 import { PeopleTab } from './people-tab';
 import { SummaryTab } from './summary-tab';
 import type { CompanyRecord as Record, LawUnit } from './types';
 import { UnitsTab } from './units-tab';
-import { errorText } from './use-request';
+import { errorText } from '../shared/use-request';
 
 // Cada aba pede a mesma permissão que a rota da API que a alimenta; sem ela, a aba não aparece.
 const TABS = [

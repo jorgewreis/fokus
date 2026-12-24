@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261224-ficha-completa";
+    const ASSET_VERSION = "20261224-area-cobranca";
     const ICON_BASE = "/backoffice/assets/icons/";
     const ICON_VERSION = "20260915-sidebar-icons-v2";
 
@@ -22,6 +22,7 @@
      *
      * Campos de uma página:
      * - id: identificador estável, igual ao nome do fragmento em pages/<id>.html;
+     * - fragment: nome do fragmento, quando páginas da mesma família dividem um só;
      * - route: endereço canônico em /backoffice/<route> (também precisa constar
      *   da lista de routes/web.php, conferida por backoffice:contract:check);
      * - aliases: endereços antigos que continuam abrindo a mesma página;
@@ -32,7 +33,8 @@
      * - role: papel exigido, para áreas restritas a um papel;
      * - parent: página do menu que fica marcada quando esta, fora do menu, está aberta;
      * - navigation: false só para página que fica fora do menu, com o motivo
-     *   em navigationExclusion.
+     *   em navigationExclusion;
+     * - keywords: outras palavras pelas quais a página é achada na paleta de comandos;
      * - commands: ações da página na paleta de comandos (Ctrl+K). Cada uma tem id,
      *   label, trigger (o controle da página que a ação aciona), keywords e, quando
      *   a página restringe a ação, role e permission. O servidor autoriza de novo.
@@ -50,8 +52,11 @@
         { id: "companies", route: "empresas", label: "Empresas", group: "clientes", icon: "Small-Office-Tall-Building--Streamline-Ultimate.png", module: "/backoffice/assets/js/companies-page.js", commands: [{ id: "nova-empresa", label: "Nova empresa", trigger: "#company-create", keywords: "cadastrar criar cliente", permission: "platform.companies.manage" }] },
         { id: "company-record", route: "empresa", label: "Ficha da empresa", group: "clientes", parent: "companies", icon: "Small-Office-Tall-Building--Streamline-Ultimate.png", module: "/backoffice/assets/js/company-record-page.js", permission: "platform.companies.view", navigation: false, navigationExclusion: "Mostra uma empresa: abre pelo nome dela na lista de Empresas." },
         { id: "product-interests", route: "interesses", aliases: ["product-interests"], label: "Interessados", group: "clientes", icon: "Programming-User-Chat--Streamline-Ultimate.png", permission: "platform.product_interests.manage" },
+        { id: "billing-queue", route: "cobranca", label: "Fila de trabalho", group: "cobranca", icon: "Common-File-Edit--Streamline-Ultimate.png", module: "/backoffice/assets/js/billing-queue-page.js", permission: "platform.payments.view", keywords: "atraso inadimplente pendente vencido" },
         { id: "subscriptions", route: "assinaturas", label: "Assinaturas", group: "cobranca", icon: "Seo-Search--Streamline-Ultimate.png", module: "/backoffice/assets/js/subscriptions-page.js", permission: "platform.subscriptions.manage", commands: [{ id: "nova-assinatura", label: "Nova assinatura", trigger: "#subscription-create-open", keywords: "criar contrato checkout" }] },
-        { id: "pagamentos", route: "pagamentos", aliases: ["billing"], label: "Pagamentos", group: "cobranca", icon: "Accounting-Coins--Streamline-Ultimate.png", module: "/backoffice/assets/js/payments-page.js", permission: "platform.payments.view", commands: [{ id: "reembolsos", label: "Reembolsos", trigger: "#billing-refunds-tab", keywords: "abrir estorno devolução", permission: "platform.refunds.request" }, { id: "conciliacao", label: "Conciliação", trigger: "#billing-reconciliation-tab", keywords: "abrir divergência conferência", permission: "platform.reconciliation.view" }] },
+        { id: "pagamentos", route: "pagamentos", aliases: ["billing"], label: "Pagamentos", group: "cobranca", icon: "Accounting-Coins--Streamline-Ultimate.png", module: "/backoffice/assets/js/payments-page.js", permission: "platform.payments.view" },
+        { id: "refunds", route: "reembolsos", label: "Reembolsos", group: "cobranca", icon: "Ticket-Exchange--Streamline-Ultimate.png", fragment: "pagamentos", module: "/backoffice/assets/js/payments-page.js", permission: "platform.refunds.request", keywords: "estorno devolução" },
+        { id: "reconciliation", route: "conciliacao", label: "Conciliação", group: "cobranca", icon: "Common-File-Check--Streamline-Ultimate.png", fragment: "pagamentos", module: "/backoffice/assets/js/payments-page.js", permission: "platform.reconciliation.view", keywords: "divergência conferência" },
         { id: "vouchers", route: "vouchers", label: "Vouchers", group: "cobranca", icon: "Tickets--Streamline-Ultimate.png", module: "/backoffice/assets/js/vouchers-page.js", permission: "platform.vouchers.manage", commands: [{ id: "novo-voucher", label: "Novo voucher", trigger: "#voucher-create", keywords: "criar desconto cupom" }] },
         { id: "catalog-overview", route: "visao-geral-catalogo", label: "Visão geral", group: "catalogo", icon: "Layout-Dashboard-1--Streamline-Ultimate.png", module: "/backoffice/assets/js/catalog-overview-page.js", permission: "platform.catalog.manage" },
         { id: "products", route: "produtos", aliases: ["catalogo"], label: "Produtos", group: "catalogo", icon: "Shopping-Basket-Edit--Streamline-Ultimate.png", module: "/backoffice/assets/js/products-page.js", role: "superadministrador", commands: [{ id: "novo-produto", label: "Novo produto", trigger: "#product-new", keywords: "criar cadastrar" }] },
@@ -109,7 +114,7 @@
         const actions = entries.flatMap(({ group, page }) => page.commands
             .filter((command) => canAccessPage(command, admin, permissions))
             .map((command) => Object.freeze({ id: command.id, kind: "action", label: command.label, hint: page.label, area: group.label, keywords: command.keywords || "", pageId: page.id, href: pageHref(page), trigger: command.trigger })));
-        const destinations = entries.map(({ group, page }) => Object.freeze({ id: `ir-${page.route}`, kind: "page", label: page.label, hint: group.label, area: group.label, keywords: "abrir ir para", pageId: page.id, href: pageHref(page) }));
+        const destinations = entries.map(({ group, page }) => Object.freeze({ id: `ir-${page.route}`, kind: "page", label: page.label, hint: group.label, area: group.label, keywords: `abrir ir para ${page.keywords || ""}`, pageId: page.id, href: pageHref(page) }));
         return Object.freeze([...actions, ...destinations]);
     };
 
@@ -178,6 +183,14 @@
             + `<h2 class="admin-mobile-menu__title" id="backoffice-mobile-area-${id}">${escapeHtml(group.label)}</h2>`
             + `<ul class="admin-area__pages">${group.pages.map((page) => pageLink(page, activePageId, { sidebar: false })).join("")}</ul></section>`;
     }).join("");
+
+    /** Abas da área aberta, no alto da página: as mesmas páginas do menu lateral, que pode estar recolhido. */
+    const tabsMarkup = (model, activePageId) => {
+        const group = model.find((entry) => entry.pages.some((page) => page.id === activePageId));
+        if (!group || group.pages.length === 1) return "";
+        return `<nav class="fs-tabs backoffice-list-tabs" aria-label="Seções de ${escapeHtml(group.label)}">${group.pages.map((page) =>
+            `<a class="fs-nav-link${page.id === activePageId ? " is-active" : ""}" href="${escapeHtml(pageHref(page))}" data-page-link="${escapeHtml(page.id)}"${currentMark(page.id === activePageId)}>${escapeHtml(page.label)}</a>`).join("")}</nav>`;
+    };
 
     const createAbortError = () => new DOMException("Navegação substituída.", "AbortError");
 
@@ -332,6 +345,8 @@
             pageRoot.inert = true;
             pageRoot.setAttribute("aria-busy", "true");
             pageRoot.append(template.content.cloneNode(true));
+            const areaTabs = tabsMarkup(navigationModel(this.admin, this.permissions()), pageId);
+            pageRoot.querySelectorAll("[data-area-tabs]").forEach((slot) => { slot.outerHTML = areaTabs; });
             const status = document.createElement("div");
             status.className = "fs-alert fs-alert-info";
             status.setAttribute("role", "status");
@@ -349,6 +364,8 @@
             const context = {
                 admin: this.admin,
                 api: window.FokusApi,
+                areaTabs,
+                page: pageId,
                 permissions: window.__backofficePermissions || new Set(),
                 router: this,
                 root: pageRoot,
@@ -492,6 +509,7 @@
         pageHref,
         areasMarkup,
         mobileMarkup,
+        tabsMarkup,
         commands: commandList,
         matchCommands,
     });

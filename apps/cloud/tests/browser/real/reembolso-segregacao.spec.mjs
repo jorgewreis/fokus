@@ -34,7 +34,6 @@ test('quem solicita não aprova a própria solicitação e o perfil comercial n�
     const commercial = await openAs(browser, 'commercial');
     const view = commercial.page;
     await gotoPayments(view);
-    await expect(view.locator('#billing-refunds-tab')).toBeVisible();
     await openRefundsTab(view);
     await openRefundDetail(view, payment.provider_payment_id);
     const commercialDetail = view.locator('#billing-detail-sections');
