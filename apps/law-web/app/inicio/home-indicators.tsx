@@ -37,7 +37,7 @@ function ActiveIndicator({ title }: { title: string }) {
 function DueSoonIndicator({ title, base }: { title: string; base: string }) {
   const { from, to } = dueSoonRange(useCourtNow());
   const reading = useReading<LawTaskList>(`${base}/tasks?open=true&dueFrom=${from}&dueTo=${to}&pageSize=1`, (list) => list.total);
-  return <Indicator title={title} {...reading} series={useSeries('dueSoonTasks')} href={`/expedicoes/tarefas?espaco=todos&abertas=1&de=${from}&ate=${to}`} />;
+  return <Indicator title={title} {...reading} series={useSeries('dueSoonTasks')} href={`/expedicoes/tarefas?espaco=todos&de=${from}&ate=${to}`} />;
 }
 
 function SignaturesIndicator({ title, base }: { title: string; base: string }) {

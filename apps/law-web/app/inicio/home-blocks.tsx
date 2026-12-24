@@ -72,7 +72,7 @@ function NextDeadlines({ heading, base }: { heading: ReactNode; base: string }) 
   const query = useQuery({ ...lawQuery<LawTaskList>(`${base}/tasks?open=true&dueFrom=${today}&sort=nearest&pageSize=${DEADLINES_SHOWN}`), refetchInterval: EVERY_MS });
   const items = query.data?.items ?? [];
   return (
-    <Frame heading={heading} actions={<Link className="home-block__link" href={`/expedicoes/tarefas?espaco=todos&abertas=1&de=${today}&ordem=prazo`}>Ver todos</Link>}>
+    <Frame heading={heading} actions={<Link className="home-block__link" href={`/expedicoes/tarefas?espaco=todos&de=${today}&ordem=prazo`}>Ver todos</Link>}>
       {query.data ? (items.length > 0 ? (
         <div className="home-deadlines">
           <table>

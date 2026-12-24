@@ -6,3 +6,5 @@
 .tool-menu__panel label.tool-menu__field { display: grid; gap: 4px; padding: 6px 8px; font-size: 12px; color: var(--law-ink-soft); }
 .tool-menu__panel label.tool-menu__field select { height: 30px; font: inherit; font-size: 13px; color: var(--law-ink); }
 .tool-menu__panel > label:not(.tool-menu__field) { padding: 4px 8px; }
+/* No celular o painel ocupa a largura da barra: preso ao botão, saía pela borda da tela. */
+@media (max-width: 767px) { .tasks-toolbar:has(> .tool-menu) { position: relative; } .tasks-toolbar > .tool-menu { position: static; } .tasks-toolbar > .tool-menu > .tool-menu__panel { left: 12px; right: 12px; } }

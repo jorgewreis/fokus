@@ -101,12 +101,13 @@ const columnsFor = (onOpen: (row: LawExpeditionListRow) => void): DataColumn<Law
   },
 ] satisfies Omit<DataColumn<LawExpeditionListRow>, 'header'>[]).map((column) => ({ ...column, header: labels[column.id], className: `task-col task-col--${column.id}` }));
 
-type Filters = { q: string; mine: boolean; due: '' | 'overdue' | 'today'; pending: boolean; priority: string; sort: string };
-const empty: Filters = { q: '', mine: false, due: '', pending: false, priority: '', sort: '' };
+type Filters = { q: string; mine: boolean; due: '' | 'overdue' | 'today'; pending: boolean; priority: string; finished: boolean; sort: string };
+const empty: Filters = { q: '', mine: false, due: '', pending: false, priority: '', finished: false, sort: '' };
 
 function queryOf(filters: Filters, page: number): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
+    if (key === 'finished') { if (!value) params.set('open', 'true'); continue; }
     const text = typeof value === 'string' ? value.trim() : value ? 'true' : '';
     if (text) params.set(key, text);
   }
@@ -158,6 +159,7 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
     return () => window.clearTimeout(timer);
   }, [search, filters.q]);
 
+  const narrowed = Boolean(search.trim() || filters.mine || filters.due || filters.pending || filters.priority);
   const lastPage = list ? Math.max(1, Math.ceil(list.total / list.pageSize)) : 1;
   if (list && !pending && list.items.length === 0 && page > lastPage) setPage(lastPage);
 
@@ -190,6 +192,7 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
           {chip('Com atraso', filters.due === 'overdue', { due: filters.due === 'overdue' ? '' : 'overdue' }, list?.quickCounts.overdue)}
           {chip('Vencendo hoje', filters.due === 'today', { due: filters.due === 'today' ? '' : 'today' }, list?.quickCounts.dueToday)}
           {chip('Aguardando confirmação', filters.pending, { pending: !filters.pending }, list?.quickCounts.pendingConfirmation)}
+          {chip('Mostrar concluídas', filters.finished, { finished: !filters.finished })}
           <hr className="tool-menu__sep" />
           <label className="tool-menu__field">Prioridade
             <select value={filters.priority} onChange={(event) => change({ priority: event.target.value })}>
@@ -231,8 +234,12 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
       {!list && (pending || !error) && <LoadingState variant="list" label="Carregando expedições…" />}
       {list && list.visibleTotal === 0 && <EmptyState illustration="tasks" title="Nenhuma expedição"><p>Ainda não há expedições visíveis para você neste espaço.</p></EmptyState>}
       {list && list.visibleTotal > 0 && list.total === 0 && (
-        <EmptyState illustration="search" title="Nenhuma expedição corresponde à busca" action={<Button action="clear" onClick={() => { setSearch(''); change(empty); }}>Limpar filtros</Button>}>
-          <p>Altere a busca ou os filtros para ver outras expedições.</p>
+        <EmptyState illustration="search" title={narrowed ? 'Nenhuma expedição corresponde à busca' : 'Nenhuma expedição ativa'}
+          action={<>
+            {!filters.finished && <Button action="open" onClick={() => change({ finished: true })}>Mostrar concluídas</Button>}
+            {narrowed && <Button action="clear" onClick={() => { setSearch(''); change(empty); }}>Limpar filtros</Button>}
+          </>}>
+          <p>{filters.finished ? '' : 'As concluídas estão ocultas.'}{narrowed ? ' Altere a busca ou os filtros para ver outras expedições.' : ''}</p>
         </EmptyState>
       )}
       {list && list.items.length > 0 && (

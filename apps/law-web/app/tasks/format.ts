@@ -12,8 +12,8 @@ export type TaskFilters = {
   q: string;
   mine: boolean;
   pending: boolean;
-  /** Só tarefas abertas: vem do indicador do Início (REI-892), e sai com "Limpar filtros". */
-  open: boolean;
+  /** Mostra também as concluídas e canceladas, ocultas por padrão. */
+  finished: boolean;
   due: '' | 'overdue' | 'today';
   dueFrom: string;
   dueTo: string;
@@ -25,11 +25,13 @@ export type TaskFilters = {
   sort: '' | 'due';
 };
 
-export const emptyFilters: TaskFilters = { q: '', mine: false, pending: false, open: false, due: '', dueFrom: '', dueTo: '', type: '', stage: '', assignee: '', priority: '', sort: '' };
+export const emptyFilters: TaskFilters = { q: '', mine: false, pending: false, finished: false, due: '', dueFrom: '', dueTo: '', type: '', stage: '', assignee: '', priority: '', sort: '' };
 
 export function taskQuery(filters: TaskFilters, page: number, pageSize: number): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) {
+    // Quem escolhe uma etapa quer ver o que há nela, inclusive a de conclusão.
+    if (key === 'finished') { if (!value && !filters.stage) params.set('open', 'true'); continue; }
     const text = typeof value === 'string' ? value.trim() : value ? 'true' : '';
     if (text) params.set(key, text);
   }
@@ -39,8 +41,8 @@ export function taskQuery(filters: TaskFilters, page: number, pageSize: number):
 }
 
 export const hasFilters = (filters: TaskFilters): boolean =>
-  // Ordering narrows nothing, so it does not count as a filter.
-  Object.entries(filters).some(([key, value]) => key !== 'sort' && (typeof value === 'string' ? value.trim() !== '' : value));
+  // Ordering and showing the finished ones narrow nothing, so they do not count as filters.
+  Object.entries(filters).some(([key, value]) => key !== 'sort' && key !== 'finished' && (typeof value === 'string' ? value.trim() !== '' : value));
 
 export const columnLabels: Record<LawTaskListColumn, string> = {
   select: 'Seleção',

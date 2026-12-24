@@ -724,6 +724,8 @@ export interface LawExpeditionListQuery {
   q?: string;
   mine?: boolean;
   pending?: boolean;
+  /** Only expeditions whose stage is not terminal. */
+  open?: boolean;
   due?: 'overdue' | 'today';
   stage?: string;
   priority?: ExpeditionPriority;

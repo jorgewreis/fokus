@@ -5,7 +5,9 @@
 .tasks-active-filters { padding: 8px 12px; border-bottom: 1px solid var(--task-line); color: var(--law-ink-soft); font-size: 12px; overflow-wrap: anywhere; }
 .tasks-active-filters strong { color: var(--law-ink); }
 .tasks-report p { margin: 0 0 4px; }
-.tasks-views { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0; }
+.tasks-heading-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 0; }
+.tasks-views { display: flex; flex-wrap: wrap; gap: 6px; }
+.tasks-create { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 767px) { .tasks-create { width: 100%; } .tasks-create > * { flex: 1 1 0; } }
 /* REI-830: a lista com todos os espaços diz o escopo e o espaço de cada grupo. */
 .tasks-scope { margin: 8px 0; color: var(--law-text-support); font-size: 13px; }
-.tasks-scope-note { max-width: 220px; white-space: normal; }

@@ -76,7 +76,7 @@ test('o cartão inteiro abre a lista com o mesmo filtro do número', async ({ pa
   const calls = await mockApi(page, replies());
   await page.goto('/');
   await card(page, 'Prazos em 5 dias').locator('.home-kpi__value').click({ force: true });
-  await expect(page).toHaveURL(/\/expedicoes\/tarefas\?espaco=todos&abertas=1&de=2026-12-21&ate=2026-12-26$/);
+  await expect(page).toHaveURL(/\/expedicoes\/tarefas\?espaco=todos&de=2026-12-21&ate=2026-12-26$/);
   await expect.poll(() => calls.some((call) => call.key.endsWith('/tasks') && call.query.includes('open=true&dueFrom=2026-12-21&dueTo=2026-12-26&page=1'))).toBe(true);
   await page.goto('/');
   await page.getByRole('link', { name: 'Abrir Atos pendentes de assinatura' }).press('Enter');

@@ -16,7 +16,7 @@ import type { RowSelectionState } from '@tanstack/react-table';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { addTransitionType, startTransition, useEffect, useState, ViewTransition, type ReactNode } from 'react';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { WorkspaceSelect } from './workspace-select';
 import { lawQuery, spaceMembersQuery, taskCatalogQuery, useWorkspaces } from '../../lib/law-query';
 import { isAllSpaces, mergeByCode, spaceBase } from '../../lib/space-scope';
@@ -107,7 +107,7 @@ function Workspaces({ allowed }: { allowed: Allowed }) {
   const [running, setRunning] = useState(false);
   // Um clique em Quadro, Calendário ou Nova expedição no menu lateral reabre a lista na visão pedida.
   // A paleta de comandos (Etapa 4i) também chega aqui com `?q=TAR-…&abrir=<id>`, inclusive com esta página já aberta.
-  const listEntry = ['visao', 'nova', 'q', 'abrir', 'abertas', 'de', 'ate', 'ordem'].map((name) => entryParams.get(name) ?? '').join('|');
+  const listEntry = ['visao', 'nova', 'q', 'abrir', 'de', 'ate', 'ordem'].map((name) => entryParams.get(name) ?? '').join('|');
 
 
   if (failed) {
@@ -170,10 +170,11 @@ function viewFromParam(value: string | null): 'tasks' | 'board' | 'calendar' | '
   return value === 'quadro' ? 'board' : value === 'calendario' ? 'calendar' : value === 'assinaturas' ? 'signatures' : 'tasks';
 }
 
-/** `?abertas=1&de=AAAA-MM-DD&ate=AAAA-MM-DD`: a lista já filtrada pelo prazo, como o indicador do Início a contou. */
+/** `?de=AAAA-MM-DD&ate=AAAA-MM-DD`: a lista já filtrada pelo prazo, como o indicador do Início a contou. */
 function entryFilters(params: Pick<URLSearchParams, 'get'>): Partial<TaskFilters> {
   const day = (name: string) => (/^\d{4}-\d{2}-\d{2}$/.test(params.get(name) ?? '') ? params.get(name)! : '');
-  return { open: params.get('abertas') === '1', dueFrom: day('de'), dueTo: day('ate'), sort: params.get('ordem') === 'prazo' ? 'due' : '' };
+  // Quem chega por uma busca (`q`) procura algo certo, que pode já estar concluído.
+  return { finished: Boolean(params.get('q')?.trim()), dueFrom: day('de'), dueTo: day('ate'), sort: params.get('ordem') === 'prazo' ? 'due' : '' };
 }
 
 /** Junta os catálogos dos espaços pelo código, para os filtros da lista com todos os espaços. */
@@ -187,6 +188,7 @@ function mergeCatalogs(catalogs: readonly Catalog[]): Catalog | null {
 function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskListProps) {
   useEffect(() => { void Promise.all([loadBoard(), loadCalendar(), loadNotices(), loadSignatures()]); }, []);
   const absent = useAbsentToday();
+  const queryClient = useQueryClient();
   const { session, authorization } = useLawSession();
   const base = spaceBase(spaceId);
   // Todos os espaços (REI-830): a lista, as assinaturas e os avisos leem do agregado; cada escrita vai para o espaço
@@ -310,13 +312,14 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
   const adding = canCreate && (!canAssign || creationCandidates) ? { members: canAssign ? creationCandidates : null } : undefined;
   const selected = selectedRows;
   const filtering = hasFilters(filters) || search.trim() !== '';
+  const hidesFinished = !filters.finished && !filters.stage;
   // O filtro de responsável lista as pessoas de um espaço: no agregado ele fica de fora.
   const filterMembers = aggregate ? null : members;
   const activeFilters = [
     search.trim() && `Busca: ${search.trim()}`,
     filters.mine && 'Minhas tarefas',
     filters.pending && 'Aguardando confirmação',
-    filters.open && 'Abertas',
+    filters.finished && 'Com as concluídas',
     filters.due === 'overdue' && 'Vencidas',
     filters.due === 'today' && 'Vencendo hoje',
     filters.dueFrom && `Prazo a partir de: ${filters.dueFrom.split('-').reverse().join('/')}`,
@@ -339,6 +342,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
   );
 
   const views = (
+    <div className="tasks-heading-bar">
     <div className="tasks-views" role="group" aria-label="Visão da lista">
       {([['tasks', 'Tarefas'], ['board', 'Quadro'], ['calendar', 'Calendário'], ['expeditions', 'Expedições'],
         ['signatures', waiting ? `Assinaturas (${waiting})` : 'Assinaturas'],
@@ -363,12 +367,40 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
         );
       })}
     </div>
+    {allowed('work.create') && (
+      <div className="tasks-create">
+        <Button action="create" isDisabled={running || !canCreate || !catalog?.workflow || (canAssign && !creationCandidates)} onClick={() => setCreating('task')}>Nova tarefa</Button>
+        <Button action="create" className="act-main" isDisabled={running || !canCreate || (canAssign && !creationCandidates)} onClick={() => setCreating('expedition')}>Nova expedição</Button>
+      </div>
+    )}
+    </div>
+  );
+
+  function created() {
+    reload();
+    // A lista de expedições lê por conta própria; fora dela não há leitura a repetir.
+    void queryClient.invalidateQueries({ predicate: ({ queryKey }) => String(queryKey[1]).includes('/expedition-list') });
+  }
+
+  /* Os painéis saem animados: o AnimatePresence os mantém na página até o fim da saída (Dialog do @fokus/ui). */
+  const creation = (
+    <AnimatePresence>
+      {creating === 'task' && canCreate && catalog && (
+        <NewTaskPanel key="new-task" spaceId={spaceId} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
+          onCreated={created} onClose={() => setCreating(null)} />
+      )}
+      {creating === 'expedition' && canCreate && (
+        <NewExpeditionPanel key="new-expedition" spaceId={spaceId} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
+          onCreated={created} onClose={() => setCreating(null)} />
+      )}
+    </AnimatePresence>
   );
 
   if (view === 'signatures') {
     return (
       <div className="tasks-panel">
         {views}
+        {creation}
         <ViewSwap>
           <SignatureList spaceId={spaceId} items={signatures.items} failed={signatures.failed} canSign={allowed('work.update')}
             canConfigure={allowed('work.catalog.manage')} onRetry={signatures.reload}
@@ -382,13 +414,14 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
     return (
       <div className="tasks-panel">
         {views}
+        {creation}
         <ViewSwap>
           <NotificationList spaceId={spaceId} list={notifications.list} failed={notifications.failed} onChanged={notifications.reload}
             onOpenTask={(notice) => {
               // The task opens when it is on the page already; otherwise the list searches for its process.
               const row = rows.find((item) => item.id === notice.workItemId && (!aggregate || item.spaceId === notice.spaceId));
               switchView(() => setView('tasks'));
-              if (row) setOpened({ task: row }); else { setSearch(notice.cnj); setPage(1); }
+              if (row) setOpened({ task: row }); else { setSearch(notice.cnj); change({ finished: true }); }
             }} />
         </ViewSwap>
       </div>
@@ -399,6 +432,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
     return (
       <div className="tasks-panel">
         {views}
+        {creation}
         <ViewSwap>
           <ExpeditionList spaceId={spaceId} stages={stages}
             canChange={allowed('work.update')} canCancel={canAssign} adding={adding} />
@@ -425,6 +459,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
           <button type="button" aria-pressed={filters.pending} onClick={() => change({ pending: !filters.pending })}>
             Aguardando confirmação {list && <b>{list.quickCounts.pendingConfirmation}</b>}
           </button>
+          <button type="button" aria-pressed={filters.finished} onClick={() => change({ finished: !filters.finished })}>Mostrar concluídas</button>
           <hr className="tool-menu__sep" />
           <button type="button" aria-expanded={filtersOpen} aria-controls="task-filters" onClick={() => setFiltersOpen((value) => !value)}>Mais filtros</button>
           {filtering && <button className="fs-btn act-clear" type="button" onClick={clearFilters}>Limpar filtros</button>}
@@ -440,13 +475,6 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
             Largura: {localDisplay.width === 'standard' ? 'padrão' : 'ampla'}
           </button>
         </ToolMenu>
-        {allowed('work.create') && (
-          <ToolMenu label="Nova">
-            <button className="fs-btn act-create" type="button" data-close-menu disabled={!canCreate || !catalog?.workflow || (canAssign && !creationCandidates)} onClick={() => setCreating('task')}>Nova tarefa</button>
-            <button className="fs-btn act-create" type="button" data-close-menu disabled={!canCreate || (canAssign && !creationCandidates)} onClick={() => setCreating('expedition')}>Nova expedição</button>
-            {aggregate && <p className="tool-menu__label tasks-scope-note">Para cadastrar, escolha o espaço de trabalho.</p>}
-          </ToolMenu>
-        )}
       </div>
 
       {aggregate && (
@@ -506,8 +534,12 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
         {!list && (pending || !error) && <LoadingState variant="list" label="Carregando tarefas…" />}
         {view !== 'calendar' && list && list.visibleTotal === 0 && <EmptyState illustration="tasks" title="Nenhuma tarefa"><p>Ainda não há tarefas visíveis para você {aggregate ? 'nos espaços da unidade' : 'neste espaço'}.</p></EmptyState>}
         {view !== 'calendar' && list && list.visibleTotal > 0 && list.total === 0 && (
-          <EmptyState illustration="search" title="Nenhuma tarefa corresponde à busca" action={<Button action="clear" onClick={clearFilters}>Limpar filtros</Button>}>
-            <p>Altere a busca ou os filtros para ver outras tarefas.</p>
+          <EmptyState illustration="search" title={filtering ? 'Nenhuma tarefa corresponde à busca' : 'Nenhuma tarefa ativa'}
+            action={<>
+              {hidesFinished && <Button action="open" onClick={() => change({ finished: true })}>Mostrar concluídas</Button>}
+              {filtering && <Button action="clear" onClick={clearFilters}>Limpar filtros</Button>}
+            </>}>
+            <p>{hidesFinished ? 'As concluídas estão ocultas.' : ''}{filtering ? ' Altere a busca ou os filtros para ver outras tarefas.' : ''}</p>
           </EmptyState>
         )}
         {view === 'calendar' && (list || pending) && error !== 'forbidden' && (
@@ -516,7 +548,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
           </div>
         )}
         {list && rows.length > 0 && view === 'board' && (
-          <TaskBoard spaceId={spaceId} rows={rows} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing}
+          <TaskBoard spaceId={spaceId} rows={rows} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing} hidesFinished={hidesFinished}
             onMoved={reload} onOpen={(task) => setOpened({ task })} />
         )}
         {list && rows.length > 0 && view === 'tasks' && (
@@ -542,17 +574,8 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
 
       </fieldset>
 
-      {/* Os painéis saem animados: o AnimatePresence os mantém na página até o fim da saída (Dialog do @fokus/ui). */}
+      {creation}
       <AnimatePresence>
-      {creating === 'task' && canCreate && catalog && (
-        <NewTaskPanel key="new-task" spaceId={spaceId} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
-          onCreated={reload} onClose={() => setCreating(null)} />
-      )}
-      {creating === 'expedition' && canCreate && (
-        <NewExpeditionPanel key="new-expedition" spaceId={spaceId} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
-          onCreated={reload} onClose={() => setCreating(null)} />
-      )}
-
       {opened && 'task' in opened && (
         <TaskDetailPanel key="task-detail" spaceId={spaceOf(opened.task)}
           task={rows.find((row) => taskRowKey(row, aggregate) === taskRowKey(opened.task, aggregate)) ?? opened.task} stages={actionStages}

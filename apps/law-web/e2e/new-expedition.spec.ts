@@ -57,7 +57,6 @@ test('creates an expedition from an active template after review, without adjust
     'POST /workspaces/space/expeditions/from-template': { status: 201, body: { id: 'expedition' } },
   });
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await expect(panel.getByLabel('Modelo').locator('option')).toHaveText(['Escolher modelo…', 'Modelo sintético']);
@@ -121,7 +120,6 @@ test('review allows editing without creating and keeps the template version read
     'POST /workspaces/space/expeditions/from-template': { status: 201, body: { id: 'expedition' } },
   });
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
@@ -153,7 +151,6 @@ test('does not offer days or manual assignment at creation, even to who can assi
     ] },
   });
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
@@ -176,7 +173,6 @@ test('shows an error summary, focuses the first invalid field, keeps values and 
     ] },
   });
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await panel.getByRole('button', { name: 'Avançar: diligências' }).click();
@@ -216,7 +212,6 @@ test('decides a conditional task by several yes or no conditions joined by "e"',
     'GET /workspaces/space/expedition-templates': { status: 200, body: [{ id: 'template', name: 'Modelo sintético', status: 'active', currentVersion: 1, versions: [version] }] },
   });
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
@@ -248,7 +243,6 @@ test('asks the template questions and includes optional and conditional tasks on
     'POST /workspaces/space/expeditions/from-template': { status: 201, body: { id: 'expedition' } },
   });
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
   await panel.getByLabel('Número do processo (CNJ)').fill(cnj);

@@ -25797,6 +25797,14 @@
           },
           {
             "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "open",
+            "required": false
+          },
+          {
+            "schema": {
               "type": "string",
               "enum": [
                 "overdue",

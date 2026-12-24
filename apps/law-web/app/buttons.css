@@ -24,6 +24,10 @@
   background-color: color-mix(in srgb, var(--act) calc(var(--act-fill, 8%) + 10%), transparent);
   box-shadow: 0 0 16px -1px color-mix(in srgb, var(--act) 65%, transparent), inset 0 0 10px -4px var(--act);
 }
+/* A ação principal da página: preenchida e acesa em repouso. Uma por tela. */
+.fs-btn.fs-btn.act-create.act-main.act-main { --act-ink: light-dark(#fff, #1c0f33); border-color: transparent; background: light-dark(#6a3bd1, #bd9dff); }
+.fs-btn.fs-btn.act-create.act-main.act-main:not(:disabled) { box-shadow: 0 0 14px -2px color-mix(in srgb, var(--act) 75%, transparent); }
+.fs-btn.fs-btn.act-create.act-main.act-main:not(:disabled):is(:hover, :active, :focus-visible) { background: light-dark(#5a2fb0, #d0b8ff); box-shadow: 0 0 20px 0 var(--act); }
 /* Voltar e Limpar não competem com a ação: um só firma o contorno, o outro só sublinha. */
 .fs-btn.fs-btn[class*=' act-']:is(.act-back, .act-cancel, .act-step):not(:disabled) { box-shadow: none; }
 .fs-btn.fs-btn[class*=' act-'].act-clear.act-clear.act-clear { border-color: transparent; background: none; box-shadow: none; padding-inline: 6px; }

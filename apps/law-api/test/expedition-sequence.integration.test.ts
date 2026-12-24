@@ -83,6 +83,11 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     expect((await shape(id)).stage).toBe('in_progress');
     await expeditions.cancel(lead, 'lead', space, added.id, 'Não precisa', true);
     expect((await shape(id)).stage).toBe('completed');
+    // Concluída, ela só sai da lista de quem pede as ativas.
+    const listing = new WorkListingService(pool);
+    const ids = async (query: { open?: boolean }) => (await listing.listExpeditions(lead, 'lead', space, query)).items.map((item) => item.id);
+    expect(await ids({})).toContain(id);
+    expect(await ids({ open: true })).not.toContain(id);
   });
 
   it('releases the next step once when two tasks end at the same time, and cancelling a task also moves on', async () => {

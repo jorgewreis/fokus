@@ -33,7 +33,6 @@ test('clarifies standalone managerial deadline origin with a dated example', asy
   await page.clock.setFixedTime(new Date('2026-12-08T15:00:00.000Z'));
   await mockApi(page, withCreate);
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova tarefa' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova tarefa avulsa' });
 
@@ -67,7 +66,6 @@ test('clarifies joint expedition initial date and keeps calendar-day forecasts',
     },
   });
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Nova', exact: true }).click();
   await page.getByRole('button', { name: 'Nova expedição' }).click();
   const panel = page.getByRole('dialog', { name: 'Nova expedição' });
 
