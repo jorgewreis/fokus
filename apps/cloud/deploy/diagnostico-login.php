@@ -4,6 +4,7 @@ use App\Services\SubscriptionAccess;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 // Por que o login do Fokus Cloud recusa: só lê o banco, dentro de uma transação somente leitura.
 // Não mostra nome, CPF, e-mail, identificador nem senha: o registro do GitHub é público.
@@ -63,6 +64,10 @@ try {
             $people = DB::table('company_memberships')->where('company_id', $company->id)->where('status', 'ativo')->whereNull('deleted_at')->count();
             echo '   '.$name.' '.($position + 1).': documento '.$company->document_type.'; nome público '.($company->public_name ? 'sim' : 'não')
                 .'; nome de vara judicial '.(preg_match('/\bvara\b/iu', $company->public_name.' '.$company->legal_name) ? 'sim' : 'não')
+                .'; igual ao nome da Vara na tela '.(Str::slug((string) $company->public_name) === 'primeira-vara-crime-de-ilheus' ? 'sim' : 'não')
+                .'; módulo de audiências '.(DB::table('subscription_items as item')->join('modules as module', 'module.id', '=', 'item.module_id')
+                    ->join('subscriptions as owner', 'owner.id', '=', 'item.subscription_id')->where('owner.company_id', $company->id)->whereNull('item.deleted_at')
+                    ->where(fn ($query) => $query->where('module.code', 'like', '%audien%')->orWhere('module.name', 'like', '%udiên%'))->exists() ? 'sim' : 'não')
                 .'; ligada à conta do último acesso '.($last && DB::table('company_memberships')->where('company_id', $company->id)->where('user_id', $last->entity_id)
                     ->where('status', 'ativo')->whereNull('deleted_at')->exists() ? 'sim' : 'não').'; pessoas ativas '.$people."\n";
         }
