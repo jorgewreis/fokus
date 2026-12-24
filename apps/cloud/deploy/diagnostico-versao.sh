@@ -28,8 +28,12 @@ for root in sorted(roots):
     print('Versão: ' + release[:9])
     raw = open(root + '/.release/manifest.json', 'rb').read()
     sealed = json.loads(raw)
-    identity = open(root + '/.release/identity.php', encoding='utf-8').read()
-    if hashlib.sha256(raw).hexdigest() not in identity or sealed.get('release') != release or sealed.get('root') != root:
+    try:
+        identity = open(root + '/.release/identity.php', encoding='utf-8').read()
+    except OSError:
+        identity = ''
+        causes.append(release[:9] + ': falta o arquivo de identidade ou não dá para ler')
+    if (identity and hashlib.sha256(raw).hexdigest() not in identity) or sealed.get('release') != release or sealed.get('root') != root:
         causes.append(release[:9] + ': o selo não corresponde a esta pasta')
     start = time.monotonic()
     changed = [p for p, h in sealed['files'].items() if os.path.isfile(root + '/' + p)
@@ -80,6 +84,14 @@ def unit(name, prop):
     return out.lstrip('@')
 
 
+def owner_name(path):
+    uid = os.stat(path).st_uid
+    try:
+        return pwd.getpwuid(uid).pw_name
+    except KeyError:
+        return str(uid)
+
+
 print('\nPHP em execução:')
 pools = {}
 for conf in sorted(glob.glob(PHP + '/*/fpm/pool.d/*.conf')):
@@ -97,8 +109,12 @@ for conf in sorted(glob.glob(PHP + '/*/fpm/pool.d/*.conf')):
         started = unit('php' + version + '-fpm.service', 'ExecMainStartTimestamp')
         print('   %s: arquivo de %s; PHP iniciado em %s' % (conf.replace(PHP + '/', ''), when(os.path.getmtime(conf)),
               when(int(started)) if started.isdigit() else '?'))
-        same = owner and roots and all(pwd.getpwuid(os.stat(r + '/.release/verify.lock').st_uid).pw_name == owner.group(1) for r in roots)
-        print('      mesmo usuário dono da versão: ' + ('sim' if same else 'não'))
+        locks = [r + '/.release/verify.lock' for r in roots]
+        if all(os.path.exists(lock) for lock in locks):
+            same = owner and all(owner_name(lock) == owner.group(1) for lock in locks)
+            print('      mesmo usuário dono da versão: ' + ('sim' if same else 'não'))
+        else:
+            print('      mesmo usuário dono da versão: sem arquivo de trava para comparar')
 for names in pools.values():
     if len(names) > 1:
         print('   DOIS SITES NA MESMA PORTA: ' + ', '.join(names))
@@ -132,7 +148,11 @@ for conf in sorted(glob.glob('/etc/nginx/sites-enabled/*fokuscloud.com.br*')):
 print('\nPermissões do selo:')
 for root in sorted(roots):
     for name in ('', '/.release', '/.release/identity.php', '/.release/manifest.json', '/.release/verify.lock'):
-        info = os.stat(root + name)
+        try:
+            info = os.stat(root + name)
+        except OSError as error:
+            print('   %-26s %s' % (name, 'não existe' if isinstance(error, FileNotFoundError) else 'sem permissão de leitura'))
+            continue
         print('   %-26s %o, alterado em %s' % (name or '(pasta da versão)', info.st_mode & 0o777, when(info.st_ctime)))
     current = os.path.join(os.path.dirname(os.path.dirname(root)), 'current')
     if os.path.islink(current):
