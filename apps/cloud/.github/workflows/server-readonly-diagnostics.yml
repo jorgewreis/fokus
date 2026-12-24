@@ -4,6 +4,12 @@ name: Read-only production server diagnostics
 # host-key pinning and SSH setup. Never publishes, migrates, reloads or writes.
 "on":
   workflow_dispatch:
+    inputs:
+      escopo:
+        description: 'versao: integridade da versão selada; login: por que um acesso foi recusado, sem dados pessoais; completo: servidor web, PHP e permissões'
+        type: choice
+        options: [versao, login, completo]
+        default: versao
 
 permissions:
   contents: read
@@ -21,6 +27,9 @@ jobs:
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Configure SSH
         id: ssh
         env:
@@ -47,7 +56,34 @@ jobs:
           chmod 600 ~/.ssh/known_hosts
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ConnectionAttempts=1 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" exit
 
+      - name: Explain refused sign-ins
+        if: inputs.escopo == 'login'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9_./-]+$ ]]
+          [[ "$DEPLOY_PATH" != *..* ]]
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ConnectionAttempts=1 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "cd '$DEPLOY_PATH/current' && LOG_CHANNEL=stderr php -- '$DEPLOY_PATH/current'" < deploy/diagnostico-login.php
+
+      - name: Check sealed release integrity
+        if: inputs.escopo != 'login'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9_./-]+$ ]]
+          [[ "$DEPLOY_PATH" != *..* ]]
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ConnectionAttempts=1 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- '$DEPLOY_PATH'" < deploy/diagnostico-versao.sh
+
       - name: Collect read-only diagnostics
+        if: ${{ !cancelled() && steps.ssh.outcome == 'success' && inputs.escopo == 'completo' }}
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}

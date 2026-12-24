@@ -100,7 +100,7 @@ específica em extensão posterior; não enfraquecer `seal` para fazê-los passa
 ## Custo e abuso
 
 Cada probe faz verificação integral, não apenas lê o SHA. Limites: manifesto de
-4 MiB, até 20.000 arquivos e 128 MiB de bytes, janela de validação de 2 segundos.
+4 MiB, até 20.000 arquivos e 128 MiB de bytes, janela de validação de 4 segundos.
 Um lock local **não bloqueante** permite uma validação por raiz por vez; concorrentes
 recebem 503. Isso não é lock de deploy nem garantia absoluta de tempo de I/O do SO.
 Não armazenamos resultado verificado entre requests. Um limite excedido falha fechado.

@@ -70,7 +70,8 @@ final class ReleaseIdentity
             throw new RuntimeException('release_unavailable');
         }
 
-        $deadline = microtime(true) + 2;
+        // Em 24/12/2026, a primeira leitura em produção, fora da memória, levou 2,1 s. Fica abaixo dos 5 s do verificador.
+        $deadline = microtime(true) + 4;
         $totalBytes = 0;
         foreach ($manifest['files'] as $path => $hash) {
             $size = @filesize($this->root.'/'.$path);
