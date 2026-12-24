@@ -16,7 +16,9 @@
         "build": "npm run seo:sync && npm run styles:sync && npm run styles:cache-bust && npm run law:assets:prepare && npm run motion:build && vite build",
         "dev": "vite",
         "tokens:check": "node tools/validate-css-tokens.mjs",
-        "backoffice:contract:check": "node tools/check-backoffice-ui-contract.mjs && node tools/check-backoffice-theme-contrast.mjs && node --test tests/Frontend/backoffice-pagination.test.mjs tests/Frontend/backoffice-navigation-registry.test.mjs tests/Frontend/backoffice-dialog.test.mjs && node tests/Frontend/backoffice-modal-a11y-contract.cjs",
+        "backoffice:react:build": "tsc -p resources/js/backoffice && node tools/build-backoffice-react.mjs",
+        "backoffice:react:check": "tsc -p resources/js/backoffice && node tools/build-backoffice-react.mjs --check",
+        "backoffice:contract:check": "npm run backoffice:react:check && node tools/check-backoffice-ui-contract.mjs && node tools/check-backoffice-theme-contrast.mjs && node --test tests/Frontend/backoffice-pagination.test.mjs tests/Frontend/backoffice-navigation-registry.test.mjs tests/Frontend/backoffice-dialog.test.mjs && node tests/Frontend/backoffice-modal-a11y-contract.cjs",
         "backoffice:page:new": "node tools/create-backoffice-page.mjs",
         "test:backoffice:visual": "playwright test --config=playwright.backoffice.config.mjs",
         "test:security:homologation": "playwright test --config=playwright.security.config.mjs",
@@ -24,16 +26,22 @@
         "test:law:integration": "node tests/Frontend/law-portfolio-dom.cjs && node tests/Frontend/law-process-confidentiality-dom.cjs && node tests/Frontend/law-process-confidentiality-browser.cjs"
     },
     "devDependencies": {
+        "@axe-core/playwright": "^4.14.1",
         "@playwright/test": "^1.57.0",
         "@tailwindcss/vite": "^4.0.0",
+        "@types/react": "^19.3.4",
+        "@types/react-dom": "^19.3.0",
         "concurrently": "^9.0.1",
         "laravel-vite-plugin": "^3.1",
         "tailwindcss": "^4.0.0",
+        "typescript": "^7.1.2",
         "vite": "^8.0.0"
     },
     "dependencies": {
         "fokus-styles": "^3.0.0",
         "gsap": "^3.15.1",
-        "lenis": "^1.3.28"
+        "lenis": "^1.3.28",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1"
     }
 }
