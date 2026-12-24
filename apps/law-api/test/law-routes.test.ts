@@ -41,7 +41,7 @@ describe('composição das rotas da law-api', () => {
       .map((route) => `${methodsOf(route).join(',')} ${route.url}`);
     expect(missing).toEqual([]);
     const publicRoutes = listed.filter((route) => route.config?.auth === 'public').map((route) => route.url).sort();
-    expect(publicRoutes).toEqual(['/health', '/health/live', '/health/ready', '/internal/support-revocations', '/internal/support-ticket-accesses', '/internal/unit-projections', '/internal/unit-summaries']);
+    expect(publicRoutes).toEqual(['/health', '/health/live', '/health/ready', '/internal/support-revocations', '/internal/support-ticket-accesses', '/internal/unit-consultation-status', '/internal/unit-projections', '/internal/unit-summaries']);
     await app.close();
   });
 
