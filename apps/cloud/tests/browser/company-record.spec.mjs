@@ -111,6 +111,8 @@ for (const [width, theme] of [[1440, 'light'], [375, 'light'], [1440, 'dark']]) 
             const gap = await page.evaluate(() => { const box = (selector) => document.querySelector(selector).getBoundingClientRect().width; return box('.backoffice-list-header') - box('#company-record-panel'); });
             expect(Math.abs(gap)).toBeLessThanOrEqual(1);
             expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+            // A aba troca de cor em 0,2 s: no meio da transição o texto e o fundo se cruzam e o axe mediria cores de passagem.
+            await page.evaluate(() => Promise.all(document.getAnimations().filter((animation) => animation instanceof CSSTransition).map((animation) => animation.finished.catch(() => {}))));
             const { violations } = await new AxeBuilder({ page }).include('#page-content').analyze();
             expect(violations.map(({ id, nodes }) => [id, nodes.map((node) => node.target)])).toEqual([]);
             if (process.env.FICHA_CAPTURAS) await page.screenshot({ path: `${process.env.FICHA_CAPTURAS}/${tab}-${width}-${theme}.png`, fullPage: true });
