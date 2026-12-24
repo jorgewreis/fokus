@@ -53,3 +53,16 @@ console.log('login-validation: ok');
 assert.match(html, /<label class="fs-form-label" for="login-password">Senha<\/label>/);
 assert.match(html, /<button type="button" class="law-login-olho" id="login-password-toggle" aria-label="Mostrar senha" aria-pressed="false"/);
 assert.match(entrar, /showPassword\(false\);\s*submit\.disabled = true;/, 'a senha volta a ficar oculta ao enviar');
+
+// Sistema escolhido (24/12/2026): a tela entra só nele, nunca em outro porque era o único da lista.
+const law = { code: 'law', name: 'Fokus Law', url: '/portal/fokus-law' };
+const lead = { code: 'lead', name: 'Fokus Lead', url: '/portal/fokus-lead' };
+assert.equal(unit.systemToOpen([law, lead], 'law'), law);
+assert.equal(unit.systemToOpen([law, lead], 'lead'), lead);
+assert.equal(unit.systemToOpen([lead], 'law'), null, 'escolheu o Law e só tem o Lead: a tela avisa, não abre o Lead');
+assert.equal(unit.systemToOpen([], 'law'), null);
+assert.doesNotMatch(entrar, /goTo\(systems\[0\]\)/);
+// A lista de unidades é do Law: no lado do Lead o campo não aparece.
+const css = fs.readFileSync(path.join(__dirname, '../../public/auth/entrar.css'), 'utf8');
+assert.match(html, /<label class="form-field law-login-unidade" for="login-unit">/);
+assert.match(css, /\.sistema-lead [^{]*\.law-login-unidade\{display:none\}/);

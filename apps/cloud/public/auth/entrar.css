@@ -111,6 +111,8 @@ html:has(.law-login-page){background:#1b1028}
 }
 .law-login-glass.law-checkout-card .form-field select.law-login-unit:focus{outline:none;border-color:var(--login-olive);box-shadow:0 0 0 4px rgba(183,190,126,.18)}
 .law-login-glass.law-checkout-card .form-field select.law-login-unit option{color:#1b1028;background:#fff}
+/* As unidades são do Fokus Law: no lado do Lead o campo não aparece. */
+.sistema-lead .law-login-glass.law-checkout-card .form-field.law-login-unidade{display:none}
 .law-login-glass .law-login-estudantes{display:grid;gap:.55rem;margin-top:1rem;padding-top:1rem;border-top:1px solid rgba(255,255,255,.1)}
 .law-login-glass .law-login-estudantes[hidden]{display:none}
 .law-login-glass .law-login-estudantes p{margin:0;color:rgba(255,255,255,.6);font-size:.78rem}

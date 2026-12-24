@@ -264,6 +264,33 @@ class AuthenticationAndIsolationTest extends TestCase
         $this->get('/portal/fokus-lead')->assertOk()->assertViewIs('portal.fokus-lead')->assertSee('Bem-vindo ao Fokus Lead')->assertSee('data-initial-page="dashboard"', false);
     }
 
+    /** 24/12/2026: em produção, sem o endereço do módulo novo, quem assina os dois sistemas só via o Lead e caía nele. */
+    public function test_login_lists_both_systems_when_the_new_law_module_has_no_address(): void
+    {
+        config(['services.fokus_oidc.redirect_uri' => null]);
+        $this->postJson('/api/auth/register-company', $this->registration())->assertCreated();
+        $user = User::where('email', 'admin@example.test')->firstOrFail();
+        $companyId = DB::table('companies')->value('id');
+        DB::table('users')->where('id', $user->id)->update(['status' => 'ativa', 'email_verified_at' => now()]);
+        DB::table('companies')->where('id', $companyId)->update(['status' => 'ativa']);
+        $this->lawSubscription($user, $companyId);
+        $lead = DB::table('products')->where('code', 'lead')->firstOrFail();
+        DB::table('subscriptions')->insert([
+            'id' => PrefixedUlid::make('ASS'), 'company_id' => $companyId, 'product_id' => $lead->id, 'status' => 'ativa',
+            'open_company_product' => $companyId.'-'.$lead->id, 'version' => 1, 'billing_cycle' => 'monthly',
+            'current_period_starts_at' => now(), 'current_period_ends_at' => now()->addMonth(), 'provider_subscription_id' => 'lead-e-law-test',
+            'created_by' => $user->id, 'updated_by' => $user->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->postJson('/api/auth/login', ['document' => '111.444.777-35', 'password' => 'SenhaSegura!2026'])
+            ->assertOk()->assertJsonPath('active_company_id', $companyId)->assertJsonPath('systems', [
+                ['code' => 'law', 'name' => 'Fokus Law', 'url' => '/portal/fokus-law'],
+                ['code' => 'lead', 'name' => 'Fokus Lead', 'url' => '/portal/fokus-lead'],
+            ]);
+        $this->get('/portal/fokus-law')->assertOk()->assertViewIs('portal.fokus-law');
+        $this->get('/portal/fokus-lead')->assertOk()->assertViewIs('portal.fokus-lead');
+    }
+
     public function test_lead_workspace_requires_authentication(): void
     {
         $this->get('/portal/fokus-lead')->assertRedirect('/?acesso=cliente');
