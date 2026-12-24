@@ -91,6 +91,9 @@ integration('who receives and who signs a task', { timeout: 30_000 }, () => {
     const empty = await model('Do gabinete', { sectorId: officeId });
     const id = await create(await template('Setor vazio', [empty]));
     expect(await tasksOf(id)).toEqual([['Do gabinete', 'pending', null]]);
+    const loose = (session: LawSession, role: 'lead' | 'server') => expeditions.createStandaloneTask(session, role, space, { processCnj: cnj, taskModelId: empty.id });
+    expect((await loose(lead, 'lead')).assigneeSubject).toBeNull();
+    expect((await loose(as(ana!), 'server')).assigneeSubject).toBeNull();
     const extra = await model('Certificar', { sectorId, points: 4 });
     const added = await expeditions.addTask(lead, 'lead', space, id, { taskModelId: extra.id });
     const [rows] = await pool.execute<RowDataPacket[]>('SELECT v.task_points AS points, wi.deadline_days AS days, wi.assignee_subject AS assignee FROM law_work_items AS wi JOIN law_work_item_production_values AS v ON v.work_item_id = wi.work_item_id WHERE wi.work_item_id = ?', [added.id]);

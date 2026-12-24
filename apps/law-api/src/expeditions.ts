@@ -649,19 +649,19 @@ export class ExpeditionService {
       const { modelSubject: fromModel, free } = input.assigneeSubject || input.allocation ? {} : await this.indicated(connection, session, spaceId, terms, '', process);
       // Alocação automática: regra do modelo; sem regra, a chefia cai na regra da unidade e depois no sorteio, e o servidor fica com a tarefa.
       let automatic: { assigneeSubject?: string; allocation?: 'lottery' } = {};
-      if (terms && !input.assigneeSubject && !input.allocation && !fromModel) {
+      // Setor sem ninguém presente, ou quem assina ausente (`free`): a tarefa espera alguém ser indicado, sem cair em quem a criou nem em sorteio.
+      if (terms && !free && !input.assigneeSubject && !input.allocation && !fromModel) {
         if (role === 'server') automatic = { assigneeSubject: session.subject };
-        // Setor sem ninguém presente, ou quem assina ausente: a tarefa não vai para outra pessoa por sorteio; quem cria indica alguém.
-        else if (!free && !await resolveRuleAssignee(connection, session, spaceId, type.id, process)) automatic = { allocation: 'lottery' };
+        else if (!await resolveRuleAssignee(connection, session, spaceId, type.id, process)) automatic = { allocation: 'lottery' };
       }
-      const allocation = await this.allocate(connection, session, spaceId, type.id, process, { ...input, ...automatic, ...(fromModel ? { modelSubject: fromModel } : {}) });
+      const allocation = await this.allocate(connection, session, spaceId, type.id, process, { ...input, ...automatic, ...(fromModel ? { modelSubject: fromModel } : {}), ...(free ? { free } : {}) });
       // Toda tarefa leva o código da unidade no começo do nome (prefixo, data e hora, sequência); com modelo, o nome é o do modelo e não é digitado.
       // Tarefa avulsa sem modelo (caminho só da API) mantém o nome digitado.
       const title = terms ? `${await nextTaskCode(connection, session.tenant.organizationId, session.tenant.unitId)} - ${modelName}` : (input.title ?? '');
       // Tipo que exige responsável não aceita tarefa sem um: a regra e o sorteio precisam ter resolvido alguém. A autoatribuição
       // continua valendo para o tipo task do modelo inicial, que a usa desde a origem (REI-566).
       const selfClaimOfInitialModel = mode === 'self_claim' && type.code === INITIAL_MODEL_TASK_CODE;
-      if (type.requiresAssignee && !allocation.subject && !selfClaimOfInitialModel) throw new ExpeditionAssigneeRequiredError();
+      if (type.requiresAssignee && !allocation.subject && !selfClaimOfInitialModel && !free) throw new ExpeditionAssigneeRequiredError();
       const customValues = await this.resolveCustomValues(connection, session, spaceId, type.id, input.customFieldValues);
       const allowSelfClaimWhenAllocated = Boolean(input.allowSelfClaimWhenAllocated);
       let taskPoints: number;
