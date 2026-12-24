@@ -1,8 +1,8 @@
 import type { LawTaskListRow } from '@fokus/contracts';
 import { plural } from './format';
-import { signatureRefusals } from './signature-refusals';
+import { numberRefusals, signatureRefusals } from './signature-refusals';
 
-export type BoardStage = { code: string; name: string; category?: string };
+export type BoardStage = { code: string; name: string; category?: string; terminal?: boolean };
 
 export type BoardColumn = {
   stage: BoardStage;
@@ -38,8 +38,8 @@ const moveRefusals: Record<string, string> = {
   invalid_stage_transition: 'a etapa não permite essa mudança',
   permission_denied: 'seu perfil não permite essa mudança',
   work_item_not_found: 'a tarefa não foi encontrada',
-  invalid_custom_field: 'faltam informações da conclusão; abra a tarefa e conclua pelo formulário',
   ...signatureRefusals,
+  ...numberRefusals,
 };
 
 /** Maps a server refusal code to the short reason shown on the board. */
@@ -174,13 +174,6 @@ export type BoardDragSource = { taskId: string; from: string; allowed: readonly 
 
 export function boardDragData(row: Pick<LawTaskListRow, 'id' | 'stage' | 'nextStages'>): BoardDragSource {
   return { taskId: row.id, from: row.stage.code, allowed: row.nextStages.map((stage) => stage.code) };
-}
-
-/** Reads the drag data back; anything that is not a board card yields null. */
-export function readBoardDragSource(data: Record<string | symbol, unknown>): BoardDragSource | null {
-  const { taskId, from, allowed } = data;
-  if (typeof taskId !== 'string' || typeof from !== 'string' || !Array.isArray(allowed)) return null;
-  return { taskId, from, allowed: allowed.filter((code): code is string => typeof code === 'string') };
 }
 
 /** How a column answers the card being dragged: its own column, a stage it may move to, or one it may not. */

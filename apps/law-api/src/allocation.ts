@@ -20,6 +20,7 @@ import {
   type LawRole,
   type ProcessAccess,
 } from './authorization.js';
+import { syncSignatureTask } from './signature-tasks.js';
 import { recordAudit } from './audit-log.js';
 
 export class AllocationItemNotFoundError extends Error {}
@@ -98,7 +99,7 @@ async function audit(connection: PoolConnection, session: LawSession, mode: LawA
 }
 
 /** Replaces the assignee of a task already locked by the caller. Any earlier confirmation is discarded. */
-async function writeAssignee(connection: PoolConnection, session: LawSession, spaceId: string, workItemId: string,
+export async function writeAssignee(connection: PoolConnection, session: LawSession, spaceId: string, workItemId: string,
   subject: string | null, origin: LawAllocationOrigin | null): Promise<boolean> {
   const pending = origin === 'rule' || origin === 'lottery';
   await connection.execute(`UPDATE law_work_items SET assignee_issuer = ?, assignee_subject = ?, assignment_origin = ?,
@@ -106,6 +107,7 @@ async function writeAssignee(connection: PoolConnection, session: LawSession, sp
     WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
   [subject ? session.issuer : null, subject, origin, pending,
     session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
+  await syncSignatureTask(connection, session, spaceId, workItemId);
   return pending;
 }
 
@@ -184,7 +186,7 @@ export class AllocationService {
       JOIN law_processes AS p ON p.organization_id = wi.organization_id AND p.unit_id = wi.unit_id
         AND p.process_id = COALESCE(parent.process_id, wi.process_id)
       WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ?
-      FOR UPDATE`, [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
+      FOR UPDATE OF wi`, [session.tenant.organizationId, session.tenant.unitId, spaceId, workItemId]);
     const task = rows[0];
     if (!task || !await canReadProcessInScope(connection, task, session, role)) throw new AllocationItemNotFoundError();
     if (task.terminal) throw new AlreadyAllocatedError();

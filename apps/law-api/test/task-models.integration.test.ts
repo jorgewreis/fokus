@@ -56,11 +56,12 @@ integration('task models in isolated MySQL', { timeout: 30_000 }, () => {
     ]);
   });
 
-  it('refuses a repeated name only through the migration title key', async () => {
-    await models.create(session, space, { name: 'Certificar', points: 1, minimumPriority: 'low', maximumDays: 2, rules: [] });
-    await expect(models.create(session, space, { name: 'Certificar', points: 1, minimumPriority: 'low', maximumDays: 2, rules: [] }))
-      .resolves.toBeDefined();
-    expect(TaskModelNameTakenError).toBeDefined();
+  it('refuses a second model in use with the same name', async () => {
+    const input = { name: 'Certificar', points: 1, minimumPriority: 'low' as const, maximumDays: 2, rules: [] };
+    const first = await models.create(session, space, input);
+    await expect(models.create(session, space, input)).rejects.toBeInstanceOf(TaskModelNameTakenError);
+    await models.archive(session, space, first.id);
+    await expect(models.create(session, space, input)).resolves.toMatchObject({ name: 'Certificar', status: 'active' });
   });
 
   it('migrates the current expedition template tasks once, pending review', async () => {

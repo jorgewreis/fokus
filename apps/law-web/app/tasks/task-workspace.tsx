@@ -9,7 +9,6 @@ import {
   LAW_ALL_SPACES,
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
   type LawWorkSpaceSummary,
-  type LawTaskCustomField,
   type LawTaskListGroup,
   type LawTaskListRow,
 } from '@fokus/contracts';
@@ -17,7 +16,7 @@ import type { RowSelectionState } from '@tanstack/react-table';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { addTransitionType, startTransition, useEffect, useState, ViewTransition, type ReactNode } from 'react';
-import { useQueries, useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { WorkspaceSelect } from './workspace-select';
 import { lawQuery, spaceMembersQuery, taskCatalogQuery, useWorkspaces } from '../../lib/law-query';
 import { isAllSpaces, mergeByCode, spaceBase } from '../../lib/space-scope';
@@ -25,10 +24,7 @@ import { useLawSession } from '../session-context';
 import { BulkBar, type BulkReport } from './bulk-bar';
 import { ColumnMenu } from './column-menu';
 import { ToolMenu } from './tool-menu';
-import { ExpeditionList } from './expedition-list';
 import { ExpeditionPanel, TaskDetailPanel } from './item-panel';
-import { NewExpeditionPanel } from './new-expedition-panel';
-import { NewTaskPanel, type NewTaskCatalog } from './new-task-panel';
 import { ExpeditionsOverview } from './overview-panel';
 import { emptyFilters, groupKey, hasFilters, personName, plural, priorityLabels, taskQuery, taskRowKey, type TaskFilters } from './format';
 import { TaskTable } from './task-table';
@@ -49,18 +45,24 @@ import { useTaskList } from './use-task-list';
 const loadBoard = () => import('./task-board').then((module) => module.TaskBoard);
 const loadCalendar = () => import('./task-calendar').then((module) => module.TaskCalendar);
 const loadNotices = () => import('./notification-list').then((module) => module.NotificationList);
+const loadExpeditions = () => import('./expedition-list').then((module) => module.ExpeditionList);
+const loadNewExpedition = () => import('./new-expedition-panel').then((module) => module.NewExpeditionPanel);
+const loadNewTask = () => import('./new-task-panel').then((module) => module.NewTaskPanel);
 const loadSignatures = () => import('./signature-list').then((module) => module.SignatureList);
 const viewLoading = () => <LoadingState variant="list" label="Carregando…" />;
 const TaskBoard = dynamic(loadBoard, { loading: viewLoading });
 const TaskCalendar = dynamic(loadCalendar, { loading: viewLoading });
 const NotificationList = dynamic(loadNotices, { loading: viewLoading });
+const ExpeditionList = dynamic(loadExpeditions, { loading: viewLoading });
+const NewExpeditionPanel = dynamic(loadNewExpedition);
+const NewTaskPanel = dynamic(loadNewTask);
 const SignatureList = dynamic(loadSignatures, { loading: viewLoading });
 import { useAbsentToday, withAbsence } from './absent-today';
 import './task-workspace.css';
 
 type Catalog = {
-  workflow: NewTaskCatalog['workflow'];
-  taskTypes: { id: string; code: string; name: string; customFields?: readonly LawTaskCustomField[] }[];
+  workflow: null | { stages: { code: string; name: string; terminal: boolean }[] };
+  taskTypes: { id: string; code: string; name: string }[];
 };
 
 type Choices = { query: string; selection: RowSelectionState; groups: Record<string, boolean> };
@@ -102,18 +104,19 @@ function Workspaces({ allowed }: { allowed: Allowed }) {
   const spacesQuery = useWorkspaces();
   const spaces = spacesQuery.data ?? null;
   const failed = spacesQuery.isError && !spaces;
-  const [chosen, setChosen] = useState('');
+  const entryParams = useSearchParams();
+  // `?espaco=todos` (indicadores do Início): os números de lá somam todos os espaços, e a lista abre no mesmo escopo.
+  const [chosen, setChosen] = useState(() => (entryParams.get('espaco') === 'todos' ? LAW_ALL_SPACES : ''));
   const [running, setRunning] = useState(false);
   // Um clique em Quadro, Calendário ou Nova expedição no menu lateral reabre a lista na visão pedida.
-  const entryParams = useSearchParams();
   // A paleta de comandos (Etapa 4i) também chega aqui com `?q=TAR-…&abrir=<id>`, inclusive com esta página já aberta.
-  const listEntry = ['visao', 'nova', 'q', 'abrir'].map((name) => entryParams.get(name) ?? '').join('|');
+  const listEntry = ['visao', 'nova', 'q', 'abrir', 'de', 'ate', 'ordem'].map((name) => entryParams.get(name) ?? '').join('|');
 
 
   if (failed) {
     return (
       <Notice title="Não foi possível carregar os espaços de trabalho" alert>
-        <Button onClick={() => void spacesQuery.refetch()}>Tentar novamente</Button>
+        <Button action="retry" onClick={() => void spacesQuery.refetch()}>Tentar novamente</Button>
       </Notice>
     );
   }
@@ -166,8 +169,15 @@ function ViewSwap({ children }: { children: ReactNode }) {
   );
 }
 
-function viewFromParam(value: string | null): 'tasks' | 'board' | 'calendar' {
-  return value === 'quadro' ? 'board' : value === 'calendario' ? 'calendar' : 'tasks';
+function viewFromParam(value: string | null): 'tasks' | 'board' | 'calendar' | 'signatures' {
+  return value === 'quadro' ? 'board' : value === 'calendario' ? 'calendar' : value === 'assinaturas' ? 'signatures' : 'tasks';
+}
+
+/** `?de=AAAA-MM-DD&ate=AAAA-MM-DD`: a lista já filtrada pelo prazo, como o indicador do Início a contou. */
+function entryFilters(params: Pick<URLSearchParams, 'get'>): Partial<TaskFilters> {
+  const day = (name: string) => (/^\d{4}-\d{2}-\d{2}$/.test(params.get(name) ?? '') ? params.get(name)! : '');
+  // Quem chega por uma busca (`q`) procura algo certo, que pode já estar concluído.
+  return { finished: Boolean(params.get('q')?.trim()), dueFrom: day('de'), dueTo: day('ate'), sort: params.get('ordem') === 'prazo' ? 'due' : '' };
 }
 
 /** Junta os catálogos dos espaços pelo código, para os filtros da lista com todos os espaços. */
@@ -179,8 +189,9 @@ function mergeCatalogs(catalogs: readonly Catalog[]): Catalog | null {
 }
 
 function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskListProps) {
-  useEffect(() => { void Promise.all([loadBoard(), loadCalendar(), loadNotices(), loadSignatures()]); }, []);
+  useEffect(() => { void Promise.all([loadBoard(), loadCalendar(), loadExpeditions(), loadNotices(), loadSignatures(), loadNewExpedition(), loadNewTask()]); }, []);
   const absent = useAbsentToday();
+  const queryClient = useQueryClient();
   const { session, authorization } = useLawSession();
   const base = spaceBase(spaceId);
   // Todos os espaços (REI-830): a lista, as assinaturas e os avisos leem do agregado; cada escrita vai para o espaço
@@ -196,11 +207,14 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
   const initialQ = params.get('q')?.trim() ?? '';
   const wantsNewExpedition = params.get('nova') === 'expedicao';
   const [newHandled, setNewHandled] = useState(false);
-  const [filters, setFilters] = useState<TaskFilters>(() => ({ ...emptyFilters, q: initialQ }));
+  const [filters, setFilters] = useState<TaskFilters>(() => ({ ...emptyFilters, q: initialQ, ...entryFilters(params) }));
   const [search, setSearch] = useState(initialQ);
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions' | 'signatures' | 'notices'>(() => aggregate ? 'tasks' : viewFromParam(params.get('visao')));
+  const [view, setView] = useState<'tasks' | 'board' | 'calendar' | 'expeditions' | 'signatures' | 'notices'>(() => {
+    const asked = viewFromParam(params.get('visao'));
+    return aggregate && asked !== 'signatures' ? 'tasks' : asked;
+  });
   const setWidth = (width: ListWidth) => {
     const next = { ...localDisplay, width };
     setLocalDisplay(next);
@@ -217,7 +231,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
   const list = searchPending ? null : loadedList;
   const error = searchPending ? null : loadError;
   const pending = requestPending || searchPending;
-  const signatures = useSignatures(base, list);
+  const signatures = useSignatures(base, list, true);
   const waiting = signatures.items?.length ?? 0;
   const notifications = useNotifications(base, list);
   const unread = notifications.list?.unread ?? 0;
@@ -301,12 +315,14 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
   const adding = canCreate && (!canAssign || creationCandidates) ? { members: canAssign ? creationCandidates : null } : undefined;
   const selected = selectedRows;
   const filtering = hasFilters(filters) || search.trim() !== '';
+  const hidesFinished = !filters.finished && !filters.stage;
   // O filtro de responsável lista as pessoas de um espaço: no agregado ele fica de fora.
   const filterMembers = aggregate ? null : members;
   const activeFilters = [
     search.trim() && `Busca: ${search.trim()}`,
     filters.mine && 'Minhas tarefas',
-    filters.pending && 'Aguardando confirmação',
+    filters.pending && 'Responsável a confirmar',
+    filters.finished && 'Com as concluídas',
     filters.due === 'overdue' && 'Vencidas',
     filters.due === 'today' && 'Vencendo hoje',
     filters.dueFrom && `Prazo a partir de: ${filters.dueFrom.split('-').reverse().join('/')}`,
@@ -329,6 +345,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
   );
 
   const views = (
+    <div className="tasks-heading-bar">
     <div className="tasks-views" role="group" aria-label="Visão da lista">
       {([['tasks', 'Tarefas'], ['board', 'Quadro'], ['calendar', 'Calendário'], ['expeditions', 'Expedições'],
         ['signatures', waiting ? `Assinaturas (${waiting})` : 'Assinaturas'],
@@ -353,12 +370,40 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
         );
       })}
     </div>
+    {allowed('work.create') && (
+      <div className="tasks-create">
+        <Button action="create" isDisabled={running || !canCreate || !catalog?.workflow || (canAssign && !creationCandidates)} onClick={() => setCreating('task')}>Nova tarefa</Button>
+        <Button action="create" className="act-main" isDisabled={running || !canCreate || (canAssign && !creationCandidates)} onClick={() => setCreating('expedition')}>Nova expedição</Button>
+      </div>
+    )}
+    </div>
+  );
+
+  function created() {
+    reload();
+    // A lista de expedições lê por conta própria; fora dela não há leitura a repetir.
+    void queryClient.invalidateQueries({ predicate: ({ queryKey }) => String(queryKey[1]).includes('/expedition-list') });
+  }
+
+  /* Os painéis saem animados: o AnimatePresence os mantém na página até o fim da saída (Dialog do @fokus/ui). */
+  const creation = (
+    <AnimatePresence>
+      {creating === 'task' && canCreate && catalog && (
+        <NewTaskPanel key="new-task" spaceId={spaceId} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
+          onCreated={created} onClose={() => setCreating(null)} />
+      )}
+      {creating === 'expedition' && canCreate && (
+        <NewExpeditionPanel key="new-expedition" spaceId={spaceId} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
+          onCreated={created} onClose={() => setCreating(null)} />
+      )}
+    </AnimatePresence>
   );
 
   if (view === 'signatures') {
     return (
       <div className="tasks-panel">
         {views}
+        {creation}
         <ViewSwap>
           <SignatureList spaceId={spaceId} items={signatures.items} failed={signatures.failed} canSign={allowed('work.update')}
             canConfigure={allowed('work.catalog.manage')} onRetry={signatures.reload}
@@ -372,13 +417,14 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
     return (
       <div className="tasks-panel">
         {views}
+        {creation}
         <ViewSwap>
           <NotificationList spaceId={spaceId} list={notifications.list} failed={notifications.failed} onChanged={notifications.reload}
             onOpenTask={(notice) => {
               // The task opens when it is on the page already; otherwise the list searches for its process.
               const row = rows.find((item) => item.id === notice.workItemId && (!aggregate || item.spaceId === notice.spaceId));
               switchView(() => setView('tasks'));
-              if (row) setOpened({ task: row }); else { setSearch(notice.cnj); setPage(1); }
+              if (row) setOpened({ task: row }); else { setSearch(notice.cnj); change({ finished: true }); }
             }} />
         </ViewSwap>
       </div>
@@ -389,6 +435,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
     return (
       <div className="tasks-panel">
         {views}
+        {creation}
         <ViewSwap>
           <ExpeditionList spaceId={spaceId} stages={stages}
             canChange={allowed('work.update')} canCancel={canAssign} adding={adding} />
@@ -413,11 +460,12 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
           </button>
           <button type="button" aria-pressed={filters.due === 'today'} onClick={() => change({ due: filters.due === 'today' ? '' : 'today' })}>Vencendo hoje</button>
           <button type="button" aria-pressed={filters.pending} onClick={() => change({ pending: !filters.pending })}>
-            Aguardando confirmação {list && <b>{list.quickCounts.pendingConfirmation}</b>}
+            Responsável a confirmar {list && <b>{list.quickCounts.pendingConfirmation}</b>}
           </button>
+          <button type="button" aria-pressed={filters.finished} onClick={() => change({ finished: !filters.finished })}>Mostrar concluídas</button>
           <hr className="tool-menu__sep" />
           <button type="button" aria-expanded={filtersOpen} aria-controls="task-filters" onClick={() => setFiltersOpen((value) => !value)}>Mais filtros</button>
-          {filtering && <button type="button" onClick={clearFilters}>Limpar filtros</button>}
+          {filtering && <button className="fs-btn act-clear" type="button" onClick={clearFilters}>Limpar filtros</button>}
         </ToolMenu>
         <ToolMenu label="Display">
           <ColumnMenu columns={preferences.columns} disabled={!loaded} onChange={(columns) => update({ ...preferences, columns })} />
@@ -430,13 +478,6 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
             Largura: {localDisplay.width === 'standard' ? 'padrão' : 'ampla'}
           </button>
         </ToolMenu>
-        {allowed('work.create') && (
-          <ToolMenu label="Nova">
-            <button type="button" data-close-menu disabled={!canCreate || !catalog?.workflow || (canAssign && !creationCandidates)} onClick={() => setCreating('task')}>Nova tarefa</button>
-            <button type="button" data-close-menu disabled={!canCreate || (canAssign && !creationCandidates)} onClick={() => setCreating('expedition')}>Nova expedição</button>
-            {aggregate && <p className="tool-menu__label tasks-scope-note">Para cadastrar, escolha o espaço de trabalho.</p>}
-          </ToolMenu>
-        )}
       </div>
 
       {aggregate && (
@@ -447,7 +488,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
 
       {candidateFailures.length > 0 && (
         <p className="tasks-alert" role="alert">Não foi possível carregar as pessoas disponíveis para atribuição.{' '}
-          <button type="button" className="fs-btn fs-btn-sm" onClick={retryCandidates}>Tentar novamente</button>
+          <button type="button" className="fs-btn act-retry act-sm" onClick={retryCandidates}>Tentar novamente</button>
         </p>
       )}
 
@@ -481,7 +522,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
         <div className="tasks-report" role="status">
           <p>{report.done} de {plural(report.total, 'tarefa atualizada', 'tarefas atualizadas')}.</p>
           {report.failures.length > 0 && <ul>{report.failures.map((failure) => <li key={failure.id}>{failure.title}: {failure.reason}.</li>)}</ul>}
-          <Button appearance="subtle" onClick={() => setReport(null)}>Fechar</Button>
+          <Button action="cancel" onClick={() => setReport(null)}>Fechar</Button>
         </div>
       )}
 
@@ -490,14 +531,18 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
         {!pending && error === 'failed' && (
           <Notice title={list ? 'Não foi possível atualizar a lista' : 'Não foi possível carregar as tarefas'} alert>
             <p>{list ? 'Os dados exibidos podem estar desatualizados.' : 'O serviço do Fokus Law não respondeu.'}</p>
-            <Button onClick={reload}>Tentar novamente</Button>
+            <Button action="retry" onClick={reload}>Tentar novamente</Button>
           </Notice>
         )}
         {!list && (pending || !error) && <LoadingState variant="list" label="Carregando tarefas…" />}
         {view !== 'calendar' && list && list.visibleTotal === 0 && <EmptyState illustration="tasks" title="Nenhuma tarefa"><p>Ainda não há tarefas visíveis para você {aggregate ? 'nos espaços da unidade' : 'neste espaço'}.</p></EmptyState>}
         {view !== 'calendar' && list && list.visibleTotal > 0 && list.total === 0 && (
-          <EmptyState illustration="search" title="Nenhuma tarefa corresponde à busca" action={<Button onClick={clearFilters}>Limpar filtros</Button>}>
-            <p>Altere a busca ou os filtros para ver outras tarefas.</p>
+          <EmptyState illustration="search" title={filtering ? 'Nenhuma tarefa corresponde à busca' : 'Nenhuma tarefa ativa'}
+            action={<>
+              {hidesFinished && <Button action="open" onClick={() => change({ finished: true })}>Mostrar concluídas</Button>}
+              {filtering && <Button action="clear" onClick={clearFilters}>Limpar filtros</Button>}
+            </>}>
+            <p>{hidesFinished ? 'As concluídas estão ocultas.' : ''}{filtering ? ' Altere a busca ou os filtros para ver outras tarefas.' : ''}</p>
           </EmptyState>
         )}
         {view === 'calendar' && (list || pending) && error !== 'forbidden' && (
@@ -505,10 +550,10 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
             <TaskCalendar spaceId={spaceId} filters={query} stamp={list} onOpen={(task) => setOpened({ task })} />
           </div>
         )}
-        {list && rows.length > 0 && view === 'board' && (
-          <TaskBoard spaceId={spaceId} rows={rows} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing}
-            onMoved={reload} onOpen={(task) => setOpened({ task })}
-            completionFields={(row) => (catalog?.taskTypes.find((type) => type.code === row.type.code)?.customFields ?? []).filter((field) => field.moment === 'complete')} />
+        {/* Sem linhas, o quadro fica enquanto oculta as concluídas: o Desfazer da última concluída depende dele. */}
+        {list && (rows.length > 0 || (hidesFinished && list.visibleTotal > 0)) && view === 'board' && (
+          <TaskBoard spaceId={spaceId} rows={rows} groups={list?.groups} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing} hidesFinished={hidesFinished}
+            onMoved={reload} onOpen={(task) => setOpened({ task })} />
         )}
         {list && rows.length > 0 && view === 'tasks' && (
           <fieldset className="tasks-lock" disabled={running} aria-busy={pending || refreshing}>
@@ -533,17 +578,8 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
 
       </fieldset>
 
-      {/* Os painéis saem animados: o AnimatePresence os mantém na página até o fim da saída (Dialog do @fokus/ui). */}
+      {creation}
       <AnimatePresence>
-      {creating === 'task' && canCreate && catalog && (
-        <NewTaskPanel key="new-task" spaceId={spaceId} catalog={catalog} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
-          onCreated={reload} onClose={() => setCreating(null)} />
-      )}
-      {creating === 'expedition' && canCreate && (
-        <NewExpeditionPanel key="new-expedition" spaceId={spaceId} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
-          onCreated={reload} onClose={() => setCreating(null)} />
-      )}
-
       {opened && 'task' in opened && (
         <TaskDetailPanel key="task-detail" spaceId={spaceOf(opened.task)}
           task={rows.find((row) => taskRowKey(row, aggregate) === taskRowKey(opened.task, aggregate)) ?? opened.task} stages={actionStages}
@@ -586,9 +622,9 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
         <footer className="tasks-footer">
           <span>Exibindo {list.items.length} de {plural(list.total, 'tarefa', 'tarefas')} · {list.pageSize} por página</span>
           <nav aria-label="Paginação">
-            <Button appearance="subtle" isDisabled={running || refreshing || pending || page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
+            <Button action="step" isDisabled={running || refreshing || pending || page <= 1} onClick={() => setPage(page - 1)}>Anterior</Button>
             <span>Página {page} de {lastPage}</span>
-            <Button appearance="subtle" isDisabled={running || refreshing || pending || page >= lastPage} onClick={() => setPage(page + 1)}>Próxima</Button>
+            <Button action="step" isDisabled={running || refreshing || pending || page >= lastPage} onClick={() => setPage(page + 1)}>Próxima</Button>
           </nav>
         </footer>
       )}

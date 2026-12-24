@@ -2,11 +2,13 @@
 
 import { Button, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useCallback, useState, type FormEvent } from 'react';
 import type { LawSector, LawSectorHealth, LawSectorInput, LawUnitMember } from '@fokus/contracts';
 import { LawApiError, lawSend } from '../../../lib/law-api';
-import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey, spaceMembersQuery, useWorkspaces } from '../../../lib/law-query';
+import { invalidateLaw, lawQuery, spaceMembersQuery, useWorkspaces } from '../../../lib/law-query';
 import { useLawSession } from '../../session-context';
+import { ACTS_PATH, keepActs, useActs, type ActRules } from '../../tasks/act-catalog';
 import '../../tasks/tasks.css';
 import './sectors.css';
 
@@ -16,6 +18,7 @@ const healthClasses: Record<LawSectorHealth, string> = { complete: 'sectors-tag-
 const failures: Record<string, string> = {
   sector_name_taken: 'Já existe um setor com esse nome.',
   sector_in_use: 'Este setor já aparece em expedições: o nome não pode mudar. Arquive-o e crie outro, se for o caso.',
+  sector_is_entry: 'Este é o setor inicial dos processos. Escolha outro em "Movimentação dos processos" antes de arquivar.',
   invalid_person: 'Escolha apenas pessoas ativas da unidade.',
   invalid_sector: 'Confira o nome e as pessoas: responsável e suplente devem ser diferentes.',
   sector_not_found: 'O setor não existe mais. Atualize a página.',
@@ -51,9 +54,9 @@ export function SectorsWorkspace() {
     <PageShell className="tasks sectors">
       <header className="tasks-heading">
         <h1>Setores</h1>
-        <p>Cada setor tem responsável, suplente e fila. Todo cartório começa com Cartório e Gabinete. Um setor nunca é excluído: é arquivado.</p>
+        <p>Cada setor tem responsável, suplente e fila. Toda unidade começa com Cartório e Gabinete e cadastra os que precisar. Um setor nunca é excluído: é arquivado.</p>
       </header>
-      {allowed ? <><SectorsBoard /><MoveActs /></> : (
+      {allowed ? <SectorsBoard /> : (
         <StateCard title="Sem permissão para configurar os setores">
           <p>Somente a chefia e o administrador cadastram setores.</p>
         </StateCard>
@@ -80,7 +83,7 @@ function SectorsBoard() {
   const members: LawUnitMember[] = membersQuery.data ?? [];
 
   // Depois de uma edição, setores e membros vêm do servidor: mover pessoas de setor muda as duas listas.
-  const reload = useCallback(() => { void invalidateLaw(`${base}/sectors`); void invalidateLaw(`${base}/members`); }, [base]);
+  const reload = useCallback(() => { void invalidateLaw(`${base}/sectors`); void invalidateLaw(`${base}/members`); void invalidateLaw(ACTS_PATH); void invalidateLaw('/process-sectors'); }, [base]);
   if (failed || (spaces.isError && !spaces.data) || spaces.data?.length === 0) return <p className="panel-error" role="alert">Não foi possível carregar os setores.</p>;
   if (!sectors) return <LoadingState variant="list" label="Carregando os setores…" count={4} />;
 
@@ -100,7 +103,7 @@ function SectorsBoard() {
         <nav className="sectors-list fs-card" aria-label="Setores cadastrados">
           <div className="sectors-list__head">
             <h2>Setores</h2>
-            <Button appearance="primary" onClick={() => setSelected('new')}>Novo setor</Button>
+            <Button action="create" onClick={() => setSelected('new')}>Novo setor</Button>
           </div>
           <ul>
             {[...active, ...archived].map((sector) => (
@@ -118,6 +121,7 @@ function SectorsBoard() {
           elsewhere={placedElsewhere(sectors, members, creating ? null : current?.id ?? null)}
           onSaved={(id) => { setSelected(id); reload(); }} onArchived={() => { setSelected(''); reload(); }} />
       </div>
+      <EntrySector />
     </>
   );
 }
@@ -198,7 +202,7 @@ function SectorEditor({ spaceId, sector, members, elsewhere, onSaved, onArchived
       {body.responsibleSubject && body.responsibleSubject === body.deputySubject && <span className="panel-error">Responsável e suplente devem ser pessoas diferentes.</span>}
       <section aria-label="Fila do setor">
         <h3>Fila do setor</h3>
-        <p className="sectors-note">Ordem em que as tarefas do setor são distribuídas.</p>
+        <p className="sectors-note">A tarefa do setor vai para quem teve menos pontos nos últimos 30 dias. A ordem da fila só desempata.</p>
         {draft.queue.length === 0 ? <p className="sectors-note">A fila está vazia.</p> : (
           <ol className="sectors-queue">
             {draft.queue.map((subject, index) => (
@@ -208,9 +212,9 @@ function SectorEditor({ spaceId, sector, members, elsewhere, onSaved, onArchived
                 <span className="sectors-queue__role">{subject === draft.responsible ? 'responsável' : subject === draft.deputy ? 'suplente' : 'membro'}</span>
                 {!archived && (
                   <>
-                    <Button appearance="subtle" onClick={() => move(index, -1)} isDisabled={index === 0} aria-label={`Subir ${nameOf(subject)} na fila`}>Subir</Button>
-                    <Button appearance="subtle" onClick={() => move(index, 1)} isDisabled={index === draft.queue.length - 1} aria-label={`Descer ${nameOf(subject)} na fila`}>Descer</Button>
-                    <Button appearance="subtle" onClick={() => setDraft({ ...draft, queue: draft.queue.filter((item) => item !== subject) })} aria-label={`Retirar ${nameOf(subject)} da fila`}>Retirar</Button>
+                    <Button action="step" onClick={() => move(index, -1)} isDisabled={index === 0} aria-label={`Subir ${nameOf(subject)} na fila`}>Subir</Button>
+                    <Button action="step" onClick={() => move(index, 1)} isDisabled={index === draft.queue.length - 1} aria-label={`Descer ${nameOf(subject)} na fila`}>Descer</Button>
+                    <Button action="delete" onClick={() => setDraft({ ...draft, queue: draft.queue.filter((item) => item !== subject) })} aria-label={`Retirar ${nameOf(subject)} da fila`}>Retirar</Button>
                   </>
                 )}
               </li>
@@ -223,7 +227,7 @@ function SectorEditor({ spaceId, sector, members, elsewhere, onSaved, onArchived
               <option value="">Escolha uma pessoa</option>
               {available.map((member) => <option key={member.subject} value={member.subject} disabled={blocked(member)}>{optionLabel(member)}</option>)}
             </select>
-            <Button isDisabled={!pick} onClick={() => { setDraft({ ...draft, queue: [...draft.queue, pick] }); setPick(''); }}>Incluir na fila</Button>
+            <Button action="add" isDisabled={!pick} onClick={() => { setDraft({ ...draft, queue: [...draft.queue, pick] }); setPick(''); }}>Incluir na fila</Button>
           </div>
         )}
       </section>
@@ -231,46 +235,42 @@ function SectorEditor({ spaceId, sector, members, elsewhere, onSaved, onArchived
       {error && <p className="panel-error" role="alert">{error}</p>}
       {!archived && (
         <div className="sectors-actions">
-          {sector && <Button isDisabled={saving} onClick={() => void run(async () => { await lawSend('DELETE', `${base}/${encodeURIComponent(sector.id)}`); onArchived(); })}>Arquivar</Button>}
-          <Button type="submit" appearance="primary" isDisabled={saving || !valid}>Salvar</Button>
+          {sector && <Button action="interrupt" isDisabled={saving} onClick={() => void run(async () => { await lawSend('DELETE', `${base}/${encodeURIComponent(sector.id)}`); onArchived(); })}>Arquivar</Button>}
+          <Button action="confirm" type="submit" isDisabled={saving || !valid}>Salvar</Button>
         </div>
       )}
     </form>
   );
 }
 
-const ACTS_PATH = '/sector-move-acts';
-
-/** Atos que movem o processo do Gabinete para o Cartório (REI-683). Valem para modelos e para nova consulta ao DataJud. */
-function MoveActs() {
-  const query = useQuery(lawQuery<{ acts: Array<{ act: string; enabled: boolean }> }>(ACTS_PATH));
-  const acts = query.data?.acts ?? null;
-  const [draft, setDraft] = useState('');
+/** Atos que movem o processo, cada um para o seu setor, e o setor inicial (REI-932). Valem para modelos e para nova consulta ao DataJud. */
+/** O setor inicial dos processos. Para onde cada ato os leva fica em Expedições > Atos. */
+function EntrySector() {
+  const query = useActs();
+  const { authorization } = useLawSession();
   const [message, setMessage] = useState<string | null>(null);
-  async function save(next: Array<{ act: string; enabled: boolean }>) {
+  if (!query.data) return query.isError ? <p className="panel-error" role="alert">Não foi possível carregar o setor inicial.</p> : null;
+  const { sectors, entrySectorId } = query.data;
+  async function changeEntry(sectorId: string) {
     setMessage(null);
     try {
-      await lawSend('PUT', ACTS_PATH, { acts: next });
-      getLawQueryClient().setQueryData(lawQueryKey(ACTS_PATH), { acts: next });
-    } catch { setMessage('Não foi possível salvar. Confira se o ato já não está na lista.'); }
+      const response = await lawSend('PUT', '/process-sectors/entry', { sectorId });
+      keepActs(await response.json() as Pick<ActRules, 'sectors' | 'entrySectorId'>);
+      void invalidateLaw('/process-sectors');
+    } catch { setMessage('Não foi possível trocar o setor inicial. Atualize a página.'); }
   }
-  if (!acts) return query.isError ? <p className="panel-error" role="alert">Não foi possível carregar os atos.</p> : null;
   return (
-    <section className="tasks-panel sectors-acts" aria-label="Atos que movem o processo">
-      <h2>Atos que movem o processo para o Cartório</h2>
-      <p className="panel-note">Quando um modelo ou uma nova consulta ao DataJud traz um destes atos, o processo vai do Gabinete para o Cartório. O caminho inverso é sempre manual.</p>
-      <ul className="sectors-acts-list">
-        {acts.map((item) => (
-          <li key={item.act}>
-            <label><input type="checkbox" checked={item.enabled} onChange={() => void save(acts.map((entry) => entry.act === item.act ? { ...entry, enabled: !entry.enabled } : entry))} /> {item.act}</label>
-            {acts.length > 1 && <Button onClick={() => void save(acts.filter((entry) => entry.act !== item.act))} aria-label={`Retirar ${item.act}`}>Retirar</Button>}
-          </li>
-        ))}
-      </ul>
-      <form onSubmit={(event: FormEvent) => { event.preventDefault(); const name = draft.trim(); if (name) { void save([...acts, { act: name, enabled: true }]); setDraft(''); } }}>
-        <input value={draft} maxLength={80} placeholder="Outro ato, como Decisão" aria-label="Novo ato" onChange={(event) => setDraft(event.target.value)} />
-        <Button type="submit">Adicionar ato</Button>
-      </form>
+    <section className="tasks-panel sectors-acts" aria-label="Movimentação dos processos">
+      <h2>Movimentação dos processos</h2>
+      <label className="sectors-entry">Setor inicial
+        <select value={entrySectorId ?? ''} aria-describedby="sectors-entry-help" onChange={(event) => void changeEntry(event.target.value)}>
+          {!entrySectorId && <option value="">Nenhum setor ativo</option>}
+          {sectors.map((sector) => <option key={sector.id} value={sector.id}>{sector.name}</option>)}
+        </select>
+      </label>
+      <p className="panel-note" id="sectors-entry-help">Onde está o processo que nunca foi movido. A troca vale também para os que já estão no Acervo sem movimentação.</p>
+      {authorization?.permissions.includes('work.catalog.manage')
+        && <p className="panel-note">O setor para onde cada ato leva o processo fica em <Link href="/expedicoes/configuracao/atos">Expedições, Atos</Link>.</p>}
       {message && <p className="panel-error" role="alert">{message}</p>}
     </section>
   );

@@ -14,8 +14,8 @@
 .analytics__total th, .analytics__total td { font-weight: 600; }
 
 .analytics__tabs { display: flex; gap: 6px; }
-.analytics__tabs button { padding: 4px 10px; border: 1px solid light-dark(#E6E3EA, oklch(0.321 0.009 305.4)); border-radius: var(--law-radius-sm); background: light-dark(#fff, oklch(0.245 0.012 300)); color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font: inherit; font-size: 12px; cursor: pointer; }
-.analytics__tabs button[aria-pressed='true'] { background: light-dark(#ECE6F3, oklch(0.313 0.017 306.7)); border-color: light-dark(#D9CFE8, oklch(0.351 0.032 303.8)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); font-weight: 600; }
+.analytics__tabs button { padding: 4px 10px; border: 1px solid light-dark(#E6E3EA, oklch(0.321 0.028 250)); border-radius: var(--law-radius-sm); background: light-dark(#fff, oklch(0.262 0.028 250)); color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font: inherit; font-size: 12px; cursor: pointer; }
+.analytics__tabs button[aria-pressed='true'] { background: light-dark(#ECE6F3, oklch(0.313 0.028 250)); border-color: light-dark(#D9CFE8, oklch(0.351 0.032 303.8)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); font-weight: 600; }
 .analytics__toolbar .analytics__status { flex: 1; text-align: right; }
 .analytics__panel { left: auto; right: 0; }
 /* Linguagem da Central aprovada: indicadores com cubos, colunas sobre trilha cinza e lista com pontos. */
@@ -28,20 +28,19 @@
 .analytics__indicator dt { font-size: 12px; color: var(--law-ink-soft); }
 .analytics__indicator-row { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 18px; }
 .analytics__indicator dd { margin: 0; font-size: 28px; font-weight: 600; line-height: 1; }
-.analytics__indicator dd.analytics__indicator--red, .analytics__indicator--red { color: light-dark(#B0463A, oklch(0.721 0.141 29.1)); }
+.analytics__indicator dd.analytics__indicator--red, .analytics__indicator--red { color: var(--law-err-ink); }
 .analytics__cubes { display: grid; grid-template-columns: repeat(10, 6px); gap: 2px; }
 @media (max-width: 1100px) { .analytics__card--breakdown, .analytics__card--table { grid-column: 1 / -1; } .analytics__indicators { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .analytics__card--indicators { animation: none; }
 .analytics__indicator:hover, .analytics__indicator:focus-visible { transform: translateY(-2px); }
 .analytics__indicator:focus-visible { outline: 2px solid light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); outline-offset: 2px; }
-.analytics__live { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: light-dark(#5F6D1A, oklch(0.741 0.106 118.8)); animation: analytics-pulse 1.6s ease-in-out 2; }
+.analytics__live { display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--law-ok); animation: analytics-pulse 1.6s ease-in-out 2; }
 .analytics__indicator dd { font-family: var(--law-font-display); font-size: var(--law-fs-number-xl); line-height: 40px; font-weight: 400; letter-spacing: .02em; color: var(--law-text-main); }
 .analytics__indicator dd.analytics__indicator--red, .analytics__indicator--red { color: var(--law-text-error); }
 .analytics__stamp { font-family: var(--law-font-text); font-size: 12px; line-height: 16px; color: var(--law-text-support); }
 
 /* Regras vindas de charts.css (REI-777): só este componente as desenha, então carregam com ele. */
 .analytics .analytics__card--indicators { background: transparent; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-.analytics .analytics__indicators .analytics__indicator { background: light-dark(rgb(255 255 255 / .68), oklch(0.245 0.012 300 / 0.68)); border: 1px solid light-dark(rgb(255 255 255 / .9), oklch(0.245 0.012 300 / 0.9)); box-shadow: 0 1px 2px light-dark(rgb(59 31 92 / .06), oklch(0.12 0.03 301.7 / 0.132)), 0 10px 28px light-dark(rgb(59 31 92 / .07), oklch(0.12 0.03 301.7 / 0.154)); backdrop-filter: blur(14px) saturate(1.15); -webkit-backdrop-filter: blur(14px) saturate(1.15); }
 .analytics .analytics__card--indicators:hover, .analytics .analytics__card--indicators:focus-within { box-shadow: none; }
 .analytics__dash { grid-template-columns: repeat(12, minmax(0, 1fr)); }
 .analytics__card--breakdown, .analytics__card--trend { grid-column: span 7; }

@@ -142,7 +142,8 @@ class WorkflowExecution(unittest.TestCase):
                 recovery_due = (outcomes.get('switch') == 'failure'
                                 or (outcomes.get('switch') == 'success' and 'failure' in (
                                     outcomes.get('services'), outcomes.get('release'))))
-                if (name == RECOVER and not recovery_due) or (status and name not in {REPORT, RECOVER}):
+                if ((name == RECOVER and not recovery_due)
+                        or (status and name not in {REPORT, RECOVER, 'Tear down WireGuard'})):
                     if identifier: outcomes[identifier[1]] = 'skipped'
                     continue
                 if name == REPORT:
@@ -172,7 +173,8 @@ class WorkflowExecution(unittest.TestCase):
         self.assertFalse(any('rollback' in word for event in events for word in event))
         self.assertEqual(sum(event[:3] == ['sudo', '-n', '--'] for event in events), 1)
         self.assertFalse(any('restart' in word for event in events for word in event))
-        self.assertEqual(completed[-4:], [ACTIVATE, VERIFY, 'Purge Cloudflare cache', REPORT])
+        self.assertEqual(completed[-5:], [ACTIVATE, VERIFY, 'Purge Cloudflare cache', REPORT,
+                                          'Tear down WireGuard'])
 
     def test_every_preflight_failure_prevents_schema_source_and_purge(self):
         for scenario in ('ssh_failure', 'missing', 'inactive', 'divergent', 'no_reload',
@@ -181,7 +183,7 @@ class WorkflowExecution(unittest.TestCase):
             with self.subTest(scenario=scenario):
                 events, completed, status = self.exercise(scenario)
                 self.assertNotEqual(status, 0)
-                self.assertEqual(completed, [PREFLIGHT, REPORT])
+                self.assertEqual(completed, [PREFLIGHT, REPORT, 'Tear down WireGuard'])
                 self.assertTrue(events, "The actual guard command must reach the double")
                 self.assertFalse(any(event[0] in ('workflow-ssh', 'scp', 'rsync', 'purge') for event in events))
                 self.assertFalse(any(event[:3] == ['sudo', '-n', '--'] for event in events))
@@ -191,7 +193,7 @@ class WorkflowExecution(unittest.TestCase):
             with self.subTest(scenario=scenario):
                 events, completed, status = self.exercise(scenario)
                 self.assertNotEqual(status, 0)
-                self.assertEqual(completed[-3:], [ACTIVATE, RECOVER, REPORT])
+                self.assertEqual(completed[-4:], [ACTIVATE, RECOVER, REPORT, 'Tear down WireGuard'])
                 self.assertIn('rsync', [event[0] for event in events])
                 self.assertNotIn(['purge'], events)
                 self.assertLessEqual(sum(event[:3] == ['sudo', '-n', '--'] for event in events), 2)
@@ -202,7 +204,7 @@ class WorkflowExecution(unittest.TestCase):
             with self.subTest(scenario=scenario):
                 events, completed, status = self.exercise(scenario)
                 self.assertNotEqual(status, 0)
-                self.assertEqual(completed[-2:], [RECOVER, REPORT])
+                self.assertEqual(completed[-3:], [RECOVER, REPORT, 'Tear down WireGuard'])
                 self.assertIn(['previous-http-verify'], events)
                 self.assertNotIn(['purge'], events)
                 self.assertIn("Previous sealed release verified; original publication remains failed.", self.report)
@@ -212,7 +214,7 @@ class WorkflowExecution(unittest.TestCase):
             with self.subTest(scenario=scenario):
                 events, completed, status = self.exercise(scenario)
                 self.assertNotEqual(status, 0)
-                self.assertEqual(completed[-2:], [RECOVER, REPORT])
+                self.assertEqual(completed[-3:], [RECOVER, REPORT, 'Tear down WireGuard'])
                 self.assertNotIn(['purge'], events)
                 self.assertIn("Recovery is not confirmed; operator verification is required.", self.report)
                 self.assertNotIn("Previous sealed release verified;", self.report)
@@ -220,7 +222,8 @@ class WorkflowExecution(unittest.TestCase):
     def test_schema_failure_does_not_activate_or_continue_publication(self):
         events, completed, status = self.exercise('schema_failure')
         self.assertNotEqual(status, 0)
-        self.assertEqual(completed[-2:], ['Verify Law schema before publishing application code', REPORT])
+        self.assertEqual(completed[-3:], ['Verify Law schema before publishing application code', REPORT,
+                                          'Tear down WireGuard'])
         self.assertFalse(any(event[0] in ('scp', 'rsync', 'purge') for event in events))
         self.assertFalse(any(event[:3] == ['sudo', '-n', '--'] for event in events))
 
@@ -263,23 +266,27 @@ class WorkflowExecution(unittest.TestCase):
         self.assertIn("needs.isolated-release-validation.result == 'success'", production)
         self.assertIn('    needs: [validate, classify, isolated-release-validation]\n', production)
         self.assertNotIn('continue-on-error', production)
-        self.assertEqual(production.count('always()'), 1)
+        self.assertEqual(production.count('always()'), 2)
         self.assertIn('if: ${{ always() }}', production.split('- name: ' + REPORT)[1])
         self.assertNotIn('restart', production)
         steps = deployment_steps()
         names = [step[0] for step in steps]
-        self.assertEqual(names[:8], ['Generate immutable assets and one-shot deploy payload',
+        self.assertEqual(names[:9], ['Generate immutable assets and one-shot deploy payload',
                                    'Install PHP dependencies for the sealed release',
                                    'Require exact main revision and latest successful Linux validation',
                                    'Require verifiable deployment prerequisites',
+                                   'Reach the server through WireGuard',
                                    'Configure SSH', 'Seal inactive release at the remote root', PREFLIGHT,
                                    'Verify Law schema before publishing application code'])
-        self.assertEqual(names[-5:], [ACTIVATE, VERIFY, RECOVER, 'Purge Cloudflare cache', REPORT])
+        self.assertEqual(names[-6:], [ACTIVATE, VERIFY, RECOVER, 'Purge Cloudflare cache', REPORT,
+                                      'Tear down WireGuard'])
         self.assertNotIn('Block legacy in-place publication', names)
         self.assertNotIn('Sync application source', names)
         scripts = {name: script for name, script, _body in steps}
         self.assertEqual(scripts[PREFLIGHT], 'python3 deploy/fpm_guard_cli.py preflight\n')
         self.assertEqual(scripts[ACTIVATE], 'python3 deploy/fpm_guard_cli.py activate\n')
+        self.assertEqual(scripts['Reach the server through WireGuard'], 'python3 deploy/wireguard_ci.py up\n')
+        self.assertEqual(scripts['Tear down WireGuard'], 'python3 deploy/wireguard_ci.py down\n')
         self.assertIn(':$DEPLOY_PATH/releases/$EXPECTED_RELEASE/', scripts['Transfer sealed release into a new directory'])
         self.assertNotIn(':$DEPLOY_PATH/"', scripts['Transfer sealed release into a new directory'])
         self.assertIn('atomic_publisher.py\' switch', scripts['Switch the current symlink atomically'])
@@ -288,8 +295,8 @@ class WorkflowExecution(unittest.TestCase):
         self.assertLess(names.index('Transfer sealed release into a new directory'), names.index(ACTIVATE))
         self.assertLess(names.index(VERIFY), names.index('Purge Cloudflare cache'))
         for name, _, body in steps:
-            if name == RECOVER:
-                self.assertIn(RECOVERY_CONDITION, body)
+            if name in (RECOVER, 'Tear down WireGuard'):
+                self.assertIn(RECOVERY_CONDITION if name == RECOVER else 'always()', body)
             elif name != REPORT:
                 self.assertNotRegex(body, r'(?m)^        if:', name)
         purge = scripts['Purge Cloudflare cache']
@@ -301,7 +308,9 @@ class WorkflowExecution(unittest.TestCase):
         self.assertIn('--connect-timeout 10', purge)
         # Setup performs only a remote no-op before preflight; the exact body is
         # separately pinned to the preserved main source by WorkflowContract.
-        self.assertIn('"$DEPLOY_USER@$DEPLOY_HOST" exit', steps[4][1])
+        configure = next(script for name, script, _body in steps if name == 'Configure SSH')
+        self.assertIn('"$DEPLOY_USER@$DEPLOY_HOST" exit', configure)
+        self.assertIn('wireguard_ci.py remap-known-hosts', configure)
         self.assertIn("run: python3 -m unittest discover -s tests/Deployment -p 'test_fpm*.py' -v", workflow)
 
     def test_cloudflare_purge_retries_transport_and_not_http_status(self):

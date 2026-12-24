@@ -8,13 +8,14 @@ Visão geral do trabalho da unidade, com as tarefas abertas, vencidas, com prazo
 ## Tarefas e expedições
 A tela alterna entre **Tarefas** e **Expedições** e tem três visões da mesma lista: **Lista**, **Quadro** (colunas por etapa) e **Calendário** (pelo prazo).
 
-- **Expedições:** uma linha por expedição visível, com processo, determinação, origem, prioridade, situação, andamento, tarefas vencidas, vencendo hoje, aguardando confirmação e próximo prazo. Filtros por busca, "minhas", prazo, pendência, etapa e prioridade; ordenação por atenção (padrão), prazo ou criação.
+- **Expedições:** uma linha por expedição visível, com processo, determinação, documento com o número gerado, origem, prioridade, etapa em que está (número, total e a tarefa da vez), situação, andamento, tarefas vencidas, vencendo hoje, responsáveis a confirmar e próximo prazo. No celular, cada expedição e cada tarefa é um cartão, sem rolagem para o lado. Filtros por busca, "minhas", prazo, pendência, etapa e prioridade; ordenação por atenção (padrão), prazo ou criação.
 - **Tarefas:** agrupadas pela expedição, ordenadas pela pontuação de prioridade da unidade ou pelo prazo.
 - O sigilo do processo vale dentro de cada consulta: linhas, busca, totais e contadores nunca revelam itens de processo que o perfil não vê.
+- **Concluídas e canceladas ficam ocultas** em todas as visões. Para vê-las, use **Filtros > Mostrar concluídas**. Escolher uma etapa no filtro mostra o que há nela, e quem chega por uma busca já vê tudo.
 - A escolha de colunas, densidade e largura fica no navegador; os filtros não ficam guardados.
 
 ## Nova expedição e nova tarefa
-Em painéis laterais sobre a lista: **Nova expedição** a partir de um modelo e **Nova tarefa avulsa**. A expedição exige o número do processo, a origem, a prioridade operacional, o título da determinação e uma ou mais tarefas com responsável ativo e prazo. O responsável precisa ter atribuição na unidade; indicar a pessoa exige a permissão de atribuir (`work.assign`). Prazos em dias úteis seguem a Agenda da unidade: um vencimento que cai em feriado passa ao próximo dia útil.
+Em painéis laterais sobre a lista: **Nova expedição** a partir de um modelo e **Nova tarefa avulsa**. A expedição exige o número do processo, o ato de origem, a prioridade operacional, o título da determinação e uma ou mais tarefas com responsável ativo e prazo. O responsável precisa ter atribuição na unidade; indicar a pessoa exige a permissão de atribuir (`work.assign`). O prazo de cada tarefa é contado como o modelo de tarefa mandar, em dias úteis ou corridos, tanto na expedição quanto na tarefa avulsa, pela Agenda da unidade. Nome e prazo vêm sempre do modelo de tarefa atual: se ele mudar, as próximas expedições já seguem a mudança, e as abertas continuam como nasceram. Um modelo de tarefa usado por um modelo de expedição ativo não pode ser arquivado. A tarefa incluída depois em uma expedição aberta também vem sempre de um modelo de tarefa.
 
 ## Detalhe da tarefa e da expedição
 Mostra os dados do processo (para quem tem `process.read`), a edição, o cancelamento e o histórico de etapas. Dá para incluir nova tarefa em expedição aberta; em expedição encerrada, a inclusão é recusada.
@@ -29,7 +30,17 @@ Cada mudança fica no histórico e na Auditoria, com quem a fez.
 A Central analítica: tarefas por situação do prazo em cada grupo, evolução das vencidas e proporção no prazo, com **Exportar CSV auditado**. Mostra somente itens visíveis ao perfil.
 
 ## Configuração (catálogo)
-Para quem gerencia o catálogo (`work.catalog.manage`): **Modelos** de expedição, **Espaços e etapas**, **Hierarquia de tipos** e **Origem**. O catálogo padrão é aplicado de forma explícita à unidade, não pela migração, e a ação consta na Auditoria.
+Para quem gerencia o catálogo (`work.catalog.manage`): **Modelos** de expedição, **Numeração** e **Atos**. Os tipos, o fluxo e os limites entre eles são estrutura interna e não aparecem no menu; as telas continuam no endereço delas para quem gerencia o catálogo. O catálogo padrão é aplicado de forma explícita à unidade, não pela migração, e a ação consta na Auditoria.
+
+**Modelos** monta a expedição como uma sequência de tarefas. A primeira nasce com a expedição; cada uma das seguintes é liberada quando a anterior termina, com o prazo contado da liberação, e as marcadas para o mesmo passo são feitas ao mesmo tempo. Cancelar uma tarefa também libera a próxima. Uma tarefa entra sempre, quando quem cria marca, ou conforme a resposta a uma pergunta do modelo, com opções escritas pela chefia. A resposta pode mudar na expedição até a sequência chegar à primeira tarefa que depende dela. A prioridade mínima e a subida por atraso são do modelo de expedição. O que está sendo montado fica em rascunho e só vale depois de publicado; **Como vai ficar** mostra as datas pela Agenda da unidade. Expedições abertas antes da sequência continuam com todas as tarefas liberadas.
+
+Na aba **Tarefas**, cada modelo de tarefa diz o nome, o prazo, os pontos e **quem faz**: uma pessoa ou um setor. No setor, a tarefa vai para quem teve menos pontos nos últimos 30 dias, com as tarefas concluídas ou não, para que terminar rápido não traga mais trabalho. Quem está afastado não recebe, e os dias de afastamento não contam: a comparação é de pontos por dia presente. A ordem da fila só desempata. Quem é indicado pelo sistema aparece como **Responsável a confirmar** até a chefia confirmar ou a pessoa começar: quem inicia ou conclui uma tarefa fica confirmado nela e nas outras da mesma expedição. Sem ninguém presente no setor, a tarefa vai para quem concluiu a primeira tarefa da expedição, já confirmada; se ainda não houve conclusão, fica sem responsável até alguém ser indicado. A tarefa de assinatura não segue essa regra: sem responsável, ela espera a indicação de quem assina. Modelos que ainda usam as regras antigas continuam funcionando, e a tela pede o setor ou a pessoa na próxima versão. A prioridade mínima e a subida por atraso do modelo de tarefa valem só para a tarefa avulsa.
+
+Só a tarefa marcada **É assinatura** oferece a etapa de assinatura; nas demais, a opção não aparece ao movimentar. Ela é assinada pelo responsável dela, seja qual for o perfil: ela já nasce em **Assinaturas** para essa pessoa e acompanha a troca de responsável. **Dar baixa** libera a próxima tarefa. **Devolver** reabre a tarefa anterior, com a mesma pessoa, o mesmo número de documento e o prazo contado de novo; quando ela termina, a assinatura volta a ser pedida.
+
+**Numeração** mostra a contagem de cada setor por tipo de documento (começa com Ofício; a chefia cria outros). A tarefa marcada com **Gera número ao concluir** gera o número na conclusão, pelo setor de quem conclui. O servidor não escolhe: quem não está em nenhum setor não conclui essa tarefa. A chefia, a magistrada e a administração escolhem o setor, já sugerido pelo setor da tarefa. A contagem volta a 1 em 1º de janeiro. Antes do primeiro número do ano, a chefia pode informar o último já usado. Um número nunca é reaproveitado: a tarefa reaberta mantém o seu, e o da expedição cancelada aparece como Cancelado. O número gerado aparece na coluna Documento da expedição. Na lista, o processo que o perfil não pode ver aparece como restrito.
+
+**Atos** é a lista única do que acontece no processo e dá início ao trabalho. Cada ato tem o setor para onde leva o processo (ou "Não move"), o modelo de expedição que sugere e os movimentos do CNJ que valem por ele. Um movimento do CNJ pertence a um ato só e decide antes do título do andamento. A nova expedição pede o ato de origem e já traz o modelo sugerido, que pode ser trocado. Renomear ou excluir um ato não altera as expedições que já existem.
 
 ## Permissões
 | Ação | Permissão |
@@ -37,7 +48,7 @@ Para quem gerencia o catálogo (`work.catalog.manage`): **Modelos** de expediç�
 | Ver painel, tarefas, expedições e relatórios | `work.read` |
 | Criar tarefa ou expedição | `work.create` |
 | Indicar ou trocar responsável | `work.assign` |
-| Gerir modelos, espaços, hierarquia e origem | `work.catalog.manage` |
+| Gerir modelos, numeração e atos | `work.catalog.manage` |
 
 ## Regras do menu
 O módulo aparece esmaecido, com aviso, se o plano da unidade não incluir Expedições. Sem o módulo Processos, as telas de Expedições não são oferecidas.

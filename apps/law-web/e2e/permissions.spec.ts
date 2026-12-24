@@ -216,9 +216,12 @@ test('draws the people-per-profile bars in one chart color that stands out from 
     'GET /authorization/members': { status: 200, body: members },
     'GET /authorization/audit': { status: 200, body: [] },
   });
+  // Sem escolha salva o tema é claro (REI-888); aqui ele acompanha o sistema emulado.
+  await page.addInitScript(() => localStorage.setItem('fokus-law.theme', 'system'));
   for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
     await page.goto('/sistema/perfis');
+    await expect(page.locator('html')).toHaveAttribute('data-law-theme', scheme);
     const fills = page.locator('.perm-bars__fill');
     await expect(fills).toHaveCount(2);
     const colors = await fills.evaluateAll((items) => items.map((item) => {

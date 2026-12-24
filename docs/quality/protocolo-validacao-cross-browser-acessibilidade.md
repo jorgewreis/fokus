@@ -26,7 +26,7 @@ Execute cada fluxo em todas as combinações acima, registrando separado o resul
 | Consulta de auditoria | Consulta autorizada, resultado vazio, resultado disponível e negação de acesso sem ampliar exposição. Usar apenas dados sintéticos. |
 | Processos e Setores | Lista do acervo, novo processo, painel de detalhe não modal (troca de processo com a lista, Tab, Escape e foco de volta ao gatilho), movimentação entre Gabinete e Cartório e sigilo graus 2 a 5. |
 | Tarefas | Lista, quadro e calendário, mudança de etapa por teclado ("Mover para"), alocação, ações em lote e painel do item. |
-| Gestão de Expedições | Lista de expedições (`/expedicoes`), nova expedição por modelo, colunas e densidade escolhidas, documento emitido e destinatário. As rotas e os testes e2e (`expedition-view`, `new-expedition`, `expedition-options`) já existem. |
+| Gestão de Expedições | Lista de expedições (`/expedicoes`), nova expedição por modelo, colunas e densidade escolhidas, documento emitido e destinatário. As rotas e os testes e2e (`expedition-view`, `new-expedition`, `acts`) já existem. |
 | Central e Painel geral | Indicadores, prazos e pendências, personalização dos cartões sem arraste (posição e tamanho por menu), travas da chefia e recuperação quando a preferência não carrega. |
 
 Para cada fluxo:

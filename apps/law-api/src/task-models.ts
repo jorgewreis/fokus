@@ -53,6 +53,12 @@ export interface TaskModelInput {
   deadlineRule?: DeadlineRule;
   /** Dias de atraso para a prioridade subir um nível. Padrão 5. */
   overdueDaysPerLevel?: number;
+  /** Tipo de documento que a tarefa numera ao ser concluída. */
+  numberTypeId?: string | null;
+  /** Setor que recebe a tarefa. Com ele, não há regras de alocação. */
+  sectorId?: string | null;
+  /** A tarefa é a assinatura: quem assina é o responsável. */
+  isSignature?: boolean;
   /** Avaliadas em ordem: a primeira cuja condição servir define o único responsável. */
   rules: readonly TaskModelRuleInput[];
   /** Ordenadas: a tarefa nasce na primeira. Vazia mantém o fluxo padrão. */
@@ -67,6 +73,9 @@ export interface TaskModelVersion {
   maximumDays: number;
   deadlineRule: DeadlineRule;
   overdueDaysPerLevel: number;
+  numberTypeId: string | null;
+  sectorId: string | null;
+  isSignature: boolean;
   rules: readonly (TaskModelRuleInput & { position: number })[];
   stages: readonly (TaskModelStageInput & { position: number; nature: StageNature; transitions: readonly number[] })[];
 }
@@ -83,6 +92,8 @@ export class TaskModelNotFoundError extends Error {}
 export class TaskModelInvalidError extends Error {}
 export class TaskModelAssigneeNotFoundError extends Error {}
 export class TaskModelNameTakenError extends Error {}
+/** Modelo de tarefa que um modelo de expedição ativo ainda usa: arquivá-lo deixaria a expedição criar tarefa sem regra. */
+export class TaskModelInUseError extends Error {}
 
 const text = (value: unknown, limit: number): value is string =>
   typeof value === 'string' && value.length >= 1 && value.length <= limit && value.trim() === value;
@@ -97,7 +108,7 @@ export function validateTaskModel(input: TaskModelInput): void {
   if (input.deadlineRule !== undefined && !isDeadlineRule(input.deadlineRule)) bad('deadlineRule');
   const escalation = input.overdueDaysPerLevel ?? 5;
   if (!Number.isInteger(escalation) || escalation < 1 || escalation > 90) bad('overdueDaysPerLevel');
-  if (input.rules.length > 20) bad('rules');
+  if (input.rules.length > 20 || (input.sectorId && input.rules.length)) bad('rules');
   const stages = input.stages ?? [];
   if (stages.length > 20) bad('stages');
   for (const stage of stages) {
@@ -188,7 +199,7 @@ export async function resolveModelAssignee(connection: Pool | PoolConnection, se
 type ModelRow = RowDataPacket & { id: string; name: string; status: TaskModel['status']; currentVersion: number };
 type VersionRow = RowDataPacket & {
   modelId: string; number: number; publishedAt: Date | string; points: number; minimumPriority: TaskPriority;
-  maximumDays: number; overdueDaysPerLevel: number; deadlineRule?: string | null;
+  maximumDays: number; overdueDaysPerLevel: number; deadlineRule?: string | null; numberTypeId: string | null; sectorId: string | null; isSignature: number;
 };
 type RuleRow = RowDataPacket & {
   modelId: string; version: number; position: number; criterion: TaskModelRuleInput['criterion'];
@@ -204,18 +215,19 @@ const iso = (value: Date | string): string => value instanceof Date ? value.toIS
 export class TaskModelService {
   constructor(private readonly pool: Pool) {}
 
-  async list(session: LawSession, spaceId: string): Promise<TaskModel[]> {
+  /** Quem já está em uma transação passa a conexão dela: pedir outra ao pool, com todas em uso, travaria a API. */
+  async list(session: LawSession, spaceId: string, db: Pick<Pool, 'execute'> | Pick<PoolConnection, 'execute'> = this.pool): Promise<TaskModel[]> {
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId];
-    const [models] = await this.pool.execute<ModelRow[]>(`SELECT model_id AS id, name, status, current_version_number AS currentVersion
+    const [models] = await db.execute<ModelRow[]>(`SELECT model_id AS id, name, status, current_version_number AS currentVersion
       FROM law_task_models WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY name`, scope);
-    const [versions] = await this.pool.execute<VersionRow[]>(`SELECT model_id AS modelId, version_number AS number, published_at AS publishedAt,
+    const [versions] = await db.execute<VersionRow[]>(`SELECT model_id AS modelId, version_number AS number, published_at AS publishedAt,
       points, minimum_priority AS minimumPriority, maximum_days AS maximumDays, overdue_days_per_level AS overdueDaysPerLevel,
-      deadline_rule AS deadlineRule
+      deadline_rule AS deadlineRule, number_type_id AS numberTypeId, performer_sector_id AS sectorId, is_signature AS isSignature
       FROM law_task_model_versions WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY model_id, version_number`, scope);
-    const [rules] = await this.pool.execute<RuleRow[]>(`SELECT model_id AS modelId, version_number AS version, position, criterion,
+    const [rules] = await db.execute<RuleRow[]>(`SELECT model_id AS modelId, version_number AS version, position, criterion,
       assignee_subject AS assigneeSubject, role_code AS role, conditions_json AS conditions
       FROM law_task_model_allocation_rules WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY model_id, version_number, position`, scope);
-    const [stages] = await this.pool.execute<StageRow[]>(`SELECT model_id AS modelId, version_number AS version, position, name,
+    const [stages] = await db.execute<StageRow[]>(`SELECT model_id AS modelId, version_number AS version, position, name,
       maximum_days AS maximumDays, notify, nature, transitions FROM law_task_model_stages
       WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY model_id, version_number, position`, scope);
     return models.map((model) => ({
@@ -224,7 +236,7 @@ export class TaskModelService {
         number: Number(version.number), publishedAt: iso(version.publishedAt), points: Number(version.points),
         minimumPriority: version.minimumPriority, maximumDays: Number(version.maximumDays),
         deadlineRule: isDeadlineRule(version.deadlineRule) ? version.deadlineRule : DEFAULT_DEADLINE_RULE,
-        overdueDaysPerLevel: Number(version.overdueDaysPerLevel),
+        overdueDaysPerLevel: Number(version.overdueDaysPerLevel), numberTypeId: version.numberTypeId ?? null, sectorId: version.sectorId ?? null, isSignature: Boolean(version.isSignature),
         stages: (() => {
           const own = stages.filter((stage) => stage.modelId === model.id && Number(stage.version) === Number(version.number));
           return own.map((stage) => ({
@@ -250,6 +262,7 @@ export class TaskModelService {
     try {
       await connection.beginTransaction();
       await this.requireActiveSpace(connection, session, spaceId);
+      await this.requireFreeName(connection, session, spaceId, input.name, modelId);
       try {
         await connection.execute(`INSERT INTO law_task_models (organization_id, unit_id, space_id, model_id, name, current_version_number)
           VALUES (?, ?, ?, ?, ?, 1)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, modelId, input.name]);
@@ -276,6 +289,10 @@ export class TaskModelService {
       [session.tenant.organizationId, session.tenant.unitId, spaceId, modelId]);
       const model = rows[0];
       if (!model || model.status === 'archived') throw new TaskModelNotFoundError();
+      if (input.name !== model.name) {
+        await this.requireFreeName(connection, session, spaceId, input.name, modelId);
+        await this.bindByName(connection, session, spaceId, modelId, model.name);
+      }
       const next = Number(model.currentVersion) + 1;
       await this.insertVersion(connection, session, spaceId, modelId, next, input);
       await connection.execute(`UPDATE law_task_models SET name = ?, status = 'active', current_version_number = ?
@@ -295,6 +312,16 @@ export class TaskModelService {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
+      await this.requireActiveSpace(connection, session, spaceId);
+      const [using] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_expedition_template_version_tasks AS task
+        JOIN law_expedition_templates AS template ON template.organization_id = task.organization_id AND template.unit_id = task.unit_id
+          AND template.space_id = task.space_id AND template.template_id = task.template_id AND template.current_version_number = task.version_number
+        LEFT JOIN law_task_models AS model ON model.organization_id = task.organization_id AND model.unit_id = task.unit_id
+          AND model.space_id = task.space_id AND model.model_id = ? AND model.status = 'active'
+        WHERE task.organization_id = ? AND task.unit_id = ? AND task.space_id = ? AND template.status = 'active'
+          AND (task.task_model_id = ? OR (task.task_model_id IS NULL AND task.title = model.name)) LIMIT 1`,
+      [modelId, session.tenant.organizationId, session.tenant.unitId, spaceId, modelId]);
+      if (using.length) throw new TaskModelInUseError();
       const [result] = await connection.execute<RowDataPacket[] & { affectedRows: number }>(`UPDATE law_task_models SET status = 'archived'
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND model_id = ? AND status <> 'archived'`,
       [session.tenant.organizationId, session.tenant.unitId, spaceId, modelId]);
@@ -354,11 +381,21 @@ export class TaskModelService {
 
   private async insertVersion(connection: PoolConnection, session: LawSession, spaceId: string, modelId: string, version: number, input: TaskModelInput): Promise<void> {
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId, modelId, version];
+    if (input.numberTypeId) {
+      const [types] = await connection.execute<RowDataPacket[]>('SELECT 1 FROM law_document_types WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND type_id = ? LIMIT 1',
+        [session.tenant.organizationId, session.tenant.unitId, spaceId, input.numberTypeId]);
+      if (!types.length) throw new TaskModelInvalidError('numberTypeId');
+    }
+    if (input.sectorId) {
+      const [sectors] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_sectors WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND sector_id = ? AND status = 'active' LIMIT 1`,
+        [session.tenant.organizationId, session.tenant.unitId, spaceId, input.sectorId]);
+      if (!sectors.length) throw new TaskModelInvalidError('sectorId');
+    }
     await connection.execute(`INSERT INTO law_task_model_versions
       (organization_id, unit_id, space_id, model_id, version_number, points, minimum_priority, maximum_days, overdue_days_per_level,
-       created_by_issuer, created_by_subject, deadline_rule) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       created_by_issuer, created_by_subject, deadline_rule, number_type_id, performer_sector_id, is_signature) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [...scope, input.points, input.minimumPriority, input.maximumDays, input.overdueDaysPerLevel ?? 5, session.issuer, session.subject,
-      input.deadlineRule ?? DEFAULT_DEADLINE_RULE]);
+      input.deadlineRule ?? DEFAULT_DEADLINE_RULE, input.numberTypeId ?? null, input.sectorId ?? null, input.isSignature ?? false]);
     for (const [index, rule] of input.rules.entries()) {
       if (rule.criterion === 'user') {
         const [people] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_user_unit_assignments
@@ -382,6 +419,19 @@ export class TaskModelService {
 
   private async audit(connection: PoolConnection, session: LawSession, action: string, resourceId: string, eventData: Record<string, unknown>): Promise<void> {
     await recordAudit(connection, session, { action: action, resourceType: 'task_model', resourceId: resourceId, data: eventData });
+  }
+
+  /** Dois modelos em uso com o mesmo nome não se distinguem em lista nenhuma. */
+  private async requireFreeName(connection: PoolConnection, session: LawSession, spaceId: string, name: string, modelId: string): Promise<void> {
+    const [taken] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_task_models WHERE organization_id = ? AND unit_id = ? AND space_id = ?
+      AND name = ? AND model_id <> ? AND status <> 'archived' LIMIT 1`, [session.tenant.organizationId, session.tenant.unitId, spaceId, name, modelId]);
+    if (taken.length) throw new TaskModelNameTakenError();
+  }
+
+  /** Antes de trocar o nome, as tarefas de modelo ainda ligadas pelo nome antigo passam a apontar para o identificador (migração 089). */
+  private async bindByName(connection: PoolConnection, session: LawSession, spaceId: string, modelId: string, name: string): Promise<void> {
+    await connection.execute(`UPDATE law_expedition_template_version_tasks SET task_model_id = ? WHERE organization_id = ? AND unit_id = ?
+      AND space_id = ? AND title = ? AND task_model_id IS NULL`, [modelId, session.tenant.organizationId, session.tenant.unitId, spaceId, name]);
   }
 
   private async requireActiveSpace(connection: PoolConnection, session: LawSession, spaceId: string): Promise<void> {
@@ -429,6 +479,9 @@ const bodySchema = {
     maximumDays: { type: 'integer', minimum: 1, maximum: 3650 },
     deadlineRule: { type: 'string', enum: [...DEADLINE_RULES] },
     overdueDaysPerLevel: { type: 'integer', minimum: 1, maximum: 90 },
+    numberTypeId: { anyOf: [{ type: 'string', format: 'uuid' }, { type: 'null' }] },
+    sectorId: { anyOf: [{ type: 'string', format: 'uuid' }, { type: 'null' }] },
+    isSignature: { type: 'boolean' },
     rules: { type: 'array', maxItems: 20, items: ruleSchema },
     stages: { type: 'array', maxItems: 20, items: stageSchema },
   },
@@ -440,6 +493,7 @@ export const taskModelErrors: readonly DomainErrorMapping[] = [
   [TaskModelInvalidError, 422, 'invalid_task_model'],
   [TaskModelAssigneeNotFoundError, 422, 'invalid_assignee'],
   [TaskModelNameTakenError, 409, 'task_model_name_taken'],
+  [TaskModelInUseError, 409, 'task_model_in_use'],
 ];
 
 export function registerTaskModelRoutes(app: FastifyInstance, pool: Pool): void {

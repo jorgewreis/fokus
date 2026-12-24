@@ -154,7 +154,7 @@ function Analytics() {
     return (
       <StateCard tone="alert" title="Não foi possível carregar a central analítica">
         <p>Tente novamente em instantes. Se o problema continuar, a sessão pode ter expirado.</p>
-        <button type="button" className="fs-btn" onClick={retry}>Tentar novamente</button>
+        <button type="button" className="fs-btn act-retry" onClick={retry}>Tentar novamente</button>
       </StateCard>
     );
   }
@@ -177,7 +177,7 @@ function Analytics() {
           {report && <span className="analytics__stamp" key={report.generatedAt}><i className="analytics__live" aria-hidden="true" />Atualizado em {formatInCourt(report.generatedAt)}</span>}
         </div>
         <div className="analytics__menu" ref={menuRoot}>
-          <button type="button" className="fs-btn" aria-expanded={menuOpen} aria-controls="analytics-display"
+          <button type="button" className="fs-btn act-step" aria-expanded={menuOpen} aria-controls="analytics-display"
             onClick={() => setMenuOpen((open) => !open)}>
             Exibir
           </button>
@@ -209,7 +209,7 @@ function Analytics() {
                     onChange={(event) => setFilters({ ...filters, createdTo: event.target.value })} />
                 </label>
               </fieldset>
-              {exportHref && <a className="fs-btn" href={exportHref} download>Exportar CSV auditado</a>}
+              {exportHref && <a className="fs-btn act-export" href={exportHref} download>Exportar CSV auditado</a>}
             </div>
           )}
         </div>
@@ -218,7 +218,7 @@ function Analytics() {
       {failed ? (
         <StateCard tone="alert" title="Não foi possível atualizar esta consulta">
           <p>Os dados anteriores não são exibidos para o recorte selecionado.</p>
-          <button type="button" className="fs-btn" onClick={retry}>Tentar novamente</button>
+          <button type="button" className="fs-btn act-retry" onClick={retry}>Tentar novamente</button>
         </StateCard>
       ) : !report ? <LoadingState variant="kpis" label="Carregando indicadores…" /> : report.totals?.total === 0 ? (
         <EmptyState illustration="search" title="Nenhuma tarefa neste recorte">Ajuste o período ou as opções de exibição para ver outros dados.</EmptyState>
@@ -228,7 +228,7 @@ function Analytics() {
             const head = `analytics-${widget.id}`;
             const dim = dimensionNames[layout.dimension].toLowerCase();
             return (
-              <section key={widget.id} style={stagger(index)} className={`analytics__card fs-card analytics__card--${widget.id}`} aria-labelledby={head}>
+              <section key={widget.id} style={stagger(index)} className={`analytics__card law-glass fs-card analytics__card--${widget.id}`} aria-labelledby={head}>
                 {widget.id === 'indicators' && <h2 id={head} className="analytics__sr">Indicadores</h2>}
                 {widget.id === 'breakdown' && (
                   <CardHead id={head} title={`Distribuição por ${dim}`} subtitle="Tarefas por situação do prazo em cada grupo">
@@ -344,7 +344,7 @@ function Indicators({ report, history }: { report: LawAnalyticsReport; history: 
     <>
       <dl className="analytics__indicators">
         {cards.map((card, index) => (
-          <div key={card.label} className="analytics__indicator" style={stagger(index)} tabIndex={0}>
+          <div key={card.label} className="analytics__indicator law-glass" style={stagger(index)} tabIndex={0}>
             <dt>{card.label}{card.change !== undefined && <KpiChange delta={card.change} period="7 dias" worseWhenUp />}</dt>
             <div className="analytics__indicator-row">
               <dd className={card.alert && card.value > 0 ? 'analytics__indicator--red' : undefined}>

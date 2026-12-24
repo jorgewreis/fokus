@@ -8,6 +8,7 @@
 | `GET /workspaces/:spaceId/tasks` | `work.read` | linhas, grupos da página, totais e contadores dos atalhos |
 | `GET /workspaces/:spaceId/members` | `work.assign` | pessoas com perfil ativo na unidade |
 | `GET`, `PUT /me/view-preferences/tasks` | `work.read` (`PUT` exige CSRF) | colunas, densidade e tema do usuário |
+| `GET`, `PUT /me/view-preferences/theme` | perfil na unidade (`PUT` exige CSRF) | tema do Law escolhido pela pessoa, válido em todas as unidades da organização (REI-888) |
 
 Filtros de `tasks`: `q` (número do processo, título ou nome do responsável), `mine`,
 `due=overdue|today`, `type`, `stage`, `assignee`, `priority`, `page` e `pageSize` (25; máximo 100).

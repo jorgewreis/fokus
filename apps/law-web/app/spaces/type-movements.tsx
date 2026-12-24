@@ -70,7 +70,7 @@ export function TypeMovements({ base, canManage }: { base: string; canManage: bo
                       </ul>
                     ) : null}
                   </div>
-                ) : <button type="button" className="movement-add" onClick={() => { setTypeId(type.typeId); setQuery(''); }}>Adicionar movimento</button>
+                ) : <button type="button" className="fs-btn act-add movement-add" onClick={() => { setTypeId(type.typeId); setQuery(''); }}>Adicionar movimento</button>
               ) : null}
             </>
           ) },

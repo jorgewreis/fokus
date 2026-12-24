@@ -80,7 +80,13 @@ test('shows the week view, moves week by week and keeps the buttons in place', a
   await expect(page.getByRole('button', { name: 'Feriado sintético' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Maria Sintética' }).first()).toBeVisible();
   const next = page.getByRole('button', { name: 'Próxima semana' });
-  const before = await next.boundingBox();
+  // A entrada da página ainda pode estar deslizando: mede só depois de duas leituras iguais.
+  let before = await next.boundingBox();
+  await expect.poll(async () => {
+    const last = before;
+    before = await next.boundingBox();
+    return JSON.stringify(before) === JSON.stringify(last);
+  }, { intervals: [150] }).toBe(true);
   await next.click();
   await expect(page.getByRole('heading', { name: '13/12 – 19/12/2026' })).toBeVisible();
   expect(await next.boundingBox()).toEqual(before);
@@ -306,5 +312,31 @@ test('the Agenda windows close with Escape, keep the focus inside and give it ba
   for (const name of ['Novo evento', 'Novo afastamento']) {
     const trigger = page.getByRole('button', { name, exact: true });
     await expectModalKeyboard(page, { open: () => trigger.click(), dialog: page.getByRole('dialog', { name }), returnTo: trigger });
+  }
+});
+
+// REI-931: no iPhone o select saía mais baixo que o input, e as datas passavam uma por cima da outra.
+test('keeps every field of the Agenda windows with one height, inside the window on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await mockApi(page, replies(manager));
+  await page.goto('/sistema/agenda');
+  for (const name of ['Novo evento', 'Novo afastamento']) {
+    await page.getByRole('button', { name }).click();
+    const dialog = page.getByRole('dialog', { name });
+    await expect(dialog).toBeVisible();
+    // Tudo no mesmo quadro: a janela ainda pode estar deslizando para dentro da tela.
+    const { fields, edge } = await dialog.locator('form').evaluate((form) => ({ edge: form.getBoundingClientRect().right, fields: [...form.querySelectorAll('input, select')].map((element) => {
+      const { left, right, height } = element.getBoundingClientRect();
+      const { appearance, borderTopLeftRadius: radius } = getComputedStyle(element);
+      return { date: element.matches('[type="date"]'), native: element.matches('select, [type="date"]') && appearance !== 'none', left, right, height, radius };
+    }) }));
+    expect(new Set(fields.map((field) => `${field.height} ${field.radius}`)), name).toEqual(new Set(['36 8px']));
+    // Com o desenho nativo, o Safari do iPhone ignora a altura e a largura declaradas.
+    expect(fields.filter((field) => field.native), name).toEqual([]);
+    const [start, end] = fields.filter((field) => field.date);
+    expect(start!.right, name).toBeLessThan(end!.left);
+    for (const field of fields) expect(field.right, name).toBeLessThanOrEqual(edge + 0.5);
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
   }
 });

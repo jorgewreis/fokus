@@ -12,7 +12,6 @@ const configuration = {
     { id: 't1', code: 'task', name: 'Tarefa', workflowId: 'wf', requiresAssignee: false, requiresDueDate: false, status: 'active', itemCount: 8 },
     { id: 't2', code: 'custom', name: 'Diligência', workflowId: 'wf', requiresAssignee: false, requiresDueDate: true, status: 'active', itemCount: 0 },
   ],
-  customFields: [{ id: 'f1', code: 'origin', name: 'Vara de origem', fieldType: 'single_select', isRequired: false, status: 'active', options: [{ code: 'a', label: 'Primeira' }], itemTypeIds: ['t1'] }],
   versions: [
     { number: 3, action: 'renomeou', resourceType: 'etapa', resourceId: 's2', summary: {}, actorSubject: 'Chefia Sintética', createdAt: '2026-12-05T17:02:00.000Z' },
     { number: 2, action: 'incluiu', resourceType: 'etapa', resourceId: 's3', summary: {}, actorSubject: 'Chefia Sintética', createdAt: '2026-12-03T12:40:00.000Z' },
@@ -82,31 +81,13 @@ test('is read-only for profiles without the catalog permission', async ({ page }
   await expect(page.getByRole('textbox', { name: 'Novo nome de Aberta' })).toBeDisabled();
 });
 
-test('builds a completion field with an and/or condition and shows it live in the preview', async ({ page }) => {
-  const calls = await mockApi(page, { ...replies, 'POST /workspaces/space/custom-fields': { status: 201, body: {} } });
+test('offers stages and item types, and no custom fields', async ({ page }) => {
+  await mockApi(page, replies);
   await page.goto('/spaces');
+  await expect(page.getByRole('navigation', { name: 'Elementos da configuração' }).getByText('Tipos de item')).toBeVisible();
   await page.getByRole('button', { name: 'Adicionar', exact: false }).click();
-  await page.getByRole('menuitem', { name: 'Novo campo personalizado' }).click();
-  const form = page.getByRole('region', { name: 'Novo campo personalizado' });
-  await form.getByLabel('Código', { exact: true }).fill('protocolo');
-  await form.getByLabel('Nome', { exact: true }).fill('Nº do protocolo');
-  await form.getByLabel('Quando pedir').selectOption('complete');
-  await form.getByRole('checkbox', { name: 'Tarefa', exact: true }).check();
-  await form.getByRole('button', { name: 'Condição', exact: true }).click();
-  await form.getByRole('button', { name: 'Condição', exact: true }).click();
-  await form.getByRole('button', { name: /^Conector e/ }).click();
-  await expect(form.getByText(/Vara de origem = Primeira ou Vara de origem = Primeira/)).toBeVisible();
-
-  const preview = page.getByLabel('Prévia de Concluir tarefa');
-  await expect(preview.getByText('Nº do protocolo · oculto pela condição')).toBeVisible();
-  await preview.getByLabel('Vara de origem · da criação').selectOption('a');
-  await expect(preview.getByText('Nº do protocolo · apareceu pela condição')).toBeVisible();
-
-  await form.getByRole('button', { name: 'Criar campo' }).click();
-  await expect.poll(() => calls.find((call) => call.key === 'POST /workspaces/space/custom-fields')?.body).toMatchObject({
-    code: 'protocolo', moment: 'complete', itemTypeIds: ['t1'],
-    visibleWhen: { connector: 'or', items: [{ fieldId: 'f1', test: 'equals', value: 'a' }, { fieldId: 'f1', test: 'equals', value: 'a' }] },
-  });
+  await expect(page.getByRole('menuitem')).toHaveText(['Nova etapa', 'Novo tipo de item']);
+  await expect(page.getByText(/campos? personalizado/i)).toHaveCount(0);
 });
 
 test('types the movement search inside the table cell and maps the chosen movement to the type', async ({ page }) => {

@@ -1,0 +1,27 @@
+/* Em repouso, metal ametista. Com o mouse em cima, a aurora (azul, violeta e rosa) entra por cima, corre sem parar e, na
+   saída, congela enquanto some: a cor não dá salto. O relevo cinza dá a luz e a sombra à aurora e recorta o desenho. */
+.fokus-symbol {
+  position: relative; flex: none; display: inline-block; width: calc(var(--symbol-h) * .86); height: var(--symbol-h);
+  background: url("/fokus-symbol-light.webp") center / contain no-repeat;
+  filter: drop-shadow(0 1px 2px light-dark(rgb(42 21 68 / .35), rgb(189 157 255 / .5)));
+  transition: filter var(--law-motion-duration-base) var(--law-motion-ease-out);
+}
+:root[data-law-theme="dark"] .fokus-symbol { background-image: url("/fokus-symbol-dark.webp"); }
+.fokus-symbol::after {
+  --blue: light-dark(#3f8cff, #5a9dff); --violet: light-dark(#7a4fd6, #8a5cf0); --orchid: light-dark(#b45cf0, #c070ff); --pink: light-dark(#ff8fc4, #ff9fce);
+  content: ''; position: absolute; inset: 0; opacity: 0;
+  mask: url("/fokus-symbol-relief.webp") center / contain no-repeat;
+  /* O ladrilho tem três alturas e o degradê fecha o ciclo na diagonal dele: o laço não tem emenda. */
+  background: url("/fokus-symbol-relief.webp") center / contain no-repeat,
+    repeating-linear-gradient(45deg, var(--blue) 0, var(--violet) calc(var(--symbol-h) * .35), var(--orchid) calc(var(--symbol-h) * .7), var(--pink) calc(var(--symbol-h) * 1.06), var(--orchid) calc(var(--symbol-h) * 1.42), var(--violet) calc(var(--symbol-h) * 1.77), var(--blue) calc(var(--symbol-h) * 2.1213)) 0 0 / calc(var(--symbol-h) * 3) calc(var(--symbol-h) * 3);
+  background-blend-mode: hard-light, normal;
+  animation: fokus-aurora 5s linear infinite paused;
+  transition: opacity var(--law-motion-duration-base) var(--law-motion-ease-out);
+}
+@keyframes fokus-aurora { to { background-position: center, calc(var(--symbol-h) * 3) 0; } }
+@media (any-hover: hover) {
+  :is(.fokus-symbol:hover, a:hover > .fokus-symbol, .law-navigation__brand:hover .fokus-symbol) { filter: drop-shadow(0 0 6px light-dark(rgb(122 79 214 / .5), rgb(192 112 255 / .75))); }
+  :is(.fokus-symbol:hover, a:hover > .fokus-symbol, .law-navigation__brand:hover .fokus-symbol)::after { opacity: 1; animation-play-state: running; }
+}
+@media (prefers-reduced-motion: reduce) { .fokus-symbol::after { animation: none; } }
+@media (forced-colors: active) { .fokus-symbol { forced-color-adjust: none; } }

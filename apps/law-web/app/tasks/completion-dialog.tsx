@@ -1,55 +1,35 @@
 'use client';
 
 import { Button, Dialog } from '@fokus/ui';
-import { evaluateFieldCondition, type LawTaskCustomField } from '@fokus/contracts';
-import { useState } from 'react';
-import { customError, CustomFieldInput, customKey, customPayload, type CustomValue } from './new-task-panel';
+import { NumberChoice, useNumberChoice } from './number-choice';
 import './new-task-panel.css';
 
-/**
- * Passo de conclusão: pede os campos que o tipo exige ao concluir (por exemplo, o canal do envio), mostrando só os que a
- * condição e/ou deixa aparecer. O servidor repete a conferência; aqui o servidor vê o formulário antes de enviar.
- */
-export function CompletionDialog({ title, fields, saving, problem, onCancel, onSubmit }: {
+/** Passo de conclusão da tarefa que gera número: diz o número que vai sair e, para quem pode, deixa escolher o setor. */
+export function CompletionDialog({ title, saving, problem, numbered, onCancel, onSubmit }: {
   title: string;
-  fields: readonly LawTaskCustomField[];
   saving: boolean;
   problem: string | null;
+  numbered: { spaceId: string; taskId: string };
   onCancel: () => void;
-  onSubmit: (values: { fieldId: string; value: unknown }[]) => void;
+  onSubmit: (numberSectorId?: string) => void;
 }) {
-  const [values, setValues] = useState<Record<string, CustomValue>>({});
-  const [tried, setTried] = useState(false);
-
-  const answered = Object.fromEntries(fields.map((field) => [field.id, customPayload(field, values[field.id])]));
-  const shown = fields.filter((field) => evaluateFieldCondition(field.visibleWhen, answered));
-  const errors = Object.fromEntries(shown.map((field) => [field.id, customError(field, values[field.id])]));
-  const invalid = Object.values(errors).some(Boolean);
+  const number = useNumberChoice(numbered.spaceId, numbered.taskId, true);
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    setTried(true);
-    if (invalid) return;
-    onSubmit(shown.flatMap((field) => {
-      const value = customPayload(field, values[field.id]);
-      return value === undefined ? [] : [{ fieldId: field.id, value }];
-    }));
+    if (number.ready) onSubmit(number.sectorId || undefined);
   }
 
   return (
-    <Dialog placement="center" className="new-task-panel completion-dialog law-panel" aria-label="Concluir tarefa" onDismiss={onCancel}>
+    <Dialog placement="center" className="confirm-dialog completion-dialog law-panel" aria-label="Concluir tarefa" onDismiss={onCancel}>
       <form onSubmit={submit} noValidate>
         <h2>Concluir tarefa</h2>
         <p className="task-muted">{title}</p>
-        {shown.map((field) => (
-          <CustomFieldInput key={field.id} field={field} value={values[field.id]} describedBy={{}}
-            error={tried && errors[field.id] ? <span className="panel-error" id={customKey(field)}>{errors[field.id]}</span> : null}
-            onChange={(raw) => setValues((current) => ({ ...current, [field.id]: raw }))} />
-        ))}
+        <NumberChoice choice={number} />
         {problem ? <p className="panel-error" role="alert">{problem}</p> : null}
         <div className="panel-actions">
-          <Button appearance="subtle" onClick={onCancel} isDisabled={saving}>Cancelar</Button>
-          <Button type="submit" appearance="primary" isDisabled={saving}>Concluir tarefa</Button>
+          <Button action="cancel" onClick={onCancel} isDisabled={saving}>Cancelar</Button>
+          <Button action="confirm" type="submit" isDisabled={saving || !number.ready}>Concluir tarefa</Button>
         </div>
       </form>
     </Dialog>

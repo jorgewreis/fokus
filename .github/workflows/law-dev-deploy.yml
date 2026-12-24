@@ -2,7 +2,7 @@ name: Fokus Law — deploy DEV (módulo no site da Vara)
 
 # Publica law-api + law-web no site fokus do CloudPanel (VPS da Vara), em https://law.ios1vcrime.com.br, embutido em
 # iframe no DEV da Vara. Pushes relevantes em develop publicam automaticamente este SHA; workflow_dispatch permanece
-# disponível para ensaio/reversão. O trabalho fica em law-deploy.yml, compartilhado com a produção. Cada publicação
+# disponível para ensaio/reversão, com a branch escolhida no seletor (não há ref livre: o build usa só github.sha). O trabalho fica em law-deploy.yml, compartilhado com a produção. Cada publicação
 # bem-sucedida no DEV gera a evidência de mesmo SHA que o gate da produção verifica (REI-819).
 #
 # Environment GitHub "law-dev": os segredos antigos LAW_DEV_SSH_KEY_B64, LAW_DEV_SSH_HOST, LAW_DEV_SSH_USER,
@@ -26,28 +26,30 @@ on:
       - '.github/workflows/law-prod-deploy.yml'
   workflow_dispatch:
     inputs:
-      ref:
-        description: Branch ou commit a publicar
-        type: string
-        default: develop
       rollback_to:
-        description: 'Reverter: SHA completo de uma release já no servidor (ignora ref; sem build nem migração)'
+        description: 'Reverter: SHA completo de uma release já no servidor (sem build nem migração)'
         type: string
         default: ''
       apply_migrations:
-        description: Aplicar migrações pendentes
+        description: Publicar aplicando as migrações pendentes (desmarcado, só lista e para)
         type: boolean
         default: true
 
 permissions:
   contents: read
+  actions: read
+
+# Fila do fluxo inteiro, da construção à publicação: sem ela, um commit antigo que constrói devagar publicaria por cima
+# do mais novo. O nome difere do grupo do job publish (law-deploy-<ambiente>), senão o fluxo esperaria por si mesmo.
+concurrency:
+  group: law-dev-fluxo
+  cancel-in-progress: false
 
 jobs:
   deploy:
     uses: ./.github/workflows/law-deploy.yml
     with:
       environment: law-dev
-      ref: ${{ github.event_name == 'push' && github.sha || inputs.ref }}
       rollback_to: ${{ inputs.rollback_to || '' }}
       apply_migrations: ${{ github.event_name == 'push' || inputs.apply_migrations }}
       record_rehearsal: true

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readServerSession } from './server-session';
+import { readServerSession, readServerTheme } from './server-session';
 
 const session = { subject: 's1', userIdentifier: 'u1', displayName: 'Pessoa Sintética', unitName: 'Vara', mfaMethods: [], authenticatedAt: 1, tenant: { organizationId: 'o', unitId: 'u' } };
 const authorization = { role: 'lead', moduleEnabled: true, permissions: ['work.read'], policies: {}, substitute: false };
@@ -48,5 +48,17 @@ describe('readServerSession', () => {
     const started = Date.now();
     expect(await readServerSession({ apiUrl: 'http://api', cookie: 'c=1', fetch: hang, timeoutMs: 50 })).toBeNull();
     expect(Date.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe('readServerTheme', () => {
+  const read = (reply: Response | Error, cookie = 'c=1') => readServerTheme({ apiUrl: 'http://api', cookie, fetch: api({ '/me/view-preferences/theme': reply }) });
+  it('reads the choice of the account, including none yet', async () => {
+    expect(await read(json(200, { choice: 'dark' }))).toEqual({ choice: 'dark' });
+    expect(await read(json(200, { choice: null }))).toEqual({ choice: null });
+  });
+  it('leaves the reading to the browser when it cannot answer', async () => {
+    for (const reply of [json(401, {}), json(404, {}), json(200, { choice: 'sepia' }), new Error('down')]) expect(await read(reply)).toBeNull();
+    expect(await read(json(200, { choice: 'dark' }), '')).toBeNull();
   });
 });

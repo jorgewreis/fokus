@@ -1,0 +1,32 @@
+/* Lista da conta, carregada ao abrir (profile-menu.tsx). */
+.profile-switcher__menu { --ps-line: light-dark(rgb(59 31 92 / .1), oklch(0.863 0.081 301.7 / 0.1)); --ps-hover: light-dark(rgb(59 31 92 / .08), oklch(0.863 0.081 301.7 / 0.08)); position: absolute; z-index: 40; top: calc(100% + 4px); right: 0; min-width: 168px; padding: 4px; border: 1px solid light-dark(rgb(255 255 255 / .55), oklch(0.262 0.028 250 / 0.55)); border-radius: var(--law-radius-md); color: var(--law-ink); background: light-dark(rgb(255 255 255 / .72), oklch(0.262 0.028 250 / 0.72)); box-shadow: 0 10px 28px light-dark(#32244a2e, oklch(0.12 0.03 299.2 / 0.397)); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); animation: profile-switcher-enter var(--law-motion-duration-quick) ease-out both; }
+.profile-switcher__menu.is-leaving { pointer-events: none; animation: profile-switcher-leave var(--law-motion-duration-quick) ease-in both; }
+.profile-switcher__options { display: grid; gap: 1px; }
+.profile-switcher__option { display: flex; align-items: center; width: 100%; min-height: 28px; padding: 0 10px; border: 0; border-radius: var(--law-radius-md); color: var(--law-ink); background: transparent; cursor: pointer; font: inherit; font-size: 12px; text-align: left; white-space: nowrap; transition: background var(--law-motion-duration-quick) ease; }
+.profile-switcher__option:hover:not(:disabled) { background: var(--ps-hover); }
+.profile-switcher__option.is-active { color: var(--law-primary); background: var(--ps-line); font-weight: 700; }
+.profile-switcher__option.is-active::after { content: ""; width: 4px; height: 8px; margin: -3px 2px 0 auto; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.profile-switcher__option:focus-visible { outline: 2px solid var(--law-primary); outline-offset: -2px; }
+.profile-switcher__option:disabled { cursor: progress; }
+.profile-switcher__logout { display: flex; align-items: center; width: 100%; min-height: 28px; margin-top: 4px; padding: 0 10px; border: 0; border-top: 1px solid var(--ps-line); border-radius: 0 0 var(--law-radius-md) var(--law-radius-md); color: var(--law-ink); background: transparent; cursor: pointer; font: inherit; font-size: 12px; text-align: left; }
+.profile-switcher__logout:first-child { margin-top: 0; border-top: 0; border-radius: var(--law-radius-md); }
+.profile-switcher__logout:hover:not(:disabled) { background: var(--ps-hover); }
+.profile-switcher__logout:focus-visible { outline: 2px solid var(--law-primary); outline-offset: -2px; }
+.profile-switcher__logout:disabled { cursor: progress; }
+.profile-switcher__remember { display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 6px 10px 4px; border-top: 1px solid var(--ps-line); color: var(--law-ink-soft); font-size: 11px; white-space: nowrap; cursor: pointer; }
+.profile-switcher__theme { display: flex; align-items: center; gap: 2px; margin-top: 4px; padding: 6px 4px 2px 10px; border-top: 1px solid var(--ps-line); }
+.profile-switcher__theme:first-child { margin-top: 0; padding-top: 2px; border-top: 0; }
+.profile-switcher__theme-label { margin-right: auto; padding-right: 10px; color: var(--law-ink-soft); font-size: 11px; }
+.profile-switcher__theme-option { min-height: 24px; padding: 0 8px; border: 0; border-radius: var(--law-radius-sm); color: var(--law-ink); background: transparent; cursor: pointer; font: inherit; font-size: 11px; white-space: nowrap; }
+.profile-switcher__theme-option:hover:not(:disabled) { background: var(--ps-hover); }
+.profile-switcher__theme-option.is-active { color: var(--law-primary); background: var(--ps-line); font-weight: 700; }
+.profile-switcher__theme-option:focus-visible { outline: 2px solid var(--law-primary); outline-offset: -2px; }
+.profile-switcher__error { margin: 4px 10px 2px; color: var(--law-err-ink); font-size: 11px; }
+/* Em telas estreitas o nome some e sobra só o avatar, no canto direito: a lista se alinha à direita para caber na tela. */
+@media (max-width: 540px) { .profile-switcher__menu { left: auto; right: 0; max-width: calc(100vw - 16px); } }
+@keyframes profile-switcher-enter { from { opacity: 0; filter: blur(6px); transform: translateY(-4px); } to { opacity: 1; filter: blur(0); transform: none; } }
+@keyframes profile-switcher-leave { from { opacity: 1; filter: blur(0); transform: none; } to { opacity: 0; filter: blur(6px); transform: translateY(-4px); } }
+@media (prefers-reduced-motion: reduce) { .profile-switcher__menu, .profile-switcher__menu.is-leaving { animation: none; } .profile-switcher__option { transition: none; } }
+/* Minhas sessões (REI-845). */
+.profile-switcher__link { display: block; width: 100%; padding: 6px 10px; border: 0; background: none; font-size: 13px; text-align: start; color: inherit; cursor: pointer; text-decoration: none; border-radius: var(--law-radius-sm); }
+.profile-switcher__link:hover, .profile-switcher__link:focus-visible { background: var(--law-surface); }

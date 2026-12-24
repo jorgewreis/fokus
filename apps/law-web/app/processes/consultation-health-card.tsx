@@ -33,7 +33,7 @@ export function ConsultationHealthCard() {
   const max = Math.max(1, health.pending, health.running, health.failed);
 
   return (
-    <section className="processes-card processes-consultation-health" aria-labelledby="processes-consultation-health-title">
+    <section className="processes-card law-glass processes-consultation-health" aria-labelledby="processes-consultation-health-title">
       <header className="processes-card__head">
         <div>
           <PanelHeading id="processes-consultation-health-title" text="Consultas externas" />
@@ -58,7 +58,7 @@ export function ConsultationHealthCard() {
       )}
       {canManage && (
         <p className="processes-consultation-health__link">
-          <Link href="/sistema/integracoes" className="fs-btn">Abrir Integrações</Link>
+          <Link href="/sistema/integracoes" className="fs-btn act-open">Abrir Integrações</Link>
         </p>
       )}
     </section>

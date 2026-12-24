@@ -42,7 +42,7 @@ export function DisplayMenu({ layout, onChange }: DisplayMenuProps) {
       <button
         ref={trigger}
         type="button"
-        className="central-display__trigger"
+        className="fs-btn act-step central-display__trigger"
         aria-expanded={open}
         aria-controls="central-display-panel"
         onClick={() => setOpen(!open)}
@@ -70,7 +70,7 @@ export function DisplayMenu({ layout, onChange }: DisplayMenuProps) {
               );
             })}
           </fieldset>
-          <button type="button" className="central-display__reset" onClick={() => onChange(resetLayout())}>
+          <button type="button" className="fs-btn act-clear central-display__reset" onClick={() => onChange(resetLayout())}>
             Restaurar disposição padrão
           </button>
         </div>

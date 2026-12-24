@@ -25,6 +25,7 @@ import { recordAudit } from './audit-log.js';
 import {
   TaskModelAssigneeNotFoundError, TaskModelInvalidError, TaskModelNameTakenError, TaskModelNotFoundError, TaskModelService, type TaskModelInput,
 } from './task-models.js';
+import { withCurrentModel } from './template-task-models.js';
 
 /**
  * Executor da carga inicial (REI-693). Ordem: unidade, lotação técnica, pessoas, espaços, catálogo, setores, modelos de tarefa,
@@ -542,7 +543,12 @@ class InitialLoad {
         .filter((row) => row.status === 'active' && nameKey(row.name) === nameKey(template.name));
       if (active.length > 1) { this.skip('expeditionTemplates', item.ref, 'ambiguous_in_unit'); continue; }
       const current = active[0];
-      const wanted = canonicalTemplate(template.tasks, template.questions ?? []);
+      // Nome e prazo de cada tarefa são os do modelo de tarefa em uso; o arquivo só decide quando não há um.
+      const wantedNow = async () => {
+        const models = await new TaskModelService(this.pool).list(this.session, template.spaceId);
+        return canonicalTemplate(template.tasks.map((task) => withCurrentModel(models, task)), template.questions ?? []);
+      };
+      const wanted = await wantedNow();
       const exists = async () => (await this.rows(`SELECT 1 FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND name = ? AND status = 'active'`,
         [...this.scope, template.spaceId, current?.name ?? template.name])).length >= 1;
       // Mesma regra dos modelos de tarefa: o que já existe é da tela, sem versão nova publicada pela carga.
@@ -565,7 +571,7 @@ class InitialLoad {
       this.outcome('expeditionTemplates', outcome, item.ref, async () => {
         const found = (await service.listTemplates(this.session, template.spaceId)).filter((row) => row.status === 'active' && nameKey(row.name) === nameKey(template.name));
         if (found.length !== 1) return 'modelo não encontrado ou repetido';
-        return currentTerms(found[0]!) === wanted ? null : 'tarefas, prazos ou perguntas diferentes';
+        return currentTerms(found[0]!) === await wantedNow() ? null : 'tarefas, prazos ou perguntas diferentes';
       }, exists);
     }
   }
@@ -626,12 +632,14 @@ class InitialLoad {
       const loaded = this.processes.get(ref);
       if (!loaded) { this.skip('processSectors', ref, 'parent_not_loaded'); continue; }
       const resolved = await moves.resolve(this.session.tenant);
-      // No ensaio, o Cartório e o Gabinete podem ainda não existir: valem os do arquivo, num espaço que também será carregado.
-      const willResolve = resolved !== null || (this.dryRun && [...this.knownSpaces].some((space) => plannedSectors.has(`${space}\ncartorio`) && plannedSectors.has(`${space}\ngabinete`)));
-      if (!willResolve) { this.skip('processSectors', ref, 'sectors_missing'); continue; }
-      // Sem registro de movimentação, o processo está no Cartório (regra do SectorMoveService).
+      const wanted = plain(process.sector);
+      const target = resolved?.sectors.find((sector) => plain(sector.name) === wanted) ?? null;
+      // No ensaio, o setor pode ainda não existir: vale o do arquivo, num espaço que também será carregado.
+      const planned = this.dryRun && [...this.knownSpaces].some((space) => (!resolved || space === resolved.spaceId) && plannedSectors.has(`${space}\n${wanted}`));
+      if (!target && !planned) { this.skip('processSectors', ref, 'sectors_missing'); continue; }
+      // Sem registro de movimentação, o processo está no setor inicial; na unidade ainda sem setores, será o Cartório.
       const state = loaded.processId && resolved ? await moves.current(this.session.tenant, loaded.processId) : null;
-      const same = plain(state?.name ?? 'Cartório') === plain(process.sector);
+      const same = plain(state?.name ?? resolved?.entry.name ?? 'Cartório') === plain(process.sector);
       // O setor do arquivo só vale para processo cadastrado nesta execução ou ainda sem movimentação registrada. Depois disso,
       // quem move é a tela: rodar o arquivo de novo não desfaz a movimentação.
       if (!same && !loaded.created && state?.since) {
@@ -644,8 +652,8 @@ class InitialLoad {
       }
       const outcome: InitialLoadOutcome = same ? 'kept' : 'created';
       if (outcome === 'created' && !this.dryRun) {
-        if (!resolved || !loaded.processId) throw new Error('Processo ou setores sumiram durante a carga.');
-        await moves.move(this.session, loaded.processId, plain(process.sector) === 'gabinete' ? resolved.gabinete.id : resolved.cartorio.id);
+        if (!target || !loaded.processId) throw new Error('Processo ou setores sumiram durante a carga.');
+        await moves.move(this.session, loaded.processId, target.id);
       }
       this.outcome('processSectors', outcome, ref, async () => {
         const stored = await this.storedProcess(loaded.item.value.cnjDigits);

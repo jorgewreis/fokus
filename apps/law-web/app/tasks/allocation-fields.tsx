@@ -34,7 +34,7 @@ export function AllocationFields({ name, legend, value, members, showSelfClaimPo
     <fieldset className="panel-allocation" aria-describedby={error ? errorId : undefined}>
       <legend>{legend}</legend>
       <p className="panel-note">
-        O sistema verifica primeiro se a tarefa tem regra de alocação; se não tiver, sorteia pelos critérios já estabelecidos.
+        O modelo da tarefa diz quem faz: uma pessoa ou, no setor, quem teve menos pontos nos últimos 30 dias.
         Se outro usuário executar a tarefa, ela é autoalocada para essa pessoa.
       </p>
       {members ? (

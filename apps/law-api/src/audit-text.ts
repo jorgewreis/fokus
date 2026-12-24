@@ -28,7 +28,7 @@ export const AUDIT_TOPIC_PATTERNS: Record<AuditTopic, readonly string[]> = {
   processes: ['process.%'],
   people: ['person.%'],
   expeditions: ['work.expedition%', 'work.signature.%'],
-  work: ['work.task%', 'work.allocation%', 'work.assignment.%', 'work.configuration.%', 'work.hierarchy_rule.%', 'work.movement.%',
+  work: ['work.task%', 'work.allocation%', 'work.assignment.%', 'work.configuration.%', 'work.hierarchy_rule.%', 'work.movement.%', 'work.document_%',
     'work.ordering_weights.%', 'work.production_policy.%', 'work.sector%', 'work.space.%', 'work.type.%'],
   messages: ['message.%'],
   reports: ['analytics.%'],
@@ -73,7 +73,7 @@ const VERBS: Record<string, string> = {
   task_added: 'incluiu uma tarefa em', settings_changed: 'alterou a configuração de', movement: 'registrou um andamento em',
 };
 const RESOURCES: Record<string, string> = {
-  process: 'um processo', person: 'uma pessoa', work_item: 'uma tarefa', sector: 'um setor', task_model: 'um modelo de tarefa',
+  process: 'um processo', person: 'uma pessoa', work_item: 'uma tarefa', sector: 'um setor', sector_entry: 'o setor inicial dos processos', task_model: 'um modelo de tarefa',
   work_space: 'um espaço de trabalho', work_item_type: 'um tipo de tarefa', allocation_rule: 'uma regra de distribuição',
   hierarchy_rule: 'uma regra de hierarquia', production_policy: 'uma política de produção', unit: 'a unidade', message_delivery: 'uma mensagem',
   analytics_report: 'um relatório', sector_move_acts: 'os atos de movimentação de setor', unit_invitation: 'um convite',
@@ -223,6 +223,14 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
       return { topic: 'processes', text: `${who} revogou a inclusão de ${names.affected ?? String(data.includedSubject ?? 'uma pessoa')}.`, changes: [] };
     case 'process.inclusion.autogranted':
       return { topic: 'processes', text: `${who} recebeu inclusão automática neste processo.`, changes: [] };
+    case 'work.document_number.issued':
+      return { topic: 'work', text: `${who} concluiu uma tarefa e gerou o número ${String(data.type ?? 'do documento')} ${String(data.number ?? '')}/${String(data.year ?? '')}, setor ${String(data.sector ?? 'não informado')}.`, changes: [] };
+    case 'work.document_number.start_set':
+      return { topic: 'work', text: `${who} informou ${String(data.lastNumber ?? '')} como o último número de ${String(data.type ?? 'documento')} já usado em ${String(data.year ?? '')}, setor ${String(data.sector ?? 'não informado')}.`, changes: [] };
+    case 'work.signature.returned':
+      return { topic: 'expeditions', text: `${who} devolveu uma assinatura para a tarefa anterior${data.reason ? `: ${String(data.reason)}` : ''}.`, changes: [] };
+    case 'work.document_type.created':
+      return { topic: 'work', text: `${who} criou o tipo de documento “${String(data.name ?? '')}”.`, changes: [] };
     default:
       return genericAudit(action, resourceType, data, who);
   }

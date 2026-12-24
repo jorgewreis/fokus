@@ -10,7 +10,7 @@ export const CENTRAL_WIDGET_TITLES: Readonly<Record<LawCentralWidgetId, string>>
   mine: 'Minhas tarefas',
   overdue: 'Vencidas',
   dueToday: 'Vencem hoje',
-  pendingConfirmation: 'Aguardando confirmação',
+  pendingConfirmation: 'Responsável a confirmar',
   deadlines: 'Prazos dos últimos 15 dias',
   pendencies: 'Pendências',
   expeditions: 'Expedições',

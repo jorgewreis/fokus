@@ -1,5 +1,5 @@
 import type { LawTaskListRow } from '@fokus/contracts';
-import { personName, priorityLabels } from './format';
+import { shortPersonName, priorityLabels } from './format';
 
 /** Labels of the primary control shown for a simulated detail scenario. */
 export type DetailPrimaryAction = 'save' | 'close' | 'request_signature';
@@ -19,8 +19,8 @@ export function detailHeaderModel(
   task: Pick<LawTaskListRow, 'cnj' | 'type' | 'stage' | 'assignee' | 'assignmentPending' | 'priority' | 'confidentialityLevel'>,
   options: { editable: boolean; canRequestSignature: boolean },
 ): DetailHeaderModel {
-  const assignee = task.assignee ? personName(task.assignee) : 'Sem responsável';
-  const pending = task.assignmentPending ? ' (aguardando confirmação)' : '';
+  const assignee = task.assignee ? shortPersonName(task.assignee) : 'Sem responsável';
+  const pending = task.assignmentPending ? ' (a confirmar)' : '';
   let primaryAction: DetailPrimaryAction = 'close';
   if (options.editable && options.canRequestSignature) primaryAction = 'request_signature';
   else if (options.editable) primaryAction = 'save';

@@ -48,3 +48,8 @@ assert.match(html, /<select[^>]*id="login-unit"[\s\S]*?<option value="" selected
 assert.match(html, /id="student-signup"[^>]*hidden/, 'o botão de estudantes começa escondido');
 assert.ok(html.indexOf('login-unidade.js') < html.indexOf('entrar.js'), 'a regra da unidade carrega antes do entrar.js');
 console.log('login-validation: ok');
+
+// Mostrar ou ocultar a senha (24/12/2026): botão com nome, dentro do campo, que nunca envia o formulário.
+assert.match(html, /<label class="fs-form-label" for="login-password">Senha<\/label>/);
+assert.match(html, /<button type="button" class="law-login-olho" id="login-password-toggle" aria-label="Mostrar senha" aria-pressed="false"/);
+assert.match(entrar, /showPassword\(false\);\s*submit\.disabled = true;/, 'a senha volta a ficar oculta ao enviar');

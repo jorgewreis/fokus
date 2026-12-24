@@ -97,7 +97,7 @@ export function CompliancePanel({ path, canChange }: { path: string; canChange: 
               <label>Novo destinatário
                 <input value={newRecipient} maxLength={200} onChange={(event) => setNewRecipient(event.target.value)} />
               </label>
-              <Button type="button" isDisabled={saving || !name} onClick={() => void run(
+              <Button action="add" type="button" isDisabled={saving || !name} onClick={() => void run(
                 () => lawSend('POST', `${path}/compliance/recipients`, { name }).then((response) => { if (!response.ok) throw new LawApiError(response.status, 'request_failed'); }),
                 () => setNewRecipient(''),
               )}>Adicionar destinatário</Button>
@@ -121,7 +121,7 @@ export function CompliancePanel({ path, canChange }: { path: string; canChange: 
               <label>Observações
                 <input value={observation} maxLength={2000} onChange={(event) => setObservation(event.target.value)} />
               </label>
-              <Button type="button" isDisabled={saving || !recipientId} onClick={() => void run(
+              <Button action="add" type="button" isDisabled={saving || !recipientId} onClick={() => void run(
                 () => lawSend('POST', `${path}/compliance/recipients/${encodeURIComponent(recipientId)}/events`, {
                   kind, ...(reason.trim() ? { reason: reason.trim() } : {}), ...(observation.trim() ? { observation: observation.trim() } : {}),
                 }).then((response) => { if (!response.ok) throw new LawApiError(response.status, 'request_failed'); }),
@@ -134,7 +134,7 @@ export function CompliancePanel({ path, canChange }: { path: string; canChange: 
               <label>Observações do encerramento
                 <input value={closureObservation} maxLength={2000} onChange={(event) => setClosureObservation(event.target.value)} />
               </label>
-              <Button type="button" isDisabled={saving || !ready} onClick={() => void run(
+              <Button action="interrupt" type="button" isDisabled={saving || !ready} onClick={() => void run(
                 () => lawSend('POST', `${path}/compliance/closure`, closureObservation.trim() ? { observation: closureObservation.trim() } : {})
                   .then((response) => { if (!response.ok) throw new LawApiError(response.status, 'request_failed'); }),
                 () => setClosureObservation(''),

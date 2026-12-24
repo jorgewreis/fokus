@@ -8,7 +8,6 @@
 .task-calendar-bar__layouts { display: inline-flex; gap: 4px; }
 .task-calendar-bar__layouts button { height: 28px; padding: 0 9px; border: 1px solid var(--task-line); border-radius: var(--law-radius-xs); color: var(--law-ink); background: var(--law-surface); font: inherit; font-size: 12px; cursor: pointer; }
 .task-calendar-bar__layouts button[aria-pressed='true'] { border-color: var(--task-accent); box-shadow: inset 0 0 0 1px var(--task-accent); }
-.task-calendar-bar .tool-menu > button { border-color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); background: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); color: light-dark(#fff, oklch(0.245 0.012 300)); font-weight: 600; }
 .task-calendar-note, .task-calendar-legend { margin: 0 0 8px; color: var(--law-ink-soft); font-size: 12px; }
 .task-calendar-scroll { overflow-x: auto; }
 .task-calendar__weekdays, .task-calendar__week { display: contents; }

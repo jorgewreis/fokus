@@ -1,6 +1,6 @@
 'use client';
 
-import { defaultLawHomeLayout, isLawHomeLayout, LAW_HOME_CARD_IDS, type LawHomeCardId, type LawHomeLayout, type LawHomeSettings } from '@fokus/contracts';
+import { defaultLawHomeLayout, isLawHomeLayout, LAW_HOME_CARD_IDS, upgradeLawHomeLayout, type LawHomeCardId, type LawHomeLayout, type LawHomeSettings } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { lawSend } from '../../lib/law-api';
@@ -17,7 +17,7 @@ function readSettings(value: unknown): LawHomeSettings {
   return { canManage: found.canManage, locked: found.locked.filter((id): id is LawHomeCardId => (LAW_HOME_CARD_IDS as readonly string[]).includes(id)) };
 }
 
-const parseHomeLayout = (stored: unknown): LawHomeLayout => (isLawHomeLayout(stored) ? stored : defaultLawHomeLayout());
+const parseHomeLayout = (stored: unknown): LawHomeLayout => (isLawHomeLayout(stored) ? upgradeLawHomeLayout(stored) : defaultLawHomeLayout());
 
 /** As travas mudam só por quem gere o padrão da unidade; a resposta da gravação atualiza o cache. */
 function setSettings(change: (current: LawHomeSettings) => LawHomeSettings) {
@@ -40,7 +40,7 @@ export function useHomeLayout() {
   /** Grava a disposição atual e os cartões travados como o padrão da unidade (só quem gere o catálogo). */
   const saveUnitDefault = useCallback(async (next: LawHomeLayout, locked: readonly LawHomeCardId[]) => {
     try {
-      await lawSend('PUT', '/home/unit-default', { version: 1, cards: next.cards, locked });
+      await lawSend('PUT', '/home/unit-default', { version: next.version, cards: next.cards, locked });
       setSettings((current) => ({ ...current, locked }));
       setUnitProblem(null);
       return true;

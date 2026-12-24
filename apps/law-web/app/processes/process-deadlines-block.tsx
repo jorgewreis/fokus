@@ -11,7 +11,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { formatCourtDate } from '../../lib/dates';
 import { fetchLaw, fetchWorkspaces } from '../../lib/law-query';
-import { dueLabel } from '../tasks/format';
+import { DocumentNumber } from '../tasks/document-number';
+import { dueLabel, shortPersonName } from '../tasks/format';
+import { TaskTitle } from '../tasks/task-title';
 import {
   deadlinesCountText,
   PROCESS_DEADLINES_NOTE,
@@ -62,11 +64,11 @@ export function ProcessDeadlinesBlock({ cnj, onCount }: { cnj: string; onCount?:
         <ul className="processes-linked-list">
           {view.rows.map((row) => (
             <li key={row.id}>
-              <span className="processes-linked-title">{row.title}</span>
+              <span className="processes-linked-title"><TaskTitle title={row.title} />{row.document && <> <DocumentNumber document={row.document} /></>}</span>
               <span className="processes-linked-stage">{dueStatusLabels[row.dueStatus]}</span>
               <span className="processes-linked-meta">
                 {row.type.name} · {formatCourtDate(row.dueAt!)} · {dueLabel(row)}
-                {row.assignee?.displayName ? ` · ${row.assignee.displayName}` : ''}
+                {row.assignee?.displayName ? ` · ${shortPersonName(row.assignee)}` : ''}
               </span>
             </li>
           ))}

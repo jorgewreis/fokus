@@ -15,8 +15,8 @@ describe('resolveDomainError', () => {
 
   it('prefere a classe mais específica mesmo quando a genérica está na rota', () => {
     const route = [[TypeError, 422, 'invalid_change']] as const;
-    const moduleTable = [[FieldError, 422, 'invalid_custom_field']] as const;
-    expect(resolveDomainError(new FieldError(), route, moduleTable)?.body).toEqual({ error: 'invalid_custom_field' });
+    const moduleTable = [[FieldError, 422, 'invalid_field']] as const;
+    expect(resolveDomainError(new FieldError(), route, moduleTable)?.body).toEqual({ error: 'invalid_field' });
     expect(resolveDomainError(new TypeError('x'), route, moduleTable)?.body).toEqual({ error: 'invalid_change' });
   });
 

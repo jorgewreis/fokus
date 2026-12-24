@@ -193,7 +193,7 @@ function Form() {
           <span className="processes-code">
             <input type="text" inputMode="numeric" aria-label="Número da classe na tabela do CNJ" placeholder="Número da classe" value={classInput}
               onChange={(event) => setClassInput(event.target.value)} />
-            <Button appearance="default" onClick={() => void setClass()} isDisabled={!/^\d{1,10}$/.test(classInput.trim())}>Usar número</Button>
+            <Button action="mark" onClick={() => void setClass()} isDisabled={!/^\d{1,10}$/.test(classInput.trim())}>Usar número</Button>
           </span>
         )}
       </div>
@@ -204,7 +204,7 @@ function Form() {
           <ul className="processes-subjects">
             {subjectValues.map((item) => (
               <li key={item.code}><span className="processes-value">{label(item)}</span>
-                {!fromSource && <button type="button" className="panel-link" aria-label={`Remover assunto ${item.code}`}
+                {!fromSource && <button type="button" className="fs-btn act-delete act-sm panel-link" aria-label={`Remover assunto ${item.code}`}
                   onClick={() => setManualSubjects((current) => current.filter((other) => other.code !== item.code))}>remover</button>}
               </li>
             ))}
@@ -217,7 +217,7 @@ function Form() {
           <span className="processes-code">
             <input type="text" inputMode="numeric" aria-label="Número do assunto na tabela do CNJ" placeholder="Número do assunto" value={subjectInput}
               onChange={(event) => setSubjectInput(event.target.value)} />
-            <Button appearance="default" onClick={() => void addSubject()} isDisabled={!/^\d{1,10}$/.test(subjectInput.trim())}>Adicionar assunto</Button>
+            <Button action="add" onClick={() => void addSubject()} isDisabled={!/^\d{1,10}$/.test(subjectInput.trim())}>Adicionar assunto</Button>
           </span>
         )}
       </div>
@@ -241,8 +241,8 @@ function Form() {
       </fieldset>
       {error && <span className="processes-error" role="alert">{error}</span>}
       <div className="processes-actions">
-        <button type="submit" className="fs-btn fs-btn-primary" disabled={!valid || saving}>Salvar</button>
-        <Link href="/processos/acervo" className="fs-btn">Cancelar</Link>
+        <button type="submit" className="fs-btn act-confirm" disabled={!valid || saving}>Salvar</button>
+        <Link href="/processos/acervo" className="fs-btn act-cancel">Cancelar</Link>
       </div>
     </form>
   );

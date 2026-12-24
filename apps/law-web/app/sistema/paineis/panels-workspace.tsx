@@ -46,7 +46,7 @@ export function PanelsWorkspace() {
           que você não tem também aparecem aqui.
         </p>
         <DataTable
-          className="permissions-table"
+          className="permissions-table" scroll={{ className: 'permissions-table-scroll', label: 'Painéis registrados; role para ver as colunas' }}
           rows={rows}
           getRowId={(row) => row.id}
           columns={[

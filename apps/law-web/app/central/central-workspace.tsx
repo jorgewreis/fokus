@@ -1,10 +1,11 @@
 'use client';
 
 import { Button, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { ResponsiveGridLayout, useContainerWidth, type Layout } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import { useWorkspaces } from '../../lib/law-query';
+import { holdGridHandles } from '../../lib/press-hold';
 import { spaceScopeLabel } from '../../lib/space-scope';
 import { useLawSession } from '../session-context';
 import { CentralInsight, DeadlinesWidget, ExpeditionsWidget, KpiWidget, PendenciesWidget, TaskDataProvider, WidgetCard } from './central-widgets';
@@ -67,7 +68,7 @@ function CentralBoard() {
   const preference = useCentralLayout();
   const { layout, loaded, usingDefault, commit } = preference;
 
-  if (failed) return <Notice title="Não foi possível carregar o painel" alert><p>O serviço do Fokus Law não respondeu. Nenhuma informação foi alterada.</p><Button onClick={reload}>Tentar novamente</Button></Notice>;
+  if (failed) return <Notice title="Não foi possível carregar o painel" alert><p>O serviço do Fokus Law não respondeu. Nenhuma informação foi alterada.</p><Button action="retry" onClick={reload}>Tentar novamente</Button></Notice>;
   if (empty) return <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>;
   if (!base || (!loaded && !usingDefault)) return <LoadingState variant="cards" label="Carregando o painel…" count={6} />;
 
@@ -116,6 +117,10 @@ function Grid({ layout, onCommit, canEdit, base }: GridProps) {
   const saveFrom = (next: Layout) => {
     if (!narrow && canEdit) onCommit(next);
   };
+
+  // Os cartões só se soltam depois de segurados, para um toque ou uma rolagem não tirá-los do lugar.
+  const movable = mounted && !narrow && canEdit;
+  useEffect(() => (movable && containerRef.current ? holdGridHandles(containerRef.current, '.central-widget__handle') : undefined), [movable, containerRef]);
 
   return (
     <div ref={containerRef} className="central-grid-host">

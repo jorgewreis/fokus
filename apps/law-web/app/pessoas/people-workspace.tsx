@@ -4,6 +4,7 @@ import { AnimatePresence } from 'motion/react';
 import { isLawPeopleListPage, type LawPeopleSummary, type LawPersonDetail, type LawPersonListItem, type LawPersonNature } from '@fokus/contracts';
 import { Button, DataTable, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { useSoughtText } from '../sought-text';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { lawGet } from '../../lib/law-api';
@@ -14,6 +15,7 @@ import { PersonDialog, type PersonDialogTarget } from './person-dialog';
 import { natureText } from './person-form-model';
 import { ageOn, calendarDate } from './person-format';
 import { todayInCourt } from '../../lib/dates';
+import '../phone-list.css';
 
 type View = { status: 'loading' } | { status: 'failed' }
   | { status: 'ready'; people: LawPersonListItem[]; nextCursor: string | null; loadingMore: boolean };
@@ -26,11 +28,8 @@ export function PeopleWorkspace() {
   // A API só concede person.delete a perfis com acesso a todos os graus de sigilo (REI-820).
   const canDelete = Boolean(canManage && authorization?.permissions.includes('person.delete'));
   return (
-    <PageShell className="tasks processes people">
-      <header className="tasks-heading">
-        <h1>Contatos</h1>
-        <p>Pessoas físicas e jurídicas cadastradas na unidade. O papel de cada uma (réu, vítima, testemunha…) é definido no vínculo com o processo.</p>
-      </header>
+    <PageShell className="tasks processes people phone-list">
+      {!allowed && <ContactsHeading />}
       {allowed ? <People canManage={canManage} canDelete={canDelete} /> : (
         <StateCard title="Sem permissão para ver as pessoas">
           <p>Seu perfil não permite consultar o contatos. Fale com a chefia.</p>
@@ -40,14 +39,32 @@ export function PeopleWorkspace() {
   );
 }
 
+/** Título da tela. No celular, com o total e o cadastro ao lado, no lugar da explicação, como no Acervo. */
+function ContactsHeading({ count, onCreate }: { count?: string; onCreate?: () => void }) {
+  return (
+    <header className="tasks-heading phone-list__heading">
+      <h1>Contatos</h1>
+      <p>Pessoas físicas e jurídicas cadastradas na unidade. O papel de cada uma (réu, vítima, testemunha…) é definido no vínculo com o processo.</p>
+      <span className="on-phone" role="status">{count}</span>
+      {onCreate && <Button action="create" className="on-phone" onClick={onCreate}>Nova<span className="visually-hidden"> pessoa</span></Button>}
+    </header>
+  );
+}
+
+const natures: ReadonlyArray<{ value: LawPersonNature | ''; label: string; total: 'total' | LawPersonNature }> = [
+  { value: '', label: 'Todas', total: 'total' }, { value: 'natural', label: 'Físicas', total: 'natural' }, { value: 'legal', label: 'Jurídicas', total: 'legal' },
+];
+const dash = <span className="off-phone">—</span>;
+
 function People({ canManage, canDelete }: { canManage: boolean; canDelete: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const [query, setQuery] = useState('');
+  const sought = params.get('q');
+  const [query, setQuery] = useSoughtText(sought);
   const [nature, setNature] = useState<LawPersonNature | ''>('');
   // A busca roda no servidor, sobre todo o cadastro, e espera a digitação parar.
-  const [term, setTerm] = useState('');
+  const [term, setTerm] = useState(sought ?? '');
   const [target, setTarget] = useState<PersonDialogTarget | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
@@ -108,24 +125,34 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
 
   const today = todayInCourt();
   const filtering = Boolean(query.trim() || nature);
+  const total = summary && `${summary.total.toLocaleString('pt-BR')} ${summary.total === 1 ? 'pessoa' : 'pessoas'}`;
   return (
     <>
+      <ContactsHeading count={total ?? ''} onCreate={canManage ? () => setTarget({ mode: 'create' }) : undefined} />
       {saved && <p className="people-saved" role="status">{saved}</p>}
-      <section className="tasks-panel processes-panel" aria-label="Lista de pessoas">
+      <section className="tasks-panel processes-panel law-glass" aria-label="Lista de pessoas">
         <div className="processes-toolbar">
           <div className="people-toolbar__search">
             <input type="search" placeholder="Buscar por nome" aria-label="Buscar por nome" value={query}
               onChange={(event) => setQuery(event.target.value)} />
-            <select aria-label="Natureza" value={nature} onChange={(event) => setNature(event.target.value as LawPersonNature | '')}>
+            {/* Um filtro só, com três opções: no celular fica à vista, a um toque, sem o painel do Acervo. */}
+            <div className="people-natures on-phone" role="group" aria-label="Mostrar">
+              {natures.map((item) => (
+                <button key={item.label} type="button" aria-pressed={nature === item.value} onClick={() => setNature(item.value)}>
+                  {item.label}{summary && <span> {summary[item.total].toLocaleString('pt-BR')}</span>}
+                </button>
+              ))}
+            </div>
+            <select className="off-phone" aria-label="Natureza" value={nature} onChange={(event) => setNature(event.target.value as LawPersonNature | '')}>
               <option value="">Físicas e jurídicas</option>
               <option value="natural">Pessoas físicas</option>
               <option value="legal">Pessoas jurídicas</option>
             </select>
-            {summary && <span className="panel-note">{summary.total.toLocaleString('pt-BR')} {summary.total === 1 ? 'pessoa' : 'pessoas'} na unidade</span>}
+            {total && <span className="panel-note off-phone">{total} na unidade</span>}
           </div>
           {canManage && (
             <div className="processes-actions-group">
-              <Button appearance="primary" onClick={() => setTarget({ mode: 'create' })}>Cadastrar pessoa</Button>
+              <Button action="create" onClick={() => setTarget({ mode: 'create' })}>Cadastrar pessoa</Button>
             </div>
           )}
         </div>
@@ -133,19 +160,19 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
         {view.status === 'failed' && (
           <StateCard tone="alert" title="Não foi possível carregar as pessoas">
             <p>Nenhuma informação foi alterada. Tente de novo em instantes.</p>
-            <Button onClick={() => void pages.refetch()}>Tentar de novo</Button>
+            <Button action="retry" onClick={() => void pages.refetch()}>Tentar de novo</Button>
           </StateCard>
         )}
         {view.status === 'ready' && view.people.length === 0 && (
           <EmptyState illustration={filtering ? 'search' : 'people'} title={filtering ? 'Nenhuma pessoa encontrada' : 'Nenhuma pessoa cadastrada'}
-            action={filtering ? <Button onClick={() => { setQuery(''); setNature(''); }}>Limpar filtros</Button> : undefined}>
+            action={filtering ? <Button action="clear" onClick={() => { setQuery(''); setNature(''); }}>Limpar filtros</Button> : undefined}>
             <p>{filtering
               ? 'Confira a grafia do nome ou mude o filtro de natureza.'
               : 'Cadastre as pessoas com documentos, endereços e contatos para vinculá-las depois aos processos.'}</p>
           </EmptyState>
         )}
         {view.status === 'ready' && view.people.length > 0 && (
-          <DataTable className="task-table people-table" scroll={{ className: 'task-table-scroll' }} rows={view.people} getRowId={(person) => person.id}
+          <DataTable className="task-table people-table phone-cards" scroll={{ className: 'task-table-scroll' }} rows={view.people} getRowId={(person) => person.id}
             columns={[
               { id: 'name', header: 'Nome', className: 'people-name', cell: (person) => (
                 <>
@@ -154,19 +181,19 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
                   {person.parentPath && <span className="people-trade-name">{person.parentPath}</span>}
                 </>
               ) },
-              { id: 'nature', header: 'Natureza', cell: (person) => natureText[person.nature].label },
-              { id: 'birth', header: 'Nascimento ou constituição', className: 'processes-date', cell: (person) => (!person.birthDate ? '—' : person.nature === 'legal'
-                ? calendarDate(person.birthDate)
+              { id: 'nature', header: 'Natureza', cell: (person) => <span className="people-nature" data-nature={person.nature}>{natureText[person.nature].label}</span> },
+              { id: 'birth', header: 'Nascimento ou constituição', className: 'processes-date', cell: (person) => (!person.birthDate ? dash : person.nature === 'legal'
+                ? <><span className="on-phone">Constituída em </span>{calendarDate(person.birthDate)}</>
                 : `${calendarDate(person.birthDate)} · ${ageOn(person.birthDate, today)} anos`) },
-              { id: 'birthplace', header: 'Naturalidade', cell: (person) => person.birthplace ?? '—' },
-              { id: 'created', header: 'Cadastro', className: 'processes-date', cell: (person) => shortDate(person.createdAt) },
-              { id: 'updated', header: 'Última alteração', className: 'processes-date', cell: (person) => (person.updatedAt === person.createdAt ? '—' : shortDate(person.updatedAt)) },
+              { id: 'birthplace', header: 'Naturalidade', cell: (person) => person.birthplace ?? dash },
+              { id: 'created', header: 'Cadastro', className: 'processes-date off-phone', cell: (person) => shortDate(person.createdAt) },
+              { id: 'updated', header: 'Última alteração', className: 'processes-date off-phone', cell: (person) => (person.updatedAt === person.createdAt ? '—' : shortDate(person.updatedAt)) },
             ]} />
         )}
         {view.status === 'ready' && view.nextCursor && (
           <div className="people-limit">
             <p className="panel-note" role="status">Mostrando {view.people.length} pessoas em ordem alfabética. Há mais pessoas cadastradas.</p>
-            <Button onClick={loadMore} isDisabled={view.loadingMore}>{view.loadingMore ? 'Carregando…' : 'Mostrar mais'}</Button>
+            <Button action="step" onClick={loadMore} isDisabled={view.loadingMore}>{view.loadingMore ? 'Carregando…' : 'Mostrar mais'}</Button>
           </div>
         )}
       </section>

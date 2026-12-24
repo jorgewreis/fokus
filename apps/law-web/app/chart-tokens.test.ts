@@ -21,7 +21,8 @@ describe('chart colors', () => {
     }
   });
 
-  it('keep the deadline red on the brand red', () => {
-    expect(read('./chart-tokens.css')).toContain('--law-chart-status-critical: var(--law-red);');
+  it('take the deadline colors from the state colors, the same of texts, tags and alerts', () => {
+    const tokens = read('./chart-tokens.css');
+    for (const pair of ['critical: var(--law-err)', 'warning: var(--law-warn)', 'good: var(--law-ok)', 'done: var(--law-done)']) expect(tokens).toContain(`--law-chart-status-${pair};`);
   });
 });

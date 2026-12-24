@@ -9,6 +9,6 @@
 .sistema-distribuicao .distribution-person small { display: block; margin-top: 2px; font-size: 12px; color: var(--law-ink-soft); }
 .sistema-distribuicao .distribution-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .sistema-distribuicao .distribution-error { margin: 0; color: var(--law-red); font-size: 13px; }
-.sistema-distribuicao .distribution-outcome { border-left: 3px solid var(--law-accent); background: light-dark(#f8f6fc, oklch(0.245 0.012 300 / 0.5)); padding: 12px 14px; border-radius: 0 var(--law-radius-md) var(--law-radius-md) 0; }
+.sistema-distribuicao .distribution-outcome { border-left: 3px solid var(--law-accent); background: light-dark(#f8f6fc, oklch(0.262 0.028 250 / 0.5)); padding: 12px 14px; border-radius: 0 var(--law-radius-md) var(--law-radius-md) 0; }
 .sistema-distribuicao .distribution-outcome strong { display: block; margin-bottom: 4px; }
 .sistema-distribuicao .distribution-outcome p { margin: 0; color: var(--law-ink-soft); font-size: 13px; }

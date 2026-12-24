@@ -1,0 +1,33 @@
+/* Cena em volta do menu no tema escuro (REI-881): fumaça, partículas e brilho sob o painel. Só decoração, atrás de tudo: a camada
+   fica entre o fundo da página e o conteúdo. Carregado com nav-scene.tsx, só no tema escuro. */
+.law-app-shell:has(> .nav-scene) { isolation: isolate; }
+.nav-scene { --nav-edge-x: 316px; position: fixed; z-index: -1; inset: 0; overflow: clip; pointer-events: none; }
+.law-app-shell:has(.app-sidebar [data-rail]) .nav-scene { --nav-edge-x: 108px; }
+.nav-scene > * { position: absolute; top: 0; will-change: transform; }
+.nav-scene__smoke { inset: 0; }
+.nav-scene__smoke span { position: absolute; width: 360px; height: 560px; margin-left: -180px; background: url('./smoke-violet-1.webp') center / 100% 100%; opacity: .26; --pace: 32s; --from: 0s; animation: nav-scene-drift var(--pace) steps(160) var(--from) infinite alternate; will-change: transform; }
+.nav-scene__smoke span:nth-child(1) { top: 16%; left: calc(var(--nav-edge-x) - 56px); }
+.nav-scene__smoke span:nth-child(2) { top: 40%; left: calc(var(--nav-edge-x) - 30px); background-image: url('./smoke-violet-2.webp'); --pace: 26s; --from: -9s; }
+.nav-scene__smoke span:nth-child(3) { top: 22%; left: 30px; background-image: url('./smoke-violet-2.webp'); opacity: .2; --pace: 38s; --from: -17s; }
+.nav-scene__smoke span:nth-child(4) { top: 46%; left: 60px; background-image: url('./smoke-violet-1.webp'); opacity: .26; --pace: 22s; --from: -5s; }
+/* Em passos: dez por segundo, de menos de meio pixel cada. Não se vê diferença, e as camadas grandes não são recompostas a cada quadro. */
+@keyframes nav-scene-drift {
+  0% { transform: none; }
+  50% { transform: translate(18px, -30px) rotate(9deg) scale(1.1); }
+  100% { transform: translate(-12px, 20px) rotate(-7deg) scale(.95); }
+}
+/* As partículas sobem só nas duas margens do painel, nunca atrás de texto. */
+.nav-scene__dust { width: 20px; height: 100%; }
+.nav-scene__dust + .nav-scene__dust { left: var(--nav-edge-x); }
+.nav-scene > .nav-scene__floor { inset: auto auto -34px -40px; width: calc(var(--nav-edge-x) + 72px); height: 110px; will-change: transform, opacity; background: radial-gradient(closest-side at 34% 50%, light-dark(transparent, rgb(180 140 255 / .5)), transparent), radial-gradient(closest-side at 72% 50%, light-dark(transparent, rgb(180 140 255 / .5)), transparent); }
+
+/* Os LEDs do divisor: dois fixos nas pontas, e um que percorre a linha. A caixa dele tem a largura dela, com a luz no centro: metade
+   para cada lado vai às pontas. */
+.law-navigation__footer { position: relative; }
+.law-navigation__footer::before, .law-navigation__footer::after { --led: radial-gradient(circle, light-dark(transparent, var(--neon-edge)) 1.8px, light-dark(transparent, var(--neon-dim)) 2.6px, transparent 7px); content: ''; position: absolute; inset: -5px -5px auto; height: 15px; pointer-events: none; background: var(--led) 0 0 / 15px 15px no-repeat, var(--led) 100% 0 / 15px 15px no-repeat; }
+.law-navigation__footer::before { inset-inline: 0; background: var(--led); animation: nav-scene-run 6s ease-in-out infinite alternate; }
+@keyframes nav-scene-run { from { transform: translateX(calc(-50% + 2px)); } to { transform: translateX(calc(50% - 2px)); } }
+
+@media (max-width: 767px) { .nav-scene { display: none; } }
+@media (prefers-reduced-motion: reduce) { .nav-scene__smoke span, .law-navigation__footer::before { animation: none; } }
+@media (forced-colors: active) { .nav-scene, .law-navigation__footer::before, .law-navigation__footer::after { display: none; } }

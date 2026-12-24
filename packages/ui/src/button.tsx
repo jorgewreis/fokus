@@ -2,41 +2,47 @@
 
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ChangeEvent, type ReactNode } from 'react';
 
-export type ButtonAppearance = 'primary' | 'default' | 'subtle' | 'danger' | 'warning';
+/**
+ * O que o botão faz (REI-930, aprovado em 23/12/2026). A ação define o grupo, e o grupo define a cor; o ícone é o da ação.
+ * As cores e os ícones ficam em `apps/law-web/app/buttons.css`; a regra de uso, em `docs/design/botoes.md`.
+ */
+export const BUTTON_GROUPS = {
+  cadastrar: ['create', 'advance'],
+  confirmar: ['confirm'],
+  excluir: ['delete', 'delete-final'],
+  interromper: ['interrupt'],
+  consultar: ['open', 'edit', 'export', 'retry', 'mark', 'add'],
+  voltar: ['back', 'cancel', 'step'],
+  limpar: ['clear'],
+} as const;
+export type ButtonAction = (typeof BUTTON_GROUPS)[keyof typeof BUTTON_GROUPS][number];
 
 export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'disabled'> {
-  /** Peso visual: `primary` para a ação principal, `subtle` sem moldura, `danger` para o que apaga ou desfaz. */
-  appearance?: ButtonAppearance;
+  /** Obrigatória em botão com texto. Só o botão de ícone, com `aria-label`, fica sem ela e sai sem moldura. */
+  action?: ButtonAction;
+  /** Altura menor, para linhas de tabela e listas. */
+  small?: boolean;
   isDisabled?: boolean;
   /** Mostra o giro do Fokus Styles e marca o botão como ocupado (`aria-busy`), sem tirá-lo da ordem do teclado. */
   isLoading?: boolean;
   testId?: string;
 }
 
-const APPEARANCE_CLASS: Record<ButtonAppearance, string | null> = {
-  primary: 'fs-btn-primary',
-  default: null,
-  subtle: 'fs-btn-subtle',
-  danger: 'fs-btn-danger',
-  warning: 'fs-btn-warning',
-};
-
 /** As classes do botão, separadas para os testes e para quem precisa estilizar um `<a>` como botão. */
-export function buttonClassName(appearance: ButtonAppearance = 'default', className?: string): string {
-  return ['fs-btn', APPEARANCE_CLASS[appearance], className].filter(Boolean).join(' ');
+export function buttonClassName(action?: ButtonAction, className?: string, small = false): string {
+  return ['fs-btn', action ? `act-${action}` : 'fs-btn-subtle', small && 'act-sm', className].filter(Boolean).join(' ');
 }
 
 /**
- * Botão nativo com as classes `fs-btn` do Fokus Styles. Substitui o botão do Atlaskit com as mesmas props
- * (`appearance`, `isDisabled`, `testId`), e por padrão é `type="button"`: dentro de um formulário, só envia quem
- * pede `type="submit"`.
+ * Botão nativo com as classes `fs-btn` do Fokus Styles, por padrão `type="button"`: dentro de um formulário, só envia
+ * quem pede `type="submit"`.
  */
-export function Button({ appearance = 'default', isDisabled, isLoading, testId, className, type = 'button', children, ...rest }: ButtonProps) {
+export function Button({ action, small, isDisabled, isLoading, testId, className, type = 'button', children, ...rest }: ButtonProps) {
   return (
     <button
       {...rest}
       type={type}
-      className={buttonClassName(appearance, className)}
+      className={buttonClassName(action, className, small)}
       disabled={isDisabled}
       aria-busy={isLoading || undefined}
       data-testid={testId}
@@ -58,7 +64,7 @@ export interface CheckboxProps {
   className?: string;
 }
 
-/** Caixa de seleção nativa com o desenho `fs-check` do Fokus Styles; o rótulo é um `<label>` ligado ao campo. */
+/** Caixa de seleção nativa; o desenho vem de `controls.css`, igual ao de toda caixa do Law. O rótulo é um `<label>` ligado ao campo. */
 export function Checkbox({ label, isChecked, isIndeterminate = false, isDisabled, onChange, name, value, className }: CheckboxProps) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
@@ -66,11 +72,10 @@ export function Checkbox({ label, isChecked, isIndeterminate = false, isDisabled
     if (input.current) input.current.indeterminate = isIndeterminate;
   }, [isIndeterminate]);
   return (
-    <span className={['fs-check', className].filter(Boolean).join(' ')}>
+    <span className={['law-check', className].filter(Boolean).join(' ')}>
       <input
         ref={input}
         id={id}
-        className="fs-check-input"
         type="checkbox"
         checked={isChecked ?? false}
         disabled={isDisabled}
@@ -78,7 +83,7 @@ export function Checkbox({ label, isChecked, isIndeterminate = false, isDisabled
         name={name}
         value={value}
       />
-      <label className="fs-check-label" htmlFor={id}>{label}</label>
+      <label className="law-check__label" htmlFor={id}>{label}</label>
     </span>
   );
 }

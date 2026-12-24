@@ -59,6 +59,35 @@ export const processHref = (cnj: string) => `/processos/acervo?cnj=${encodeURICo
 export const taskHref = (code: string, id: string) => `/expedicoes/tarefas?q=${encodeURIComponent(code)}&abrir=${encodeURIComponent(id)}`;
 export const taskSearchHref = (text: string) => `/expedicoes/tarefas?q=${encodeURIComponent(text.trim())}`;
 
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/**
+ * Um comando aparece quando contém todas as palavras digitadas, com ou sem acento. A busca aproximada do cmdk casava
+ * letras soltas: o nome de uma pessoa trazia telas sem relação e escondia a busca pelo texto.
+ */
+export function matchesCommand(value: string, search: string, keywords: readonly string[] = []): 0 | 1 {
+  const text = plain([value, ...keywords].join(' '));
+  return plain(search).split(/\s+/).every((word) => text.includes(word)) ? 1 : 0;
+}
+
+export type FreeSearch = { href: string; place: string; where: string };
+
+/**
+ * Onde procurar o texto digitado: só nas telas que o menu do perfil abre. A paleta leva à tela, e é a API dela que
+ * filtra por permissão e sigilo; nenhum resultado aparece aqui antes disso.
+ */
+export function freeSearches(text: string, permissions: readonly string[], modules: readonly LawModule[]): FreeSearch[] {
+  const term = text.trim();
+  if (term.length < 2 || term.length > 100) return [];
+  const open = new Set(modules.filter((module) => !module.locked).flatMap((module) => module.items.map((item) => item.href)));
+  const q = `?q=${encodeURIComponent(term)}`;
+  return [
+    ...(open.has('/processos/acervo') ? [{ href: `/processos/acervo${q}`, place: 'nos processos', where: 'Acervo' }] : []),
+    ...(open.has('/pessoas/lista') ? [{ href: `/pessoas/lista${q}`, place: 'nos contatos', where: 'Partes e demais pessoas' }] : []),
+    ...(canSearchTasks(term, permissions) ? [{ href: taskSearchHref(term), place: 'nas tarefas', where: 'Título, CNJ ou responsável' }] : []),
+  ];
+}
+
 /** Busca livre nas tarefas: só com texto que a API aceita (2 a 100 caracteres) e para quem lê tarefas. */
 export function canSearchTasks(text: string, permissions: readonly string[]): boolean {
   const length = text.trim().length;
