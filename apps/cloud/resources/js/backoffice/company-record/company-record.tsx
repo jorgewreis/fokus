@@ -121,6 +121,7 @@ export function CompanyRecord({ context, companyId }: { context: PageContext; co
             <div className="company-record-panel" id="company-record-panel" role="tabpanel" aria-labelledby={`company-record-tab-${tab}`}>
                 {tab === 'resumo' && (
                     <SummaryTab
+                        context={context}
                         record={record}
                         onOpenUnit={(unit) => { setSelectedId(unit.id); openTab('unidades', true); }}
                         onOpenPayments={tabs.some(({ id }) => id === 'pagamentos') ? () => openTab('pagamentos', true) : null}

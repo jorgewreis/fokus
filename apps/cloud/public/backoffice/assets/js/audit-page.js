@@ -16,6 +16,9 @@ const EVENT_LABELS = {
     "backoffice.billing_queue_viewed": "Fila de cobrança visualizada", "backoffice.billing_queue_exported": "Fila de cobrança exportada",
     "backoffice.catalog_review_viewed": "Revisão do catálogo visualizada", "backoffice.catalog_published": "Catálogo publicado",
     "backoffice.admin_session_ended": "Sessão de administrador encerrada", "backoffice.admin_sessions_viewed": "Sessões da equipe visualizadas", "backoffice.admin_invitation_resent": "Convite de administrador reenviado",
+    "backoffice.support_ticket_opened": "Chamado de suporte aberto", "backoffice.support_ticket_resolved": "Chamado de suporte resolvido", "backoffice.support_ticket_reopened": "Chamado de suporte reaberto",
+    "backoffice.support_ticket_law_entry": "Entrada no Law aberta por um chamado", "backoffice.support_tickets_viewed": "Chamados de suporte visualizados", "backoffice.mfa_recoveries_viewed": "Pedidos de recuperação do segundo fator visualizados",
+    "customer.mfa_recovery_requested": "Recuperação do segundo fator pedida", "customer.mfa_recovery_approved": "Recuperação do segundo fator aprovada", "customer.mfa_recovery_refused": "Recuperação do segundo fator recusada",
     "backoffice.companies viewed": "Empresas visualizadas", "backoffice.companies_viewed": "Empresas visualizadas",
 };
 const eventLabel = (value) => {

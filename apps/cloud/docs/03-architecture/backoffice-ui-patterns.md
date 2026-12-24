@@ -681,8 +681,8 @@ foco, basta o âmbar ou o contorno atingir 3:1. Tabela gerada com
 
 A Ficha da empresa (`/backoffice/empresa?id=...`), a Fila de trabalho da
 Cobrança (`/backoffice/cobranca`), os Módulos por plano (`/backoffice/catalogo`) e
-as Publicações (`/backoffice/publicacoes`) do Catálogo e os Administradores, os Papéis
-e as Sessões de Equipe e acessos são escritos em React e TypeScript. As regras
+as Publicações (`/backoffice/publicacoes`) do Catálogo e o Suporte, os Administradores,
+os Papéis e as Sessões de Equipe e acessos são escritos em React e TypeScript. As regras
 das próximas são as mesmas:
 
 - O código fica em `resources/js/backoffice/<página>/`, e a entrada

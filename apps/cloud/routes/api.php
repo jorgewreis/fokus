@@ -24,6 +24,7 @@ use App\Http\Controllers\Api\LeadShellController;
 use App\Http\Controllers\Api\PlatformAdminController;
 use App\Http\Controllers\Api\PlatformAuthController;
 use App\Http\Controllers\Api\PlatformSupportController;
+use App\Http\Controllers\Api\PlatformSupportTicketController;
 use App\Http\Controllers\Api\PlatformUserDirectoryController;
 use App\Http\Controllers\Api\ProductInterestBackofficeController;
 use App\Http\Controllers\Api\ProductInterestController;
@@ -230,7 +231,18 @@ Route::get('/law/external/hearings/{token}', [LawHearingController::class, 'exte
 Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(function () {
     Route::get('/auth/me', [PlatformAuthController::class, 'me']);
     Route::post('/auth/logout', [PlatformAuthController::class, 'logout']);
+    Route::get('/mfa-recuperacao', [MfaRecoveryController::class, 'pendingForPlatform'])->middleware(EnsurePlatformPermission::class.':platform.companies.manage');
     Route::post('/mfa-recuperacao/{recovery}/aprovar', [MfaRecoveryController::class, 'approveAsPlatform'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:20,1']);
+    Route::post('/mfa-recuperacao/{recovery}/recusar', [MfaRecoveryController::class, 'refuseAsPlatform'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:20,1']);
+    Route::middleware(EnsurePlatformPermission::class.':platform.companies.manage')->prefix('support')->group(function (): void {
+        Route::get('/companies', [PlatformSupportTicketController::class, 'companies']);
+        Route::get('/tickets', [PlatformSupportTicketController::class, 'index']);
+        Route::post('/tickets', [PlatformSupportTicketController::class, 'store']);
+        Route::get('/tickets/{ticket}', [PlatformSupportTicketController::class, 'show'])->whereNumber('ticket');
+        Route::post('/tickets/{ticket}/resolve', [PlatformSupportTicketController::class, 'resolve'])->whereNumber('ticket');
+        Route::post('/tickets/{ticket}/reopen', [PlatformSupportTicketController::class, 'reopen'])->whereNumber('ticket');
+        Route::post('/tickets/{ticket}/law-entry', [PlatformSupportTicketController::class, 'lawEntry'])->whereNumber('ticket')->middleware([EnsurePlatformPermission::class.':platform.law_support', 'throttle:10,1']);
+    });
     Route::get('/dashboard', [BackofficeController::class, 'dashboard'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
     Route::get('/search', [BackofficeController::class, 'search'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
     Route::get('/alerts', [BackofficeController::class, 'alerts'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');

@@ -8,6 +8,7 @@ use App\Services\PlatformAudit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
@@ -95,7 +96,7 @@ class MfaRecoveryController extends Controller
         // em nome da empresa. A aprovação pela plataforma usa a identidade interna e não é afetada.
         abort_if($request->session()->has('support_session_id'), 403, 'Ação indisponível durante acesso de suporte.');
 
-        $outcome = $this->decide($request, $recovery, function (object $pedido) use ($admin): ?string {
+        [, $outcome] = $this->decide($request, $recovery, function (object $pedido) use ($admin): ?string {
             abort_if($pedido->user_id === $admin->id, 403, 'Não é permitido aprovar o próprio pedido.');
             abort_unless($this->isCompanyAdmin((string) $admin->id, (string) $pedido->company_id), 403,
                 'Somente o administrador da empresa pode aprovar a recuperação.');
@@ -111,19 +112,58 @@ class MfaRecoveryController extends Controller
     {
         /** @var PlatformAdmin $platformAdmin */
         $platformAdmin = $request->user();
+        $data = $request->validate(['identity_check' => ['required', 'string', 'min:10', 'max:500']]);
 
-        $outcome = $this->decide($request, $recovery, fn (object $pedido): ?string => null,
+        [$approved, $outcome] = $this->decide($request, $recovery, fn (object $pedido): ?string => null,
             ['decided_by_platform_admin_id' => (string) $platformAdmin->id], 'backoffice/mfa-recuperacao/aprovar',
-            (string) $platformAdmin->id);
+            (string) $platformAdmin->id, $data['identity_check']);
 
-        return response()->json(['message' => $outcome]);
+        return response()->json(['message' => $outcome], $approved ? 200 : 409);
+    }
+
+    /** Pedidos que ainda podem ser decididos, do prazo mais próximo ao mais distante. */
+    public function pendingForPlatform(Request $request): JsonResponse
+    {
+        app(PlatformAudit::class)->record((string) $request->user()->id, 'backoffice.mfa_recoveries_viewed', request: $request);
+
+        return response()->json(['data' => DB::table('oidc_mfa_recovery_requests as recovery')
+            ->join('users as user', 'user.id', '=', 'recovery.user_id')
+            ->join('companies as company', 'company.id', '=', 'recovery.company_id')
+            ->where('recovery.status', 'pending')->where('recovery.deadline_at', '>', now())
+            ->orderBy('recovery.deadline_at')->orderBy('recovery.id')->limit(100)
+            ->get(['recovery.id', 'recovery.requested_at', 'recovery.deadline_at', 'user.name', 'user.email', 'company.id as company_id', 'company.legal_name'])
+            ->map(fn (object $row): array => [
+                'id' => (int) $row->id, 'person' => ['name' => $row->name, 'email' => $row->email], 'company' => ['id' => $row->company_id, 'name' => $row->legal_name],
+                'requested_at' => Carbon::parse($row->requested_at, 'UTC')->toIso8601String(), 'deadline_at' => Carbon::parse($row->deadline_at, 'UTC')->toIso8601String(),
+            ])]);
+    }
+
+    /** Recusa pela plataforma: o segundo fator continua como está e a pessoa pode fazer outro pedido. */
+    public function refuseAsPlatform(Request $request, int $recovery): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:500']]);
+        $adminId = (string) $request->user()->id;
+
+        DB::transaction(function () use ($request, $recovery, $data, $adminId): void {
+            $companyId = DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)->value('company_id');
+            // Condicionada ao pedido pendente, como a aprovação: só uma das duas decisões vale.
+            $refused = DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)->where('status', 'pending')
+                ->update(['status' => 'refused', 'decided_by_platform_admin_id' => $adminId, 'decided_at' => now(), 'updated_at' => now()]);
+            abort_unless($refused === 1, 404, 'Este pedido já foi decidido ou não existe.');
+            app(PlatformAudit::class)->record($adminId, 'customer.mfa_recovery_refused', 'mfa_recovery_request', (string) $recovery, companyId: (string) $companyId,
+                reason: $data['reason'], metadata: ['factor' => 'totp', 'status' => 'refused', 'decided_by' => 'platform'], request: $request);
+        });
+
+        return response()->json(['message' => 'Pedido recusado. O segundo fator da pessoa continua como estava.']);
     }
 
     /**
      * Fluxo comum de decisão. O callback $authorize valida a autoridade do decisor e
      * retorna o identificador de auditoria do administrador de plataforma, se houver.
+     *
+     * @return array{bool, string} se a recuperação foi aprovada e o texto para quem decidiu
      */
-    private function decide(Request $request, int $recovery, \Closure $authorize, array $decidedBy, string $origin, ?string $platformAdminId = null): string
+    private function decide(Request $request, int $recovery, \Closure $authorize, array $decidedBy, string $origin, ?string $platformAdminId = null, ?string $reason = null): array
     {
         $pedido = DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)->first();
         abort_unless($pedido && $pedido->status === 'pending', 404);
@@ -132,7 +172,7 @@ class MfaRecoveryController extends Controller
             DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)
                 ->update(['status' => 'expired', 'updated_at' => now()]);
 
-            return 'O prazo deste pedido expirou.';
+            return [false, 'O prazo deste pedido expirou.'];
         }
 
         $authorize($pedido);
@@ -143,10 +183,10 @@ class MfaRecoveryController extends Controller
             DB::table('oidc_mfa_recovery_requests')->where('id', $recovery)
                 ->update(['status' => 'cancelled', 'updated_at' => now()]);
 
-            return 'O solicitante não possui mais vínculo ativo com esta empresa. O pedido foi cancelado.';
+            return [false, 'O solicitante não possui mais vínculo ativo com esta empresa. O pedido foi cancelado.'];
         }
 
-        $claimed = DB::transaction(function () use ($recovery, $pedido, $decidedBy, $request, $platformAdminId, $origin): bool {
+        $claimed = DB::transaction(function () use ($recovery, $pedido, $decidedBy, $request, $platformAdminId, $origin, $reason): bool {
             // A transição é condicionada ao status pendente: duas aprovações concorrentes não
             // podem ambas redefinir o fator; a segunda encontra zero linhas e nada é alterado.
             $affected = DB::table('oidc_mfa_recovery_requests')
@@ -178,6 +218,7 @@ class MfaRecoveryController extends Controller
                 'mfa_recovery_request',
                 (string) $recovery,
                 companyId: (string) $pedido->company_id,
+                reason: $reason,
                 metadata: ['factor' => 'totp', 'status' => 'approved', 'decided_by' => $platformAdminId ? 'platform' : 'company_admin'],
                 request: $request,
                 actorType: $platformAdminId ? 'platform' : 'customer',
@@ -189,10 +230,10 @@ class MfaRecoveryController extends Controller
         });
 
         if (! $claimed) {
-            return 'Este pedido já foi decidido por outro administrador.';
+            return [false, 'Este pedido já foi decidido por outro administrador.'];
         }
 
-        return 'Recuperação aprovada. O usuário deverá cadastrar um novo fator no próximo acesso.';
+        return [true, 'Recuperação aprovada. O usuário deverá cadastrar um novo fator no próximo acesso.'];
     }
 
     private function activeMembership(string $userId): ?object

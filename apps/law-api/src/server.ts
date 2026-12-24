@@ -97,6 +97,7 @@ await app.register(cors, {
 // Teto global por endereço, antes de qualquer rota (REI-688). O login mantém o limite próprio por conta; /health fica fora.
 // REI-845: os contadores ficam no MySQL, compartilhados por todas as instâncias.
 await registerGlobalRateLimit(app, readRateLimit(process.env.LAW_RATE_LIMIT_PER_MINUTE, { max: 600, windowMs: 60_000 }), mysqlRateLimitStore(database));
+const supportAccesses = supportAccessLimit(process.env.LAW_SUPPORT_MAX_ACCESSES);
 const sessionStore = new MysqlLawSessionStore(database);
 registerLawAuthentication(app, {
   store: sessionStore,
@@ -120,7 +121,7 @@ registerLawAuthentication(app, {
       WHERE u.organization_id = ? AND u.unit_id = ? AND u.status = 'active' LIMIT 1`, [tenant.organizationId, tenant.unitId]);
     return rows.length > 0;
   },
-  supportTicketGate: createSupportTicketGate(database, supportAccessLimit(process.env.LAW_SUPPORT_MAX_ACCESSES)),
+  supportTicketGate: createSupportTicketGate(database, supportAccesses),
 });
 // Serviços que as rotas e os jobs dividem.
 const deadlineAdjuster = new DeadlineAdjuster(database);
@@ -150,7 +151,7 @@ registerLawRoutes(app, {
   adjustDeadlines: (scope) => deadlineAdjuster.run(scope),
   // Endereço do portal do Fokus Cloud, por ambiente, para o botão "Gerenciar no portal" (REI-719).
   portalUrl: process.env.LAW_CLOUD_PORTAL_URL?.replace(/\/+$/, '') || null,
-  unitProjection: unitProjectionSecret && oidcIssuer ? { secret: unitProjectionSecret, issuer: oidcIssuer } : null,
+  unitProjection: unitProjectionSecret && oidcIssuer ? { secret: unitProjectionSecret, issuer: oidcIssuer, supportAccessLimit: supportAccesses } : null,
   // Convite e cadastro de pessoas pelo Law (REI-727): chama o Cloud por credencial de serviço. Sem LAW_SERVICE_SECRET e
   // LAW_CLOUD_SERVICE_URL o recurso fica indisponível (503) e a interface esconde os botões.
   cloudService: parseCloudServiceConfig(process.env, nodeEnv !== 'production'),

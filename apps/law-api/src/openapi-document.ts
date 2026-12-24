@@ -6,6 +6,7 @@ import { CnjTableService } from './cnj-tables.js';
 import { CourtConsultationService } from './court-consultations.js';
 import { registerLawRoutes } from './law-routes.js';
 import { registerOpenApi } from './openapi.js';
+import { DEFAULT_SUPPORT_ACCESSES } from './support-tickets.js';
 
 const noDatabase = (): never => { throw new Error('a geração do OpenAPI não consulta o banco'); };
 
@@ -20,7 +21,7 @@ export async function buildOpenApiDocument(): Promise<OpenAPIV3_1.Document> {
     cnjTables: new CnjTableService(pool, null),
     adjustDeadlines: async () => undefined,
     portalUrl: null,
-    unitProjection: { secret: 'openapi-generation-only-secret-32-bytes!!', issuer: 'https://cloud.example.invalid' },
+    unitProjection: { secret: 'openapi-generation-only-secret-32-bytes!!', issuer: 'https://cloud.example.invalid', supportAccessLimit: DEFAULT_SUPPORT_ACCESSES },
     cloudService: null,
     pingDatabase: async () => undefined,
   });

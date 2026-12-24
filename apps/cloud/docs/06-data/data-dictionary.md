@@ -44,6 +44,11 @@ Este arquivo deve descrever tabelas, colunas, tipos, obrigatoriedade e significa
 | platform_admin_sessions | session_hash | string | Sim | SHA-256 do id da sessão; o id em si nunca é guardado nem exposto. |
 | platform_admin_sessions | last_seen_at | timestamp | Sim | Última atividade, anotada no máximo uma vez por minuto. Sem atividade pelo tempo de vida da sessão, ela deixa de constar como aberta. |
 | platform_admin_sessions | end_reason | enum | Não | Como terminou: `saida` (a própria pessoa saiu), `encerrada` (outro administrador a encerrou, em `ended_by_platform_admin_id`) ou `revogada` (bloqueio, desativação, troca de papel, de e-mail ou do autenticador). |
+| support_tickets | id | bigint | Sim | Número do chamado. A tela e o Law usam o código `CH-` com pelo menos quatro dígitos (`CH-0142`). |
+| support_tickets | law_unit_id | string | Não | Unidade do Law a que o chamado se refere, sempre da mesma empresa. Sem ela, o chamado não abre entrada no Law. |
+| support_tickets | subject, details, resolution | string | Só `subject` | Texto livre da equipe. Documento, e-mail e senha digitados ali são retirados antes de gravar. |
+| support_tickets | status | enum | Sim | `aberto` ou `resolvido`. Reabrir apaga a solução e a data; o que houve antes fica na auditoria. |
+| oidc_mfa_recovery_requests | status | enum | Sim | `pending`, `approved`, `expired` (passou o prazo), `cancelled` (a pessoa perdeu o vínculo com a empresa) ou `refused` (a equipe da plataforma recusou, com motivo na auditoria). |
 | law_cases | operational_status | enum | Sim | Estado operacional interno do processo: `active`, `pending`, `suspended`, `archived` ou `cancelled`. |
 | law_cases | official_status_code | string | Nao | Codigo/situacao oficial sincronizada de fonte externa, sem controlar o status interno. |
 | law_cases | official_status_text | string | Nao | Situacao oficial; inicia provisoriamente como `Em andamento` enquanto a consulta Datajud está pendente. |

@@ -22,7 +22,7 @@ export async function buildComposedApp(unitProjection = true) {
     cnjTables: new CnjTableService(pool, null),
     adjustDeadlines: async () => undefined,
     portalUrl: null,
-    unitProjection: unitProjection ? { secret: 'synthetic-unit-projection-secret-32-bytes!', issuer: 'https://cloud.synthetic.test' } : null,
+    unitProjection: unitProjection ? { secret: 'synthetic-unit-projection-secret-32-bytes!', issuer: 'https://cloud.synthetic.test', supportAccessLimit: 5 } : null,
     cloudService: null,
     pingDatabase: async () => undefined,
   });
@@ -41,7 +41,7 @@ describe('composição das rotas da law-api', () => {
       .map((route) => `${methodsOf(route).join(',')} ${route.url}`);
     expect(missing).toEqual([]);
     const publicRoutes = listed.filter((route) => route.config?.auth === 'public').map((route) => route.url).sort();
-    expect(publicRoutes).toEqual(['/health', '/health/live', '/health/ready', '/internal/support-revocations', '/internal/unit-projections', '/internal/unit-summaries']);
+    expect(publicRoutes).toEqual(['/health', '/health/live', '/health/ready', '/internal/support-revocations', '/internal/support-ticket-accesses', '/internal/unit-projections', '/internal/unit-summaries']);
     await app.close();
   });
 

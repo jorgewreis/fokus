@@ -40,7 +40,7 @@ test('cada página do menu do perfil vira um comando "ir para", com endereço e 
 
 test('ações só aparecem para quem pode abrir a página e cumpre a regra da ação', () => {
     assert.deepEqual(labels(commandsFor(superAdmin), 'action'), [
-        'Nova empresa', 'Novo usuário', 'Nova assinatura', 'Novo voucher', 'Novo produto', 'Novo módulo', 'Novo plano', 'Convidar administrador',
+        'Nova empresa', 'Novo usuário', 'Nova assinatura', 'Novo voucher', 'Novo produto', 'Novo módulo', 'Novo plano', 'Abrir chamado', 'Convidar administrador',
     ]);
     // O perfil comercial abre Usuários, mas só o superadministrador com platform.security.manage convida.
     const commercialActions = labels(commandsFor(commercialAdmin), 'action');

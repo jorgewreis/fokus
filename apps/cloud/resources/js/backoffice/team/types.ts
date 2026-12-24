@@ -1,3 +1,5 @@
+import type { Page } from '../shared/pagination';
+
 export interface Admin {
     id: string;
     name: string;
@@ -48,4 +50,37 @@ export interface AdminSession {
     started_at: string;
     last_seen_at: string;
     current: boolean;
+}
+
+export interface Ticket {
+    id: number;
+    code: string;
+    subject: string;
+    status: 'aberto' | 'resolvido';
+    company: { id: string; name: string };
+    unit: { id: string; name: string; linked: boolean } | null;
+    opened_at: string;
+    resolved_at: string | null;
+}
+
+/** Na lista, as entradas que a própria pessoa já usou no Law; nulo quando não há o que contar ou o Law não respondeu. */
+export interface TicketRow extends Ticket { law_entries: number | null }
+
+export interface TicketsResponse extends Page<TicketRow> {
+    law: { account: boolean; limit: number | null };
+}
+
+export interface TicketDetail {
+    ticket: Ticket & { details: string | null; resolution: string | null; opened_by: string | null; resolved_by: string | null };
+    history: SecurityEvent[];
+}
+
+export interface TicketCompany { id: string; name: string; units: { id: string; name: string; linked: boolean }[] }
+
+export interface Recovery {
+    id: number;
+    person: { name: string; email: string };
+    company: { id: string; name: string };
+    requested_at: string;
+    deadline_at: string;
 }

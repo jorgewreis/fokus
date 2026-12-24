@@ -70,7 +70,7 @@ class MfaRecoveryPlatformTest extends TestCase
         $admin = $this->platformAdmin();
 
         $this->actingAs($admin, 'platform')
-            ->postJson("/api/backoffice/mfa-recuperacao/{$requestId}/aprovar")
+            ->postJson("/api/backoffice/mfa-recuperacao/{$requestId}/aprovar", ['identity_check' => 'Ligação para o ramal da unidade.'])
             ->assertOk();
 
         $this->assertDatabaseHas('oidc_mfa_recovery_requests', [

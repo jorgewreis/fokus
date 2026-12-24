@@ -1,10 +1,11 @@
 import { civilDay, count, day, moment, money } from '../shared/format';
 import { activityDetail, activityLabel, subscriptionStatus } from './format';
-import { Empty, Metric, Panel, Status } from '../shared/parts';
+import type { PageContext } from '../page-context';
+import { Empty, Metric, PageLink, Panel, Status } from '../shared/parts';
 import type { CompanyRecord, LawUnit } from './types';
 
-export function SummaryTab({ record, onOpenUnit, onOpenPayments }: { record: CompanyRecord; onOpenUnit: (unit: LawUnit) => void; onOpenPayments: (() => void) | null }) {
-    const { company, law, subscriptions, activity } = record;
+export function SummaryTab({ context, record, onOpenUnit, onOpenPayments }: { context: PageContext; record: CompanyRecord; onOpenUnit: (unit: LawUnit) => void; onOpenPayments: (() => void) | null }) {
+    const { company, law, subscriptions, activity, support } = record;
     const current = subscriptions.filter((subscription) => subscription.status !== 'encerrada');
     const monthly = current.reduce((total, subscription) => total + (subscription.monthly_amount ?? 0), 0);
     const outdated = law.units.filter((unit) => unit.state === 'desatualizada');
@@ -52,6 +53,26 @@ export function SummaryTab({ record, onOpenUnit, onOpenPayments }: { record: Com
                 </Panel>
 
                 <div className="company-record-stack">
+                    {support && (
+                        <Panel
+                            id="company-record-support" title="Chamados" subtitle={support.open === 0 ? 'Nenhum aberto' : count(support.open, 'aberto', 'abertos')}
+                            action={<PageLink context={context} page="team-support" href="/backoffice/suporte" search={`?empresa=${encodeURIComponent(company.id)}`} className="backoffice-link">Abrir chamado</PageLink>}
+                        >
+                            {support.tickets.length > 0 && (
+                                <ul className="backoffice-entries">
+                                    {support.tickets.map((ticket) => (
+                                        <li key={ticket.id}>
+                                            <div>
+                                                <PageLink context={context} page="team-support" href="/backoffice/suporte" search={`?chamado=${ticket.id}`} className="backoffice-link">{ticket.code}</PageLink>
+                                                <span>{ticket.subject}</span>
+                                                <span>{ticket.unit ?? 'Nenhuma unidade específica'}, aberto em {day(ticket.opened_at)}</span>
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </Panel>
+                    )}
                     <Panel id="company-record-contract" title="Contratos">
                         {subscriptions.length === 0 ? <Empty>Esta empresa ainda não tem assinatura.</Empty> : (
                             <ul className="backoffice-entries">

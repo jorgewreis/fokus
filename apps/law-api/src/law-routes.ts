@@ -42,6 +42,7 @@ import { registerSpaceConfigurationRoutes } from './space-configuration.js';
 import { registerUnitProjectionRoutes } from './unit-projection.js';
 import { parseCloudServiceConfig, registerUnitInvitationRoutes, UnitInvitationService } from './unit-invitations.js';
 import { registerSupportRevocationRoute } from './support-revocation.js';
+import { registerSupportTicketAccessesRoute } from './support-ticket-accesses.js';
 import { registerUnitAuditRoutes } from './unit-audit.js';
 import { registerUnitPolicyRoutes } from './unit-policies.js';
 import { registerUnitSummaryIngestRoute, registerUnitSummaryRoutes } from './unit-summary.js';
@@ -58,7 +59,7 @@ export type LawRouteDependencies = {
   /** Endereço do portal do Fokus Cloud para "Gerenciar no portal" (REI-719), ou null. */
   portalUrl: string | null;
   /** Projeção de lotação e resumo da unidade assinados pelo Cloud; null desliga as duas ingestões. */
-  unitProjection: { secret: string; issuer: string } | null;
+  unitProjection: { secret: string; issuer: string; supportAccessLimit: number } | null;
   /** Credencial de serviço para convidar pessoas pelo Cloud (REI-727); sem ela o recurso responde 503. */
   cloudService: ReturnType<typeof parseCloudServiceConfig>;
   pingDatabase: () => Promise<unknown>;
@@ -114,6 +115,7 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
     registerUnitProjectionRoutes(app, database, deps.unitProjection);
     registerUnitSummaryIngestRoute(app, database, deps.unitProjection);
     registerSupportRevocationRoute(app, database, deps.unitProjection);
+    registerSupportTicketAccessesRoute(app, database, { ...deps.unitProjection, accessLimit: deps.unitProjection.supportAccessLimit });
   }
   registerUnitSummaryRoutes(app, database, deps.portalUrl);
   registerUnitPolicyRoutes(app, database);

@@ -35,12 +35,12 @@ test('Ctrl+K abre a paleta com as ações e as páginas do perfil', async ({ pag
     await page.keyboard.press('Control+k');
     await expect(field(page)).toBeFocused();
     await expect(field(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(group(page, 'Ações').getByRole('option')).toHaveText([/^Nova empresa/, /^Novo usuário/, /^Nova assinatura/, /^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Convidar administrador/]);
-    await expect(group(page, 'Ir para').getByRole('option')).toHaveCount(22);
+    await expect(group(page, 'Ações').getByRole('option')).toHaveText([/^Nova empresa/, /^Novo usuário/, /^Nova assinatura/, /^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Abrir chamado/, /^Convidar administrador/]);
+    await expect(group(page, 'Ir para').getByRole('option')).toHaveCount(23);
     // Cada item diz onde fica: a ação mostra a página, a página mostra a área.
     await expect(group(page, 'Ações').getByRole('option', { name: 'Nova assinatura' })).toContainText('Assinaturas');
     await expect(group(page, 'Ir para').getByRole('option', { name: /^Planos/ })).toContainText('Catálogo');
-    await expect(page.locator('#admin-global-search-status')).toHaveText('30 comandos. Digite para filtrar ou use as setas para percorrer.');
+    await expect(page.locator('#admin-global-search-status')).toHaveText('32 comandos. Digite para filtrar ou use as setas para percorrer.');
     // Nada vem escolhido sem texto: Enter não executa ação por engano.
     await expect(chosen(page)).toHaveCount(0);
     await page.keyboard.press('Enter');
@@ -86,7 +86,7 @@ test('setas percorrem os itens e Enter no item executa a ação na página dela'
     await page.keyboard.type('novo');
     const items = palette(page).getByRole('option');
     await expect(chosen(page)).toHaveText(/^Novo usuário/);
-    await expect(items).toHaveText([/^Novo usuário/, /^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Convidar administrador/]);
+    await expect(items).toHaveText([/^Novo usuário/, /^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Abrir chamado/, /^Convidar administrador/]);
     await page.keyboard.press('ArrowDown');
     await expect(chosen(page)).toHaveText(/^Novo voucher/);
     await page.keyboard.press('ArrowDown');

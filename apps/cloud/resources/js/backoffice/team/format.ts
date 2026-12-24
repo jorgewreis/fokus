@@ -36,6 +36,14 @@ export const eventName = (action: string) => EVENTS[action] ?? readable(action.r
 /** Consultas à própria tela de administradores: só repetiriam que ela foi aberta. */
 export const isView = (action: string) => action.endsWith('_viewed');
 
+export const TICKET_STATUS: Record<string, Label> = { aberto: ['Aberto', 'info'], resolvido: ['Resolvido', 'success'] };
+
+const TICKET_EVENTS: Record<string, string> = {
+    'backoffice.support_ticket_opened': 'Chamado aberto', 'backoffice.support_ticket_resolved': 'Chamado resolvido',
+    'backoffice.support_ticket_reopened': 'Chamado reaberto', 'backoffice.support_ticket_law_entry': 'Abriu a entrada no Law',
+};
+export const ticketEventName = (action: string) => TICKET_EVENTS[action] ?? eventName(action);
+
 const BROWSERS: [RegExp, string][] = [[/Edg/, 'Edge'], [/OPR\//, 'Opera'], [/Firefox|FxiOS/, 'Firefox'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']];
 const SYSTEMS: [RegExp, string][] = [[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac OS X|Macintosh/, 'Mac'], [/Linux/, 'Linux']];
 const find = (list: [RegExp, string][], text: string) => list.find(([pattern]) => pattern.test(text))?.[1];

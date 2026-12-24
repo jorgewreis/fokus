@@ -420,24 +420,24 @@ function Y({ context: e, companyId: t }) {
 	});
 }
 // resources/js/backoffice/company-record/summary-tab.tsx
-function X({ record: n, onOpenUnit: r, onOpenPayments: i }) {
-	let { company: l, law: u, subscriptions: p, activity: h } = n, g = p.filter((e) => e.status !== "encerrada"), _ = g.reduce((e, t) => e + (t.monthly_amount ?? 0), 0), v = u.units.filter((e) => e.state === "desatualizada"), y = u.units.filter((e) => e.state !== "sem_vinculo"), b = v[0], S = g.filter((e) => e.status === "inadimplente");
+function X({ context: n, record: i, onOpenUnit: l, onOpenPayments: u }) {
+	let { company: p, law: h, subscriptions: g, activity: _, support: v } = i, y = g.filter((e) => e.status !== "encerrada"), b = y.reduce((e, t) => e + (t.monthly_amount ?? 0), 0), S = h.units.filter((e) => e.state === "desatualizada"), C = h.units.filter((e) => e.state !== "sem_vinculo"), w = S[0], T = y.filter((e) => e.status === "inadimplente");
 	return /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [
-		S.length > 0 && /* @__PURE__ */ (0, R.jsxs)("div", {
+		T.length > 0 && /* @__PURE__ */ (0, R.jsxs)("div", {
 			className: "company-record-notice",
-			children: [/* @__PURE__ */ (0, R.jsx)("p", { children: /* @__PURE__ */ (0, R.jsx)("strong", { children: S.length === 1 ? `A assinatura do ${S[0]?.product_name} está inadimplente.` : `${S.length} assinaturas estão inadimplentes.` }) }), i && /* @__PURE__ */ (0, R.jsx)("button", {
+			children: [/* @__PURE__ */ (0, R.jsx)("p", { children: /* @__PURE__ */ (0, R.jsx)("strong", { children: T.length === 1 ? `A assinatura do ${T[0]?.product_name} está inadimplente.` : `${T.length} assinaturas estão inadimplentes.` }) }), u && /* @__PURE__ */ (0, R.jsx)("button", {
 				className: "fs-btn fs-btn-outline-primary",
 				type: "button",
-				onClick: i,
+				onClick: u,
 				children: "Ver pagamentos"
 			})]
 		}),
-		b && /* @__PURE__ */ (0, R.jsxs)("div", {
+		w && /* @__PURE__ */ (0, R.jsxs)("div", {
 			className: "company-record-notice",
-			children: [/* @__PURE__ */ (0, R.jsxs)("p", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: v.length === 1 ? `A ${b.name} está desatualizada no Law.` : `${v.length} unidades estão desatualizadas no Law.` }), v.length === 1 && b.last_accepted_at && ` O último envio aceito foi em ${a(b.last_accepted_at, b.time_zone)}.`] }), /* @__PURE__ */ (0, R.jsx)("button", {
+			children: [/* @__PURE__ */ (0, R.jsxs)("p", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: S.length === 1 ? `A ${w.name} está desatualizada no Law.` : `${S.length} unidades estão desatualizadas no Law.` }), S.length === 1 && w.last_accepted_at && ` O último envio aceito foi em ${a(w.last_accepted_at, w.time_zone)}.`] }), /* @__PURE__ */ (0, R.jsx)("button", {
 				className: "fs-btn fs-btn-outline-primary",
 				type: "button",
-				onClick: () => r(b),
+				onClick: () => l(w),
 				children: "Ver unidade"
 			})]
 		}),
@@ -446,23 +446,23 @@ function X({ record: n, onOpenUnit: r, onOpenPayments: i }) {
 			children: [
 				/* @__PURE__ */ (0, R.jsx)(f, {
 					label: "Mensalidade",
-					value: e(_),
-					note: c(g.length, "assinatura em vigor", "assinaturas em vigor")
+					value: e(b),
+					note: c(y.length, "assinatura em vigor", "assinaturas em vigor")
 				}),
 				/* @__PURE__ */ (0, R.jsx)(f, {
 					label: "Pessoas ativas",
-					value: n.people.toLocaleString("pt-BR"),
+					value: i.people.toLocaleString("pt-BR"),
 					note: "Com acesso à empresa"
 				}),
 				/* @__PURE__ */ (0, R.jsx)(f, {
 					label: "Módulos do Law",
-					value: String(u.contract?.modules.length ?? 0),
-					note: u.contract?.plan_name ?? "Sem plano do Law"
+					value: String(h.contract?.modules.length ?? 0),
+					note: h.contract?.plan_name ?? "Sem plano do Law"
 				}),
 				/* @__PURE__ */ (0, R.jsx)(f, {
 					label: "Unidades ligadas",
-					value: String(y.length),
-					note: `de ${c(u.units.length, "unidade cadastrada", "unidades cadastradas")}`
+					value: String(C.length),
+					note: `de ${c(h.units.length, "unidade cadastrada", "unidades cadastradas")}`
 				})
 			]
 		}),
@@ -472,44 +472,79 @@ function X({ record: n, onOpenUnit: r, onOpenPayments: i }) {
 				id: "company-record-activity",
 				title: "O que aconteceu",
 				subtitle: "Cadastro, convites, cobranças e mudanças de contrato mais recentes.",
-				children: h.length === 0 ? /* @__PURE__ */ (0, R.jsx)(t, { children: "Nada registrado ainda." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
+				children: _.length === 0 ? /* @__PURE__ */ (0, R.jsx)(t, { children: "Nada registrado ainda." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
 					className: "backoffice-timeline",
-					children: h.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsx)("time", {
+					children: _.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsx)("time", {
 						dateTime: e.at,
 						children: a(e.at)
 					}), /* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: A(e.type) }), /* @__PURE__ */ (0, R.jsx)("span", { children: M(e) })] })] }, e.id))
 				})
 			}), /* @__PURE__ */ (0, R.jsxs)("div", {
 				className: "company-record-stack",
-				children: [/* @__PURE__ */ (0, R.jsxs)(s, {
-					id: "company-record-contract",
-					title: "Contratos",
-					children: [p.length === 0 ? /* @__PURE__ */ (0, R.jsx)(t, { children: "Esta empresa ainda não tem assinatura." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
-						className: "backoffice-entries",
-						children: p.map((t) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: t.plan_name ?? "Plano sem nome" }), /* @__PURE__ */ (0, R.jsxs)("span", { children: [t.product_name, t.monthly_amount !== null && `, ${e(t.monthly_amount)} por mês`] })] }), /* @__PURE__ */ (0, R.jsx)(m, {
-							value: t.status,
-							labels: x
-						})] }, t.id))
-					}), u.contract?.valid_until && /* @__PURE__ */ (0, R.jsxs)("p", {
-						className: "company-record-footnote",
-						children: [
-							"Vigência do Law até ",
-							d(u.contract.valid_until),
-							"."
-						]
-					})]
-				}), /* @__PURE__ */ (0, R.jsx)(s, {
-					id: "company-record-details",
-					title: "Cadastro",
-					children: /* @__PURE__ */ (0, R.jsxs)("dl", {
-						className: "backoffice-facts",
-						children: [
-							/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("dt", { children: l.document_type === "cpf" ? "CPF" : "CNPJ" }), /* @__PURE__ */ (0, R.jsx)("dd", { children: l.document_masked })] }),
-							/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("dt", { children: "Administração" }), /* @__PURE__ */ (0, R.jsx)("dd", { children: l.admin ? /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [l.admin.name, /* @__PURE__ */ (0, R.jsx)("span", { children: l.admin.email_masked })] }) : "Sem administrador ativo" })] }),
-							/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("dt", { children: "Cliente desde" }), /* @__PURE__ */ (0, R.jsx)("dd", { children: l.created_at ? o(l.created_at) : "Não informado" })] })
-						]
+				children: [
+					v && /* @__PURE__ */ (0, R.jsx)(s, {
+						id: "company-record-support",
+						title: "Chamados",
+						subtitle: v.open === 0 ? "Nenhum aberto" : c(v.open, "aberto", "abertos"),
+						action: /* @__PURE__ */ (0, R.jsx)(r, {
+							context: n,
+							page: "team-support",
+							href: "/backoffice/suporte",
+							search: `?empresa=${encodeURIComponent(p.id)}`,
+							className: "backoffice-link",
+							children: "Abrir chamado"
+						}),
+						children: v.tickets.length > 0 && /* @__PURE__ */ (0, R.jsx)("ul", {
+							className: "backoffice-entries",
+							children: v.tickets.map((e) => /* @__PURE__ */ (0, R.jsx)("li", { children: /* @__PURE__ */ (0, R.jsxs)("div", { children: [
+								/* @__PURE__ */ (0, R.jsx)(r, {
+									context: n,
+									page: "team-support",
+									href: "/backoffice/suporte",
+									search: `?chamado=${e.id}`,
+									className: "backoffice-link",
+									children: e.code
+								}),
+								/* @__PURE__ */ (0, R.jsx)("span", { children: e.subject }),
+								/* @__PURE__ */ (0, R.jsxs)("span", { children: [
+									e.unit ?? "Nenhuma unidade específica",
+									", aberto em ",
+									o(e.opened_at)
+								] })
+							] }) }, e.id))
+						})
+					}),
+					/* @__PURE__ */ (0, R.jsxs)(s, {
+						id: "company-record-contract",
+						title: "Contratos",
+						children: [g.length === 0 ? /* @__PURE__ */ (0, R.jsx)(t, { children: "Esta empresa ainda não tem assinatura." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
+							className: "backoffice-entries",
+							children: g.map((t) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: t.plan_name ?? "Plano sem nome" }), /* @__PURE__ */ (0, R.jsxs)("span", { children: [t.product_name, t.monthly_amount !== null && `, ${e(t.monthly_amount)} por mês`] })] }), /* @__PURE__ */ (0, R.jsx)(m, {
+								value: t.status,
+								labels: x
+							})] }, t.id))
+						}), h.contract?.valid_until && /* @__PURE__ */ (0, R.jsxs)("p", {
+							className: "company-record-footnote",
+							children: [
+								"Vigência do Law até ",
+								d(h.contract.valid_until),
+								"."
+							]
+						})]
+					}),
+					/* @__PURE__ */ (0, R.jsx)(s, {
+						id: "company-record-details",
+						title: "Cadastro",
+						children: /* @__PURE__ */ (0, R.jsxs)("dl", {
+							className: "backoffice-facts",
+							children: [
+								/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("dt", { children: p.document_type === "cpf" ? "CPF" : "CNPJ" }), /* @__PURE__ */ (0, R.jsx)("dd", { children: p.document_masked })] }),
+								/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("dt", { children: "Administração" }), /* @__PURE__ */ (0, R.jsx)("dd", { children: p.admin ? /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [p.admin.name, /* @__PURE__ */ (0, R.jsx)("span", { children: p.admin.email_masked })] }) : "Sem administrador ativo" })] }),
+								/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("dt", { children: "Cliente desde" }), /* @__PURE__ */ (0, R.jsx)("dd", { children: p.created_at ? o(p.created_at) : "Não informado" })] })
+							]
+						})
 					})
-				})]
+				]
 			})]
 		})
 	] });
@@ -834,6 +869,7 @@ function $({ context: e, companyId: t }) {
 			"aria-labelledby": `company-record-tab-${s}`,
 			children: [
 				s === "resumo" && /* @__PURE__ */ (0, R.jsx)(X, {
+					context: e,
 					record: E,
 					onOpenUnit: (e) => {
 						d(e.id), S("unidades", !0);

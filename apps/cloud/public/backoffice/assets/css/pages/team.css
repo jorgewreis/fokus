@@ -1,5 +1,5 @@
 /*
- * Administradores, Papéis e Sessões: as páginas em React (resources/js/backoffice/team).
+ * Suporte, Administradores, Papéis e Sessões: as páginas em React (resources/js/backoffice/team).
  *
  * Cabeçalho, abas, painel, tabela e selos vêm de components/list-page.css. Só tokens.
  */
@@ -34,6 +34,7 @@ html[data-role="admin"] .team-facts {
 }
 html[data-role="admin"] .team-facts > div {
     display: grid;
+    align-content: start;
     gap: 2px;
     justify-content: stretch;
 }
@@ -67,6 +68,42 @@ html[data-role="admin"] .team-actions + .team-form {
     padding-top: 0;
 }
 
+/* Suporte: aviso no topo, filtro no cabeçalho do painel e textos livres do chamado. */
+html[data-role="admin"] .team-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 12px 20px;
+    border: 1px solid var(--bo-warning-line);
+    border-radius: var(--radius-card);
+    background: var(--bo-warning-bg);
+    color: var(--bo-warning-ink);
+    font-size: 13px;
+    line-height: 20px;
+}
+html[data-role="admin"] .team-notice p {
+    margin: 0;
+    color: inherit;
+}
+html[data-role="admin"] .team-filter {
+    width: 180px;
+}
+html[data-role="admin"] .team-text {
+    max-width: 75ch;
+    margin: 0;
+    padding: 4px 20px 12px;
+    color: var(--bo-ink);
+    font-size: 13px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+html[data-role="admin"] .team-form--after-table {
+    padding-top: 16px;
+}
+
 /* Papéis: o assunto separa as permissões. */
 html[data-role="admin"] .team-page .team-roles .team-roles__group > th {
     padding-top: 16px;
@@ -76,7 +113,7 @@ html[data-role="admin"] .team-page .team-roles .team-roles__group > th {
 }
 
 @container backoffice-list (max-width: 719px) {
-    html[data-role="admin"] .team-page :is(.team-actions, .team-form) {
+    html[data-role="admin"] .team-page :is(.team-actions, .team-form, .team-text) {
         padding-inline: 16px;
     }
     html[data-role="admin"] .team-page .team-form :is(.team-actions, .backoffice-entries) {
