@@ -37,6 +37,8 @@ def run(label,command,check=True,cwd=None,env=None):
     results.append({'name':label,'exit_code':p.returncode,'seconds':round(time.time()-start,3)})
     (args.report/'commands.json').write_text(json.dumps(results,indent=2))
     print(label,p.returncode,flush=True)
+    # Dados só fictícios: o fim do registro na tela diz a causa sem depender de baixar a evidência.
+    if p.returncode:print('\n'.join((args.report/(label+'.log')).read_text(encoding='utf-8',errors='replace').splitlines()[-25:]),flush=True)
     if check and p.returncode:raise RuntimeError(label+' failed; see isolated report')
     return p.returncode
 def docker(*argv):return ['docker',*argv]
