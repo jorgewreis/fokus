@@ -547,7 +547,8 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
             <TaskCalendar spaceId={spaceId} filters={query} stamp={list} onOpen={(task) => setOpened({ task })} />
           </div>
         )}
-        {list && rows.length > 0 && view === 'board' && (
+        {/* Sem linhas, o quadro fica enquanto oculta as concluídas: o Desfazer da última concluída depende dele. */}
+        {list && (rows.length > 0 || (hidesFinished && list.visibleTotal > 0)) && view === 'board' && (
           <TaskBoard spaceId={spaceId} rows={rows} stages={stages} canMove={allowed('work.update')} refreshing={pending || refreshing} hidesFinished={hidesFinished}
             onMoved={reload} onOpen={(task) => setOpened({ task })} />
         )}

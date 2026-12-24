@@ -66,6 +66,26 @@ test('a stage chosen in the filter shows what is in it, and a search from anothe
   await expect(page.getByText('Certidão pronta').first()).toBeVisible();
 });
 
+test('undoes the completion of the last task shown on the board', async ({ page }) => {
+  const stages = [{ code: 'open', name: 'Aberta', terminal: false }, { code: 'completed', name: 'Concluída', terminal: true }];
+  const last = row({ id: 'last', title: 'Preparar mandado', stage: { code: 'open', name: 'Aberta', category: 'open' }, nextStages: [stages[1]!] });
+  let finished = false;
+  const calls = await mockApi(page, {
+    ...replies,
+    'GET /workspaces/space/task-catalog': { status: 200, body: { workflow: { stages }, taskTypes: [{ id: 'type-task', code: 'task', name: 'Tarefa' }] } },
+    'GET /workspaces/space/tasks': () => tasksOf(finished ? [] : [last]),
+    'PATCH /workspaces/space/work-items/last/stage': () => { finished = !finished; return { status: 204 }; },
+  });
+  await page.goto('/tasks?visao=quadro');
+  await page.getByRole('button', { name: /Ações de Preparar mandado/ }).click();
+  await page.getByRole('button', { name: 'Mover para Concluída' }).click();
+  await expect(page.getByText('Concluídas ocultas. Para ver, use Filtros.')).toBeVisible();
+  await expect(page.getByText('Nenhuma tarefa ativa')).toBeVisible();
+  await page.getByRole('button', { name: 'Desfazer' }).click();
+  await expect.poll(() => calls.filter((call) => call.key.startsWith('PATCH')).map((call) => call.body)).toEqual([{ stage: 'completed' }, { stage: 'open' }]);
+  await expect(page.locator('.task-card', { hasText: 'Preparar mandado' })).toBeVisible();
+});
+
 test('keeps the whole filter menu inside a phone screen', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 760 });
   await mockApi(page, replies);
