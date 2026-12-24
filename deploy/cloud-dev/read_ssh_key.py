@@ -2,11 +2,13 @@
 """Lê a chave SSH do secret CLOUD_DEV_SSH_KEY_B64 mesmo colada com sobras do terminal.
 
 Aceita base64 em uma ou várias linhas, com espaços, caracteres invisíveis, comando ou prompt em volta, e também a
-chave OpenSSH sem base64. Em erro, descreve só o formato do que chegou (tamanho, começo e fim), nunca o conteúdo.
+chave OpenSSH sem base64 e a forma curta (os 32 bytes da chave ed25519, 44 caracteres), a mais fácil de copiar. Em erro, descreve só o formato do que chegou (tamanho, começo e fim), nunca o conteúdo.
 """
 import base64
 import os
 import re
+import struct
+import subprocess
 import sys
 from pathlib import Path
 
@@ -33,6 +35,23 @@ def rebuild(text: str) -> str:
     return '\n'.join([BEGIN, *re.findall('.{1,70}', body), END, ''])
 
 
+def from_seed(seed: bytes) -> str:
+    """Monta a chave OpenSSH a partir dos 32 bytes da chave privada ed25519."""
+    der = bytes.fromhex('302e020100300506032b657004220420') + seed
+    public = subprocess.run(['openssl', 'pkey', '-inform', 'DER', '-pubout', '-outform', 'DER'],
+                            input=der, capture_output=True, check=True).stdout[-32:]
+
+    def field(data: bytes) -> bytes:
+        return struct.pack('>I', len(data)) + data
+
+    kind = field(b'ssh-ed25519') + field(public)
+    check = os.urandom(4)
+    private = check + check + kind + field(seed + public) + field(b'cloud-dev-github-actions')
+    private += bytes(range(1, 8 - len(private) % 8 + 1)) if len(private) % 8 else b''
+    blob = b'openssh-key-v1\0' + field(b'none') * 2 + field(b'') + struct.pack('>I', 1) + field(kind) + field(private)
+    return rebuild(f'{BEGIN}{base64.b64encode(blob).decode()}{END}')
+
+
 def restore_start(clean: str) -> str:
     """Completa o começo fixo quando a cópia perdeu os primeiros caracteres. O ssh-keygen confere a chave depois."""
     for lost in range(1, len(FIXED_START) - 23):
@@ -47,6 +66,8 @@ def parse(value: str) -> str:
         return rebuild(value)
     # Limpa antes de procurar o começo: a sobra pode estar dentro dele.
     clean = re.sub(r'[^A-Za-z0-9+/]', '', value)
+    if len(clean) == 43:
+        return from_seed(base64.b64decode(clean + '='))
     start = clean.find(MARKER)
     clean = clean[start:] if start >= 0 else restore_start(clean)
     if not clean:
@@ -60,7 +81,7 @@ def parse(value: str) -> str:
 
 def describe(value: str) -> str:
     clean = re.sub(r'[^A-Za-z0-9+/=]', '', value)
-    return (f'chegaram {len(clean)} caracteres úteis (o normal é cerca de 560) em {len(value.splitlines())} linha(s); '
+    return (f'chegaram {len(clean)} caracteres úteis (o esperado é 44) em {len(value.splitlines())} linha(s); '
             f'começo esperado: {"sim" if MARKER in clean or BEGIN in value else "não"}')
 
 

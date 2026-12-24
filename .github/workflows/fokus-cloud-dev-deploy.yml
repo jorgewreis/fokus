@@ -84,12 +84,19 @@ jobs:
           test -n "$DEPLOY_SSH_KEY_B64" && test -n "$DEPLOY_KNOWN_HOSTS"
           test "$DEPLOY_PORT" = 22 || { echo "Cloud DEV deploy over WireGuard requires SSH port 22." >&2; exit 1; }
           install -d -m 700 ~/.ssh
-          python3 deploy/cloud-dev/read_ssh_key.py ~/.ssh/id_ed25519
-          ssh-keygen -y -P '' -f ~/.ssh/id_ed25519 >/dev/null 2>&1 ||
-            { echo "::error::CLOUD_DEV_SSH_KEY_B64 não contém uma chave inteira; cadastre de novo." >&2; exit 1; }
+          # Confere os dois antes de parar, para apontar de uma vez tudo o que precisa ser recadastrado.
+          failed=0
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh-keygen -l -f ~/.ssh/known_hosts >/dev/null 2>&1 ||
-            { echo "::error::CLOUD_DEV_SSH_KNOWN_HOSTS está incompleto ou quebrado em duas linhas; cadastre em uma linha só." >&2; exit 1; }
+          if [ -n "$(ssh-keygen -F "$DEPLOY_SSH_HOST_PUBLIC" -f ~/.ssh/known_hosts 2>/dev/null)" ] && ssh-keygen -l -f ~/.ssh/known_hosts >/dev/null 2>&1; then
+            echo "CLOUD_DEV_SSH_KNOWN_HOSTS: formato correto."
+          else
+            echo "::error::CLOUD_DEV_SSH_KNOWN_HOSTS está incompleto, quebrado em duas linhas ou não é do endereço de CLOUD_DEV_SSH_HOST; cadastre em uma linha só."; failed=1
+          fi
+          if ! python3 deploy/cloud-dev/read_ssh_key.py ~/.ssh/id_ed25519; then failed=1
+          elif ! ssh-keygen -y -P '' -f ~/.ssh/id_ed25519 >/dev/null 2>&1; then
+            echo "::error::CLOUD_DEV_SSH_KEY_B64 não contém uma chave inteira; cadastre de novo."; failed=1
+          fi
+          [ "$failed" = 0 ]
           python3 "$WG_HELPER" remap-known-hosts
           ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
             -o ConnectTimeout=20 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" true
