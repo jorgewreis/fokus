@@ -101,14 +101,17 @@ export async function readSequence(db: Database, scope: ExpeditionScope, templat
   const upcoming = plan.filter((row) => !row.taskId).map(({ position, step, title, dueInDays, deadlineRule }) => ({ position, step, title, dueInDays, deadlineRule }));
   const questions = await readQuestions(db, scope, template.id, template.version);
   if (!questions.length) return { upcoming, questions: [] };
-  const [tasks] = await db.execute<Array<RowDataPacket & { position: number; startsWithPrevious: number }>>(`SELECT position, starts_with_previous AS startsWithPrevious
+  const [tasks] = await db.execute<Array<RowDataPacket & { position: number; startsWithPrevious: number; question: number | null }>>(`SELECT position, starts_with_previous AS startsWithPrevious, question_position AS question
     FROM law_expedition_template_version_tasks WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ? AND version_number = ? ORDER BY position`,
   [scope[0], scope[1], scope[2], template.id, template.version]);
   const [conditions] = await db.execute<Array<RowDataPacket & { task: number; question: number }>>(`SELECT task_position AS task, question_position AS question
     FROM law_expedition_template_task_conditions WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ? AND version_number = ?`,
   [scope[0], scope[1], scope[2], template.id, template.version]);
-  const shape = tasks.map((task) => ({ startsWithPrevious: Boolean(task.startsWithPrevious),
-    conditions: conditions.filter((row) => Number(row.task) === Number(task.position)).map((row) => ({ question: Number(row.question), option: 1 })) }));
+  // Versão publicada antes das condições múltiplas tem só a pergunta única, na própria tarefa.
+  const shape = tasks.map((task) => {
+    const own = conditions.filter((row) => Number(row.task) === Number(task.position)).map((row) => ({ question: Number(row.question), option: 1 }));
+    return { startsWithPrevious: Boolean(task.startsWithPrevious), ...(own.length ? { conditions: own } : task.question === null ? {} : { question: Number(task.question) }) };
+  });
   const answers = await readAnswers(db, scope, questions.length);
   const reached = currentStep(plan);
   return { upcoming, questions: questions.map((question, index) => ({ ...question, position: index + 1, answer: answers[index]!, changeable: lockingStep(shape, index + 1) > reached })) };

@@ -149,6 +149,15 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     expect((await read(id)).tasks.slice(1).map((task) => task.assigneeSubject).sort()).toEqual([null, 'server-synthetic'].sort());
   });
 
+  it('locks the answer of a template version that stores the question only in the task', async () => {
+    const template = await expeditions.createTemplate(lead, space, { name: 'Pergunta única', questions: ['Certifica?'], tasks: [days('A'), days('B', { entry: 'conditional', question: 1 }), days('C')] });
+    await pool.execute('DELETE FROM law_expedition_template_task_conditions WHERE template_id = ?', [template.id]);
+    const { id } = await create(template.id, { answers: [1] });
+    expect((await read(id)).questions![0]!.changeable).toBe(true);
+    await finish(id, 'A');
+    expect((await read(id)).questions![0]!.changeable).toBe(false);
+  });
+
   it('releases at once the task an answer brings in when everything before it is already finished', async () => {
     const template = await expeditions.createTemplate(lead, space, { name: 'Resposta tardia', questions: ['Certifica?'],
       tasks: [days('Expedir'), days('Certificar', { entry: 'conditional', question: 1 })] });
