@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Diz por que a verificação de identidade do Fokus Cloud em produção (/_deployment/release) responde 503.
 # Só lê: não altera arquivo, serviço, banco nem configuração. Não mostra .env, senhas ou chaves.
-# Uso, como root, no servidor: bash diagnostico-versao.sh
+# Uso no servidor: bash diagnostico-versao.sh. Pelo GitHub: "Read-only production server diagnostics", escopo versao.
 set -euo pipefail
 command -v python3 >/dev/null || { echo "Falta o python3 neste servidor."; exit 1; }
 exec python3 - "${1:-/home}" "${2:-/etc/php}" <<'PY'
@@ -56,10 +56,8 @@ for root in sorted(roots):
     print('Tempo da conferência: %.1f s (limite de 2 s) para %d arquivos' % (seconds, len(sealed['files'])))
     if seconds > 1.5:
         causes.append('%s: conferência lenta, %.1f s' % (release[:9], seconds))
-    try:
-        os.stat(root + '/.release/verify.lock')
-    except OSError:
-        causes.append(release[:9] + ': falta o arquivo de trava')
+    if not os.access(root + '/.release/verify.lock', os.R_OK):
+        causes.append(release[:9] + ': falta o arquivo de trava ou não dá para ler')
 
 print('\nOPcache do PHP (precisa estar desligado para o site do Cloud):')
 found = False

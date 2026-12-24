@@ -8,6 +8,12 @@ name: Cloud · Read-only production server diagnostics
 # host-key pinning and SSH setup. Never publishes, migrates, reloads or writes.
 "on":
   workflow_dispatch:
+    inputs:
+      escopo:
+        description: 'versao: só a integridade da versão selada; completo: também servidor web, PHP e permissões'
+        type: choice
+        options: [versao, completo]
+        default: versao
 
 permissions:
   contents: read
@@ -18,6 +24,9 @@ concurrency:
 
 jobs:
   diagnose:
+    defaults:
+      run:
+        working-directory: apps/cloud
     name: Read-only production diagnostics
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -25,6 +34,9 @@ jobs:
     permissions:
       contents: read
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - name: Configure SSH
         id: ssh
         env:
@@ -51,7 +63,17 @@ jobs:
           chmod 600 ~/.ssh/known_hosts
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ConnectionAttempts=1 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" exit
 
+      - name: Check sealed release integrity
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ConnectionAttempts=1 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" bash -s < deploy/diagnostico-versao.sh
+
       - name: Collect read-only diagnostics
+        if: inputs.escopo == 'completo'
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
