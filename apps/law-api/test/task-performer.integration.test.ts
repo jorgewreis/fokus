@@ -183,7 +183,7 @@ integration('who receives and who signs a task', { timeout: 30_000 }, () => {
     const first = await current(id, 'Lavrar');
     // O prazo trocado à mão perde a contagem, e mesmo assim recomeça na devolução.
     await expeditions.updateTask(lead, 'lead', space, first.id, { dueAt: new Date(Date.now() + 3_600_000).toISOString() });
-    await expeditions.transitionTask(lead, 'lead', space, first.id, 'completed', false, undefined, undefined, sectorId);
+    await expeditions.transitionTask(lead, 'lead', space, first.id, 'completed', false, undefined, sectorId);
     const number = (await read(id)).document!.number;
     await pool.execute('UPDATE law_work_items SET due_at = DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL 5 DAY) WHERE work_item_id = ?', [first.id]);
     const [request] = (await signaturesOf('server-synthetic')).filter((item) => item.title.endsWith('Firmar'));
