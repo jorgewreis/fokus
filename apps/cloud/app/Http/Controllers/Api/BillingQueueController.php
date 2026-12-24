@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Services\BillingQueue;
 use App\Services\PlatformAudit;
+use App\Support\Csv;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
@@ -35,23 +36,19 @@ class BillingQueueController extends Controller
     {
         [, $kinds, $term] = $this->filters($request);
         $rows = $kinds ? $this->queue->ordered($kinds, $term)->limit(self::EXPORT_LIMIT)->get() : collect();
-        $lines = [implode(';', ['Empresa', 'Produto', 'Plano', 'O que houve', 'Detalhe', 'Data', 'Valor (R$)', 'Efeito no Law', 'Até'])];
+        $lines = [];
         $date = fn (?string $value): string => $value ? Carbon::parse($value)->setTimezone('America/Bahia')->format('d/m/Y') : '';
         foreach ($rows->chunk(500) as $chunk) {
             foreach ($this->queue->items($chunk->values()) as $item) {
-                $lines[] = implode(';', array_map($this->cell(...), [
+                $lines[] = [
                     $item['company_name'], $item['product_name'], $item['plan_name'], $item['title'], $item['note'], $date($item['at']),
                     $item['amount'] === null ? '' : number_format($item['amount'], 2, ',', ''), $item['law']['effect'] ?? 'Nenhum', $date($item['law']['until'] ?? null),
-                ]));
+                ];
             }
         }
         $this->audit->record($request->user()->id, 'backoffice.billing_queue_exported', metadata: ['kinds' => $kinds, 'filtered' => $term !== '', 'rows' => $rows->count()], request: $request);
 
-        return response("\u{FEFF}".implode("\r\n", $lines)."\r\n", 200, [
-            'Content-Type' => 'text/csv; charset=utf-8',
-            'Content-Disposition' => 'attachment; filename="cobranca-'.now('America/Bahia')->toDateString().'.csv"',
-            'Cache-Control' => 'no-store, private',
-        ]);
+        return Csv::download('cobranca', ['Empresa', 'Produto', 'Plano', 'O que houve', 'Detalhe', 'Data', 'Valor (R$)', 'Efeito no Law', 'Até'], $lines);
     }
 
     /** @return array{list<string>, list<string>, string} tipos que o perfil consulta, tipos pedidos e busca */
@@ -67,16 +64,5 @@ class BillingQueueController extends Controller
         abort_if($kind !== null && ! in_array($kind, $allowed, true), 403, 'O seu perfil não consulta este tipo de item.');
 
         return [$allowed, $kind === null ? $allowed : [$kind], trim((string) ($data['q'] ?? ''))];
-    }
-
-    /** Aspas em tudo e apóstrofo antes de =, +, - ou @, para a planilha não executar o texto como fórmula. */
-    private function cell(?string $value): string
-    {
-        $text = (string) $value;
-        if (preg_match('/^[=+\-@\t\r]/', $text)) {
-            $text = "'".$text;
-        }
-
-        return '"'.str_replace('"', '""', $text).'"';
     }
 }

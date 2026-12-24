@@ -22,6 +22,7 @@ use App\Http\Controllers\Api\LawTaskController;
 use App\Http\Controllers\Api\LawUnitController;
 use App\Http\Controllers\Api\LeadShellController;
 use App\Http\Controllers\Api\PlatformAdminController;
+use App\Http\Controllers\Api\PlatformAuditTrailController;
 use App\Http\Controllers\Api\PlatformAuthController;
 use App\Http\Controllers\Api\PlatformHealthController;
 use App\Http\Controllers\Api\PlatformSupportController;
@@ -354,12 +355,10 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::get('/health', [PlatformHealthController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_all');
     Route::get('/health/law', [PlatformHealthController::class, 'law'])->middleware([EnsurePlatformPermission::class.':platform.audit.view_all', 'throttle:30,1']);
     Route::post('/health/law-units/resend', [PlatformHealthController::class, 'resend'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:5,1']);
-    Route::get('/audit', [BackofficeController::class, 'audit'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
-    Route::get('/audit/access-control', [BackofficeController::class, 'accessControl'])->middleware(EnsurePlatformSuperadmin::class);
-    // Auditoria (REI-792): números das últimas 24 horas da Visão geral, com a permissão de /audit
-    // (cada número que o perfil não pode ver volta null), e os eventos do sistema, que exigem view_all.
-    Route::get('/audit/summary', [BackofficeController::class, 'auditSummary'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
-    Route::get('/audit/system-events', [BackofficeController::class, 'systemEvents'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_all');
+    // Trilha de auditoria: os acessos são só do superadministrador, conferido no controlador.
+    Route::get('/audit', [PlatformAuditTrailController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
+    Route::get('/audit/export', [PlatformAuditTrailController::class, 'export'])->middleware([EnsurePlatformPermission::class.':platform.audit.view_commercial', 'throttle:10,1']);
+    Route::get('/audit/system-events', [PlatformAuditTrailController::class, 'systemEvents'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_all');
     Route::get('/product-interests', [ProductInterestBackofficeController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.product_interests.manage');
     Route::get('/product-interests-options', [ProductInterestBackofficeController::class, 'options'])->middleware(EnsurePlatformPermission::class.':platform.product_interests.manage');
     Route::get('/product-interests/{interest}', [ProductInterestBackofficeController::class, 'show'])->middleware(EnsurePlatformPermission::class.':platform.product_interests.manage');

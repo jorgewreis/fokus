@@ -19,6 +19,7 @@ use App\Services\LawUsageMeter;
 use App\Services\MercadoPagoClient;
 use App\Services\PasswordSecurity;
 use App\Services\PlatformAudit;
+use App\Services\PlatformAuditTrail;
 use App\Services\PrefixedUlid;
 use App\Services\RefundManager;
 use App\Services\SubscriptionBillingManager;
@@ -39,19 +40,6 @@ use InvalidArgumentException;
 
 class BackofficeController extends Controller
 {
-    /** Eventos de acesso que o Controle de acessos lê (login, saída, falhas e MFA). */
-    private const ACCESS_AUDIT_ACTIONS = [
-        'customer.login_succeeded', 'customer.login_failed', 'customer.logout',
-        'backoffice.login_succeeded', 'backoffice.login_failed', 'backoffice.logout',
-        'backoffice.mfa_failed', 'backoffice.mfa_requested', 'backoffice.login_origin_locked',
-    ];
-
-    /** Ações que quem só tem platform.audit.view_commercial pode ver na auditoria. */
-    private const COMMERCIAL_AUDIT_ACTIONS = ['backoffice.dashboard_%', 'backoffice.compan%', 'backoffice.plan_%', 'backoffice.subscription_%', 'backoffice.voucher_%'];
-
-    /** Origens dos eventos do sistema (REI-792): rotinas internas e o gateway de pagamento. */
-    private const SYSTEM_EVENT_ACTORS = ['system', 'gateway'];
-
     public function dashboard(Request $request, PlatformAudit $audit)
     {
         $audit->record($request->user()->id, 'backoffice.dashboard_viewed', request: $request);
@@ -891,7 +879,7 @@ class BackofficeController extends Controller
             ->orderByDesc('event.created_at')->orderByDesc('event.id')
             ->select('event.id', 'event.action', 'event.actor_type', 'event.created_at', 'admin.name as actor_name');
         if (! $request->user()->hasPermission('platform.audit.view_all')) {
-            $this->onlyCommercialAuditActions($query);
+            PlatformAuditTrail::onlyCommercial($query);
         }
         $events = $query->paginate(20);
 
@@ -2300,213 +2288,5 @@ class BackofficeController extends Controller
         $audit->record($request->user()->id, 'backoffice.password_reset_requested', 'user', $target->id, reason: $data['reason'], ticket: $data['support_ticket'], request: $request);
 
         return response()->json(['message' => 'Link de redefinição enviado ao usuário.']);
-    }
-
-    public function audit(Request $request)
-    {
-        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
-        $query = DB::table('platform_audit_events as event')
-            ->leftJoin('platform_admins as admin', 'admin.id', '=', 'event.platform_admin_id')
-            ->orderByDesc('event.created_at')
-            ->select('event.*', 'admin.name as actor_name');
-        if (! $request->user()->hasPermission('platform.audit.view_all')) {
-            $this->onlyCommercialAuditActions($query);
-        }
-
-        $events = $query->paginate($perPage);
-        $events->getCollection()->transform(function (object $event): object {
-            $event->created_at = Carbon::parse((string) $event->created_at, 'UTC')->toIso8601String();
-
-            return $event;
-        });
-
-        return response()->json([
-            'data' => $events->items(),
-            'meta' => [
-                'current_page' => $events->currentPage(),
-                'per_page' => $events->perPage(),
-                'total' => $events->total(),
-                'last_page' => $events->lastPage(),
-            ],
-        ]);
-    }
-
-    public function accessControl(Request $request)
-    {
-        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
-        $page = max((int) $request->input('page', 1), 1);
-        $query = DB::table('platform_audit_events as event')
-            ->leftJoin('users as customer_user', 'customer_user.id', '=', 'event.entity_id')
-            ->leftJoin('platform_admins as admin', 'admin.id', '=', 'event.entity_id')
-            ->leftJoin('companies as company', 'company.id', '=', 'event.company_id')
-            ->where('event.expires_at', '>', now())
-            ->whereIn('event.action', self::ACCESS_AUDIT_ACTIONS)
-            ->orderByDesc('event.created_at')
-            ->select('event.*', 'customer_user.name as customer_name', 'customer_user.email as customer_email', 'admin.name as admin_name', 'admin.email as admin_email', 'company.legal_name as company_name');
-
-        if ($request->filled('user')) {
-            $query->whereAnyContains(['customer_user.name', 'customer_user.email', 'admin.name', 'admin.email'], (string) $request->input('user'), caseInsensitive: true);
-        }
-        if ($request->filled('company_id')) {
-            $query->where('event.company_id', $request->input('company_id'));
-        }
-        if ($request->filled('from')) {
-            $query->whereDate('event.created_at', '>=', $request->input('from'));
-        }
-        if ($request->filled('to')) {
-            $query->whereDate('event.created_at', '<=', $request->input('to'));
-        }
-
-        if ($request->filled('status')) {
-            $this->whereAccessStatus($query, (string) $request->input('status'));
-        }
-        $events = $query->orderByDesc('event.id')->paginate($perPage, ['*'], 'page', $page);
-        $items = $events->getCollection()->map(function (object $event): array {
-            $metadata = json_decode((string) $event->metadata, true) ?: [];
-            $isCustomer = $event->actor_type === 'customer';
-
-            return [
-                'id' => $event->id,
-                'user' => $isCustomer ? ($event->customer_name ?: $metadata['user_name'] ?? 'Usuário não identificado') : ($event->admin_name ?: $metadata['user_name'] ?? 'Administrador não identificado'),
-                'email' => $isCustomer ? ($event->customer_email ?: $metadata['user_email'] ?? null) : ($event->admin_email ?: $metadata['user_email'] ?? null),
-                'user_type' => $isCustomer ? 'cliente' : 'interno', 'company' => $event->company_name,
-                'product' => $metadata['product_name'] ?? null, 'subscription_id' => $metadata['subscription_id'] ?? null,
-                'event' => $event->action,
-                'status' => $metadata['status'] ?? (str_contains($event->action, 'failed') || str_contains($event->action, 'locked') ? 'failed' : 'success'),
-                'ip_address' => $event->ip_address, 'user_agent' => $event->user_agent,
-                'created_at' => Carbon::parse((string) $event->created_at, 'UTC')->setTimezone('America/Bahia')->toIso8601String(),
-            ];
-        });
-
-        return response()->json(['data' => $items, 'meta' => ['total' => $events->total(), 'per_page' => $perPage, 'current_page' => $page, 'last_page' => $events->lastPage(), 'retention_days' => 30]]);
-    }
-
-    /**
-     * Eventos do sistema (REI-792): só leitura, só eventos de rotinas internas e do gateway.
-     * Exige platform.audit.view_all na rota, porque esses eventos tocam dados não comerciais.
-     * Devolve só os campos que a tela mostra: nada de metadata, estados mascarados, IP ou
-     * navegador.
-     */
-    public function systemEvents(Request $request)
-    {
-        $data = $request->validate([
-            'actor_type' => ['nullable', Rule::in(self::SYSTEM_EVENT_ACTORS)],
-            'action' => ['nullable', 'string', 'max:100'],
-            'from' => ['nullable', 'date_format:Y-m-d'],
-            'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
-        ]);
-        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
-        $page = max((int) $request->input('page', 1), 1);
-        $query = DB::table('platform_audit_events as event')
-            ->leftJoin('companies as company', 'company.id', '=', 'event.company_id')
-            ->whereIn('event.actor_type', isset($data['actor_type']) ? [$data['actor_type']] : self::SYSTEM_EVENT_ACTORS)
-            ->select('event.id', 'event.action', 'event.actor_type', 'event.entity_type', 'event.entity_id', 'event.company_id', 'company.legal_name as company_name', 'event.reason', 'event.origin_channel', 'event.origin_context', 'event.correlation_id', 'event.created_at');
-        // Ação: trecho digitado, sem caracteres de controle e com % e _ tratados como texto
-        // (whereAnyContains escapa o curinga e liga o valor como parâmetro).
-        $action = trim(preg_replace('/\p{C}+/u', '', (string) ($data['action'] ?? '')) ?? '');
-        if ($action !== '') {
-            $query->whereAnyContains(['event.action'], $action, caseInsensitive: true);
-        }
-        // As datas da tela são dias no fuso de exibição (America/Bahia); a consulta usa o
-        // intervalo equivalente em UTC sobre created_at, sem função na coluna.
-        if (isset($data['from'])) {
-            $query->where('event.created_at', '>=', Carbon::createFromFormat('Y-m-d', $data['from'], 'America/Bahia')->startOfDay()->utc());
-        }
-        if (isset($data['to'])) {
-            $query->where('event.created_at', '<', Carbon::createFromFormat('Y-m-d', $data['to'], 'America/Bahia')->startOfDay()->addDay()->utc());
-        }
-        $events = $query->orderByDesc('event.created_at')->orderByDesc('event.id')->paginate($perPage, ['*'], 'page', $page);
-        $items = $events->getCollection()->map(fn (object $event): array => [
-            'id' => $event->id,
-            'action' => $event->action,
-            'actor_type' => $event->actor_type,
-            'entity_type' => $event->entity_type,
-            'entity_id' => $event->entity_id,
-            'company_id' => $event->company_id,
-            'company_name' => $event->company_name,
-            'reason' => $event->reason,
-            'origin_channel' => $event->origin_channel,
-            'origin_context' => $event->origin_context,
-            'correlation_id' => $event->correlation_id,
-            'created_at' => Carbon::parse((string) $event->created_at, 'UTC')->toIso8601String(),
-        ]);
-
-        return response()->json(['data' => $items, 'meta' => [
-            'current_page' => $events->currentPage(),
-            'per_page' => $events->perPage(),
-            'total' => $events->total(),
-            'last_page' => $events->lastPage(),
-        ]]);
-    }
-
-    /**
-     * Números das últimas 24 horas da Visão geral da Auditoria (REI-792), em janela móvel.
-     * A rota exige platform.audit.view_commercial, como /audit. Número que o perfil não pode
-     * ver volta null e não é calculado: acessos seguem o Controle de acessos (só
-     * superadministrador); falhas de login pedem também platform.audit.view_all; ações de
-     * administradores sem view_all contam só as ações comerciais, com o mesmo filtro de
-     * audit(); eventos do sistema pedem view_all.
-     */
-    public function auditSummary(Request $request)
-    {
-        $admin = $request->user();
-        $viewAll = $admin->hasPermission('platform.audit.view_all');
-        $superadmin = $admin->role()->where('code', 'superadministrador')->exists();
-        $to = now()->utc();
-        $from = $to->copy()->subDay();
-        $window = fn () => DB::table('platform_audit_events')->where('created_at', '>=', $from);
-        $access = fn () => $window()->whereIn('action', self::ACCESS_AUDIT_ACTIONS)->where('expires_at', '>', now());
-
-        $adminActions = $window()->where('actor_type', 'admin');
-        if (! $viewAll) {
-            $this->onlyCommercialAuditActions($adminActions);
-        }
-
-        return response()->json([
-            'data' => [
-                'accesses' => $superadmin ? $access()->count() : null,
-                'login_failures' => $superadmin && $viewAll ? $this->whereAccessStatus($access(), 'failed', '')->count() : null,
-                'admin_actions' => $adminActions->count(),
-                'system_events' => $viewAll ? $window()->whereIn('actor_type', self::SYSTEM_EVENT_ACTORS)->count() : null,
-            ],
-            'meta' => [
-                'window_hours' => 24,
-                'from' => $from->toIso8601String(),
-                'to' => $to->toIso8601String(),
-            ],
-        ]);
-    }
-
-    /** Filtro comercial da auditoria: só as ações de COMMERCIAL_AUDIT_ACTIONS. */
-    private function onlyCommercialAuditActions($query)
-    {
-        return $query->where(function ($commercial) {
-            foreach (self::COMMERCIAL_AUDIT_ACTIONS as $action) {
-                $commercial->orWhere('action', 'like', $action);
-            }
-        });
-    }
-
-    /**
-     * Situação de um evento de acesso: metadata.status quando registrado; sem ele, a ação
-     * com "failed" ou "locked" é falha e as demais são sucesso.
-     */
-    private function whereAccessStatus($query, string $status, string $table = 'event.')
-    {
-        return $query->where(function ($q) use ($status, $table): void {
-            $q->where("{$table}metadata->status", $status)
-                ->orWhere(function ($fallback) use ($status, $table): void {
-                    $fallback->whereNull("{$table}metadata->status");
-                    if ($status === 'failed') {
-                        $fallback->where(function ($actions) use ($table): void {
-                            $actions->where("{$table}action", 'like', '%failed%')->orWhere("{$table}action", 'like', '%locked%');
-                        });
-                    } elseif ($status === 'success') {
-                        $fallback->where("{$table}action", 'not like', '%failed%')->where("{$table}action", 'not like', '%locked%');
-                    } else {
-                        $fallback->whereRaw('1 = 0');
-                    }
-                });
-        });
     }
 }
