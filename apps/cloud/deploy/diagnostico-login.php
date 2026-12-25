@@ -1,80 +1,28 @@
 <?php
 
-use App\Services\SubscriptionAccess;
-use Illuminate\Contracts\Console\Kernel;
-use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-
-// Por que o login do Fokus Cloud recusa: só lê o banco, dentro de uma transação somente leitura.
-// Não mostra nome, CPF, e-mail, identificador nem senha: o registro do GitHub é público.
-// Uso pelo GitHub: "Read-only production server diagnostics", escopo login.
-$root = realpath($argv[1] ?? '.');
-require $root.'/vendor/autoload.php';
-$app = require $root.'/bootstrap/app.php';
-$app->make(Kernel::class)->bootstrap();
-
-$when = fn ($value): string => $value ? Carbon::parse($value, config('app.timezone'))->setTimezone('America/Bahia')->format('d/m H:i') : 'nunca';
-DB::statement('SET SESSION TRANSACTION READ ONLY');
-DB::beginTransaction();
-try {
-    $events = fn (string $action) => DB::table('platform_audit_events')->where('action', $action);
-    $recent = $events('customer.login_failed')->where('created_at', '>=', now()->subHours(3))->orderByDesc('created_at')->limit(8)->get(['entity_id', 'created_at']);
-    echo "=== Login do Fokus Cloud em produção (só leitura) ===\n";
-    echo 'Recusas nas últimas 3 horas (até 8): '.$recent->count()."\n";
-    foreach ($recent as $event) {
-        $user = $event->entity_id ? DB::table('users')->where('id', $event->entity_id)->first(['password', 'status', 'locked_until']) : null;
-        $format = $user && $user->password ? password_get_info($user->password)['algoName'] : 'sem senha';
-        echo '   '.$when($event->created_at).': '.($user
-            ? 'conta existe; situação '.$user->status.'; '.($user->locked_until && now()->lt(Carbon::parse($user->locked_until)) ? 'BLOQUEADA até '.$when($user->locked_until) : 'sem bloqueio').'; formato da senha '.$format
-                .'; último acesso aceito em '.$when($events('customer.login_succeeded')->where('entity_id', $event->entity_id)->max('created_at'))
-            : 'NÃO há conta com esse CPF em produção')."\n";
-    }
-    echo 'Último acesso aceito de qualquer conta: '.$when($events('customer.login_succeeded')->max('created_at'))."\n";
-    // Sistemas a que chega a conta do último acesso aceito, pelas mesmas regras do login. Sem nomes de empresa.
-    $last = $events('customer.login_succeeded')->orderByDesc('created_at')->first(['entity_id', 'created_at']);
-    if ($last) {
-        $links = DB::table('company_memberships as membership')->join('companies as company', 'company.id', '=', 'membership.company_id')
-            ->where('membership.user_id', $last->entity_id)->whereNull('membership.deleted_at')->whereNull('company.deleted_at')
-            ->orderBy('company.id')->get(['company.id', 'company.status', 'membership.status as link']);
-        echo "Conta do último acesso aceito:\n";
-        foreach ($links as $position => $company) {
-            $products = DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')
-                ->where('subscription.company_id', $company->id)->get(['product.code', 'subscription.status', 'subscription.id']);
-            $usable = DB::table('subscriptions as subscription')->where('subscription.company_id', $company->id)
-                ->where(fn ($query) => SubscriptionAccess::usable($query))->pluck('subscription.id')->all();
-            echo '   empresa '.($position + 1).' ('.$company->status.', vínculo '.$company->link.'): '.($products
-                ->map(fn ($item) => $item->code.' '.$item->status.(in_array($item->id, $usable, true) ? '' : ' (sem acesso)'))->implode(', ') ?: 'sem assinatura')."\n";
-        }
-    }
-    foreach (['Fokus Law' => ['law', 'fokus-law'], 'Fokus Lead' => ['lead', 'fokus-lead']] as $name => $codes) {
-        $clients = DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')
-            ->join('companies as company', 'company.id', '=', 'subscription.company_id')->whereNull('company.deleted_at')->whereIn('product.code', $codes);
-        $total = (clone $clients)->distinct()->count('company.id');
-        $active = (clone $clients)->where('company.status', 'ativa')->where(fn ($query) => SubscriptionAccess::usable($query))->distinct()->count('company.id');
-        echo $name.': '.$total.' empresa(s) com assinatura, '.$active." com acesso em uso\n";
-    }
-    // O que a lista de empresas da tela de login encontraria. Sem nomes: só o que decide como cada uma aparece.
-    foreach (['Fokus Law' => ['law', 'fokus-law'], 'Fokus Lead' => ['lead', 'fokus-lead']] as $name => $codes) {
-        $listed = DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')
-            ->join('companies as company', 'company.id', '=', 'subscription.company_id')->whereNull('company.deleted_at')->where('company.status', 'ativa')
-            ->whereIn('product.code', $codes)->where(fn ($query) => SubscriptionAccess::usable($query))->orderBy('company.id')
-            ->get(['company.id', 'company.legal_name', 'company.document_type', 'subscription.public_name'])->unique('id')->values();
-        foreach ($listed as $position => $company) {
-            $people = DB::table('company_memberships')->where('company_id', $company->id)->where('status', 'ativo')->whereNull('deleted_at')->count();
-            echo '   '.$name.' '.($position + 1).': documento '.$company->document_type.'; nome público '.($company->public_name ? 'sim' : 'não')
-                .'; nome de vara judicial '.(preg_match('/\bvara\b/iu', $company->public_name.' '.$company->legal_name) ? 'sim' : 'não')
-                .'; igual ao nome da Vara na tela '.(Str::slug((string) $company->public_name) === 'primeira-vara-crime-de-ilheus' ? 'sim' : 'não')
-                .'; módulo de audiências '.(DB::table('subscription_items as item')->join('modules as module', 'module.id', '=', 'item.module_id')
-                    ->join('subscriptions as owner', 'owner.id', '=', 'item.subscription_id')->where('owner.company_id', $company->id)->whereNull('item.deleted_at')
-                    ->where(fn ($query) => $query->where('module.code', 'like', '%audien%')->orWhere('module.name', 'like', '%udiên%'))->exists() ? 'sim' : 'não')
-                .'; ligada à conta do último acesso '.($last && DB::table('company_memberships')->where('company_id', $company->id)->where('user_id', $last->entity_id)
-                    ->where('status', 'ativo')->whereNull('deleted_at')->exists() ? 'sim' : 'não').'; pessoas ativas '.$people."\n";
-        }
-    }
-    $lawAddress = (string) config('services.fokus_oidc.redirect_uri');
-    echo 'Endereço do módulo novo do Fokus Law configurado: '.($lawAddress !== '' ? 'sim' : 'não')."\n";
-} finally {
-    DB::rollBack();
+// Uso único e temporário, só neste ramo: o que o servidor já permite ver para a etapa 3 do Fokus Law. Só lê, respostas curtas.
+$sh = fn (string $cmd): string => trim((string) shell_exec($cmd.' 2>/dev/null'));
+$say = function (string $label, string $value): void { echo str_pad($label.':', 52).$value."\n"; };
+echo "=== Etapa 3 do Fokus Law: leitura parcial, sem administrador ===\n";
+foreach (['law.fokuscloud.com.br', 'law.ios1vcrime.com.br', 'nao-existe.fokuscloud.com.br'] as $host) {
+    $code = $sh("curl -sk -m 8 -o /dev/null -w '%{http_code}' --resolve $host:443:127.0.0.1 https://$host/signed-out");
+    $title = $sh("curl -sk -m 8 --resolve $host:443:127.0.0.1 https://$host/signed-out | grep -oiE '<title>[^<]*' | head -1 | cut -c8-60");
+    $cert = $sh("echo | timeout 8 openssl s_client -connect 127.0.0.1:443 -servername $host 2>/dev/null | openssl x509 -noout -subject -issuer -ext subjectAltName | tr '\\n' ' '");
+    $say($host, $code.' | '.($title ?: 'sem título').' | '.substr($cert, 0, 200));
 }
+foreach ([3400, 3401, 3410, 3411] as $port) {
+    $say("Porta $port em uso", $sh("timeout 3 bash -c '</dev/tcp/127.0.0.1/$port' && echo sim") ?: 'não');
+}
+foreach (['law-fokus', 'law-fokus-prod'] as $user) {
+    $say("Usuário $user existe", $sh("getent passwd $user") !== '' ? 'sim' : 'não');
+}
+$say('Pasta do nginx legível', is_readable('/etc/nginx/sites-enabled') ? 'sim' : 'não');
+foreach (glob('/etc/nginx/sites-enabled/*') ?: [] as $file) {
+    $text = is_readable($file) ? (string) file_get_contents($file) : '';
+    if (str_contains(basename($file).$text, 'law')) {
+        $say('   '.basename($file), $text === '' ? 'sem leitura' : (str_contains($text, 'law.fokuscloud.com.br') ? 'responde por law.fokuscloud.com.br' : 'não cita law.fokuscloud.com.br'));
+    }
+}
+$say('Banco do painel legível', is_readable('/home/clp/htdocs/app/data/db.sq3') ? 'sim' : 'não');
+$say('CloudPanel', $sh("dpkg-query -W -f='\${Version}' cloudpanel") ?: 'não sei');
 echo "RESULTADO: fim\n";
