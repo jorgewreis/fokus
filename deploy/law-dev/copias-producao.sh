@@ -125,11 +125,19 @@ if [ -f "$nginx" ] && grep -qE '^\s*rotate [0-9]+' "$nginx" && ! grep -qE '^\s*r
   install -d -m 700 "$SAVED"; cp -p "$nginx" "$SAVED/"
   sed -i -E 's/^(\s*)rotate [0-9]+/\1rotate 14/' "$nginx"
 fi
+# Simula como o sistema roda todo dia: com as linhas gerais de /etc/logrotate.conf. Sem elas (o "su" do Ubuntu), as pastas de
+# registros do CloudPanel são recusadas, e a conferência acusaria um erro que não existe.
 checked=1
+general="$(mktemp)"
 for file in /etc/logrotate.d/law-fokus-prod-api "$nginx"; do
   [ -f "$file" ] || continue
-  if ! simulated="$(logrotate -d "$file" 2>&1)" || grep -qiE '^error' <<<"$simulated"; then checked=0; fi
+  { grep -vE '^\s*include\s' /etc/logrotate.conf || true; echo "include $file"; } >"$general"
+  if ! simulated="$(logrotate -d "$general" 2>&1)" || grep -qiE '^error' <<<"$simulated"; then
+    checked=0
+    grep -iE '^error' <<<"$simulated" | head -n 2 | cut -c1-300 || true
+  fi
 done
+rm -f "$general"
 if [ "$checked" -eq 1 ]; then echo "Guardados por 14 dias, comprimidos, só no servidor."; else problem "a rotação dos registros tem erro"; fi
 
 echo; echo "=== 5. Alerta por e-mail ==="
