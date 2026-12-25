@@ -559,10 +559,10 @@ var Z = {
 function Q({ context: e, companyId: t, unit: r, busy: i, onLink: a }) {
 	let { data: s, error: c, retry: u } = l(e, `/backoffice/companies/${encodeURIComponent(t)}/law-units/${encodeURIComponent(r.id)}/link`, "Não foi possível carregar as unidades do Law."), [f, m] = (0, v.useState)(""), h = s?.units ?? [], g = h.find(({ id: e }) => e === f), _ = [...new Set(h.map(({ organization: e }) => e))], y = async (t) => {
 		if (t.preventDefault(), !g || i) return;
-		let n = r.people === 0 ? "" : ` ${o(r.people, "pessoa desta unidade recebe", "pessoas desta unidade recebem")} acesso a ela.`;
+		let n = r.people === 0 ? "" : ` ${o(r.people, "pessoa desta unidade recebe", "pessoas desta unidade recebem")} acesso a ela.`, s = g.people === 0 ? "" : ` No Law, ${o(g.people, "pessoa já usa", "pessoas já usam")} esta unidade: confirme que é a mesma.`;
 		await window.BackofficeDialog.confirm({
 			title: `Ligar ${r.name} ao Law?`,
-			message: `O plano e os módulos seguem para ${g.name} (${g.organization}).${n} A ligação não pode ser desfeita por esta tela.`,
+			message: `O plano e os módulos seguem para a unidade ${g.name} (${g.organization}) do Law.${n}${s} A ligação não pode ser desfeita por esta tela.`,
 			confirmText: "Ligar unidade",
 			variant: "primary"
 		}) && !await a(r, g) && !e.signal.aborted && u();
@@ -603,7 +603,7 @@ function Q({ context: e, companyId: t, unit: r, busy: i, onLink: a }) {
 				}),
 				/* @__PURE__ */ (0, R.jsx)("p", {
 					id: "company-record-law-unit-note",
-					children: g ? g.people === 0 ? "Ninguém tem acesso a esta unidade no Law ainda." : `${o(g.people, "pessoa já tem", "pessoas já têm")} acesso a esta unidade no Law.` : "Só aparecem as unidades que ainda não estão ligadas."
+					children: g ? g.people === 0 ? `Organização: ${g.organization}. Ninguém tem acesso a esta unidade no Law ainda.` : `Organização: ${g.organization}. ${o(g.people, "pessoa já tem", "pessoas já têm")} acesso a esta unidade no Law.` : "Só aparecem as unidades que ainda não estão ligadas."
 				}),
 				/* @__PURE__ */ (0, R.jsx)("button", {
 					className: "fs-btn fs-btn-primary",
@@ -873,13 +873,13 @@ function te({ context: e, companyId: n }) {
 			});
 			if (e.signal.aborted) return !0;
 			w(i.unit);
-			let a = `${t.name} agora está ligada a ${r.name}`;
+			let a = `${t.name} foi ligada à unidade ${r.name} (${r.organization}) do Law`;
 			return _(i.accepted ? {
 				ok: !0,
-				text: `${a}, e o Law recebeu o plano e os acessos.`
+				text: `${a}, que já recebeu o plano e os acessos.`
 			} : {
 				ok: !1,
-				text: `${a}, mas o Law não confirmou todos os dados. Veja o motivo em Últimos envios e reenvie.`
+				text: `${a}, mas ele não confirmou todos os dados. Veja o motivo em Últimos envios e reenvie.`
 			}), requestAnimationFrame(() => document.getElementById("company-record-modules")?.focus()), !0;
 		} catch (t) {
 			if (e.signal.aborted) return !1;

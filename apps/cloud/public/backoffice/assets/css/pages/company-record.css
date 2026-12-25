@@ -26,6 +26,13 @@ html[data-role="admin"] .company-record-silent {
     margin-top: -20px;
 }
 
+/* O tema dá 10px a todo aviso com !important; aqui ele alinha com os painéis. */
+html[data-role="admin"] .company-record-page > .fs-alert {
+    align-self: stretch;
+    width: auto;
+    margin: 0 !important;
+}
+
 html[data-role="admin"] .company-record-notice {
     display: flex;
     flex-wrap: wrap;
@@ -148,5 +155,9 @@ html[data-role="admin"] .company-record-link p {
 @container backoffice-list (max-width: 719px) {
     html[data-role="admin"] .company-record-link {
         padding-inline: 16px;
+    }
+    /* Em cartão, a unidade sem ação não mostra o rótulo sozinho. */
+    html[data-role="admin"] .company-record-page .fs-table td:empty {
+        display: none;
     }
 }

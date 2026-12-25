@@ -31,9 +31,11 @@ export function LinkUnit({ context, companyId, unit, busy, onLink }: Props) {
         event.preventDefault();
         if (!chosen || busy) return;
         const people = unit.people === 0 ? '' : ` ${count(unit.people, 'pessoa desta unidade recebe', 'pessoas desta unidade recebem')} acesso a ela.`;
+        // Ligar à unidade errada abre os processos dela a outra equipe.
+        const inUse = chosen.people === 0 ? '' : ` No Law, ${count(chosen.people, 'pessoa já usa', 'pessoas já usam')} esta unidade: confirme que é a mesma.`;
         const confirmed = await window.BackofficeDialog.confirm({
             title: `Ligar ${unit.name} ao Law?`,
-            message: `O plano e os módulos seguem para ${chosen.name} (${chosen.organization}).${people} A ligação não pode ser desfeita por esta tela.`,
+            message: `O plano e os módulos seguem para a unidade ${chosen.name} (${chosen.organization}) do Law.${people}${inUse} A ligação não pode ser desfeita por esta tela.`,
             confirmText: 'Ligar unidade',
             variant: 'primary',
         });
@@ -60,8 +62,8 @@ export function LinkUnit({ context, companyId, unit, busy, onLink }: Props) {
                                 </label>
                                 <p id="company-record-law-unit-note">
                                     {!chosen ? 'Só aparecem as unidades que ainda não estão ligadas.'
-                                        : chosen.people === 0 ? 'Ninguém tem acesso a esta unidade no Law ainda.'
-                                            : `${count(chosen.people, 'pessoa já tem', 'pessoas já têm')} acesso a esta unidade no Law.`}
+                                        : chosen.people === 0 ? `Organização: ${chosen.organization}. Ninguém tem acesso a esta unidade no Law ainda.`
+                                            : `Organização: ${chosen.organization}. ${count(chosen.people, 'pessoa já tem', 'pessoas já têm')} acesso a esta unidade no Law.`}
                                 </p>
                                 <button className="fs-btn fs-btn-primary" type="submit" aria-disabled={busy || undefined}>{busy ? 'Ligando…' : 'Ligar ao Law'}</button>
                             </form>

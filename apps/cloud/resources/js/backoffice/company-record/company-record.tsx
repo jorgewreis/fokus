@@ -86,10 +86,10 @@ export function CompanyRecord({ context, companyId }: { context: PageContext; co
             const response = await context.api.request<{ accepted: boolean; unit: LawUnit }>(`/backoffice/companies/${encodeURIComponent(companyId)}/law-units/${encodeURIComponent(unit.id)}/link`, { method: 'POST', body: { law_unit: option.id } });
             if (context.signal.aborted) return true;
             replaceUnit(response.unit);
-            const linked = `${unit.name} agora está ligada a ${option.name}`;
+            const linked = `${unit.name} foi ligada à unidade ${option.name} (${option.organization}) do Law`;
             setResult(response.accepted
-                ? { ok: true, text: `${linked}, e o Law recebeu o plano e os acessos.` }
-                : { ok: false, text: `${linked}, mas o Law não confirmou todos os dados. Veja o motivo em Últimos envios e reenvie.` });
+                ? { ok: true, text: `${linked}, que já recebeu o plano e os acessos.` }
+                : { ok: false, text: `${linked}, mas ele não confirmou todos os dados. Veja o motivo em Últimos envios e reenvie.` });
             // O formulário deu lugar aos módulos: o foco segue para o título do mesmo painel.
             requestAnimationFrame(() => document.getElementById('company-record-modules')?.focus());
             return true;
