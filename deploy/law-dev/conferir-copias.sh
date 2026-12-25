@@ -62,8 +62,8 @@ def running_mysql():
     """Cada MySQL em execução: processo, pasta dos bancos e se roda em contêiner. Pode haver mais de um no servidor.
 
     O processo é achado pelo programa, e não pelo nome, que pode variar. O caminho passa por /proc, para valer também
-    quando o MySQL roda isolado do resto do servidor. Contêiner tem numeração própria de processos."""
-    found, host = [], link(PROC + '/1/ns/pid')
+    quando o MySQL roda isolado do resto do servidor. Contêiner tem numeração de processos diferente da deste comando."""
+    found, host = [], link(PROC + '/self/ns/pid')
     for process in sorted(glob.glob(PROC + '/[0-9]*')):
         if os.path.basename(link(process + '/exe')).split(' ')[0] not in ('mysqld', 'mariadbd'):
             continue
@@ -246,8 +246,7 @@ for name in sorted((set(databases) - set(freshest)) | set(newest)):
     if owners[name] or not databases:
         if late and freshest.get(owners[name], stamp) > stamp and (now - freshest[owners[name]]) / 3600 <= LATE_HOURS:
             print('   antiga: o banco tem cópia mais nova em outra pasta', flush=True)
-            continue
-        if late:
+        elif late:
             print('   ATRASADA: há %d dias' % round((now - stamp) / 86400), flush=True)
             warnings.append('%s está sem cópia nova desde %s' % (name, when(stamp)))
         if state != 'inteira':

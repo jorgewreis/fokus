@@ -98,7 +98,7 @@ test('production uses the Cloud address that does not redirect', () => {
 });
 
 /** Roda conferir-copias.sh sobre um servidor de mentira. `copies`: banco -> cópias, da mais nova à mais antiga (uma por dia). */
-function checkCopies(context, copies, { running = true, shared = {}, live = [], site = 'site', other = null, container = null } = {}) {
+function checkCopies(context, copies, { running = true, shared = {}, live = [], site = 'site', other = null, otherDays = 0, container = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'fokus-copias-'));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
   const at = (...parts) => { const path = join(dir, ...parts); mkdirSync(path, { recursive: true }); return path; };
@@ -111,7 +111,7 @@ function checkCopies(context, copies, { running = true, shared = {}, live = [], 
     symlinkSync('/usr/sbin/mysqld', join(dir, 'proc', '321', 'exe'));
     symlinkSync(at('dados'), join(dir, 'proc', '321', 'cwd'));
     at('dados', 'mysql');
-    for (const process of ['1', '321']) symlinkSync('pid:[1]', join(at('proc', process, 'ns'), 'pid'));
+    for (const process of ['self', '321']) symlinkSync('pid:[1]', join(at('proc', process, 'ns'), 'pid'));
     if (container) {
       // Número menor que o do MySQL principal: a ordem não pode decidir qual deles é conferido.
       writeFileSync(join(at('proc', '200', 'cwd', container), 't.ibd'), '');
@@ -125,7 +125,11 @@ function checkCopies(context, copies, { running = true, shared = {}, live = [], 
     if (running) writeFileSync(join(at('dados', database), 't.ibd'), '');
     contents.forEach((content, days) => {
       const file = join(at('home', site, 'backups', 'databases', database, `dia-${days}`), 'copia.sql.gz');
-      if (site === 'dois') writeFileSync(join(at('home', 'outro', 'backups', 'databases', database, 'dia-0'), 'copia.sql.gz'), gzipSync(other ?? content));
+      if (site === 'dois') {
+        const second = join(at('home', 'outro', 'backups', 'databases', database, 'dia-0'), 'copia.sql.gz');
+        writeFileSync(second, gzipSync(other ?? content));
+        utimesSync(second, Date.now() / 1000 - otherDays * 86400 - 60, Date.now() / 1000 - otherDays * 86400 - 60);
+      }
       writeFileSync(file, gzipSync(content));
       const stamp = Date.now() / 1000 - days * 86400 - 60;
       utimesSync(file, stamp, stamp);
@@ -246,6 +250,10 @@ test('a database keeps its name with a date in it, and when two sites hold its b
   const twice = checkCopies(context, { alfa: [COMPLETE] }, { site: 'dois' });
   assert.match(twice, /^alfa \(dois\)\n.*\n {3}inteira, 1 guardada\nalfa \(outro\)\n.*\n {3}inteira, 1 guardada$/m);
   const oneBad = checkCopies(context, { alfa: [COMPLETE] }, { site: 'dois', other: '' });
+  const oldAndBad = checkCopies(context, { alfa: [COMPLETE] }, { site: 'dois', other: '', otherDays: 3 });
+  assert.match(oldAndBad, /antiga: o banco tem cópia mais nova/);
+  assert.doesNotMatch(oldAndBad, /ATRASADA/);
+  assert.match(oldAndBad, /a última cópia de alfa \(outro\) está incompleta/);
   assert.match(oneBad, /a última cópia de alfa \(outro\) está incompleta/);
   for (const output of [dated, twice]) assert.match(output, /todas as cópias em dia e inteiras/);
 });
