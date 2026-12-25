@@ -29,4 +29,4 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - run: node --test scripts/ci/law-promotion.test.mjs scripts/ci/law-release-rollback.test.mjs scripts/ci/law-server-scripts.test.mjs scripts/ci/lead-backup.test.mjs scripts/ci/law-backup-alert.test.mjs scripts/ci/law-github-setup.test.mjs scripts/ci/law-cloud-link.test.mjs scripts/ci/actions-pinned.test.mjs
+      - run: node --test scripts/ci/law-promotion.test.mjs scripts/ci/law-release-rollback.test.mjs scripts/ci/law-server-scripts.test.mjs scripts/ci/lead-backup.test.mjs scripts/ci/law-backup-alert.test.mjs scripts/ci/law-github-setup.test.mjs scripts/ci/law-cloud-link.test.mjs scripts/ci/law-production-check.test.mjs scripts/ci/actions-pinned.test.mjs
