@@ -141,6 +141,19 @@ class LawPermissionsTest extends TestCase
         });
     }
 
+    /** O Law recusa "offers" em lista: sem plano à venda, o campo segue como objeto vazio. */
+    public function test_unit_summary_without_plans_for_sale_sends_an_empty_object_of_offers(): void
+    {
+        Http::fake(['*' => Http::response(['status' => 'stored'], 200)]);
+        config(['services.law_api' => ['url' => 'https://law.test', 'issuer' => 'fokus-cloud', 'projection_secret' => 'segredo-de-teste']]);
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        DB::table('plan_modules')->delete();
+
+        $this->assertSame(1, app(LawUnitSummaryProjection::class)->forCompany($this->companyId));
+
+        Http::assertSent(fn ($request): bool => str_contains(base64_decode($request->data()['payload']), '"offers":{}'));
+    }
+
     public function test_the_last_unit_admin_keeps_law_access_until_another_admin_exists(): void
     {
         $first = $this->user('Primeira gestora', '52998224725', 'unit-admin-first@example.test');
