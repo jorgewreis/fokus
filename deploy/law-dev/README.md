@@ -277,7 +277,9 @@ Pela GitHub Actions: `law-dev-ops.yml` ganhou a operação `offsite-backup`. Res
 
 **Produção e Fokus Lead:** `copias-producao.sh` cria a configuração do envio a partir da do DEV, com a mesma chave pública e uma pasta própria para cada um, ao lado da do DEV. A produção guarda fora os mesmos dias do DEV; o Fokus Lead, 7 dias (decisão do Jorge de 25/12/2026).
 
-**Alerta geral das cópias:** `fokus-copias-alerta` roda todo dia às 04:00 de Salvador e confere as cópias do CloudPanel, do Law e do Fokus Lead, com o envio para fora. O toque no monitor, antes dado pelo DEV sozinho, passa a sair só com todas em dia; se alguma falhar, ele informa a falha e o monitor manda o e-mail. `fokus-copias-alerta testar` simula uma falha para conferir o e-mail. O alerta de queda da API de produção só pode ser ligado depois da primeira publicação.
+**Alerta geral das cópias:** `fokus-copias-alerta` roda todo dia às 04:00 de Salvador e confere as cópias do CloudPanel, do Law e do Fokus Lead, com o envio para fora. O toque no monitor, antes dado pelo DEV sozinho, passa a sair só com todas em dia; se alguma falhar, ele informa a falha e o monitor manda o e-mail. `fokus-copias-alerta testar` simula uma falha para conferir o e-mail.
+
+**Etapa 8, parte do servidor:** depois da primeira publicação, `bash deploy/law-dev/conferir-producao.sh` faz uma cópia do banco de produção, restaura em `fokus_prod_restore_ensaio`, compara as contagens e apaga o ensaio. Depois de um "sim", passa o monitor de queda do DEV para a produção: `fokus-law-prod-saude` consulta a API, o banco e o site a cada 5 minutos, só dentro do servidor, e dá o toque no monitor. O agendamento antigo do DEV fica comentado, com cópia em `/root/.fokus-etapa8-<data>`. Por fim, conta nos registros linhas com CPF, número de processo ou sessão, sem mostrá-las, e lê o vhost (HSTS e formato `law_private`).
 
 ## 15. Logs e rotação
 
