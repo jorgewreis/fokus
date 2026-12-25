@@ -209,10 +209,10 @@ Cada assinatura do Fokus Law fica neste VPS, separada das demais e do DEV (decis
 
 Ordem, como root, a partir de uma cópia do repositório. **Só com o checklist da REI-694 em dia e fora do expediente: o MySQL e o nginx são os mesmos do site antigo.**
 
-0. `bash deploy/law-dev/site-producao.sh conferir`, como root, diz se algo impede a criação: endereço já usado por outro site, portas ocupadas, usuário, banco ou contas já existentes. Só lê e não mostra segredos.
-1. Crie no CloudPanel o usuário e o site da assinatura (`law-fokus-prod`), com o vhost apontando `/api/` e `/` para as portas dela.
-2. `LAW_ENV=prod bash deploy/law-dev/create-dev-database.sh` cria o banco e as contas.
-3. `LAW_ENV=prod SITE_USER=law-fokus-prod WEB_ORIGIN=https://law.fokuscloud.com.br CLOUD_ISSUER=https://fokuscloud.com.br API_PORT=3411 WEB_PORT=3410 bash deploy/law-dev/prepare-server.sh` cria pastas e segredos próprios. Valores do DEV são recusados.
+0. No CloudPanel, crie um site Node.js 24 só interno, `law-prod.fokuscloud.com.br`, com a porta 3410 e o usuário `law-fokus-prod`. O usuário nasce com o site. O nome não entra no DNS nem é divulgado: o endereço oficial é `law.fokuscloud.com.br`, cujo site já existe no painel, com o usuário `law-fokus`, do DEV. **Não apague esse site:** os arquivos do DEV ficam na pasta desse usuário.
+1. `bash deploy/law-dev/site-producao.sh conferir` só lê e diz se algo impede a criação: usuário, Node, portas, MySQL, banco, memória e disco.
+2. `bash deploy/law-dev/site-producao.sh criar` cria o banco, as contas, as pastas e os segredos, e confere no fim que as contas entram no banco e que o DEV continua no ar. Não pergunta nada, não mostra senhas e pode ser repetido: se parar no meio, continua com as mesmas senhas. Ele usa `create-dev-database.sh` e `prepare-server.sh` com os valores da produção.
+3. Só quando houver versão publicada (passo 6), aponte o site `law.fokuscloud.com.br` para a produção no CloudPanel: porta do aplicativo 3410 e, no vhost, `/api/` na porta 3411.
 4. `LAW_ENV=prod DEPLOY_USER=law-fokus-prod bash deploy/law-dev/ops/install-ops.sh` instala wrappers, timer e sudoers. O usuário do site só pode pedir o backup, sem argumentos.
 5. `/usr/local/sbin/fokus-law-provision-backup-prod`, `/usr/local/sbin/fokus-law-backup-prod` e, com `/root/.fokus-offsite-prod.env` pronto, `/usr/local/sbin/fokus-law-offsite-backup-prod`.
 6. Publique pelo workflow. Depois, `/usr/local/sbin/fokus-law-restore-rehearsal-prod` ensaia a restauração em `fokus_prod_restore_ensaio` e apaga essa cópia ao fim, porque ela tem dados reais.

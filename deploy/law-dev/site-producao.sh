@@ -1,40 +1,44 @@
 #!/usr/bin/env bash
-# Etapa 3 do plano de produção do Fokus Law: site, usuário e banco próprios no VPS (REI-694, REI-927).
-# Rodar como root:  bash site-producao.sh conferir
-# "conferir" só lê: não cria, não altera e não reinicia nada, e não mostra senha, chave nem conteúdo de .env.
+# Etapa 3 do plano de produção do Fokus Law: banco, contas, pastas e segredos próprios no VPS (REI-694, REI-927).
+# O usuário law-fokus-prod nasce antes, no CloudPanel, junto com um site Node.js só interno (README, seção 11).
+#
+# Rodar como root, a partir de uma cópia do repositório:
+#   bash site-producao.sh conferir   só lê: não cria, não altera e não reinicia nada
+#   bash site-producao.sh criar      confere, cria o que falta e confere de novo
+#
+# Feito para ser digitado no celular: não pergunta nada, gera as senhas aqui e nunca as mostra. Pode ser repetido: se parar
+# no meio, a próxima execução continua com as mesmas senhas, guardadas até o fim em /root/.fokus-prod-criacao (modo 600).
+# Não toca no DEV, no site antigo, no nginx nem na configuração do MySQL.
 set -euo pipefail
 
-MODE="${1:-conferir}"
-DOMAIN="${DOMAIN:-law.fokuscloud.com.br}"
-DEV_DOMAIN="${DEV_DOMAIN:-law.ios1vcrime.com.br}"
-SITE_USER="${SITE_USER:-law-fokus-prod}"
-DEV_USER="${DEV_USER:-law-fokus}"
-API_PORT="${API_PORT:-3411}"
-WEB_PORT="${WEB_PORT:-3410}"
-NGINX_DIR="${NGINX_DIR:-/etc/nginx}"
-CLP_DB="${CLP_DB:-/home/clp/htdocs/app/data/db.sq3}"
-export DOMAIN DEV_DOMAIN SITE_USER DEV_USER API_PORT WEB_PORT NGINX_DIR CLP_DB
-
-fail() { echo "ERRO: $*" >&2; exit 1; }
-[ "$(id -u)" -eq 0 ] || fail "rode como root (sudo -i antes)."
-command -v python3 >/dev/null || fail "python3 não encontrado."
-case "$MODE" in conferir) ;; *) echo "Uso: bash $0 conferir" >&2; exit 2 ;; esac
-
-python3 - <<'PY'
-import base64, glob, json, os, pwd, re, shutil, socket, sqlite3, subprocess, tempfile, zlib
+MODE="${1:-}"
+case "$MODE" in conferir|criar) ;; *) echo "Uso: bash $0 conferir|criar" >&2; exit 2 ;; esac
+[ "$(id -u)" -eq 0 ] || { echo "ERRO: rode como root." >&2; exit 1; }
+command -v python3 >/dev/null || { echo "ERRO: python3 não encontrado." >&2; exit 1; }
+HERE="$(cd "$(dirname "$0")" && pwd)"
+export MODE HERE
+exec python3 - <<'PY'
+import json, os, pwd, re, secrets, shutil, socket, stat, subprocess, sys, tempfile, urllib.request
 
 env = os.environ
-DOMAIN, DEV, USER, DEV_USER = env['DOMAIN'], env['DEV_DOMAIN'], env['SITE_USER'], env['DEV_USER']
-data, problems, later = {}, [], []
+MODE, HERE = env['MODE'], env['HERE']
+USER = env.get('SITE_USER', 'law-fokus-prod')
+API_PORT, WEB_PORT = env.get('API_PORT', '3411'), env.get('WEB_PORT', '3410')
+DEV_API, DEV_WEB = env.get('DEV_API_PORT', '3401'), env.get('DEV_WEB_PORT', '3400')
+RESUME = env.get('RESUME_FILE', '/root/.fokus-prod-criacao')
+DATABASE = 'fokus_prod'
+MIGR, APP, BACKUP = 'fokus_migr_prod', 'fokus_app_prod', 'fokus_backup_prod'
+FILES = ('api.env', 'migrate.env', 'web.env', 'deploy.env')
+os.umask(0o077)
 
 
-def run(*args, stdin=None, timeout=30):
+def run(*args, stdin=None, timeout=60, extra=None):
     try:
         out = subprocess.run(args, input=stdin, stdin=None if stdin is not None else subprocess.DEVNULL,
-                             capture_output=True, text=True, timeout=timeout)
+                             capture_output=True, text=True, timeout=timeout, env={**env, **(extra or {})})
         return out.returncode, out.stdout.strip(), out.stderr.strip()
-    except (OSError, subprocess.TimeoutExpired):
-        return 127, '', ''
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return 127, '', type(error).__name__
 
 
 def yes(value):
@@ -42,140 +46,179 @@ def yes(value):
 
 
 def line(label, value):
-    data[label] = value
-    print('%-44s %s' % (label + ':', value))
+    print('%-28s %s' % (label + ':', value), flush=True)
 
 
-print('=== Fokus Law, etapa 3: conferência do servidor (nada é alterado) ===')
+def stop(message):
+    print('\nRESULTADO: PAROU. ' + message, flush=True)
+    sys.exit(1)
 
-# Painel
-version = run('dpkg-query', '-W', '-f=${Version}', 'cloudpanel')[1]
-line('Versão do CloudPanel', version or 'não encontrada')
-line('Comando clpctl', yes(shutil.which('clpctl')))
-if not shutil.which('clpctl'):
-    problems.append('o comando clpctl não existe')
 
-# Sites no painel. Só colunas sem segredo, e o modelo de endereço do DEV, que não tem senha.
-template = ''
-try:
-    db = sqlite3.connect('file:%s?mode=ro' % env['CLP_DB'], uri=True)
-    columns = [row[1] for row in db.execute('PRAGMA table_info(site)')]
-    data['colunas'] = columns
-    name = 'domain_name' if 'domain_name' in columns else next(c for c in columns if 'domain' in c)
-    wanted = [c for c in (name, 'type', 'user', 'application', 'root_directory', 'varnish_cache') if c in columns]
-    sites = [dict(zip(wanted, row)) for row in db.execute('SELECT %s FROM site' % ', '.join(wanted))]
-    data['sites'] = [s for s in sites if re.search('fokus|ios1vcrime', str(s[name]))]
-    line('Sites no painel', len(sites))
-    dev = next((s for s in sites if s[name] == DEV), None)
-    line('Tipo do site do DEV', (dev or {}).get('type', 'não encontrado'))
-    line('Endereço de produção já no painel', yes(any(s[name] == DOMAIN for s in sites)))
-    if any(s[name] == DOMAIN for s in sites):
-        problems.append('já existe um site %s no painel' % DOMAIN)
-    if 'vhost_template' in columns:
-        row = db.execute('SELECT vhost_template FROM site WHERE %s = ?' % name, (DEV,)).fetchone()
-        template = (row or [''])[0] or ''
-    data['modelo_dev'] = template
-    line('Campos do modelo do DEV', ' '.join(sorted(set(re.findall(r'\{\{\s*(\w+)\s*\}\}', template)))) or 'nenhum')
-    db.close()
-except (sqlite3.Error, StopIteration) as error:
-    line('Sites no painel', 'não consegui ler (%s)' % type(error).__name__)
-    problems.append('não consegui ler os sites do painel')
+def mysql(user, password, sql, database=None):
+    """A senha vai por arquivo de modo 600 em memória, apagado em seguida; nunca por argumento."""
+    quoted = password.replace('\\', '\\\\').replace('"', '\\"')
+    with tempfile.NamedTemporaryFile('w', prefix='fokus-', dir='/dev/shm' if os.path.isdir('/dev/shm') else None) as cnf:
+        cnf.write('[client]\nuser=%s\npassword="%s"\nhost=127.0.0.1\nprotocol=TCP\n' % (user, quoted))
+        cnf.flush()
+        code, out, _ = run('mysql', '--defaults-extra-file=' + cnf.name, '-BN', *([database] if database else []), stdin=sql)
+        return code == 0, out
 
-# Nginx: quem já responde por este endereço
-code, _, text = run('nginx', '-t')
-line('Configuração do nginx válida', yes(code == 0))
-if code:
-    problems.append('o nginx já está com a configuração inválida')
-files = sorted(set(glob.glob(env['NGINX_DIR'] + '/sites-enabled/*') + glob.glob(env['NGINX_DIR'] + '/conf.d/*')))
-owners, private, legacy = [], [], ''
-for path in files:
-    try:
-        content = open(path, encoding='utf-8', errors='replace').read()
-    except OSError:
-        continue
-    names = ' '.join(re.findall(r'(?:^|[\s;{])server_name\s+([^;]+);', re.sub(r'#.*', '', content))).split()
-    if DOMAIN in names:
-        owners.append(os.path.basename(path))
-    if re.search(r'log_format\s+law_private', content):
-        private.append(os.path.basename(path))
-line('Arquivos do nginx com %s' % DOMAIN, ', '.join(owners) or 'nenhum')
-line('Formato de registro sem dados pessoais', ', '.join(private) or 'não configurado')
-if owners:
-    problems.append('%s já responde em %s' % (DOMAIN, ', '.join(owners)))
 
-# Portas e usuário
-for label, port in (('do sistema web', env['WEB_PORT']), ('da API', env['API_PORT'])):
+def root_password():
+    """Lê a senha do MySQL pelo comando do próprio CloudPanel, só em memória."""
+    _, text, _ = run('clpctl', 'db:show:master-credentials')
+    rows = [[c.strip() for c in re.split(r'[|│]', r)[1:-1]] for r in text.splitlines() if re.search(r'[|│]', r)]
+    if not rows:
+        return None
+    heads = [h.lower() for h in rows[0]]
+    if 'password' in heads and len(rows) > 1:
+        return rows[1][heads.index('password')]
+    return {r[0].lower(): r[1] for r in rows if len(r) == 2}.get('password')
+
+
+def busy(port):
     with socket.socket() as probe:
         probe.settimeout(2)
-        busy = probe.connect_ex(('127.0.0.1', int(port))) == 0
-    line('Porta %s %s livre' % (port, label), yes(not busy))
-    if busy:
-        problems.append('a porta %s está em uso' % port)
+        return probe.connect_ex(('127.0.0.1', int(port))) == 0
+
+
+def dev_up():
+    """O DEV fica no mesmo servidor: precisa estar igual antes e depois."""
+    result = []
+    for port, path in ((DEV_API, '/health/ready'), (DEV_WEB, '/signed-out')):
+        try:
+            result.append(urllib.request.urlopen('http://127.0.0.1:%s%s' % (port, path), timeout=10).status == 200)
+        except OSError:
+            result.append(False)
+    return all(result)
+
+
+def missing_files(shared):
+    return [f for f in FILES if not os.path.isfile(os.path.join(shared, f))]
+
+
+print('=== Fokus Law, etapa 3: %s ===' % MODE, flush=True)
+problems = []
+
 try:
-    pwd.getpwnam(USER)
-    exists = True
+    home = pwd.getpwnam(USER).pw_dir
 except KeyError:
-    exists = False
-line('Usuário %s já existe' % USER, yes(exists))
-if exists:
-    problems.append('o usuário %s já existe' % USER)
+    home = None
+line('Usuário ' + USER, 'ok' if home else 'não existe')
+if not home:
+    problems.append('crie antes o usuário %s no CloudPanel' % USER)
+elif home != '/home/' + USER:
+    problems.append('a pasta do usuário não é /home/%s' % USER)
+shared = '/home/%s/law-modulo/shared' % USER
 
-# Node do DEV: de onde vem e qual versão
-_, node, _ = run('sudo', '-u', DEV_USER, '-H', 'bash', '-lc', 'command -v node; node -v')
-line('Node do DEV', ' '.join(node.split()) or 'não encontrado')
-_, node, _ = run('bash', '-lc', 'command -v node; node -v')
-line('Node do root', ' '.join(node.split()) or 'não encontrado')
+if home:
+    _, node, _ = run('sudo', '-u', USER, '-H', 'bash', '-lc', 'node -v && command -v npm >/dev/null')
+    version = re.search(r'v(\d+)\.(\d+)\.', node)
+    major, minor = (int(version[1]), int(version[2])) if version else (0, 0)
+    good = (major in (22, 24) and minor >= 11) or major >= 26
+    line('Node', node.split()[-1] if good else 'não serve (%s)' % (node or 'ausente'))
+    if not good:
+        problems.append('o Node do usuário precisa ser 24.11 ou mais novo')
 
-# MySQL: a senha do administrador vem do painel e não é mostrada nem gravada
-code, text, _ = run('clpctl', 'db:show:master-credentials')
-password = None
-try:
-    table = [[c.strip() for c in re.split(r'[|│]', row)[1:-1]] for row in text.splitlines() if re.search(r'[|│]', row)]
-    heads = [h.lower() for h in table[0]] if table else []
-    if 'password' in heads:
-        password = table[1][heads.index('password')]
-    else:
-        pairs = {row[0].lower(): row[1] for row in table if len(row) == 2}
-        password = pairs.get('password')
-except IndexError:
-    pass
-connected = False
-if password:
-    escaped = password.replace('\\', '\\\\').replace('"', '\\"')
-    with tempfile.NamedTemporaryFile('w', prefix='fokus-', dir='/dev/shm' if os.path.isdir('/dev/shm') else None) as cnf:
-        os.chmod(cnf.name, 0o600)
-        cnf.write('[client]\nuser=root\npassword="%s"\nhost=127.0.0.1\nprotocol=TCP\n' % escaped)
-        cnf.flush()
-        code, text, _ = run('mysql', '--defaults-extra-file=' + cnf.name, '-BN', '-e',
-                            "SELECT VERSION(), @@log_bin, @@log_bin_trust_function_creators,"
-                            " (SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='fokus_prod'),"
-                            " (SELECT COUNT(*) FROM mysql.user WHERE user IN ('fokus_app_prod','fokus_migr_prod','fokus_backup_prod'))")
-        connected = code == 0 and len(text.split('\t')) == 5
-password = None
-line('Senha do MySQL lida do painel e aceita', yes(connected))
-if connected:
-    mysql, binlog, trust, base, accounts = text.split('\t')
-    line('Versão do MySQL', mysql)
-    line('Gatilhos liberados para a migração', yes(binlog == '0' or trust == '1'))
-    line('Banco ou contas de produção já existem', yes(base != '0' or accounts != '0'))
-    if binlog != '0' and trust != '1':
-        later.append('liberar no MySQL a criação de gatilhos (log_bin_trust_function_creators=1), que a migração 022 exige')
-    if base != '0' or accounts != '0':
-        problems.append('já existe banco ou conta de produção no MySQL')
-else:
-    problems.append('não consegui entrar no MySQL com a senha do painel')
+for label, port in (('web', WEB_PORT), ('API', API_PORT)):
+    used = busy(port)
+    line('Porta %s (%s)' % (port, label), 'em uso' if used else 'livre')
+    if used:
+        problems.append('a porta %s já está em uso' % port)
 
-# Folga
+dev_before = dev_up()
+line('Sistema de testes no ar', yes(dev_before))
+
+root = root_password()
+ok, text = mysql('root', root, "SELECT @@log_bin, @@log_bin_trust_function_creators,"
+                 " (SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='%s'),"
+                 " (SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='%s'),"
+                 " (SELECT COUNT(*) FROM mysql.user WHERE user='%s' AND host IN ('localhost','127.0.0.1')),"
+                 " (SELECT COUNT(*) FROM mysql.user WHERE user='%s' AND host IN ('localhost','127.0.0.1')),"
+                 " (SELECT COUNT(*) FROM mysql.user WHERE user='%s');"
+                 % (DATABASE, DATABASE, MIGR, APP, BACKUP)) if root else (False, '')
+numbers = text.split('\t') if ok else []
+ok = ok and len(numbers) == 7
+line('Entrada no MySQL', 'ok' if ok else 'falhou')
+binlog, trust, base, tables, migr_hosts, app_hosts, _ = (int(n) for n in numbers) if ok else (0,) * 7
+if not ok:
+    problems.append('não consegui entrar no MySQL com a senha do CloudPanel')
+
+done = bool(home) and not missing_files(shared)
+resuming = os.path.isfile(RESUME)
+line('Banco de produção', ('existe, %d tabelas' % tables) if base else 'ainda não existe')
+line('Arquivos de configuração', 'prontos' if done else 'faltam')
+if ok and not done and not resuming and (migr_hosts or app_hosts):
+    problems.append('já existem contas do MySQL de produção criadas por outro caminho')
+if ok and not done and tables:
+    problems.append('o banco de produção já tem tabelas')
+
 memory = {k: int(v.split()[0]) for k, v in (r.split(':') for r in open('/proc/meminfo') if ':' in r)}
-disk = shutil.disk_usage('/')
-line('Memória disponível', '%d MB' % (memory['MemAvailable'] // 1024))
-line('Disco disponível', '%d GB' % (disk.free // 1024 ** 3))
+free_mb, free_gb = memory['MemAvailable'] // 1024, shutil.disk_usage('/').free // 1024 ** 3
+line('Memória e disco livres', '%d MB, %d GB' % (free_mb, free_gb))
+if free_mb < 500 or free_gb < 5:
+    problems.append('pouca memória ou pouco disco livre')
 
-print()
-print('RESULTADO: ' + ('há pontos a resolver antes: ' + '; '.join(problems) if problems else 'nada impede a criação do site.'))
-for item in later:
-    print('PENDENTE antes de publicar o módulo (etapa 7): ' + item + '.')
-print()
-print('Código com os detalhes técnicos, sem senhas (copie também):')
-print('FK3:' + base64.b64encode(zlib.compress(json.dumps(data, ensure_ascii=False).encode(), 9)).decode() + ':FIM')
+if problems:
+    stop('Nada foi alterado. ' + '; '.join(problems) + '.')
+if MODE == 'conferir':
+    print('\nRESULTADO: ' + ('já está criado.' if done else 'pronto para criar.'))
+    sys.exit(0)
+if done and not resuming:
+    print('\nRESULTADO: já estava criado. Nada foi alterado.')
+    sys.exit(0)
+
+if resuming:
+    passwords = json.load(open(RESUME))
+else:
+    # Só letras, números, _ e -: valem sem aspas no .env e no MySQL. O prefixo atende à política de senha do servidor.
+    passwords = {name: 'Fk1_' + secrets.token_urlsafe(36) for name in (MIGR, APP)}
+    with os.fdopen(os.open(RESUME, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as saved:
+        json.dump(passwords, saved)
+
+
+def step(number, title, script, stdin, extra):
+    print('\n%d/3 %s...' % (number, title), flush=True)
+    code, out, err = run('bash', os.path.join(HERE, script), stdin=stdin, timeout=900, extra={'LAW_ENV': 'prod', **extra})
+    if code:
+        # Defesa extra: os scripts não mostram senhas, mas nenhuma pode aparecer aqui em hipótese alguma.
+        tail = '\n'.join((out + '\n' + err).splitlines()[-12:])
+        for secret in (root, *passwords.values()):
+            tail = tail.replace(secret, '***')
+        print(tail)
+        stop('Falhou em "%s". Pode rodar de novo depois de resolver.' % title)
+    print('    feito', flush=True)
+
+
+# O script do banco só pergunta a senha das contas que faltam, nesta ordem.
+answers = [root] + [passwords[MIGR]] * (2 if migr_hosts < 2 else 0) + [passwords[APP]] * (2 if app_hosts < 2 else 0)
+step(1, 'Banco e contas', 'create-dev-database.sh', '\n'.join(answers) + '\n', {})
+step(2, 'Pastas, PM2 e segredos', 'prepare-server.sh', '\n'.join([passwords[APP]] * 2 + [passwords[MIGR]] * 2) + '\n',
+     {'SITE_USER': USER, 'BASE': '/home/%s/law-modulo' % USER, 'WEB_ORIGIN': 'https://law.fokuscloud.com.br',
+      'CLOUD_ISSUER': 'https://fokuscloud.com.br', 'API_PORT': API_PORT, 'WEB_PORT': WEB_PORT})
+
+print('\n3/3 Conferindo...', flush=True)
+failures = []
+for name, file in ((APP, 'api.env'), (MIGR, 'migrate.env')):
+    values = dict(r.rstrip('\n').split('=', 1) for r in open(os.path.join(shared, file)) if '=' in r and not r.startswith('#'))
+    entered = values.get('LAW_DATABASE_USER') == name and values.get('LAW_DATABASE_NAME') == DATABASE \
+        and mysql(name, values.get('LAW_DATABASE_PASSWORD', ''), 'SELECT 1;', DATABASE)[0]
+    line('Conta ' + name, 'ok' if entered else 'falhou')
+    if not entered:
+        failures.append('a conta %s não entrou no banco' % name)
+owner = pwd.getpwnam(USER).pw_uid
+private = all((s := os.stat(os.path.join(shared, f))).st_uid == owner and stat.S_IMODE(s.st_mode) == 0o600 for f in FILES)
+line('Arquivos protegidos', yes(private))
+if not private:
+    failures.append('os arquivos de configuração não estão protegidos')
+dev_after = dev_up()
+line('Sistema de testes no ar', yes(dev_after))
+if dev_before and not dev_after:
+    failures.append('o sistema de testes parou de responder')
+if failures:
+    stop('; '.join(failures) + '.')
+os.remove(RESUME)
+print('\nRESULTADO: servidor preparado.')
+if binlog and not trust:
+    print('Falta, antes da etapa 7: liberar gatilhos no MySQL.')
 PY
