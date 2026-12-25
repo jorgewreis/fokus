@@ -123,7 +123,7 @@ function ServiceRow({ context, service }: { context: PageContext; service: Servi
 function ServiceLink({ context, service: { code, units }, name }: { context: PageContext; service: Service; name: string }) {
     const [unit] = units?.first ?? [];
     if (unit && context.permissions.has('platform.companies.view')) {
-        return <PageLink className="backoffice-link" context={context} page="company-record" href="/backoffice/empresa" search={`?id=${encodeURIComponent(unit.company_id)}&aba=unidades`}>Ver unidade<span className="fs-u-visually-hidden"> {unit.name}</span></PageLink>;
+        return <PageLink className="backoffice-link" context={context} page="company-record" href="/backoffice/empresa" search={`?id=${encodeURIComponent(unit.company_id)}&aba=unidades&unidade=${encodeURIComponent(unit.id)}`}>Ver unidade<span className="fs-u-visually-hidden"> {unit.name}</span></PageLink>;
     }
     const search = { mercado_pago: '?origem=gateway', lead_uso: '?q=uso' }[code];
     return search ? <PageLink className="backoffice-link" context={context} page="health-events" href="/backoffice/eventos-do-sistema" search={search}>Ver eventos<span className="fs-u-visually-hidden"> de {name}</span></PageLink> : null;
@@ -166,7 +166,7 @@ function Consultations({ context, law: { data, error, loading, retry } }: { cont
 }
 
 function QueueRow({ context, unit }: { context: PageContext; unit: LawUnit }) {
-    const search = `?id=${encodeURIComponent(unit.company_id)}&aba=unidades`;
+    const search = `?id=${encodeURIComponent(unit.company_id)}&aba=unidades&unidade=${encodeURIComponent(unit.id)}`;
     return (
         <tr>
             <th className="backoffice-col--primary" scope="row" data-label="Unidade">

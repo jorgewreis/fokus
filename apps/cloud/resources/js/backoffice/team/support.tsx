@@ -27,8 +27,8 @@ export function Support({ context }: { context: PageContext }) {
     const { data, error, loading, retry } = useRequest<TicketsResponse>(context, `/backoffice/support/tickets?${new URLSearchParams({ status, page: String(page) })}`, 'Não foi possível carregar os chamados.');
     const action = useAction(context, retry, 'a lista de chamados');
     const [selected, setSelected] = useState(() => Number(initial.get('chamado')) || null);
-    const [entering, setEntering] = useState(false);
-    const [opening, setOpening] = useState(() => initial.has('empresa'));
+    const [entering, setEntering] = useState(() => initial.has('chamado') && initial.has('entrar'));
+    const [opening, setOpening] = useState<false | 'ticket' | 'entry'>(() => initial.has('empresa') && (initial.has('entrar') ? 'entry' : 'ticket'));
     const openRef = useRef<HTMLButtonElement>(null);
 
     // Quem abre um chamado pela lista vai para ele; ao recarregar a página pelo endereço, o foco não se move.
@@ -52,7 +52,7 @@ export function Support({ context }: { context: PageContext }) {
         setOpening(false);
         setStatus('aberto');
         setPage(1);
-        select(id);
+        select(id, opening === 'entry');
     };
     const law = data?.law;
     const row = data?.data.find(({ id }) => id === selected);
@@ -60,12 +60,12 @@ export function Support({ context }: { context: PageContext }) {
     return (
         <>
             <AreaHeader context={context} area="Equipe e acessos" title="Suporte" description="Chamados, entradas no Law e pedidos de recuperação do segundo fator.">
-                <button ref={openRef} className="fs-btn fs-btn-primary" id="ticket-open" type="button" aria-expanded={opening} onClick={() => { action.clear(); setOpening(true); }}>
+                <button ref={openRef} className="fs-btn fs-btn-primary" id="ticket-open" type="button" aria-expanded={opening !== false} onClick={() => { action.clear(); setOpening('ticket'); }}>
                     <img src="/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png" alt="" />Abrir chamado
                 </button>
             </AreaHeader>
             {action.notice && <Alert {...action.notice} />}
-            {opening && <TicketForm context={context} companyId={initial.get('empresa') ?? ''} action={action} onCreated={created} onCancel={closeForm} />}
+            {opening && <TicketForm context={context} companyId={initial.get('empresa') ?? ''} unitId={initial.get('unidade') ?? ''} entry={opening === 'entry'} action={action} onCreated={created} onCancel={closeForm} />}
             {law && !law.account && context.permissions.has('platform.law_support') && (
                 <div className="team-notice">
                     <p>Sua conta não tem uma conta de suporte no Law. Sem ela, você registra e resolve chamados, mas não entra nas unidades.</p>

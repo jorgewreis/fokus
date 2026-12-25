@@ -94,6 +94,28 @@ test('a ficha da empresa abre o formulário já com a empresa escolhida', async 
     await expect(page.getByRole('form', { name: 'Abrir chamado' }).getByLabel('Empresa')).toHaveValue('CMP_COMARCA');
 });
 
+test('abrir no Law por um chamado já mostra o pedido do motivo', async ({ page }) => {
+    await open(page, 'suporte?chamado=142&entrar=1');
+    await expect(page.getByRole('form', { name: 'Entrar no Law pelo CH-0142' }).getByLabel('Motivo')).toBeFocused();
+});
+
+test('abrir no Law sem chamado registra um para a unidade e segue para a entrada', async ({ page }) => {
+    const { sent } = await open(page, 'suporte?empresa=CMP_COMARCA&unidade=LUN_VARA&entrar=1', { replies: { 'POST /support/tickets': (route, state) => {
+        state.tickets.unshift(ticket(143, 'Conferir modelos'));
+        return route.fulfill({ status: 201, json: { message: 'Chamado CH-0143 aberto.', ticket: state.tickets[0] } });
+    } } });
+    const form = page.getByRole('form', { name: 'Abrir chamado' });
+    await expect(page.getByText('O Law só abre com um chamado')).toBeVisible();
+    await expect(form.getByLabel('Empresa')).toHaveValue('CMP_COMARCA');
+    await expect(form.getByLabel('Unidade')).toHaveValue('LUN_VARA');
+    await expect(form.getByLabel('Assunto')).toBeFocused();
+    await form.getByLabel('Assunto').fill('Conferir modelos');
+    await form.getByRole('button', { name: 'Abrir chamado e continuar' }).click();
+    await expect(page.getByRole('form', { name: 'Entrar no Law pelo CH-0143' }).getByLabel('Motivo')).toBeFocused();
+    await expect(page).toHaveURL(/suporte\?chamado=143$/);
+    expect(sent[0].body.law_unit_id).toBe('LUN_VARA');
+});
+
 test('entrar no Law registra o motivo e abre a entrada em outra aba', async ({ page, context }) => {
     await context.route('https://law.example.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Law</title>' }));
     const { sent } = await open(page, 'suporte', { replies: { 'POST /support/tickets/142/law-entry': (route) => route.fulfill({ json: { url: 'https://law.example.test/auth/support#ticket=CH-0142' } }) } });

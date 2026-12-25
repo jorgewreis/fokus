@@ -462,12 +462,25 @@ class BackofficeController extends Controller
                 'href' => '/backoffice/assinaturas?q='.rawurlencode($subscription->company_name),
             ])->values() : collect();
 
+        $units = $request->user()->hasPermission('platform.companies.view') ? DB::table('law_units as unit')
+            ->join('companies as company', 'company.id', '=', 'unit.company_id')->whereNull('company.deleted_at')
+            ->whereAnyContains(['unit.name'], $query)
+            ->orderBy('unit.name')->orderBy('unit.id')
+            ->limit(6)
+            ->get(['unit.id', 'unit.name', 'unit.law_unit_id', 'company.id as company_id', 'company.legal_name as company_name'])
+            ->map(fn (object $unit): array => [
+                'title' => $unit->name,
+                'subtitle' => 'Unidade de '.$unit->company_name.($unit->law_unit_id === null ? ' · Sem ligação com o Law' : ''),
+                'href' => '/backoffice/empresa?id='.rawurlencode($unit->company_id).'&aba=unidades&unidade='.rawurlencode($unit->id),
+            ])->values() : collect();
+
         $audit->record($request->user()->id, 'backoffice.global_search', request: $request);
 
         return response()->json(['groups' => [
             ['label' => 'Empresas', 'items' => $companies],
             ['label' => 'Usuários', 'items' => $internalUsers->concat($users)->take(8)->values()],
             ['label' => 'Assinaturas', 'items' => $subscriptions],
+            ['label' => 'Unidades', 'items' => $units],
         ]]);
     }
 
@@ -522,7 +535,10 @@ class BackofficeController extends Controller
                 'units' => $deliveries->unitsFor($company, $contract['modules']),
             ],
             'can_resend' => $request->user()->hasPermission('platform.companies.manage'),
-            'support' => $request->user()->hasPermission('platform.companies.manage') ? $tickets->openForCompany($company) : null,
+            'support' => $request->user()->hasPermission('platform.companies.manage') ? [
+                ...$tickets->openForCompany($company),
+                'law_account' => $request->user()->hasPermission('platform.law_support') ? $tickets->hasLawAccount($request->user()) : null,
+            ] : null,
         ]);
     }
 

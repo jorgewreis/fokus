@@ -130,6 +130,39 @@ test('quem só consulta não vê o botão de reenviar', async ({ page }) => {
     await expect(page.getByRole('button', { name: /^Reenviar/ })).toHaveCount(0);
 });
 
+const supported = (support) => ({ ...record(), support: { open: 1, tickets: [], by_unit: { 'LUN-1': 142 }, law_account: true, ...support } });
+test('abrir no Law aproveita o chamado aberto da unidade ou leva a abrir um', async ({ page }) => {
+    await open(page, { path: '/backoffice/empresa?id=COM-1&aba=unidades&unidade=LUN-1', payload: supported() });
+    const modules = page.getByRole('region', { name: 'Módulos da 1ª Vara Modelo' });
+    await expect(modules.getByRole('link', { name: 'Abrir no Law' })).toHaveAttribute('href', '/backoffice/suporte?chamado=142&entrar=1');
+    await page.getByRole('button', { name: '2ª Vara Modelo', exact: true }).click();
+    await expect(page).toHaveURL(/aba=unidades&unidade=LUN-2$/);
+    await expect(page.getByRole('link', { name: 'Abrir no Law' })).toHaveAttribute('href', '/backoffice/suporte?empresa=COM-1&unidade=LUN-2&entrar=1');
+    await page.getByRole('tab', { name: 'Contrato' }).click();
+    await expect(page).toHaveURL(/id=COM-1&aba=contrato$/);
+});
+
+test('abrir no Law só aparece para quem pode entrar, e diz o que falta', async ({ page }) => {
+    const path = '/backoffice/empresa?id=COM-1&aba=unidades';
+    await open(page, { path, payload: supported({ law_account: false }) });
+    await expect(page.getByText('Para abrir a unidade no Law, vincule a sua conta de suporte em Administradores.')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Abrir no Law' })).toHaveCount(0);
+    for (const payload of [supported({ law_account: null }), { ...record(), support: null }]) {
+        await open(page, { path, payload });
+        await expect(page.getByRole('heading', { name: 'Módulos da 2ª Vara Modelo' })).toBeVisible();
+        await expect(page.getByText('Abrir no Law')).toHaveCount(0);
+        await expect(page.getByText('Para abrir a unidade no Law')).toHaveCount(0);
+    }
+    // Empresa que não recebe chamado novo: só entra quem já tem um aberto para a unidade.
+    const suspended = supported();
+    suspended.company.status = 'suspensa';
+    await open(page, { path, payload: suspended });
+    await expect(page.getByRole('heading', { name: 'Módulos da 2ª Vara Modelo' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Abrir no Law' })).toHaveCount(0);
+    await page.getByRole('button', { name: '1ª Vara Modelo', exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Abrir no Law' })).toBeVisible();
+});
+
 const freeUnits = {
     state: 'normal', linked: 2,
     units: [

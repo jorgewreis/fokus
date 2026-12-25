@@ -252,7 +252,7 @@ function P(e, { kind: t, id: n, company: r }) {
 	return t === "unidade" ? {
 		page: "company-record",
 		href: "/backoffice/empresa",
-		search: `?id=${encodeURIComponent(r.id)}&aba=unidades`,
+		search: `?id=${encodeURIComponent(r.id)}&aba=unidades&unidade=${encodeURIComponent(n)}`,
 		text: "Ver unidade"
 	} : t === "recuperacao" ? {
 		page: "team-support",

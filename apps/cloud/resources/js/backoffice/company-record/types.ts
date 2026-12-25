@@ -70,7 +70,14 @@ export interface CompanyRecord {
     };
     can_resend: boolean;
     /** Chamados abertos; nulo para quem não atende empresas. */
-    support: { open: number; tickets: { id: number; code: string; subject: string; unit: string | null; opened_at: string }[] } | null;
+    support: {
+        open: number;
+        tickets: { id: number; code: string; subject: string; unit: string | null; opened_at: string }[];
+        /** Por unidade, o chamado aberto mais recente. */
+        by_unit: Record<string, number>;
+        /** Se quem consulta tem conta de suporte no Law; nulo para quem não pode entrar. */
+        law_account: boolean | null;
+    } | null;
 }
 
 export interface Contract extends Subscription {

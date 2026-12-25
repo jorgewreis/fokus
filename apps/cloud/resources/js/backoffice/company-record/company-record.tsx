@@ -28,7 +28,7 @@ export function CompanyRecord({ context, companyId }: { context: PageContext; co
     const [load, setLoad] = useState<Load>({ state: 'loading' });
     const tabs = TABS.filter(({ permission }) => permission === null || context.permissions.has(permission));
     const [tab, setTab] = useState<TabId>(() => tabs.find(({ id }) => id === new URLSearchParams(location.search).get('aba'))?.id ?? 'resumo');
-    const [selectedId, setSelectedId] = useState<string | null>(null);
+    const [selectedId, setSelectedId] = useState<string | null>(() => new URLSearchParams(location.search).get('unidade'));
     const [sending, setSending] = useState<string | null>(null);
     const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
     const tabRefs = useRef(new Map<TabId, HTMLButtonElement>());
@@ -43,13 +43,26 @@ export function CompanyRecord({ context, companyId }: { context: PageContext; co
         }
     }, [companyId, context]);
     useEffect(() => { void fetchRecord(); }, [fetchRecord]);
+    // Ligada a unidade, o formulário dá lugar aos módulos: o foco segue para o novo título, depois da troca na tela.
+    const focusModules = useRef(false);
+    useEffect(() => {
+        if (focusModules.current) document.getElementById('company-record-modules')?.focus();
+        focusModules.current = false;
+    }, [load]);
 
     const openTab = (next: TabId, focus = false) => {
         setTab(next);
         const params = new URLSearchParams(location.search);
         if (next === 'resumo') params.delete('aba'); else params.set('aba', next);
+        params.delete('unidade');
         history.replaceState(history.state, '', `${location.pathname}?${params}`);
         if (focus) tabRefs.current.get(next)?.focus();
+    };
+    const selectUnit = (id: string) => {
+        setSelectedId(id);
+        const params = new URLSearchParams(location.search);
+        params.set('unidade', id);
+        history.replaceState(history.state, '', `${location.pathname}?${params}`);
     };
     const onTabKey = (event: KeyboardEvent) => {
         const index = tabs.findIndex(({ id }) => id === tab);
@@ -85,13 +98,12 @@ export function CompanyRecord({ context, companyId }: { context: PageContext; co
         try {
             const response = await context.api.request<{ accepted: boolean; unit: LawUnit }>(`/backoffice/companies/${encodeURIComponent(companyId)}/law-units/${encodeURIComponent(unit.id)}/link`, { method: 'POST', body: { law_unit: option.id } });
             if (context.signal.aborted) return true;
-            replaceUnit(response.unit);
             const linked = `${unit.name} foi ligada à unidade ${option.name} (${option.organization}) do Law`;
             setResult(response.accepted
                 ? { ok: true, text: `${linked}, que já recebeu o plano e os acessos.` }
                 : { ok: false, text: `${linked}, mas ele não confirmou todos os dados. Veja o motivo em Últimos envios e reenvie.` });
-            // O formulário deu lugar aos módulos: o foco segue para o título do mesmo painel.
-            requestAnimationFrame(() => document.getElementById('company-record-modules')?.focus());
+            focusModules.current = true;
+            replaceUnit(response.unit);
             return true;
         } catch (error) {
             if (context.signal.aborted) return false;
@@ -151,11 +163,11 @@ export function CompanyRecord({ context, companyId }: { context: PageContext; co
                     <SummaryTab
                         context={context}
                         record={record}
-                        onOpenUnit={(unit) => { setSelectedId(unit.id); openTab('unidades', true); }}
+                        onOpenUnit={(unit) => { openTab('unidades', true); selectUnit(unit.id); }}
                         onOpenPayments={tabs.some(({ id }) => id === 'pagamentos') ? () => openTab('pagamentos', true) : null}
                     />
                 )}
-                {tab === 'unidades' && <UnitsTab context={context} record={record} selected={selected} sending={sending} onSelect={(unit) => setSelectedId(unit.id)} onResend={(unit) => void resend(unit)} onLink={link} />}
+                {tab === 'unidades' && <UnitsTab context={context} record={record} selected={selected} sending={sending} onSelect={(unit) => selectUnit(unit.id)} onResend={(unit) => void resend(unit)} onLink={link} />}
                 {tab === 'contrato' && <ContractTab context={context} record={record} />}
                 {tab === 'pagamentos' && <PaymentsTab context={context} companyId={companyId} />}
                 {tab === 'pessoas' && <PeopleTab context={context} companyId={companyId} />}

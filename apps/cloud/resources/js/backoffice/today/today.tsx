@@ -139,7 +139,7 @@ function deadline({ overdue, due_at: due }: Decision): Label {
 }
 
 function targetOf(context: PageContext, { kind, id, company }: Decision): Target {
-    if (kind === 'unidade') return { page: 'company-record', href: '/backoffice/empresa', search: `?id=${encodeURIComponent(company.id)}&aba=unidades`, text: 'Ver unidade' };
+    if (kind === 'unidade') return { page: 'company-record', href: '/backoffice/empresa', search: `?id=${encodeURIComponent(company.id)}&aba=unidades&unidade=${encodeURIComponent(id)}`, text: 'Ver unidade' };
     if (kind === 'recuperacao') return { page: 'team-support', href: '/backoffice/suporte', text: 'Avaliar pedido' };
     if (kind === 'chamado') return { page: 'team-support', href: '/backoffice/suporte', search: `?chamado=${encodeURIComponent(id)}`, text: 'Atender chamado' };
     return billingTarget(context, kind, id, company);
