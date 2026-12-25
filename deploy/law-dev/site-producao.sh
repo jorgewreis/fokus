@@ -99,7 +99,8 @@ def panel_logins():
 
     logins = []
     # O comando de conexão pronto do painel (mysql -h... -u... -p...) é a fonte mais segura: usuário e senha juntos.
-    for command in re.findall(r'\bmysql\s+-[^|│┃\n]*', text):
+    # A linha vai inteira: a senha pode ter barra, e a borda da tabela vira só uma palavra a mais.
+    for command in re.findall(r'\bmysql\s+-[^\n]*', text):
         for split in (shlex.split, str.split):
             try:
                 words = split(command.strip())
