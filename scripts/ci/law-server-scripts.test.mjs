@@ -323,7 +323,11 @@ test('motivo-login.sh shows only time, route and status of the last sign-ins', (
   assert.match(refused.stdout, /suporte {2}401/);
   assert.doesNotMatch(refused.stdout, /segredo-sintetico|203\.0\.113\.9|health/);
   writeFileSync(out, `${JSON.stringify({ time: 1, route: '/health/ready', statusCode: 200 })}\n`);
-  assert.match(run().stdout, /Nenhuma tentativa chegou à API/);
+  assert.match(run().stdout, /Nenhuma tentativa aparece nos registros atuais/);
+  // Uma entrada seguida de milhares de outras respostas continua aparecendo.
+  writeFileSync(out, [JSON.stringify({ time: 1798240000000, route: '/auth/exchange', statusCode: 503 }),
+    ...Array.from({ length: 5000 }, () => JSON.stringify({ time: 1798240050000, route: '/health/ready', statusCode: 200 }))].join('\n'));
+  assert.match(run().stdout, /normal {2}503/);
   rmSync(out);
   assert.equal(run().status, 1);
 });

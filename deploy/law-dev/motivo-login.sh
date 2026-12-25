@@ -11,7 +11,8 @@ shopt -s nullglob
 files=("$SITE_HOME"/.pm2/logs/fokus-law-api-prod-*.log)
 [ ${#files[@]} -gt 0 ] || { echo "PAROU: não achei os registros da API em $SITE_HOME/.pm2/logs."; exit 1; }
 
-tail -q -n 4000 "${files[@]}" | python3 -c '
+# Filtra antes de cortar: muitas respostas de saúde depois de uma entrada não a tiram do resultado.
+{ grep -h -F '"/auth/' "${files[@]}" || true; } | tail -n 400 | python3 -c '
 import json, sys, datetime
 MEANING = {
     204: "entrada aceita",
@@ -36,7 +37,7 @@ for line in sys.stdin:
 rows.sort()
 print("=== Últimas entradas no Law de produção (hora de Brasília) ===")
 if not rows:
-    print("Nenhuma tentativa chegou à API. A recusa aconteceu antes dela, na conferência da identidade pelo site.")
+    print("Nenhuma tentativa aparece nos registros atuais da API. Se a entrada foi tentada há pouco, a recusa foi antes dela, no site.")
 for when, route, status in rows[-6:]:
     stamp = datetime.datetime.fromtimestamp(when / 1000, datetime.timezone(datetime.timedelta(hours=-3))).strftime("%d/%m %H:%M:%S")
     kind = "suporte" if route.endswith("support-exchange") else "normal"
