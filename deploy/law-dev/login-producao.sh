@@ -43,7 +43,7 @@ problems, pending = [], []
 def run(*args, stdin=None, timeout=40):
     try:
         out = subprocess.run(args, input=stdin, stdin=None if stdin is not None else subprocess.DEVNULL,
-                             capture_output=True, text=True, timeout=timeout, cwd='/')
+                             capture_output=True, encoding='utf-8', errors='replace', timeout=timeout, cwd='/')
         return out.returncode, out.stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return 127, ''
@@ -60,6 +60,16 @@ def line(label, value):
 def stop(message):
     print('\nRESULTADO: PAROU. ' + message, flush=True)
     sys.exit(1)
+
+
+def unexpected(kind, error, trace):
+    """Erro não previsto antes de qualquer mudança: diz onde foi, sem despejar o rastro na tela do celular."""
+    while trace.tb_next:
+        trace = trace.tb_next
+    print('\nRESULTADO: PAROU. Nada foi alterado. Erro inesperado: %s, linha %d.' % (kind.__name__, trace.tb_lineno), flush=True)
+
+
+sys.excepthook = unexpected
 
 
 def ask(prompt):
@@ -121,15 +131,23 @@ def with_values(text, values):
     return '\n'.join(kept)
 
 
-def get(path, public=False):
-    """Código e corpo da resposta do Cloud, direto no servidor ou pelo endereço público. Nunca segue redirecionamento."""
+def get(path):
+    """Código e corpo da resposta do Cloud, direto no servidor. Nunca segue redirecionamento.
+
+    As páginas públicas do login ficam até 5 minutos no cache do servidor web, compactadas para quem pediu primeiro. Por isso
+    a resposta é sempre descompactada, e quem precisa da resposta de agora acrescenta fresh() ao endereço.
+    """
     host = re.sub(r'^https?://', '', ISSUER).split('/')[0]
     name, _, port = host.partition(':')
     port = port or ('443' if ISSUER.startswith('https') else '80')
-    where = [] if public else ['-k', '--resolve', '%s:%s:%s' % (name, port, LOCAL)]
-    code, out = run('curl', '-s', '-m', '20', *where, '-H', 'Accept: application/json', '-w', '\n%{http_code}', ISSUER + path)
+    where = ['-k', '--resolve', '%s:%s:%s' % (name, port, LOCAL)]
+    code, out = run('curl', '-s', '--compressed', '-m', '20', *where, '-H', 'Accept: application/json', '-w', '\n%{http_code}', ISSUER + path)
     body, _, status = out.rpartition('\n')
     return (int(status) if code == 0 and status.isdigit() else 0), body
+
+
+def fresh():
+    return '?conferencia=' + secrets.token_hex(8)
 
 
 def health(expected=None):
@@ -152,19 +170,14 @@ def parsed(body):
         return {}
 
 
-def discovery(public=False):
-    status, body = get(DISCOVERY, public)
-    return status == 200 and parsed(body).get('issuer') == ISSUER
-
-
 def page_open():
     """A página responde, mesmo que ainda com o emissor antigo?"""
-    status, body = get(DISCOVERY)
+    status, body = get(DISCOVERY + fresh())
     return status == 200 and bool(parsed(body).get('issuer'))
 
 
-def signing(key_id, public=False):
-    status, body = get('/api/oauth/jwks.json', public)
+def signing(key_id):
+    status, body = get('/api/oauth/jwks.json' + fresh())
     return status == 200 and any(k.get('kid') == key_id for k in parsed(body).get('keys', []))
 
 
@@ -175,6 +188,21 @@ def known_client():
     right = get(query + CALLBACK.replace(':', '%3A').replace('/', '%2F'))[0]
     wrong = get(query + 'https%3A%2F%2Fexample.com%2Fauth%2Fcallback')[0]
     return right in (200, 302, 303) and wrong not in (0, 200, 302, 303)
+
+
+def law_sees(key_id):
+    """O mesmo pedido que o Law fará, com o Node e o usuário dele, pelo endereço público e sem aceitar redirecionamento.
+
+    Primeiro a resposta de agora; depois a do endereço exato, que pode ser a antiga enquanto durar o cache.
+    """
+    code = ('const [base, page, extra, kid] = process.argv.slice(1); (async () => {'
+            'const ask = async (url) => (await fetch(url + extra, { redirect: "error", signal: AbortSignal.timeout(15000) })).json();'
+            'const found = await ask(base + page); const keys = await ask(found.jwks_uri);'
+            'process.exit(found.issuer === base && keys.keys.some((key) => key.kid === kid) ? 0 : 1);'
+            '})().catch(() => process.exit(1));')
+    answers = [run('sudo', '-u', LAW_USER, '-H', 'bash', '-lc', 'node -e "$0" -- "$@"', code, ISSUER, DISCOVERY, extra, key_id)[0] == 0
+               for extra in (fresh(), '')]
+    return 'não' if not answers[0] else 'sim' if answers[1] else 'em até 5 minutos'
 
 
 print('=== Fokus Law, etapa 4: %s ===' % MODE, flush=True)
@@ -259,14 +287,14 @@ if MODE == 'conferir' or (cloud_done and law_done):
         print('\nRESULTADO: pronto para criar.')
     else:
         good = signing(key_id) and known_client()
-        outside = opened and discovery() and discovery(True) and signing(key_id, True)
+        outside = law_sees(key_id) if opened else 'não'
         line('Login do Law responde', yes(good))
-        line('Pelo endereço público', yes(outside))
+        line('O Law enxerga o login', outside)
         if not good:
             stop('O login está cadastrado, mas não responde como esperado.')
-        print('\nRESULTADO: ' + ('login do Law pronto.' if outside else 'login cadastrado.'))
-        if opened and not outside:
-            pending.append('conferir por que o endereço público ainda não responde')
+        print('\nRESULTADO: ' + ('login do Law pronto.' if outside == 'sim' else 'login cadastrado.'))
+        if opened and outside == 'não':
+            pending.append('conferir por que o Law ainda não enxerga o login')
     for item in pending:
         print('Falta: ' + item + '.')
     sys.exit(0)
@@ -339,7 +367,7 @@ try:
     if not known_client():
         raise RuntimeError('o Cloud não aceitou o login do Law')
     line('Login do Law responde', 'sim')
-except (RuntimeError, OSError) as error:
+except BaseException as error:  # qualquer erro, até o cancelamento pelo teclado, desfaz a mudança
     kept = restore()
     time.sleep(1)
     back = health(before)
@@ -347,10 +375,10 @@ except (RuntimeError, OSError) as error:
     stop('%s: %s.' % ('A mudança foi desfeita' if written else 'Nada foi alterado', error if isinstance(error, RuntimeError) else type(error).__name__))
 
 if opened:
-    outside = discovery() and discovery(True) and signing(key_id, True)
-    line('Pelo endereço público', yes(outside))
-    if not outside:
-        pending.append('conferir por que o endereço público ainda não responde')
+    outside = law_sees(key_id)
+    line('O Law enxerga o login', outside)
+    if outside == 'não':
+        pending.append('conferir por que o Law ainda não enxerga o login')
 print('\nRESULTADO: login do Law cadastrado.')
 for item in pending:
     print('Falta: ' + item + '.')
