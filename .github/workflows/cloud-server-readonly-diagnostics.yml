@@ -10,9 +10,9 @@ name: Cloud · Read-only production server diagnostics
   workflow_dispatch:
     inputs:
       escopo:
-        description: 'versao: integridade da versão selada; login: por que um acesso foi recusado, sem dados pessoais; completo: servidor web, PHP e permissões'
+        description: 'versao: integridade da versão selada; login: por que um acesso foi recusado, sem dados pessoais; law: o que falta na ligação com o Fokus Law; completo: servidor web, PHP e permissões'
         type: choice
-        options: [versao, login, completo]
+        options: [versao, login, law, completo]
         default: versao
 
 permissions:
@@ -76,8 +76,21 @@ jobs:
           [[ "$DEPLOY_PATH" != *..* ]]
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ConnectionAttempts=1 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "cd '$DEPLOY_PATH/current' && LOG_CHANNEL=stderr php -- '$DEPLOY_PATH/current'" < deploy/diagnostico-login.php
 
+      - name: Check the connection with Fokus Law
+        if: inputs.escopo == 'law'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9_./-]+$ ]]
+          [[ "$DEPLOY_PATH" != *..* ]]
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ConnectionAttempts=1 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "cd '$DEPLOY_PATH/current' && LOG_CHANNEL=stderr php -- '$DEPLOY_PATH/current'" < deploy/diagnostico-law.php
+
       - name: Check sealed release integrity
-        if: inputs.escopo != 'login'
+        if: inputs.escopo != 'login' && inputs.escopo != 'law'
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
