@@ -304,3 +304,26 @@ test('test databases without a backup are listed but are not a problem', (contex
   assert.match(output, /MySQL em contêiner: +rei105_smoke/);
   assert.match(output, /todas as cópias em dia e inteiras/);
 });
+
+test('motivo-login.sh shows only time, route and status of the last sign-ins', (context) => {
+  const dir = mkdtempSync(join(tmpdir(), 'fokus-law-motivo-'));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, '.pm2/logs'), { recursive: true });
+  const out = join(dir, '.pm2/logs/fokus-law-api-prod-out.log');
+  const run = () => spawnSync('bash', [script('motivo-login.sh')], { encoding: 'utf8', env: { ...process.env, SITE_HOME: dir } });
+  writeFileSync(out, [
+    JSON.stringify({ time: 1798240000000, route: '/auth/exchange', statusCode: 403, reqId: 'segredo-sintetico', ip: '203.0.113.9' }),
+    'linha que não é JSON',
+    JSON.stringify({ time: 1798240050000, route: '/health/ready', statusCode: 200 }),
+    JSON.stringify({ time: 1798240060000, route: '/auth/support-exchange', statusCode: 401 }),
+  ].join('\n'));
+  const refused = run();
+  assert.equal(refused.status, 0, refused.stderr);
+  assert.match(refused.stdout, /25\/12 20:06:40 {2}normal {2}403 {2}a pessoa não tem acesso ativo/);
+  assert.match(refused.stdout, /suporte {2}401/);
+  assert.doesNotMatch(refused.stdout, /segredo-sintetico|203\.0\.113\.9|health/);
+  writeFileSync(out, `${JSON.stringify({ time: 1, route: '/health/ready', statusCode: 200 })}\n`);
+  assert.match(run().stdout, /Nenhuma tentativa chegou à API/);
+  rmSync(out);
+  assert.equal(run().status, 1);
+});
