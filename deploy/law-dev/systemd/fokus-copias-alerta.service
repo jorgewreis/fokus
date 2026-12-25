@@ -1,0 +1,10 @@
+[Unit]
+Description=Fokus: confere todas as cópias de segurança e avisa o monitor
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fokus-copias-alerta
+Nice=10
+IOSchedulingClass=idle
