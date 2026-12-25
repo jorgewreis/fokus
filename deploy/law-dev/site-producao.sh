@@ -25,7 +25,7 @@ import base64, glob, json, os, pwd, re, shutil, socket, sqlite3, subprocess, tem
 
 env = os.environ
 DOMAIN, DEV, USER, DEV_USER = env['DOMAIN'], env['DEV_DOMAIN'], env['SITE_USER'], env['DEV_USER']
-data, problems = {}, []
+data, problems, later = {}, [], []
 
 
 def run(*args, stdin=None, timeout=30):
@@ -158,6 +158,8 @@ if connected:
     line('Versão do MySQL', mysql)
     line('Gatilhos liberados para a migração', yes(binlog == '0' or trust == '1'))
     line('Banco ou contas de produção já existem', yes(base != '0' or accounts != '0'))
+    if binlog != '0' and trust != '1':
+        later.append('liberar no MySQL a criação de gatilhos (log_bin_trust_function_creators=1), que a migração 022 exige')
     if base != '0' or accounts != '0':
         problems.append('já existe banco ou conta de produção no MySQL')
 else:
@@ -171,6 +173,8 @@ line('Disco disponível', '%d GB' % (disk.free // 1024 ** 3))
 
 print()
 print('RESULTADO: ' + ('há pontos a resolver antes: ' + '; '.join(problems) if problems else 'nada impede a criação do site.'))
+for item in later:
+    print('PENDENTE antes de publicar o módulo (etapa 7): ' + item + '.')
 print()
 print('Código com os detalhes técnicos, sem senhas (copie também):')
 print('FK3:' + base64.b64encode(zlib.compress(json.dumps(data, ensure_ascii=False).encode(), 9)).decode() + ':FIM')
