@@ -56,7 +56,7 @@ final class PlatformHealth
     public function recordRoutine(ScheduledTask $task, bool $succeeded): void
     {
         $grace = max(self::GRACE_MINUTES, $task->withoutOverlapping ? $task->expiresAt : 0);
-        $this->record(self::routineCode($task), $succeeded, fn (): Carbon => Carbon::instance($task->nextRunDate(now(), 1))->utc()->addMinutes($grace));
+        $this->record(self::routineCode($task), $succeeded, fn (): Carbon => Carbon::instance($task->nextRunDate(now()))->utc()->addMinutes($grace));
     }
 
     public function recordMail(bool $sent): void
