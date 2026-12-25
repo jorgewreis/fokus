@@ -285,9 +285,27 @@ for number, path in enumerate([config] + law_files):
 line('\nCópia do que existia', 'feita')
 
 
+written = {}
+
+
+def change(path, values):
+    """Só escreve se o arquivo ainda for o que foi lido: a mudança de outra pessoa nunca é apagada."""
+    if open(path, encoding='utf-8').read() != originals[path]:
+        raise RuntimeError('a configuração mudou durante a execução; rode de novo')
+    text = with_values(originals[path], values)
+    write(path, text, path)
+    written[path] = text
+
+
 def restore():
-    for path, text in originals.items():
-        write(path, text, path)
+    """Desfaz só o que esta execução escreveu, e só se ninguém mexeu depois."""
+    kept = []
+    for path, text in written.items():
+        if open(path, encoding='utf-8').read() == text:
+            write(path, originals[path], path)
+        else:
+            kept.append(path)
+    return kept
 
 
 try:
@@ -307,12 +325,9 @@ try:
         if run('sudo', '-u', php_user.pw_name, 'test', '-r', target)[0]:
             raise RuntimeError('o PHP do site não consegue ler a chave')
     line('Chave de assinatura', 'ok')
-    # Alguém pode ter mudado a configuração enquanto a pergunta esperava.
-    if open(config, encoding='utf-8').read() != originals[config]:
-        raise RuntimeError('a configuração do Cloud mudou durante a execução; rode de novo')
-    write(config, with_values(originals[config], wanted), config)
+    change(config, wanted)
     for path in law_files:
-        write(path, with_values(originals[path], {'CLOUD_OIDC_ISSUER': ISSUER}), path)
+        change(path, {'CLOUD_OIDC_ISSUER': ISSUER})
     time.sleep(1)
     after = health(before)
     changed = [name for name in before if after[name] != before[name]]
@@ -325,11 +340,11 @@ try:
         raise RuntimeError('o Cloud não aceitou o login do Law')
     line('Login do Law responde', 'sim')
 except (RuntimeError, OSError) as error:
-    restore()
+    kept = restore()
     time.sleep(1)
     back = health(before)
-    line('Configuração anterior', 'de volta, tudo como antes' if back == before else 'DE VOLTA, MAS CONFIRA O SITE')
-    stop('A mudança foi desfeita: %s.' % (error if isinstance(error, RuntimeError) else type(error).__name__))
+    line('Configuração anterior', 'de volta, tudo como antes' if back == before and not kept else 'DE VOLTA, MAS CONFIRA O SITE')
+    stop('%s: %s.' % ('A mudança foi desfeita' if written else 'Nada foi alterado', error if isinstance(error, RuntimeError) else type(error).__name__))
 
 if opened:
     outside = discovery() and discovery(True) and signing(key_id, True)
