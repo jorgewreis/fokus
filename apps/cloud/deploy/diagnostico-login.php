@@ -30,6 +30,22 @@ try {
                 .'; último acesso aceito em '.$when($events('customer.login_succeeded')->where('entity_id', $event->entity_id)->max('created_at'))
             : 'NÃO há conta com esse CPF em produção')."\n";
     }
+    // Painel interno: a mesma recusa serve para e-mail sem conta, senha errada e conta bloqueada; aqui se vê qual foi.
+    $attempts = DB::table('platform_login_attempts')->where('created_at', '>=', now()->subHours(3))->orderByDesc('created_at')->limit(8)->get(['platform_admin_id', 'outcome', 'created_at']);
+    echo 'Painel interno, recusas nas últimas 3 horas (até 8): '.$attempts->count()."\n";
+    foreach ($attempts as $attempt) {
+        $admin = $attempt->platform_admin_id ? DB::table('platform_admins')->where('id', $attempt->platform_admin_id)
+            ->first(['status', 'locked_until', 'manual_blocked_at', 'deactivated_at', 'last_login_at']) : null;
+        $reason = ['password_failed' => 'senha errada', 'account_locked' => 'conta indisponível', 'mfa_failed' => 'código do autenticador errado', 'origin_locked' => 'origem bloqueada'][$attempt->outcome] ?? 'outro motivo';
+        echo '   '.$when($attempt->created_at).': '.($admin
+            ? $reason.'; situação agora: '.match (true) {
+                $admin->deactivated_at !== null, $admin->status !== 'ativo' => 'desativada ou não ativada',
+                $admin->manual_blocked_at !== null => 'BLOQUEADA até alguém liberar',
+                $admin->locked_until !== null && now()->lt(Carbon::parse($admin->locked_until)) => 'BLOQUEADA até '.$when($admin->locked_until),
+                default => 'sem bloqueio',
+            }.'; último acesso aceito em '.$when($admin->last_login_at)
+            : 'NÃO há conta interna com esse e-mail em produção')."\n";
+    }
     echo 'Último acesso aceito de qualquer conta: '.$when($events('customer.login_succeeded')->max('created_at'))."\n";
     // Sistemas a que chega a conta do último acesso aceito, pelas mesmas regras do login. Sem nomes de empresa.
     $last = $events('customer.login_succeeded')->orderByDesc('created_at')->first(['entity_id', 'created_at']);
