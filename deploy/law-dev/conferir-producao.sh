@@ -76,6 +76,14 @@ else
       sed -i -E '/^[^#]*fokus-law-health-ping/s/^/# Passou para o Law de produção: /' "$old"
     fi
     echo "Ligado: Law de produção e cópias, a cada 5 minutos."
+    # Se o servidor inteiro cair, ninguém informa a falha: quem percebe é o monitor, pelo prazo. O de hoje é de um dia.
+    if [ ! -e "$STATE/prazo" ]; then
+      echo "O monitor precisa esperar um toque a cada 5 minutos, com 10 de"
+      echo "tolerância. Isso se muda no site do Better Stack."
+      answer=""; read -rp "Já mudou lá? Digite sim: " answer || true
+      if [ "${answer,,}" = sim ]; then touch "$STATE/prazo"
+      else missing+=("no Better Stack, mudar o prazo do monitor para 5 minutos, com 10 de tolerância"); fi
+    fi
   fi
 fi
 

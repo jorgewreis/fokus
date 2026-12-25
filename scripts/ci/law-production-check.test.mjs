@@ -14,7 +14,7 @@ const alertScript = fileURLToPath(new URL('../../deploy/law-dev/alerta-queda.sh'
 const GOOD = 'Checksum do backup conferido.\nRestaurado (tabelas, gatilhos): 104\t2\nRestauração conferida: contagens iguais.\nBanco de ensaio fokus_prod_restore_ensaio apagado.';
 
 /** Um servidor de mentira. `down`: trecho do endereço que não responde. */
-function check(context, { cron = CRON, rehearsal = GOOD, answer = 'sim', down = 'nada', log = '', vhost = '', copies = COPIES, unique = false, nginx = 'ok' } = {}) {
+function check(context, { deadline = 'sim', cron = CRON, rehearsal = GOOD, answer = 'sim', down = 'nada', log = '', vhost = '', copies = COPIES, unique = false, nginx = 'ok' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'fokus-etapa8-'));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
   for (const path of ['bin', 'sbin', 'units', 'cron/etc/cron.d', 'estado', 'home/.pm2/logs', 'conf.d']) mkdirSync(join(dir, path), { recursive: true });
@@ -34,8 +34,8 @@ function check(context, { cron = CRON, rehearsal = GOOD, answer = 'sim', down = 
   const conf = join(dir, '.fokus-alerta-copias.env');
   writeFileSync(conf, `ALERT_URL=${MONITOR}\n`);
   writeFileSync(join(dir, 'conferir-copias.sh'), `echo '${copies}'\n`);
-  if (unique) writeFileSync(join(dir, 'estado/unico'), '');
-  const run = spawnSync('bash', [script], { encoding: 'utf8', input: `${answer}\n`, env: {
+  if (unique) for (const mark of ['unico', 'prazo']) writeFileSync(join(dir, 'estado', mark), '');
+  const run = spawnSync('bash', [script], { encoding: 'utf8', input: `${answer}\n${deadline}\n`, env: {
     PATH: `${join(dir, 'bin')}:${process.env.PATH}`, FOKUS_ROOT: dir, FOKUS_SBIN: join(dir, 'sbin'), SYSTEMD_UNITS: join(dir, 'units'), CRON_ROOT: join(dir, 'cron'),
     SITE_HOME: join(dir, 'home'), NGINX_VHOST: join(dir, 'vhost'), ALERT_CONF: conf, ALERT_CHECK: join(dir, 'conferir-copias.sh'), ALERT_STATE: join(dir, 'estado'), NGINX_CONF_D: join(dir, 'conf.d'),
   } });
@@ -54,6 +54,11 @@ test('the backup is proved and the downtime monitor moves to production', (conte
   assert.match(run.cron, /^# Passou para o Law de produção: \*\/30/m);
   assert.match(run.cron, /^0 2 \* \* \* root \/usr\/local\/sbin\/copia$/m);
   assert.equal(run.unique, true);
+
+  // Sem o prazo curto no site do monitor, a queda do servidor inteiro passaria um dia sem aviso.
+  const late = check(context, { deadline: 'não' });
+  assert.equal(late.unique, true);
+  assert.match(late.stdout, /mudar o prazo do monitor para 5 minutos/);
 });
 
 test('the test system keeps its monitor when production does not take over', (context) => {

@@ -17,6 +17,7 @@ CHECK="${ALERT_CHECK:-/usr/local/lib/fokus-copias/conferir-copias.sh}"
 PAUSE="${ALERT_PAUSE:-120}"
 # Resultado da última conferência, lido por fokus-law-prod-saude. Com o arquivo "unico", é ele quem dá o toque, a cada 5 minutos.
 STATE="${ALERT_STATE:-/var/lib/fokus-copias}"
+HEALTH="${ALERT_HEALTH:-/usr/local/sbin/fokus-law-prod-saude}"
 die() { echo "ERRO: $*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "rode como root."
 case "${1:-}" in ''|testar) ;; *) echo "Uso: $0 [testar]" >&2; exit 2 ;; esac
@@ -33,6 +34,14 @@ if [ "${1:-}" = testar ]; then
   report_failure || die "não consegui informar a falha de teste ao monitor."
   echo "Falha de TESTE informada. O e-mail deve chegar em instantes. Aguarde: em 2 minutos eu normalizo."
   sleep "$PAUSE"
+  if [ -e "$STATE/unico" ]; then
+    # Quem normaliza é a conferência de verdade: se o Law estiver fora, o teste não pode encerrar o alerta real. Contar uma falha
+    # antes faz um problema que continua ser informado de novo, já nesta conferência.
+    echo 1 >"$STATE/falhas"
+    "$HEALTH" || die "o teste acabou, mas há um problema de verdade, informado ao monitor."
+    echo "Teste encerrado: monitor normalizado."
+    exit 0
+  fi
   touch_monitor '' || die "não consegui normalizar o monitor. Rode de novo, sem 'testar'."
   echo "Teste encerrado: monitor normalizado."
   exit 0
