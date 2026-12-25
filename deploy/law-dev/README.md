@@ -209,6 +209,7 @@ Cada assinatura do Fokus Law fica neste VPS, separada das demais e do DEV (decis
 
 Ordem, como root, a partir de uma cópia do repositório. **Só com o checklist da REI-694 em dia e fora do expediente: o MySQL e o nginx são os mesmos do site antigo.**
 
+0. `bash deploy/law-dev/site-producao.sh conferir`, como root, diz se algo impede a criação: endereço já usado por outro site, portas ocupadas, usuário, banco ou contas já existentes. Só lê e não mostra segredos.
 1. Crie no CloudPanel o usuário e o site da assinatura (`law-fokus-prod`), com o vhost apontando `/api/` e `/` para as portas dela.
 2. `LAW_ENV=prod bash deploy/law-dev/create-dev-database.sh` cria o banco e as contas.
 3. `LAW_ENV=prod SITE_USER=law-fokus-prod WEB_ORIGIN=https://law.fokuscloud.com.br CLOUD_ISSUER=https://fokuscloud.com.br API_PORT=3411 WEB_PORT=3410 bash deploy/law-dev/prepare-server.sh` cria pastas e segredos próprios. Valores do DEV são recusados.
