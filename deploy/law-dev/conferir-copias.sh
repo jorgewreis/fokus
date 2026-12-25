@@ -52,7 +52,7 @@ def decoded(name):
 
 
 def whole(path):
-    """A cópia abre até o fim e termina com a marca que o mysqldump só escreve quando conclui?"""
+    """A cópia abre até o fim e termina com o rodapé que o mysqldump só escreve quando conclui?"""
     tail = b''
     try:
         with (gzip.open if path.endswith('.gz') else open)(path, 'rb') as data:
@@ -63,7 +63,9 @@ def whole(path):
                 tail = (tail + piece)[-400:]
     except (OSError, EOFError, zlib.error):
         return 'QUEBRADA'
-    return 'inteira' if b'Dump completed' in tail else 'INCOMPLETA'
+    # A última linha é o rodapé. Sem comentários no arquivo, o fim é a volta das configurações da sessão.
+    last = tail.rstrip().rsplit(b'\n', 1)[-1]
+    return 'inteira' if last.startswith(b'-- Dump completed') or b'SET SQL_NOTES=@OLD_SQL_NOTES' in last else 'INCOMPLETA'
 
 
 print('=== Cópias de segurança dos bancos (só leitura) ===', flush=True)
