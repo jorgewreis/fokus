@@ -60,12 +60,17 @@ mv "$file.partial" "$file"
 docker unpause "$id" >/dev/null
 trap - EXIT
 
-volumes="$(docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}{{"\n"}}{{end}}{{end}}' "$id" | sed '/^$/d')"
+# Só sai o volume da pasta de dados, que é o que foi guardado. Qualquer outro volume fica e é informado.
+folder="$(readlink "$data")"; folder="${folder%/}"
+volumes="$(docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{.Destination}} {{.Name}}{{"\n"}}{{end}}{{end}}' "$id" | sed '/^$/d')"
 docker stop -t 60 "$id" >/dev/null
-docker rm -v "$id" >/dev/null
-for volume in $volumes; do
-  # Os volumes sem nome já saíram com o contêiner. O Docker recusa apagar um volume que outro contêiner use.
-  docker volume inspect "$volume" >/dev/null 2>&1 || continue
-  docker volume rm "$volume" >/dev/null 2>&1 || echo "O volume ${volume} ficou: outro contêiner o usa."
-done
+docker rm "$id" >/dev/null
+while read -r destination volume; do
+  [ -n "$volume" ] || continue
+  if [ "${destination%/}" != "$folder" ]; then
+    echo "O volume ${volume} ficou: não é a pasta de dados e não foi copiado."
+  else
+    docker volume rm "$volume" >/dev/null 2>&1 || echo "O volume ${volume} ficou: outro contêiner o usa."
+  fi
+done <<<"$volumes"
 echo "Removido. Uma cópia ficou em ${file} ($(( ($(stat -c %s "$file") + 1023) / 1024 )) KB)."
