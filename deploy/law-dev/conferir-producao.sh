@@ -5,7 +5,7 @@
 #   bash fokus/deploy/law-dev/conferir-producao.sh
 #
 # 1. faz uma cópia do banco de produção e a restaura num banco de ensaio, que é apagado no fim. O banco real só é lido;
-# 2. passa o monitor de queda, hoje no Law de testes, para o de produção, depois de um "sim";
+# 2. depois de um "sim", põe o Law de produção e as cópias num alerta só, e desliga o toque do Law de testes no mesmo monitor;
 # 3. confere os registros (sem mostrar nenhuma linha) e o vhost, e diz o que falta. O vhost é do CloudPanel: aqui só se lê.
 # Pode ser repetido. Não publica e não mostra senhas nem o endereço do monitor.
 set -euo pipefail
@@ -18,10 +18,9 @@ NGINX="${NGINX_CONF_D:-/etc/nginx/conf.d}"
 SITE_USER=law-fokus-prod
 SITE_HOME="${SITE_HOME:-/home/$SITE_USER}"
 VHOST="${NGINX_VHOST:-/etc/nginx/sites-enabled/law.fokuscloud.com.br.conf}"
-CONF="$ROOT/.fokus-alerta-law-prod.env"
+STATE="${ALERT_STATE:-/var/lib/fokus-copias}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 missing=(); lines=()
-notes="$(mktemp)"; trap 'rm -f "$notes"' EXIT
 
 die() { echo "PAROU: $*"; exit 1; }
 [ $# -eq 0 ] || { echo "Uso: bash $0" >&2; exit 2; }
@@ -41,41 +40,49 @@ else
 fi
 
 echo; echo "=== 2. Alerta de queda ==="
+# O servidor tem um monitor só. O agendamento do Law de testes dá nele o mesmo toque que o alerta das cópias, e cada toque encerra
+# o alerta que estiver aberto: uma falha nas cópias pareceria resolvida em minutos. Aqui o toque passa a ter um dono só.
+old="$CRON/etc/cron.d/fokus-law-health"
+active() { [ -f "$old" ] && grep -E '^[^#]*fokus-law-health-ping' "$old" >/dev/null; }
 turn_on() {
+  install -d -m 700 "$STATE"
+  install -m 755 "$HERE/alerta-copias.sh" "$SBIN/fokus-copias-alerta"
   install -m 755 "$HERE/alerta-queda.sh" "$SBIN/fokus-law-prod-saude"
   install -m 644 "$HERE/systemd/fokus-law-prod-saude.service" "$HERE/systemd/fokus-law-prod-saude.timer" "$UNITS/"
   systemctl daemon-reload
+  # A conferência das cópias grava o resultado que o novo alerta lê.
+  # A qualquer hora do dia, as cópias da última madrugada ainda valem.
+  LATE_HOURS=26 "$SBIN/fokus-copias-alerta" >/dev/null 2>&1 || { echo "Nem todas as cópias estão em dia."; return 1; }
   "$SBIN/fokus-law-prod-saude" || return 1
-  systemctl enable --now fokus-law-prod-saude.timer >/dev/null 2>&1
+  systemctl enable --now fokus-law-prod-saude.timer >/dev/null 2>&1 || return 1
+  touch "$STATE/unico"
 }
-if [ -s "$CONF" ]; then
-  if turn_on; then echo "Já estava ligado: confere a produção a cada 5 minutos."; else missing+=("entender por que o alerta de queda não respondeu"); fi
+if [ ! -s "$ROOT/.fokus-alerta-copias.env" ]; then
+  missing+=("ligar o alerta das cópias, da etapa 5, antes do alerta de queda")
 else
-  schedule=""; line=""; url=""
-  if match="$(python3 -I "$HERE/achar-monitor.py" "$CRON" "$ROOT/.fokus-alerta-copias.env" 2>"$notes")"; then
-    IFS=$'\t' read -r _ schedule line url <<<"$match"
-  fi
-  if [ -z "$url" ]; then
-    echo "Não achei, sozinho, o agendamento do monitor do Law de testes."
-    cat "$notes"
-    missing+=("localizar o monitor de queda. Me mande esta tela")
-  else
-    echo "O monitor de queda vigia hoje o Law de testes. Ele passará a"
-    echo "vigiar o de produção; o de testes fica sem alerta de queda."
-    host="${url#*://}"; echo "Serviço do monitor: ${host%%[/?]*}"
+  answer=sim
+  if [ ! -e "$STATE/unico" ] || active; then
+    echo "O monitor vai vigiar, a cada 5 minutos, o Law de produção e as"
+    echo "cópias juntos. O Law de testes fica sem alerta de queda."
     answer=""; read -rp "Digite sim para mudar: " answer || true
-    if [ "${answer,,}" != sim ]; then
-      echo "Nada mudou no alerta."; missing+=("ligar o alerta de queda da produção")
-    else
-      ( umask 077; printf 'ALERT_URL=%q\n' "$url" >"$CONF" )
-      if turn_on; then
-        # Só depois de a produção responder pelo monitor: assim ele nunca fica sem ninguém. A cópia fica em /root.
-        saved="$ROOT/.fokus-etapa8-$(date +%Y%m%d-%H%M%S)"; install -d -m 700 "$saved"; cp -p "$schedule" "$saved/"
-        for number in ${line//,/ }; do sed -i "${number}s/^/# Passou para o Law de produção: /" "$schedule"; done
-        echo "Ligado: confere a produção a cada 5 minutos."
-      else
-        rm -f "$CONF"; missing+=("entender por que o alerta de queda não respondeu. O do Law de testes continua como estava")
-      fi
+  fi
+  if [ "${answer,,}" != sim ]; then
+    echo "Nada mudou no alerta."; missing+=("ligar o alerta de queda da produção")
+  elif ! turn_on; then
+    missing+=("entender por que o alerta de queda não ligou. O do Law de testes continua como estava")
+  else
+    if active; then
+      saved="$ROOT/.fokus-etapa8-$(date +%Y%m%d-%H%M%S)"; install -d -m 700 "$saved"; cp -p "$old" "$saved/"
+      sed -i -E '/^[^#]*fokus-law-health-ping/s/^/# Passou para o Law de produção: /' "$old"
+    fi
+    echo "Ligado: Law de produção e cópias, a cada 5 minutos."
+    # Se o servidor inteiro cair, ninguém informa a falha: quem percebe é o monitor, pelo prazo. O de hoje é de um dia.
+    if [ ! -e "$STATE/prazo" ]; then
+      echo "O monitor precisa esperar um toque a cada 5 minutos, com 10 de"
+      echo "tolerância. Isso se muda no site do Better Stack."
+      answer=""; read -rp "Já mudou lá? Digite sim: " answer || true
+      if [ "${answer,,}" = sim ]; then touch "$STATE/prazo"
+      else missing+=("no Better Stack, mudar o prazo do monitor para 5 minutos, com 10 de tolerância"); fi
     fi
   fi
 fi
