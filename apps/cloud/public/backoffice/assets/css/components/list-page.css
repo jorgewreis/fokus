@@ -332,6 +332,53 @@ html[data-role="admin"] .backoffice-link {
 html[data-role="admin"] .backoffice-link:hover {
     text-decoration-color: currentColor;
 }
+/* Filtros de um toque: botões que ficam pressionados, com a contagem ao lado do nome. */
+html[data-role="admin"] .backoffice-filters {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+html[data-role="admin"] .backoffice-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--bo-line);
+    border-radius: var(--radius-control);
+    background: var(--bo-surface);
+    color: var(--bo-ink);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+    cursor: pointer;
+    transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
+}
+html[data-role="admin"] .backoffice-filter:hover {
+    background: var(--bo-surface-subtle);
+}
+html[data-role="admin"] .backoffice-filter[aria-pressed="true"] {
+    border-color: var(--bo-ink);
+    background: var(--bo-ink);
+    color: var(--bo-surface);
+}
+html[data-role="admin"] .backoffice-filter span {
+    color: var(--bo-ink-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+html[data-role="admin"] .backoffice-filter[aria-pressed="true"] span {
+    color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-role="admin"] .backoffice-filter {
+        transition: none;
+    }
+}
+
 /* Dois painéis lado a lado, o primeiro mais largo. */
 html[data-role="admin"] .backoffice-columns {
     display: grid;
@@ -362,6 +409,10 @@ html[data-role="admin"] .backoffice-entries > li,
 html[data-role="admin"] .backoffice-facts > div {
     align-items: flex-start;
     justify-content: space-between;
+}
+/* O selo é mais alto que o texto: rótulo e valor dividem a mesma linha de base. */
+html[data-role="admin"] .backoffice-facts > div {
+    align-items: baseline;
 }
 html[data-role="admin"] .backoffice-timeline time {
     flex: 0 0 128px;

@@ -56,7 +56,7 @@ final class PlatformHealth
     public function recordRoutine(ScheduledTask $task, bool $succeeded): void
     {
         $grace = max(self::GRACE_MINUTES, $task->withoutOverlapping ? $task->expiresAt : 0);
-        $this->record(self::routineCode($task), $succeeded, fn (): Carbon => Carbon::instance($task->nextRunDate(now(), 1))->utc()->addMinutes($grace));
+        $this->record(self::routineCode($task), $succeeded, fn (): Carbon => Carbon::instance($task->nextRunDate(now()))->utc()->addMinutes($grace));
     }
 
     public function recordMail(bool $sent): void
@@ -103,6 +103,24 @@ final class PlatformHealth
                 ];
             })->values()->all(),
         ];
+    }
+
+    /**
+     * A situação de cada serviço em uma palavra, para a página Hoje. O Law responde pelos dois envios, e as rotinas, por todas.
+     *
+     * @return list<array{code: string, state: string}>
+     */
+    public function summary(): array
+    {
+        ['services' => $services, 'scheduler' => $scheduler, 'routines' => $routines] = $this->overview();
+        $states = array_column($services, 'state', 'code');
+        $law = [$states['law_resumo'], $states['law_lotacao']];
+
+        return collect([
+            'law' => in_array('atencao', $law, true) ? 'atencao' : $law[0],
+            'mercado_pago' => $states['mercado_pago'], 'email' => $states[self::MAIL], 'lead_uso' => $states['lead_uso'],
+            'rotinas' => $scheduler['state'] === 'normal' && in_array('atencao', array_column($routines, 'state'), true) ? 'atencao' : $scheduler['state'],
+        ])->map(fn (string $state, string $code): array => ['code' => $code, 'state' => $state])->values()->all();
     }
 
     /** Uma falha ao registrar nunca interrompe a rotina nem o envio do e-mail. */

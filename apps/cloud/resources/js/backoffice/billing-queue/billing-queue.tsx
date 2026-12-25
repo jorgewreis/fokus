@@ -1,8 +1,9 @@
 import { type FormEvent, type MouseEvent, useRef, useState } from 'react';
 import type { PageContext } from '../page-context';
+import { billingTarget } from '../shared/billing-target';
 import { count, day, money, type Label } from '../shared/format';
 import { Pagination } from '../shared/pagination';
-import { AreaHeader, Empty, LoadError, Metric, PageLink, Panel, plainClick, Status } from '../shared/parts';
+import { AreaHeader, Empty, FilterButton, LoadError, Metric, PageLink, Panel, plainClick, Status } from '../shared/parts';
 import { useRequest } from '../shared/use-request';
 import type { Kind, QueueItem, QueueResponse } from './types';
 
@@ -69,9 +70,9 @@ export function BillingQueue({ context }: { context: PageContext }) {
             <Panel id="billing-queue-list" title={data ? `${count(data.meta.total, 'item', 'itens')} na fila` : 'Itens na fila'} subtitle="Do mais urgente ao menos urgente.">
                 <form className="fs-filter-form backoffice-list-toolbar" role="search" aria-label="Filtrar a fila" onSubmit={search}>
                     {kinds.length > 1 && (
-                        <div className="billing-queue-kinds" role="group" aria-label="Tipo de item">
-                            <KindButton label="Tudo" total={data ? total : null} pressed={kind === null} onClick={() => apply({ kind: null })} />
-                            {kinds.map(({ id, label }) => <KindButton key={id} label={label[0]} total={data?.counts[id] ?? null} pressed={kind === id} onClick={() => apply({ kind: id })} />)}
+                        <div className="backoffice-filters" role="group" aria-label="Tipo de item">
+                            <FilterButton label="Tudo" total={data ? total : null} pressed={kind === null} onClick={() => apply({ kind: null })} />
+                            {kinds.map(({ id, label }) => <FilterButton key={id} label={label[0]} total={data?.counts[id] ?? null} pressed={kind === id} onClick={() => apply({ kind: id })} />)}
                         </div>
                     )}
                     <label className="fs-form-label backoffice-list-field backoffice-list-field--search" htmlFor="billing-queue-search">
@@ -133,10 +134,6 @@ function Totals({ summary: { overdue, upcoming, refunds, divergences } }: { summ
     );
 }
 
-function KindButton({ label, total, pressed, onClick }: { label: string; total: number | null; pressed: boolean; onClick: () => void }) {
-    return <button className="billing-queue-kind" type="button" aria-pressed={pressed} onClick={onClick}>{label}{total !== null && <span>{total.toLocaleString('pt-BR')}</span>}</button>;
-}
-
 function Row({ context, item }: { context: PageContext; item: QueueItem }) {
     const { law } = item;
     const contract = [item.product_name, item.plan_name].filter(Boolean).join(', ');
@@ -160,10 +157,6 @@ const lawReach = ({ until, units }: NonNullable<QueueItem['law']>) => {
 
 /** Leva ao lugar em que o item se resolve, já aberto no registro dele. */
 function ItemLink({ context, item }: { context: PageContext; item: QueueItem }) {
-    const id = encodeURIComponent(item.id);
-    const target = item.kind === 'reembolso' ? { page: 'refunds', href: '/backoffice/reembolsos', search: `?id=${id}`, text: 'Abrir reembolso' }
-        : item.kind === 'divergencia' ? { page: 'reconciliation', href: '/backoffice/conciliacao', search: `?id=${id}`, text: 'Analisar divergência' }
-            : context.permissions.has('platform.companies.view') ? { page: 'company-record', href: '/backoffice/empresa', search: `?id=${encodeURIComponent(item.company_id)}&aba=contrato`, text: 'Abrir contrato' }
-                : { page: 'subscriptions', href: '/backoffice/assinaturas', search: `?q=${encodeURIComponent(item.company_name)}`, text: 'Abrir contrato' };
-    return <PageLink className="billing-queue-open" context={context} page={target.page} href={target.href} search={target.search}>{target.text}<span className="fs-u-visually-hidden"> de {item.company_name}</span></PageLink>;
+    const target = billingTarget(context, item.kind, item.id, { id: item.company_id, name: item.company_name });
+    return <PageLink className="backoffice-link" context={context} page={target.page} href={target.href} search={target.search}>{target.text}<span className="fs-u-visually-hidden"> de {item.company_name}</span></PageLink>;
 }

@@ -59,11 +59,19 @@ final class BillingQueue
         return $this->query($kinds, $term)->orderBy('urgency')->orderBy('sort_at')->orderBy('id');
     }
 
+    /** Ordena por prazo, para a página Hoje; sem prazo, segue a ordem da fila. */
+    public function byDeadline(array $kinds): Builder
+    {
+        return $this->query($kinds, '')->orderByRaw('due_at is null')->orderBy('due_at')->orderBy('urgency')->orderBy('sort_at')->orderBy('id');
+    }
+
     /** @return list<Builder> */
     private function parts(string $kind): array
     {
+        // Só o atraso tem prazo: o fim da tolerância, quando o acesso é suspenso.
+        $due = $kind === 'atraso' ? 'item.grace_ends_at' : 'null';
         $part = fn (string $table, string $source, int $urgency, string $date): Builder => DB::table("{$table} as item")
-            ->selectRaw("'{$kind}' as kind, '{$source}' as source, item.id as id, {$urgency} as urgency, {$date} as sort_at");
+            ->selectRaw("'{$kind}' as kind, '{$source}' as source, item.id as id, {$urgency} as urgency, {$date} as sort_at, {$due} as due_at");
         $subscriptions = fn (int $urgency, string $date): Builder => $part('subscriptions', 'subscription', $urgency, $date)->whereNull('item.deleted_at');
 
         return match ($kind) {
@@ -126,7 +134,7 @@ final class BillingQueue
             return [
                 'id' => $row->id, 'kind' => $row->kind, 'company_id' => $record->company_id, 'company_name' => $companies[$record->company_id],
                 'product_name' => $subscription?->product_name, 'plan_name' => $subscription ? $this->snapshot($subscription)['plan_name'] ?? null : null,
-                ...$details, 'at' => $this->iso($details['at']),
+                ...$details, 'at' => $this->iso($details['at']), 'due_at' => $this->iso($row->due_at),
                 'law' => $effect ? [...$effect, 'units' => (int) ($units[$record->company_id] ?? 0)] : null,
             ];
         })->values();

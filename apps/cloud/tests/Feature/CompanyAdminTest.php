@@ -67,7 +67,7 @@ class CompanyAdminTest extends TestCase
         $this->assertDatabaseCount('legal_acceptances', 2);
     }
 
-    public function test_company_operations_are_listed_in_dashboard_recent_activity(): void
+    public function test_a_new_company_is_the_first_entry_of_the_audit_trail(): void
     {
         $admin = $this->platformAdmin();
 
@@ -83,16 +83,10 @@ class CompanyAdminTest extends TestCase
             'privacy' => '1',
         ])->assertCreated();
 
-        $this->actingAs($admin, 'platform')->getJson('/api/backoffice/dashboard')
+        $this->actingAs($admin, 'platform')->getJson('/api/backoffice/audit')
             ->assertOk()
-            ->assertJsonPath('metrics.active_companies', 1)
-            ->assertJsonPath('metrics.active_people', 1)
-            ->assertJsonPath('recent_activity.0.kind', 'backoffice.company_created')
-            ->assertJsonPath('recent_activity.0.area', 'Empresas')
-            ->assertJsonPath('recent_activity.0.icon', 'companies')
-            ->assertJsonPath('recent_activity.0.tone', 'creation')
-            ->assertJsonPath('recent_activity.0.title', 'Empresa criada')
-            ->assertJsonPath('recent_activity.0.description', 'Empresa: Empresa Exibida na Atividade · Empresa criada no sistema.');
+            ->assertJsonPath('data.0.title', 'Empresa cadastrada')
+            ->assertJsonPath('data.0.company.name', 'Empresa Exibida na Atividade');
     }
 
     public function test_superadmin_can_edit_deactivate_reactivate_and_remove_company_without_subscriptions(): void

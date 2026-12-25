@@ -19,7 +19,7 @@ for (const requirement of ['fs-page-layout', 'fs-page-header-display', 'fs-card 
 }
 
 const legacyFragments = new Set([
-    'companies.html', 'modules.html', 'pagamentos.html', 'platform-dashboard-final.html',
+    'companies.html', 'modules.html', 'pagamentos.html',
     'product-interests.html', 'products.html', 'subscription-plans.html',
     'subscriptions.html', 'vouchers.html',
 ]);

@@ -27,26 +27,11 @@ const useSubscriptionCatalog = async (page) => {
     }));
 };
 
-const dashboardPayload = {
-    user: { name: 'Administração Fokus', role: 'Superadministrador' },
-    metrics: { active_companies: 24, active_people: 86, active_subscriptions: 31, mrr: 12450 },
-    subscription_registrations_6m: [
-        { month: '2026-04', label: 'Abr 2026', value: 2 },
-        { month: '2026-05', label: 'Mai 2026', value: 4 },
-        { month: '2026-06', label: 'Jun 2026', value: 3 },
-        { month: '2026-07', label: 'Jul 2026', value: 7 },
-        { month: '2026-08', label: 'Ago 2026', value: 5 },
-        { month: '2026-09', label: 'Set 2026', value: 9 },
-    ],
-    alerts: [{ key: 'declined_payments', label: 'Pagamentos recusados', description: 'Pagamentos que exigem acompanhamento comercial.', value: 3, href: '/backoffice/pagamentos?status=recusado', icon: 'warning' }],
-    recent_activity: [{ kind: 'backoffice.company_created', area: 'Empresas', icon: 'companies', tone: 'creation', title: 'Criado em Empresas', description: 'Empresa: Empresa Demonstração', created_at: '2026-09-24T12:00:00.000Z' }],
-};
-
-const dashboardSubscriptions = {
-    data: [
-        ...[149, 129, 99, 79, 59].map((amount, index) => ({ id: `SUB_DASH_0${index + 1}`, company_name: `Empresa ${index + 1}`, product_name: 'Fokus Law', plan_name: 'Advocacia', status: 'ativa', current_period_ends_at: '2026-10-24T00:00:00.000Z', amount })),
-    ],
-    meta: { total: 8, current_page: 1, per_page: 5, last_page: 1 },
+const todayPayload = {
+    metrics: { mrr: 12450, mrr_new: 0, active_subscriptions: 31, new_subscriptions: 0, overdue: null, units: null },
+    decisions: { counts: {}, overdue: 0, items: [] },
+    upcoming: { renewals: 0, vouchers: null, company_invitations: null, admin_invitations: null },
+    services: null,
 };
 
 for (const [name, viewport] of viewports) {
@@ -97,8 +82,7 @@ test('perfil comercial vê o menu da sua permissão e rota negada ou desconhecid
         id: 'PAD_COMERCIAL', name: 'Comercial Teste', role: 'administrador_comercial', role_name: 'Administrador comercial',
         permissions: ['platform.access', 'platform.dashboard.view', 'platform.catalog.manage', 'platform.companies.view', 'platform.subscriptions.manage', 'platform.vouchers.manage', 'platform.audit.view_commercial'],
     } } }));
-    await page.route('**/api/backoffice/dashboard', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardPayload) }));
-    await page.route('**/api/backoffice/subscriptions?**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardSubscriptions) }));
+    await page.route('**/api/backoffice/dashboard', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(todayPayload) }));
 
     await page.goto('/backoffice/produtos');
     await expect(page.locator('[data-backoffice-route-state="denied"]')).toBeVisible();
@@ -142,12 +126,11 @@ test('navegação cancela a página anterior e mantém somente um drawer portale
 
 test('menu abre em Hoje, Catálogo é uma área com páginas e destinos sem permissão não aparecem', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
-    await page.route('**/api/backoffice/dashboard', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardPayload) }));
-    await page.route('**/api/backoffice/subscriptions?**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardSubscriptions) }));
+    await page.route('**/api/backoffice/dashboard', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(todayPayload) }));
 
     await page.goto('/backoffice/');
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'platform-dashboard-final');
-    await expect(page.locator('#dashboard-page-title')).toHaveText('Hoje');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hoje');
     const menu = areas(page);
     const pages = menu.locator('[data-sidebar-item]');
     await expect(menu.getByRole('link', { name: 'Hoje' })).toHaveAttribute('aria-current', 'page');
@@ -183,150 +166,6 @@ test('menu abre em Hoje, Catálogo é uma área com páginas e destinos sem perm
         expect(item.right).toBeLessThanOrEqual(item.panelRight + 1);
         expect(item.labelFits).toBe(true);
     }
-});
-
-test('dashboard usa cards e larguras responsivas sem alterar dados ou colunas', async ({ page }) => {
-    await page.route('**/api/backoffice/dashboard', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardPayload) }));
-    await page.route('**/api/backoffice/subscriptions?**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardSubscriptions) }));
-
-    for (const [name, viewport, expectedColumns] of [
-        ['desktop', { width: 1440, height: 900 }, 5],
-        ['notebook', { width: 1024, height: 768 }, 2],
-        ['tablet', { width: 768, height: 1024 }, 2],
-        ['mobile', { width: 375, height: 812 }, 1],
-        ['mobile-narrow', { width: 320, height: 700 }, 1],
-    ]) {
-        await page.setViewportSize(viewport);
-        await page.goto('/backoffice/painel');
-        await expect(page.locator('#metric-active-companies')).toHaveText('24');
-        await expect(page.locator('#metric-active-people')).toHaveText('86');
-        await expect(page.locator('#metric-active-subscriptions')).toHaveText('31');
-        await expect(page.locator('#metric-mrr')).toContainText('12.450');
-        await expect(page.getByRole('article', { name: 'Empresas ativas' })).toBeVisible();
-        await expect(page.getByRole('img', { name: /Novas assinaturas ativas/ })).toBeVisible();
-        await expect(page.locator('.admin-chart-point')).toHaveCount(6);
-        await expect(page.locator('.admin-chart-line polyline')).toHaveCount(1);
-        await expect(page.locator('#metric-mrr-subscriptions')).toHaveText('31');
-        await expect(page.locator('#dashboard-alerts .admin-attention-item')).toHaveCount(1);
-        await expect(page.locator('#subscriptions-table-body tr')).toHaveCount(5);
-        await expect(page.locator('#subscriptions-table-body')).toContainText('Empresa 1');
-        await expect(page.locator('#subscriptions-table-summary')).toHaveText('Exibindo 5 de 8 assinaturas ativas por valor.');
-        await expect(page.locator('#dashboard-recent-activity .admin-activity-item')).toHaveCount(1);
-        await expect(page.locator('.admin-activity-item')).toHaveClass(/admin-activity-creation/);
-        await expect(page.locator('.admin-activity-item')).toContainText('Empresa: Empresa Demonstração');
-        await expect(page.locator('.admin-activity-item time')).toHaveText(/09:00/);
-        // A atividade usa o mesmo ícone que a área Empresas tem no registro do menu.
-        const menuCompanyIcon = await page.evaluate(() => `/backoffice/assets/icons/${window.BackofficePageRegistry.companies.icon}`);
-        const activityIcon = await page.locator('.admin-activity-symbol img').getAttribute('src');
-        expect(activityIcon.split('?')[0]).toBe(menuCompanyIcon);
-        await expect(page.getByRole('link', { name: 'Nova empresa' })).toBeVisible();
-        await expect(page.locator('.admin-metric-card small')).toHaveText([
-            'Empresas na plataforma',
-            'Usuários com acesso',
-            'Planos em vigência',
-            'Receita mensal consolidada',
-        ]);
-
-        const layout = await page.evaluate(() => {
-            const intro = document.querySelector('.admin-dashboard-intro');
-            const introContent = intro.querySelector('.fs-page-header-display');
-            const introTitle = intro.querySelector('#dashboard-page-title');
-            const introDescription = intro.querySelector('p');
-            const introRect = intro.getBoundingClientRect();
-            const contentRect = introContent.getBoundingClientRect();
-            const titleRect = introTitle.getBoundingClientRect();
-            const descriptionRect = introDescription.getBoundingClientRect();
-            const grid = document.querySelector('.admin-metrics-grid');
-            const gridRect = grid.getBoundingClientRect();
-            const metrics = [...grid.querySelectorAll('.admin-metric-card')].map((card) => card.getBoundingClientRect());
-            const icon = grid.querySelector('.admin-metric-icon').getBoundingClientRect();
-            const iconImage = grid.querySelector('.admin-metric-icon img').getBoundingClientRect();
-            const metricDirection = [...grid.querySelectorAll('.admin-metric-card')].map((card) => getComputedStyle(card).flexDirection);
-            const metricAlignment = [...grid.querySelectorAll('.admin-metric-card')].map((card) => {
-                const icon = card.querySelector('.admin-metric-icon').getBoundingClientRect();
-                const body = card.querySelector('.fs-card-body').getBoundingClientRect();
-                return {
-                    textAlign: getComputedStyle(card.querySelector('.fs-card-body')).textAlign,
-                    iconPosition: getComputedStyle(card.querySelector('.admin-metric-icon')).position,
-                    iconAtTopRight: icon.right <= card.getBoundingClientRect().right && icon.top >= card.getBoundingClientRect().top,
-                };
-            });
-            const table = document.querySelector('.admin-subscriptions-table');
-            const heads = [...table.querySelectorAll('thead th')].map((cell) => cell.getBoundingClientRect());
-            const cells = [...table.querySelector('tbody tr').querySelectorAll('td')].map((cell) => cell.getBoundingClientRect());
-            return {
-                metricColumns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
-                titleInsideIntro: titleRect.top >= contentRect.top && titleRect.bottom <= contentRect.bottom,
-                descriptionInsideIntro: descriptionRect.left >= introRect.left && descriptionRect.right <= introRect.right,
-                titleDescriptionGap: descriptionRect.top - titleRect.bottom,
-                metricDirection,
-                metricAlignment,
-                metricCardWidths: metrics.map((card) => card.width),
-                iconSize: [icon.width, icon.height, iconImage.width, iconImage.height],
-                metricStartOffset: Math.abs(Math.min(...metrics.map((card) => card.x)) - gridRect.x),
-                metricEndOffset: Math.abs(gridRect.right - Math.max(...metrics.map((card) => card.right))),
-                metricGutter: metrics.length > 1 && metrics[1].y === metrics[0].y ? metrics[1].x - metrics[0].right : 0,
-                tableColumnStartDiffs: heads.map((cell, index) => Math.abs(cell.x - cells[index].x)),
-                tableColumnWidthDiffs: heads.map((cell, index) => Math.abs(cell.width - cells[index].width)),
-                pageHasHorizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
-            };
-        });
-
-        expect(layout.metricColumns, name).toBe(expectedColumns);
-        expect(layout.titleInsideIntro, name).toBe(true);
-        expect(layout.descriptionInsideIntro, name).toBe(true);
-        expect(layout.titleDescriptionGap, name).toBeGreaterThanOrEqual(0);
-        expect(layout.metricDirection.every((direction) => direction === 'column'), name).toBe(true);
-        expect(layout.metricAlignment.every((alignment) => alignment.textAlign === 'left' && alignment.iconPosition === 'absolute' && alignment.iconAtTopRight), name).toBe(true);
-        expect(layout.metricCardWidths.every((width) => width > 0), name).toBe(true);
-        expect(layout.metricCardWidths[3] > layout.metricCardWidths[0], name).toBe(name === 'desktop');
-        expect(layout.iconSize, name).toEqual([40, 40, 25, 25]);
-        expect(layout.metricStartOffset, name).toBeLessThanOrEqual(1);
-        expect(layout.metricEndOffset, `${name} ${JSON.stringify(layout)}`).toBeLessThanOrEqual(1);
-        expect(layout.metricGutter, name).toBeGreaterThanOrEqual(0);
-        expect(layout.tableColumnStartDiffs.every((difference) => difference <= 1), name).toBe(true);
-        expect(layout.tableColumnWidthDiffs.every((difference) => difference <= 1), name).toBe(true);
-        expect(layout.pageHasHorizontalOverflow, name).toBe(false);
-        await expect(page.locator('#dashboard-load-error')).toBeHidden();
-
-        if (name === 'desktop') {
-            let reachedQuickActions = false;
-            for (let index = 0; index < 40 && !reachedQuickActions; index += 1) {
-                await page.keyboard.press('Tab');
-                reachedQuickActions = await page.evaluate(() => Boolean(document.activeElement?.closest('.admin-quick-actions-grid')));
-            }
-            expect(reachedQuickActions).toBe(true);
-            const focusedAction = page.locator('.admin-quick-actions-grid .fs-btn:focus-visible');
-            await expect(focusedAction).toHaveCount(1);
-            await expect.poll(() => focusedAction.evaluate((element) => getComputedStyle(element).outlineWidth)).toBe('3px');
-        }
-    }
-});
-
-test('dashboard preserva estados vazios e mostra erro de carregamento', async ({ page }) => {
-    let failDashboardRequest = false;
-    await page.route('**/api/backoffice/dashboard', (route) => failDashboardRequest
-        ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'Dashboard indisponível.' }) })
-        : route.fulfill({ contentType: 'application/json', body: JSON.stringify({
-            ...dashboardPayload,
-            metrics: { active_companies: 0, active_people: 0, active_subscriptions: 0, mrr: 0 },
-            subscription_registrations_6m: [],
-            alerts: [],
-            recent_activity: [],
-        }) }));
-    await page.route('**/api/backoffice/subscriptions?**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: [], meta: { total: 0, current_page: 1, per_page: 5, last_page: 1 } }) }));
-
-    await page.goto('/backoffice/painel');
-    await expect(page.locator('#subscription-chart-empty')).toBeVisible();
-    await expect(page.locator('#dashboard-alerts-empty')).toBeVisible();
-    await expect(page.locator('#dashboard-recent-activity-empty')).toBeVisible();
-    await expect(page.locator('#subscriptions-table-summary')).toHaveText('Nenhuma assinatura ativa encontrada.');
-    await expect(page.locator('#dashboard-load-error')).toBeHidden();
-
-    failDashboardRequest = true;
-    await page.reload();
-    await expect(page.locator('#dashboard-load-error')).toBeVisible();
-    await expect(page.locator('#dashboard-load-error')).toContainText('Não foi possível carregar os dados do Dashboard');
 });
 
 test('Assinaturas filtra por empresa, produto e status e consulta detalhes em drawer responsivo', async ({ page }) => {

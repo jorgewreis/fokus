@@ -238,6 +238,21 @@ class PlatformHealthTest extends TestCase
         $this->assertSame('atencao', $this->routine('fokus:prune-expired-data')['state']);
     }
 
+    public function test_a_daily_routine_asks_for_attention_on_the_first_run_it_misses(): void
+    {
+        $task = $this->task('law:access-reviews');
+        $task->exitCode = 0;
+        $run = Carbon::instance($task->nextRunDate());
+        $this->travelTo($run->copy()->addSeconds(30));
+        event(new ScheduledTaskFinished($task, 0.1));
+
+        // A tolerância é a mesma da trava contra execução dupla: 60 minutos.
+        $this->travelTo($run->copy()->addDay()->addMinutes(59));
+        $this->assertSame('normal', $this->routine('law:access-reviews')['state']);
+        $this->travelTo($run->copy()->addDay()->addMinutes(61));
+        $this->assertSame('atencao', $this->routine('law:access-reviews')['state']);
+    }
+
     public function test_recording_never_interrupts_the_routine_and_old_failures_are_pruned(): void
     {
         $task = $this->task('law:expire-memberships');

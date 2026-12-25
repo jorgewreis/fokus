@@ -634,7 +634,7 @@ foco, basta o âmbar ou o contorno atingir 3:1. Tabela gerada com
 
 ## Páginas em React
 
-A Ficha da empresa (`/backoffice/empresa?id=...`), a Fila de trabalho da
+Hoje (`/backoffice/painel`), a Ficha da empresa (`/backoffice/empresa?id=...`), a Fila de trabalho da
 Cobrança (`/backoffice/cobranca`), os Módulos por plano (`/backoffice/catalogo`) e
 as Publicações (`/backoffice/publicacoes`) do Catálogo e o Suporte, os Administradores,
 os Papéis e as Sessões de Equipe e acessos e a Saúde, a Trilha de auditoria e os Eventos
@@ -658,8 +658,9 @@ das próximas são as mesmas:
   tokens e ícones são os mesmos das demais páginas. Páginas da mesma área podem dividir
   o módulo e o fragmento, como as duas do Catálogo: `context.page` diz qual delas abrir.
 - O cabeçalho com as abas da área é `AreaHeader`, e o aviso do resultado de uma ação é
-  `Alert`, ambos em `shared/parts.tsx`. As classes que mais de uma página usa (campo com
-  rótulo, link, colunas, linha do tempo, pares de rótulo e valor e matriz) ficam em
+  `Alert`, e o filtro de um toque com a contagem é `FilterButton`, todos em
+  `shared/parts.tsx`. As classes que mais de uma página usa (campo com
+  rótulo, link, filtros, colunas, linha do tempo, pares de rótulo e valor e matriz) ficam em
   `components/list-page.css`, com o prefixo `backoffice-`; a folha da página traz só o que é dela.
 - Uma alteração com motivo usa um formulário na própria página, junto do registro, com o
   efeito escrito antes do envio. Recusa do servidor mostra o motivo e mantém o

@@ -162,8 +162,7 @@ class BillingQueueTest extends TestCase
         $this->assertStringStartsWith('"\'=Fórmula ""Perigosa""; SA";"Fokus Law";"Essencial";"Pagamento recusado"', $lines[1]);
         $this->assertStringContainsString('"320,00"', $lines[1]);
         $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.billing_queue_exported']);
-        $this->actingAs($this->admin, 'platform')->getJson('/api/backoffice/dashboard')->assertOk()
-            ->assertJsonPath('recent_activity.0.title', 'Fila de cobrança exportada')->assertJsonPath('recent_activity.0.area', 'Cobrança');
+        $this->actingAs($this->admin, 'platform')->getJson('/api/backoffice/audit')->assertOk()->assertJsonPath('data.0.title', 'Fila de cobrança exportada');
     }
 
     private function queue(string $query = '', ?PlatformAdmin $admin = null)

@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261224-saude";
+    const ASSET_VERSION = "20261225-hoje";
     const ICON_BASE = "/backoffice/assets/icons/";
     const ICON_VERSION = "20260915-sidebar-icons-v2";
 
@@ -48,7 +48,7 @@
         { id: "saude", label: "Auditoria e saúde", icon: "Lock-1--Streamline-Ultimate.png" },
     ];
     const pageList = [
-        { id: "platform-dashboard-final", route: "painel", label: "Hoje", group: "hoje", icon: "Layout-Dashboard--Streamline-Ultimate.png" },
+        { id: "platform-dashboard-final", route: "painel", label: "Hoje", group: "hoje", icon: "Layout-Dashboard--Streamline-Ultimate.png", fragment: "today", module: "/backoffice/assets/js/today-page.js", keywords: "painel início decisão pendente prazo receita" },
         { id: "companies", route: "empresas", label: "Empresas", group: "clientes", icon: "Small-Office-Tall-Building--Streamline-Ultimate.png", module: "/backoffice/assets/js/companies-page.js", commands: [{ id: "nova-empresa", label: "Nova empresa", trigger: "#company-create", keywords: "cadastrar criar cliente", permission: "platform.companies.manage" }] },
         { id: "company-record", route: "empresa", label: "Ficha da empresa", group: "clientes", parent: "companies", icon: "Small-Office-Tall-Building--Streamline-Ultimate.png", module: "/backoffice/assets/js/company-record-page.js", permission: "platform.companies.view", navigation: false, navigationExclusion: "Mostra uma empresa: abre pelo nome dela na lista de Empresas." },
         { id: "users", route: "usuarios", label: "Usuários", group: "clientes", icon: "Single-Man-Actions-Text--Streamline-Ultimate.png", module: "/backoffice/assets/js/users-page.js", permission: "platform.users.view", commands: [{ id: "novo-usuario", label: "Novo usuário", trigger: "#user-invite", keywords: "convidar pessoa conta", role: "superadministrador", permission: "platform.security.manage" }] },
