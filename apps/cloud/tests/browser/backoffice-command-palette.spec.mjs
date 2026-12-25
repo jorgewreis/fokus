@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 // respeitam o perfil; os registros continuam vindo de /api/backoffice/search.
 const superAdmin = {
     id: 'PAD_PALETA', name: 'Admin Paleta', role: 'superadministrador',
-    permissions: ['platform.access', 'platform.dashboard.view', 'platform.security.manage', 'platform.catalog.manage', 'platform.catalog.publish', 'platform.users.view', 'platform.companies.view', 'platform.companies.manage', 'platform.subscriptions.manage', 'platform.payments.view', 'platform.vouchers.manage', 'platform.product_interests.manage', 'platform.audit.view_all', 'platform.reconciliation.view', 'platform.refunds.request'],
+    permissions: ['platform.access', 'platform.dashboard.view', 'platform.security.manage', 'platform.catalog.manage', 'platform.catalog.publish', 'platform.users.view', 'platform.companies.view', 'platform.companies.manage', 'platform.subscriptions.manage', 'platform.payments.view', 'platform.vouchers.manage', 'platform.product_interests.manage', 'platform.audit.view_all', 'platform.audit.view_commercial', 'platform.reconciliation.view', 'platform.refunds.request'],
 };
 const emptyList = { data: [], meta: { total: 0, current_page: 1, last_page: 1, per_page: 15 } };
 
@@ -36,11 +36,11 @@ test('Ctrl+K abre a paleta com as ações e as páginas do perfil', async ({ pag
     await expect(field(page)).toBeFocused();
     await expect(field(page)).toHaveAttribute('aria-expanded', 'true');
     await expect(group(page, 'Ações').getByRole('option')).toHaveText([/^Nova empresa/, /^Novo usuário/, /^Nova assinatura/, /^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Abrir chamado/, /^Convidar administrador/]);
-    await expect(group(page, 'Ir para').getByRole('option')).toHaveCount(23);
+    await expect(group(page, 'Ir para').getByRole('option')).toHaveCount(22);
     // Cada item diz onde fica: a ação mostra a página, a página mostra a área.
     await expect(group(page, 'Ações').getByRole('option', { name: 'Nova assinatura' })).toContainText('Assinaturas');
     await expect(group(page, 'Ir para').getByRole('option', { name: /^Planos/ })).toContainText('Catálogo');
-    await expect(page.locator('#admin-global-search-status')).toHaveText('32 comandos. Digite para filtrar ou use as setas para percorrer.');
+    await expect(page.locator('#admin-global-search-status')).toHaveText('31 comandos. Digite para filtrar ou use as setas para percorrer.');
     // Nada vem escolhido sem texto: Enter não executa ação por engano.
     await expect(chosen(page)).toHaveCount(0);
     await page.keyboard.press('Enter');

@@ -3,7 +3,7 @@ import type { PageContext } from '../page-context';
 import { LoadError, Panel } from '../shared/parts';
 import { useRequest } from '../shared/use-request';
 import type { Ticket, TicketCompany } from './types';
-import type { Action } from './use-action';
+import type { Action } from '../shared/use-action';
 
 interface Props { context: PageContext; companyId: string; action: Action; onCreated: (id: number) => void; onCancel: () => void }
 

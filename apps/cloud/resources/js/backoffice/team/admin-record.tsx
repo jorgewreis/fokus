@@ -7,7 +7,7 @@ import { RoleField } from './admins';
 import { eventName, isView, roleName, situation, SITUATIONS } from './format';
 import { LawSupportPanel } from './law-support';
 import type { Admin, AdminDetail, SecurityEvent } from './types';
-import { useAction } from './use-action';
+import { useAction } from '../shared/use-action';
 
 type Mode = 'edit' | 'role' | 'block' | 'unblock' | 'deactivate';
 

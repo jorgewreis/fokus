@@ -12,11 +12,8 @@ use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 /**
- * Eventos do sistema e números das últimas 24 horas da Auditoria (REI-792).
- *
- * As duas rotas só consultam. Eventos do sistema exigem platform.audit.view_all e mostram só
- * eventos de rotinas internas e do gateway; o resumo segue a permissão de /audit e devolve
- * null em todo número que o perfil não pode ver.
+ * Eventos do sistema (REI-792): só leitura, exigem platform.audit.view_all e mostram só o que
+ * rotinas internas e o gateway registraram.
  */
 class BackofficeAuditSystemEventsTest extends TestCase
 {
@@ -76,11 +73,15 @@ class BackofficeAuditSystemEventsTest extends TestCase
 
         // Eventos de administradores, anônimos e clientes nunca entram na lista.
         $this->assertEqualsCanonicalizing(['system', 'gateway'], array_column($response->json('data'), 'actor_type'));
-        $this->assertSame(['id', 'action', 'actor_type', 'entity_type', 'entity_id', 'company_id', 'company_name', 'reason', 'origin_channel', 'origin_context', 'correlation_id', 'created_at'], array_keys($response->json('data.1')));
+        $this->assertSame(['id', 'action', 'actor_type', 'entity_type', 'entity_id', 'company_id', 'company_name', 'reason', 'origin_channel', 'origin_context', 'correlation_id', 'created_at', 'title'], array_keys($response->json('data.1')));
         $body = $response->getContent();
         foreach (['before_masked', 'after_masked', 'metadata', 'ip_address', 'user_agent', 'platform_admin_id', 'nao-mostrar', '198.51.100.7'] as $hidden) {
             $this->assertStringNotContainsString($hidden, $body, $hidden);
         }
+
+        // A busca aceita o texto que a tela mostra, com ou sem acento, além do código da ação.
+        $this->assertSame('Mudança de contrato aplicada', $response->json('data.1.title'));
+        $this->getJson('/api/backoffice/audit/system-events?action=mudanca+de+contrato')->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $system);
 
         // Filtro de origem: admin não é uma origem aceita.
         $this->getJson('/api/backoffice/audit/system-events?actor_type=gateway')
@@ -154,83 +155,10 @@ class BackofficeAuditSystemEventsTest extends TestCase
             ->assertOk()->assertJsonPath('meta.current_page', 6)->assertJsonCount(5, 'data');
     }
 
-    public function test_summary_counts_the_rolling_24_hours_for_the_superadmin(): void
-    {
-        $admin = $this->admin('super@example.test');
-        $inside = now()->subHours(23);
-        $outside = now()->subHours(25);
-        // Acessos: o mesmo conjunto do Controle de acessos (ações de acesso, retenção vigente).
-        $this->event('customer', 'customer.login_succeeded', $inside, ['metadata' => json_encode(['status' => 'success'])]);
-        $this->event('anonymous', 'backoffice.login_failed', $inside);
-        $this->event('admin', 'backoffice.mfa_failed', $inside, ['platform_admin_id' => $admin->id]);
-        $this->event('customer', 'customer.login_failed', $inside, ['metadata' => json_encode(['status' => 'failed'])]);
-        $this->event('anonymous', 'backoffice.login_origin_locked', $inside);
-        // Status registrado manda: ação com "failed" marcada como sucesso não é falha.
-        $this->event('customer', 'customer.login_failed', $inside, ['metadata' => json_encode(['status' => 'success'])]);
-        $this->event('admin', 'backoffice.logout', $inside, ['platform_admin_id' => $admin->id]);
-        $this->event('customer', 'customer.login_failed', $outside);
-        $this->event('customer', 'customer.login_succeeded', $inside, ['expires_at' => now()->subMinute()]);
-        // Ações de administradores: comerciais e não comerciais.
-        $this->event('admin', 'backoffice.plan_updated', $inside, ['platform_admin_id' => $admin->id]);
-        $this->event('admin', 'backoffice.security_role_changed', $inside, ['platform_admin_id' => $admin->id]);
-        $this->event('admin', 'backoffice.voucher_created', $outside, ['platform_admin_id' => $admin->id]);
-        // Eventos do sistema.
-        $this->event('system', 'subscription_change_applied', $inside);
-        $this->event('gateway', 'billing.payment_approved', now()->subMinute());
-        $this->event('gateway', 'billing.payment_approved', $outside);
-
-        $this->actingAs($admin, 'platform')->getJson('/api/backoffice/audit/summary')
-            ->assertOk()
-            ->assertExactJson(['data' => [
-                'accesses' => 7,
-                'login_failures' => 4,
-                // mfa_failed e logout do administrador também são ações de administrador.
-                'admin_actions' => 4,
-                'system_events' => 2,
-            ], 'meta' => ['window_hours' => 24, 'from' => '2026-12-14T15:00:00+00:00', 'to' => '2026-12-15T15:00:00+00:00']]);
-    }
-
-    public function test_summary_returns_null_for_counts_the_profile_cannot_see(): void
-    {
-        $super = $this->admin('super@example.test');
-        $inside = now()->subHours(2);
-        $this->event('customer', 'customer.login_failed', $inside);
-        $this->event('admin', 'backoffice.plan_updated', $inside, ['platform_admin_id' => $super->id]);
-        $this->event('admin', 'backoffice.dashboard_viewed', $inside, ['platform_admin_id' => $super->id]);
-        $this->event('admin', 'backoffice.security_role_changed', $inside, ['platform_admin_id' => $super->id]);
-        $this->event('system', 'subscription_change_applied', $inside);
-
-        // Comercial: sem acessos (só superadministrador), sem falhas e sem eventos do sistema;
-        // só as ações comerciais dos administradores, com o filtro de /audit.
-        $this->actingAs($this->admin('comercial@example.test', 'administrador_comercial'), 'platform')->getJson('/api/backoffice/audit/summary')
-            ->assertOk()
-            ->assertExactJson(['data' => ['accesses' => null, 'login_failures' => null, 'admin_actions' => 2, 'system_events' => null], 'meta' => ['window_hours' => 24, 'from' => '2026-12-14T15:00:00+00:00', 'to' => '2026-12-15T15:00:00+00:00']]);
-
-        // Superadministrador sem view_all: vê os acessos, mas não as falhas nem o resto.
-        $this->actingAs($this->superadminWithoutViewAll(), 'platform')->getJson('/api/backoffice/audit/summary')
-            ->assertOk()
-            ->assertJsonPath('data.accesses', 1)
-            ->assertJsonPath('data.login_failures', null)
-            ->assertJsonPath('data.admin_actions', 2)
-            ->assertJsonPath('data.system_events', null);
-
-        // view_all sem ser superadministrador: tudo, menos os números do Controle de acessos.
-        $this->actingAs($this->roleAdmin('auditor@example.test', ['platform.access', 'platform.audit.view_commercial', 'platform.audit.view_all']), 'platform')->getJson('/api/backoffice/audit/summary')
-            ->assertOk()
-            ->assertJsonPath('data.accesses', null)
-            ->assertJsonPath('data.login_failures', null)
-            ->assertJsonPath('data.admin_actions', 3)
-            ->assertJsonPath('data.system_events', 1);
-
-        // Sem a permissão da auditoria, a rota recusa.
-        $this->actingAs($this->roleAdmin('sem-auditoria@example.test', ['platform.access']), 'platform')
-            ->getJson('/api/backoffice/audit/summary')->assertForbidden();
-    }
-
     public function test_audit_routes_are_read_only(): void
     {
         $admin = $this->admin('super@example.test');
-        foreach (['/api/backoffice/audit/summary', '/api/backoffice/audit/system-events'] as $path) {
+        foreach (['/api/backoffice/audit', '/api/backoffice/audit/export', '/api/backoffice/audit/system-events'] as $path) {
             $this->actingAs($admin, 'platform')->postJson($path)->assertStatus(405);
             $this->deleteJson($path)->assertStatus(405);
         }

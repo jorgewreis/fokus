@@ -44,17 +44,6 @@ const TICKET_EVENTS: Record<string, string> = {
 };
 export const ticketEventName = (action: string) => TICKET_EVENTS[action] ?? eventName(action);
 
-const BROWSERS: [RegExp, string][] = [[/Edg/, 'Edge'], [/OPR\//, 'Opera'], [/Firefox|FxiOS/, 'Firefox'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']];
-const SYSTEMS: [RegExp, string][] = [[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac OS X|Macintosh/, 'Mac'], [/Linux/, 'Linux']];
-const find = (list: [RegExp, string][], text: string) => list.find(([pattern]) => pattern.test(text))?.[1];
-
-/** "Edge no Windows": o bastante para a pessoa reconhecer o aparelho. */
-export const device = (userAgent: string | null) => {
-    const [browser, system] = [find(BROWSERS, userAgent ?? ''), find(SYSTEMS, userAgent ?? '')];
-    if (!browser && !system) return 'Aparelho não identificado';
-    return [browser ?? 'Navegador não identificado', system && `no ${system}`].filter(Boolean).join(' ');
-};
-
 /** As permissões por assunto, com o texto da tela. Uma nova, ainda sem texto, aparece em "Outras" com o nome do servidor. */
 export const PERMISSIONS: [group: string, items: Record<string, string>][] = [
     ['Geral', { 'platform.access': 'Entrar no backoffice', 'platform.dashboard.view': 'Consultar o painel' }],

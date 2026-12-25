@@ -43,6 +43,8 @@ const intentionallyUnguarded = new Set([
   'POST /internal/support-revocations',
   // Entradas de suporte por chamado, consultadas pelo Fokus Cloud com a mesma assinatura (ADR-0003).
   'POST /internal/support-ticket-accesses',
+  // Números da fila de consultas aos tribunais por unidade, para o quadro de saúde do Fokus Cloud, com a mesma assinatura.
+  'POST /internal/unit-consultation-status',
 ]);
 
 function routeBlocks(source: string): Array<{ key: string; block: string; source: string }> {

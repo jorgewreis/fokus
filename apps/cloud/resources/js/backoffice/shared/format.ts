@@ -16,3 +16,14 @@ export const readable = (code: string) => {
     const text = code.replaceAll('_', ' ');
     return text.charAt(0).toUpperCase() + text.slice(1);
 };
+
+const BROWSERS: [RegExp, string][] = [[/Edg/, 'Edge'], [/OPR\//, 'Opera'], [/Firefox|FxiOS/, 'Firefox'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']];
+const SYSTEMS: [RegExp, string][] = [[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac OS X|Macintosh/, 'Mac'], [/Linux/, 'Linux']];
+const find = (list: [RegExp, string][], text: string) => list.find(([pattern]) => pattern.test(text))?.[1];
+
+/** "Edge no Windows": o bastante para a pessoa reconhecer o aparelho. */
+export const device = (userAgent: string | null) => {
+    const [browser, system] = [find(BROWSERS, userAgent ?? ''), find(SYSTEMS, userAgent ?? '')];
+    if (!browser && !system) return 'Aparelho não identificado';
+    return [browser ?? 'Navegador não identificado', system && `no ${system}`].filter(Boolean).join(' ');
+};

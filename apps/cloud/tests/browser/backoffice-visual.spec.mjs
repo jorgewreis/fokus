@@ -107,7 +107,7 @@ test('perfil comercial vê o menu da sua permissão e rota negada ou desconhecid
     // O menu só desenha o que o perfil pode abrir (REI-792 etapa 4a): o que é
     // negado não existe no DOM. A rota negada mostra o grupo pedido, sem item atual.
     const menu = areas(page);
-    await expect(menu.locator('[data-area]')).toHaveText(['Hoje', 'Clientes', 'Cobrança', 'Catálogo']);
+    await expect(menu.locator('[data-area]')).toHaveText(['Hoje', 'Clientes', 'Cobrança', 'Catálogo', 'Auditoria e saúde']);
     await expect(menu.locator('[aria-current]')).toHaveCount(0);
     for (const [area, items] of [['Catálogo', ['catalog-matrix', 'catalog-publications', 'modules', 'subscription-plans']], ['Cobrança', ['subscriptions', 'vouchers']], ['Clientes', []], ['Hoje', []]]) {
         if (area !== 'Catálogo') await menu.getByRole('link', { name: area }).click();
@@ -115,7 +115,7 @@ test('perfil comercial vê o menu da sua permissão e rota negada ou desconhecid
         await expect(pages, area).toHaveCount(items.length);
         expect(await pages.evaluateAll((links) => links.map((link) => link.dataset.sidebarItem)), area).toEqual(items);
     }
-    await expect(page.locator('[data-sidebar-item="products"], [data-sidebar-item="pagamentos"], [data-sidebar-item="users"], [data-sidebar-item="product-interests"], [data-page-link^="audit-"], [data-page-link^="team-"]')).toHaveCount(0);
+    await expect(page.locator('[data-sidebar-item="products"], [data-sidebar-item="pagamentos"], [data-sidebar-item="users"], [data-sidebar-item="product-interests"], [data-page-link="health"], [data-page-link="health-events"], [data-page-link^="team-"]')).toHaveCount(0);
     await page.goto('/backoffice/produtos');
     await expect(page.locator('[data-backoffice-route-state="denied"]')).toBeVisible();
     await expect(page.locator('#dashboard-user-role')).toHaveText('Administrador comercial');
@@ -165,11 +165,10 @@ test('menu abre em Hoje, Catálogo é uma área com páginas e destinos sem perm
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'companies');
     await expect(pages).toHaveText(['Empresas', 'Usuários']);
     await expect(page.getByRole('button', { name: 'Configurações' })).toHaveCount(0);
-    await expect(page.locator('[data-sidebar-item="audit-sessions"], [data-sidebar-item="audit-events"], [data-sidebar-item="audit-reports"]')).toHaveCount(0);
 
     // Rótulos cabem no menu sem cortar.
     await menu.getByRole('link', { name: 'Auditoria e saúde' }).click();
-    await expect(pages).toHaveText(['Visão geral', 'Atividade recente', 'Controle de acessos']);
+    await expect(pages).toHaveText(['Saúde', 'Trilha de auditoria', 'Eventos do sistema']);
     const menuLayout = await page.locator('#backoffice-areas').evaluate((element) => {
         const panelBox = element.getBoundingClientRect();
         return [...element.querySelectorAll('a')].map((link) => {
