@@ -120,6 +120,8 @@ class AuthenticationAndIsolationTest extends TestCase
         DB::table('users')->where('id', $user->id)->update(['status' => 'ativa', 'email_verified_at' => now()]);
         DB::table('companies')->where('id', $companyId)->update(['status' => 'ativa']);
         $subscriptionId = $this->lawSubscription($user, $companyId);
+        DB::table('law_units')->insert(['id' => PrefixedUlid::make('LUN'), 'company_id' => $companyId, 'name' => 'Unidade Teste', 'status' => 'ativo',
+            'law_organization_id' => 'org-teste', 'law_unit_id' => 'unidade-teste', 'created_by' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
 
         $this->postJson('/api/auth/login', ['document' => '111.444.777-35', 'password' => 'SenhaErrada!2026'])
             ->assertStatus(422)->assertExactJson(['message' => 'CPF/CNPJ ou senha inválidos.']);
