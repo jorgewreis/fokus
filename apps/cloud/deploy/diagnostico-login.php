@@ -46,6 +46,17 @@ try {
             }.'; último acesso aceito em '.$when($admin->last_login_at)
             : 'NÃO há conta interna com esse e-mail em produção')."\n";
     }
+    // Nova senha: se o link da conta interna foi usado e se a senha trocada foi, por engano, a da conta de cliente com o mesmo e-mail.
+    foreach ($attempts->pluck('platform_admin_id')->filter()->unique()->values() as $position => $adminId) {
+        $link = DB::table('platform_admin_invitations')->where('platform_admin_id', $adminId)->orderByDesc('created_at')->first(['accepted_at', 'expires_at', 'created_at']);
+        echo 'Conta interna '.($position + 1).', link para nova senha: '.($link
+            ? 'enviado em '.$when($link->created_at).'; '.($link->accepted_at ? 'USADO em '.$when($link->accepted_at) : 'NÃO usado, vale até '.$when($link->expires_at))
+            : 'nenhum')."\n";
+        $changed = DB::table('security_tokens as token')->join('users as customer', 'customer.id', '=', 'token.user_id')
+            ->whereIn('customer.email', DB::table('platform_admins')->where('id', $adminId)->select('email'))
+            ->whereIn('token.purpose', ['password_reset', 'password_creation'])->where('token.used_at', '>=', now()->subHours(3))->max('token.used_at');
+        echo '   conta de cliente com o mesmo e-mail: '.($changed ? 'senha trocada em '.$when($changed) : 'sem troca de senha por link nas últimas 3 horas')."\n";
+    }
     echo 'Último acesso aceito de qualquer conta: '.$when($events('customer.login_succeeded')->max('created_at'))."\n";
     // Sistemas a que chega a conta do último acesso aceito, pelas mesmas regras do login. Sem nomes de empresa.
     $last = $events('customer.login_succeeded')->orderByDesc('created_at')->first(['entity_id', 'created_at']);
