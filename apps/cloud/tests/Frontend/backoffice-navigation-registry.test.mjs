@@ -21,8 +21,8 @@ const commercialPermissions = [
 const profiles = {
     superadministrador: {
         admin: { role: 'superadministrador' },
-        permissions: [...commercialPermissions, 'platform.audit.view_all', 'platform.security.manage', 'platform.catalog.publish', 'platform.commercial.override', 'platform.reconciliation.manage', 'platform.refunds.manage', 'platform.companies.manage', 'platform.law_support'],
-        visible: ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'products', 'modules', 'subscription-plans', 'team-support', 'team-admins', 'team-roles', 'team-sessions', 'health', 'health-trail', 'health-events'],
+        permissions: [...commercialPermissions, 'platform.audit.view_all', 'platform.security.manage', 'platform.catalog.publish', 'platform.commercial.override', 'platform.reconciliation.manage', 'platform.refunds.manage', 'platform.companies.manage', 'platform.law_support', 'platform.notices.manage'],
+        visible: ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'products', 'modules', 'subscription-plans', 'team-support', 'team-admins', 'team-roles', 'team-sessions', 'health', 'health-trail', 'health-events', 'health-notices'],
         groups: ['hoje', 'clientes', 'cobranca', 'catalogo', 'equipe', 'saude'],
     },
     // Superadministrador cujo papel perdeu platform.audit.view_all: abre só a trilha,
@@ -104,6 +104,7 @@ test('regras de acesso do registro são as dos endpoints de cada página', () =>
         health: ['platform.audit.view_all', null],
         'health-trail': ['platform.audit.view_commercial', null],
         'health-events': ['platform.audit.view_all', null],
+        'health-notices': ['platform.notices.manage', null],
         'ui-components': [null, null],
     });
 });

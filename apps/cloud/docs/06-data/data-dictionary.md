@@ -41,6 +41,10 @@ Este arquivo deve descrever tabelas, colunas, tipos, obrigatoriedade e significa
 | law_unit_deliveries | status | enum | Sim | Resultado do envio: `aceito` ou `falhou`. |
 | law_unit_deliveries | reason | enum | Não | Motivo da falha: `sem_resposta` ou `recusado`, este com o código em `http_status`. |
 | law_unit_deliveries | content | json | Não | Plano e módulos do resumo aceito; nunca guarda dados pessoais nem texto de erro. |
+| law_notices | kind | enum | Sim | Tipo do aviso no topo do Law: `manutencao`, `instabilidade` ou `comunicado`. |
+| law_notices | company_id | char(30) | Não | Empresa que vê o aviso; nulo vale para todas. |
+| law_notices | ends_at | datetime | Sim | Até quando o Law mostra o aviso. Encerrar antes grava aqui a hora do encerramento e preenche `ended_at`. |
+| law_notices | delivered_hash | char(64) | Não | Conteúdo que o Law confirmou por último. Diferente do atual, o envio é repetido. |
 | platform_admin_sessions | session_hash | string | Sim | SHA-256 do id da sessão; o id em si nunca é guardado nem exposto. |
 | platform_admin_sessions | last_seen_at | timestamp | Sim | Última atividade, anotada no máximo uma vez por minuto. Sem atividade pelo tempo de vida da sessão, ela deixa de constar como aberta. |
 | platform_admin_sessions | end_reason | enum | Não | Como terminou: `saida` (a própria pessoa saiu), `encerrada` (outro administrador a encerrou, em `ended_by_platform_admin_id`) ou `revogada` (bloqueio, desativação, troca de papel, de e-mail ou do autenticador). |

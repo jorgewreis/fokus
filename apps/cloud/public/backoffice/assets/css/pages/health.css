@@ -1,5 +1,5 @@
 /*
- * Saúde, Trilha de auditoria e Eventos do sistema: as páginas em React (resources/js/backoffice/health).
+ * Saúde, Trilha de auditoria, Eventos do sistema e Avisos no Law: as páginas em React (resources/js/backoffice/health).
  *
  * Cabeçalho, abas, painel, filtros, tabela e selos vêm de components/list-page.css. Só tokens.
  */
@@ -65,7 +65,58 @@ html[data-role="admin"] .health-detail dd > span {
     font-size: 12px;
 }
 
+/* Avisos no Law: formulário e a faixa como ela sai no Law. */
+html[data-role="admin"] .health-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    max-width: 720px;
+    padding: 4px 20px 20px;
+}
+html[data-role="admin"] .health-form > :is(.health-form__wide, .health-form__actions) {
+    grid-column: 1 / -1;
+}
+html[data-role="admin"] .health-form small {
+    color: var(--bo-ink-muted);
+    font-weight: 400;
+}
+html[data-role="admin"] .health-form__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+html[data-role="admin"] .health-band {
+    margin: 0;
+    padding: 10px 14px;
+    border: 1px solid var(--bo-warning-line);
+    border-radius: var(--radius-control);
+    background: var(--bo-warning-bg);
+    color: var(--bo-warning-ink);
+    font-size: 14px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+}
+html[data-role="admin"] .health-band[data-kind="instabilidade"] {
+    border-color: var(--bo-danger-line);
+    background: var(--bo-danger-bg);
+    color: var(--bo-danger-ink);
+}
+html[data-role="admin"] .health-band[data-kind="comunicado"] {
+    border-color: var(--bo-info-line);
+    background: var(--bo-info-bg);
+    color: var(--bo-info-ink);
+}
+html[data-role="admin"] .health-notices .backoffice-col--primary small {
+    max-width: 60ch;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
 @container backoffice-list (max-width: 719px) {
+    html[data-role="admin"] .health-form {
+        grid-template-columns: minmax(0, 1fr);
+        padding-inline: 16px;
+    }
     html[data-role="admin"] .health-notice {
         padding-inline: 16px;
     }

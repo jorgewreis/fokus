@@ -24,6 +24,7 @@ import { MysqlFixedWindowLimiter, mysqlRateLimitStore, pruneRateLimitBuckets, re
 import { AccessExpiryNotifier } from './access-expiry.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { deleteExpiredInternalNonces } from './internal-request-nonce.js';
+import { deleteEndedPlatformNotices } from './platform-notices.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlLawProfileStore, MysqlTenantContextResolver } from './tenancy.js';
 import { registerAuditContext } from './audit-log.js';
@@ -208,6 +209,7 @@ jobs.every('session-cleanup', Number(process.env.LAW_SESSION_CLEANUP_INTERVAL_MS
   // Identificadores de uso único das chamadas internas do Cloud (REI-791) já fora da janela de tolerância.
   const nonces = await deleteExpiredInternalNonces(database, Date.now());
   if (nonces > 0) app.log.info({ removed: nonces }, 'expired internal nonces removed');
+  await deleteEndedPlatformNotices(database, Date.now());
 }, 60_000);
 
 const port = Number(process.env.PORT ?? 3401);

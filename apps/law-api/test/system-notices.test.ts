@@ -19,7 +19,8 @@ const UNIT = 'unit-1';
 const ana = { issuer: 'https://cloud.invalid', subject: 'ana' };
 const bia = { issuer: 'https://cloud.invalid', subject: 'bia' };
 
-function fakeDatabase(options: { contacts?: Contact[]; processes?: Array<{ processId: string; confidentialityLevel: number }>; zone?: string } = {}) {
+function fakeDatabase(options: { contacts?: Contact[]; processes?: Array<{ processId: string; confidentialityLevel: number }>; zone?: string;
+  platform?: Array<{ id: string; kind: string; message: string }> } = {}) {
   const notices: Notice[] = [];
   const preferences = new Map<string, string>();
   const deliveries = new Map<string, string>();
@@ -39,6 +40,7 @@ function fakeDatabase(options: { contacts?: Contact[]; processes?: Array<{ proce
     if (text.includes('FROM law_system_notices AS n')) {
       return [notices.filter((notice) => !notice.readAt).map(view), undefined];
     }
+    if (text.includes('FROM law_platform_notices')) return [options.platform ?? [], undefined];
     if (text.startsWith('SELECT notice_id AS id')) {
       const [, , issuer, subject] = params as string[];
       return [notices.filter((notice) => notice.issuer === issuer && notice.subject === subject
@@ -181,6 +183,12 @@ describe('central de avisos (REI-840)', () => {
     expect(bell.notices.map((notice) => notice.type)).toEqual(['permission_changed']);
     await service.markRead(sessionOf(ana), null);
     expect((await service.bell(sessionOf(ana))).unread).toBe(0);
+  });
+
+  it('entrega o aviso do Cloud para a faixa, sem contar como não lido', async () => {
+    const platform = [{ id: 'LNT_01', kind: 'manutencao', message: 'Manutenção sintética hoje às 22h.' }];
+    const service = new NoticeService(fakeDatabase({ platform }).pool, authorizationFor({ ana: snapshot('server', []) }));
+    expect(await service.bell(sessionOf(ana))).toMatchObject({ unread: 0, notices: [], platform });
   });
 
   it('recusa preferência inválida e sessão de suporte', async () => {

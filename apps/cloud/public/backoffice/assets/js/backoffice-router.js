@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261225-abrir-no-law";
+    const ASSET_VERSION = "20261225-avisos";
     const ICON_BASE = "/backoffice/assets/icons/";
     const ICON_VERSION = "20260915-sidebar-icons-v2";
 
@@ -72,6 +72,7 @@
         // Os acessos aparecem só para o superadministrador; o servidor confere em cada consulta.
         { id: "health-trail", route: "auditoria", aliases: ["atividade-recente", "controle-de-acessos"], label: "Trilha de auditoria", group: "saude", icon: "Single-Man-Actions-Time--Streamline-Ultimate.png", fragment: "health", module: "/backoffice/assets/js/health-page.js", permission: "platform.audit.view_commercial", keywords: "atividade acesso login entrada histórico exportar" },
         { id: "health-events", route: "eventos-do-sistema", label: "Eventos do sistema", group: "saude", icon: "Cog--Streamline-Ultimate.png", fragment: "health", module: "/backoffice/assets/js/health-page.js", permission: "platform.audit.view_all", keywords: "rotina gateway mercado pago" },
+        { id: "health-notices", route: "avisos-no-law", label: "Avisos no Law", group: "saude", icon: "Alarm-Bell--Streamline-Ultimate-Regular.png", fragment: "health", module: "/backoffice/assets/js/health-page.js", permission: "platform.notices.manage", keywords: "faixa comunicado manutenção instabilidade", commands: [{ id: "novo-aviso", label: "Novo aviso no Law", trigger: "#notice-new", keywords: "publicar comunicado manutenção instabilidade" }] },
         { id: "ui-components", route: "componentes", label: "Componentes", icon: "File-Code-2--Streamline-Ultimate.png", navigation: false, navigationExclusion: "Vitrine interna dos componentes visuais: abre pelo endereço direto e não é área de operação." },
     ];
 
