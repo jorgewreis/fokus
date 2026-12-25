@@ -20,7 +20,7 @@ function alert(context, result, { args = [], url = URL_BETTER, curlStatus = 0 } 
   writeFileSync(join(dir, 'bin', 'id'), '#!/bin/sh\necho 0\n', { mode: 0o755 });
   writeFileSync(join(dir, 'bin', 'curl'), `#!/bin/sh\necho "$*" >> '${dir}/args'\ncat >> '${dir}/toques'\nexit ${curlStatus}\n`, { mode: 0o755 });
   const run = spawnSync('bash', [script, ...args], { encoding: 'utf8', input: '', env: {
-    PATH: `${join(dir, 'bin')}:${process.env.PATH}`, ALERT_CONF: join(dir, 'conf'), ALERT_CHECK: join(dir, 'conferir.sh'), ALERT_PAUSE: '0',
+    PATH: `${join(dir, 'bin')}:${process.env.PATH}`, ALERT_CONF: join(dir, 'conf'), ALERT_CHECK: join(dir, 'conferir.sh'), ALERT_PAUSE: '0', ALERT_STATE: join(dir, 'estado'),
   } });
   const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '');
   // O endereço do monitor é tratado como segredo: não vai à tela nem aos argumentos, que qualquer usuário do servidor vê.

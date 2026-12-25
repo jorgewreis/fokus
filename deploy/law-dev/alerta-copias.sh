@@ -15,6 +15,8 @@ set -euo pipefail
 CONF="${ALERT_CONF:-/root/.fokus-alerta-copias.env}"
 CHECK="${ALERT_CHECK:-/usr/local/lib/fokus-copias/conferir-copias.sh}"
 PAUSE="${ALERT_PAUSE:-120}"
+# Resultado da última conferência, lido por fokus-law-prod-saude. Com o arquivo "unico", é ele quem dá o toque, a cada 5 minutos.
+STATE="${ALERT_STATE:-/var/lib/fokus-copias}"
 die() { echo "ERRO: $*" >&2; exit 1; }
 [ "$(id -u)" -eq 0 ] || die "rode como root."
 case "${1:-}" in ''|testar) ;; *) echo "Uso: $0 [testar]" >&2; exit 2 ;; esac
@@ -36,13 +38,17 @@ if [ "${1:-}" = testar ]; then
   exit 0
 fi
 
+remember() { install -d -m 700 "$STATE"; printf '%s %s\n' "$1" "$(date +%s)" >"$STATE/estado"; }
 # Todas as cópias terminam antes deste horário: uma da véspera já é atraso.
 report="$(LATE_HOURS="${LATE_HOURS:-20}" bash "$CHECK")" || report="RESULTADO: PAROU. A conferência falhou."
 sed -n '/^RESULTADO/,$p' <<<"$report"
 if grep -qx 'RESULTADO: todas as cópias em dia e inteiras\.' <<<"$report"; then
+  remember bom
+  if [ -e "$STATE/unico" ]; then echo "Tudo em dia. O monitor é avisado a cada 5 minutos, junto com o Law."; exit 0; fi
   touch_monitor '' || die "as cópias estão em dia, mas não consegui avisar o monitor."
   echo "Monitor avisado: tudo em dia."
 else
+  remember ruim
   report_failure && echo "Monitor avisado da falha: um e-mail será enviado." || echo "O monitor vai alertar pela falta do toque."
   exit 1
 fi
