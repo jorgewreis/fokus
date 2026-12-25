@@ -309,7 +309,7 @@ function L({ context: e, service: { code: t, units: n }, name: r }) {
 		context: e,
 		page: "company-record",
 		href: "/backoffice/empresa",
-		search: `?id=${encodeURIComponent(i.company_id)}&aba=unidades`,
+		search: `?id=${encodeURIComponent(i.company_id)}&aba=unidades&unidade=${encodeURIComponent(i.id)}`,
 		children: ["Ver unidade", /* @__PURE__ */ (0, A.jsxs)("span", {
 			className: "fs-u-visually-hidden",
 			children: [" ", i.name]
@@ -394,7 +394,7 @@ function z({ context: e, law: { data: t, error: r, loading: i, retry: o } }) {
 	});
 }
 function B({ context: e, unit: t }) {
-	let n = `?id=${encodeURIComponent(t.company_id)}&aba=unidades`;
+	let n = `?id=${encodeURIComponent(t.company_id)}&aba=unidades&unidade=${encodeURIComponent(t.id)}`;
 	return /* @__PURE__ */ (0, A.jsxs)("tr", { children: [
 		/* @__PURE__ */ (0, A.jsxs)("th", {
 			className: "backoffice-col--primary",

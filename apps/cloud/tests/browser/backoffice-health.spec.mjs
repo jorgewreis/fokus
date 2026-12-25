@@ -83,7 +83,7 @@ test('saúde mostra o que parou, por serviço, unidade e rotina', async ({ page 
     await expect(services).toContainText('1 pede atenção.');
     await expect(row(services, 'Fokus Law: sistema')).toContainText('Normal');
     await expect(row(services, 'Fokus Law: plano e módulos')).toContainText('Atenção');
-    await expect(row(services, 'Fokus Law: plano e módulos').getByRole('link', { name: 'Ver unidade 2ª Vara Modelo' })).toHaveAttribute('href', '/backoffice/empresa?id=CMP_COMARCA&aba=unidades');
+    await expect(row(services, 'Fokus Law: plano e módulos').getByRole('link', { name: 'Ver unidade 2ª Vara Modelo' })).toHaveAttribute('href', '/backoffice/empresa?id=CMP_COMARCA&aba=unidades&unidade=LUN_2');
     await expect(row(services, 'Fokus Lead: uso')).toContainText('Sem uso');
 
     const queue = panel(page, 'Consultas aos tribunais, por unidade');

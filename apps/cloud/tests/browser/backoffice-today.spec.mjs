@@ -74,7 +74,7 @@ test('cada assunto leva ao registro em que se resolve', async ({ page }) => {
     const links = rows(page).getByRole('link');
     await expect(links).toHaveCount(5);
     expect(await links.evaluateAll((all) => all.map((link) => link.getAttribute('href')))).toEqual([
-        '/backoffice/empresa?id=CMP_DIAS&aba=contrato', '/backoffice/empresa?id=CMP_COMARCA&aba=unidades', '/backoffice/suporte', '/backoffice/reembolsos?id=RFD_1', '/backoffice/suporte?chamado=142',
+        '/backoffice/empresa?id=CMP_DIAS&aba=contrato', '/backoffice/empresa?id=CMP_COMARCA&aba=unidades&unidade=LUN_2', '/backoffice/suporte', '/backoffice/reembolsos?id=RFD_1', '/backoffice/suporte?chamado=142',
     ]);
     await expect(links.nth(4)).toHaveAccessibleName('Atender chamado de Comarca Modelo');
     await links.nth(4).click();

@@ -939,30 +939,30 @@ function G({ context: e }) {
 	});
 }
 // resources/js/backoffice/team/ticket-form.tsx
-function K({ context: e, companyId: t, action: { busy: n, run: r }, onCreated: i, onCancel: a }) {
-	let { data: o, error: c, retry: l } = s(e, "/backoffice/support/companies", "Não foi possível carregar as empresas."), [f, p] = (0, v.useState)(t), m = o?.data.find(({ id: e }) => e === f)?.units ?? [];
+function K({ context: e, companyId: t, unitId: n, entry: r, action: { busy: i, run: a }, onCreated: o, onCancel: c }) {
+	let { data: l, error: f, retry: p } = s(e, "/backoffice/support/companies", "Não foi possível carregar as empresas."), [m, h] = (0, v.useState)(t), g = l?.data.find(({ id: e }) => e === m)?.units ?? [];
 	return /* @__PURE__ */ (0, j.jsx)(d, {
 		id: "team-ticket-form-title",
 		title: "Abrir chamado",
-		subtitle: "Registre quem pediu ajuda e o que acontece. Não inclua dados de processo, senha ou documento.",
-		children: c ? /* @__PURE__ */ (0, j.jsx)(u, {
-			message: c,
-			onRetry: l
-		}) : o ? /* @__PURE__ */ (0, j.jsxs)("form", {
+		subtitle: `${r ? "O Law só abre com um chamado. Registre o que vai atender e, em seguida, confirme a entrada." : "Registre quem pediu ajuda e o que acontece."} Não inclua dados de processo, senha ou documento.`,
+		children: f ? /* @__PURE__ */ (0, j.jsx)(u, {
+			message: f,
+			onRetry: p
+		}) : l ? /* @__PURE__ */ (0, j.jsxs)("form", {
 			className: "team-form",
 			"aria-labelledby": "team-ticket-form-title",
 			onSubmit: (e) => {
 				e.preventDefault();
 				let t = new FormData(e.currentTarget), n = (e) => String(t.get(e) ?? "").trim();
-				r("/backoffice/support/tickets", {
+				a("/backoffice/support/tickets", {
 					body: {
-						company_id: f,
+						company_id: m,
 						law_unit_id: n("law_unit_id") || null,
 						subject: n("subject"),
 						details: n("details") || null
 					},
 					done: "Chamado aberto.",
-					onDone: ({ ticket: e }) => i(e.id)
+					onDone: ({ ticket: e }) => o(e.id)
 				});
 			},
 			children: [
@@ -973,14 +973,14 @@ function K({ context: e, companyId: t, action: { busy: n, run: r }, onCreated: i
 						className: "fs-form-select",
 						id: "team-ticket-company",
 						name: "company_id",
-						value: f,
-						onChange: (e) => p(e.target.value),
-						autoFocus: !0,
+						value: m,
+						onChange: (e) => h(e.target.value),
+						autoFocus: !n,
 						required: !0,
 						children: [/* @__PURE__ */ (0, j.jsx)("option", {
 							value: "",
 							children: "Escolha a empresa"
-						}), o.data.map(({ id: e, name: t }) => /* @__PURE__ */ (0, j.jsx)("option", {
+						}), l.data.map(({ id: e, name: t }) => /* @__PURE__ */ (0, j.jsx)("option", {
 							value: e,
 							children: t
 						}, e))]
@@ -993,15 +993,16 @@ function K({ context: e, companyId: t, action: { busy: n, run: r }, onCreated: i
 						className: "fs-form-select",
 						id: "team-ticket-unit",
 						name: "law_unit_id",
-						disabled: m.length === 0,
+						defaultValue: m === t ? n : "",
+						disabled: g.length === 0,
 						children: [/* @__PURE__ */ (0, j.jsx)("option", {
 							value: "",
-							children: f && m.length === 0 ? "Sem unidades cadastradas" : "Nenhuma unidade específica"
-						}), m.map(({ id: e, name: t, linked: n }) => /* @__PURE__ */ (0, j.jsx)("option", {
+							children: m && g.length === 0 ? "Sem unidades cadastradas" : "Nenhuma unidade específica"
+						}), g.map(({ id: e, name: t, linked: n }) => /* @__PURE__ */ (0, j.jsx)("option", {
 							value: e,
 							children: n ? t : `${t} (sem ligação com o Law)`
 						}, e))]
-					}, f)]
+					}, m)]
 				}),
 				/* @__PURE__ */ (0, j.jsxs)("label", {
 					className: "backoffice-field",
@@ -1013,6 +1014,7 @@ function K({ context: e, companyId: t, action: { busy: n, run: r }, onCreated: i
 						minLength: 5,
 						maxLength: 160,
 						autoComplete: "off",
+						autoFocus: !!n,
 						required: !0
 					})]
 				}),
@@ -1032,12 +1034,12 @@ function K({ context: e, companyId: t, action: { busy: n, run: r }, onCreated: i
 					children: [/* @__PURE__ */ (0, j.jsx)("button", {
 						className: "fs-btn fs-btn-primary",
 						type: "submit",
-						disabled: n,
-						children: n ? "Enviando…" : "Abrir chamado"
+						disabled: i,
+						children: i ? "Enviando…" : r ? "Abrir chamado e continuar" : "Abrir chamado"
 					}), /* @__PURE__ */ (0, j.jsx)("button", {
 						className: "fs-btn fs-btn-outline-primary",
 						type: "button",
-						onClick: a,
+						onClick: c,
 						children: "Cancelar"
 					})]
 				})
@@ -1258,7 +1260,7 @@ function X({ context: e }) {
 	let r = (0, v.useRef)(new URLSearchParams(location.search)).current, [i, c] = (0, v.useState)("aberto"), [f, p] = (0, v.useState)(1), { data: m, error: h, loading: y, retry: b } = s(e, `/backoffice/support/tickets?${new URLSearchParams({
 		status: i,
 		page: String(f)
-	})}`, "Não foi possível carregar os chamados."), x = g(e, b, "a lista de chamados"), [S, C] = (0, v.useState)(() => Number(r.get("chamado")) || null), [w, T] = (0, v.useState)(!1), [E, D] = (0, v.useState)(() => r.has("empresa")), O = (0, v.useRef)(null), k = (0, v.useRef)(!1);
+	})}`, "Não foi possível carregar os chamados."), x = g(e, b, "a lista de chamados"), [S, C] = (0, v.useState)(() => Number(r.get("chamado")) || null), [w, T] = (0, v.useState)(() => r.has("chamado") && r.has("entrar")), [E, D] = (0, v.useState)(() => r.has("empresa") && (r.has("entrar") ? "entry" : "ticket")), O = (0, v.useRef)(null), k = (0, v.useRef)(!1);
 	(0, v.useEffect)(() => {
 		k.current && !w && document.getElementById("team-ticket-title")?.focus(), k.current = !1;
 	}, [S, w]);
@@ -1267,7 +1269,7 @@ function X({ context: e }) {
 	}, M = () => {
 		D(!1), O.current?.focus();
 	}, N = (e) => {
-		D(!1), c("aberto"), p(1), A(e);
+		D(!1), c("aberto"), p(1), A(e, E === "entry");
 	}, P = m?.law, F = m?.data.find(({ id: e }) => e === S);
 	return /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [
 		/* @__PURE__ */ (0, j.jsx)(a, {
@@ -1280,9 +1282,9 @@ function X({ context: e }) {
 				className: "fs-btn fs-btn-primary",
 				id: "ticket-open",
 				type: "button",
-				"aria-expanded": E,
+				"aria-expanded": E !== !1,
 				onClick: () => {
-					x.clear(), D(!0);
+					x.clear(), D("ticket");
 				},
 				children: [/* @__PURE__ */ (0, j.jsx)("img", {
 					src: "/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png",
@@ -1294,6 +1296,8 @@ function X({ context: e }) {
 		E && /* @__PURE__ */ (0, j.jsx)(K, {
 			context: e,
 			companyId: r.get("empresa") ?? "",
+			unitId: r.get("unidade") ?? "",
+			entry: E === "entry",
 			action: x,
 			onCreated: N,
 			onCancel: M

@@ -207,6 +207,14 @@ class CompanyAdminTest extends TestCase
             // A empresa encontrada abre a ficha dela, não a lista filtrada.
             ->assertJsonPath('groups.0.items.0.href', '/backoffice/empresa?id='.$companyId);
 
+        foreach (['Vara Beta' => 'vara-1', 'Beta sem ligação' => null] as $name => $lawUnit) {
+            DB::table('law_units')->insert(['id' => $units[] = PrefixedUlid::make('LUN'), 'company_id' => $companyId, 'name' => $name, 'status' => 'ativo', 'law_organization_id' => $lawUnit ? 'comarca' : null, 'law_unit_id' => $lawUnit, 'created_by' => DB::table('users')->value('id'), 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $this->actingAs($admin, 'platform')->getJson('/api/backoffice/search?q=Beta')->assertOk()->assertJsonPath('groups.3', ['label' => 'Unidades', 'items' => [
+            ['title' => 'Beta sem ligação', 'subtitle' => 'Unidade de Empresa Beta · Sem ligação com o Law', 'href' => "/backoffice/empresa?id={$companyId}&aba=unidades&unidade={$units[1]}"],
+            ['title' => 'Vara Beta', 'subtitle' => 'Unidade de Empresa Beta', 'href' => "/backoffice/empresa?id={$companyId}&aba=unidades&unidade={$units[0]}"],
+        ]]);
+
         foreach (['platform.companies.view', 'platform.users.view', 'platform.subscriptions.manage'] as $index => $permission) {
             DB::table('platform_role_permissions')->where('platform_role_id', $admin->platform_role_id)
                 ->where('platform_permission_id', DB::table('platform_permissions')->where('code', $permission)->value('id'))->delete();
@@ -217,7 +225,7 @@ class CompanyAdminTest extends TestCase
         }
 
         $this->actingAs($admin, 'platform')->getJson('/api/backoffice/search?q=Beta')
-            ->assertOk()->assertJsonCount(0, 'groups.0.items')->assertJsonCount(0, 'groups.1.items')->assertJsonCount(0, 'groups.2.items')
+            ->assertOk()->assertJsonCount(0, 'groups.0.items')->assertJsonCount(0, 'groups.1.items')->assertJsonCount(0, 'groups.2.items')->assertJsonCount(0, 'groups.3.items')
             ->assertJsonMissing(['title' => 'Empresa Beta'])->assertJsonMissing(['title' => 'Equipe Beta']);
         $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.global_search']);
     }

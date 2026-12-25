@@ -38,7 +38,16 @@ class SupportTickets
             'tickets' => $open->orderByDesc('ticket.id')->limit($limit)->get()->map(fn (object $ticket): array => [
                 'id' => (int) $ticket->id, 'code' => self::code((int) $ticket->id), 'subject' => $ticket->subject, 'unit' => $ticket->unit_name, 'opened_at' => $this->instant($ticket->opened_at),
             ])->all(),
+            // O chamado aberto mais recente de cada unidade, por onde a ficha oferece a entrada no Law.
+            'by_unit' => (object) DB::table('support_tickets')->where('company_id', $companyId)->where('status', self::OPEN)->whereNotNull('law_unit_id')
+                ->groupBy('law_unit_id')->selectRaw('law_unit_id, MAX(id) AS id')->pluck('id', 'law_unit_id')->map(fn (int|string $id): int => (int) $id)->all(),
         ];
+    }
+
+    /** A conta de suporte no Law é a conta com segundo fator vinculada ao administrador (ADR-0003). */
+    public function hasLawAccount(PlatformAdmin $admin): bool
+    {
+        return DB::table('users')->where('platform_admin_id', $admin->id)->exists();
     }
 
     public function find(int $id): object
@@ -84,7 +93,7 @@ class SupportTickets
         $ticket = $this->find($id);
         abort_unless($ticket->status === self::OPEN, 409, 'Este chamado já foi resolvido. Reabra-o para entrar no Fokus Law.');
         abort_unless($this->linked($ticket), 422, 'Este chamado não tem uma unidade ligada ao Fokus Law.');
-        abort_unless(DB::table('users')->where('platform_admin_id', $actor->id)->exists(), 422, 'Sua conta do backoffice não tem uma conta de suporte no Fokus Law. O vínculo é feito em Administradores.');
+        abort_unless($this->hasLawAccount($actor), 422, 'Sua conta do backoffice não tem uma conta de suporte no Fokus Law. O vínculo é feito em Administradores.');
         $origin = $this->lawOrigin();
         abort_unless($origin !== null, 503, 'O endereço do Fokus Law não está configurado neste ambiente.');
         $this->record($id, 'law_entry', $ticket->company_id, $actor, $request, $reason, metadata: ['law_unit_id' => $ticket->unit_id]);

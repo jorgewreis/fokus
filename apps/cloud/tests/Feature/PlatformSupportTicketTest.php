@@ -179,6 +179,24 @@ class PlatformSupportTicketTest extends TestCase
             ->getJson("/api/backoffice/companies/{$this->companyId}/record")->assertOk()->assertJsonPath('support', null);
     }
 
+    public function test_the_company_file_says_how_to_enter_law_from_each_unit(): void
+    {
+        $url = "/api/backoffice/companies/{$this->companyId}/record";
+        $this->assertSame([], $this->getJson($url)->assertOk()->assertJsonPath('support.law_account', false)->json('support.by_unit'));
+        $this->lawAccount();
+        $this->open();
+        $latest = $this->open()->json('ticket.id');
+        $this->postJson(self::URL.'/'.$this->open()->json('ticket.id').'/resolve', ['resolution' => 'Resolvido por telefone.'])->assertOk();
+        $this->open(['law_unit_id' => null])->assertCreated();
+
+        // O chamado aberto mais recente de cada unidade; os resolvidos e os sem unidade não servem para entrar.
+        $this->assertSame([$this->unitId => $latest], $this->getJson($url)->assertOk()->assertJsonPath('support.law_account', true)->json('support.by_unit'));
+
+        DB::table('platform_role_permissions')->where('platform_role_id', $this->admin->platform_role_id)
+            ->where('platform_permission_id', DB::table('platform_permissions')->where('code', 'platform.law_support')->value('id'))->delete();
+        $this->actingAs($this->admin->fresh(), 'platform')->getJson($url)->assertOk()->assertJsonPath('support.law_account', null);
+    }
+
     public function test_support_is_closed_to_the_commercial_role(): void
     {
         $id = $this->open()->json('ticket.id');
