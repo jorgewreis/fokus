@@ -193,7 +193,7 @@ class AuthController extends Controller
 
         return response()->json([
             'user' => $this->userPayload($user), 'companies' => $companies, 'active_company_id' => $companyId,
-            'oidc_pending' => $oidcPending, 'systems' => $this->systemsFor($user),
+            'oidc_pending' => $oidcPending, 'systems' => $this->systemsFor($user, $companyId),
         ]);
     }
 
@@ -211,9 +211,9 @@ class AuthController extends Controller
      *
      * @return list<array{code: string, name: string, url: string}>
      */
-    private function systemsFor(User $user): array
+    private function systemsFor(User $user, ?string $companyId): array
     {
-        $codes = DB::table('company_memberships as membership')
+        $subscribed = DB::table('company_memberships as membership')
             ->join('companies as company', 'company.id', '=', 'membership.company_id')
             ->join('subscriptions as subscription', 'subscription.company_id', '=', 'company.id')
             ->join('products as product', 'product.id', '=', 'subscription.product_id')
@@ -221,7 +221,8 @@ class AuthController extends Controller
             ->where('company.status', 'ativa')->whereNull('company.deleted_at')
             ->where(fn ($query) => SubscriptionAccess::usable($query))
             ->whereIn('product.code', ['law', 'fokus-law', 'lead', 'fokus-lead'])
-            ->distinct()->pluck('product.code')->all();
+            ->distinct()->get(['product.code', 'company.id as company_id']);
+        $codes = $subscribed->pluck('code')->unique()->all();
 
         $systems = [];
         $lawCallback = (string) config('services.fokus_oidc.redirect_uri');
@@ -230,13 +231,29 @@ class AuthController extends Controller
         // Sem o endereço do módulo novo configurado, o Law é o do próprio Cloud. Deixar o sistema de fora da lista
         // fazia quem assina Law e Lead cair no Lead mesmo tendo escolhido o Law (24/12/2026).
         if (array_intersect($codes, ['law', 'fokus-law'])) {
-            $systems[] = ['code' => 'law', 'name' => 'Fokus Law', 'url' => $lawOrigin ? $lawOrigin.'/auth/login' : '/portal/fokus-law'];
+            $lawCompanies = $subscribed->whereIn('code', ['law', 'fokus-law'])->pluck('company_id')->unique()->values()->all();
+            $destination = in_array($companyId, $lawCompanies, true) ? [$companyId] : $lawCompanies;
+            $systems[] = ['code' => 'law', 'name' => 'Fokus Law',
+                'url' => $lawOrigin && $this->allUseNewLaw($destination) ? $lawOrigin.'/auth/login' : '/portal/fokus-law'];
         }
         if (array_intersect($codes, ['lead', 'fokus-lead'])) {
             $systems[] = ['code' => 'lead', 'name' => 'Fokus Lead', 'url' => '/portal/fokus-lead'];
         }
 
         return $systems;
+    }
+
+    /**
+     * O módulo novo do Law atende só empresa com unidade ligada a ele; as demais seguem no Law do Cloud (decisão de
+     * 24/12/2026). Sem empresa escolhida e com empresas dos dois lados, vale o Law do Cloud, que pede a escolha.
+     *
+     * @param  list<string>  $companyIds
+     */
+    private function allUseNewLaw(array $companyIds): bool
+    {
+        return DB::table('law_units')->whereIn('company_id', $companyIds)->where('status', 'ativo')
+            ->whereNotNull('law_organization_id')->whereNotNull('law_unit_id')
+            ->distinct()->count('company_id') === count($companyIds);
     }
 
     public function logout(Request $request, SupportSessionSecurity $supportSecurity)

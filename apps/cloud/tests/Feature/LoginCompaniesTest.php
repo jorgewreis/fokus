@@ -87,6 +87,46 @@ class LoginCompaniesTest extends TestCase
         $this->login($own)->assertOk()->assertJsonPath('active_company_id', $own);
     }
 
+    /** A empresa sem unidade no módulo novo continua no Law do Cloud, mesmo com o endereço do módulo configurado. */
+    public function test_only_a_company_linked_to_the_new_law_module_goes_to_it(): void
+    {
+        config(['services.fokus_oidc.redirect_uri' => 'https://law.example.test/auth/callback']);
+        $user = $this->user();
+        $court = $this->company('Vara Fictícia', '11222333000181');
+        $office = $this->company('Escritório Fictício', '11444777000161');
+        foreach ([$court, $office] as $company) {
+            $this->subscribe($company, 'law');
+            $this->link($user, $company);
+        }
+        $this->lawUnit($user, $court, 'vara-ficticia');
+        $this->lawUnit($user, $office, null);
+
+        $this->login($court)->assertOk()->assertJsonPath('systems.0.url', 'https://law.example.test/auth/login');
+        $this->login($office)->assertOk()->assertJsonPath('systems.0.url', '/portal/fokus-law');
+        $this->login()->assertOk()->assertJsonPath('active_company_id', null)->assertJsonPath('systems.0.url', '/portal/fokus-law');
+    }
+
+    public function test_an_inactive_unit_does_not_send_the_company_to_the_new_law_module(): void
+    {
+        config(['services.fokus_oidc.redirect_uri' => 'https://law.example.test/auth/callback']);
+        $user = $this->user();
+        $court = $this->company('Vara Fictícia', '11222333000181');
+        $this->subscribe($court, 'law');
+        $this->link($user, $court);
+        $this->lawUnit($user, $court, 'vara-ficticia', 'inativo');
+
+        $this->login()->assertOk()->assertJsonPath('systems.0.url', '/portal/fokus-law');
+    }
+
+    private function lawUnit(User $user, string $companyId, ?string $lawUnitId, string $status = 'ativo'): void
+    {
+        DB::table('law_units')->insert([
+            'id' => PrefixedUlid::make('LUN'), 'company_id' => $companyId, 'name' => 'Unidade Fictícia', 'status' => $status,
+            'law_organization_id' => $lawUnitId ? 'org-ficticia' : null, 'law_unit_id' => $lawUnitId,
+            'created_by' => $user->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
     private function login(?string $companyId = null)
     {
         return $this->postJson('/api/auth/login', ['cpf' => '111.444.777-35', 'password' => self::PASSWORD, 'company_id' => $companyId]);
