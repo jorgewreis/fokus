@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Liga a cópia diária do banco do Fokus Lead, faz a primeira agora, remove o MySQL do ensaio REI-105 e confere tudo (REI-751).
+# Liga a cópia diária do banco do Fokus Lead, faz a primeira agora e confere todas as cópias do servidor (REI-751).
 #
 # Rodar como root, a partir de uma cópia do repositório:
 #   bash fokus/deploy/lead/preparar.sh
@@ -16,7 +16,7 @@ for tool in docker systemctl python3; do
   command -v "$tool" >/dev/null || { echo "ERRO: ${tool} não encontrado." >&2; exit 1; }
 done
 
-echo "=== 1. Cópia do Fokus Lead ==="
+echo "=== Cópia do Fokus Lead ==="
 install -d -o root -g root -m 755 "$LIB"
 install -o root -g root -m 644 "$HERE/banco-em-conteiner.sh" "$LIB/banco-em-conteiner.sh"
 install -o root -g root -m 755 "$HERE/copiar-banco.sh" "$LIB/copiar-banco.sh"
@@ -35,16 +35,11 @@ else
 fi
 
 echo
-echo "=== 2. Limpeza do rei105_smoke ==="
-cleaned=1
-bash "$HERE/limpar-ensaio-rei105.sh" || cleaned=0
-
-echo
 bash "$HERE/../law-dev/conferir-copias.sh"
 echo
-if [ "$copied" -eq 1 ] && [ "$cleaned" -eq 1 ]; then
-  echo "TUDO FEITO: cópia do Fokus Lead ligada e rei105_smoke resolvido."
+if [ "$copied" -eq 1 ]; then
+  echo "TUDO FEITO: cópia do Fokus Lead ligada."
 else
-  echo "FALTOU ALGO: veja as partes 1 e 2 acima."
+  echo "FALTOU ALGO: a cópia do Fokus Lead falhou; veja o motivo no começo."
   exit 1
 fi
