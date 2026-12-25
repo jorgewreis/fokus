@@ -44,6 +44,10 @@ describe('conteúdo do resumo', () => {
     const withOffers = { ...content, subscription: { ...content.subscription, offers: { expedicoes: ['Cartório Criminal', 'Gestão de Expedientes'] } } };
     expect(parseSummaryPayload(encode(withOffers))!.subscription.offers).toEqual({ expedicoes: ['Cartório Criminal', 'Gestão de Expedientes'] });
     expect(parseSummaryPayload(encode(content))!.subscription.offers).toEqual({});
+    // O PHP escreve um mapa vazio como lista: o Cloud sem planos com módulos não pode ter o resumo recusado.
+    for (const empty of [[], {}]) {
+      expect(parseSummaryPayload(encode({ ...content, subscription: { ...content.subscription, offers: empty } }))!.subscription.offers).toEqual({});
+    }
     for (const bad of [{ expedicoes: 'Cartório' }, { 'módulo inválido': ['A'] }, { expedicoes: [''] }, ['A']]) {
       expect(parseSummaryPayload(encode({ ...content, subscription: { ...content.subscription, offers: bad } }))).toBeNull();
     }

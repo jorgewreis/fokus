@@ -148,9 +148,9 @@ export function parseSummaryPayload(encoded: string): UnitSummary | null {
 const MAX_OFFER_MODULES = 20;
 const MAX_OFFER_PLANS = 10;
 
-/** Planos por módulo: ausente vale vazio, formato fora do contrato recusa o resumo. */
+/** Planos por módulo: ausente vale vazio, assim como a lista vazia, que é como o PHP escreve um mapa sem itens; outro formato recusa o resumo. */
 function parseOffers(raw: unknown): Record<string, string[]> | null {
-  if (raw === undefined || raw === null) return {};
+  if (raw === undefined || raw === null || (Array.isArray(raw) && raw.length === 0)) return {};
   if (typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).length > MAX_OFFER_MODULES) return null;
   const offers: Record<string, string[]> = {};
   for (const [code, plans] of Object.entries(raw as Record<string, unknown>)) {

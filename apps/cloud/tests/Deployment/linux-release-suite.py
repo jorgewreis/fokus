@@ -55,6 +55,7 @@ from linux_release_common import ROOT, REPORT, guard, environment, php, run, ada
 # Linking a unit to Law from the company record: only active Law units nobody uses, asked of Law through a signed query, one Law unit per Cloud unit, refused without a changed link when Law is unavailable, first delivery and audit, adds 7 tests and at least 40 assertions.
 # Opening a unit in Law from the company record: the latest open ticket of each unit and whether the administrator has a Law account, and units found by the global search, adds 1 test and at least 10 assertions.
 # Notices shown at the top of Law: written, scheduled and ended by the platform team, signed delivery to Law with retry until it confirms, three at a time per audience, own permission and audit, adds 10 tests and at least 90 assertions.
+# Unit summary sent to Law without any plan that includes a module: the offers go as an object, never as an empty list that Law refuses, adds 1 test and 2 assertions.
 EXPECTED_TESTS = 707
 MINIMUM_ASSERTIONS = 5193
 UNIT_TIME_ZONE_TESTS = {'Tests\\Feature\\LawPermissionsTest::test_company_admin_can_change_unit_time_zone_and_non_admin_cannot': 7}

@@ -70,6 +70,8 @@ final class LawUnitSummaryProjection
     public function payload(object $unit): array
     {
         $subscription = $this->subscription((string) $unit->company_id);
+        // Sem planos com módulos, o PHP escreveria uma lista vazia, e o Law espera um objeto: ele recusaria o resumo inteiro (422).
+        $subscription['offers'] = (object) $subscription['offers'];
 
         return [
             'updated_at' => now()->utc()->format('Y-m-d\TH:i:s.v\Z'),
@@ -90,8 +92,7 @@ final class LawUnitSummaryProjection
                 'email' => $unit->institutional_email ?? null,
                 'time_zone' => (string) ($unit->time_zone ?: self::TIMEZONE),
             ],
-            // Sem plano à venda, "offers" seria uma lista vazia no JSON, e o Law só aceita objeto.
-            'subscription' => [...$subscription, 'offers' => (object) $subscription['offers']],
+            'subscription' => $subscription,
         ];
     }
 
