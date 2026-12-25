@@ -1,0 +1,77 @@
+# Gerado por apps/cloud/tools/ci/promote-workflows.py a partir de
+# apps/cloud/.github/workflows/internal-access-recovery.yml. Não edite à mão: altere a fonte
+# revisada e rode o script (o teste test_operational_workflow_promotion.py
+# falha se este arquivo divergir).
+name: Cloud · Recover internal access
+
+# Altera produção: libera o superadministrador bloqueado por senha errada e envia o link de nova senha ao e-mail dele.
+# Só pela develop, com a confirmação digitada e a autorização de Jorge. Não publica nem migra.
+"on":
+  workflow_dispatch:
+    inputs:
+      confirmacao:
+        description: 'Digite exatamente: liberar acesso interno'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: internal-access-recovery
+  cancel-in-progress: false
+
+jobs:
+  recover:
+    defaults:
+      run:
+        working-directory: apps/cloud
+    name: Recover internal access
+    if: github.ref == 'refs/heads/develop' && inputs.confirmacao == 'liberar acesso interno'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Configure SSH
+        id: ssh
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          test -n "$DEPLOY_HOST"
+          test -n "$DEPLOY_PORT"
+          test -n "$DEPLOY_USER"
+          test -n "$DEPLOY_SSH_KEY"
+          test -n "$DEPLOY_KNOWN_HOSTS"
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$(printf '%s' "$DEPLOY_SSH_KEY" | tr -d '\r')" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          if ! ssh-keygen -y -f ~/.ssh/id_ed25519 >/dev/null 2>&1; then
+            echo "DEPLOY_SSH_KEY is not a usable OpenSSH private key. Confirm the secret stores the real key body (gh secret set can drop the trailing newline). The key was not printed." >&2
+            exit 1
+          fi
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ConnectionAttempts=1 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" exit
+
+      - name: Release the account and send the link
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9_./-]+$ ]]
+          [[ "$DEPLOY_PATH" != *..* ]]
+          # O erro do PHP fica fora do registro público; o roteiro diz o motivo sem dados pessoais.
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ConnectionAttempts=1 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "cd '$DEPLOY_PATH/current' && LOG_CHANNEL=stderr php -d display_errors=0 -- '$DEPLOY_PATH/current' 2>/dev/null" < deploy/recuperar-acesso-interno.php
