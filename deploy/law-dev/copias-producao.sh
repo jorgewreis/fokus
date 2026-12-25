@@ -106,10 +106,12 @@ fi
 
 echo; echo "=== 4. Registros ==="
 # Decisão de 16/12/2026: registros só no servidor, rotação diária, 14 dias, comprimidos.
-group="$(id -gn "$SITE_USER")"
-cat >/etc/logrotate.d/law-fokus-prod-api <<CONF
-/home/$SITE_USER/.pm2/logs/*.log {
-    su $SITE_USER $group
+api=/etc/logrotate.d/law-fokus-prod-api
+logs="/home/$SITE_USER/.pm2/logs"
+rotate_as() { # $1 = usuário, $2 = grupo com que o logrotate trabalha
+  cat >"$api" <<CONF
+$logs/*.log {
+    su $1 $2
     daily
     rotate 14
     missingok
@@ -119,26 +121,39 @@ cat >/etc/logrotate.d/law-fokus-prod-api <<CONF
     copytruncate
 }
 CONF
-chmod 644 /etc/logrotate.d/law-fokus-prod-api
+  chmod 644 "$api"
+}
+# Simula como o sistema roda todo dia: com as linhas gerais de /etc/logrotate.conf. Sem elas (o "su" do Ubuntu), as pastas de
+# registros do CloudPanel são recusadas, e a conferência acusaria um erro que não existe.
+rotation_errors() { # $1 = arquivo. Escreve os erros; sem saída, está certo.
+  local general simulated status=0
+  general="$(mktemp)"
+  { grep -vE '^\s*include\s' /etc/logrotate.conf || true; echo "include $1"; } >"$general"
+  simulated="$(logrotate -d "$general" 2>&1)" || status=$?
+  rm -f "$general"
+  grep -iE '^error' <<<"$simulated" | cut -c1-300 || true
+  if [ "$status" -ne 0 ] && ! grep -qiE '^error' <<<"$simulated"; then echo "error: logrotate terminou com o código $status"; fi
+}
+# De preferência com o usuário do site. Se ele não alcança a pasta, como root, do jeito que o Law de testes já faz.
+rotate_as "$SITE_USER" "$(id -gn "$SITE_USER")"
+[ -z "$(rotation_errors "$api")" ] || rotate_as root root
 nginx=/etc/logrotate.d/$SITE_USER
 if [ -f "$nginx" ] && grep -qE '^\s*rotate [0-9]+' "$nginx" && ! grep -qE '^\s*rotate 14\s*$' "$nginx"; then
   install -d -m 700 "$SAVED"; cp -p "$nginx" "$SAVED/"
   sed -i -E 's/^(\s*)rotate [0-9]+/\1rotate 14/' "$nginx"
 fi
-# Simula como o sistema roda todo dia: com as linhas gerais de /etc/logrotate.conf. Sem elas (o "su" do Ubuntu), as pastas de
-# registros do CloudPanel são recusadas, e a conferência acusaria um erro que não existe.
 checked=1
-general="$(mktemp)"
-for file in /etc/logrotate.d/law-fokus-prod-api "$nginx"; do
+for file in "$api" "$nginx"; do
   [ -f "$file" ] || continue
-  { grep -vE '^\s*include\s' /etc/logrotate.conf || true; echo "include $file"; } >"$general"
-  if ! simulated="$(logrotate -d "$general" 2>&1)" || grep -qiE '^error' <<<"$simulated"; then
-    checked=0
-    grep -iE '^error' <<<"$simulated" | head -n 2 | cut -c1-300 || true
-  fi
+  errors="$(rotation_errors "$file")"
+  [ -z "$errors" ] || { checked=0; head -n 2 <<<"$errors"; }
 done
-rm -f "$general"
 if [ "$checked" -eq 1 ]; then echo "Guardados por 14 dias, comprimidos, só no servidor."; else problem "a rotação dos registros tem erro"; fi
+# O PM2 roda com o usuário do site: sem acesso à própria pasta, a publicação do Law não sobe.
+if [ -d "$logs" ] && ! runuser -u "$SITE_USER" -- test -w "$logs"; then
+  problem "o usuário do site não alcança a própria pasta de registros, e isso impediria a publicação"
+  namei -om "$logs" | tail -n +2
+fi
 
 echo; echo "=== 5. Alerta por e-mail ==="
 install -d -m 755 /usr/local/lib/fokus-copias
