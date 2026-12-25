@@ -110,7 +110,7 @@ function checkCopies(context, copies, { running = true, shared = {}, live = [], 
     writeFileSync(join(at('proc', '321'), 'comm'), 'main\n');
     symlinkSync('/usr/sbin/mysqld', join(dir, 'proc', '321', 'exe'));
     symlinkSync(at('dados'), join(dir, 'proc', '321', 'cwd'));
-    writeFileSync(join(dir, 'dados', 'ibdata1'), '');
+    at('dados', 'mysql');
   }
   for (const [database, contents] of Object.entries(copies)) {
     if (running) writeFileSync(join(at('dados', database), 't.ibd'), '');

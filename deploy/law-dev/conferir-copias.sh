@@ -63,15 +63,15 @@ def mysql_folder():
             if os.path.basename(os.readlink(process + '/exe')).split(' ')[0] not in ('mysqld', 'mariadbd'):
                 continue
             mysql_seen = True
-            if os.path.isfile(process + '/cwd/ibdata1'):
+            if os.path.isdir(process + '/cwd/mysql'):
                 return process + '/cwd'
             for handle in os.scandir(process + '/fd'):
                 target = os.readlink(handle.path)
-                if os.path.basename(target) == 'ibdata1':
+                if os.path.basename(target) == 'mysql.ibd':
                     return process + '/root' + os.path.dirname(target)
         except OSError:
             continue
-    return next((path for path in ('/home/mysql', '/var/lib/mysql') if os.path.isfile(path + '/ibdata1')), '/var/lib/mysql')
+    return next((path for path in ('/home/mysql', '/var/lib/mysql') if os.path.isdir(path + '/mysql')), '/var/lib/mysql')
 
 
 # Data, com ou sem hora, ou relógio em segundos, no nome dos arquivos e das pastas de cópia.
