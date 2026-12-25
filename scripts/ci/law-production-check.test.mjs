@@ -45,6 +45,7 @@ test('the backup is proved and the downtime monitor moves to production', (conte
   const run = check(context, { vhost: 'add_header Strict-Transport-Security "max-age=1" always;\naccess_log /x law_private;\naccess_log /x law_private;' });
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.match(run.stdout, /104 tabelas e 2 gatilhos/);
+  assert.match(run.stdout, /Serviço do monitor: uptime\.betterstack\.com\n/);
   assert.match(run.stdout, /SERVIDOR CONFERIDO\./);
   assert.match(run.touches, /url = ".*ficticio"/);
   assert.match(run.systemctl, /enable --now fokus-law-prod-saude\.timer/);
@@ -71,9 +72,25 @@ test('the monitor is found when the schedule only calls a script, and never conf
   assert.match(run.touches, /ficticio"/);
   assert.equal(run.cron, `# Passou para o Law de produção: ${called}`);
 
+  // Outras formas de escrever a mesma coisa: pasta pessoal, endereço em outra linha do arquivo e outro serviço de monitor.
+  const health = '127.0.0.1:3401/health/ready';
+  for (const [cron, more] of [
+    [`*/5 * * * * root curl -fsS ${health} && curl -fsS "$(cat ~/.monitor)"\n`, { 'root/.monitor': `${MONITOR}\n` }],
+    [`*/5 * * * * root curl -fsS ${health} && curl -fsS "$(<$HOME/.monitor)"\n`, { 'root/.monitor': `${MONITOR}\n` }],
+    [`*/5 * * * * root curl -fsS ${health} &&\n curl -fsS ${MONITOR}\n`, {}],
+    [`*/5 * * * * root curl -fsS ${health} && curl https://hc.exemplo.com/ficticio\n`, {}],
+  ]) {
+    const other = check(context, { cron, files: more });
+    assert.match(other.touches, /ficticio"/, cron + other.stdout);
+    assert.doesNotMatch(other.cron, /^[^#\n]/m);
+  }
+
   const lost = check(context, { cron: called, files: { ...files, 'root/.saude.env': 'PORTA=3401\n' } });
   assert.match(lost.stdout, /\/etc\/cron\.d\/fokus-saude, linha 1, com 0 endereço/);
   assert.equal(lost.cron, called);
+  const hidden = check(context, { cron: `*/5 * * * * root curl -fsS ${health} && avisa AbCdEfGhIjKlMnOpQrStUvWx1234 /root/.nada\n` });
+  assert.match(hidden.stdout, /avisa \*\*\* \/root\/\.nada/);
+  assert.match(hidden.stdout, /\/root\/\.nada: não existe/);
 });
 
 test('the lines for the CloudPanel are exact, and a refused nginx file is taken back', (context) => {

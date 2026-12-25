@@ -62,6 +62,7 @@ else
   else
     echo "O monitor de queda vigia hoje o Law de testes. Ele passará a"
     echo "vigiar o de produção; o de testes fica sem alerta de queda."
+    host="${url#*://}"; echo "Serviço do monitor: ${host%%[/?]*}"
     answer=""; read -rp "Digite sim para mudar: " answer || true
     if [ "${answer,,}" != sim ]; then
       echo "Nada mudou no alerta."; missing+=("ligar o alerta de queda da produção")
@@ -70,7 +71,9 @@ else
       if turn_on; then
         # Só depois de a produção responder pelo monitor: assim ele nunca fica sem ninguém. A cópia fica em /root.
         saved="$ROOT/.fokus-etapa8-$(date +%Y%m%d-%H%M%S)"; install -d -m 700 "$saved"; cp -p "$schedule" "$saved/"
-        sed -i "${line}s/^/# Passou para o Law de produção: /" "$schedule"
+        # Linha 0: o agendamento ocupa o arquivo inteiro.
+        if [ "$line" -eq 0 ]; then target='/^[^#]/'; else target="$line"; fi
+        sed -i "${target}s/^/# Passou para o Law de produção: /" "$schedule"
         echo "Ligado: confere a produção a cada 5 minutos."
       else
         rm -f "$CONF"; missing+=("entender por que o alerta de queda não respondeu. O do Law de testes continua como estava")
