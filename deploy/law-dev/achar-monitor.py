@@ -3,8 +3,8 @@
 O endereço do monitor pode estar na própria linha do cron ou num arquivo que ela chama. Por isso a busca segue os caminhos
 citados na linha e, uma vez mais, os citados nesses arquivos.
 
-Saída: "ok<TAB>arquivo<TAB>número da linha<TAB>endereço", para quem chamou, nunca para a tela. Linha 0 quer dizer o arquivo
-inteiro: o endereço está em outra linha dele. Sem um único resultado, sai com código 1 e escreve no erro padrão a linha que cita
+Saída: "ok<TAB>arquivo<TAB>linhas do monitor, com vírgula<TAB>endereço", para quem chamou, nunca para a tela. Só entram a linha que
+consulta o Law de testes e a que avisa o monitor; os outros agendamentos do arquivo ficam de fora. Sem um único resultado, sai com código 1 e escreve no erro padrão a linha que cita
 a porta do Law de testes, com endereços e códigos cobertos.
 """
 import glob, os, re, sys
@@ -58,9 +58,11 @@ for file in files:
         everything = follow(expanded)
         if PORT.search(everything):
             # O monitor das cópias é outro e fica de fora.
-            urls, where = {u for u in URL.findall(everything) if u not in backup}, number
+            urls, where = {u for u in URL.findall(everything) if u not in backup}, [number]
             if not urls and '/cron.d/' in file:
-                urls, where = {u for u in URL.findall('\n'.join(row for _, row in rows)) if u not in backup}, 0
+                urls, where = {u for u in URL.findall('\n'.join(row for _, row in rows)) if u not in backup}, [number]
+                # Uma definição (NOME=endereço) não roda nada e pode ficar; uma linha que chama o endereço, não.
+                where += [n for n, row in rows if n != number and any(u in row for u in urls) and not re.match(r'\s*\w+\s*=', row)]
             hints.append('%s, linha %d, com %d endereço(s) de monitor:' % (file[len(root):], number, len(urls)))
             hints.append(covered(line))
             if any(u in everything for u in backup):
@@ -69,7 +71,8 @@ for file in files:
                 hints.append('%s: %s' % (cited, 'existe' if os.path.exists(root + cited) else 'não existe'))
             found += [(file, where, u) for u in urls]
 if len(found) == 1:
-    print('ok\t%s\t%d\t%s' % found[0])
+    file, where, url = found[0]
+    print('ok\t%s\t%s\t%s' % (file, ','.join(map(str, where)), url))
     sys.exit(0)
 for unit in glob.glob(root + '/etc/systemd/system/*.service'):
     if PORT.search(follow(read(unit))):

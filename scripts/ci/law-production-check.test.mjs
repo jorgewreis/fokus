@@ -85,6 +85,12 @@ test('the monitor is found when the schedule only calls a script, and never conf
     assert.doesNotMatch(other.cron, /^[^#\n]/m);
   }
 
+  // Os outros agendamentos do mesmo arquivo continuam.
+  const mixed = `AVISO=${MONITOR}\n*/5 * * * * root curl -fsS ${health} && curl -fsS $AVISO\n0 2 * * * root /usr/local/sbin/copia\n`;
+  const kept = check(context, { cron: mixed });
+  assert.match(kept.touches, /ficticio"/);
+  assert.equal(kept.cron, mixed.replace('*/5', '# Passou para o Law de produção: */5'));
+
   const lost = check(context, { cron: called, files: { ...files, 'root/.saude.env': 'PORTA=3401\n' } });
   assert.match(lost.stdout, /\/etc\/cron\.d\/fokus-saude, linha 1, com 0 endereço/);
   assert.equal(lost.cron, called);

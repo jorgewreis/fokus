@@ -71,9 +71,7 @@ else
       if turn_on; then
         # Só depois de a produção responder pelo monitor: assim ele nunca fica sem ninguém. A cópia fica em /root.
         saved="$ROOT/.fokus-etapa8-$(date +%Y%m%d-%H%M%S)"; install -d -m 700 "$saved"; cp -p "$schedule" "$saved/"
-        # Linha 0: o agendamento ocupa o arquivo inteiro.
-        if [ "$line" -eq 0 ]; then target='/^[^#]/'; else target="$line"; fi
-        sed -i "${target}s/^/# Passou para o Law de produção: /" "$schedule"
+        for number in ${line//,/ }; do sed -i "${number}s/^/# Passou para o Law de produção: /" "$schedule"; done
         echo "Ligado: confere a produção a cada 5 minutos."
       else
         rm -f "$CONF"; missing+=("entender por que o alerta de queda não respondeu. O do Law de testes continua como estava")
