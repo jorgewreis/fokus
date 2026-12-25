@@ -4,10 +4,10 @@
 #
 # Rodar como root, a partir de uma cópia do repositório:
 #   bash site-producao.sh conferir   só lê: não cria, não altera e não reinicia nada
-#   bash site-producao.sh criar      confere, cria o que falta e confere de novo
+#   bash site-producao.sh criar      confere, pede um "sim", cria o que falta e confere de novo
 #
-# Feito para ser digitado no celular: não pergunta nada, gera as senhas aqui e nunca as mostra. Pode ser repetido: se parar
-# no meio, a próxima execução continua com as mesmas senhas, guardadas até o fim em /root/.fokus-prod-criacao (modo 600).
+# Feito para ser digitado no celular: gera aqui as senhas da produção e nunca as mostra. A do administrador do MySQL vem do
+# CloudPanel; se o banco a recusar, é pedida no terminal, sem aparecer nem ser gravada. Pode ser repetido: se parar no meio, a próxima execução continua com as mesmas senhas, guardadas até o fim em /root/.fokus-prod-criacao (modo 600).
 # Não toca no DEV, no site antigo, no nginx nem na configuração do MySQL.
 set -euo pipefail
 
@@ -18,7 +18,7 @@ command -v python3 >/dev/null || { echo "ERRO: python3 não encontrado." >&2; ex
 HERE="$(cd "$(dirname "$0")" && pwd)"
 export MODE HERE
 exec python3 - <<'PY'
-import json, os, pwd, re, secrets, shlex, shutil, socket, stat, subprocess, sys, tempfile, urllib.request
+import getpass, json, os, pwd, re, secrets, shlex, shutil, socket, stat, subprocess, sys, tempfile, urllib.request
 
 env = os.environ
 MODE, HERE = env['MODE'], env['HERE']
@@ -193,6 +193,35 @@ for user, password in logins:
         admin, root = user, password
         break
 logins, attempts = None, len(logins)
+
+
+def ask(prompt, secret=False):
+    """Pergunta no terminal de quem rodou o comando; sem terminal, segue sem resposta."""
+    try:
+        with open('/dev/tty', 'w') as screen, open('/dev/tty') as keyboard:
+            if secret:
+                return getpass.getpass(prompt)
+            screen.write(prompt)
+            screen.flush()
+            return keyboard.readline().strip()
+    except (OSError, EOFError):
+        return ''
+
+
+if not ok:
+    print('\nO banco recusou a senha guardada no CloudPanel.\nDigite a senha atual do root do MySQL.'
+          '\nEla não aparece na tela nem é gravada.\nPara desistir, só confirme em branco.', flush=True)
+    for attempt in range(3):
+        typed = ask('Senha: ', secret=True)
+        if not typed:
+            break
+        ok, text = mysql('root', typed, QUESTION)
+        if ok:
+            admin, root = 'root', typed
+            break
+        print('O banco recusou esta senha.', flush=True)
+    typed = None
+    print(flush=True)
 numbers = text.split('\t') if ok else []
 ok = ok and len(numbers) == 7
 line('Entrada no MySQL', 'ok' if ok else 'falhou')
@@ -208,7 +237,7 @@ binlog, trust, base, tables, migr_hosts, app_hosts, _ = (int(n) for n in numbers
 if ok and admin != 'root':
     problems.append('o administrador do MySQL se chama %s, e não root' % admin)
 if not ok:
-    problems.append('não consegui entrar no MySQL com a senha do CloudPanel')
+    problems.append('não consegui entrar no MySQL')
 
 done = bool(home) and not missing_files(shared)
 resuming = os.path.isfile(RESUME)
@@ -232,6 +261,11 @@ if MODE == 'conferir':
     sys.exit(0)
 if done and not resuming:
     print('\nRESULTADO: já estava criado. Nada foi alterado.')
+    sys.exit(0)
+
+print('\nTudo pronto. Serão criados o banco, as contas, as\npastas e as senhas da produção. O resto não muda.', flush=True)
+if ask('Digite sim para criar: ').lower() != 'sim':
+    print('\nRESULTADO: cancelado. Nada foi alterado.')
     sys.exit(0)
 
 if resuming:
