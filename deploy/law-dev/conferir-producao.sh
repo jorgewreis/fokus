@@ -14,12 +14,14 @@ ROOT="${FOKUS_ROOT:-/root}"
 SBIN="${FOKUS_SBIN:-/usr/local/sbin}"
 UNITS="${SYSTEMD_UNITS:-/etc/systemd/system}"
 CRON="${CRON_ROOT:-}"
+NGINX="${NGINX_CONF_D:-/etc/nginx/conf.d}"
 SITE_USER=law-fokus-prod
 SITE_HOME="${SITE_HOME:-/home/$SITE_USER}"
 VHOST="${NGINX_VHOST:-/etc/nginx/sites-enabled/law.fokuscloud.com.br.conf}"
 CONF="$ROOT/.fokus-alerta-law-prod.env"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-missing=()
+missing=(); lines=()
+notes="$(mktemp)"; trap 'rm -f "$notes"' EXIT
 
 die() { echo "PAROU: $*"; exit 1; }
 [ $# -eq 0 ] || { echo "Uso: bash $0" >&2; exit 2; }
@@ -39,9 +41,6 @@ else
 fi
 
 echo; echo "=== 2. Alerta de queda ==="
-# O monitor de hoje é tocado por um agendamento que consulta a API do Law de testes (porta 3401).
-TEST_LINE='^[^#].*(127\.0\.0\.1|localhost):3401/health.*https://'
-schedules() { grep -lE "$TEST_LINE" "$CRON"/etc/crontab "$CRON"/etc/cron.d/* "$CRON"/var/spool/cron/crontabs/* 2>/dev/null || true; }
 turn_on() {
   install -m 755 "$HERE/alerta-queda.sh" "$SBIN/fokus-law-prod-saude"
   install -m 644 "$HERE/systemd/fokus-law-prod-saude.service" "$HERE/systemd/fokus-law-prod-saude.timer" "$UNITS/"
@@ -52,11 +51,13 @@ turn_on() {
 if [ -s "$CONF" ]; then
   if turn_on; then echo "Já estava ligado: confere a produção a cada 5 minutos."; else missing+=("entender por que o alerta de queda não respondeu"); fi
 else
-  mapfile -t files < <(schedules)
-  url=""
-  if [ "${#files[@]}" -eq 1 ]; then url="$(grep -E "$TEST_LINE" "${files[0]}" | grep -oE "https://[^[:space:]\"'\\;|&<>)]+" | sort -u)"; fi
-  if [ -z "$url" ] || [ "$(wc -l <<<"$url")" -ne 1 ]; then
+  schedule=""; line=""; url=""
+  if match="$(python3 -I "$HERE/achar-monitor.py" "$CRON" "$ROOT/.fokus-alerta-copias.env" 2>"$notes")"; then
+    IFS=$'\t' read -r _ schedule line url <<<"$match"
+  fi
+  if [ -z "$url" ]; then
     echo "Não achei, sozinho, o agendamento do monitor do Law de testes."
+    cat "$notes"
     missing+=("localizar o monitor de queda. Me mande esta tela")
   else
     echo "O monitor de queda vigia hoje o Law de testes. Ele passará a"
@@ -68,8 +69,8 @@ else
       ( umask 077; printf 'ALERT_URL=%q\n' "$url" >"$CONF" )
       if turn_on; then
         # Só depois de a produção responder pelo monitor: assim ele nunca fica sem ninguém. A cópia fica em /root.
-        saved="$ROOT/.fokus-etapa8-$(date +%Y%m%d-%H%M%S)"; install -d -m 700 "$saved"; cp -p "${files[0]}" "$saved/"
-        sed -i -E "/${TEST_LINE//\//\\/}/s/^/# Passou para o Law de produção: /" "${files[0]}"
+        saved="$ROOT/.fokus-etapa8-$(date +%Y%m%d-%H%M%S)"; install -d -m 700 "$saved"; cp -p "$schedule" "$saved/"
+        sed -i "${line}s/^/# Passou para o Law de produção: /" "$schedule"
         echo "Ligado: confere a produção a cada 5 minutos."
       else
         rm -f "$CONF"; missing+=("entender por que o alerta de queda não respondeu. O do Law de testes continua como estava")
@@ -83,16 +84,38 @@ echo; echo "=== 3. Registros e site ==="
 leaks="$( { cat "$SITE_HOME"/.pm2/logs/fokus-law-*.log 2>/dev/null || true; } | grep -cE \
   '[0-9]{3}\.[0-9]{3}\.[0-9]{3}-[0-9]{2}|[0-9]{7}-[0-9]{2}\.[0-9]{4}\.[0-9]\.[0-9]{2}\.[0-9]{4}|"(cookie|set-cookie|authorization|x-csrf-token)":"[^["]' || true)"
 if [ "${leaks:-0}" -eq 0 ]; then echo "Registros do sistema: sem CPF, processo ou sessão."; else missing+=("examinar $leaks linhas dos registros com dado que não deveria estar lá"); fi
+# O formato do registro sem endereços completos é uma definição geral do nginx, sem efeito até o vhost usá-la.
+defined() { nginx -T 2>/dev/null | grep -E '^[[:space:]]*log_format[[:space:]]+law_private' >/dev/null; }
+format=1
+if ! defined; then
+  target="$NGINX/fokus-law-log-privado.conf"
+  if [ -d "$NGINX" ] && [ ! -e "$target" ] && install -m 644 "$HERE/nginx-log-privado.conf" "$target"; then
+    if ! nginx -t >/dev/null 2>&1 || ! defined; then rm -f "$target"; format=0; fi
+  else
+    format=0
+  fi
+fi
 if [ ! -r "$VHOST" ]; then
   missing+=("conferir o vhost, que não está onde eu esperava")
 else
   vhost="$(sed 's/#.*//' "$VHOST")"
-  if grep -qi 'add_header[[:space:]]*Strict-Transport-Security' <<<"$vhost"; then echo "Conexão segura obrigatória: ligada."
-  else missing+=("no Vhost, exigir conexão segura (HSTS), seção 13 do guia"); fi
-  if grep -qE 'access_log[^;]*law_private' <<<"$vhost"; then echo "Registro de acessos: sem endereços completos."
-  else missing+=("no Vhost, usar o registro de acessos sem endereços completos, seção 2 do guia"); fi
+  if grep -i 'add_header[[:space:]]*Strict-Transport-Security' <<<"$vhost" >/dev/null; then echo "Conexão segura obrigatória: ligada."
+  else lines+=('add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;'); fi
+  # Vale para o site inteiro: um registro comum que sobre, em qualquer bloco, ainda guardaria endereços completos.
+  logs="$(grep -oE 'access_log[[:space:]][^;]*;' <<<"$vhost" || true)"
+  if [ -n "$logs" ] && ! grep -vE 'law_private;|access_log[[:space:]]+off;' <<<"$logs" >/dev/null; then echo "Registro de acessos: sem endereços completos."
+  elif [ "$format" -eq 0 ]; then missing+=("preparar o registro de acessos sem endereços completos: o nginx não aceitou a definição")
+  else
+    log="$(grep -oE 'access_log[[:space:]]+/[^[:space:];]+' <<<"$vhost" | awk 'NR == 1 { print $2 }' || true)"
+    lines+=("access_log ${log:-/var/log/nginx/law-prod.log} law_private;" "error_log /dev/null;")
+  fi
+  if [ "${#lines[@]}" -gt 0 ]; then
+    missing+=("no CloudPanel, Vhost de law.fokuscloud.com.br, trocar {{nginx_access_log}} e {{nginx_error_log}} pelas linhas abaixo")
+  fi
 fi
 
 echo
 if [ "${#missing[@]}" -eq 0 ]; then echo "SERVIDOR CONFERIDO."
-else echo "CONFERIDO, com pendências:"; printf -- '- %s.\n' "${missing[@]}"; fi
+else echo "CONFERIDO, com pendências:"; printf -- '- %s.\n' "${missing[@]}"
+  if [ "${#lines[@]}" -gt 0 ]; then echo; printf '%s\n' "${lines[@]}"; fi
+fi
