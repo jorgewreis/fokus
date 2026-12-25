@@ -44,7 +44,7 @@ class PlatformSupportTicketTest extends TestCase
     public function test_a_ticket_is_opened_for_a_company_and_one_of_its_units(): void
     {
         $id = $this->open(['subject' => 'Expedições não aparece no menu', 'details' => 'A pessoa de CPF 111.444.777-35 não vê o módulo.'])
-            ->assertCreated()->assertJsonPath('ticket.code', 'CH-0001')->json('ticket.id');
+            ->assertCreated()->assertJsonPath('ticket.code', fn (string $code): bool => preg_match('/^CH-\d{4,}$/', $code) === 1)->json('ticket.id');
 
         $this->getJson(self::URL)->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('meta.total', 1)
             ->assertJsonPath('data.0.subject', 'Expedições não aparece no menu')
@@ -53,10 +53,11 @@ class PlatformSupportTicketTest extends TestCase
             ->assertJsonPath('data.0.unit', ['id' => $this->unitId, 'name' => '2ª Vara Sintética', 'linked' => true])
             ->assertJsonMissingPath('data.0.details');
         $this->getJson(self::URL.'/'.$id)->assertOk()
+            ->assertJsonPath('ticket.code', $this->code($id))
             ->assertJsonPath('ticket.details', 'A pessoa de CPF [documento/cartão redigido] não vê o módulo.')
             ->assertJsonPath('ticket.opened_by', 'Equipe Sintética')
             ->assertJsonPath('history.0.action', 'backoffice.support_ticket_opened');
-        $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.support_ticket_opened', 'support_ticket' => 'CH-0001', 'company_id' => $this->companyId, 'platform_admin_id' => $this->admin->id]);
+        $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.support_ticket_opened', 'support_ticket' => $this->code($id), 'company_id' => $this->companyId, 'platform_admin_id' => $this->admin->id]);
     }
 
     public function test_the_unit_must_belong_to_the_company_and_the_company_must_exist(): void
@@ -91,22 +92,22 @@ class PlatformSupportTicketTest extends TestCase
     public function test_the_list_shows_how_many_law_entries_the_person_already_used(): void
     {
         $account = $this->lawAccount();
-        $this->open();
-        $this->open(['law_unit_id' => null]);
+        $linked = $this->code($this->open()->json('ticket.id'));
+        $noUnit = $this->code($this->open(['law_unit_id' => null])->json('ticket.id'));
         Http::swap(new Factory);
         Http::fake(['*' => Http::response(['limit' => 5, 'accesses' => [
-            ['organization_id' => 'comarca-sintetica', 'unit_id' => 'vara-1', 'ticket' => 'CH-0001', 'count' => 2],
-            ['organization_id' => 'outra-comarca', 'unit_id' => 'vara-1', 'ticket' => 'CH-0001', 'count' => 5],
+            ['organization_id' => 'comarca-sintetica', 'unit_id' => 'vara-1', 'ticket' => $linked, 'count' => 2],
+            ['organization_id' => 'outra-comarca', 'unit_id' => 'vara-1', 'ticket' => $linked, 'count' => 5],
         ]])]);
 
         $response = $this->getJson(self::URL)->assertOk()->assertJsonPath('law', ['account' => true, 'limit' => 5]);
 
-        $this->assertSame(['CH-0002' => null, 'CH-0001' => 2], array_column($response->json('data'), 'law_entries', 'code'));
+        $this->assertSame([$noUnit => null, $linked => 2], array_column($response->json('data'), 'law_entries', 'code'));
         Http::assertSentCount(1);
         Http::assertSent(fn ($request): bool => $request->url() === 'http://law.test/internal/support-ticket-accesses'
-            && $request->data() === ['issuer' => 'https://cloud.test', 'subject' => $account, 'tickets' => ['CH-0001']]
+            && $request->data() === ['issuer' => 'https://cloud.test', 'subject' => $account, 'tickets' => [$linked]]
             && hash_equals(LawInternalSignature::sign(str_repeat('s', 40), $request->header('x-fokus-timestamp')[0], $request->header('x-fokus-nonce')[0],
-                '/internal/support-ticket-accesses', ['https://cloud.test', $account, 'CH-0001']), $request->header('x-fokus-signature')[0]));
+                '/internal/support-ticket-accesses', ['https://cloud.test', $account, $linked]), $request->header('x-fokus-signature')[0]));
     }
 
     public function test_the_list_still_opens_when_the_law_does_not_answer(): void
@@ -132,8 +133,8 @@ class PlatformSupportTicketTest extends TestCase
 
         $this->assertSame('https://law.example.test/auth/support', $address);
         parse_str($fragment, $values);
-        $this->assertSame(['organizationId' => 'comarca-sintetica', 'unitId' => 'vara-1', 'ticket' => 'CH-0001', 'reason' => 'Conferir o módulo do plano'], $values);
-        $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.support_ticket_law_entry', 'support_ticket' => 'CH-0001', 'reason' => 'Conferir o módulo do plano', 'platform_admin_id' => $this->admin->id]);
+        $this->assertSame(['organizationId' => 'comarca-sintetica', 'unitId' => 'vara-1', 'ticket' => $this->code($id), 'reason' => 'Conferir o módulo do plano'], $values);
+        $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.support_ticket_law_entry', 'support_ticket' => $this->code($id), 'reason' => 'Conferir o módulo do plano', 'platform_admin_id' => $this->admin->id]);
     }
 
     public function test_entering_the_law_needs_an_open_ticket_with_a_linked_unit_and_a_configured_address(): void
@@ -165,7 +166,7 @@ class PlatformSupportTicketTest extends TestCase
 
     public function test_the_company_file_shows_its_open_tickets(): void
     {
-        $this->open();
+        $open = $this->open()->json('ticket.id');
         $resolved = $this->open()->json('ticket.id');
         $this->postJson(self::URL."/{$resolved}/resolve", ['resolution' => 'Resolvido por telefone.'])->assertOk();
         $other = $this->company('Outra Comarca');
@@ -173,7 +174,7 @@ class PlatformSupportTicketTest extends TestCase
 
         $this->getJson("/api/backoffice/companies/{$this->companyId}/record")->assertOk()
             ->assertJsonPath('support.open', 1)->assertJsonCount(1, 'support.tickets')
-            ->assertJsonPath('support.tickets.0.code', 'CH-0001')->assertJsonPath('support.tickets.0.unit', '2ª Vara Sintética');
+            ->assertJsonPath('support.tickets.0.code', $this->code($open))->assertJsonPath('support.tickets.0.unit', '2ª Vara Sintética');
 
         $this->actingAs($this->platformAdmin('administrador_comercial'), 'platform')
             ->getJson("/api/backoffice/companies/{$this->companyId}/record")->assertOk()->assertJsonPath('support', null);
@@ -251,6 +252,12 @@ class PlatformSupportTicketTest extends TestCase
         $this->assertDatabaseHas('platform_audit_events', ['action' => 'customer.mfa_recovery_refused', 'reason' => 'A pessoa não fez este pedido.', 'company_id' => $this->companyId]);
         $refuse(['reason' => 'A pessoa não fez este pedido.'])->assertNotFound();
         $this->postJson("/api/backoffice/mfa-recuperacao/{$id}/aprovar", ['identity_check' => 'Ligação para o ramal da unidade.'])->assertNotFound();
+    }
+
+    /** O número vem do banco: no MySQL ele continua de um teste para o outro, porque desfazer a transação não o devolve. */
+    private function code(int $id): string
+    {
+        return sprintf('CH-%04d', $id);
     }
 
     private function open(array $data = [])

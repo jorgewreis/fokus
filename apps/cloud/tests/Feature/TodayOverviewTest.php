@@ -153,6 +153,7 @@ class TodayOverviewTest extends TestCase
 
     public function test_services_are_summed_up_and_the_law_answers_for_both_deliveries(): void
     {
+        config(['services.mercado_pago.access_token' => null]);
         $company = $this->company('Comarca Sintética');
         $this->unit($company, 'Parada');
 
