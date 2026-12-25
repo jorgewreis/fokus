@@ -101,14 +101,16 @@ else
   vhost="$(sed 's/#.*//' "$VHOST")"
   if grep -i 'add_header[[:space:]]*Strict-Transport-Security' <<<"$vhost" >/dev/null; then echo "Conexão segura obrigatória: ligada."
   else lines+=('add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;'); fi
-  if [ "$(grep -cE 'access_log[^;]*law_private' <<<"$vhost" || true)" -ge 2 ]; then echo "Registro de acessos: sem endereços completos."
+  # Vale para o site inteiro: um registro comum que sobre, em qualquer bloco, ainda guardaria endereços completos.
+  logs="$(grep -oE 'access_log[[:space:]][^;]*;' <<<"$vhost" || true)"
+  if [ -n "$logs" ] && ! grep -vE 'law_private;|access_log[[:space:]]+off;' <<<"$logs" >/dev/null; then echo "Registro de acessos: sem endereços completos."
   elif [ "$format" -eq 0 ]; then missing+=("preparar o registro de acessos sem endereços completos: o nginx não aceitou a definição")
   else
     log="$(grep -oE 'access_log[[:space:]]+/[^[:space:];]+' <<<"$vhost" | awk 'NR == 1 { print $2 }' || true)"
     lines+=("access_log ${log:-/var/log/nginx/law-prod.log} law_private;" "error_log /dev/null;")
   fi
   if [ "${#lines[@]}" -gt 0 ]; then
-    missing+=("no CloudPanel, Vhost de law.fokuscloud.com.br, acrescentar dentro dos dois blocos, location / e location /api/, as linhas abaixo")
+    missing+=("no CloudPanel, Vhost de law.fokuscloud.com.br, trocar {{nginx_access_log}} e {{nginx_error_log}} pelas linhas abaixo")
   fi
 fi
 

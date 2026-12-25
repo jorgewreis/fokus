@@ -81,6 +81,9 @@ test('the lines for the CloudPanel are exact, and a refused nginx file is taken 
   const run = check(context, { vhost });
   assert.match(run.stdout, /add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;\naccess_log \/home\/law\/logs\/access\.log law_private;\nerror_log \/dev\/null;/);
   assert.match(run.format, /log_format law_private/);
+  // Um registro comum esquecido em qualquer bloco ainda guardaria endereços completos.
+  const partial = check(context, { vhost: 'access_log /x main;\nlocation / { access_log /x law_private; }' });
+  assert.match(partial.stdout, /trocar \{\{nginx_access_log\}\}/);
   for (const nginx of ['recusa', 'ignora']) {
     const refused = check(context, { vhost, nginx });
     assert.equal(refused.format, '');
