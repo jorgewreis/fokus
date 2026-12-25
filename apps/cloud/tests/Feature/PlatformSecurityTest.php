@@ -16,6 +16,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class PlatformSecurityTest extends TestCase
@@ -491,6 +493,51 @@ class PlatformSecurityTest extends TestCase
         $this->assertSame(64, strlen($invitation->token_hash));
     }
 
+    public function test_a_new_password_by_link_goes_straight_to_the_authenticator_code(): void
+    {
+        $admin = $this->admin();
+        $secret = $this->enroll($admin);
+
+        $this->newPasswordByLink($admin)->assertOk()->assertJsonPath('mfa_required', true)->assertJsonPath('mfa_method', 'totp')->assertJsonMissingPath('secret');
+        $this->assertGuest('platform');
+
+        $this->postJson('/api/backoffice/auth/verify-mfa', ['code' => Totp::codeAt($secret)])->assertOk()->assertJsonPath('admin.id', $admin->id);
+        $this->assertAuthenticatedAs($admin, 'platform');
+    }
+
+    public function test_a_new_password_by_link_does_not_open_a_blocked_account(): void
+    {
+        $admin = $this->admin();
+        $secret = $this->enroll($admin);
+        $admin->forceFill(['manual_blocked_at' => now(), 'blocked_reason' => 'Notebook perdido.'])->save();
+
+        $this->newPasswordByLink($admin)->assertOk()->assertJsonMissingPath('mfa_required');
+        $this->postJson('/api/backoffice/auth/verify-mfa', ['code' => Totp::codeAt($secret)])->assertUnauthorized();
+        $this->assertNotNull($admin->fresh()->manual_blocked_at);
+    }
+
+    public function test_failures_before_a_new_password_by_link_no_longer_count_towards_the_block(): void
+    {
+        $admin = $this->admin();
+        $this->enroll($admin);
+        $wrong = fn () => $this->postJson('/api/backoffice/auth/login', ['email' => $admin->email, 'password' => 'SenhaErrada!2026']);
+        foreach (range(1, 5) as $failure) {
+            app(PlatformSecurity::class)->recordAttempt($admin, $admin->email, request(), 'password_failed');
+        }
+        $this->travel(11)->minutes();
+        $this->newPasswordByLink($admin)->assertOk();
+        $this->travel(1)->minutes();
+
+        $wrong()->assertUnprocessable();
+        $this->assertNull($admin->fresh()->manual_blocked_at);
+
+        foreach (range(1, 4) as $failure) {
+            $this->travel(11)->minutes();
+            $wrong()->assertUnprocessable();
+        }
+        $this->assertNotNull($admin->fresh()->manual_blocked_at);
+    }
+
     public function test_invitation_activation_sets_the_recipient_password_and_consumes_the_token(): void
     {
         $admin = $this->admin('administrador_comercial');
@@ -655,6 +702,15 @@ class PlatformSecurityTest extends TestCase
     private function admin(string $role = 'superadministrador'): PlatformAdmin
     {
         return PlatformAdmin::create(['id' => PrefixedUlid::make('PAD'), 'name' => 'Equipe Fokus', 'email' => $role === 'superadministrador' ? 'super'.PlatformAdmin::count().'@example.test' : 'comercial'.PlatformAdmin::count().'@example.test', 'password' => Hash::make('SenhaInterna!2026'), 'status' => 'ativo', 'platform_role_id' => PlatformRole::where('code', $role)->value('id'), 'email_verified_at' => now()]);
+    }
+
+    /** Cria outra senha pelo link de uso único, como a pessoa faria ao abrir o e-mail. */
+    private function newPasswordByLink(PlatformAdmin $admin): TestResponse
+    {
+        $token = Str::random(64);
+        DB::table('platform_admin_invitations')->insert(['id' => PrefixedUlid::make('PAI'), 'platform_admin_id' => $admin->id, 'invited_by_platform_admin_id' => $admin->id, 'token_hash' => hash('sha256', $token), 'expires_at' => now()->addHour(), 'created_at' => now(), 'updated_at' => now()]);
+
+        return $this->postJson('/api/backoffice/auth/activate-invitation', ['token' => $token, 'password' => 'NovaSenhaSegura!2026', 'password_confirmation' => 'NovaSenhaSegura!2026']);
     }
 
     /** Gera o segredo TOTP do administrador como o primeiro login faria. */

@@ -97,8 +97,19 @@
 
   if (new URLSearchParams(window.location.search).get("acesso") === "administrativo") {
     const url = new URL(window.location.href);
+    // A pessoa acabou de criar a senha pelo link: o servidor já a conferiu e só falta o código.
+    const awaitingCode = url.searchParams.get("etapa") === "codigo";
     url.searchParams.delete("acesso");
+    url.searchParams.delete("etapa");
     window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
-    window.requestAnimationFrame(open);
+    window.requestAnimationFrame(() => {
+      open();
+      if (!awaitingCode) return;
+      login.hidden = true;
+      mfa.hidden = false;
+      lost.hidden = false;
+      showMessage("Digite o código de 6 dígitos do aplicativo autenticador.");
+      mfa.querySelector("input").focus();
+    });
   }
 })();

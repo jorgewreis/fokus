@@ -734,6 +734,11 @@
 .platform-access-card input:focus { border-color: #8b6a3d; outline: 2px solid rgb(139 106 61 / 25%); outline-offset: 2px; }
 .platform-access-card form button { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; padding: 13px 14px; border: 0; background: #242723; color: #f6f1e8; font: 700 11px "Google Sans", sans-serif; letter-spacing: .08em; text-align: left; cursor: pointer; }
 .platform-access-card form button:hover, .platform-access-card form button:focus-visible { background: #8b6a3d; color: #fff; }
+.platform-access-card .password-field { position: relative; display: block; }
+.platform-access-card .password-field input { padding-right: 48px; }
+.platform-access-card form .password-eye { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 44px !important; inline-size: 44px !important; height: 44px; min-height: 44px; margin: 0; padding: 0; background: none; color: #4f524e; }
+.platform-access-card form .password-eye:hover, .platform-access-card form .password-eye:focus-visible { background: none; color: #242723; }
+.platform-access-card .password-eye[aria-pressed="false"] svg:last-child, .platform-access-card .password-eye[aria-pressed="true"] svg:first-of-type { display: none; }
 .totp-enroll { display: grid; gap: 10px; margin-bottom: 14px; }
 .totp-enroll[hidden], .totp-panel[hidden] { display: none; }
 .totp-step { display: flex; gap: 10px; align-items: center; color: #4f524e; font-size: 11px; font-weight: 700; letter-spacing: .08em; }

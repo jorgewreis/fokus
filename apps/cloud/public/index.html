@@ -35,7 +35,7 @@
         <!-- -- -- STYLE-MODULES -->
         <link
             rel="stylesheet"
-            href="assets/css/modules/showcase/showcase.css?v=20261210-mfa-self-reset"
+            href="assets/css/modules/showcase/showcase.css?v=20261225-nova-senha"
         />
         <link rel="stylesheet" href="/assets/css/modules/showcase/law-offer.css?v=20260929-law-offer-v1" />
         <link rel="stylesheet" href="/marketing/motion.css?v=20261125-motion-v1" />
@@ -128,7 +128,14 @@
                         <label for="platform-access-email">E-mail</label>
                         <input id="platform-access-email" name="email" type="email" autocomplete="username" required />
                         <label for="platform-access-password">Senha</label>
-                        <input id="platform-access-password" name="password" type="password" autocomplete="current-password" required />
+                        <span class="password-field">
+                            <input id="platform-access-password" name="password" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required />
+                            <button class="password-eye" type="button" data-password-eye aria-controls="platform-access-password" aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha">
+                                <!-- Ícones eye e eye-off do Fokus Icons (fokus-styles). -->
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+                                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>
+                            </button>
+                        </span>
                         <button type="submit">Continuar</button>
                     </form>
                     <form data-platform-access-mfa hidden>
@@ -225,7 +232,8 @@
         <script src="/assets/js/law-public-summary.js?v=20261123-marketing-copy-v1" defer></script>
         <script src="assets/js/libs/qrcode-generator.js?v=1.4.4"></script>
         <script src="assets/js/platform-totp-enroll.js?v=20261210-totp-enroll1"></script>
-        <script src="assets/js/platform-access.js?v=20261210-mfa-self-reset"></script>
+        <script src="assets/js/password-eye.js?v=20261225-nova-senha"></script>
+        <script src="assets/js/platform-access.js?v=20261225-nova-senha"></script>
         <script src="/marketing/motion.js?v=20261125-motion-v1" defer></script>
     </body>
 </html>
