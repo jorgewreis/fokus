@@ -4,6 +4,8 @@
 # Rodar como root, a partir de uma cópia do repositório, depois de site-producao.sh criar:
 #   bash login-producao.sh conferir   só lê: não cria, não altera e não reinicia nada
 #   bash login-producao.sh criar      confere, pede um "sim", muda e confere de novo
+#   bash login-producao.sh ligar      etapa 7, chamado por ligar-producao.sh: grava as duas senhas internas com que o Cloud
+#                                     e o Law conversam no próprio servidor (lotações e convites). Cancelado, termina com 3.
 #
 # O que "criar" muda:
 #   - gera a chave que assina o login, legível só pelo PHP do site, se ainda não houver uma;
@@ -17,7 +19,7 @@
 set -euo pipefail
 
 MODE="${1:-}"
-case "$MODE" in conferir|criar) ;; *) echo "Uso: bash $0 conferir|criar" >&2; exit 2 ;; esac
+case "$MODE" in conferir|criar|ligar) ;; *) echo "Uso: bash $0 conferir|criar" >&2; exit 2 ;; esac
 [ "$(id -u)" -eq 0 ] || { echo "ERRO: rode como root." >&2; exit 1; }
 command -v python3 >/dev/null || { echo "ERRO: python3 não encontrado." >&2; exit 1; }
 export MODE
@@ -33,6 +35,8 @@ HOMES, PHP_DIR = env.get('HOMES', '/home'), env.get('PHP_DIR', '/etc/php')
 LAW_USER = env.get('SITE_USER', 'law-fokus-prod')
 LAW_SHARED = '%s/%s/law-modulo/shared' % (HOMES, LAW_USER)
 LOCAL = env.get('LOCAL_ADDRESS', '127.0.0.1')
+LAW_API = env.get('LAW_API', 'http://127.0.0.1:3411')
+STAGE = 7 if MODE == 'ligar' else 4
 BACKUPS = env.get('BACKUP_PARENT', '/root')
 CLIENT, NEW_KEY_ID = 'fokus-law-web', 'fokus-cloud-2026-12'
 DISCOVERY = '/.well-known/openid-configuration'
@@ -206,7 +210,7 @@ def law_sees(key_id):
     return 'não' if not answers[0] else 'sim' if all(answers) else 'só sem cache'
 
 
-print('=== Fokus Law, etapa 4: %s ===' % MODE, flush=True)
+print('=== Fokus Law, etapa %d: %s ===' % (STAGE, MODE), flush=True)
 
 # Onde fica o Fokus Cloud de produção
 bases = set()
@@ -255,14 +259,30 @@ line('Law de produção', 'não preparado' if not law_ready else 'endereço cert
 if not law_ready:
     problems.append('falta a etapa 3 (site-producao.sh criar)')
 
+# Etapa 7: uma senha para o Cloud avisar o Law das lotações e outra para o Law convidar pessoas pelo Cloud. As que já valem
+# dos dois lados ficam.
+link = {}
+if MODE == 'ligar' and law_ready:
+    api = settings(law_files[1])
+    for name in ('LAW_UNIT_PROJECTION_SECRET', 'LAW_SERVICE_SECRET'):
+        same = current.get(name) == api.get(name) and len(api.get(name, '')) >= 32
+        link[name] = api[name] if same else secrets.token_hex(32)
+    link_cloud = {'LAW_API_URL': LAW_API, 'LAW_OIDC_ISSUER': ISSUER, **link}
+    link_law = {'LAW_CLOUD_SERVICE_URL': ISSUER, 'LAW_CLOUD_PORTAL_URL': ISSUER + '/portal/fokus-law', **link}
+    link_done = all(current.get(k) == v for k, v in link_cloud.items()) and all(api.get(k) == v for k, v in link_law.items())
+    line('Cloud e Law ligados', yes(link_done))
+    if not cloud_done or not law_done:
+        problems.append('falta a etapa 4 (login-producao.sh criar)')
+
 # Com o login cadastrado, uma empresa já ligada ao Law novo iria para ele, que ainda não tem versão publicada.
 count = ("require $argv[1].'/vendor/autoload.php'; $app = require $argv[1].'/bootstrap/app.php';"
          "$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();"
          "echo 'LIGADAS='.Illuminate\\Support\\Facades\\DB::table('law_units')->whereNotNull('law_unit_id')"
          "->whereNotNull('law_organization_id')->where('status', 'ativo')->count();")
 php = 'php' + pools[0][len(PHP_DIR):].split('/')[1]
-_, out = run('sudo', '-u', pwd.getpwuid(os.stat(config).st_uid).pw_name, env.get('PHP_BIN') or (php if shutil.which(php) else 'php'),
-             '-d', 'display_errors=0', '-r', count, release)
+PHP = ('sudo', '-u', pwd.getpwuid(os.stat(config).st_uid).pw_name, env.get('PHP_BIN') or (php if shutil.which(php) else 'php'),
+       '-d', 'display_errors=0', '-r')
+_, out = run(*PHP, count, release)
 linked = re.search(r'LIGADAS=(\d+)', out)
 line('Empresas no Law novo', linked[1] if linked else 'não consegui ler')
 if not linked:
@@ -283,7 +303,10 @@ if not opened:
 
 if problems:
     stop('Nada foi alterado. ' + '; '.join(problems) + '.')
-if MODE == 'conferir' or (cloud_done and law_done):
+if MODE == 'ligar' and link_done:
+    print('\nRESULTADO: Cloud e Law já estavam ligados. Nada foi alterado.')
+    sys.exit(0)
+if MODE == 'conferir' or (MODE == 'criar' and cloud_done and law_done):
     if not cloud_done or not law_done:
         print('\nRESULTADO: pronto para criar.')
     else:
@@ -302,12 +325,13 @@ if MODE == 'conferir' or (cloud_done and law_done):
         print('Falta: ' + item + '.')
     sys.exit(0)
 
-print('\nTudo pronto. Será mudada só a parte do login do\nLaw na configuração do Fokus Cloud, com cópia do\nque existe hoje. Se algo falhar, volta sozinho.', flush=True)
+print('\nTudo pronto. Será mudada só a parte %s do\nLaw na configuração do Fokus Cloud, com cópia do\nque existe hoje. Se algo falhar, volta sozinho.'
+      % ('da ligação' if link else 'do login'), flush=True)
 if ask('Digite sim para mudar: ').lower() != 'sim':
     print('\nRESULTADO: cancelado. Nada foi alterado.')
-    sys.exit(0)
+    sys.exit(3 if link else 0)
 
-backup = '%s/.fokus-etapa4-%s' % (BACKUPS, time.strftime('%Y%m%d-%H%M%S'))
+backup = '%s/.fokus-etapa%d-%s' % (BACKUPS, STAGE, time.strftime('%Y%m%d-%H%M%S'))
 os.mkdir(backup, 0o700)
 originals = {}
 for number, path in enumerate([config] + law_files):
@@ -328,6 +352,16 @@ def change(path, values):
     written[path] = text
 
 
+def linked_up():
+    """O Cloud enxerga a ligação? Só responde sim ou não; nenhum valor sai do PHP."""
+    code = ("require $argv[1].'/vendor/autoload.php'; $app = require $argv[1].'/bootstrap/app.php';"
+            "$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); $law = config('services.law_api');"
+            "echo 'LIGACAO='.(int) ($law['url'] === $argv[2] && $law['issuer'] === $argv[3]"
+            " && strlen($law['projection_secret']) >= 32 && strlen($law['service_secret']) >= 32"
+            " && $law['projection_secret'] !== $law['service_secret']);")
+    return 'LIGACAO=1' in run(*PHP, code, release, LAW_API, ISSUER)[1]
+
+
 def restore():
     """Desfaz só o que esta execução escreveu, e só se ninguém mexeu depois."""
     kept = []
@@ -340,7 +374,10 @@ def restore():
 
 
 try:
-    if not has_key:
+    if link:
+        change(law_files[1], link_law)
+        change(config, link_cloud)
+    elif not has_key:
         folder = base + '/shared/oidc'
         os.makedirs(folder, exist_ok=True)
         os.chown(folder, php_user.pw_uid, php_user.pw_gid)
@@ -355,16 +392,19 @@ try:
         # O PHP do site precisa conseguir ler a chave; confere só isso, sem mostrar nada.
         if run('sudo', '-u', php_user.pw_name, 'test', '-r', target)[0]:
             raise RuntimeError('o PHP do site não consegue ler a chave')
-    line('Chave de assinatura', 'ok')
-    change(config, wanted)
-    for path in law_files:
-        change(path, {'CLOUD_OIDC_ISSUER': ISSUER})
+    if not link:
+        line('Chave de assinatura', 'ok')
+        change(config, wanted)
+        for path in law_files:
+            change(path, {'CLOUD_OIDC_ISSUER': ISSUER})
     time.sleep(1)
     after = health(before)
     changed = [name for name in before if after[name] != before[name]]
     if changed:
         raise RuntimeError('mudou o que não devia: ' + ', '.join(changed))
     line('Fokus Cloud como antes', 'sim')
+    if link and not linked_up():
+        raise RuntimeError('o Cloud não reconheceu a ligação')
     if not signing(key_id):
         raise RuntimeError('o Cloud não publicou a chave do login')
     if not known_client():
@@ -377,6 +417,9 @@ except BaseException as error:  # qualquer erro, até o cancelamento pelo teclad
     line('Configuração anterior', 'de volta, tudo como antes' if back == before and not kept else 'DE VOLTA, MAS CONFIRA O SITE')
     stop('%s: %s.' % ('A mudança foi desfeita' if written else 'Nada foi alterado', error if isinstance(error, RuntimeError) else type(error).__name__))
 
+if link:
+    print('\nRESULTADO: Cloud e Law ligados.')
+    sys.exit(0)
 if opened:
     outside = law_sees(key_id)
     line('O Law enxerga o login', outside)
