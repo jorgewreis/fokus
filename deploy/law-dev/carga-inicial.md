@@ -42,7 +42,7 @@ Topo do arquivo:
 | Campo | Valor |
 |---|---|
 | `version` | `1` |
-| `issuer` | emissor do Cloud do ambiente: `https://dev.fokuscloud.com.br` no DEV, `https://fokuscloud.com.br` em produção |
+| `issuer` | emissor do Cloud do ambiente: `https://dev.fokuscloud.com.br` no DEV, `https://www.fokuscloud.com.br` em produção |
 | `organizationId`, `unitId` | `tjba` e `1vcrime-ilheus` |
 
 Uma linha da planilha vira um item de lista:

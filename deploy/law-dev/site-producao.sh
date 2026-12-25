@@ -295,7 +295,7 @@ answers = [root] + [passwords[MIGR]] * (2 if migr_hosts < 2 else 0) + [passwords
 step(1, 'Banco e contas', 'create-dev-database.sh', '\n'.join(answers) + '\n', {})
 step(2, 'Pastas, PM2 e segredos', 'prepare-server.sh', '\n'.join([passwords[APP]] * 2 + [passwords[MIGR]] * 2) + '\n',
      {'SITE_USER': USER, 'BASE': '/home/%s/law-modulo' % USER, 'WEB_ORIGIN': 'https://law.fokuscloud.com.br',
-      'CLOUD_ISSUER': 'https://fokuscloud.com.br', 'API_PORT': API_PORT, 'WEB_PORT': WEB_PORT})
+      'CLOUD_ISSUER': 'https://www.fokuscloud.com.br', 'API_PORT': API_PORT, 'WEB_PORT': WEB_PORT})
 
 print('\n3/3 Conferindo...', flush=True)
 failures = []

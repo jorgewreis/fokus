@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dá a uma conta do Fokus Cloud DEV acesso à unidade da Vara no módulo (banco fokus_dev).
 # Rodar como root no VPS: bash provision-member.sh   (pede a senha do root do MySQL e o e-mail)
-# Assinatura (REI-927): LAW_ENV=prod CLOUD_ISSUER=https://fokuscloud.com.br CLOUD_DB=<banco do Cloud de produção> \
+# Assinatura (REI-927): LAW_ENV=prod CLOUD_ISSUER=https://www.fokuscloud.com.br CLOUD_DB=<banco do Cloud de produção> \
 #   bash provision-member.sh   (a unidade padrão é a 1ª Vara; outra usa ORG, ORG_NAME, UNIT e UNIT_NAME)
 # O vínculo por CPF é gravado pelo próprio módulo no primeiro login (claim assinado do Cloud).
 set -euo pipefail
