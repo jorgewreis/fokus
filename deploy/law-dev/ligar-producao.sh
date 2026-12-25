@@ -80,11 +80,12 @@ CONF
 fi
 
 echo; echo "=== 4. Endereço $DOMAIN ==="
+# Sem "grep -q": ele fecha a saída ao achar, e com pipefail isso pareceria "não achei".
 serves() { # $1 = domínio. Arquivos do nginx que respondem por ele.
   local file
   for file in "$VHOSTS"/*; do
     [ -f "$file" ] || continue
-    if sed 's/#.*//' "$file" | tr '\n' ' ' | grep -oE 'server_name[^;]*;' | tr -s ' ;\t' '\n' | grep -qxF "$1"; then echo "$file"; fi
+    if sed 's/#.*//' "$file" | tr '\n' ' ' | grep -oE 'server_name[^;]*;' | tr -s ' ;\t' '\n' | grep -xF "$1" >/dev/null; then echo "$file"; fi
   done
 }
 mapfile -t files < <(serves "$DOMAIN")
@@ -92,9 +93,9 @@ if [ "${#files[@]}" -ne 1 ]; then
   die "esperava um site do CloudPanel com esse endereço e achei ${#files[@]}."
 fi
 ports() { sed 's/#.*//' "${files[0]}" | grep -oE 'proxy_pass[[:space:]]+https?://(127\.0\.0\.1|localhost):[0-9]+' | grep -oE '[0-9]+$' | sort -u | paste -sd' '; }
-now="$(ports)"
+now="$(ports || true)"
 site="$(basename "${files[0]}" .conf)"
-if serves "$TEST_DOMAIN" | grep -qxF "${files[0]}"; then
+if serves "$TEST_DOMAIN" | grep -xF "${files[0]}" >/dev/null; then
   echo "Este site também atende $TEST_DOMAIN, o Law de testes."
   missing+=("separar os dois endereços no CloudPanel. NÃO mude as portas: isso derrubaria o Law de testes")
 elif [ "$now" = "3410 3411" ]; then

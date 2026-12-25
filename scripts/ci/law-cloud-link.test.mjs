@@ -134,6 +134,8 @@ test('the address check protects the test system', (context) => {
   const { screen } = shared.run();
   assert.match(screen, /NÃO mude as portas/);
   assert.doesNotMatch(screen, /apontar para as portas/);
+  const named = server(context, { vhosts: { 'law.conf': 'upstream law { server 127.0.0.1:3400; }\nserver { server_name law.fokuscloud.com.br; location / { proxy_pass http://law; } }\n' } });
+  assert.match(named.run().screen, /Portas de hoje: nenhuma\n[^]*apontar para as portas 3410/);
   const none = server(context, { vhosts: { 'outro.conf': vhost('xlaw.fokuscloud.com.br', 1, 2) } });
   assert.match(none.run().screen, /achei 0/);
 });
