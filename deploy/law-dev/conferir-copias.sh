@@ -20,6 +20,9 @@ VAR, PROC = env.get('VAR_BACKUPS', '/var/backups'), env.get('PROC_DIR', '/proc')
 MAIL = env.get('ROOT_MAIL', '/var/mail/root')
 SYSTEM = {'mysql', 'sys', 'performance_schema', 'information_schema'}
 LATE_HOURS = 36
+# Bancos de ambientes de teste, sem cópia por decisão: aparecem na lista, mas não contam como problema.
+# rei105_smoke (contêiner rei105-dev-db) parece ser o do site de testes da Vara, dev.ios1vcrime.com.br: está em uso, não remover.
+TESTS = {'fokuscloud_dev', 'fokus_dev_restore_ensaio', 'rei105_smoke'}
 TOPICS = ('db:backup', 'fokus-law-offsite', 'fokus-law', 'certbot', 'clpctl', 'unattended-upgrades')
 now = time.time()
 warnings = []
@@ -207,8 +210,8 @@ for process, folder, contained in servers:
         own = {name for name in inside if name not in databases and glob.glob('%s/fokus-lead/%s-*.sql.gz' % (VAR, glob.escape(name)))}
         databases.update((name, inside[name]) for name in own)
         names = sorted(set(inside) - own)
-        if names:
-            warnings.append('há um MySQL separado, em contêiner, com %s, fora da cópia automática' % ', '.join(names))
+        if set(names) - TESTS:
+            warnings.append('há um MySQL separado, em contêiner, com %s, fora da cópia automática' % ', '.join(sorted(set(names) - TESTS)))
 
 # Cópias existentes, de qualquer origem
 pattern = re.compile(r'\.sql(\.gz)?$')
@@ -230,9 +233,9 @@ print()
 for name in sorted((set(databases) - set(freshest)) | set(newest)):
     if name not in newest:
         empty = not databases[name]
-        note = ' (fora da cópia do painel)' if name in ignored else ''
+        note = ' (banco de testes)' if name in TESTS else ' (fora da cópia do painel)' if name in ignored else ''
         print('%s\n   %s' % (name, 'sem cópia, mas ainda está vazio' if empty else 'SEM NENHUMA CÓPIA' + note), flush=True)
-        if not empty:
+        if not empty and name not in TESTS:
             warnings.append('%s não tem nenhuma cópia' % name)
         continue
     found = sorted(copies[name], key=lambda item: os.path.getmtime(item[1]))

@@ -274,3 +274,9 @@ test('a container database with its own daily copy is checked like the others', 
   const broken = checkCopies(context, { alfa: [COMPLETE] }, { container: 'fokuslead', lead: '' });
   assert.match(broken, /a última cópia de fokuslead está incompleta/);
 });
+
+test('test databases without a backup are listed but are not a problem', (context) => {
+  const output = checkCopies(context, { alfa: [COMPLETE] }, { live: ['mysql', 'fokuscloud_dev'], container: 'rei105_smoke' });
+  assert.match(output, /MySQL em contêiner: +rei105_smoke/);
+  assert.match(output, /todas as cópias em dia e inteiras/);
+});
