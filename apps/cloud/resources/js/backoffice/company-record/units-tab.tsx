@@ -1,17 +1,21 @@
+import type { PageContext } from '../page-context';
 import { count, moment } from '../shared/format';
 import { deliveryLabel, moduleContract, moduleState, unitState } from './format';
 import { Empty, Panel, Status } from '../shared/parts';
-import type { CompanyRecord, LawUnit } from './types';
+import { LinkUnit } from './link-unit';
+import type { CompanyRecord, LawUnit, LawUnitOption } from './types';
 
 interface Props {
+    context: PageContext;
     record: CompanyRecord;
     selected: LawUnit | undefined;
     sending: string | null;
     onSelect: (unit: LawUnit) => void;
     onResend: (unit: LawUnit) => void;
+    onLink: (unit: LawUnit, option: LawUnitOption) => Promise<boolean>;
 }
 
-export function UnitsTab({ record, selected, sending, onSelect, onResend }: Props) {
+export function UnitsTab({ context, record, selected, sending, onSelect, onResend, onLink }: Props) {
     const { units, enabled } = record.law;
     if (!selected) {
         return <Panel id="company-record-units" title="Unidades no Fokus Law"><Empty>Esta empresa ainda não tem unidades do Fokus Law.</Empty></Panel>;
@@ -63,8 +67,10 @@ export function UnitsTab({ record, selected, sending, onSelect, onResend }: Prop
                 </div>
             </Panel>
 
-            {selected.state === 'sem_vinculo' ? (
-                <Panel id="company-record-modules" title={selected.name}><Empty>Esta unidade existe no Cloud, mas ainda não foi ligada a uma unidade do Law. Sem a ligação, nada é enviado.</Empty></Panel>
+            {selected.state === 'sem_vinculo' && canResend && selected.status === 'ativo' ? (
+                <LinkUnit key={selected.id} context={context} companyId={record.company.id} unit={selected} busy={sending !== null} onLink={onLink} />
+            ) : selected.state === 'sem_vinculo' ? (
+                <Panel id="company-record-modules" title={selected.name}><Empty>Esta unidade existe no Cloud, mas ainda não foi ligada a uma unidade do Law. Sem a ligação, nada é enviado.{selected.status !== 'ativo' && ' Reative a unidade para ligá-la.'}</Empty></Panel>
             ) : (
                 <div className="backoffice-columns">
                     <Panel id="company-record-modules" title={`Módulos da ${selected.name}`} subtitle="A situação no contrato e, ao lado, o que o Law já recebeu.">

@@ -8,7 +8,7 @@ import { LoadError, PageLink, Status } from '../shared/parts';
 import { PaymentsTab } from './payments-tab';
 import { PeopleTab } from './people-tab';
 import { SummaryTab } from './summary-tab';
-import type { CompanyRecord as Record, LawUnit } from './types';
+import type { CompanyRecord as Record, LawUnit, LawUnitOption } from './types';
 import { UnitsTab } from './units-tab';
 import { errorText } from '../shared/use-request';
 
@@ -59,6 +59,8 @@ export function CompanyRecord({ context, companyId }: { context: PageContext; co
         const target = tabs.at(next % tabs.length);
         if (target) openTab(target.id, true);
     };
+    const replaceUnit = (unit: LawUnit) => setLoad((current) => current.state !== 'ready' ? current
+        : { state: 'ready', record: { ...current.record, law: { ...current.record.law, units: current.record.law.units.map((item) => item.id === unit.id ? unit : item) } } });
     const resend = async (unit: LawUnit) => {
         setSending(unit.id);
         setResult(null);
@@ -66,12 +68,38 @@ export function CompanyRecord({ context, companyId }: { context: PageContext; co
         try {
             const response = await context.api.request<{ accepted: boolean; unit: LawUnit }>(`/backoffice/companies/${encodeURIComponent(companyId)}/law-units/${encodeURIComponent(unit.id)}/resend`, { method: 'POST' });
             if (context.signal.aborted) return;
-            setLoad((current) => current.state !== 'ready' ? current : { state: 'ready', record: { ...current.record, law: { ...current.record.law, units: current.record.law.units.map((item) => item.id === unit.id ? response.unit : item) } } });
+            replaceUnit(response.unit);
             setResult(response.accepted
                 ? { ok: true, text: `O Law recebeu os dados da ${unit.name}.` }
                 : { ok: false, text: `O Law não confirmou todos os dados da ${unit.name}. Veja o motivo em Últimos envios.` });
         } catch (error) {
             if (!context.signal.aborted) setResult({ ok: false, text: errorText(error, 'Não foi possível reenviar agora.') });
+        } finally {
+            if (!context.signal.aborted) setSending(null);
+        }
+    };
+    const link = async (unit: LawUnit, option: LawUnitOption) => {
+        setSending(unit.id);
+        setResult(null);
+        setSelectedId(unit.id);
+        try {
+            const response = await context.api.request<{ accepted: boolean; unit: LawUnit }>(`/backoffice/companies/${encodeURIComponent(companyId)}/law-units/${encodeURIComponent(unit.id)}/link`, { method: 'POST', body: { law_unit: option.id } });
+            if (context.signal.aborted) return true;
+            replaceUnit(response.unit);
+            const linked = `${unit.name} foi ligada à unidade ${option.name} (${option.organization}) do Law`;
+            setResult(response.accepted
+                ? { ok: true, text: `${linked}, que já recebeu o plano e os acessos.` }
+                : { ok: false, text: `${linked}, mas ele não confirmou todos os dados. Veja o motivo em Últimos envios e reenvie.` });
+            // O formulário deu lugar aos módulos: o foco segue para o título do mesmo painel.
+            requestAnimationFrame(() => document.getElementById('company-record-modules')?.focus());
+            return true;
+        } catch (error) {
+            if (context.signal.aborted) return false;
+            // 503 também vem do servidor antes de qualquer alteração. Nos demais erros internos, a ligação pode ter sido feita.
+            const status = (error as { status?: number }).status;
+            const refused = status === 503 || (status && status < 500 && status !== 408);
+            setResult({ ok: false, text: refused ? errorText(error, 'O servidor recusou a ligação.') : 'Não houve confirmação do servidor. Recarregue a ficha e confira a unidade antes de tentar de novo.' });
+            return false;
         } finally {
             if (!context.signal.aborted) setSending(null);
         }
@@ -127,7 +155,7 @@ export function CompanyRecord({ context, companyId }: { context: PageContext; co
                         onOpenPayments={tabs.some(({ id }) => id === 'pagamentos') ? () => openTab('pagamentos', true) : null}
                     />
                 )}
-                {tab === 'unidades' && <UnitsTab record={record} selected={selected} sending={sending} onSelect={(unit) => setSelectedId(unit.id)} onResend={(unit) => void resend(unit)} />}
+                {tab === 'unidades' && <UnitsTab context={context} record={record} selected={selected} sending={sending} onSelect={(unit) => setSelectedId(unit.id)} onResend={(unit) => void resend(unit)} onLink={link} />}
                 {tab === 'contrato' && <ContractTab context={context} record={record} />}
                 {tab === 'pagamentos' && <PaymentsTab context={context} companyId={companyId} />}
                 {tab === 'pessoas' && <PeopleTab context={context} companyId={companyId} />}

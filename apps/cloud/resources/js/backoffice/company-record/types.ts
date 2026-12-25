@@ -29,6 +29,10 @@ export interface LawUnit {
     deliveries: Delivery[];
 }
 
+/** Unidade ativa do Law que ainda não está ligada a nenhuma do Cloud. */
+export interface LawUnitOption { id: string; name: string; organization: string; people: number }
+export interface LawUnitOptions { state: 'normal' | 'sem_configuracao' | 'sem_resposta' | 'recusado'; linked: number; units: LawUnitOption[] }
+
 export interface Subscription {
     id: string;
     product_name: string;

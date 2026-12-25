@@ -55,6 +55,7 @@ const auditAction: Record<string, string> = {
     'backoffice.company_created': 'Empresa cadastrada', 'backoffice.company_updated': 'Cadastro da empresa alterado',
     'backoffice.company_status_changed': 'Situação da empresa alterada', 'backoffice.company_viewed': 'Ficha da empresa aberta',
     'backoffice.company_people_viewed': 'Pessoas da empresa consultadas', 'backoffice.external_user_invited': 'Pessoa convidada',
+    'backoffice.law_unit_linked': 'Unidade ligada ao Law',
     'backoffice.law_unit_resent': 'Dados da unidade reenviados ao Law', 'backoffice.payment_viewed': 'Pagamento consultado',
     'backoffice.refund_requested': 'Reembolso solicitado', 'backoffice.refund_viewed': 'Reembolso consultado',
     'backoffice.reconciliation_detail_viewed': 'Conciliação consultada', 'backoffice.subscription_viewed': 'Assinatura consultada',

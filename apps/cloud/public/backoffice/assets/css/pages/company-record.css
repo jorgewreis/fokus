@@ -26,6 +26,13 @@ html[data-role="admin"] .company-record-silent {
     margin-top: -20px;
 }
 
+/* O tema dá 10px a todo aviso com !important; aqui ele alinha com os painéis. */
+html[data-role="admin"] .company-record-page > .fs-alert {
+    align-self: stretch;
+    width: auto;
+    margin: 0 !important;
+}
+
 html[data-role="admin"] .company-record-notice {
     display: flex;
     flex-wrap: wrap;
@@ -126,4 +133,31 @@ html[data-role="admin"] .company-record-page .fs-btn[aria-disabled="true"] {
     cursor: progress;
     /* O fokus.css tira o clique de aria-disabled; sem isto, um segundo clique perde o foco. */
     pointer-events: auto;
+}
+
+/* Ligar ao Law: a unidade, o que a escolha significa e o botão. */
+html[data-role="admin"] .company-record-link {
+    display: grid;
+    gap: 12px;
+    justify-items: start;
+    max-width: 560px;
+    padding: 4px 20px 20px;
+}
+html[data-role="admin"] .company-record-link .backoffice-field {
+    width: 100%;
+}
+html[data-role="admin"] .company-record-link p {
+    margin: 0;
+    color: var(--bo-ink-soft);
+    font-size: 13px;
+    line-height: 20px;
+}
+@container backoffice-list (max-width: 719px) {
+    html[data-role="admin"] .company-record-link {
+        padding-inline: 16px;
+    }
+    /* Em cartão, a unidade sem ação não mostra o rótulo sozinho. */
+    html[data-role="admin"] .company-record-page .fs-table td:empty {
+        display: none;
+    }
 }
