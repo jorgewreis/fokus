@@ -1,0 +1,9 @@
+[Unit]
+Description=Fokus: conferência diária das cópias às 04:00 de Salvador
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 America/Bahia
+Persistent=true
+
+[Install]
+WantedBy=timers.target

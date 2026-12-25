@@ -19,7 +19,7 @@ HOMES, CRON = env.get('HOMES', '/home'), env.get('CRON_DIR', '/etc/cron.d')
 VAR, PROC = env.get('VAR_BACKUPS', '/var/backups'), env.get('PROC_DIR', '/proc')
 MAIL = env.get('ROOT_MAIL', '/var/mail/root')
 SYSTEM = {'mysql', 'sys', 'performance_schema', 'information_schema'}
-LATE_HOURS = 36
+LATE_HOURS = int(env.get('LATE_HOURS', '36'))
 # Bancos de ambientes de teste, sem cópia por decisão: aparecem na lista, mas não contam como problema.
 # rei105_smoke (contêiner rei105-dev-db) parece ser o do site de testes da Vara, dev.ios1vcrime.com.br: está em uso, não remover.
 TESTS = {'fokuscloud_dev', 'fokus_dev_restore_ensaio', 'rei105_smoke'}
