@@ -201,8 +201,12 @@ if not databases:
 line('Bancos no servidor', len(databases))
 for process, folder, contained in servers:
     if contained:
-        names = sorted(list_databases(folder))
-        line('MySQL em contêiner', (', '.join(names) or 'nenhum banco') + memory(process))
+        inside = list_databases(folder)
+        line('MySQL em contêiner', (', '.join(sorted(inside)) or 'nenhum banco') + memory(process))
+        # Os que têm rotina de cópia própria (deploy/lead) entram na conferência como os demais.
+        own = {name for name in inside if name not in databases and glob.glob('%s/fokus-lead/%s-*.sql.gz' % (VAR, glob.escape(name)))}
+        databases.update((name, inside[name]) for name in own)
+        names = sorted(set(inside) - own)
         if names:
             warnings.append('há um MySQL separado, em contêiner, com %s, fora da cópia automática' % ', '.join(names))
 
@@ -210,9 +214,9 @@ for process, folder, contained in servers:
 pattern = re.compile(r'\.sql(\.gz)?$')
 owners = {}
 copies = panel_copies(sorted(glob.glob(HOMES + '/*/backups/databases/*')))
-for folder in glob.glob(VAR + '/fokus-law*'):
-    for path in glob.glob(folder + '/*.sql.gz'):
-        copies[re.sub(r'-\d{8}-\d{6}\.sql\.gz$', '', os.path.basename(path))].append(('Law', path))
+for product, folders in (('Law', '/fokus-law*'), ('Lead', '/fokus-lead')):
+    for path in glob.glob(VAR + folders + '/*.sql.gz'):
+        copies[re.sub(r'-\d{8}-\d{6}\.sql\.gz$', '', os.path.basename(path))].append((product, path))
 
 newest = {name: max(os.path.getmtime(path) for _, path in found) for name, found in copies.items() if found}
 for name in copies:
@@ -260,7 +264,8 @@ if shutil.which('systemctl'):
         return subprocess.run(['systemctl', 'show', name, '-p', prop, '--value'], stdin=subprocess.DEVNULL,
                               capture_output=True, encoding='utf-8', errors='replace', timeout=20).stdout.strip()
 
-    for label, name in (('Cópia do Law de testes', 'fokus-law-backup'), ('Cópia do Law de produção', 'fokus-law-backup-prod')):
+    for label, name in (('Cópia do Law de testes', 'fokus-law-backup'), ('Cópia do Law de produção', 'fokus-law-backup-prod'),
+                        ('Cópia do Fokus Lead', 'fokus-lead-backup')):
         if unit(name + '.timer', 'LoadState') != 'loaded':
             line(label, 'não instalada')
             if name.endswith('-prod') and databases.get('fokus_prod'):

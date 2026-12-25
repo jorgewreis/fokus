@@ -1,0 +1,11 @@
+[Unit]
+Description=Fokus Lead: cópia do banco que roda em contêiner
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/fokus-lead/copiar-banco.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=30min
