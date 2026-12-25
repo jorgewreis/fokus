@@ -23,7 +23,6 @@ LATE_HOURS = 36
 TOPICS = ('db:backup', 'fokus-law-offsite', 'fokus-law', 'certbot', 'clpctl', 'unattended-upgrades')
 now = time.time()
 warnings = []
-mysql_seen = False
 
 
 def unexpected(kind, error, trace):
@@ -52,26 +51,48 @@ def decoded(name):
     return re.sub(r'@([0-9a-f]{4})', lambda found: chr(int(found[1], 16)), name)
 
 
-def mysql_folder():
-    """Pasta dos bancos, vista pelo MySQL em execução. O CloudPanel não usa necessariamente a pasta padrão.
+def link(path):
+    try:
+        return os.readlink(path)
+    except OSError:
+        return ''
+
+
+def running_mysql():
+    """Cada MySQL em execução: processo, pasta dos bancos e se roda em contêiner. Pode haver mais de um no servidor.
 
     O processo é achado pelo programa, e não pelo nome, que pode variar. O caminho passa por /proc, para valer também
-    quando o MySQL roda isolado do resto do servidor."""
-    global mysql_seen
-    for process in glob.glob(PROC + '/[0-9]*'):
-        try:
-            if os.path.basename(os.readlink(process + '/exe')).split(' ')[0] not in ('mysqld', 'mariadbd'):
-                continue
-            mysql_seen = True
-            if os.path.isdir(process + '/cwd/mysql'):
-                return process + '/cwd'
-            for handle in os.scandir(process + '/fd'):
-                target = os.readlink(handle.path)
-                if os.path.basename(target) == 'mysql.ibd':
-                    return process + '/root' + os.path.dirname(target)
-        except OSError:
+    quando o MySQL roda isolado do resto do servidor. Contêiner tem numeração de processos diferente da deste comando."""
+    found, host = [], link(PROC + '/self/ns/pid')
+    for process in sorted(glob.glob(PROC + '/[0-9]*')):
+        if os.path.basename(link(process + '/exe')).split(' ')[0] not in ('mysqld', 'mariadbd'):
             continue
-    return next((path for path in ('/home/mysql', '/var/lib/mysql') if os.path.isdir(path + '/mysql')), '/var/lib/mysql')
+        folder = process + '/cwd' if os.path.isdir(process + '/cwd/mysql') else None
+        try:
+            for handle in [] if folder else os.scandir(process + '/fd'):
+                if os.path.basename(link(handle.path)) == 'mysql.ibd':
+                    folder = process + '/root' + os.path.dirname(link(handle.path))
+        except OSError:
+            pass
+        own = link(process + '/ns/pid')
+        found.append((process, folder, bool(host and own and own != host)))
+    return found
+
+
+def list_databases(folder):
+    """Nome de cada banco e se ele tem alguma tabela."""
+    if not folder or not os.path.isdir(folder):
+        return {}
+    return {decoded(entry.name): any(name.endswith('.ibd') for name in os.listdir(entry.path)) for entry in os.scandir(folder)
+            if entry.is_dir() and not entry.name.startswith(('#', '.')) and entry.name not in SYSTEM}
+
+
+def memory(process):
+    try:
+        found = re.search(r'VmRSS:\s+(\d+)', open(process + '/status', encoding='utf-8').read())
+    except OSError:
+        found = None
+    return ', usa %d MB de memória' % (int(found[1]) // 1024) if found else ''
 
 
 # Data, com ou sem hora, ou relógio em segundos, no nome dos arquivos e das pastas de cópia.
@@ -85,7 +106,9 @@ def known(part):
 
 
 def panel_copies(folders):
-    """Cópias do painel, por banco. Uma pasta pode guardar vários bancos: cada um precisa de conferência própria."""
+    """Cópias do painel, por banco. Uma pasta pode guardar vários bancos: cada um precisa de conferência própria.
+
+    Anota em `owners` o banco existente a que cada linha se refere."""
     series, by_folder = collections.defaultdict(list), collections.defaultdict(set)
     for folder in folders:
         found = collections.defaultdict(list)
@@ -103,17 +126,24 @@ def panel_copies(folders):
         for inner, paths in found.items():
             series[(folder, inner)] = paths
             by_folder[os.path.basename(folder)].add((folder, inner))
+    sites = collections.defaultdict(set)
+    for folder, inner in series:
+        base = os.path.basename(folder)
+        sites[inner if inner in databases else base if base in databases else ''].add(folder)
     named = collections.defaultdict(list)
     for (folder, inner), paths in series.items():
-        base = os.path.basename(folder)
-        if inner in databases or base in databases:
-            label = inner if inner in databases else base
+        base, site = os.path.basename(folder), folder.split(os.sep)[-4]
+        database = inner if inner in databases else base if base in databases else None
+        if database:
+            # O mesmo banco copiado em mais de um site: cada pasta é conferida, para uma boa não esconder uma ruim.
+            label = database if len(sites[database]) == 1 else '%s (%s)' % (database, site)
+            owners[label] = database
         elif len(by_folder[base]) == 1:
             label = base
         elif inner and inner != base:
             label = '%s/%s' % (base, inner)
         else:
-            label = '%s (%s)' % (base, folder.split(os.sep)[-4])
+            label = '%s (%s)' % (base, site)
         named[label] += [('painel', path) for path in paths]
     return named
 
@@ -156,34 +186,56 @@ else:
     warnings.append('a cópia automática do CloudPanel não está agendada')
 
 # Um banco sem nenhum arquivo de tabela está vazio: não ter cópia dele não é problema.
-MYSQL = env.get('MYSQL_DIR') or mysql_folder()
-databases = {decoded(entry.name): any(name.endswith('.ibd') for name in os.listdir(entry.path)) for entry in os.scandir(MYSQL)
-             if entry.is_dir() and not entry.name.startswith(('#', '.')) and entry.name not in SYSTEM} if os.path.isdir(MYSQL) else {}
+servers = [] if env.get('MYSQL_DIR') else running_mysql()
+folders = [env['MYSQL_DIR']] if env.get('MYSQL_DIR') else [folder for _, folder, contained in servers if not contained]
+if not any(folders):
+    folders = [path for path in env.get('MYSQL_FALLBACK', '/home/mysql:/var/lib/mysql').split(':') if os.path.isdir(path + '/mysql')]
+databases = {}
+for folder in folders:
+    for name, filled in list_databases(folder).items():
+        databases[name] = filled or databases.get(name, False)
 if not databases:
-    warnings.append('não consegui listar os bancos (MySQL %s)' % ('visto, mas sem acesso à pasta' if mysql_seen else 'não encontrado entre os processos'))
+    seen = [contained for _, _, contained in servers]
+    warnings.append('não consegui listar os bancos (%s)' % ('MySQL visto, mas sem acesso à pasta' if False in seen
+                    else 'só vi MySQL em contêiner' if seen else 'MySQL não encontrado entre os processos'))
 line('Bancos no servidor', len(databases))
+for process, folder, contained in servers:
+    if contained:
+        names = sorted(list_databases(folder))
+        line('MySQL em contêiner', (', '.join(names) or 'nenhum banco') + memory(process))
+        if names:
+            warnings.append('há um MySQL separado, em contêiner, com %s, fora da cópia automática' % ', '.join(names))
 
 # Cópias existentes, de qualquer origem
 pattern = re.compile(r'\.sql(\.gz)?$')
+owners = {}
 copies = panel_copies(sorted(glob.glob(HOMES + '/*/backups/databases/*')))
 for folder in glob.glob(VAR + '/fokus-law*'):
     for path in glob.glob(folder + '/*.sql.gz'):
         copies[re.sub(r'-\d{8}-\d{6}\.sql\.gz$', '', os.path.basename(path))].append(('Law', path))
 
+newest = {name: max(os.path.getmtime(path) for _, path in found) for name, found in copies.items() if found}
+for name in copies:
+    owners.setdefault(name, name if name in databases else None)
+freshest = {}
+for name, stamp in newest.items():
+    if owners[name]:
+        freshest[owners[name]] = max(stamp, freshest.get(owners[name], 0))
+
 print()
-for name in sorted(set(databases) | set(copies)):
-    found = sorted(copies.get(name, []), key=lambda item: os.path.getmtime(item[1]))
-    print(name + ('' if name in databases or not databases else ' (banco não existe mais)'), flush=True)
-    if not found:
+for name in sorted((set(databases) - set(freshest)) | set(newest)):
+    if name not in newest:
         empty = not databases[name]
         note = ' (fora da cópia do painel)' if name in ignored else ''
-        print('   ' + ('sem cópia, mas ainda está vazio' if empty else 'SEM NENHUMA CÓPIA' + note), flush=True)
+        print('%s\n   %s' % (name, 'sem cópia, mas ainda está vazio' if empty else 'SEM NENHUMA CÓPIA' + note), flush=True)
         if not empty:
             warnings.append('%s não tem nenhuma cópia' % name)
         continue
+    found = sorted(copies[name], key=lambda item: os.path.getmtime(item[1]))
+    print(name + ('' if owners[name] or not databases else ' (banco não existe mais)'), flush=True)
     origin, path = found[-1]
-    stamp = os.path.getmtime(path)
-    hours = (now - stamp) / 3600
+    stamp = newest[name]
+    late = (now - stamp) / 3600 > LATE_HOURS
     state = whole(path)
     print('   última: %s, %s, %s' % (when(stamp), size(os.path.getsize(path)), origin), flush=True)
     print('   %s, %d %s' % (state, len(found), 'guardada' if len(found) == 1 else 'guardadas'), flush=True)
@@ -192,9 +244,11 @@ for name in sorted(set(databases) | set(copies)):
         good = next((item[1] for item in reversed(found[:-1]) if whole(item[1]) == 'inteira'), None)
         print('   última inteira: ' + ('%s, %s' % (when(os.path.getmtime(good)), size(os.path.getsize(good))) if good else 'NENHUMA'), flush=True)
     # Sem a lista de bancos, toda cópia conta: melhor avisar demais do que calar.
-    if name in databases or not databases:
-        if hours > LATE_HOURS:
-            print('   ATRASADA: há %d dias' % round(hours / 24), flush=True)
+    if owners[name] or not databases:
+        if late and freshest.get(owners[name], stamp) > stamp and (now - freshest[owners[name]]) / 3600 <= LATE_HOURS:
+            print('   antiga: o banco tem cópia mais nova em outra pasta', flush=True)
+        elif late:
+            print('   ATRASADA: há %d dias' % round((now - stamp) / 86400), flush=True)
             warnings.append('%s está sem cópia nova desde %s' % (name, when(stamp)))
         if state != 'inteira':
             warnings.append('a última cópia de %s está %s' % (name, state.lower()))
