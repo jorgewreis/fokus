@@ -18,7 +18,7 @@ MEANING = {
     204: "entrada aceita",
     401: "o Law não aceitou a identidade enviada pelo Cloud (token)",
     403: "a pessoa não tem acesso ativo a esta unidade no Law",
-    429: "tentativas demais; esperar alguns minutos",
+    429: "tentativas demais em pouco tempo ou, na entrada de suporte, chamado que já esgotou os acessos",
     503: "o Law não conseguiu consultar o banco ou o Cloud",
 }
 rows = []
