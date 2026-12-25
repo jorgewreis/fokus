@@ -98,12 +98,13 @@ test('production uses the Cloud address that does not redirect', () => {
 });
 
 /** Roda conferir-copias.sh sobre um servidor de mentira. `copies`: banco -> cópias, da mais nova à mais antiga (uma por dia). */
-function checkCopies(context, copies, { running = true, shared = {}, live = [], site = 'site', other = null, otherDays = 0, container = null } = {}) {
+function checkCopies(context, copies, { running = true, shared = {}, live = [], site = 'site', other = null, otherDays = 0, container = null, lead = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'fokus-copias-'));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
   const at = (...parts) => { const path = join(dir, ...parts); mkdirSync(path, { recursive: true }); return path; };
   writeFileSync(join(at('cron'), 'clp'), '15 3 * * * clp clpctl db:backup --databases=all --retentionPeriod=7\n');
   at('var');
+  if (lead !== null) writeFileSync(join(at('var', 'fokus-lead'), 'fokuslead-20261225-025000.sql.gz'), gzipSync(lead));
   writeFileSync(join(at('bin'), 'id'), '#!/bin/sh\necho 0\n', { mode: 0o755 });
   if (running) {
     // O nome do processo pode variar: a procura é pelo programa em execução.
@@ -264,4 +265,12 @@ test('a MySQL in a container is reported apart from the one of the server', (con
   assert.match(output, /MySQL em contêiner: +ensaio, usa 400 MB de memória/);
   assert.match(output, /^alfa\n.*\n {3}inteira, 1 guardada$/m);
   assert.match(output, /há um MySQL separado, em contêiner, com ensaio, fora da cópia automática/);
+});
+
+test('a container database with its own daily copy is checked like the others', (context) => {
+  const output = checkCopies(context, { alfa: [COMPLETE] }, { container: 'fokuslead', lead: COMPLETE });
+  assert.match(output, /^fokuslead\n {3}última: .*, Lead\n {3}inteira, 1 guardada$/m);
+  assert.doesNotMatch(output, /fora da cópia automática/);
+  const broken = checkCopies(context, { alfa: [COMPLETE] }, { container: 'fokuslead', lead: '' });
+  assert.match(broken, /a última cópia de fokuslead está incompleta/);
 });
