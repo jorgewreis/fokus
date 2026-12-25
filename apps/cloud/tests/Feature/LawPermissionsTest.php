@@ -141,6 +141,19 @@ class LawPermissionsTest extends TestCase
         });
     }
 
+    public function test_the_unit_summary_without_plan_modules_keeps_offers_as_an_object(): void
+    {
+        config(['services.law_api' => ['url' => 'https://law-api.example.test', 'issuer' => 'fokus-cloud', 'projection_secret' => 'segredo-de-teste']]);
+        Http::fake(['*' => Http::response(['status' => 'stored'])]);
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        DB::table('plan_modules')->delete();
+
+        $this->assertSame(1, app(LawUnitSummaryProjection::class)->forCompany($this->companyId));
+
+        // O Law recusa uma lista neste campo; a conferência é no texto, porque json_decode em vetor esconderia a diferença.
+        Http::assertSent(fn ($request): bool => str_contains(base64_decode($request->data()['payload']), '"offers":{}'));
+    }
+
     public function test_the_last_unit_admin_keeps_law_access_until_another_admin_exists(): void
     {
         $first = $this->user('Primeira gestora', '52998224725', 'unit-admin-first@example.test');

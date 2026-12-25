@@ -1,0 +1,98 @@
+<?php
+
+use App\Models\PlatformAdmin;
+use App\Services\LawUnitDirectory;
+use App\Services\SubscriptionAccess;
+use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+
+// O que falta para o Cloud Admin conversar com o Fokus Law: vincular unidade, "Abrir no Law" e faixa de avisos.
+// Lê o banco do Cloud numa transação somente leitura e faz ao Law só consultas. A lista de unidades é a mesma que a tela
+// "Ligar ao Law" pede; o Law guarda dela apenas o identificador de uso único do pedido. Os outros endereços internos recebem
+// um pedido sem assinatura, que o Law recusa antes de gravar: a recusa prova que o endereço existe.
+// Não mostra nome, e-mail, identificador, endereço interno nem senha: o registro do GitHub é público.
+// Uso pelo GitHub: "Read-only production server diagnostics", escopo law.
+$root = realpath($argv[1] ?? '.');
+require $root.'/vendor/autoload.php';
+$app = require $root.'/bootstrap/app.php';
+$app->make(Kernel::class)->bootstrap();
+
+$when = fn ($value): string => $value ? Carbon::parse($value, config('app.timezone'))->setTimezone('America/Bahia')->format('d/m H:i') : 'nunca';
+$yes = fn (bool $value): string => $value ? 'sim' : 'NÃO';
+$status = function (string $method, string $url, array $body = []): string {
+    try {
+        $request = Http::timeout(8)->withoutRedirecting()->acceptJson();
+
+        return (string) ($method === 'POST' ? $request->post($url, $body) : $request->get($url))->status();
+    } catch (Throwable) {
+        return 'sem resposta';
+    }
+};
+DB::statement('SET SESSION TRANSACTION READ ONLY');
+DB::beginTransaction();
+try {
+    echo "=== Ligação do Cloud com o Fokus Law (só leitura) ===\n";
+    $law = config('services.law_api');
+    $oidc = config('services.fokus_oidc');
+    $callback = parse_url((string) $oidc['redirect_uri']);
+    $origin = isset($callback['scheme'], $callback['host']) ? $callback['scheme'].'://'.$callback['host'].(isset($callback['port']) ? ':'.$callback['port'] : '') : null;
+    echo "Configuração do Cloud:\n";
+    echo '   endereço interno do Law: '.$yes(! empty($law['url'])).'; senha dos envios: '.$yes(strlen((string) $law['projection_secret']) >= 32)
+        .'; senha dos convites: '.$yes(strlen((string) $law['service_secret']) >= 32)
+        .'; emissor igual ao do login: '.$yes(! empty($law['issuer']) && $law['issuer'] === $oidc['issuer'])."\n";
+    echo '   endereço do Law para o login: '.($origin === null ? 'NÃO' : 'sim').'; página com a chave do login: '.$status('GET', rtrim((string) $oidc['issuer'], '/').'/api/oauth/jwks.json')." (esperado 200)\n";
+
+    echo "Resposta do Law:\n";
+    if (! empty($law['url'])) {
+        $internal = rtrim((string) $law['url'], '/');
+        echo '   API e banco: '.$status('GET', $internal.'/health/ready')." (esperado 200)\n";
+        foreach (['envio de avisos' => '/internal/platform-notices', 'envio de plano e módulos' => '/internal/unit-summaries', 'envio de pessoas' => '/internal/unit-projections'] as $label => $path) {
+            echo '   '.$label.', pedido sem assinatura: '.$status('POST', $internal.$path, ['issuer' => 'diagnostico'])." (esperado 401; 404 é endereço desligado)\n";
+        }
+    }
+    if ($origin !== null) {
+        echo '   página pública de entrada do suporte: '.$status('GET', $origin.'/auth/support')." (esperado 200)\n";
+    }
+    ['state' => $state, 'units' => $units] = app(LawUnitDirectory::class)->all();
+    $taken = DB::table('law_units')->whereNotNull('law_organization_id')->whereNotNull('law_unit_id')->get(['law_organization_id', 'law_unit_id'])
+        ->map(fn (object $unit): string => $unit->law_organization_id.'/'.$unit->law_unit_id)->all();
+    echo '   lista de unidades: '.$state.'; unidades ativas no Law: '.count($units).'; já ligadas ao Cloud: '.count(array_intersect(array_column($units, 'id'), $taken))
+        .'; pessoas com acesso a elas: '.array_sum(array_column($units, 'people'))."\n";
+
+    // Ligar uma unidade leva o login da empresa para o Law novo (AuthController::allUseNewLaw).
+    echo "Empresas com assinatura do Law em uso:\n";
+    $companies = DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')
+        ->join('companies as company', 'company.id', '=', 'subscription.company_id')->whereNull('company.deleted_at')->where('company.status', 'ativa')
+        ->whereIn('product.code', ['law', 'fokus-law'])->where(fn ($query) => SubscriptionAccess::usable($query))->distinct()->orderBy('company.id')->pluck('company.id');
+    foreach ($companies as $position => $company) {
+        $own = DB::table('law_units')->where('company_id', $company)->get(['id', 'status', 'law_unit_id']);
+        $people = DB::table('law_unit_memberships')->whereIn('law_unit_id', $own->pluck('id'))->distinct()->count('company_membership_id');
+        echo '   empresa '.($position + 1).': '.$own->count().' unidade(s), '.$own->where('status', 'ativo')->count().' ativa(s), '
+            .$own->whereNotNull('law_unit_id')->count().' ligada(s) ao Law; '.$people." pessoa(s) com lotação\n";
+    }
+    echo $companies->isEmpty() ? "   nenhuma\n" : '';
+
+    // "Abrir no Law" exige a permissão de suporte e uma conta de cliente vinculada, com segundo fator (ADR-0003).
+    echo "Administradores internos ativos:\n";
+    foreach (PlatformAdmin::query()->where('status', 'ativo')->whereNull('deactivated_at')->orderBy('id')->get() as $position => $admin) {
+        $account = DB::table('users')->where('platform_admin_id', $admin->id)->first(['status', 'oidc_totp_enabled_at']);
+        echo '   administrador '.($position + 1).': permissão de suporte no Law: '.$yes($admin->hasPermission('platform.law_support')).'; conta de suporte vinculada: '
+            .($account ? 'sim ('.$account->status.', segundo fator: '.$yes($account->oidc_totp_enabled_at !== null).')' : 'NÃO')."\n";
+    }
+    echo 'Chamados abertos: '.DB::table('support_tickets')->where('status', 'aberto')->count()."\n";
+
+    $notices = DB::table('law_notices');
+    echo 'Avisos para o Law: '.(clone $notices)->count().' publicado(s), '.(clone $notices)->whereNull('delivered_at')->count()." sem entrega\n";
+    foreach (['resumo' => 'plano e módulos', 'lotacao' => 'pessoas'] as $kind => $label) {
+        $sent = fn (string $result) => DB::table('law_unit_deliveries')->where('kind', $kind)->where('status', $result)->max('attempted_at');
+        echo 'Envio de '.$label.': último aceito '.$when($sent('aceito')).'; última falha '.$when($sent('falhou'))."\n";
+    }
+    foreach (['law:project-unit-summaries' => 'Rotina de plano e módulos', 'law:send-notices' => 'Rotina dos avisos'] as $code => $label) {
+        $signal = DB::table('platform_health_signals')->where('code', $code)->first(['last_success_at', 'last_failure_at']);
+        echo $label.': último êxito '.$when($signal?->last_success_at).'; última falha '.$when($signal?->last_failure_at)."\n";
+    }
+} finally {
+    DB::rollBack();
+}

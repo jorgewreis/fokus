@@ -1,0 +1,7 @@
+[Unit]
+Description=Fokus Law de produção no ar (toque no monitor)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fokus-law-prod-saude
