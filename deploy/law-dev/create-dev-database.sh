@@ -50,9 +50,10 @@ option_escape() { local v="${1//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }
 # descritor temporário, fora da linha de comando.
 mysql_admin() {
   if [[ -n "$ROOT_PW" ]]; then
-    # O mysql só aceita --defaults-extra-file como primeira opção. Sem TLS, o FLUSH PRIVILEGES abaixo faz o MySQL 8
-    # exigir de novo a chave pública (erro 2061); "loose-" é ignorado por clientes que não têm a opção.
-    mysql --defaults-extra-file=<(printf '[client]\nuser=root\npassword="%s"\nloose-get-server-public-key\n' "$(option_escape "$ROOT_PW")") \
+    # --defaults-file, sempre a primeira opção, faz valer só esta senha, e não a de um /root/.my.cnf.
+    # Sem TLS, o FLUSH PRIVILEGES abaixo faz o MySQL 8 exigir de novo a chave pública (erro 2061); "loose-" é
+    # ignorado por clientes que não têm a opção.
+    mysql --defaults-file=<(printf '[client]\nuser=root\npassword="%s"\nloose-get-server-public-key\n' "$(option_escape "$ROOT_PW")") \
       --protocol=TCP -h 127.0.0.1 --batch --skip-column-names "$@"
   else
     mysql --protocol=TCP -h 127.0.0.1 --batch --skip-column-names "$@"

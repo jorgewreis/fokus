@@ -18,7 +18,7 @@ command -v python3 >/dev/null || { echo "ERRO: python3 não encontrado." >&2; ex
 HERE="$(cd "$(dirname "$0")" && pwd)"
 export MODE HERE
 exec python3 - <<'PY'
-import json, os, pwd, re, secrets, shutil, socket, stat, subprocess, sys, tempfile, urllib.request
+import json, os, pwd, re, secrets, shlex, shutil, socket, stat, subprocess, sys, tempfile, urllib.request
 
 env = os.environ
 MODE, HERE = env['MODE'], env['HERE']
@@ -54,44 +54,75 @@ def stop(message):
     sys.exit(1)
 
 
+refused = []
+
+
 def mysql(user, password, sql, database=None):
     """A senha vai por arquivo de modo 600 em memória, apagado em seguida; nunca por argumento."""
     quoted = password.replace('\\', '\\\\').replace('"', '\\"')
+    # --defaults-file: só este arquivo vale. Com --defaults-extra-file, um /root/.my.cnf antigo trocaria a senha.
     # A opção loose- é ignorada por clientes que não a têm. O MySQL 8.4 a exige na primeira entrada sem TLS.
     with tempfile.NamedTemporaryFile('w', prefix='fokus-', dir='/dev/shm' if os.path.isdir('/dev/shm') else None) as cnf:
-        cnf.write('[client]\nuser=%s\npassword="%s"\nhost=127.0.0.1\nport=3306\nprotocol=TCP\nloose-get-server-public-key\n'
+        cnf.write('[client]\nuser="%s"\npassword="%s"\nhost=127.0.0.1\nport=3306\nprotocol=TCP\nloose-get-server-public-key\n'
                   % (user, quoted))
         cnf.flush()
-        code, out, err = run('mysql', '--defaults-extra-file=' + cnf.name, '-BN', *([database] if database else []), stdin=sql)
-        number = re.search(r'ERROR (\d+)', err)
-        return code == 0, out if code == 0 else 'erro %s' % (number[1] if number else code)
+        code, out, err = run('mysql', '--defaults-file=' + cnf.name, '-BN', *([database] if database else []), stdin=sql)
+        if code:
+            number = re.search(r'ERROR (\d+)', err)
+            who = re.search(r"for user '([\w.-]+)'@'([\w.:%-]+)'", err)
+            refused.append('erro %s' % (number[1] if number else code) + (' (%s em %s)' % who.groups() if who else ''))
+        return code == 0, out
 
 
-def panel_passwords():
-    """Senhas possíveis na resposta do CloudPanel, só em memória. O formato da tabela varia entre versões do painel."""
+LABELS = 'host user name password port connect command database master credentials mysql server'.split()
+
+
+def panel_logins():
+    """Usuário e senha na resposta do CloudPanel, só em memória. O formato da tabela varia entre versões do painel."""
     code, text, err = run('clpctl', 'db:show:master-credentials')
     text = re.sub(r'\x1b\[[0-9;]*[A-Za-z]', '', text or err)
     lines = [r for r in text.splitlines() if re.search(r'\w', r)]
-    found = []
-    # Tabela com barras: em pé (campo | valor) ou deitada (cabeçalho em cima).
+    # Tabela com barras (em pé ou deitada), ou colunas separadas por dois ou mais espaços.
     rows = [[c.strip() for c in re.split(r'[|│┃]', r.strip().strip('|│┃'))] for r in lines if re.search(r'[|│┃]', r)]
-    # Tabela sem barras: colunas separadas por dois ou mais espaços.
     rows += [re.split(r'\s{2,}', r.strip()) for r in lines if not re.search(r'[|│┃]', r)]
-    for number, row in enumerate(rows):
-        for position, cell in enumerate(row):
-            if cell.lower().rstrip(':') != 'password':
+
+    def values(*names):
+        found = re.findall(r'(?im)^\W*(?:%s)\s*[:=]\s*(\S+)' % '|'.join(names), text)
+        for number, row in enumerate(rows):
+            for position, cell in enumerate(row):
+                if cell.lower().rstrip(':') in names:
+                    if len(row) == 2 and position == 0:
+                        found.append(row[1])
+                    if number + 1 < len(rows) and position < len(rows[number + 1]):
+                        found.append(rows[number + 1][position])
+        return [f for f in found if f.lower().rstrip(':') not in LABELS + ['user name', 'connect command']]
+
+    logins = []
+    # O comando de conexão pronto do painel (mysql -h... -u... -p...) é a fonte mais segura: usuário e senha juntos.
+    for command in re.findall(r'\bmysql\s+-[^|│┃\n]*', text):
+        for split in (shlex.split, str.split):
+            try:
+                words = split(command.strip())
+            except ValueError:
                 continue
-            if len(row) == 2 and position == 0:
-                found.append(row[1])
-            if number + 1 < len(rows) and position < len(rows[number + 1]):
-                found.append(rows[number + 1][position])
-    # "Password: valor" e o comando de conexão pronto (mysql ... -p'valor').
-    found += re.findall(r'(?im)^\W*password\s*[:=]\s*(\S+)', text)
-    found += [next(filter(None, m)) for m in re.findall(r"\s(?:-p|--password=)(?:'([^']+)'|\"([^\"]+)\"|(\S+))", text)]
-    names = [n for n in ('Host', 'User', 'Password', 'Port', 'Connect') if re.search(n, text, re.I)]
-    # Só a forma da resposta, para diagnóstico: nunca o conteúdo.
-    shape = 'código %d, %d linhas, campos: %s' % (code, len(lines), ' '.join(names) or 'nenhum')
-    return list(dict.fromkeys(f for f in found if len(f) >= 6))[:4], shape
+            options = {}
+            for number, word in enumerate(words):
+                for short, long in (('-u', '--user'), ('-p', '--password')):
+                    if word.startswith(long + '='):
+                        options[short] = word[len(long) + 1:]
+                    elif word.startswith(short) and len(word) > 2:
+                        options[short] = word[2:].lstrip('=')
+                    elif word == short and number + 1 < len(words) and not words[number + 1].startswith('-'):
+                        options[short] = words[number + 1]
+            if options.get('-p'):
+                logins.append((options.get('-u', 'root'), options['-p']))
+    users = values('user name', 'username', 'user') + ['root']
+    logins += [(user, password) for password in values('password') if len(password) >= 6 for user in users[:2]]
+    logins = [(u, p) for u, p in dict.fromkeys(logins) if re.fullmatch(r'[\w.-]{1,32}', u)][:6]
+    # Só a forma da resposta, para diagnóstico: rótulos conhecidos ficam, todo o resto vira um ponto.
+    shape = [' '.join(w if re.sub(r'\W', '', w).lower() in LABELS else re.sub(r'[^|│┃:]+', '.', w) for w in r.split())
+             for r in lines[:8]]
+    return logins, code, shape
 
 
 def busy(port):
@@ -153,21 +184,28 @@ QUESTION = ("SELECT @@log_bin, @@log_bin_trust_function_creators,"
             " (SELECT COUNT(*) FROM mysql.user WHERE user='%s' AND host IN ('localhost','127.0.0.1')),"
             " (SELECT COUNT(*) FROM mysql.user WHERE user='%s' AND host IN ('localhost','127.0.0.1')),"
             " (SELECT COUNT(*) FROM mysql.user WHERE user='%s');" % (DATABASE, DATABASE, MIGR, APP, BACKUP))
-candidates, shape = panel_passwords()
-root, ok, text = None, False, 'senha não encontrada na resposta do painel'
-for candidate in candidates:
-    ok, text = mysql('root', candidate, QUESTION)
+logins, panel_code, shape = panel_logins()
+admin, root, ok, text = 'root', None, False, ''
+for user, password in logins:
+    ok, text = mysql(user, password, QUESTION)
     if ok:
-        root = candidate
+        admin, root = user, password
         break
-candidates = candidate = None
+logins, attempts = None, len(logins)
 numbers = text.split('\t') if ok else []
 ok = ok and len(numbers) == 7
 line('Entrada no MySQL', 'ok' if ok else 'falhou')
 if not ok:
-    line('  motivo', text)
-    line('  resposta do painel', shape)
+    line('  tentativas', attempts)
+    line('  recusa', '; '.join(dict.fromkeys(refused)) or 'nenhuma')
+    # O acesso que o próprio root do servidor já tem configurado, sem informar senha nenhuma.
+    line('  root entra sem senha', yes(run('mysql', '-BN', stdin='SELECT 1;')[0] == 0))
+    line('  painel', 'código %d' % panel_code)
+    for row in shape:
+        print('    ' + row[:44])
 binlog, trust, base, tables, migr_hosts, app_hosts, _ = (int(n) for n in numbers) if ok else (0,) * 7
+if ok and admin != 'root':
+    problems.append('o administrador do MySQL se chama %s, e não root' % admin)
 if not ok:
     problems.append('não consegui entrar no MySQL com a senha do CloudPanel')
 
