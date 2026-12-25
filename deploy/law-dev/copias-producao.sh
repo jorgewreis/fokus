@@ -128,7 +128,7 @@ fi
 checked=1
 for file in /etc/logrotate.d/law-fokus-prod-api "$nginx"; do
   [ -f "$file" ] || continue
-  logrotate -d "$file" 2>&1 | grep -qiE '^error' && checked=0
+  if ! simulated="$(logrotate -d "$file" 2>&1)" || grep -qiE '^error' <<<"$simulated"; then checked=0; fi
 done
 if [ "$checked" -eq 1 ]; then echo "Guardados por 14 dias, comprimidos, só no servidor."; else problem "a rotação dos registros tem erro"; fi
 
