@@ -41,6 +41,13 @@ class OidcController extends Controller
      */
     public const SYSTEM_COOKIE = 'fokus_sistema';
 
+    /**
+     * As páginas que o Law consulta para conferir o login não podem ficar em cache compartilhado: em produção, o PageSpeed
+     * do servidor web guardava a resposta já compactada e a devolvia ilegível, o que derruba o login (25/12/2026). O Law
+     * guarda as chaves por 5 minutos por conta própria.
+     */
+    private const NOT_SHARED = 'no-cache, private';
+
     /** Último código do autenticador aceito nesta sessão (usuário e contador), para reenvios legítimos do mesmo código. */
     public const TOTP_ACCEPTED_KEY = 'oidc_totp_accepted';
 
@@ -66,7 +73,7 @@ class OidcController extends Controller
             'scopes_supported' => ['openid'],
             'code_challenge_methods_supported' => ['S256'],
             'token_endpoint_auth_methods_supported' => ['none'],
-        ])->header('Cache-Control', 'public, max-age=300');
+        ])->header('Cache-Control', self::NOT_SHARED);
     }
 
     public function jwks(): Response
@@ -91,7 +98,7 @@ class OidcController extends Controller
             $keys[] = $this->publicJwk((string) $kid, $extra);
         }
 
-        return response()->json(['keys' => $keys])->header('Cache-Control', 'public, max-age=300');
+        return response()->json(['keys' => $keys])->header('Cache-Control', self::NOT_SHARED);
     }
 
     /** @param  array{rsa: array{n: string, e: string}}  $details */

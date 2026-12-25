@@ -41,6 +41,7 @@ class OidcProtocolTest extends TestCase
     {
         $this->get('/.well-known/openid-configuration')
             ->assertOk()
+            ->assertHeader('Cache-Control', 'no-cache, private')
             ->assertJsonPath('issuer', 'https://cloud.example.test')
             ->assertJsonPath('authorization_endpoint', 'https://cloud.example.test/oauth/authorize')
             ->assertJsonPath('code_challenge_methods_supported.0', 'S256')
@@ -68,7 +69,7 @@ class OidcProtocolTest extends TestCase
 
     public function test_jwks_exposes_only_the_public_signing_key(): void
     {
-        $response = $this->getJson('/api/oauth/jwks.json')->assertOk();
+        $response = $this->getJson('/api/oauth/jwks.json')->assertOk()->assertHeader('Cache-Control', 'no-cache, private');
         $this->assertSame('test-key', $response->json('keys.0.kid'));
         $this->assertSame('RSA', $response->json('keys.0.kty'));
         $this->assertArrayNotHasKey('d', $response->json('keys.0'));
