@@ -193,7 +193,8 @@ def known_client():
 def law_sees(key_id):
     """O mesmo pedido que o Law fará, com o Node e o usuário dele, pelo endereço público e sem aceitar redirecionamento.
 
-    Primeiro a resposta de agora; depois a do endereço exato, que pode ser a antiga enquanto durar o cache.
+    Primeiro a resposta de agora; depois a do endereço exato, duas vezes: em 25/12/2026, o PageSpeed do servidor web guardava
+    a primeira resposta e devolvia as seguintes ilegíveis. A versão do Cloud sem cache nessas páginas corrige isso.
     """
     code = ('const [base, page, extra, kid] = process.argv.slice(1); (async () => {'
             'const ask = async (url) => (await fetch(url + extra, { redirect: "error", signal: AbortSignal.timeout(15000) })).json();'
@@ -201,8 +202,8 @@ def law_sees(key_id):
             'process.exit(found.issuer === base && keys.keys.some((key) => key.kid === kid) ? 0 : 1);'
             '})().catch(() => process.exit(1));')
     answers = [run('sudo', '-u', LAW_USER, '-H', 'bash', '-lc', 'node -e "$0" -- "$@"', code, ISSUER, DISCOVERY, extra, key_id)[0] == 0
-               for extra in (fresh(), '')]
-    return 'não' if not answers[0] else 'sim' if answers[1] else 'em até 5 minutos'
+               for extra in (fresh(), '', '')]
+    return 'não' if not answers[0] else 'sim' if all(answers) else 'só sem cache'
 
 
 print('=== Fokus Law, etapa 4: %s ===' % MODE, flush=True)
@@ -293,6 +294,8 @@ if MODE == 'conferir' or (cloud_done and law_done):
         if not good:
             stop('O login está cadastrado, mas não responde como esperado.')
         print('\nRESULTADO: ' + ('login do Law pronto.' if outside == 'sim' else 'login cadastrado.'))
+        if outside == 'só sem cache':
+            pending.append('publicar a versão do Cloud que tira do cache as páginas do login; se ela já está no ar, repita em 5 minutos')
         if opened and outside == 'não':
             pending.append('conferir por que o Law ainda não enxerga o login')
     for item in pending:
@@ -377,6 +380,8 @@ except BaseException as error:  # qualquer erro, até o cancelamento pelo teclad
 if opened:
     outside = law_sees(key_id)
     line('O Law enxerga o login', outside)
+    if outside == 'só sem cache':
+        pending.append('publicar a versão do Cloud que tira do cache as páginas do login; se ela já está no ar, repita em 5 minutos')
     if outside == 'não':
         pending.append('conferir por que o Law ainda não enxerga o login')
 print('\nRESULTADO: login do Law cadastrado.')

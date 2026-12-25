@@ -7,7 +7,7 @@ O Fokus Cloud assina o `id_token` do login com uma chave RSA (`FOKUS_OIDC_PRIVAT
 | Item | Valor | Onde está |
 | --- | --- | --- |
 | Validade do `id_token` | 90 s | `OidcController::token` |
-| Cache do JWKS indicado pelo Cloud | `Cache-Control: public, max-age=300` (5 min) | `OidcController::jwks` |
+| Cache do JWKS indicado pelo Cloud | nenhum: `Cache-Control: no-cache, private`. Até a versão de 24/12/2026, 5 min | `OidcController::jwks` |
 | Cache do JWKS na law-api | 5 min, em memória, por processo | `packages/auth/src/oidc.js` (`MAX_JWKS_AGE_MS`) |
 | `kid` desconhecido na law-api | busca o JWKS de novo na hora, uma vez | `packages/auth/src/oidc.js` |
 
