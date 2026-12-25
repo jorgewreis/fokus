@@ -1,9 +1,11 @@
 <?php
 
+use App\Models\PlatformAdmin;
 use App\Services\SubscriptionAccess;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 // Por que o login do Fokus Cloud recusa: só lê o banco, dentro de uma transação somente leitura.
@@ -52,6 +54,16 @@ try {
         echo 'Conta interna '.($position + 1).', link para nova senha: '.($link
             ? 'enviado em '.$when($link->created_at).'; '.($link->accepted_at ? 'USADO em '.$when($link->accepted_at) : 'NÃO usado, vale até '.$when($link->expires_at))
             : 'nenhum')."\n";
+        // Prova de que o servidor grava e confere uma senha: feita em memória, com valor fictício, sem tocar no banco.
+        $stored = (string) DB::table('platform_admins')->where('id', $adminId)->value('password');
+        $info = password_get_info($stored);
+        $sample = 'Prova#'.Str::random(20);
+        echo '   senha gravada: formato '.$info['algoName'].' '.($info['options']['cost'] ?? '').', '.strlen($stored).' caracteres; gravar e conferir uma senha fictícia: '
+            .(Hash::check($sample, (new PlatformAdmin)->forceFill(['password' => Hash::make($sample)])->getAttributes()['password']) ? 'funciona' : 'FALHA')
+            .'; gatilhos na tabela: '.count(DB::select("SHOW TRIGGERS WHERE `Table` = 'platform_admins'"))."\n";
+        foreach (DB::table('platform_audit_events')->where('entity_id', $adminId)->where('created_at', '>=', now()->subHours(3))->orderBy('created_at')->orderBy('id')->get(['action', 'created_at']) as $event) {
+            echo '   '.Carbon::parse($event->created_at, config('app.timezone'))->setTimezone('America/Bahia')->format('H\hi\ms\s').': '.$event->action."\n";
+        }
         $changed = DB::table('security_tokens as token')->join('users as customer', 'customer.id', '=', 'token.user_id')
             ->whereIn('customer.email', DB::table('platform_admins')->where('id', $adminId)->select('email'))
             ->whereIn('token.purpose', ['password_reset', 'password_creation'])->where('token.used_at', '>=', now()->subHours(3))->max('token.used_at');
