@@ -31859,6 +31859,54 @@
         }
       }
     },
+    "/internal/support-ticket-accesses": {
+      "post": {
+        "tags": [
+          "Ingestões do Cloud"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/internal/unit-consultation-status": {
+      "post": {
+        "tags": [
+          "Ingestões do Cloud"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/internal/unit-directory": {
+      "post": {
+        "tags": [
+          "Ingestões do Cloud"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/internal/platform-notices": {
+      "post": {
+        "tags": [
+          "Ingestões do Cloud"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/unit/summary": {
       "get": {
         "tags": [

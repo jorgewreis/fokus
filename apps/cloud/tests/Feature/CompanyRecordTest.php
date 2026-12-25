@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\LawAuthorizationService;
 use App\Services\LawUnitProjection;
 use App\Services\LawUnitSummaryProjection;
+use App\Services\PlatformAudit;
 use App\Services\PrefixedUlid;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -213,6 +214,88 @@ class CompanyRecordTest extends TestCase
         $this->assertDatabaseMissing('law_unit_deliveries', ['company_membership_id' => $membershipId]);
     }
 
+    public function test_timeline_joins_registration_invitations_and_billing(): void
+    {
+        $membershipId = $this->invite('Pessoa Convidada', expiresAt: now()->addDay());
+        $this->invite('Pessoa Atrasada', expiresAt: now()->subHour());
+        $this->payment($this->companyId, 'aprovado');
+
+        $record = $this->actingAs($this->platformAdmin(), 'platform')->getJson("/api/backoffice/companies/{$this->companyId}/record")->assertOk()->json();
+
+        $this->assertEquals(['cadastro' => 1, 'convite' => 2, 'pagamento' => 1], array_count_values(array_column($record['activity'], 'type')));
+        $this->assertEqualsCanonicalizing(['pendente', 'vencido'], array_column(array_filter($record['activity'], fn (array $item): bool => $item['type'] === 'convite'), 'status'));
+        $this->assertStringNotContainsString('Pessoa Convidada', json_encode($record), 'o resumo não expõe quem foi convidado');
+
+        DB::table('company_invitations')->where('membership_id', $membershipId)->update(['accepted_at' => now()]);
+        $activity = $this->getJson("/api/backoffice/companies/{$this->companyId}/record")->json('activity');
+        $this->assertContains('aceito', array_column($activity, 'status'));
+    }
+
+    public function test_people_list_shows_company_role_units_and_what_law_received(): void
+    {
+        $membershipId = $this->lawMember();
+        Http::fake(['*' => Http::response([], 503)]);
+        app(LawUnitProjection::class)->forMembership($membershipId);
+        $this->invite('Pessoa Convidada', expiresAt: now()->addDay());
+        $foreign = $this->company('Outra Empresa', '11222333000181');
+        $this->invite('Pessoa Alheia', expiresAt: now()->addDay(), companyId: $foreign);
+        $admin = $this->platformAdmin();
+
+        $response = $this->actingAs($admin, 'platform')->getJson("/api/backoffice/companies/{$this->companyId}/people")->assertOk()->assertJsonPath('meta.total', 2);
+
+        $people = array_column($response->json('data'), null, 'name');
+        $this->assertSame(['Pessoa Convidada', 'Responsável Sintético'], array_keys($people));
+        $owner = $people['Responsável Sintético'];
+        $this->assertSame(['ativo', 'responsavel@example.test'], [$owner['status'], $owner['email']]);
+        $this->assertSame([['1ª Vara Sintética', 'ativo', 'falhou']], array_map(fn (array $unit): array => [$unit['name'], $unit['status'], $unit['delivery']], $owner['units']));
+        $this->assertSame(['pendente', []], [$people['Pessoa Convidada']['status'], $people['Pessoa Convidada']['units']]);
+        $this->assertNotNull($people['Pessoa Convidada']['invitation_expires_at']);
+        $this->assertStringNotContainsString('11144477735', $response->getContent());
+        $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.company_people_viewed', 'company_id' => $this->companyId, 'platform_admin_id' => $admin->id]);
+        $this->getJson('/api/backoffice/companies/COM_INEXISTENTE/people')->assertNotFound();
+    }
+
+    public function test_people_email_is_masked_for_who_does_not_manage_accounts(): void
+    {
+        $this->lawMember();
+        $this->getJson("/api/backoffice/companies/{$this->companyId}/people")->assertUnauthorized();
+
+        $this->actingAs($this->platformAdmin('administrador_comercial'), 'platform')->getJson("/api/backoffice/companies/{$this->companyId}/people")
+            ->assertOk()->assertJsonPath('data.0.email', 're***@example.test');
+    }
+
+    public function test_company_audit_lists_changes_and_only_shows_views_on_request(): void
+    {
+        $admin = $this->platformAdmin();
+        $foreign = $this->company('Outra Empresa', '11222333000181');
+        $audit = app(PlatformAudit::class);
+        $audit->record($admin->id, 'backoffice.company_updated', 'company', $this->companyId, $this->companyId, metadata: ['detalhe' => 'interno']);
+        $audit->record(null, 'billing.payment_status_updated', 'payment', null, $this->companyId, actorType: 'gateway');
+        $audit->record($admin->id, 'backoffice.company_viewed', 'company', $this->companyId, $this->companyId);
+        $audit->record($admin->id, 'backoffice.company_updated', 'company', $foreign, $foreign);
+        $this->actingAs($admin, 'platform');
+
+        $response = $this->getJson("/api/backoffice/companies/{$this->companyId}/audit")->assertOk()->assertJsonPath('meta.total', 2);
+        $this->assertEqualsCanonicalizing(
+            [['backoffice.company_updated', 'Equipe Sintética'], ['billing.payment_status_updated', null]],
+            array_map(fn (array $event): array => [$event['action'], $event['actor_name']], $response->json('data')),
+        );
+        $this->assertSame(['action', 'actor_name', 'actor_type', 'created_at', 'id'], collect($response->json('data.0'))->keys()->sort()->values()->all());
+        $this->getJson("/api/backoffice/companies/{$this->companyId}/audit?views=1")->assertOk()->assertJsonPath('meta.total', 3);
+        $this->getJson('/api/backoffice/companies/COM_INEXISTENTE/audit')->assertNotFound();
+    }
+
+    public function test_company_audit_keeps_the_commercial_filter(): void
+    {
+        $audit = app(PlatformAudit::class);
+        $audit->record(null, 'backoffice.company_updated', 'company', $this->companyId, $this->companyId);
+        $audit->record(null, 'backoffice.support_access_started', 'company', $this->companyId, $this->companyId);
+        $this->getJson("/api/backoffice/companies/{$this->companyId}/audit")->assertUnauthorized();
+
+        $this->actingAs($this->platformAdmin('administrador_comercial'), 'platform')->getJson("/api/backoffice/companies/{$this->companyId}/audit")
+            ->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.action', 'backoffice.company_updated');
+    }
+
     private function platformAdmin(string $role = 'superadministrador'): PlatformAdmin
     {
         return PlatformAdmin::create([
@@ -262,6 +345,36 @@ class CompanyRecordTest extends TestCase
             'id' => PrefixedUlid::make('ITM'), 'company_id' => $this->companyId, 'module_id' => $module->id, 'name_snapshot' => $module->name,
             'subscription_id' => DB::table('subscriptions')->where('company_id', $this->companyId)->value('id'), 'quantity' => 1,
             'unit_price_snapshot' => 10, 'conditions_snapshot' => '{}', 'version' => 1, ...$audit,
+        ]);
+    }
+
+    /** Convida uma pessoa nova para a empresa e devolve o id do vínculo. */
+    private function invite(string $name, \DateTimeInterface $expiresAt, ?string $companyId = null): string
+    {
+        $companyId ??= $this->companyId;
+        $user = User::create([
+            'id' => PrefixedUlid::make('USR'), 'name' => $name, 'email' => strtolower(PrefixedUlid::make('USR')).'@example.test',
+            'cpf' => (string) random_int(10_000_000_000, 99_999_999_999), 'password' => Hash::make('SenhaSegura!2026'), 'status' => 'pendente',
+        ]);
+        $membershipId = PrefixedUlid::make('VNC');
+        $times = ['created_at' => now(), 'updated_at' => now()];
+        DB::table('company_memberships')->insert([
+            'id' => $membershipId, 'company_id' => $companyId, 'user_id' => $user->id, 'role_id' => DB::table('roles')->where('code', 'usuario')->value('id'),
+            'status' => 'pendente', 'version' => 1, 'created_by' => $this->owner->id, 'updated_by' => $this->owner->id, ...$times,
+        ]);
+        DB::table('company_invitations')->insert([
+            'id' => PrefixedUlid::make('CNV'), 'company_id' => $companyId, 'membership_id' => $membershipId,
+            'created_by' => $this->owner->id, 'expires_at' => $expiresAt, ...$times,
+        ]);
+
+        return $membershipId;
+    }
+
+    private function payment(string $companyId, string $status): void
+    {
+        DB::table('payments')->insert([
+            'id' => PrefixedUlid::make('PAG'), 'company_id' => $companyId, 'subscription_id' => DB::table('subscriptions')->where('company_id', $companyId)->value('id'),
+            'provider' => 'mercado_pago', 'status' => $status, 'amount' => 2400, 'currency' => 'BRL', 'created_at' => now(), 'updated_at' => now(),
         ]);
     }
 

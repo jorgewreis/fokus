@@ -1,0 +1,90 @@
+/*
+ * Módulos por plano e Publicações: as páginas em React (resources/js/backoffice/catalog).
+ *
+ * Cabeçalho, abas, indicadores, painel, tabela e selos vêm de components/list-page.css, e a
+ * escolha do tipo de atualização, de components/components.css. Só tokens.
+ */
+/* No cabeçalho, o rótulo fica ao lado do campo, na altura dos botões. */
+html[data-role="admin"] .backoffice-list-actions .backoffice-field {
+    grid-template-columns: auto minmax(140px, 1fr);
+    align-items: center;
+    gap: 8px;
+}
+html[data-role="admin"] .catalog-range {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+/* O tema dá 10px a todo aviso com !important; aqui ele alinha com os painéis. */
+html[data-role="admin"] .catalog-page > .fs-alert {
+    align-self: stretch;
+    width: auto;
+    margin: 0 !important;
+}
+html[data-role="admin"] .catalog-page > .fs-alert p {
+    margin: 0;
+}
+html[data-role="admin"] .catalog-review p {
+    margin: 0;
+}
+
+html[data-role="admin"] .catalog-muted {
+    color: var(--bo-ink-muted);
+    font-weight: 400;
+}
+
+html[data-role="admin"] :is(.catalog-changes, .catalog-alerts) {
+    display: grid;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+html[data-role="admin"] .catalog-alerts {
+    gap: 8px;
+    padding: 4px 20px 16px;
+    font-size: 13px;
+    line-height: 20px;
+}
+html[data-role="admin"] .catalog-alerts code {
+    color: inherit;
+    font-family: var(--font-mono);
+    font-size: 12px;
+}
+
+/* Revisão antes de publicar: quem é afetado, o que impede e o formulário. */
+html[data-role="admin"] .catalog-review {
+    display: grid;
+    gap: 16px;
+    max-width: 760px;
+    padding: 16px 20px 20px;
+    font-size: 13px;
+    line-height: 20px;
+}
+html[data-role="admin"] .catalog-review .fs-alert {
+    display: block;
+    margin: 0 !important;
+}
+html[data-role="admin"] .catalog-review .fs-alert ul {
+    margin: 4px 0 0;
+    padding-left: 20px;
+}
+html[data-role="admin"] .catalog-publish {
+    display: grid;
+    gap: 16px;
+    justify-items: start;
+}
+html[data-role="admin"] .catalog-publish .release-choice {
+    grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+    width: 100%;
+    margin: 0;
+}
+html[data-role="admin"] .catalog-publish .release-choice legend {
+    color: var(--bo-ink-soft);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+}
+html[data-role="admin"] .catalog-publish .backoffice-field {
+    width: 100%;
+}

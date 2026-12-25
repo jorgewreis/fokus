@@ -140,7 +140,7 @@ class SubscriptionAdminTest extends TestCase
         $response = $this->actingAs($admin, 'platform')->getJson('/api/backoffice/dashboard')->assertOk();
         $response->assertJsonPath('metrics.active_subscriptions', 252)
             ->assertJsonPath('metrics.mrr', 2510)
-            ->assertJsonPath('subscription_registrations_6m.5.value', 252);
+            ->assertJsonPath('metrics.new_subscriptions', 252);
         $this->assertCount(1, $redemptionQueries);
         if ($pdo !== null) {
             $this->assertSame($bufferedBefore, $pdo->getAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY));
@@ -303,31 +303,6 @@ class SubscriptionAdminTest extends TestCase
             ->assertJsonPath('items.0.name', 'Gestão de Processos para Advogados')
             ->assertJsonPath('payments.0.status', 'aguardando_pagamento')
             ->assertJsonPath('history', []);
-    }
-
-    public function test_dashboard_subscription_list_returns_five_highest_value_active_items(): void
-    {
-        $admin = $this->platformAdmin();
-        foreach (range(1, 7) as $index) {
-            $fixture = $this->subscriptionFixture(['cpf' => str_pad((string) $index, 11, '0', STR_PAD_LEFT)]);
-            DB::table('companies')->where('id', $fixture['company_id'])->update([
-                'document_number' => sprintf('12345678000%03d', $index),
-                'legal_name' => "Empresa {$index}",
-            ]);
-            $amount = $index * 10;
-            DB::table('subscriptions')->where('id', $fixture['subscription_id'])->update([
-                'status' => $index === 7 ? 'encerrada' : 'ativa',
-                'commercial_snapshot' => json_encode(['plan_name' => "Plano {$index}", 'amount' => $amount, 'monthly_amount' => $amount]),
-            ]);
-        }
-
-        $response = $this->actingAs($admin, 'platform')->getJson('/api/backoffice/subscriptions?dashboard_top_value=1&status=ativa&per_page=5')
-            ->assertOk()
-            ->assertJsonPath('meta.total', 6)
-            ->assertJsonCount(5, 'data');
-
-        $this->assertSame([60, 50, 40, 30, 20], array_map(fn (array $item): int => (int) $item['amount'], $response->json('data')));
-        $this->assertNotContains('Empresa 7', array_column($response->json('data'), 'company_name'));
     }
 
     public function test_admin_can_pause_reactivate_and_schedule_cancellation_with_audit(): void
@@ -570,10 +545,6 @@ class SubscriptionAdminTest extends TestCase
         $this->actingAs($superadmin, 'platform')->patchJson($url, ['public_name' => '  Empresa Alpha  '])->assertOk()->assertJsonPath('public_name', 'Empresa Alpha');
         $this->assertDatabaseHas('subscriptions', ['id' => $fixture['subscription_id'], 'public_name' => 'Empresa Alpha']);
         $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.subscription_public_name_updated', 'entity_id' => $fixture['subscription_id']]);
-        $this->actingAs($superadmin, 'platform')->getJson('/api/backoffice/dashboard')
-            ->assertOk()
-            ->assertJsonPath('recent_activity.0.title', 'Assinatura atualizada')
-            ->assertJsonPath('recent_activity.0.description', 'Assinatura: Advocacia · Empresa Alpha · Nome público alterado de “sem nome público” para “Empresa Alpha”.');
         $this->actingAs($superadmin, 'platform')->patchJson($url, ['public_name' => null])->assertOk()->assertJsonPath('public_name', null);
         $this->actingAs($superadmin, 'platform')->patchJson($url, ['public_name' => str_repeat('x', 121)])->assertUnprocessable();
     }

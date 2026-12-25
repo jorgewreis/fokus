@@ -1,21 +1,36 @@
-import { count, deliveryLabel, moduleContract, moduleState, moment, unitState } from './format';
-import { Empty, Panel, Status } from './parts';
-import type { CompanyRecord, LawUnit } from './types';
+import type { PageContext } from '../page-context';
+import { count, moment } from '../shared/format';
+import { deliveryLabel, moduleContract, moduleState, unitState } from './format';
+import { Empty, PageLink, Panel, Status } from '../shared/parts';
+import { LinkUnit } from './link-unit';
+import type { CompanyRecord, LawUnit, LawUnitOption } from './types';
 
 interface Props {
+    context: PageContext;
     record: CompanyRecord;
     selected: LawUnit | undefined;
     sending: string | null;
     onSelect: (unit: LawUnit) => void;
     onResend: (unit: LawUnit) => void;
+    onLink: (unit: LawUnit, option: LawUnitOption) => Promise<boolean>;
 }
 
-export function UnitsTab({ record, selected, sending, onSelect, onResend }: Props) {
+/** O Law só abre com um chamado (ADR-0003): o que já está aberto para a unidade ou, sem ele, um novo já preenchido. */
+function lawEntry({ company, support }: CompanyRecord, unit: LawUnit): string | null {
+    if (!support?.law_account) return null;
+    const ticket = support.by_unit[unit.id];
+    if (ticket) return `?chamado=${ticket}&entrar=1`;
+    // Só empresa e unidade ativas recebem chamado novo.
+    return company.status === 'ativa' && unit.status === 'ativo' ? `?empresa=${encodeURIComponent(company.id)}&unidade=${encodeURIComponent(unit.id)}&entrar=1` : null;
+}
+
+export function UnitsTab({ context, record, selected, sending, onSelect, onResend, onLink }: Props) {
     const { units, enabled } = record.law;
     if (!selected) {
         return <Panel id="company-record-units" title="Unidades no Fokus Law"><Empty>Esta empresa ainda não tem unidades do Fokus Law.</Empty></Panel>;
     }
     const canResend = record.can_resend && enabled;
+    const entry = lawEntry(record, selected);
 
     return (
         <>
@@ -62,13 +77,18 @@ export function UnitsTab({ record, selected, sending, onSelect, onResend }: Prop
                 </div>
             </Panel>
 
-            {selected.state === 'sem_vinculo' ? (
-                <Panel id="company-record-modules" title={selected.name}><Empty>Esta unidade existe no Cloud, mas ainda não foi ligada a uma unidade do Law. Sem a ligação, nada é enviado.</Empty></Panel>
+            {selected.state === 'sem_vinculo' && canResend && selected.status === 'ativo' ? (
+                <LinkUnit key={selected.id} context={context} companyId={record.company.id} unit={selected} busy={sending !== null} onLink={onLink} />
+            ) : selected.state === 'sem_vinculo' ? (
+                <Panel id="company-record-modules" title={selected.name}><Empty>Esta unidade existe no Cloud, mas ainda não foi ligada a uma unidade do Law. Sem a ligação, nada é enviado.{selected.status !== 'ativo' && ' Reative a unidade para ligá-la.'}</Empty></Panel>
             ) : (
-                <div className="company-record-columns">
-                    <Panel id="company-record-modules" title={`Módulos da ${selected.name}`} subtitle="A situação no contrato e, ao lado, o que o Law já recebeu.">
+                <div className="backoffice-columns">
+                    <Panel
+                        id="company-record-modules" title={`Módulos da ${selected.name}`} subtitle="A situação no contrato e, ao lado, o que o Law já recebeu."
+                        action={entry && <PageLink context={context} page="team-support" href="/backoffice/suporte" search={entry} className="fs-btn fs-btn-primary">Abrir no Law</PageLink>}
+                    >
                         {selected.modules.length === 0 ? <Empty>Nenhum módulo contratado.</Empty> : (
-                            <ul className="company-record-contracts">
+                            <ul className="backoffice-entries">
                                 {selected.modules.map((module) => (
                                     <li key={module.code}>
                                         <div><strong>{module.name}</strong><span>{module.state === 'a_retirar' ? 'Fora do contrato' : moduleContract[module.status] ?? module.status}</span></div>
@@ -77,11 +97,11 @@ export function UnitsTab({ record, selected, sending, onSelect, onResend }: Prop
                                 ))}
                             </ul>
                         )}
-                        <p className="company-record-footnote">Processos, partes e documentos da unidade ficam apenas no Fokus Law.</p>
+                        <p className="company-record-footnote">Processos, partes e documentos da unidade ficam apenas no Fokus Law.{record.support?.law_account === false && ' Para abrir a unidade no Law, vincule a sua conta de suporte em Administradores.'}</p>
                     </Panel>
                     <Panel id="company-record-deliveries" title="Últimos envios">
                         {selected.deliveries.length === 0 ? <Empty>Nenhum envio registrado ainda.</Empty> : (
-                            <ul className="company-record-timeline">
+                            <ul className="backoffice-timeline">
                                 {selected.deliveries.map((delivery) => {
                                     const { subject, result } = deliveryLabel(delivery);
                                     return (

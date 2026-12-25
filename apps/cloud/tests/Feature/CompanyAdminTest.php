@@ -67,7 +67,7 @@ class CompanyAdminTest extends TestCase
         $this->assertDatabaseCount('legal_acceptances', 2);
     }
 
-    public function test_company_operations_are_listed_in_dashboard_recent_activity(): void
+    public function test_a_new_company_is_the_first_entry_of_the_audit_trail(): void
     {
         $admin = $this->platformAdmin();
 
@@ -83,16 +83,10 @@ class CompanyAdminTest extends TestCase
             'privacy' => '1',
         ])->assertCreated();
 
-        $this->actingAs($admin, 'platform')->getJson('/api/backoffice/dashboard')
+        $this->actingAs($admin, 'platform')->getJson('/api/backoffice/audit')
             ->assertOk()
-            ->assertJsonPath('metrics.active_companies', 1)
-            ->assertJsonPath('metrics.active_people', 1)
-            ->assertJsonPath('recent_activity.0.kind', 'backoffice.company_created')
-            ->assertJsonPath('recent_activity.0.area', 'Empresas')
-            ->assertJsonPath('recent_activity.0.icon', 'companies')
-            ->assertJsonPath('recent_activity.0.tone', 'creation')
-            ->assertJsonPath('recent_activity.0.title', 'Empresa criada')
-            ->assertJsonPath('recent_activity.0.description', 'Empresa: Empresa Exibida na Atividade · Empresa criada no sistema.');
+            ->assertJsonPath('data.0.title', 'Empresa cadastrada')
+            ->assertJsonPath('data.0.company.name', 'Empresa Exibida na Atividade');
     }
 
     public function test_superadmin_can_edit_deactivate_reactivate_and_remove_company_without_subscriptions(): void
@@ -213,6 +207,14 @@ class CompanyAdminTest extends TestCase
             // A empresa encontrada abre a ficha dela, não a lista filtrada.
             ->assertJsonPath('groups.0.items.0.href', '/backoffice/empresa?id='.$companyId);
 
+        foreach (['Vara Beta' => 'vara-1', 'Beta sem ligação' => null] as $name => $lawUnit) {
+            DB::table('law_units')->insert(['id' => $units[] = PrefixedUlid::make('LUN'), 'company_id' => $companyId, 'name' => $name, 'status' => 'ativo', 'law_organization_id' => $lawUnit ? 'comarca' : null, 'law_unit_id' => $lawUnit, 'created_by' => DB::table('users')->value('id'), 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $this->actingAs($admin, 'platform')->getJson('/api/backoffice/search?q=Beta')->assertOk()->assertJsonPath('groups.3', ['label' => 'Unidades', 'items' => [
+            ['title' => 'Beta sem ligação', 'subtitle' => 'Unidade de Empresa Beta · Sem ligação com o Law', 'href' => "/backoffice/empresa?id={$companyId}&aba=unidades&unidade={$units[1]}"],
+            ['title' => 'Vara Beta', 'subtitle' => 'Unidade de Empresa Beta', 'href' => "/backoffice/empresa?id={$companyId}&aba=unidades&unidade={$units[0]}"],
+        ]]);
+
         foreach (['platform.companies.view', 'platform.users.view', 'platform.subscriptions.manage'] as $index => $permission) {
             DB::table('platform_role_permissions')->where('platform_role_id', $admin->platform_role_id)
                 ->where('platform_permission_id', DB::table('platform_permissions')->where('code', $permission)->value('id'))->delete();
@@ -223,7 +225,7 @@ class CompanyAdminTest extends TestCase
         }
 
         $this->actingAs($admin, 'platform')->getJson('/api/backoffice/search?q=Beta')
-            ->assertOk()->assertJsonCount(0, 'groups.0.items')->assertJsonCount(0, 'groups.1.items')->assertJsonCount(0, 'groups.2.items')
+            ->assertOk()->assertJsonCount(0, 'groups.0.items')->assertJsonCount(0, 'groups.1.items')->assertJsonCount(0, 'groups.2.items')->assertJsonCount(0, 'groups.3.items')
             ->assertJsonMissing(['title' => 'Empresa Beta'])->assertJsonMissing(['title' => 'Equipe Beta']);
         $this->assertDatabaseHas('platform_audit_events', ['action' => 'backoffice.global_search']);
     }

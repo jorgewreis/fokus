@@ -1,0 +1,133 @@
+/*
+ * Suporte, Administradores, Papéis e Sessões: as páginas em React (resources/js/backoffice/team).
+ *
+ * Cabeçalho, abas, painel, tabela e selos vêm de components/list-page.css. Só tokens.
+ */
+/* O tema dá 10px a todo aviso com !important; aqui ele alinha com os painéis. */
+html[data-role="admin"] .team-page > .fs-alert {
+    align-self: stretch;
+    width: auto;
+    margin: 0 !important;
+}
+html[data-role="admin"] .team-page .backoffice-list-panel > .fs-alert {
+    margin: 0 20px 12px !important;
+}
+html[data-role="admin"] .team-page :is(.fs-alert, .team-form, .team-actions) p {
+    margin: 0;
+}
+html[data-role="admin"] .team-muted {
+    color: var(--bo-ink-muted);
+    white-space: nowrap;
+}
+
+/* Linha da conta aberta: a mesma cor de quando o ponteiro está sobre ela. */
+html[data-role="admin"] .team-page .fs-table tbody tr[data-selected],
+html[data-role="admin"] .team-page .fs-table tbody tr[data-selected] > * {
+    background: var(--backoffice-list-hover);
+}
+
+/* Dados da conta em colunas, com o rótulo em cima do valor. */
+html[data-role="admin"] .team-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+    gap: 0 24px;
+}
+html[data-role="admin"] .team-facts > div {
+    display: grid;
+    align-content: start;
+    gap: 2px;
+    justify-content: stretch;
+}
+html[data-role="admin"] .team-facts dd {
+    text-align: left;
+}
+
+html[data-role="admin"] .team-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 20px 20px;
+    color: var(--bo-ink-soft);
+    font-size: 13px;
+    line-height: 20px;
+}
+html[data-role="admin"] .team-form {
+    display: grid;
+    gap: 16px;
+    max-width: 560px;
+    padding: 4px 20px 20px;
+    color: var(--bo-ink);
+    font-size: 13px;
+    line-height: 20px;
+}
+html[data-role="admin"] .team-form :is(.team-actions, .backoffice-entries) {
+    padding: 0;
+}
+html[data-role="admin"] .team-actions + .team-form {
+    padding-top: 0;
+}
+
+/* Suporte: aviso no topo, filtro no cabeçalho do painel e textos livres do chamado. */
+html[data-role="admin"] .team-notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 12px 20px;
+    border: 1px solid var(--bo-warning-line);
+    border-radius: var(--radius-card);
+    background: var(--bo-warning-bg);
+    color: var(--bo-warning-ink);
+    font-size: 13px;
+    line-height: 20px;
+}
+html[data-role="admin"] .team-notice p {
+    margin: 0;
+    color: inherit;
+}
+html[data-role="admin"] .team-filter {
+    width: 180px;
+}
+html[data-role="admin"] .team-text {
+    max-width: 75ch;
+    margin: 0;
+    padding: 4px 20px 12px;
+    color: var(--bo-ink);
+    font-size: 13px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+}
+html[data-role="admin"] .team-form--after-table {
+    padding-top: 16px;
+}
+
+/* Papéis: o assunto separa as permissões. */
+html[data-role="admin"] .team-page .team-roles .team-roles__group > th {
+    padding-top: 16px;
+    color: var(--bo-ink-soft);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+@container backoffice-list (max-width: 719px) {
+    html[data-role="admin"] .team-page :is(.team-actions, .team-form, .team-text) {
+        padding-inline: 16px;
+    }
+    html[data-role="admin"] .team-page .team-form :is(.team-actions, .backoffice-entries) {
+        padding: 0;
+    }
+    /* Papéis em cartão: o assunto ocupa a linha, e o nome do papel cabe inteiro ao lado do valor. */
+    html[data-role="admin"] .team-page .fs-table.team-roles tbody tr.team-roles__group > th {
+        display: block;
+        padding-top: 8px;
+    }
+    html[data-role="admin"] .team-page .fs-table.team-roles tbody tr.team-roles__group > th::before {
+        content: none;
+    }
+    html[data-role="admin"] .team-page .fs-table.team-roles tbody tr > td {
+        grid-template-columns: 160px minmax(0, 1fr);
+    }
+}

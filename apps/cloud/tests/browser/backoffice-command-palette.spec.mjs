@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test';
 // respeitam o perfil; os registros continuam vindo de /api/backoffice/search.
 const superAdmin = {
     id: 'PAD_PALETA', name: 'Admin Paleta', role: 'superadministrador',
-    permissions: ['platform.access', 'platform.dashboard.view', 'platform.security.manage', 'platform.catalog.manage', 'platform.catalog.publish', 'platform.users.view', 'platform.companies.view', 'platform.companies.manage', 'platform.subscriptions.manage', 'platform.payments.view', 'platform.vouchers.manage', 'platform.product_interests.manage', 'platform.audit.view_all', 'platform.reconciliation.view', 'platform.refunds.request'],
+    permissions: ['platform.access', 'platform.dashboard.view', 'platform.security.manage', 'platform.catalog.manage', 'platform.catalog.publish', 'platform.users.view', 'platform.companies.view', 'platform.companies.manage', 'platform.subscriptions.manage', 'platform.payments.view', 'platform.vouchers.manage', 'platform.product_interests.manage', 'platform.audit.view_all', 'platform.audit.view_commercial', 'platform.reconciliation.view', 'platform.refunds.request'],
 };
 const emptyList = { data: [], meta: { total: 0, current_page: 1, last_page: 1, per_page: 15 } };
 
@@ -35,12 +35,12 @@ test('Ctrl+K abre a paleta com as ações e as páginas do perfil', async ({ pag
     await page.keyboard.press('Control+k');
     await expect(field(page)).toBeFocused();
     await expect(field(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(group(page, 'Ações').getByRole('option')).toHaveText([/^Nova empresa/, /^Nova assinatura/, /^Reembolsos/, /^Conciliação/, /^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Novo usuário/]);
-    await expect(group(page, 'Ir para').getByRole('option')).toHaveCount(15);
+    await expect(group(page, 'Ações').getByRole('option')).toHaveText([/^Nova empresa/, /^Novo usuário/, /^Nova assinatura/, /^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Abrir chamado/, /^Convidar administrador/]);
+    await expect(group(page, 'Ir para').getByRole('option')).toHaveCount(22);
     // Cada item diz onde fica: a ação mostra a página, a página mostra a área.
-    await expect(group(page, 'Ações').getByRole('option', { name: 'Reembolsos' })).toContainText('Pagamentos');
-    await expect(group(page, 'Ir para').getByRole('option', { name: 'Planos' })).toContainText('Catálogo');
-    await expect(page.locator('#admin-global-search-status')).toHaveText('24 comandos. Digite para filtrar ou use as setas para percorrer.');
+    await expect(group(page, 'Ações').getByRole('option', { name: 'Nova assinatura' })).toContainText('Assinaturas');
+    await expect(group(page, 'Ir para').getByRole('option', { name: /^Planos/ })).toContainText('Catálogo');
+    await expect(page.locator('#admin-global-search-status')).toHaveText('31 comandos. Digite para filtrar ou use as setas para percorrer.');
     // Nada vem escolhido sem texto: Enter não executa ação por engano.
     await expect(chosen(page)).toHaveCount(0);
     await page.keyboard.press('Enter');
@@ -68,7 +68,7 @@ test('digitar filtra na hora, sem acento, e Enter executa o primeiro comando', a
     await setup(page);
     await page.keyboard.press('Control+k');
     await page.keyboard.type('modulo');
-    await expect(palette(page).getByRole('option')).toHaveText([/^Módulos/, /^Novo módulo/]);
+    await expect(palette(page).getByRole('option')).toHaveText([/^Módulos(?! por)/, /^Módulos por plano/, /^Novo módulo/]);
     await field(page).fill('planos');
     await expect(palette(page).getByRole('option')).toHaveText([/^Planos/, /^Novo plano/]);
     await page.keyboard.press('Enter');
@@ -85,8 +85,10 @@ test('setas percorrem os itens e Enter no item executa a ação na página dela'
     await page.keyboard.press('Control+k');
     await page.keyboard.type('novo');
     const items = palette(page).getByRole('option');
+    await expect(chosen(page)).toHaveText(/^Novo usuário/);
+    await expect(items).toHaveText([/^Novo usuário/, /^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Abrir chamado/, /^Convidar administrador/]);
+    await page.keyboard.press('ArrowDown');
     await expect(chosen(page)).toHaveText(/^Novo voucher/);
-    await expect(items).toHaveText([/^Novo voucher/, /^Novo produto/, /^Novo módulo/, /^Novo plano/, /^Novo usuário/]);
     await page.keyboard.press('ArrowDown');
     await expect(chosen(page)).toHaveText(/^Novo produto/);
     await page.keyboard.press('ArrowDown');
@@ -114,13 +116,13 @@ test('ação da página já aberta não recarrega a página', async ({ page }) =
     await expect(page.locator('[data-backoffice-mount]')).toHaveAttribute('data-same-mount', 'sim');
 });
 
-test('"Reembolsos" abre Pagamentos na aba de reembolsos', async ({ page }) => {
+test('"estorno" acha Reembolsos, que abre na própria página', async ({ page }) => {
     await setup(page);
     await page.keyboard.press('Control+k');
     await page.keyboard.type('estorno');
     await expect(palette(page).getByRole('option')).toHaveText([/^Reembolsos/]);
     await page.keyboard.press('Enter');
-    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'pagamentos');
+    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'refunds');
     await expect(page.locator('#billing-refunds-panel')).toBeVisible();
 });
 
@@ -160,7 +162,7 @@ test('o perfil só vê os comandos do que pode abrir e executar', async ({ page 
     await setup(page, { admin: { id: 'PAD_COMERCIAL', name: 'Comercial', role: 'administrador_comercial', permissions: ['platform.access', 'platform.dashboard.view', 'platform.companies.view', 'platform.users.view', 'platform.subscriptions.manage'] } });
     await page.keyboard.press('Control+k');
     await expect(group(page, 'Ações').getByRole('option')).toHaveText([/^Nova assinatura/]);
-    await expect(group(page, 'Ir para').getByRole('option')).toHaveText([/^Hoje/, /^Empresas/, /^Assinaturas/, /^Usuários/]);
+    await expect(group(page, 'Ir para').getByRole('option')).toHaveText([/^Hoje/, /^Empresas/, /^Usuários/, /^Assinaturas/]);
     await field(page).fill('novo usuario');
     await expect(palette(page)).toContainText('Nenhum resultado encontrado.');
 });

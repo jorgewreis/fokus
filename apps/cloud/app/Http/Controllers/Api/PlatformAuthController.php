@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Middleware\EnforcePlatformSessionGeneration;
 use App\Mail\FokusLawSystemMail;
 use App\Models\PlatformAdmin;
+use App\Services\PlatformAdminSessions;
 use App\Services\PlatformAudit;
 use App\Services\PlatformSecurity;
 use App\Services\PlatformSessionAuthority;
@@ -58,7 +59,7 @@ class PlatformAuthController extends Controller
         return $this->issueMfa($request, $admin, $audit);
     }
 
-    public function verifyMfa(Request $request, PlatformAudit $audit, PlatformSessionAuthority $authority, PlatformSecurity $security)
+    public function verifyMfa(Request $request, PlatformAudit $audit, PlatformSessionAuthority $authority, PlatformSecurity $security, PlatformAdminSessions $sessions)
     {
         $data = $request->validate(['code' => ['required', 'digits:6']]);
         $adminId = $request->session()->get('platform_pending_admin_id');
@@ -103,6 +104,7 @@ class PlatformAuthController extends Controller
         $request->session()->forget(['platform_pending_admin_id', 'platform_pending_until', 'platform_mfa_attempts']);
         $request->session()->regenerate();
         $request->session()->put(EnforcePlatformSessionGeneration::SESSION_KEY, $admin->session_generation);
+        $sessions->open($request, $admin);
         $authority->activate($request, $admin, Auth::guard('web')->user());
         $admin->forceFill(['last_login_at' => now()])->save();
         $audit->record($admin->id, 'backoffice.login_succeeded', 'platform_admin', $admin->id, request: $request, expiresInDays: 30);
@@ -237,11 +239,12 @@ class PlatformAuthController extends Controller
         return response()->json(['admin' => $this->adminPayload($admin)]);
     }
 
-    public function logout(Request $request, PlatformAudit $audit, SupportSessionSecurity $supportSecurity, PlatformSessionAuthority $authority)
+    public function logout(Request $request, PlatformAudit $audit, SupportSessionSecurity $supportSecurity, PlatformSessionAuthority $authority, PlatformAdminSessions $sessions)
     {
         $adminId = Auth::guard('platform')->id();
         $supportSecurity->end($request, 'Sessão encerrada ao sair do Backoffice.');
         $authority->invalidate($request);
+        $sessions->close($request);
         $audit->record($adminId, 'backoffice.logout', request: $request, expiresInDays: 30);
         Auth::guard('platform')->logout();
         $request->session()->invalidate();

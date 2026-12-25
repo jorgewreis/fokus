@@ -96,16 +96,17 @@ test('numbered: a página atual mantém o atributo para receber o foco de volta'
 
 test('nenhuma página do backoffice monta a paginação à mão', async () => {
     const directory = new URL('../../public/backoffice/assets/js/', import.meta.url);
-    const pages = (await readdir(directory)).filter((file) => file.endsWith('-page.js'));
+    // As páginas em React usam a paginação pelo arquivo que têm em comum, react-shared-<hash>.js.
+    const pages = (await readdir(directory)).filter((file) => file.endsWith('-page.js') || file.startsWith('react-shared-'));
     assert.ok(pages.length >= 10);
     const users = [];
     for (const page of pages) {
         const source = await readFile(new URL(page, directory), 'utf8');
         assert.doesNotMatch(source, /fs-pagination/, page);
-        if (/BackofficePagination|from "\.\/backoffice-pagination\.js"/.test(source)) users.push(page);
+        if (/BackofficePagination|from "\.\/backoffice-pagination\.js"/.test(source)) users.push(page.replace(/^react-shared-.+/, 'react-shared'));
     }
     assert.deepEqual(users.sort(), [
-        'audit-page.js', 'companies-page.js', 'modules-page.js', 'payments-page.js', 'product-interests-page.js',
-        'products-page.js', 'subscription-plans-page.js', 'subscriptions-page.js', 'users-page.js', 'vouchers-page.js',
+        'companies-page.js', 'modules-page.js', 'payments-page.js', 'product-interests-page.js',
+        'products-page.js', 'react-shared', 'subscription-plans-page.js', 'subscriptions-page.js', 'users-page.js', 'vouchers-page.js',
     ]);
 });

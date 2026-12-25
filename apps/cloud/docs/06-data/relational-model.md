@@ -117,6 +117,10 @@ Todas as entidades abaixo possuem `company_id NOT NULL`:
 | `voucher_redemptions` | VRD | Resgates de vouchers com snapshot comercial. |
 | `refund_requests` | REE | Solicitacoes e execucoes de reembolso. |
 | `payment_reconciliation_alerts` | RCA | Divergencias entre status interno e Mercado Pago. |
+| `platform_admin_sessions` | PAS | Sessoes do Backoffice: quem esta conectado, de onde e desde quando; retidas por 30 dias desde a ultima atividade. |
+| `support_tickets` | bigint | Chamados de suporte abertos pela equipe, ligados a uma empresa e, quando houver, a uma unidade do Law. |
+| `platform_health_signals` | codigo | Ultimo resultado de cada rotina agendada e do envio de e-mail, mostrado na pagina Saude. |
+| `platform_health_failures` | PHF | Falhas dessas rotinas, so para conta-las; retidas por 30 dias. |
 | `platform_alerts` | ALT | Alertas operacionais do Backoffice. |
 | `platform_alert_comments` | ALC | Comentarios e historico de alerta. |
 | `platform_incidents` | INC | Incidentes criticos e ciclo de resposta. |
@@ -124,6 +128,7 @@ Todas as entidades abaixo possuem `company_id NOT NULL`:
 | `law_units` | LWU | Especializacao juridica de unidade operacional para o Fokus Law. |
 | `law_unit_memberships` | LWM | Perfil e acesso do usuario em uma unidade juridica. |
 | `law_unit_deliveries` | LDV | Resultado de cada envio do Cloud ao Fokus Law, por unidade; retido por 30 dias, salvo o ultimo de cada tipo. |
+| `law_notices` | LNT | Avisos da equipe na faixa do topo do Fokus Law, com destino, periodo, autoria e entrega. |
 | `law_cases` | LCS | Gestao de Processos do Fokus Law, incluindo cartas recebidas como classe de processo. |
 | `law_contacts` | LCO | Gestao de Contatos do Fokus Law: pessoas, advogados, instituicoes, orgaos, partes e destinatarios reutilizaveis. |
 | `law_contact_addresses` | LDR | Enderecos vinculados a contatos. |
@@ -165,12 +170,17 @@ companies ──< company_units ──< membership_units >── company_members
 users ──< user_sessions
 user_sessions ──< mobile_refresh_tokens
 platform_admins ──< platform_login_challenges
+platform_admins ──< platform_admin_sessions
+platform_admins ──< support_tickets
+companies ──< support_tickets
+law_units ──< support_tickets
 platform_admins ──< platform_audit_events
 platform_alerts ──< platform_alert_comments
 platform_incidents ──< platform_alerts
 company_units ──< law_units
 company_memberships ──< law_unit_memberships >── law_units
 law_units ──< law_unit_deliveries
+companies ──< law_notices
 law_units ──< law_cases
 law_units ──< law_contacts
 law_contacts ──< law_contact_addresses

@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\BackofficeController;
+use App\Http\Controllers\Api\BillingQueueController;
+use App\Http\Controllers\Api\CatalogReviewController;
 use App\Http\Controllers\Api\CompanyIdempotencyController;
 use App\Http\Controllers\Api\CompanyUserController;
 use App\Http\Controllers\Api\LawAccessController;
@@ -12,20 +14,26 @@ use App\Http\Controllers\Api\LawCaseController;
 use App\Http\Controllers\Api\LawCompanyProfileController;
 use App\Http\Controllers\Api\LawContactController;
 use App\Http\Controllers\Api\LawHearingController;
+use App\Http\Controllers\Api\LawNoticeController;
 use App\Http\Controllers\Api\LawNotificationController;
 use App\Http\Controllers\Api\LawServicePeopleController;
 use App\Http\Controllers\Api\LawShellController;
 use App\Http\Controllers\Api\LawSubscriptionController;
 use App\Http\Controllers\Api\LawTaskController;
 use App\Http\Controllers\Api\LawUnitController;
+use App\Http\Controllers\Api\LawUnitLinkController;
 use App\Http\Controllers\Api\LeadShellController;
 use App\Http\Controllers\Api\PlatformAdminController;
+use App\Http\Controllers\Api\PlatformAuditTrailController;
 use App\Http\Controllers\Api\PlatformAuthController;
+use App\Http\Controllers\Api\PlatformHealthController;
 use App\Http\Controllers\Api\PlatformSupportController;
+use App\Http\Controllers\Api\PlatformSupportTicketController;
 use App\Http\Controllers\Api\PlatformUserDirectoryController;
 use App\Http\Controllers\Api\ProductInterestBackofficeController;
 use App\Http\Controllers\Api\ProductInterestController;
 use App\Http\Controllers\Api\SubscriptionController;
+use App\Http\Controllers\Api\TodayController;
 use App\Http\Controllers\Api\UsageSnapshotController;
 use App\Http\Controllers\Api\VoucherCodeBatchController;
 use App\Http\Controllers\MfaRecoveryController;
@@ -228,10 +236,24 @@ Route::get('/law/external/hearings/{token}', [LawHearingController::class, 'exte
 Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(function () {
     Route::get('/auth/me', [PlatformAuthController::class, 'me']);
     Route::post('/auth/logout', [PlatformAuthController::class, 'logout']);
+    Route::get('/mfa-recuperacao', [MfaRecoveryController::class, 'pendingForPlatform'])->middleware(EnsurePlatformPermission::class.':platform.companies.manage');
     Route::post('/mfa-recuperacao/{recovery}/aprovar', [MfaRecoveryController::class, 'approveAsPlatform'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:20,1']);
-    Route::get('/dashboard', [BackofficeController::class, 'dashboard'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
+    Route::post('/mfa-recuperacao/{recovery}/recusar', [MfaRecoveryController::class, 'refuseAsPlatform'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:20,1']);
+    Route::middleware(EnsurePlatformPermission::class.':platform.companies.manage')->prefix('support')->group(function (): void {
+        Route::get('/companies', [PlatformSupportTicketController::class, 'companies']);
+        Route::get('/tickets', [PlatformSupportTicketController::class, 'index']);
+        Route::post('/tickets', [PlatformSupportTicketController::class, 'store']);
+        Route::get('/tickets/{ticket}', [PlatformSupportTicketController::class, 'show'])->whereNumber('ticket');
+        Route::post('/tickets/{ticket}/resolve', [PlatformSupportTicketController::class, 'resolve'])->whereNumber('ticket');
+        Route::post('/tickets/{ticket}/reopen', [PlatformSupportTicketController::class, 'reopen'])->whereNumber('ticket');
+        Route::post('/tickets/{ticket}/law-entry', [PlatformSupportTicketController::class, 'lawEntry'])->whereNumber('ticket')->middleware([EnsurePlatformPermission::class.':platform.law_support', 'throttle:10,1']);
+    });
+    Route::get('/dashboard', TodayController::class)->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
     Route::get('/search', [BackofficeController::class, 'search'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
     Route::get('/alerts', [BackofficeController::class, 'alerts'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
+    Route::get('/catalog/review', [CatalogReviewController::class, 'show'])->middleware(EnsurePlatformPermission::class.':platform.catalog.manage');
+    Route::get('/catalog/{product}/compare', [CatalogReviewController::class, 'compare'])->middleware(EnsurePlatformPermission::class.':platform.catalog.manage');
+    Route::get('/catalog/{type}/{id}/impact', [CatalogReviewController::class, 'impact'])->whereIn('type', ['modules', 'plans'])->middleware(EnsurePlatformPermission::class.':platform.catalog.manage');
     Route::get('/catalog', [BackofficeController::class, 'catalog'])->middleware(EnsurePlatformPermission::class.':platform.catalog.manage');
     Route::middleware(EnsurePlatformSuperadmin::class)->group(function (): void {
         Route::get('/support/law-context', [PlatformSupportController::class, 'lawContext']);
@@ -268,7 +290,11 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::post('/company-idempotency/revoke', [CompanyIdempotencyController::class, 'revoke'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', RejectCompanyIdempotencyEndpoints::class]);
     Route::get('/companies/{company}', [BackofficeController::class, 'company'])->middleware(EnsurePlatformPermission::class.':platform.companies.view');
     Route::get('/companies/{company}/record', [BackofficeController::class, 'companyRecord'])->middleware(EnsurePlatformPermission::class.':platform.companies.view');
+    Route::get('/companies/{company}/people', [PlatformUserDirectoryController::class, 'companyPeople'])->middleware(EnsurePlatformPermission::class.':platform.users.view');
+    Route::get('/companies/{company}/audit', [BackofficeController::class, 'companyAudit'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
     Route::post('/companies/{company}/law-units/{unit}/resend', [BackofficeController::class, 'resendLawUnit'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:10,1']);
+    Route::get('/companies/{company}/law-units/{unit}/link', [LawUnitLinkController::class, 'show'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:30,1,law-unit-directory']);
+    Route::post('/companies/{company}/law-units/{unit}/link', [LawUnitLinkController::class, 'store'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:10,1,law-unit-link']);
     Route::post('/companies', [BackofficeController::class, 'createCompany'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', RejectUnimplementedCompanyIdempotency::class]);
     Route::patch('/companies/{company}', [BackofficeController::class, 'updateCompany'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', RejectUnimplementedCompanyIdempotency::class]);
     Route::post('/companies/{company}/deactivate', [BackofficeController::class, 'deactivateCompany'])->middleware(EnsurePlatformPermission::class.':platform.companies.manage');
@@ -283,6 +309,8 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::delete('/subscriptions/{subscription}/change', [BackofficeController::class, 'cancelSubscriptionChange'])->middleware(EnsurePlatformPermission::class.':platform.subscriptions.manage');
     Route::patch('/subscriptions/{subscription}', [BackofficeController::class, 'changeSubscription'])->middleware(EnsurePlatformPermission::class.':platform.subscriptions.manage');
     Route::patch('/subscriptions/{subscription}/public-name', [BackofficeController::class, 'updateSubscriptionPublicName'])->middleware(EnsurePlatformSuperadmin::class);
+    Route::get('/billing/queue', [BillingQueueController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.payments.view');
+    Route::get('/billing/queue/export', [BillingQueueController::class, 'export'])->middleware(EnsurePlatformPermission::class.':platform.payments.view');
     Route::get('/payments', [BackofficeController::class, 'payments'])->middleware(EnsurePlatformPermission::class.':platform.payments.view');
     Route::get('/payments/{payment}', [BackofficeController::class, 'payment'])->middleware(EnsurePlatformPermission::class.':platform.payments.view');
     Route::get('/reconciliation', [BackofficeController::class, 'reconciliation'])->middleware(EnsurePlatformPermission::class.':platform.reconciliation.view');
@@ -308,6 +336,10 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::post('/vouchers/{voucher}/code-batches/{batch}/codes/{serial}/revoke', [VoucherCodeBatchController::class, 'revokeCode'])->whereNumber('serial')->middleware(EnsurePlatformPermission::class.':platform.vouchers.manage');
     Route::get('/vouchers/{voucher}/code-batches/{batch}/report', [VoucherCodeBatchController::class, 'report'])->middleware(EnsurePlatformPermission::class.':platform.vouchers.manage');
     Route::get('/admins', [PlatformAdminController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
+    Route::get('/admins/roles', [PlatformAdminController::class, 'roles'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
+    Route::get('/admins/sessions', [PlatformAdminController::class, 'sessions'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
+    Route::post('/admins/sessions/{session}/end', [PlatformAdminController::class, 'endSession'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
+    Route::post('/admins/{admin}/invitation', [PlatformAdminController::class, 'resendInvitation'])->middleware([EnsurePlatformPermission::class.':platform.security.manage', 'throttle:10,1']);
     Route::post('/admins/invitations', [PlatformAdminController::class, 'invite'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::get('/directory/users', [PlatformUserDirectoryController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.users.view');
     Route::get('/directory/companies', [PlatformUserDirectoryController::class, 'companiesForCreation'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
@@ -324,12 +356,21 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::post('/admins/{admin}/deactivate', [PlatformAdminController::class, 'deactivate'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::get('/admins/{admin}/security-events', [PlatformAdminController::class, 'securityEvents'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
     Route::post('/users/{user}/force-password-reset', [BackofficeController::class, 'forcePasswordReset'])->middleware(EnsurePlatformPermission::class.':platform.security.manage');
-    Route::get('/audit', [BackofficeController::class, 'audit'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
-    Route::get('/audit/access-control', [BackofficeController::class, 'accessControl'])->middleware(EnsurePlatformSuperadmin::class);
-    // Auditoria (REI-792): números das últimas 24 horas da Visão geral, com a permissão de /audit
-    // (cada número que o perfil não pode ver volta null), e os eventos do sistema, que exigem view_all.
-    Route::get('/audit/summary', [BackofficeController::class, 'auditSummary'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
-    Route::get('/audit/system-events', [BackofficeController::class, 'systemEvents'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_all');
+    // Página Saúde: o que está gravado no Cloud, a resposta do Law na hora e o reenvio de todas as unidades.
+    Route::get('/health', [PlatformHealthController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_all');
+    Route::get('/health/law', [PlatformHealthController::class, 'law'])->middleware([EnsurePlatformPermission::class.':platform.audit.view_all', 'throttle:30,1']);
+    Route::post('/health/law-units/resend', [PlatformHealthController::class, 'resend'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:5,1']);
+    // Avisos na faixa do topo do Fokus Law.
+    Route::middleware(EnsurePlatformPermission::class.':platform.notices.manage')->prefix('law-notices')->group(function (): void {
+        Route::get('/', [LawNoticeController::class, 'index']);
+        Route::get('/companies', [LawNoticeController::class, 'companies']);
+        Route::post('/', [LawNoticeController::class, 'store'])->middleware('throttle:10,1,law-notices');
+        Route::post('/{notice}/end', [LawNoticeController::class, 'end'])->middleware('throttle:10,1,law-notices');
+    });
+    // Trilha de auditoria: os acessos são só do superadministrador, conferido no controlador.
+    Route::get('/audit', [PlatformAuditTrailController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
+    Route::get('/audit/export', [PlatformAuditTrailController::class, 'export'])->middleware([EnsurePlatformPermission::class.':platform.audit.view_commercial', 'throttle:10,1']);
+    Route::get('/audit/system-events', [PlatformAuditTrailController::class, 'systemEvents'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_all');
     Route::get('/product-interests', [ProductInterestBackofficeController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.product_interests.manage');
     Route::get('/product-interests-options', [ProductInterestBackofficeController::class, 'options'])->middleware(EnsurePlatformPermission::class.':platform.product_interests.manage');
     Route::get('/product-interests/{interest}', [ProductInterestBackofficeController::class, 'show'])->middleware(EnsurePlatformPermission::class.':platform.product_interests.manage');

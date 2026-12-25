@@ -10,20 +10,19 @@ const commercialPermissions = [
     'platform.payments.view', 'platform.reconciliation.view', 'platform.refunds.request',
     'platform.product_interests.manage', 'platform.users.view',
 ];
-// Eventos do sistema (REI-792) entra no fim de Auditoria e saúde, com platform.audit.view_all.
-const allPages = ['platform-dashboard-final', 'companies', 'product-interests', 'subscriptions', 'pagamentos', 'vouchers', 'catalog-overview', 'products', 'modules', 'subscription-plans', 'users', 'audit-access', 'audit-overview', 'audit-activity', 'audit-events'];
+const allPages = ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'products', 'modules', 'subscription-plans', 'team-support', 'team-admins', 'team-roles', 'team-sessions', 'health', 'health-trail', 'health-events', 'health-notices'];
 const profiles = [
     {
         name: 'superadministrador',
-        admin: { id: 'PAD_SUPER', name: 'Super Teste', role: 'superadministrador', permissions: [...commercialPermissions, 'platform.audit.view_all', 'platform.security.manage', 'platform.catalog.publish', 'platform.commercial.override', 'platform.reconciliation.manage', 'platform.refunds.manage', 'platform.companies.manage', 'platform.law_support'] },
+        admin: { id: 'PAD_SUPER', name: 'Super Teste', role: 'superadministrador', permissions: [...commercialPermissions, 'platform.audit.view_all', 'platform.security.manage', 'platform.catalog.publish', 'platform.commercial.override', 'platform.reconciliation.manage', 'platform.refunds.manage', 'platform.companies.manage', 'platform.law_support', 'platform.notices.manage'] },
         modules: ['Hoje', 'Clientes', 'Cobrança', 'Catálogo', 'Equipe e acessos', 'Auditoria e saúde'],
         visible: allPages,
     },
     {
         name: 'administrador_comercial',
         admin: { id: 'PAD_COMERCIAL', name: 'Comercial Teste', role: 'administrador_comercial', permissions: commercialPermissions },
-        modules: ['Hoje', 'Clientes', 'Cobrança', 'Catálogo', 'Equipe e acessos'],
-        visible: ['platform-dashboard-final', 'companies', 'product-interests', 'subscriptions', 'pagamentos', 'vouchers', 'catalog-overview', 'modules', 'subscription-plans', 'users'],
+        modules: ['Hoje', 'Clientes', 'Cobrança', 'Catálogo', 'Auditoria e saúde'],
+        visible: ['platform-dashboard-final', 'companies', 'users', 'product-interests', 'billing-queue', 'subscriptions', 'pagamentos', 'refunds', 'reconciliation', 'vouchers', 'catalog-matrix', 'catalog-publications', 'modules', 'subscription-plans', 'health-trail'],
     },
     {
         name: 'somente platform.access',

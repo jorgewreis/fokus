@@ -35,13 +35,29 @@ const badge = (value) => {
 const ICON_DETAIL = "/backoffice/assets/icons/Folder-File--Streamline-Ultimate.png";
 const rowAction = (key, label, title) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action" type="button" data-billing-detail="${escapeHtml(key)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(title)}"><img src="${ICON_DETAIL}" alt="" /></button>`;
 
+
+/*
+ * Pagamentos, Reembolsos e Conciliação são três páginas do registro com a mesma estrutura:
+ * o fragmento traz as três listas e a página aberta fica só com a dela.
+ */
+const PAGES = {
+    pagamentos: { kind: "payments" },
+    refunds: { kind: "refunds", title: "Reembolsos", subtitle: "Decida os pedidos de reembolso e acompanhe a execução no Mercado Pago." },
+    reconciliation: { kind: "reconciliation", title: "Conciliação", subtitle: "Resolva o que está diferente entre o Cloud e o Mercado Pago." },
+};
+const KINDS = ["payments", "reconciliation", "refunds"];
+
 export function mount(root, context = {}) {
     const $ = (selector) => root.querySelector(selector) || document.querySelector(selector);
     const api = context.api || window.FokusApi;
     const permissions = context.permissions || new Set();
     const pageSignal = context.signal;
-    const tabsElement = $("#billing-tabs");
-    const tabs = window.FokusStyles?.Tabs?.getOrCreateInstance(tabsElement);
+    const { kind, title, subtitle } = PAGES[context.page] || PAGES.pagamentos;
+    KINDS.filter((other) => other !== kind).forEach((other) => $(`#billing-${other}-panel`).remove());
+    if (title) {
+        $("#billing-page-title").textContent = title;
+        $("#billing-page-subtitle").textContent = subtitle;
+    }
     const drawerTrigger = $("#billing-drawer-trigger");
     const drawerElement = $("#billing-drawer");
     const drawer = createRecordsDrawer({ trigger: drawerTrigger, drawer: drawerElement });
@@ -51,33 +67,9 @@ export function mount(root, context = {}) {
     const canRequestRefund = permissions.has?.("platform.refunds.request") ?? false;
     const canManageRefund = permissions.has?.("platform.refunds.manage") ?? false;
     const adminId = String(context.admin?.id || "");
-    const state = {
-        active: "payments",
-        lists: {
-            payments: { page: 1, filters: {}, data: [], meta: null, loaded: false, controller: null },
-            reconciliation: { page: 1, filters: {}, data: [], meta: null, loaded: false, controller: null },
-            refunds: { page: 1, filters: {}, data: [], meta: null, loaded: false, controller: null },
-        },
-        detailController: null,
-        detail: null,
-        lastTrigger: null,
-        pendingAction: null,
-    };
-    const panelSelectors = { payments: "#billing-payments-panel", reconciliation: "#billing-reconciliation-panel", refunds: "#billing-refunds-panel" };
-    const tabButtons = Object.fromEntries(Object.keys(panelSelectors).map((kind) => [kind, tabsElement.querySelector(`[data-fs-target="${panelSelectors[kind]}"]`)]));
-
-    if (!permissions.has?.("platform.reconciliation.view")) {
-        tabButtons.reconciliation.hidden = true;
-        tabButtons.reconciliation.classList.add("is-disabled");
-        tabButtons.reconciliation.setAttribute("aria-disabled", "true");
-        $(panelSelectors.reconciliation).hidden = true;
-    }
-    if (!canRequestRefund) {
-        tabButtons.refunds.hidden = true;
-        tabButtons.refunds.classList.add("is-disabled");
-        tabButtons.refunds.setAttribute("aria-disabled", "true");
-        $(panelSelectors.refunds).hidden = true;
-    }
+    const list = { page: 1, filters: {}, data: [], meta: null, loading: false, error: "", controller: null };
+    const state = { detailController: null, detail: null, lastTrigger: null, pendingAction: null };
+    const form = $(`#billing-${kind}-filter-form`);
 
     const showMessage = (text, tone = "success") => {
         const message = $("#billing-message");
@@ -86,25 +78,31 @@ export function mount(root, context = {}) {
         message.hidden = !text;
     };
 
-    const currentFilters = (form) => Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, String(value).trim()]).filter(([, value]) => value));
-    const setFormValues = (kind) => {
-        const form = $(`#billing-${kind}-filter-form`);
-        for (const [key, value] of Object.entries(state.lists[kind].filters)) {
-            const field = form.elements.namedItem(key);
-            if (field) field.value = value;
+    const currentFilters = () => Object.fromEntries([...new FormData(form)].map(([key, value]) => [key, String(value).trim()]).filter(([, value]) => value));
+    // Filtros, página e registro aberto ficam no endereço: recarregar ou mandar o link mostra o mesmo.
+    const readAddress = () => {
+        const params = new URLSearchParams(location.search);
+        for (const field of form.elements) {
+            if (field.name && params.has(field.name)) field.value = params.get(field.name);
         }
+        list.filters = currentFilters();
+        list.page = Math.max(1, Math.trunc(Number(params.get("page"))) || 1);
+        return params.get("id");
+    };
+    const writeAddress = () => {
+        const params = new URLSearchParams(list.filters);
+        if (list.page > 1) params.set("page", String(list.page));
+        if (state.detail) params.set("id", state.detail.id);
+        history.replaceState(history.state, "", `${location.pathname}${params.size ? `?${params}` : ""}`);
     };
 
     const endpoint = { payments: "/backoffice/payments", reconciliation: "/backoffice/reconciliation", refunds: "/backoffice/refunds" };
-    const renderPagination = (kind) => {
-        const list = state.lists[kind];
+    const renderPagination = () => {
         const nav = $(`#billing-${kind}-pagination`);
         const meta = list.meta || { current_page: list.page, last_page: 1, per_page: PAGE_SIZE, total: 0 };
         const current = Number(meta.current_page || list.page);
         const last = Math.max(1, Number(meta.last_page || 1));
-        const previous = current - 1;
-        const next = current + 1;
-        nav.innerHTML = `${compact({ attribute: "data-billing-page", current: current, last: last, value: (page) => `${kind}:${page}` })}`;
+        nav.innerHTML = compact({ attribute: "data-billing-page", current, last });
         const from = Number(meta.total) ? ((current - 1) * Number(meta.per_page)) + 1 : 0;
         const to = Math.min(current * Number(meta.per_page || PAGE_SIZE), Number(meta.total || 0));
         $(`#billing-${kind}-page-summary`).textContent = `Mostrando ${from} a ${to} de ${Number(meta.total || 0)} registros · página ${current} de ${last}`;
@@ -138,8 +136,7 @@ export function mount(root, context = {}) {
     </tr>`).join("");
     const renderers = { payments: paymentRows, reconciliation: reconciliationRows, refunds: refundRows };
 
-    const renderList = (kind) => {
-        const list = state.lists[kind];
+    const renderList = () => {
         const table = $(`#billing-${kind}-table`);
         const tbody = $(`#billing-${kind}-list`);
         const loading = table.querySelector("[data-fs-datatable-loading]");
@@ -152,7 +149,7 @@ export function mount(root, context = {}) {
         error.hidden = !list.error;
         error.querySelector("[data-fs-datatable-error-message]").textContent = list.error || "";
         tbody.innerHTML = list.loading || list.error ? "" : renderers[kind](list.data);
-        if (list.meta) renderPagination(kind);
+        if (list.meta) renderPagination();
         else if (list.error && !list.loading) {
             // Falha no primeiro carregamento: o resumo deixa de dizer "Carregando".
             $(`#billing-${kind}-summary`).textContent = "Lista indisponível";
@@ -160,9 +157,7 @@ export function mount(root, context = {}) {
         }
     };
 
-    async function load(kind, { force = false } = {}) {
-        const list = state.lists[kind];
-        if (!force && list.loaded) return;
+    async function load() {
         list.controller?.abort();
         const controller = new AbortController();
         list.controller = controller;
@@ -170,22 +165,20 @@ export function mount(root, context = {}) {
         for (const [key, value] of Object.entries(list.filters)) params.set(key, value);
         list.loading = true;
         list.error = "";
-        renderList(kind);
+        renderList();
         try {
             const response = await api.request(`${endpoint[kind]}?${params}`, { signal: controller.signal });
             if (controller.signal.aborted || pageSignal?.aborted) return;
             list.data = Array.isArray(response?.data) ? response.data : [];
             list.meta = response?.meta || { current_page: list.page, per_page: PAGE_SIZE, total: list.data.length, last_page: 1 };
             list.page = Number(list.meta.current_page || list.page);
-            list.loaded = true;
         } catch (error) {
             if (error?.name === "AbortError" || controller.signal.aborted || pageSignal?.aborted) return;
             list.error = error.message || "Não foi possível carregar esta lista.";
-            list.loaded = false;
         } finally {
             if (!controller.signal.aborted && !pageSignal?.aborted) {
                 list.loading = false;
-                renderList(kind);
+                renderList();
             }
         }
     }
@@ -257,10 +250,11 @@ export function mount(root, context = {}) {
     };
     const detailRenderers = { payments: paymentDetails, reconciliation: reconciliationDetails, refunds: refundDetails };
 
-    async function openDetail(kind, id, trigger) {
+    async function openDetail(id, trigger) {
         state.detailController?.abort();
         state.detailController = new AbortController();
-        state.detail = { kind, id };
+        state.detail = { id };
+        writeAddress();
         state.lastTrigger = trigger;
         drawer.setState({ mode: "view", record: { kind, id } });
         $("#billing-drawer-title").textContent = { payments: "Detalhes do pagamento", reconciliation: "Análise de conciliação", refunds: "Detalhes do reembolso" }[kind];
@@ -270,9 +264,8 @@ export function mount(root, context = {}) {
         $("#billing-detail-sections").hidden = true;
         $("#billing-detail-sections").innerHTML = "";
         drawer.show();
-        const detailPath = { payments: "payments", reconciliation: "reconciliation", refunds: "refunds" }[kind];
         try {
-            const item = await api.request(`/backoffice/${detailPath}/${encodeURIComponent(id)}`, { signal: state.detailController.signal });
+            const item = await api.request(`${endpoint[kind]}/${encodeURIComponent(id)}`, { signal: state.detailController.signal });
             if (state.detailController.signal.aborted || pageSignal?.aborted || state.detail?.id !== id) return;
             state.detail.item = item;
             $("#billing-detail-loading").hidden = true;
@@ -296,8 +289,8 @@ export function mount(root, context = {}) {
         executar: ["Executar reembolso no Mercado Pago", "Esta ação solicita o reembolso ao provedor e não pode ser desfeita pela aplicação."],
         consultar: ["Consultar reembolso no Mercado Pago", "Esta ação consulta o identificador recebido do provedor; não solicita outro reembolso."],
     };
-    const actionToggle = (action, kind, id) => {
-        state.pendingAction = { action, kind, id };
+    const actionToggle = (action, id) => {
+        state.pendingAction = { action, id };
         const [title, description] = actionCopy[action];
         $("#billing-action-title").textContent = title;
         $("#billing-action-description").textContent = description;
@@ -316,14 +309,14 @@ export function mount(root, context = {}) {
         const button = $("#billing-action-submit");
         button.disabled = true;
         try {
-            const result = await api.request(`/backoffice/${pending.kind}/${encodeURIComponent(pending.id)}`, {
+            const result = await api.request(`${endpoint[kind]}/${encodeURIComponent(pending.id)}`, {
                 method: "PATCH", body: { action: pending.action, reason: $("#billing-action-reason").value.trim() }, signal: pageSignal,
             });
             state.pendingAction = null;
             modal?.hide?.();
             showMessage(result?.status === "executando" ? "Resultado do reembolso não confirmado. Consulte o Mercado Pago antes de qualquer nova ação." : "Ação financeira concluída e registrada.");
-            await load(pending.kind, { force: true });
-            if (state.detail?.kind === pending.kind && state.detail.id === pending.id) await openDetail(pending.kind, pending.id, state.lastTrigger);
+            await load();
+            if (state.detail?.id === pending.id) await openDetail(pending.id, state.lastTrigger);
         } catch (error) {
             $("#billing-action-error").textContent = error.message || "Não foi possível concluir a ação.";
             $("#billing-action-error").hidden = false;
@@ -343,14 +336,10 @@ export function mount(root, context = {}) {
         submit.disabled = true;
         try {
             await api.request("/backoffice/refunds", { method: "POST", body: { payment_id: item.id, amount: Number(values.amount), allowed_case: values.allowed_case, reason: values.reason.trim() }, signal: pageSignal });
-            showMessage("Solicitação de reembolso registrada para aprovação.");
-            form.reset();
-            form.hidden = true;
-            await load("refunds", { force: true });
-            tabButtons.refunds.click();
-            state.active = "refunds";
-            drawer.close();
-            tabButtons.refunds.focus();
+            // O pedido segue em Reembolsos; o aviso fica no shell, que não troca com a página.
+            window.FokusToast?.show("Solicitação de reembolso registrada para aprovação.", "success");
+            await context.router.navigate("refunds");
+            document.querySelector("#billing-refunds-title")?.focus();
         } catch (requestError) {
             error.textContent = requestError.message || "Não foi possível solicitar o reembolso.";
             error.hidden = false;
@@ -359,107 +348,70 @@ export function mount(root, context = {}) {
         }
     }
 
-    // "Limpar filtros" só aparece com algum filtro ativo na lista da aba.
-    const syncClearFilters = (kind) => {
-        $(`#billing-${kind}-filter-clear`).hidden = Object.keys(state.lists[kind].filters).length === 0;
+    // "Limpar filtros" só aparece com algum filtro ativo.
+    const syncClearFilters = () => {
+        $(`#billing-${kind}-filter-clear`).hidden = Object.keys(list.filters).length === 0;
     };
-    const updateFilters = (kind, event) => {
+    const updateFilters = (event) => {
         event.preventDefault();
-        state.lists[kind].filters = currentFilters(event.currentTarget);
-        state.lists[kind].page = 1;
-        state.lists[kind].loaded = false;
-        syncClearFilters(kind);
-        load(kind, { force: true });
+        list.filters = currentFilters();
+        list.page = 1;
+        writeAddress();
+        syncClearFilters();
+        load();
     };
     // Limpar zera campos e página, recarrega a lista e devolve o foco à busca.
-    const clearFilters = (kind) => {
-        const form = $(`#billing-${kind}-filter-form`);
+    const clearFilters = () => {
         form.reset();
         $(`#billing-${kind}-query`).focus();
         form.requestSubmit();
     };
     // Depois de "Tentar novamente" o botão some com o erro: o foco vai para o título da lista.
-    const retryList = async (kind) => {
-        await load(kind, { force: true });
-        if (!state.lists[kind].error && !pageSignal?.aborted) $(`#billing-${kind}-title`).focus();
+    const retryList = async () => {
+        await load();
+        if (!list.error && !pageSignal?.aborted) $(`#billing-${kind}-title`).focus();
     };
     const pageClick = (event) => {
         const button = event.target.closest("[data-billing-page]");
         if (!button || button.disabled) return;
-        const [kind, page] = button.dataset.billingPage.split(":");
-        state.lists[kind].page = Math.max(1, Number(page));
-        load(kind, { force: true });
+        list.page = Math.max(1, Number(button.dataset.billingPage));
+        writeAddress();
+        load();
     };
     const detailClick = (event) => {
         const button = event.target.closest("[data-billing-detail]");
         if (!button) return;
-        const [kind, id] = button.dataset.billingDetail.split(":");
-        openDetail(kind, id, button);
+        openDetail(button.dataset.billingDetail.split(":")[1], button);
     };
     const actionClick = (event) => {
         const button = event.target.closest("[data-billing-action]");
         if (!button) return;
-        const [kind, action, id] = button.dataset.billingAction.split(":");
-        actionToggle(action, kind, id);
+        const [, action, id] = button.dataset.billingAction.split(":");
+        actionToggle(action, id);
     };
-    const onTabChanged = (event) => {
-        const match = Object.entries(panelSelectors).find(([, selector]) => selector === event.detail?.target);
-        if (!match) return;
-        state.active = match[0];
-        if (!state.lists[state.active].loaded) load(state.active);
-    };
-    const onTabClick = (event) => {
-        const tab = event.target.closest("[data-fs-target]");
-        const kind = Object.keys(panelSelectors).find((key) => tabButtons[key] === tab);
-        if (!kind || tab.disabled || tab.getAttribute("aria-disabled") === "true") return;
-        // Keep panel visibility explicit even if the shared Tabs controller was
-        // initialized before this fragment or its change event was missed.
-        for (const [panelKind, selector] of Object.entries(panelSelectors)) {
-            const selected = panelKind === kind;
-            const panel = $(selector);
-            panel.hidden = !selected;
-            panel.classList.toggle("is-active", selected);
-            tabButtons[panelKind].classList.toggle("is-active", selected);
-            tabButtons[panelKind].setAttribute("aria-selected", String(selected));
-            tabButtons[panelKind].setAttribute("tabindex", selected ? "0" : "-1");
-        }
-        state.active = kind;
-        // Refresh on entry so out-of-band billing changes (for example applying
-        // a free voucher from subscription details) appear without a reload button.
-        load(kind, { force: true });
-    };
-    // A lista é redesenhada depois de cada ação, e o botão da linha guardado
-    // sai do DOM. O foco volta para o botão novo da mesma linha ou para a aba.
-    const returnTarget = () => {
-        const trigger = state.lastTrigger;
-        if (trigger?.isConnected) return trigger;
-        const key = trigger?.dataset?.billingDetail || "";
-        const kind = key.split(":")[0];
-        const replacement = panelSelectors[kind]
-            ? [...$(`#billing-${kind}-list`).querySelectorAll("[data-billing-detail]")].find((button) => button.dataset.billingDetail === key)
-            : null;
-        if (replacement) state.lastTrigger = replacement;
-        return replacement || tabButtons[state.active] || null;
+    // A lista é redesenhada depois de cada ação, e o botão da linha guardado sai do DOM. O foco
+    // volta para o botão novo da mesma linha ou, se ela não está na lista, para o título.
+    const returnTarget = (id) => {
+        if (state.lastTrigger?.isConnected) return state.lastTrigger;
+        const replacement = [...$(`#billing-${kind}-list`).querySelectorAll("[data-billing-detail]")].find((button) => button.dataset.billingDetail === `${kind}:${id}`);
+        return replacement || $(`#billing-${kind}-title`);
     };
     const onDrawerHidden = () => {
         state.detailController?.abort();
         // Com o diálogo de motivo aberto, o foco é dele: o drawer pode terminar de fechar
         // depois que o diálogo abriu, e devolver o foco à linha tiraria o foco do motivo.
-        if (state.pendingAction) return;
-        returnTarget()?.focus?.();
+        if (state.pendingAction || pageSignal?.aborted) return;
+        const id = state.detail?.id;
+        state.detail = null;
+        writeAddress();
+        returnTarget(id)?.focus();
     };
 
-    for (const kind of Object.keys(panelSelectors)) {
-        $(`#billing-${kind}-filter-form`).addEventListener("submit", (event) => updateFilters(kind, event), { signal: pageSignal });
-        $(`#billing-${kind}-pagination`).addEventListener("click", pageClick, { signal: pageSignal });
-        $(`#billing-${kind}-list`).addEventListener("click", detailClick, { signal: pageSignal });
-        $(`#billing-${kind}-filter-clear`).addEventListener("click", () => clearFilters(kind), { signal: pageSignal });
-        $(`#billing-${kind}-retry`).addEventListener("click", () => retryList(kind), { signal: pageSignal });
-        setFormValues(kind);
-        syncClearFilters(kind);
-    }
-    tabsElement.addEventListener("fs:tab:changed", onTabChanged, { signal: pageSignal });
-    tabsElement.addEventListener("click", onTabClick, { signal: pageSignal });
+    form.addEventListener("submit", updateFilters, { signal: pageSignal });
+    $(`#billing-${kind}-pagination`).addEventListener("click", pageClick, { signal: pageSignal });
+    $(`#billing-${kind}-list`).addEventListener("click", detailClick, { signal: pageSignal });
+    $(`#billing-${kind}-filter-clear`).addEventListener("click", clearFilters, { signal: pageSignal });
+    $(`#billing-${kind}-retry`).addEventListener("click", retryList, { signal: pageSignal });
     $("#billing-detail-sections").addEventListener("click", (event) => {
         actionClick(event);
         if (event.target.closest("#billing-refund-request-toggle")) $("#billing-refund-request-form").hidden = false;
@@ -474,23 +426,22 @@ export function mount(root, context = {}) {
         // Reopen after the Escape key has finished propagating; reopening synchronously
         // lets the new drawer consume the same key and immediately close again.
         requestAnimationFrame(() => {
-            if (state.detail) openDetail(state.detail.kind, state.detail.id, state.lastTrigger);
+            if (state.detail) openDetail(state.detail.id, state.lastTrigger);
         });
     }, { signal: pageSignal });
-    Object.values(state.lists).forEach((list) => {
-        list.loading = false;
-    });
-    load("payments");
+    const requested = readAddress();
+    syncClearFilters();
+    load();
+    if (requested) openDetail(requested, null);
 
     let disposed = false;
     const dispose = () => {
         if (disposed) return;
         disposed = true;
-        Object.values(state.lists).forEach((list) => list.controller?.abort());
+        list.controller?.abort();
         state.detailController?.abort();
         drawer.dispose();
         modal?.dispose?.();
-        tabs?.dispose?.();
         window.disposeBackofficeRecordsPage?.(root);
     };
     pageSignal?.addEventListener("abort", dispose, { once: true });

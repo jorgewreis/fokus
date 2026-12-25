@@ -27,26 +27,11 @@ const useSubscriptionCatalog = async (page) => {
     }));
 };
 
-const dashboardPayload = {
-    user: { name: 'Administração Fokus', role: 'Superadministrador' },
-    metrics: { active_companies: 24, active_people: 86, active_subscriptions: 31, mrr: 12450 },
-    subscription_registrations_6m: [
-        { month: '2026-04', label: 'Abr 2026', value: 2 },
-        { month: '2026-05', label: 'Mai 2026', value: 4 },
-        { month: '2026-06', label: 'Jun 2026', value: 3 },
-        { month: '2026-07', label: 'Jul 2026', value: 7 },
-        { month: '2026-08', label: 'Ago 2026', value: 5 },
-        { month: '2026-09', label: 'Set 2026', value: 9 },
-    ],
-    alerts: [{ key: 'declined_payments', label: 'Pagamentos recusados', description: 'Pagamentos que exigem acompanhamento comercial.', value: 3, href: '/backoffice/pagamentos?status=recusado', icon: 'warning' }],
-    recent_activity: [{ kind: 'backoffice.company_created', area: 'Empresas', icon: 'companies', tone: 'creation', title: 'Criado em Empresas', description: 'Empresa: Empresa Demonstração', created_at: '2026-09-24T12:00:00.000Z' }],
-};
-
-const dashboardSubscriptions = {
-    data: [
-        ...[149, 129, 99, 79, 59].map((amount, index) => ({ id: `SUB_DASH_0${index + 1}`, company_name: `Empresa ${index + 1}`, product_name: 'Fokus Law', plan_name: 'Advocacia', status: 'ativa', current_period_ends_at: '2026-10-24T00:00:00.000Z', amount })),
-    ],
-    meta: { total: 8, current_page: 1, per_page: 5, last_page: 1 },
+const todayPayload = {
+    metrics: { mrr: 12450, mrr_new: 0, active_subscriptions: 31, new_subscriptions: 0, overdue: null, units: null },
+    decisions: { counts: {}, overdue: 0, items: [] },
+    upcoming: { renewals: 0, vouchers: null, company_invitations: null, admin_invitations: null },
+    services: null,
 };
 
 for (const [name, viewport] of viewports) {
@@ -97,8 +82,7 @@ test('perfil comercial vê o menu da sua permissão e rota negada ou desconhecid
         id: 'PAD_COMERCIAL', name: 'Comercial Teste', role: 'administrador_comercial', role_name: 'Administrador comercial',
         permissions: ['platform.access', 'platform.dashboard.view', 'platform.catalog.manage', 'platform.companies.view', 'platform.subscriptions.manage', 'platform.vouchers.manage', 'platform.audit.view_commercial'],
     } } }));
-    await page.route('**/api/backoffice/dashboard', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardPayload) }));
-    await page.route('**/api/backoffice/subscriptions?**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardSubscriptions) }));
+    await page.route('**/api/backoffice/dashboard', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(todayPayload) }));
 
     await page.goto('/backoffice/produtos');
     await expect(page.locator('[data-backoffice-route-state="denied"]')).toBeVisible();
@@ -107,15 +91,15 @@ test('perfil comercial vê o menu da sua permissão e rota negada ou desconhecid
     // O menu só desenha o que o perfil pode abrir (REI-792 etapa 4a): o que é
     // negado não existe no DOM. A rota negada mostra o grupo pedido, sem item atual.
     const menu = areas(page);
-    await expect(menu.locator('[data-area]')).toHaveText(['Hoje', 'Clientes', 'Cobrança', 'Catálogo']);
+    await expect(menu.locator('[data-area]')).toHaveText(['Hoje', 'Clientes', 'Cobrança', 'Catálogo', 'Auditoria e saúde']);
     await expect(menu.locator('[aria-current]')).toHaveCount(0);
-    for (const [area, items] of [['Catálogo', ['catalog-overview', 'modules', 'subscription-plans']], ['Cobrança', ['subscriptions', 'vouchers']], ['Clientes', []], ['Hoje', []]]) {
+    for (const [area, items] of [['Catálogo', ['catalog-matrix', 'catalog-publications', 'modules', 'subscription-plans']], ['Cobrança', ['subscriptions', 'vouchers']], ['Clientes', []], ['Hoje', []]]) {
         if (area !== 'Catálogo') await menu.getByRole('link', { name: area }).click();
         const pages = menu.locator('[data-sidebar-item]');
         await expect(pages, area).toHaveCount(items.length);
         expect(await pages.evaluateAll((links) => links.map((link) => link.dataset.sidebarItem)), area).toEqual(items);
     }
-    await expect(page.locator('[data-sidebar-item="products"], [data-sidebar-item="pagamentos"], [data-sidebar-item="users"], [data-sidebar-item="product-interests"], [data-page-link^="audit-"]')).toHaveCount(0);
+    await expect(page.locator('[data-sidebar-item="products"], [data-sidebar-item="pagamentos"], [data-sidebar-item="users"], [data-sidebar-item="product-interests"], [data-page-link="health"], [data-page-link="health-events"], [data-page-link^="team-"]')).toHaveCount(0);
     await page.goto('/backoffice/produtos');
     await expect(page.locator('[data-backoffice-route-state="denied"]')).toBeVisible();
     await expect(page.locator('#dashboard-user-role')).toHaveText('Administrador comercial');
@@ -142,34 +126,32 @@ test('navegação cancela a página anterior e mantém somente um drawer portale
 
 test('menu abre em Hoje, Catálogo é uma área com páginas e destinos sem permissão não aparecem', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
-    await page.route('**/api/backoffice/dashboard', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardPayload) }));
-    await page.route('**/api/backoffice/subscriptions?**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardSubscriptions) }));
+    await page.route('**/api/backoffice/dashboard', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(todayPayload) }));
 
     await page.goto('/backoffice/');
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'platform-dashboard-final');
-    await expect(page.locator('#dashboard-page-title')).toHaveText('Hoje');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hoje');
     const menu = areas(page);
     const pages = menu.locator('[data-sidebar-item]');
     await expect(menu.getByRole('link', { name: 'Hoje' })).toHaveAttribute('aria-current', 'page');
 
     // A área Catálogo abre a primeira página dela e lista as demais na ordem do registro.
     await menu.getByRole('link', { name: 'Catálogo' }).click();
-    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'catalog-overview');
-    await expect(page).toHaveURL(/\/backoffice\/visao-geral-catalogo$/);
+    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'catalog-matrix');
+    await expect(page).toHaveURL(/\/backoffice\/catalogo$/);
     await expect(menu.getByRole('link', { name: 'Catálogo' })).toHaveAttribute('aria-current', 'true');
-    await expect(pages).toHaveText(['Visão geral', 'Produtos', 'Módulos', 'Planos']);
-    await expect(menu.getByRole('link', { name: 'Visão geral' })).toHaveAttribute('aria-current', 'page');
+    await expect(pages).toHaveText(['Módulos por plano', 'Publicações', 'Produtos', 'Módulos', 'Planos']);
+    await expect(menu.getByRole('link', { name: 'Módulos por plano' })).toHaveAttribute('aria-current', 'page');
 
     // Interessados só aparece com platform.product_interests.manage; itens sem página saíram do menu (REI-793).
     await menu.getByRole('link', { name: 'Clientes' }).click();
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'companies');
-    await expect(pages).toHaveCount(0);
+    await expect(pages).toHaveText(['Empresas', 'Usuários']);
     await expect(page.getByRole('button', { name: 'Configurações' })).toHaveCount(0);
-    await expect(page.locator('[data-sidebar-item="audit-sessions"], [data-sidebar-item="audit-events"], [data-sidebar-item="audit-reports"]')).toHaveCount(0);
 
     // Rótulos cabem no menu sem cortar.
     await menu.getByRole('link', { name: 'Auditoria e saúde' }).click();
-    await expect(pages).toHaveText(['Visão geral', 'Atividade recente']);
+    await expect(pages).toHaveText(['Saúde', 'Trilha de auditoria', 'Eventos do sistema']);
     const menuLayout = await page.locator('#backoffice-areas').evaluate((element) => {
         const panelBox = element.getBoundingClientRect();
         return [...element.querySelectorAll('a')].map((link) => {
@@ -178,241 +160,12 @@ test('menu abre em Hoje, Catálogo é uma área com páginas e destinos sem perm
             return { right: box.right, left: box.left, panelLeft: panelBox.left, panelRight: panelBox.right, labelFits: label.scrollWidth <= label.clientWidth + 1 };
         });
     });
-    expect(menuLayout).toHaveLength(8);
+    expect(menuLayout).toHaveLength(9);
     for (const item of menuLayout) {
         expect(item.left).toBeGreaterThanOrEqual(item.panelLeft);
         expect(item.right).toBeLessThanOrEqual(item.panelRight + 1);
         expect(item.labelFits).toBe(true);
     }
-});
-
-test('dashboard usa cards e larguras responsivas sem alterar dados ou colunas', async ({ page }) => {
-    await page.route('**/api/backoffice/dashboard', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardPayload) }));
-    await page.route('**/api/backoffice/subscriptions?**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardSubscriptions) }));
-
-    for (const [name, viewport, expectedColumns] of [
-        ['desktop', { width: 1440, height: 900 }, 5],
-        ['notebook', { width: 1024, height: 768 }, 2],
-        ['tablet', { width: 768, height: 1024 }, 2],
-        ['mobile', { width: 375, height: 812 }, 1],
-        ['mobile-narrow', { width: 320, height: 700 }, 1],
-    ]) {
-        await page.setViewportSize(viewport);
-        await page.goto('/backoffice/painel');
-        await expect(page.locator('#metric-active-companies')).toHaveText('24');
-        await expect(page.locator('#metric-active-people')).toHaveText('86');
-        await expect(page.locator('#metric-active-subscriptions')).toHaveText('31');
-        await expect(page.locator('#metric-mrr')).toContainText('12.450');
-        await expect(page.getByRole('article', { name: 'Empresas ativas' })).toBeVisible();
-        await expect(page.getByRole('img', { name: /Novas assinaturas ativas/ })).toBeVisible();
-        await expect(page.locator('.admin-chart-point')).toHaveCount(6);
-        await expect(page.locator('.admin-chart-line polyline')).toHaveCount(1);
-        await expect(page.locator('#metric-mrr-subscriptions')).toHaveText('31');
-        await expect(page.locator('#dashboard-alerts .admin-attention-item')).toHaveCount(1);
-        await expect(page.locator('#subscriptions-table-body tr')).toHaveCount(5);
-        await expect(page.locator('#subscriptions-table-body')).toContainText('Empresa 1');
-        await expect(page.locator('#subscriptions-table-summary')).toHaveText('Exibindo 5 de 8 assinaturas ativas por valor.');
-        await expect(page.locator('#dashboard-recent-activity .admin-activity-item')).toHaveCount(1);
-        await expect(page.locator('.admin-activity-item')).toHaveClass(/admin-activity-creation/);
-        await expect(page.locator('.admin-activity-item')).toContainText('Empresa: Empresa Demonstração');
-        await expect(page.locator('.admin-activity-item time')).toHaveText(/09:00/);
-        // A atividade usa o mesmo ícone que a área Empresas tem no registro do menu.
-        const menuCompanyIcon = await page.evaluate(() => `/backoffice/assets/icons/${window.BackofficePageRegistry.companies.icon}`);
-        const activityIcon = await page.locator('.admin-activity-symbol img').getAttribute('src');
-        expect(activityIcon.split('?')[0]).toBe(menuCompanyIcon);
-        await expect(page.getByRole('link', { name: 'Nova empresa' })).toBeVisible();
-        await expect(page.locator('.admin-metric-card small')).toHaveText([
-            'Empresas na plataforma',
-            'Usuários com acesso',
-            'Planos em vigência',
-            'Receita mensal consolidada',
-        ]);
-
-        const layout = await page.evaluate(() => {
-            const intro = document.querySelector('.admin-dashboard-intro');
-            const introContent = intro.querySelector('.fs-page-header-display');
-            const introTitle = intro.querySelector('#dashboard-page-title');
-            const introDescription = intro.querySelector('p');
-            const introRect = intro.getBoundingClientRect();
-            const contentRect = introContent.getBoundingClientRect();
-            const titleRect = introTitle.getBoundingClientRect();
-            const descriptionRect = introDescription.getBoundingClientRect();
-            const grid = document.querySelector('.admin-metrics-grid');
-            const gridRect = grid.getBoundingClientRect();
-            const metrics = [...grid.querySelectorAll('.admin-metric-card')].map((card) => card.getBoundingClientRect());
-            const icon = grid.querySelector('.admin-metric-icon').getBoundingClientRect();
-            const iconImage = grid.querySelector('.admin-metric-icon img').getBoundingClientRect();
-            const metricDirection = [...grid.querySelectorAll('.admin-metric-card')].map((card) => getComputedStyle(card).flexDirection);
-            const metricAlignment = [...grid.querySelectorAll('.admin-metric-card')].map((card) => {
-                const icon = card.querySelector('.admin-metric-icon').getBoundingClientRect();
-                const body = card.querySelector('.fs-card-body').getBoundingClientRect();
-                return {
-                    textAlign: getComputedStyle(card.querySelector('.fs-card-body')).textAlign,
-                    iconPosition: getComputedStyle(card.querySelector('.admin-metric-icon')).position,
-                    iconAtTopRight: icon.right <= card.getBoundingClientRect().right && icon.top >= card.getBoundingClientRect().top,
-                };
-            });
-            const table = document.querySelector('.admin-subscriptions-table');
-            const heads = [...table.querySelectorAll('thead th')].map((cell) => cell.getBoundingClientRect());
-            const cells = [...table.querySelector('tbody tr').querySelectorAll('td')].map((cell) => cell.getBoundingClientRect());
-            return {
-                metricColumns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
-                titleInsideIntro: titleRect.top >= contentRect.top && titleRect.bottom <= contentRect.bottom,
-                descriptionInsideIntro: descriptionRect.left >= introRect.left && descriptionRect.right <= introRect.right,
-                titleDescriptionGap: descriptionRect.top - titleRect.bottom,
-                metricDirection,
-                metricAlignment,
-                metricCardWidths: metrics.map((card) => card.width),
-                iconSize: [icon.width, icon.height, iconImage.width, iconImage.height],
-                metricStartOffset: Math.abs(Math.min(...metrics.map((card) => card.x)) - gridRect.x),
-                metricEndOffset: Math.abs(gridRect.right - Math.max(...metrics.map((card) => card.right))),
-                metricGutter: metrics.length > 1 && metrics[1].y === metrics[0].y ? metrics[1].x - metrics[0].right : 0,
-                tableColumnStartDiffs: heads.map((cell, index) => Math.abs(cell.x - cells[index].x)),
-                tableColumnWidthDiffs: heads.map((cell, index) => Math.abs(cell.width - cells[index].width)),
-                pageHasHorizontalOverflow: document.documentElement.scrollWidth > window.innerWidth,
-            };
-        });
-
-        expect(layout.metricColumns, name).toBe(expectedColumns);
-        expect(layout.titleInsideIntro, name).toBe(true);
-        expect(layout.descriptionInsideIntro, name).toBe(true);
-        expect(layout.titleDescriptionGap, name).toBeGreaterThanOrEqual(0);
-        expect(layout.metricDirection.every((direction) => direction === 'column'), name).toBe(true);
-        expect(layout.metricAlignment.every((alignment) => alignment.textAlign === 'left' && alignment.iconPosition === 'absolute' && alignment.iconAtTopRight), name).toBe(true);
-        expect(layout.metricCardWidths.every((width) => width > 0), name).toBe(true);
-        expect(layout.metricCardWidths[3] > layout.metricCardWidths[0], name).toBe(name === 'desktop');
-        expect(layout.iconSize, name).toEqual([40, 40, 25, 25]);
-        expect(layout.metricStartOffset, name).toBeLessThanOrEqual(1);
-        expect(layout.metricEndOffset, `${name} ${JSON.stringify(layout)}`).toBeLessThanOrEqual(1);
-        expect(layout.metricGutter, name).toBeGreaterThanOrEqual(0);
-        expect(layout.tableColumnStartDiffs.every((difference) => difference <= 1), name).toBe(true);
-        expect(layout.tableColumnWidthDiffs.every((difference) => difference <= 1), name).toBe(true);
-        expect(layout.pageHasHorizontalOverflow, name).toBe(false);
-        await expect(page.locator('#dashboard-load-error')).toBeHidden();
-
-        if (name === 'desktop') {
-            let reachedQuickActions = false;
-            for (let index = 0; index < 40 && !reachedQuickActions; index += 1) {
-                await page.keyboard.press('Tab');
-                reachedQuickActions = await page.evaluate(() => Boolean(document.activeElement?.closest('.admin-quick-actions-grid')));
-            }
-            expect(reachedQuickActions).toBe(true);
-            const focusedAction = page.locator('.admin-quick-actions-grid .fs-btn:focus-visible');
-            await expect(focusedAction).toHaveCount(1);
-            await expect.poll(() => focusedAction.evaluate((element) => getComputedStyle(element).outlineWidth)).toBe('3px');
-        }
-    }
-});
-
-test('dashboard preserva estados vazios e mostra erro de carregamento', async ({ page }) => {
-    let failDashboardRequest = false;
-    await page.route('**/api/backoffice/dashboard', (route) => failDashboardRequest
-        ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'Dashboard indisponível.' }) })
-        : route.fulfill({ contentType: 'application/json', body: JSON.stringify({
-            ...dashboardPayload,
-            metrics: { active_companies: 0, active_people: 0, active_subscriptions: 0, mrr: 0 },
-            subscription_registrations_6m: [],
-            alerts: [],
-            recent_activity: [],
-        }) }));
-    await page.route('**/api/backoffice/subscriptions?**', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: [], meta: { total: 0, current_page: 1, per_page: 5, last_page: 1 } }) }));
-
-    await page.goto('/backoffice/painel');
-    await expect(page.locator('#subscription-chart-empty')).toBeVisible();
-    await expect(page.locator('#dashboard-alerts-empty')).toBeVisible();
-    await expect(page.locator('#dashboard-recent-activity-empty')).toBeVisible();
-    await expect(page.locator('#subscriptions-table-summary')).toHaveText('Nenhuma assinatura ativa encontrada.');
-    await expect(page.locator('#dashboard-load-error')).toBeHidden();
-
-    failDashboardRequest = true;
-    await page.reload();
-    await expect(page.locator('#dashboard-load-error')).toBeVisible();
-    await expect(page.locator('#dashboard-load-error')).toContainText('Não foi possível carregar os dados do Dashboard');
-});
-
-test('visão geral do catálogo resume estados, pendências e as cinco publicações recentes', async ({ page }) => {
-    const publications = Array.from({ length: 6 }, (_, index) => ({
-        id: `PUB_${index + 1}`,
-        product_id: 'PRD_LAW',
-        product_name: 'Fokus Law',
-        version: 6 - index,
-        reason: `Publicação ${6 - index}`,
-        published_at: `2026-09-${String(24 - index).padStart(2, '0')}T12:00:00.000Z`,
-        published_by: 'Administração Fokus',
-    }));
-    await page.route('**/api/backoffice/catalog', (route) => route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify({
-            products: [
-                { id: 'PRD_LAW', name: 'Fokus Law', code: 'law', status: 'ativo', publication_pending: true, published_catalog_version: 5, modules: [{ id: 'MOD_1', status: 'ativo' }, { id: 'MOD_2', status: 'pausado' }], plans: [{ id: 'PLN_1', status: 'ativo' }, { id: 'PLN_2', status: 'rascunho' }] },
-                { id: 'PRD_LEAD', name: 'Fokus Lead', code: 'lead', status: 'ativo', publication_pending: false, published_catalog_version: 0, modules: [], plans: [] },
-                { id: 'PRD_OLD', name: 'Produto pausado', code: 'old', status: 'pausado', publication_pending: false, published_catalog_version: 2, modules: [], plans: [] },
-            ],
-            publications,
-        }),
-    }));
-
-    for (const viewport of [{ width: 1440, height: 900 }, { width: 768, height: 1024 }, { width: 375, height: 812 }, { width: 320, height: 700 }]) {
-        await page.setViewportSize(viewport);
-        await page.goto('/backoffice/visao-geral-catalogo');
-        await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'catalog-overview');
-        await expect(page.locator('#catalog-overview-content')).toBeVisible();
-        await expect(page.locator('#catalog-overview-title')).toHaveText('Visao geral');
-        await expect(page.locator('#catalog-products-total')).toHaveText('3');
-        await expect(page.locator('#catalog-products-publication')).toHaveText('2 produtos aguardam publicação');
-        await expect(page.locator('#catalog-products-distribution .catalog-overview-distribution-segment')).toHaveCount(2);
-        await expect(page.locator('#catalog-products-statuses')).toContainText('Ativo: 2');
-        await expect(page.locator('#catalog-modules-total')).toHaveText('2');
-        await expect(page.locator('#catalog-modules-statuses')).toContainText('Pausado: 1');
-        await expect(page.locator('#catalog-plans-statuses')).toContainText('Rascunho: 1');
-        await expect(page.locator('#catalog-pending-count')).toHaveText('2 pendentes');
-        await expect(page.locator('#catalog-pending-list tr')).toHaveCount(3);
-        await expect(page.locator('#catalog-pending-list tr').first()).toContainText('Fokus Law');
-        await expect(page.locator('#catalog-pending-list')).toContainText('Publicado');
-        await expect(page.locator('#catalog-history-list tr')).toHaveCount(5);
-        await expect(page.locator('#catalog-history-list')).toContainText('Publicação 6');
-        await expect(page.locator('#catalog-history-list')).not.toContainText('Publicação 1');
-        const layout = await page.evaluate(() => {
-            const metrics = document.querySelector('.catalog-overview-metrics').getBoundingClientRect();
-            const section = document.querySelector('.catalog-overview-section').getBoundingClientRect();
-            const table = document.querySelector('.catalog-overview-section .fs-table');
-            const header = [...table.querySelectorAll('thead th')].map((cell) => cell.getBoundingClientRect());
-            const firstRow = [...table.querySelector('tbody tr').querySelectorAll('td')].map((cell) => cell.getBoundingClientRect());
-            return {
-                metricSectionWidthDifference: Math.abs(metrics.width - section.width),
-                columnStartDifferences: header.map((cell, index) => Math.abs(cell.x - firstRow[index].x)),
-                columnWidthDifferences: header.map((cell, index) => Math.abs(cell.width - firstRow[index].width)),
-                title: document.querySelector('#catalog-overview-title').textContent.trim(),
-            };
-        });
-        expect(layout.metricSectionWidthDifference).toBeLessThanOrEqual(1);
-        expect(layout.columnStartDifferences.every((difference) => difference <= 1)).toBe(true);
-        expect(layout.columnWidthDifferences.every((difference) => difference <= 1)).toBe(true);
-        expect(layout.title).toBe('Visao geral');
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    }
-
-    await page.locator('#catalog-pending-list').getByRole('button', { name: /Gerenciar produto Fokus Law/ }).click();
-    await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'products');
-});
-
-test('visão geral do catálogo apresenta estados vazios e permite tentar novamente após erro', async ({ page }) => {
-    let fail = true;
-    await page.route('**/api/backoffice/catalog', (route) => {
-        if (fail) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'Catálogo indisponível.' }) });
-        return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ products: [], publications: [] }) });
-    });
-    await page.goto('/backoffice/visao-geral-catalogo');
-    await expect(page.locator('#catalog-overview-error')).toBeVisible();
-    await expect(page.locator('#catalog-overview-error-message')).toContainText('Catálogo indisponível');
-    fail = false;
-    const retry = page.getByRole('button', { name: 'Tentar novamente' });
-    await retry.focus();
-    await retry.press('Enter');
-    await expect(page.locator('#catalog-overview-content')).toBeVisible();
-    await expect(page.locator('#catalog-products-total')).toHaveText('0');
-    await expect(page.locator('#catalog-pending-empty')).toBeVisible();
-    await expect(page.locator('#catalog-history-empty')).toBeVisible();
 });
 
 test('Assinaturas filtra por empresa, produto e status e consulta detalhes em drawer responsivo', async ({ page }) => {
@@ -807,14 +560,12 @@ test('diretório Usuários abre detalhes de conta e se adapta a telas menores', 
         await page.setViewportSize(viewport);
         await page.goto('/backoffice/usuarios');
         await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'users');
-        await expect(page.locator('#users-list tr[data-account-type]')).toHaveCount(2);
-        await expect(page.locator('#users-list tr[data-account-type="empresa"] [data-label="Tipo"]')).toHaveText('Usuário Externo - Assinatura');
-        await expect(page.locator('#users-list tr[data-account-type="empresa"] [data-label="Perfil ou vínculos"]')).toContainText('Administrador');
-        await expect(page.locator('#users-list tr[data-account-type="empresa"] [data-label="Perfil ou vínculos"]')).toContainText('Empresa de Demonstração');
-        await expect(page.locator('#users-list tr[data-account-type="plataforma"] [data-label="Tipo"]')).toHaveText('Usuário interno - FokusCloud');
+        await expect(page.locator('#users-list tr')).toHaveCount(1);
+        await expect(page.locator('#users-list [data-label="Perfil e empresas"]')).toContainText('Administrador');
+        await expect(page.locator('#users-list [data-label="Perfil e empresas"]')).toContainText('Empresa de Demonstração');
         const brokenActionIcons = await page.locator('#users-list button[data-user-action] img').evaluateAll((images) => images.filter((image) => image.naturalWidth === 0).map((image) => new URL(image.src).pathname));
         expect(brokenActionIcons).toEqual([]);
-        await page.getByRole('button', { name: 'Ver detalhes' }).nth(1).click();
+        await page.getByRole('button', { name: 'Ver detalhes de Ana Empresa' }).click();
         await expect(page.locator('#user-drawer')).toBeVisible();
         await expect(page.locator('#user-drawer-title')).toHaveText('Ana Empresa');
         await expect(page.locator('#user-view-panel')).toContainText('Assinaturas da empresa');
@@ -826,13 +577,11 @@ test('diretório Usuários abre detalhes de conta e se adapta a telas menores', 
     }
 });
 
-test('Novo usuário permite convidar usuário externo vinculado a empresa Fokus Law', async ({ page }) => {
+test('Novo usuário convida uma pessoa para uma empresa com Fokus Law', async ({ page }) => {
     await page.goto('/backoffice/usuarios');
     await page.locator('#user-invite').click();
     await expect(page.locator('#user-drawer')).toBeVisible();
     await expect(page.locator('#user-form')).toBeVisible();
-    await expect(page.locator('#user-account-type-field')).toBeVisible();
-    await page.locator('#user-account-type').selectOption('empresa');
     await expect(page.locator('#user-company option[value="CMP_VISUAL"]')).toHaveText('Fokus Law - Empresa de Demonstração');
     await expect(page.locator('#user-external-role')).toBeVisible();
     await page.locator('#user-name').fill('Pessoa Convidada');
@@ -841,7 +590,7 @@ test('Novo usuário permite convidar usuário externo vinculado a empresa Fokus 
     await page.locator('#user-company').selectOption('CMP_VISUAL');
     await page.locator('#user-external-role').selectOption('gestor');
     await page.locator('#user-form-submit').click();
-    await expect(page.locator('#backoffice-toast-container .fs-toast-body')).toContainText('Convite enviado ao usuário externo.');
+    await expect(page.locator('#backoffice-toast-container .fs-toast-body')).toContainText('Convite enviado ao usuário.');
 });
 
 test('acesso Fokus Law leva ao login único sem consultar e-mail antes da senha', async ({ page }) => {

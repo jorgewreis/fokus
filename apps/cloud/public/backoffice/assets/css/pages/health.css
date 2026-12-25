@@ -1,0 +1,142 @@
+/*
+ * Saúde, Trilha de auditoria, Eventos do sistema e Avisos no Law: as páginas em React (resources/js/backoffice/health).
+ *
+ * Cabeçalho, abas, painel, filtros, tabela e selos vêm de components/list-page.css. Só tokens.
+ */
+/* O tema dá 10px a todo aviso com !important; aqui ele alinha com os painéis. */
+html[data-role="admin"] .health-page > .fs-alert {
+    align-self: stretch;
+    width: auto;
+    margin: 0 !important;
+}
+html[data-role="admin"] .health-page .fs-alert p {
+    margin: 0;
+}
+html[data-role="admin"] .health-notice {
+    margin: 0;
+    padding: 10px 20px;
+    border-top: 1px solid var(--bo-warning-line);
+    background: var(--bo-warning-bg);
+    color: var(--bo-warning-ink);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+/* Caixa "Mostrar consultas" na altura dos campos ao lado. */
+html[data-role="admin"] .health-views {
+    min-height: 36px;
+    margin: 0;
+    align-items: center;
+}
+
+/* No computador, os cinco filtros da trilha e o botão ficam em uma linha só. */
+html[data-role="admin"] .health-page .backoffice-list-toolbar .fs-form-label.backoffice-list-field--search {
+    flex: 1 1 200px;
+}
+
+/* Linha aberta e os seus detalhes: a mesma cor, para se lerem juntas. */
+html[data-role="admin"] .health-events tbody tr:is([data-selected], .health-detail) > * {
+    background: var(--backoffice-list-hover);
+}
+html[data-role="admin"] .health-events tbody tr[data-selected] > * {
+    border-bottom-color: transparent;
+}
+html[data-role="admin"] .health-detail dl {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+    gap: 12px 24px;
+    margin: 0;
+    padding: 4px 0 12px;
+    font-size: 13px;
+    line-height: 18px;
+}
+html[data-role="admin"] .health-detail dt {
+    color: var(--bo-ink-muted);
+    font-size: 12px;
+    font-weight: 400;
+}
+html[data-role="admin"] .health-detail dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+html[data-role="admin"] .health-detail dd > span {
+    display: block;
+    color: var(--bo-ink-muted);
+    font-size: 12px;
+}
+
+/* Avisos no Law: formulário e a faixa como ela sai no Law. */
+html[data-role="admin"] .health-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    max-width: 720px;
+    padding: 4px 20px 20px;
+}
+html[data-role="admin"] .health-form > :is(.health-form__wide, .health-form__actions) {
+    grid-column: 1 / -1;
+}
+html[data-role="admin"] .health-form small {
+    color: var(--bo-ink-muted);
+    font-weight: 400;
+}
+html[data-role="admin"] .health-form__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+html[data-role="admin"] .health-band {
+    margin: 0;
+    padding: 10px 14px;
+    border: 1px solid var(--bo-warning-line);
+    border-radius: var(--radius-control);
+    background: var(--bo-warning-bg);
+    color: var(--bo-warning-ink);
+    font-size: 14px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+}
+html[data-role="admin"] .health-band[data-kind="instabilidade"] {
+    border-color: var(--bo-danger-line);
+    background: var(--bo-danger-bg);
+    color: var(--bo-danger-ink);
+}
+html[data-role="admin"] .health-band[data-kind="comunicado"] {
+    border-color: var(--bo-info-line);
+    background: var(--bo-info-bg);
+    color: var(--bo-info-ink);
+}
+html[data-role="admin"] .health-notices .backoffice-col--primary small {
+    max-width: 60ch;
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
+@container backoffice-list (max-width: 719px) {
+    html[data-role="admin"] .health-form {
+        grid-template-columns: minmax(0, 1fr);
+        padding-inline: 16px;
+    }
+    html[data-role="admin"] .health-notice {
+        padding-inline: 16px;
+    }
+    html[data-role="admin"] .health-page .backoffice-list-toolbar .fs-form-label.backoffice-list-field--search {
+        flex-basis: 100%;
+    }
+    /* O selo "Falha" desce para a linha de baixo em vez de encostar em "Detalhes". */
+    html[data-role="admin"] .health-events tbody tr > .backoffice-col--primary {
+        white-space: normal;
+    }
+    html[data-role="admin"] .health-events tbody tr[data-selected] {
+        border-bottom: 0;
+    }
+    html[data-role="admin"] .health-events tbody tr:is([data-selected], .health-detail) {
+        background: var(--backoffice-list-hover);
+    }
+    html[data-role="admin"] .health-events tbody tr.health-detail > td {
+        display: block;
+    }
+    html[data-role="admin"] .health-events tbody tr.health-detail > td::before {
+        content: none;
+    }
+}

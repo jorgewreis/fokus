@@ -216,6 +216,11 @@
         field.select();
         open();
     });
+    /** Uma página pode oferecer a ação de outra, como "Nova assinatura" na fila, pelo mesmo caminho da paleta. */
+    window.BackofficeCommands = Object.freeze({
+        find: (id) => navigation.commands(window.__backofficeAdmin, permissions()).find((command) => command.id === id) || null,
+        run: runCommand,
+    });
     window.addEventListener("fokus:backoffice-suspend", () => {
         close({ clear: true });
         commands = [];

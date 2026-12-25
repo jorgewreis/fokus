@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -84,6 +85,91 @@ final class LawUnitDeliveries
         ];
     }
 
+    /** Unidades ligadas ao Law, de empresas que ainda existem, por nome. */
+    public function linkedUnits(): Collection
+    {
+        return DB::table('law_units as unit')->join('companies as company', 'company.id', '=', 'unit.company_id')->whereNull('company.deleted_at')
+            ->whereNotNull('unit.law_organization_id')->whereNotNull('unit.law_unit_id')->orderBy('unit.name')->orderBy('unit.id')
+            ->get(['unit.id', 'unit.name', 'unit.company_id', 'unit.law_organization_id', 'unit.law_unit_id', 'company.legal_name as company_name']);
+    }
+
+    /** @return list<string> unidades ligadas com o resumo ou a lotação de alguém parados */
+    public function stoppedUnits(): array
+    {
+        return array_values(array_unique([...$this->stoppedSummaries(), ...$this->stoppedMemberships()]));
+    }
+
+    /**
+     * Cada unidade parada, com o que não chegou ao Law, desde quando e até quando deveria ter chegado.
+     *
+     * @return Collection<int, array{id: string, name: string, company_id: string, company_name: string, problem: string, people: int, since: ?string, due_at: ?string, overdue: bool}>
+     */
+    public function stopped(): Collection
+    {
+        $summaries = $this->stoppedSummaries();
+        $accepted = DB::table('law_unit_deliveries')->whereIn('law_unit_id', $summaries)->where('kind', self::SUMMARY)->where('status', 'aceito')->groupBy('law_unit_id')->selectRaw('law_unit_id, max(attempted_at) as at')->pluck('at', 'law_unit_id');
+        $people = $this->peopleWaiting();
+
+        return $this->linkedUnits()->whereIn('id', [...$summaries, ...$people->keys()])->map(function (object $unit) use ($summaries, $accepted, $people): array {
+            $plan = in_array($unit->id, $summaries, true);
+            $since = $plan ? $accepted->get($unit->id) : $people[$unit->id]->min();
+            $due = $since === null ? null : Carbon::parse($since)->addMinutes($plan ? self::SILENCE_MINUTES : 0);
+
+            return [
+                'id' => (string) $unit->id, 'name' => (string) $unit->name, 'company_id' => (string) $unit->company_id, 'company_name' => (string) $unit->company_name,
+                'problem' => $plan ? ($since === null ? 'nunca_enviada' : self::SUMMARY) : self::MEMBERSHIP, 'people' => $people->get($unit->id)?->count() ?? 0,
+                'since' => $this->instant($since), 'due_at' => $due?->toIso8601String(), 'overdue' => $due === null || $due->isPast(),
+            ];
+        })->values();
+    }
+
+    /** Os dois envios ao Law no quadro de saúde: último aceito, falhas em 24 horas e as unidades que pararam. */
+    public function health(): array
+    {
+        $linked = $this->linkedUnits();
+        $failures = DB::table('law_unit_deliveries')->where('attempted_at', '>=', now()->subDay())->where('status', '!=', 'aceito')->groupBy('kind')->selectRaw('kind, count(*) as total')->pluck('total', 'kind');
+        $service = function (string $kind, array $stopped) use ($linked, $failures): array {
+            // O maior id de cada unidade é o envio mais recente; ler só esses evita varrer os 30 dias de histórico.
+            $accepted = DB::table('law_unit_deliveries')->where('kind', $kind)->where('status', 'aceito')->groupBy('law_unit_id')->selectRaw('MAX(id) as id')->pluck('id');
+            $units = $linked->whereIn('id', $stopped);
+
+            return [
+                'code' => "law_{$kind}",
+                'state' => $linked->isEmpty() ? 'inativo' : ($units->isEmpty() ? 'normal' : 'atencao'),
+                'last_success_at' => $this->instant(DB::table('law_unit_deliveries')->whereIn('id', $accepted)->max('attempted_at')),
+                'failures' => (int) ($failures[$kind] ?? 0),
+                'units' => ['total' => $units->count(), 'first' => $units->take(3)->map(fn (object $unit): array => ['id' => (string) $unit->id, 'name' => (string) $unit->name, 'company_id' => (string) $unit->company_id])->values()->all()],
+            ];
+        };
+
+        return [$service(self::SUMMARY, $this->stoppedSummaries()), $service(self::MEMBERSHIP, $this->stoppedMemberships())];
+    }
+
+    /** Unidades ligadas cujo último resumo não foi aceito, ou que passaram do prazo sem envio. */
+    private function stoppedSummaries(): array
+    {
+        $latest = DB::table('law_unit_deliveries')->where('kind', self::SUMMARY)->groupBy('law_unit_id')->selectRaw('MAX(id) as id')->pluck('id');
+        $current = DB::table('law_unit_deliveries')->whereIn('id', $latest)->where('status', 'aceito')->where('attempted_at', '>=', now()->subMinutes(self::SILENCE_MINUTES))->pluck('law_unit_id');
+
+        return $this->linkedUnits()->pluck('id')->diff($current)->values()->all();
+    }
+
+    private function stoppedMemberships(): array
+    {
+        return DB::table('law_unit_deliveries as delivery')->joinSub($this->latestByPerson(), 'latest', 'latest.id', '=', 'delivery.id')
+            ->where('delivery.status', '!=', 'aceito')->distinct()->pluck('delivery.law_unit_id')->all();
+    }
+
+    /** @return Collection<string, Collection<string, string>> por unidade, desde quando a lotação de cada pessoa é recusada sem um aceite depois */
+    private function peopleWaiting(): Collection
+    {
+        return $this->existingPeople()->whereIn('envio.law_unit_id', $this->stoppedMemberships())->orderBy('envio.id')
+            ->get(['envio.law_unit_id', 'envio.company_membership_id', 'envio.status', 'envio.attempted_at'])->groupBy('law_unit_id')
+            ->map(fn (Collection $unit): Collection => $unit->groupBy('company_membership_id')
+                ->map(fn (Collection $person): ?string => $person->reduce(fn (?string $since, object $row): ?string => $row->status === 'aceito' ? null : ($since ?? $row->attempted_at)))
+                ->filter());
+    }
+
     /** Apaga envios vencidos, menos o último envio e o último resumo aceito de cada unidade e pessoa. */
     public function prune(): int
     {
@@ -104,13 +190,18 @@ final class LawUnitDeliveries
             ->where('delivery.status', '!=', 'aceito')->count();
     }
 
-    /** Último envio de cada lotação que ainda existe; a de uma pessoa já apagada do Cloud não tem mais como ser reenviada. */
+    /** Último envio de cada lotação. */
     private function latestByPerson(): Builder
+    {
+        return $this->existingPeople()->groupBy('envio.law_unit_id', 'envio.company_membership_id')->selectRaw('MAX(envio.id) as id');
+    }
+
+    /** Envios de lotação que ainda existe; a de uma pessoa já apagada do Cloud não tem mais como ser reenviada. */
+    private function existingPeople(): Builder
     {
         return DB::table('law_unit_deliveries as envio')->where('envio.kind', self::MEMBERSHIP)
             ->whereExists(fn (Builder $query) => $query->from('law_unit_memberships as lotacao')
-                ->whereColumn('lotacao.law_unit_id', 'envio.law_unit_id')->whereColumn('lotacao.company_membership_id', 'envio.company_membership_id'))
-            ->groupBy('envio.law_unit_id', 'envio.company_membership_id')->selectRaw('MAX(envio.id) as id');
+                ->whereColumn('lotacao.law_unit_id', 'envio.law_unit_id')->whereColumn('lotacao.company_membership_id', 'envio.company_membership_id'));
     }
 
     /** Compara o contrato atual com o último resumo que o Law aceitou. */

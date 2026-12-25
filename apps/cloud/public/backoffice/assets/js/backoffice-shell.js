@@ -51,17 +51,21 @@
 
     // Só o clique comum vira navegação interna; Ctrl, Shift, botão do meio e
     // "abrir em nova aba" seguem o link normal, que o servidor também atende.
-    function handleNavigationClick(event) {
+    async function handleNavigationClick(event) {
         const link = event.target.closest("a[data-page-link]");
         if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         const pageId = link.dataset.pageLink;
+        const fromTabs = pageContent.contains(link);
         if (mobileMenu?.contains(link)) closeMobileMenu({ restoreFocus: false });
-        window.__backofficeRouter?.navigate(pageId);
+        await window.__backofficeRouter?.navigate(pageId);
+        // A aba clicada saiu da tela com a página anterior: o foco segue na aba da página que abriu.
+        if (fromTabs && document.activeElement === document.body) pageContent.querySelector('.backoffice-list-tabs [aria-current="page"]')?.focus();
     }
 
     areasNav.addEventListener("click", handleNavigationClick);
     mobileMenuNav?.addEventListener("click", handleNavigationClick);
+    pageContent.addEventListener("click", handleNavigationClick);
     panelToggle?.addEventListener("click", () => {
         panelChoice = shell.dataset.panelState === "expanded" ? "collapsed" : "expanded";
         setPanelState(panelChoice);

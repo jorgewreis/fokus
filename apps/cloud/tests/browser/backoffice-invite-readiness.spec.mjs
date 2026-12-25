@@ -45,7 +45,7 @@ test('convite permanece desabilitado sem papel ou permissão de gestão', async 
             body: JSON.stringify({ admin: { id: 'PAD_VISUAL', name: 'Administração de teste', ...admin } }),
         }));
         await page.goto('/backoffice/usuarios');
-        await expect(page.locator('#users-list tr')).toHaveCount(2);
+        await expect(page.locator('#users-list tr')).toHaveCount(1);
         await expect(page.locator('#user-invite')).toBeHidden();
         await expect(page.locator('#user-invite')).toBeDisabled();
         await expect(page.locator('#user-drawer')).toBeHidden();

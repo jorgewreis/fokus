@@ -3,17 +3,13 @@
         <div class="fs-page-header-display">
             <span>Cobrança</span>
             <h1 id="billing-page-title">Pagamentos</h1>
-            <p>Consulte pagamentos, divergências de conciliação e solicitações de reembolso.</p>
+            <p id="billing-page-subtitle">Consulte as cobranças e solicite reembolsos.</p>
         </div>
     </header>
 
-    <div id="billing-message" class="fs-alert" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+    <div data-area-tabs></div>
 
-    <nav class="fs-tabs backoffice-list-tabs" data-fs="tabs" aria-label="Operações financeiras" id="billing-tabs">
-        <button class="fs-nav-link is-active" type="button" data-fs-target="#billing-payments-panel">Pagamentos</button>
-        <button class="fs-nav-link" type="button" data-fs-target="#billing-reconciliation-panel" id="billing-reconciliation-tab">Conciliação</button>
-        <button class="fs-nav-link" type="button" data-fs-target="#billing-refunds-panel" id="billing-refunds-tab">Reembolsos</button>
-    </nav>
+    <div id="billing-message" class="fs-alert" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
     <section class="backoffice-list-panel" id="billing-payments-panel" aria-labelledby="billing-payments-title">
         <div class="backoffice-list-panel__head">
@@ -89,7 +85,7 @@
         </div>
     </section>
 
-    <section class="backoffice-list-panel" id="billing-reconciliation-panel" aria-labelledby="billing-reconciliation-title" hidden>
+    <section class="backoffice-list-panel" id="billing-reconciliation-panel" aria-labelledby="billing-reconciliation-title">
         <div class="backoffice-list-panel__head">
             <div>
                 <h2 class="backoffice-list-panel__title" id="billing-reconciliation-title" tabindex="-1">Divergências</h2>
@@ -170,7 +166,7 @@
         </div>
     </section>
 
-    <section class="backoffice-list-panel" id="billing-refunds-panel" aria-labelledby="billing-refunds-title" hidden>
+    <section class="backoffice-list-panel" id="billing-refunds-panel" aria-labelledby="billing-refunds-title">
         <div class="backoffice-list-panel__head">
             <div>
                 <h2 class="backoffice-list-panel__title" id="billing-refunds-title" tabindex="-1">Solicitações de reembolso</h2>

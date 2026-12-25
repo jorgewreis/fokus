@@ -5,11 +5,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { LawNoticeBell as Bell } from '@fokus/contracts';
 import { lawQuery } from '../lib/law-query';
-import { BELL_PATH, bellLabel } from './notice-bell-model';
+import { BELL_PATH, BELL_REFRESH_MS, bellLabel } from './notice-bell-model';
 import './notice-bell.css';
 
 // Central de avisos (REI-840): o sino fica no shell, fora de qualquer módulo. A API já entrega só o que a pessoa pode ver.
-const REFRESH_MS = 60_000;
 // Sem o arquivo do painel (rede caída, versão nova publicada), o sino avisa em vez de derrubar a página inteira.
 const PanelUnavailable = () => <span className="notice-bell__failed" role="alert">Não foi possível abrir os avisos. Recarregue a página.</span>;
 const loadPanel = () => import('./notice-bell-panel').then((module) => module.default, () => PanelUnavailable);
@@ -19,7 +18,7 @@ export function NoticeBell() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
-  const bell = useQuery({ ...lawQuery<Bell>(BELL_PATH), refetchInterval: REFRESH_MS });
+  const bell = useQuery({ ...lawQuery<Bell>(BELL_PATH), refetchInterval: BELL_REFRESH_MS });
 
   useEffect(() => {
     if (!open) return undefined;

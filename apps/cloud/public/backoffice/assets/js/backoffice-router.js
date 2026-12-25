@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261224-paleta-de-comandos";
+    const ASSET_VERSION = "20261225-avisos";
     const ICON_BASE = "/backoffice/assets/icons/";
     const ICON_VERSION = "20260915-sidebar-icons-v2";
 
@@ -22,6 +22,7 @@
      *
      * Campos de uma página:
      * - id: identificador estável, igual ao nome do fragmento em pages/<id>.html;
+     * - fragment: nome do fragmento, quando páginas da mesma família dividem um só;
      * - route: endereço canônico em /backoffice/<route> (também precisa constar
      *   da lista de routes/web.php, conferida por backoffice:contract:check);
      * - aliases: endereços antigos que continuam abrindo a mesma página;
@@ -32,7 +33,8 @@
      * - role: papel exigido, para áreas restritas a um papel;
      * - parent: página do menu que fica marcada quando esta, fora do menu, está aberta;
      * - navigation: false só para página que fica fora do menu, com o motivo
-     *   em navigationExclusion.
+     *   em navigationExclusion;
+     * - keywords: outras palavras pelas quais a página é achada na paleta de comandos;
      * - commands: ações da página na paleta de comandos (Ctrl+K). Cada uma tem id,
      *   label, trigger (o controle da página que a ação aciona), keywords e, quando
      *   a página restringe a ação, role e permission. O servidor autoriza de novo.
@@ -46,23 +48,31 @@
         { id: "saude", label: "Auditoria e saúde", icon: "Lock-1--Streamline-Ultimate.png" },
     ];
     const pageList = [
-        { id: "platform-dashboard-final", route: "painel", label: "Hoje", group: "hoje", icon: "Layout-Dashboard--Streamline-Ultimate.png" },
+        { id: "platform-dashboard-final", route: "painel", label: "Hoje", group: "hoje", icon: "Layout-Dashboard--Streamline-Ultimate.png", fragment: "today", module: "/backoffice/assets/js/today-page.js", keywords: "painel início decisão pendente prazo receita" },
         { id: "companies", route: "empresas", label: "Empresas", group: "clientes", icon: "Small-Office-Tall-Building--Streamline-Ultimate.png", module: "/backoffice/assets/js/companies-page.js", commands: [{ id: "nova-empresa", label: "Nova empresa", trigger: "#company-create", keywords: "cadastrar criar cliente", permission: "platform.companies.manage" }] },
         { id: "company-record", route: "empresa", label: "Ficha da empresa", group: "clientes", parent: "companies", icon: "Small-Office-Tall-Building--Streamline-Ultimate.png", module: "/backoffice/assets/js/company-record-page.js", permission: "platform.companies.view", navigation: false, navigationExclusion: "Mostra uma empresa: abre pelo nome dela na lista de Empresas." },
+        { id: "users", route: "usuarios", label: "Usuários", group: "clientes", icon: "Single-Man-Actions-Text--Streamline-Ultimate.png", module: "/backoffice/assets/js/users-page.js", permission: "platform.users.view", commands: [{ id: "novo-usuario", label: "Novo usuário", trigger: "#user-invite", keywords: "convidar pessoa conta", role: "superadministrador", permission: "platform.security.manage" }] },
         { id: "product-interests", route: "interesses", aliases: ["product-interests"], label: "Interessados", group: "clientes", icon: "Programming-User-Chat--Streamline-Ultimate.png", permission: "platform.product_interests.manage" },
+        { id: "billing-queue", route: "cobranca", label: "Fila de trabalho", group: "cobranca", icon: "Common-File-Edit--Streamline-Ultimate.png", module: "/backoffice/assets/js/billing-queue-page.js", permission: "platform.payments.view", keywords: "atraso inadimplente pendente vencido" },
         { id: "subscriptions", route: "assinaturas", label: "Assinaturas", group: "cobranca", icon: "Seo-Search--Streamline-Ultimate.png", module: "/backoffice/assets/js/subscriptions-page.js", permission: "platform.subscriptions.manage", commands: [{ id: "nova-assinatura", label: "Nova assinatura", trigger: "#subscription-create-open", keywords: "criar contrato checkout" }] },
-        { id: "pagamentos", route: "pagamentos", aliases: ["billing"], label: "Pagamentos", group: "cobranca", icon: "Accounting-Coins--Streamline-Ultimate.png", module: "/backoffice/assets/js/payments-page.js", permission: "platform.payments.view", commands: [{ id: "reembolsos", label: "Reembolsos", trigger: "#billing-refunds-tab", keywords: "abrir estorno devolução", permission: "platform.refunds.request" }, { id: "conciliacao", label: "Conciliação", trigger: "#billing-reconciliation-tab", keywords: "abrir divergência conferência", permission: "platform.reconciliation.view" }] },
+        { id: "pagamentos", route: "pagamentos", aliases: ["billing"], label: "Pagamentos", group: "cobranca", icon: "Accounting-Coins--Streamline-Ultimate.png", module: "/backoffice/assets/js/payments-page.js", permission: "platform.payments.view" },
+        { id: "refunds", route: "reembolsos", label: "Reembolsos", group: "cobranca", icon: "Ticket-Exchange--Streamline-Ultimate.png", fragment: "pagamentos", module: "/backoffice/assets/js/payments-page.js", permission: "platform.refunds.request", keywords: "estorno devolução" },
+        { id: "reconciliation", route: "conciliacao", label: "Conciliação", group: "cobranca", icon: "Common-File-Check--Streamline-Ultimate.png", fragment: "pagamentos", module: "/backoffice/assets/js/payments-page.js", permission: "platform.reconciliation.view", keywords: "divergência conferência" },
         { id: "vouchers", route: "vouchers", label: "Vouchers", group: "cobranca", icon: "Tickets--Streamline-Ultimate.png", module: "/backoffice/assets/js/vouchers-page.js", permission: "platform.vouchers.manage", commands: [{ id: "novo-voucher", label: "Novo voucher", trigger: "#voucher-create", keywords: "criar desconto cupom" }] },
-        { id: "catalog-overview", route: "visao-geral-catalogo", label: "Visão geral", group: "catalogo", icon: "Layout-Dashboard-1--Streamline-Ultimate.png", module: "/backoffice/assets/js/catalog-overview-page.js", permission: "platform.catalog.manage" },
-        { id: "products", route: "produtos", aliases: ["catalogo"], label: "Produtos", group: "catalogo", icon: "Shopping-Basket-Edit--Streamline-Ultimate.png", module: "/backoffice/assets/js/products-page.js", role: "superadministrador", commands: [{ id: "novo-produto", label: "Novo produto", trigger: "#product-new", keywords: "criar cadastrar" }] },
+        { id: "catalog-matrix", route: "catalogo", aliases: ["visao-geral-catalogo"], label: "Módulos por plano", group: "catalogo", icon: "Layout-Dashboard-1--Streamline-Ultimate.png", fragment: "catalog", module: "/backoffice/assets/js/catalog-page.js", permission: "platform.catalog.manage", keywords: "visão geral comparar oferta law" },
+        { id: "catalog-publications", route: "publicacoes", label: "Publicações", group: "catalogo", icon: "File-Code-2--Streamline-Ultimate.png", fragment: "catalog", module: "/backoffice/assets/js/catalog-page.js", permission: "platform.catalog.manage", keywords: "publicar versão revisar comparar histórico" },
+        { id: "products", route: "produtos", label: "Produtos", group: "catalogo", icon: "Shopping-Basket-Edit--Streamline-Ultimate.png", module: "/backoffice/assets/js/products-page.js", role: "superadministrador", commands: [{ id: "novo-produto", label: "Novo produto", trigger: "#product-new", keywords: "criar cadastrar" }] },
         { id: "modules", route: "modulos", aliases: ["modules"], label: "Módulos", group: "catalogo", icon: "Folder-File--Streamline-Ultimate.png", module: "/backoffice/assets/js/modules-page.js", permission: "platform.catalog.manage", commands: [{ id: "novo-modulo", label: "Novo módulo", trigger: "#module-new", keywords: "criar cadastrar" }] },
         { id: "subscription-plans", route: "planos", label: "Planos", group: "catalogo", icon: "Tags-Cash--Streamline-Ultimate.png", module: "/backoffice/assets/js/subscription-plans-page.js", permission: "platform.catalog.manage", commands: [{ id: "novo-plano", label: "Novo plano", trigger: "#plan-new", keywords: "criar oferta preço" }] },
-        { id: "users", route: "usuarios", aliases: ["seguranca"], label: "Usuários", group: "equipe", icon: "Multiple-Actions-Setting--Streamline-Ultimate.png", module: "/backoffice/assets/js/users-page.js", permission: "platform.users.view", commands: [{ id: "novo-usuario", label: "Novo usuário", trigger: "#user-invite", keywords: "convidar administrador conta", role: "superadministrador", permission: "platform.security.manage" }] },
-        { id: "audit-access", route: "controle-de-acessos", label: "Controle de acessos", group: "equipe", icon: "Single-Man-Actions-Key--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
-        { id: "audit-overview", route: "auditoria", label: "Visão geral", group: "saude", icon: "Lock-1--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
-        { id: "audit-activity", route: "atividade-recente", label: "Atividade recente", group: "saude", icon: "Single-Man-Actions-Time--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", role: "superadministrador" },
-        // Eventos do sistema (REI-792): a permissão é a mesma do endpoint /audit/system-events.
-        { id: "audit-events", route: "eventos-do-sistema", label: "Eventos do sistema", group: "saude", icon: "Cog--Streamline-Ultimate.png", module: "/backoffice/assets/js/audit-page.js", permission: "platform.audit.view_all" },
+        { id: "team-support", route: "suporte", label: "Suporte", group: "equipe", icon: "Programming-User-Chat--Streamline-Ultimate.png", fragment: "team", module: "/backoffice/assets/js/team-page.js", permission: "platform.companies.manage", keywords: "chamado atendimento law segundo fator recuperação", commands: [{ id: "novo-chamado", label: "Abrir chamado", trigger: "#ticket-open", keywords: "novo registrar atendimento" }] },
+        { id: "team-admins", route: "administradores", aliases: ["seguranca"], label: "Administradores", group: "equipe", icon: "Settings-User--Streamline-Ultimate.png", fragment: "team", module: "/backoffice/assets/js/team-page.js", permission: "platform.security.manage", keywords: "equipe conta segurança bloquear suporte law", commands: [{ id: "novo-administrador", label: "Convidar administrador", trigger: "#admin-invite", keywords: "novo criar conta equipe" }] },
+        { id: "team-roles", route: "papeis", label: "Papéis", group: "equipe", icon: "Single-Man-Actions-Setting--Streamline-Ultimate.png", fragment: "team", module: "/backoffice/assets/js/team-page.js", permission: "platform.security.manage", keywords: "permissão perfil" },
+        { id: "team-sessions", route: "sessoes", aliases: ["sessoes-ativas"], label: "Sessões", group: "equipe", icon: "Browser-Hand--Streamline-Ultimate.png", fragment: "team", module: "/backoffice/assets/js/team-page.js", permission: "platform.security.manage", keywords: "conectado encerrar aparelho" },
+        { id: "health", route: "saude", label: "Saúde", group: "saude", icon: "Alarm-Bell--Streamline-Ultimate-Regular.png", module: "/backoffice/assets/js/health-page.js", permission: "platform.audit.view_all", keywords: "serviço rotina parou integração fila law mercado pago e-mail" },
+        // Os acessos aparecem só para o superadministrador; o servidor confere em cada consulta.
+        { id: "health-trail", route: "auditoria", aliases: ["atividade-recente", "controle-de-acessos"], label: "Trilha de auditoria", group: "saude", icon: "Single-Man-Actions-Time--Streamline-Ultimate.png", fragment: "health", module: "/backoffice/assets/js/health-page.js", permission: "platform.audit.view_commercial", keywords: "atividade acesso login entrada histórico exportar" },
+        { id: "health-events", route: "eventos-do-sistema", label: "Eventos do sistema", group: "saude", icon: "Cog--Streamline-Ultimate.png", fragment: "health", module: "/backoffice/assets/js/health-page.js", permission: "platform.audit.view_all", keywords: "rotina gateway mercado pago" },
+        { id: "health-notices", route: "avisos-no-law", label: "Avisos no Law", group: "saude", icon: "Alarm-Bell--Streamline-Ultimate-Regular.png", fragment: "health", module: "/backoffice/assets/js/health-page.js", permission: "platform.notices.manage", keywords: "faixa comunicado manutenção instabilidade", commands: [{ id: "novo-aviso", label: "Novo aviso no Law", trigger: "#notice-new", keywords: "publicar comunicado manutenção instabilidade" }] },
         { id: "ui-components", route: "componentes", label: "Componentes", icon: "File-Code-2--Streamline-Ultimate.png", navigation: false, navigationExclusion: "Vitrine interna dos componentes visuais: abre pelo endereço direto e não é área de operação." },
     ];
 
@@ -109,7 +119,7 @@
         const actions = entries.flatMap(({ group, page }) => page.commands
             .filter((command) => canAccessPage(command, admin, permissions))
             .map((command) => Object.freeze({ id: command.id, kind: "action", label: command.label, hint: page.label, area: group.label, keywords: command.keywords || "", pageId: page.id, href: pageHref(page), trigger: command.trigger })));
-        const destinations = entries.map(({ group, page }) => Object.freeze({ id: `ir-${page.route}`, kind: "page", label: page.label, hint: group.label, area: group.label, keywords: "abrir ir para", pageId: page.id, href: pageHref(page) }));
+        const destinations = entries.map(({ group, page }) => Object.freeze({ id: `ir-${page.route}`, kind: "page", label: page.label, hint: group.label, area: group.label, keywords: `abrir ir para ${page.keywords || ""}`, pageId: page.id, href: pageHref(page) }));
         return Object.freeze([...actions, ...destinations]);
     };
 
@@ -118,7 +128,8 @@
 
     /**
      * Comandos que contêm todas as palavras digitadas (no nome, na página, na área ou nas
-     * palavras-chave). O nome que começa pelo texto vem primeiro, depois o que tem uma palavra
+     * palavras-chave). Vem primeiro o nome que o texto completa sem outra palavra ("modulo" acha "Módulos"
+     * antes de "Módulos por plano"), depois o que começa pelo texto e o que tem uma palavra
      * começando por ele; sem texto, devolve todos na ordem do registro.
      */
     const matchCommands = (commands, query) => {
@@ -127,8 +138,8 @@
         const words = text.split(/\s+/);
         const rank = (command) => {
             const label = searchText(command.label);
-            if (label.startsWith(text)) return 0;
-            return label.split(/\s+/).some((word) => word.startsWith(words[0])) ? 1 : 2;
+            if (label.startsWith(text)) return label.includes(" ", text.length) ? 1 : 0;
+            return label.split(/\s+/).some((word) => word.startsWith(words[0])) ? 2 : 3;
         };
         return commands
             .filter((command) => { const haystack = searchText(`${command.label} ${command.hint} ${command.area} ${command.keywords}`); return words.every((word) => haystack.includes(word)); })
@@ -178,6 +189,14 @@
             + `<h2 class="admin-mobile-menu__title" id="backoffice-mobile-area-${id}">${escapeHtml(group.label)}</h2>`
             + `<ul class="admin-area__pages">${group.pages.map((page) => pageLink(page, activePageId, { sidebar: false })).join("")}</ul></section>`;
     }).join("");
+
+    /** Abas da área aberta, no alto da página: as mesmas páginas do menu lateral, que pode estar recolhido. */
+    const tabsMarkup = (model, activePageId) => {
+        const group = model.find((entry) => entry.pages.some((page) => page.id === activePageId));
+        if (!group || group.pages.length === 1) return "";
+        return `<nav class="fs-tabs backoffice-list-tabs" aria-label="Seções de ${escapeHtml(group.label)}">${group.pages.map((page) =>
+            `<a class="fs-nav-link${page.id === activePageId ? " is-active" : ""}" href="${escapeHtml(pageHref(page))}" data-page-link="${escapeHtml(page.id)}"${currentMark(page.id === activePageId)}>${escapeHtml(page.label)}</a>`).join("")}</nav>`;
+    };
 
     const createAbortError = () => new DOMException("Navegação substituída.", "AbortError");
 
@@ -317,7 +336,10 @@
                 const link = document.createElement("link");
                 link.rel = "stylesheet";
                 link.dataset.pageCss = pageId;
-                link.href = style.href;
+                // O servidor guarda os estilos no navegador por anos: a versão do roteador renova todos a cada publicação.
+                const address = new URL(style.getAttribute("href"), location.origin);
+                address.searchParams.set("v", ASSET_VERSION);
+                link.href = address.href;
                 document.head.append(link);
             });
 
@@ -329,6 +351,8 @@
             pageRoot.inert = true;
             pageRoot.setAttribute("aria-busy", "true");
             pageRoot.append(template.content.cloneNode(true));
+            const areaTabs = tabsMarkup(navigationModel(this.admin, this.permissions()), pageId);
+            pageRoot.querySelectorAll("[data-area-tabs]").forEach((slot) => { slot.outerHTML = areaTabs; });
             const status = document.createElement("div");
             status.className = "fs-alert fs-alert-info";
             status.setAttribute("role", "status");
@@ -346,6 +370,8 @@
             const context = {
                 admin: this.admin,
                 api: window.FokusApi,
+                areaTabs,
+                page: pageId,
                 permissions: window.__backofficePermissions || new Set(),
                 router: this,
                 root: pageRoot,
@@ -489,6 +515,7 @@
         pageHref,
         areasMarkup,
         mobileMarkup,
+        tabsMarkup,
         commands: commandList,
         matchCommands,
     });

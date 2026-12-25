@@ -13,16 +13,18 @@ use App\Services\CatalogPricing;
 use App\Services\CompanyIdempotencyFactory;
 use App\Services\CompanyIdempotencyMutation;
 use App\Services\LawUnitDeliveries;
-use App\Services\LawUnitProjection;
+use App\Services\LawUnitResend;
 use App\Services\LawUnitSummaryProjection;
 use App\Services\LawUsageMeter;
 use App\Services\MercadoPagoClient;
 use App\Services\PasswordSecurity;
 use App\Services\PlatformAudit;
+use App\Services\PlatformAuditTrail;
 use App\Services\PrefixedUlid;
 use App\Services\RefundManager;
 use App\Services\SubscriptionBillingManager;
 use App\Services\SubscriptionChangeManager;
+use App\Services\SupportTickets;
 use App\Services\VoucherCodeGenerator;
 use App\Support\BrazilianDocuments;
 use Carbon\Carbon;
@@ -31,347 +33,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 
 class BackofficeController extends Controller
 {
-    /** Eventos de acesso que o Controle de acessos lê (login, saída, falhas e MFA). */
-    private const ACCESS_AUDIT_ACTIONS = [
-        'customer.login_succeeded', 'customer.login_failed', 'customer.logout',
-        'backoffice.login_succeeded', 'backoffice.login_failed', 'backoffice.logout',
-        'backoffice.mfa_failed', 'backoffice.mfa_requested', 'backoffice.login_origin_locked',
-    ];
-
-    /** Ações que quem só tem platform.audit.view_commercial pode ver na auditoria. */
-    private const COMMERCIAL_AUDIT_ACTIONS = ['backoffice.dashboard_%', 'backoffice.compan%', 'backoffice.plan_%', 'backoffice.subscription_%', 'backoffice.voucher_%'];
-
-    /** Origens dos eventos do sistema (REI-792): rotinas internas e o gateway de pagamento. */
-    private const SYSTEM_EVENT_ACTORS = ['system', 'gateway'];
-
-    public function dashboard(Request $request, PlatformAudit $audit)
-    {
-        $audit->record($request->user()->id, 'backoffice.dashboard_viewed', request: $request);
-        $admin = $request->user()->loadMissing('role');
-
-        $trendStart = now()->startOfMonth()->subMonths(5);
-        $trendCounts = collect(range(0, 5))->mapWithKeys(fn (int $offset): array => [$trendStart->copy()->addMonths($offset)->format('Y-m') => 0])->all();
-        $activeSubscriptionCount = 0;
-        $mrr = 0.0;
-        // A single statement gives the subscription and its redemptions one database
-        // snapshot even when an enclosing transaction uses READ COMMITTED. Decode the
-        // original JSON in PHP so historic value types retain their prior semantics.
-        $rows = DB::table('subscriptions as subscription')
-            ->leftJoin('voucher_redemptions as redemption', 'redemption.subscription_id', '=', 'subscription.id')
-            ->where('subscription.status', 'ativa')
-            ->orderBy('subscription.id')
-            ->select([
-                'subscription.id', 'subscription.created_at', 'subscription.commercial_snapshot',
-                'redemption.snapshot as redemption_snapshot', 'redemption.benefit_ends_at',
-            ]);
-        $connection = $rows->getConnection();
-        $mysql = in_array($connection->getDriverName(), ['mysql', 'mariadb'], true);
-        $pdo = $mysql ? $connection->getReadPdo() : null;
-        $buffered = $pdo?->getAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY);
-        $current = null;
-        $isFree = false;
-        $accumulate = function () use (&$current, &$isFree, &$activeSubscriptionCount, &$trendCounts, &$mrr): void {
-            if ($current === null) {
-                return;
-            }
-            $activeSubscriptionCount++;
-            $month = Carbon::parse($current->created_at)->format('Y-m');
-            if (array_key_exists($month, $trendCounts)) {
-                $trendCounts[$month]++;
-            }
-            if (! $isFree) {
-                $snapshot = json_decode((string) $current->commercial_snapshot, true) ?: [];
-                $mrr += (float) ($snapshot['monthly_amount'] ?? 0);
-            }
-        };
-        try {
-            if ($pdo !== null) {
-                $pdo->setAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, false);
-            }
-            foreach ($rows->cursor() as $row) {
-                if ($current === null || $current->id !== $row->id) {
-                    $accumulate();
-                    $current = $row;
-                    $isFree = false;
-                }
-                if (! $isFree) {
-                    $snapshot = json_decode((string) $row->redemption_snapshot, true) ?: [];
-                    $isFree = ($snapshot['discount_type'] ?? null) === 'trial_free'
-                        && $row->benefit_ends_at
-                        && now()->lt($row->benefit_ends_at);
-                }
-            }
-            $accumulate();
-        } finally {
-            if ($pdo !== null) {
-                $pdo->setAttribute(\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY, $buffered);
-            }
-        }
-        $trend = collect(range(0, 5))->map(function (int $offset) use ($trendCounts, $trendStart): array {
-            $month = $trendStart->copy()->addMonths($offset);
-
-            return [
-                'month' => $month->format('Y-m'),
-                'label' => ucfirst($month->locale('pt_BR')->translatedFormat('M Y')),
-                'value' => $trendCounts[$month->format('Y-m')] ?? 0,
-            ];
-        })->values();
-
-        $recentActivity = DB::table('platform_audit_events')
-            ->select('action', 'entity_type', 'entity_id', 'platform_admin_id', 'company_id', 'reason', 'metadata', 'created_at', 'before_masked', 'after_masked')
-            ->where('action', 'not like', '%_viewed')
-            ->orderByDesc('created_at')
-            ->limit(5)
-            ->get()
-            ->map(function (object $event): array {
-                $before = json_decode((string) $event->before_masked, true) ?: [];
-                $after = json_decode((string) $event->after_masked, true) ?: [];
-                $entityLabels = [
-                    'company' => 'Empresa', 'product' => 'Produto', 'module' => 'Módulo', 'plan' => 'Plano',
-                    'subscription' => 'Assinatura', 'payment' => 'Pagamento', 'voucher' => 'Voucher',
-                    'voucher_redemption' => 'Resgate de voucher', 'voucher_redemption_reservation' => 'Reserva de voucher',
-                    'platform_admin' => 'Administrador', 'user' => 'Usuário', 'refund_request' => 'Reembolso',
-                    'catalog_publication' => 'Publicação',
-                ];
-                $area = match (true) {
-                    str_starts_with($event->action, 'billing.voucher_') => ['label' => 'Vouchers', 'icon' => 'vouchers'],
-                    str_starts_with($event->action, 'billing.subscription_') => ['label' => 'Assinaturas', 'icon' => 'subscriptions'],
-                    str_starts_with($event->action, 'backoffice.company_') => ['label' => 'Empresas', 'icon' => 'companies'],
-                    str_starts_with($event->action, 'backoffice.catalog_'), str_starts_with($event->action, 'backoffice.plan_') => ['label' => 'Catálogo', 'icon' => 'catalog'],
-                    str_starts_with($event->action, 'backoffice.subscription_') => ['label' => 'Assinaturas', 'icon' => 'subscriptions'],
-                    str_starts_with($event->action, 'backoffice.payment'), str_starts_with($event->action, 'billing.') => ['label' => 'Pagamentos', 'icon' => 'payments'],
-                    str_starts_with($event->action, 'backoffice.voucher_') => ['label' => 'Vouchers', 'icon' => 'vouchers'],
-                    str_starts_with($event->action, 'backoffice.admin_'), str_starts_with($event->action, 'backoffice.password_'), str_starts_with($event->action, 'backoffice.login'), str_starts_with($event->action, 'backoffice.logout'), str_starts_with($event->action, 'backoffice.mfa_'), str_starts_with($event->action, 'backoffice.account_'), str_starts_with($event->action, 'backoffice.external_user_') => ['label' => 'Usuários', 'icon' => 'users'],
-                    str_starts_with($event->action, 'backoffice.support_access_') => ['label' => 'Empresas', 'icon' => 'companies'],
-                    default => ['label' => 'Dashboard', 'icon' => 'dashboard'],
-                };
-                $operation = match (true) {
-                    $event->action === 'billing.payment_status_updated' => ['label' => 'Status do pagamento atualizado', 'tone' => 'alteration'],
-                    $event->action === 'billing.payment_created_by_assisted_checkout' => ['label' => 'Pagamento criado', 'tone' => 'creation'],
-                    $event->action === 'billing.subscription_status_updated' => ['label' => 'Status da assinatura atualizado', 'tone' => 'alteration'],
-                    $event->action === 'billing.voucher_redemption_confirmed' => ['label' => 'Voucher resgatado', 'tone' => 'publication'],
-                    $event->action === 'billing.voucher_redemption_released' => ['label' => 'Reserva de voucher liberada', 'tone' => 'alteration'],
-                    $event->action === 'billing.reconciliation_alert_opened' => ['label' => 'Divergência identificada', 'tone' => 'warning'],
-                    $event->action === 'backoffice.subscription_public_name_updated' => ['label' => 'Atualizada', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'subscription_suspensao') => ['label' => 'Suspensa', 'tone' => 'pause'],
-                    str_ends_with($event->action, 'subscription_reativacao') => ['label' => 'Reativada', 'tone' => 'publication'],
-                    str_ends_with($event->action, 'subscription_cancelamento_imediato') => ['label' => 'Cancelada imediatamente', 'tone' => 'warning'],
-                    str_ends_with($event->action, 'subscription_cancelamento') => ['label' => 'Cancelamento agendado', 'tone' => 'warning'],
-                    str_ends_with($event->action, 'subscription_upgrade') => ['label' => 'Plano alterado para uma opção superior', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'subscription_downgrade') => ['label' => 'Plano alterado para uma opção inferior', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'subscription_override') => ['label' => 'Condições comerciais ajustadas', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'subscription_free_voucher_activated') => ['label' => 'Ativada com voucher gratuito', 'tone' => 'publication'],
-                    str_ends_with($event->action, 'subscription_checkout_created') => ['label' => 'Criada', 'tone' => 'creation'],
-                    str_ends_with($event->action, 'refund_requested') => ['label' => 'Reembolso solicitado', 'tone' => 'warning'],
-                    str_ends_with($event->action, 'refund_approved') => ['label' => 'Reembolso aprovado', 'tone' => 'warning'],
-                    str_ends_with($event->action, 'refund_refused') => ['label' => 'Reembolso recusado', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'refund_executed') => ['label' => 'Reembolso executado', 'tone' => 'warning'],
-                    str_ends_with($event->action, 'reconciliation_corrected') => ['label' => 'Conciliação corrigida', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'reconciliation_discarded') => ['label' => 'Alerta de conciliação descartado', 'tone' => 'deletion'],
-                    str_ends_with($event->action, 'reconciliation_reviewed') => ['label' => 'Conciliação revisada', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'company_status_changed') => ['label' => 'Status da empresa alterado', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'company_deleted') => ['label' => 'Excluída', 'tone' => 'deletion'],
-                    str_ends_with($event->action, 'company_updated') => ['label' => 'Atualizada', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'company_created') => ['label' => 'Criada', 'tone' => 'creation'],
-                    str_ends_with($event->action, 'product_interest_status_updated') => ['label' => 'Status do interesse atualizado', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'admin_profile_updated') => ['label' => 'Perfil de administrador atualizado', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'admin_email_changed') => ['label' => 'E-mail de administrador alterado', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'admin_role_changed') => ['label' => 'Permissão de administrador alterada', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'admin_deactivated') => ['label' => 'Administrador desativado', 'tone' => 'pause'],
-                    str_ends_with($event->action, 'admin_unblocked') => ['label' => 'Administrador desbloqueado', 'tone' => 'publication'],
-                    str_ends_with($event->action, 'admin_blocked') => ['label' => 'Administrador bloqueado', 'tone' => 'warning'],
-                    str_ends_with($event->action, 'voucher_archived') => ['label' => 'Arquivado', 'tone' => 'deletion'],
-                    str_ends_with($event->action, 'voucher_deleted') => ['label' => 'Excluído', 'tone' => 'deletion'],
-                    str_ends_with($event->action, 'voucher_reactivated') => ['label' => 'Reativado', 'tone' => 'publication'],
-                    str_ends_with($event->action, 'voucher_paused') => ['label' => 'Pausado', 'tone' => 'pause'],
-                    str_ends_with($event->action, 'voucher_updated') => ['label' => 'Atualizado', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'voucher_created') => ['label' => 'Criado', 'tone' => 'creation'],
-                    str_ends_with($event->action, 'login_succeeded') => ['label' => 'Entrou no Backoffice', 'tone' => 'alteration'],
-                    str_ends_with($event->action, 'logout') => ['label' => 'Saiu do Backoffice', 'tone' => 'alteration'],
-                    str_contains($event->action, 'login_failed'), str_contains($event->action, 'login_origin_locked'), str_contains($event->action, 'mfa_failed'), str_contains($event->action, 'mfa_delivery_failed') => ['label' => 'Falha de autenticação', 'tone' => 'warning'],
-                    str_ends_with($event->action, 'mfa_requested') => ['label' => 'Código de acesso solicitado', 'tone' => 'alteration'],
-                    str_contains($event->action, 'support_access_started') => ['label' => 'Acesso de suporte iniciado', 'tone' => 'warning'],
-                    str_contains($event->action, 'support_access_ended') => ['label' => 'Acesso de suporte encerrado', 'tone' => 'alteration'],
-                    str_contains($event->action, 'account_manually_blocked'), str_contains($event->action, 'account_temporarily_locked'), str_contains($event->action, 'admin_blocked') => ['label' => 'Administrador bloqueado', 'tone' => 'warning'],
-                    str_contains($event->action, 'admin_unblocked') => ['label' => 'Administrador desbloqueado', 'tone' => 'alteration'],
-                    str_contains($event->action, 'admin_invited'), str_contains($event->action, 'admin_created'), str_contains($event->action, 'external_user_invited') => ['label' => 'Convite criado', 'tone' => 'creation'],
-                    str_contains($event->action, 'admin_invitation_accepted') => ['label' => 'Convite aceito', 'tone' => 'publication'],
-                    str_contains($event->action, '_created') => ['label' => 'Criado', 'tone' => 'creation'],
-                    str_contains($event->action, '_deleted'), str_contains($event->action, '_archived') => ['label' => 'Excluído ou arquivado', 'tone' => 'deletion'],
-                    str_contains($event->action, 'paused'), str_contains($event->action, 'pausado'), str_contains($event->action, 'suspensao'), str_contains($event->action, 'deactivated'), str_contains($event->action, 'suspended') => ['label' => 'Pausado', 'tone' => 'pause'],
-                    str_contains($event->action, 'activated'), str_contains($event->action, 'reactivated'), str_contains($event->action, 'reativacao') => ['label' => 'Ativado', 'tone' => 'publication'],
-                    str_contains($event->action, 'published'), str_contains($event->action, 'catalog_published') => ['label' => 'Publicado', 'tone' => 'publication'],
-                    str_contains($event->action, 'refund_') => ['label' => 'Reembolso atualizado', 'tone' => 'warning'],
-                    str_contains($event->action, 'status_changed') => ['label' => 'Status alterado', 'tone' => 'alteration'],
-                    str_contains($event->action, '_updated'), str_contains($event->action, 'upgrade'), str_contains($event->action, 'downgrade'), str_contains($event->action, 'override') => ['label' => 'Atualizado', 'tone' => 'alteration'],
-                    str_contains($event->action, 'cancelamento') => ['label' => 'Cancelamento registrado', 'tone' => 'warning'],
-                    default => ['label' => 'Ação registrada', 'tone' => 'alteration'],
-                };
-                $entityType = (string) ($event->entity_type ?? '');
-                $entityLabel = $entityLabels[$entityType] ?? 'Registro';
-                if (str_starts_with($event->action, 'backoffice.support_access_')) {
-                    $entityLabel = 'Empresa';
-                }
-                $statusBefore = $before['status'] ?? null;
-                $statusAfter = $after['status'] ?? null;
-                $entityName = $after['legal_name'] ?? $before['legal_name'] ?? $after['plan_name'] ?? $before['plan_name'] ?? $after['name'] ?? $before['name'] ?? $after['product_name'] ?? $before['product_name'] ?? $after['module_name'] ?? $before['module_name'] ?? null;
-
-                if (! $entityName && $event->entity_id) {
-                    $entityNames = [
-                        'company' => ['companies', 'legal_name'], 'product' => ['products', 'name'],
-                        'module' => ['modules', 'name'], 'plan' => ['plans', 'name'],
-                        'voucher' => ['vouchers', 'name'], 'platform_admin' => ['platform_admins', 'name'],
-                        'user' => ['users', 'name'],
-                    ];
-                    if (isset($entityNames[$entityType])) {
-                        [$table, $column] = $entityNames[$entityType];
-                        if (Schema::hasTable($table)) {
-                            $entityName = DB::table($table)->where('id', $event->entity_id)->value($column);
-                        }
-                    }
-                    if ($entityType === 'subscription') {
-                        $snapshot = DB::table('subscriptions')->where('id', $event->entity_id)->value('commercial_snapshot');
-                        $snapshot = json_decode((string) $snapshot, true) ?: [];
-                        $entityName = $snapshot['plan_name'] ?? null;
-                        if ($event->company_id) {
-                            $companyName = DB::table('companies')->where('id', $event->company_id)->value('legal_name');
-                            if ($companyName) {
-                                $entityName = ($entityName ? $entityName.' · ' : '').$companyName;
-                            }
-                        }
-                    }
-                }
-                if (! $entityName && $event->platform_admin_id && ! str_starts_with($event->action, 'backoffice.support_access_')) {
-                    $entityName = DB::table('platform_admins')->where('id', $event->platform_admin_id)->value('name');
-                }
-                if (! $entityName && $event->company_id) {
-                    $entityName = DB::table('companies')->where('id', $event->company_id)->value('legal_name');
-                }
-
-                $entityName ??= $entityLabel.' sem nome informado';
-                $fieldLabels = [
-                    'public_name' => 'nome público', 'legal_name' => 'nome da empresa', 'name' => 'nome', 'status' => 'status',
-                    'monthly_amount' => 'valor mensal', 'amount' => 'valor', 'billing_cycle' => 'ciclo de cobrança', 'cycle' => 'ciclo',
-                    'segment' => 'segmento', 'module_ids' => 'módulos do plano', 'module_codes' => 'módulos', 'publication_state' => 'publicação',
-                    'discount_type' => 'tipo de desconto', 'discount_value' => 'desconto', 'benefit_duration' => 'duração do benefício',
-                    'redemption_limit' => 'limite de resgates', 'ends_at' => 'data de encerramento', 'starts_at' => 'data de início',
-                    'email' => 'e-mail', 'role' => 'permissão', 'admin_id' => 'administrador responsável', 'plan_id' => 'plano',
-                ];
-                $displayValue = static function (mixed $value, string $key): string {
-                    if ($value === null || $value === '') {
-                        return 'vazio';
-                    }
-                    if (is_bool($value)) {
-                        return $value ? 'sim' : 'não';
-                    }
-                    if (is_array($value)) {
-                        return implode(', ', array_map(static fn ($item) => is_scalar($item) ? (string) $item : '', $value));
-                    }
-                    if (in_array($key, ['amount', 'monthly_amount', 'discount_value'], true) && is_numeric($value)) {
-                        return 'R$ '.number_format((float) $value, 2, ',', '.');
-                    }
-                    $value = (string) $value;
-                    $value = match ($value) {
-                        'ativa' => 'ativa', 'ativo' => 'ativo', 'paused', 'pausada', 'pausado' => 'pausado', 'archived', 'encerrada' => 'arquivado', 'cancelada' => 'cancelada', default => $value
-                    };
-
-                    return mb_strlen($value) > 48 ? mb_substr($value, 0, 45).'…' : $value;
-                };
-                $detail = '';
-                if ($event->action === 'backoffice.subscription_public_name_updated') {
-                    $oldPublicName = $before['public_name'] ?? null;
-                    $newPublicName = $after['public_name'] ?? null;
-                    $detail = 'Nome público alterado de “'.($oldPublicName === null || $oldPublicName === '' ? 'sem nome público' : $displayValue($oldPublicName, 'public_name')).'” para “'.($newPublicName === null || $newPublicName === '' ? 'sem nome público' : $displayValue($newPublicName, 'public_name')).'”.';
-                } else {
-                    $changes = [];
-                    foreach ($fieldLabels as $key => $label) {
-                        if (array_key_exists($key, $before) && array_key_exists($key, $after) && $before[$key] != $after[$key]) {
-                            $changes[] = ucfirst($label).' alterado de “'.$displayValue($before[$key], $key).'” para “'.$displayValue($after[$key], $key).'”.';
-                        }
-                    }
-                    if ($changes !== []) {
-                        $detail = implode(' ', array_slice($changes, 0, 2));
-                    } elseif ($statusBefore && $statusAfter && $statusBefore !== $statusAfter) {
-                        $detail = "Status alterado de {$displayValue($statusBefore, 'status')} para {$displayValue($statusAfter, 'status')}.";
-                    }
-                }
-                $reasonText = trim((string) ($event->reason ?? ''));
-                if (! $detail && $reasonText !== '' && $reasonText !== 'Não aplicável a esta classe de evento.' && ! in_array($event->action, ['backoffice.catalog_product_updated', 'backoffice.catalog_module_updated', 'backoffice.plan_updated', 'backoffice.voucher_updated'], true)) {
-                    $detail = $event->action === 'backoffice.company_created' && str_ends_with($reasonText, 'no sistema.') ? $reasonText : 'Motivo: '.$reasonText;
-                }
-                if (! $detail && str_contains($event->action, 'published')) {
-                    $detail = isset(json_decode((string) $event->metadata, true)['version']) ? 'Versão '.json_decode((string) $event->metadata, true)['version'].' publicada.' : 'Nova versão publicada.';
-                }
-                if (! $detail && str_ends_with($event->action, '_created')) {
-                    $detail = $entityLabel.' '.(in_array($entityType, ['company', 'subscription'], true) ? 'criada' : 'criado').' no sistema.';
-                }
-                if (! $detail && (str_ends_with($event->action, '_deleted') || str_ends_with($event->action, '_archived'))) {
-                    $detail = $entityLabel.' '.(in_array($entityType, ['company', 'subscription'], true) ? 'removida' : 'removido').' do sistema.';
-                }
-                if (! $detail) {
-                    $detail = $entityLabel.': '.$entityName;
-                }
-                $noun = match ($entityType) {
-                    'company' => 'Empresa', 'product' => 'Produto', 'module' => 'Módulo', 'plan' => 'Plano', 'subscription' => 'Assinatura', 'voucher' => 'Voucher', 'platform_admin' => 'Administrador', 'refund_request' => 'Reembolso', default => $entityLabel
-                };
-                $title = match (true) {
-                    $event->action === 'backoffice.subscription_public_name_updated' => 'Assinatura atualizada',
-                    $event->action === 'backoffice.company_created' => 'Empresa criada',
-                    $event->action === 'backoffice.company_updated' => 'Empresa atualizada',
-                    $event->action === 'backoffice.company_deleted' => 'Empresa excluída',
-                    $event->action === 'backoffice.company_status_changed' => 'Status da empresa alterado',
-                    str_ends_with($event->action, 'subscription_suspensao') => 'Assinatura suspensa',
-                    str_ends_with($event->action, 'subscription_reativacao') => 'Assinatura reativada',
-                    str_ends_with($event->action, 'subscription_cancelamento') => 'Cancelamento da assinatura agendado',
-                    str_ends_with($event->action, 'subscription_cancelamento_imediato') => 'Assinatura cancelada imediatamente',
-                    str_ends_with($event->action, 'subscription_upgrade'), str_ends_with($event->action, 'subscription_downgrade') => 'Plano da assinatura alterado',
-                    str_ends_with($event->action, 'subscription_override') => 'Condições comerciais da assinatura ajustadas',
-                    str_ends_with($event->action, 'subscription_free_voucher_activated') => 'Assinatura ativada com voucher gratuito',
-                    str_ends_with($event->action, 'subscription_checkout_created') => 'Assinatura criada',
-                    str_starts_with($event->action, 'backoffice.subscription_') && ! str_contains($event->action, 'viewed') => 'Assinatura atualizada',
-                    str_starts_with($event->action, 'backoffice.catalog_') || str_starts_with($event->action, 'backoffice.plan_') || str_starts_with($event->action, 'backoffice.voucher_') => $noun.' '.$operation['label'],
-                    str_starts_with($event->action, 'billing.refund_') || str_starts_with($event->action, 'backoffice.refund_') => $operation['label'],
-                    str_starts_with($event->action, 'billing.reconciliation_') => $operation['label'],
-                    default => $operation['label'],
-                };
-                $description = $entityLabel.': '.$entityName.' · '.$detail;
-
-                return [
-                    'kind' => $event->action,
-                    'area' => $area['label'],
-                    'icon' => $area['icon'],
-                    'tone' => $operation['tone'],
-                    'title' => $title,
-                    'description' => Str::limit($description, 150),
-                    'created_at' => Carbon::parse((string) $event->created_at, 'UTC')->toIso8601String(),
-                ];
-            })
-            ->values();
-
-        return response()->json([
-            'user' => [
-                'name' => $admin->name,
-                'role' => $admin->role?->name ?? 'Administrador',
-            ],
-            'metrics' => [
-                'active_companies' => DB::table('companies')->whereNull('deleted_at')->where('status', 'ativa')->count(),
-                'active_people' => DB::table('company_memberships as membership')->join('companies as company', 'company.id', '=', 'membership.company_id')->join('users as user', 'user.id', '=', 'membership.user_id')->whereNull('membership.deleted_at')->whereNull('company.deleted_at')->where('membership.status', 'ativo')->where('user.status', 'ativa')->distinct('user.id')->count('user.id'),
-                'active_subscriptions' => $activeSubscriptionCount,
-                'mrr' => $mrr,
-            ],
-            'subscription_registrations_6m' => $trend,
-            'alerts' => $this->platformAlerts(),
-            'recent_activity' => $recentActivity,
-        ]);
-    }
-
     /**
      * Avisos do cabeçalho: contagens leves, sem receita e sem evento de auditoria (REI-793).
      */
@@ -795,12 +462,25 @@ class BackofficeController extends Controller
                 'href' => '/backoffice/assinaturas?q='.rawurlencode($subscription->company_name),
             ])->values() : collect();
 
+        $units = $request->user()->hasPermission('platform.companies.view') ? DB::table('law_units as unit')
+            ->join('companies as company', 'company.id', '=', 'unit.company_id')->whereNull('company.deleted_at')
+            ->whereAnyContains(['unit.name'], $query)
+            ->orderBy('unit.name')->orderBy('unit.id')
+            ->limit(6)
+            ->get(['unit.id', 'unit.name', 'unit.law_unit_id', 'company.id as company_id', 'company.legal_name as company_name'])
+            ->map(fn (object $unit): array => [
+                'title' => $unit->name,
+                'subtitle' => 'Unidade de '.$unit->company_name.($unit->law_unit_id === null ? ' · Sem ligação com o Law' : ''),
+                'href' => '/backoffice/empresa?id='.rawurlencode($unit->company_id).'&aba=unidades&unidade='.rawurlencode($unit->id),
+            ])->values() : collect();
+
         $audit->record($request->user()->id, 'backoffice.global_search', request: $request);
 
         return response()->json(['groups' => [
             ['label' => 'Empresas', 'items' => $companies],
             ['label' => 'Usuários', 'items' => $internalUsers->concat($users)->take(8)->values()],
             ['label' => 'Assinaturas', 'items' => $subscriptions],
+            ['label' => 'Unidades', 'items' => $units],
         ]]);
     }
 
@@ -824,7 +504,7 @@ class BackofficeController extends Controller
     }
 
     /** Ficha da empresa: resumo, contrato e situação das unidades diante do Fokus Law, sem CPF nem documento completos. */
-    public function companyRecord(Request $request, string $company, PlatformAudit $audit, LawUnitDeliveries $deliveries, LawUnitSummaryProjection $summary)
+    public function companyRecord(Request $request, string $company, PlatformAudit $audit, LawUnitDeliveries $deliveries, LawUnitSummaryProjection $summary, SupportTickets $tickets)
     {
         $entity = DB::table('companies')->where('id', $company)->whereNull('deleted_at')->first();
         abort_unless($entity, 404, 'Empresa não encontrada.');
@@ -848,56 +528,86 @@ class BackofficeController extends Controller
             ],
             'people' => DB::table('company_memberships')->where('company_id', $company)->where('status', 'ativo')->whereNull('deleted_at')->count(),
             'subscriptions' => $subscriptions->map(fn (object $subscription): array => $this->subscriptionPayload($subscription))->values(),
-            'activity' => $this->companyActivity($company),
+            'activity' => $this->companyActivity($entity),
             'law' => [
                 'enabled' => $summary->enabled(),
                 'contract' => $contract['status'] === 'none' ? null : array_diff_key($contract, ['offers' => true]),
                 'units' => $deliveries->unitsFor($company, $contract['modules']),
             ],
             'can_resend' => $request->user()->hasPermission('platform.companies.manage'),
+            'support' => $request->user()->hasPermission('platform.companies.manage') ? [
+                ...$tickets->openForCompany($company),
+                'law_account' => $request->user()->hasPermission('platform.law_support') ? $tickets->hasLawAccount($request->user()) : null,
+            ] : null,
         ]);
     }
 
-    /** Reenvia ao Law o resumo e as lotações de uma unidade. O Law grava de forma idempotente. */
-    public function resendLawUnit(Request $request, string $company, string $unit, PlatformAudit $audit, LawUnitDeliveries $deliveries, LawUnitSummaryProjection $summary, LawUnitProjection $people)
+    /** Reenvia ao Law o resumo e as lotações de uma unidade. */
+    public function resendLawUnit(Request $request, string $company, string $unit, PlatformAudit $audit, LawUnitDeliveries $deliveries, LawUnitSummaryProjection $summary, LawUnitResend $resend)
     {
         $entity = DB::table('law_units')->where('id', $unit)->where('company_id', $company)->first();
         abort_unless($entity, 404, 'Unidade não encontrada nesta empresa.');
         abort_if($entity->law_organization_id === null || $entity->law_unit_id === null, 422, 'Esta unidade ainda não está ligada ao Fokus Law.');
         abort_unless($summary->enabled(), 503, 'O envio ao Fokus Law não está configurado neste ambiente.');
 
-        $accepted = $summary->forUnit($company, $unit);
-        if ($accepted) {
-            // Cada envio espera até 5 segundos; o limite evita prender a tela quando o Law fica lento no meio.
-            $deadline = microtime(true) + 20;
-            $memberships = DB::table('law_unit_memberships')->where('law_unit_id', $unit)->distinct()->pluck('company_membership_id');
-            foreach ($memberships as $membership) {
-                if (microtime(true) > $deadline) {
-                    $accepted = false;
-                    break;
-                }
-                $accepted = $people->forMembership((string) $membership, $unit) > 0 && $accepted;
-            }
-        }
+        $accepted = $resend->send($company, $unit, microtime(true) + LawUnitResend::SECONDS);
         $audit->record($request->user()->id, 'backoffice.law_unit_resent', 'law_unit', $unit, $company, metadata: ['accepted' => $accepted], request: $request);
 
         return response()->json(['accepted' => $accepted, 'unit' => $deliveries->unitPayload($entity, $summary->subscription($company)['modules'])]);
     }
 
-    /** Últimos pagamentos e mudanças de contrato da empresa, do mais recente ao mais antigo. */
-    private function companyActivity(string $company): array
+    /**
+     * Auditoria de uma empresa. Devolve só o que a tela mostra: nada de metadata, IP ou navegador.
+     * As consultas (cada abertura da ficha gera uma) só entram com ?views=1.
+     */
+    public function companyAudit(Request $request, string $company)
     {
-        $payments = DB::table('payments')->join('subscriptions as subscription', 'subscription.id', '=', 'payments.subscription_id')
-            ->where('subscription.company_id', $company)->orderByDesc('payments.created_at')->limit(6)
-            ->get(['payments.id', 'payments.status', 'payments.amount', 'payments.created_at'])
-            ->map(fn (object $row): array => ['id' => $row->id, 'type' => 'pagamento', 'status' => $row->status, 'amount' => (float) $row->amount, 'at' => $row->created_at]);
-        $changes = DB::table('subscription_changes as change')->join('subscriptions as subscription', 'subscription.id', '=', 'change.subscription_id')
-            ->where('subscription.company_id', $company)->orderByDesc('change.created_at')->limit(6)
-            ->get(['change.id', 'change.type', 'change.status', 'change.created_at'])
-            ->map(fn (object $row): array => ['id' => $row->id, 'type' => $row->type, 'status' => $row->status, 'amount' => null, 'at' => $row->created_at]);
+        abort_unless(DB::table('companies')->where('id', $company)->whereNull('deleted_at')->exists(), 404, 'Empresa não encontrada.');
+        $filters = $request->validate(['page' => ['nullable', 'integer', 'min:1'], 'views' => ['nullable', 'boolean']]);
+        $query = DB::table('platform_audit_events as event')
+            ->leftJoin('platform_admins as admin', 'admin.id', '=', 'event.platform_admin_id')
+            ->where('event.company_id', $company)
+            ->when(! ($filters['views'] ?? false), fn ($builder) => $builder->where('event.action', 'not like', '%viewed'))
+            ->orderByDesc('event.created_at')->orderByDesc('event.id')
+            ->select('event.id', 'event.action', 'event.actor_type', 'event.created_at', 'admin.name as actor_name');
+        if (! $request->user()->hasPermission('platform.audit.view_all')) {
+            PlatformAuditTrail::onlyCommercial($query);
+        }
+        $events = $query->paginate(20);
 
-        return $payments->concat($changes)->sortByDesc('at')->take(6)
-            ->map(fn (array $item): array => [...$item, 'at' => Carbon::parse($item['at'])->toIso8601String()])->values()->all();
+        return response()->json([
+            'data' => collect($events->items())->map(fn (object $event): array => [
+                'id' => $event->id, 'action' => $event->action, 'actor_type' => $event->actor_type, 'actor_name' => $event->actor_name,
+                'created_at' => Carbon::parse((string) $event->created_at, 'UTC')->toIso8601String(),
+            ])->values(),
+            'meta' => $this->paginationMeta($events),
+        ]);
+    }
+
+    /** O que aconteceu com a empresa, do mais recente ao mais antigo. Convites aparecem sem dizer quem foi convidado. */
+    private function companyActivity(object $company): array
+    {
+        $limit = 10;
+        $item = fn (string $id, string $type, string $status, ?float $amount, string $at): array => compact('id', 'type', 'status', 'amount', 'at');
+        $payments = DB::table('payments')->join('subscriptions as subscription', 'subscription.id', '=', 'payments.subscription_id')
+            ->where('subscription.company_id', $company->id)->orderByDesc('payments.created_at')->limit($limit)
+            ->get(['payments.id', 'payments.status', 'payments.amount', 'payments.created_at'])
+            ->map(fn (object $row): array => $item($row->id, 'pagamento', $row->status, (float) $row->amount, $row->created_at));
+        $changes = DB::table('subscription_changes as change')->join('subscriptions as subscription', 'subscription.id', '=', 'change.subscription_id')
+            ->where('subscription.company_id', $company->id)->orderByDesc('change.created_at')->limit($limit)
+            ->get(['change.id', 'change.type', 'change.status', 'change.created_at'])
+            ->map(fn (object $row): array => $item($row->id, $row->type, $row->status, null, $row->created_at));
+        $invitations = DB::table('company_invitations')->where('company_id', $company->id)->orderByDesc('created_at')->limit($limit)
+            ->get(['id', 'accepted_at', 'expires_at', 'created_at'])
+            ->map(fn (object $row): array => $item($row->id, 'convite', match (true) {
+                $row->accepted_at !== null => 'aceito',
+                Carbon::parse($row->expires_at)->isPast() => 'vencido',
+                default => 'pendente',
+            }, null, $row->created_at));
+        $registration = $company->created_at ? [$item($company->id, 'cadastro', 'concluido', null, $company->created_at)] : [];
+
+        return $payments->concat($changes)->concat($invitations)->concat($registration)->sortByDesc('at')->take($limit)
+            ->map(fn (array $row): array => [...$row, 'at' => Carbon::parse($row['at'])->toIso8601String()])->values()->all();
     }
 
     public function subscriptions(Request $request, PlatformAudit $audit)
@@ -916,22 +626,6 @@ class BackofficeController extends Controller
             ->select('subscription.*', 'company.legal_name as company_name', 'product.code as product_code', 'product.name as product_name');
 
         $audit->record($request->user()->id, 'backoffice.subscriptions_viewed', request: $request);
-
-        if ($request->boolean('dashboard_top_value')) {
-            $items = $subscriptionsQuery
-                ->where('subscription.status', 'ativa')
-                ->orderByDesc('subscription.created_at')
-                ->get()
-                ->map(fn (object $subscription): array => $this->subscriptionPayload($subscription))
-                ->all();
-            usort($items, fn (array $left, array $right): int => ((float) ($right['amount'] ?? 0)) <=> ((float) ($left['amount'] ?? 0)));
-            $total = count($items);
-
-            return response()->json([
-                'data' => array_slice($items, 0, 5),
-                'meta' => ['total' => $total, 'current_page' => 1, 'per_page' => 5, 'last_page' => 1],
-            ]);
-        }
 
         $paginator = $subscriptionsQuery->orderByDesc('subscription.created_at')->paginate($perPage);
 
@@ -1297,12 +991,12 @@ class BackofficeController extends Controller
 
     public function publishCatalog(Request $request, string $product, CatalogManager $catalog, PlatformAudit $audit)
     {
-        $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000'], 'release_type' => ['sometimes', 'in:minor,major']]);
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000'], 'release_type' => ['sometimes', 'in:minor,major'], 'fingerprint' => ['sometimes', 'string', 'size:64']]);
         $reason = app(AuditSanitizer::class)->sanitizeText(trim((string) ($data['reason'] ?? '')) ?: 'Publicação do catálogo pelo Backoffice.');
         $productBefore = DB::table('products')->where('id', $product)->first();
         abort_unless($productBefore, 404, 'Produto não encontrado.');
         $previousPublication = DB::table('catalog_publications')->where('product_id', $product)->orderByDesc('version')->first();
-        $publication = $catalog->publish($product, $request->user()->id, $reason, $data['release_type'] ?? 'minor');
+        $publication = $catalog->publish($product, $request->user()->id, $reason, $data['release_type'] ?? 'minor', $data['fingerprint'] ?? null);
         $audit->record($request->user()->id, 'backoffice.catalog_published', 'product', $product, reason: $reason, metadata: ['version' => $publication['version']],
             before: ['published_version' => $previousPublication?->version, 'publication_pending' => (bool) $productBefore->publication_pending, 'catalog_snapshot' => $previousPublication ? json_decode($previousPublication->snapshot, true) : []],
             after: ['published_version' => $publication['version'], 'release_version' => $publication['release_version'], 'publication_pending' => false, 'catalog_snapshot' => $publication['snapshot']], request: $request);
@@ -2270,213 +1964,5 @@ class BackofficeController extends Controller
         $audit->record($request->user()->id, 'backoffice.password_reset_requested', 'user', $target->id, reason: $data['reason'], ticket: $data['support_ticket'], request: $request);
 
         return response()->json(['message' => 'Link de redefinição enviado ao usuário.']);
-    }
-
-    public function audit(Request $request)
-    {
-        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
-        $query = DB::table('platform_audit_events as event')
-            ->leftJoin('platform_admins as admin', 'admin.id', '=', 'event.platform_admin_id')
-            ->orderByDesc('event.created_at')
-            ->select('event.*', 'admin.name as actor_name');
-        if (! $request->user()->hasPermission('platform.audit.view_all')) {
-            $this->onlyCommercialAuditActions($query);
-        }
-
-        $events = $query->paginate($perPage);
-        $events->getCollection()->transform(function (object $event): object {
-            $event->created_at = Carbon::parse((string) $event->created_at, 'UTC')->toIso8601String();
-
-            return $event;
-        });
-
-        return response()->json([
-            'data' => $events->items(),
-            'meta' => [
-                'current_page' => $events->currentPage(),
-                'per_page' => $events->perPage(),
-                'total' => $events->total(),
-                'last_page' => $events->lastPage(),
-            ],
-        ]);
-    }
-
-    public function accessControl(Request $request)
-    {
-        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
-        $page = max((int) $request->input('page', 1), 1);
-        $query = DB::table('platform_audit_events as event')
-            ->leftJoin('users as customer_user', 'customer_user.id', '=', 'event.entity_id')
-            ->leftJoin('platform_admins as admin', 'admin.id', '=', 'event.entity_id')
-            ->leftJoin('companies as company', 'company.id', '=', 'event.company_id')
-            ->where('event.expires_at', '>', now())
-            ->whereIn('event.action', self::ACCESS_AUDIT_ACTIONS)
-            ->orderByDesc('event.created_at')
-            ->select('event.*', 'customer_user.name as customer_name', 'customer_user.email as customer_email', 'admin.name as admin_name', 'admin.email as admin_email', 'company.legal_name as company_name');
-
-        if ($request->filled('user')) {
-            $query->whereAnyContains(['customer_user.name', 'customer_user.email', 'admin.name', 'admin.email'], (string) $request->input('user'), caseInsensitive: true);
-        }
-        if ($request->filled('company_id')) {
-            $query->where('event.company_id', $request->input('company_id'));
-        }
-        if ($request->filled('from')) {
-            $query->whereDate('event.created_at', '>=', $request->input('from'));
-        }
-        if ($request->filled('to')) {
-            $query->whereDate('event.created_at', '<=', $request->input('to'));
-        }
-
-        if ($request->filled('status')) {
-            $this->whereAccessStatus($query, (string) $request->input('status'));
-        }
-        $events = $query->orderByDesc('event.id')->paginate($perPage, ['*'], 'page', $page);
-        $items = $events->getCollection()->map(function (object $event): array {
-            $metadata = json_decode((string) $event->metadata, true) ?: [];
-            $isCustomer = $event->actor_type === 'customer';
-
-            return [
-                'id' => $event->id,
-                'user' => $isCustomer ? ($event->customer_name ?: $metadata['user_name'] ?? 'Usuário não identificado') : ($event->admin_name ?: $metadata['user_name'] ?? 'Administrador não identificado'),
-                'email' => $isCustomer ? ($event->customer_email ?: $metadata['user_email'] ?? null) : ($event->admin_email ?: $metadata['user_email'] ?? null),
-                'user_type' => $isCustomer ? 'cliente' : 'interno', 'company' => $event->company_name,
-                'product' => $metadata['product_name'] ?? null, 'subscription_id' => $metadata['subscription_id'] ?? null,
-                'event' => $event->action,
-                'status' => $metadata['status'] ?? (str_contains($event->action, 'failed') || str_contains($event->action, 'locked') ? 'failed' : 'success'),
-                'ip_address' => $event->ip_address, 'user_agent' => $event->user_agent,
-                'created_at' => Carbon::parse((string) $event->created_at, 'UTC')->setTimezone('America/Bahia')->toIso8601String(),
-            ];
-        });
-
-        return response()->json(['data' => $items, 'meta' => ['total' => $events->total(), 'per_page' => $perPage, 'current_page' => $page, 'last_page' => $events->lastPage(), 'retention_days' => 30]]);
-    }
-
-    /**
-     * Eventos do sistema (REI-792): só leitura, só eventos de rotinas internas e do gateway.
-     * Exige platform.audit.view_all na rota, porque esses eventos tocam dados não comerciais.
-     * Devolve só os campos que a tela mostra: nada de metadata, estados mascarados, IP ou
-     * navegador.
-     */
-    public function systemEvents(Request $request)
-    {
-        $data = $request->validate([
-            'actor_type' => ['nullable', Rule::in(self::SYSTEM_EVENT_ACTORS)],
-            'action' => ['nullable', 'string', 'max:100'],
-            'from' => ['nullable', 'date_format:Y-m-d'],
-            'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
-        ]);
-        $perPage = min(max((int) $request->input('per_page', 20), 1), 100);
-        $page = max((int) $request->input('page', 1), 1);
-        $query = DB::table('platform_audit_events as event')
-            ->leftJoin('companies as company', 'company.id', '=', 'event.company_id')
-            ->whereIn('event.actor_type', isset($data['actor_type']) ? [$data['actor_type']] : self::SYSTEM_EVENT_ACTORS)
-            ->select('event.id', 'event.action', 'event.actor_type', 'event.entity_type', 'event.entity_id', 'event.company_id', 'company.legal_name as company_name', 'event.reason', 'event.origin_channel', 'event.origin_context', 'event.correlation_id', 'event.created_at');
-        // Ação: trecho digitado, sem caracteres de controle e com % e _ tratados como texto
-        // (whereAnyContains escapa o curinga e liga o valor como parâmetro).
-        $action = trim(preg_replace('/\p{C}+/u', '', (string) ($data['action'] ?? '')) ?? '');
-        if ($action !== '') {
-            $query->whereAnyContains(['event.action'], $action, caseInsensitive: true);
-        }
-        // As datas da tela são dias no fuso de exibição (America/Bahia); a consulta usa o
-        // intervalo equivalente em UTC sobre created_at, sem função na coluna.
-        if (isset($data['from'])) {
-            $query->where('event.created_at', '>=', Carbon::createFromFormat('Y-m-d', $data['from'], 'America/Bahia')->startOfDay()->utc());
-        }
-        if (isset($data['to'])) {
-            $query->where('event.created_at', '<', Carbon::createFromFormat('Y-m-d', $data['to'], 'America/Bahia')->startOfDay()->addDay()->utc());
-        }
-        $events = $query->orderByDesc('event.created_at')->orderByDesc('event.id')->paginate($perPage, ['*'], 'page', $page);
-        $items = $events->getCollection()->map(fn (object $event): array => [
-            'id' => $event->id,
-            'action' => $event->action,
-            'actor_type' => $event->actor_type,
-            'entity_type' => $event->entity_type,
-            'entity_id' => $event->entity_id,
-            'company_id' => $event->company_id,
-            'company_name' => $event->company_name,
-            'reason' => $event->reason,
-            'origin_channel' => $event->origin_channel,
-            'origin_context' => $event->origin_context,
-            'correlation_id' => $event->correlation_id,
-            'created_at' => Carbon::parse((string) $event->created_at, 'UTC')->toIso8601String(),
-        ]);
-
-        return response()->json(['data' => $items, 'meta' => [
-            'current_page' => $events->currentPage(),
-            'per_page' => $events->perPage(),
-            'total' => $events->total(),
-            'last_page' => $events->lastPage(),
-        ]]);
-    }
-
-    /**
-     * Números das últimas 24 horas da Visão geral da Auditoria (REI-792), em janela móvel.
-     * A rota exige platform.audit.view_commercial, como /audit. Número que o perfil não pode
-     * ver volta null e não é calculado: acessos seguem o Controle de acessos (só
-     * superadministrador); falhas de login pedem também platform.audit.view_all; ações de
-     * administradores sem view_all contam só as ações comerciais, com o mesmo filtro de
-     * audit(); eventos do sistema pedem view_all.
-     */
-    public function auditSummary(Request $request)
-    {
-        $admin = $request->user();
-        $viewAll = $admin->hasPermission('platform.audit.view_all');
-        $superadmin = $admin->role()->where('code', 'superadministrador')->exists();
-        $to = now()->utc();
-        $from = $to->copy()->subDay();
-        $window = fn () => DB::table('platform_audit_events')->where('created_at', '>=', $from);
-        $access = fn () => $window()->whereIn('action', self::ACCESS_AUDIT_ACTIONS)->where('expires_at', '>', now());
-
-        $adminActions = $window()->where('actor_type', 'admin');
-        if (! $viewAll) {
-            $this->onlyCommercialAuditActions($adminActions);
-        }
-
-        return response()->json([
-            'data' => [
-                'accesses' => $superadmin ? $access()->count() : null,
-                'login_failures' => $superadmin && $viewAll ? $this->whereAccessStatus($access(), 'failed', '')->count() : null,
-                'admin_actions' => $adminActions->count(),
-                'system_events' => $viewAll ? $window()->whereIn('actor_type', self::SYSTEM_EVENT_ACTORS)->count() : null,
-            ],
-            'meta' => [
-                'window_hours' => 24,
-                'from' => $from->toIso8601String(),
-                'to' => $to->toIso8601String(),
-            ],
-        ]);
-    }
-
-    /** Filtro comercial da auditoria: só as ações de COMMERCIAL_AUDIT_ACTIONS. */
-    private function onlyCommercialAuditActions($query)
-    {
-        return $query->where(function ($commercial) {
-            foreach (self::COMMERCIAL_AUDIT_ACTIONS as $action) {
-                $commercial->orWhere('action', 'like', $action);
-            }
-        });
-    }
-
-    /**
-     * Situação de um evento de acesso: metadata.status quando registrado; sem ele, a ação
-     * com "failed" ou "locked" é falha e as demais são sucesso.
-     */
-    private function whereAccessStatus($query, string $status, string $table = 'event.')
-    {
-        return $query->where(function ($q) use ($status, $table): void {
-            $q->where("{$table}metadata->status", $status)
-                ->orWhere(function ($fallback) use ($status, $table): void {
-                    $fallback->whereNull("{$table}metadata->status");
-                    if ($status === 'failed') {
-                        $fallback->where(function ($actions) use ($table): void {
-                            $actions->where("{$table}action", 'like', '%failed%')->orWhere("{$table}action", 'like', '%locked%');
-                        });
-                    } elseif ($status === 'success') {
-                        $fallback->where("{$table}action", 'not like', '%failed%')->where("{$table}action", 'not like', '%locked%');
-                    } else {
-                        $fallback->whereRaw('1 = 0');
-                    }
-                });
-        });
     }
 }

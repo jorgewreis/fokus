@@ -24,6 +24,18 @@ Todo deploy do Cloud e do Law passa a disparar automaticamente após push valida
 
 A aprovação manual no environment `law-prod` foi removida por decisão de 19/12/2026. A publicação automática do Law continua condicionada ao provisionamento de OIDC, vhost, banco, firewall e secrets da REI-689/690, além do checklist REI-694. Até que existam, o workflow falha antes da ativação; isso não autoriza usar dados reais.
 
+## Um só Fokus Law · 24/12/2026
+
+Decisão de Jorge. Hoje existem dois sistemas com o mesmo nome: o Law que funciona dentro do Cloud (`/portal/fokus-law`), usado por empresas em produção, e o módulo novo (`apps/law-web` e `apps/law-api`), que nasceu no piloto da Vara.
+
+- **Os dois passam a ser um só, o módulo novo, em `law.fokuscloud.com.br`.** É o único endereço do produto. Sem sessão, ele leva à tela de login do Cloud e, depois dela, de volta ao Law.
+- **Os endereços antigos redirecionam para ele.** `ios1vcrime.com.br` só muda depois que os dados da Vara estiverem no Law, na etapa 10 do plano de produção: até lá, é nele que a unidade trabalha. `/portal/fokus-law` redireciona quando a última empresa sair do Law do Cloud.
+- **O DEV continua sendo ambiente de ensaio,** com dados fictícios e sem divulgação, e passa a `law-dev.fokuscloud.com.br`, conforme a seção "Transição do Law DEV".
+- **Ordem: a Vara primeiro, os escritórios depois.** Uma empresa de advocacia só muda quando o módulo novo tiver as funções que ela usa e os dados dela estiverem transferidos e conferidos. O Law do Cloud é desligado depois da última transferência.
+- **Durante a transição,** o login leva ao módulo novo só a empresa que tem unidade ativa ligada a ele; as demais seguem no Law do Cloud (`AuthController::allUseNewLaw`).
+
+O módulo novo ainda não atende advocacia: faltam o perfil de escritório e as funções próprias dele em contatos, tarefas, processos e audiências.
+
 ## Decisão
 
 ### Regras

@@ -103,9 +103,15 @@ test('console financeiro pagina, filtra e conclui ações pelos drawers', async 
     await expect(page.locator('#billing-drawer')).toBeHidden();
     await expect(paymentDetail).toBeFocused();
 
-    await page.locator('#billing-reconciliation-tab').click();
+    // Conciliação e Reembolsos são páginas da área: a aba troca o endereço e fica com o foco.
+    const areaTabs = page.getByRole('navigation', { name: 'Seções de Cobrança' });
+    await areaTabs.getByRole('link', { name: 'Conciliação' }).click();
+    await expect(page).toHaveURL(/\/backoffice\/conciliacao$/);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Conciliação');
+    await expect(areaTabs.getByRole('link', { name: 'Conciliação' })).toHaveAttribute('aria-current', 'page');
+    await expect(areaTabs.getByRole('link', { name: 'Conciliação' })).toBeFocused();
     await expect(page.locator('#billing-reconciliation-panel')).toBeVisible();
-    await expect(page.locator('#billing-payments-panel')).toBeHidden();
+    await expect(page.locator('#billing-payments-panel')).toHaveCount(0);
     await expect(page.locator('#billing-reconciliation-list tr')).toHaveCount(1);
     await page.locator('#billing-reconciliation-list [data-billing-detail]').click();
     await expect(page.locator('#billing-detail-sections')).toContainText('Empresa Alpha Financeira');
@@ -126,9 +132,10 @@ test('console financeiro pagina, filtra e conclui ações pelos drawers', async 
     await expect(page.locator('#billing-drawer')).toBeHidden();
     await expect(page.locator('#billing-reconciliation-list [data-billing-detail="reconciliation:RCA_VISUAL_01"]')).toBeFocused();
 
-    await page.locator('#billing-refunds-tab').click();
+    await areaTabs.getByRole('link', { name: 'Reembolsos' }).click();
+    await expect(page).toHaveURL(/\/backoffice\/reembolsos$/);
     await expect(page.locator('#billing-refunds-panel')).toBeVisible();
-    await expect(page.locator('#billing-reconciliation-panel')).toBeHidden();
+    await expect(page.locator('#billing-reconciliation-panel')).toHaveCount(0);
     await expect(page.locator('#billing-refunds-list tr')).toHaveCount(1);
     await page.locator('#billing-refunds-list [data-billing-detail]').click();
     await expect(page.locator('#billing-detail-sections')).toContainText('Falha técnica confirmada.');
@@ -138,7 +145,7 @@ test('console financeiro pagina, filtra e conclui ações pelos drawers', async 
     await expect(page.locator('#billing-detail-sections')).toContainText('Aprovado');
 });
 
-test('abas financeiras adaptam a tabela e o drawer ao celular', async ({ page }) => {
+test('Pagamentos adapta a tabela e o drawer ao celular', async ({ page }) => {
     await page.route('**/api/backoffice/payments?**', (route) => route.fulfill({ contentType: 'application/json', json: { data: [payments[0]], meta: { total: 1, current_page: 1, per_page: 15, last_page: 1 } } }));
     await page.route('**/api/backoffice/payments/PAG_VISUAL_01', (route) => route.fulfill({ contentType: 'application/json', json: payments[0] }));
     await grantBillingPermissions(page);
@@ -154,7 +161,7 @@ test('abas financeiras adaptam a tabela e o drawer ao celular', async ({ page })
     }
 });
 
-test('solicitação de reembolso abre a aba de acompanhamento após confirmação', async ({ page }) => {
+test('solicitação de reembolso abre Reembolsos após confirmação', async ({ page }) => {
     let created = false;
     await page.route('**/api/backoffice/payments?**', (route) => route.fulfill({ contentType: 'application/json', json: { data: [payments[0]], meta: { total: 1, current_page: 1, per_page: 15, last_page: 1 } } }));
     await page.route('**/api/backoffice/payments/PAG_VISUAL_01', (route) => route.fulfill({ contentType: 'application/json', json: payments[0] }));
@@ -177,9 +184,67 @@ test('solicitação de reembolso abre a aba de acompanhamento após confirmaçã
     await page.locator('#billing-refund-case').selectOption('erro_tecnico');
     await page.locator('#billing-refund-reason').fill('Erro técnico confirmado.');
     await page.getByRole('button', { name: 'Enviar solicitação' }).click();
-    await expect(page.locator('#billing-refunds-tab')).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(/\/backoffice\/reembolsos$/);
     await expect(page.locator('#billing-refunds-list tr')).toHaveCount(1);
-    await expect(page.locator('#billing-message')).toContainText('registrada para aprovação');
+    await expect(page.locator('#backoffice-toast-container')).toContainText('registrada para aprovação');
+    // Sem gaveta, fundo escuro ou rolagem presa da página anterior.
+    await expect(page.locator('#billing-drawer')).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Solicitações de reembolso', level: 2 })).toBeFocused();
+});
+
+test('filtros, página e registro aberto ficam no endereço', async ({ page }) => {
+    const seen = [];
+    await page.route('**/api/backoffice/payments?**', (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        seen.push(Object.fromEntries(['q', 'status', 'page'].map((key) => [key, params.get(key)])));
+        const current = Number(params.get('page'));
+        return route.fulfill({ json: { data: [{ ...payments[0], status: 'recusado' }], meta: { total: 20, current_page: current, per_page: 15, last_page: 2 } } });
+    });
+    await page.route('**/api/backoffice/payments/PAG_VISUAL_01', (route) => route.fulfill({ json: payments[0] }));
+    await grantBillingPermissions(page);
+
+    // O aviso "Pagamentos recusados" do início aponta para este endereço.
+    await page.goto('/backoffice/pagamentos?status=recusado');
+    await expect(page.locator('#billing-payments-list tr')).toHaveCount(1);
+    expect(seen).toEqual([{ q: null, status: 'recusado', page: '1' }]);
+    await expect(page.locator('#billing-payments-status')).toHaveValue('recusado');
+    await expect(page.locator('#billing-payments-filter-clear')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Próxima página' }).click();
+    await expect(page).toHaveURL(/\/pagamentos\?status=recusado&page=2$/);
+    await page.reload();
+    await expect(page.locator('#billing-payments-page-summary')).toContainText('página 2 de 2');
+
+    // Filtro novo volta à primeira página.
+    await page.locator('#billing-payments-query').fill('Alpha');
+    await page.locator('#billing-payments-query').press('Enter');
+    await expect(page).toHaveURL(/\/pagamentos\?q=Alpha&status=recusado$/);
+    await expect.poll(() => seen.at(-1)).toEqual({ q: 'Alpha', status: 'recusado', page: '1' });
+
+    // O registro aberto entra no endereço e sai quando a gaveta fecha.
+    await page.locator('#billing-payments-list [data-billing-detail]').click();
+    await expect(page).toHaveURL(/&id=PAG_VISUAL_01$/);
+    await page.reload();
+    await expect(page.locator('#billing-detail-sections')).toContainText('mp-payment-1');
+    await expect.poll(() => page.evaluate(() => Boolean(document.activeElement.closest('#billing-drawer')))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#billing-drawer')).toBeHidden();
+    await expect(page).toHaveURL(/\/pagamentos\?q=Alpha&status=recusado$/);
+    await expect(page.locator('#billing-payments-list [data-billing-detail]')).toBeFocused();
+
+    // Valor que o filtro não tem é ignorado, em vez de derrubar a consulta.
+    await page.goto('/backoffice/pagamentos?status=inexistente&page=abc');
+    await expect.poll(() => seen.at(-1)).toEqual({ q: null, status: null, page: '1' });
+});
+
+test('perfil sem permissão de pagamentos abre só a página que pode consultar', async ({ page }) => {
+    await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ json: { admin: { id: 'PAD_TEST', name: 'Teste', role: 'administrador_comercial', permissions: ['platform.refunds.request'] } } }));
+    await page.route('**/api/backoffice/refunds?**', (route) => route.fulfill({ json: { data: [refund], meta: { total: 1, current_page: 1, per_page: 15, last_page: 1 } } }));
+    await page.goto('/backoffice/reembolsos');
+    await expect(page.locator('#billing-refunds-list tr')).toHaveCount(1);
+    await expect(page.getByRole('navigation', { name: 'Seções de Cobrança' })).toHaveCount(0);
+    await page.goto('/backoffice/conciliacao');
+    await expect(page.getByRole('heading', { name: 'Você não tem acesso a esta página' })).toBeVisible();
 });
 
 
@@ -192,8 +257,7 @@ test('reembolso sem confirmação comunica pendência sem oferecer reexecução'
         return route.fulfill({ json: { ...refund, status: current } });
     });
     await grantBillingPermissions(page);
-    await page.goto('/backoffice/pagamentos');
-    await page.locator('#billing-refunds-tab').click();
+    await page.goto('/backoffice/reembolsos');
     await page.locator('#billing-refunds-list [data-billing-detail]').click();
     await page.getByRole('button', { name: 'Executar reembolso no Mercado Pago' }).click();
     await page.locator('#billing-action-reason').fill('Confirmação necessária.');
@@ -214,8 +278,7 @@ test('consulta somente o identificador de reembolso recebido sem novo estorno', 
         return route.fulfill({ json: { ...refund, status: current, provider_refund_id: 'refund-known' } });
     });
     await grantBillingPermissions(page);
-    await page.goto('/backoffice/pagamentos');
-    await page.locator('#billing-refunds-tab').click();
+    await page.goto('/backoffice/reembolsos');
     await page.locator('#billing-refunds-list [data-billing-detail]').click();
     await page.getByRole('button', { name: 'Consultar reembolso no Mercado Pago' }).click();
     await page.locator('#billing-action-reason').fill('Verificar confirmação.');

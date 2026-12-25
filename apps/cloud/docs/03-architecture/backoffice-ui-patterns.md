@@ -101,26 +101,22 @@ Padrão das listagens do backoffice no visual do Fokus Law (REI-792, etapa 4b),
 na paleta carvão e couro. A primeira página migrada é Assinaturas
 (`pages/subscriptions.html` e `assets/js/subscriptions-page.js`); a segunda é
 Pagamentos (`pages/pagamentos.html` e `assets/js/payments-page.js`), com três
-listas em abas (Pagamentos, Conciliação e Reembolsos); a terceira é Vouchers
+listas (Pagamentos, Reembolsos e Conciliação), uma por endereço; a terceira é Vouchers
 (`pages/vouchers.html` e `assets/js/vouchers-page.js`), com várias ações por
 linha e o fluxo do arquivo do lote no drawer; a quarta é Empresas
 (`pages/companies.html` e `assets/js/companies-page.js`, etapa 4c), que mantém
 o foco ao redesenhar a lista e leva os filtros à URL; a quinta é Usuários
 (`pages/users.html` e `assets/js/users-page.js`, etapa 4c), que segue Empresas no
-foco e devolve o foco à linha também depois do modal com motivo; a sexta é Auditoria
-(`pages/audit-overview.html`, `audit-activity.html` e `audit-access.html`, com
-`assets/js/audit-page.js`, etapa 4c), três páginas de consulta com paginação no servidor,
-sem nenhuma ação que altere dados, e a elas se somou Eventos do sistema
-(`pages/audit-events.html`, mesmo módulo, modo `events`), que lista só eventos de rotinas
-internas e do gateway; a sétima e última é o Catálogo (etapa 4c):
-Visão geral (`pages/catalog-overview.html`), Produtos (`pages/products.html`),
+foco e devolve o foco à linha também depois do modal do segundo fator, e lista só as
+contas das empresas (as da equipe ficam em Administradores); a sexta e última é o Catálogo (etapa 4c):
+Produtos (`pages/products.html`),
 Módulos (`pages/modules.html`), Planos (`pages/subscription-plans.html`) e
 Interessados (`pages/product-interests.html`, script legado
 `assets/js/product-interests-page.js`). As demais listagens seguem o
 mesmo roteiro. As classes ficam em `assets/css/components/list-page.css`,
 importado por `components.css`; a página não traz CSS próprio para a anatomia
-abaixo. Peças que só uma página tem ficam no CSS da página (`pages/vouchers.css`, `pages/companies.css`, `pages/users.css`, `pages/audit.css`,
-`pages/products.css`, `pages/subscription-plans.css`, `pages/catalog-overview.css`,
+abaixo. Peças que só uma página tem ficam no CSS da página (`pages/vouchers.css`, `pages/companies.css`, `pages/users.css`,
+`pages/products.css`, `pages/subscription-plans.css`,
 carregado pelo `<link data-page-css>` do fragmento), também só com tokens.
 
 Referência no Law (só leitura, nada é importado do React):
@@ -137,9 +133,8 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
 │   └── ação principal            .fs-btn-primary.backoffice-list-header__action, ícone PNG + texto
 ├── #<pagina>-message             .fs-alert role="status" (vira toast pelo shell)
 ├── linha de KPIs                 só se a página já mostra esses números (Assinaturas não mostra;
-│                                 a Visão geral da Auditoria mostra cartões de atalho com contagens de 24 horas;
 │                                 a Visão geral do Catálogo mantém os três totais que já mostrava)
-├── nav.fs-tabs.backoffice-list-tabs  só com mais de uma lista na página (Pagamentos); um painel por aba
+├── nav.fs-tabs.backoffice-list-tabs  só nas áreas com abas (Cobrança), vazia e com data-area-tabs; o router preenche
 └── section.backoffice-list-panel  aria-labelledby no título da lista
     ├── .backoffice-list-panel__head    h2 (tabindex="-1"), subtítulo e contagem (__count, mono)
     ├── form.fs-filter-form.backoffice-list-toolbar  role="search" e aria-label
@@ -164,35 +159,33 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   (busca, selects, datas, Filtrar, Limpar filtros). Campo de data usa
   `backoffice-list-field--date`, mais estreito que um select. Filtrar grava os
   filtros na URL com `history.replaceState`; Limpar filtros só aparece com algum
-  filtro ativo, zera campos, URL e página e devolve o foco à busca. Em
-  Pagamentos, que já não levava os filtros à URL, cada aba guarda os próprios
-  filtros na memória da página e não há estado na URL. Vouchers também não
-  levava e continua assim: filtros na memória, busca com espera de 250ms e os
+  filtro ativo, zera campos, URL e página e devolve o foco à busca.
+  Pagamentos, Reembolsos e Conciliação também levam à URL a página da lista e o
+  registro aberto (`?id=`), e por isso outra tela pode abrir um deles direto.
+  Vouchers não levava os filtros à URL e continua assim: filtros na memória, busca com espera de 250ms e os
   selects filtrando ao mudar. Empresas já abria com `?q=` no endereço
   e agora segue Assinaturas: busca e status lidos e gravados na URL. Usuários
   também abria com `?q=` e agora grava a busca na URL; a API só filtra por nome
   ou e-mail, então a barra tem só a busca, e "Limpar filtros" aparece com ela
-  preenchida. Em Auditoria, Controle de acessos não levava os filtros à URL e
-  continua assim: usuário, status e período ficam na memória da página e só valem
-  ao clicar em Filtrar (mudar o select não consulta). Atividade recente não tem
-  filtros (a API só pagina), então não tem barra de busca. No Catálogo nenhuma
+  preenchida. No Catálogo nenhuma
   página levava os filtros à URL e nenhuma passa a levar: Produtos e Módulos
   filtram na memória enquanto se digita ou se troca o select, Planos ao digitar e
   ao clicar em Filtrar, e Interessados consulta o servidor só ao clicar em
   Filtrar. Em Interessados, o aviso do índice de produtos e "Produtos anteriores"
   e "Mais produtos" ficam numa linha de dica (`.backoffice-list-toolbar__hint`)
   depois das ações, na mesma ordem do Tab.
-  Eventos do sistema segue o
-  Controle de acessos: origem (Sistema ou Gateway), ação (trecho), "A partir de" e "Até"
-  ficam na memória e só valem ao clicar em Filtrar; Limpar filtros devolve o foco à origem.
-- **Abas**: quando a página reúne mais de uma lista, `nav.fs-tabs.backoffice-list-tabs`
-  fica entre o cabeçalho e os painéis, como controle segmentado do Law (aba
-  ativa preenchida em carvão, texto branco). O Tabs do Fokus Styles cuida de
-  `role`, `aria-selected`, `tabindex` e das setas, que ativam a aba ao focar.
-  As abas não rolam (a rolagem cortaria o anel de foco): abaixo de 760px ocupam
-  a largura toda e, se faltar espaço, quebram linha. Cada aba tem o seu
-  `section.backoffice-list-panel`, com título, barra de filtros, tabela e
-  rodapé próprios. Em cores forçadas a aba ativa ganha contorno.
+- **Abas da área**: em Cobrança, `nav.fs-tabs.backoffice-list-tabs` fica entre
+  o cabeçalho e o conteúdo e repete as páginas da área no menu, como controle
+  segmentado do Law (página aberta preenchida em carvão, texto branco). São
+  links com endereço próprio, não abas ARIA: a página aberta tem
+  `aria-current="page"`, o Tab passa por todas e abrir em outra guia funciona. O
+  fragmento traz só o `<nav data-area-tabs>` vazio; o router o preenche a partir
+  do registro, só com o que o perfil pode abrir. Depois do clique, o foco vai
+  para a mesma aba na página nova. Elas não rolam (a rolagem cortaria o anel de
+  foco): abaixo de 760px ocupam a largura toda e, se faltar espaço, quebram
+  linha. Em cores forçadas a aba da página aberta ganha contorno.
+- **Números do topo**: `dl.backoffice-metrics` com `div.backoffice-metric`, uma
+  coluna no celular, duas no tablet e quatro na tela larga.
 - **Tabela**: cabeçalho fixo no rolar da página (`position: sticky` no `th`;
   por isso o painel não usa `overflow: hidden` e a tabela não tem rolagem
   própria), linhas com hover e `:focus-within`, números em JetBrains Mono, a
@@ -206,17 +199,16 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   linha. Depois de uma ação que redesenha a lista, o foco vai para o botão
   equivalente da mesma linha (pausar devolve o foco a Reativar). Carimbos de data e
   hora vão em `td.backoffice-col--number` (JetBrains Mono); fora de uma coluna, como o
-  IP e a data e hora no drawer do acesso em Auditoria, o valor leva `.backoffice-mono`. Em Empresas
+  código do registro nos detalhes da Trilha de auditoria, o valor leva `.backoffice-mono`. Em Empresas
   qualquer redesenho (ação, filtro, atualização silenciosa depois de uma operação
   anterior) segue a mesma regra: mesma ação da mesma linha, depois a equivalente
   (Suspender e Reativar se alternam), depois "Ver dados"; se a linha saiu da
   lista, o foco vai ao título da lista. Só vale quando o foco estava na lista:
   redesenhar nunca tira o foco da busca, do drawer ou de outro diálogo. Usuários
-  segue a mesma regra (Bloquear e Desbloquear se alternam; Desativar cai em "Ver
-  detalhes") e também a aplica ao fechar o modal com motivo e o drawer, cujos
-  gatilhos são botões ocultos: o foco volta ao botão da linha que os abriu, ou ao
-  "Novo usuário". Com uma alteração em andamento os botões da linha ficam
-  desabilitados, e o foco espera o fim dela para voltar. Ao trocar a busca ou a
+  segue a mesma regra e também a aplica ao fechar o modal do segundo fator e o
+  drawer, cujos gatilhos são botões ocultos: o foco volta ao "Ver detalhes" da linha
+  que os abriu, ou ao "Novo usuário". Com uma alteração em andamento o "Novo usuário"
+  fica desabilitado, e o foco espera o fim dela para voltar. Ao trocar a busca ou a
   página as linhas antigas saem logo (uma resposta atrasada de outra busca não
   aparece); só a recarga depois de uma alteração mantém as linhas no lugar.
 - **Larguras legadas**: células com `fs-width-*` dentro de `.backoffice-data-table`
@@ -250,11 +242,6 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   página já usava o controlador DataTable (Assinaturas, Vouchers e Empresas). Pagamentos pagina no
   servidor e não ganha o controlador, que criaria uma segunda paginação no
   cliente; os estados `[data-fs-datatable-*]` são ligados pelo script da página.
-  Em Auditoria o Controle de acessos já tinha `data-fs="datatable"` e o mantém com
-  `data-fs-page-size="1000"`, como Empresas, para não paginar de novo no cliente;
-  a Atividade recente não tinha e segue sem. Nas duas, trocar de página tira as
-  linhas antigas e mostra o esqueleto; o resumo do rodapé recebe o foco ao paginar
-  e anuncia carregamento, resultado e erro.
 - **Detalhe e criação**: drawers `fs-offcanvas backoffice-records-drawer
   backoffice-list-drawer` (480px, ou a largura da tela menos 16px). Cabeçalho
   com contexto, título Bebas 28px e descrição; seções em cartões planos com
@@ -274,14 +261,10 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   `fs-modal` e no contrato. A guarda de saída do arquivo do lote (fechar o
   drawer, trocar de página ou recarregar sem confirmar o arquivo) não mudou.
   Em Empresas, suspender, reativar e remover já usavam `BackofficeDialog.confirm`
-  e continuam; o cadastro e a edição seguem no drawer. Em Usuários, bloquear,
-  desbloquear, desativar e redefinir o segundo fator pedem motivo (obrigatório,
-  ou opcional no segundo fator) em `user-action-dialog`, que continua `fs-modal`
-  e no contrato; convite e edição seguem no drawer, cujo cabeçalho tem "Mais
-  ações" e Fechar como botões de ícone de 32px. Auditoria não tem confirmação nem
-  diálogo: as três páginas só consultam. O detalhe do acesso é um drawer
-  `backoffice-list-drawer` aberto por um gatilho oculto; ao fechar (Esc ou Fechar),
-  o foco volta ao "Ver detalhes" da linha. No Catálogo, pausar produto, módulo ou
+  e continuam; o cadastro e a edição seguem no drawer. Em Usuários,
+  redefinir o segundo fator aceita um motivo opcional em `user-action-dialog`, que
+  continua `fs-modal` e no contrato; o convite segue no drawer, cujo cabeçalho tem "Mais
+  ações" e Fechar como botões de ícone de 32px. No Catálogo, pausar produto, módulo ou
   plano não tem campo e passou para `BackofficeDialog.confirm` ("Pausar produto?",
   "Pausar módulo?", "Pausar plano?"; Esc ou Voltar não chamam a API). Publicar
   (tipo de atualização), arquivar e excluir com motivo seguem em `fs-modal`
@@ -297,29 +280,6 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   `:focus-visible`: o foco levado pelo clique (o Fechar do drawer aberto com o
   mouse) não ganha o contorno azul do navegador. Só tokens no CSS e no
   JavaScript da página, sem cor literal.
-
-### Cartões de atalho com contagem (Visão geral da Auditoria)
-
-A Visão geral da Auditoria (REI-792) não tem lista: a Central de auditoria mostra um cartão
-por página do grupo (Controle de acessos, Atividade recente e Eventos do sistema).
-
-- Cada cartão é um `<a href>` de verdade (`.backoffice-audit-card`, com `data-audit-nav`):
-  o clique comum navega pelo router; Ctrl, Shift, botão do meio e "abrir em nova aba"
-  seguem o endereço, como no menu. O cartão inteiro é o alvo e recebe o anel âmbar.
-- Anatomia: ícone PNG do Streamline (32px, `alt=""`), título, uma linha de descrição e o
-  número em JetBrains Mono no formato pt-BR, com a unidade no singular ou no plural
-  ("1 ação de administrador", "1.234 acessos"). Controle de acessos tem uma linha de
-  apoio com as falhas de login.
-- Os números vêm de `GET /api/backoffice/audit/summary` (janela móvel de 24 horas) e a
-  central diz isso numa linha ("Os números cobrem as últimas 24 horas."). Número `null`
-  (o perfil não pode ver) não mostra número nem zero; a descrição continua.
-- Cartão de página que o perfil não pode abrir não aparece, com a mesma regra do menu
-  (`router.canAccess` sobre o registro): sem `platform.audit.view_all`, o cartão de
-  Eventos do sistema some.
-- Estados: carregando mostra esqueleto no lugar dos números (os cartões já funcionam,
-  porque a página não espera os números para ficar ativa); erro mostra "—" com
-  "indisponível" visualmente oculto em cada número, uma mensagem `role="alert"` e um só
-  "Tentar novamente", que recarrega os números e leva o foco ao título da central.
 
 ### Migrar outra listagem
 
@@ -340,8 +300,6 @@ por página do grupo (Controle de acessos, Atividade recente e Eventos do sistem
    por linha e confirmação sem campo, `tests/browser/backoffice-vouchers-keyboard.spec.mjs`;
    com foco preservado depois de redesenhar, `tests/browser/backoffice-companies-keyboard.spec.mjs`;
    com confirmação por modal com motivo, `tests/browser/backoffice-users-keyboard.spec.mjs`;
-   só consulta, com paginação no servidor e drawer de detalhe, `tests/browser/backoffice-audit-keyboard.spec.mjs`,
-   que também cobre Eventos do sistema e os cartões da Visão geral;
    várias páginas de um mesmo grupo, com gatilho oculto e script legado,
    `tests/browser/backoffice-catalog-keyboard.spec.mjs`).
 6. Linhas de base visuais só no contêiner Linux do Playwright, com
@@ -426,6 +384,8 @@ Cada página é declarada uma vez, com:
 | `role` | Papel exigido, para áreas restritas a um papel. |
 | `commands` | Ações da página na paleta de comandos: `id`, `label`, `trigger` (controle da página), `keywords` e, quando a ação é mais restrita que a página, `role` e `permission`. |
 | `navigation: false` | Página fora do menu, com o motivo em `navigationExclusion`. |
+| `fragment` | Fragmento de outra página, quando várias rotas usam o mesmo HTML e módulo (Reembolsos e Conciliação usam `pagamentos`); o módulo decide pela página em `context.page`. |
+| `keywords` | Termos que também acham a página na paleta de comandos. |
 | `parent` | Página do menu que fica marcada (`aria-current="true"`) quando esta, fora do menu, está aberta. |
 
 Desse registro saem a lista de rotas aceitas pelo router
@@ -674,8 +634,12 @@ foco, basta o âmbar ou o contorno atingir 3:1. Tabela gerada com
 
 ## Páginas em React
 
-A Ficha da empresa (`/backoffice/empresa?id=...`) é a primeira página do
-Backoffice escrita em React e TypeScript. As regras das próximas são as mesmas:
+Hoje (`/backoffice/painel`), a Ficha da empresa (`/backoffice/empresa?id=...`), a Fila de trabalho da
+Cobrança (`/backoffice/cobranca`), os Módulos por plano (`/backoffice/catalogo`) e
+as Publicações (`/backoffice/publicacoes`) do Catálogo e o Suporte, os Administradores,
+os Papéis e as Sessões de Equipe e acessos e a Saúde, a Trilha de auditoria, os Eventos
+do sistema e os Avisos no Law de Auditoria e saúde são escritos em React e TypeScript. As regras
+das próximas são as mesmas:
 
 - O código fica em `resources/js/backoffice/<página>/`, e a entrada
   (`index.tsx`) exporta `mount(root, context)` e devolve a função de descarte,
@@ -685,10 +649,23 @@ Backoffice escrita em React e TypeScript. As regras das próximas são as mesmas
   `public/backoffice/assets/js/<página>-page.js`. Esse arquivo é versionado,
   porque a publicação não roda npm, e não deve ser editado à mão. O
   `backoffice:contract:check` falha se ele estiver desatualizado.
-- Cada página leva a sua cópia do React. Ao criar a segunda, separe o React em
-  um arquivo comum antes de repetir o peso.
+- O React e as peças comuns do nosso código
+  (`resources/js/backoffice/shared/`) saem uma vez só, em
+  `react-shared-<hash>.js`, que as páginas importam; o que só parte delas usa pode
+  sair num segundo arquivo com o mesmo prefixo. O gerador apaga as versões
+  anteriores; versione a troca inteira.
 - O fragmento HTML traz só o `<main>` e o `<link>` da folha da página. Classes,
-  tokens e ícones são os mesmos das demais páginas.
+  tokens e ícones são os mesmos das demais páginas. Páginas da mesma área podem dividir
+  o módulo e o fragmento, como as duas do Catálogo: `context.page` diz qual delas abrir.
+- O cabeçalho com as abas da área é `AreaHeader`, e o aviso do resultado de uma ação é
+  `Alert`, e o filtro de um toque com a contagem é `FilterButton`, todos em
+  `shared/parts.tsx`. As classes que mais de uma página usa (campo com
+  rótulo, link, filtros, colunas, linha do tempo, pares de rótulo e valor e matriz) ficam em
+  `components/list-page.css`, com o prefixo `backoffice-`; a folha da página traz só o que é dela.
+- Uma alteração com motivo usa um formulário na própria página, junto do registro, com o
+  efeito escrito antes do envio. Recusa do servidor mostra o motivo e mantém o
+  preenchido; sem resposta, ou com erro interno, a tela recarrega e pede para conferir a
+  situação antes de tentar de novo. Confirmação sem campo usa `window.BackofficeDialog.confirm`.
 - O que a página precisa para abrir vai no endereço, e outra página a abre com
   `context.router.navigate(id, { search: "?id=..." })`.
 
@@ -697,7 +674,8 @@ Backoffice escrita em React e TypeScript. As regras das próximas são as mesmas
 `public/backoffice/assets/js/backoffice-router.js` é o único carregador de
 fragmentos. Ele controla rota, histórico, permissões, cancelamento de
 requisições, estilos exclusivos e descarte da página anterior. O contexto de
-montagem contém `admin`, `permissions`, `api`, `router`, `root` e `signal`.
+montagem contém `admin`, `permissions`, `api`, `router`, `root`, `signal`, `page` (a
+página aberta) e `areaTabs` (o HTML das abas da área, para páginas em React).
 
 Os fragmentos legados continuam atendidos por uma ponte de compatibilidade
 durante a migração, mas páginas novas não podem adicionar scripts inline. Todo

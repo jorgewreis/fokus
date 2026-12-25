@@ -1,4 +1,3 @@
-export type Tone = 'success' | 'warning' | 'danger' | 'info' | 'secondary';
 export type UnitState = 'atualizada' | 'desatualizada' | 'sem_envio' | 'sem_vinculo';
 
 export interface UnitModule {
@@ -29,6 +28,10 @@ export interface LawUnit {
     modules: UnitModule[];
     deliveries: Delivery[];
 }
+
+/** Unidade ativa do Law que ainda não está ligada a nenhuma do Cloud. */
+export interface LawUnitOption { id: string; name: string; organization: string; people: number }
+export interface LawUnitOptions { state: 'normal' | 'sem_configuracao' | 'sem_resposta' | 'recusado'; linked: number; units: LawUnitOption[] }
 
 export interface Subscription {
     id: string;
@@ -66,4 +69,50 @@ export interface CompanyRecord {
         units: LawUnit[];
     };
     can_resend: boolean;
+    /** Chamados abertos; nulo para quem não atende empresas. */
+    support: {
+        open: number;
+        tickets: { id: number; code: string; subject: string; unit: string | null; opened_at: string }[];
+        /** Por unidade, o chamado aberto mais recente. */
+        by_unit: Record<string, number>;
+        /** Se quem consulta tem conta de suporte no Law; nulo para quem não pode entrar. */
+        law_account: boolean | null;
+    } | null;
+}
+
+export interface Contract extends Subscription {
+    base_monthly_amount: number | null;
+    current_period_starts_at: string | null;
+    current_period_ends_at: string | null;
+    cancel_at: string | null;
+    items: { id: string; name: string; quantity: number; unit_price: number }[];
+    history: { id: string; type: string; status: string; reason: string | null; created_at: string }[];
+}
+
+export interface Payment {
+    id: string;
+    status: string;
+    amount: number;
+    created_at: string;
+    paid_at: string | null;
+    billing_period_starts_at: string | null;
+    billing_period_ends_at: string | null;
+}
+
+export interface Person {
+    id: string;
+    name: string;
+    email: string | null;
+    role: string;
+    status: string;
+    invitation_expires_at: string | null;
+    units: { id: string; name: string; role: string; status: string; valid_until: string | null; delivery: 'aceito' | 'falhou' | null }[];
+}
+
+export interface AuditEvent {
+    id: string;
+    action: string;
+    actor_type: string;
+    actor_name: string | null;
+    created_at: string;
 }

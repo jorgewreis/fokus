@@ -729,6 +729,17 @@ TABLE law_person_whatsapps ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_person_whatsapps_person_fk (organization_id, unit_id, person_id) REFERENCES law_people (organization_id, unit_id, person_id) ON UPDATE NO ACTION ON DELETE CASCADE
   CHECK law_person_whatsapps_source_ck ((`source` is null) or (`source` in (_utf8mb4\'person\',_utf8mb4\'case_file\',_utf8mb4\'police\',_utf8mb4\'court_system\',_utf8mb4\'third_party\',_utf8mb4\'other\')))
 
+TABLE law_platform_notices ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN notice_id varchar(40) COLLATE ascii_bin NOT NULL
+  COLUMN kind varchar(16) COLLATE ascii_bin NOT NULL
+  COLUMN message varchar(240) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  COLUMN units json NULL DEFAULT NULL
+  COLUMN starts_at_ms bigint unsigned NOT NULL
+  COLUMN ends_at_ms bigint unsigned NOT NULL
+  COLUMN revision bigint unsigned NOT NULL
+  PRIMARY KEY (notice_id)
+  INDEX law_platform_notices_ends (ends_at_ms)
+
 TABLE law_process_daily_counts ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL

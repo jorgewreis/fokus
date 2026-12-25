@@ -78,7 +78,7 @@ class BackofficeUiContractTest extends TestCase
         $panel = $this->backofficeShellSource();
         $router = (string) file_get_contents(base_path('public/backoffice/assets/js/backoffice-router.js'));
         $users = strpos($router, $this->backofficeRegistryEntry('users'));
-        $overview = strpos($router, $this->backofficeRegistryEntry('catalog-overview'));
+        $overview = strpos($router, $this->backofficeRegistryEntry('catalog-matrix'));
         $products = strpos($router, $this->backofficeRegistryEntry('products'));
         $modules = strpos($router, $this->backofficeRegistryEntry('modules'));
         $plans = strpos($router, $this->backofficeRegistryEntry('subscription-plans'));
@@ -86,40 +86,44 @@ class BackofficeUiContractTest extends TestCase
         $areas = array_map(fn (string $area): int|false => strpos($router, '{ id: "'.$area.'", label: "'), ['hoje', 'clientes', 'cobranca', 'catalogo', 'equipe', 'saude']);
         $this->assertNotContains(false, $areas, 'O menu tem as seis áreas.');
         $this->assertSame(collect($areas)->sort()->values()->all(), $areas, 'As áreas seguem a ordem aprovada.');
-        $this->assertStringContainsString('group: "equipe"', $this->backofficeRegistryEntry('users'));
-        $this->assertLessThan($users, $plans, 'Usuários deve aparecer depois do Catálogo, em Equipe e acessos.');
-        $this->assertLessThan($products, $overview, 'Visão geral deve anteceder Produtos.');
+        // As contas das empresas ficam em Clientes; as da equipe, em Equipe e acessos.
+        $this->assertStringContainsString('group: "clientes"', $this->backofficeRegistryEntry('users'));
+        $this->assertLessThan($overview, $users, 'Usuários deve anteceder o Catálogo.');
+        foreach (['team-support' => 'suporte', 'team-admins' => 'administradores', 'team-roles' => 'papeis', 'team-sessions' => 'sessoes'] as $page => $route) {
+            $entry = $this->backofficeRegistryEntry($page);
+            $this->assertStringContainsString('group: "equipe"', $entry);
+            $this->assertStringContainsString($page === 'team-support' ? 'permission: "platform.companies.manage"' : 'permission: "platform.security.manage"', $entry);
+            $this->get('/backoffice/'.$route)->assertRedirect('/?acesso=administrativo');
+        }
+        $this->assertLessThan($products, $overview, 'Módulos por plano deve anteceder Produtos.');
         $this->assertLessThan($modules, $products, 'Produtos deve anteceder Módulos.');
         $this->assertLessThan($plans, $modules, 'Módulos deve anteceder Planos.');
-        foreach (['catalog-overview' => 'Visão geral', 'products' => 'Produtos', 'modules' => 'Módulos', 'subscription-plans' => 'Planos'] as $pageId => $label) {
+        foreach (['catalog-matrix' => 'Módulos por plano', 'catalog-publications' => 'Publicações', 'products' => 'Produtos', 'modules' => 'Módulos', 'subscription-plans' => 'Planos'] as $pageId => $label) {
             $entry = $this->backofficeRegistryEntry($pageId);
             $this->assertStringContainsString('label: "'.$label.'"', $entry);
             $this->assertStringContainsString('group: "catalogo"', $entry);
         }
         $this->assertStringNotContainsString('Publicações e versões', $panel.$router);
-        $this->assertStringContainsString('permission: "platform.catalog.manage"', $this->backofficeRegistryEntry('catalog-overview'));
-        $this->assertStringNotContainsString('navigation: false', $this->backofficeRegistryEntry('catalog-overview'));
+        $this->assertStringContainsString('permission: "platform.catalog.manage"', $this->backofficeRegistryEntry('catalog-matrix'));
+        $this->assertStringNotContainsString('navigation: false', $this->backofficeRegistryEntry('catalog-matrix'));
         // Nenhuma lista de páginas ou permissões duplicada no shell.
         $this->assertStringNotContainsString('data-sidebar-item=', $panel);
         $this->assertStringNotContainsString('data-platform-permission', $panel);
         $this->assertStringNotContainsString('data-platform-role', $panel);
     }
 
-    public function test_catalog_overview_has_its_own_permission_gated_route_and_summary_regions(): void
+    public function test_catalog_review_pages_have_permission_gated_routes_and_the_old_address_still_opens(): void
     {
-        $router = file_get_contents(base_path('public/backoffice/assets/js/backoffice-router.js'));
-        $page = file_get_contents(base_path('public/backoffice/pages/catalog-overview.html'));
-        $module = file_get_contents(base_path('public/backoffice/assets/js/catalog-overview-page.js'));
-        $routes = file_get_contents(base_path('routes/web.php'));
-
-        $this->assertStringContainsString('catalog-overview', $router);
-        $this->assertStringContainsString('permission: "platform.catalog.manage"', $router);
-        $this->assertStringContainsString('visao-geral-catalogo', $routes);
-        foreach (['catalog-products-total', 'catalog-modules-total', 'catalog-plans-total', 'catalog-pending-list', 'catalog-history-list'] as $region) {
-            $this->assertStringContainsString('id="'.$region.'"', $page);
+        foreach (['catalog-matrix' => 'catalogo', 'catalog-publications' => 'publicacoes'] as $page => $route) {
+            $entry = $this->backofficeRegistryEntry($page);
+            $this->assertStringContainsString('route: "'.$route.'"', $entry);
+            $this->assertStringContainsString('permission: "platform.catalog.manage"', $entry);
+            $this->get('/backoffice/'.$route)->assertRedirect('/?acesso=administrativo');
         }
-        $this->assertStringContainsString('slice(0, 5)', $module);
-        $this->assertStringContainsString('publication_pending', $module);
+        $this->assertStringContainsString('aliases: ["visao-geral-catalogo"]', $this->backofficeRegistryEntry('catalog-matrix'));
+        $this->get('/backoffice/visao-geral-catalogo')->assertRedirect('/?acesso=administrativo');
+        // A publicação do catálogo tem um caminho só: a revisão em Publicações.
+        $this->assertStringNotContainsString('/publish', file_get_contents(base_path('public/backoffice/assets/js/products-page.js')));
     }
 
     public function test_users_page_uses_requested_column_widths_actions_and_shared_pagination(): void
@@ -128,24 +132,21 @@ class BackofficeUiContractTest extends TestCase
         $module = file_get_contents(base_path('public/backoffice/assets/js/users-page.js'));
 
         $this->assertStringContainsString('id="user-invite" type="button" disabled>Novo usuário</button>', $markup);
-        $this->assertStringContainsString('<h1 id="users-page-title">Usuarios</h1>', $markup);
+        $this->assertStringContainsString('<h1 id="users-page-title">Usuários</h1>', $markup);
         $this->assertStringContainsString('<h1 id="modules-page-title">Modulos</h1>', file_get_contents(base_path('public/backoffice/pages/modules.html')));
-        $this->assertStringContainsString('actionButton("details", user.id, "Ver detalhes")', $module);
-        $this->assertStringContainsString('actions.push(actionButton("edit", user.id, "Editar"))', $module);
-        $this->assertStringContainsString('Usuário interno - FokusCloud', $module);
-        $this->assertStringContainsString('Usuário Externo - Assinatura', $module);
-        $this->assertStringContainsString('data-label="Perfil ou vínculos"><strong>${esc(profile)}</strong>', $module);
+        $this->assertStringContainsString('Ver detalhes de ${user.name', $module);
+        // Só as contas das empresas: as da equipe ficam em Administradores.
+        $this->assertStringContainsString('type: "empresa"', $module);
+        $this->assertStringNotContainsString('/backoffice/admins', $module);
+        $this->assertStringContainsString('data-label="Perfil e empresas"><strong>${esc(profile)}</strong>', $module);
         $this->assertStringContainsString('company_names', $module);
         $this->assertStringContainsString('Encerrado', $module);
-        $this->assertStringContainsString('id="user-account-type"', $markup);
         $this->assertStringContainsString('id="user-external-role"', $markup);
-        $this->assertMatchesRegularExpression('/<thead>\s*<tr><th class="fs-width-600".*?<th class="fs-width-400".*?<th class="fs-width-500".*?<th class="fs-width-300".*?<th class="fs-width-400"/s', $markup);
-        foreach (['fs-width-600" data-label="Usuário', 'fs-width-400" data-label="Tipo', 'fs-width-500" data-label="Perfil ou vínculos', 'fs-width-300" data-label="Status', 'fs-width-400" data-label="Ações'] as $cell) {
+        $this->assertMatchesRegularExpression('/<thead>\s*<tr><th class="fs-width-600".*?<th class="fs-width-500".*?<th class="fs-width-300".*?<th class="fs-width-400"/s', $markup);
+        foreach (['fs-width-600" data-label="Usuário', 'fs-width-500" data-label="Perfil e empresas', 'fs-width-300" data-label="Status', 'fs-width-400" data-label="Ações'] as $cell) {
             $this->assertStringContainsString($cell, $module);
         }
-        foreach (['Single-Man-Actions-Text--Streamline-Ultimate.png', 'Single-Man-Actions-Edit-1--Streamline-Ultimate.png', 'Single-Man-Actions-Subtract--Streamline-Ultimate.png', 'Single-Neutral-Actions-Remove--Streamline-Ultimate.png', 'Single-Man-Actions-Key--Streamline-Ultimate.png'] as $icon) {
-            $this->assertStringContainsString($icon, $module);
-        }
+        $this->assertStringContainsString('Single-Man-Actions-Text--Streamline-Ultimate.png', $module);
         // REI-793: a paginação vem do componente único; a página só informa o atributo de clique.
         $pager = file_get_contents(base_path('public/backoffice/assets/js/backoffice-pagination.js'));
         $this->assertStringContainsString('import { compact } from "./backoffice-pagination.js";', $module);

@@ -178,7 +178,7 @@ for (const transition of ['bfcache', 'navigation']) {
     });
 }
 
-test('erro tardio do dashboard não altera a página seguinte', async ({ page }) => {
+test('erro tardio de Hoje não altera a página seguinte', async ({ page }) => {
     let release, requested;
     const gate = new Promise((resolve) => { release = resolve; });
     const started = new Promise((resolve) => { requested = resolve; });
@@ -187,7 +187,7 @@ test('erro tardio do dashboard não altera a página seguinte', async ({ page })
     await page.route('**/api/backoffice/dashboard', async (route) => {
         requested();
         await gate;
-        await route.fulfill({ status: 500, json: { message: 'ERRO ANTIGO DO DASHBOARD' } }).catch(() => {});
+        await route.fulfill({ status: 500, json: { message: 'ERRO ANTIGO DE HOJE' } }).catch(() => {});
     });
     await page.goto('/backoffice/painel');
     await started;
@@ -195,17 +195,19 @@ test('erro tardio do dashboard não altera a página seguinte', async ({ page })
     await expect(page.locator('#company-create')).toBeVisible();
     release();
     await page.waitForTimeout(250);
-    await expect(page.locator('body')).not.toContainText('ERRO ANTIGO DO DASHBOARD');
+    await expect(page.locator('body')).not.toContainText('ERRO ANTIGO DE HOJE');
     expect(errors).toEqual([]);
 });
 
-test('erro do dashboard ativo continua visível', async ({ page }) => {
+test('erro de Hoje na página ativa continua visível', async ({ page }) => {
     await page.route('**/api/backoffice/dashboard', (route) => route.fulfill({ status: 500, json: {} }));
     await page.goto('/backoffice/painel');
-    await expect(page.locator('#dashboard-load-error')).toBeVisible();
+    await expect(page.locator('[data-today]').getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
 });
 
-test('resposta antiga do dashboard não altera montagem nova nem cabeçalho', async ({ page }) => {
+test('resposta antiga de Hoje não altera montagem nova nem cabeçalho', async ({ page }) => {
+    const activeSubscriptions = page.locator('.backoffice-metrics > div').filter({ hasText: 'Assinaturas ativas' }).locator('strong');
     let releaseOld, oldRequested, completedOld;
     const gate = new Promise((resolve) => { releaseOld = resolve; });
     const requested = new Promise((resolve) => { oldRequested = resolve; });
@@ -213,45 +215,31 @@ test('resposta antiga do dashboard não altera montagem nova nem cabeçalho', as
     let calls = 0;
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.stack));
-    await page.addInitScript(() => {
-        const originalFetch = window.fetch;
-        window.fetch = async (...args) => {
-            const response = await originalFetch(...args);
-            if (response.url.endsWith('/api/backoffice/dashboard')) {
-                const originalJson = response.json.bind(response);
-                response.json = async () => {
-                    const data = await originalJson();
-                    if (data.user?.name === 'Pessoa Antiga') setTimeout(() => { window.__oldDashboardResponseConsumed = true; }, 0);
-                    return data;
-                };
-            }
-            return response;
-        };
-    });
     // O cabeçalho lê /alerts desde a REI-793; a primeira chamada a /dashboard é a da montagem antiga.
     await page.route('**/api/backoffice/dashboard', async (route) => {
         const old = ++calls === 1;
         if (old) { oldRequested(); await gate; }
-        await route.fulfill({ json: { user: { name: old ? 'Pessoa Antiga' : 'Pessoa Atual', role: 'Administrador' }, metrics: { active_companies: old ? 991 : 17, active_people: 2, active_subscriptions: 3, mrr: 4 }, subscription_registrations_6m: [], alerts: [], recent_activity: [] } });
+        // Sair da página cancela a consulta antiga: o navegador recusa a resposta que chega depois.
+        await route.fulfill({ json: { metrics: { mrr: 4, mrr_new: 0, active_subscriptions: old ? 991 : 17, new_subscriptions: 0, overdue: null, units: null }, decisions: { counts: {}, overdue: 0, items: [] }, upcoming: { renewals: null, vouchers: null, company_invitations: null, admin_invitations: null }, services: null } }).catch(() => {});
         if (old) completedOld();
     });
     await page.goto('/backoffice/painel');
     await requested;
+    const cancelled = page.waitForEvent('requestfailed', (request) => request.url().endsWith('/api/backoffice/dashboard'));
     await page.evaluate(() => { window.__oldDashboardMount = document.querySelector('[data-backoffice-mount]'); });
     await page.evaluate(() => window.__backofficeRouter.navigate('companies'));
     await expect(page.locator('#company-create')).toBeVisible();
+    await cancelled;
     await page.evaluate(() => window.__backofficeRouter.navigate('platform-dashboard-final'));
-    await expect(page.locator('#metric-active-companies')).toHaveText('17');
+    await expect(activeSubscriptions).toHaveText('17');
     expect(await page.evaluate(() => window.__oldDashboardMount !== document.querySelector('[data-backoffice-mount]') && !window.__oldDashboardMount.isConnected)).toBe(true);
     const headerBefore = await page.locator('#dashboard-user-name').textContent();
-    const response = page.waitForResponse((r) => r.url().endsWith('/api/backoffice/dashboard') && r.status() === 200);
     releaseOld();
     await completed;
-    await response;
-    await page.waitForFunction(() => window.__oldDashboardResponseConsumed === true);
-    await expect(page.locator('#metric-active-companies')).toHaveText('17');
+    await page.waitForTimeout(250);
+    await expect(activeSubscriptions).toHaveText('17');
     await expect(page.locator('#dashboard-user-name')).toHaveText(headerBefore);
-    await expect(page.locator('body')).not.toContainText('Pessoa Antiga');
+    await expect(page.locator('body')).not.toContainText('991');
     expect(errors).toEqual([]);
 });
 

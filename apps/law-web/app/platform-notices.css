@@ -1,0 +1,9 @@
+/* Avisos do Fokus Cloud acima do topo, em todas as telas. A cor translúcida vai sobre a superfície, para o papel de parede não tirar o contraste. */
+.platform-notices { display: grid; gap: 8px; margin-bottom: 12px; }
+.platform-notices:empty { display: none; }
+.platform-notice { display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 10px 14px; border: 1px solid var(--law-warn-line); border-radius: var(--law-radius-md); color: var(--law-warn-ink); background: linear-gradient(var(--law-warn-bg), var(--law-warn-bg)) var(--law-surface); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.platform-notice--instabilidade { border-color: var(--law-err-line); color: var(--law-err-ink); background-image: linear-gradient(var(--law-err-bg), var(--law-err-bg)); }
+.platform-notice--comunicado { border-color: var(--law-info-line); color: var(--law-info-ink); background-image: linear-gradient(var(--law-info-bg), var(--law-info-bg)); }
+.platform-notice .law-icon { flex: none; margin-top: 1px; }
+/* Sem a margem da coluna, a faixa não encosta nas bordas da tela. */
+@media (max-width: 767px) { .platform-notices { margin: 8px 8px 0; } }

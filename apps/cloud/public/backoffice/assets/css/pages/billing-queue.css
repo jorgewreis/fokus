@@ -1,0 +1,25 @@
+/*
+ * Fila de trabalho da cobrança: a página em React (resources/js/backoffice/billing-queue).
+ *
+ * Cabeçalho, abas, indicadores, painel, filtros, tabela e selos vêm de
+ * components/list-page.css. Aqui ficam só as peças próprias da fila. Só tokens.
+ */
+
+/* O selo ocupa sempre a mesma largura: os títulos ficam alinhados de uma linha para a outra. */
+html[data-role="admin"] .billing-queue-event {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+}
+html[data-role="admin"] .billing-queue-event > .backoffice-status {
+    justify-self: start;
+}
+
+/* Em painel estreito as linhas viram cartões: o selo fica acima do que houve. */
+@container backoffice-list (max-width: 719px) {
+    html[data-role="admin"] .billing-queue-event {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+    }
+}

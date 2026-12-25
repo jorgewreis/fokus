@@ -34,11 +34,10 @@ test('modais de Pagamentos e Componentes expõem contexto acessível', async ({ 
     } } }));
     await page.route('**/api/backoffice/reconciliation?**', (route) => route.fulfill({ json: { data: [alert], meta: { total: 1, current_page: 1, per_page: 15, last_page: 1 } } }));
     await page.route('**/api/backoffice/reconciliation/RCA_A11Y_01', (route) => route.fulfill({ json: alert }));
-    await page.goto('/backoffice/pagamentos');
+    await page.goto('/backoffice/conciliacao');
 
     // Fluxo de produção (REI-792 etapa 5a): botão da linha, drawer, modal,
     // Escape volta ao drawer, Escape volta ao botão da linha.
-    await page.locator('#billing-reconciliation-tab').click();
     const row = page.locator('#billing-reconciliation-list [data-billing-detail="reconciliation:RCA_A11Y_01"]');
     await row.click();
     await expect(page.locator('#billing-detail-sections')).toContainText('Empresa Acessível');

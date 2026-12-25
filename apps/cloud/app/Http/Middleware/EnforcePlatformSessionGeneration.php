@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\PlatformAdmin;
+use App\Services\PlatformAdminSessions;
 use App\Services\PlatformSessionAuthority;
 use Closure;
 use Illuminate\Http\Request;
@@ -13,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Recusa a sessão de backoffice aberta antes da última revogação do
  * administrador (bloqueio, desativação, troca de papel ou de e-mail,
- * redefinição do autenticador).
+ * redefinição do autenticador) e a que foi encerrada na página Sessões.
  *
  * Roda no grupo web antes de EnsureSupportSession: ao sair do guard platform,
  * uma sessão de suporte aberta por esse administrador também é encerrada.
@@ -38,10 +39,12 @@ class EnforcePlatformSessionGeneration
             // outra requisição depois que o guard carregou o administrador.
             $current = (int) DB::table('platform_admins')->where('id', $admin->id)->value('session_generation');
 
-            if ($recorded !== $current) {
+            $sessions = app(PlatformAdminSessions::class);
+            if ($recorded !== $current || ! $sessions->touch($request, $admin)) {
                 app(PlatformSessionAuthority::class)->invalidate($request);
                 Auth::guard('platform')->logout();
                 $request->session()->forget(self::SESSION_KEY);
+                $sessions->forget($request);
                 $request->session()->regenerateToken();
             }
         }

@@ -1,4 +1,5 @@
 import { PageHeading, PageShell } from '@fokus/ui';
+import { PrefillFromCloud } from './prefill-from-cloud';
 import './support.css';
 
 export const metadata = { title: 'Entrar em modo suporte' };
@@ -6,12 +7,14 @@ export const metadata = { title: 'Entrar em modo suporte' };
 /**
  * ADR-0003, proposta B aprovada: dois passos. A unidade e o motivo seguem por POST para a rota de login,
  * que os guarda em cookies de curta duração e leva ao Fokus Cloud; a sessão volta já em modo suporte.
+ * Quem vem de um chamado do Fokus Cloud encontra os campos preenchidos e só confirma.
  */
 export default function SupportEntryPage() {
   return (
     <PageShell>
       <PageHeading title="Entrar em modo suporte" description="Acesso temporário da plataforma a uma unidade, para suporte. Toda ação fica registrada com o seu nome e o motivo." />
-      <form className="support-entry" method="post" action="/auth/support/login" target="_top">
+      <PrefillFromCloud formId="support-entry" />
+      <form className="support-entry" id="support-entry" method="post" action="/auth/support/login" target="_top">
         <section className="fs-card support-entry__card">
           <h2 className="support-entry__step"><span className="support-entry__badge">1</span> Unidade e motivo</h2>
           <label>Organização<input name="organizationId" required maxLength={64} pattern="[A-Za-z0-9_.:\-]{1,64}" autoComplete="off" /></label>

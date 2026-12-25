@@ -1,37 +1,39 @@
 import { test, expect } from '@playwright/test';
 
 // Usuários no padrão "Página de lista" (REI-792 etapa 4c, segunda página): a jornada
-// inteira funciona só com teclado. Busca na ordem do Tab, Buscar e Limpar filtros,
-// ações da linha com nome que diz a ação e a conta, detalhe e edição no drawer com o
-// foco de volta à linha, bloqueio pelo modal com motivo (Esc não altera nada, confirmar
-// envia uma única vez) e, depois de cada redesenho da lista, o foco no botão
-// equivalente da mesma linha ou no título da lista.
+// inteira funciona só com teclado. Busca na ordem do Tab, Buscar e Limpar filtros, ação
+// da linha com nome que diz a ação e a conta, detalhe no drawer com o foco de volta à
+// linha, segundo fator redefinido pelo modal (Esc não altera nada, confirmar envia uma
+// única vez) e, depois de cada redesenho da lista, o foco no botão da mesma linha ou no
+// título da lista.
 
 const admin = { id: 'PAD_USR_KEY', name: 'Admin sintético', role: 'superadministrador', permissions: ['platform.users.view', 'platform.security.manage'] };
-const internal = (id, name, status, extra = {}) => ({ id, name, email: `${id.toLowerCase()}@example.test`, type: 'plataforma', role: 'administrador_comercial', status, company_count: 0, ...extra });
+const account = (id, name, status, extra = {}) => ({ id, name, email: `${id.toLowerCase()}@example.test`, type: 'empresa', profile: 'Gestor', status, company_names: ['Empresa Sintética'], company_count: 1, mfa: { enabled: true, enabled_at: '2026-12-01T00:00:00Z' }, ...extra });
 
 const setup = async (page, { failures = 0, users } = {}) => {
     const state = {
         failures,
         mutations: [],
         listRequests: 0,
+        types: new Set(),
         users: users ?? [
-            internal('PAD_ALPHA', 'Alice Interna', 'ativo'),
-            internal('PAD_BETA', 'Bruno Interno', 'bloqueado'),
-            { id: 'USR_CARLA', name: 'Carla Externa', email: 'carla@example.test', type: 'empresa', status: 'ativa', profile: 'Administrador', company_names: ['Empresa Sintética'], company_count: 1 },
+            account('USR_ALPHA', 'Alice Modelo', 'ativa'),
+            account('USR_BETA', 'Bruno Modelo', 'suspensa'),
+            account('USR_CARLA', 'Carla Modelo', 'ativa', { profile: 'Administrador', company_names: [] }),
         ],
     };
     await page.route('**/api/backoffice/auth/me', (route) => route.fulfill({ json: { admin } }));
     await page.route((url) => url.pathname.startsWith('/api/backoffice/directory/users'), (route) => {
         const request = route.request();
         const url = new URL(request.url());
-        const [, type, id] = url.pathname.replace('/api/backoffice/directory/users', '').split('/');
+        const [, type, id, action] = url.pathname.replace('/api/backoffice/directory/users', '').split('/');
         if (!type && request.method() === 'GET') {
             state.listRequests += 1;
             if (state.failures > 0) {
                 state.failures -= 1;
                 return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ message: 'Serviço indisponível.' }) });
             }
+            state.types.add(url.searchParams.get('type'));
             const query = (url.searchParams.get('q') || '').toLocaleLowerCase('pt-BR');
             const data = state.users.filter((user) => !query || `${user.name} ${user.email}`.toLocaleLowerCase('pt-BR').includes(query));
             return route.fulfill({ json: { data, meta: { total: data.length, current_page: 1, per_page: 15, last_page: 1 } } });
@@ -40,19 +42,12 @@ const setup = async (page, { failures = 0, users } = {}) => {
             state.mutations.push({ method: request.method(), id: null, action: 'invite-external' });
             return route.fulfill({ status: 201, json: { message: 'Convite enviado.' } });
         }
+        if (action) {
+            state.mutations.push({ method: request.method(), id, action, body: request.postDataJSON() });
+            return route.fulfill({ json: { message: 'Segundo fator redefinido.', ticket: 'CH-1' } });
+        }
         const user = state.users.find((item) => item.type === type && item.id === id);
         return route.fulfill({ json: { ...user } });
-    });
-    await page.route((url) => url.pathname.startsWith('/api/backoffice/admins/'), (route) => {
-        const request = route.request();
-        const [id, action] = new URL(request.url()).pathname.replace('/api/backoffice/admins/', '').split('/');
-        state.mutations.push({ method: request.method(), id, action, body: request.postDataJSON?.() ?? null });
-        const user = state.users.find((item) => item.id === id);
-        if (action === 'block') user.status = 'bloqueado';
-        if (action === 'unblock') user.status = 'ativo';
-        if (action === 'deactivate') user.status = 'desativado';
-        if (action === 'profile') user.name = request.postDataJSON().name;
-        return route.fulfill({ json: { message: action === 'profile' ? 'Dados atualizados.' : 'Ação registrada.' } });
     });
     return state;
 };
@@ -92,17 +87,17 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'users');
         const rows = page.locator('#users-list tr');
         await expect(rows).toHaveCount(3);
-        await expect(rows.first().locator('th[scope="row"]')).toContainText('Alice Interna');
-        await expect(rows.first().locator('td[data-label="Tipo"]')).toHaveText('Usuário interno - FokusCloud');
-        await expect(rows.nth(2).locator('td[data-label="Perfil ou vínculos"]')).toContainText('Empresa Sintética');
+        await expect(rows.first().locator('th[scope="row"]')).toContainText('Alice Modelo');
+        await expect(rows.first().locator('td[data-label="Perfil e empresas"]')).toContainText('GerenteEmpresa Sintética');
+        await expect(rows.nth(2).locator('td[data-label="Perfil e empresas"]')).toContainText('Sem empresa vinculada');
+        // As contas da equipe ficam em Equipe e acessos: aqui o servidor devolve só as das empresas.
+        expect([...state.types]).toEqual(['empresa']);
         await expect(page.locator('#users-filter-form')).toHaveAttribute('role', 'search');
         await expect(page.locator('#users-filter-clear')).toBeHidden();
         await expect(page.locator('#users-table-summary')).toHaveText('3 contas encontradas');
         // Status por tom: o texto diz o status; o tom vem de data-tone.
         await expect(rows.first().locator('.backoffice-status[data-tone="success"]')).toHaveText('Ativo');
-        await expect(rows.nth(1).locator('.backoffice-status[data-tone="warning"]')).toHaveText('Bloqueado');
-        // Conta externa: só "Ver detalhes" na linha; as ações de segurança são das contas internas.
-        await expect(rows.nth(2).locator('[data-user-action]')).toHaveCount(1);
+        await expect(rows.nth(1).locator('.backoffice-status[data-tone="warning"]')).toHaveText('Suspenso');
 
         // Cabeçalho com uma única ação primária; depois dela, busca e Buscar.
         const invite = page.locator('#user-invite');
@@ -140,7 +135,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
 
         // Tabela: a primeira ação da primeira linha vem logo depois da barra de busca,
         // com nome acessível que diz a ação e a conta; a dica mostra só a ação.
-        const details = page.getByRole('button', { name: 'Ver detalhes de Alice Interna', exact: true });
+        const details = page.getByRole('button', { name: 'Ver detalhes de Alice Modelo', exact: true });
         const steps = await tabUntil(page, details, { limit: 10 });
         expect(steps).toBeLessThanOrEqual(5);
         await expectAmberRing(details);
@@ -153,58 +148,41 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('#user-drawer')).toBeVisible();
         await expect(page.locator('#user-view-panel')).toBeVisible();
         await expect(page.locator('#user-drawer-kicker')).toHaveText('Consulta');
-        await expect(page.locator('#user-drawer-title')).toHaveText('Alice Interna');
+        await expect(page.locator('#user-drawer-title')).toHaveText('Alice Modelo');
         await expect.poll(() => focusIsInside(page, '#user-drawer')).toBe(true);
         await page.keyboard.press('Escape');
         await expect(page.locator('#user-drawer')).toBeHidden();
         await expect(details).toBeFocused();
 
-        // Edição: salvar fecha o drawer, a lista é redesenhada e o foco volta ao Editar da mesma linha.
-        const edit = page.getByRole('button', { name: 'Editar conta de Alice Interna', exact: true });
-        await tabUntil(page, edit, { limit: 3 });
-        await page.keyboard.press('Enter');
-        await expect.poll(() => focusIsInside(page, '#user-drawer')).toBe(true);
-        await expect(page.locator('#user-drawer-kicker')).toHaveText('Edição interna');
-        await tabUntil(page, page.locator('#user-name'), { limit: 6 });
-        await page.keyboard.press('End');
-        await page.keyboard.type(' Silva');
-        await page.keyboard.press('Enter');
-        await expect(page.locator('#user-drawer')).toBeHidden();
-        await expect(rows.first().locator('th[scope="row"]')).toContainText('Alice Interna Silva');
-        await expect(page.getByRole('button', { name: 'Editar conta de Alice Interna Silva', exact: true })).toBeFocused();
-        expect(state.mutations.map(({ method, id, action }) => `${method} ${id} ${action}`)).toEqual(['PATCH PAD_ALPHA profile']);
-
-        // Bloquear: o modal pede motivo. Esc fecha sem alterar nada e devolve o foco ao botão.
-        const block = page.getByRole('button', { name: 'Bloquear conta de Alice Interna Silva', exact: true });
-        await tabUntil(page, block, { limit: 3 });
-        await expectAmberRing(block);
-        await expect(block).toHaveAttribute('title', 'Bloquear');
-        await page.keyboard.press('Enter');
-        const dialog = page.getByRole('dialog', { name: 'Bloquear conta' });
-        await expect(dialog).toBeVisible();
-        await expect(page.locator('#user-action-reason')).toBeFocused();
+        // Segundo fator: o menu do drawer abre a confirmação. Esc fecha sem alterar nada e devolve o foco à linha.
+        const dialog = page.getByRole('dialog', { name: 'Redefinir segundo fator?' });
+        const openReset = async () => {
+            await page.keyboard.press('Enter');
+            await expect.poll(() => focusIsInside(page, '#user-drawer')).toBe(true);
+            await tabUntil(page, page.locator('#user-drawer-menu-trigger'), { limit: 6 });
+            await page.keyboard.press('Enter');
+            await tabUntil(page, page.locator('#user-reset-mfa-item'), { limit: 2 });
+            await page.keyboard.press('Enter');
+            await expect(dialog).toBeVisible();
+            await expect(page.locator('#user-action-reason')).toBeFocused();
+        };
+        await openReset();
         await page.keyboard.press('Escape');
         await expect(dialog).toBeHidden();
-        await expect(block).toBeFocused();
-        expect(state.mutations).toHaveLength(1);
+        await expect(details).toBeFocused();
+        expect(state.mutations).toHaveLength(0);
 
-        // De novo: motivo, Tab até Confirmar e Enter envia uma única vez.
-        await page.keyboard.press('Enter');
-        await expect(dialog).toBeVisible();
-        await expect(page.locator('#user-action-reason')).toBeFocused();
+        // De novo: motivo, Tab até o botão e Enter envia uma única vez.
+        await openReset();
         await page.keyboard.type('Motivo sintético do roteiro de teclado.');
         await tabUntil(page, page.locator('#user-action-submit'), { limit: 4 });
         await expectAmberRing(page.locator('#user-action-submit'));
         await page.keyboard.press('Enter');
-        await expect.poll(() => state.mutations.length).toBe(2);
-        expect(state.mutations[1]).toMatchObject({ method: 'POST', id: 'PAD_ALPHA', action: 'block', body: { reason: 'Motivo sintético do roteiro de teclado.' } });
         await expect(dialog).toBeHidden();
         // O shell transforma a mensagem em toast.
-        await expect(page.locator('#backoffice-toast-container')).toContainText('Ação de segurança concluída.');
-        await expect(rows.first().locator('.backoffice-status[data-tone="warning"]')).toHaveText('Bloqueado');
-        // A linha foi redesenhada: o foco vai para a ação equivalente, Desbloquear, da mesma linha.
-        await expect(page.getByRole('button', { name: 'Desbloquear conta de Alice Interna Silva', exact: true })).toBeFocused();
-        expect(state.mutations).toHaveLength(2);
+        await expect(page.locator('#backoffice-toast-container')).toContainText('Segundo fator redefinido. Chamado CH-1.');
+        await expect(details).toBeFocused();
+        expect(state.mutations).toEqual([{ method: 'POST', id: 'USR_ALPHA', action: 'reset-mfa', body: { reason: 'Motivo sintético do roteiro de teclado.' } }]);
         expect(errors).toEqual([]);
     });
 }
@@ -280,14 +258,14 @@ test('Usuários: atualização da lista com o foco numa linha mantém o foco nel
     const state = await setup(page);
     await page.goto('/backoffice/usuarios');
     await expect(page.locator('#users-list tr')).toHaveCount(3);
-    const edit = page.getByRole('button', { name: 'Editar conta de Bruno Interno', exact: true });
+    const details = page.getByRole('button', { name: 'Ver detalhes de Bruno Modelo', exact: true });
     await page.locator('#users-query').focus();
-    await tabUntil(page, edit, { limit: 20 });
+    await tabUntil(page, details, { limit: 20 });
     // Um redesenho vindo de fora (busca reenviada) troca as linhas: o foco volta ao mesmo botão.
-    state.users.unshift(internal('PAD_NOVA', 'Nova Conta Interna', 'ativo'));
+    state.users.unshift(account('USR_NOVA', 'Nova Conta', 'ativa'));
     await page.locator('#users-filter-form').evaluate((form) => form.requestSubmit());
     await expect(page.locator('#users-list tr')).toHaveCount(4);
-    await expect(edit).toBeFocused();
+    await expect(details).toBeFocused();
     // Com o foco fora da lista, o redesenho não o move.
     await page.locator('#users-query').focus();
     await page.locator('#users-filter-form').evaluate((form) => form.requestSubmit());

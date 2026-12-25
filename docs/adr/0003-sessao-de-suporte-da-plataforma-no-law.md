@@ -23,6 +23,7 @@ O administrador da plataforma do Cloud é uma conta separada (`platform_admins`)
 4. **Autorização.** A sessão de suporte recebe um conjunto fixo e mínimo de permissões (inicialmente `work.read` e `work.catalog.manage` na unidade escolhida), sem acesso a dados de processo sigilosos, e é rejeitada em rotas fora dessa lista.
 5. **Auditoria.** Toda ação grava autor, unidade, tipo de sessão `support` e motivo informado ao entrar. A alteração da tabela de transições já grava o autor.
 6. **Tela.** Escolha de unidade e motivo no login de suporte, com aviso visível de modo suporte e contagem regressiva.
+7. **Chamado (24/12/2026).** Por decisão do Jorge, o chamado informado ao entrar é registrado no próprio Cloud (`support_tickets`), ligado à empresa e à unidade. A página Suporte do Cloud pede o motivo, grava a entrada na auditoria e abre `/auth/support` com organização, unidade, chamado e motivo no fragmento do endereço, que o navegador não envia ao servidor. A tela só preenche os campos: a pessoa ainda confirma e passa pelo login com segundo fator. O limite de 5 entradas por chamado, pessoa e unidade continua no Law, que informa a contagem ao Cloud pela rota assinada `POST /internal/support-ticket-accesses`. A ficha da empresa, na aba Unidades, também leva a essa entrada pelo botão "Abrir no Law": usa o chamado aberto mais recente da unidade ou, sem nenhum, pede a abertura de um. O atalho não dispensa chamado, motivo, limite de entradas nem segundo fator.
 
 ## Riscos e controles
 

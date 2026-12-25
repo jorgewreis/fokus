@@ -104,7 +104,7 @@ perfis de empresa como `admin`, `gestor` ou `usuario`.
 
 | Modulo | Finalidade |
 | --- | --- |
-| Dashboard | Exibir situacao comercial, riscos operacionais e indicadores financeiros. |
+| Hoje | Exibir o que espera uma decisao da equipe, os prazos proximos, os indicadores do mes e a situacao dos servicos. |
 | Catalogo comercial | Administrar produtos, planos, funcionalidades, precos, composicoes, status e publicacao. |
 | Assinaturas | Consultar assinaturas, historico, snapshots, status, troca de plano e acoes controladas. |
 | Vouchers | Administrar vouchers, regras de beneficio, validade, limites, status e uso, inclusive lotes de códigos individuais. |
@@ -214,18 +214,24 @@ nome, CPF e e-mail do responsavel, conforme [Cadastro assistido de
 empresas](#cadastro-assistido-de-empresas). Senha e credencial do cliente so
 mudam pelos fluxos de redefinicao assistida.
 
-## Dashboard
+## Hoje
 
-O painel inicial deve combinar tres visoes:
+A pagina inicial (`/backoffice/painel`) responde o que precisa de decisao agora:
 
-| Visao | Conteudo esperado |
+| Parte | Conteudo |
 | --- | --- |
-| Operacao comercial | Pendencias do catalogo, assinaturas com acao necessaria, vouchers ativos e eventos comerciais recentes. |
-| Governanca e risco | Acoes sensiveis, falhas de login interno, bloqueios, publicacoes e overrides. |
-| Indicadores financeiros | Assinaturas ativas, recorrencias, cancelamentos, receita prevista e divergencias de pagamento. |
+| Precisa de decisao | Atrasos, reembolsos e divergencias da cobranca; unidades do Law sem atualizacao; pedidos de recuperacao do segundo fator e chamados abertos. Vem primeiro o que passou do prazo, depois o prazo mais curto e, sem prazo, o mais antigo. |
+| Numeros | Receita recorrente e quanto dela veio de assinaturas novas no mes, assinaturas ativas, valor em atraso e unidades ligadas ao Law. |
+| Proximos sete dias | Renovacoes de assinatura, vouchers que expiram e convites sem aceite. |
+| Situacao dos servicos | O mesmo resumo da pagina Saude. |
 
-Indicadores financeiros devem combinar dados internos de assinaturas e
-snapshots com dados do Mercado Pago.
+Reembolso, divergencia e chamado nao tem prazo registrado e aparecem sem prazo.
+Pagamento pendente fica fora da lista, porque espera o cliente; ele continua na
+fila de Cobranca. O historico das acoes fica na Trilha de auditoria. Cada parte
+aparece somente para quem tem a permissao da lista correspondente.
+
+Os numeros financeiros saem dos registros internos de assinaturas, que a
+conciliacao confere com o Mercado Pago.
 
 As filas, alertas, notificacoes imediatas, rotinas operacionais e incidentes
 criticos do Backoffice estao definidos em [Monitoramento, suporte e operacao

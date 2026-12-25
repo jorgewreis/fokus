@@ -34,12 +34,12 @@ class CoverageComposition(unittest.TestCase):
         return report
 
     def test_measured_composition_preserves_all_law_and_main_tests(self):
-        self.assertEqual(suite.EXPECTED_TESTS, 608)
-        self.assertEqual(suite.MINIMUM_ASSERTIONS, 4551)
+        self.assertEqual(suite.EXPECTED_TESTS, 703)
+        self.assertEqual(suite.MINIMUM_ASSERTIONS, 5178)
         self.assertEqual(len(suite.MAIN_IDENTITY_TESTS), 19)
         self.assertEqual(sum(suite.MAIN_IDENTITY_TESTS.values()), 32)
-        self.assertEqual(suite.coverage(self.report(), 'sqlite')['tests'], 608)
-        self.assertEqual(suite.coverage(self.report(), 'sqlite')['assertions'], 4551)
+        self.assertEqual(suite.coverage(self.report(), 'sqlite')['tests'], 703)
+        self.assertEqual(suite.coverage(self.report(), 'sqlite')['assertions'], 5178)
 
     def test_application_junit_checker_accepts_only_the_reviewed_composition(self):
         import subprocess
@@ -51,12 +51,12 @@ class CoverageComposition(unittest.TestCase):
             ET.ElementTree(report).write(path, encoding='utf-8', xml_declaration=True)
             accepted = subprocess.run([sys.executable, str(script), str(path)], capture_output=True, text=True)
             self.assertEqual(accepted.returncode, 0, accepted.stderr)
-            self.assertIn('608 tests', accepted.stdout)
+            self.assertIn('703 tests', accepted.stdout)
             report[0].set('tests', '435')
             ET.ElementTree(report).write(path, encoding='utf-8', xml_declaration=True)
             rejected = subprocess.run([sys.executable, str(script), str(path)], capture_output=True, text=True)
             self.assertEqual(rejected.returncode, 1)
-            self.assertIn('435/608', rejected.stderr)
+            self.assertIn('435/703', rejected.stderr)
 
     def test_omission_duplicate_or_weakened_identity_is_rejected_even_with_green_totals(self):
         for mutation in ('omit', 'duplicate', 'rename', 'assertions'):
@@ -87,7 +87,7 @@ class CoverageComposition(unittest.TestCase):
         self.assertEqual(len(suite.BILLING_TESTS), 40)
         self.assertEqual(sum(suite.BILLING_TESTS.values()), 463)
         self.assertEqual(len(suite.BACKOFFICE_TESTS), 23)
-        self.assertEqual(sum(suite.BACKOFFICE_TESTS.values()), 208)
+        self.assertEqual(sum(suite.BACKOFFICE_TESTS.values()), 209)
         self.assertEqual(len(suite.INTEREST_TESTS), 4)
         self.assertEqual(len(suite.PUBLIC_RELEASE_TESTS), 4)
         self.assertEqual(sum(suite.PUBLIC_RELEASE_TESTS.values()), 67)
@@ -449,7 +449,7 @@ class HarnessContracts(unittest.TestCase):
         self.assertIn('require_new_migrations(new)', source)
         self.assertIn("evidence['reversal_authorized_delta']", source)
 
-    def test_upgrade_requires_exact_twenty_five_names_not_just_count(self):
+    def test_upgrade_requires_exact_twenty_nine_names_not_just_count(self):
         upgrade.require_new_migrations(upgrade.EXPECTED_NEW_MIGRATIONS)
         for names in (upgrade.EXPECTED_NEW_MIGRATIONS[:-1], list(reversed(upgrade.EXPECTED_NEW_MIGRATIONS)),
                       ['2026_11_06_000200_unreviewed.php', *upgrade.EXPECTED_NEW_MIGRATIONS[1:]]):

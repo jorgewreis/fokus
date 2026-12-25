@@ -14,6 +14,7 @@ import { NotificationService } from './notifications.js';
 import { lawSessionOf } from './permission-gate.js';
 import { emit, type DomainEvent, type NoticeRecipient } from './domain-events.js';
 import { activeUnitsIn, zonedDay } from './unit-time-zone.js';
+import { activePlatformNotices } from './platform-notices.js';
 
 /**
  * Central de avisos (REI-840). Um evento de domínio vira aviso no sino de cada destinatário (`emit`). Os jobs entregam nos
@@ -78,7 +79,7 @@ export class NoticeService {
     this.notifications = notifications ?? new NotificationService(pool);
   }
 
-  /** O sino do shell: avisos do sistema e o total de avisos de tarefas não lidos, de todos os espaços. */
+  /** O sino do shell: avisos do sistema, o total de avisos de tarefas não lidos, de todos os espaços, e os do Cloud para a faixa. */
   async bell(session: LawSession): Promise<LawNoticeBell> {
     const authorization = await this.authorization.resolve(session);
     const [rows] = await this.pool.execute<NoticeRow[]>(`SELECT notice_id AS id, notice_type AS type, title, link, process_id AS processId,
@@ -92,7 +93,8 @@ export class NoticeService {
         tasksUnread = (await this.notifications.list(session, authorization.role, LAW_ALL_SPACES, hasLawPermission(authorization, 'work.confirm_assignment'))).unread;
       } catch { tasksUnread = 0; }
     }
-    return { unread: notices.filter((notice) => !notice.read).length + (tasksUnread ?? 0), notices, tasksUnread };
+    return { unread: notices.filter((notice) => !notice.read).length + (tasksUnread ?? 0), notices, tasksUnread,
+      platform: await activePlatformNotices(this.pool, session.tenant) };
   }
 
   async markRead(session: LawSession, ids: readonly string[] | null): Promise<void> {

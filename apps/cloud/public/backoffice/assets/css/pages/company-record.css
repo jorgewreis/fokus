@@ -1,8 +1,8 @@
 /*
  * Ficha da empresa: a página em React (resources/js/backoffice/company-record).
  *
- * Cabeçalho, abas, painéis, tabela e selos vêm de components/list-page.css. Aqui ficam só
- * as peças próprias da ficha: indicadores, linha do tempo, colunas e avisos. Só tokens.
+ * Cabeçalho, abas, indicadores, painéis, tabela e selos vêm de components/list-page.css. Aqui ficam só
+ * as peças próprias da ficha: linha do tempo, colunas e avisos. Só tokens.
  */
 html[data-role="admin"] .company-record-back {
     color: var(--bo-ink-soft);
@@ -25,50 +25,12 @@ html[data-role="admin"] .company-record-stack {
 html[data-role="admin"] .company-record-silent {
     margin-top: -20px;
 }
-html[data-role="admin"] .company-record-columns {
-    display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    align-items: start;
-    gap: 16px;
-}
 
-/* Indicadores: números na fonte de título, como nos cartões do Law. */
-html[data-role="admin"] .company-record-metrics {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 16px;
-    margin: 0;
-}
-html[data-role="admin"] .company-record-metric {
-    padding: 16px 20px;
-    border: 1px solid var(--bo-line);
-    border-radius: var(--radius-card);
-    background: var(--bo-surface);
-}
-html[data-role="admin"] .company-record-metric dt {
-    color: var(--bo-ink-soft);
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 18px;
-}
-html[data-role="admin"] .company-record-metric dd {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    margin: 4px 0 0;
-}
-html[data-role="admin"] .company-record-metric strong {
-    color: var(--bo-ink);
-    font-family: var(--font-display);
-    font-size: 32px;
-    font-weight: 400;
-    letter-spacing: 0.01em;
-    line-height: 36px;
-}
-html[data-role="admin"] .company-record-metric span {
-    color: var(--bo-ink-muted);
-    font-size: 12px;
-    line-height: 16px;
+/* O tema dá 10px a todo aviso com !important; aqui ele alinha com os painéis. */
+html[data-role="admin"] .company-record-page > .fs-alert {
+    align-self: stretch;
+    width: auto;
+    margin: 0 !important;
 }
 
 html[data-role="admin"] .company-record-notice {
@@ -90,61 +52,60 @@ html[data-role="admin"] .company-record-notice p {
     color: inherit;
 }
 
-html[data-role="admin"] :is(.company-record-timeline, .company-record-contracts, .company-record-facts) {
-    margin: 0;
-    padding: 0 20px 12px;
-    list-style: none;
-}
-html[data-role="admin"] :is(.company-record-timeline, .company-record-contracts) > li,
-html[data-role="admin"] .company-record-facts > div {
-    display: flex;
-    gap: 4px 16px;
-    padding: 10px 0;
-    border-top: 1px solid var(--bo-line-soft);
-    color: var(--bo-ink);
-    font-size: 13px;
-    line-height: 18px;
-}
-html[data-role="admin"] .company-record-contracts > li,
-html[data-role="admin"] .company-record-facts > div {
-    align-items: flex-start;
-    justify-content: space-between;
-}
-html[data-role="admin"] .company-record-timeline time {
-    flex: 0 0 128px;
-    color: var(--bo-ink-muted);
-    font-variant-numeric: tabular-nums;
-}
-html[data-role="admin"] :is(.company-record-timeline, .company-record-contracts) li > div,
-html[data-role="admin"] .company-record-facts dd {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    margin: 0;
-    overflow-wrap: anywhere;
-}
-html[data-role="admin"] :is(.company-record-timeline, .company-record-contracts) li > div > span,
-html[data-role="admin"] .company-record-facts dd > span,
-html[data-role="admin"] .company-record-facts dt {
-    color: var(--bo-ink-muted);
-    font-weight: 400;
-}
-html[data-role="admin"] .company-record-facts dd {
-    text-align: right;
-}
-html[data-role="admin"] .company-record-timeline li[data-status="falhou"] strong {
-    color: var(--bo-danger-ink);
-}
-html[data-role="admin"] .company-record-empty,
 html[data-role="admin"] .company-record-footnote {
     margin: 0;
-    padding: 4px 20px 16px;
+    padding: 12px 20px 16px;
     color: var(--bo-ink-muted);
     font-size: 13px;
     line-height: 20px;
 }
-html[data-role="admin"] .company-record-footnote {
-    padding-top: 12px;
+
+/* Contrato: dados, itens e mudanças lado a lado quando há largura. */
+html[data-role="admin"] .company-record-contract {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+    align-items: start;
+}
+html[data-role="admin"] .company-record-contract h3 {
+    margin: 0;
+    padding: 10px 20px;
+    color: var(--bo-ink-soft);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 18px;
+}
+html[data-role="admin"] .company-record-contract .backoffice-entries > li > span {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+}
+html[data-role="admin"] .company-record-more {
+    align-self: flex-start;
+}
+
+/* Lotação de cada pessoa: a unidade, o perfil nela e se o Law já recebeu o acesso. */
+html[data-role="admin"] .company-record-units {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+html[data-role="admin"] .company-record-units > li {
+    display: flex;
+    flex-direction: column;
+}
+html[data-role="admin"] .company-record-units strong {
+    font-weight: 500;
+}
+html[data-role="admin"] .company-record-units span {
+    color: var(--bo-ink-muted);
+    font-size: 12px;
+    line-height: 16px;
+}
+html[data-role="admin"] .company-record-units li[data-status="falhou"] .company-record-delivery {
+    color: var(--bo-danger-ink);
 }
 
 /* A unidade escolhida mostra os módulos e os envios logo abaixo. */
@@ -174,16 +135,29 @@ html[data-role="admin"] .company-record-page .fs-btn[aria-disabled="true"] {
     pointer-events: auto;
 }
 
-@media (max-width: 1100px) {
-    html[data-role="admin"] .company-record-columns {
-        grid-template-columns: minmax(0, 1fr);
-    }
+/* Ligar ao Law: a unidade, o que a escolha significa e o botão. */
+html[data-role="admin"] .company-record-link {
+    display: grid;
+    gap: 12px;
+    justify-items: start;
+    max-width: 560px;
+    padding: 4px 20px 20px;
 }
-@media (max-width: 480px) {
-    html[data-role="admin"] .company-record-timeline > li {
-        flex-direction: column;
+html[data-role="admin"] .company-record-link .backoffice-field {
+    width: 100%;
+}
+html[data-role="admin"] .company-record-link p {
+    margin: 0;
+    color: var(--bo-ink-soft);
+    font-size: 13px;
+    line-height: 20px;
+}
+@container backoffice-list (max-width: 719px) {
+    html[data-role="admin"] .company-record-link {
+        padding-inline: 16px;
     }
-    html[data-role="admin"] .company-record-timeline time {
-        flex-basis: auto;
+    /* Em cartão, a unidade sem ação não mostra o rótulo sozinho. */
+    html[data-role="admin"] .company-record-page .fs-table td:empty {
+        display: none;
     }
 }

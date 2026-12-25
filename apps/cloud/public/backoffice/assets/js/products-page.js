@@ -15,8 +15,7 @@ export async function mount(root, context = {}) {
     const drawerElement = $("#product-drawer");
     const createTrigger = $("#product-new");
     const drawer = createRecordsDrawer({ trigger: createTrigger, drawer: drawerElement });
-    const actionModal = window.FokusStyles?.Modal?.getOrCreateInstance($("#product-action-trigger"));
-    const state = { products: [], page: 1, mode: "create", productId: null, pendingAction: null };
+    const state = { products: [], page: 1, mode: "create", productId: null };
     let disposed = false;
     let drawerGeneration = 0;
     let catalogLoaded = false;
@@ -74,7 +73,7 @@ export async function mount(root, context = {}) {
     const productActions = (product) => {
         const needsCatalogPublication = product.publication_pending || Number(product.published_catalog_version) === 0;
         const lifecycle = product.status === "ativo"
-            ? action("pause", product, "Pausar produto", "Common-File-Subtract--Streamline-Ultimate.png") + (needsCatalogPublication ? action("publish", product, product.publication_pending ? "Publicar nova versão do catálogo" : "Publicar catálogo", "File-Code-2--Streamline-Ultimate.png") : "")
+            ? action("pause", product, "Pausar produto", "Common-File-Subtract--Streamline-Ultimate.png") + (needsCatalogPublication ? action("publish", product, "Revisar e publicar o catálogo", "File-Code-2--Streamline-Ultimate.png") : "")
             : action("activate", product, "Ativar produto", "Common-File-Check--Streamline-Ultimate.png") + action("delete", product, "Excluir produto", "Common-File-Remove--Streamline-Ultimate.png");
         const edit = ["pausado", "inativo"].includes(product.status) ? action("edit", product, "Editar produto", "Common-File-Edit--Streamline-Ultimate.png") : "";
         return `${action("view", product, "Ver detalhes do produto", "Folder-File--Streamline-Ultimate.png")}${edit}${lifecycle}`;
@@ -231,14 +230,14 @@ export async function mount(root, context = {}) {
             return false;
         }
     };
-    const runAction = async (product, type, releaseType = "minor", origin = null) => {
-        const endpoint = type === "publish" ? `/backoffice/catalog/${product.id}/publish` : type === "pause" ? `/backoffice/catalog/products/${product.id}/pause` : type === "activate" ? `/backoffice/catalog/products/${product.id}/activate` : `/backoffice/catalog/products/${product.id}`;
+    const runAction = async (product, type, origin = null) => {
+        const endpoint = type === "pause" ? `/backoffice/catalog/products/${product.id}/pause` : type === "activate" ? `/backoffice/catalog/products/${product.id}/activate` : `/backoffice/catalog/products/${product.id}`;
         try {
-            const response = await api.request(endpoint, { method: type === "delete" ? "DELETE" : "POST", body: type === "publish" ? { release_type: releaseType } : undefined });
+            await api.request(endpoint, { method: type === "delete" ? "DELETE" : "POST" });
             await load();
             // Depois da confirmação o foco estava no diálogo: volta à linha de origem (ou à ação equivalente).
             if (origin && (document.activeElement === document.body || !document.activeElement)) focusRowAction(origin);
-            showMessage(type === "publish" ? `Catálogo publicado na versão ${response.release_version || `v${Number(response.version)}.0`}.` : type === "pause" ? "Produto pausado." : type === "activate" ? "Produto ativado. Publique a nova versão do catálogo." : "Produto excluído.", "success");
+            showMessage(type === "pause" ? "Produto pausado." : type === "activate" ? "Produto ativado. Publique a nova versão do catálogo em Publicações." : "Produto excluído.", "success");
         } catch (error) {
             showMessage(error.message || "Não foi possível concluir a ação.");
         }
@@ -254,7 +253,7 @@ export async function mount(root, context = {}) {
             variant: "warning",
             returnFocus: () => list.querySelector(`[data-product-action="pause"][data-product-id="${String(product.id).replace(/["\\]/g, "")}"]`) || listTitle,
         }) ?? Promise.resolve(false));
-        if (confirmed && alive()) await runAction(product, "pause", "minor", origin);
+        if (confirmed && alive()) await runAction(product, "pause", origin);
     };
     // Excluir não tem campos e não se desfaz: usa o diálogo único em tom de perigo, com o foco
     // inicial em "Voltar". Só "Excluir produto" chama a API; Esc ou Voltar não alteram nada.
@@ -267,7 +266,7 @@ export async function mount(root, context = {}) {
             variant: "danger",
             returnFocus: () => list.querySelector(`[data-product-action="delete"][data-product-id="${String(product.id).replace(/["\\]/g, "")}"]`) || listTitle,
         }) ?? Promise.resolve(false));
-        if (confirmed && alive()) await runAction(product, "delete", "minor", origin);
+        if (confirmed && alive()) await runAction(product, "delete", origin);
     };
     const submit = async (event) => {
         event.preventDefault();
@@ -326,33 +325,10 @@ export async function mount(root, context = {}) {
         else if (type === "edit" && ["pausado", "inativo"].includes(product.status)) { drawerOrigin = origin; openEdit(product); }
         else if (type === "pause") confirmPause(product, origin);
         else if (type === "delete") confirmDelete(product, origin);
-        else if (type === "publish") {
-            state.pendingAction = { product, type, origin };
-            $("#product-action-title").textContent = type === "publish" ? (Number(product.published_catalog_version) > 0 ? "Publicar nova versão" : "Publicação inicial do catálogo") : "Pausar produto";
-            $("#product-action-description").textContent = type === "publish" ? "A publicação gera uma versão do catálogo com os módulos e planos publicados e libera o produto para novas contratações." : "O catálogo do produto ficará indisponível até a nova publicação.";
-            $("#product-release-choice").hidden = type !== "publish";
-            $("#product-action-form").querySelector('[name="release_type"][value="minor"]').checked = true;
-            $("#product-action-submit").textContent = type === "publish" ? "Publicar catálogo" : "Confirmar pausa";
-            actionModal?.show();
-        }
-        else runAction(product, type, "minor", origin);
+        // Publicar passa pela revisão: o que muda, quem é afetado e o que impede.
+        else if (type === "publish") context.router?.navigate("catalog-publications", { search: `?produto=${encodeURIComponent(product.code)}` });
+        else runAction(product, type, origin);
     });
-    $("#product-action-form").addEventListener("submit", async (event) => {
-        event.preventDefault();
-        if (!state.pendingAction) return;
-        const { product, type, origin } = state.pendingAction;
-        state.pendingAction = null;
-        actionModal?.hide();
-        const releaseType = new FormData(event.currentTarget).get("release_type") || "minor";
-        await runAction(product, type, releaseType, origin);
-    });
-    // Cancelar a publicação (Esc, Fechar ou Cancelar): o foco volta ao botão da linha que abriu o diálogo.
-    const onActionDialogHidden = () => {
-        const origin = state.pendingAction?.origin;
-        state.pendingAction = null;
-        if (origin && (document.activeElement === document.body || document.activeElement === $("#product-action-trigger") || $("#product-action-dialog").contains(document.activeElement))) focusRowAction(origin);
-    };
-    $("#product-action-trigger").addEventListener("fs:hidden", onActionDialogHidden);
     $("#product-filter-clear").addEventListener("click", () => { $("#product-filter-form").reset(); $("#product-search").focus(); state.page = 1; render(); });
     // Tentar novamente: recarrega o catálogo e, se deu certo, leva o foco ao título da lista.
     $("#product-list-retry").addEventListener("click", async () => { if (await load() && alive()) listTitle.focus(); });
@@ -374,9 +350,7 @@ export async function mount(root, context = {}) {
         disposed = true;
         mutation.listeners.delete(syncMutation);
         createTrigger.removeEventListener("fs:hidden", returnFocusToRow);
-        $("#product-action-trigger").removeEventListener("fs:hidden", onActionDialogHidden);
         drawer.dispose();
-        actionModal?.dispose?.();
         window.disposeBackofficeRecordsPage?.(root);
     };
 }

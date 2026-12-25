@@ -156,9 +156,8 @@ html[data-role="admin"] .backoffice-list-page .fs-btn-primary > img {
     filter: var(--bo-icon-on-primary-filter);
 }
 
-/* ---------- Abas entre listas da mesma página (Pagamentos) ---------- */
-/* Controle segmentado como no Law: a aba ativa é preenchida em carvão. O Tabs do
-   Fokus Styles cuida de role, aria-selected, tabindex e setas; aqui só o visual.
+/* ---------- Abas da página (ficha) e da área (links entre as páginas de Cobrança) ---------- */
+/* Controle segmentado como no Law: a aba ativa é preenchida em carvão.
    Sem rolagem própria (que cortaria o anel de foco): em tela muito estreita as abas quebram linha. */
 html[data-role="admin"] .backoffice-list-page .fs-tabs.backoffice-list-tabs {
     display: inline-flex;
@@ -203,6 +202,287 @@ html[data-role="admin"] .backoffice-list-tabs .fs-nav-link.is-active {
 }
 html[data-role="admin"] .backoffice-list-tabs .fs-nav-link[hidden] {
     display: none;
+}
+
+/* ---------- Indicadores no alto da página ---------- */
+/* Números na fonte de título, como nos cartões do Law. */
+html[data-role="admin"] .backoffice-metrics {
+    display: grid;
+    /* container-page alinha os filhos à esquerda: sem largura, os cartões empilham. */
+    align-self: stretch;
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+    gap: 16px;
+    margin: 0;
+}
+html[data-role="admin"] .backoffice-metric {
+    padding: 16px 20px;
+    border: 1px solid var(--bo-line);
+    border-radius: var(--radius-card);
+    background: var(--bo-surface);
+}
+html[data-role="admin"] .backoffice-metric dt {
+    color: var(--bo-ink-soft);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+}
+html[data-role="admin"] .backoffice-metric dd {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 4px 0 0;
+}
+html[data-role="admin"] .backoffice-metric strong {
+    color: var(--bo-ink);
+    font-family: var(--font-display);
+    font-size: 32px;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    line-height: 36px;
+}
+html[data-role="admin"] .backoffice-metric span {
+    color: var(--bo-ink-muted);
+    font-size: 12px;
+    line-height: 16px;
+}
+
+/* Texto curto no lugar da tabela (carregando, vazia) e falha com "Tentar novamente", nas páginas em React. */
+html[data-role="admin"] .backoffice-list-note {
+    margin: 0;
+    padding: 4px 20px 16px;
+    color: var(--bo-ink-muted);
+    font-size: 13px;
+    line-height: 20px;
+}
+html[data-role="admin"] .backoffice-list-failure {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+}
+html[data-role="admin"] .backoffice-list-panel > .backoffice-list-failure {
+    padding: 4px 20px 16px;
+}
+html[data-role="admin"] .backoffice-list-toolbar + :is(.backoffice-list-note, .backoffice-list-failure) {
+    padding-top: 16px;
+}
+
+/* ---------- Peças das páginas em React ---------- */
+/* Ações do cabeçalho e abas da área. */
+html[data-role="admin"] .backoffice-list-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-self: flex-end;
+    gap: 8px;
+}
+html[data-role="admin"] .backoffice-area-tabs {
+    display: contents;
+}
+/* Campo de formulário fora da barra de filtros: rótulo em cima. */
+html[data-role="admin"] .backoffice-field {
+    display: grid;
+    gap: 6px;
+    min-width: 160px;
+    margin: 0;
+    color: var(--bo-ink-soft);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
+}
+html[data-role="admin"] .backoffice-field :is(.fs-form-select, .fs-form-control) {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 36px;
+    border: 1px solid var(--bo-control-line);
+    border-radius: var(--radius-control);
+    background-color: var(--bo-surface);
+    color: var(--bo-ink);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 400;
+}
+html[data-role="admin"] .backoffice-field .fs-form-control::placeholder {
+    color: var(--bo-ink-muted);
+    opacity: 1;
+}
+html[data-role="admin"] .backoffice-field textarea.fs-form-control {
+    height: auto;
+    min-height: 78px;
+    padding: 8px 12px;
+    line-height: 20px;
+    resize: vertical;
+}
+/* Link ou botão com cara de link dentro do texto e das tabelas. */
+html[data-role="admin"] .backoffice-link {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--bo-ink);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--bo-line);
+    text-underline-offset: 3px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+html[data-role="admin"] .backoffice-link:hover {
+    text-decoration-color: currentColor;
+}
+/* Filtros de um toque: botões que ficam pressionados, com a contagem ao lado do nome. */
+html[data-role="admin"] .backoffice-filters {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+html[data-role="admin"] .backoffice-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--bo-line);
+    border-radius: var(--radius-control);
+    background: var(--bo-surface);
+    color: var(--bo-ink);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+    cursor: pointer;
+    transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
+}
+html[data-role="admin"] .backoffice-filter:hover {
+    background: var(--bo-surface-subtle);
+}
+html[data-role="admin"] .backoffice-filter[aria-pressed="true"] {
+    border-color: var(--bo-ink);
+    background: var(--bo-ink);
+    color: var(--bo-surface);
+}
+html[data-role="admin"] .backoffice-filter span {
+    color: var(--bo-ink-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+html[data-role="admin"] .backoffice-filter[aria-pressed="true"] span {
+    color: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    html[data-role="admin"] .backoffice-filter {
+        transition: none;
+    }
+}
+
+/* Dois painéis lado a lado, o primeiro mais largo. */
+html[data-role="admin"] .backoffice-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    /* Os painéis não têm largura intrínseca (contenção de tamanho): a grade ocupa a página inteira. */
+    align-self: stretch;
+    align-items: start;
+    gap: 16px;
+}
+
+/* Listas de um painel: linha do tempo, itens com situação e pares de rótulo e valor. */
+html[data-role="admin"] :is(.backoffice-timeline, .backoffice-entries, .backoffice-facts) {
+    margin: 0;
+    padding: 0 20px 12px;
+    list-style: none;
+}
+html[data-role="admin"] :is(.backoffice-timeline, .backoffice-entries) > li,
+html[data-role="admin"] .backoffice-facts > div {
+    display: flex;
+    gap: 4px 16px;
+    padding: 10px 0;
+    border-top: 1px solid var(--bo-line-soft);
+    color: var(--bo-ink);
+    font-size: 13px;
+    line-height: 18px;
+}
+html[data-role="admin"] .backoffice-entries > li,
+html[data-role="admin"] .backoffice-facts > div {
+    align-items: flex-start;
+    justify-content: space-between;
+}
+/* O selo é mais alto que o texto: rótulo e valor dividem a mesma linha de base. */
+html[data-role="admin"] .backoffice-facts > div {
+    align-items: baseline;
+}
+html[data-role="admin"] .backoffice-timeline time {
+    flex: 0 0 128px;
+    color: var(--bo-ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+html[data-role="admin"] :is(.backoffice-timeline, .backoffice-entries) li > div,
+html[data-role="admin"] .backoffice-facts dd {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+html[data-role="admin"] :is(.backoffice-timeline, .backoffice-entries) li > div > span,
+html[data-role="admin"] .backoffice-facts dd > span,
+html[data-role="admin"] .backoffice-facts dt {
+    color: var(--bo-ink-muted);
+    font-weight: 400;
+}
+html[data-role="admin"] .backoffice-facts dd {
+    text-align: right;
+}
+html[data-role="admin"] .backoffice-timeline li[data-status="falhou"] strong {
+    color: var(--bo-danger-ink);
+}
+
+@media (max-width: 1100px) {
+    html[data-role="admin"] .backoffice-columns {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@media (max-width: 480px) {
+    html[data-role="admin"] .backoffice-timeline > li {
+        flex-direction: column;
+    }
+    html[data-role="admin"] .backoffice-timeline time {
+        flex-basis: auto;
+    }
+}
+
+@container backoffice-list (max-width: 719px) {
+    html[data-role="admin"] :is(.backoffice-timeline, .backoffice-entries, .backoffice-facts) {
+        padding-inline: 16px;
+    }
+}
+
+/* Matriz: o título da coluna quebra linha, e o que está incluído se destaca do que não está. */
+html[data-role="admin"] .backoffice-data-table .backoffice-matrix thead th {
+    padding-block: 8px;
+    vertical-align: bottom;
+    white-space: normal;
+}
+html[data-role="admin"] .backoffice-data-table .backoffice-matrix thead th small {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+html[data-role="admin"] .backoffice-data-table .backoffice-matrix td.backoffice-matrix__cell {
+    font-weight: 600;
+}
+html[data-role="admin"] .backoffice-data-table .backoffice-matrix td.backoffice-matrix__cell[data-included="false"] {
+    color: var(--bo-ink-muted);
+    font-weight: 400;
+}
+
+/* Em cartão, a linha lista só as colunas em que está incluída. */
+@container backoffice-list (max-width: 719px) {
+    html[data-role="admin"] .backoffice-data-table .backoffice-matrix tbody tr > td.backoffice-matrix__cell[data-included="false"] {
+        display: none;
+    }
 }
 
 /* ---------- Painel da lista: cabeçalho, filtros, tabela e rodapé ---------- */
@@ -322,10 +602,13 @@ html[data-role="admin"] .backoffice-list-toolbar .fs-input-group-subtle > .fs-fo
     border-radius: 0 var(--radius-control) var(--radius-control) 0;
 }
 html[data-role="admin"] .backoffice-list-toolbar .fs-input-group-subtle > .fs-input-group-text {
+    box-sizing: border-box;
     flex: 0 0 36px;
     width: 36px;
     min-width: 36px;
     height: var(--backoffice-list-control-height);
+    /* Sem isto vale o mínimo de 38px do Fokus Styles, e o ícone passa do campo. */
+    min-height: var(--backoffice-list-control-height);
     border: 1px solid var(--backoffice-list-control-line);
     border-right: 0;
     border-radius: var(--radius-control) 0 0 var(--radius-control);
@@ -1087,7 +1370,7 @@ html[data-role="admin"] .backoffice-list-drawer textarea.fs-form-control {
         font-size: 32px;
         line-height: 36px;
     }
-    /* Abas na largura toda: as três de Pagamentos cabem lado a lado até 320px. */
+    /* Abas na largura toda; as que não cabem passam para a linha de baixo. */
     html[data-role="admin"] .backoffice-list-page .fs-tabs.backoffice-list-tabs {
         display: flex;
         align-self: stretch;

@@ -290,27 +290,6 @@ class BackofficeSecurityTest extends TestCase
             ->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.code', 'TEST000');
     }
 
-    public function test_access_audit_filters_before_paginating_all_events(): void
-    {
-        $admin = $this->admin();
-        $oldId = PrefixedUlid::make('PAE');
-        DB::table('platform_audit_events')->insert([
-            'id' => $oldId, 'action' => 'backoffice.login_failed', 'actor_type' => 'platform_admin', 'reason' => 'Teste sintético',
-            'metadata' => json_encode(['status' => 'failed']), 'created_at' => now()->subDay(), 'expires_at' => now()->addDay(),
-        ]);
-        $rows = [];
-        for ($i = 0; $i < 2001; $i++) {
-            $rows[] = ['id' => PrefixedUlid::make('PAE'), 'action' => 'backoffice.login_succeeded',
-                'actor_type' => 'platform_admin', 'reason' => 'Teste sintético', 'metadata' => json_encode(['status' => 'success']),
-                'created_at' => now(), 'expires_at' => now()->addDay()];
-        }
-        foreach (array_chunk($rows, 100) as $chunk) {
-            DB::table('platform_audit_events')->insert($chunk);
-        }
-        $this->actingAs($admin, 'platform')->getJson('/api/backoffice/audit/access-control?status=failed')
-            ->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.id', $oldId);
-    }
-
     private function admin(): PlatformAdmin
     {
         return PlatformAdmin::create(['id' => PrefixedUlid::make('PAD'), 'name' => 'Equipe Fokus', 'email' => 'interno@example.test', 'password' => Hash::make('SenhaInterna!2026'), 'status' => 'ativo', 'platform_role_id' => PlatformRole::where('code', 'superadministrador')->value('id'), 'email_verified_at' => now()]);

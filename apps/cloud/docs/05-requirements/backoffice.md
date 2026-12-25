@@ -22,8 +22,8 @@ auditoria.
 
 - Login interno separado, exibido no cartão administrativo da home por `/?acesso=administrativo`.
 - Perfis internos `superadministrador` e `administrador_comercial`.
-- Dashboard com operacao comercial, governanca, risco e indicadores
-  financeiros.
+- Pagina inicial Hoje, com o que espera decisao, prazos proximos,
+  indicadores do mes e situacao dos servicos.
 - Administracao do catalogo comercial.
 - Administracao de vouchers.
 - Consulta e acoes controladas sobre assinaturas.
@@ -62,7 +62,7 @@ auditoria.
 | RF-BO-013 | Permitir criar, editar, pausar, arquivar e consultar uso de vouchers. | O sistema suporta `trial_free`, `percentage`, `fixed` e `commercial_credit`. Pausar, reativar, arquivar e excluir cabem so ao superadministrador; excluir exige voucher sem resgate e sem reserva. Um voucher pode usar um lote de códigos individuais, um por empresa (REI-798): gerar, ativar, descartar e revogar lote ou código cabem só ao superadministrador; listar lotes, baixar o relatório de situação e consultar um código exato exigem `platform.vouchers.manage`. O arquivo com os códigos é emitido uma única vez e o Fokus não guarda os códigos em claro. |
 | RF-BO-014 | Preservar snapshot no resgate de voucher. | O snapshot registra voucher, plano, preco-base, beneficio, desconto, preco final, periodo e empresa. |
 | RF-BO-015 | Permitir gestao comercial de empresas/clientes. | O Backoffice pode alterar plano, ciclo, valor final, limites, voucher, datas comerciais, observacoes e status comercial, alem do cadastro assistido do responsavel (razao social, nome, CPF e e-mail). |
-| RF-BO-016 | Exibir dashboard inicial com operacao comercial, governanca, risco e indicadores financeiros. | O painel mostra pendencias comerciais, eventos sensiveis, bloqueios, indicadores de assinatura e divergencias de pagamento. |
+| RF-BO-016 | Exibir pagina inicial com o que espera decisao, prazos proximos, indicadores do mes e situacao dos servicos. | Hoje mostra, conforme a permissao, cobranca, unidades do Law e acessos por ordem de prazo, e cada assunto abre o registro em que se resolve. Eventos sensiveis e bloqueios ficam na Trilha de auditoria e em Equipe e acessos. |
 | RF-BO-017 | Integrar indicadores financeiros com Mercado Pago e dados internos. | O indicador deve diferenciar dado interno, dado do gateway e divergencia detectada. |
 | RF-BO-018 | Conciliar divergencias de pagamento e recorrencia usando Mercado Pago como referencia prevalente. | Divergencias geram alerta e revisao manual; apenas superadministrador aplica correcao com origem, estado anterior, estado aplicado, motivo e auditoria. |
 | RF-BO-019 | Permitir consulta de auditoria conforme perfil interno. | Superadministrador ve auditoria completa; administrador comercial ve apenas eventos comerciais sob sua permissao. |

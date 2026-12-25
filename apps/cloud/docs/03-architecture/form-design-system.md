@@ -65,6 +65,10 @@ O comportamento de formulários permanece centralizado em
 `FokusForm.setLoading` e `FokusForm.clear`. A migração visual para os
 componentes `fs-*` não deve criar uma segunda implementação de validação.
 
+O aviso de um campo aparece quando a pessoa sai dele e some assim que o valor fica
+válido. Quem sai para um botão está cancelando ou enviando: nesse caso o campo não é
+conferido na saída, porque o aviso deslocaria o botão durante o clique.
+
 ## Checklist de contrato
 
 - [ ] Todo controle possui label associado ou nome acessível justificado.
