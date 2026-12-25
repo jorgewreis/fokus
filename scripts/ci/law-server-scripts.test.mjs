@@ -98,7 +98,7 @@ test('production uses the Cloud address that does not redirect', () => {
 });
 
 /** Roda conferir-copias.sh sobre um servidor de mentira. `copies`: banco -> cópias, da mais nova à mais antiga (uma por dia). */
-function checkCopies(context, copies, { running = true } = {}) {
+function checkCopies(context, copies, { running = true, shared = {}, live = [], site = 'site' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'fokus-copias-'));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
   const at = (...parts) => { const path = join(dir, ...parts); mkdirSync(path, { recursive: true }); return path; };
@@ -106,13 +106,27 @@ function checkCopies(context, copies, { running = true } = {}) {
   at('var');
   writeFileSync(join(at('bin'), 'id'), '#!/bin/sh\necho 0\n', { mode: 0o755 });
   if (running) {
-    writeFileSync(join(at('proc', '321'), 'comm'), 'mysqld\n');
+    // O nome do processo pode variar: a procura é pelo programa em execução.
+    writeFileSync(join(at('proc', '321'), 'comm'), 'main\n');
+    symlinkSync('/usr/sbin/mysqld', join(dir, 'proc', '321', 'exe'));
     symlinkSync(at('dados'), join(dir, 'proc', '321', 'cwd'));
+    at('dados', 'mysql');
   }
   for (const [database, contents] of Object.entries(copies)) {
     if (running) writeFileSync(join(at('dados', database), 't.ibd'), '');
     contents.forEach((content, days) => {
-      const file = join(at('home', 'site', 'backups', 'databases', database, `dia-${days}`), 'copia.sql.gz');
+      const file = join(at('home', site, 'backups', 'databases', database, `dia-${days}`), 'copia.sql.gz');
+      if (site === 'dois') writeFileSync(join(at('home', 'outro', 'backups', 'databases', database, 'dia-0'), 'copia.sql.gz'), gzipSync(content));
+      writeFileSync(file, gzipSync(content));
+      const stamp = Date.now() / 1000 - days * 86400 - 60;
+      utimesSync(file, stamp, stamp);
+    });
+  }
+  for (const name of live) writeFileSync(join(at('dados', name), 't.ibd'), '');
+  for (const [name, contents] of Object.entries(shared)) {
+    contents.forEach((content, days) => {
+      const day = `2026-12-2${5 - days}`;
+      const file = join(at('home', 'site', 'backups', 'databases', 'common', day), `${name}_${day}_03-15.sql.gz`);
       writeFileSync(file, gzipSync(content));
       const stamp = Date.now() / 1000 - days * 86400 - 60;
       utimesSync(file, stamp, stamp);
@@ -201,4 +215,26 @@ test('a copy that runs too long is stopped with everything it started', (context
   assert.match(run.stdout, /passou do prazo e foi interrompida[^]*a cópia de agora falhou/);
   spawnSync('sleep', ['4.5']);
   assert.equal(existsSync(join(run.dir, 'home/site/backups/databases/alfa/hoje/alfa.sql.gz.tarde')), false);
+});
+
+test('databases that share a backup folder are checked one by one', (context) => {
+  const output = checkCopies(context, { alfa: [COMPLETE] }, { shared: { beta: [COMPLETE, COMPLETE], gama_2: ['', COMPLETE] } });
+  assert.match(output, /common\/beta \(banco não existe mais\)\n.*\n {3}inteira, 2 guardadas/);
+  assert.match(output, /common\/gama_2 \(banco não existe mais\)\n.*\n {3}INCOMPLETA, 2 guardadas\n {3}última inteira: \d/);
+});
+
+test('the first backup of several live databases in one folder still belongs to each of them', (context) => {
+  const live = ['um', 'dois', 'tres', 'quatro'];
+  const output = checkCopies(context, {}, { live, shared: Object.fromEntries(live.map((name) => [name, [COMPLETE]])) });
+  for (const name of live) assert.match(output, new RegExp(`^${name}\\n.*\\n {3}inteira, 1 guardada$`, 'm'));
+  assert.doesNotMatch(output, /SEM NENHUMA CÓPIA|common/);
+  assert.match(output, /todas as cópias em dia e inteiras/);
+});
+
+test('a database keeps its name with a date in it, and when two sites hold its backups', (context) => {
+  const dated = checkCopies(context, {}, { live: ['cliente_20240101'], shared: { cliente_20240101: [COMPLETE, COMPLETE] } });
+  assert.match(dated, /^cliente_20240101\n.*\n {3}inteira, 2 guardadas$/m);
+  const twice = checkCopies(context, { alfa: [COMPLETE] }, { site: 'dois' });
+  assert.match(twice, /^alfa\n.*\n {3}inteira, 2 guardadas$/m);
+  for (const output of [dated, twice]) assert.match(output, /todas as cópias em dia e inteiras/);
 });
