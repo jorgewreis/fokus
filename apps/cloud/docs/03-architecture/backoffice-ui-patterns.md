@@ -637,8 +637,8 @@ foco, basta o âmbar ou o contorno atingir 3:1. Tabela gerada com
 Hoje (`/backoffice/painel`), a Ficha da empresa (`/backoffice/empresa?id=...`), a Fila de trabalho da
 Cobrança (`/backoffice/cobranca`), os Módulos por plano (`/backoffice/catalogo`) e
 as Publicações (`/backoffice/publicacoes`) do Catálogo e o Suporte, os Administradores,
-os Papéis e as Sessões de Equipe e acessos e a Saúde, a Trilha de auditoria e os Eventos
-do sistema de Auditoria e saúde são escritos em React e TypeScript. As regras
+os Papéis e as Sessões de Equipe e acessos e a Saúde, a Trilha de auditoria, os Eventos
+do sistema e os Avisos no Law de Auditoria e saúde são escritos em React e TypeScript. As regras
 das próximas são as mesmas:
 
 - O código fica em `resources/js/backoffice/<página>/`, e a entrada

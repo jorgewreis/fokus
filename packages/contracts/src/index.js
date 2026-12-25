@@ -2133,6 +2133,7 @@ export function lawProfileMayHold(baseRole, permission) {
  */
 export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'access_lifecycle', 'test']);
 export const LAW_NOTICE_PREFERENCE_TYPES = Object.freeze([...LAW_SYSTEM_NOTICE_TYPES, 'tasks']);
+export const LAW_PLATFORM_NOTICE_KINDS = Object.freeze(['manutencao', 'instabilidade', 'comunicado']);
 export const LAW_NOTICE_CHANNELS = Object.freeze(['email', 'telegram', 'whatsapp']);
 export const LAW_NOTICE_FREQUENCIES = Object.freeze(['immediate', 'digest', 'off']);
 export const LAW_NOTICE_TYPE_LABELS = Object.freeze({

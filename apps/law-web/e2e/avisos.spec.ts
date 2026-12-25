@@ -64,3 +64,33 @@ test('keeps the bell panel inside the phone screen', async ({ page }) => {
   expect(box.x).toBeGreaterThanOrEqual(0);
   expect(box.x + box.width).toBeLessThanOrEqual(390);
 });
+
+// Avisos escritos no Fokus Cloud (Jorge, 24/12/2026): faixa acima do topo, em todas as telas, só no período marcado.
+test('shows the notices from the Cloud above the top bar on every screen, without counting them as unread', async ({ page }) => {
+  const platform = [
+    { id: 'LNT_1', kind: 'manutencao', message: 'O sistema fica fora do ar hoje, das 22h às 23h.' },
+    { id: 'LNT_2', kind: 'comunicado', message: 'Texto sintético de um comunicado.' },
+  ];
+  await mockApi(page, { ...replies, 'GET /notices': { status: 200, body: { unread: 0, tasksUnread: 0, notices: [], platform } } });
+  for (const width of [360, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(width === 360 ? '/expedicoes/tarefas' : '/sistema/notificacoes');
+    const notice = page.getByText('Manutenção programada. O sistema fica fora do ar hoje, das 22h às 23h.');
+    await expect(notice).toBeVisible();
+    await expect(page.getByText('Comunicado. Texto sintético de um comunicado.')).toBeVisible();
+    const [banner, bar] = [(await notice.boundingBox())!, (await page.getByRole('banner').boundingBox())!];
+    expect(banner.y + banner.height).toBeLessThanOrEqual(bar.y);
+    const band = (await page.locator('.platform-notice').first().boundingBox())!;
+    expect(band.x).toBeGreaterThanOrEqual(8);
+    expect(band.x + band.width).toBeLessThanOrEqual(width - 8);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect(page.getByRole('button', { name: 'Avisos, nenhum novo' })).toBeVisible();
+  }
+});
+
+test('leaves no gap at the top without a notice', async ({ page }) => {
+  await mockApi(page, replies);
+  await page.goto('/expedicoes/tarefas');
+  await expect(page.getByRole('button', { name: 'Avisos, 1 novo' })).toBeVisible();
+  await expect(page.locator('.platform-notices')).toBeHidden();
+});

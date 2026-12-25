@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\LawCaseController;
 use App\Http\Controllers\Api\LawCompanyProfileController;
 use App\Http\Controllers\Api\LawContactController;
 use App\Http\Controllers\Api\LawHearingController;
+use App\Http\Controllers\Api\LawNoticeController;
 use App\Http\Controllers\Api\LawNotificationController;
 use App\Http\Controllers\Api\LawServicePeopleController;
 use App\Http\Controllers\Api\LawShellController;
@@ -359,6 +360,13 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::get('/health', [PlatformHealthController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_all');
     Route::get('/health/law', [PlatformHealthController::class, 'law'])->middleware([EnsurePlatformPermission::class.':platform.audit.view_all', 'throttle:30,1']);
     Route::post('/health/law-units/resend', [PlatformHealthController::class, 'resend'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:5,1']);
+    // Avisos na faixa do topo do Fokus Law.
+    Route::middleware(EnsurePlatformPermission::class.':platform.notices.manage')->prefix('law-notices')->group(function (): void {
+        Route::get('/', [LawNoticeController::class, 'index']);
+        Route::get('/companies', [LawNoticeController::class, 'companies']);
+        Route::post('/', [LawNoticeController::class, 'store'])->middleware('throttle:10,1,law-notices');
+        Route::post('/{notice}/end', [LawNoticeController::class, 'end'])->middleware('throttle:10,1,law-notices');
+    });
     // Trilha de auditoria: os acessos são só do superadministrador, conferido no controlador.
     Route::get('/audit', [PlatformAuditTrailController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
     Route::get('/audit/export', [PlatformAuditTrailController::class, 'export'])->middleware([EnsurePlatformPermission::class.':platform.audit.view_commercial', 'throttle:10,1']);

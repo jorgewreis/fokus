@@ -17,7 +17,9 @@ const GLOBAL_TABLES = ['law_sessions', 'law_support_sessions', 'law_consumed_oid
   // Execuções do arquivamento da auditoria (REI-839): job entre unidades, sem dado de unidade.
   'law_audit_archive_runs',
   // Contadores do limite de requisições (REI-845): chave em hash, sem unidade.
-  'law_rate_limit_buckets'];
+  'law_rate_limit_buckets',
+  // Avisos do Cloud para a faixa do topo: da plataforma, com as unidades que os veem na própria linha.
+  'law_platform_notices'];
 /** Fragmentos interpolados que carregam o escopo (WHERE organization_id = ? AND unit_id = ? ...). */
 const SCOPE_FRAGMENTS = ['${byPerson}', '${where}', '${where.sql}'];
 /** Rotinas que percorrem todas as unidades de propósito; cada uma localiza a linha pelo identificador próprio já reservado. */

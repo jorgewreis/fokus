@@ -16,13 +16,16 @@ export const SERVICES: Record<string, [name: string, note: string]> = {
     lead_uso: ['Fokus Lead: uso', 'Recebido uma vez por dia'],
 };
 
+/** O mesmo nome que a faixa mostra no Law. */
+export const NOTICE_KINDS: Record<string, string> = { manutencao: 'Manutenção programada', instabilidade: 'Instabilidade', comunicado: 'Comunicado' };
+
 const ACTORS: Record<string, string> = { customer: 'Pessoa da empresa', anonymous: 'Não identificado', gateway: 'Mercado Pago', system: 'Rotina do sistema' };
 export const actorName = ({ actor, actor_type: type }: Pick<TrailEvent, 'actor' | 'actor_type'>) => actor ?? ACTORS[type] ?? 'Conta removida';
 
 export const CHANNELS: Record<string, string> = { scheduler: 'Rotina agendada', webhook: 'Aviso do Mercado Pago', cli: 'Comando interno', http: 'Requisição ao servidor' };
 
 const ENTITIES: Record<string, string> = {
-    billing_checkout_attempt: 'Tentativa de cobrança', catalog_publication: 'Publicação do catálogo', company: 'Empresa', company_membership: 'Vínculo com a empresa', law_unit: 'Unidade', module: 'Módulo',
+    billing_checkout_attempt: 'Tentativa de cobrança', catalog_publication: 'Publicação do catálogo', company: 'Empresa', company_membership: 'Vínculo com a empresa', law_notice: 'Aviso no Law', law_unit: 'Unidade', module: 'Módulo',
     payment: 'Pagamento', payment_reconciliation_alert: 'Divergência', plan: 'Plano', platform_admin: 'Administrador', platform_support_session: 'Acesso de suporte', product: 'Produto',
     product_interest: 'Interessado', refund_request: 'Reembolso', subscription: 'Assinatura', support_ticket: 'Chamado', usage_ingestion_credential: 'Credencial de uso', user: 'Usuário',
     voucher: 'Voucher', voucher_code_batch: 'Lote de códigos',
@@ -33,7 +36,7 @@ const FIELDS: Record<string, string> = {
     active: 'Ativo', amount: 'Valor', available_standalone: 'Vendido separado', base_amount: 'Valor de base', base_name: 'Nome base', benefit_duration: 'Duração do benefício', benefit_ends_at: 'Fim do benefício', capability_codes: 'Funções', capability_custom_names: 'Nomes das funções', category: 'Categoria', code: 'Código',
     commercial_content: 'Texto comercial', commercial_description: 'Descrição comercial', context_code: 'Contexto', deactivated_at: 'Desativação', dependency_ids: 'Módulos exigidos', description: 'Descrição', discount_amount: 'Desconto', discount_type: 'Tipo de desconto',
     discount_value: 'Valor do desconto', display_order: 'Ordem de exibição', email: 'E-mail', ends_at: 'Fim', featured: 'Destaque', fields: 'Campos alterados', grace_ends_at: 'Fim da tolerância', impact: 'Alcance', incompatibility_ids: 'Módulos incompatíveis',
-    internal_status: 'Situação no Cloud', law_unit_id: 'Unidade', legal_name: 'Razão social', locked_until: 'Bloqueio até', manual_blocked_at: 'Bloqueio pela equipe', mercado_pago_status: 'Situação no Mercado Pago',
+    internal_status: 'Situação no Cloud', kind: 'Tipo', law_unit_id: 'Unidade', legal_name: 'Razão social', locked_until: 'Bloqueio até', manual_blocked_at: 'Bloqueio pela equipe', mercado_pago_status: 'Situação no Mercado Pago', message: 'Texto',
     module_code: 'Código do módulo', module_ids: 'Módulos', monthly_amount: 'Valor mensal', monthly_price: 'Preço mensal', name: 'Nome', notes: 'Observações', origin: 'Origem', personalizations: 'Personalizações', plan_id: 'Plano', price_is_estimate: 'Preço estimado', product_id: 'Produto', public_name: 'Nome público',
     published_version: 'Versão publicada', redemption_limit: 'Limite de resgates', redemption_limit_per_company: 'Limite por empresa', refund_amount: 'Valor do reembolso', role: 'Papel', role_id: 'Papel',
     segment: 'Segmento', segments: 'Segmentos', starts_at: 'Início', status: 'Situação', subscription_id: 'Assinatura', system: 'Sistema', technical_description: 'Descrição técnica', trade_name: 'Nome fantasia', type: 'Tipo',

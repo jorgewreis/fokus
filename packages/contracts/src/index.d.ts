@@ -1749,6 +1749,16 @@ export interface LawNoticeBell {
   notices: LawSystemNotice[];
   /** Avisos de tarefas não lidos, somados de todos os espaços; nulo para quem não lê tarefas. */
   tasksUnread: number | null;
+  /** Avisos do Fokus Cloud no período marcado, para a faixa do topo. */
+  platform: LawPlatformNotice[];
+}
+/** Aviso escrito pela equipe do Fokus Cloud: manutenção, instabilidade ou comunicado. */
+export type LawPlatformNoticeKind = 'manutencao' | 'instabilidade' | 'comunicado';
+export declare const LAW_PLATFORM_NOTICE_KINDS: readonly LawPlatformNoticeKind[];
+export interface LawPlatformNotice {
+  id: string;
+  kind: LawPlatformNoticeKind;
+  message: string;
 }
 export interface LawNoticePreference {
   type: LawNoticePreferenceType;

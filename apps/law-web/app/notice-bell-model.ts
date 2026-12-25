@@ -2,6 +2,8 @@ import { LAW_NOTICE_FREQUENCIES, lawNoticeFrequencyAllowed, type LawNoticeChanne
 
 // Textos do sino de avisos (REI-840), fora do componente para os testes.
 export const BELL_PATH = '/notices';
+/** O sino e a faixa de avisos do Cloud leem a mesma consulta, a cada minuto. */
+export const BELL_REFRESH_MS = 60_000;
 
 export const CHANNEL_LABELS: Record<LawNoticeChannel, string> = { email: 'E-mail', telegram: 'Telegram', whatsapp: 'WhatsApp' };
 export const FREQUENCY_LABELS: Record<LawNoticeFrequency, string> = { immediate: 'Na hora', digest: 'Resumo do dia', off: 'Desligado' };

@@ -123,6 +123,11 @@ function originAllowedColumns(): array
             'resolution' => ['varchar(1000)', 'YES'], 'opened_by_platform_admin_id' => ['char(30)', 'NO'],
             'resolved_by_platform_admin_id' => ['char(30)', 'YES'], 'opened_at' => ['timestamp', 'NO'], 'resolved_at' => ['timestamp', 'YES'],
         ],
+        'law_notices' => [
+            'id' => ['char(30)', 'NO'], 'kind' => ['varchar(16)', 'NO'], 'message' => ['varchar(240)', 'NO'], 'company_id' => ['char(30)', 'YES'],
+            'starts_at' => ['datetime', 'NO'], 'ends_at' => ['datetime', 'NO'], 'ended_at' => ['datetime', 'YES'], 'created_by_platform_admin_id' => ['char(30)', 'NO'],
+            'ended_by_platform_admin_id' => ['char(30)', 'YES'], 'created_at' => ['datetime', 'NO'], 'delivered_hash' => ['char(64)', 'YES'], 'delivered_at' => ['datetime', 'YES'],
+        ],
         'platform_health_signals' => [
             'code' => ['varchar(80)', 'NO'], 'last_run_at' => ['timestamp', 'YES'], 'last_success_at' => ['timestamp', 'YES'],
             'last_failure_at' => ['timestamp', 'YES'], 'expected_by' => ['timestamp', 'YES'],
@@ -289,7 +294,7 @@ function originAssertSchemaDelta(array $before, array $after, bool $reversed = f
         return ['scope' => 'Exact origin metadata contract requires MySQL; SQLite exercises functional compatibility only'];
     }
     $rei60 = originRei60Schema();
-    $newTables = $reversed ? [] : ['company_idempotency_requests', 'interest_product_index', 'interest_product_index_state', 'law_access_review_items', 'law_access_reviews', 'law_beta_applications', 'law_case_publication_reviews', 'law_contact_import_batches', 'law_task_events', 'law_tasks', 'law_unit_bond_policies', 'law_unit_deliveries', 'oidc_authorization_codes', 'oidc_mfa_recovery_requests', 'oidc_recovery_codes', 'platform_admin_sessions', 'platform_health_failures', 'platform_health_signals', 'platform_mfa_reset_tokens', 'platform_session_authorities', 'support_tickets', 'usage_ingestion_credentials', 'voucher_code_batches', 'voucher_codes'];
+    $newTables = $reversed ? [] : ['company_idempotency_requests', 'interest_product_index', 'interest_product_index_state', 'law_access_review_items', 'law_access_reviews', 'law_beta_applications', 'law_case_publication_reviews', 'law_contact_import_batches', 'law_notices', 'law_task_events', 'law_tasks', 'law_unit_bond_policies', 'law_unit_deliveries', 'oidc_authorization_codes', 'oidc_mfa_recovery_requests', 'oidc_recovery_codes', 'platform_admin_sessions', 'platform_health_failures', 'platform_health_signals', 'platform_mfa_reset_tokens', 'platform_session_authorities', 'support_tickets', 'usage_ingestion_credentials', 'voucher_code_batches', 'voucher_codes'];
     $added = [];
     foreach ($after['columns'] as $row) {
         if (! in_array($row, $before['columns'], true)) {

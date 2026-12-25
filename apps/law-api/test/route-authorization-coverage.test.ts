@@ -47,6 +47,7 @@ const intentionallyUnguarded = new Set([
   'POST /internal/unit-consultation-status',
   // Unidades ativas do Law, pelo nome, para o Fokus Cloud ligar uma unidade da empresa, com a mesma assinatura.
   'POST /internal/unit-directory',
+  'POST /internal/platform-notices',
 ]);
 
 function routeBlocks(source: string): Array<{ key: string; block: string; source: string }> {

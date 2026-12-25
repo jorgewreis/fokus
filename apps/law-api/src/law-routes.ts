@@ -46,6 +46,7 @@ import { registerSupportTicketAccessesRoute } from './support-ticket-accesses.js
 import { registerUnitAuditRoutes } from './unit-audit.js';
 import { registerUnitConsultationStatusRoute } from './unit-consultation-status.js';
 import { registerUnitDirectoryRoute } from './unit-directory.js';
+import { registerPlatformNoticeRoute } from './platform-notices.js';
 import { registerUnitPolicyRoutes } from './unit-policies.js';
 import { registerUnitSummaryIngestRoute, registerUnitSummaryRoutes } from './unit-summary.js';
 
@@ -120,6 +121,7 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
     registerSupportTicketAccessesRoute(app, database, { ...deps.unitProjection, accessLimit: deps.unitProjection.supportAccessLimit });
     registerUnitConsultationStatusRoute(app, database, { ...deps.unitProjection, workerEnabled: (deps.integrations?.refresh.workerIntervalMs ?? 0) > 0 });
     registerUnitDirectoryRoute(app, database, deps.unitProjection);
+    registerPlatformNoticeRoute(app, database, deps.unitProjection);
   }
   registerUnitSummaryRoutes(app, database, deps.portalUrl);
   registerUnitPolicyRoutes(app, database);

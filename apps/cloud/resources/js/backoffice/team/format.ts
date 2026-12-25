@@ -49,7 +49,7 @@ export const PERMISSIONS: [group: string, items: Record<string, string>][] = [
     ['Geral', { 'platform.access': 'Entrar no backoffice', 'platform.dashboard.view': 'Consultar o painel' }],
     ['Clientes', {
         'platform.companies.view': 'Consultar empresas', 'platform.companies.manage': 'Gerir empresas', 'platform.users.view': 'Consultar usuários',
-        'platform.product_interests.manage': 'Gerir interessados', 'platform.law_support': 'Entrar como suporte no Fokus Law',
+        'platform.product_interests.manage': 'Gerir interessados', 'platform.law_support': 'Entrar como suporte no Fokus Law', 'platform.notices.manage': 'Publicar avisos no Fokus Law',
     }],
     ['Cobrança', {
         'platform.subscriptions.manage': 'Gerir assinaturas', 'platform.payments.view': 'Consultar pagamentos', 'platform.vouchers.manage': 'Gerir vouchers',

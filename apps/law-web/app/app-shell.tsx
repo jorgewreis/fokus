@@ -28,6 +28,7 @@ import {
 } from '../lib/law-api';
 import { activeProfileLabel, ProfileSwitcher, ProfileSwitchNotice, releaseActiveProfile } from './profile-switcher';
 import { NoticeBell } from './notice-bell';
+import { PlatformNotices } from './platform-notices';
 import { LawSessionContext, type LawSessionContextValue } from './session-context';
 import { lockedModules, visibleModules, type LegacyOptions, type ModuleId, type PlanAvailability } from './modules';
 import { MODULE_SWITCH } from './navigation/nav-item';
@@ -146,6 +147,7 @@ function SessionShell({ pathname, initialSession, initialTheme, initialRail, chi
         name: userName, role, unit: ready.session.unitName ?? 'Unidade sem nome cadastrado',
         authorization: ready.authorization, logout, leaving,
       } : undefined}
+      notices={ready && !ready.session.support && <PlatformNotices />}
       user={ready && (
         <div className="app-topbar__user">
           {/* Central de avisos (REI-840): no shell, independente de módulo, e junto do perfil para não se separar dele
@@ -209,9 +211,9 @@ export function useModuleLocks(enabled: boolean): ReadonlyMap<ModuleId, string> 
   return lockedModules(enabled ? summary.data?.availability ?? null : null);
 }
 
-type FrameProps = { pathname: string; initialRail?: boolean; unit: string | null; user?: ReactNode; identity?: NavIdentity; permissions?: readonly string[]; children: ReactNode };
+type FrameProps = { pathname: string; initialRail?: boolean; unit: string | null; user?: ReactNode; notices?: ReactNode; identity?: NavIdentity; permissions?: readonly string[]; children: ReactNode };
 
-function Frame({ pathname, initialRail, unit, user, identity, permissions = [], children }: FrameProps) {
+function Frame({ pathname, initialRail, unit, user, notices, identity, permissions = [], children }: FrameProps) {
   const whiteSurface = pathname.startsWith('/sistema/usuarios') || pathname.startsWith('/sistema/perfis') || pathname.startsWith('/sistema/agenda');
   const dark = useTheme().resolved === 'dark';
   const shell = useRef<HTMLDivElement>(null);
@@ -240,6 +242,7 @@ function Frame({ pathname, initialRail, unit, user, identity, permissions = [], 
           <NavPanel pathname={pathname} modules={modules} identity={identity} initialRail={initialRail} />
         </aside>
         <div className="app-column">
+          {notices}
           <header className="app-topbar law-glass">
             <button type="button" className="app-menu-button" aria-label="Abrir menu de navegação" aria-haspopup="dialog" aria-controls="mobile-navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Icon name="menu" size={22} /></button>
             <Link className="brand-lockup" href="/" aria-label="Fokus Law, início">

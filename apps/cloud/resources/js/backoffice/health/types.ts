@@ -83,3 +83,18 @@ export interface SystemEvent {
     correlation_id: string | null;
     created_at: string;
 }
+
+export interface LawNotice {
+    id: string;
+    kind: string;
+    message: string;
+    company: { id: string; name: string } | null;
+    starts_at: string;
+    ends_at: string;
+    state: 'agendado' | 'no_ar' | 'encerrado';
+    /** O Law ainda não confirmou a última mudança; o Cloud repete o envio a cada 5 minutos. */
+    awaiting_law: boolean;
+    created_by: string | null;
+    ended_by: string | null;
+}
+export interface NoticeCompany { id: string; name: string; units: number }

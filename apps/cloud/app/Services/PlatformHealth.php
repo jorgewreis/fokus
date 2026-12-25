@@ -20,6 +20,7 @@ final class PlatformHealth
         'law:sync-case-datajud' => ['Consultas ao DataJud', 'A cada 15 minutos'],
         'law:sync-case-djen' => ['Publicações do DJEN', 'A cada 15 minutos'],
         'law:project-unit-summaries' => ['Envio de plano e módulos ao Law', 'A cada 15 minutos'],
+        'law:send-notices' => ['Entrega dos avisos no topo do Law', 'A cada 5 minutos'],
         'law:expire-memberships' => ['Fim do prazo de acesso ao Law', 'A cada hora'],
         'law:access-reviews' => ['Revisão periódica de acessos', 'Uma vez por dia'],
         'law:sync-contact-age-tags' => ['Etiquetas de idade dos contatos', 'Uma vez por dia'],
