@@ -183,6 +183,8 @@ Ensaio de restauração: `bash restore-dev-database.sh /var/backups/fokus-law/<a
 
 `conferir-copias.sh`, como root, mostra a última cópia de cada banco do servidor, inclusive as do CloudPanel, e diz se está em dia e inteira. Só lê, não usa senha e não mostra conteúdo.
 
+`copiar-agora.sh`, como root, executa na hora o mesmo comando que o CloudPanel agenda para a madrugada, sem apagar as cópias antigas, e chama a conferência acima. Serve para provar que a cópia automática funciona depois de mudar a senha guardada no painel.
+
 ## 11. Ambientes: DEV e produção (REI-688)
 
 Os dois ambientes usam o mesmo workflow reutilizável `.github/workflows/law-deploy.yml`. Os pushes relevantes em `develop` publicam o DEV; pushes relevantes em `main` publicam produção somente depois de comprovar o mesmo conteúdo ensaiado no DEV e CI aplicável verde. `workflow_dispatch` continua para publicação/reversão manual. Não há staging (decisão de 13/12/2026). Se a árvore de um merge em `main` divergir da árvore do SHA ensaiado, o gate interrompe a publicação.

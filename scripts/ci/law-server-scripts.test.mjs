@@ -148,3 +148,49 @@ test('without the list of databases every bad backup still counts, and none is c
   assert.match(output, /a última cópia de alfa está incompleta/);
   assert.doesNotMatch(output, /não existe mais/);
 });
+
+/** Roda copiar-agora.sh com um agendamento e um `runuser` de mentira. */
+function copyNow(context, schedule, panel) {
+  const dir = mkdtempSync(join(tmpdir(), 'fokus-copiar-'));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
+  const target = join(dir, 'home', 'site', 'backups', 'databases', 'alfa', 'hoje');
+  for (const path of ['bin', 'cron', 'var', 'dados/alfa', 'proc']) mkdirSync(join(dir, path), { recursive: true });
+  mkdirSync(target, { recursive: true });
+  writeFileSync(join(dir, 'cron', 'clp'), schedule);
+  writeFileSync(join(dir, 'dados', 'alfa', 't.ibd'), '');
+  writeFileSync(join(dir, 'bin', 'id'), '#!/bin/sh\necho 0\n', { mode: 0o755 });
+  writeFileSync(join(dir, 'bin', 'runuser'), `#!/bin/sh\nshift 3\n[ "$1" = /bin/sh ] && echo "$3" > '${dir}/comando'\n${panel(join(target, 'alfa.sql.gz'))}\n`, { mode: 0o755 });
+  const run = spawnSync('bash', [script('copiar-agora.sh')], { encoding: 'utf8', input: '', env: {
+    PATH: `${join(dir, 'bin')}:${process.env.PATH}`, HOMES: join(dir, 'home'), CRON_DIR: join(dir, 'cron'),
+    VAR_BACKUPS: join(dir, 'var'), ROOT_MAIL: join(dir, 'mail'), PROC_DIR: join(dir, 'proc'), MYSQL_DIR: join(dir, 'dados'),
+  } });
+  const command = join(dir, 'comando');
+  return { ...run, command: existsSync(command) ? readFileSync(command, 'utf8').trim() : null };
+}
+
+const SCHEDULE = "15 3 * * * clp /usr/bin/bash -c \"/usr/bin/clpctl db:backup --ignoreDatabases='x' --databases=all --retentionPeriod=7\" &> /dev/null\n";
+
+test('copying now runs the scheduled command, waits for it and keeps the old backups', (context) => {
+  const run = copyNow(context, SCHEDULE, (file) => `printf '%s\\n' '-- Dump completed on x' | gzip > '${file}'`);
+  assert.equal(run.command, "/usr/bin/bash -c \"/usr/bin/clpctl db:backup --ignoreDatabases='x' --databases=all --retentionPeriod=3650\"");
+  assert.match(run.stdout, /Cópias novas: 1/);
+  assert.match(run.stdout, /todas as cópias em dia e inteiras/);
+});
+
+test('copying now reports the MySQL error number and never the panel answer', (context) => {
+  const run = copyNow(context, SCHEDULE, (file) => `printf '' | gzip > '${file}'; echo "mysqldump -psegredo: Got error: 1045: Access denied"`);
+  assert.match(run.stdout, /Erro do MySQL: 1045/);
+  assert.doesNotMatch(run.stdout + run.stderr, /segredo/);
+  assert.match(run.stdout, /RESULTADO: ATENÇÃO/);
+});
+
+test('copying now does nothing when it cannot protect the old backups', (context) => {
+  for (const schedule of ['', '#' + SCHEDULE, SCHEDULE.replace(' --retentionPeriod=7', '')]) {
+    const run = copyNow(context, schedule, () => 'true');
+    assert.equal(run.status, 1);
+    assert.equal(run.command, null);
+  }
+  const empty = copyNow(context, SCHEDULE, () => 'exit 1');
+  assert.equal(empty.status, 1);
+  assert.match(empty.stdout, /Nenhuma cópia nova[^]*alfa\n {3}SEM NENHUMA CÓPIA[^]*a cópia de agora falhou/);
+});
