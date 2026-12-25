@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -95,4 +95,56 @@ test('production uses the Cloud address that does not redirect', () => {
   for (const name of ['site-producao.sh', 'login-producao.sh', 'prepare-server.sh', 'provision-member.sh', 'README.md']) {
     assert.doesNotMatch(readFileSync(script(name), 'utf8'), /CLOUD_ISSUER\W{1,5}https:\/\/fokuscloud/, name);
   }
+});
+
+/** Roda conferir-copias.sh sobre um servidor de mentira. `copies`: banco -> cópias, da mais nova à mais antiga (uma por dia). */
+function checkCopies(context, copies, { running = true } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'fokus-copias-'));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
+  const at = (...parts) => { const path = join(dir, ...parts); mkdirSync(path, { recursive: true }); return path; };
+  writeFileSync(join(at('cron'), 'clp'), '15 3 * * * clp clpctl db:backup --databases=all --retentionPeriod=7\n');
+  at('var');
+  writeFileSync(join(at('bin'), 'id'), '#!/bin/sh\necho 0\n', { mode: 0o755 });
+  if (running) {
+    writeFileSync(join(at('proc', '321'), 'comm'), 'mysqld\n');
+    symlinkSync(at('dados'), join(dir, 'proc', '321', 'cwd'));
+  }
+  for (const [database, contents] of Object.entries(copies)) {
+    if (running) writeFileSync(join(at('dados', database), 't.ibd'), '');
+    contents.forEach((content, days) => {
+      const file = join(at('home', 'site', 'backups', 'databases', database, `dia-${days}`), 'copia.sql.gz');
+      writeFileSync(file, gzipSync(content));
+      const stamp = Date.now() / 1000 - days * 86400 - 60;
+      utimesSync(file, stamp, stamp);
+    });
+  }
+  return spawnSync('bash', [script('conferir-copias.sh')], { encoding: 'utf8', input: '', env: {
+    PATH: `${join(dir, 'bin')}:${process.env.PATH}`, HOMES: join(dir, 'home'), CRON_DIR: join(dir, 'cron'),
+    VAR_BACKUPS: join(dir, 'var'), ROOT_MAIL: join(dir, 'mail'), PROC_DIR: join(dir, 'proc'),
+    ...(running ? {} : { MYSQL_DIR: join(dir, 'nao-existe') }),
+  } }).stdout;
+}
+
+const COMPLETE = '-- dados\n-- Dump completed on 2026-12-25  3:15:00\n';
+
+test('the backup check finds the databases where MySQL really keeps them', (context) => {
+  const output = checkCopies(context, { alfa: [COMPLETE], beta: [COMPLETE] });
+  assert.match(output, /Bancos no servidor: +2/);
+  assert.doesNotMatch(output, /não existe mais/);
+  assert.match(output, /todas as cópias em dia e inteiras/);
+});
+
+test('an empty backup is a warning and the last good one is shown', (context) => {
+  const output = checkCopies(context, { alfa: ['', '', COMPLETE], beta: ['', ''] });
+  assert.match(output, /alfa\n.*\n {3}INCOMPLETA, 3 guardadas\n {3}última inteira: \d/);
+  assert.match(output, /beta\n.*\n {3}INCOMPLETA, 2 guardadas\n {3}última inteira: NENHUMA/);
+  assert.match(output, /a última cópia de alfa está incompleta/);
+  assert.match(output, /a última cópia de beta está incompleta/);
+});
+
+test('without the list of databases every bad backup still counts, and none is called removed', (context) => {
+  const output = checkCopies(context, { alfa: [''] }, { running: false });
+  assert.match(output, /não consegui listar os bancos/);
+  assert.match(output, /a última cópia de alfa está incompleta/);
+  assert.doesNotMatch(output, /não existe mais/);
 });
