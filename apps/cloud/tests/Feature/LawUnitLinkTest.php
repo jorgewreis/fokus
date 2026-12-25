@@ -83,7 +83,7 @@ class LawUnitLinkTest extends TestCase
         $this->assertSame(['lotacao', 'resumo'], DB::table('law_unit_deliveries')->where('law_unit_id', $this->unitId)->where('status', 'aceito')->orderBy('kind')->pluck('kind')->all());
         $event = DB::table('platform_audit_events')->where('action', 'backoffice.law_unit_linked')->sole();
         $this->assertSame([$this->unitId, $this->companyId], [$event->entity_id, $event->company_id]);
-        $this->assertStringContainsString('comarca-modelo\/vara-1', $event->metadata);
+        $this->assertSame('comarca-modelo/vara-1', json_decode($event->metadata, true)['law_unit']);
     }
 
     public function test_the_link_stays_when_the_law_refuses_the_first_delivery(): void
