@@ -90,6 +90,30 @@ test('the production setup only runs in a known mode and never asks for or takes
   assert.match(readFileSync(script('prepare-server.sh'), 'utf8'), /^as_site\(\) \{ .*<\/dev\/null; \}$/m);
 });
 
+test('the first unit is only created in a published Law, once, and after a "sim"', (context) => {
+  const create = ({ tables = 4, found = 0, answer = 'sim', env = {} }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'fokus-unidade-'));
+    context.after(() => rmSync(dir, { recursive: true, force: true }));
+    writeFileSync(join(dir, 'id'), '#!/bin/sh\necho 0\n', { mode: 0o755 });
+    // Depois do SQL gravado, a contagem passa a ver as quatro partes.
+    writeFileSync(join(dir, 'mysql'), `#!/usr/bin/env bash
+case "$*" in
+  *information_schema*) echo ${tables} ;;
+  *" -e "*) [ -f '${dir}/sql' ] && echo 4 || echo ${found} ;;
+  *) cat > '${dir}/sql' ;;
+esac
+`, { mode: 0o755 });
+    const run = spawnSync('bash', [script('unidade-producao.sh')], { encoding: 'utf8', input: `${answer}\n`, env: { PATH: `${dir}:${process.env.PATH}`, FOKUS_ROOT: dir, ...env } });
+    return { ...run, sql: existsSync(join(dir, 'sql')) ? readFileSync(join(dir, 'sql'), 'utf8') : '' };
+  };
+  const created = create({});
+  assert.equal(created.status, 0, created.stdout);
+  assert.match(created.stdout, /unidade criada, ainda sem pessoas/);
+  assert.equal(created.sql.match(/WHERE NOT EXISTS/g).length, 4);
+  assert.doesNotMatch(created.sql, /UPDATE|DELETE|REPLACE|law_user/);
+  for (const options of [{ tables: 0 }, { found: 4 }, { answer: 'não' }, { env: { UNIT: "a'b" } }, { env: { UNIT_NAME: "Vara d'Oeste" } }]) assert.equal(create(options).sql, '');
+});
+
 test('production uses the Cloud address that does not redirect', () => {
   // https://fokuscloud.com.br redireciona para www, e o Law recusa redirecionamento ao conferir o login.
   for (const name of ['site-producao.sh', 'login-producao.sh', 'prepare-server.sh', 'provision-member.sh', 'README.md']) {
