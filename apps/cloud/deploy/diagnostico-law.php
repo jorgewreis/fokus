@@ -107,6 +107,13 @@ try {
         ];
         echo '   situação do contrato: '.$contract['status'].'; módulos: '.count($contract['modules']).'; módulos com plano à venda: '.count($contract['offers'])
             .'; campos que o Law recusaria: '.(implode(', ', array_keys(array_filter($checks))) ?: 'nenhum')."\n";
+        // Contrato como está gravado, para comparar com o que o resumo encontrou.
+        foreach (DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')->where('subscription.company_id', $unit->company_id)
+            ->whereIn('product.code', ['law', 'fokus-law'])->orderBy('subscription.created_at')->get(['subscription.id', 'subscription.status', 'subscription.deleted_at', 'product.code']) as $stored) {
+            $modules = DB::table('subscription_items as item')->join('modules as module', 'module.id', '=', 'item.module_id')->where('item.subscription_id', $stored->id)
+                ->whereNull('item.deleted_at')->distinct()->orderBy('module.module_code')->pluck('module.module_code');
+            echo '   assinatura gravada: produto '.$stored->code.', '.$stored->status.($stored->deleted_at ? ', excluída' : '').'; módulos: '.($modules->implode(', ') ?: 'nenhum')."\n";
+        }
     }
     foreach (['law:project-unit-summaries' => 'Rotina de plano e módulos', 'law:send-notices' => 'Rotina dos avisos'] as $code => $label) {
         $signal = DB::table('platform_health_signals')->where('code', $code)->first(['last_success_at', 'last_failure_at']);

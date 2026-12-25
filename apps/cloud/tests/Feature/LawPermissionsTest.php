@@ -154,6 +154,19 @@ class LawPermissionsTest extends TestCase
         Http::assertSent(fn ($request): bool => str_contains(base64_decode($request->data()['payload']), '"offers":{}'));
     }
 
+    public function test_the_unit_summary_finds_the_contract_under_the_older_product_code(): void
+    {
+        // O login, os módulos e a cobrança aceitam os dois códigos do produto; o resumo precisa enxergar o mesmo contrato.
+        $current = app(LawUnitSummaryProjection::class)->subscription($this->companyId);
+        DB::table('products')->where('code', 'law')->update(['code' => 'fokus-law']);
+
+        $older = app(LawUnitSummaryProjection::class)->subscription($this->companyId);
+
+        $this->assertSame('active', $older['status']);
+        $this->assertSame(['contatos'], array_column($older['modules'], 'code'));
+        $this->assertSame($current, $older);
+    }
+
     public function test_the_last_unit_admin_keeps_law_access_until_another_admin_exists(): void
     {
         $first = $this->user('Primeira gestora', '52998224725', 'unit-admin-first@example.test');
