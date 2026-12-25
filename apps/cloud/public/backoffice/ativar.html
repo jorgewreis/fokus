@@ -1,18 +1,33 @@
 <!doctype html>
 <html lang="pt-BR" data-role="admin">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Ativar acesso | Fokus Cloud</title><script src="/backoffice/assets/js/theme-boot.js?v=20261215-rei-792-etapa-6-modo-escuro"></script><link rel="stylesheet" href="/backoffice/assets/css/main.css?v=20261225-avisos"><link rel="stylesheet" href="/assets/css/shared/fokus.css?v=20261123-fokus-styles-3-0-0"><link rel="stylesheet" href="/backoffice/assets/css/components/form-admin.css?v=20261215-rei-792-etapa-6-modo-escuro"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Ativar acesso | Fokus Cloud</title><script src="/backoffice/assets/js/theme-boot.js?v=20261215-rei-792-etapa-6-modo-escuro"></script><link rel="stylesheet" href="/backoffice/assets/css/main.css?v=20261225-avisos"><link rel="stylesheet" href="/assets/css/shared/fokus.css?v=20261123-fokus-styles-3-0-0"><link rel="stylesheet" href="/backoffice/assets/css/components/form-admin.css?v=20261225-nova-senha"></head>
 <body class="auth-shell" data-role="admin">
   <main class="auth-panel">
     <header class="fs-stack stack-sm"><h1 class="text-heading-2">Ativar acesso interno</h1><p class="text-body fs-u-color-secondary">Defina uma senha segura para concluir seu convite.</p></header>
     <form class="fs-form fs-stack" id="activation">
-      <div class="fs-form-col"><label class="fs-form-label" for="password">Nova senha</label><input class="fs-form-control" id="password" name="password" type="password" minlength="12" autocomplete="new-password" aria-describedby="password-help" required><small class="fs-form-text" id="password-help">Use pelo menos 12 caracteres.</small></div>
-      <div class="fs-form-col"><label class="fs-form-label" for="password_confirmation">Confirme a senha</label><input class="fs-form-control" id="password_confirmation" name="password_confirmation" type="password" minlength="12" autocomplete="new-password" aria-describedby="password-help" required></div>
+      <div class="fs-form-col"><label class="fs-form-label" for="password">Nova senha</label><span class="password-field">
+        <input class="fs-form-control" id="password" name="password" type="password" minlength="12" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="password-help" required>
+        <button class="password-eye" type="button" data-password-eye aria-controls="password" aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha">
+            <!-- Ícones eye e eye-off do Fokus Icons (fokus-styles). -->
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>
+        </button>
+      </span><small class="fs-form-text" id="password-help">Use pelo menos 12 caracteres.</small></div>
+      <div class="fs-form-col"><label class="fs-form-label" for="password_confirmation">Confirme a senha</label><span class="password-field">
+        <input class="fs-form-control" id="password_confirmation" name="password_confirmation" type="password" minlength="12" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="password-help" required>
+        <button class="password-eye" type="button" data-password-eye aria-controls="password_confirmation" aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha">
+            <!-- Ícones eye e eye-off do Fokus Icons (fokus-styles). -->
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>
+        </button>
+      </span></div>
       <div class="fs-u-d-flex fs-u-justify-content-end"><button class="fs-btn fs-btn-primary" type="submit">Ativar conta</button></div>
     </form>
     <div class="fs-alert" id="message" role="alert" aria-live="polite" aria-atomic="true"></div>
   </main>
   <script src="/assets/js/api-client.js"></script>
   <script src="/assets/js/fokus.min.js?v=20261123-fokus-styles-3-0-0"></script><script src="/backoffice/assets/js/toast-notifications.js?v=20260922-backoffice-toast-v2"></script><script src="/backoffice/assets/js/form-system.js?v=20261225-avisos"></script>
-  <script src="/backoffice/assets/js/activate-invitation.js?v=20261214-csp-v1"></script>
+  <script src="/assets/js/password-eye.js?v=20261225-nova-senha"></script>
+  <script src="/backoffice/assets/js/activate-invitation.js?v=20261225-nova-senha"></script>
 </body>
 </html>

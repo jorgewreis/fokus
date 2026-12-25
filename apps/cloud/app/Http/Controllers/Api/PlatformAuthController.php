@@ -208,7 +208,7 @@ class PlatformAuthController extends Controller
         return response()->json(['message' => 'Autenticador redefinido. Entre com e-mail e senha para cadastrar um novo.', 'ticket' => $ticket]);
     }
 
-    public function activateInvitation(Request $request, PlatformAudit $audit)
+    public function activateInvitation(Request $request, PlatformAudit $audit, PlatformSecurity $security)
     {
         $data = $request->validate(['token' => ['required', 'string', 'size:64'], 'password' => ['required', 'string', 'min:12', 'confirmed']]);
         $admin = DB::transaction(function () use ($data) {
@@ -227,6 +227,12 @@ class PlatformAuthController extends Controller
             return $admin;
         });
         $audit->record($admin->id, 'backoffice.admin_invitation_accepted', 'platform_admin', $admin->id, after: ['id' => $admin->id, 'status' => 'ativo'], request: $request);
+        // Quem já tem o autenticador segue direto para o código: acabou de provar a senha e não precisa digitá-la outra vez.
+        if ($admin->totp_enabled_at && $admin->isAvailableForLogin()) {
+            $security->resetFailures($admin);
+
+            return $this->issueMfa($request, $admin, $audit);
+        }
 
         return response()->json(['message' => 'Conta interna ativada. Entre com seu e-mail e senha.']);
     }

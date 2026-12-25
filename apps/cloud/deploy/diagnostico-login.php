@@ -1,9 +1,11 @@
 <?php
 
+use App\Models\PlatformAdmin;
 use App\Services\SubscriptionAccess;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
 // Por que o login do Fokus Cloud recusa: só lê o banco, dentro de uma transação somente leitura.
@@ -29,6 +31,43 @@ try {
             ? 'conta existe; situação '.$user->status.'; '.($user->locked_until && now()->lt(Carbon::parse($user->locked_until)) ? 'BLOQUEADA até '.$when($user->locked_until) : 'sem bloqueio').'; formato da senha '.$format
                 .'; último acesso aceito em '.$when($events('customer.login_succeeded')->where('entity_id', $event->entity_id)->max('created_at'))
             : 'NÃO há conta com esse CPF em produção')."\n";
+    }
+    // Painel interno: a mesma recusa serve para e-mail sem conta, senha errada e conta bloqueada; aqui se vê qual foi.
+    $attempts = DB::table('platform_login_attempts')->where('created_at', '>=', now()->subHours(3))->orderByDesc('created_at')->limit(8)->get(['platform_admin_id', 'outcome', 'created_at']);
+    echo 'Painel interno, recusas nas últimas 3 horas (até 8): '.$attempts->count()."\n";
+    foreach ($attempts as $attempt) {
+        $admin = $attempt->platform_admin_id ? DB::table('platform_admins')->where('id', $attempt->platform_admin_id)
+            ->first(['status', 'locked_until', 'manual_blocked_at', 'deactivated_at', 'last_login_at']) : null;
+        $reason = ['password_failed' => 'senha errada', 'account_locked' => 'conta indisponível', 'mfa_failed' => 'código do autenticador errado', 'origin_locked' => 'origem bloqueada'][$attempt->outcome] ?? 'outro motivo';
+        echo '   '.$when($attempt->created_at).': '.($admin
+            ? $reason.'; situação agora: '.match (true) {
+                $admin->deactivated_at !== null, $admin->status !== 'ativo' => 'desativada ou não ativada',
+                $admin->manual_blocked_at !== null => 'BLOQUEADA até alguém liberar',
+                $admin->locked_until !== null && now()->lt(Carbon::parse($admin->locked_until)) => 'BLOQUEADA até '.$when($admin->locked_until),
+                default => 'sem bloqueio',
+            }.'; último acesso aceito em '.$when($admin->last_login_at)
+            : 'NÃO há conta interna com esse e-mail em produção')."\n";
+    }
+    // Nova senha: se o link da conta interna foi usado e se a senha trocada foi, por engano, a da conta de cliente com o mesmo e-mail.
+    foreach ($attempts->pluck('platform_admin_id')->filter()->unique()->values() as $position => $adminId) {
+        $link = DB::table('platform_admin_invitations')->where('platform_admin_id', $adminId)->orderByDesc('created_at')->first(['accepted_at', 'expires_at', 'created_at']);
+        echo 'Conta interna '.($position + 1).', link para nova senha: '.($link
+            ? 'enviado em '.$when($link->created_at).'; '.($link->accepted_at ? 'USADO em '.$when($link->accepted_at) : 'NÃO usado, vale até '.$when($link->expires_at))
+            : 'nenhum')."\n";
+        // Prova de que o servidor grava e confere uma senha: feita em memória, com valor fictício, sem tocar no banco.
+        $stored = (string) DB::table('platform_admins')->where('id', $adminId)->value('password');
+        $info = password_get_info($stored);
+        $sample = 'Prova#'.Str::random(20);
+        echo '   senha gravada: formato '.$info['algoName'].' '.($info['options']['cost'] ?? '').', '.strlen($stored).' caracteres; gravar e conferir uma senha fictícia: '
+            .(Hash::check($sample, (new PlatformAdmin)->forceFill(['password' => Hash::make($sample)])->getAttributes()['password']) ? 'funciona' : 'FALHA')
+            .'; gatilhos na tabela: '.count(DB::select("SHOW TRIGGERS WHERE `Table` = 'platform_admins'"))."\n";
+        foreach (DB::table('platform_audit_events')->where('entity_id', $adminId)->where('created_at', '>=', now()->subHours(3))->orderBy('created_at')->orderBy('id')->get(['action', 'created_at']) as $event) {
+            echo '   '.Carbon::parse($event->created_at, config('app.timezone'))->setTimezone('America/Bahia')->format('H\hi\ms\s').': '.$event->action."\n";
+        }
+        $changed = DB::table('security_tokens as token')->join('users as customer', 'customer.id', '=', 'token.user_id')
+            ->whereIn('customer.email', DB::table('platform_admins')->where('id', $adminId)->select('email'))
+            ->whereIn('token.purpose', ['password_reset', 'password_creation'])->where('token.used_at', '>=', now()->subHours(3))->max('token.used_at');
+        echo '   conta de cliente com o mesmo e-mail: '.($changed ? 'senha trocada em '.$when($changed) : 'sem troca de senha por link nas últimas 3 horas')."\n";
     }
     echo 'Último acesso aceito de qualquer conta: '.$when($events('customer.login_succeeded')->max('created_at'))."\n";
     // Sistemas a que chega a conta do último acesso aceito, pelas mesmas regras do login. Sem nomes de empresa.

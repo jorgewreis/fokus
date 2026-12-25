@@ -63,7 +63,15 @@ class FormDesignSystemTest extends TestCase
         $this->assertStringContainsString('route: "empresas", label: "Empresas"', $this->backofficeRegistryEntry('companies'));
         $this->assertStringContainsString('BackofficeNavigation', $panel);
         $this->assertStringContainsString('data-platform-access-card', $home);
-        $this->assertStringContainsString('platform-access.js?v=20261210-mfa-self-reset', $home);
+        $this->assertStringContainsString('platform-access.js?v=20261225-nova-senha', $home);
+        // As duas telas de senha do acesso interno carregam o mesmo botão de mostrar a senha.
+        foreach ([$home, $activate] as $page) {
+            $this->assertStringContainsString('password-eye.js?v=20261225-nova-senha', $page);
+            $this->assertStringContainsString('data-password-eye', $page);
+        }
+        $this->assertFileExists(base_path('public/assets/js/password-eye.js'));
+        // O aviso de validação entra dentro do campo; em grade o olho segue centrado no input, não no conjunto.
+        $this->assertStringContainsString('#activation .password-eye { grid-area: 1 / 1;', file_get_contents(base_path('public/backoffice/assets/css/components/form-admin.css')));
         $this->assertStringContainsString('platform-totp-enroll.js?v=20261210-totp-enroll1', $home);
         $this->assertStringContainsString('libs/qrcode-generator.js', $home);
         $this->assertStringContainsString('data-platform-access-enroll', $home);
