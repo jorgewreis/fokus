@@ -23,6 +23,7 @@ LATE_HOURS = 36
 TOPICS = ('db:backup', 'fokus-law-offsite', 'fokus-law', 'certbot', 'clpctl', 'unattended-upgrades')
 now = time.time()
 warnings = []
+mysql_seen = False
 
 
 def unexpected(kind, error, trace):
@@ -52,14 +53,62 @@ def decoded(name):
 
 
 def mysql_folder():
-    """Pasta dos bancos: a de trabalho do MySQL em execução. O CloudPanel não usa necessariamente a pasta padrão."""
-    for path in glob.glob(PROC + '/[0-9]*/comm'):
+    """Pasta dos bancos, vista pelo MySQL em execução. O CloudPanel não usa necessariamente a pasta padrão.
+
+    O processo é achado pelo programa, e não pelo nome, que pode variar. O caminho passa por /proc, para valer também
+    quando o MySQL roda isolado do resto do servidor."""
+    global mysql_seen
+    for process in glob.glob(PROC + '/[0-9]*'):
         try:
-            if open(path, encoding='utf-8').read().strip() == 'mysqld':
-                return os.readlink(os.path.dirname(path) + '/cwd')
+            if os.path.basename(os.readlink(process + '/exe')).split(' ')[0] not in ('mysqld', 'mariadbd'):
+                continue
+            mysql_seen = True
+            if os.path.isfile(process + '/cwd/ibdata1'):
+                return process + '/cwd'
+            for handle in os.scandir(process + '/fd'):
+                target = os.readlink(handle.path)
+                if os.path.basename(target) == 'ibdata1':
+                    return process + '/root' + os.path.dirname(target)
         except OSError:
             continue
-    return '/var/lib/mysql'
+    return next((path for path in ('/home/mysql', '/var/lib/mysql') if os.path.isfile(path + '/ibdata1')), '/var/lib/mysql')
+
+
+# Data, com ou sem hora, ou relógio em segundos, no nome dos arquivos e das pastas de cópia.
+STAMP = re.compile(r'[_.-]?(?:\d{4}[-_.]?\d{2}[-_.]?\d{2}(?:[-_.T]?\d{2}[-_.:h]?\d{2}(?:[-_.:]?\d{2})?)?|\d{10})(?!\d)')
+
+
+def panel_copies(folders):
+    """Cópias do painel, por banco. Uma pasta pode guardar vários bancos: cada um precisa de conferência própria."""
+    series, by_folder = collections.defaultdict(list), collections.defaultdict(set)
+    for folder in folders:
+        found = collections.defaultdict(list)
+        for root, _, names in os.walk(folder):
+            for name in names:
+                if pattern.search(name):
+                    inner = os.path.relpath(os.path.join(root, pattern.sub('', name)), folder).split(os.sep)
+                    parts = [STAMP.sub('', part) for part in inner]
+                    parts = [part for part in parts if re.search(r'[A-Za-z]', part)]
+                    found[parts[-1] if parts else ''].append(os.path.join(root, name))
+        # Nomes que nunca se repetem não são de bancos: a pasta inteira vale como uma série só.
+        if len(found) > 3 and all(len(paths) == 1 for paths in found.values()):
+            found = {'': [path for paths in found.values() for path in paths]}
+        for inner, paths in found.items():
+            series[(folder, inner)] = paths
+            by_folder[os.path.basename(folder)].add((folder, inner))
+    named = collections.defaultdict(list)
+    for (folder, inner), paths in series.items():
+        base = os.path.basename(folder)
+        if inner in databases:
+            label = inner
+        elif len(by_folder[base]) == 1:
+            label = base
+        elif inner and inner != base:
+            label = '%s/%s' % (base, inner)
+        else:
+            label = '%s (%s)' % (base, folder.split(os.sep)[-4])
+        named[label] += [('painel', path) for path in paths]
+    return named
 
 
 def whole(path):
@@ -99,25 +148,20 @@ else:
     line('Cópia do CloudPanel', 'DESLIGADA' if jobs else 'NÃO AGENDADA')
     warnings.append('a cópia automática do CloudPanel não está agendada')
 
-# Cópias existentes, de qualquer origem
-copies = collections.defaultdict(list)
-pattern = re.compile(r'\.sql(\.gz)?$')
-for folder in glob.glob(HOMES + '/*/backups/databases/*'):
-    for root, _, names in os.walk(folder):
-        for name in names:
-            if pattern.search(name):
-                copies[os.path.basename(folder)].append(('painel', os.path.join(root, name)))
-for folder in glob.glob(VAR + '/fokus-law*'):
-    for path in glob.glob(folder + '/*.sql.gz'):
-        copies[re.sub(r'-\d{8}-\d{6}\.sql\.gz$', '', os.path.basename(path))].append(('Law', path))
-
 # Um banco sem nenhum arquivo de tabela está vazio: não ter cópia dele não é problema.
 MYSQL = env.get('MYSQL_DIR') or mysql_folder()
 databases = {decoded(entry.name): any(name.endswith('.ibd') for name in os.listdir(entry.path)) for entry in os.scandir(MYSQL)
              if entry.is_dir() and not entry.name.startswith(('#', '.')) and entry.name not in SYSTEM} if os.path.isdir(MYSQL) else {}
 if not databases:
-    warnings.append('não consegui listar os bancos')
+    warnings.append('não consegui listar os bancos (MySQL %s)' % ('visto, mas sem acesso à pasta' if mysql_seen else 'não encontrado entre os processos'))
 line('Bancos no servidor', len(databases))
+
+# Cópias existentes, de qualquer origem
+pattern = re.compile(r'\.sql(\.gz)?$')
+copies = panel_copies(sorted(glob.glob(HOMES + '/*/backups/databases/*')))
+for folder in glob.glob(VAR + '/fokus-law*'):
+    for path in glob.glob(folder + '/*.sql.gz'):
+        copies[re.sub(r'-\d{8}-\d{6}\.sql\.gz$', '', os.path.basename(path))].append(('Law', path))
 
 print()
 for name in sorted(set(databases) | set(copies)):
