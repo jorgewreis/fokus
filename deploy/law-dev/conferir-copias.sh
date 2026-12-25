@@ -98,8 +98,9 @@ for folder in glob.glob(VAR + '/fokus-law*'):
     for path in glob.glob(folder + '/*.sql.gz'):
         copies[re.sub(r'-\d{8}-\d{6}\.sql\.gz$', '', os.path.basename(path))].append(('Law', path))
 
-databases = sorted(decoded(entry.name) for entry in os.scandir(MYSQL) if entry.is_dir()
-                   and not entry.name.startswith(('#', '.')) and entry.name not in SYSTEM) if os.path.isdir(MYSQL) else []
+# Um banco sem nenhum arquivo de tabela está vazio: não ter cópia dele não é problema.
+databases = {decoded(entry.name): any(name.endswith('.ibd') for name in os.listdir(entry.path)) for entry in os.scandir(MYSQL)
+             if entry.is_dir() and not entry.name.startswith(('#', '.')) and entry.name not in SYSTEM} if os.path.isdir(MYSQL) else {}
 if not databases:
     warnings.append('não consegui listar os bancos')
 line('Bancos no servidor', len(databases))
@@ -109,9 +110,9 @@ for name in sorted(set(databases) | set(copies)):
     found = sorted(copies.get(name, []), key=lambda item: os.path.getmtime(item[1]))
     print(name + ('' if name in databases else ' (banco não existe mais)'), flush=True)
     if not found:
-        empty = name == 'fokus_prod'
+        empty = not databases[name]
         note = ' (fora da cópia do painel)' if name in ignored else ''
-        print('   ' + ('sem cópia; é o banco novo do Law, ainda vazio' if empty else 'SEM NENHUMA CÓPIA' + note), flush=True)
+        print('   ' + ('sem cópia, mas ainda está vazio' if empty else 'SEM NENHUMA CÓPIA' + note), flush=True)
         if not empty:
             warnings.append('%s não tem nenhuma cópia' % name)
         continue
@@ -135,14 +136,16 @@ if shutil.which('systemctl'):
         return subprocess.run(['systemctl', 'show', name, '-p', prop, '--value'], stdin=subprocess.DEVNULL,
                               capture_output=True, encoding='utf-8', errors='replace', timeout=20).stdout.strip()
 
-    if unit('fokus-law-backup.timer', 'LoadState') == 'loaded':
-        result = unit('fokus-law-backup.service', 'Result')
-        line('Cópia do Law de testes', 'ligada, última %s' % ('com sucesso' if result == 'success' else 'COM FALHA')
-             if unit('fokus-law-backup.timer', 'ActiveState') == 'active' else 'DESLIGADA')
-        if result != 'success':
-            warnings.append('a última cópia do Law de testes, ou o envio dela para fora, falhou')
-    else:
-        line('Cópia do Law de testes', 'não instalada')
+    for label, name in (('Cópia do Law de testes', 'fokus-law-backup'), ('Cópia do Law de produção', 'fokus-law-backup-prod')):
+        if unit(name + '.timer', 'LoadState') != 'loaded':
+            line(label, 'não instalada')
+            if name.endswith('-prod') and databases.get('fokus_prod'):
+                warnings.append('o banco do Law de produção tem dados, e a cópia dele não está instalada')
+            continue
+        good, active = unit(name + '.service', 'Result') == 'success', unit(name + '.timer', 'ActiveState') == 'active'
+        line(label, 'DESLIGADA' if not active else 'ligada, última ' + ('com sucesso' if good else 'COM FALHA'))
+        if not active or not good:
+            warnings.append('%s está desligada, ou a última cópia ou o envio dela para fora falhou' % label.lower())
 
 # Avisos do sistema ao administrador ("You have new mail")
 if os.path.isfile(MAIL) and os.path.getsize(MAIL):
