@@ -31,10 +31,14 @@ class PlatformSecurity
     public function applyFailurePolicy(PlatformAdmin $admin, Request $request, PlatformAudit $audit): void
     {
         $now = now();
-        $recentFailures = DB::table('platform_login_attempts')->where('platform_admin_id', $admin->id)->where('outcome', 'password_failed')->where('created_at', '>=', $now->copy()->subMinutes(10))->get();
+        // As falhas com a senha antiga deixam de contar quando a pessoa cria outra pelo link de uso único.
+        $newPasswordAt = DB::table('platform_admin_invitations')->where('platform_admin_id', $admin->id)->max('accepted_at');
+        $failures = fn () => DB::table('platform_login_attempts')->where('platform_admin_id', $admin->id)->where('outcome', 'password_failed')
+            ->when($newPasswordAt, fn ($query) => $query->where('created_at', '>=', $newPasswordAt));
+        $recentFailures = $failures()->where('created_at', '>=', $now->copy()->subMinutes(10))->get();
         $count = $recentFailures->count();
         $admin->forceFill(['failed_login_count' => $count, 'failed_login_window_started_at' => $recentFailures->min('created_at') ?: $now])->save();
-        $dailyFailures = DB::table('platform_login_attempts')->where('platform_admin_id', $admin->id)->where('outcome', 'password_failed')->where('created_at', '>=', $now->copy()->subDay())->count();
+        $dailyFailures = $failures()->where('created_at', '>=', $now->copy()->subDay())->count();
 
         if ($dailyFailures >= 5) {
             $admin->forceFill(['manual_blocked_at' => $now, 'blocked_reason' => 'Cinco falhas de autenticação interna em 24 horas.', 'locked_until' => null])->save();

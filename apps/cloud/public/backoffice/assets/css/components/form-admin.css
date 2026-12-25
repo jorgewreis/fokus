@@ -1003,3 +1003,30 @@ textarea,
         grid-column: 1 / -1;
     }
 }
+
+/* No cartão estreito os campos ocupam só a própria altura; sem isto o botão sai da tela no celular. */
+.auth-panel .fs-form-col { flex: none; }
+
+.auth-panel .password-field { display: grid; grid-template-columns: minmax(0, 1fr); }
+.auth-panel .password-field input { grid-area: 1 / 1; width: 100%; padding-right: 48px; }
+
+/* Divide a célula com o input: o aviso de validação cai na linha de baixo e não desloca o botão. */
+/* Pelo id do formulário: a regra geral de botões do fokus-styles venceria um seletor só de classes. */
+#activation .password-eye { grid-area: 1 / 1; place-self: center end; inline-size: 44px; }
+
+.auth-panel .password-eye {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-right: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--theme-text-muted, currentColor);
+    cursor: pointer;
+    z-index: 1;
+}
+
+.auth-panel .password-eye[aria-pressed="false"] svg:last-child,
+.auth-panel .password-eye[aria-pressed="true"] svg:first-of-type { display: none; }
