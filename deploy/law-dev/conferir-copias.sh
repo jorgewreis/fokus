@@ -192,7 +192,8 @@ if not any(folders):
     folders = [path for path in env.get('MYSQL_FALLBACK', '/home/mysql:/var/lib/mysql').split(':') if os.path.isdir(path + '/mysql')]
 databases = {}
 for folder in folders:
-    databases.update(list_databases(folder))
+    for name, filled in list_databases(folder).items():
+        databases[name] = filled or databases.get(name, False)
 if not databases:
     seen = [contained for _, _, contained in servers]
     warnings.append('não consegui listar os bancos (%s)' % ('MySQL visto, mas sem acesso à pasta' if False in seen
