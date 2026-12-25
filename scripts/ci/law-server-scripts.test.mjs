@@ -98,7 +98,7 @@ test('production uses the Cloud address that does not redirect', () => {
 });
 
 /** Roda conferir-copias.sh sobre um servidor de mentira. `copies`: banco -> cópias, da mais nova à mais antiga (uma por dia). */
-function checkCopies(context, copies, { running = true, shared = {} } = {}) {
+function checkCopies(context, copies, { running = true, shared = {}, live = [] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'fokus-copias-'));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
   const at = (...parts) => { const path = join(dir, ...parts); mkdirSync(path, { recursive: true }); return path; };
@@ -121,6 +121,7 @@ function checkCopies(context, copies, { running = true, shared = {} } = {}) {
       utimesSync(file, stamp, stamp);
     });
   }
+  for (const name of live) writeFileSync(join(at('dados', name), 't.ibd'), '');
   for (const [name, contents] of Object.entries(shared)) {
     contents.forEach((content, days) => {
       const day = `2026-12-2${5 - days}`;
@@ -219,4 +220,12 @@ test('databases that share a backup folder are checked one by one', (context) =>
   const output = checkCopies(context, { alfa: [COMPLETE] }, { shared: { beta: [COMPLETE, COMPLETE], gama_2: ['', COMPLETE] } });
   assert.match(output, /common\/beta \(banco não existe mais\)\n.*\n {3}inteira, 2 guardadas/);
   assert.match(output, /common\/gama_2 \(banco não existe mais\)\n.*\n {3}INCOMPLETA, 2 guardadas\n {3}última inteira: \d/);
+});
+
+test('the first backup of several live databases in one folder still belongs to each of them', (context) => {
+  const live = ['um', 'dois', 'tres', 'quatro'];
+  const output = checkCopies(context, {}, { live, shared: Object.fromEntries(live.map((name) => [name, [COMPLETE]])) });
+  for (const name of live) assert.match(output, new RegExp(`^${name}\\n.*\\n {3}inteira, 1 guardada$`, 'm'));
+  assert.doesNotMatch(output, /SEM NENHUMA CÓPIA|common/);
+  assert.match(output, /todas as cópias em dia e inteiras/);
 });

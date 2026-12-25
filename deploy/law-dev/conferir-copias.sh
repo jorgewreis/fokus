@@ -90,9 +90,10 @@ def panel_copies(folders):
                     parts = [STAMP.sub('', part) for part in inner]
                     parts = [part for part in parts if re.search(r'[A-Za-z]', part)]
                     found[parts[-1] if parts else ''].append(os.path.join(root, name))
-        # Nomes que nunca se repetem não são de bancos: a pasta inteira vale como uma série só.
-        if len(found) > 3 and all(len(paths) == 1 for paths in found.values()):
-            found = {'': [path for paths in found.values() for path in paths]}
+        # Nomes que não são de bancos existentes e nunca se repetem valem, juntos, como uma série só.
+        loose = [inner for inner, paths in found.items() if inner not in databases and len(paths) == 1]
+        if len(loose) > 3:
+            found[''] = found.get('', []) + [path for inner in loose for path in found.pop(inner)]
         for inner, paths in found.items():
             series[(folder, inner)] = paths
             by_folder[os.path.basename(folder)].add((folder, inner))
