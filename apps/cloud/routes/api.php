@@ -31,6 +31,7 @@ use App\Http\Controllers\Api\PlatformUserDirectoryController;
 use App\Http\Controllers\Api\ProductInterestBackofficeController;
 use App\Http\Controllers\Api\ProductInterestController;
 use App\Http\Controllers\Api\SubscriptionController;
+use App\Http\Controllers\Api\TodayController;
 use App\Http\Controllers\Api\UsageSnapshotController;
 use App\Http\Controllers\Api\VoucherCodeBatchController;
 use App\Http\Controllers\MfaRecoveryController;
@@ -245,7 +246,7 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
         Route::post('/tickets/{ticket}/reopen', [PlatformSupportTicketController::class, 'reopen'])->whereNumber('ticket');
         Route::post('/tickets/{ticket}/law-entry', [PlatformSupportTicketController::class, 'lawEntry'])->whereNumber('ticket')->middleware([EnsurePlatformPermission::class.':platform.law_support', 'throttle:10,1']);
     });
-    Route::get('/dashboard', [BackofficeController::class, 'dashboard'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
+    Route::get('/dashboard', TodayController::class)->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
     Route::get('/search', [BackofficeController::class, 'search'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
     Route::get('/alerts', [BackofficeController::class, 'alerts'])->middleware(EnsurePlatformPermission::class.':platform.dashboard.view');
     Route::get('/catalog/review', [CatalogReviewController::class, 'show'])->middleware(EnsurePlatformPermission::class.':platform.catalog.manage');

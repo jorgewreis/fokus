@@ -1,9 +1,9 @@
 import type { PageContext } from '../page-context';
-import { count, type Label } from '../shared/format';
+import { count, type Label, recent, STATES } from '../shared/format';
 import { Alert, AreaHeader, Empty, LoadError, type Notice, PageLink, Panel, Status } from '../shared/parts';
 import { useAction } from '../shared/use-action';
 import { useRequest } from '../shared/use-request';
-import { actorName, recent, SERVICES, STATES, waitingFor } from './format';
+import { actorName, SERVICES, waitingFor } from './format';
 import type { HealthResponse, LawResponse, LawUnit, ResendResponse, Routine, Service, TrailResponse } from './types';
 
 type Request<T> = ReturnType<typeof useRequest<T>>;

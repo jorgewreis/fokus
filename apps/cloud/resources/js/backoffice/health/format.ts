@@ -1,23 +1,11 @@
 import { type Label, moment, money, readable } from '../shared/format';
-import type { State, TrailEvent } from './types';
-
-const day = (value: Date) => value.toLocaleDateString('pt-BR', { timeZone: 'America/Bahia' });
-
-/** "Hoje, 11:15" no próprio dia; nos demais, a data completa. */
-export const recent = (value: string) => {
-    const date = new Date(value);
-    return day(date) === day(new Date()) ? `Hoje, ${date.toLocaleTimeString('pt-BR', { timeZone: 'America/Bahia', hour: '2-digit', minute: '2-digit' })}` : moment(value);
-};
+import type { TrailEvent } from './types';
 
 /** Há quanto tempo o pedido mais antigo espera. */
 export const waitingFor = (since: string) => {
     const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(since)) / 60_000));
     if (minutes < 60) return `${minutes} min`;
     return minutes < 48 * 60 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 1440)} dias`;
-};
-
-export const STATES: Record<State, Label> = {
-    normal: ['Normal', 'success'], atencao: ['Atenção', 'warning'], parado: ['Parado', 'danger'], inativo: ['Sem uso', 'secondary'], sem_registro: ['Sem registro', 'secondary'],
 };
 
 export const SERVICES: Record<string, [name: string, note: string]> = {

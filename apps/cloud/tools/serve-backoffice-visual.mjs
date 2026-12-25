@@ -48,7 +48,12 @@ export async function handleBackofficeVisualRequest(request, response) {
     const url = new URL(request.url, `http://${request.headers.host}`);
     if (url.pathname === '/api/csrf-token') return json(response, { token: 'visual-test-token' });
     if (url.pathname === '/api/backoffice/auth/me') return json(response, { admin });
-    if (url.pathname === '/api/backoffice/dashboard') return json(response, { user: admin, alerts: [] });
+    if (url.pathname === '/api/backoffice/dashboard') return json(response, {
+        metrics: { mrr: 0, mrr_new: 0, active_subscriptions: 0, new_subscriptions: 0, overdue: { amount: 0, count: 0 }, units: { linked: 0, total: 0, stopped: 0 } },
+        decisions: { counts: { cobranca: 0, law: 0, acessos: 0 }, overdue: 0, items: [] },
+        upcoming: { renewals: 0, vouchers: 0, company_invitations: 0, admin_invitations: 0 },
+        services: [],
+    });
     if (url.pathname === '/api/backoffice/companies') return json(response, { data: [], meta: { total: 0, current_page: 1, per_page: 15, last_page: 1 }, summary: {} });
     if (url.pathname === '/api/backoffice/directory/companies') return json(response, { data: [{ id: 'CMP_VISUAL', label: 'Fokus Law - Empresa de Demonstração' }] });
     if (url.pathname === '/api/backoffice/directory/users' && request.method === 'POST') return json(response, { message: 'Convite enviado.' }, 201);

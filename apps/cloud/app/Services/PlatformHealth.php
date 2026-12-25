@@ -105,6 +105,24 @@ final class PlatformHealth
         ];
     }
 
+    /**
+     * A situação de cada serviço em uma palavra, para a página Hoje. O Law responde pelos dois envios, e as rotinas, por todas.
+     *
+     * @return list<array{code: string, state: string}>
+     */
+    public function summary(): array
+    {
+        ['services' => $services, 'scheduler' => $scheduler, 'routines' => $routines] = $this->overview();
+        $states = array_column($services, 'state', 'code');
+        $law = [$states['law_resumo'], $states['law_lotacao']];
+
+        return collect([
+            'law' => in_array('atencao', $law, true) ? 'atencao' : $law[0],
+            'mercado_pago' => $states['mercado_pago'], 'email' => $states[self::MAIL], 'lead_uso' => $states['lead_uso'],
+            'rotinas' => $scheduler['state'] === 'normal' && in_array('atencao', array_column($routines, 'state'), true) ? 'atencao' : $scheduler['state'],
+        ])->map(fn (string $state, string $code): array => ['code' => $code, 'state' => $state])->values()->all();
+    }
+
     /** Uma falha ao registrar nunca interrompe a rotina nem o envio do e-mail. */
     private function record(string $code, bool $succeeded, ?\Closure $expectedBy = null): void
     {

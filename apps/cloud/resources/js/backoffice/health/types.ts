@@ -1,6 +1,5 @@
+import type { State } from '../shared/format';
 import type { Page } from '../shared/pagination';
-
-export type State = 'normal' | 'atencao' | 'inativo' | 'sem_registro' | 'parado';
 
 export interface Service {
     code: string;

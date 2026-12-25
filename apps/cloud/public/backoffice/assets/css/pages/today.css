@@ -1,0 +1,23 @@
+/*
+ * Hoje: a página em React (resources/js/backoffice/today).
+ *
+ * Cabeçalho, indicadores, painel, filtros, tabela e selos vêm de components/list-page.css. Só tokens.
+ */
+html[data-role="admin"] .today-filters {
+    padding: 4px 20px 16px;
+}
+@container backoffice-list (max-width: 719px) {
+    html[data-role="admin"] .today-filters {
+        padding-inline: 16px;
+    }
+}
+/* Os dois painéis têm o mesmo peso. */
+html[data-role="admin"] .today-columns {
+    grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+}
+/* Uma linha para cada área com mais itens do que a lista mostra. */
+html[data-role="admin"] .today-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+}

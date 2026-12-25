@@ -52,6 +52,11 @@ export function Metric({ label, value, note }: { label: string; value: string; n
     );
 }
 
+/** Filtro que fica pressionado, com a contagem ao lado do nome. */
+export function FilterButton({ label, total, pressed, onClick }: { label: string; total: number | null; pressed: boolean; onClick: () => void }) {
+    return <button className="backoffice-filter" type="button" aria-pressed={pressed} onClick={onClick}>{label}{total !== null && <span>{total.toLocaleString('pt-BR')}</span>}</button>;
+}
+
 export const Empty = ({ children }: { children: ReactNode }) => <p className="backoffice-list-note">{children}</p>;
 
 /** Clique com tecla modificadora ou outro botão continua abrindo o endereço, como em qualquer link. */

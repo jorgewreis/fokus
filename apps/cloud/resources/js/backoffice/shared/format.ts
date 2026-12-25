@@ -11,6 +11,16 @@ export const civilDay = (value: string) => value.split('-').reverse().join('/');
 export const moment = (value: string, timeZone = DEFAULT_ZONE) =>
     new Date(value).toLocaleString('pt-BR', { timeZone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
+/** "Hoje, 11:15" no próprio dia; nos demais, a data completa. */
+export const recent = (value: string) =>
+    day(value) === day(new Date().toISOString()) ? `Hoje, ${new Date(value).toLocaleTimeString('pt-BR', { timeZone: DEFAULT_ZONE, hour: '2-digit', minute: '2-digit' })}` : moment(value);
+
+/** Situação de um serviço ou rotina. */
+export type State = 'normal' | 'atencao' | 'inativo' | 'sem_registro' | 'parado';
+export const STATES: Record<State, Label> = {
+    normal: ['Normal', 'success'], atencao: ['Atenção', 'warning'], parado: ['Parado', 'danger'], inativo: ['Sem uso', 'secondary'], sem_registro: ['Sem registro', 'secondary'],
+};
+
 /** Código sem texto próprio aparece legível, em vez de sumir. */
 export const readable = (code: string) => {
     const text = code.replaceAll('_', ' ');
