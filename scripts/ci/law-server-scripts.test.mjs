@@ -79,11 +79,20 @@ test('every environment-aware script refuses an invalid subscription name', () =
 });
 
 test('the production setup only runs in a known mode and never asks for or takes a password as argument', () => {
-  for (const args of [[], ['apagar'], ['criar;ls']]) {
-    const run = spawnSync('bash', [script('site-producao.sh'), ...args], { encoding: 'utf8', input: '' });
-    assert.equal(run.status, 2);
-    assert.match(run.stderr, /conferir\|criar/);
+  for (const name of ['site-producao.sh', 'login-producao.sh']) {
+    for (const args of [[], ['apagar'], ['criar;ls']]) {
+      const run = spawnSync('bash', [script(name), ...args], { encoding: 'utf8', input: '' });
+      assert.equal(run.status, 2);
+      assert.match(run.stderr, /conferir\|criar/);
+    }
   }
   // As senhas chegam a prepare-server.sh por pipe: npm, PM2 e sudo não podem consumir essa entrada.
   assert.match(readFileSync(script('prepare-server.sh'), 'utf8'), /^as_site\(\) \{ .*<\/dev\/null; \}$/m);
+});
+
+test('production uses the Cloud address that does not redirect', () => {
+  // https://fokuscloud.com.br redireciona para www, e o Law recusa redirecionamento ao conferir o login.
+  for (const name of ['site-producao.sh', 'login-producao.sh', 'prepare-server.sh', 'provision-member.sh', 'README.md']) {
+    assert.doesNotMatch(readFileSync(script(name), 'utf8'), /CLOUD_ISSUER\W{1,5}https:\/\/fokuscloud/, name);
+  }
 });

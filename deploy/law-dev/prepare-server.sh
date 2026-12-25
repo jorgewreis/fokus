@@ -6,7 +6,7 @@ set -euo pipefail
 
 # Parâmetros por ambiente (REI-688, REI-927). O DEV usa os padrões; cada assinatura passa os próprios valores, e o script
 # recusa os do DEV. Exemplo, a produção em law.fokuscloud.com.br:
-#   LAW_ENV=prod SITE_USER=law-fokus-prod WEB_ORIGIN=https://law.fokuscloud.com.br CLOUD_ISSUER=https://fokuscloud.com.br \
+#   LAW_ENV=prod SITE_USER=law-fokus-prod WEB_ORIGIN=https://law.fokuscloud.com.br CLOUD_ISSUER=https://www.fokuscloud.com.br \
 #   API_PORT=3411 WEB_PORT=3410 bash prepare-server.sh
 # Banco, contas e nomes no PM2 vêm de LAW_ENV (fokus_prod, fokus_app_prod, fokus_migr_prod, fokus-law-api-prod).
 # Só com o ok explícito do Jorge; não há staging (decisão de 13/12/2026).
