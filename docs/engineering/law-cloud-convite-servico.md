@@ -25,8 +25,8 @@ O Law abre as páginas **Convidar pessoa** e **Cadastrar pessoa** em Sistema > U
 
 | Item | Valor |
 | --- | --- |
-| Consumidor / produtor | Fokus Cloud (`LawUnitProjection`, `LawUnitSummaryProjection`, `LawSupportRevocation`, `LawSupportTicketAccesses`, `LawUnitConsultations`) / law-api |
-| Rotas | `POST /internal/unit-projections` (lotação e papel no aceite do convite), `POST /internal/unit-summaries` (resumo da unidade, a cada 15 min), `POST /internal/support-revocations` (encerra as sessões de suporte da conta, ADR-0003), `POST /internal/support-ticket-accesses` (consulta: quantas entradas a conta já usou em cada chamado, ADR-0003) e `POST /internal/unit-consultation-status` (consulta: quantos pedidos ao DataJud e ao DJEN esperam ou falharam em cada unidade, sem processo nem conteúdo) |
+| Consumidor / produtor | Fokus Cloud (`LawUnitProjection`, `LawUnitSummaryProjection`, `LawSupportRevocation`, `LawSupportTicketAccesses`, `LawUnitConsultations`, `LawUnitDirectory`) / law-api |
+| Rotas | `POST /internal/unit-projections` (lotação e papel no aceite do convite), `POST /internal/unit-summaries` (resumo da unidade, a cada 15 min), `POST /internal/support-revocations` (encerra as sessões de suporte da conta, ADR-0003), `POST /internal/support-ticket-accesses` (consulta: quantas entradas a conta já usou em cada chamado, ADR-0003), `POST /internal/unit-consultation-status` (consulta: quantos pedidos ao DataJud e ao DJEN esperam ou falharam em cada unidade, sem processo nem conteúdo) e `POST /internal/unit-directory` (consulta: nome, organização e número de pessoas com acesso das unidades ativas, até 1.000, para a equipe ligar pela ficha da empresa uma unidade do Cloud a uma do Law; nenhuma pessoa é identificada) |
 | Autenticação | HMAC-SHA256 com `LAW_UNIT_PROJECTION_SECRET`, o mesmo valor nos dois lados |
 | Cabeçalhos | `x-fokus-timestamp` (ms; tolerância de 5 min), `x-fokus-nonce` (16 a 64 caracteres de `A-Za-z0-9_-`), `x-fokus-signature` |
 | Texto assinado (lotação) | `timestamp \n nonce \n POST \n /internal/unit-projections \n issuer \n subject \n organization_id \n unit_id \n role_code` (papel nulo vira `-`) |
@@ -34,6 +34,7 @@ O Law abre as páginas **Convidar pessoa** e **Cadastrar pessoa** em Sistema > U
 | Texto assinado (revogação de suporte) | `timestamp \n nonce \n POST \n /internal/support-revocations \n issuer \n subject` |
 | Texto assinado (entradas por chamado) | `timestamp \n nonce \n POST \n /internal/support-ticket-accesses \n issuer \n subject \n tickets` (até 50 códigos, separados por vírgula) |
 | Texto assinado (consultas por unidade) | `timestamp \n nonce \n POST \n /internal/unit-consultation-status \n issuer \n units` (até 100 unidades, como `organizacao/unidade`, separadas por vírgula) |
+| Texto assinado (unidades ativas) | `timestamp \n nonce \n POST \n /internal/unit-directory \n issuer` |
 | Uso único | A law-api grava o identificador em `law_internal_request_nonces` (migração 074) e recusa a repetição com 409; a limpeza de sessões apaga os vencidos a cada 15 min |
 | Erros | 401 assinatura, carimbo ou identificador inválido; 409 identificador repetido; 422 unidade inexistente ou conteúdo inválido |
 | Falha do Law | O aceite do convite não falha quando o Law está fora do ar; o Cloud registra o erro e `php artisan law:project-memberships` reenvia as lotações (todas, ou um vínculo pelo id) |

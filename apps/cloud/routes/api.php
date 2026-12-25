@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\LawShellController;
 use App\Http\Controllers\Api\LawSubscriptionController;
 use App\Http\Controllers\Api\LawTaskController;
 use App\Http\Controllers\Api\LawUnitController;
+use App\Http\Controllers\Api\LawUnitLinkController;
 use App\Http\Controllers\Api\LeadShellController;
 use App\Http\Controllers\Api\PlatformAdminController;
 use App\Http\Controllers\Api\PlatformAuditTrailController;
@@ -291,6 +292,8 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::get('/companies/{company}/people', [PlatformUserDirectoryController::class, 'companyPeople'])->middleware(EnsurePlatformPermission::class.':platform.users.view');
     Route::get('/companies/{company}/audit', [BackofficeController::class, 'companyAudit'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
     Route::post('/companies/{company}/law-units/{unit}/resend', [BackofficeController::class, 'resendLawUnit'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:10,1']);
+    Route::get('/companies/{company}/law-units/{unit}/link', [LawUnitLinkController::class, 'show'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:30,1,law-unit-directory']);
+    Route::post('/companies/{company}/law-units/{unit}/link', [LawUnitLinkController::class, 'store'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:10,1,law-unit-link']);
     Route::post('/companies', [BackofficeController::class, 'createCompany'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', RejectUnimplementedCompanyIdempotency::class]);
     Route::patch('/companies/{company}', [BackofficeController::class, 'updateCompany'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', RejectUnimplementedCompanyIdempotency::class]);
     Route::post('/companies/{company}/deactivate', [BackofficeController::class, 'deactivateCompany'])->middleware(EnsurePlatformPermission::class.':platform.companies.manage');

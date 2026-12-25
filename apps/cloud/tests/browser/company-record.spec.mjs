@@ -130,6 +130,107 @@ test('quem só consulta não vê o botão de reenviar', async ({ page }) => {
     await expect(page.getByRole('button', { name: /^Reenviar/ })).toHaveCount(0);
 });
 
+const freeUnits = {
+    state: 'normal', linked: 2,
+    units: [
+        { id: 'comarca-modelo/vara-3', name: '3ª Vara Modelo', organization: 'Comarca Modelo', people: 0 },
+        { id: 'comarca-modelo/vara-4', name: '4ª Vara Modelo', organization: 'Comarca Modelo', people: 18 },
+        { id: 'comarca-nova/vara-1', name: 'Vara Nova', organization: 'Comarca Nova', people: 1 },
+    ],
+};
+const openLink = async (page, answer, options = {}) => {
+    await open(page, { path: '/backoffice/empresa?id=COM-1&aba=unidades', ...options });
+    await page.route('**/law-units/LUN-3/link', answer);
+    await page.getByRole('button', { name: 'Secretaria Unificada' }).click();
+    return page.getByRole('region', { name: 'Ligar Secretaria Unificada ao Law' });
+};
+
+test('ligar uma unidade ao Law pede confirmação e mostra a unidade ligada', async ({ page }) => {
+    const sent = [];
+    const panel = await openLink(page, async (route) => {
+        if (route.request().method() === 'GET') return route.fulfill({ json: freeUnits });
+        sent.push(route.request().postDataJSON());
+        return route.fulfill({ json: { accepted: true, unit: { ...updated, id: 'LUN-3', name: 'Secretaria Unificada', people: 8 } } });
+    });
+    const select = panel.getByLabel('Unidade no Fokus Law');
+    await expect(select.locator('optgroup')).toHaveCount(2);
+    await select.selectOption('comarca-modelo/vara-4');
+    await expect(panel.getByText('18 pessoas já têm acesso a esta unidade no Law.')).toBeVisible();
+    await panel.getByRole('button', { name: 'Ligar ao Law' }).click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText('4ª Vara Modelo (Comarca Modelo)');
+    await expect(dialog).toContainText('8 pessoas');
+    await expect(dialog).toContainText('não pode ser desfeita por esta tela');
+    await dialog.getByRole('button', { name: 'Cancelar' }).click();
+    expect(sent).toEqual([]);
+    await panel.getByRole('button', { name: 'Ligar ao Law' }).click();
+    await dialog.getByRole('button', { name: 'Ligar unidade' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Secretaria Unificada agora está ligada a 4ª Vara Modelo' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Módulos da Secretaria Unificada' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Reenviar Secretaria Unificada' })).toBeVisible();
+    expect(sent).toEqual([{ law_unit: 'comarca-modelo/vara-4' }]);
+});
+
+test('recusa ao ligar mostra o motivo e atualiza as unidades livres', async ({ page }) => {
+    let asked = 0;
+    const panel = await openLink(page, (route) => {
+        if (route.request().method() === 'POST') return route.fulfill({ status: 409, json: { message: 'Esta unidade do Law já está ligada a outra unidade do Cloud.' } });
+        return route.fulfill({ json: ++asked === 1 ? freeUnits : { ...freeUnits, units: freeUnits.units.slice(1) } });
+    });
+    await panel.getByLabel('Unidade no Fokus Law').selectOption('comarca-modelo/vara-3');
+    await panel.getByRole('button', { name: 'Ligar ao Law' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Ligar unidade' }).click();
+    await expect(page.getByRole('alert')).toContainText('já está ligada a outra unidade do Cloud');
+    await expect(panel.locator('option', { hasText: '3ª Vara Modelo' })).toHaveCount(0);
+    await expect(panel.getByLabel('Unidade no Fokus Law')).toHaveValue('');
+});
+
+test('sem confirmação do servidor, a tela pede para conferir antes de repetir', async ({ page }) => {
+    const panel = await openLink(page, (route) => route.request().method() === 'GET' ? route.fulfill({ json: freeUnits }) : route.fulfill({ status: 500, json: { message: 'Falha sintética' } }));
+    await panel.getByLabel('Unidade no Fokus Law').selectOption('comarca-modelo/vara-3');
+    await panel.getByRole('button', { name: 'Ligar ao Law' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Ligar unidade' }).click();
+    await expect(page.getByRole('alert')).toContainText('Não houve confirmação do servidor. Recarregue a ficha');
+});
+
+for (const [name, answer, text] of [
+    ['sem unidade livre', { state: 'normal', linked: 2, units: [] }, 'Todas as unidades do Law já estão ligadas'],
+    ['Law sem unidades', { state: 'normal', linked: 0, units: [] }, 'O Law ainda não tem unidades ativas'],
+    ['Law fora do ar', { state: 'sem_resposta', linked: 0, units: [] }, 'O Law não respondeu'],
+    ['Law que recusa a consulta', { state: 'recusado', linked: 0, units: [] }, 'O Law recusou a consulta'],
+]) {
+    test(`ligar ao Law com ${name} explica o que fazer`, async ({ page }) => {
+        const panel = await openLink(page, (route) => route.fulfill({ json: answer }));
+        await expect(panel).toContainText(text);
+        await expect(panel.getByRole('button', { name: 'Ligar ao Law' })).toHaveCount(0);
+        await expect(panel.getByRole('button', { name: 'Tentar novamente' })).toHaveCount(answer.state === 'normal' ? 0 : 1);
+    });
+}
+
+test('quem só consulta e unidade inativa não oferecem a ligação', async ({ page }) => {
+    let asked = 0;
+    const answer = (route) => { asked++; return route.fulfill({ json: freeUnits }); };
+    await openLink(page, answer, { payload: { ...record(), can_resend: false } });
+    await expect(page.getByText('ainda não foi ligada a uma unidade do Law')).toBeVisible();
+    const inactive = record();
+    inactive.law.units = inactive.law.units.map((unit) => unit.id === 'LUN-3' ? { ...unit, status: 'inativo' } : unit);
+    await openLink(page, answer, { payload: inactive });
+    await expect(page.getByText('Reative a unidade para ligá-la.')).toBeVisible();
+    expect(asked).toBe(0);
+});
+
+for (const [width, theme] of [[1280, 'dark'], [360, 'light']]) {
+    test(`ligação acessível e sem rolagem lateral em ${width}px, tema ${theme}`, async ({ page }) => {
+        const panel = await openLink(page, (route) => route.fulfill({ json: freeUnits }), { width });
+        await panel.getByLabel('Unidade no Fokus Law').selectOption('comarca-modelo/vara-4');
+        await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+        await page.evaluate(() => Promise.all(document.getAnimations().filter((animation) => animation instanceof CSSTransition).map((animation) => animation.finished.catch(() => {}))));
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+        const { violations } = await new AxeBuilder({ page }).include('#page-content').analyze();
+        expect(violations.map(({ id, nodes }) => [id, nodes.map((node) => node.target)])).toEqual([]);
+    });
+}
+
 test('erro ao carregar oferece nova tentativa, e empresa sem Law tem estado próprio', async ({ page }) => {
     let requests = 0;
     const empty = { ...record(), subscriptions: [], activity: [], law: { enabled: true, contract: null, units: [] } };

@@ -28,7 +28,7 @@ final class AuditLabels
         'backoffice.support_access_started' => 'Acesso de suporte iniciado', 'backoffice.support_access_ended' => 'Acesso de suporte encerrado',
         // Empresas e unidades
         'backoffice.company_created' => 'Empresa cadastrada', 'backoffice.company_updated' => 'Cadastro da empresa alterado', 'backoffice.company_status_changed' => 'Situação da empresa alterada', 'backoffice.company_deleted' => 'Empresa excluída',
-        'backoffice.company_idempotency_revoked' => 'Cadastro repetido de empresa liberado', 'backoffice.law_unit_resent' => 'Dados da unidade reenviados ao Law', 'backoffice.law_units_resent' => 'Dados de todas as unidades reenviados ao Law',
+        'backoffice.company_idempotency_revoked' => 'Cadastro repetido de empresa liberado', 'backoffice.law_unit_linked' => 'Unidade ligada ao Law', 'backoffice.law_unit_resent' => 'Dados da unidade reenviados ao Law', 'backoffice.law_units_resent' => 'Dados de todas as unidades reenviados ao Law',
         // Catálogo
         'backoffice.catalog_published' => 'Catálogo publicado', 'backoffice.catalog_publication_deleted' => 'Publicação do catálogo excluída', 'backoffice.catalog_item_archived' => 'Item do catálogo arquivado', 'backoffice.catalog_item_paused' => 'Item do catálogo pausado',
         'backoffice.catalog_module_created' => 'Módulo criado', 'backoffice.catalog_module_updated' => 'Módulo alterado', 'backoffice.catalog_module_activated' => 'Módulo ativado', 'backoffice.catalog_module_published' => 'Módulo publicado', 'backoffice.catalog_module_deleted' => 'Módulo excluído',
