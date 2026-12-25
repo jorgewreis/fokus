@@ -98,21 +98,49 @@ test('production uses the Cloud address that does not redirect', () => {
 });
 
 /** Roda conferir-copias.sh sobre um servidor de mentira. `copies`: banco -> cópias, da mais nova à mais antiga (uma por dia). */
-function checkCopies(context, copies, { running = true } = {}) {
+function checkCopies(context, copies, { running = true, shared = {}, live = [], site = 'site', other = null, otherDays = 0, container = null, lead = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'fokus-copias-'));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
   const at = (...parts) => { const path = join(dir, ...parts); mkdirSync(path, { recursive: true }); return path; };
   writeFileSync(join(at('cron'), 'clp'), '15 3 * * * clp clpctl db:backup --databases=all --retentionPeriod=7\n');
   at('var');
+  if (lead !== null) writeFileSync(join(at('var', 'fokus-lead'), 'fokuslead-20261225-025000.sql.gz'), gzipSync(lead));
   writeFileSync(join(at('bin'), 'id'), '#!/bin/sh\necho 0\n', { mode: 0o755 });
   if (running) {
-    writeFileSync(join(at('proc', '321'), 'comm'), 'mysqld\n');
+    // O nome do processo pode variar: a procura é pelo programa em execução.
+    writeFileSync(join(at('proc', '321'), 'comm'), 'main\n');
+    symlinkSync('/usr/sbin/mysqld', join(dir, 'proc', '321', 'exe'));
     symlinkSync(at('dados'), join(dir, 'proc', '321', 'cwd'));
+    at('dados', 'mysql');
+    for (const process of ['self', '321']) symlinkSync('pid:[1]', join(at('proc', process, 'ns'), 'pid'));
+    if (container) {
+      // Número menor que o do MySQL principal: a ordem não pode decidir qual deles é conferido.
+      writeFileSync(join(at('proc', '200', 'cwd', container), 't.ibd'), '');
+      at('proc', '200', 'cwd', 'mysql');
+      symlinkSync('/usr/sbin/mysqld', join(dir, 'proc', '200', 'exe'));
+      symlinkSync('pid:[2]', join(at('proc', '200', 'ns'), 'pid'));
+      writeFileSync(join(dir, 'proc', '200', 'status'), 'VmRSS:\t  409600 kB\n');
+    }
   }
   for (const [database, contents] of Object.entries(copies)) {
     if (running) writeFileSync(join(at('dados', database), 't.ibd'), '');
     contents.forEach((content, days) => {
-      const file = join(at('home', 'site', 'backups', 'databases', database, `dia-${days}`), 'copia.sql.gz');
+      const file = join(at('home', site, 'backups', 'databases', database, `dia-${days}`), 'copia.sql.gz');
+      if (site === 'dois') {
+        const second = join(at('home', 'outro', 'backups', 'databases', database, 'dia-0'), 'copia.sql.gz');
+        writeFileSync(second, gzipSync(other ?? content));
+        utimesSync(second, Date.now() / 1000 - otherDays * 86400 - 60, Date.now() / 1000 - otherDays * 86400 - 60);
+      }
+      writeFileSync(file, gzipSync(content));
+      const stamp = Date.now() / 1000 - days * 86400 - 60;
+      utimesSync(file, stamp, stamp);
+    });
+  }
+  for (const name of live) writeFileSync(join(at('dados', name), 't.ibd'), '');
+  for (const [name, contents] of Object.entries(shared)) {
+    contents.forEach((content, days) => {
+      const day = `2026-12-2${5 - days}`;
+      const file = join(at('home', 'site', 'backups', 'databases', 'common', day), `${name}_${day}_03-15.sql.gz`);
       writeFileSync(file, gzipSync(content));
       const stamp = Date.now() / 1000 - days * 86400 - 60;
       utimesSync(file, stamp, stamp);
@@ -121,7 +149,7 @@ function checkCopies(context, copies, { running = true } = {}) {
   return spawnSync('bash', [script('conferir-copias.sh')], { encoding: 'utf8', input: '', env: {
     PATH: `${join(dir, 'bin')}:${process.env.PATH}`, HOMES: join(dir, 'home'), CRON_DIR: join(dir, 'cron'),
     VAR_BACKUPS: join(dir, 'var'), ROOT_MAIL: join(dir, 'mail'), PROC_DIR: join(dir, 'proc'),
-    ...(running ? {} : { MYSQL_DIR: join(dir, 'nao-existe') }),
+    MYSQL_FALLBACK: join(dir, 'nao-existe'),
   } }).stdout;
 }
 
@@ -201,4 +229,54 @@ test('a copy that runs too long is stopped with everything it started', (context
   assert.match(run.stdout, /passou do prazo e foi interrompida[^]*a cópia de agora falhou/);
   spawnSync('sleep', ['4.5']);
   assert.equal(existsSync(join(run.dir, 'home/site/backups/databases/alfa/hoje/alfa.sql.gz.tarde')), false);
+});
+
+test('databases that share a backup folder are checked one by one', (context) => {
+  const output = checkCopies(context, { alfa: [COMPLETE] }, { shared: { beta: [COMPLETE, COMPLETE], gama_2: ['', COMPLETE] } });
+  assert.match(output, /common\/beta \(banco não existe mais\)\n.*\n {3}inteira, 2 guardadas/);
+  assert.match(output, /common\/gama_2 \(banco não existe mais\)\n.*\n {3}INCOMPLETA, 2 guardadas\n {3}última inteira: \d/);
+});
+
+test('the first backup of several live databases in one folder still belongs to each of them', (context) => {
+  const live = ['um', 'dois', 'tres', 'quatro'];
+  const output = checkCopies(context, {}, { live, shared: Object.fromEntries(live.map((name) => [name, [COMPLETE]])) });
+  for (const name of live) assert.match(output, new RegExp(`^${name}\\n.*\\n {3}inteira, 1 guardada$`, 'm'));
+  assert.doesNotMatch(output, /SEM NENHUMA CÓPIA|common/);
+  assert.match(output, /todas as cópias em dia e inteiras/);
+});
+
+test('a database keeps its name with a date in it, and when two sites hold its backups', (context) => {
+  const dated = checkCopies(context, {}, { live: ['cliente_20240101'], shared: { cliente_20240101: [COMPLETE, COMPLETE] } });
+  assert.match(dated, /^cliente_20240101\n.*\n {3}inteira, 2 guardadas$/m);
+  const twice = checkCopies(context, { alfa: [COMPLETE] }, { site: 'dois' });
+  assert.match(twice, /^alfa \(dois\)\n.*\n {3}inteira, 1 guardada\nalfa \(outro\)\n.*\n {3}inteira, 1 guardada$/m);
+  const oneBad = checkCopies(context, { alfa: [COMPLETE] }, { site: 'dois', other: '' });
+  const oldAndBad = checkCopies(context, { alfa: [COMPLETE] }, { site: 'dois', other: '', otherDays: 3 });
+  assert.match(oldAndBad, /antiga: o banco tem cópia mais nova/);
+  assert.doesNotMatch(oldAndBad, /ATRASADA/);
+  assert.match(oldAndBad, /a última cópia de alfa \(outro\) está incompleta/);
+  assert.match(oneBad, /a última cópia de alfa \(outro\) está incompleta/);
+  for (const output of [dated, twice]) assert.match(output, /todas as cópias em dia e inteiras/);
+});
+
+test('a MySQL in a container is reported apart from the one of the server', (context) => {
+  const output = checkCopies(context, { alfa: [COMPLETE] }, { container: 'ensaio' });
+  assert.match(output, /Bancos no servidor: +1\n/);
+  assert.match(output, /MySQL em contêiner: +ensaio, usa 400 MB de memória/);
+  assert.match(output, /^alfa\n.*\n {3}inteira, 1 guardada$/m);
+  assert.match(output, /há um MySQL separado, em contêiner, com ensaio, fora da cópia automática/);
+});
+
+test('a container database with its own daily copy is checked like the others', (context) => {
+  const output = checkCopies(context, { alfa: [COMPLETE] }, { container: 'fokuslead', lead: COMPLETE });
+  assert.match(output, /^fokuslead\n {3}última: .*, Lead\n {3}inteira, 1 guardada$/m);
+  assert.doesNotMatch(output, /fora da cópia automática/);
+  const broken = checkCopies(context, { alfa: [COMPLETE] }, { container: 'fokuslead', lead: '' });
+  assert.match(broken, /a última cópia de fokuslead está incompleta/);
+});
+
+test('test databases without a backup are listed but are not a problem', (context) => {
+  const output = checkCopies(context, { alfa: [COMPLETE] }, { live: ['mysql', 'fokuscloud_dev'], container: 'rei105_smoke' });
+  assert.match(output, /MySQL em contêiner: +rei105_smoke/);
+  assert.match(output, /todas as cópias em dia e inteiras/);
 });

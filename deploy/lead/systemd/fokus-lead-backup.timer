@@ -1,0 +1,10 @@
+[Unit]
+Description=Fokus Lead: cópia diária às 02:50 de Salvador
+
+[Timer]
+OnCalendar=*-*-* 02:50:00 America/Bahia
+RandomizedDelaySec=10min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
