@@ -78,6 +78,12 @@ def mysql_folder():
 STAMP = re.compile(r'[_.-]?(?:\d{4}[-_.]?\d{2}[-_.]?\d{2}(?:[-_.T]?\d{2}[-_.:h]?\d{2}(?:[-_.:]?\d{2})?)?|\d{10})(?!\d)')
 
 
+def known(part):
+    """Banco existente cujo nome, sozinho ou seguido só da data, é este. O nome do banco pode ter data dentro."""
+    return next((name for name in sorted(databases, key=len, reverse=True)
+                 if part.startswith(name) and not STAMP.sub('', part[len(name):])), None)
+
+
 def panel_copies(folders):
     """Cópias do painel, por banco. Uma pasta pode guardar vários bancos: cada um precisa de conferência própria."""
     series, by_folder = collections.defaultdict(list), collections.defaultdict(set)
@@ -87,7 +93,7 @@ def panel_copies(folders):
             for name in names:
                 if pattern.search(name):
                     inner = os.path.relpath(os.path.join(root, pattern.sub('', name)), folder).split(os.sep)
-                    parts = [STAMP.sub('', part) for part in inner]
+                    parts = [known(part) or STAMP.sub('', part) for part in inner]
                     parts = [part for part in parts if re.search(r'[A-Za-z]', part)]
                     found[parts[-1] if parts else ''].append(os.path.join(root, name))
         # Nomes que não são de bancos existentes e nunca se repetem valem, juntos, como uma série só.
@@ -100,8 +106,8 @@ def panel_copies(folders):
     named = collections.defaultdict(list)
     for (folder, inner), paths in series.items():
         base = os.path.basename(folder)
-        if inner in databases:
-            label = inner
+        if inner in databases or base in databases:
+            label = inner if inner in databases else base
         elif len(by_folder[base]) == 1:
             label = base
         elif inner and inner != base:
