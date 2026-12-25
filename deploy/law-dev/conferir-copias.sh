@@ -16,7 +16,7 @@ import collections, glob, gzip, os, re, shutil, subprocess, sys, time, zlib
 
 env = os.environ
 HOMES, CRON = env.get('HOMES', '/home'), env.get('CRON_DIR', '/etc/cron.d')
-MYSQL, VAR = env.get('MYSQL_DIR', '/var/lib/mysql'), env.get('VAR_BACKUPS', '/var/backups')
+VAR, PROC = env.get('VAR_BACKUPS', '/var/backups'), env.get('PROC_DIR', '/proc')
 MAIL = env.get('ROOT_MAIL', '/var/mail/root')
 SYSTEM = {'mysql', 'sys', 'performance_schema', 'information_schema'}
 LATE_HOURS = 36
@@ -49,6 +49,17 @@ def size(number):
 def decoded(name):
     """O MySQL grava caracteres especiais do nome do banco como @002d na pasta."""
     return re.sub(r'@([0-9a-f]{4})', lambda found: chr(int(found[1], 16)), name)
+
+
+def mysql_folder():
+    """Pasta dos bancos: a de trabalho do MySQL em execução. O CloudPanel não usa necessariamente a pasta padrão."""
+    for path in glob.glob(PROC + '/[0-9]*/comm'):
+        try:
+            if open(path, encoding='utf-8').read().strip() == 'mysqld':
+                return os.readlink(os.path.dirname(path) + '/cwd')
+        except OSError:
+            continue
+    return '/var/lib/mysql'
 
 
 def whole(path):
@@ -101,6 +112,7 @@ for folder in glob.glob(VAR + '/fokus-law*'):
         copies[re.sub(r'-\d{8}-\d{6}\.sql\.gz$', '', os.path.basename(path))].append(('Law', path))
 
 # Um banco sem nenhum arquivo de tabela está vazio: não ter cópia dele não é problema.
+MYSQL = env.get('MYSQL_DIR') or mysql_folder()
 databases = {decoded(entry.name): any(name.endswith('.ibd') for name in os.listdir(entry.path)) for entry in os.scandir(MYSQL)
              if entry.is_dir() and not entry.name.startswith(('#', '.')) and entry.name not in SYSTEM} if os.path.isdir(MYSQL) else {}
 if not databases:
@@ -110,7 +122,7 @@ line('Bancos no servidor', len(databases))
 print()
 for name in sorted(set(databases) | set(copies)):
     found = sorted(copies.get(name, []), key=lambda item: os.path.getmtime(item[1]))
-    print(name + ('' if name in databases else ' (banco não existe mais)'), flush=True)
+    print(name + ('' if name in databases or not databases else ' (banco não existe mais)'), flush=True)
     if not found:
         empty = not databases[name]
         note = ' (fora da cópia do painel)' if name in ignored else ''
@@ -124,7 +136,12 @@ for name in sorted(set(databases) | set(copies)):
     state = whole(path)
     print('   última: %s, %s, %s' % (when(stamp), size(os.path.getsize(path)), origin), flush=True)
     print('   %s, %d %s' % (state, len(found), 'guardada' if len(found) == 1 else 'guardadas'), flush=True)
-    if name in databases:
+    if state != 'inteira':
+        # As cópias ruins vão tomando o lugar das boas: importa saber qual foi a última que presta.
+        good = next((item[1] for item in reversed(found[:-1]) if whole(item[1]) == 'inteira'), None)
+        print('   última inteira: ' + ('%s, %s' % (when(os.path.getmtime(good)), size(os.path.getsize(good))) if good else 'NENHUMA'), flush=True)
+    # Sem a lista de bancos, toda cópia conta: melhor avisar demais do que calar.
+    if name in databases or not databases:
         if hours > LATE_HOURS:
             print('   ATRASADA: há %d dias' % round(hours / 24), flush=True)
             warnings.append('%s está sem cópia nova desde %s' % (name, when(stamp)))
