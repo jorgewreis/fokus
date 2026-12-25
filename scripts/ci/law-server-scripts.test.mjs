@@ -77,3 +77,13 @@ test('every environment-aware script refuses an invalid subscription name', () =
     }
   }
 });
+
+test('the production setup only runs in a known mode and never asks for or takes a password as argument', () => {
+  for (const args of [[], ['apagar'], ['criar;ls']]) {
+    const run = spawnSync('bash', [script('site-producao.sh'), ...args], { encoding: 'utf8', input: '' });
+    assert.equal(run.status, 2);
+    assert.match(run.stderr, /conferir\|criar/);
+  }
+  // As senhas chegam a prepare-server.sh por pipe: npm, PM2 e sudo não podem consumir essa entrada.
+  assert.match(readFileSync(script('prepare-server.sh'), 'utf8'), /^as_site\(\) \{ .*<\/dev\/null; \}$/m);
+});

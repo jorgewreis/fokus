@@ -44,7 +44,8 @@ fi
 id "$SITE_USER" >/dev/null 2>&1 || die "usuário ${SITE_USER} não existe."
 command -v openssl >/dev/null || die "openssl não encontrado."
 
-as_site() { sudo -u "$SITE_USER" -H bash -lc "$1"; }
+# Sem entrada: npm, PM2 ou sudo poderiam consumir as senhas quando elas chegam por pipe (site-producao.sh).
+as_site() { sudo -u "$SITE_USER" -H bash -lc "$1" </dev/null; }
 
 echo "Verificando Node e npm do usuário ${SITE_USER}..."
 as_site 'command -v node && node -v && command -v npm' || die "Node/npm indisponível para ${SITE_USER}."
