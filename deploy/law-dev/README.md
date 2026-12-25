@@ -181,6 +181,8 @@ Ensaio de restauração: `bash restore-dev-database.sh /var/backups/fokus-law/<a
 
 `check-server-node.sh` confere, sem alterar nada, a versão do Node (faixa do piloto), o PM2 e o systemd, as portas, o espaço, as permissões dos `.env` e a separação entre `fokus_dev` e os bancos da Vara. Rode no servidor como root ou como o usuário do site: `bash deploy/law-dev/check-server-node.sh`. Ele não substitui o ensaio de restauração com a conta `fokus_backup`, que ainda é pendente no servidor.
 
+`conferir-copias.sh`, como root, mostra a última cópia de cada banco do servidor, inclusive as do CloudPanel, e diz se está em dia e inteira. Só lê, não usa senha e não mostra conteúdo.
+
 ## 11. Ambientes: DEV e produção (REI-688)
 
 Os dois ambientes usam o mesmo workflow reutilizável `.github/workflows/law-deploy.yml`. Os pushes relevantes em `develop` publicam o DEV; pushes relevantes em `main` publicam produção somente depois de comprovar o mesmo conteúdo ensaiado no DEV e CI aplicável verde. `workflow_dispatch` continua para publicação/reversão manual. Não há staging (decisão de 13/12/2026). Se a árvore de um merge em `main` divergir da árvore do SHA ensaiado, o gate interrompe a publicação.
