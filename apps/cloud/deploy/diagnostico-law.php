@@ -2,6 +2,7 @@
 
 use App\Models\PlatformAdmin;
 use App\Services\LawUnitDirectory;
+use App\Services\LawUnitSummaryProjection;
 use App\Services\SubscriptionAccess;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Carbon;
@@ -88,6 +89,31 @@ try {
     foreach (['resumo' => 'plano e módulos', 'lotacao' => 'pessoas'] as $kind => $label) {
         $sent = fn (string $result) => DB::table('law_unit_deliveries')->where('kind', $kind)->where('status', $result)->max('attempted_at');
         echo 'Envio de '.$label.': último aceito '.$when($sent('aceito')).'; última falha '.$when($sent('falhou'))."\n";
+    }
+    // Por que o Law recusou: o código da última resposta e os campos do resumo que o contrato dele (unit-summary.ts) não aceita.
+    foreach (DB::table('law_units')->whereNotNull('law_organization_id')->whereNotNull('law_unit_id')->orderBy('id')->get() as $position => $unit) {
+        $last = DB::table('law_unit_deliveries')->where('law_unit_id', $unit->id)->where('kind', 'resumo')->orderByDesc('id')->first(['status', 'reason', 'http_status']);
+        $first = DB::table('law_unit_deliveries')->where('law_unit_id', $unit->id)->where('kind', 'resumo')->min('attempted_at');
+        echo 'Unidade ligada '.($position + 1).': vinculada pela tela em '.$when(DB::table('platform_audit_events')->where('action', 'backoffice.law_unit_linked')->where('entity_id', $unit->id)->max('created_at'))
+            .'; primeiro envio '.$when($first).'; último: '.($last ? $last->status.', '.($last->reason ?? 'sem motivo').', resposta '.($last->http_status ?? 'nenhuma') : 'nenhum')."\n";
+        $contract = app(LawUnitSummaryProjection::class)->subscription((string) $unit->company_id);
+        $checks = [
+            'nome vazio ou longo' => trim((string) $unit->name) === '' || mb_strlen($unit->name) > 160,
+            'logotipo fora de https' => $unit->logo_url && ! str_starts_with($unit->logo_url, 'https://'),
+            'código do órgão não numérico' => $unit->cnj_organ_code && ! preg_match('/^\d{1,16}$/', $unit->cnj_organ_code),
+            'e-mail institucional inválido' => $unit->institutional_email && ! preg_match('/^[^\s@]+@[^\s@]+\.[^\s@]+$/', $unit->institutional_email),
+            'planos por módulo em lista vazia, e não em objeto' => str_starts_with((string) json_encode($contract['offers']), '['),
+            'módulo com código fora do padrão' => collect($contract['modules'])->contains(fn (array $module): bool => ! preg_match('/^[A-Za-z0-9._-]{1,80}$/', $module['code'])),
+        ];
+        echo '   situação do contrato: '.$contract['status'].'; módulos: '.count($contract['modules']).'; módulos com plano à venda: '.count($contract['offers'])
+            .'; campos que o Law recusaria: '.(implode(', ', array_keys(array_filter($checks))) ?: 'nenhum')."\n";
+        // Contrato como está gravado, para comparar com o que o resumo encontrou.
+        foreach (DB::table('subscriptions as subscription')->join('products as product', 'product.id', '=', 'subscription.product_id')->where('subscription.company_id', $unit->company_id)
+            ->whereIn('product.code', ['law', 'fokus-law'])->orderBy('subscription.created_at')->get(['subscription.id', 'subscription.status', 'subscription.deleted_at', 'product.code']) as $stored) {
+            $modules = DB::table('subscription_items as item')->join('modules as module', 'module.id', '=', 'item.module_id')->where('item.subscription_id', $stored->id)
+                ->whereNull('item.deleted_at')->distinct()->orderBy('module.module_code')->pluck('module.module_code');
+            echo '   assinatura gravada: produto '.$stored->code.', '.$stored->status.($stored->deleted_at ? ', excluída' : '').'; módulos: '.($modules->implode(', ') ?: 'nenhum')."\n";
+        }
     }
     foreach (['law:project-unit-summaries' => 'Rotina de plano e módulos', 'law:send-notices' => 'Rotina dos avisos'] as $code => $label) {
         $signal = DB::table('platform_health_signals')->where('code', $code)->first(['last_success_at', 'last_failure_at']);
