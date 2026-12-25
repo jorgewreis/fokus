@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Faz agora a cópia dos bancos que o CloudPanel faz de madrugada e, em seguida, confere o resultado (REI-694).
+#
+# Rodar como root, a partir de uma cópia do repositório:
+#   bash copiar-agora.sh
+#
+# Usa o próprio comando agendado do painel, com o mesmo usuário, para provar que a cópia automática funciona. Muda só o prazo
+# de guarda, nesta execução: assim nenhuma cópia antiga é apagada. Não altera bancos, agendamento nem senhas, e não mostra a
+# resposta do painel, que poderia conter dados de acesso.
+set -euo pipefail
+
+[ $# -eq 0 ] || { echo "Uso: bash $0" >&2; exit 2; }
+[ "$(id -u)" -eq 0 ] || { echo "ERRO: rode como root." >&2; exit 1; }
+command -v python3 >/dev/null || { echo "ERRO: python3 não encontrado." >&2; exit 1; }
+HERE="$(cd "$(dirname "$0")" && pwd)"
+python3 - <<'PY'
+import glob, os, re, shutil, subprocess, sys, time
+
+env = os.environ
+HOMES, CRON = env.get('HOMES', '/home'), env.get('CRON_DIR', '/etc/cron.d')
+MIN_FREE = 2 * 1024 ** 3
+LIMIT = 1800
+
+
+def stop(message):
+    print('RESULTADO: PAROU. %s' % message, flush=True)
+    sys.exit(1)
+
+
+rows = [row.strip() for path in sorted(glob.glob(CRON + '/*')) if os.path.isfile(path)
+        for row in open(path, encoding='utf-8', errors='replace') if 'db:backup' in row and not row.lstrip().startswith('#')]
+if not rows:
+    stop('A cópia automática do CloudPanel não está agendada.')
+fields = rows[0].split(None, 6)
+if len(fields) < 7 or not re.fullmatch(r'[a-z_][a-z0-9_-]*', fields[5]):
+    stop('Não reconheci o agendamento da cópia. Nada foi feito.')
+user, command = fields[5], fields[6]
+# Sem o descarte da saída: em /bin/sh, "&>" ainda soltaria o comando em segundo plano.
+command = re.sub(r'\s*(&>>?|[12]?>>?)\s*(/dev/null|&1)', '', command).strip()
+command, kept = re.subn(r'(retentionPeriod[=\s]+[\'"]?)\d+', r'\g<1>3650', command)
+if not kept:
+    stop('O agendamento não diz por quantos dias guarda as cópias. Nada foi feito, para não apagar as antigas.')
+if shutil.disk_usage(HOMES).free < MIN_FREE:
+    stop('Há menos de 2 GB livres no disco. Nada foi feito.')
+
+print('Fazendo a cópia agora. Pode levar alguns minutos.', flush=True)
+start = time.time()
+try:
+    done = subprocess.run(['runuser', '-u', user, '--', '/bin/sh', '-c', command], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                          stderr=subprocess.STDOUT, encoding='utf-8', errors='replace', cwd='/', timeout=LIMIT)
+except subprocess.TimeoutExpired:
+    stop('A cópia passou de 30 minutos e foi interrompida.')
+fresh = [path for path in glob.glob(HOMES + '/*/backups/databases/**/*', recursive=True)
+         if re.search(r'\.sql(\.gz)?$', path) and os.path.getmtime(path) >= start - 1]
+# Da resposta do painel saem só os números de erro do MySQL.
+errors = sorted(set(re.findall(r'\b(?:ERROR |error: |\[)(\d{4})\b', done.stdout)))
+print('Cópias novas: %d, em %d segundos%s' % (len(fresh), round(time.time() - start),
+      '' if not errors else '. Erro do MySQL: ' + ', '.join(errors)), flush=True)
+if done.returncode:
+    print('O painel terminou com erro (código %d).' % done.returncode, flush=True)
+if done.returncode or not fresh:
+    stop('A cópia não foi feita por inteiro. Veja abaixo a situação atual.' if fresh else 'Nenhuma cópia nova foi criada.')
+print(flush=True)
+PY
+exec bash "$HERE/conferir-copias.sh"
