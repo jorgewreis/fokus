@@ -60,9 +60,15 @@ for file in files:
             # O monitor das cópias é outro e fica de fora.
             urls, where = {u for u in URL.findall(everything) if u not in backup}, [number]
             if not urls and '/cron.d/' in file:
-                urls, where = {u for u in URL.findall('\n'.join(row for _, row in rows)) if u not in backup}, [number]
-                # Uma definição (NOME=endereço) não roda nada e pode ficar; uma linha que chama o endereço, não.
-                where += [n for n, row in rows if n != number and any(u in row for u in urls) and not re.match(r'\s*\w+\s*=', row)]
+                # Em outra linha do arquivo, só vale o endereço que comprovadamente é desta: uma definição que ela cita pelo
+                # nome, ou a continuação dela, quando a linha termina no meio do comando. O resto é de outro agendamento.
+                for n, row in rows:
+                    name = re.match(r'\s*(\w+)\s*=', row)
+                    if name and re.search(r'\$(?:%s\b|\{%s\})' % (name[1], name[1]), line):
+                        urls |= {u for u in URL.findall(row) if u not in backup}
+                    elif n == number + 1 and re.search(r'(?:&&|\|\||[;\\])\s*$', line) and not re.match(r'\s*(?:@\w+|[\d*][\d*/,-]*\s+[\d*])', row):
+                        urls |= {u for u in URL.findall(row) if u not in backup}
+                        where.append(n)
             hints.append('%s, linha %d, com %d endereço(s) de monitor:' % (file[len(root):], number, len(urls)))
             hints.append(covered(line))
             if any(u in everything for u in backup):

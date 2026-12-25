@@ -91,6 +91,15 @@ test('the monitor is found when the schedule only calls a script, and never conf
   assert.match(kept.touches, /ficticio"/);
   assert.equal(kept.cron, mixed.replace('*/5', '# Passou para o Law de produção: */5'));
 
+  // O endereço de outro agendamento nunca é tomado pelo do monitor, nem quando vem logo abaixo.
+  for (const probe of [`curl -fsS ${health}`, `curl -fsS ${health} &&`]) {
+    const foreign = `*/5 * * * * root ${probe}\n0 2 * * * root curl -fsS https://arquivo.exemplo.com/ficticio\nOUTRO=https://outro.exemplo.com/ficticio\n`;
+    const safe = check(context, { cron: foreign });
+    assert.equal(safe.cron, foreign);
+    assert.equal(safe.touches, '');
+    assert.match(safe.stdout, /Não achei/);
+  }
+
   const lost = check(context, { cron: called, files: { ...files, 'root/.saude.env': 'PORTA=3401\n' } });
   assert.match(lost.stdout, /\/etc\/cron\.d\/fokus-saude, linha 1, com 0 endereço/);
   assert.equal(lost.cron, called);
