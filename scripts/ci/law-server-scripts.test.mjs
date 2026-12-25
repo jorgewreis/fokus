@@ -192,5 +192,5 @@ test('copying now does nothing when it cannot protect the old backups', (context
   }
   const empty = copyNow(context, SCHEDULE, () => 'exit 1');
   assert.equal(empty.status, 1);
-  assert.match(empty.stdout, /Nenhuma cópia nova/);
+  assert.match(empty.stdout, /Nenhuma cópia nova[^]*alfa\n {3}SEM NENHUMA CÓPIA[^]*a cópia de agora falhou/);
 });

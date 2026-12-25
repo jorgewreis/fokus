@@ -13,7 +13,9 @@ set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "ERRO: rode como root." >&2; exit 1; }
 command -v python3 >/dev/null || { echo "ERRO: python3 não encontrado." >&2; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
-python3 - <<'PY'
+# 3: a cópia foi tentada e falhou. A conferência roda mesmo assim, pois é ela que diz quais bancos ficaram sem cópia.
+status=0
+python3 - <<'PY' || status=$?
 import glob, os, re, shutil, subprocess, sys, time
 
 env = os.environ
@@ -49,7 +51,8 @@ try:
     done = subprocess.run(['runuser', '-u', user, '--', '/bin/sh', '-c', command], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, encoding='utf-8', errors='replace', cwd='/', timeout=LIMIT)
 except subprocess.TimeoutExpired:
-    stop('A cópia passou de 30 minutos e foi interrompida.')
+    print('A cópia passou de 30 minutos e foi interrompida. Situação atual:\n', flush=True)
+    sys.exit(3)
 fresh = [path for path in glob.glob(HOMES + '/*/backups/databases/**/*', recursive=True)
          if re.search(r'\.sql(\.gz)?$', path) and os.path.getmtime(path) >= start - 1]
 # Da resposta do painel saem só os números de erro do MySQL.
@@ -59,7 +62,10 @@ print('Cópias novas: %d, em %d segundos%s' % (len(fresh), round(time.time() - s
 if done.returncode:
     print('O painel terminou com erro (código %d).' % done.returncode, flush=True)
 if done.returncode or not fresh:
-    stop('A cópia não foi feita por inteiro. Veja abaixo a situação atual.' if fresh else 'Nenhuma cópia nova foi criada.')
+    print('%s Situação atual:\n' % ('A cópia não foi feita por inteiro.' if fresh else 'Nenhuma cópia nova foi criada.'), flush=True)
+    sys.exit(3)
 print(flush=True)
 PY
-exec bash "$HERE/conferir-copias.sh"
+[ "$status" -eq 0 ] || [ "$status" -eq 3 ] || exit "$status"
+bash "$HERE/conferir-copias.sh"
+[ "$status" -eq 0 ] || { printf '\nATENÇÃO: a cópia de agora falhou; o resultado acima descreve as cópias que já existiam.\n'; exit 1; }
