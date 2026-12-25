@@ -191,13 +191,18 @@ def known_client():
 
 
 def law_sees(key_id):
-    """O mesmo pedido que o Law fará, com o Node e o usuário dele, pelo endereço público e sem aceitar redirecionamento."""
+    """O mesmo pedido que o Law fará, com o Node e o usuário dele, pelo endereço público e sem aceitar redirecionamento.
+
+    Primeiro a resposta de agora; depois a do endereço exato, que pode ser a antiga enquanto durar o cache.
+    """
     code = ('const [base, page, extra, kid] = process.argv.slice(1); (async () => {'
             'const ask = async (url) => (await fetch(url + extra, { redirect: "error", signal: AbortSignal.timeout(15000) })).json();'
             'const found = await ask(base + page); const keys = await ask(found.jwks_uri);'
             'process.exit(found.issuer === base && keys.keys.some((key) => key.kid === kid) ? 0 : 1);'
             '})().catch(() => process.exit(1));')
-    return run('sudo', '-u', LAW_USER, '-H', 'bash', '-lc', 'node -e "$0" -- "$@"', code, ISSUER, DISCOVERY, fresh(), key_id)[0] == 0
+    answers = [run('sudo', '-u', LAW_USER, '-H', 'bash', '-lc', 'node -e "$0" -- "$@"', code, ISSUER, DISCOVERY, extra, key_id)[0] == 0
+               for extra in (fresh(), '')]
+    return 'não' if not answers[0] else 'sim' if answers[1] else 'em até 5 minutos'
 
 
 print('=== Fokus Law, etapa 4: %s ===' % MODE, flush=True)
@@ -282,13 +287,13 @@ if MODE == 'conferir' or (cloud_done and law_done):
         print('\nRESULTADO: pronto para criar.')
     else:
         good = signing(key_id) and known_client()
-        outside = opened and law_sees(key_id)
+        outside = law_sees(key_id) if opened else 'não'
         line('Login do Law responde', yes(good))
-        line('O Law enxerga o login', yes(outside))
+        line('O Law enxerga o login', outside)
         if not good:
             stop('O login está cadastrado, mas não responde como esperado.')
-        print('\nRESULTADO: ' + ('login do Law pronto.' if outside else 'login cadastrado.'))
-        if opened and not outside:
+        print('\nRESULTADO: ' + ('login do Law pronto.' if outside == 'sim' else 'login cadastrado.'))
+        if opened and outside == 'não':
             pending.append('conferir por que o Law ainda não enxerga o login')
     for item in pending:
         print('Falta: ' + item + '.')
@@ -371,8 +376,8 @@ except BaseException as error:  # qualquer erro, até o cancelamento pelo teclad
 
 if opened:
     outside = law_sees(key_id)
-    line('O Law enxerga o login', yes(outside))
-    if not outside:
+    line('O Law enxerga o login', outside)
+    if outside == 'não':
         pending.append('conferir por que o Law ainda não enxerga o login')
 print('\nRESULTADO: login do Law cadastrado.')
 for item in pending:
