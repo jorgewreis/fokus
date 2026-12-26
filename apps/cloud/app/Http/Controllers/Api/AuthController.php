@@ -575,6 +575,20 @@ class AuthController extends Controller
             $orphanUnits = DB::table('law_unit_memberships')->where('company_id', $payload['company_id'])->where('company_membership_id', $from->id)
                 ->lockForUpdate()->get()->filter(fn (object $access): bool => $unitRoles->isLastUnitAdmin($access, (string) $access->law_unit_id, (string) $payload['company_id']))
                 ->pluck('law_unit_id')->map(fn ($unitId): string => (string) $unitId)->all();
+            // Setor ligado ao Law em que quem sai administrava só por ser administrador da empresa, sem lotação: se ninguém mais
+            // administra o setor e quem assume já tem lotação nele com outro perfil, assume a administração também ali. Sem isso
+            // o Law ficaria sem administrador e recusaria a saída de quem transferiu.
+            $implicitUnits = DB::table('law_units as unit')->where('unit.company_id', $payload['company_id'])
+                ->whereNotNull('unit.law_organization_id')->whereNotNull('unit.law_unit_id')
+                ->whereNotExists(fn ($query) => $query->from('law_unit_memberships as own')->whereColumn('own.law_unit_id', 'unit.id')->where('own.company_membership_id', $from->id))
+                ->whereExists(fn ($query) => $query->from('law_unit_memberships as next')->whereColumn('next.law_unit_id', 'unit.id')->where('next.company_membership_id', $target->id))
+                ->whereNotExists(fn ($query) => $query->from('law_unit_memberships as lum')
+                    ->join('company_memberships as member', 'member.id', '=', 'lum.company_membership_id')
+                    ->join('law_access_roles as role', 'role.id', '=', 'lum.law_access_role_id')
+                    ->whereColumn('lum.law_unit_id', 'unit.id')->where('lum.status', 'ativo')->whereNull('lum.deleted_at')
+                    ->where('member.status', 'ativo')->whereNull('member.deleted_at')->where('role.code', 'unit_admin'))
+                ->lockForUpdate()->pluck('unit.id')->map(fn ($unitId): string => (string) $unitId)->all();
+            $orphanUnits = array_values(array_unique([...$orphanUnits, ...$implicitUnits]));
             DB::table('company_memberships')->where('id', $from->id)->update([
                 'role_id' => ! empty($payload['keep_previous_access']) ? DB::table('roles')->where('code', 'usuario')->value('id') : $from->role_id,
                 'active_admin_company_id' => null,

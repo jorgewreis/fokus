@@ -175,6 +175,11 @@ final class LawUnitDeliveries
     {
         $summaries = DB::table('law_unit_deliveries')->where('kind', self::SUMMARY)->groupBy('law_unit_id')->selectRaw('MAX(id) as id')->pluck('id');
         $people = $this->latestByPerson()->pluck('id');
+        // O último envio de quem entrou sem lotação (o administrador da empresa) também fica: é ele que diz, quando a pessoa
+        // deixa de administrar, que há um acesso a retirar no Law. O de vínculo já apagado do Cloud não tem mais uso.
+        $everyone = DB::table('law_unit_deliveries as envio')->join('company_memberships as vinculo', 'vinculo.id', '=', 'envio.company_membership_id')
+            ->where('envio.kind', self::MEMBERSHIP)->groupBy('envio.law_unit_id', 'envio.company_membership_id')->selectRaw('MAX(envio.id) as id')->pluck('id');
+        $people = $people->merge($everyone);
         $accepted = DB::table('law_unit_deliveries')->where('kind', self::SUMMARY)->where('status', 'aceito')->groupBy('law_unit_id')->selectRaw('MAX(id) as id')->pluck('id');
 
         return DB::table('law_unit_deliveries')->where('attempted_at', '<', now()->subDays(self::RETENTION_DAYS))

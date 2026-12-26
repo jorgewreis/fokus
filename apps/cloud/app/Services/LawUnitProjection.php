@@ -80,7 +80,7 @@ final class LawUnitProjection
 
     /**
      * Vínculos a reenviar nos setores ligados ao Law (ou em um só): quem tem lotação, os administradores ativos da empresa e
-     * quem já foi aceito no Law sem lotação, para que a retirada de um ex-administrador seja repetida se o Law não a recebeu.
+     * quem já foi enviado ao Law sem lotação, para que a retirada de um ex-administrador seja repetida se o Law não a recebeu.
      *
      * @return list<string>
      */
@@ -99,7 +99,7 @@ final class LawUnitProjection
         // Só vínculos que ainda existem: o de uma pessoa apagada do Cloud não tem mais como ser reenviado.
         $accepted = DB::table('law_unit_deliveries as delivery')->join('company_memberships as membership', 'membership.id', '=', 'delivery.company_membership_id')
             ->whereIn('delivery.law_unit_id', $unitIds)->where('delivery.kind', LawUnitDeliveries::MEMBERSHIP)
-            ->where('delivery.status', 'aceito')->distinct()->pluck('delivery.company_membership_id');
+            ->distinct()->pluck('delivery.company_membership_id');
 
         return $assigned->merge($administrators)->merge($accepted)->map(fn ($id): string => (string) $id)->unique()->sort()->values()->all();
     }
@@ -132,9 +132,10 @@ final class LawUnitProjection
         $sent = 0;
         foreach ($units as $unit) {
             $role = $administers && $unit->status === 'ativo' ? 'administrator' : null;
-            // Sem perfil a enviar, só fala com o Law se este vínculo já foi aceito lá por este caminho: é a retirada do acesso.
+            // Sem perfil a enviar, só fala com o Law se este vínculo já foi enviado a este setor: é a retirada do acesso. Vale
+            // qualquer envio, aceito ou não, porque a limpeza do histórico guarda só o último de cada pessoa.
             if ($role === null && ! DB::table('law_unit_deliveries')->where('law_unit_id', $unit->id)->where('company_membership_id', $membershipId)
-                ->where('kind', LawUnitDeliveries::MEMBERSHIP)->where('status', 'aceito')->exists()) {
+                ->where('kind', LawUnitDeliveries::MEMBERSHIP)->exists()) {
                 continue;
             }
             [$accepted, $httpStatus] = $this->send((string) $membership->user_id, (string) $unit->law_organization_id, (string) $unit->law_unit_id, $role, null, null);

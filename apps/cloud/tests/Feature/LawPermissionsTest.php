@@ -538,6 +538,38 @@ class LawPermissionsTest extends TestCase
         $this->assertTransferKeepsAUnitAdmin(true);
     }
 
+    public function test_transfer_from_an_administrator_without_assignment_promotes_the_successor_in_the_linked_unit(): void
+    {
+        $oldMembershipId = DB::table('company_memberships')->where('user_id', $this->admin->id)->where('company_id', $this->companyId)->value('id');
+        DB::table('company_memberships')->where('id', $oldMembershipId)->update(['active_admin_company_id' => $this->companyId]);
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        $target = $this->user('Sucessora', '52998224725', 'successor@example.test');
+        $targetMembership = $this->membership($target, 'usuario');
+        $this->lawMembership($targetMembership, $this->roles['operator']);
+
+        $this->postJson('/api/auth/accept-admin-transfer', ['token' => $this->transferToken($target, $targetMembership, false)])->assertOk();
+
+        // Quem saiu administrava o setor só por administrar a empresa: a sucessora, que era operadora nele, assume.
+        $this->assertDatabaseHas('law_unit_memberships', [
+            'company_membership_id' => $targetMembership, 'law_unit_id' => $this->unitId,
+            'law_access_role_id' => $this->roles['unit_admin'], 'status' => 'ativo',
+        ]);
+    }
+
+    public function test_pruning_keeps_the_last_delivery_of_an_administrator_without_assignment(): void
+    {
+        $adminMembership = (string) DB::table('company_memberships')->where('company_id', $this->companyId)->where('user_id', $this->admin->id)->value('id');
+        foreach ([now()->subDays(90), now()->subDays(60)] as $at) {
+            DB::table('law_unit_deliveries')->insert([
+                'id' => PrefixedUlid::make('LDV'), 'company_id' => $this->companyId, 'law_unit_id' => $this->unitId,
+                'company_membership_id' => $adminMembership, 'kind' => 'lotacao', 'status' => 'aceito', 'http_status' => 200, 'attempted_at' => $at,
+            ]);
+        }
+
+        $this->assertSame(1, app(\App\Services\LawUnitDeliveries::class)->prune());
+        $this->assertSame(1, DB::table('law_unit_deliveries')->where('company_membership_id', $adminMembership)->count());
+    }
+
     /** Onde a administradora anterior era a única do setor, a sucessora assume; onde havia outra, nada muda. */
     private function assertTransferKeepsAUnitAdmin(bool $keepAccess): void
     {
