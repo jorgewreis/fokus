@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\LawAuthorizationService;
 use App\Services\LawUnitSummaryProjection;
 use App\Services\PrefixedUlid;
+use App\Support\LawUnitInstitution;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -86,12 +87,7 @@ class LawUnitController extends Controller
             'name' => ['sometimes', 'required', 'string', 'min:2', 'max:100'],
             'status' => ['sometimes', Rule::in(['ativo', 'inativo'])],
             // Identidade institucional (REI-836), projetada ao Law no resumo da unidade.
-            'court_name' => ['sometimes', 'nullable', 'string', 'max:160'],
-            'comarca' => ['sometimes', 'nullable', 'string', 'max:120'],
-            'court_division' => ['sometimes', 'nullable', 'string', 'max:160'],
-            'cnj_organ_code' => ['sometimes', 'nullable', 'string', 'regex:/^\d{1,16}$/'],
-            'logo_url' => ['sometimes', 'nullable', 'string', 'max:500', 'url:https'],
-            'institutional_email' => ['sometimes', 'nullable', 'string', 'max:200', 'email'],
+            ...LawUnitInstitution::rules(),
             'time_zone' => ['sometimes', 'required', 'string', 'max:64', function (string $attribute, mixed $value, \Closure $fail): void {
                 $zones = \DateTimeZone::listIdentifiers(\DateTimeZone::ALL_WITH_BC);
                 if ($value !== 'UTC' && ! in_array($value, $zones, true)) {
@@ -99,13 +95,7 @@ class LawUnitController extends Controller
                 }
             }],
         ]);
-        $institution = [];
-        foreach (self::INSTITUTION_FIELDS as $field) {
-            if (array_key_exists($field, $data)) {
-                $value = is_string($data[$field]) ? trim($data[$field]) : null;
-                $institution[$field] = $value === '' ? null : $value;
-            }
-        }
+        $institution = LawUnitInstitution::values($data);
         $name = isset($data['name']) ? trim($data['name']) : $unit->name;
         abort_if(mb_strlen($name) < 2, 422, 'Informe um nome de setor com pelo menos 2 caracteres.');
         abort_if($this->nameExists($companyId, $name, $unitId), 409, 'Já existe um setor com esse nome nesta empresa.');
@@ -124,9 +114,6 @@ class LawUnitController extends Controller
 
         return response()->json([...$institution, 'id' => $unitId, 'name' => $name, 'status' => $status, 'time_zone' => $timeZone]);
     }
-
-    /** Campos da identidade institucional do setor (REI-836). */
-    private const INSTITUTION_FIELDS = ['court_name', 'comarca', 'court_division', 'cnj_organ_code', 'logo_url', 'institutional_email'];
 
     public function select(Request $request, LawAuthorizationService $authorization)
     {

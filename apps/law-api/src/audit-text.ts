@@ -24,7 +24,7 @@ export const AUDIT_TOPIC_PATTERNS: Record<AuditTopic, readonly string[]> = {
   substitutes: ['authorization.substitute.%'],
   agenda: ['agenda.event.%'],
   absences: ['agenda.absence.%'],
-  policies: ['unit.policy.%'],
+  policies: ['unit.policy.%', 'unit.profile.%'],
   processes: ['process.%'],
   people: ['person.%'],
   expeditions: ['work.expedition%', 'work.signature.%'],
@@ -80,6 +80,8 @@ const RESOURCES: Record<string, string> = {
   law_user_unit_role: 'um acesso', law_user_identity_link: 'uma identidade', unit_policy: 'uma política da unidade',
 };
 const FIELDS: Record<string, string> = {
+  publicName: 'Nome público', court: 'Tribunal', comarca: 'Comarca', division: 'Vara ou serventia', cnjOrganCode: 'Código do órgão no CNJ', address: 'Endereço', city: 'Cidade',
+  contact: 'Contato institucional', email: 'E-mail institucional',
   dueAt: 'Prazo', title: 'Título', name: 'Nome', status: 'Situação', situation: 'Situação', description: 'Descrição', assigneeSubject: 'Responsável',
   confidentialityLevel: 'Grau de sigilo', className: 'Classe', priority: 'Prioridade', stage: 'Etapa', sector: 'Setor', sectorId: 'Setor', active: 'Ativo',
   origin: 'Origem',
@@ -213,6 +215,8 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
         changes: [{ label: String(data.name ?? resourceId), before: data.previous ? 'Ligada' : 'Desligada', after: enabled ? 'Ligada' : 'Desligada' }],
       };
     }
+    case 'unit.profile.updated':
+      return { topic: 'policies', text: `${who} alterou os dados da unidade.`, changes: changesOf(data) };
     case 'process.updated':
       return { topic: 'processes', text: `${who} alterou o cadastro do processo.`, changes: changesOf(data) };
     case 'process.situation.changed':

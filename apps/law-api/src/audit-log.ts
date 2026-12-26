@@ -77,7 +77,7 @@ export function summarizeUserAgent(value: string | string[] | undefined): string
 }
 
 /** Campos que nunca aparecem no antes e depois: documentos, contatos, endereço, motivos e observações. */
-const SENSITIVE_FIELD = /cpf|rg\b|document|email|e_mail|phone|telefone|celular|birth|nascimento|address|endereco|street|reason|motivo|note|observ|secret|token|password|senha/i;
+const SENSITIVE_FIELD = /cpf|rg\b|document|contact|contato|email|e_mail|phone|telefone|celular|birth|nascimento|address|endereco|street|reason|motivo|note|observ|secret|token|password|senha/i;
 export const REDACTED = '[protegido]';
 
 export type AuditFieldChange = { from: unknown; to: unknown };

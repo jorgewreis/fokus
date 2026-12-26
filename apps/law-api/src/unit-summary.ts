@@ -265,12 +265,13 @@ export function registerUnitSummaryIngestRoute(app: FastifyInstance, pool: Pool,
 }
 
 /** Consulta da unidade (qualquer perfil ativo) e da assinatura (só quem tem subscription.read, o administrador). */
-export function registerUnitSummaryRoutes(app: FastifyInstance, pool: Pool, portalUrl: string | null): void {
+/** `editable`: há ligação com o Cloud para gravar a edição (unit-profile.ts). */
+export function registerUnitSummaryRoutes(app: FastifyInstance, pool: Pool, portalUrl: string | null, editable = false): void {
   // Qualquer perfil ativo consulta; 'authorized' não checa o módulo, então a recusa fica aqui.
   app.get('/unit/summary', { config: { permission: 'authorized' } }, async (request, reply) => {
     const { session, authorization } = lawContext(request);
     if (!authorization.moduleEnabled) return reply.code(403).send({ error: 'permission_denied' });
-    const summary = await readUnitSummary(pool, session.tenant, portalUrl);
+    const summary = { ...await readUnitSummary(pool, session.tenant, portalUrl), canEdit: editable && !session.support && hasLawPermission(authorization, 'unit.policies.manage') };
     // Quem não tem a permissão de consultar a assinatura (só o administrador) enxerga os dados cadastrais, mas não o plano nem a validade.
     // Todos recebem a disponibilidade dos módulos (sem datas), que o menu usa para esmaecer o que está fora do plano (REI-726).
     const sub = summary.subscription;

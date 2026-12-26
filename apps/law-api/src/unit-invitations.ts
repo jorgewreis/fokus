@@ -90,6 +90,34 @@ export function parseCloudServiceConfig(env: NodeJS.ProcessEnv, allowLoopbackHtt
   return { baseUrl: parsed.origin, secret };
 }
 
+/** Pedido assinado ao Cloud. A recusa com motivo vira `CloudRefusalError`; quem chama confere o status de sucesso. */
+export async function postToCloud(cloud: CloudServiceConfig, path: string, payload: Readonly<Record<string, string | null>>,
+  dependencies: { fetch?: typeof fetch; now?: () => Date } = {}): Promise<Response> {
+  const body = JSON.stringify(payload);
+  const timestamp = String((dependencies.now ?? (() => new Date()))().getTime());
+  const nonce = randomBytes(18).toString('base64url');
+  let response: Response;
+  try {
+    response = await (dependencies.fetch ?? fetch)(`${cloud.baseUrl}${path}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json', accept: 'application/json',
+        'x-fokus-timestamp': timestamp, 'x-fokus-nonce': nonce,
+        'x-fokus-signature': serviceSignature(cloud.secret, timestamp, nonce, 'POST', path, body),
+      },
+      body, redirect: 'error', signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS),
+    });
+  } catch {
+    // Sem nova tentativa: repetir poderia duplicar o pedido. A pessoa vê o erro e decide.
+    throw new CloudUnavailableError();
+  }
+  if ([403, 404, 409, 422].includes(response.status)) {
+    const data = await response.json().catch(() => null) as { message?: unknown } | null;
+    throw new CloudRefusalError(response.status, typeof data?.message === 'string' ? data.message.slice(0, 240) : 'O Fokus Cloud recusou o pedido.');
+  }
+  return response;
+}
+
 type CloudResult = { subject: string };
 
 export class UnitInvitationService {
@@ -205,35 +233,11 @@ export class UnitInvitationService {
   }
 
   private async callCloud(cloud: CloudServiceConfig, path: string, payload: Record<string, string>): Promise<CloudResult> {
-    const body = JSON.stringify(payload);
-    const timestamp = String((this.dependencies.now ?? (() => new Date()))().getTime());
-    const nonce = randomBytes(18).toString('base64url');
-    const doFetch = this.dependencies.fetch ?? fetch;
-    let response: Response;
-    try {
-      response = await doFetch(`${cloud.baseUrl}${path}`, {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json', accept: 'application/json',
-          'x-fokus-timestamp': timestamp, 'x-fokus-nonce': nonce,
-          'x-fokus-signature': serviceSignature(cloud.secret, timestamp, nonce, 'POST', path, body),
-        },
-        body, redirect: 'error', signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS),
-      });
-    } catch {
-      // Sem nova tentativa: repetir poderia duplicar o convite. A pessoa vê o erro e decide.
-      throw new CloudUnavailableError();
-    }
-    if (response.status === 201) {
-      const data = await response.json().catch(() => null) as { subject?: unknown } | null;
-      if (!data || typeof data.subject !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(data.subject)) throw new CloudUnavailableError();
-      return { subject: data.subject };
-    }
-    if ([403, 404, 409, 422].includes(response.status)) {
-      const data = await response.json().catch(() => null) as { message?: unknown } | null;
-      throw new CloudRefusalError(response.status, typeof data?.message === 'string' ? data.message.slice(0, 240) : 'O Fokus Cloud recusou o pedido.');
-    }
-    throw new CloudUnavailableError();
+    const response = await postToCloud(cloud, path, payload, this.dependencies);
+    if (response.status !== 201) throw new CloudUnavailableError();
+    const data = await response.json().catch(() => null) as { subject?: unknown } | null;
+    if (!data || typeof data.subject !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(data.subject)) throw new CloudUnavailableError();
+    return { subject: data.subject };
   }
 
   private async recordEvent(session: LawSession, action: string, resourceId: string, data: Record<string, unknown>): Promise<void> {

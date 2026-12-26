@@ -7,6 +7,8 @@
 .un-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 24px; margin: 12px 0; }
 .un-list dt { color: var(--law-ink-soft); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
 .un-list dd { margin: 2px 0 0; color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); font-size: 14px; overflow-wrap: anywhere; }
+.un-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px 24px; margin: 12px 0 0; }
+.un-form > :is(.panel-error, .permissions-form-actions) { grid-column: 1 / -1; margin: 0; }
 .un-missing { color: light-dark(#8A8494, oklch(0.644 0.025 302.7)); font-style: italic; }
 .un-policies { list-style: none; margin: 0; padding: 0; }
 .un-policies li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid light-dark(#E6E3EA, oklch(0.321 0.028 250)); }
