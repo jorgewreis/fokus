@@ -128,15 +128,24 @@ export function djenSource(options: DjenOptions): CourtSource {
   };
 }
 
+/** Endereços públicos do CNJ. O DataJud tem um índice por tribunal; o piloto é do TJBA. */
+const PUBLIC_DATAJUD_URL = 'https://api-publica.datajud.cnj.jus.br/api_publica_tjba/_search';
+const PUBLIC_DJEN_URL = 'https://comunicaapi.pje.jus.br/api/v1/comunicacao';
+
 /**
- * Sources are registered only when their address and, for DataJud, its key are configured.
- * Nothing is committed here: the endpoints and the credential are set in the environment of each deploy.
+ * Em produção (que inclui o DEV) valem os endereços públicos do CNJ, salvo LAW_DATAJUD_URL ou LAW_DJEN_URL; `off` desliga a fonte.
+ * Fora dela, só o que estiver definido: teste e máquina local nunca alcançam uma base real.
+ * O DataJud exige ainda a chave, que fica só no ambiente de cada servidor.
  */
 export function courtSourcesFromEnv(env: NodeJS.ProcessEnv = process.env): CourtSource[] {
+  const address = (value: string | undefined, fallback: string): string | null => {
+    if (value === 'off') return null;
+    return value || (env.NODE_ENV === 'production' ? fallback : null);
+  };
+  const datajud = address(env.LAW_DATAJUD_URL, PUBLIC_DATAJUD_URL);
+  const djen = address(env.LAW_DJEN_URL, PUBLIC_DJEN_URL);
   const sources: CourtSource[] = [];
-  if (env.LAW_DATAJUD_URL && env.LAW_DATAJUD_AUTHORIZATION) {
-    sources.push(datajudSource({ endpoint: env.LAW_DATAJUD_URL, authorization: env.LAW_DATAJUD_AUTHORIZATION }));
-  }
-  if (env.LAW_DJEN_URL) sources.push(djenSource({ endpoint: env.LAW_DJEN_URL }));
+  if (datajud && env.LAW_DATAJUD_AUTHORIZATION) sources.push(datajudSource({ endpoint: datajud, authorization: env.LAW_DATAJUD_AUTHORIZATION }));
+  if (djen) sources.push(djenSource({ endpoint: djen }));
   return sources;
 }
