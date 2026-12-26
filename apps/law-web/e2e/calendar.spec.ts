@@ -99,3 +99,27 @@ test('reads the period again when the court day changes', async ({ page }) => {
   await page.clock.fastForward('01:00');
   await expect.poll(reads).toBeGreaterThan(before);
 });
+
+test('a grade cabe no celular, sem alargar a página, e o toque abre a tarefa', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.setFixedTime(new Date('2026-12-04T15:00:00.000Z'));
+  await mockApi(page, { ...signedIn, 'GET /workspaces/space/tasks': { status: 200, body: { ...list, items, total: 3 } } });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Calendário' }).click();
+  const month = page.getByRole('grid', { name: 'Prazos: dezembro de 2026' });
+  await expect(month.getByRole('button', { name: /Enviar intimação, vencida/ })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+  expect(await page.locator('.task-calendar-scroll').evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
+  await month.getByRole('button', { name: /Certificar prazo, futuro/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Detalhes da tarefa' })).toBeVisible();
+});
+
+test('em tela média a grade rola dentro da própria área', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 900 });
+  await page.clock.setFixedTime(new Date('2026-12-04T15:00:00.000Z'));
+  await mockApi(page, { ...signedIn, 'GET /workspaces/space/tasks': { status: 200, body: { ...list, items, total: 3 } } });
+  await page.goto('/tasks');
+  await page.getByRole('button', { name: 'Calendário' }).click();
+  await expect(page.getByRole('grid', { name: 'Prazos: dezembro de 2026' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(800);
+});

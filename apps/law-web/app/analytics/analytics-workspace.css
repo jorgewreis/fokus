@@ -59,3 +59,17 @@
 .analytics__card--share .analytics__donut-wrap { flex: 1; align-content: center; grid-template-columns: 190px 1fr; }
 .analytics__card--share .analytics__donut, .analytics__card--share .analytics__donut-center, .analytics__card--share .analytics__donut-box { width: 190px; height: 190px; }
 .analytics__card--share .analytics__donut-list { gap: 12px; }
+/* Aviso no lugar dos indicadores: o card não tem respiro próprio, porque as caixas de número já trazem o delas. */
+.analytics .analytics__card--indicators { padding: 0; }
+.analytics__card--indicators > .analytics__note { margin: 0; padding: 14px; font-size: 13px; line-height: 20px; }
+.analytics .analytics__table td.analytics__note { font-family: var(--law-font-text); font-weight: 400; }
+/* Tela estreita ou média: agrupamento na primeira linha; data da leitura e Exibir na segunda. */
+@media (max-width: 1100px) {
+  .analytics__toolbar { flex-wrap: wrap; gap: 10px 12px; }
+  .analytics__tabs { flex: 1 0 100%; flex-wrap: wrap; }
+  .analytics__tabs button { flex: 0 1 auto; min-height: 36px; white-space: nowrap; }
+  .analytics__toolbar .analytics__status { min-width: 0; text-align: left; }
+  .analytics .analytics__table :is(th, td) { padding-inline: 3px; }
+  .analytics .analytics__table thead th { white-space: nowrap; font-size: 11px; }
+}
+@media (max-width: 767px) { .analytics__tabs button { flex-grow: 1; } }
