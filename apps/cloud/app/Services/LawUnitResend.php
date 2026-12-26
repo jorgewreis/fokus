@@ -2,8 +2,6 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\DB;
-
 /** Reenvio manual ao Fokus Law do resumo e das lotações de uma unidade. O Law grava de forma idempotente. */
 final class LawUnitResend
 {
@@ -19,7 +17,9 @@ final class LawUnitResend
             return false;
         }
         $accepted = true;
-        foreach (DB::table('law_unit_memberships')->where('law_unit_id', $unitId)->distinct()->pluck('company_membership_id') as $membership) {
+        // Além de quem tem lotação no setor, os administradores da empresa e quem teve o acesso retirado sem o Law confirmar.
+        $people = $this->people->membershipsToProject($unitId);
+        foreach ($people as $membership) {
             if (microtime(true) > $deadline) {
                 return false;
             }

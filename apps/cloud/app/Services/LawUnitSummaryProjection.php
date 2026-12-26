@@ -119,13 +119,15 @@ final class LawUnitSummaryProjection
     /** Plano, situação e módulos do Law contratados pela empresa, como seguem no resumo. */
     public function subscription(string $companyId): array
     {
-        $product = DB::table('products')->where('code', 'law')->first(['id']);
-        $subscription = $product === null ? null : DB::table('subscriptions')
-            ->where('company_id', $companyId)->where('product_id', $product->id)->whereNull('deleted_at')
+        // O produto do Law existe com dois códigos, o atual e o anterior, como no login e na cobrança.
+        $products = DB::table('products')->whereIn('code', ['law', 'fokus-law'])
+            ->orderByRaw("CASE WHEN code = 'law' THEN 0 ELSE 1 END")->pluck('id');
+        $subscription = DB::table('subscriptions')
+            ->where('company_id', $companyId)->whereIn('product_id', $products)->whereNull('deleted_at')
             ->orderByRaw("CASE WHEN status = 'encerrada' THEN 1 ELSE 0 END")
             ->orderByDesc('created_at')->first();
 
-        $offers = $this->offers($product?->id);
+        $offers = $this->offers($subscription?->product_id ?? $products->first());
         if ($subscription === null) {
             return ['plan_code' => null, 'plan_name' => null, 'status' => 'none', 'started_on' => null,
                 'valid_until' => null, 'grace_until' => null, 'modules' => [], 'offers' => $offers];

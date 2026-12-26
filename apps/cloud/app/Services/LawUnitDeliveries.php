@@ -18,6 +18,9 @@ final class LawUnitDeliveries
 
     public const MEMBERSHIP = 'lotacao';
 
+    /** Conteúdo do envio de lotação de quem administra o setor só por administrar a empresa, sem lotação própria. */
+    public const COMPANY_ADMINISTRATOR = ['company_administrator' => true];
+
     private const RETENTION_DAYS = 30;
 
     /** O resumo sai a cada 15 minutos; uma hora sem envio aceito indica rotina parada. */
@@ -32,7 +35,9 @@ final class LawUnitDeliveries
                 'company_membership_id' => $membershipId, 'kind' => $kind, 'status' => $accepted ? 'aceito' : 'falhou',
                 'reason' => $accepted ? null : ($httpStatus === null ? 'sem_resposta' : 'recusado'),
                 'http_status' => $httpStatus,
-                'content' => $accepted && $content !== null ? json_encode($content, JSON_UNESCAPED_UNICODE) : null,
+                // Do resumo só se guarda o que o Law aceitou. A marca do administrador da empresa fica mesmo sem resposta: o Law
+                // pode ter gravado o acesso antes de a resposta se perder, e é a marca que faz a retirada ser enviada depois.
+                'content' => $content !== null && ($accepted || $kind === self::MEMBERSHIP) ? json_encode($content, JSON_UNESCAPED_UNICODE) : null,
                 'attempted_at' => now(),
             ]);
         } catch (\Throwable $exception) {
@@ -175,6 +180,14 @@ final class LawUnitDeliveries
     {
         $summaries = DB::table('law_unit_deliveries')->where('kind', self::SUMMARY)->groupBy('law_unit_id')->selectRaw('MAX(id) as id')->pluck('id');
         $people = $this->latestByPerson()->pluck('id');
+        // De quem administrou o setor só por administrar a empresa fica o último envio aceito ou marcado: é ele que diz, quando a pessoa
+        // deixa de administrar, se ainda há um acesso a retirar no Law. Os demais envios de lotação seguem o prazo comum.
+        $implicit = DB::table('law_unit_deliveries as envio')->where('envio.kind', self::MEMBERSHIP)
+            ->where(fn (Builder $query) => $query->where('envio.status', 'aceito')->orWhereNotNull('envio.content'))
+            ->whereExists(fn (Builder $query) => $query->from('law_unit_deliveries as marca')->whereColumn('marca.law_unit_id', 'envio.law_unit_id')
+                ->whereColumn('marca.company_membership_id', 'envio.company_membership_id')->where('marca.kind', self::MEMBERSHIP)->whereNotNull('marca.content'))
+            ->groupBy('envio.law_unit_id', 'envio.company_membership_id')->selectRaw('MAX(envio.id) as id')->pluck('id');
+        $people = $people->merge($implicit);
         $accepted = DB::table('law_unit_deliveries')->where('kind', self::SUMMARY)->where('status', 'aceito')->groupBy('law_unit_id')->selectRaw('MAX(id) as id')->pluck('id');
 
         return DB::table('law_unit_deliveries')->where('attempted_at', '<', now()->subDays(self::RETENTION_DAYS))
@@ -196,12 +209,21 @@ final class LawUnitDeliveries
         return $this->existingPeople()->groupBy('envio.law_unit_id', 'envio.company_membership_id')->selectRaw('MAX(envio.id) as id');
     }
 
-    /** Envios de lotação que ainda existe; a de uma pessoa já apagada do Cloud não tem mais como ser reenviada. */
+    /**
+     * Envios de lotação que ainda existe; a de uma pessoa já apagada do Cloud não tem mais como ser reenviada. Conta também
+     * quem administra o setor só por administrar a empresa, sem lotação: o administrador ativo e quem já foi aceito assim no Law.
+     */
     private function existingPeople(): Builder
     {
         return DB::table('law_unit_deliveries as envio')->where('envio.kind', self::MEMBERSHIP)
-            ->whereExists(fn (Builder $query) => $query->from('law_unit_memberships as lotacao')
-                ->whereColumn('lotacao.law_unit_id', 'envio.law_unit_id')->whereColumn('lotacao.company_membership_id', 'envio.company_membership_id'));
+            ->where(fn (Builder $people) => $people
+                ->whereExists(fn (Builder $query) => $query->from('law_unit_memberships as lotacao')
+                    ->whereColumn('lotacao.law_unit_id', 'envio.law_unit_id')->whereColumn('lotacao.company_membership_id', 'envio.company_membership_id'))
+                ->orWhereExists(fn (Builder $query) => $query->from('company_memberships as vinculo')->join('roles as papel', 'papel.id', '=', 'vinculo.role_id')
+                    ->whereColumn('vinculo.id', 'envio.company_membership_id')->where('papel.code', 'admin')->where('vinculo.status', 'ativo')->whereNull('vinculo.deleted_at'))
+                ->orWhereExists(fn (Builder $query) => $query->from('law_unit_deliveries as marca')->join('company_memberships as dono', 'dono.id', '=', 'marca.company_membership_id')
+                    ->whereColumn('marca.law_unit_id', 'envio.law_unit_id')->whereColumn('marca.company_membership_id', 'envio.company_membership_id')
+                    ->where('marca.kind', self::MEMBERSHIP)->whereNotNull('marca.content')));
     }
 
     /** Compara o contrato atual com o último resumo que o Law aceitou. */

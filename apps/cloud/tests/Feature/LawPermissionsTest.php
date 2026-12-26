@@ -7,6 +7,7 @@ use App\Mail\FokusLawSystemMail;
 use App\Models\User;
 use App\Services\LawAccessLifecycle;
 use App\Services\LawAuthorizationService;
+use App\Services\LawUnitDeliveries;
 use App\Services\LawUnitProjection;
 use App\Services\LawUnitSummaryProjection;
 use App\Services\PrefixedUlid;
@@ -152,6 +153,53 @@ class LawPermissionsTest extends TestCase
 
         // O Law recusa uma lista neste campo; a conferência é no texto, porque json_decode em vetor esconderia a diferença.
         Http::assertSent(fn ($request): bool => str_contains(base64_decode($request->data()['payload']), '"offers":{}'));
+    }
+
+    public function test_the_unit_summary_finds_the_contract_under_the_older_product_code(): void
+    {
+        // O login, os módulos e a cobrança aceitam os dois códigos do produto; o resumo precisa enxergar o mesmo contrato.
+        $current = app(LawUnitSummaryProjection::class)->subscription($this->companyId);
+        DB::table('products')->where('code', 'law')->update(['code' => 'fokus-law']);
+
+        $older = app(LawUnitSummaryProjection::class)->subscription($this->companyId);
+
+        $this->assertSame('active', $older['status']);
+        $this->assertSame(['contatos'], array_column($older['modules'], 'code'));
+        $this->assertSame($current, $older);
+    }
+
+    public function test_company_administrator_without_assignment_is_projected_as_unit_administrator(): void
+    {
+        config(['services.law_api' => ['url' => 'http://law.test', 'issuer' => 'fokus-cloud', 'projection_secret' => 'segredo-de-teste']]);
+        $online = true;
+        Http::fake(function () use (&$online) {
+            return $online ? Http::response(['status' => 'active']) : Http::response([], 503);
+        });
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        $adminMembership = (string) DB::table('company_memberships')->where('company_id', $this->companyId)->where('user_id', $this->admin->id)->value('id');
+        $plain = $this->user('Pessoa sem setor', '39053344705', 'sem-setor@example.test');
+        $plainMembership = $this->membership($plain, 'usuario');
+
+        // Quem não administra a empresa e não tem lotação não é enviado.
+        $this->assertSame(0, app(LawUnitProjection::class)->forMembership($plainMembership));
+        Http::assertNothingSent();
+
+        $this->assertSame(1, app(LawUnitProjection::class)->forMembership($adminMembership));
+        Http::assertSent(fn ($request): bool => $request['subject'] === $this->admin->id && $request['unit_id'] === '1vcrime-ilheus'
+            && $request['role_code'] === 'administrator' && $request['valid_until'] === null);
+
+        // Uma recusa do Law no envio do administrador aparece como acesso pendente no setor, mesmo sem lotação.
+        $online = false;
+        app(LawUnitProjection::class)->forMembership($adminMembership);
+        $this->assertSame(1, app(LawUnitDeliveries::class)->unitPayload(DB::table('law_units')->where('id', $this->unitId)->first(), [])['pending_people']);
+        $online = true;
+        // A marca fica mesmo no envio sem resposta: o Law pode ter gravado o acesso antes de a resposta se perder.
+        $this->assertNotNull(DB::table('law_unit_deliveries')->where('company_membership_id', $adminMembership)->where('status', 'falhou')->value('content'));
+
+        // Deixou de administrar a empresa: o acesso que seguiu por este caminho é retirado no Law.
+        DB::table('company_memberships')->where('id', $adminMembership)->update(['role_id' => DB::table('roles')->where('code', 'usuario')->value('id')]);
+        $this->assertSame(1, app(LawUnitProjection::class)->forMembership($adminMembership));
+        Http::assertSent(fn ($request): bool => $request['subject'] === $this->admin->id && $request['role_code'] === null);
     }
 
     public function test_the_last_unit_admin_keeps_law_access_until_another_admin_exists(): void
@@ -404,7 +452,8 @@ class LawPermissionsTest extends TestCase
         DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
         $operator = $this->user('Operador Reenvio', '15350946056', 'operador-reenvio@example.test');
         $this->lawMembership($this->membership($operator, 'usuario'), $this->roles['operator']);
-        $expected = DB::table('law_unit_memberships')->where('law_unit_id', $this->unitId)->distinct()->count('company_membership_id');
+        // Quem tem lotação no setor e mais o administrador da empresa, que entra nele sem lotação própria.
+        $expected = DB::table('law_unit_memberships')->where('law_unit_id', $this->unitId)->distinct()->count('company_membership_id') + 1;
 
         $this->artisan('law:project-memberships')
             ->expectsOutputToContain('vínculos consultados: '.$expected)
@@ -412,6 +461,13 @@ class LawPermissionsTest extends TestCase
 
         Http::assertSentCount($expected);
         Http::assertSent(fn ($request): bool => $request['subject'] === $operator->id && $request['role_code'] === 'server');
+        Http::assertSent(fn ($request): bool => $request['subject'] === $this->admin->id && $request['role_code'] === 'administrator');
+
+        // Ex-administrador cujo acesso já foi aceito no Law volta a ser enviado, agora sem perfil: a retirada não depende de uma só tentativa.
+        $adminMembership = (string) DB::table('company_memberships')->where('company_id', $this->companyId)->where('user_id', $this->admin->id)->value('id');
+        DB::table('company_memberships')->where('id', $adminMembership)->update(['role_id' => DB::table('roles')->where('code', 'usuario')->value('id')]);
+        $this->artisan('law:project-memberships')->assertSuccessful();
+        Http::assertSent(fn ($request): bool => $request['subject'] === $this->admin->id && $request['role_code'] === null);
     }
 
     public function test_read_only_profile_is_projected_as_suspended_in_law(): void
@@ -492,6 +548,54 @@ class LawPermissionsTest extends TestCase
     public function test_transfer_keeping_access_as_operator_hands_the_unit_administration_to_the_new_admin(): void
     {
         $this->assertTransferKeepsAUnitAdmin(true);
+    }
+
+    public function test_transfer_from_an_administrator_without_assignment_promotes_the_successor_in_the_linked_unit(): void
+    {
+        $oldMembershipId = DB::table('company_memberships')->where('user_id', $this->admin->id)->where('company_id', $this->companyId)->value('id');
+        DB::table('company_memberships')->where('id', $oldMembershipId)->update(['active_admin_company_id' => $this->companyId]);
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        $target = $this->user('Sucessora', '52998224725', 'successor@example.test');
+        $targetMembership = $this->membership($target, 'usuario');
+        $this->lawMembership($targetMembership, $this->roles['operator']);
+
+        $this->postJson('/api/auth/accept-admin-transfer', ['token' => $this->transferToken($target, $targetMembership, false)])->assertOk();
+
+        // Quem saiu administrava o setor só por administrar a empresa: a sucessora, que era operadora nele, assume.
+        $this->assertDatabaseHas('law_unit_memberships', [
+            'company_membership_id' => $targetMembership, 'law_unit_id' => $this->unitId,
+            'law_access_role_id' => $this->roles['unit_admin'], 'status' => 'ativo',
+        ]);
+    }
+
+    public function test_company_administrator_who_is_the_only_one_in_law_cannot_take_a_lower_profile_first(): void
+    {
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        $adminMembership = (string) DB::table('company_memberships')->where('company_id', $this->companyId)->where('user_id', $this->admin->id)->value('id');
+        $session = ['active_company_id' => $this->companyId];
+        $grant = fn (string $role) => $this->actingAs($this->admin)->withSession($session)
+            ->putJson("/api/portal/users/{$adminMembership}/law-access", ['law_unit_id' => $this->unitId, 'law_access_role_id' => $this->roles[$role]]);
+
+        // Sem outra pessoa administrando o setor, o Law recusaria o rebaixamento: o Cloud recusa antes.
+        $grant('operator')->assertStatus(422)->assertJsonPath('message', 'O setor precisa manter ao menos um administrador ativo.');
+        $this->assertDatabaseMissing('law_unit_memberships', ['company_membership_id' => $adminMembership, 'law_unit_id' => $this->unitId]);
+
+        $grant('unit_admin')->assertCreated();
+    }
+
+    public function test_pruning_keeps_the_last_delivery_of_an_administrator_without_assignment(): void
+    {
+        $adminMembership = (string) DB::table('company_memberships')->where('company_id', $this->companyId)->where('user_id', $this->admin->id)->value('id');
+        foreach ([now()->subDays(90), now()->subDays(60)] as $at) {
+            DB::table('law_unit_deliveries')->insert([
+                'id' => PrefixedUlid::make('LDV'), 'company_id' => $this->companyId, 'law_unit_id' => $this->unitId,
+                'company_membership_id' => $adminMembership, 'kind' => 'lotacao', 'status' => 'aceito', 'http_status' => 200, 'attempted_at' => $at,
+                'content' => json_encode(LawUnitDeliveries::COMPANY_ADMINISTRATOR),
+            ]);
+        }
+
+        $this->assertSame(1, app(LawUnitDeliveries::class)->prune());
+        $this->assertSame(1, DB::table('law_unit_deliveries')->where('company_membership_id', $adminMembership)->count());
     }
 
     /** Onde a administradora anterior era a única do setor, a sucessora assume; onde havia outra, nada muda. */
