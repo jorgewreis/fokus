@@ -9,7 +9,8 @@
 .task-calendar-bar__layouts button { height: 28px; padding: 0 9px; border: 1px solid var(--task-line); border-radius: var(--law-radius-xs); color: var(--law-ink); background: var(--law-surface); font: inherit; font-size: 12px; cursor: pointer; }
 .task-calendar-bar__layouts button[aria-pressed='true'] { border-color: var(--task-accent); box-shadow: inset 0 0 0 1px var(--task-accent); }
 .task-calendar-note, .task-calendar-legend { margin: 0 0 8px; color: var(--law-ink-soft); font-size: 12px; }
-.task-calendar-scroll { overflow-x: auto; }
+/* `relative` prende aqui os textos só para leitor de tela: soltos, eles alargavam a página além da margem. */
+.task-calendar-scroll { position: relative; overflow-x: auto; }
 .task-calendar__weekdays, .task-calendar__week { display: contents; }
 .task-calendar__weekday { padding: 4px; border-right: 1px solid var(--task-line); border-bottom: 1px solid var(--task-line); color: var(--law-ink-soft); background: var(--task-soft); font-size: 12px; }
 .task-calendar__day { display: flex; flex-direction: column; gap: 3px; min-height: 84px; padding: 4px; border-right: 1px solid var(--task-line); border-bottom: 1px solid var(--task-line); }
@@ -36,3 +37,15 @@
 .task-calendar__task .law-icon,
 .task-calendar-list__tasks .law-icon { width: 20px; height: 20px; vertical-align: middle; }
 .task-calendar__task > span[aria-hidden='true']:first-child { display: inline-flex; align-items: center; vertical-align: middle; }
+
+/* Celular: os sete dias cabem na largura. Cada tarefa vira um selo colorido pelo prazo; o nome abre no toque e está no rótulo e na Lista. */
+@media (max-width: 767px) {
+  .task-calendar { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .task-calendar__weekday { padding: 4px 0; font-size: 11px; text-align: center; }
+  .task-calendar__day { align-items: stretch; min-height: 64px; padding: 3px; }
+  .task-calendar--week .task-calendar__day { min-height: 140px; }
+  .task-calendar__day-btn { justify-content: center; width: 100%; min-height: 24px; }
+  .task-calendar .task-calendar__today-tag { display: none; }
+  .task-calendar .task-calendar__task { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 28px; padding: 0; font-size: 0; }
+  .task-calendar .task-calendar__task > .task-calendar__status:first-child { width: 8px; height: 8px; border-radius: 50%; background: currentcolor; }
+}
