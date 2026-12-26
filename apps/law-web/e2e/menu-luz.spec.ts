@@ -65,7 +65,7 @@ test('stays flat while the keyboard is in the menu or the account list is open',
   await open(page, 'dark');
   await page.mouse.move(1430, 450);
   await expect.poll(async () => (await tilt(page)).y).toBeGreaterThan(15);
-  await menu(page).getByRole('button', { name: 'Início' }).focus();
+  await menu(page).getByRole('link', { name: 'Início', exact: true }).focus();
   await page.keyboard.press('Tab');
   await expect.poll(() => tilt(page)).toEqual({ x: 0, y: 0 });
   await page.getByRole('main').focus();
