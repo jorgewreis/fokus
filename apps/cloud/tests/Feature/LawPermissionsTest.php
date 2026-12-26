@@ -7,6 +7,7 @@ use App\Mail\FokusLawSystemMail;
 use App\Models\User;
 use App\Services\LawAccessLifecycle;
 use App\Services\LawAuthorizationService;
+use App\Services\LawUnitDeliveries;
 use App\Services\LawUnitProjection;
 use App\Services\LawUnitSummaryProjection;
 use App\Services\PrefixedUlid;
@@ -556,6 +557,21 @@ class LawPermissionsTest extends TestCase
         ]);
     }
 
+    public function test_company_administrator_who_is_the_only_one_in_law_cannot_take_a_lower_profile_first(): void
+    {
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        $adminMembership = (string) DB::table('company_memberships')->where('company_id', $this->companyId)->where('user_id', $this->admin->id)->value('id');
+        $session = ['active_company_id' => $this->companyId];
+        $grant = fn (string $role) => $this->actingAs($this->admin)->withSession($session)
+            ->putJson("/api/portal/users/{$adminMembership}/law-access", ['law_unit_id' => $this->unitId, 'law_access_role_id' => $this->roles[$role]]);
+
+        // Sem outra pessoa administrando o setor, o Law recusaria o rebaixamento: o Cloud recusa antes.
+        $grant('operator')->assertStatus(422)->assertJsonPath('message', 'O setor precisa manter ao menos um administrador ativo.');
+        $this->assertDatabaseMissing('law_unit_memberships', ['company_membership_id' => $adminMembership, 'law_unit_id' => $this->unitId]);
+
+        $grant('unit_admin')->assertCreated();
+    }
+
     public function test_pruning_keeps_the_last_delivery_of_an_administrator_without_assignment(): void
     {
         $adminMembership = (string) DB::table('company_memberships')->where('company_id', $this->companyId)->where('user_id', $this->admin->id)->value('id');
@@ -566,7 +582,7 @@ class LawPermissionsTest extends TestCase
             ]);
         }
 
-        $this->assertSame(1, app(\App\Services\LawUnitDeliveries::class)->prune());
+        $this->assertSame(1, app(LawUnitDeliveries::class)->prune());
         $this->assertSame(1, DB::table('law_unit_deliveries')->where('company_membership_id', $adminMembership)->count());
     }
 
