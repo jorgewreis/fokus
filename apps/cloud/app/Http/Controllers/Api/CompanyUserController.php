@@ -270,6 +270,29 @@ class CompanyUserController extends Controller
         return response()->json(['message' => 'Vínculo atualizado.']);
     }
 
+    /**
+     * O administrador da empresa administra, no Fokus Law, o setor ligado em que não tem lotação. A primeira lotação com outro
+     * perfil tiraria essa administração: só passa se outra pessoa administrar o setor, como na troca de perfil de quem já tem lotação.
+     */
+    private function assertImplicitAdministrationIsKept(object $companyMembership, object $role, string $unitId, string $companyId): void
+    {
+        if ($role->code === 'unit_admin' || $companyMembership->status !== 'ativo') {
+            return;
+        }
+        $administersCompany = DB::table('roles')->where('id', $companyMembership->role_id)->value('code') === 'admin';
+        $linked = DB::table('law_units')->where('id', $unitId)->where('company_id', $companyId)
+            ->whereNotNull('law_organization_id')->whereNotNull('law_unit_id')->exists();
+        if (! $administersCompany || ! $linked) {
+            return;
+        }
+        $another = DB::table('law_unit_memberships as lum')
+            ->join('company_memberships as member', 'member.id', '=', 'lum.company_membership_id')
+            ->join('law_access_roles as unit_role', 'unit_role.id', '=', 'lum.law_access_role_id')
+            ->where('lum.company_id', $companyId)->where('lum.law_unit_id', $unitId)->where('lum.status', 'ativo')->whereNull('lum.deleted_at')
+            ->where('member.status', 'ativo')->whereNull('member.deleted_at')->where('unit_role.code', 'unit_admin')->exists();
+        abort_unless($another, 422, 'O setor precisa manter ao menos um administrador ativo.');
+    }
+
     public function updateLawAccess(Request $request, string $membership, LawAuthorizationService $authorization)
     {
         $data = $request->validate([
@@ -291,6 +314,7 @@ class CompanyUserController extends Controller
             $role = DB::table('law_access_roles')->where('id', $data['law_access_role_id'])->where('company_id', $companyId)->where('law_unit_id', $data['law_unit_id'])->first();
             abort_unless($role && $authorization->actorMayAssignRole($request, $role, $data['law_unit_id']), 403, 'Você não pode atribuir esse perfil neste setor.');
             app(LawAccessLifecycle::class)->assertValid($companyId, $data['law_unit_id'], $data['bond_type'] ?? null, $data['valid_until'] ?? null);
+            $this->assertImplicitAdministrationIsKept($companyMembership, $role, $data['law_unit_id'], $companyId);
             $id = PrefixedUlid::make('LUM');
             DB::table('law_unit_memberships')->insert([
                 'id' => $id, 'company_id' => $companyId, 'law_unit_id' => $data['law_unit_id'],

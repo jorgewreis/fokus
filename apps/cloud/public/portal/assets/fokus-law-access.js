@@ -230,12 +230,13 @@
           const currentProfile = law ? profileLabel(law.role_code, context, law.role_name) : (user.role === 'admin' ? 'Admin global' : 'Sem atribuição');
           [[ 'Perfil neste setor', currentProfile ], [ 'Situação', statusLabel(law?.status || user.status) ]].forEach(([labelText, value]) => { const field = node('div', 'law-users-meta-item'); field.append(node('dt', '', labelText), node('dd', '', value)); metadata.append(field); });
           details.append(identity, metadata); card.append(details);
-          if (canManageUsers && !law && user.role !== 'admin') {
+          // O administrador da empresa também pode ter perfil no setor: é esse perfil que segue ao Fokus Law.
+          if (canManageUsers && !law) {
             const actions = node('div', 'law-users-row-actions'); const select = node('select', 'fs-form-select'); select.setAttribute('aria-label', `Perfil de ${user.name} neste setor`);
             assignable.forEach((role) => select.append(new Option(visibleRoleName(role, context), role.id)));
             const grant = node('button', 'fs-btn fs-btn-outline-primary', 'Conceder acesso'); grant.type = 'button'; grant.disabled = !select.value;
             grant.addEventListener('click', () => updateAccess(user, null, { law_access_role_id: select.value }, grant)); actions.append(select, grant); card.append(actions);
-          } else if (canManageUsers && law && user.role !== 'admin') {
+          } else if (canManageUsers && law) {
             const actions = node('div', 'law-users-row-actions'); const select = node('select', 'fs-form-select'); select.setAttribute('aria-label', `Perfil de ${user.name}`);
             assignable.forEach((role) => select.append(new Option(visibleRoleName(role, context), role.id, false, role.id === law.role_id)));
             const save = node('button', 'fs-btn fs-btn-outline-primary', 'Salvar perfil'); save.type = 'button'; save.disabled = !select.value || select.value === law.role_id;
