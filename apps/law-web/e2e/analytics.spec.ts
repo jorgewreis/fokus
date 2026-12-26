@@ -186,3 +186,19 @@ test('filters the detail table to groups with overdue tasks from the card menu',
   await page.getByRole('checkbox', { name: 'Só grupos com vencidas' }).check();
   await expect(table.getByRole('row', { name: /^Calma / })).toHaveCount(0);
 });
+
+test('no celular os agrupamentos ficam em uma linha e o aviso não encosta na borda', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, reads);
+  await page.goto('/analytics');
+  const tabs = page.getByRole('group', { name: 'Agrupar por' }).getByRole('button');
+  await expect(tabs).toHaveCount(3);
+  const heights = await tabs.evaluateAll((items) => items.map((item) => item.getBoundingClientRect().height));
+  expect(Math.max(...heights)).toBeLessThanOrEqual(40);
+  const card = await page.locator('.analytics__card--indicators').evaluate((item) => {
+    const range = document.createRange(); range.selectNodeContents(item.querySelector('.analytics__note')!);
+    return range.getBoundingClientRect().left - item.getBoundingClientRect().left;
+  });
+  expect(card).toBeGreaterThanOrEqual(12);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+});

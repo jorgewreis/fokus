@@ -110,4 +110,11 @@ describe('registro por ambiente', () => {
     const sources = courtSourcesFromEnv({ LAW_DATAJUD_URL: 'https://datajud.test', LAW_DATAJUD_AUTHORIZATION: 'Basic eA==', LAW_DJEN_URL: 'https://djen.test' });
     expect(sources.map((source) => source.code)).toEqual(['datajud', 'djen']);
   });
+
+  it('em produção usa o endereço público do CNJ; o DataJud espera a chave e off desliga a fonte', () => {
+    const codes = (env: NodeJS.ProcessEnv) => courtSourcesFromEnv({ NODE_ENV: 'production', ...env }).map((source) => source.code);
+    expect(codes({})).toEqual(['djen']);
+    expect(codes({ LAW_DATAJUD_AUTHORIZATION: 'Basic eA==' })).toEqual(['datajud', 'djen']);
+    expect(codes({ LAW_DATAJUD_AUTHORIZATION: 'Basic eA==', LAW_DATAJUD_URL: 'off', LAW_DJEN_URL: 'off' })).toEqual([]);
+  });
 });
