@@ -17,6 +17,7 @@ use App\Http\Controllers\Api\LawHearingController;
 use App\Http\Controllers\Api\LawNoticeController;
 use App\Http\Controllers\Api\LawNotificationController;
 use App\Http\Controllers\Api\LawServicePeopleController;
+use App\Http\Controllers\Api\LawServiceUnitController;
 use App\Http\Controllers\Api\LawShellController;
 use App\Http\Controllers\Api\LawSubscriptionController;
 use App\Http\Controllers\Api\LawTaskController;
@@ -66,6 +67,10 @@ Route::prefix('internal/law/people')
         Route::post('/registrations', [LawServicePeopleController::class, 'register']);
         Route::post('/invitations', [LawServicePeopleController::class, 'invite']);
     });
+
+Route::post('/internal/law/units/profile', [LawServiceUnitController::class, 'update'])
+    ->withoutMiddleware(RequireApiCsrfToken::class)
+    ->middleware([VerifyLawServiceSignature::class, 'throttle:30,1,law-service-units']);
 
 Route::post('/auth/register-company', [AuthController::class, 'registerCompany'])->middleware('throttle:5,10,customer-registration');
 Route::get('/auth/login-companies', [AuthController::class, 'loginCompanies'])->middleware('throttle:30,1,customer-login-companies');

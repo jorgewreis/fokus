@@ -80,6 +80,7 @@ class ProductionSecurityHardeningTest extends TestCase
             'api/integrations/usage',
             'api/internal/law/people/invitations',
             'api/internal/law/people/registrations',
+            'api/internal/law/units/profile',
             'api/oauth/token',
             'api/webhooks/mercado-pago',
         ], $unprotected);
