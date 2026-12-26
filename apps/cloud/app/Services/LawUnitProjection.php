@@ -80,7 +80,7 @@ final class LawUnitProjection
 
     /**
      * Vínculos a reenviar nos setores ligados ao Law (ou em um só): quem tem lotação, os administradores ativos da empresa e
-     * quem já foi enviado ao Law sem lotação, para que a retirada de um ex-administrador seja repetida se o Law não a recebeu.
+     * quem já foi aceito no Law como administrador da empresa, para que a retirada de um ex-administrador seja repetida se o Law não a recebeu.
      *
      * @return list<string>
      */
@@ -96,10 +96,12 @@ final class LawUnitProjection
         $administrators = DB::table('company_memberships as membership')->join('roles as role', 'role.id', '=', 'membership.role_id')
             ->whereIn('membership.company_id', $units->pluck('company_id')->unique()->all())->where('role.code', 'admin')
             ->where('membership.status', 'ativo')->whereNull('membership.deleted_at')->pluck('membership.id');
-        // Só vínculos que ainda existem: o de uma pessoa apagada do Cloud não tem mais como ser reenviado.
-        $accepted = DB::table('law_unit_deliveries as delivery')->join('company_memberships as membership', 'membership.id', '=', 'delivery.company_membership_id')
-            ->whereIn('delivery.law_unit_id', $unitIds)->where('delivery.kind', LawUnitDeliveries::MEMBERSHIP)
-            ->distinct()->pluck('delivery.company_membership_id');
+        // Quem teve como último envio aceito a administração dada por administrar a empresa: ou ainda administra, ou a retirada
+        // não chegou ao Law. Só vínculos que ainda existem: o de uma pessoa apagada do Cloud não tem mais como ser reenviado.
+        $latest = DB::table('law_unit_deliveries as delivery')->join('company_memberships as membership', 'membership.id', '=', 'delivery.company_membership_id')
+            ->whereIn('delivery.law_unit_id', $unitIds)->where('delivery.kind', LawUnitDeliveries::MEMBERSHIP)->where('delivery.status', 'aceito')
+            ->groupBy('delivery.law_unit_id', 'delivery.company_membership_id')->selectRaw('MAX(delivery.id) as id')->pluck('id');
+        $accepted = DB::table('law_unit_deliveries')->whereIn('id', $latest)->whereNotNull('content')->distinct()->pluck('company_membership_id');
 
         return $assigned->merge($administrators)->merge($accepted)->map(fn ($id): string => (string) $id)->unique()->sort()->values()->all();
     }
@@ -132,14 +134,18 @@ final class LawUnitProjection
         $sent = 0;
         foreach ($units as $unit) {
             $role = $administers && $unit->status === 'ativo' ? 'administrator' : null;
-            // Sem perfil a enviar, só fala com o Law se este vínculo já foi enviado a este setor: é a retirada do acesso. Vale
-            // qualquer envio, aceito ou não, porque a limpeza do histórico guarda só o último de cada pessoa.
-            if ($role === null && ! DB::table('law_unit_deliveries')->where('law_unit_id', $unit->id)->where('company_membership_id', $membershipId)
-                ->where('kind', LawUnitDeliveries::MEMBERSHIP)->exists()) {
-                continue;
+            // Sem perfil a enviar, só fala com o Law se o último envio aceito deste vínculo ao setor foi a administração dada por
+            // este caminho (marcada no conteúdo do envio): é a retirada do acesso, repetida até o Law confirmar.
+            if ($role === null) {
+                $last = DB::table('law_unit_deliveries')->where('law_unit_id', $unit->id)->where('company_membership_id', $membershipId)
+                    ->where('kind', LawUnitDeliveries::MEMBERSHIP)->where('status', 'aceito')->orderByDesc('id')->value('content');
+                if ($last === null) {
+                    continue;
+                }
             }
             [$accepted, $httpStatus] = $this->send((string) $membership->user_id, (string) $unit->law_organization_id, (string) $unit->law_unit_id, $role, null, null);
-            $this->deliveries->record((string) $membership->company_id, (string) $unit->id, LawUnitDeliveries::MEMBERSHIP, $accepted, $httpStatus, $membershipId);
+            $this->deliveries->record((string) $membership->company_id, (string) $unit->id, LawUnitDeliveries::MEMBERSHIP, $accepted, $httpStatus, $membershipId,
+                $role !== null ? LawUnitDeliveries::COMPANY_ADMINISTRATOR : null);
             if ($accepted) {
                 $sent++;
             }

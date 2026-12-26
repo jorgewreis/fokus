@@ -579,6 +579,7 @@ class LawPermissionsTest extends TestCase
             DB::table('law_unit_deliveries')->insert([
                 'id' => PrefixedUlid::make('LDV'), 'company_id' => $this->companyId, 'law_unit_id' => $this->unitId,
                 'company_membership_id' => $adminMembership, 'kind' => 'lotacao', 'status' => 'aceito', 'http_status' => 200, 'attempted_at' => $at,
+                'content' => json_encode(LawUnitDeliveries::COMPANY_ADMINISTRATOR),
             ]);
         }
 
