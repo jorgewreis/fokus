@@ -167,6 +167,29 @@ class LawPermissionsTest extends TestCase
         $this->assertSame($current, $older);
     }
 
+    public function test_company_administrator_without_assignment_is_projected_as_unit_administrator(): void
+    {
+        config(['services.law_api' => ['url' => 'http://law.test', 'issuer' => 'fokus-cloud', 'projection_secret' => 'segredo-de-teste']]);
+        Http::fake(['*' => Http::response(['status' => 'active'])]);
+        DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
+        $adminMembership = (string) DB::table('company_memberships')->where('company_id', $this->companyId)->where('user_id', $this->admin->id)->value('id');
+        $plain = $this->user('Pessoa sem setor', '39053344705', 'sem-setor@example.test');
+        $plainMembership = $this->membership($plain, 'usuario');
+
+        // Quem não administra a empresa e não tem lotação não é enviado.
+        $this->assertSame(0, app(LawUnitProjection::class)->forMembership($plainMembership));
+        Http::assertNothingSent();
+
+        $this->assertSame(1, app(LawUnitProjection::class)->forMembership($adminMembership));
+        Http::assertSent(fn ($request): bool => $request['subject'] === $this->admin->id && $request['unit_id'] === '1vcrime-ilheus'
+            && $request['role_code'] === 'administrator' && $request['valid_until'] === null);
+
+        // Deixou de administrar a empresa: o acesso que seguiu por este caminho é retirado no Law.
+        DB::table('company_memberships')->where('id', $adminMembership)->update(['role_id' => DB::table('roles')->where('code', 'usuario')->value('id')]);
+        $this->assertSame(1, app(LawUnitProjection::class)->forMembership($adminMembership));
+        Http::assertSent(fn ($request): bool => $request['subject'] === $this->admin->id && $request['role_code'] === null);
+    }
+
     public function test_the_last_unit_admin_keeps_law_access_until_another_admin_exists(): void
     {
         $first = $this->user('Primeira gestora', '52998224725', 'unit-admin-first@example.test');

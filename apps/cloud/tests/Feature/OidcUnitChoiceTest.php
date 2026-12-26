@@ -97,6 +97,26 @@ class OidcUnitChoiceTest extends TestCase
         $this->assertSame(['organization_id' => 'tjba', 'unit_id' => 'vara-1'], $claims['fokus_law_unit']);
     }
 
+    public function test_company_administrator_reaches_a_linked_unit_without_an_assignment_of_their_own(): void
+    {
+        DB::table('law_units')->insert([
+            'id' => PrefixedUlid::make('LUN'), 'company_id' => $this->companyId, 'name' => 'Cartório Sintético', 'status' => 'ativo',
+            'law_organization_id' => 'tjba', 'law_unit_id' => 'vara-9',
+            'created_by' => $this->user->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $verify = fn (int $step) => $this->actingAs($this->user)
+            ->withSession(['oidc_authorization_request' => $this->authorizationRequest(), 'cloud_password_verified_at' => now()->timestamp])
+            ->post('/oauth/authorize/verify', ['code' => $this->totp($step)]);
+
+        $claims = $this->claimsFromRedirect($verify(0)->headers->get('Location'));
+        $this->assertSame(['organization_id' => 'tjba', 'unit_id' => 'vara-9'], $claims['fokus_law_unit']);
+
+        // Quem não administra a empresa e não tem lotação segue sem unidade no token.
+        DB::table('company_memberships')->where('id', $this->membershipId)->update(['role_id' => DB::table('roles')->where('code', 'usuario')->value('id')]);
+        $this->flushSession();
+        $this->assertArrayNotHasKey('fokus_law_unit', $this->claimsFromRedirect($verify(1)->headers->get('Location')));
+    }
+
     public function test_several_units_show_only_the_account_units_and_the_choice_reaches_the_token(): void
     {
         $this->lawUnit('1ª Vara Criminal', 'vara-1', 'operator');

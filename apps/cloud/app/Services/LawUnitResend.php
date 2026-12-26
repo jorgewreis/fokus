@@ -19,7 +19,13 @@ final class LawUnitResend
             return false;
         }
         $accepted = true;
-        foreach (DB::table('law_unit_memberships')->where('law_unit_id', $unitId)->distinct()->pluck('company_membership_id') as $membership) {
+        // Além de quem tem lotação no setor, os administradores da empresa, que entram nele sem lotação própria.
+        $administrators = DB::table('company_memberships as membership')->join('roles as role', 'role.id', '=', 'membership.role_id')
+            ->where('membership.company_id', $companyId)->where('role.code', 'admin')->where('membership.status', 'ativo')
+            ->whereNull('membership.deleted_at')->pluck('membership.id');
+        $people = DB::table('law_unit_memberships')->where('law_unit_id', $unitId)->distinct()->pluck('company_membership_id')
+            ->merge($administrators)->unique()->values();
+        foreach ($people as $membership) {
             if (microtime(true) > $deadline) {
                 return false;
             }

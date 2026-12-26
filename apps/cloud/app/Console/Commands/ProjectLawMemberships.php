@@ -30,6 +30,13 @@ class ProjectLawMemberships extends Command
             ->orderBy('lum.company_membership_id')
             ->pluck('lum.company_membership_id')
             ->map(fn ($id): string => (string) $id)
+            // Administradores de empresa com setor ligado ao Law entram sem lotação própria.
+            ->merge(DB::table('company_memberships as membership')->join('roles as role', 'role.id', '=', 'membership.role_id')
+                ->where('role.code', 'admin')->where('membership.status', 'ativo')->whereNull('membership.deleted_at')
+                ->whereExists(fn ($query) => $query->from('law_units as unit')->whereColumn('unit.company_id', 'membership.company_id')
+                    ->whereNotNull('unit.law_unit_id')->whereNotNull('unit.law_organization_id'))
+                ->orderBy('membership.id')->pluck('membership.id')->map(fn ($id): string => (string) $id))
+            ->unique()->values()
             ->all();
 
         $sent = 0;

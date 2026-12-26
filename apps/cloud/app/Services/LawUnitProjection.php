@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Log;
  * Projeta no Fokus Law a lotação de um vínculo aceito no Cloud, chamando o endpoint interno do law-api.
  * Perfis não listados em ROLE_MAP, ou vínculos com acesso não ativo (inclusive vínculo da empresa removido ou suspenso), são projetados como suspensos.
  * Desde a REI-845 a projeção leva o tipo de vínculo e a data de término; o Law corta o acesso no fim desse dia.
+ * O administrador da empresa entra em todos os setores sem lotação própria: nos setores ligados ao Law onde ele não tem
+ * lotação, segue como administrador da unidade (decisão do Jorge de 25/12/2026). Quem deixa de administrar a empresa é suspenso neles.
  */
 final class LawUnitProjection
 {
@@ -56,7 +58,7 @@ final class LawUnitProjection
                 'membership.status as membership_status', 'membership.deleted_at as membership_deleted_at',
             ]);
 
-        $sent = 0;
+        $sent = $this->forCompanyAdministrator($membershipId, $cloudUnitId, $rows->pluck('cloud_unit_id')->all());
         foreach ($rows as $row) {
             $active = $row->status === 'ativo' && $row->membership_status === 'ativo' && $row->membership_deleted_at === null;
             $roleCode = $active ? (self::ROLE_MAP[$row->role_code] ?? null) : null;
@@ -68,6 +70,49 @@ final class LawUnitProjection
             $validUntil = $active && app(LawAccessLifecycle::class)->protectedFromExpiry($membership) ? null : $row->valid_until;
             [$accepted, $httpStatus] = $this->send((string) $row->subject, (string) $row->law_organization_id, (string) $row->law_unit_id, $roleCode, $row->bond_type, $validUntil);
             $this->deliveries->record((string) $row->company_id, (string) $row->cloud_unit_id, LawUnitDeliveries::MEMBERSHIP, $accepted, $httpStatus, $membershipId);
+            if ($accepted) {
+                $sent++;
+            }
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Setores ligados ao Law em que o vínculo não tem lotação: o administrador ativo da empresa segue como administrador da
+     * unidade; quem já foi enviado assim e deixou de administrar (ou foi suspenso) segue suspenso. Os demais não são enviados.
+     *
+     * @param  list<string>  $unitsWithAssignment
+     */
+    private function forCompanyAdministrator(string $membershipId, ?string $cloudUnitId, array $unitsWithAssignment): int
+    {
+        $membership = DB::table('company_memberships as membership')
+            ->join('roles as role', 'role.id', '=', 'membership.role_id')
+            ->join('companies as company', 'company.id', '=', 'membership.company_id')
+            ->where('membership.id', $membershipId)
+            ->first(['membership.user_id', 'membership.company_id', 'membership.status', 'membership.deleted_at', 'role.code as role_code',
+                'company.status as company_status', 'company.deleted_at as company_deleted_at']);
+        if ($membership === null) {
+            return 0;
+        }
+        $administers = $membership->role_code === 'admin' && $membership->status === 'ativo' && $membership->deleted_at === null
+            && $membership->company_status === 'ativa' && $membership->company_deleted_at === null;
+        $units = DB::table('law_units')->where('company_id', $membership->company_id)
+            ->whereNotNull('law_organization_id')->whereNotNull('law_unit_id')
+            ->when($cloudUnitId !== null, fn ($query) => $query->where('id', $cloudUnitId))
+            ->whereNotIn('id', $unitsWithAssignment)
+            ->orderBy('id')->get(['id', 'status', 'law_organization_id', 'law_unit_id']);
+
+        $sent = 0;
+        foreach ($units as $unit) {
+            $role = $administers && $unit->status === 'ativo' ? 'administrator' : null;
+            // Sem perfil a enviar, só fala com o Law se este vínculo já foi aceito lá por este caminho: é a retirada do acesso.
+            if ($role === null && ! DB::table('law_unit_deliveries')->where('law_unit_id', $unit->id)->where('company_membership_id', $membershipId)
+                ->where('kind', LawUnitDeliveries::MEMBERSHIP)->where('status', 'aceito')->exists()) {
+                continue;
+            }
+            [$accepted, $httpStatus] = $this->send((string) $membership->user_id, (string) $unit->law_organization_id, (string) $unit->law_unit_id, $role, null, null);
+            $this->deliveries->record((string) $membership->company_id, (string) $unit->id, LawUnitDeliveries::MEMBERSHIP, $accepted, $httpStatus, $membershipId);
             if ($accepted) {
                 $sent++;
             }

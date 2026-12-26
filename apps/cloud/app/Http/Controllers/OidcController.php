@@ -403,8 +403,22 @@ class OidcController extends Controller
             ->orderBy('company.legal_name')->orderBy('unit.name')->limit(50)
             ->get(['lum.company_id', 'unit.law_organization_id', 'unit.law_unit_id', 'unit.name as unit_name', 'company.legal_name as company_name', 'role.code as role_code']);
 
+        // O administrador da empresa entra em todos os setores dela sem lotação própria; onde tiver lotação, vale a lotação.
+        $administered = DB::table('company_memberships as membership')
+            ->join('roles as company_role', 'company_role.id', '=', 'membership.role_id')
+            ->join('companies as company', 'company.id', '=', 'membership.company_id')
+            ->join('law_units as unit', 'unit.company_id', '=', 'membership.company_id')
+            ->where('membership.user_id', $user->id)->where('membership.status', 'ativo')->whereNull('membership.deleted_at')
+            ->where('company_role.code', 'admin')
+            ->where('unit.status', 'ativo')->whereNotNull('unit.law_organization_id')->whereNotNull('unit.law_unit_id')
+            ->where('company.status', 'ativa')->whereNull('company.deleted_at')
+            ->whereNotExists(fn ($query) => $query->from('law_unit_memberships as own')
+                ->whereColumn('own.law_unit_id', 'unit.id')->whereColumn('own.company_membership_id', 'membership.id'))
+            ->orderBy('company.legal_name')->orderBy('unit.name')->limit(50)
+            ->get(['membership.company_id', 'unit.law_organization_id', 'unit.law_unit_id', 'unit.name as unit_name', 'company.legal_name as company_name', DB::raw("'unit_admin' as role_code")]);
+
         $units = [];
-        foreach ($rows as $row) {
+        foreach ($rows->concat($administered) as $row) {
             $key = $row->law_organization_id.'|'.$row->law_unit_id;
             $units[$key] ??= [
                 'key' => $key, 'company_id' => (string) $row->company_id, 'organization_id' => (string) $row->law_organization_id, 'unit_id' => (string) $row->law_unit_id,
