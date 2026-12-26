@@ -206,12 +206,21 @@ final class LawUnitDeliveries
         return $this->existingPeople()->groupBy('envio.law_unit_id', 'envio.company_membership_id')->selectRaw('MAX(envio.id) as id');
     }
 
-    /** Envios de lotação que ainda existe; a de uma pessoa já apagada do Cloud não tem mais como ser reenviada. */
+    /**
+     * Envios de lotação que ainda existe; a de uma pessoa já apagada do Cloud não tem mais como ser reenviada. Conta também
+     * quem administra o setor só por administrar a empresa, sem lotação: o administrador ativo e quem já foi aceito assim no Law.
+     */
     private function existingPeople(): Builder
     {
         return DB::table('law_unit_deliveries as envio')->where('envio.kind', self::MEMBERSHIP)
-            ->whereExists(fn (Builder $query) => $query->from('law_unit_memberships as lotacao')
-                ->whereColumn('lotacao.law_unit_id', 'envio.law_unit_id')->whereColumn('lotacao.company_membership_id', 'envio.company_membership_id'));
+            ->where(fn (Builder $people) => $people
+                ->whereExists(fn (Builder $query) => $query->from('law_unit_memberships as lotacao')
+                    ->whereColumn('lotacao.law_unit_id', 'envio.law_unit_id')->whereColumn('lotacao.company_membership_id', 'envio.company_membership_id'))
+                ->orWhereExists(fn (Builder $query) => $query->from('company_memberships as vinculo')->join('roles as papel', 'papel.id', '=', 'vinculo.role_id')
+                    ->whereColumn('vinculo.id', 'envio.company_membership_id')->where('papel.code', 'admin')->where('vinculo.status', 'ativo')->whereNull('vinculo.deleted_at'))
+                ->orWhereExists(fn (Builder $query) => $query->from('law_unit_deliveries as marca')->join('company_memberships as dono', 'dono.id', '=', 'marca.company_membership_id')
+                    ->whereColumn('marca.law_unit_id', 'envio.law_unit_id')->whereColumn('marca.company_membership_id', 'envio.company_membership_id')
+                    ->where('marca.kind', self::MEMBERSHIP)->whereNotNull('marca.content')));
     }
 
     /** Compara o contrato atual com o último resumo que o Law aceitou. */
