@@ -27447,6 +27447,18 @@
         }
       }
     },
+    "/me/notice-channels": {
+      "get": {
+        "tags": [
+          "Preferências"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/processes/{cnj}/consultations": {
       "get": {
         "tags": [

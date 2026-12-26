@@ -13,6 +13,8 @@ export interface ChannelAdapter {
   readonly channel: MessageChannel;
   /** True when nothing leaves the system: the delivery is recorded as simulated. */
   readonly simulated: boolean;
+  /** Falso quando falta algo no provedor para o sistema iniciar a conversa (modelo aprovado do WhatsApp). */
+  readonly noticeReady?: boolean;
   send(message: OutgoingMessage): Promise<SendResult>;
 }
 
@@ -60,6 +62,7 @@ export function createWhatsAppAdapter(options: { phoneNumberId: string; accessTo
   return {
     channel: 'whatsapp',
     simulated: false,
+    noticeReady: Boolean(options.templateName),
     async send({ to, text }) {
       const message = options.templateName
         ? { type: 'template', template: { name: options.templateName, language: { code: 'pt_BR' },
@@ -124,6 +127,13 @@ export function createSmtpTransport(options: { host: string; port: number; user?
     return { messageId: info.messageId ?? null };
   };
 }
+
+/**
+ * O canal consegue mandar um aviso iniciado pelo sistema. O WhatsApp só aceita esse envio com modelo aprovado pela Meta: sem
+ * ele, a mensagem fora da janela de 24 horas é recusada, então o canal conta como ainda inexistente.
+ */
+export const deliversNotices = (adapters: Partial<Record<MessageChannel, ChannelAdapter>>, channel: MessageChannel): boolean =>
+  Boolean(adapters[channel]) && adapters[channel]!.noticeReady !== false;
 
 export type MessagingMode = 'off' | 'simulated' | 'live';
 export type MessagingConfig = { mode: MessagingMode; adapters: Partial<Record<MessageChannel, ChannelAdapter>>; blockedReason: string | null };

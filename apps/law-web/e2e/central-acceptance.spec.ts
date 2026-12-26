@@ -51,6 +51,7 @@ const baseReplies: Replies = {
   'GET /workspaces/all/signatures': { status: 200, body: [] },
   'GET /notices': { status: 200, body: { unread: 0, notices: [], tasksUnread: 0 } },
   'GET /me/notice-preferences': { status: 200, body: [] },
+  'GET /me/notice-channels': { status: 200, body: ['email', 'telegram', 'whatsapp'].map((channel) => ({ channel, state: 'ready', recipient: null, lastFailure: null })) },
   'GET /unit/summary': { status: 200, body: {
     synced: true, syncedAt: '2026-12-18T12:00:00.000Z', portalUrl: null,
     unit: { name: 'Unidade sintética de homologação', publicName: null, organizationName: 'Órgão sintético', document: null, address: null, city: 'Cidade fictícia', contact: null },
