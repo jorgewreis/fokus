@@ -201,6 +201,8 @@ class CompanyRecordTest extends TestCase
     public function test_person_already_erased_from_cloud_no_longer_keeps_the_unit_outdated(): void
     {
         $membershipId = $this->lawMember();
+        // Pessoa comum: o administrador da empresa segue no setor mesmo sem lotação, e por isso continuaria sendo acompanhado.
+        DB::table('company_memberships')->where('id', $membershipId)->update(['role_id' => DB::table('roles')->where('code', 'usuario')->value('id')]);
         Http::fake(['*/internal/unit-summaries' => Http::response([], 200), '*/internal/unit-projections' => Http::response([], 503)]);
         app(LawUnitProjection::class)->forMembership($membershipId);
         DB::table('law_unit_memberships')->where('company_membership_id', $membershipId)->delete();
