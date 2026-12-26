@@ -16,7 +16,7 @@ describe('edição dos dados da unidade', () => {
   async function build(status: number, reply: object, options: { cloud?: CloudServiceConfig | null; permissions?: AuthorizationSnapshot['permissions'] } = {}) {
     const sent: Array<{ url: string; init: RequestInit }> = []; const audits: unknown[][] = [];
     const pool = { execute: async (sql: string, args: unknown[]) => {
-      if (sql.includes('FROM law_unit_profile')) return [[{ name: 'Cartório', city: 'Antiga', email: null, syncedAt: new Date('2026-12-26T12:00:00Z') }]];
+      if (sql.includes('FROM law_unit_profile')) return [[{ name: 'Cartório', city: 'Antiga', email: null, contact: '(73) 0000-0000', syncedAt: new Date('2026-12-26T12:00:00Z') }]];
       if (sql.includes('INSERT INTO law_audit_events')) audits.push(args);
       return [[]];
     } } as unknown as Pool;
@@ -27,7 +27,7 @@ describe('edição dos dados da unidade', () => {
     return { sent, audits, put: (payload: object) => app!.inject({ method: 'PUT', url: '/unit/profile', payload }) };
   }
 
-  it('pede a mudança ao Cloud em nome da pessoa, com os nomes de campo de lá, e registra na auditoria sem o e-mail', async () => {
+  it('pede a mudança ao Cloud em nome da pessoa, com os nomes de campo de lá, e registra na auditoria sem e-mail nem contato', async () => {
     const { sent, audits, put } = await build(200, { projected: true });
     const response = await put({ city: ' Nova ', email: 'vara@example.test', contact: '' });
     expect(response.statusCode).toBe(200);
@@ -39,6 +39,7 @@ describe('edição dos dados da unidade', () => {
     const data = audits[0]!.find((value) => typeof value === 'string' && value.startsWith('{')) as string;
     expect(JSON.parse(data).changes.city).toEqual({ from: 'Antiga', to: 'Nova' });
     expect(data).not.toContain('vara@example.test');
+    expect(JSON.parse(data).changes.contact).toEqual({ from: '[protegido]', to: null });
   });
   it('avisa quando o resumo ainda não voltou', async () => {
     const { put } = await build(200, { projected: false });
