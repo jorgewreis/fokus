@@ -361,6 +361,9 @@ esac
   assert.ok(done.copied);
   assert.deepEqual(done.sql.match(/TRUNCATE TABLE `\w+`/g), ['law_audit_events', 'law_people', 'law_processes'].map((table) => `TRUNCATE TABLE \`${table}\``));
   assert.match(done.sql, /LOCK TABLES `law_audit_events` WRITE,`law_people` WRITE,`law_processes` WRITE;[\s\S]+law_schema_migrations WHERE[\s\S]+TRUNCATE/);
+  // A tarefa de uma expedição não guarda o processo, e conta que nunca entrou não gravou nada: nenhuma das duas impede a limpeza.
+  assert.match(done.sql, /process_id IS NULL AND parent_item_id IS NULL/);
+  assert.match(done.sql, /action_code = 'auth.session.opened'/);
   assert.match(clean({ locked: 'sim' }).stdout, /Nada foi alterado/);
   const real = '1\\tprocesso fora do roteiro\\n';
   for (const options of [{ reasons: real }, { later: real }, { answer: 'sim' }, { answer: '' }, { copy: 1 }]) assert.equal(clean(options).sql, '', JSON.stringify(options));

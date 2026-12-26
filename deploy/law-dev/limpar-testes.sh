@@ -8,7 +8,7 @@
 # enviada pelo Cloud e as tabelas públicas do CNJ. Não é preciso ligar a unidade de novo.
 #
 # Trava: só apaga se tudo o que existe for do roteiro de testes: os dois processos fictícios, nomes começados por TESTE, nada
-# na Agenda nem no suporte, e no máximo as duas contas usadas. Um único registro diferente e o comando para, sem alterar nada. Por isso ele deixa de funcionar
+# na Agenda nem no suporte, e no máximo duas contas que já entraram. Um único registro diferente e o comando para, sem alterar nada. Por isso ele deixa de funcionar
 # sozinho quando entra o primeiro dado real. Antes de apagar, faz e confere uma cópia do banco e pede confirmação por escrito.
 # A auditoria não aceita exclusão linha a linha (migração 022); o esvaziamento (TRUNCATE) é próprio desta etapa.
 set -euo pipefail
@@ -36,7 +36,8 @@ published="$(q -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_sc
 [ "$published" = 4 ] || die "o Law de produção não foi encontrado. Nada foi alterado."
 
 # Motivos para não apagar: quantidade e descrição, sem mostrar nomes nem números. Cada tabela aparece uma vez só, porque a
-# mesma consulta roda com todas as tabelas travadas.
+# mesma consulta roda com todas as tabelas travadas. A tarefa de uma expedição não guarda o processo: ele está na expedição.
+# Conta que só recebeu o acesso do Cloud e nunca entrou não gravou nada; ela fica, e aparece na lista antes da confirmação.
 reasons_sql() {
   cat <<SQL
 SELECT COUNT(*) AS n, 'processo fora do roteiro' AS what FROM law_processes WHERE cnj_digits NOT IN ($PROCESSES)
@@ -44,7 +45,7 @@ UNION ALL SELECT COUNT(*), 'pessoa sem TESTE no nome' FROM law_people WHERE full
 UNION ALL SELECT COUNT(*), 'modelo de tarefa sem TESTE no nome' FROM law_task_models WHERE name NOT LIKE 'TESTE%'
 UNION ALL SELECT COUNT(*), 'modelo de expedição sem TESTE no nome' FROM law_expedition_templates WHERE name NOT LIKE 'TESTE%'
 UNION ALL SELECT COUNT(*), 'rascunho de modelo sem TESTE' FROM law_expedition_template_drafts WHERE CAST(content AS CHAR) NOT LIKE '%TESTE%'
-UNION ALL SELECT COUNT(*), 'tarefa sem processo' FROM law_work_items WHERE process_id IS NULL
+UNION ALL SELECT COUNT(*), 'tarefa sem processo' FROM law_work_items WHERE process_id IS NULL AND parent_item_id IS NULL
 UNION ALL SELECT COUNT(*), 'setor criado além de Cartório e Gabinete' FROM law_sectors WHERE name NOT IN ('Cartório', 'Gabinete')
 UNION ALL SELECT COUNT(*), 'data na Agenda' FROM law_unit_calendar_events
 UNION ALL SELECT COUNT(*), 'afastamento na Agenda' FROM law_staff_absences
@@ -53,8 +54,8 @@ UNION ALL SELECT COUNT(*), 'substituição de chefia' FROM law_unit_substitutes
 UNION ALL SELECT COUNT(*), 'convite de pessoa' FROM law_unit_invitations
 UNION ALL SELECT COUNT(*), 'chamado de suporte' FROM law_support_tickets
 UNION ALL SELECT COUNT(*), 'contato de avisos' FROM law_message_contacts
-UNION ALL SELECT GREATEST(CAST(COUNT(DISTINCT issuer, subject) AS SIGNED) - $MAX_PEOPLE, 0), 'conta com acesso além das duas do teste'
-  FROM law_user_unit_assignments
+UNION ALL SELECT GREATEST(CAST(COUNT(DISTINCT actor_issuer, actor_subject) AS SIGNED) - $MAX_PEOPLE, 0), 'conta que já entrou, além das duas do teste'
+  FROM law_audit_events WHERE action_code = 'auth.session.opened'
 SQL
 }
 check() { { echo "SELECT * FROM ("; reasons_sql; echo ") AS reasons WHERE n > 0;"; } | q; }
@@ -74,7 +75,13 @@ echo "  $people pessoas dos contatos"
 echo "  $items tarefas e expedições"
 echo "  $events linhas da auditoria"
 echo "  e os modelos, setores e ajustes."
-echo "Ficam a unidade, as contas e os perfis."
+echo "Ficam a unidade e estas contas, com os perfis:"
+q -e "SELECT CONCAT('  ', CASE r.role_code WHEN 'administrator' THEN 'administrador' WHEN 'judge' THEN 'magistrado' WHEN 'lead' THEN 'chefia'
+    WHEN 'server' THEN 'servidor' ELSE 'sem perfil' END, IF(a.status = 'active', '', ', sem acesso'),
+    IF(EXISTS (SELECT 1 FROM law_audit_events AS e WHERE e.actor_issuer = a.issuer AND e.actor_subject = a.subject
+      AND e.action_code = 'auth.session.opened'), ', já entrou', ', nunca entrou'))
+  FROM law_user_unit_assignments AS a LEFT JOIN law_user_unit_roles AS r ON r.issuer = a.issuer AND r.subject = a.subject
+    AND r.organization_id = a.organization_id AND r.unit_id = a.unit_id ORDER BY 1" || die "não consegui listar as contas. Nada foi alterado."
 answer=""; read -rp "Digite apagar para continuar: " answer || true
 [ "${answer,,}" = apagar ] || { echo "RESULTADO: cancelado. Nada foi alterado."; exit 0; }
 
