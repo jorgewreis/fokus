@@ -84,8 +84,8 @@ try {
     echo '   DJEN: '.$status('GET', rtrim((string) config('services.djen.base_url'), '/').'/comunicacao?itensPorPagina=5&siglaTribunal=TJBA&dataDisponibilizacaoInicio='.now()->subDays(10)->format('Y-m-d').'&dataDisponibilizacaoFim='.now()->subDays(9)->format('Y-m-d'))." (esperado 200)\n";
     $linked = DB::table('law_units')->whereNotNull('law_organization_id')->whereNotNull('law_unit_id')->get(['law_organization_id', 'law_unit_id'])
         ->map(fn (object $unit): string => $unit->law_organization_id.'/'.$unit->law_unit_id)->all();
-    $queues = $linked === [] ? null : app(LawUnitConsultations::class)->forUnits($linked);
-    echo '   consultas ligadas no Law: '.($queues === null ? 'nenhuma unidade para perguntar' : (is_bool($queues['worker_enabled']) ? $yes($queues['worker_enabled']) : 'sem resposta').'; esperando: '
+    $queues = $linked === [] ? null : app(LawUnitConsultations::class)->forUnits(array_slice($linked, 0, LawUnitConsultations::MAX_UNITS));
+    echo '   rotina de consultas ativa no Law: '.($queues === null ? 'nenhuma unidade para perguntar' : (is_bool($queues['worker_enabled']) ? $yes($queues['worker_enabled']) : 'sem resposta').'; esperando: '
         .array_sum(array_column($queues['units'], 'waiting')).'; com falha: '.array_sum(array_column($queues['units'], 'failed')))."\n";
     echo '   chave do DataJud no Cloud: '.$yes(! empty(config('services.datajud.api_key')))."\n";
     if ($origin !== null) {
