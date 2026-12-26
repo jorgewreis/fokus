@@ -4,6 +4,9 @@ import { isTenantContext, isVerifiedCloudIdentity } from './index.js';
 const MAX_METADATA_BYTES = 32 * 1024;
 const CLOCK_SKEW_SECONDS = 60;
 const MAX_ID_TOKEN_LIFETIME_SECONDS = 120;
+// O Cloud reaproveita por 30 min o autenticador confirmado na mesma sessão (OidcController::MFA_REUSE_SECONDS, decisão de
+// 14/12/2026) e informa em auth_time a hora real da confirmação. Um limite menor aqui recusa um token válido.
+const MAX_AUTHENTICATION_AGE_SECONDS = 30 * 60;
 const MAX_JWKS_AGE_MS = 5 * 60 * 1000;
 
 const decodePart = (part) => {
@@ -159,7 +162,7 @@ export function createCloudOidcVerifier({ issuer, audience, fetcher = fetch, all
       if (!Number.isSafeInteger(payload.exp) || payload.exp <= current - CLOCK_SKEW_SECONDS
           || payload.exp - payload.iat > MAX_ID_TOKEN_LIFETIME_SECONDS) throw new Error('expired_oidc_token');
       if (!Number.isSafeInteger(payload.auth_time) || payload.auth_time > current + CLOCK_SKEW_SECONDS
-          || payload.auth_time < payload.iat - CLOCK_SKEW_SECONDS) throw new Error('invalid_oidc_auth_time');
+          || payload.auth_time < payload.iat - MAX_AUTHENTICATION_AGE_SECONDS - CLOCK_SKEW_SECONDS) throw new Error('invalid_oidc_auth_time');
 
       const mfaMethods = mfaMethodsFromClaims(payload);
       if (mfaMethods.length !== 1) throw new Error('oidc_mfa_required');

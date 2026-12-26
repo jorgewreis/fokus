@@ -1,6 +1,6 @@
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { NextRequest, NextResponse } from 'next/server';
-import { clientAddressHeaders, rejectionOf } from '../exchange-request';
+import { clientAddressHeaders, refusalPage, rejectionOf } from '../exchange-request';
 
 export const runtime = 'nodejs';
 // Lê a configuração do OIDC a cada pedido, nunca de um resultado gerado no build.
@@ -43,6 +43,11 @@ function continueTo(target: URL): NextResponse {
     headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
   });
 }
+
+const refuse = (reason: 'no_access' | 'failed'): NextResponse => new NextResponse(refusalPage(reason), {
+  status: reason === 'no_access' ? 403 : 401,
+  headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },
+});
 
 export async function GET(request: NextRequest) {
   const config = {
@@ -98,6 +103,7 @@ export async function GET(request: NextRequest) {
     if (rejection?.error === 'too_many_requests') {
       return NextResponse.json({ error: rejection.error }, { status: 429, headers: { 'cache-control': 'no-store', ...(rejection.retryAfter ? { 'retry-after': rejection.retryAfter } : {}) } });
     }
+    if (exchange.status === 403) return refuse('no_access');
     if (!exchange.ok || exchange.status !== 204) throw new Error();
     const response = continueTo(support ? new URL('/expedicoes/configuracao/espacos', publicOrigin(config.redirectUri)) : postLoginUrl(publicOrigin(config.redirectUri)));
     for (const name of ['law_support_org', 'law_support_unit', 'law_support_ticket', 'law_support_reason']) response.cookies.set(name, '', { path: '/auth/callback', maxAge: 0 });
@@ -106,6 +112,6 @@ export async function GET(request: NextRequest) {
     for (const cookie of cookies) response.headers.append('set-cookie', cookie);
     return response;
   } catch {
-    return NextResponse.json({ error: 'oidc_authentication_failed' }, { status: 401 });
+    return refuse('failed');
   }
 }

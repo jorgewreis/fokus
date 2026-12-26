@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clientAddressHeaders, rejectionOf } from './exchange-request';
+import { clientAddressHeaders, refusalPage, rejectionOf } from './exchange-request';
 
 describe('clientAddressHeaders', () => {
   it('passes the proxy chain to the API so its rate limit sees the real client, not the Next server', () => {
@@ -32,5 +32,13 @@ describe('rejectionOf', () => {
   });
   it('drops a Retry-After that is not a number of seconds', async () => {
     expect(await rejectionOf(reply(429, { error: 'too_many_requests' }, { 'retry-after': 'amanha' }))).toEqual({ error: 'too_many_requests' });
+  });
+});
+
+describe('refusalPage', () => {
+  it('says what happened in plain words and offers a new sign-in', () => {
+    expect(refusalPage('no_access')).toContain('não encontrou um acesso ativo');
+    expect(refusalPage('failed')).toContain('Não foi possível entrar');
+    for (const reason of ['no_access', 'failed'] as const) expect(refusalPage(reason)).toContain('href="/auth/login" target="_top"');
   });
 });

@@ -23,12 +23,15 @@ class OidcController extends Controller
     private const PASSWORD_REUSE_SECONDS = 600;
 
     /**
-     * Prazo para escolher a unidade depois do autenticador, em segundos. O Law recusa id_token com auth_time
-     * mais de 60 s antes do iat; passado o prazo, o autenticador é pedido de novo e a escolha feita é mantida.
+     * Prazo para escolher a unidade depois do autenticador, em segundos; passado o prazo, o autenticador é pedido de
+     * novo e a escolha feita é mantida.
      */
     private const UNIT_CHOICE_SECONDS = 45;
 
-    /** Tempo em que o código do autenticador já confirmado vale para novos pedidos de acesso da mesma sessão (decisão de 14/12/2026). */
+    /**
+     * Tempo em que o código do autenticador já confirmado vale para novos pedidos de acesso da mesma sessão (decisão de
+     * 14/12/2026). O Law aceita auth_time até esse limite (MAX_AUTHENTICATION_AGE_SECONDS, em packages/auth): mudar os dois juntos.
+     */
     private const MFA_REUSE_SECONDS = 1800;
 
     /** Última unidade escolhida neste dispositivo; só marca a opção, nunca pula a escolha. */
@@ -564,7 +567,11 @@ class OidcController extends Controller
             'expires_at' => now()->addMinute(), 'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        $response = redirect()->away($data['redirect_uri'].'?'.http_build_query(['code' => $code, 'state' => $data['state']]));
+        $target = $data['redirect_uri'].'?'.http_build_query(['code' => $code, 'state' => $data['state']]);
+        // Depois de um formulário, o navegador aplica form-action a cada redirecionamento, e o servidor web de produção
+        // substitui a política desta página pela geral, que só permite a própria origem: o retorno ao sistema era bloqueado
+        // e a pessoa ficava parada na tela do código (26/12/2026). Uma página que segue sozinha não depende dessa regra.
+        $response = request()->isMethod('GET') ? redirect()->away($target) : $this->continuePage($target);
         // O cliente OIDC principal é o Fokus Law: entrar por ele faz o /entrar abrir no lado do Law da próxima vez.
         if ($data['client_id'] === config('services.fokus_oidc.client_id')) {
             $response->withCookie(cookie(self::SYSTEM_COOKIE, 'law', 60 * 24 * 365, '/', null, request()->isSecure(), false, false, 'lax'));
@@ -601,6 +608,13 @@ class OidcController extends Controller
         return $this->authCardPage('Verificação | Fokus Cloud', 'Verificação em duas etapas', $title, $description, $form);
     }
 
+    private function continuePage(string $target): Response
+    {
+        return $this->authCardPage('Entrando | Fokus Cloud', 'Acesso confirmado', 'Entrando…', 'Você será levado ao sistema em instantes.',
+            '<p><a class="fs-btn fs-btn-primary law-submit" href="'.e($target).'">Continuar</a></p>',
+            '<meta http-equiv="refresh" content="0;url='.e($target).'">');
+    }
+
     private function recoveryCodesPage(array $codes): Response
     {
         $list = implode('', array_map(fn ($code) => '<li><code>'.e($code).'</code></li>', $codes));
@@ -614,10 +628,10 @@ class OidcController extends Controller
     }
 
     /** Mesmo card de vidro da tela /entrar (auth/entrar.css), para as etapas do autenticador. */
-    private function authCardPage(string $documentTitle, string $kicker, string $title, string $description, string $body): Response
+    private function authCardPage(string $documentTitle, string $kicker, string $title, string $description, string $body, string $head = ''): Response
     {
         return $this->privateHtml('<!doctype html><html lang="pt-BR"><head><meta name="robots" content="noindex, nofollow"><meta charset="utf-8">'
-            .'<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#1b1028"><title>'.e($documentTitle).'</title>'
+            .'<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#1b1028"><title>'.e($documentTitle).'</title>'.$head
             .'<link rel="stylesheet" href="/assets/css/shared/fokus.css?v=20261123-fokus-styles-3-0-0">'
             .'<link rel="stylesheet" href="/marketing/products/fokus-law.css?v=20261013-law-horizontal-overflow-v1">'
             .'<link rel="stylesheet" href="/auth/checkout.css?v=20261014-shared-register-consent-links-v2">'

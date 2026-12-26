@@ -22,6 +22,8 @@ e REI-507. A API valida a sessão em cada requisição; o estado React nunca con
 - Código de autorização curto, de uso único, vinculado ao redirect URI e ao PKCE verifier.
 - ID token RS256 com `iss`, `sub`, `aud`, `iat`, `exp`, `auth_time`, `nonce`, `jti`,
   `email_verified=true`, `acr=urn:fokus:loa:2`, `amr` e método MFA explícito; `name` opcional.
+- `auth_time` pode ser até 30 minutos anterior a `iat`: o Cloud reaproveita por esse tempo o autenticador confirmado na
+  mesma sessão (decisão de 14/12/2026). Os dois limites mudam juntos (`MFA_REUSE_SECONDS` no Cloud, `MAX_AUTHENTICATION_AGE_SECONDS` em `packages/auth`).
 - TOTP ou código de recuperação de uso único deve ser verificado pelo Cloud. `amr`/`acr`
   só são emitidos após essa verificação; login comum ou MFA apenas no Backoffice não contam.
 - O Next valida assinatura, emissor, audiência, nonce, validade, email verificado e MFA;
