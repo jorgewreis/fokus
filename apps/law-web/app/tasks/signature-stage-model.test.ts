@@ -61,7 +61,7 @@ describe('signatureStageModel', () => {
     expect(model.statusLabel).toBe('Bloqueada');
     expect(model.canRegisterCompletion).toBe(false);
     expect(model.blockReason).toContain('permissão');
-    expect(model.nextStep).toContain('magistrada com permissão');
+    expect(model.nextStep).toContain('quem tem essa permissão');
     expect(model.nextStep).not.toBe(model.blockReason);
   });
 
