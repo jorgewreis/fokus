@@ -193,6 +193,8 @@ class LawPermissionsTest extends TestCase
         app(LawUnitProjection::class)->forMembership($adminMembership);
         $this->assertSame(1, app(LawUnitDeliveries::class)->unitPayload(DB::table('law_units')->where('id', $this->unitId)->first(), [])['pending_people']);
         $online = true;
+        // A marca fica mesmo no envio sem resposta: o Law pode ter gravado o acesso antes de a resposta se perder.
+        $this->assertNotNull(DB::table('law_unit_deliveries')->where('company_membership_id', $adminMembership)->where('status', 'falhou')->value('content'));
 
         // Deixou de administrar a empresa: o acesso que seguiu por este caminho é retirado no Law.
         DB::table('company_memberships')->where('id', $adminMembership)->update(['role_id' => DB::table('roles')->where('code', 'usuario')->value('id')]);

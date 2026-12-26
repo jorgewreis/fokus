@@ -35,7 +35,9 @@ final class LawUnitDeliveries
                 'company_membership_id' => $membershipId, 'kind' => $kind, 'status' => $accepted ? 'aceito' : 'falhou',
                 'reason' => $accepted ? null : ($httpStatus === null ? 'sem_resposta' : 'recusado'),
                 'http_status' => $httpStatus,
-                'content' => $accepted && $content !== null ? json_encode($content, JSON_UNESCAPED_UNICODE) : null,
+                // Do resumo só se guarda o que o Law aceitou. A marca do administrador da empresa fica mesmo sem resposta: o Law
+                // pode ter gravado o acesso antes de a resposta se perder, e é a marca que faz a retirada ser enviada depois.
+                'content' => $content !== null && ($accepted || $kind === self::MEMBERSHIP) ? json_encode($content, JSON_UNESCAPED_UNICODE) : null,
                 'attempted_at' => now(),
             ]);
         } catch (\Throwable $exception) {
@@ -178,9 +180,10 @@ final class LawUnitDeliveries
     {
         $summaries = DB::table('law_unit_deliveries')->where('kind', self::SUMMARY)->groupBy('law_unit_id')->selectRaw('MAX(id) as id')->pluck('id');
         $people = $this->latestByPerson()->pluck('id');
-        // De quem administrou o setor só por administrar a empresa fica o último envio aceito: é ele que diz, quando a pessoa
+        // De quem administrou o setor só por administrar a empresa fica o último envio aceito ou marcado: é ele que diz, quando a pessoa
         // deixa de administrar, se ainda há um acesso a retirar no Law. Os demais envios de lotação seguem o prazo comum.
-        $implicit = DB::table('law_unit_deliveries as envio')->where('envio.kind', self::MEMBERSHIP)->where('envio.status', 'aceito')
+        $implicit = DB::table('law_unit_deliveries as envio')->where('envio.kind', self::MEMBERSHIP)
+            ->where(fn (Builder $query) => $query->where('envio.status', 'aceito')->orWhereNotNull('envio.content'))
             ->whereExists(fn (Builder $query) => $query->from('law_unit_deliveries as marca')->whereColumn('marca.law_unit_id', 'envio.law_unit_id')
                 ->whereColumn('marca.company_membership_id', 'envio.company_membership_id')->where('marca.kind', self::MEMBERSHIP)->whereNotNull('marca.content'))
             ->groupBy('envio.law_unit_id', 'envio.company_membership_id')->selectRaw('MAX(envio.id) as id')->pluck('id');

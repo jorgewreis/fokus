@@ -99,7 +99,8 @@ final class LawUnitProjection
         // Quem teve como último envio aceito a administração dada por administrar a empresa: ou ainda administra, ou a retirada
         // não chegou ao Law. Só vínculos que ainda existem: o de uma pessoa apagada do Cloud não tem mais como ser reenviado.
         $latest = DB::table('law_unit_deliveries as delivery')->join('company_memberships as membership', 'membership.id', '=', 'delivery.company_membership_id')
-            ->whereIn('delivery.law_unit_id', $unitIds)->where('delivery.kind', LawUnitDeliveries::MEMBERSHIP)->where('delivery.status', 'aceito')
+            ->whereIn('delivery.law_unit_id', $unitIds)->where('delivery.kind', LawUnitDeliveries::MEMBERSHIP)
+            ->where(fn ($query) => $query->where('delivery.status', 'aceito')->orWhereNotNull('delivery.content'))
             ->groupBy('delivery.law_unit_id', 'delivery.company_membership_id')->selectRaw('MAX(delivery.id) as id')->pluck('id');
         $accepted = DB::table('law_unit_deliveries')->whereIn('id', $latest)->whereNotNull('content')->distinct()->pluck('company_membership_id');
 
@@ -137,8 +138,10 @@ final class LawUnitProjection
             // Sem perfil a enviar, só fala com o Law se o último envio aceito deste vínculo ao setor foi a administração dada por
             // este caminho (marcada no conteúdo do envio): é a retirada do acesso, repetida até o Law confirmar.
             if ($role === null) {
+                // Conta também a administração enviada sem resposta: o Law pode tê-la gravado antes de a resposta se perder.
                 $last = DB::table('law_unit_deliveries')->where('law_unit_id', $unit->id)->where('company_membership_id', $membershipId)
-                    ->where('kind', LawUnitDeliveries::MEMBERSHIP)->where('status', 'aceito')->orderByDesc('id')->value('content');
+                    ->where('kind', LawUnitDeliveries::MEMBERSHIP)->where(fn ($query) => $query->where('status', 'aceito')->orWhereNotNull('content'))
+                    ->orderByDesc('id')->value('content');
                 if ($last === null) {
                     continue;
                 }
