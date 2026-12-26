@@ -440,7 +440,8 @@ class LawPermissionsTest extends TestCase
         DB::table('law_units')->where('id', $this->unitId)->update(['law_organization_id' => 'tjba', 'law_unit_id' => '1vcrime-ilheus']);
         $operator = $this->user('Operador Reenvio', '15350946056', 'operador-reenvio@example.test');
         $this->lawMembership($this->membership($operator, 'usuario'), $this->roles['operator']);
-        $expected = DB::table('law_unit_memberships')->where('law_unit_id', $this->unitId)->distinct()->count('company_membership_id');
+        // Quem tem lotação no setor e mais o administrador da empresa, que entra nele sem lotação própria.
+        $expected = DB::table('law_unit_memberships')->where('law_unit_id', $this->unitId)->distinct()->count('company_membership_id') + 1;
 
         $this->artisan('law:project-memberships')
             ->expectsOutputToContain('vínculos consultados: '.$expected)
@@ -448,6 +449,13 @@ class LawPermissionsTest extends TestCase
 
         Http::assertSentCount($expected);
         Http::assertSent(fn ($request): bool => $request['subject'] === $operator->id && $request['role_code'] === 'server');
+        Http::assertSent(fn ($request): bool => $request['subject'] === $this->admin->id && $request['role_code'] === 'administrator');
+
+        // Ex-administrador cujo acesso já foi aceito no Law volta a ser enviado, agora sem perfil: a retirada não depende de uma só tentativa.
+        $adminMembership = (string) DB::table('company_memberships')->where('company_id', $this->companyId)->where('user_id', $this->admin->id)->value('id');
+        DB::table('company_memberships')->where('id', $adminMembership)->update(['role_id' => DB::table('roles')->where('code', 'usuario')->value('id')]);
+        $this->artisan('law:project-memberships')->assertSuccessful();
+        Http::assertSent(fn ($request): bool => $request['subject'] === $this->admin->id && $request['role_code'] === null);
     }
 
     public function test_read_only_profile_is_projected_as_suspended_in_law(): void

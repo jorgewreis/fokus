@@ -79,6 +79,32 @@ final class LawUnitProjection
     }
 
     /**
+     * Vínculos a reenviar nos setores ligados ao Law (ou em um só): quem tem lotação, os administradores ativos da empresa e
+     * quem já foi aceito no Law sem lotação, para que a retirada de um ex-administrador seja repetida se o Law não a recebeu.
+     *
+     * @return list<string>
+     */
+    public function membershipsToProject(?string $cloudUnitId = null): array
+    {
+        $units = DB::table('law_units')->whereNotNull('law_organization_id')->whereNotNull('law_unit_id')
+            ->when($cloudUnitId !== null, fn ($query) => $query->where('id', $cloudUnitId))->get(['id', 'company_id']);
+        if ($units->isEmpty()) {
+            return [];
+        }
+        $unitIds = $units->pluck('id')->all();
+        $assigned = DB::table('law_unit_memberships')->whereIn('law_unit_id', $unitIds)->distinct()->pluck('company_membership_id');
+        $administrators = DB::table('company_memberships as membership')->join('roles as role', 'role.id', '=', 'membership.role_id')
+            ->whereIn('membership.company_id', $units->pluck('company_id')->unique()->all())->where('role.code', 'admin')
+            ->where('membership.status', 'ativo')->whereNull('membership.deleted_at')->pluck('membership.id');
+        // Só vínculos que ainda existem: o de uma pessoa apagada do Cloud não tem mais como ser reenviado.
+        $accepted = DB::table('law_unit_deliveries as delivery')->join('company_memberships as membership', 'membership.id', '=', 'delivery.company_membership_id')
+            ->whereIn('delivery.law_unit_id', $unitIds)->where('delivery.kind', LawUnitDeliveries::MEMBERSHIP)
+            ->where('delivery.status', 'aceito')->distinct()->pluck('delivery.company_membership_id');
+
+        return $assigned->merge($administrators)->merge($accepted)->map(fn ($id): string => (string) $id)->unique()->sort()->values()->all();
+    }
+
+    /**
      * Setores ligados ao Law em que o vínculo não tem lotação: o administrador ativo da empresa segue como administrador da
      * unidade; quem já foi enviado assim e deixou de administrar (ou foi suspenso) segue suspenso. Os demais não são enviados.
      *

@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use App\Services\LawUnitProjection;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
 
 /**
  * Reenvia ao Fokus Law a lotação e o papel dos vínculos em setores ligados ao Law (REI-791).
@@ -22,22 +21,8 @@ class ProjectLawMemberships extends Command
     public function handle(LawUnitProjection $projection): int
     {
         $membership = $this->argument('membership');
-        $ids = $membership !== null ? [(string) $membership] : DB::table('law_unit_memberships as lum')
-            ->join('law_units as unit', 'unit.id', '=', 'lum.law_unit_id')
-            ->whereNotNull('unit.law_unit_id')
-            ->whereNotNull('unit.law_organization_id')
-            ->distinct()
-            ->orderBy('lum.company_membership_id')
-            ->pluck('lum.company_membership_id')
-            ->map(fn ($id): string => (string) $id)
-            // Administradores de empresa com setor ligado ao Law entram sem lotação própria.
-            ->merge(DB::table('company_memberships as membership')->join('roles as role', 'role.id', '=', 'membership.role_id')
-                ->where('role.code', 'admin')->where('membership.status', 'ativo')->whereNull('membership.deleted_at')
-                ->whereExists(fn ($query) => $query->from('law_units as unit')->whereColumn('unit.company_id', 'membership.company_id')
-                    ->whereNotNull('unit.law_unit_id')->whereNotNull('unit.law_organization_id'))
-                ->orderBy('membership.id')->pluck('membership.id')->map(fn ($id): string => (string) $id))
-            ->unique()->values()
-            ->all();
+        // Sem vínculo informado: quem tem lotação, os administradores de empresa e as retiradas que o Law pode não ter recebido.
+        $ids = $membership !== null ? [(string) $membership] : $projection->membershipsToProject();
 
         $sent = 0;
         foreach ($ids as $id) {
