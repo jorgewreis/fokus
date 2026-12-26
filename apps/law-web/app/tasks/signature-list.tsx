@@ -5,7 +5,7 @@ import { Button, Dialog, ConfidentialityBadge, EmptyState, LoadingState } from '
 import { useMemo, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { SignatureFields, useSignatureDefaults } from './signature-fields';
-import { TaskTitle } from './task-title';
+import { TaskTitle, shortTaskTitle } from './task-title';
 import {
   SIGNATURE_DISCLAIMER,
   signatureStageModel,
@@ -110,10 +110,10 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
     setMessage('');
     try {
       await lawSend('POST', `${isAllSpaces(spaceId) ? spaceBase(item.spaceId) : base}/signatures/${encodeURIComponent(item.id)}/return`, why ? { reason: why } : undefined);
-      setMessage(`“${item.title}” foi devolvida.`);
+      setMessage(`“${shortTaskTitle(item.title)}” foi devolvida.`);
       setReturning(null);
     } catch (error) {
-      setMessage(`“${item.title}” não foi devolvida: ${reason(error)}.`);
+      setMessage(`“${shortTaskTitle(item.title)}” não foi devolvida: ${reason(error)}.`);
       setReturning(null);
     } finally {
       setSigning('');
@@ -136,14 +136,14 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
           ...item,
           outcome: 'registered',
           closedAt,
-          closedBy: 'Você (baixa sintética)',
+          closedBy: 'você',
         },
       ]);
-      setMessage(`Baixa registrada em “${item.title}”. A peça permanece só no sistema de origem.`);
+      setMessage(`Baixa registrada em “${shortTaskTitle(item.title)}”. A peça permanece só no sistema de origem.`);
     } catch (error) {
       // Quem escolhe o setor só é perguntado quando a tarefa assinada também gera o número do documento.
       if (!numberSectorId && error instanceof LawApiError && error.code === 'number_sector_required') { setNumbering(item); return; }
-      setMessage(`“${item.title}” não recebeu baixa: ${reason(error)}.`);
+      setMessage(`“${shortTaskTitle(item.title)}” não recebeu baixa: ${reason(error)}.`);
     } finally {
       setSigning('');
       onSigned();
@@ -152,8 +152,8 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
 
   return (
     <section className="signature-area" aria-label="Assinaturas pendentes">
-      <p className="task-muted">{SIGNATURE_DISCLAIMER} Dê baixa depois de assinar no sistema de origem.</p>
-      <p role="status">{message}</p>
+      <p className="task-muted">{SIGNATURE_DISCLAIMER} Depois de assinar lá, dê baixa aqui.</p>
+      <p role="status" className="signature-area__message">{message}</p>
       {returning && <ReturnDialog title={returning.title} saving={Boolean(signing)} onCancel={() => setReturning(null)} onSubmit={(reason) => void giveBack(reason)} />}
       {numbering && <CompletionDialog title={numbering.title} saving={Boolean(signing)} problem={null}
         numbered={{ spaceId: isAllSpaces(spaceId) ? numbering.spaceId ?? spaceId : spaceId, taskId: numbering.workItemId }}
@@ -168,82 +168,44 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
         </EmptyState>
       )}
       {source && source.length > 0 && (
-        <div className="signature-scroll">
-          <table className="signature-table">
-            <thead>
-              <tr>
-                <th scope="col">Assinatura</th>
-                <th scope="col">Prazo</th>
-                <th scope="col">Situação</th>
-                <th scope="col"><span className="visually-hidden">Ação</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {source.map((item) => {
-                const model = signatureStageModel(item, permissions);
-                return (
-                  <tr key={item.id} data-outcome={model.outcome}>
-                    <th scope="row">
-                      <span className="signature-item__title"><TaskTitle title={item.title} /></span>
-                      {item.expeditionTitle && <span className="task-muted"> · {item.expeditionTitle}</span>}
-                      <span className="signature-item__meta task-cnj">
-                        {item.cnj}
-                        {item.confidentialityLevel > 0 && <ConfidentialityBadge level={item.confidentialityLevel} compact />}
-                      </span>
-                      <span className="signature-item__meta task-muted">
-                        {item.systemName} · pedido em {formatCourtDate(item.requestedAt)}
-                        {item.requestedBy ? ` por ${item.requestedBy}` : ''}
-                        {item.isDesignatedSigner === false && item.signerName ? ` · para ${item.signerName} assinar` : ''}
-                      </span>
-                      <p className="signature-item__next" role="status">
-                        <span className="signature-stage__label">Próximo passo</span>
-                        {model.nextStep}
-                      </p>
-                      {model.blockReason && (
-                        <p className="signature-item__blocked" role="status">{model.blockReason}</p>
-                      )}
-                      <ol className="signature-item__history" aria-label={`Histórico sintético de ${item.title}`}>
-                        {model.history.map((event) => (
-                          <li key={event.key}>
-                            <span className="signature-stage__when">{event.atLabel}</span>
-                            {' · '}
-                            {event.label}
-                          </li>
-                        ))}
-                      </ol>
-                    </th>
-                    <td>{item.dueAt ? formatCourtDate(item.dueAt) : 'Sem prazo'}</td>
-                    <td>
-                      <span className={`signature-outcome is-${model.outcome}`} aria-label={model.accessibleStatus}>
-                        {model.statusLabel}
-                      </span>
-                    </td>
-                    <td>
-                      {model.canRegisterCompletion && (
-                        <Button action="confirm"
-                          isDisabled={Boolean(signing)}
-                          aria-label={`Dar baixa em ${item.title}`}
-                          onClick={() => void sign(item)}
-                        >
-                          Dar baixa
-                        </Button>
-                      )}
-                      {model.canRegisterCompletion && (
-                        <Button action="back" isDisabled={Boolean(signing)} aria-label={`Devolver ${item.title}`} onClick={() => setReturning(item)}>Devolver</Button>
-                      )}
-                      {model.outcome === 'blocked' && (
-                        <span className="task-muted">Baixa bloqueada neste perfil</span>
-                      )}
-                      {model.outcome === 'registered' && (
-                        <span className="task-muted">Baixa já registrada</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        <ul className="signature-list" aria-label="Assinaturas">
+          {source.map((item) => {
+            const model = signatureStageModel(item, permissions);
+            return (
+              <li key={item.id} className="signature-card" data-outcome={model.outcome}>
+                <div className="signature-card__head">
+                  <h3><TaskTitle title={item.title} /></h3>
+                  <span className={`signature-outcome is-${model.outcome}`}>{model.statusLabel}</span>
+                </div>
+                <p className="signature-card__process">
+                  {item.expeditionTitle && <span>{item.expeditionTitle}</span>}
+                  <span className="task-cnj">
+                    {item.cnj}
+                    {item.confidentialityLevel > 0 && <ConfidentialityBadge level={item.confidentialityLevel} compact />}
+                  </span>
+                </p>
+                <dl className="signature-card__facts">
+                  <div><dt>Prazo</dt><dd>{item.dueAt ? formatCourtDate(item.dueAt) : 'Sem prazo'}</dd></div>
+                  <div><dt>Onde assinar</dt><dd>{item.systemName}</dd></div>
+                  {item.isDesignatedSigner === false && item.signerName && <div><dt>Quem assina</dt><dd>{item.signerName}</dd></div>}
+                </dl>
+                {model.blockReason && <p className="signature-card__blocked">{model.blockReason} {model.nextStep}</p>}
+                <details className="signature-card__history">
+                  <summary>Histórico</summary>
+                  <ol aria-label={`Histórico de ${item.title}`}>
+                    {model.history.map((event) => <li key={event.key}><span className="signature-stage__when">{event.atLabel}</span> {event.label}</li>)}
+                  </ol>
+                </details>
+                {model.canRegisterCompletion && (
+                  <div className="signature-card__actions">
+                    <Button action="back" isDisabled={Boolean(signing)} aria-label={`Devolver ${item.title}`} onClick={() => setReturning(item)}>Devolver</Button>
+                    <Button action="confirm" isDisabled={Boolean(signing)} aria-label={`Dar baixa em ${item.title}`} onClick={() => void sign(item)}>Dar baixa</Button>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
       {canConfigure && !isAllSpaces(spaceId) && <Settings base={base} />}
     </section>

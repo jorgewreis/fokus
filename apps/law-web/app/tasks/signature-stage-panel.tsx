@@ -24,7 +24,7 @@ export function SignatureStagePanel({
         <span className="signature-stage__label">Próximo passo</span>
         {model.nextStep}
       </p>
-      <ol className="signature-stage__history" aria-label="Histórico sintético da assinatura">
+      <ol className="signature-stage__history" aria-label="Histórico da assinatura">
         {model.history.map((event) => (
           <li key={event.key}>
             <span className="signature-stage__when">{event.atLabel}</span>

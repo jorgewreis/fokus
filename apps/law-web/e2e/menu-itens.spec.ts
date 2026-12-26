@@ -40,7 +40,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
     const nav = menu(page);
     const pill = nav.locator('.law-navigation__pill');
     // Abrir outro módulo empurra os itens: a pílula acompanha o item dela, sem atraso.
-    await nav.getByRole('button', { name: 'Início' }).click();
+    await nav.getByRole('button', { name: 'Pessoas' }).click();
     const lag = await nav.getByRole('button', { name: 'Expedições' }).evaluate(async (item) => {
       // Lidos no mesmo quadro, enquanto a lista ainda se abre.
       let worst = 0;
@@ -83,7 +83,7 @@ test('moves the light of an item with the pointer', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await mockApi(page, replies);
   await page.goto('/expedicoes/tarefas');
-  const item = menu(page).getByRole('button', { name: 'Início' });
+  const item = menu(page).getByRole('link', { name: 'Início', exact: true });
   const box = (await item.boundingBox())!;
   const beam = () => item.evaluate((element) => getComputedStyle(element).getPropertyValue('--hx'));
   await page.mouse.move(box.x + 40, box.y + 20);
@@ -115,7 +115,7 @@ test('shows the keyboard focus and stops the lights when less motion is asked', 
   await mockApi(page, replies);
   await page.goto('/expedicoes/tarefas');
   const nav = menu(page);
-  await nav.getByRole('button', { name: 'Início' }).focus();
+  await nav.getByRole('link', { name: 'Início', exact: true }).focus();
   await page.keyboard.press('Tab');
   const item = nav.getByRole('button', { name: 'Expedições' });
   await expect(item).toBeFocused();
@@ -124,3 +124,18 @@ test('shows the keyboard focus and stops the lights when less motion is asked', 
   await nav.getByRole('button', { name: 'Pessoas' }).hover();
   expect(await nav.evaluate((element) => element.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSAnimation).length)).toBe(0);
 });
+
+for (const [name, width] of [['Navegação principal', 1280], ['Navegação móvel', 390]] as const) {
+  test(`goes from the Início item straight to the panel: ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await mockApi(page, replies);
+    await page.goto('/expedicoes/tarefas');
+    if (width < 768) await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
+    const nav = page.getByRole('navigation', { name });
+    await expect(nav.getByRole('link', { name: 'Painel geral' })).toHaveCount(0);
+    await nav.getByRole('link', { name: 'Início', exact: true }).click();
+    await expect(page).toHaveURL(/:\d+\/$/);
+    if (width < 768) await expect(page.getByRole('dialog', { name: 'Navegação' })).not.toBeVisible();
+    else await expect(nav.getByRole('link', { name: 'Início', exact: true }).locator('.law-navigation__pill')).toHaveCount(1);
+  });
+}

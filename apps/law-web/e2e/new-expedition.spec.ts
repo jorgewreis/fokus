@@ -228,6 +228,44 @@ test('decides a conditional task by several yes or no conditions joined by "e"',
   await expect(panel.getByText('2 tarefas na sequência, 1 começa agora.')).toBeVisible();
 });
 
+for (const [width, long, short] of [[320, 1, 2], [390, 1, 3], [1280, 1, 3]] as const) {
+  test(`lines up the options of each question under its text at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const version = {
+      number: 1, publishedAt: '2026-12-01T12:00:00.000Z', tasks: [{ position: 1, title: 'Publicar', dueInDays: 2, entry: 'always' }],
+      questions: [{ text: 'Finalidade', options: ['Intimação da Decisão', 'Intimação da Sentença', 'Intimação para Audiência', 'Citação para Defesa Prévia'] }, { text: 'Prazo do Edital', options: ['15 dias', '60 dias', '90 dias'] }],
+    };
+    await mockApi(page, {
+      ...signedIn,
+      'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'process.read'] } },
+      [`GET /processes/${cnj}`]: { status: 200, body: { className: null, subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] } },
+      'GET /workspaces/space/expedition-templates': { status: 200, body: [{ id: 'template', name: 'Modelo sintético', status: 'active', currentVersion: 1, versions: [version] }] },
+    });
+    await page.goto('/tasks');
+    await page.getByRole('button', { name: 'Nova expedição' }).click();
+    const panel = page.getByRole('dialog', { name: 'Nova expedição' });
+    await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+    await panel.getByRole('combobox', { name: /^Ato de origem/ }).selectOption('Despacho');
+    await completeDocumentStep(panel);
+    await panel.getByLabel('Modelo').selectOption('template');
+    for (const [name, columns] of [['Finalidade', long], ['Prazo do Edital', short]] as const) {
+      const group = panel.getByRole('radiogroup', { name });
+      await group.scrollIntoViewIfNeeded();
+      const text = (await group.locator('span').first().boundingBox())!;
+      const boxes = await group.locator('label').evaluateAll((labels) => labels.map((label) => { const box = label.getBoundingClientRect(); return { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: box.height, fits: label.scrollWidth <= label.clientWidth }; }));
+      expect(boxes[0]!.x).toBe(Math.round(text.x));
+      expect(boxes[0]!.y).toBeGreaterThanOrEqual(text.y + text.height);
+      expect(new Set(boxes.map((box) => box.width)).size, 'colunas de mesma largura').toBe(1);
+      expect(boxes.every((box) => box.height >= 44 && box.fits)).toBe(true);
+      expect(new Set(boxes.map((box) => box.x)).size).toBeGreaterThanOrEqual(columns);
+    }
+    // A caixa inteira escolhe a opção, não só o círculo.
+    const option = panel.locator('.panel-question label', { hasText: 'Intimação da Sentença' });
+    await option.click({ position: { x: (await option.boundingBox())!.width - 6, y: 22 } });
+    await expect(option.getByRole('radio')).toBeChecked();
+  });
+}
+
 test('asks the template questions and includes optional and conditional tasks only as chosen', async ({ page }) => {
   const conditional = {
     number: 1, publishedAt: '2026-12-01T12:00:00.000Z', questions: [{ text: 'O réu está preso?', options: ['Sim', 'Não'] }], tasks: [

@@ -277,10 +277,13 @@ export class AgendaService {
 
   private async calendarChanged(session: LawSession): Promise<void> {
     // O evento já está gravado; se o ajuste falhar, a rotina periódica do servidor o refaz.
-    await this.afterCalendarChange?.({ organizationId: session.tenant.organizationId, unitId: session.tenant.unitId }).catch(() => undefined);
+    // Quem monta o serviço registra a falha (server.ts); o aviso não diz que os prazos foram revistos quando não foram.
+    const revised = await Promise.resolve(this.afterCalendarChange?.({ organizationId: session.tenant.organizationId, unitId: session.tenant.unitId }))
+      .then(() => true, () => false);
     // Evento calendario.alterado (REI-841): os administradores da unidade ficam sabendo pela central de avisos (REI-840).
     await emit(this.pool, { type: 'calendar_changed', ...session.tenant, recipients: 'unit_administrators', link: '/sistema/agenda',
-      title: 'A agenda da unidade foi alterada e os prazos abertos foram revistos.', dedupeKey: `calendar:${randomUUID()}` }).catch(() => undefined);
+      title: revised ? 'A agenda da unidade foi alterada e os prazos abertos foram revistos.'
+        : 'A agenda da unidade foi alterada, mas os prazos abertos ainda não foram revistos. O sistema tentará de novo.', dedupeKey: `calendar:${randomUUID()}` }).catch(() => undefined);
   }
 
   async listEvents(session: LawSession, from: string, to: string): Promise<CalendarEvent[]> {

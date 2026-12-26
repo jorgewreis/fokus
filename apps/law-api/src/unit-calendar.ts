@@ -1,7 +1,7 @@
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { UnitCalendar, addDays, type CalendarEvent } from './agenda.js';
 import { DEFAULT_UNIT_TIME_ZONE, activeUnitsIn, addCivilDays, safeTimeZone, zonedDay, zonedDayStart } from './unit-time-zone.js';
-import { recordAudit } from './audit-log.js';
+import { recordAudit, type AuditActor } from './audit-log.js';
 import { emit } from './domain-events.js';
 import type { LawDeadlineRule } from '@fokus/contracts';
 
@@ -128,6 +128,24 @@ export function expectedDue(calendar: UnitCalendar, task: Pick<OpenTaskRow, 'due
   return adjustToBusinessDay(calendar, new Date(task.dueAt));
 }
 
+/** Ator técnico do ajuste. A barra não existe nos identificadores do Cloud, então não colide com conta real. */
+export const CALENDAR_SUBJECT = 'system/unit-calendar';
+const CALENDAR_DISPLAY_NAME = 'Agenda da unidade (sistema)';
+
+/**
+ * Autor dos ajustes no histórico. A auditoria só aceita autor com lotação na unidade (chave estrangeira), então o ator técnico
+ * tem a dele, suspensa e sem papel, como a da carga inicial: não entra no sistema nem aparece em Membros. O emissor é o das
+ * pessoas da unidade, com que as telas de histórico procuram o nome.
+ */
+async function calendarActor(connection: PoolConnection, unit: UnitScope): Promise<AuditActor> {
+  const [people] = await connection.execute<Array<RowDataPacket & { issuer: string }>>(
+    'SELECT issuer FROM law_user_unit_assignments WHERE organization_id = ? AND unit_id = ? ORDER BY created_at, issuer LIMIT 1', [unit.organizationId, unit.unitId]);
+  const actor = { organizationId: unit.organizationId, unitId: unit.unitId, issuer: people[0]?.issuer ?? 'system', subject: CALENDAR_SUBJECT };
+  await connection.execute(`INSERT IGNORE INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, display_name, status)
+    VALUES (?, ?, ?, ?, ?, 'suspended')`, [actor.issuer, actor.subject, actor.organizationId, actor.unitId, CALENDAR_DISPLAY_NAME]);
+  return actor;
+}
+
 /**
  * Transição (REI-717): leva ao próximo dia útil as tarefas abertas cujo vencimento caiu em dia sem expediente, com registro
  * no histórico de cada uma. Roda quando a chefia cria ou altera um evento da Agenda e, de tempos em tempos, no servidor.
@@ -169,12 +187,13 @@ export class DeadlineAdjuster {
       const connection = await this.pool.getConnection();
       try {
         await connection.beginTransaction();
+        const actor = await calendarActor(connection, unit);
         for (const { task, to } of moves) {
           const [updated] = await connection.execute<RowDataPacket[] & { affectedRows: number }>(`UPDATE law_work_items SET due_at = ?
             WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ? AND due_at = ?`,
           [to, task.organizationId, task.unitId, task.spaceId, task.taskId, task.dueAt]);
           if ((updated as unknown as { affectedRows: number }).affectedRows !== 1) continue;
-          await recordAudit(connection, { organizationId: task.organizationId, unitId: task.unitId, issuer: 'system', subject: 'unit-calendar' }, { action: 'work.task.updated', resourceType: 'work_item', resourceId: task.taskId, data: {
+          await recordAudit(connection, actor, { action: 'work.task.updated', resourceType: 'work_item', resourceId: task.taskId, data: {
             reason: 'unit_calendar', ...(task.deadlineRule ? { deadlineRule: task.deadlineRule } : {}),
             changes: { dueAt: { from: new Date(task.dueAt).toISOString(), to: to.toISOString() } },
           } });

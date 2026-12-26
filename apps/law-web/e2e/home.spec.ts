@@ -63,7 +63,10 @@ test('shows the unit, the user and the access of the real session', async ({ pag
   await expect(person).toHaveAttribute('title', 'Chefia Sintética');
   // A Agenda é de consulta para quem lê qualquer coisa, então Gestão do Sistema aparece no trilho (REI-716).
   await expect(page.getByRole('navigation', { name: 'Navegação principal' }).getByRole('button', { name: 'Sistema' })).toHaveCount(1);
-  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).locator('.module-panel__link')).toHaveText(['Painel geral']);
+  // O Início leva direto ao painel: não abre lista nem mostra subitem (Jorge, 26/12/2026).
+  const menu = page.getByRole('navigation', { name: 'Navegação principal' });
+  await expect(menu.locator('.module-panel__link')).toHaveCount(0);
+  await expect(menu.getByRole('link', { name: 'Início', exact: true })).toHaveAttribute('aria-current', 'page');
 });
 
 test('names a user the Cloud has not named yet and explains a missing profile', async ({ page }) => {

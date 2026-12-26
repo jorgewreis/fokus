@@ -18,7 +18,7 @@ for (const [name, width, height] of [['Navegação principal', 1280, 800], ['Nav
     if (width < 768) await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
     const nav = page.getByRole('navigation', { name });
     const regions = [
-      nav.getByRole('link', { name: 'Fokus Law, início' }), nav.getByRole('group', { name: 'Sua sessão' }), nav.getByRole('button', { name: 'Início' }),
+      nav.getByRole('link', { name: 'Fokus Law, início' }), nav.getByRole('group', { name: 'Sua sessão' }), nav.getByRole('link', { name: 'Início', exact: true }),
       nav.getByRole('button', { name: 'Expedições' }), nav.getByRole('button', { name: 'Sistema' }), nav.getByRole('button', { name: 'Sair' }),
     ];
     const tops: number[] = [];

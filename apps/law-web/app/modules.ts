@@ -46,6 +46,8 @@ export type LawModule = {
   action?: ModuleLink;
   /** Fica no pé do trilho, separado dos módulos de negócio. */
   footer?: boolean;
+  /** Tem uma página só: o item do menu leva direto a ela, sem lista para abrir. */
+  direct?: boolean;
   /** Só existe para abrigar as telas do site antigo; some quando elas não estão ligadas. */
   legacyOnly?: boolean;
 };
@@ -100,7 +102,8 @@ export function buildLawModules(manifest: readonly LawModuleManifestEntry<string
   return [
     {
       // Painel geral: a página inicial, com o resumo dos módulos (cartões que cada usuário organiza).
-      id: 'inicio', name: 'Início', mark: '', base: '/',
+      // O item leva direto ao painel, sem subitem (Jorge, 26/12/2026).
+      id: 'inicio', name: 'Início', mark: '', base: '/', direct: true,
       items: [{ href: '/', label: 'Painel geral', anyPermission: ANY_READ, exact: true }], settings: [],
     },
     ...business,

@@ -16,7 +16,7 @@ const MODULE_ICONS: Readonly<Partial<Record<string, IconName>>> = {
   inicio: 'layout-grid', expedicoes: 'calendar-days', processos: 'folder-open', pessoas: 'users', sistema: 'settings', antigo: 'history',
 };
 const LINK_ICONS: Readonly<Partial<Record<string, IconName>>> = {
-  '/': 'layout-grid', '/processos': 'layout-grid', '/processos/acervo': 'layers',
+  '/processos': 'layout-grid', '/processos/acervo': 'layers',
   '/expedicoes': 'layout-grid', '/pessoas': 'layout-grid',
 };
 
@@ -87,7 +87,7 @@ function Pages({ children }: { children: ReactNode }) {
 }
 
 /**
- * Um módulo do menu: o botão que abre e fecha e o painel com as suas páginas. `pillId` liga a pílula do módulo atual, que é
+ * Um módulo do menu: o botão que abre e fecha e o painel com as suas páginas; o de página única (`direct`) é só o link dela. `pillId` liga a pílula do módulo atual, que é
  * a mesma em todos os itens do menu. Com o menu recolhido (`rail`), o nome vai para a dica e o painel flutua ao lado.
  */
 export function NavModule({ module, active, open, panelId, pillId, pathname, badge, rail, order, onToggle, onNavigate }: {
@@ -106,16 +106,27 @@ export function NavModule({ module, active, open, panelId, pillId, pathname, bad
     const top = Math.max(8, Math.min(button.current.getBoundingClientRect().top, window.innerHeight - panel.current.offsetHeight - 8));
     panel.current.style.top = rail && open ? `${top}px` : '';
   }, [rail, open]);
+  // Só a troca de módulo move a pílula; abrir ou fechar outro módulo a leva junto com o item, sem animação.
+  const pill = active && <m.span className="law-navigation__pill" layoutId={pillId} layoutDependency={module.id} transition={settleSpring} aria-hidden="true" />;
+  const mark = <span className="law-navigation__mark" aria-hidden="true">{icon ? <Icon name={icon} size={22} /> : module.mark}</span>;
+  const label = <span className="law-navigation__label">{name}</span>;
+  const [only] = module.items;
+  if (module.direct && only) {
+    return (
+      <section className="law-navigation__section" style={{ '--i': order } as CSSProperties}>
+        <Link className={`law-navigation__module${active ? ' is-active' : ''}`} href={only.href} aria-current={isCurrentLink(pathname, only) ? 'page' : undefined} onClick={onNavigate} transitionTypes={active ? undefined : MODULE_SWITCH} {...hint}>
+          {pill}{mark}{label}
+        </Link>
+      </section>
+    );
+  }
   const pages = <ModulePanel module={module} pathname={pathname} transitionModule={!active} onNavigate={onNavigate ?? (rail ? onToggle : undefined)} />;
   return (
     <section className="law-navigation__section" style={{ '--i': order } as CSSProperties}>
       <button ref={button} type="button" aria-haspopup={rail ? true : undefined} className={`law-navigation__module${active ? ' is-active' : ''}`} aria-expanded={open} aria-controls={panelId}
         aria-current={active ? 'true' : undefined} aria-disabled={module.locked ? true : undefined}
         onClick={() => { if (!module.locked) onToggle(); }} {...hint}>
-        {/* Só a troca de módulo move a pílula; abrir ou fechar outro módulo a leva junto com o item, sem animação. */}
-        {active && <m.span className="law-navigation__pill" layoutId={pillId} layoutDependency={module.id} transition={settleSpring} aria-hidden="true" />}
-        <span className="law-navigation__mark" aria-hidden="true">{icon ? <Icon name={icon} size={22} /> : module.mark}</span>
-        <span className="law-navigation__label">{name}</span>
+        {pill}{mark}{label}
         {badge && !module.locked && <NavBadge badge={badge} />}
         <Icon className="law-navigation__chevron" name={module.locked ? 'lock' : 'chevron-down'} size={17} />
       </button>

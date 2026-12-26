@@ -8,7 +8,8 @@
 .notice-grid tbody tr:not(.notice-grid__group) > * { border-top: 1px solid var(--law-border); }
 .notice-grid__cell { width: 100%; min-height: 36px; padding: 0 6px; border: 1.5px solid var(--cell-line); border-radius: var(--law-radius-md); color: var(--law-ink-soft); background: transparent; font-size: 13px; cursor: pointer; }
 .notice-grid__cell.is-on { border-color: var(--neon); color: var(--law-ink); background: color-mix(in srgb, var(--neon) 20%, transparent); font-weight: 600; }
-.notice-grid__cell:hover { border-color: var(--neon); }
+.notice-grid__cell:hover:not(:disabled) { border-color: var(--neon); }
+.notice-grid__cell.is-blocked { border-style: dashed; opacity: .6; cursor: not-allowed; }
 .notice-grid__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; color: var(--law-ink-soft); font-size: 13px; }
 .notice-grid__foot p { margin: 0; }
 .notice-grid__status { min-height: 20px; margin: 10px 0 0; font-size: 13px; }

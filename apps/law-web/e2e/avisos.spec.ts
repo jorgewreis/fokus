@@ -6,6 +6,7 @@ const replies: Replies = {
   ...signedIn,
   'GET /notices': { status: 200, body: { unread: 1, tasksUnread: 2, notices: [{ id: 'n1', type: 'test', title: 'Aviso sintético', link: null, read: false, createdAt: '2026-12-21T12:00:00.000Z' }] } },
   'GET /me/notice-preferences': { status: 200, body: [] },
+  'GET /me/notice-channels': { status: 200, body: ['email', 'telegram', 'whatsapp'].map((channel) => ({ channel, state: 'ready', recipient: null, lastFailure: null })) },
   'POST /notices/read': { status: 204 },
 };
 
@@ -53,6 +54,24 @@ test('changes how each notice arrives, channel by channel, and undoes what was n
   await expect(cell(/^Convites para a unidade por WhatsApp: Resumo do dia/)).toBeVisible();
   await page.getByRole('button', { name: 'Enviar aviso de teste' }).click();
   await expect(page.locator('.notice-grid__status')).toContainText('Aviso de teste enviado');
+});
+
+test('blocks the channels that do not send yet, and says why', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const states = { email: 'ready', telegram: 'no_contact', whatsapp: 'not_configured' } as const;
+  const calls = await mockApi(page, { ...replies,
+    'GET /me/notice-preferences': { status: 200, body: [{ type: 'invite', channel: 'whatsapp', frequency: 'immediate' }] },
+    'GET /me/notice-channels': { status: 200, body: Object.entries(states).map(([channel, state]) => ({ channel, state, recipient: null, lastFailure: null })) },
+  });
+  await page.goto('/sistema/notificacoes');
+  // A escolha antiga em um canal que não envia aparece bloqueada, não como ligada.
+  await expect(page.getByRole('button', { name: 'Convites para a unidade por WhatsApp: Indisponível' })).toBeDisabled();
+  await expect(page.locator('.notice-grid__cell:disabled')).toHaveCount(14);
+  await expect(page.locator('.notice-grid__cell.is-on')).toHaveCount(0);
+  await expect(page.getByText('WhatsApp: o envio por este canal ainda não existe no Law.')).toBeVisible();
+  await expect(page.getByText('Telegram: não há contato seu cadastrado.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Convites para a unidade por E-mail: Desligado/ })).toBeEnabled();
+  expect(calls.some((call) => call.key.startsWith('PUT'))).toBe(false);
 });
 
 test('keeps the bell panel inside the phone screen', async ({ page }) => {

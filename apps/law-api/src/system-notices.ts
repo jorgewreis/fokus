@@ -7,9 +7,8 @@ import {
   type LawNoticePreferenceType, type LawSystemNotice, type LawSystemNoticeType,
 } from '@fokus/contracts';
 import { AuthorizationDeniedError, canReadProcessInScope, hasLawPermission, type AuthorizationService, type AuthorizationSnapshot } from './authorization.js';
-import type { ChannelAdapter, MessageChannel } from './channels.js';
-import { ChannelError } from './channels.js';
-import { claimDelivery, dispatchForUser, recordDelivery, type DeliveryScope } from './messages.js';
+import { ChannelError, deliversNotices, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
+import { channelStates, claimDelivery, dispatchForUser, recordDelivery, type DeliveryScope } from './messages.js';
 import { NotificationService } from './notifications.js';
 import { lawSessionOf } from './permission-gate.js';
 import { emit, type DomainEvent, type NoticeRecipient } from './domain-events.js';
@@ -251,7 +250,7 @@ export class NoticeDispatcher {
   }
 }
 
-export function registerNoticeRoutes(app: FastifyInstance, pool: Pool): void {
+export function registerNoticeRoutes(app: FastifyInstance, pool: Pool, messaging: Pick<MessagingConfig, 'adapters'> = readMessagingConfig(process.env)): void {
   const service = new NoticeService(pool, app.authorizationService);
   app.get('/notices', { config: { permission: 'session' } }, async (request) => service.bell(lawSessionOf(request)));
   app.post<{ Body: { ids?: string[] } }>('/notices/read', {
@@ -268,6 +267,8 @@ export function registerNoticeRoutes(app: FastifyInstance, pool: Pool): void {
     return reply.code(202).send();
   });
   app.get('/me/notice-preferences', { config: { permission: 'session' } }, async (request) => service.preferences(lawSessionOf(request)));
+  // Estado de cada canal para a própria pessoa: a tela bloqueia o que ainda não envia, em vez de oferecer uma escolha sem efeito.
+  app.get('/me/notice-channels', { config: { permission: 'session' } }, async (request) => channelStates(pool, lawSessionOf(request), messaging.adapters));
   app.put<{ Body: { preferences: LawNoticePreference[] } }>('/me/notice-preferences', {
     schema: { body: { type: 'object', additionalProperties: false, required: ['preferences'], properties: {
       preferences: { type: 'array', maxItems: LAW_NOTICE_PREFERENCE_TYPES.length * LAW_NOTICE_CHANNELS.length, items: {
@@ -279,6 +280,10 @@ export function registerNoticeRoutes(app: FastifyInstance, pool: Pool): void {
     } } },
     config: { permission: 'session', errors: [[InvalidNoticePreferencesError, 422, 'invalid_preferences']] },
   }, async (request, reply) => {
+    // Canal que o servidor não tem como usar não pode ser ligado; desligar sempre pode.
+    if (request.body.preferences.some((item) => item.frequency !== 'off' && !deliversNotices(messaging.adapters, item.channel))) {
+      return reply.code(409).send({ error: 'channel_unavailable' });
+    }
     await service.setPreferences(lawSessionOf(request), request.body.preferences);
     return reply.code(204).send();
   });

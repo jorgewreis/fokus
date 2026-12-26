@@ -52,3 +52,38 @@ test('lets the manager turn a policy on', async ({ page }) => {
   await expect(page.getByRole('status').filter({ hasText: 'registrada na auditoria' })).toBeVisible();
   expect(calls.find((call) => call.key === 'PUT /unit/policies/assignments_require_confirmation')?.body).toEqual({ enabled: true });
 });
+
+for (const width of [390, 1280]) {
+  test(`lets the administrator edit the unit data in the Law at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    let refused = true;
+    let unit: Record<string, string | null> = summary.unit;
+    const calls = await mockApi(page, { ...replies(manager, true),
+      'GET /unit/summary': () => ({ status: 200, body: { ...summary, unit, canEdit: true } }),
+      'PUT /unit/profile': (_url, body) => {
+        if (refused) return { status: 403, body: { error: 'cloud_refused', reason: 'Somente o administrador da empresa no Fokus Cloud pode alterar estes dados.' } };
+        unit = { ...unit, ...(body as Record<string, string | null>) };
+        return { status: 200, body: { synced: true, pending: false } };
+      },
+    });
+    await page.goto('/sistema/unidade');
+    await expect(page.getByRole('link', { name: 'Gerenciar no portal' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Editar' }).click();
+    await page.getByLabel('Tribunal').fill('Tribunal Sintético');
+    await page.getByLabel('Cidade').fill('');
+    await page.getByLabel('Código do órgão no CNJ').fill('12a');
+    await page.getByRole('button', { name: 'Salvar' }).click();
+    await expect(page.getByText('O código do órgão no CNJ aceita só números.')).toBeVisible();
+    await page.getByLabel('Código do órgão no CNJ').fill('12');
+    await page.getByRole('button', { name: 'Salvar' }).click();
+    await expect(page.getByText('Somente o administrador da empresa no Fokus Cloud pode alterar estes dados.')).toBeVisible();
+    // A recusa não apaga o que foi digitado.
+    await expect(page.getByLabel('Tribunal')).toHaveValue('Tribunal Sintético');
+    refused = false;
+    await page.getByRole('button', { name: 'Salvar' }).click();
+    await expect(page.getByText('Dados da unidade salvos.')).toBeVisible();
+    await expect(page.getByText('Tribunal Sintético')).toBeVisible();
+    expect(calls.findLast((call) => call.key === 'PUT /unit/profile')?.body).toEqual({ court: 'Tribunal Sintético', cnjOrganCode: '12', city: null });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+}
