@@ -305,12 +305,14 @@ test('test databases without a backup are listed but are not a problem', (contex
   assert.match(output, /todas as cópias em dia e inteiras/);
 });
 
-test('motivo-login.sh shows only time, route and status of the last sign-ins', (context) => {
+test('motivo-login.sh shows only time, route and status of the last sign-ins, and the state of each account', (context) => {
   const dir = mkdtempSync(join(tmpdir(), 'fokus-law-motivo-'));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, '.pm2/logs'), { recursive: true });
   const out = join(dir, '.pm2/logs/fokus-law-api-prod-out.log');
-  const run = () => spawnSync('bash', [script('motivo-login.sh')], { encoding: 'utf8', env: { ...process.env, SITE_HOME: dir } });
+  // As contas vêm do banco, numa consulta só de leitura, sem CPF inteiro nem nome.
+  writeFileSync(join(dir, 'mysql'), `#!/bin/sh\ncat > '${dir}/sql'\necho 'Conta 1'\n`, { mode: 0o755 });
+  const run = () => spawnSync('bash', [script('motivo-login.sh')], { encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, SITE_HOME: dir } });
   writeFileSync(out, [
     JSON.stringify({ time: 1798240000000, route: '/auth/exchange', statusCode: 403, reqId: 'segredo-sintetico', ip: '203.0.113.9' }),
     'linha que não é JSON',
@@ -321,6 +323,9 @@ test('motivo-login.sh shows only time, route and status of the last sign-ins', (
   assert.equal(refused.status, 0, refused.stderr);
   assert.match(refused.stdout, /25\/12 20:06:40 {2}normal {2}403 {2}a pessoa não tem acesso ativo/);
   assert.match(refused.stdout, /suporte {2}401/);
+  assert.match(refused.stdout, /Contas no Law ===\nConta 1\nFIM\./);
+  assert.match(readFileSync(join(dir, 'sql'), 'utf8'), /TRANSACTION READ ONLY/);
+  assert.doesNotMatch(readFileSync(join(dir, 'sql'), 'utf8'), /UPDATE|DELETE|INSERT|display_name|cpf_hash/);
   assert.doesNotMatch(refused.stdout, /segredo-sintetico|203\.0\.113\.9|health/);
   writeFileSync(out, `${JSON.stringify({ time: 1, route: '/health/ready', statusCode: 200 })}\n`);
   assert.match(run().stdout, /Nenhuma tentativa aparece nos registros atuais/);
