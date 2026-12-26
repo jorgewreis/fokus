@@ -48,6 +48,7 @@ import { registerUnitConsultationStatusRoute } from './unit-consultation-status.
 import { registerUnitDirectoryRoute } from './unit-directory.js';
 import { registerPlatformNoticeRoute } from './platform-notices.js';
 import { registerUnitPolicyRoutes } from './unit-policies.js';
+import { registerUnitProfileRoutes } from './unit-profile.js';
 import { registerUnitSummaryIngestRoute, registerUnitSummaryRoutes } from './unit-summary.js';
 
 export type LawRouteDependencies = {
@@ -123,7 +124,8 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
     registerUnitDirectoryRoute(app, database, deps.unitProjection);
     registerPlatformNoticeRoute(app, database, deps.unitProjection);
   }
-  registerUnitSummaryRoutes(app, database, deps.portalUrl);
+  registerUnitSummaryRoutes(app, database, deps.portalUrl, deps.cloudService !== null);
+  registerUnitProfileRoutes(app, database, deps.portalUrl, deps.cloudService);
   registerUnitPolicyRoutes(app, database);
   registerUnitInvitationRoutes(app, new UnitInvitationService(database, (session) => app.authorizationService.resolve(session), deps.cloudService));
   registerUnitAuditRoutes(app, database);

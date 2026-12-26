@@ -12,7 +12,6 @@ use Illuminate\Support\Facades\Log;
 /**
  * Envia ao Fokus Law o resumo da unidade (dados cadastrais) e da assinatura (plano, situação e módulos contratados).
  * O envio é idempotente: o Law guarda apenas o resumo mais recente e ignora um mais antigo que o já gravado.
- * Endereço, cidade, contato e nome público ainda não existem no Cloud e seguem como nulos.
  */
 final class LawUnitSummaryProjection
 {
@@ -77,13 +76,13 @@ final class LawUnitSummaryProjection
             'updated_at' => now()->utc()->format('Y-m-d\TH:i:s.v\Z'),
             'unit' => [
                 'name' => (string) $unit->name,
-                'public_name' => null,
+                'public_name' => $unit->public_name ?? null,
                 'organization_name' => $unit->legal_name !== null ? (string) $unit->legal_name : null,
                 'document' => $unit->document_number !== null ? (string) $unit->document_number : null,
-                'address' => null,
-                'city' => null,
-                'contact' => null,
-                // Identidade institucional do setor (REI-836); vazia até o administrador preencher no portal.
+                'address' => $unit->address ?? null,
+                'city' => $unit->city ?? null,
+                'contact' => $unit->contact ?? null,
+                // Identidade institucional do setor (REI-836); vazia até o administrador preencher.
                 'court' => $unit->court_name ?? null,
                 'comarca' => $unit->comarca ?? null,
                 'division' => $unit->court_division ?? null,
@@ -112,6 +111,7 @@ final class LawUnitSummaryProjection
         return $query->get([
             'unit.id', 'unit.company_id', 'unit.name', 'unit.law_organization_id', 'unit.law_unit_id',
             'unit.court_name', 'unit.comarca', 'unit.court_division', 'unit.cnj_organ_code', 'unit.logo_url', 'unit.institutional_email', 'unit.time_zone',
+            'unit.public_name', 'unit.address', 'unit.city', 'unit.contact',
             'company.legal_name', 'company.document_number',
         ]);
     }

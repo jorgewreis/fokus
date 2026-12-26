@@ -742,6 +742,35 @@ class LawPermissionsTest extends TestCase
         $this->signedLawServicePost('/api/internal/law/people/registrations', $this->registrationPayload($chief->id))->assertCreated();
     }
 
+    public function test_law_service_updates_the_unit_institution_for_the_company_admin_only(): void
+    {
+        Http::fake(['*' => Http::response(['status' => 'stored'])]);
+        $this->configureLawService();
+        config(['services.law_api.url' => 'https://law.test', 'services.law_api.issuer' => 'fokus-cloud', 'services.law_api.projection_secret' => 'segredo-de-teste']);
+        $unit = DB::table('law_units')->where('id', $this->unitId)->first();
+        $scope = ['organization_id' => $unit->law_organization_id, 'unit_id' => $unit->law_unit_id];
+        $path = '/api/internal/law/units/profile';
+        $chief = $this->user('Chefe', '39053344705', 'chefe@example.test');
+        $this->lawMembership($this->membership($chief, 'usuario'), $this->roles['unit_admin']);
+
+        $this->signedLawServicePost($path, [...$scope, 'actor_subject' => $chief->id, 'city' => 'Intrusa'])->assertForbidden();
+        $this->signedLawServicePost($path, [...$scope, 'actor_subject' => $this->admin->id])->assertUnprocessable();
+        $this->signedLawServicePost($path, [...$scope, 'actor_subject' => $this->admin->id, 'institutional_email' => 'invalido'])->assertUnprocessable();
+        $this->signedLawServicePost($path, ['organization_id' => 'outra', 'unit_id' => 'outra', 'actor_subject' => $this->admin->id, 'city' => 'X'])->assertNotFound();
+        $this->assertNull(DB::table('law_units')->where('id', $this->unitId)->value('city'));
+
+        DB::table('law_units')->where('id', $this->unitId)->update(['comarca' => 'Comarca mantida', 'contact' => 'Antigo']);
+        $this->signedLawServicePost($path, [...$scope, 'actor_subject' => $this->admin->id, 'public_name' => ' Vara Sintética ', 'city' => 'Cidade Sintética', 'contact' => ''])
+            ->assertOk()->assertJsonPath('projected', true);
+        $saved = DB::table('law_units')->where('id', $this->unitId)->first();
+        $this->assertSame(['Vara Sintética', 'Cidade Sintética', null, 'Comarca mantida'], [$saved->public_name, $saved->city, $saved->contact, $saved->comarca]);
+        Http::assertSent(function ($request): bool {
+            $sent = json_decode(base64_decode($request->data()['payload']), true)['unit'];
+
+            return $sent['public_name'] === 'Vara Sintética' && $sent['city'] === 'Cidade Sintética' && $sent['contact'] === null;
+        });
+    }
+
     public function test_law_service_invites_an_existing_account_by_email_only(): void
     {
         $this->configureLawService();
