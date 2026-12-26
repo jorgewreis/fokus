@@ -8,6 +8,16 @@ export function clientAddressHeaders(incoming: Headers): Record<string, string> 
   return forwarded ? { 'x-forwarded-for': forwarded.slice(0, 512) } : {};
 }
 
+/** Página simples para quem não conseguiu entrar: antes a pessoa via só um texto técnico numa tela em branco. */
+export function refusalPage(reason: 'no_access' | 'failed'): string {
+  const [title, text] = reason === 'no_access'
+    ? ['Sua conta não tem acesso a esta unidade', 'O login deu certo, mas o Fokus Law não encontrou um acesso ativo para a sua conta. Peça ao administrador da unidade para conferir o seu perfil no Fokus Cloud.']
+    : ['Não foi possível entrar', 'O Fokus Law não conseguiu confirmar o seu login. Tente de novo. Se continuar, saia do Fokus Cloud, entre outra vez e digite um novo código do autenticador.'];
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${title} | Fokus Law</title>`
+    + '<style>:root{color-scheme:light dark}body{font:1rem/1.5 system-ui,sans-serif;max-width:32rem;margin:20vh auto 0;padding:0 1.5rem}h1{font-size:1.5rem;line-height:1.25}a{display:inline-block;padding:.75rem 0}</style></head>'
+    + `<body><main><h1>${title}</h1><p>${text}</p><p><a href="/auth/login" target="_top">Entrar novamente</a></p></main></body></html>`;
+}
+
 export type ExchangeRejection =
   | { error: 'too_many_requests'; retryAfter?: string }
   | { error: 'support_ticket_limit_reached' };

@@ -76,6 +76,13 @@ describe('Fokus Cloud OIDC token verifier', () => {
     await assert.rejects(createVerifier().verify(parts.join('.'), nonce), /invalid_oidc_signature/);
   });
 
+  it('accepts the authenticator confirmed up to 30 minutes ago, as the Cloud reuses it, and nothing older', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const reused = await createVerifier().verify(signedIdToken({ iat: now, auth_time: now - 29 * 60 }), nonce);
+    assert.equal(reused.mfaVerifiedAt, (now - 29 * 60) * 1000);
+    await assert.rejects(createVerifier().verify(signedIdToken({ iat: now, auth_time: now - 32 * 60 }), nonce), /invalid_oidc_auth_time/);
+  });
+
   it('accepts issuer timestamps within clock skew and normalizes them for session validation', async () => {
     const now = Date.now();
     const futureSeconds = Math.floor(now / 1000) + 2;
