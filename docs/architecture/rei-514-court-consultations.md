@@ -10,7 +10,7 @@ Resultado vazio ou falha nunca é apresentado como inexistência de movimentaç�
 
 ## Conectores
 
-`apps/law-api/src/court-sources.ts` traz os conectores DataJud (`POST` de busca por número de processo) e DJEN (`GET /api/v1/comunicacao` da API pública do Comunica PJe, sem autenticação, com até 100 itens por página). Cada um só é registrado quando seu endereço está no ambiente: `LAW_DATAJUD_URL` e `LAW_DATAJUD_AUTHORIZATION` (valor completo do cabeçalho `Authorization`), `LAW_DJEN_URL` (`https://comunicaapi.pje.jus.br/api/v1/comunicacao`). Sem configuração, o servidor responde `409 court_consultation_unavailable`. Nenhuma chave ou número de processo real está no repositório, e os testes usam respostas simuladas.
+`apps/law-api/src/court-sources.ts` traz os conectores DataJud (`POST` de busca por número de processo) e DJEN (`GET /api/v1/comunicacao` da API pública do Comunica PJe, sem autenticação, com até 100 itens por página). Em produção (que inclui o DEV) valem os endereços públicos do CNJ; as variáveis os substituem, e `off` desliga a fonte. Fora dela, cada um só é registrado quando seu endereço está no ambiente. O DataJud exige também a chave: `LAW_DATAJUD_URL` e `LAW_DATAJUD_AUTHORIZATION` (valor completo do cabeçalho `Authorization`), `LAW_DJEN_URL` (`https://comunicaapi.pje.jus.br/api/v1/comunicacao`). Sem nenhuma fonte, o servidor responde `409 court_consultation_unavailable`. Nenhuma chave ou número de processo real está no repositório, e os testes usam respostas simuladas.
 
 Resposta malformada ou status de erro é tratada como falha e vai para nova tentativa; nunca é gravada como resultado vazio.
 
