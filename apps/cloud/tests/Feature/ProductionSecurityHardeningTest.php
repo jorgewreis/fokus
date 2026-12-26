@@ -97,6 +97,17 @@ class ProductionSecurityHardeningTest extends TestCase
         $this->postJson('/api/webhooks/mercado-pago', [])->assertStatus(429);
     }
 
+    /** Fora do ambiente de teste o Laravel tem a sua própria conferência de CSRF, além da nossa: as duas precisam deixar passar. */
+    public function test_law_service_calls_reach_the_signature_check_instead_of_browser_csrf(): void
+    {
+        app()->instance('env', 'local');
+        Config::set('services.law_api.service_secret', str_repeat('s', 40));
+
+        foreach (['people/registrations', 'people/invitations', 'units/profile'] as $path) {
+            $this->postJson('/api/internal/law/'.$path, [])->assertUnauthorized();
+        }
+    }
+
     public function test_integration_secrets_can_be_rotated_with_a_short_overlap(): void
     {
         Config::set('services.mercado_pago.webhook_secret', 'new-webhook-secret');
