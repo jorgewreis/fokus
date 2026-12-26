@@ -54,15 +54,17 @@ test('announces waiting, records completion as registered and keeps synthetic hi
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Assinaturas (1)' }).click();
   await expect(page.getByText('Aguardando', { exact: true })).toBeVisible();
-  await expect(page.getByText(/Próximo passo/)).toBeVisible();
-  await expect(page.getByText(/não assina nem envia/)).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Histórico sintético de Minutar ofício' })).toContainText('Pedido registrado');
+  // O histórico fica recolhido até alguém pedir.
+  const history = page.getByRole('list', { name: 'Histórico de Minutar ofício' });
+  await expect(history).toBeHidden();
+  await page.getByText('Histórico', { exact: true }).click();
+  await expect(history).toContainText('Pedido registrado por Servidora Sintética');
   await expect(page.getByText(/não assina, não envia e não armazena/)).toBeVisible();
   await page.getByRole('button', { name: 'Dar baixa em Minutar ofício' }).click();
   await expect(page.getByText('Baixa registrada em “Minutar ofício”.')).toBeVisible();
   await expect(page.getByText('Registrada', { exact: true })).toBeVisible();
-  await expect(page.getByText('Baixa já registrada', { exact: true })).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Histórico sintético de Minutar ofício' })).toContainText('Baixa registrada');
+  await expect(page.getByRole('button', { name: 'Dar baixa em Minutar ofício' })).toHaveCount(0);
+  await expect(history).toContainText('Baixa registrada por você');
   expect(calls.find((call) => call.key.endsWith('/completion'))?.csrf).toBe('csrf-synthetic');
 });
 
@@ -115,9 +117,8 @@ test('shows blocked status and next step when the profile cannot complete', asyn
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Assinaturas (1)' }).click();
   await expect(page.getByText('Bloqueada', { exact: true })).toBeVisible();
-  await expect(page.getByText('Baixa bloqueada neste perfil')).toBeVisible();
-  await expect(page.getByText('Seu perfil simulado não tem permissão para registrar a baixa.', { exact: true })).toBeVisible();
-  await expect(page.getByText(/Peça a uma magistrada com permissão/)).toBeVisible();
+  await expect(page.getByText(/Seu perfil não tem permissão para registrar a baixa\./)).toBeVisible();
+  await expect(page.getByText(/Peça a quem tem essa permissão/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Dar baixa em Minutar ofício' })).toHaveCount(0);
 });
 
@@ -128,9 +129,9 @@ test('keeps waiting, registered and blocked rows distinct with demo fields', asy
   });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Assinaturas (3)' }).click();
-  await expect(page.locator('tr[data-outcome="waiting"]')).toContainText('Aguardando');
-  await expect(page.locator('tr[data-outcome="registered"]')).toContainText('Registrada');
-  await expect(page.locator('tr[data-outcome="blocked"]')).toContainText('Bloqueada');
+  await expect(page.locator('.signature-card[data-outcome="waiting"]')).toContainText('Aguardando');
+  await expect(page.locator('.signature-card[data-outcome="registered"]')).toContainText('Registrada');
+  await expect(page.locator('.signature-card[data-outcome="blocked"]')).toContainText('Bloqueada');
   await expect(page.getByRole('button', { name: 'Dar baixa em Minutar ofício' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Dar baixa em Ofício já baixado' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Dar baixa em Mandado sintético' })).toHaveCount(0);
@@ -194,7 +195,7 @@ test('shows signature situation and next step in the task detail', async ({ page
   await expect(panel.getByRole('heading', { name: 'Situação da assinatura' })).toBeVisible();
   await expect(situation.getByText('Situação:')).toContainText('Aguardando');
   await expect(situation.getByText(/Próximo passo/)).toBeVisible();
-  await expect(panel.getByRole('list', { name: 'Histórico sintético da assinatura' })).toContainText('Pedido registrado');
+  await expect(panel.getByRole('list', { name: 'Histórico da assinatura' })).toContainText('Pedido registrado');
 });
 
 test('the lead follows the requests of every signer, without completing them (REI-896)', async ({ page }) => {
@@ -202,8 +203,25 @@ test('the lead follows the requests of every signer, without completing them (RE
   const calls = await mockApi(page, { ...replies, 'GET /workspaces/space/signatures': (url) => ({ status: 200, body: url.searchParams.get('all') === 'true' ? [followed] : [] }) });
   await page.goto('/tasks');
   await page.getByRole('button', { name: 'Assinaturas (1)' }).click();
-  await expect(page.getByText(/para Magistrada Sintética assinar/)).toBeVisible();
-  await expect(page.getByText(/A baixa cabe à magistrada indicada/)).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Assinaturas' })).toContainText('Quem assinaMagistrada Sintética');
+  await expect(page.getByText(/A baixa cabe a quem foi indicado para assinar/)).toBeVisible();
   await expect(page.getByRole('button', { name: /Dar baixa/ })).toHaveCount(0);
   expect(calls.some((call) => call.key === 'GET /workspaces/space/signatures' && call.query === '?all=true')).toBe(true);
 });
+
+for (const width of [320, 390, 768, 1280]) {
+  test(`fits every signature in a card without sideways scroll at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const long = { ...pending, title: 'TAR2612261309447049 - Expedir Carta Precatória', expeditionTitle: 'Carta Expedida', systemName: 'Sistema de origem', dueAt: '2027-01-13T15:00:00.000Z' };
+    await mockApi(page, { ...replies, 'GET /workspaces/space/signatures': { status: 200, body: [long, { ...registered, ...{ title: 'TAR2612261309447050 - Expedir Mandado de Intimação' } }, blocked] } });
+    await page.goto('/tasks');
+    await page.getByRole('button', { name: 'Assinaturas (3)' }).click();
+    const cards = page.locator('.signature-card');
+    await expect(cards).toHaveCount(3);
+    for (const box of await cards.evaluateAll((items) => items.map((item) => ({ right: item.getBoundingClientRect().right, over: item.scrollWidth - item.clientWidth })))) {
+      expect(box.right).toBeLessThanOrEqual(width);
+      expect(box.over).toBeLessThanOrEqual(0);
+    }
+    expect((await page.getByRole('button', { name: /^Dar baixa em TAR/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  });
+}

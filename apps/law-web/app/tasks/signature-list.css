@@ -1,17 +1,33 @@
 /* Regras vindas de tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
 .signature-area { padding: 8px 12px; font-size: 13px; }
 .signature-area > p { margin: 0 0 8px; }
-.signature-scroll { overflow-x: auto; }
-.signature-table { width: 100%; border-collapse: collapse; }
-.signature-table th, .signature-table td { padding: 6px 8px; border-bottom: 1px solid var(--task-line); text-align: left; vertical-align: middle; }
+.signature-area__message:not(:empty) { padding: 9px 12px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); color: var(--law-text-main); }
+/* Um cartão por assinatura, em qualquer largura: o que se decide (prazo, onde assinar, baixa) à vista e o histórico recolhido. */
+.signature-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; margin: 12px 0 0; padding: 0; list-style: none; }
+.signature-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px; border: 1px solid var(--task-line); border-radius: var(--law-radius-card); background: var(--law-surface); }
+.signature-card :is(p, dl, dd, ol, h3) { margin: 0; }
+.signature-card__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.signature-card__head h3 { min-width: 0; font: 600 15px/1.35 var(--law-font-text); color: var(--law-text-main); overflow-wrap: anywhere; }
+.signature-card__process { display: grid; gap: 2px; color: var(--law-ink-soft); }
+.signature-card__process .task-cnj { white-space: normal; overflow-wrap: anywhere; }
+.signature-card__facts { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.signature-card__facts dt { color: var(--law-ink-soft); font-size: 12px; }
+.signature-card__facts dd { color: var(--law-text-main); font-weight: 600; }
+.signature-card__blocked { color: var(--law-ink-soft); }
+.signature-card__history summary { display: flex; align-items: center; min-height: 32px; cursor: pointer; color: var(--law-ink-soft); }
+.signature-card__history summary::before { content: ''; width: 6px; height: 6px; margin: 0 9px 0 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); transition: transform var(--law-motion-duration-quick) ease; }
+.signature-card__history[open] summary::before { transform: rotate(45deg); }
+.signature-card__history summary::-webkit-details-marker { display: none; }
+.signature-card__history ol { display: grid; gap: 8px; padding: 4px 0 0 18px; color: var(--law-ink-soft); }
+.signature-card__history .signature-stage__when { display: block; color: var(--law-text-main); }
+/* As ações ficam no pé, na mesma altura nos cartões da linha. */
+.signature-card__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: auto; padding-top: 2px; }
+.signature-card__actions .fs-btn { justify-content: center; width: 100%; min-height: 44px; }
+.signature-outcome { flex: none; padding: 3px 9px; border: 1px solid currentColor; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .signature-settings__fields { display: grid; gap: 8px; justify-items: start; max-width: 420px; margin-top: 8px; }
 .signature-settings__fields label { display: grid; gap: 4px; width: 100%; }
 .signature-settings__fields input, .signature-settings__fields select { height: var(--law-control-h); padding: 0 10px; border: 1px solid var(--task-line); border-radius: var(--law-control-r); color: var(--law-ink); background: var(--law-surface); font: inherit; }
-.signature-item__title { font-weight: 600; }
-.signature-item__meta { display: block; margin-top: 2px; font-size: 12px; }
-.signature-item__next, .signature-item__blocked { margin: 6px 0 0; font-size: 12px; font-weight: 400; color: var(--law-ink-soft); }
-.signature-item__history { margin: 6px 0 0; padding-left: 18px; font-size: 12px; font-weight: 400; color: var(--law-ink-soft); }
-.signature-outcome { font-weight: 600; }
 .signature-outcome.is-waiting { color: var(--task-accent, light-dark(#5b3d8f, oklch(0.788 0.123 297.6))); }
 .signature-outcome.is-registered { color: var(--task-done, var(--law-ok-ink)); }
 .signature-outcome.is-blocked { color: var(--task-overdue, var(--law-err-ink)); }
+@media (prefers-reduced-motion: reduce) { .signature-card__history summary::before { transition: none; } }

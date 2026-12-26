@@ -80,12 +80,12 @@ export function signatureBlockReason(
   if (outcome !== 'blocked') return null;
   if (item.blockReason?.trim()) return item.blockReason.trim();
   if (!permissions.canComplete) {
-    return 'Seu perfil simulado não tem permissão para registrar a baixa.';
+    return 'Seu perfil não tem permissão para registrar a baixa.';
   }
   if (item.isDesignatedSigner === false) {
-    return 'A baixa cabe à magistrada indicada; este perfil só consulta a pendência.';
+    return 'A baixa cabe a quem foi indicado para assinar; seu perfil só consulta a pendência.';
   }
-  return 'A baixa está bloqueada neste perfil simulado.';
+  return 'A baixa está bloqueada neste perfil.';
 }
 
 export function signatureNextStep(
@@ -98,12 +98,12 @@ export function signatureNextStep(
   }
   if (outcome === 'blocked') {
     if (!permissions.canComplete) {
-      return 'Peça a uma magistrada com permissão de atualização para registrar a baixa após assinar fora do Fokus.';
+      return 'Peça a quem tem essa permissão para registrar a baixa após a assinatura.';
     }
     if (item.isDesignatedSigner === false) {
-      return 'Aguarde a magistrada indicada registrar a baixa; o Fokus não assina por você.';
+      return 'Aguarde o registro da baixa.';
     }
-    return 'Consulte a chefia: a baixa permanece bloqueada neste perfil simulado.';
+    return 'Consulte a chefia: a baixa permanece bloqueada neste perfil.';
   }
   return `Assine em «${item.systemName}» (fora do Fokus) e, depois, registre a baixa aqui. O Fokus não assina nem envia a peça.`;
 }
@@ -189,7 +189,7 @@ export function signatureDetailModel(input: {
     expeditionTitle: null,
     cnj: '',
     confidentialityLevel: 0,
-    systemName: input.systemName?.trim() || 'Sistema externo sintético',
+    systemName: input.systemName?.trim() || 'Sistema de origem',
     requestedBy: input.requestedBy ?? null,
     requestedAt: input.requestedAt ?? new Date(0).toISOString(),
     dueAt: null,
