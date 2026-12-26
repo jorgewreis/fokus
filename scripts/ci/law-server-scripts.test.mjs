@@ -305,12 +305,14 @@ test('test databases without a backup are listed but are not a problem', (contex
   assert.match(output, /todas as cópias em dia e inteiras/);
 });
 
-test('motivo-login.sh shows only time, route and status of the last sign-ins', (context) => {
+test('motivo-login.sh shows only time, route and status of the last sign-ins, and the state of each account', (context) => {
   const dir = mkdtempSync(join(tmpdir(), 'fokus-law-motivo-'));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, '.pm2/logs'), { recursive: true });
   const out = join(dir, '.pm2/logs/fokus-law-api-prod-out.log');
-  const run = () => spawnSync('bash', [script('motivo-login.sh')], { encoding: 'utf8', env: { ...process.env, SITE_HOME: dir } });
+  // As contas vêm do banco, numa consulta só de leitura, sem CPF inteiro nem nome.
+  writeFileSync(join(dir, 'mysql'), `#!/bin/sh\ncat > '${dir}/sql'\necho 'Conta 1'\n`, { mode: 0o755 });
+  const run = () => spawnSync('bash', [script('motivo-login.sh')], { encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, SITE_HOME: dir } });
   writeFileSync(out, [
     JSON.stringify({ time: 1798240000000, route: '/auth/exchange', statusCode: 403, reqId: 'segredo-sintetico', ip: '203.0.113.9' }),
     'linha que não é JSON',
@@ -321,6 +323,9 @@ test('motivo-login.sh shows only time, route and status of the last sign-ins', (
   assert.equal(refused.status, 0, refused.stderr);
   assert.match(refused.stdout, /25\/12 20:06:40 {2}normal {2}403 {2}a pessoa não tem acesso ativo/);
   assert.match(refused.stdout, /suporte {2}401/);
+  assert.match(refused.stdout, /Contas no Law ===\nConta 1\nFIM\./);
+  assert.match(readFileSync(join(dir, 'sql'), 'utf8'), /TRANSACTION READ ONLY/);
+  assert.doesNotMatch(readFileSync(join(dir, 'sql'), 'utf8'), /UPDATE|DELETE|INSERT|display_name|cpf_hash/);
   assert.doesNotMatch(refused.stdout, /segredo-sintetico|203\.0\.113\.9|health/);
   writeFileSync(out, `${JSON.stringify({ time: 1, route: '/health/ready', statusCode: 200 })}\n`);
   assert.match(run().stdout, /Nenhuma tentativa aparece nos registros atuais/);
@@ -330,4 +335,42 @@ test('motivo-login.sh shows only time, route and status of the last sign-ins', (
   assert.match(run().stdout, /normal {2}503/);
   rmSync(out);
   assert.equal(run().status, 1);
+});
+
+test('limpar-testes.sh only empties a Law that has nothing but the test script data, after a copy and a written yes', (context) => {
+  const dir = mkdtempSync(join(tmpdir(), 'fokus-law-limpar-'));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'id'), '#!/bin/sh\necho 0\n', { mode: 0o755 });
+  const clean = ({ reasons = '', later = reasons, answer = 'apagar', copy = 0, locked = '' } = {}) => {
+    for (const name of ['sql', 'copied', 'checked']) rmSync(join(dir, name), { force: true });
+    writeFileSync(join(dir, 'fokus-law-backup-prod'), `#!/bin/sh\ntouch '${dir}/copied'\nexit ${copy}\n`, { mode: 0o755 });
+    writeFileSync(join(dir, 'mysql'), `#!/usr/bin/env bash
+case "$*" in
+  *"table_name IN"*) echo 4 ;;
+  *"ORDER BY table_name"*) printf '%s\\n' law_audit_events law_people law_processes ;;
+  *"SELECT (SELECT"*) printf '2\\t1\\t3\\t40\\n' ;;
+  *" -e "*) echo 0 ;;
+  *) sql="$(cat)"
+    case "$sql" in
+      *"LOCK TABLES"*) if [ -n '${locked}' ]; then exit 1; fi; echo apagando; printf '%s\\n' "$sql" >> '${dir}/sql' ;;
+      *reasons*) if [ -e '${dir}/checked' ]; then printf '%b' '${later}'; else touch '${dir}/checked'; printf '%b' '${reasons}'; fi ;;
+      *) printf '%s\\n' "$sql" >> '${dir}/sql' ;;
+    esac ;;
+esac
+`, { mode: 0o755 });
+    const run = spawnSync('bash', [script('limpar-testes.sh')], { encoding: 'utf8', input: `${answer}\n`, env: { PATH: `${dir}:${process.env.PATH}`, FOKUS_ROOT: dir, FOKUS_SBIN: dir } });
+    return { ...run, copied: existsSync(join(dir, 'copied')), sql: existsSync(join(dir, 'sql')) ? readFileSync(join(dir, 'sql'), 'utf8') : '' };
+  };
+  const done = clean();
+  assert.equal(done.status, 0, done.stdout);
+  assert.ok(done.copied);
+  assert.deepEqual(done.sql.match(/TRUNCATE TABLE `\w+`/g), ['law_audit_events', 'law_people', 'law_processes'].map((table) => `TRUNCATE TABLE \`${table}\``));
+  assert.match(done.sql, /LOCK TABLES `law_audit_events` WRITE,`law_people` WRITE,`law_processes` WRITE;[\s\S]+law_schema_migrations WHERE[\s\S]+TRUNCATE/);
+  // A tarefa de uma expedição não guarda o processo, e conta que nunca entrou não gravou nada: nenhuma das duas impede a limpeza.
+  assert.match(done.sql, /process_id IS NULL AND parent_item_id IS NULL/);
+  assert.match(done.sql, /action_code = 'auth.session.opened'/);
+  assert.match(clean({ locked: 'sim' }).stdout, /Nada foi alterado/);
+  const real = '1\\tprocesso fora do roteiro\\n';
+  for (const options of [{ reasons: real }, { later: real }, { answer: 'sim' }, { answer: '' }, { copy: 1 }]) assert.equal(clean(options).sql, '', JSON.stringify(options));
+  assert.equal(clean({ reasons: real }).copied, false);
 });

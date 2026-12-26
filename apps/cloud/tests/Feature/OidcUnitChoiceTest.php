@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /** Escolha da unidade do Law no Cloud, depois do autenticador, e a etapa do autenticador sem repetir a senha. */
@@ -18,6 +19,8 @@ class OidcUnitChoiceTest extends TestCase
     use RefreshDatabase;
 
     private const SECRET = 'JBSWY3DPEHPK3PXP';
+
+    private const RETURN_PAGE = '<meta http-equiv="refresh" content="0;url=https://law.example.test/auth/callback?code=';
 
     private string $keyPath;
 
@@ -78,7 +81,7 @@ class OidcUnitChoiceTest extends TestCase
 
         $this->actingAs($this->user)->withSession(['oidc_authorization_request' => $auth, 'cloud_password_verified_at' => now()->timestamp])
             ->post('/oauth/authorize/verify', ['code' => $this->totp(0)])
-            ->assertRedirect()->assertRedirectContains('https://law.example.test/auth/callback?code=');
+            ->assertOk()->assertHeaderMissing('Location')->assertSee(self::RETURN_PAGE, false);
 
         $this->actingAs($this->user)->withSession(['oidc_authorization_request' => $auth, 'cloud_password_verified_at' => now()->subMinutes(11)->timestamp])
             ->post('/oauth/authorize/verify', ['code' => $this->totp(1)])
@@ -93,7 +96,7 @@ class OidcUnitChoiceTest extends TestCase
             ->withSession(['oidc_authorization_request' => $this->authorizationRequest(), 'cloud_password_verified_at' => now()->timestamp])
             ->post('/oauth/authorize/verify', ['code' => $this->totp(0)]);
 
-        $claims = $this->claimsFromRedirect($response->headers->get('Location'));
+        $claims = $this->claimsFromReturn($response);
         $this->assertSame(['organization_id' => 'tjba', 'unit_id' => 'vara-1'], $claims['fokus_law_unit']);
     }
 
@@ -108,13 +111,13 @@ class OidcUnitChoiceTest extends TestCase
             ->withSession(['oidc_authorization_request' => $this->authorizationRequest(), 'cloud_password_verified_at' => now()->timestamp])
             ->post('/oauth/authorize/verify', ['code' => $this->totp($step)]);
 
-        $claims = $this->claimsFromRedirect($verify(0)->headers->get('Location'));
+        $claims = $this->claimsFromReturn($verify(0));
         $this->assertSame(['organization_id' => 'tjba', 'unit_id' => 'vara-9'], $claims['fokus_law_unit']);
 
         // Quem não administra a empresa e não tem lotação segue sem unidade no token.
         DB::table('company_memberships')->where('id', $this->membershipId)->update(['role_id' => DB::table('roles')->where('code', 'usuario')->value('id')]);
         $this->flushSession();
-        $this->assertArrayNotHasKey('fokus_law_unit', $this->claimsFromRedirect($verify(1)->headers->get('Location')));
+        $this->assertArrayNotHasKey('fokus_law_unit', $this->claimsFromReturn($verify(1)));
     }
 
     public function test_several_units_show_only_the_account_units_and_the_choice_reaches_the_token(): void
@@ -134,7 +137,7 @@ class OidcUnitChoiceTest extends TestCase
 
         $chosen = $this->post('/oauth/authorize/unit', ['unit' => 'tjba|vara-2']);
         $chosen->assertCookie('fokus_law_unit');
-        $claims = $this->claimsFromRedirect($chosen->headers->get('Location'));
+        $claims = $this->claimsFromReturn($chosen);
         $this->assertSame(['organization_id' => 'tjba', 'unit_id' => 'vara-2'], $claims['fokus_law_unit']);
 
         $this->post('/oauth/authorize/unit', ['unit' => 'tjba|vara-2'])->assertStatus(400);
@@ -155,7 +158,7 @@ class OidcUnitChoiceTest extends TestCase
         $this->actingAs($this->user)->withSession($session + ['cloud_password_verified_at' => now()->timestamp])
             ->post('/oauth/authorize/unit', ['unit' => 'tjba|vara-2'])->assertRedirect('/oauth/authorize');
         $again = $this->post('/oauth/authorize/verify', ['code' => $this->totp(0)]);
-        $claims = $this->claimsFromRedirect($again->headers->get('Location'));
+        $claims = $this->claimsFromReturn($again);
         $this->assertSame(['organization_id' => 'tjba', 'unit_id' => 'vara-2'], $claims['fokus_law_unit']);
     }
 
@@ -167,7 +170,7 @@ class OidcUnitChoiceTest extends TestCase
 
         $this->actingAs($this->user)->withSession($session)
             ->post('/oauth/authorize/verify', ['code' => ' '.substr($code, 0, 3).' '.substr($code, 3).' '])
-            ->assertRedirectContains('https://law.example.test/auth/callback?code=');
+            ->assertOk()->assertSee(self::RETURN_PAGE, false);
     }
 
     public function test_same_session_can_send_the_same_code_again_but_another_session_cannot(): void
@@ -178,12 +181,12 @@ class OidcUnitChoiceTest extends TestCase
         $session = ['oidc_authorization_request' => $auth, 'cloud_password_verified_at' => now()->timestamp];
 
         $this->actingAs($this->user)->withSession($session)
-            ->post('/oauth/authorize/verify', ['code' => $code])->assertRedirectContains('https://law.example.test/auth/callback?code=');
+            ->post('/oauth/authorize/verify', ['code' => $code])->assertOk()->assertSee(self::RETURN_PAGE, false);
         // O Law devolveu a pessoa ao Cloud: nova autorização na mesma sessão reaproveita o autenticador recém-confirmado.
         $this->get('/oauth/authorize?'.http_build_query($auth))->assertRedirectContains('https://law.example.test/auth/callback?code=');
         // Reenvio do mesmo código na mesma sessão (duplo envio, botão Voltar) continua aceito.
         $this->withSession(['oidc_authorization_request' => $auth])
-            ->post('/oauth/authorize/verify', ['code' => $code])->assertRedirectContains('https://law.example.test/auth/callback?code=');
+            ->post('/oauth/authorize/verify', ['code' => $code])->assertOk()->assertSee(self::RETURN_PAGE, false);
 
         // Outra sessão com o mesmo código continua recusada (replay), e a página volta com a mensagem e o formulário.
         $this->flushSession();
@@ -223,7 +226,7 @@ class OidcUnitChoiceTest extends TestCase
         $this->lawUnit('1ª Vara Criminal', 'vara-1', 'operator');
         $code = $this->totp(0);
         $this->actingAs($this->user)->withSession(['oidc_authorization_request' => $this->authorizationRequest(), 'cloud_password_verified_at' => now()->timestamp])
-            ->post('/oauth/authorize/verify', ['code' => $code])->assertRedirect();
+            ->post('/oauth/authorize/verify', ['code' => $code])->assertOk()->assertSee(self::RETURN_PAGE, false);
         $this->assertNotNull(session(OidcController::TOTP_ACCEPTED_KEY));
 
         $this->postJson('/api/auth/login', ['cpf' => '52998224725', 'password' => 'SenhaSegura!2026'])->assertOk();
@@ -240,8 +243,8 @@ class OidcUnitChoiceTest extends TestCase
         $response = $this->actingAs($this->user)
             ->withSession([...$session, 'oidc_login_company' => ['user_id' => $this->user->id, 'company_id' => $second]])
             ->post('/oauth/authorize/verify', ['code' => $this->totp(0)]);
-        $response->assertRedirect()->assertSessionMissing('oidc_login_company');
-        $this->assertSame(['organization_id' => 'tjba', 'unit_id' => 'escritorio-1'], $this->claimsFromRedirect($response->headers->get('Location'))['fokus_law_unit']);
+        $response->assertOk()->assertSessionMissing('oidc_login_company');
+        $this->assertSame(['organization_id' => 'tjba', 'unit_id' => 'escritorio-1'], $this->claimsFromReturn($response)['fokus_law_unit']);
 
         $this->actingAs($this->user)->withSession($session)->post('/oauth/authorize/verify', ['code' => $this->totp(1)])
             ->assertOk()->assertSee('Onde você quer entrar?')->assertSee('1ª Vara Criminal')->assertSee('Escritório Sintético');
@@ -300,10 +303,12 @@ class OidcUnitChoiceTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function claimsFromRedirect(?string $location): array
+    private function claimsFromReturn(TestResponse $page): array
     {
-        $this->assertNotNull($location);
-        parse_str((string) parse_url($location, PHP_URL_QUERY), $query);
+        // Depois de um formulário, o Cloud responde com uma página que segue sozinha para o Law, e não com um redirecionamento.
+        $page->assertOk();
+        $this->assertSame(1, preg_match('/<meta http-equiv="refresh" content="0;url=([^"]+)">/', (string) $page->getContent(), $match));
+        parse_str((string) parse_url(html_entity_decode($match[1], ENT_QUOTES), PHP_URL_QUERY), $query);
         $response = $this->postJson('/api/oauth/token', ['grant_type' => 'authorization_code', 'code' => $query['code'], 'client_id' => 'fokus-law-web',
             'redirect_uri' => 'https://law.example.test/auth/callback', 'code_verifier' => str_repeat('v', 43)])->assertOk();
 
