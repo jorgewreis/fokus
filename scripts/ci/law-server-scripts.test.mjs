@@ -331,3 +331,38 @@ test('motivo-login.sh shows only time, route and status of the last sign-ins', (
   rmSync(out);
   assert.equal(run().status, 1);
 });
+
+test('limpar-testes.sh only empties a Law that has nothing but the test script data, after a copy and a written yes', (context) => {
+  const dir = mkdtempSync(join(tmpdir(), 'fokus-law-limpar-'));
+  context.after(() => rmSync(dir, { recursive: true, force: true }));
+  writeFileSync(join(dir, 'id'), '#!/bin/sh\necho 0\n', { mode: 0o755 });
+  const clean = ({ reasons = '', later = reasons, answer = 'apagar', copy = 0, locked = '' } = {}) => {
+    for (const name of ['sql', 'copied', 'checked']) rmSync(join(dir, name), { force: true });
+    writeFileSync(join(dir, 'fokus-law-backup-prod'), `#!/bin/sh\ntouch '${dir}/copied'\nexit ${copy}\n`, { mode: 0o755 });
+    writeFileSync(join(dir, 'mysql'), `#!/usr/bin/env bash
+case "$*" in
+  *"table_name IN"*) echo 4 ;;
+  *"ORDER BY table_name"*) printf '%s\\n' law_audit_events law_people law_processes ;;
+  *"SELECT (SELECT"*) printf '2\\t1\\t3\\t40\\n' ;;
+  *" -e "*) echo 0 ;;
+  *) sql="$(cat)"
+    case "$sql" in
+      *"LOCK TABLES"*) if [ -n '${locked}' ]; then exit 1; fi; echo apagando; printf '%s\\n' "$sql" >> '${dir}/sql' ;;
+      *reasons*) if [ -e '${dir}/checked' ]; then printf '%b' '${later}'; else touch '${dir}/checked'; printf '%b' '${reasons}'; fi ;;
+      *) printf '%s\\n' "$sql" >> '${dir}/sql' ;;
+    esac ;;
+esac
+`, { mode: 0o755 });
+    const run = spawnSync('bash', [script('limpar-testes.sh')], { encoding: 'utf8', input: `${answer}\n`, env: { PATH: `${dir}:${process.env.PATH}`, FOKUS_ROOT: dir, FOKUS_SBIN: dir } });
+    return { ...run, copied: existsSync(join(dir, 'copied')), sql: existsSync(join(dir, 'sql')) ? readFileSync(join(dir, 'sql'), 'utf8') : '' };
+  };
+  const done = clean();
+  assert.equal(done.status, 0, done.stdout);
+  assert.ok(done.copied);
+  assert.deepEqual(done.sql.match(/TRUNCATE TABLE `\w+`/g), ['law_audit_events', 'law_people', 'law_processes'].map((table) => `TRUNCATE TABLE \`${table}\``));
+  assert.match(done.sql, /LOCK TABLES `law_audit_events` WRITE,`law_people` WRITE,`law_processes` WRITE;[\s\S]+law_schema_migrations WHERE[\s\S]+TRUNCATE/);
+  assert.match(clean({ locked: 'sim' }).stdout, /Nada foi alterado/);
+  const real = '1\\tprocesso fora do roteiro\\n';
+  for (const options of [{ reasons: real }, { later: real }, { answer: 'sim' }, { answer: '' }, { copy: 1 }]) assert.equal(clean(options).sql, '', JSON.stringify(options));
+  assert.equal(clean({ reasons: real }).copied, false);
+});
