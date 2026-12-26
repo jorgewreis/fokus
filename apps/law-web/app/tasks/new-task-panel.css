@@ -23,11 +23,15 @@
 .panel-task-meta img { opacity: 0.6; vertical-align: middle; }
 .panel-task-list .panel-task-stages { grid-column: 1 / -1; }
 
-.panel-questions { display: grid; gap: 6px; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); }
+.panel-questions { display: grid; gap: 18px; margin: 0 0 8px; padding: 10px 12px 14px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); }
 .panel-questions legend { padding: 0 4px; font-size: 12px; color: var(--law-ink-soft); }
-.panel-question { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 13px; }
-.panel-question > span { flex: 1 1 220px; }
-.panel-question label { display: inline-flex; align-items: center; gap: 4px; }
+/* A pergunta fica sozinha em cima. As opções dividem a largura em colunas iguais, tantas quantas couberem com a opção mais
+   longa (--option, em caracteres): textos longos no celular ficam um por linha, curtos ficam lado a lado. */
+.panel-question { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--option) * 1ch + 40px)), 1fr)); gap: 8px; font-size: 14px; }
+.panel-question > span { grid-column: 1 / -1; color: var(--law-text-main); font-weight: 600; }
+.panel-question label { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--task-line); border-radius: var(--law-radius-sm); overflow-wrap: anywhere; cursor: pointer; }
+.panel-question label:has(input:checked) { border-color: var(--law-primary); color: var(--law-text-main); background: color-mix(in srgb, var(--law-primary) 9%, transparent); }
+.panel-question input { flex: none; margin: 0; }
 .panel-task-list > li.is-excluded .panel-task-title, .panel-task-list > li.is-excluded .panel-task-due { opacity: 0.55; }
 .panel-task-step { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1px solid var(--neon); border-radius: 50%; font-size: 12px; }
 .panel-upcoming { color: var(--law-ink-soft); }

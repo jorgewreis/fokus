@@ -58,7 +58,8 @@ test('names every module of the rail and opens its pages beside it, by mouse and
   await page.getByRole('button', { name: 'Recolher menu' }).click();
   await expect.poll(() => width(page)).toBe(88);
   const nav = menu(page);
-  for (const name of ['Início', 'Expedições', 'Processos', 'Pessoas', 'Sistema']) await expect(nav.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(nav.getByRole('link', { name: 'Início', exact: true })).toBeInViewport({ ratio: 1 });
+  for (const name of ['Expedições', 'Processos', 'Pessoas', 'Sistema']) await expect(nav.getByRole('button', { name, exact: true })).toBeInViewport({ ratio: 1 });
   await nav.getByRole('button', { name: 'Processos' }).hover();
   await expect(page.getByRole('tooltip')).toHaveText('Processos');
   await nav.getByRole('button', { name: 'Expedições' }).hover();

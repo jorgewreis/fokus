@@ -104,6 +104,8 @@
   font: 500 17px/1.2 var(--law-font-text);
   cursor: pointer;
 }
+/* O Início é um link: a cor não pode vir da regra geral de links. */
+a.law-navigation__module { color: var(--nav-soft); text-decoration: none; }
 /* Faixa de luz sob o mouse: atravessa o item uma vez ao entrar e depois segue o ponteiro (--hx, escrito em nav-panel.tsx). */
 :is(.law-navigation__module, .law-navigation__exit, .module-panel__link):hover:not([aria-disabled], :disabled, .is-active) {
   color: var(--nav-ink);

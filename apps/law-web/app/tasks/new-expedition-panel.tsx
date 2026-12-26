@@ -16,7 +16,7 @@ import {
   type LawTaskModel,
 } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { lawQuery } from '../../lib/law-query';
 import { DEADLINE_DISCLAIMER } from './deadline-presentation-model';
@@ -339,7 +339,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
             <fieldset className="panel-questions">
               <legend>Perguntas do modelo</legend>
               {questions.map(({ text, options }, index) => (
-                <div key={index} className="panel-question" role="radiogroup" aria-label={text}>
+                <div key={index} className="panel-question" role="radiogroup" aria-label={text} style={{ '--option': Math.max(...options.map((label) => label.length)) } as CSSProperties}>
                   <span>{text}</span>
                   {options.map((label, at) => (
                     <label key={label}>

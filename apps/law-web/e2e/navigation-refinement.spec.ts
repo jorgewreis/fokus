@@ -167,7 +167,7 @@ test('embedded mobile navigation remains vertical and clear of the host header',
   expect(closeBox!.y).toBeGreaterThanOrEqual(barBox!.y + barBox!.height);
   // Cada módulo abre separadamente; todos os destinos continuam acessíveis no diálogo.
   let linksSeen = 0;
-  for (const trigger of await dialog.locator('.law-navigation__module').all()) {
+  for (const trigger of await dialog.locator('button.law-navigation__module').all()) {
     if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click();
     // O módulo anterior termina de recolher.
     await expect(dialog.locator('.law-navigation__pages')).toHaveCount(1);
@@ -182,7 +182,8 @@ test('embedded mobile navigation remains vertical and clear of the host header',
       }
     }
   }
-  expect(linksSeen).toBe(30);
+  expect(linksSeen).toBe(29);
+  await expect(dialog.getByRole('link', { name: 'Início', exact: true })).toBeVisible();
   await expect(close).toBeInViewport();
   await close.click();
   await expect(dialog).not.toBeVisible();
