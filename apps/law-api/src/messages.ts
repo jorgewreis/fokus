@@ -9,7 +9,7 @@ import { notificationErrors, NotificationService, NotificationWorkspaceNotFoundE
 import { isAllSpaces } from './space-scope.js';
 import { lawContext } from './permission-gate.js';
 import { SignatureService } from './signatures.js';
-import { ChannelError, MESSAGE_CHANNELS, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
+import { ChannelError, deliversNotices, MESSAGE_CHANNELS, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
 import { recordAudit } from './audit-log.js';
 
 // REI-539: textos, planejamento e envio. Sem canal configurado (padrão) nada sai do sistema.
@@ -236,7 +236,7 @@ export function describeChannels(adapters: Partial<Record<MessageChannel, Channe
     const recipient = contact ? maskAddress(contact.address) : null;
     const lastFailure = failures[channel] ?? null;
     let state: LawMessageChannelState['state'];
-    if (!adapters[channel]) state = 'not_configured';
+    if (!deliversNotices(adapters, channel)) state = 'not_configured';
     else if (!contact) state = 'no_contact';
     else if (!contact.verified) state = 'unverified';
     else if (!contact.enabled) state = 'disabled';
@@ -245,7 +245,7 @@ export function describeChannels(adapters: Partial<Record<MessageChannel, Channe
   });
 }
 
-async function channelStates(pool: Pool, session: LawSession, adapters: Partial<Record<MessageChannel, ChannelAdapter>>): Promise<LawMessageChannelState[]> {
+export async function channelStates(pool: Pool, session: LawSession, adapters: Partial<Record<MessageChannel, ChannelAdapter>>): Promise<LawMessageChannelState[]> {
   const tenant = [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject];
   const [contacts] = await pool.execute<RowDataPacket[]>(`SELECT channel, address, enabled, verified_at IS NOT NULL AS verified
     FROM law_message_contacts WHERE organization_id = ? AND unit_id = ? AND issuer = ? AND subject = ?`, tenant);
