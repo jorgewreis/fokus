@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\VerifyLawServiceSignature;
 use App\Models\PlatformAdmin;
+use App\Services\LawUnitConsultations;
 use App\Services\LawUnitDirectory;
 use App\Services\LawUnitSummaryProjection;
 use App\Services\SubscriptionAccess;
@@ -81,6 +82,11 @@ try {
     echo "Serviços do CNJ, vistos deste servidor:\n";
     echo '   DataJud, pedido sem chave: '.$status('GET', rtrim((string) config('services.datajud.base_url'), '/').'/api_publica_tjba/_search')." (401 ou 403: está no ar)\n";
     echo '   DJEN: '.$status('GET', rtrim((string) config('services.djen.base_url'), '/').'/comunicacao?itensPorPagina=5&siglaTribunal=TJBA&dataDisponibilizacaoInicio='.now()->subDays(10)->format('Y-m-d').'&dataDisponibilizacaoFim='.now()->subDays(9)->format('Y-m-d'))." (esperado 200)\n";
+    $linked = DB::table('law_units')->whereNotNull('law_organization_id')->whereNotNull('law_unit_id')->get(['law_organization_id', 'law_unit_id'])
+        ->map(fn (object $unit): string => $unit->law_organization_id.'/'.$unit->law_unit_id)->all();
+    $queues = $linked === [] ? null : app(LawUnitConsultations::class)->forUnits($linked);
+    echo '   consultas ligadas no Law: '.($queues === null ? 'nenhuma unidade para perguntar' : (is_bool($queues['worker_enabled']) ? $yes($queues['worker_enabled']) : 'sem resposta').'; esperando: '
+        .array_sum(array_column($queues['units'], 'waiting')).'; com falha: '.array_sum(array_column($queues['units'], 'failed')))."\n";
     echo '   chave do DataJud no Cloud: '.$yes(! empty(config('services.datajud.api_key')))."\n";
     if ($origin !== null) {
         echo '   página pública de entrada do suporte: '.$status('GET', $origin.'/auth/support')." (esperado 200)\n";
