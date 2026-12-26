@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\VerifyLawServiceSignature;
 use App\Models\PlatformAdmin;
 use App\Services\LawUnitDirectory;
 use App\Services\LawUnitSummaryProjection;
@@ -53,6 +54,34 @@ try {
             echo '   '.$label.', pedido sem assinatura: '.$status('POST', $internal.$path, ['issuer' => 'diagnostico'])." (esperado 401; 404 é endereço desligado)\n";
         }
     }
+    // Canal contrário, usado pelo Law em "Editar unidade" e nos convites. O pedido assinado leva uma unidade que não existe:
+    // o Cloud confere a assinatura e responde 404 sem gravar nada além do identificador de uso único.
+    echo "Pedidos do Law ao Cloud, feitos deste servidor:\n";
+    $path = '/api/internal/law/units/profile';
+    $body = (string) json_encode(['actor_subject' => 'diagnostico', 'organization_id' => 'diagnostico-inexistente', 'unit_id' => 'diagnostico-inexistente', 'city' => 'x']);
+    $channel = function (bool $signed) use ($oidc, $law, $path, $body): string {
+        $timestamp = (string) (int) round(microtime(true) * 1000);
+        $nonce = bin2hex(random_bytes(12));
+        $signature = VerifyLawServiceSignature::signature($signed ? (string) $law['service_secret'] : 'sem-senha', $timestamp, $nonce, 'POST', $path, $body);
+        $start = microtime(true);
+        try {
+            $response = Http::timeout(8)->withoutRedirecting()->acceptJson()
+                ->withHeaders(['x-fokus-timestamp' => $timestamp, 'x-fokus-nonce' => $nonce, 'x-fokus-signature' => $signature])
+                ->withBody($body, 'application/json')->post(rtrim((string) $oidc['issuer'], '/').$path);
+
+            return $response->status().($response->header('cf-mitigated') !== '' ? ', barrado pelo Cloudflare' : '')
+                .(is_string($response->json('message')) ? '' : ', resposta que não veio do sistema').sprintf(', %.1f s', microtime(true) - $start);
+        } catch (Throwable $error) {
+            return 'sem resposta ('.class_basename($error).sprintf('), %.1f s', microtime(true) - $start);
+        }
+    };
+    echo '   com a senha do Cloud: '.$channel(true)." (esperado 404)\n";
+    echo '   com senha errada: '.$channel(false)." (esperado 401)\n";
+    // Só a resposta dos serviços públicos do CNJ, sem número de processo. O DataJud sem chave responde 401 quando está no ar.
+    echo "Serviços do CNJ, vistos deste servidor:\n";
+    echo '   DataJud, pedido sem chave: '.$status('GET', rtrim((string) config('services.datajud.base_url'), '/').'/api_publica_tjba/_search')." (401 ou 403: está no ar)\n";
+    echo '   DJEN: '.$status('GET', rtrim((string) config('services.djen.base_url'), '/').'/comunicacao?itensPorPagina=5&siglaTribunal=TJBA&dataDisponibilizacaoInicio='.now()->subDays(10)->format('Y-m-d').'&dataDisponibilizacaoFim='.now()->subDays(9)->format('Y-m-d'))." (esperado 200)\n";
+    echo '   chave do DataJud no Cloud: '.$yes(! empty(config('services.datajud.api_key')))."\n";
     if ($origin !== null) {
         echo '   página pública de entrada do suporte: '.$status('GET', $origin.'/auth/support')." (esperado 200)\n";
     }
