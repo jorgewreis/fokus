@@ -149,7 +149,10 @@ registerLawRoutes(app, {
   cpfIdentitySecret,
   courtService,
   cnjTables,
-  adjustDeadlines: (scope) => deadlineAdjuster.run(scope),
+  adjustDeadlines: (scope) => deadlineAdjuster.run(scope).catch((error: unknown) => {
+    app.log.error({ err: error, unitId: scope?.unitId }, 'deadline adjustment after an agenda change failed');
+    throw error;
+  }),
   // Endereço do portal do Fokus Cloud, por ambiente, para o botão "Gerenciar no portal" (REI-719).
   portalUrl: process.env.LAW_CLOUD_PORTAL_URL?.replace(/\/+$/, '') || null,
   unitProjection: unitProjectionSecret && oidcIssuer ? { secret: unitProjectionSecret, issuer: oidcIssuer, supportAccessLimit: supportAccesses } : null,
