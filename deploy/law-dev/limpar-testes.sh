@@ -7,8 +7,8 @@
 # Esvazia o Law de produção, inclusive a auditoria dos testes, e mantém só a unidade, as pessoas com seus perfis, a assinatura
 # enviada pelo Cloud e as tabelas públicas do CNJ. Não é preciso ligar a unidade de novo.
 #
-# Trava: só apaga se tudo o que existe for do roteiro de testes: os dois processos fictícios, nomes começados por TESTE e no
-# máximo as duas contas usadas. Um único registro diferente e o comando para, sem alterar nada. Por isso ele deixa de funcionar
+# Trava: só apaga se tudo o que existe for do roteiro de testes: os dois processos fictícios, nomes começados por TESTE, nada
+# na Agenda nem no suporte, e no máximo as duas contas usadas. Um único registro diferente e o comando para, sem alterar nada. Por isso ele deixa de funcionar
 # sozinho quando entra o primeiro dado real. Antes de apagar, faz e confere uma cópia do banco e pede confirmação por escrito.
 # A auditoria não aceita exclusão linha a linha (migração 022); o esvaziamento (TRUNCATE) é próprio desta etapa.
 set -euo pipefail
@@ -22,7 +22,7 @@ MAX_PEOPLE=2
 KEEP="law_schema_migrations law_organizations law_units law_module_entitlements law_work_spaces
 law_user_unit_assignments law_user_unit_roles law_user_unit_role_profiles law_user_active_profile law_user_identity_links
 law_user_permission_overrides law_unit_role_profiles law_unit_role_profile_permission_overrides
-law_unit_subscription law_unit_subscription_modules law_platform_notices
+law_unit_profile law_unit_subscription law_unit_subscription_modules law_platform_notices
 law_cnj_table_items law_cnj_sync_runs law_consumed_oidc_tokens law_internal_request_nonces"
 
 die() { echo "PAROU: $*"; exit 1; }
@@ -35,19 +35,29 @@ published="$(q -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_sc
   || die "não consegui entrar no MySQL. Nada foi alterado."
 [ "$published" = 4 ] || die "o Law de produção não foi encontrado. Nada foi alterado."
 
-check() { # Uma linha por motivo para não apagar: quantidade e descrição, sem mostrar nomes nem números.
-  q <<SQL
-SELECT * FROM (
-  SELECT COUNT(*) AS n, 'processo fora do roteiro' AS what FROM law_processes WHERE cnj_digits NOT IN ($PROCESSES)
-  UNION ALL SELECT COUNT(*), 'pessoa sem TESTE no nome' FROM law_people WHERE full_name NOT LIKE 'TESTE%'
-  UNION ALL SELECT COUNT(*), 'modelo de tarefa sem TESTE no nome' FROM law_task_models WHERE name NOT LIKE 'TESTE%'
-  UNION ALL SELECT COUNT(*), 'modelo de expedição sem TESTE no nome' FROM law_expedition_templates WHERE name NOT LIKE 'TESTE%'
-  UNION ALL SELECT COUNT(*), 'tarefa sem processo' FROM law_work_items WHERE process_id IS NULL
-  UNION ALL SELECT GREATEST(COUNT(DISTINCT issuer, subject) - $MAX_PEOPLE, 0), 'conta com acesso além das duas do teste'
-    FROM law_user_unit_assignments
-) AS reasons WHERE n > 0;
+# Motivos para não apagar: quantidade e descrição, sem mostrar nomes nem números. Cada tabela aparece uma vez só, porque a
+# mesma consulta roda com todas as tabelas travadas.
+reasons_sql() {
+  cat <<SQL
+SELECT COUNT(*) AS n, 'processo fora do roteiro' AS what FROM law_processes WHERE cnj_digits NOT IN ($PROCESSES)
+UNION ALL SELECT COUNT(*), 'pessoa sem TESTE no nome' FROM law_people WHERE full_name NOT LIKE 'TESTE%'
+UNION ALL SELECT COUNT(*), 'modelo de tarefa sem TESTE no nome' FROM law_task_models WHERE name NOT LIKE 'TESTE%'
+UNION ALL SELECT COUNT(*), 'modelo de expedição sem TESTE no nome' FROM law_expedition_templates WHERE name NOT LIKE 'TESTE%'
+UNION ALL SELECT COUNT(*), 'rascunho de modelo sem TESTE' FROM law_expedition_template_drafts WHERE CAST(content AS CHAR) NOT LIKE '%TESTE%'
+UNION ALL SELECT COUNT(*), 'tarefa sem processo' FROM law_work_items WHERE process_id IS NULL
+UNION ALL SELECT COUNT(*), 'setor criado além de Cartório e Gabinete' FROM law_sectors WHERE name NOT IN ('Cartório', 'Gabinete')
+UNION ALL SELECT COUNT(*), 'data na Agenda' FROM law_unit_calendar_events
+UNION ALL SELECT COUNT(*), 'afastamento na Agenda' FROM law_staff_absences
+UNION ALL SELECT COUNT(*), 'pedido de afastamento' FROM law_staff_absence_requests
+UNION ALL SELECT COUNT(*), 'substituição de chefia' FROM law_unit_substitutes
+UNION ALL SELECT COUNT(*), 'convite de pessoa' FROM law_unit_invitations
+UNION ALL SELECT COUNT(*), 'chamado de suporte' FROM law_support_tickets
+UNION ALL SELECT COUNT(*), 'contato de avisos' FROM law_message_contacts
+UNION ALL SELECT GREATEST(CAST(COUNT(DISTINCT issuer, subject) AS SIGNED) - $MAX_PEOPLE, 0), 'conta com acesso além das duas do teste'
+  FROM law_user_unit_assignments
 SQL
 }
+check() { { echo "SELECT * FROM ("; reasons_sql; echo ") AS reasons WHERE n > 0;"; } | q; }
 guard() {
   local reasons
   reasons="$(check)" || die "não consegui conferir os dados. Nada foi alterado."
@@ -70,16 +80,31 @@ answer=""; read -rp "Digite apagar para continuar: " answer || true
 
 echo "Fazendo a cópia do banco..."
 "$SBIN/fokus-law-backup-prod" >/dev/null || die "a cópia do banco falhou. Nada foi alterado."
-# A confirmação e a cópia levam tempo: confere de novo, para não apagar o que tenha entrado nesse meio-tempo.
 guard
 
 kept="$(for table in $KEEP; do printf "'%s'," "$table"; done)"; kept="${kept%,}"
+all="$(q -e "SELECT table_name FROM information_schema.tables WHERE table_schema = '$DB' AND table_type = 'BASE TABLE' ORDER BY table_name")" \
+  || die "não consegui listar as tabelas. Nada foi alterado."
 tables="$(q -e "SELECT table_name FROM information_schema.tables WHERE table_schema = '$DB'
   AND table_type = 'BASE TABLE' AND table_name NOT IN ($kept) ORDER BY table_name")" || die "não consegui listar as tabelas. Nada foi alterado."
 grep -qx law_processes <<<"$tables" || die "a lista de tabelas veio incompleta. Nada foi alterado."
+# Uma sessão só trava todas as tabelas, confere de novo e apaga: o que alguém gravar durante a cópia é visto pela conferência,
+# e nada mais entra até o fim. Havendo motivo para parar, a subconsulta devolve várias linhas, o MySQL recusa (erro 1242) e o
+# cliente encerra antes do primeiro TRUNCATE. A trava cai com a sessão.
 # shellcheck disable=SC2001,SC2016
-{ echo "SET SESSION foreign_key_checks = 0;"; sed 's/.*/TRUNCATE TABLE `&`;/' <<<"$tables"; } | q \
-  || die "a limpeza parou no meio. Rode este mesmo comando de novo; a cópia do banco está guardada."
+wipe() {
+  echo "SET SESSION foreign_key_checks = 0; SET SESSION lock_wait_timeout = 30;"
+  echo "LOCK TABLES $(sed 's/.*/`&` WRITE/' <<<"$all" | paste -sd,);"
+  echo "SELECT (SELECT 1 FROM law_schema_migrations WHERE (SELECT SUM(n) FROM ("; reasons_sql; echo ") AS reasons) > 0) INTO @conferido;"
+  echo "SELECT 'apagando';"
+  sed 's/.*/TRUNCATE TABLE `&`;/' <<<"$tables"
+  echo "UNLOCK TABLES;"
+}
+if ! progress="$(wipe | q 2>/dev/null)"; then
+  [ -z "$progress" ] || die "a limpeza parou no meio. Rode este mesmo comando de novo; a cópia do banco está guardada."
+  guard
+  die "o Law estava em uso e as tabelas não puderam ser travadas. Nada foi alterado."
+fi
 
 left=0
 while IFS= read -r table; do
