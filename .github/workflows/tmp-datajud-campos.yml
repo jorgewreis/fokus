@@ -36,15 +36,27 @@ jobs:
               try: return json.loads(http(f'https://api-publica.datajud.cnj.jus.br/api_publica_{court}/_search', body, H))
               except urllib.error.HTTPError as e: print(court, 'HTTP', e.code); return None
               except Exception as e: print(court, type(e).__name__); return None
-          for name, court, query in [('TJBA, qualquer sistema', 'tjba', {'match_all': {}}), ('TJBA, PJe', 'tjba', {'match': {'sistema.nome': 'Pje'}}), ('TRF1', 'trf1', {'match_all': {}})]:
-              data = search(court, {'size': 30, 'query': query, 'sort': [{'@timestamp': 'desc'}]})
+          import datetime as dt
+          fmt = lambda v: re.sub(r'\d', '9', v)
+          for court in ('tjba', 'trf1', 'tjsp'):
+              data = search(court, {'size': 400, 'query': {'match_all': {}}, '_source': ['movimentos.codigo', 'movimentos.dataHora', 'dataAjuizamento', 'grau', 'dataHoraUltimaAtualizacao'], 'sort': [{'@timestamp': 'desc'}]})
               if not data: continue
-              hits = data['hits']['hits']; out = collections.defaultdict(collections.Counter)
-              for h in hits: walk(h['_source'], '', out)
-              print(f'\n== {name}: {len(hits)} processos, {sum(len(h["_source"].get("movimentos") or []) for h in hits)} movimentações')
-              print('chaves do resultado:', sorted({k for h in hits for k in h}))
-              for p in sorted(out): print(' ', p, dict(out[p].most_common(4)))
-          for f in ['id', 'idMovimento', 'identificador', 'identificadorMovimento', 'numero', 'sequencial', 'idDocumento']:
-              for label, q in (('direto', {'exists': {'field': 'movimentos.' + f}}), ('aninhado', {'nested': {'path': 'movimentos', 'ignore_unmapped': True, 'query': {'exists': {'field': 'movimentos.' + f}}}})):
-                  d = search('tjba', {'size': 0, 'terminate_after': 1000, 'query': q})
-                  if d: print('campo movimentos.' + f, label, d['hits']['total'])
+              hits = [h['_source'] for h in data['hits']['hits']]
+              moves = [m for h in hits for m in h.get('movimentos') or [] if m.get('dataHora')]
+              print(f'\n== {court}: {len(hits)} processos, {len(moves)} movimentações')
+              print('formatos de dataHora', collections.Counter(fmt(m['dataHora']) for m in moves).most_common(5))
+              print('formatos de dataAjuizamento', collections.Counter(fmt(str(h.get('dataAjuizamento'))) for h in hits).most_common(4))
+              def hist(label, sel):
+                  c = collections.Counter(m['dataHora'][11:13] for m in moves if sel(m) and m['dataHora'][11:19] != '00:00:00')
+                  t = sum(c.values()) or 1
+                  print(label, t, ' '.join(f'{h:02d}h={round(100 * c.get(f"{h:02d}", 0) / t)}%' for h in range(24)))
+              hist('todas', lambda m: True)
+              hist('de 2025 em diante', lambda m: m['dataHora'] >= '2025')
+              for code, name in ((970, 'audiência'), (51, 'conclusão'), (26, 'distribuição'), (11010, 'mero expediente'), (85, 'petição'), (581, 'documento')): hist(name, lambda m: m.get('codigo') == code)
+              diff = collections.Counter()
+              for h in hits:
+                  a = str(h.get('dataAjuizamento') or ''); d = sorted(m['dataHora'] for m in h.get('movimentos') or [] if m.get('codigo') == 26)
+                  if not re.fullmatch(r'\d{14}', a) or a.endswith('000000') or not d: continue
+                  x = (dt.datetime.fromisoformat(d[0][:19]) - dt.datetime.strptime(a, '%Y%m%d%H%M%S')).total_seconds() / 60
+                  diff[round(x / 60) if abs(x) < 600 else 'mais de 10 h'] += 1
+              print('distribuição menos ajuizamento, em horas:', diff.most_common(8))
