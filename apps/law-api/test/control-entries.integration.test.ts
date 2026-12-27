@@ -44,6 +44,7 @@ integration('entrada na lista de controle pela expedição', { timeout: 30_000 }
   };
   const conclude = (task: string, entry?: LawControlEntry, allowed = true) => expeditions.transitionTask(server, 'server', space, task, 'completed', false, undefined, { ...(entry ? { entry } : {}), allowed });
   const chosen = (...names: string[]): LawControlEntry => ({ personIds: names.map((name) => ids[name]!), baseOn: addCivilDays(today, -2), values: { [zone]: 'Rural' } });
+  const chosenPlain = (name: string): LawControlEntry => ({ personIds: [ids[name]!], baseOn: today, values: {} });
   const active = async () => (await lists.records(lead, 'lead', listId, {})).items;
   const stageOf = async (item: { id: string; task: string }) => (await expeditions.get(lead, 'lead', space, item.id))!.tasks.find((task) => task.id === item.task)!.stage;
   const reopen = async (task: string) => pool.execute(`UPDATE law_work_items AS wi JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id
@@ -154,5 +155,30 @@ integration('entrada na lista de controle pela expedição', { timeout: 30_000 }
     expect(open).toHaveLength(1);
     await sign({ personIds: [ids['Elisa Fictícia']!], baseOn: today, values: {} });
     expect((await lists.records(lead, 'lead', other.id, {})).items).toMatchObject([{ personName: 'Elisa Fictícia' }]);
+  });
+
+  it('não arquiva a lista enquanto houver tarefa aberta de versão antiga ou por liberar, mesmo de modelo arquivado', async () => {
+    const own = await lists.save(lead, 'lead', { ...monitoring, name: 'Fianças', fields: [] });
+    const first = await models.create(lead, space, { ...base, name: 'Preparar fiança' });
+    const second = await models.create(lead, space, { ...base, name: 'Registrar fiança', controlListId: own.id });
+    const template = await expeditions.createTemplate(lead, space, { name: 'Fiança', tasks: [{ title: first.name, dueInDays: 5, taskModelId: first.id }, { title: second.name, dueInDays: 5, taskModelId: second.id }] });
+    const item = await create(cnj, template.id);
+    await expeditions.archiveOrDeleteTemplate(lead, space, template.id, false);
+    await models.archive(lead, space, second.id);
+    const archive = () => lists.setArchived(lead, 'lead', own.id, true);
+    await expect(archive()).rejects.toBeInstanceOf(ControlListInUseError);
+    await expeditions.transitionTask(server, 'server', space, item.task, 'completed', false);
+    const next = (await expeditions.get(lead, 'lead', space, item.id))!.tasks.find((task) => task.id !== item.task)!;
+    await expect(archive()).rejects.toBeInstanceOf(ControlListInUseError);
+    await conclude(next.id, { skipReason: 'Fiança dispensada' });
+    expect((await archive()).archived).toBe(true);
+
+    const other = await lists.save(lead, 'lead', { ...monitoring, name: 'Recolhimento noturno', fields: [] });
+    const model = await models.create(lead, space, { ...base, name: 'Fixar recolhimento', controlListId: other.id });
+    const running = await create(cnj, (await expeditions.createTemplate(lead, space, { name: 'Recolhimento', tasks: [{ title: model.name, dueInDays: 5, taskModelId: model.id }] })).id);
+    await models.publishVersion(lead, space, model.id, { ...base, name: model.name });
+    await expect(lists.setArchived(lead, 'lead', other.id, true)).rejects.toBeInstanceOf(ControlListInUseError);
+    await conclude(running.task, chosenPlain('Davi Fictício'));
+    expect((await lists.setArchived(lead, 'lead', other.id, true)).archived).toBe(true);
   });
 });

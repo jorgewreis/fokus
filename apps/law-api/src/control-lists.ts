@@ -28,7 +28,7 @@ export class ControlListNameTakenError extends Error {}
 /** Só uma lista ativa de réus presos por unidade: todas mostrariam o mesmo. */
 export class ControlListCustodyExistsError extends Error {}
 export class ControlListArchivedError extends Error {}
-/** Um modelo de tarefa em uso ainda inclui nela: arquivá-la faria a conclusão deixar de incluir em silêncio. */
+/** Um modelo em uso, ou uma tarefa ainda aberta, inclui nela: arquivá-la faria a conclusão deixar de incluir em silêncio. */
 export class ControlListInUseError extends Error {}
 export class ControlRecordNotFoundError extends Error {}
 export class ControlRecordInvalidError extends Error {}
@@ -93,6 +93,9 @@ const toList = (row: ListRow): Omit<LawControlList, 'counts'> => ({
   id: row.id, name: row.name, description: row.description, source: row.source, reviewDays: row.reviewDays === null ? null : Number(row.reviewDays),
   alertDays: row.alertDays === null ? null : Number(row.alertDays), fields: json<LawControlListField[]>(row.fields), closeReasons: json<string[]>(row.closeReasons), archived: Boolean(Number(row.archived)),
 });
+/** Junta a `plan` o item de trabalho indicado, se ele ainda não terminou. */
+const openItem = (column: string) => `JOIN law_work_items AS wi ON wi.organization_id = plan.organization_id AND wi.unit_id = plan.unit_id AND wi.space_id = plan.space_id AND wi.work_item_id = ${column}
+  JOIN law_workflow_states AS st ON st.organization_id = wi.organization_id AND st.unit_id = wi.unit_id AND st.space_id = wi.space_id AND st.workflow_id = wi.workflow_id AND st.state_id = wi.state_id AND st.is_terminal = FALSE`;
 const recordColumns = `r.record_id AS id, r.list_id AS listId, p.cnj_digits AS cnjDigits, r.person_id AS personId, pe.full_name AS personName, DATE_FORMAT(r.base_on, '%Y-%m-%d') AS baseOn,
   DATE_FORMAT(r.next_review_on, '%Y-%m-%d') AS nextReviewOn, r.entry_reason AS reason, r.field_values AS fieldValues, DATE_FORMAT(r.closed_on, '%Y-%m-%d') AS closedOn, r.close_reason AS closeReason`;
 const recordJoins = `FROM law_control_list_records AS r
@@ -150,9 +153,15 @@ export class ControlListService {
       const list = await this.list(session, listId, connection, true);
       if (list.archived === archived) return;
       if (archived) {
-        const [using] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_task_models AS m
-          JOIN law_task_model_versions AS v ON v.organization_id = m.organization_id AND v.unit_id = m.unit_id AND v.space_id = m.space_id AND v.model_id = m.model_id AND v.version_number = m.current_version_number
-          WHERE m.organization_id = ? AND m.unit_id = ? AND m.status <> 'archived' AND v.control_list_id = ? LIMIT 1`, [...this.scope(session), listId]);
+        // Contam o modelo em uso, a tarefa aberta, que segue a versão com que nasceu, e a que a expedição ainda vai liberar, mesmo de modelo arquivado.
+        const [using] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_task_model_versions AS v
+          JOIN law_task_models AS m ON m.organization_id = v.organization_id AND m.unit_id = v.unit_id AND m.space_id = v.space_id AND m.model_id = v.model_id
+          WHERE v.organization_id = ? AND v.unit_id = ? AND v.control_list_id = ? AND (
+            (m.current_version_number = v.version_number AND (m.status <> 'archived' OR EXISTS (SELECT 1 FROM law_expedition_plan_tasks AS plan ${openItem('plan.expedition_id')}
+              WHERE plan.organization_id = v.organization_id AND plan.unit_id = v.unit_id AND plan.space_id = v.space_id AND plan.task_model_id = v.model_id AND plan.task_id IS NULL)))
+            OR EXISTS (SELECT 1 FROM law_task_model_tracking AS plan ${openItem('plan.task_id')}
+              WHERE plan.organization_id = v.organization_id AND plan.unit_id = v.unit_id AND plan.space_id = v.space_id AND plan.model_id = v.model_id AND plan.model_version_number = v.version_number)) LIMIT 1`,
+        [...this.scope(session), listId]);
         if (using.length) throw new ControlListInUseError();
       }
       try {
