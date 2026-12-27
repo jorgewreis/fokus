@@ -231,7 +231,8 @@ export class ControlReportService {
   /** Mudou algo que a versão mostra? Na pendente contam também a configuração atual e o sigilo dos processos, que decide o aviso a quem confere; na aprovada, só os dados das colunas com que ela saiu. */
   private outdated(report: ReportRow, list: List, rows: readonly SourceRow[]): boolean {
     const columns = json<Column[]>(report.columns);
-    if (report.status === 'approved' && report.coreHash) return coreHash(rows, columns, report.to) !== report.coreHash;
+    if (report.coreHash && coreHash(rows, columns, report.to) !== report.coreHash) return true;
+    if (report.status === 'approved' && report.coreHash) return false;
     // Aprovada antes de existir o resumo sem os dados pessoais: vale a conta daquela época.
     if (contentHash(columns, cellsOf(rows, columns, report.to), report.status === 'pending' ? list.letterhead.lines : undefined) !== report.contentHash) return true;
     return report.status === 'pending' && (report.restricted !== restrictedIn(rows, columns) || !list.report || list.report.recipient !== report.recipient || (list.report.email ?? null) !== report.email || list.name !== report.listName || JSON.stringify(columnsOf(list)) !== JSON.stringify(columns));

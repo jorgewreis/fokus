@@ -118,12 +118,12 @@ integration('envio da relação aprovada', { timeout: 60_000 }, () => {
     expect(outbox).toHaveLength(1);
     expect(outbox[0]).toMatchObject({ to: email, messageId: `<control-report-${report.id}@synthetic.test>` });
     expect(createHash('sha256').update(outbox[0]!.pdf).digest('hex')).toBe(report.pdfHash);
-    expect(`${outbox[0]!.subject} ${outbox[0]!.text} ${outbox[0]!.filename}`).not.toMatch(/Vítima|Réu|9700601|529|Envio de teste/);
+    expect(`${outbox[0]!.subject} ${outbox[0]!.text} ${outbox[0]!.filename}`).not.toMatch(/Vítima|Réu|9700601|529\.982|52998224725|Envio de teste/);
     expect((await newest()).delivery).toMatchObject({ status: 'sent', code: null });
     await expect(reports.send(lead, 'lead', listId, report.id, report.pdfHash!)).rejects.toBeInstanceOf(ControlReportNotSendableError);
     const log = await events(report.id);
     expect(log.map((event) => event.code)).toEqual(['work.control_report.prepared', 'work.control_report.approved', 'work.control_report.sent']);
-    expect(JSON.stringify(log)).not.toMatch(/Vítima|Réu|529|cejusc@/);
+    expect(JSON.stringify(log)).not.toMatch(/Vítima|Réu|529\.982|52998224725|cejusc@/);
     // Outro réu com o mesmo nome no lugar do que foi enviado pede retificação.
     const twin = (await people.create(lead, { nature: 'natural', fullName: 'Réu Um', birthDate: '1980-01-01', confirmDuplicateName: true } as never)).id;
     const swap = (to: string, from: string) => pool.execute(`UPDATE law_process_people SET person_id = ? WHERE process_id = ? AND person_id = ?`, [to, ids.process!, from]);
@@ -132,6 +132,8 @@ integration('envio da relação aprovada', { timeout: 60_000 }, () => {
     const replaced = await prepare();
     expect(replaced).toMatchObject({ version: report.version + 1, rectifies: report.version });
     await swap(ids['Réu Um']!, twin);
+    // A pendente também percebe a troca, embora o PDF seja o mesmo.
+    await expect(approve(replaced)).rejects.toBeInstanceOf(ControlReportOutdatedError);
     await pool.execute('DELETE FROM law_control_list_reports WHERE report_id = ?', [replaced.id]);
     expect((await newest()).outdated).toBe(false);
     // Telefone novo depois do envio não pede retificação.
