@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Services\LawCnjNumbering;
 use App\Services\LawDatajudClient;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -46,9 +47,13 @@ class LawDatajudClientTest extends TestCase
     {
         $states = ['01' => 'ac', '02' => 'al', '03' => 'ap', '04' => 'am', '05' => 'ba', '06' => 'ce', '07' => 'df', '08' => 'es', '09' => 'go', '10' => 'ma', '11' => 'mt', '12' => 'ms', '13' => 'mg', '14' => 'pa', '15' => 'pb', '16' => 'pr', '17' => 'pe', '18' => 'pi', '19' => 'rj', '20' => 'rn', '21' => 'rs', '22' => 'ro', '23' => 'rr', '24' => 'sc', '25' => 'se', '26' => 'sp', '27' => 'to'];
         $routes = [];
+        $names = collect(LawCnjNumbering::courts())->mapWithKeys(fn (array $item): array => [$item['segment'].'.'.$item['code'] => $item['name']]);
         foreach ($states as $code => $uf) {
             $routes[] = ['8', (string) $code, $code === '07' ? 'tjdft' : 'tj'.$uf];
             $routes[] = ['6', (string) $code, 'tre-'.($code === '07' ? 'dft' : $uf)];
+            // O nome mostrado na tela é o do mesmo tribunal consultado: 25 é Sergipe e 26 é São Paulo.
+            $short = $code === '07' ? 'TJDFT' : 'TJ'.strtoupper($uf);
+            $this->assertStringEndsWith("({$short})", $names["8.{$code}"]);
         }
         for ($i = 1; $i <= 6; $i++) $routes[] = ['4', sprintf('%02d', $i), 'trf'.$i];
         for ($i = 1; $i <= 24; $i++) $routes[] = ['5', sprintf('%02d', $i), 'trt'.$i];

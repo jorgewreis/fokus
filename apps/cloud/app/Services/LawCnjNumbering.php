@@ -68,13 +68,14 @@ final class LawCnjNumbering
 
     private static function stateCourts(string $institution, string $acronym): array
     {
+        // Na ordem dos códigos da Resolução CNJ 65/2008: a posição na lista é o código do tribunal.
         $states = [
             ['AC', 'Acre'], ['AL', 'Alagoas'], ['AP', 'Amapá'], ['AM', 'Amazonas'], ['BA', 'Bahia'], ['CE', 'Ceará'],
             ['DF', 'Distrito Federal'], ['ES', 'Espírito Santo'], ['GO', 'Goiás'], ['MA', 'Maranhão'], ['MT', 'Mato Grosso'],
             ['MS', 'Mato Grosso do Sul'], ['MG', 'Minas Gerais'], ['PA', 'Pará'], ['PB', 'Paraíba'], ['PR', 'Paraná'],
             ['PE', 'Pernambuco'], ['PI', 'Piauí'], ['RJ', 'Rio de Janeiro'], ['RN', 'Rio Grande do Norte'],
             ['RS', 'Rio Grande do Sul'], ['RO', 'Rondônia'], ['RR', 'Roraima'], ['SC', 'Santa Catarina'],
-            ['SP', 'São Paulo'], ['SE', 'Sergipe'], ['TO', 'Tocantins'],
+            ['SE', 'Sergipe'], ['SP', 'São Paulo'], ['TO', 'Tocantins'],
         ];
 
         return array_map(function (array $state, int $index) use ($institution, $acronym): array {
