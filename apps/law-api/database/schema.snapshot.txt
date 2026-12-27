@@ -203,6 +203,7 @@ TABLE law_control_list_records ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
   COLUMN origin_space_id varchar(64) COLLATE ascii_bin NULL DEFAULT NULL
   COLUMN origin_task_id varchar(64) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN entered_base_on date NULL DEFAULT NULL
   PRIMARY KEY (organization_id, unit_id, record_id)
   UNIQUE law_control_list_records_active (organization_id, unit_id, list_id, active_key)
   INDEX law_control_list_records_origin (organization_id, unit_id, origin_space_id, origin_task_id)
@@ -213,6 +214,40 @@ TABLE law_control_list_records ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_control_list_records_person_fk (organization_id, unit_id, person_id) REFERENCES law_people (organization_id, unit_id, person_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   FOREIGN KEY law_control_list_records_process_fk (organization_id, unit_id, process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_control_list_records_close_ck ((`closed_on` is null) = (`close_reason` is null))
+
+TABLE law_control_list_reports ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN report_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN list_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN period_from date NOT NULL
+  COLUMN period_to date NOT NULL
+  COLUMN version smallint unsigned NOT NULL
+  COLUMN rectifies_version smallint unsigned NULL DEFAULT NULL
+  COLUMN status varchar(16) COLLATE ascii_bin NOT NULL DEFAULT pending
+  COLUMN list_name varchar(80) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  COLUMN recipient varchar(120) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  COLUMN columns_snapshot json NOT NULL
+  COLUMN record_count smallint unsigned NOT NULL
+  COLUMN restricted_count smallint unsigned NOT NULL
+  COLUMN content_hash char(64) COLLATE ascii_bin NOT NULL
+  COLUMN pdf mediumblob NULL DEFAULT NULL
+  COLUMN pdf_hash char(64) COLLATE ascii_bin NOT NULL
+  COLUMN prepared_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
+  COLUMN prepared_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
+  COLUMN prepared_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  COLUMN decided_by_issuer varchar(255) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN decided_by_subject varchar(255) COLLATE utf8mb4_bin NULL DEFAULT NULL
+  COLUMN decided_at timestamp(3) NULL DEFAULT NULL
+  COLUMN return_reason varchar(300) COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
+  PRIMARY KEY (organization_id, unit_id, report_id)
+  INDEX law_control_list_reports_status (status, prepared_at)
+  UNIQUE law_control_list_reports_version (organization_id, unit_id, list_id, period_from, period_to, version)
+  FOREIGN KEY law_control_list_reports_list_fk (organization_id, unit_id, list_id) REFERENCES law_control_lists (organization_id, unit_id, list_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  CHECK law_control_list_reports_decision_ck ((`status` not in (_utf8mb4\'returned\',_utf8mb4\'approved\')) or (`decided_at` is not null))
+  CHECK law_control_list_reports_file_ck ((`status` not in (_utf8mb4\'pending\',_utf8mb4\'approved\')) or (`pdf` is not null))
+  CHECK law_control_list_reports_period_ck (`period_from` <= `period_to`)
+  CHECK law_control_list_reports_status_ck (`status` in (_utf8mb4\'pending\',_utf8mb4\'returned\',_utf8mb4\'replaced\',_utf8mb4\'approved\'))
 
 TABLE law_control_list_reviews ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
@@ -255,6 +290,7 @@ TABLE law_control_lists ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
   COLUMN review_space_id varchar(64) COLLATE ascii_bin NULL DEFAULT NULL
   COLUMN review_sector_id varchar(64) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN report_config json NULL DEFAULT NULL
   PRIMARY KEY (organization_id, unit_id, list_id)
   UNIQUE law_control_lists_custody (organization_id, unit_id, active_custody)
   UNIQUE law_control_lists_name (organization_id, unit_id, name)

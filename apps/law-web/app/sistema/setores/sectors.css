@@ -5,7 +5,7 @@
 .sectors-list__head h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .sectors-list ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .sectors-item { display: grid; gap: 2px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--law-radius-sm); background: transparent; text-align: left; cursor: pointer; font: inherit; }
-.sectors-item:hover { background: light-dark(rgb(183 190 126 / .2), oklch(0.498 0.085 113.5 / 0.2)); }
+.sectors-item:hover { background: var(--law-primary-pale); }
 .sectors-item:focus-visible { outline: 2px solid light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); outline-offset: 2px; }
 .sectors-item[aria-current='true'] { background: light-dark(#EFE9F6, oklch(0.308 0.028 250)); }
 .sectors-item--archived { opacity: .6; }

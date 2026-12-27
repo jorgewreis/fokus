@@ -5,6 +5,7 @@ import { LAW_CUSTODY_TYPE_LABELS } from '@fokus/contracts';
 import { Button, EmptyState, LoadingState, PageShell, StateCard, buttonClassName } from '@fokus/ui';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AnimatePresence } from 'motion/react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
@@ -18,6 +19,7 @@ import '../../tasks/tasks.css';
 import './control-lists.css';
 
 const SETTINGS = '/expedicoes/configuracao/listas';
+const ReportsPanel = dynamic(() => import('./reports-panel').then((module) => module.ReportsPanel), { loading: () => <LoadingState variant="lines" count={4} label="Carregando as relações…" /> });
 
 /** Listas de controle da unidade (Jorge, 26/12/2026): o que continua depois que a expedição termina. */
 export function ControlListsWorkspace() {
@@ -32,17 +34,18 @@ export function ControlListsWorkspace() {
           <p>Pessoas e medidas que a unidade acompanha depois que a expedição termina.</p>
         </div>
       </header>
-      {allowed ? <Lists canEdit={can('work.update')} canConfigure={can('work.catalog.manage')} /> : (
+      {allowed ? <Lists canEdit={can('work.update')} canConfigure={can('work.catalog.manage')} canReport={can('work.control_report.approve')} /> : (
         <StateCard title="Sem permissão para ver as listas"><p>As listas mostram pessoas e processos. Seu perfil precisa consultar tarefas, processos e contatos. Fale com a chefia.</p></StateCard>
       )}
     </PageShell>
   );
 }
 
-function Lists({ canEdit, canConfigure }: { canEdit: boolean; canConfigure: boolean }) {
+function Lists({ canEdit, canConfigure, canReport }: { canEdit: boolean; canConfigure: boolean; canReport: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
-  const wanted = useSearchParams().get('lista');
+  const params = useSearchParams();
+  const wanted = params.get('lista');
   const query = useQuery(lawQuery<{ lists: LawControlList[] }>('/control-lists'));
   if (!query.data) {
     return query.isError ? (
@@ -58,16 +61,25 @@ function Lists({ canEdit, canConfigure }: { canEdit: boolean; canConfigure: bool
       </EmptyState>
     );
   }
+  const go = (listId: string, reports = false) => router.replace(`${pathname}?lista=${encodeURIComponent(listId)}${reports ? '&visao=relacoes' : ''}`, { scroll: false });
+  const reportable = canReport && current.source === 'manual';
+  const reports = reportable && params.get('visao') === 'relacoes';
   return (
     <>
       <div className="cl-tabs" role="group" aria-label="Listas da unidade">
         {lists.map((list) => (
-          <button key={list.id} type="button" aria-pressed={list.id === current.id} onClick={() => router.replace(`${pathname}?lista=${encodeURIComponent(list.id)}`, { scroll: false })}>
+          <button key={list.id} type="button" aria-pressed={list.id === current.id} onClick={() => go(list.id)}>
             {list.name} <span>{list.counts.active}</span>{list.counts.overdue > 0 && <span className="cl-overdue">{list.counts.overdue} {list.counts.overdue === 1 ? 'vencida' : 'vencidas'}</span>}
           </button>
         ))}
       </div>
-      <ListContent key={current.id} list={current} canEdit={canEdit} />
+      {reportable && (
+        <div className="cl-filters cl-views" role="group" aria-label={`Visão de ${current.name}`}>
+          <button type="button" aria-pressed={!reports} onClick={() => go(current.id)}>Registros</button>
+          <button type="button" aria-pressed={reports} onClick={() => go(current.id, true)}>Relações em PDF</button>
+        </div>
+      )}
+      {reports ? <ReportsPanel key={current.id} list={current} settings={canConfigure ? SETTINGS : null} /> : <ListContent key={current.id} list={current} canEdit={canEdit} />}
     </>
   );
 }

@@ -27,7 +27,7 @@ export const AUDIT_TOPIC_PATTERNS: Record<AuditTopic, readonly string[]> = {
   policies: ['unit.policy.%', 'unit.profile.%'],
   processes: ['process.%'],
   people: ['person.%'],
-  expeditions: ['work.expedition%', 'work.signature.%', 'work.control_list%'],
+  expeditions: ['work.expedition%', 'work.signature.%', 'work.control_list%', 'work.control_report.%'],
   work: ['work.task%', 'work.allocation%', 'work.assignment.%', 'work.configuration.%', 'work.hierarchy_rule.%', 'work.movement.%', 'work.document_%',
     'work.ordering_weights.%', 'work.production_policy.%', 'work.sector%', 'work.space.%', 'work.type.%'],
   messages: ['message.%'],
@@ -66,7 +66,8 @@ const VERBS: Record<string, string> = {
   published: 'publicou', requested: 'pediu', withdrawn: 'retirou', moved: 'moveu de setor', export: 'exportou', sent: 'enviou',
   replaced: 'substituiu', initialized: 'iniciou', migrated: 'migrou', migrated_template: 'migrou', started: 'iniciou', applied: 'aplicou',
   renamed: 'renomeou', reused: 'reaproveitou', recorded: 'registrou', compliance_recorded: 'registrou o cumprimento de',
-  compliance_closed: 'encerrou o cumprimento de', closed: 'encerrou', restored: 'reativou', record_included: 'incluiu', record_updated: 'alterou', record_closed: 'encerrou',
+  compliance_closed: 'encerrou o cumprimento de', closed: 'encerrou', restored: 'reativou', record_included: 'incluiu', record_updated: 'alterou', record_closed: 'encerrou', record_renewed: 'prorrogou',
+  prepared: 'preparou', opened: 'abriu', approved: 'aprovou', returned: 'devolveu',
   priority_applied: 'atualizou, pela situação dos réus, as prioridades de', priority_removed: 'atualizou, pela situação dos réus, as prioridades de', stage_changed: 'mudou a etapa de', model_stage_changed: 'mudou a etapa de',
   stage_added: 'incluiu uma etapa em', stage_renamed: 'renomeou uma etapa de', transitions_replaced: 'redefiniu as transições de',
   custom_field_created: 'criou um campo em', custom_field_archived: 'arquivou um campo de', item_type_created: 'criou um tipo em',
@@ -78,7 +79,7 @@ const RESOURCES: Record<string, string> = {
   work_space: 'um espaço de trabalho', work_item_type: 'um tipo de tarefa', allocation_rule: 'uma regra de distribuição',
   hierarchy_rule: 'uma regra de hierarquia', production_policy: 'uma política de produção', unit: 'a unidade', message_delivery: 'uma mensagem',
   analytics_report: 'um relatório', sector_move_acts: 'os atos de movimentação de setor', unit_invitation: 'um convite',
-  control_list: 'uma lista de controle', control_list_record: 'um registro de lista de controle',
+  control_list: 'uma lista de controle', control_list_record: 'um registro de lista de controle', control_report: 'uma relação de lista de controle',
   law_user_unit_role: 'um acesso', law_user_identity_link: 'uma identidade', unit_policy: 'uma política da unidade',
 };
 const FIELDS: Record<string, string> = {

@@ -14,5 +14,5 @@
   width: 22px; height: 22px; border-radius: var(--law-radius-xs); background: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); color: light-dark(#fff, oklch(0.262 0.028 250));
   display: grid; place-items: center; font-size: 12px;
 }
-.support-entry__badge--next { background: light-dark(#B7BE7E, oklch(0.498 0.085 113.5)); color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); }
+.support-entry__badge--next { background: var(--law-primary-pale); color: var(--law-text-main); }
 @media (max-width: 720px) { .support-entry { grid-template-columns: 1fr; } }

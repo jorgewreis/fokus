@@ -15,8 +15,7 @@ import './new-task-panel.css';
 import { DEADLINE_DISCLAIMER } from './deadline-presentation-model';
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
-import { forecastLabel } from './schedule';
-import { useNow } from './use-now';
+import { useDueForecasts } from './due-forecast';
 
 type Fields = {
   cnj: string;
@@ -72,11 +71,12 @@ export function NewTaskPanel({ spaceId, canReadProcess, onCreated, onClose }: Ne
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const modelSelect = useRef<HTMLSelectElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
-  // The server counts the days from the submission, so an open panel must not keep yesterday as base.
-  const now = useNow();
   const process = useProcess(fields.cnj, canReadProcess);
   const selectedModel = taskModels.find((model) => model.id === fields.taskModelId);
   const selectedModelVersion = selectedModel?.versions.find((version) => version.number === selectedModel.currentVersion);
+  // Feriados, recesso e regra do prazo vêm da Agenda da unidade: a data é contada pelo servidor, como na criação (REI-717, REI-841).
+  const term = selectedModelVersion && { days: selectedModelVersion.maximumDays, rule: selectedModelVersion.deadlineRule };
+  const forecast = useDueForecasts(spaceId, term ? [term] : []);
   const summary = listedErrors(errors);
 
   useEffect(() => {
@@ -150,10 +150,7 @@ export function NewTaskPanel({ spaceId, canReadProcess, onCreated, onClose }: Ne
     else beginReview(false);
   };
   const { described, message } = fieldErrors('new-task', errors);
-  // Dias úteis dependem da Agenda da unidade (REI-841): a data exata sai do servidor na criação; aqui vai só a quantidade.
-  const forecast = !selectedModelVersion ? null : selectedModelVersion.deadlineRule === 'CPC_219'
-    ? `${selectedModelVersion.maximumDays} dias úteis (pela agenda da unidade)`
-    : forecastLabel(now, String(selectedModelVersion.maximumDays));
+  const due = term ? forecast(term) : null;
 
   return (
     <Dialog ref={dialog} className="task-panel law-panel" aria-labelledby="new-task-title" onDismiss={onClose}
@@ -189,7 +186,7 @@ export function NewTaskPanel({ spaceId, canReadProcess, onCreated, onClose }: Ne
         </label>
 
         <p className="panel-note" id="new-task-deadline-help" role="status">
-          {forecast ? `Conclusão prevista para ${forecast}` : 'A conclusão prevista aparece ao escolher o modelo.'}
+          {due?.text ?? 'A conclusão prevista aparece ao escolher o modelo.'}
         </p>
 
         {errors.form && <p className="panel-error">{errors.form}</p>}
@@ -203,7 +200,7 @@ export function NewTaskPanel({ spaceId, canReadProcess, onCreated, onClose }: Ne
             <dl>
               <dt>Processo</dt><dd>{fields.cnj.trim()}</dd>
               <dt>Nome da tarefa</dt><dd>Código automático - {selectedModel?.name}</dd>
-              <dt>Conclusão prevista</dt><dd>{forecast}</dd>
+              <dt>Conclusão prevista</dt><dd>{due?.date ?? due?.text}</dd>
               <dt>Origem do prazo</dt><dd>Criação desta tarefa, em {selectedModelVersion?.deadlineRule === 'CPC_219' ? 'dias úteis' : 'dias corridos'}</dd>
             </dl>
             <p className="panel-note">{DEADLINE_DISCLAIMER}</p>

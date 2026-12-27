@@ -101,6 +101,15 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     const dues = await service.forecast(lawContext(request).session, start, request.body.tasks);
     return { start: start.toISOString(), dues: dues.map((due) => due.toISOString()) };
   });
+  // Previsão para quem cria: a mesma conta da criação, com a Agenda da unidade, sem gravar nada.
+  app.get<{ Params: { spaceId: string }; Querystring: { days: number; rule?: LawDeadlineRule } }>('/workspaces/:spaceId/deadline-forecast', {
+    schema: { params, querystring: { type: 'object', additionalProperties: false, required: ['days'], properties: {
+      days: { type: 'integer', minimum: 1, maximum: 3650 }, rule: { type: 'string', enum: [...LAW_DEADLINE_RULES] } } } },
+    config: { permission: 'work.create' },
+  }, async (request) => {
+    const [due] = await service.forecast(lawContext(request).session, new Date(), [{ dueInDays: request.query.days, deadlineRule: request.query.rule }]);
+    return { dueAt: due!.toISOString() };
+  });
   app.delete<{ Params: TemplateParams; Body: { permanent: boolean } }>('/workspaces/:spaceId/expedition-templates/:templateId', {
     schema: { params: templateParams, body: { type: 'object', additionalProperties: false, required: ['permanent'], properties: { permanent: { type: 'boolean' } } } },
     config: { permission: 'work.catalog.manage' },

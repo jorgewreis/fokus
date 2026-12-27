@@ -9,7 +9,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
  * A primeira categoria cujo prefixo casa com o código do evento vence; a ordem importa.
  */
 export const AUDIT_RETENTION = [
-  { category: 'confidential_access', label: 'Acesso a sigilo e inclusões em processo', prefixes: ['process.content.accessed', 'process.inclusion.'], years: 20 },
+  { category: 'confidential_access', label: 'Acesso a sigilo e inclusões em processo', prefixes: ['process.content.accessed', 'process.inclusion.', 'work.control_report.'], years: 20 },
   { category: 'authorization', label: 'Acessos, perfis, substituições e políticas', prefixes: ['authorization.', 'unit.'], years: 10 },
   { category: 'process', label: 'Processos e pessoas', prefixes: ['process.', 'person.'], years: 10 },
   { category: 'messages', label: 'Mensagens enviadas', prefixes: ['message.'], years: 2 },

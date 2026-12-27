@@ -32,7 +32,7 @@
 .spaces-nav__group { margin: 10px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--law-ink-soft); }
 .spaces-nav button { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--law-radius-sm); background: transparent; color: var(--law-ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; transition: background var(--law-motion-duration-quick); }
 .spaces-nav button span { font-family: var(--law-font-mono); font-size: 12px; font-weight: 400; color: var(--law-ink-soft); }
-.spaces-nav button:hover { background: light-dark(rgb(183 190 126 / .2), oklch(0.498 0.085 113.5 / 0.2)); }
+.spaces-nav button:hover { background: var(--law-primary-pale); }
 .spaces-nav button:focus-visible { outline: 2px solid light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); outline-offset: 2px; }
 .spaces-nav button[aria-current='true'] { background: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); color: light-dark(#fff, oklch(0.262 0.028 250)); }
 .spaces-nav button[aria-current='true'] span { color: light-dark(#d9cfe8, oklch(0.351 0.032 303.8)); }

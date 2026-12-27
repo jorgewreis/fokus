@@ -26,8 +26,8 @@ import './new-task-panel.css';
 import { confirmDiscardEdits, focusFirstInvalid, listedErrors } from './panel-form';
 import { ProcessBlock, useProcess } from './process-block';
 import { daysLabel } from '../templates/template-versions';
-import { forecastLabel, parseDays } from './schedule';
-import { useNow } from './use-now';
+import { useDueForecasts, type DueTerm } from './due-forecast';
+import { parseDays } from './schedule';
 import './new-expedition-panel.css';
 
 /** Somente leitura: prazo, pontuação, prioridade mínima e regra vêm do modelo; a criação não altera nada disso. */
@@ -100,6 +100,7 @@ function withTemplate(templates: readonly LawExpeditionTemplate[], templateId: s
 
 /** A task of an expedition takes at least one day, as in the template. */
 const taskDays = (value: string): number | null => parseDays(value) || null;
+const termOf = (line: Line): DueTerm | null => { const days = taskDays(line.days); return days ? { days, rule: line.deadlineRule } : null; };
 
 function validateDocumentStep(fields: Fields): Errors {
   const errors: Errors = {};
@@ -162,7 +163,6 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const [reviewing, setReviewing] = useState(false);
   const [step, setStep] = useState<Step>('document');
   // The server counts the days from the submission, so an open panel must not keep yesterday as base.
-  const now = useNow();
   const process = useProcess(fields.cnj, canReadProcess);
   const actsQuery = useActs();
   const acts = actsQuery.data?.acts ?? [];
@@ -189,6 +189,8 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const questions = questionsOf(template);
   const activeLines = fields.lines.filter((line) => enters(line, fields.included, fields.answers));
   const firstStep = Math.min(...activeLines.map((line) => line.step));
+  // Só o primeiro passo começa agora; a data vem do servidor, que conhece a Agenda da unidade.
+  const forecast = useDueForecasts(spaceId, reviewing ? fields.lines.filter((line) => line.step <= firstStep).flatMap((line) => termOf(line) ?? []) : []);
 
   async function requestClose() {
     if (saving) return;
@@ -378,7 +380,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
             <ul className="panel-task-list" aria-label="Tarefas da sequência">
               {fields.lines.filter((line) => line.entry === 'optional' || enters(line, fields.included, fields.answers)).map((line) => {
                 const days = taskDays(line.days);
-                const forecast = days ? forecastLabel(now, line.days)?.slice(0, 5) : null;
+                const term = termOf(line);
                 const model = modelOf(taskModels, line);
                 const current = model?.versions.find((item) => item.number === model.currentVersion);
                 const stages = stagesOfModel(model);
@@ -399,8 +401,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
                       <span role="img" aria-label={allocation} data-tip={allocation}><Icon name="info" /></span>
                     </span>
                     <span className="panel-task-due">{line.step > firstStep ? `Prazo de ${daysLabel(days ?? 0, line.deadlineRule)}, a partir da liberação`
-                      : days && line.deadlineRule === 'CPC_219' ? `Prazo de ${daysLabel(days, line.deadlineRule)}, pela agenda da unidade`
-                      : forecast ? `Conclusão prevista para ${forecast}` : 'Sem previsão'}</span>
+                      : term ? forecast(term).text : 'Sem previsão'}</span>
                     {stages.length > 0 && (
                       <ol className="panel-task-stages" aria-label={`Etapas de ${line.title}`}>
                         {stages.map((stage) => (
