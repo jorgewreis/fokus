@@ -908,7 +908,7 @@ export class AuthorizationService {
           (inclusion_id, organization_id, unit_id, process_id, included_issuer, included_subject,
            granted_by_issuer, granted_by_subject, valid_until)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
-          processId, session.issuer, includedSubject, session.issuer, session.subject, validUntil]);
+          processId, session.issuer, includedSubject, session.issuer, session.subject, validUntil && new Date(validUntil)]);
       });
   }
 
@@ -1006,7 +1006,8 @@ export class AuthorizationService {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)
         ON DUPLICATE KEY UPDATE substitute_issuer = VALUES(substitute_issuer), substitute_subject = VALUES(substitute_subject),
           valid_from = VALUES(valid_from), valid_until = VALUES(valid_until), status = 'active', absence_id = VALUES(absence_id)`,
-      [session.tenant.organizationId, session.tenant.unitId, session.issuer, leadSubject, session.issuer, substituteSubject, validFrom, validUntil, absenceId]);
+      [session.tenant.organizationId, session.tenant.unitId, session.issuer, leadSubject, session.issuer, substituteSubject, new Date(validFrom),
+        validUntil && new Date(validUntil), absenceId]);
     });
   }
 

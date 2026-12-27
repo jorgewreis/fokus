@@ -26,6 +26,7 @@ import { custodyPriorities, reconcileCustodyPriorities } from './custodies.js';
 import { retryingDeadlock } from './deadlock-retry.js';
 import { recordAudit } from './audit-log.js';
 import { likeContains } from './sql-like.js';
+import { unitToday } from './unit-calendar.js';
 
 type ProcessRow = RowDataPacket & {
   processId: string;
@@ -63,8 +64,8 @@ export async function lockedPriorities(database: Pool | PoolConnection, session:
     SELECT 1 FROM law_process_people l
     JOIN law_people p ON p.organization_id = l.organization_id AND p.unit_id = l.unit_id AND p.person_id = l.person_id
     WHERE l.organization_id = ? AND l.unit_id = ? AND l.process_id = ? AND l.role_code = 'victim'
-      AND p.person_nature = 'natural' AND p.birth_date IS NOT NULL AND TIMESTAMPDIFF(YEAR, p.birth_date, CURDATE()) < 18 LIMIT 1
-  `, [session.tenant.organizationId, session.tenant.unitId, processId]);
+      AND p.person_nature = 'natural' AND p.birth_date IS NOT NULL AND TIMESTAMPDIFF(YEAR, p.birth_date, ?) < 18 LIMIT 1
+  `, [session.tenant.organizationId, session.tenant.unitId, processId, await unitToday(database, session.tenant)]);
   return [...(rows.length > 0 ? ['child_or_adolescent' as const] : []), ...await custodyPriorities(database, session.tenant, processId, lock)];
 }
 

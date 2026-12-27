@@ -121,6 +121,23 @@ TABLE law_central_daily_snapshots ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   PRIMARY KEY (organization_id, unit_id, space_id, snapshot_day)
   FOREIGN KEY law_central_daily_snapshots_space_fk (organization_id, unit_id, space_id) REFERENCES law_work_spaces (organization_id, unit_id, space_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 
+TABLE law_clock_correction_runs ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN run_id tinyint unsigned NOT NULL
+  COLUMN server_offset_minutes smallint NOT NULL
+  COLUMN corrected_values int unsigned NOT NULL
+  COLUMN applied_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (run_id)
+  CHECK law_clock_correction_runs_single_ck (`run_id` = 1)
+
+TABLE law_clock_corrections ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN correction_id bigint unsigned NOT NULL auto_increment
+  COLUMN source_table varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN source_column varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN row_key json NOT NULL
+  COLUMN old_value datetime(3) NOT NULL
+  COLUMN new_value datetime(3) NOT NULL
+  PRIMARY KEY (correction_id)
+
 TABLE law_cnj_sync_runs ENGINE=InnoDB COLLATE=utf8mb4_unicode_ci
   COLUMN run_id bigint unsigned NOT NULL auto_increment
   COLUMN kind varchar(16) COLLATE ascii_bin NOT NULL
