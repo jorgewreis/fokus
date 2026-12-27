@@ -1,5 +1,5 @@
 import type { LawCourtEntry } from '@fokus/contracts';
-import type { CourtSource } from './court-consultations.js';
+import type { CourtDescription, CourtSource } from './court-consultations.js';
 import { fetchCloud, type CloudServiceConfig } from './unit-invitations.js';
 
 /** Injectable transport, so tests never reach a real base. */
@@ -57,43 +57,45 @@ export function datajudCloudSource(cloud: CloudServiceConfig, dependencies: { fe
   return { ...datajudFrom((cnjDigits, signal, court) => fetchCloud(cloud, CLOUD_DATAJUD_PATH, { process_number: cnjDigits, court: court ?? null }, signal, dependencies)), timeoutMs: CLOUD_DATAJUD_TIMEOUT_MS };
 }
 
-function datajudFrom(search: (cnjDigits: string, signal: AbortSignal, court?: string | null) => Promise<Response>): CourtSource {
+type DatajudRecord = { movimentos?: unknown; classe?: unknown; assuntos?: unknown };
+
+function datajudFrom(search: (cnjDigits: string, signal: AbortSignal, court?: string | null) => Promise<Response>): CourtSource & Required<Pick<CourtSource, 'read' | 'describe'>> {
+  const records = async (cnjDigits: string, signal: AbortSignal, court?: string | null): Promise<DatajudRecord[]> => {
+    const body = await readJson(await search(cnjDigits, signal, court)) as { hits?: { hits?: Array<{ _source?: DatajudRecord }> } };
+    const hits = body.hits?.hits;
+    if (!Array.isArray(hits)) throw new Error('datajud: resposta sem hits');
+    return hits.map((hit) => hit._source ?? {});
+  };
+  const read: NonNullable<CourtSource['read']> = async (cnjDigits, signal, court) => {
+    const found = await records(cnjDigits, signal, court);
+    return { entries: found.flatMap(movementsOf), description: found[0] ? describeRecord(found[0]) : null };
+  };
   return {
     code: 'datajud',
-    async consult(cnjDigits, signal, court) {
-      const response = await search(cnjDigits, signal, court);
-      const body = await readJson(response) as { hits?: { hits?: Array<{ _source?: { movimentos?: unknown } }> } };
-      const hits = body.hits?.hits;
-      if (!Array.isArray(hits)) throw new Error('datajud: resposta sem hits');
-      const entries: LawCourtEntry[] = [];
-      for (const hit of hits) {
-        const movements = hit._source?.movimentos;
-        if (!Array.isArray(movements)) continue;
-        for (const movement of movements as Array<{ dataHora?: unknown; nome?: unknown; codigo?: unknown }>) {
-          const title = text(movement.nome);
-          if (title) entries.push({ date: isoDay(movement.dataHora), at: instant(movement.dataHora), code: movementCode(movement.codigo), title });
-        }
-      }
-      return entries;
-    },
-    async describe(cnjDigits, signal, court) {
-      const response = await search(cnjDigits, signal, court);
-      const body = await readJson(response) as { hits?: { hits?: Array<{ _source?: { classe?: unknown; assuntos?: unknown } }> } };
-      const hits = body.hits?.hits;
-      if (!Array.isArray(hits)) throw new Error('datajud: resposta sem hits');
-      const source = hits[0]?._source;
-      if (!source) return null;
-      const pick = (value: unknown) => {
-        const item = value as { codigo?: unknown; nome?: unknown } | null;
-        const code = movementCode(item?.codigo);
-        return code === null ? null : { code, name: text(item?.nome) || null };
-      };
-      // assuntos pode vir como lista de objetos ou como lista de listas
-      const raw = Array.isArray(source.assuntos) ? (source.assuntos as unknown[]).flat() : [];
-      const subjects = raw.map(pick).filter((item): item is { code: number; name: string | null } => item !== null);
-      return { class: pick(source.classe), subjects: subjects.filter((item, index) => subjects.findIndex((other) => other.code === item.code) === index) };
-    },
+    read,
+    consult: async (...query) => (await read(...query)).entries,
+    describe: async (...query) => (await read(...query)).description,
   };
+}
+
+function movementsOf(record: DatajudRecord): LawCourtEntry[] {
+  if (!Array.isArray(record.movimentos)) return [];
+  return (record.movimentos as Array<{ dataHora?: unknown; nome?: unknown; codigo?: unknown }>).flatMap((movement) => {
+    const title = text(movement.nome);
+    return title ? [{ date: isoDay(movement.dataHora), at: instant(movement.dataHora), code: movementCode(movement.codigo), title }] : [];
+  });
+}
+
+function describeRecord(record: DatajudRecord): CourtDescription {
+  const pick = (value: unknown) => {
+    const item = value as { codigo?: unknown; nome?: unknown } | null;
+    const code = movementCode(item?.codigo);
+    return code === null ? null : { code, name: text(item?.nome) || null };
+  };
+  // assuntos pode vir como lista de objetos ou como lista de listas
+  const raw = Array.isArray(record.assuntos) ? (record.assuntos as unknown[]).flat() : [];
+  const subjects = raw.map(pick).filter((item): item is { code: number; name: string | null } => item !== null);
+  return { class: pick(record.classe), subjects: subjects.filter((item, index) => subjects.findIndex((other) => other.code === item.code) === index) };
 }
 
 /**
