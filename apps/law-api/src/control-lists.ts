@@ -85,7 +85,7 @@ export function normalizedReport(input: LawControlReportConfig | null, fields: r
   const columns = [...fixed, ...fields.map((field) => field.id)].filter((id) => input.columns.includes(id));
   const recipient = clean(input.recipient);
   if (!recipient || !columns.length) throw new ControlListInvalidError();
-  return { recipient, day: input.day, columns };
+  return { recipient, email: input.email?.trim().toLowerCase() || null, day: input.day, columns };
 }
 
 /** Valores conferidos com as colunas. O que não veio fica como estava, e uma opção retirada da lista continua valendo onde já foi gravada. */

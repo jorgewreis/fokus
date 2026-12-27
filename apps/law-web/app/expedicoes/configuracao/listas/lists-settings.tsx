@@ -1,6 +1,6 @@
 'use client';
 
-import { LAW_CONTROL_LIST_FIELD_TYPES, LAW_CONTROL_LIST_FIELD_TYPE_LABELS, LAW_CONTROL_LIST_MAX_FIELDS, LAW_CONTROL_LIST_TEMPLATES, type LawControlList, type LawControlListFieldType,
+import { LAW_CONTROL_LIST_FIELD_TYPES, LAW_CONTROL_LIST_FIELD_TYPE_LABELS, LAW_CONTROL_LIST_MAX_FIELDS, LAW_CONTROL_REPORT_EMAIL_PATTERN, LAW_CONTROL_LIST_TEMPLATES, type LawControlList, type LawControlListFieldType,
   type LawControlListInput } from '@fokus/contracts';
 import { Button, EmptyState, LoadingState, PageShell, StateCard, useConfirm } from '@fokus/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -107,7 +107,7 @@ function ListForm({ list, draft, onCancel, onSaved }: Editing & { onCancel: () =
   const [fields, setFields] = useState<FieldDraft[]>(() => draft.fields.map((field, key) => ({ key, id: field.id, label: field.label, type: field.type, options: (field.options ?? []).join('\n') })));
   const [reasons, setReasons] = useState(draft.closeReasons.join('\n'));
   const [sector, setSector] = useState(draft.reviewSector ?? null);
-  const [report, setReport] = useState<ReportDraft>(() => ({ enabled: Boolean(draft.report), recipient: draft.report?.recipient ?? '', day: draft.report?.day ? String(draft.report.day) : '', columns: draft.report?.columns ?? ['cnj', 'person', 'entered'] }));
+  const [report, setReport] = useState<ReportDraft>(() => ({ enabled: Boolean(draft.report), recipient: draft.report?.recipient ?? '', email: draft.report?.email ?? '', day: draft.report?.day ? String(draft.report.day) : '', columns: draft.report?.columns ?? ['cnj', 'person', 'entered'] }));
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState('');
   const change = (key: number, patch: Partial<FieldDraft>) => setFields((current) => current.map((field) => (field.key === key ? { ...field, ...patch } : field)));
@@ -117,12 +117,13 @@ function ListForm({ list, draft, onCancel, onSaved }: Editing & { onCancel: () =
     event.preventDefault();
     if (saving) return;
     if (!custody && report.enabled && report.columns.length === 0) { setProblem('Marque ao menos uma informação para a relação em PDF.'); return; }
+    if (!custody && report.enabled && report.email.trim() && !new RegExp(LAW_CONTROL_REPORT_EMAIL_PATTERN).test(report.email.trim())) { setProblem('Confira o e-mail do destinatário: use um só endereço, sem nome nem espaços.'); return; }
     setSaving(true); setProblem('');
     const body: LawControlListInput = {
       name: name.trim(), description: description.trim() || null, source: draft.source, reviewDays: reviewDays ? Number(reviewDays) : null, alertDays: reviewDays ? Number(alertDays || 0) : null,
       fields: fields.map((field) => ({ ...(field.id ? { id: field.id } : {}), label: field.label.trim(), type: field.type, options: field.type === 'option' ? lines(field.options) : [] })),
       closeReasons: custody ? [] : lines(reasons), reviewSector: reviewDays && sector ? { spaceId: sector.spaceId, id: sector.id } : null,
-      report: !custody && report.enabled ? { recipient: report.recipient.trim(), day: report.day ? Number(report.day) : null, columns: report.columns } : null,
+      report: !custody && report.enabled ? { recipient: report.recipient.trim(), email: report.email.trim() || null, day: report.day ? Number(report.day) : null, columns: report.columns } : null,
     };
     try {
       await lawSend(list ? 'PUT' : 'POST', list ? `/control-lists/${encodeURIComponent(list.id)}` : '/control-lists', body);

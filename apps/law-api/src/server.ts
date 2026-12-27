@@ -5,6 +5,7 @@ import cors from '@fastify/cors';
 import { randomBytes } from 'node:crypto';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { DEFAULT_AUTH_RATE_LIMITS, DEFAULT_SESSION_TTL, readSessionTtlMs, registerLawAuthentication } from './auth.js';
+import { ControlReportCourier, readControlReportMailer } from './control-report-delivery.js';
 import { ControlReportRoutine } from './control-reports.js';
 import { ControlReviewOpener } from './control-review-opener.js';
 import { BackgroundJobs } from './background-jobs.js';
@@ -203,10 +204,15 @@ jobs.dailyInZones('deadline-adjustment', 0, 5, unitZones, (zone) => deadlineAdju
 // Revisões das listas de controle: ao subir e de hora em hora, abre a expedição do que entrou no prazo de aviso. Repetir não duplica.
 jobs.after('control-reviews-initial', 30_000, () => controlReviews.run());
 jobs.every('control-reviews', 60 * 60 * 1000, () => controlReviews.run());
-// Relações das listas de controle: prepara a do mês anterior no dia definido e lembra a chefia do que espera conferência. Nada é enviado.
-const controlReports = new ControlReportRoutine(database, new AuthorizationService(database, cpfIdentitySecret));
+// Relações das listas de controle: prepara a do mês anterior no dia definido e lembra a chefia do que espera conferência.
+const controlReports = new ControlReportRoutine(database, new AuthorizationService(database, cpfIdentitySecret), { secret: cpfIdentitySecret });
 jobs.after('control-reports-initial', 45_000, () => controlReports.run());
 jobs.every('control-reports', 60 * 60 * 1000, () => controlReports.run());
+// Envio das relações aprovadas, a cada minuto, e fim da guarda do PDF. Sem e-mail configurado (LAW_MESSAGING_MODE=live), nada sai.
+const controlReportCourier = new ControlReportCourier(database, controlReports, readControlReportMailer(process.env));
+jobs.every('control-report-delivery', 60 * 1000, () => controlReportCourier.deliver());
+jobs.after('control-report-retention-initial', 60_000, () => controlReportCourier.expire());
+jobs.every('control-report-retention', 6 * 60 * 60 * 1000, () => controlReportCourier.expire());
 // Auditoria (REI-839): todo dia às 03:30 UTC copia para o arquivo frio os eventos que passaram da janela da tela, sem alterar o registro.
 const auditArchiver = new AuditArchiver(database);
 jobs.dailyInZones('audit-archive', 3, 30, async () => ['UTC'], () => auditArchiver.run());

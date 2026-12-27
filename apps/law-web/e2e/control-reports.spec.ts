@@ -6,21 +6,22 @@ import { authorization, mockApi, signedIn, type Replies } from './support';
 const list = { id: 'l1', name: 'Medidas protetivas', description: null, source: 'manual', reviewDays: null, alertDays: null, reviewSector: null, report: { recipient: 'Cejusc', day: 5, columns: ['cnj', 'person'] }, archived: false,
   counts: { active: 2, overdue: 0, upcoming: 0 }, fields: [{ id: 'f1000000', label: 'Data do envio', type: 'date', options: [] }], closeReasons: ['Revogação'] };
 const pending = { id: 'r1', from: '2026-11-01', to: '2026-11-30', monthly: true, version: 1, rectifies: null, status: 'pending', latest: true, outdated: false, recipient: 'Cejusc', columns: ['Processo', 'Pessoa'], records: 2, restricted: 1,
-  pdfHash: 'a'.repeat(64), preparedBy: 'Chefia Fictícia', preparedAt: '2026-12-05T12:00:00.000Z', decidedBy: null, decidedAt: null, returnReason: null };
+  pdfHash: 'a'.repeat(64), preparedBy: 'Chefia Fictícia', preparedAt: '2026-12-05T12:00:00.000Z', decidedBy: null, decidedAt: null, returnReason: null, email: null, delivery: null, expiredAt: null };
 const decided = { decidedBy: 'Chefia Fictícia', decidedAt: '2026-12-06T12:00:00.000Z' };
 const as = (...permissions: string[]): Replies => ({ ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'person.read', ...permissions] } },
   'GET /control-lists': { status: 200, body: { lists: [list] } }, 'GET /control-lists/l1/records': { status: 200, body: { list, total: 0, page: 1, pageSize: 50, today: '2026-12-27', items: [] } } });
-const reports = (...items: object[]) => ({ status: 200, body: { today: '2026-12-27', reports: items } });
+const reports = (...items: object[]) => ({ status: 200, body: { today: '2026-12-27', sender: null, headerMissing: ['endereço'], reports: items } });
 
 test('confere o PDF, aprova o mesmo arquivo e avisa que nada foi enviado', async ({ page }) => {
   let approved = false;
   const calls = await mockApi(page, { ...as('work.control_report.approve'), 'GET /control-lists/l1/reports': () => reports(approved ? { ...pending, ...decided, status: 'approved' } : pending),
     'GET /control-lists/l1/reports/r1/file': { status: 200, body: {} }, 'POST /control-lists/l1/reports/r1/approve': () => { approved = true; return { status: 200, body: { ...pending, ...decided, status: 'approved' } }; } });
   await page.goto('/expedicoes/listas?lista=l1&visao=relacoes');
-  await expect(page.getByText('O sistema não envia a relação.')).toBeVisible();
+  await expect(page.getByText('A aprovação não envia nada: o envio por e-mail está desligado no servidor.')).toBeVisible();
+  await expect(page.getByText('Falta no cabeçalho do PDF: endereço.')).toBeVisible();
   await page.getByRole('button', { name: 'Conferir Relação de novembro de 2026' }).click();
   const dialog = page.getByRole('dialog', { name: 'Conferir relação' });
-  await expect(dialog).toContainText('1 registro é de processo em sigilo');
+  await expect(dialog).toContainText('1 registro é de processo ou pessoa em sigilo');
   expect((await new AxeBuilder({ page }).include('.cl-dialog').analyze()).violations).toEqual([]);
   const approve = dialog.getByRole('button', { name: 'Aprovar' });
   await expect(approve).toBeDisabled();
@@ -32,7 +33,37 @@ test('confere o PDF, aprova o mesmo arquivo e avisa que nada foi enviado', async
   await approve.click();
   await expect(page.getByRole('status').filter({ hasText: 'aprovada. Nada foi enviado.' })).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'Relação de novembro' })).toContainText('Aprovada por Chefia Fictícia');
-  expect(calls.find((call) => call.key.endsWith('/approve'))?.body).toEqual({ pdfHash: pending.pdfHash });
+  expect(calls.find((call) => call.key.endsWith('/approve'))?.body).toEqual({ pdfHash: pending.pdfHash, send: false });
+});
+
+test('mostra de onde e para onde vai antes de aprovar, e só a chefia repete o envio em dúvida', async ({ page }) => {
+  const email = 'cejusc@synthetic.jus.br'; const sender = 'suporte@synthetic.test';
+  const mailed = { ...list, report: { ...list.report, email } };
+  let state: Record<string, unknown> = { ...pending, email };
+  const calls = await mockApi(page, { ...as('work.control_report.approve'), 'GET /control-lists': { status: 200, body: { lists: [mailed] } }, 'GET /control-lists/l1/reports': () => ({ status: 200, body: { today: '2026-12-27', sender, headerMissing: [], reports: [state] } }),
+    'GET /control-lists/l1/reports/r1/file': { status: 200, body: {} },
+    'POST /control-lists/l1/reports/r1/approve': () => { state = { ...state, ...decided, status: 'approved', delivery: { status: 'unknown', sentAt: null, code: 'smtp_timeout' } }; return { status: 200, body: state }; },
+    'POST /control-lists/l1/reports/r1/send': () => { state = { ...state, delivery: { status: 'sent', sentAt: '2026-12-06T12:05:00.000Z', code: null } }; return { status: 200, body: state }; } });
+  await page.goto('/expedicoes/listas?lista=l1&visao=relacoes');
+  await expect(page.getByText(`A aprovação envia o PDF de ${sender} para ${email}.`)).toBeVisible();
+  await page.getByRole('button', { name: /^Conferir/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Conferir relação' });
+  await expect(dialog).toContainText(`O PDF sai de ${sender} para ${email}.`);
+  await expect(dialog.getByRole('button', { name: 'Aprovar e enviar' })).toBeDisabled();
+  const popup = page.waitForEvent('popup');
+  await dialog.getByRole('link', { name: 'Abrir PDF em outra aba' }).click();
+  await (await popup).close();
+  await dialog.getByRole('button', { name: 'Aprovar e enviar' }).click();
+  const item = page.getByRole('listitem').filter({ hasText: 'Relação de novembro' });
+  await expect(item).toContainText('Pergunte ao destinatário se recebeu antes de enviar de novo.');
+  expect(calls.find((call) => call.key.endsWith('/approve'))?.body).toEqual({ pdfHash: pending.pdfHash, send: true });
+  await item.getByRole('button', { name: 'Enviar de novo Relação de novembro de 2026' }).click();
+  const again = page.getByRole('dialog', { name: 'Enviar relação' });
+  await expect(again).toContainText('O envio anterior pode ter chegado.');
+  expect((await new AxeBuilder({ page }).include('.cl-dialog').analyze()).violations).toEqual([]);
+  await again.getByRole('button', { name: 'Enviar', exact: true }).click();
+  await expect(item).toContainText(`Enviada em 06/12/2026`);
+  await expect(item.getByRole('button', { name: /^Enviar/ })).toHaveCount(0);
 });
 
 test('devolve com o motivo e prepara a versão nova do mesmo período', async ({ page }) => {
@@ -73,6 +104,10 @@ test('a chefia escolhe o que o PDF mostra', async ({ page }) => {
   const form = page.getByRole('form', { name: 'Alterar Medidas protetivas' });
   await form.getByRole('checkbox', { name: 'Gerar relação para conferência da chefia' }).check();
   await form.getByLabel('Destinatário, como aparece no PDF').fill('Cejusc');
+  await form.getByLabel('E-mail do destinatário (opcional)').fill('cejusc@exemplo.com');
+  await expect(form.getByText('Este endereço não termina em .jus.br.')).toBeVisible();
+  await form.getByLabel('E-mail do destinatário (opcional)').fill('cejusc@synthetic.jus.br');
+  await expect(form.getByText('Este endereço não termina em .jus.br.')).toHaveCount(0);
   await form.getByRole('combobox', { name: /^Preparar a do mês anterior/ }).selectOption('5');
   const shown = form.getByRole('group', { name: 'O que o PDF mostra' });
   for (const name of ['Processo', 'Pessoa', 'Data-base']) await shown.getByRole('checkbox', { name, exact: true }).uncheck();
@@ -82,5 +117,5 @@ test('a chefia escolhe o que o PDF mostra', async ({ page }) => {
   await shown.getByRole('checkbox', { name: 'Data do envio' }).check();
   await form.getByRole('button', { name: 'Salvar lista' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'lista salva' })).toBeVisible();
-  expect(calls.find((call) => call.key.startsWith('PUT'))?.body).toMatchObject({ report: { recipient: 'Cejusc', day: 5, columns: ['cnj', 'f1000000'] } });
+  expect(calls.find((call) => call.key.startsWith('PUT'))?.body).toMatchObject({ report: { recipient: 'Cejusc', email: 'cejusc@synthetic.jus.br', day: 5, columns: ['cnj', 'f1000000'] } });
 });

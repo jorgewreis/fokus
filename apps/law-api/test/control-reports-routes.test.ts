@@ -9,7 +9,7 @@ import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.j
 const pool = { query: vi.fn(), execute: vi.fn() } as unknown as Pool;
 const base = '/control-lists/l1/reports';
 const report: LawControlReport = { id: 'r1', from: '2026-11-01', to: '2026-11-30', monthly: true, version: 1, rectifies: null, status: 'pending', latest: true, outdated: false, recipient: 'Cejusc', columns: ['Processo'], records: 0, restricted: 0,
-  pdfHash: 'a'.repeat(64), preparedBy: 'Chefia Fictícia', preparedAt: '2026-12-01T12:00:00.000Z', decidedBy: null, decidedAt: null, returnReason: null };
+  pdfHash: 'a'.repeat(64), preparedBy: 'Chefia Fictícia', preparedAt: '2026-12-01T12:00:00.000Z', decidedBy: null, decidedAt: null, returnReason: null, email: null, delivery: null, expiredAt: null };
 const able: AuthorizationSnapshot['permissions'] = ['work.control_report.approve', 'process.read', 'person.read'];
 
 describe('rotas da relação das listas de controle', () => {
@@ -19,7 +19,7 @@ describe('rotas da relação das listas de controle', () => {
 
   it('exige a permissão própria em todas as rotas', async () => {
     build(['work.read', 'work.update', 'work.catalog.manage', 'process.read', 'person.read']);
-    for (const [method, url, payload] of [['GET', base, undefined], ['POST', base, { from: '2026-11-01', to: '2026-11-30' }], ['GET', `${base}/r1/file`, undefined], ['POST', `${base}/r1/approve`, { pdfHash: 'a'.repeat(64) }], ['POST', `${base}/r1/return`, { reason: 'x' }]] as const) {
+    for (const [method, url, payload] of [['GET', base, undefined], ['POST', base, { from: '2026-11-01', to: '2026-11-30' }], ['GET', `${base}/r1/file`, undefined], ['POST', `${base}/r1/approve`, { pdfHash: 'a'.repeat(64) }], ['POST', `${base}/r1/send`, { pdfHash: 'a'.repeat(64) }], ['POST', `${base}/r1/return`, { reason: 'x' }]] as const) {
       expect((await app.inject({ method, url, ...(payload ? { payload } : {}) })).statusCode).toBe(403);
     }
   });

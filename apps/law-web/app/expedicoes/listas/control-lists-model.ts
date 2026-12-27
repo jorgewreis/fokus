@@ -20,12 +20,25 @@ const failures: Record<string, string> = {
   control_report_not_configured: 'A lista ainda não gera relação. Defina o destinatário e as colunas nas configurações da lista.',
   invalid_report_period: 'Confira o período: a data final não pode ser futura nem anterior à inicial, e o limite é de um ano.',
   control_report_too_large: 'O período tem mais de 2.000 registros. Escolha um período menor.',
+  control_report_too_many_columns: 'Com tantas colunas, algum texto não cabe na página do PDF. Desmarque uma ou mais informações nas configurações da lista.',
   control_report_unchanged: 'A relação aprovada deste período já tem estes mesmos dados. Não há o que retificar.',
   control_report_not_found: 'Esta versão não tem mais arquivo. Atualize a página.',
   control_report_decided: 'Esta versão já foi aprovada, devolvida ou substituída. Atualize a página.',
+  control_report_sending_changed: 'A situação do envio por e-mail mudou enquanto você conferia. Nada foi aprovado nem enviado. Atualize a página e confira de novo.',
+  control_report_not_sendable: 'Esta versão não pode ser enviada agora: já foi enviada, está em envio ou o e-mail está desligado. Atualize a página.',
   control_report_outdated: 'Um registro ou a configuração da lista mudou depois do preparo, e esta versão perdeu a validade. Prepare uma nova.',
 };
 export const controlListFailure = (error: unknown): string => (error instanceof LawApiError ? failures[error.code] : undefined) ?? 'Não foi possível salvar. Nada foi alterado.';
+
+/** Endereço do Poder Judiciário. Outro é aceito, com aviso na tela. */
+export const isCourtEmail = (email: string): boolean => /@([a-z0-9-]+\.)+jus\.br$/i.test(email.trim());
+
+const sendFailures: Record<string, string> = {
+  smtp_auth: 'o servidor de e-mail recusou a conta de envio', smtp_connection: 'não houve conexão com o servidor de e-mail', smtp_timeout: 'o servidor de e-mail não respondeu a tempo',
+  smtp_tls: 'a conexão cifrada com o servidor de e-mail falhou', smtp_recipient_rejected: 'o endereço do destinatário foi recusado', smtp_rejected: 'o servidor recusou a mensagem',
+  file_mismatch: 'o arquivo guardado não confere com o aprovado', interrupted: 'o servidor foi reiniciado durante o envio',
+};
+export const sendFailure = (code: string | null): string => (code ? sendFailures[code] : undefined) ?? 'o servidor de e-mail não concluiu o envio';
 
 /** Nome da relação pelo período. O mês fechado sai por extenso. */
 export function reportName(report: Pick<LawControlReport, 'from' | 'to' | 'monthly' | 'rectifies'>): string {

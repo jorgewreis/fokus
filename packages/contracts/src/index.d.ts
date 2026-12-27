@@ -1896,16 +1896,26 @@ export interface LawControlListInput {
   /** Setor que recebe as revisões. Ausente: não muda. */
   reviewSector?: { spaceId: string; id: string } | null;
 }
-export type LawControlReportColumn = 'cnj' | 'person' | 'entered' | 'reason' | 'closing';
-/** `day`: dia do mês em que a relação do mês anterior é preparada; nulo, só quando alguém pede. `columns`: fixas ou ids das colunas da lista. */
-export interface LawControlReportConfig { recipient: string; day: number | null; columns: string[] }
+export type LawControlReportColumn = 'cnj' | 'person' | 'accused' | 'victim' | 'entered' | 'reason' | 'closing';
+/** `day`: dia do mês em que a relação do mês anterior é preparada; nulo, só quando alguém pede. `columns`: fixas ou ids das colunas da lista. `email`: para onde a aprovação envia; ausente ou nulo, não envia. */
+export interface LawControlReportConfig { recipient: string; email?: string | null; day: number | null; columns: string[] }
 export interface LawControlReport {
   id: string; from: string; to: string; monthly: boolean; version: number; rectifies: number | null; status: 'pending' | 'returned' | 'replaced' | 'approved';
   /** `latest`: última versão do período. `outdated`: os dados mudaram depois de preparada. */
   latest: boolean; outdated: boolean; recipient: string; columns: string[]; records: number; restricted: number;
   /** Nulo quando a versão já não tem arquivo. */
   pdfHash: string | null; preparedBy: string; preparedAt: string; decidedBy: string | null; decidedAt: string | null; returnReason: string | null;
+  /** Endereço com que a versão foi preparada. */
+  email: string | null;
+  /** Nulo: nada foi mandado enviar. `unknown`: não se sabe se saiu. */
+  delivery: { status: 'queued' | 'sending' | 'sent' | 'failed' | 'unknown'; sentAt: string | null; code: string | null } | null;
+  /** Quando o PDF foi apagado, ao fim da guarda. */
+  expiredAt: string | null;
 }
+export declare const LAW_CONTROL_REPORT_DELIVERY_LABELS: Readonly<Record<NonNullable<LawControlReport['delivery']>['status'], string>>;
+export declare const LAW_CONTROL_REPORT_KEEP_MONTHS: number;
+export declare const LAW_CONTROL_REPORT_EMAIL_PATTERN: string;
+export declare const lawControlReportSendSchema: Record<string, unknown>;
 export declare const LAW_CONTROL_REPORT_COLUMNS: readonly LawControlReportColumn[];
 export declare const LAW_CONTROL_REPORT_COLUMN_LABELS: Readonly<Record<LawControlReportColumn, string>>;
 export declare const LAW_CONTROL_REPORT_STATUS_LABELS: Readonly<Record<LawControlReport['status'], string>>;
