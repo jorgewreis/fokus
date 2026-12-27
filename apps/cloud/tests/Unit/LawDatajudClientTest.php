@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Services\LawCnjNumbering;
 use App\Services\LawDatajudClient;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -20,7 +21,7 @@ class LawDatajudClientTest extends TestCase
         Http::fake(['datajud.test/*' => Http::response(['timed_out' => false, '_shards' => ['failed' => 0], 'hits' => ['hits' => [
             ['_id' => 'one', '_source' => ['numeroProcesso' => '10016228320244013301', 'grau' => 'G1', '@timestamp' => '2025-01-01T00:00:00Z', 'assuntos' => [[['codigo' => 1, 'nome' => 'Assunto A']]], 'movimentos' => [['codigo' => 2, 'nome' => 'Movimento A', 'dataHora' => '2025-01-01T00:00:00Z']]]],
             ['_id' => 'two', '_source' => ['numeroProcesso' => '10016228320244013301', 'grau' => 'G2', '@timestamp' => '2025-02-01T00:00:00Z', 'assuntos' => [[['codigo' => 3, 'nome' => 'Assunto B']]], 'movimentos' => [['codigo' => 4, 'nome' => 'Movimento B', 'dataHora' => '2025-02-01T00:00:00Z']]]],
-        ]]] )]);
+        ]]])]);
 
         $result = app(LawDatajudClient::class)->lookup('1001622-83.2024.4.01.3301');
 
@@ -46,17 +47,26 @@ class LawDatajudClientTest extends TestCase
     {
         $states = ['01' => 'ac', '02' => 'al', '03' => 'ap', '04' => 'am', '05' => 'ba', '06' => 'ce', '07' => 'df', '08' => 'es', '09' => 'go', '10' => 'ma', '11' => 'mt', '12' => 'ms', '13' => 'mg', '14' => 'pa', '15' => 'pb', '16' => 'pr', '17' => 'pe', '18' => 'pi', '19' => 'rj', '20' => 'rn', '21' => 'rs', '22' => 'ro', '23' => 'rr', '24' => 'sc', '25' => 'se', '26' => 'sp', '27' => 'to'];
         $routes = [];
+        $names = collect(LawCnjNumbering::courts())->mapWithKeys(fn (array $item): array => [$item['segment'].'.'.$item['code'] => $item['name']]);
         foreach ($states as $code => $uf) {
             $routes[] = ['8', (string) $code, $code === '07' ? 'tjdft' : 'tj'.$uf];
             $routes[] = ['6', (string) $code, 'tre-'.($code === '07' ? 'dft' : $uf)];
+            // O nome mostrado na tela é o do mesmo tribunal consultado: 25 é Sergipe e 26 é São Paulo.
+            $short = $code === '07' ? 'TJDFT' : 'TJ'.strtoupper($uf);
+            $this->assertStringEndsWith("({$short})", $names["8.{$code}"]);
         }
-        for ($i = 1; $i <= 6; $i++) $routes[] = ['4', sprintf('%02d', $i), 'trf'.$i];
-        for ($i = 1; $i <= 24; $i++) $routes[] = ['5', sprintf('%02d', $i), 'trt'.$i];
+        for ($i = 1; $i <= 6; $i++) {
+            $routes[] = ['4', sprintf('%02d', $i), 'trf'.$i];
+        }
+        for ($i = 1; $i <= 24; $i++) {
+            $routes[] = ['5', sprintf('%02d', $i), 'trt'.$i];
+        }
         array_push($routes, ['5', '00', 'tst'], ['6', '00', 'tse'], ['3', '00', 'stj'], ['7', '00', 'stm'], ['9', '13', 'tjmmg'], ['9', '21', 'tjmrs'], ['9', '26', 'tjmsp']);
         $this->assertCount(91, $routes);
         $urls = [];
         Http::fake(function (Request $request) use (&$urls) {
             $urls[] = $request->url();
+
             return Http::response(['hits' => ['hits' => []]]);
         });
         foreach ($routes as [$segment, $court, $alias]) {
@@ -69,7 +79,9 @@ class LawDatajudClientTest extends TestCase
     {
         config(['services.datajud.page_size' => 10]);
         $hits = [];
-        for ($i = 1; $i <= 10; $i++) $hits[] = ['sort' => [$i], '_source' => ['numeroProcesso' => '10016228320244013301', 'grau' => 'G1']];
+        for ($i = 1; $i <= 10; $i++) {
+            $hits[] = ['sort' => [$i], '_source' => ['numeroProcesso' => '10016228320244013301', 'grau' => 'G1']];
+        }
         Http::fake(function (Request $request) use ($hits) {
             return Http::response(['hits' => ['hits' => isset($request['search_after'])
                 ? [['_source' => ['numeroProcesso' => '10016228320244013301', 'grau' => 'G2']]] : $hits]]);
