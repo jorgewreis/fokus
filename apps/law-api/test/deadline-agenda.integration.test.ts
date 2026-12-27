@@ -68,6 +68,10 @@ integration('the agenda moves the deadlines of the open tasks', { timeout: 30_00
     // Repetir, como faz a rotina diária, não muda mais nada.
     expect(await new DeadlineAdjuster(pool).run(tenant)).toBe(0);
     await create();
-    for (const due of Object.values(await dues())) expect(due > recess.endsOn).toBe(true);
+    const created = await dues();
+    for (const due of Object.values(created)) expect(due > recess.endsOn).toBe(true);
+    // A previsão mostrada antes de criar é a data que a criação grava, com o recesso e a regra de cada modelo.
+    const forecast = async (dueInDays: number, deadlineRule?: 'CPP_798' | 'CPC_219') => calendarDayOf((await expeditions.forecast(lead, new Date(), [{ dueInDays, deadlineRule }]))[0]!);
+    expect({ Corridos: await forecast(6, 'CPP_798'), 'Úteis': await forecast(5, 'CPC_219'), 'Sem modelo': await forecast(6) }).toEqual(created);
   });
 });

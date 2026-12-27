@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authorization, completeDocumentStep, list, mockApi, row, signedIn, type Replies } from './support';
+import { authorization, completeDocumentStep, forecastFrom, list, mockApi, row, signedIn, type Replies } from './support';
 
 const cnj = '0000001-59.2026.8.05.0001';
 
@@ -20,6 +20,7 @@ const withCreate: Replies = {
     body: { ...authorization, permissions: ['work.read', 'work.create', 'work.update', 'work.assign', 'process.read'] },
   },
   'GET /workspaces/space/task-catalog': { status: 200, body: catalog },
+  'GET /workspaces/space/deadline-forecast': forecastFrom('2026-12-08T15:00:00.000Z'),
   'GET /workspaces/space/task-models': { status: 200, body: [{ id: 'model-15', name: 'Certidão gerencial', status: 'active', currentVersion: 1, versions: [
     { number: 1, publishedAt: '2026-12-01T12:00:00.000Z', points: 1, minimumPriority: 'low', maximumDays: 15, overdueDaysPerLevel: 5, rules: [], stages: [] },
   ] }] },
@@ -77,7 +78,7 @@ test('clarifies joint expedition initial date and keeps calendar-day forecasts',
   await expect(panel.getByText(/Exemplo:/)).toHaveCount(0);
 
   await panel.getByRole('button', { name: 'Revisar e criar' }).click();
-  await expect(panel.getByText('Conclusão prevista para 18/12')).toBeVisible();
+  await expect(panel.getByText('Conclusão prevista para 18/12/2026')).toBeVisible();
   await expect(panel.locator('dt', { hasText: /^Origem do prazo$/ }).locator('xpath=following-sibling::dd[1]'))
     .toContainText('Liberação de cada tarefa, com a contagem do modelo dela');
   await expect(panel.getByText('Este prazo é gerencial e não substitui prazo processual.')).toBeVisible();

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authorization, mockApi, preferences, signedIn, type Replies } from './support';
+import { authorization, forecastFrom, mockApi, preferences, signedIn, type Replies } from './support';
 import { installRgb } from './contrast';
 
 const cnj = '0000001-59.2026.8.05.0001';
@@ -24,7 +24,7 @@ async function open(page: import('@playwright/test').Page) {
 
 test('asks only for the process and the model, shows the forecast and creates another task of the same case', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-09T15:00:00.000Z'));
-  const calls = await mockApi(page, withPermissions('work.assign'));
+  const calls = await mockApi(page, { ...withPermissions('work.assign'), 'GET /workspaces/space/deadline-forecast': forecastFrom('2026-12-09T15:00:00.000Z') });
   const panel = await open(page);
   // Tipo, etapa inicial, prazo, pontuação e alocação não são campos: vêm do modelo ou são automáticos.
   for (const label of ['Tipo', 'Etapa inicial', 'Título', 'Prazo de cumprimento (dias corridos)', 'Pontuação da tarefa']) {
@@ -69,12 +69,34 @@ test('asks only for the process and the model, shows the forecast and creates an
 
 test('moves the forecast when the day changes while the panel stays open', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-04T02:59:50.000Z') });
-  await mockApi(page, { ...withPermissions(), 'GET /workspaces/space/task-models': { status: 200, body: [{ ...model, versions: [{ ...model.versions[0], maximumDays: 1 }] }] } });
+  let now = '2026-12-04T02:59:50.000Z';
+  await mockApi(page, { ...withPermissions(), 'GET /workspaces/space/task-models': { status: 200, body: [{ ...model, versions: [{ ...model.versions[0], maximumDays: 1 }] }] },
+    'GET /workspaces/space/deadline-forecast': (url) => forecastFrom(now)(url) });
   const panel = await open(page);
   await panel.getByLabel('Modelo de tarefa').selectOption('model-1');
   await expect(panel.getByText('Conclusão prevista para 04/12/2026', { exact: true })).toBeVisible();
+  now = '2026-12-04T03:00:20.000Z';
   await page.clock.fastForward('00:30');
   await expect(panel.getByText('Conclusão prevista para 05/12/2026', { exact: true })).toBeVisible();
+});
+
+test('the forecast is the date counted by the server, and without it no date is guessed', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-09T15:00:00.000Z'));
+  // O recesso empurra o prazo: a tela mostra a data do servidor, e não a soma dos dias.
+  const answered = { status: 200, body: { dueAt: '2027-01-21T15:00:00.000Z' } };
+  let reply: { status: number; body: unknown } = answered;
+  const calls = await mockApi(page, { ...withPermissions(), 'GET /workspaces/space/deadline-forecast': () => reply });
+  let panel = await open(page);
+  await panel.getByLabel('Modelo de tarefa').selectOption('model-1');
+  await expect(panel.getByText('Conclusão prevista para 21/01/2027', { exact: true })).toBeVisible();
+  expect(calls.find((call) => call.key === 'GET /workspaces/space/deadline-forecast')?.query).toMatch(/^\?days=\d+&rule=CPP_798$/);
+
+  reply = { status: 403, body: { error: 'permission_denied' } };
+  await page.reload();
+  panel = await open(page);
+  await panel.getByLabel('Modelo de tarefa').selectOption('model-1');
+  await expect(panel.getByText(/^Prazo de \d+ dias corridos, pela agenda da unidade$/)).toBeVisible();
+  await expect(panel.getByText(/Conclusão prevista para/)).toHaveCount(0);
 });
 
 test('review allows editing or cancelling without creating', async ({ page }) => {

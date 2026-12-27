@@ -108,6 +108,11 @@ function withPage(key: string, body: unknown): unknown {
   return Array.isArray(listed) ? { total: listed.length, page: 1, pageSize: 50, ...(body as object) } : body;
 }
 
+/** A previsão de conclusão do servidor, para um relógio fixo: `days` dias corridos depois de `start`, sem feriado no caminho. */
+export const forecastFrom = (start: string) => (url: URL): Reply => ({
+  status: 200, body: { dueAt: new Date(Date.parse(start) + Number(url.searchParams.get('days')) * 86_400_000).toISOString() },
+});
+
 export async function mockApi(page: Page, replies: Replies, menuEntry = false): Promise<Call[]> {
   const calls: Call[] = [];
   // O menu já entrou nesta sessão: os testes medem o painel parado. A entrada tem o teste dela (menu-entrada.spec.ts).
