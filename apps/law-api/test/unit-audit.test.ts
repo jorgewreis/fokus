@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { Pool } from 'mysql2/promise';
@@ -27,6 +29,25 @@ describe('textos da auditoria', () => {
     expect(policy.changes).toEqual([{ label: 'Exigir confirmação ao trocar o responsável', before: 'Desligada', after: 'Ligada' }]);
     const event = describeAudit('agenda.event.updated', 'e1', { kind: 'municipal_holiday', startsOn: '2026-12-08', endsOn: '2026-12-08', description: 'Padroeira', previous: { kind: 'municipal_holiday', startsOn: '2026-12-07', endsOn: '2026-12-07', description: 'Padroeira' } }, names)!;
     expect(event.changes).toEqual([{ label: 'Período', before: '07/12/2026', after: '08/12/2026' }]);
+  });
+  it('não diz que alguém concluiu ou pediu o processo quando foi só a consulta ao tribunal', () => {
+    const text = (action: string, resourceType: string, data = {}) => describeAudit(action, 'x', data, names, resourceType)!.text;
+    expect(text('process.consultation.requested', 'process')).toBe('Chefe Sintético pediu a consulta de um processo ao tribunal.');
+    expect(text('process.consultation.completed', 'process', { source: 'datajud' })).toBe('A consulta de um processo ao DataJud terminou.');
+    expect(text('process.consultation.completed', 'process', { source: 'djen' })).toBe('A consulta de um processo ao DJEN terminou.');
+    expect(text('process.consultation.movement', 'process', { source: 'datajud', outcome: 'applied' })).toBe('Um andamento do DataJud mudou o setor de um processo.');
+    expect(text('process.consultation.movement', 'process', { source: 'datajud', outcome: 'skipped' })).toBe('Um andamento do DataJud foi analisado e não mudou o setor do processo.');
+    expect(text('work.signature.requested', 'work_item')).toBe('Chefe Sintético pediu uma assinatura.');
+    expect(text('work.expedition.completed', 'work_item')).toBe('Chefe Sintético concluiu uma expedição.');
+    expect(text('person.document.revealed', 'person')).toBe('Chefe Sintético viu o documento completo de uma pessoa.');
+  });
+  it('toda ação gravada pelo código tem uma frase que diz o que aconteceu', () => {
+    const directory = join(import.meta.dirname, '..', 'src');
+    const codes = new Set(readdirSync(directory).filter((name) => name.endsWith('.ts') && !name.startsWith('audit'))
+      .flatMap((name) => [...readFileSync(join(directory, name), 'utf8').matchAll(/(?:action: |[aA]udit\([^']{0,60})'([a-z_]+\.[a-z_.]+)'/g)].map((match) => match[1]!)));
+    expect(codes.size).toBeGreaterThan(50);
+    const vague = [...codes].filter((code) => describeAudit(code, 'x', {}, names, 'work_item')?.text.includes('registrou uma ação'));
+    expect(vague).toEqual([]);
   });
   it('cobre os códigos de evento do módulo e ignora os que não são dele', () => {
     const codes = ['authorization.unit.projected', 'authorization.member.identity.linked', 'authorization.member.profile.changed', 'authorization.member.activated',
