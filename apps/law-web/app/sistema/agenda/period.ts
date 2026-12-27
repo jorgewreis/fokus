@@ -13,3 +13,17 @@ export function periodProblem({ startsOn, endsOn }: Period, today: string, kept?
   if (end < today) return { endsOn: 'O fim não pode ser anterior a hoje.' };
   return null;
 }
+
+/**
+ * Se o dia pode ser escolhido no calendário de um dos campos; é o que `periodProblem` aceitaria. No início, o fim já escolhido não
+ * conta: se ele ficar para trás, `withStart` o leva junto.
+ */
+export function dayAllowed(field: keyof Period, day: string, value: Period, today: string, kept?: Period): boolean {
+  if (field === 'startsOn') return day >= today || day === kept?.startsOn;
+  if (day < value.startsOn) return false;
+  return day >= today || (day === kept?.endsOn && value.startsOn === kept.startsOn);
+}
+
+/** O período com outro início; o fim que ficaria antes dele passa a ser o próprio início. */
+export const withStart = (value: Period, startsOn: string): Period =>
+  ({ startsOn, endsOn: value.endsOn && value.endsOn < startsOn ? startsOn : value.endsOn });
