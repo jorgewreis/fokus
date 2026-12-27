@@ -80,7 +80,7 @@ test('a baixa da assinatura pergunta quem entra quando a tarefa alimenta uma lis
 });
 
 test('o modelo de tarefa escolhe a lista, sem oferecer a de réus presos', async ({ page }) => {
-  const entry = (id: string, name: string, source: string) => ({ id, name, source, description: null, reviewDays: 90, alertDays: 15, reviewSector: null, fields: [], closeReasons: [], archived: false, counts: { active: 0, overdue: 0, upcoming: 0 } });
+  const entry = (id: string, name: string, source: string) => ({ id, name, source, description: null, reviewDays: 90, alertDays: 15, reviewSector: null, report: null, fields: [], closeReasons: [], archived: false, counts: { active: 0, overdue: 0, upcoming: 0 } });
   const version = { number: 1, publishedAt: '2026-12-01T12:00:00.000Z', points: 1, minimumPriority: 'low', maximumDays: 5, deadlineRule: 'CPP_798', overdueDaysPerLevel: 5, numberTypeId: null, sectorId: 's-cartorio', isSignature: false, controlListId: null, rules: [], stages: [] };
   const model = { id: 'm1', name: 'Expedir mandado', status: 'active', currentVersion: 1, versions: [version] };
   const calls = await mockApi(page, { ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage', 'process.read', 'person.read'] } },

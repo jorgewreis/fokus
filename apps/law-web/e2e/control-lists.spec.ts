@@ -5,9 +5,9 @@ import { authorization, mockApi, signedIn, type Replies } from './support';
 const cnj = '0000001-59.2026.8.05.0001';
 const other = '0000002-44.2026.8.05.0001';
 const counts = { active: 2, overdue: 1, upcoming: 0 };
-const custodyList = { id: 'l-presos', name: 'Réus presos', description: null, source: 'custody', reviewDays: 90, alertDays: 15, reviewSector: { spaceId: 'space', id: 's-cartorio', name: 'Cartório' }, fields: [], closeReasons: [], archived: false, counts };
+const custodyList = { id: 'l-presos', name: 'Réus presos', description: null, source: 'custody', reviewDays: 90, alertDays: 15, reviewSector: { spaceId: 'space', id: 's-cartorio', name: 'Cartório' }, report: null, fields: [], closeReasons: [], archived: false, counts };
 const monitoring = {
-  id: 'l-monitor', name: 'Monitoramento eletrônico', description: 'Pessoas com tornozeleira.', source: 'manual', reviewDays: 90, alertDays: 15, reviewSector: null, archived: false, counts: { active: 1, overdue: 1, upcoming: 0 },
+  id: 'l-monitor', name: 'Monitoramento eletrônico', description: 'Pessoas com tornozeleira.', source: 'manual', reviewDays: 90, alertDays: 15, reviewSector: null, report: null, archived: false, counts: { active: 1, overdue: 1, upcoming: 0 },
   fields: [{ id: 'f1', label: 'Tipo de medida', type: 'option', options: ['Cautelar', 'Protetiva'] }, { id: 'f2', label: 'Botão do pânico', type: 'boolean', options: [] }], closeReasons: ['Retirada do equipamento', 'Revogação'],
 };
 const record = { id: 'r1', cnj, personId: 'pe1', personName: 'Fulano Fictício', baseOn: '2026-09-01', nextReviewOn: '2026-11-30', reason: 'Decisão fictícia', values: { f1: 'Cautelar', f2: null }, closedOn: null, closeReason: null, reviewTaskId: 'draft', reviewBy: '2026-11-27' };
@@ -125,7 +125,7 @@ test('a chefia cria uma lista em branco com coluna de opção, e o erro preserva
   await form.getByRole('button', { name: 'Salvar lista' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Fianças: lista salva.' })).toBeVisible();
   expect(calls.findLast((call) => call.key === 'POST /control-lists')?.body).toEqual({ name: 'Fianças', description: null, source: 'manual', reviewDays: null, alertDays: null,
-    fields: [{ label: 'Forma', type: 'option', options: ['Depósito', 'Parcelada'] }], closeReasons: ['Término da medida'], reviewSector: null });
+    fields: [{ label: 'Forma', type: 'option', options: ['Depósito', 'Parcelada'] }], closeReasons: ['Término da medida'], reviewSector: null, report: null });
 });
 
 test('quem não configura o catálogo não cria listas, e quem não vê pessoas não lê registros', async ({ page }) => {

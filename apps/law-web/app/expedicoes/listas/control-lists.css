@@ -12,6 +12,20 @@
 .cl-filters { display: flex; flex-wrap: wrap; gap: 6px; }
 .cl-filters button { min-height: 34px; padding: 0 11px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); color: var(--law-ink); background: var(--law-surface); font: inherit; font-size: 13px; cursor: pointer; }
 .cl-filters button[aria-pressed='true'] { border-color: var(--law-primary); box-shadow: inset 0 0 0 1px var(--law-primary); font-weight: 600; }
+.cl-views { margin-bottom: 12px; }
+.cl-prepare { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; padding: 14px 16px; }
+.cl-prepare label { display: grid; gap: 4px; color: var(--law-ink-soft); font-size: 13px; }
+.cl-prepare input { box-sizing: border-box; height: var(--law-control-h); padding: 0 10px; border: 1px solid var(--law-border); border-radius: var(--law-control-r); color: var(--law-ink); background-color: var(--law-surface); font: inherit; font-size: 14px; }
+.cl-problem { margin: 0 16px 12px; }
+.cl-reports { margin: 0; padding: 0; list-style: none; }
+.cl-reports li { display: grid; gap: 6px; padding: 14px 16px; border-top: 1px solid var(--law-border); }
+.cl-reports :is(h3, p) { margin: 0; overflow-wrap: anywhere; }
+.cl-reports h3 { font-size: 15px; }
+.cl-reports p { color: var(--law-ink-soft); font-size: 13px; }
+.cl-reports .cl-actions { justify-content: flex-start; }
+:is(.cl-reports, .cl-dialog) .cl-warn { margin: 0; color: var(--law-warning); font-size: 13px; font-weight: 600; }
+.cl-tag[data-status='pending'] { color: var(--law-warning); background: var(--law-warning-pale); font-weight: 600; }
+.cl-tag[data-status='approved'] { color: var(--law-alert-success-ink); background: var(--law-alert-success-bg); font-weight: 600; }
 .cl-notice { margin: 0 0 12px; padding: 8px 12px; border-radius: var(--law-radius-sm); color: var(--law-alert-success-ink); background: var(--law-alert-success-bg); font-size: 13px; }
 .cl-panel .cl-notice { margin-inline: 16px; }
 .cl-scroll { overflow-x: auto; }
@@ -46,6 +60,10 @@
 .cl-form textarea { padding-block: 8px; resize: vertical; }
 .cl-form fieldset { display: grid; gap: 10px; justify-items: start; margin: 0; padding: 14px; border: 1px solid var(--law-border); border-radius: var(--law-radius-card); }
 .cl-form legend { padding: 0 6px; font-size: 14px; font-weight: 600; }
+.cl-form .cl-check { display: flex; align-items: center; gap: 10px; min-height: 40px; color: var(--law-ink); font-size: 14px; }
+.cl-form .cl-check input { flex: none; width: 18px; height: 18px; }
+.cl-form .cl-full { width: 100%; }
+.cl-checks p { margin: 0; }
 .cl-settings-form { max-width: 680px; padding: 18px; border: 1px solid var(--law-border); border-radius: var(--law-radius-card); background: linear-gradient(165deg, var(--glass-a), var(--glass-b)); }
 .cl-settings-form h2 { margin: 0; font-size: 17px; }
 .cl-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -79,4 +97,6 @@
   .cl-facts div { grid-template-columns: 1fr; gap: 0; }
   .cl-field, .cl-pair { grid-template-columns: 1fr; }
   .cl-actions > * { flex: 1; }
+  .cl-prepare > * { flex: 1 1 130px; }
+  .cl-prepare input { width: 100%; height: 44px; font-size: 16px; }
 }

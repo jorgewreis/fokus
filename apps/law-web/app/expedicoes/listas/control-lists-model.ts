@@ -1,5 +1,5 @@
-import type { LawControlListField } from '@fokus/contracts';
-import { daysBetween, formatCivilDay, type CivilDay } from '../../../lib/dates';
+import type { LawControlListField, LawControlReport } from '@fokus/contracts';
+import { addDays, daysBetween, formatCivilDay, monthStart, type CivilDay } from '../../../lib/dates';
 import { LawApiError } from '../../../lib/law-api';
 
 const failures: Record<string, string> = {
@@ -17,8 +17,26 @@ const failures: Record<string, string> = {
   process_not_found: 'Processo não encontrado. Confira o número ou cadastre o processo no Acervo.',
   invalid_cnj: 'O número do processo não é válido.',
   permission_denied: 'Seu perfil não permite esta ação.',
+  control_report_not_configured: 'A lista ainda não gera relação. Defina o destinatário e as colunas nas configurações da lista.',
+  invalid_report_period: 'Confira o período: a data final não pode ser futura nem anterior à inicial, e o limite é de um ano.',
+  control_report_too_large: 'O período tem mais de 2.000 registros. Escolha um período menor.',
+  control_report_unchanged: 'A relação aprovada deste período já tem estes mesmos dados. Não há o que retificar.',
+  control_report_not_found: 'Esta versão não tem mais arquivo. Atualize a página.',
+  control_report_decided: 'Esta versão já foi aprovada, devolvida ou substituída. Atualize a página.',
+  control_report_outdated: 'Um registro ou a configuração da lista mudou depois do preparo, e esta versão perdeu a validade. Prepare uma nova.',
 };
 export const controlListFailure = (error: unknown): string => (error instanceof LawApiError ? failures[error.code] : undefined) ?? 'Não foi possível salvar. Nada foi alterado.';
+
+/** Nome da relação pelo período. O mês fechado sai por extenso. */
+export function reportName(report: Pick<LawControlReport, 'from' | 'to' | 'monthly' | 'rectifies'>): string {
+  const kind = report.rectifies === null ? 'Relação' : 'Relação retificadora';
+  return report.monthly ? `${kind} de ${formatCivilDay(report.from, { month: 'long', year: 'numeric' })}` : `${kind} de ${formatCivilDay(report.from)} a ${formatCivilDay(report.to)}`;
+}
+/** O mês anterior inteiro, o período mais comum. */
+export function previousMonth(today: CivilDay): { from: CivilDay; to: CivilDay } {
+  const from = monthStart(today, -1);
+  return { from, to: addDays(monthStart(today), -1) };
+}
 
 export type ReviewTone = 'overdue' | 'upcoming' | 'later' | 'none';
 /** Data da próxima revisão com a distância até ela. A cor acompanha o texto, nunca o substitui. */

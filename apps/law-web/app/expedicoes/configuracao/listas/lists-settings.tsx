@@ -8,6 +8,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { lawSend } from '../../../../lib/law-api';
 import { invalidateLaw, lawQuery } from '../../../../lib/law-query';
 import { useLawSession } from '../../../session-context';
+import { ReportFields, type ReportDraft } from './report-fields';
 import { ReviewSectorField } from './review-sector-field';
 import { controlListFailure } from '../../listas/control-lists-model';
 import '../../../tasks/tasks.css';
@@ -106,6 +107,7 @@ function ListForm({ list, draft, onCancel, onSaved }: Editing & { onCancel: () =
   const [fields, setFields] = useState<FieldDraft[]>(() => draft.fields.map((field, key) => ({ key, id: field.id, label: field.label, type: field.type, options: (field.options ?? []).join('\n') })));
   const [reasons, setReasons] = useState(draft.closeReasons.join('\n'));
   const [sector, setSector] = useState(draft.reviewSector ?? null);
+  const [report, setReport] = useState<ReportDraft>(() => ({ enabled: Boolean(draft.report), recipient: draft.report?.recipient ?? '', day: draft.report?.day ? String(draft.report.day) : '', columns: draft.report?.columns ?? ['cnj', 'person', 'entered'] }));
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState('');
   const change = (key: number, patch: Partial<FieldDraft>) => setFields((current) => current.map((field) => (field.key === key ? { ...field, ...patch } : field)));
@@ -114,11 +116,13 @@ function ListForm({ list, draft, onCancel, onSaved }: Editing & { onCancel: () =
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (saving) return;
+    if (!custody && report.enabled && report.columns.length === 0) { setProblem('Marque ao menos uma informação para a relação em PDF.'); return; }
     setSaving(true); setProblem('');
     const body: LawControlListInput = {
       name: name.trim(), description: description.trim() || null, source: draft.source, reviewDays: reviewDays ? Number(reviewDays) : null, alertDays: reviewDays ? Number(alertDays || 0) : null,
       fields: fields.map((field) => ({ ...(field.id ? { id: field.id } : {}), label: field.label.trim(), type: field.type, options: field.type === 'option' ? lines(field.options) : [] })),
       closeReasons: custody ? [] : lines(reasons), reviewSector: reviewDays && sector ? { spaceId: sector.spaceId, id: sector.id } : null,
+      report: !custody && report.enabled ? { recipient: report.recipient.trim(), day: report.day ? Number(report.day) : null, columns: report.columns } : null,
     };
     try {
       await lawSend(list ? 'PUT' : 'POST', list ? `/control-lists/${encodeURIComponent(list.id)}` : '/control-lists', body);
@@ -153,6 +157,7 @@ function ListForm({ list, draft, onCancel, onSaved }: Editing & { onCancel: () =
           <Button action="add" small isDisabled={fields.length >= LAW_CONTROL_LIST_MAX_FIELDS} onClick={() => { nextKey.current += 1; const key = nextKey.current; setFields((current) => [...current, { key, label: '', type: 'text', options: '' }]); }}>Adicionar coluna</Button>
         </fieldset>
         <label>Motivos de encerramento, um por linha<textarea required rows={3} value={reasons} onChange={(event) => setReasons(event.target.value)} /></label>
+        <ReportFields value={report} fields={fields.filter((field): field is FieldDraft & { id: string } => Boolean(field.id))} onChange={setReport} />
       </>}
       {problem && <p className="panel-error" role="alert">{problem}</p>}
       <div className="cl-actions"><Button action="cancel" isDisabled={saving} onClick={onCancel}>Cancelar</Button><Button action="confirm" type="submit" isDisabled={saving}>Salvar lista</Button></div>

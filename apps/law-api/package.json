@@ -24,12 +24,14 @@
     "fastify": "^5.12.10",
     "mysql2": "^3.27.0",
     "nodemailer": "^10.6.7",
+    "pdfkit": "^0.21.0",
     "pino": "^10.4.0",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/nodemailer": "^8.0.2",
+    "@types/pdfkit": "^0.17.7",
     "@types/qrcode": "^1.5.6",
     "openapi-types": "^13.0.1",
     "tsx": "^4.23.16",
