@@ -12,7 +12,7 @@ import { formatCivilDay } from '../../../lib/dates';
 import { invalidateLaw, lawQuery } from '../../../lib/law-query';
 import { useDebouncedValue } from '../../../lib/use-debounced-value';
 import { useLawSession } from '../../session-context';
-import { fieldText, reviewStatus } from './control-lists-model';
+import { fieldText, recordsAreClosed, reviewStatus } from './control-lists-model';
 import { RecordDialog, type RecordDialogTarget } from './record-dialog';
 import '../../tasks/tasks.css';
 import './control-lists.css';
@@ -119,7 +119,7 @@ function ListContent({ list, canEdit }: { list: LawControlList; canEdit: boolean
           <p>{filtering ? 'Mude o filtro ou a busca.' : custody ? 'O réu entra aqui quando a prisão é registrada na ficha do processo, na aba Pessoas.' : 'Inclua a primeira pessoa pelo número do processo.'}</p>
         </EmptyState>
       ) : custody ? <Detainees items={data.items as LawControlListDetainee[]} today={data.today} alertDays={list.alertDays} />
-        : <Records list={data.list} items={data.items as LawControlListRecord[]} today={data.today} closed={closed} onOpen={(record) => { setNotice(''); setTarget({ mode: 'open', record }); }} />}
+        : <Records list={data.list} items={data.items as LawControlListRecord[]} today={data.today} closed={recordsAreClosed(data.items as LawControlListRecord[])} onOpen={(record) => { setNotice(''); setTarget({ mode: 'open', record }); }} />}
       {data && data.total > 0 && (
         <footer className="tasks-footer">
           <span role="status">{data.total} {data.total === 1 ? 'registro' : 'registros'}</span>
