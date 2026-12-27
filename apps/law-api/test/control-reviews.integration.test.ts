@@ -163,7 +163,7 @@ integration('revisão periódica das listas de controle', { timeout: 60_000 }, (
     expect((await custodies.read(lead, 'lead', ids[cnj]!, ids['Gil Fictício']!)).custodies.find((item) => item.id === freed)).toMatchObject({ endedOn: today, endReason: 'revocation' });
   });
 
-  it('antecipa para o dia com expediente, e a Agenda não adia a revisão', async () => {
+  it('antecipa para o dia com expediente, e a mudança na Agenda também antecipa, sem adiar', async () => {
     const calendar = await loadUnitCalendar(pool, tenant, '2026-01-01', '2026-02-01');
     expect(['2026-01-14', '2026-01-17', '2026-01-18'].map((day) => reviewDeadline(calendar, day))).toEqual(['2026-01-14', '2026-01-16', '2026-01-16']);
     const [[before]] = await pool.execute<Array<RowDataPacket & { due: Date; id: string }>>(`SELECT wi.due_at AS due, wi.work_item_id AS id FROM law_work_items AS wi JOIN law_control_list_reviews AS rv ON rv.space_id = wi.space_id AND rv.task_id = wi.work_item_id LIMIT 1`);
@@ -171,7 +171,11 @@ integration('revisão periódica das listas de controle', { timeout: 60_000 }, (
     await pool.execute(`UPDATE law_work_items SET due_at = '2027-01-17 15:00:00' WHERE work_item_id = ?`, [before!.id]);
     const read = async () => (await pool.execute<Array<RowDataPacket & { due: Date }>>('SELECT due_at AS due FROM law_work_items WHERE work_item_id = ?', [before!.id]))[0][0]!.due.getTime();
     const sunday = await read();
-    await new DeadlineAdjuster(pool).run(tenant);
+    const adjustOn = (now: string) => new DeadlineAdjuster(pool, () => new Date(now)).run(tenant);
+    // A sexta-feira anterior já passou: a data não volta ao passado nem vai adiante.
+    await adjustOn('2027-01-16T15:00:00Z');
     expect(await read()).toBe(sunday);
+    await adjustOn('2027-01-10T15:00:00Z');
+    expect(await read()).toBe(sunday - 2 * 86_400_000);
   });
 });

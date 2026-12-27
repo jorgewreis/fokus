@@ -129,6 +129,8 @@ type OpenTaskRow = RowDataPacket & {
   assigneeIssuer?: string | null; assigneeSubject?: string | null; processId?: string | null;
   /** Origem da contagem (REI-841): presente, o prazo é recontado inteiro pela regra; ausente, só vai ao próximo dia em que corre. */
   deadlineRule?: string | null; deadlineStartedAt?: Date | null; deadlineDays?: number | null;
+  /** Tarefa de revisão de lista de controle: o vencimento se antecipa, nunca se adia. */
+  review?: number;
 };
 
 /** O vencimento certo da tarefa no calendário atual: recontado pela regra quando há origem, senão só levado ao dia em que o prazo corre. */
@@ -138,6 +140,14 @@ export function expectedDue(calendar: UnitCalendar, task: Pick<OpenTaskRow, 'due
     return countDeadline(calendar, new Date(task.deadlineStartedAt), Number(task.deadlineDays), rule);
   }
   return adjustToBusinessDay(calendar, new Date(task.dueAt));
+}
+
+/** O vencimento da revisão que ficou em dia sem expediente volta ao último dia útil. Se ele já passou, a data fica como está. */
+export function expectedReviewDue(calendar: UnitCalendar, due: Date, now: Date): Date {
+  const day = calendarDayOf(due, calendar.zone);
+  const earlier = reviewDeadline(calendar, day);
+  if (earlier === day || earlier < calendarDayOf(now, calendar.zone)) return due;
+  return atSameLocalTime(calendar, due, earlier);
 }
 
 /** Ator técnico do ajuste. A barra não existe nos identificadores do Cloud, então não colide com conta real. */
@@ -164,7 +174,7 @@ export async function systemActor(connection: Queryable, unit: UnitScope, subjec
  * Não devolve a data ao apagar um evento: o prazo já informado a quem cumpre não volta atrás sozinho.
  */
 export class DeadlineAdjuster {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Pool, private readonly now: () => Date = () => new Date()) {}
 
   /** O ajuste de todas as unidades ativas de um fuso (job diário à meia-noite de cada zona, REI-836). */
   async runInZone(zone: string): Promise<number> {
@@ -177,15 +187,14 @@ export class DeadlineAdjuster {
     const [rows] = await this.pool.execute<OpenTaskRow[]>(`SELECT wi.organization_id AS organizationId, wi.unit_id AS unitId,
         wi.space_id AS spaceId, wi.work_item_id AS taskId, wi.due_at AS dueAt,
         wi.assignee_issuer AS assigneeIssuer, wi.assignee_subject AS assigneeSubject, COALESCE(parent.process_id, wi.process_id) AS processId,
-        wi.deadline_rule AS deadlineRule, wi.deadline_started_at AS deadlineStartedAt, wi.deadline_days AS deadlineDays
+        wi.deadline_rule AS deadlineRule, wi.deadline_started_at AS deadlineStartedAt, wi.deadline_days AS deadlineDays,
+        EXISTS (SELECT 1 FROM law_control_list_reviews AS rv WHERE rv.organization_id = wi.organization_id AND rv.unit_id = wi.unit_id AND rv.space_id = wi.space_id AND rv.task_id = wi.work_item_id) AS review
       FROM law_work_items AS wi
       LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
         AND parent.space_id = wi.space_id AND parent.work_item_id = wi.parent_item_id
       JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id
         AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id AND s.is_terminal = FALSE
       WHERE wi.due_at IS NOT NULL AND (wi.parent_item_id IS NOT NULL OR wi.deadline_rule IS NOT NULL)
-        -- A revisão da lista de controle foi antecipada para o dia com expediente e não pode ser adiada para depois da data.
-        AND NOT EXISTS (SELECT 1 FROM law_control_list_reviews AS rv WHERE rv.organization_id = wi.organization_id AND rv.unit_id = wi.unit_id AND rv.space_id = wi.space_id AND rv.task_id = wi.work_item_id)
         AND (? IS NULL OR (wi.organization_id = ? AND wi.unit_id = ?))`,
     [scope?.organizationId ?? null, scope?.organizationId ?? null, scope?.unitId ?? null]);
     const byUnit = new Map<string, OpenTaskRow[]>();
@@ -194,8 +203,8 @@ export class DeadlineAdjuster {
     for (const tasks of byUnit.values()) {
       const unit = { organizationId: tasks[0]!.organizationId, unitId: tasks[0]!.unitId };
       const calendar = await loadCalendarFor(this.pool, unit, tasks.flatMap((task) => [new Date(task.dueAt),
-        ...(task.deadlineStartedAt ? [new Date(task.deadlineStartedAt)] : [])]));
-      const moves = tasks.map((task) => ({ task, to: expectedDue(calendar, task) }))
+        ...(Number(task.review) ? [new Date(new Date(task.dueAt).getTime() - REVIEW_LOOKBACK_DAYS * DEADLINE_DAY_MS)] : []), ...(task.deadlineStartedAt ? [new Date(task.deadlineStartedAt)] : [])]));
+      const moves = tasks.map((task) => ({ task, to: Number(task.review) ? expectedReviewDue(calendar, new Date(task.dueAt), this.now()) : expectedDue(calendar, task) }))
         .filter(({ task, to }) => to.getTime() !== new Date(task.dueAt).getTime());
       if (!moves.length) continue;
       const connection = await this.pool.getConnection();
