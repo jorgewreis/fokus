@@ -7,8 +7,7 @@ import { DataTable, Dialog, Field, LoadingState, PageHeading, PageShell } from '
 import { LawApiError, lawSend, type LawUnitMemberView } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
 import { nationalHolidays, type Coverage, type EventKind } from './holidays';
-import { periodProblem } from './period';
-import { PeriodFields } from './period-fields';
+import { PeriodFields, usePeriod } from './period-fields';
 import '../sistema.css';
 import './agenda.css';
 import { addDays, civilDay, courtMidnight, daysInMonth, monthStart, todayInCourt, weekdayOf } from '../../../lib/dates';
@@ -454,7 +453,7 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
   onSave: (input: Omit<CalendarEvent, 'id'>) => void; onDelete?: () => void;
 }) {
   const [kind, setKind] = useState<EventKind>(event?.kind ?? 'municipal_holiday');
-  const [period, setPeriod] = useState({ startsOn: event?.startsOn ?? '', endsOn: event?.endsOn ?? '' });
+  const { period, check, fields } = usePeriod({ startsOn: event?.startsOn ?? '', endsOn: event?.endsOn ?? '' }, { kept: event ?? undefined });
   const [description, setDescription] = useState(event?.description ?? '');
   const [coverage, setCoverage] = useState<Coverage>(event?.coverage ?? 'full');
   const [suspension, setSuspension] = useState<Suspension>(suspensionOf(event?.suspendsDeadlines));
@@ -467,7 +466,7 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
 
   function submit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
-    if (periodProblem(period, today(), event ?? undefined)) return;
+    if (!check()) return;
     onSave({ kind, startsOn: period.startsOn, endsOn: period.endsOn || period.startsOn, description: description.trim(), coverage,
       suspendsDeadlines: suspension === 'default' ? null : suspension === 'yes' });
   }
@@ -478,7 +477,7 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
           {(Object.keys(eventKindLabels) as EventKind[]).map((value) => <option key={value} value={value}>{eventKindLabels[value]}</option>)}
         </select>}</Field>
       <Field className="permissions-field" label="Descrição">{(control) => <input {...control} required maxLength={160} value={description} onChange={(changed) => setDescription(changed.target.value)} placeholder="Ex.: Dois de Julho" />}</Field>
-      <PeriodFields value={period} kept={event ?? undefined} onChange={setPeriod} />
+      <PeriodFields {...fields} />
       <Field className="permissions-field" label="Abrangência">{(control) => <select {...control} value={coverage} onChange={(changed) => setCoverage(changed.target.value as Coverage)}>
           <option value="full">Expediente integral (sem expediente)</option>
           <option value="half">Meio expediente (continua dia útil)</option>
@@ -503,7 +502,7 @@ function AbsencePanel({ absence, canManage, members, saving, defaultDate, onClos
 }) {
   const [subject, setSubject] = useState(absence?.subject ?? '');
   const [kind, setKind] = useState<AbsenceKind>(absence?.kind ?? 'vacation');
-  const [period, setPeriod] = useState({ startsOn: absence?.startsOn ?? defaultDate, endsOn: absence?.endsOn ?? '' });
+  const { period, check, fields } = usePeriod({ startsOn: absence?.startsOn ?? defaultDate, endsOn: absence?.endsOn ?? '' }, { kept: absence ?? undefined, endRequired: true });
   const [reason, setReason] = useState(absence?.reason ?? '');
   const [note, setNote] = useState(absence?.note ?? '');
 
@@ -516,7 +515,7 @@ function AbsencePanel({ absence, canManage, members, saving, defaultDate, onClos
 
   function submit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
-    if (periodProblem(period, today(), absence ?? undefined)) return;
+    if (!check()) return;
     onSave({ subject, kind, startsOn: period.startsOn, endsOn: period.endsOn || period.startsOn, reason: reason.trim() || null, note: note.trim() || null });
   }
 
@@ -531,7 +530,7 @@ function AbsencePanel({ absence, canManage, members, saving, defaultDate, onClos
       <Field className="permissions-field" label="Tipo">{(control) => <select {...control} value={kind} onChange={(changed) => setKind(changed.target.value as AbsenceKind)}>
           {(Object.keys(absenceKindLabels) as AbsenceKind[]).map((value) => <option key={value} value={value}>{absenceKindLabels[value]}</option>)}
         </select>}</Field>
-      <PeriodFields value={period} kept={absence ?? undefined} endRequired onChange={setPeriod} />
+      <PeriodFields {...fields} />
       <Field className="permissions-field" label="Motivo (visível só à chefia)">{(control) => <input {...control} maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} />}</Field>
       <Field className="permissions-field" label="Observação (visível só à chefia)">{(control) => <textarea {...control} maxLength={500} rows={3} value={note} onChange={(changed) => setNote(changed.target.value)} />}</Field>
       <div className="permissions-form-actions">
@@ -549,12 +548,12 @@ function RequestPanel({ saving, defaultDate, onClose, onSave }: {
   onSave: (input: { kind: AbsenceKind; startsOn: string; endsOn: string; reason: string | null; note: string | null }) => void;
 }) {
   const [kind, setKind] = useState<AbsenceKind>('vacation');
-  const [period, setPeriod] = useState({ startsOn: defaultDate, endsOn: '' });
+  const { period, check, fields } = usePeriod({ startsOn: defaultDate, endsOn: '' }, { endRequired: true });
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
   function submit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
-    if (periodProblem(period, today())) return;
+    if (!check()) return;
     onSave({ kind, startsOn: period.startsOn, endsOn: period.endsOn || period.startsOn, reason: reason.trim() || null, note: note.trim() || null });
   }
   return <Drawer title="Solicitar afastamento" subtitle="O pedido vai para a chefia. Só depois de aprovado o afastamento aparece na agenda." onClose={onClose}>
@@ -562,7 +561,7 @@ function RequestPanel({ saving, defaultDate, onClose, onSave }: {
       <Field className="permissions-field" label="Tipo">{(control) => <select {...control} value={kind} onChange={(changed) => setKind(changed.target.value as AbsenceKind)}>
           {(Object.keys(absenceKindLabels) as AbsenceKind[]).map((value) => <option key={value} value={value}>{absenceKindLabels[value]}</option>)}
         </select>}</Field>
-      <PeriodFields value={period} endRequired onChange={setPeriod} />
+      <PeriodFields {...fields} />
       <Field className="permissions-field" label="Motivo (visível só à chefia)">{(control) => <input {...control} maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} />}</Field>
       <Field className="permissions-field" label="Observação (visível só à chefia)">{(control) => <textarea {...control} maxLength={500} rows={3} value={note} onChange={(changed) => setNote(changed.target.value)} />}</Field>
       <div className="permissions-form-actions">
