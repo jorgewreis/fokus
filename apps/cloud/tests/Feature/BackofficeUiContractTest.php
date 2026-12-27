@@ -133,7 +133,7 @@ class BackofficeUiContractTest extends TestCase
 
         $this->assertStringContainsString('id="user-invite" type="button" disabled>Novo usuário</button>', $markup);
         $this->assertStringContainsString('<h1 id="users-page-title">Usuários</h1>', $markup);
-        $this->assertStringContainsString('<h1 id="modules-page-title">Modulos</h1>', file_get_contents(base_path('public/backoffice/pages/modules.html')));
+        $this->assertStringContainsString('<h1 id="modules-page-title">Módulos</h1>', file_get_contents(base_path('public/backoffice/pages/modules.html')));
         $this->assertStringContainsString('Ver detalhes de ${user.name', $module);
         // Só as contas das empresas: as da equipe ficam em Administradores.
         $this->assertStringContainsString('type: "empresa"', $module);
@@ -146,7 +146,8 @@ class BackofficeUiContractTest extends TestCase
         foreach (['fs-width-600" data-label="Usuário', 'fs-width-500" data-label="Perfil e empresas', 'fs-width-300" data-label="Status', 'fs-width-400" data-label="Ações'] as $cell) {
             $this->assertStringContainsString($cell, $module);
         }
-        $this->assertStringContainsString('Single-Man-Actions-Text--Streamline-Ultimate.png', $module);
+        // A ação da linha tem o nome escrito, e não só um ícone (REI-941).
+        $this->assertStringContainsString('<span>Ver detalhes</span></button>', $module);
         // REI-793: a paginação vem do componente único; a página só informa o atributo de clique.
         $pager = file_get_contents(base_path('public/backoffice/assets/js/backoffice-pagination.js'));
         $this->assertStringContainsString('import { compact } from "./backoffice-pagination.js";', $module);

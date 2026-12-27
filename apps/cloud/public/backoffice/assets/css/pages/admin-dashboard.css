@@ -16,46 +16,77 @@ html[data-role="admin"] {
     font-display: swap;
 }
 
-/* Estrutura comum do backoffice: cabeçalho, busca, menu da pessoa e avisos. */
-
+/* Estrutura comum do backoffice: barra superior, busca, conta da pessoa e avisos.
+   A superfície de vidro da barra vem de layout/glass.css. */
+html[data-role="admin"] body {
+    overflow: hidden !important;
+}
+html[data-role="admin"] .container-content {
+    top: 0;
+    height: 100%;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
 .admin-final-dashboard {
-    min-height: 100vh;
-    background: var(--bo-canvas);
+    /* Cresce com a página: encolhida, soltaria a barra fixa do celular no meio da rolagem. */
+    flex: 0 0 auto;
+    min-height: 100%;
     color: var(--bo-ink-emphasis);
     font-family: var(--font-body);
-}
-.admin-shell-content {
-    min-height: 100%;
 }
 .admin-final-dashboard * {
     box-sizing: border-box;
 }
-.admin-final-header {
+
+/* Barra superior: onde a pessoa está, busca, data e avisos. */
+html[data-role="admin"] .admin-final-header {
     position: relative;
-    height: 68px;
-    display: grid;
-    grid-template-columns: minmax(280px, 1fr) auto;
-    align-items: center;
-    gap: 20px;
-    padding: 0 28px;
-    background: var(--bo-header);
-    border-bottom: 1px solid var(--bo-line-header);
-}
-.admin-header-user {
+    z-index: 10;
     display: flex;
     align-items: center;
-    gap: 11px;
+    gap: 16px;
+    min-height: 62px;
+    margin: 16px 20px 0;
+    padding: 10px 16px;
+    border-radius: var(--radius-window);
+}
+.admin-header-brand {
+    display: none;
+}
+.admin-location {
+    flex: 0 0 auto;
+    max-width: 40%;
+    font-size: 13px;
+    line-height: 18px;
+}
+.admin-location strong {
+    display: block;
+    color: var(--bo-ink);
+    font-weight: 600;
+}
+.admin-location p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 4px;
+    margin: 0;
+    color: var(--bo-ink-soft);
+}
+.admin-location p > span:last-child {
+    color: var(--bo-ink);
+}
+html[data-role="admin"] .admin-location img {
+    width: 9px;
+    height: 9px;
+    opacity: 0.7;
+    transform: rotate(-90deg);
+}
+.admin-search {
+    position: relative;
+    flex: 1 1 auto;
     min-width: 0;
-}
-.admin-user-details span {
-    display: block;
-    color: var(--bo-ink-subtle);
-    font-size: 12px;
-}
-.admin-user-details strong {
-    display: block;
-    font-size: 14px;
-    color: var(--bo-ink-emphasis);
 }
 .admin-global-search {
     position: relative;
@@ -64,16 +95,15 @@ html[data-role="admin"] {
     align-items: center;
     gap: 12px;
     padding: 0 12px;
-    border: 1px solid var(--bo-line);
-    border-radius: var(--radius-md);
-    background: var(--bo-surface);
+    border-radius: 10px;
+    background: var(--bo-field);
 }
 .admin-global-search-results {
     position: absolute;
     z-index: 20;
     top: calc(100% + 6px);
-    left: 28px;
-    width: min(620px, calc(100% - 56px));
+    left: 0;
+    width: min(620px, 100%);
     padding: 8px;
     box-sizing: border-box;
     max-height: min(560px, calc(100dvh - 96px));
@@ -128,6 +158,10 @@ html[data-role="admin"] {
     background: transparent;
     font: inherit;
 }
+.admin-global-search input::placeholder {
+    color: var(--bo-ink-muted);
+    opacity: 1;
+}
 .admin-global-search kbd {
     padding: 3px 6px;
     border: 1px solid var(--bo-line);
@@ -173,152 +207,178 @@ html[data-role="admin"] {
 #page-content h1[tabindex="-1"]:focus {
     outline: none;
 }
-.admin-header-user {
-    justify-content: flex-end;
-}
-.admin-user-avatar {
-    display: grid;
-    width: 36px;
-    height: 36px;
-    place-items: center;
-    border-radius: 50%;
-    color: var(--bo-ink-emphasis);
-    background: var(--bo-surface-muted);
-    font-size: 12px;
-    font-weight: 800;
-}
-.admin-user-details {
-    min-width: 145px;
-}
-@media (max-width: 1050px) {
-    .admin-final-header {
-        grid-template-columns: 230px 1fr;
-    }
-    .admin-header-user {
-        display: none;
-    }
-}
-@media (max-width: 700px) {
-    .admin-final-header {
-        grid-template-columns: 1fr;
-        padding: 12px 16px;
-        height: auto;
-    }
-    .admin-global-search {
-        display: none;
-    }
-}
 
-/* Header and sidebar source-order guard: these elements are shared with legacy dashboard rules. */
-.admin-final-dashboard .admin-final-header {
-    display: grid !important;
-    grid-template-columns: minmax(280px, 1fr) auto !important;
-    min-height: 76px;
-    height: 76px;
-}
-.admin-final-dashboard .admin-header-user {
-    display: flex !important;
+.admin-header-user {
+    display: flex;
     flex: 0 0 auto;
-    flex-wrap: nowrap;
     align-items: center;
-    justify-content: flex-end;
-    gap: 11px;
-    min-width: 0;
+    gap: 14px;
 }
-.admin-final-dashboard .admin-user-details {
-    display: block !important;
-    min-width: 145px;
-}
-.admin-final-dashboard .admin-user-details strong,
-.admin-final-dashboard .admin-user-details span {
-    display: block !important;
+.admin-header-date {
+    color: var(--bo-ink);
+    font-size: 13px;
     white-space: nowrap;
 }
-.admin-final-dashboard .admin-user-details {
+/* O fokus.css dimensiona todo <button> pelo conteúdo, com seletor mais específico. */
+html[data-role="admin"] .admin-header-user .admin-notifications-button {
     position: relative;
-    z-index: 1;
-    min-width: 145px;
-    padding: 0;
+    display: grid;
+    flex: 0 0 38px;
+    place-items: center;
+    width: 38px !important;
+    height: 38px !important;
+    min-height: 0 !important;
+    padding: 0 !important;
     border: 0 !important;
-    color: inherit;
-    background: transparent !important;
+    border-radius: 50% !important;
+    background: var(--bo-field) !important;
+    box-shadow: none !important;
+    cursor: pointer;
+}
+html[data-role="admin"] .admin-header-user .admin-notifications-button img {
+    display: block;
+    width: 20px;
+    height: 20px;
+}
+.admin-notifications-button.has-notifications::after {
+    position: absolute;
+    top: 7px;
+    right: 8px;
+    width: 8px;
+    height: 8px;
+    border: 1px solid var(--bo-surface);
+    border-radius: 50%;
+    background: var(--admin-signal);
+    content: "";
+}
+/* Foco de teclado visível nos controles da barra e da conta (REI-164). O clique de mouse não
+   aciona :focus-visible, então não há anel indevido ao abrir o menu com o ponteiro. */
+html[data-role="admin"] .admin-account .admin-user-details:focus-visible,
+html[data-role="admin"] .admin-header-user .admin-notifications-button:focus-visible {
+    outline: 3px solid var(--bo-focus) !important;
+    outline-offset: 1px;
+    box-shadow: 0 0 0 1px var(--bo-focus-keyline) !important;
+}
+
+/* Foco vindo do ponteiro: sem o anel azul do navegador. */
+html[data-role="admin"] :is(.admin-user-details, .admin-notifications-button, .admin-navigation__toggle, .admin-menu-button):focus:not(:focus-visible) {
+    outline: none !important;
+}
+
+/* Conta da pessoa: cartão no menu lateral e, no celular, no alto do menu do cabeçalho. */
+.admin-account {
+    position: relative;
+}
+html[data-role="admin"] .admin-account .admin-user-details {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 12px;
+    box-sizing: border-box;
+    /* O fokus.css dimensiona todo <button> pelo conteúdo. */
+    width: 100% !important;
+    inline-size: 100% !important;
+    max-width: none;
+    height: auto;
+    min-height: 62px;
+    padding: 10px 12px;
+    border: 1px solid var(--bo-line);
+    border-radius: var(--radius-card);
+    background: color-mix(in srgb, var(--bo-surface) 55%, transparent);
+    color: var(--bo-sidebar-ink);
+    font-family: var(--font-body);
     text-align: left;
     cursor: pointer;
 }
-.admin-final-dashboard .admin-user-details,
-.admin-final-dashboard .admin-user-details:focus:not(:focus-visible),
-.admin-final-dashboard .admin-user-details:active {
-    outline: 0 !important;
-    border: 0 !important;
-    box-shadow: none !important;
-    -webkit-appearance: none;
-    appearance: none;
+html[data-role="admin"] .admin-account .admin-user-details:hover {
+    background: var(--bo-surface);
 }
-/* Foco de teclado visível nos controles do cabeçalho (REI-164). O clique de mouse não
-   aciona :focus-visible, então não há anel indevido ao abrir o menu com o ponteiro. */
-.admin-final-dashboard .admin-user-details:focus-visible,
-.admin-final-dashboard .admin-header-user .admin-notifications-button:focus-visible {
-    outline: 3px solid var(--fs-focus-color) !important;
-    outline-offset: 3px;
-    border-radius: 4px !important;
-    box-shadow: none !important;
+.admin-user-avatar {
+    display: grid;
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    place-items: center;
+    border-radius: 50%;
+    color: var(--bo-on-primary);
+    background: var(--bo-primary);
+    font-size: 13px;
+    font-weight: 700;
 }
-.admin-final-dashboard .admin-user-menu {
+.admin-user-details__text {
+    min-width: 0;
+}
+.admin-user-details__text > * {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.admin-user-details__text > strong {
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 20px;
+}
+.admin-user-details__text > span {
+    color: var(--bo-sidebar-ink-muted);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 16px;
+}
+html[data-role="admin"] .admin-user-menu {
     position: absolute;
     z-index: 30;
-    top: calc(100% + 8px);
-    right: 28px;
-    width: 190px;
+    top: calc(100% + 6px);
+    left: 0;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 200px;
     padding: 6px;
     border: 1px solid var(--bo-line);
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-card);
     background: var(--bo-surface);
     box-shadow: 0 12px 30px var(--bo-shadow-popover);
 }
-.admin-final-dashboard .admin-user-menu a,
-.admin-final-dashboard .admin-user-menu button {
-    display: inline-flex;
-    width: auto;
-    max-width: 100%;
+html[data-role="admin"] .admin-user-menu[hidden] {
+    display: none;
+}
+html[data-role="admin"] .admin-user-menu button {
+    display: flex;
+    justify-content: flex-start !important;
+    width: 100%;
     padding: 9px 10px;
     border: 0 !important;
     border-radius: var(--radius-sm);
     color: var(--bo-ink-body) !important;
     background: transparent !important;
     font: inherit;
-    font-size: 12px;
+    font-size: 13px;
     text-align: left !important;
-    text-decoration: none;
     cursor: pointer;
-    justify-content: flex-start !important;
 }
-.admin-final-dashboard .admin-user-menu a:hover,
-.admin-final-dashboard .admin-user-menu a:focus-visible,
-.admin-final-dashboard .admin-user-menu button:hover,
-.admin-final-dashboard .admin-user-menu button:focus-visible {
+html[data-role="admin"] .admin-user-menu button:is(:hover, :focus-visible) {
     background: var(--bo-surface-subtle) !important;
 }
-.admin-final-dashboard .admin-user-menu button:disabled {
+html[data-role="admin"] .admin-user-menu button:disabled {
     color: var(--bo-ink-disabled) !important;
     cursor: not-allowed;
-    opacity: 0.4;
 }
-.admin-final-dashboard .admin-user-menu button:disabled:hover {
-    background: transparent !important;
+html[data-role="admin"] .admin-user-menu button[data-dashboard-logout] {
+    color: var(--bo-danger-ink-3) !important;
 }
-.admin-final-dashboard .admin-user-menu button[data-dashboard-logout] { color: var(--bo-danger-ink-3) !important; }
-.admin-final-dashboard .admin-user-menu button[data-dashboard-logout]:hover,
-.admin-final-dashboard .admin-user-menu button[data-dashboard-logout]:focus-visible { background: var(--bo-danger-bg-3) !important; }
+html[data-role="admin"] .admin-user-menu button[data-dashboard-logout]:is(:hover, :focus-visible) {
+    background: var(--bo-danger-bg-3) !important;
+}
 /* Escolha de tema (REI-792, etapa 6): grupo de rádio com rótulo; o item marcado tem o
    círculo preenchido e peso maior, além da cor, para não depender só dela. */
-.admin-final-dashboard .admin-theme-choice {
+html[data-role="admin"] .admin-theme-choice {
     display: grid;
     gap: 2px;
     margin: 0 0 6px;
     padding: 0 0 6px;
     border-bottom: 1px solid var(--bo-line-soft);
 }
-.admin-final-dashboard .admin-theme-choice__label {
+html[data-role="admin"] .admin-theme-choice__label {
     padding: 6px 10px 2px;
     color: var(--bo-ink-muted);
     font-size: 11px;
@@ -326,13 +386,13 @@ html[data-role="admin"] {
     letter-spacing: 0.06em;
     text-transform: uppercase;
 }
-.admin-final-dashboard .admin-user-menu .admin-theme-choice button {
+html[data-role="admin"] .admin-user-menu .admin-theme-choice button {
     display: flex;
     align-items: center;
     gap: 8px;
     width: 100%;
 }
-.admin-final-dashboard .admin-user-menu .admin-theme-choice button::before {
+html[data-role="admin"] .admin-user-menu .admin-theme-choice button::before {
     flex: 0 0 auto;
     box-sizing: border-box;
     width: 14px;
@@ -342,26 +402,26 @@ html[data-role="admin"] {
     background: var(--bo-surface);
     content: "";
 }
-.admin-final-dashboard .admin-user-menu .admin-theme-choice button[aria-checked="true"] {
+html[data-role="admin"] .admin-user-menu .admin-theme-choice button[aria-checked="true"] {
     color: var(--bo-ink) !important;
     font-weight: 600;
 }
-.admin-final-dashboard .admin-user-menu .admin-theme-choice button[aria-checked="true"]::before {
+html[data-role="admin"] .admin-user-menu .admin-theme-choice button[aria-checked="true"]::before {
     border: 4px solid var(--bo-primary);
 }
-.admin-final-dashboard .admin-user-menu button:focus-visible {
+html[data-role="admin"] .admin-user-menu button:focus-visible {
     outline: 3px solid var(--bo-focus);
     outline-offset: 0;
     box-shadow: 0 0 0 1px var(--bo-focus-keyline);
 }
 @media (forced-colors: active) {
-    .admin-final-dashboard .admin-user-menu .admin-theme-choice button::before { border-color: ButtonText; background: Canvas; }
-    .admin-final-dashboard .admin-user-menu .admin-theme-choice button[aria-checked="true"]::before { border-color: Highlight; }
+    html[data-role="admin"] .admin-user-menu .admin-theme-choice button::before { border-color: ButtonText; background: Canvas; }
+    html[data-role="admin"] .admin-user-menu .admin-theme-choice button[aria-checked="true"]::before { border-color: Highlight; }
 }
 .admin-final-dashboard .admin-header-toast {
     position: fixed;
     z-index: 40;
-    top: 88px;
+    top: 92px;
     right: 28px;
     width: min(340px, calc(100vw - 32px));
     padding: 14px 16px;
@@ -403,211 +463,75 @@ html[data-role="admin"] {
 .admin-final-dashboard .admin-header-toast li { display: grid; gap: 2px; }
 .admin-final-dashboard .admin-header-toast li b { font-size: 12px; }
 .admin-final-dashboard .admin-header-toast li span { color: var(--bo-ink-subtle); font-size: 12px; }
-.admin-global-search-empty { color: var(--bo-ink-subtle); font-size: 12px; }
-.admin-final-dashboard .admin-notifications-button {
-    display: grid;
-    width: 36px;
-    height: 36px;
-    place-items: center;
-    border: 0;
-    border: 0 !important;
-    border-radius: 0;
-    background: transparent;
-    cursor: pointer;
-}
-.admin-final-dashboard .admin-notifications-button.has-notifications { position: relative; }
-.admin-final-dashboard .admin-notifications-button.has-notifications::after {
-    position: absolute;
-    top: 3px;
-    right: 4px;
-    width: 5px;
-    height: 5px;
-    border: 1px solid var(--bo-header);
-    border-radius: 50%;
-    background: var(--admin-signal);
-    content: "";
-}
-.admin-final-dashboard .admin-notifications-button img {
-    width: 23px;
-    height: 23px;
-    display: block;
-    filter: invert(18%) sepia(34%) saturate(1077%) hue-rotate(174deg) brightness(86%) contrast(94%);
-}
 
-/* The generic admin button contract also matches header controls. */
-.admin-final-dashboard .admin-header-user .admin-notifications-button {
-    min-height: 0 !important;
-    width: 36px !important;
-    height: 36px !important;
-    padding: 0 !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    color: var(--bo-ink-emphasis) !important;
-    background: transparent !important;
-    box-shadow: none !important;
-    outline: none !important;
+/* Notebook estreito e tablet: a data sai antes de a busca ficar pequena. */
+@media (max-width: 1000px) {
+    .admin-header-date {
+        display: none;
+    }
 }
-.admin-final-dashboard .admin-header-user .admin-notifications-button:focus:not(:focus-visible),
-.admin-final-dashboard .admin-header-user .admin-notifications-button:active {
-    outline: none !important;
-    box-shadow: none !important;
-}
-.admin-final-dashboard .admin-header-user .admin-notifications-button img {
-    flex: 0 0 23px;
-    width: 23px !important;
-    min-width: 23px;
-    max-width: 23px;
-    height: 23px !important;
-}
-html[data-role="admin"] body {
-    overflow: hidden !important;
-}
-
-html[data-role="admin"] .container-content {
-    top: 0;
-    height: 100%;
-    padding: 0;
-    border-radius: 0;
-    background: var(--admin-cream);
-    box-shadow: none;
-}
-.admin-header-user {
-    display: grid;
-    gap: 1px;
-    min-width: 108px;
-}
-.admin-header-user strong {
-    font-size: 12px;
-}
-.admin-header-user small {
-    color: var(--bo-ink-subtle);
-    font-size: 12px;
-}
+/* Celular: barra de ponta a ponta, com a marca em cima e a busca embaixo. */
 @media (max-width: 760px) {
-    .admin-header-user {
-        display: none;
-    }
-}
-
-.admin-final-dashboard .admin-header-user small {
-    color: var(--bo-ink-subtle);
-}
-
-/* Final source-order guard for the approved dashboard. */
-.admin-final-dashboard .admin-final-header {
-    height: 68px;
-    display: grid;
-    grid-template-columns: minmax(280px, 1fr) auto;
-    align-items: center;
-    gap: 20px;
-    padding: 0 28px;
-    background: var(--bo-header);
-    border-bottom: 1px solid var(--bo-line-header);
-}
-@media (max-width: 1050px) {
-    .admin-final-dashboard .admin-final-header {
-        grid-template-columns: 230px 1fr;
-    }
-    .admin-final-dashboard .admin-header-user {
-        display: none;
-    }
-}
-@media (max-width: 700px) {
-    .admin-final-dashboard .admin-final-header {
-        grid-template-columns: 1fr;
-        padding: 12px 16px;
-        height: auto;
-    }
-    .admin-final-dashboard .admin-global-search {
-        display: none;
-    }
-}
-
-/* Final legacy-conflict override. */
-.admin-final-dashboard .admin-final-header {
-    display: grid !important;
-    grid-template-columns: minmax(280px, 1fr) auto !important;
-    height: 76px;
-    min-height: 76px;
-}
-.admin-final-dashboard .admin-header-user {
-    display: flex !important;
-    flex: 0 0 auto;
-    flex-wrap: nowrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 11px;
-    min-width: 0;
-}
-.admin-final-dashboard .admin-user-details {
-    display: block !important;
-    min-width: 145px;
-}
-.admin-final-dashboard .admin-user-details strong,
-.admin-final-dashboard .admin-user-details span {
-    display: block !important;
-    white-space: nowrap;
-}
-
-/* Shared Fokus Cloud compositions adopted by the dashboard. */
-.admin-final-dashboard {
-    font-family: "Google Sans", sans-serif;
-}
-
-/* O botão do menu fica no cabeçalho fixo, à esquerda, e nunca cobre o conteúdo (REI-792 etapa 4a). */
-@media (max-width: 700px) {
-    .admin-final-dashboard .admin-final-header {
+    html[data-role="admin"] .admin-final-header {
         position: sticky;
         top: 0;
-        z-index: 10;
+        flex-wrap: wrap;
+        gap: 10px 12px;
+        margin: 0;
+        padding: 10px 14px;
+        border-radius: 0;
     }
-    .admin-final-dashboard .admin-header-user { gap: 6px; }
-    .admin-final-dashboard .admin-user-avatar { flex: 0 0 36px; }
-    .admin-final-dashboard .admin-user-details { min-width: 0; }
-    .admin-final-dashboard .admin-user-details strong,
-    .admin-final-dashboard .admin-user-details span {
-        overflow: hidden;
-        text-overflow: ellipsis;
+    /* Sem faixa reservada para a barra de rolagem, que no celular é sobreposta. */
+    html[data-role="admin"] .container-content {
+        scrollbar-gutter: auto;
     }
-}
-
-/* Keep record search inputs within their filter card on narrow screens. */
-@media (max-width: 680px) {
-    html[data-role="admin"] .backoffice-records-page .fs-filter-form :is(label[for="company-query"], label[for="product-search"], label[for="module-query"], label[for="plan-search"], label[for="users-query"]) {
-        width: 100%;
-        min-width: 0;
-        flex: 0 1 100%;
+    .admin-location {
+        display: none;
     }
-    html[data-role="admin"] .backoffice-records-page .fs-filter-form :is(label[for="company-query"], label[for="product-search"], label[for="module-query"], label[for="plan-search"]) .fs-input-group-subtle {
-        width: 100%;
-        min-width: 0;
-    }
-    html[data-role="admin"] .backoffice-records-page .fs-filter-form :is(#company-query, #product-search, #module-query, #plan-search, #users-query) {
-        width: 100% !important;
-        min-width: 0;
+    .admin-header-brand {
+        display: flex;
         flex: 1 1 0;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+    }
+    .admin-header-brand p {
+        margin: 0;
+        color: var(--bo-ink);
+        font-family: var(--font-display);
+        font-size: 24px;
+        letter-spacing: 0.02em;
+        line-height: 24px;
+    }
+    .admin-header-brand span {
+        display: block;
+        color: var(--bo-ink-soft);
+        font-family: var(--font-body);
+        font-size: 12px;
+        letter-spacing: 0;
+        line-height: 14px;
+    }
+    .admin-search {
+        flex: 1 0 100%;
+        order: 1;
+    }
+    /* A busca fica na segunda linha da barra: a lista desconta a altura dela. */
+    .admin-global-search-results {
+        max-height: min(560px, calc(100dvh - 128px));
+    }
+    /* No menu do celular, a conta abre no próprio fluxo, sem cobrir as áreas. */
+    html[data-role="admin"] .admin-mobile-menu .admin-user-menu {
+        position: static;
+        margin-top: 6px;
+        box-shadow: none;
     }
 }
 
-/* Keep financial and voucher filters inside mobile cards. */
+/* Keep financial panels inside mobile cards. */
 @media (max-width: 680px) {
     html[data-role="admin"] .backoffice-records-page :is(#billing-payments-panel, #billing-reconciliation-panel, #billing-refunds-panel) {
         min-width: 0;
         max-width: 100%;
-    }
-    html[data-role="admin"] .backoffice-records-page :is(#billing-payments-filter-form, #billing-reconciliation-filter-form, #billing-refunds-filter-form, #voucher-filter-form) .fs-form-label {
-        min-width: 0;
-        width: 100%;
-        flex: 0 1 100%;
-    }
-    html[data-role="admin"] .backoffice-records-page :is(#billing-payments-filter-form, #billing-reconciliation-filter-form, #billing-refunds-filter-form, #voucher-filter-form) :is(.fs-input-group-subtle, .fs-form-control, .fs-form-select) {
-        box-sizing: border-box;
-        min-width: 0;
-        width: 100%;
-        max-width: 100%;
-    }
-    html[data-role="admin"] .backoffice-records-page #voucher-filter-form .fs-input-group-subtle > .fs-form-control {
-        flex: 1 1 0;
     }
 }
 

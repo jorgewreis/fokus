@@ -1,7 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { chooseRowAction, rowMenuTrigger } from './support/row-actions.mjs';
+import { closeFilters, openFilters } from './support/list-filters.mjs';
 
 // Vouchers no padrão "Página de lista" (REI-792 etapa 4b, terceira página): a jornada
-// inteira funciona só com teclado. Filtros na ordem do Tab, Filtrar e Limpar filtros,
+// inteira funciona só com teclado. Filtros na ordem do Tab, Aplicar e Limpar filtros,
 // ações da linha com nome que diz a ação e o voucher, detalhe no drawer, a pausa de um
 // voucher de lote pela confirmação sem campo (alertdialog) e, ao fechar cada camada, o
 // foco volta a quem a abriu.
@@ -95,18 +97,21 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         // Status por tom: o texto diz o status; o tom vem de data-tone.
         await expect(rows.first().locator('.backoffice-status[data-tone="success"]')).toHaveText('Ativa');
 
-        // Cabeçalho com uma única ação primária; depois dela, busca, os três filtros e Filtrar.
+        // Cabeçalho com uma única ação primária; depois dela, busca, os três filtros e Aplicar.
         const create = page.locator('#voucher-create');
         await expect(page.locator('.backoffice-list-header .fs-btn-primary')).toHaveCount(1);
         await create.focus();
         await expectAmberRing(create);
+        await openFilters(page);
+        await create.focus();
         const order = [];
         for (let step = 0; step < 10 && order.at(-1) !== 'voucher-filter-submit'; step += 1) {
             await page.keyboard.press('Tab');
             order.push(await focusedId(page));
         }
-        expect(order).toEqual(['voucher-search', 'voucher-product-filter', 'voucher-type-filter', 'voucher-status-filter', 'voucher-filter-submit']);
+        expect(order).toEqual(['voucher-search', 'voucher-filters-toggle', 'voucher-product-filter', 'voucher-type-filter', 'voucher-status-filter', 'voucher-filter-submit']);
         await expectAmberRing(page.locator('#voucher-filter-submit'));
+        await closeFilters(page);
 
         await tabUntil(page, page.locator('#voucher-search'), { key: 'Shift+Tab', limit: 6 });
         await page.keyboard.type('Alpha');
@@ -131,7 +136,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         const steps = await tabUntil(page, view, { limit: 10 });
         expect(steps).toBeLessThanOrEqual(6);
         await expectAmberRing(view);
-        await expect(view).toHaveCSS('width', '32px');
+        await expect(view).toHaveText('Ver detalhes');
         await expect(view).toHaveCSS('height', '32px');
 
         // Detalhe: Enter abre o drawer e o foco entra nele; Esc fecha e devolve o foco à linha.
@@ -145,10 +150,10 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(view).toBeFocused();
 
         // Pausa de voucher de lote: confirmação sem campo (alertdialog) com as contagens reais.
-        const pause = page.getByRole('button', { name: 'Pausar voucher Campanha Alpha de lote', exact: true });
-        await tabUntil(page, pause, { limit: 6 });
-        await expectAmberRing(pause);
-        await page.keyboard.press('Enter');
+        const pause = page.getByRole('button', { name: 'Pausar voucher Campanha Alpha de lote', exact: true, includeHidden: true });
+        await tabUntil(page, rowMenuTrigger(pause), { limit: 6 });
+        await expectAmberRing(rowMenuTrigger(pause));
+        await chooseRowAction(page, pause);
         const dialog = page.getByRole('alertdialog', { name: 'Pausar voucher?' });
         await expect(dialog).toBeVisible();
         await expect(dialog).toContainText('Os 40 códigos ainda não usados');
@@ -156,11 +161,11 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(dialog.getByRole('button', { name: 'Voltar' })).toBeFocused();
         await page.keyboard.press('Escape');
         await expect(page.locator('dialog.backoffice-dialog')).toHaveCount(0);
-        await expect(pause).toBeFocused();
+        await expect(rowMenuTrigger(pause)).toBeFocused();
         expect(state.patches).toEqual([]);
 
         // De novo: Tab até Pausar voucher e Enter confirma uma única vez.
-        await page.keyboard.press('Enter');
+        await chooseRowAction(page, pause);
         await expect(dialog).toBeVisible();
         await tabUntil(page, dialog.getByRole('button', { name: 'Pausar voucher', exact: true }), { limit: 4 });
         await page.keyboard.press('Enter');
@@ -172,7 +177,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('#backoffice-toast-container .fs-toast-body')).toContainText('Voucher pausado.');
         await expect(rows.first().locator('.backoffice-status[data-tone="warning"]')).toHaveText('Suspensa');
         // A linha foi redesenhada: o foco vai para a ação oposta, Reativar, da mesma linha.
-        await expect(page.getByRole('button', { name: 'Reativar voucher Campanha Alpha de lote', exact: true })).toBeFocused();
+        await expect(rowMenuTrigger(page.getByRole('button', { name: 'Reativar voucher Campanha Alpha de lote', exact: true, includeHidden: true }))).toBeFocused();
         expect(state.patches).toHaveLength(1);
         expect(errors).toEqual([]);
     });

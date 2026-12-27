@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { test, expect } from '@playwright/test';
+import { clickRowAction } from './support/row-actions.mjs';
 
 // Tela do lote de códigos individuais (REI-798) com a API simulada: gerar, baixar uma vez,
 // confirmar e ativar; relatório; consulta por código exato; pausa, arquivamento e revogações.
@@ -271,16 +272,16 @@ test('pausar e arquivar voucher de lote mostram as contagens reais antes de vale
     });
     const pauseText = `Novos resgates ficarão bloqueados. Os 7 códigos ainda não usados deixarão de ser aceitos em novos checkouts. ${PAYMENTS} Os 5 resgates confirmados não são afetados.`;
     await page.goto('/backoffice/vouchers');
-    await page.locator('[data-voucher-action="pause"]').click();
+    await clickRowAction(page.locator('[data-voucher-action="pause"]'));
     await expect(page.getByRole('alertdialog', { name: 'Pausar voucher?' })).toHaveAccessibleDescription(pauseText);
     await confirmDialog(page).getByRole('button', { name: 'Voltar' }).click();
     expect(patches).toEqual([]);
-    await page.locator('[data-voucher-action="pause"]').click();
+    await clickRowAction(page.locator('[data-voucher-action="pause"]'));
     await confirmDialog(page).getByRole('button', { name: 'Pausar voucher' }).click();
     await expect(page.locator('#voucher-message')).toHaveText('Voucher pausado.');
     expect(patches).toEqual([{ status: 'suspensa' }]);
 
-    await page.locator('[data-voucher-action="archive"]').click();
+    await clickRowAction(page.locator('[data-voucher-action="archive"]'));
     await expect(page.locator('#voucher-action-dialog')).toHaveClass(/is-open/);
     await expect(page.locator('#voucher-action-description')).toHaveText(`${pauseText} Um voucher arquivado não pode ser reativado.`);
     await expect(page.getByRole('dialog', { name: 'Arquivar voucher?' })).toHaveAccessibleDescription(`${pauseText} Um voucher arquivado não pode ser reativado.`);

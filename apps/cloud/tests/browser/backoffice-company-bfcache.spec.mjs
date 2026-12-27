@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { clickRowAction } from './support/row-actions.mjs';
 
 test('resultado de envio após restauração exige conferência sem reenviar', async ({ page }) => {
     const pageErrors = [];
@@ -157,7 +158,7 @@ for (const transition of ['bfcache', 'navigation']) {
             return route.fulfill({ json: { data: [company], meta: { total: 1, current_page: 1, per_page: 15, last_page: 1 }, summary: {} } });
         });
         await page.goto('/backoffice/empresas');
-        await page.getByRole('button', { name: 'Editar empresa' }).click();
+        await clickRowAction(page.getByRole('button', { name: 'Editar empresa', includeHidden: true }));
         await requested;
         if (transition === 'bfcache') {
             await page.evaluate(() => {

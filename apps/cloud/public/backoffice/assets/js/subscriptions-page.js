@@ -2,7 +2,6 @@ import { createRecordsDrawer } from "./records-drawer.js";
 import { compact } from "./backoffice-pagination.js";
 
 const SUBSCRIPTIONS_PER_PAGE = 15;
-const ICONS_PATH = "/backoffice/assets/icons/";
 
 const STATUS_LABELS = {
     aguardando_pagamento: "Aguardando pagamento",
@@ -251,7 +250,7 @@ export function mount(root, context = {}) {
             <td class="backoffice-col--status" data-label="Status">${badge(subscription.status)}</td>
             <td class="backoffice-col--number" data-label="Vigência">${escapeHtml(formatDate(subscription.current_period_ends_at))}</td>
             <td class="backoffice-col--number" data-label="Valor"><strong>${escapeHtml(money(subscription.amount))}</strong>${subscription.has_active_free_benefit && subscription.base_amount !== null ? `<small>Preço-base: ${escapeHtml(money(subscription.base_amount))}</small>` : ""}</td>
-            <td class="backoffice-col--action" data-label="Ações"><button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action" type="button" data-subscription-id="${escapeHtml(subscription.id)}" aria-label="Ver detalhes da assinatura de ${escapeHtml(subscription.company_name || "empresa")}" title="Ver detalhes da assinatura"><img src="${ICONS_PATH}Folder-File--Streamline-Ultimate.png" alt="" /></button></td>
+            <td class="backoffice-col--action" data-label="Ações"><button class="fs-btn fs-table-action backoffice-row-action" type="button" data-subscription-id="${escapeHtml(subscription.id)}" aria-label="Ver detalhes da assinatura de ${escapeHtml(subscription.company_name || "empresa")}"><span>Ver detalhes</span></button></td>
         </tr>`).join("") : "";
         $("#subscription-table-summary").textContent = `${total.toLocaleString("pt-BR")} ${total === 1 ? "assinatura encontrada" : "assinaturas encontradas"}`;
         const from = total ? (currentPage - 1) * perPage + 1 : 0;
@@ -744,6 +743,8 @@ export function mount(root, context = {}) {
     // primeira página sem filtros e o foco vai para a busca, primeiro campo da barra.
     const syncClearFilters = () => {
         $("#subscription-filter-clear").hidden = !(state.query || state.status || state.productId);
+        // Os produtos do filtro chegam depois da página: a contagem vem do estado, não do campo.
+        window.BackofficeFilters?.sync($("#subscription-filter-form"), [state.status, state.productId].filter(Boolean).length);
     };
     const onFilterClear = () => {
         const filterForm = $("#subscription-filter-form");

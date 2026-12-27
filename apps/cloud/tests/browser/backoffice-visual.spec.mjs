@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { areas, expectNavigationAtRest, navigateByMenu } from './support/backoffice-navigation.mjs';
+import { clickRowAction } from './support/row-actions.mjs';
+import { applyFilters, openFilters } from './support/list-filters.mjs';
 
 const selectFokusOption = async (page, label, option) => {
     await page.getByRole('button', { name: label, exact: true }).click();
@@ -175,7 +177,7 @@ test('Assinaturas filtra por empresa, produto e status e consulta detalhes em dr
         await page.goto('/backoffice/assinaturas');
         await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'subscriptions');
         await expect(page.locator('#subscription-list tr')).toHaveCount(15);
-        await expect(page.locator('#subscription-list .fs-table-action img[src*="Folder-File--Streamline-Ultimate.png"]')).toHaveCount(15);
+        await expect(page.locator('#subscription-list .fs-table-action').filter({ hasText: 'Ver detalhes' })).toHaveCount(15);
         await expect(page.locator('#subscription-product option')).toHaveCount(3);
         await expect(page).toHaveScreenshot(`subscriptions-${name}.png`, { fullPage: true, animations: 'disabled', maxDiffPixelRatio: 0.08 });
 
@@ -186,9 +188,10 @@ test('Assinaturas filtra por empresa, produto e status e consulta detalhes em dr
         await expect(page.locator('#subscription-list tr')).toHaveCount(15);
 
         await page.getByLabel('Empresa ou produto').fill('Demonstração');
+        await openFilters(page);
         await page.locator('#subscription-product').selectOption('PRD_LAW');
         await page.locator('#subscription-status').selectOption('ativa');
-        await page.getByRole('button', { name: 'Filtrar' }).click();
+        await applyFilters(page);
         await expect(page.locator('#subscription-list tr')).toHaveCount(1);
         await expect(page.locator('#subscription-list')).toContainText('Empresa de Demonstração');
         await expect(page.locator('#subscription-pagination .fs-page-item.is-active')).toContainText('1');
@@ -544,13 +547,13 @@ test('Assinaturas comunica resultado vazio e falha de carregamento', async ({ pa
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'subscriptions');
     await expect(page.locator('#subscription-list tr')).toHaveCount(15);
     await page.getByLabel('Empresa ou produto').fill('empresa inexistente');
-    await page.getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page);
     await expect(page.locator('[data-fs-datatable-empty]')).toBeVisible();
     await expect(page.locator('#subscription-table-summary')).toHaveText('0 assinaturas encontradas');
     expect(await page.evaluate(() => new URL(location.href).searchParams.get('q'))).toBe('empresa inexistente');
 
     await page.getByLabel('Empresa ou produto').fill('erro');
-    await page.getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page);
     await expect(page.locator('[data-fs-datatable-error]')).toContainText('Serviço indisponível.');
     await expect(page.locator('[data-fs-datatable-loading]')).toBeHidden();
 });
@@ -729,11 +732,11 @@ test('drawer de empresas preserva largura, cards e alertas do contrato visual', 
                 const body = card.querySelector(':scope > .fs-card-body');
                 return body && body.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom + 1;
             }),
-            cardBodySpacing: cards.every((card) => card.querySelector(':scope > .fs-card-body.fs-u-mx-2.fs-u-mt-2.fs-u-mb-3')),
+            cardBodySpacing: cards.every((card) => getComputedStyle(card.querySelector(':scope > .fs-card-body')).padding === '14px 16px 16px'),
             rowSpacing: [...drawer.querySelectorAll('#company-form .fs-card-body > .fs-form-row')]
-                .every((row) => row.classList.contains('fs-u-mb-2')),
-            labelsHaveSpans: labels.every((label) => label.firstElementChild?.matches('span.fs-u-ml-2')),
-            labelsHaveSpacing: labels.every((label) => label.classList.contains('fs-u-mt-3')),
+                .every((row) => getComputedStyle(row).gap === '14px'),
+            labelsHaveSpans: labels.every((label) => label.firstElementChild?.matches('span')),
+            labelsHaveSpacing: labels.every((label) => getComputedStyle(label).margin === '0px'),
             labelsFitContent: labels.every((label) => getComputedStyle(label).width !== 'auto'),
             columnsDoNotGrow: formColumns.every((column) => getComputedStyle(column).flex === '0 1 auto'),
             controlsUseGoogleSans: controls.every((control) => getComputedStyle(control).fontFamily.includes('Google Sans')),
@@ -784,6 +787,7 @@ test('controles compartilhados preservam a cascata do Fokus Styles', async ({ pa
     await page.goto('/backoffice/produtos');
     await expect(page.locator('#product-pagination .fs-page-item.is-active .fs-page-link')).toHaveCount(1);
 
+    await openFilters(page);
     const beforeHover = await page.evaluate(() => {
         const filter = document.querySelector('#product-filter-form .fs-btn-outline-primary');
         const activePage = document.querySelector('#product-pagination .fs-page-item.is-active .fs-page-link');
@@ -831,10 +835,10 @@ test('produtos replica o contrato visual e mantém create, edit e view independe
         return {
             width: getComputedStyle(drawer).width,
             cards: drawer.querySelectorAll('#product-form > .fs-card.fs-card-panel').length,
-            labelsHaveSpans: labels.every((label) => label.firstElementChild?.matches('span.fs-u-ml-2')),
-            labelsHaveSpacing: labels.every((label) => label.classList.contains('fs-u-mt-3')),
+            labelsHaveSpans: labels.every((label) => label.firstElementChild?.matches('span')),
+            labelsHaveSpacing: labels.every((label) => getComputedStyle(label).margin === '0px'),
             cardBodySpacing: [...drawer.querySelectorAll('#product-form .fs-card-panel > .fs-card-body')]
-                .every((body) => body.matches('.fs-u-mx-2.fs-u-mt-2.fs-u-mb-3')),
+                .every((body) => getComputedStyle(body).padding === '14px 16px 16px'),
             controlsUseGoogleSans: controls.every((control) => getComputedStyle(control).fontFamily.includes('Google Sans')),
             textareaPadding: [...new Set(textareas.map((textarea) => `${getComputedStyle(textarea).paddingTop} ${getComputedStyle(textarea).paddingRight}`))],
             fieldWidths: {
@@ -857,14 +861,14 @@ test('produtos replica o contrato visual e mantém create, edit e view independe
 
     await page.locator('#product-drawer-close').click();
     await expect(page.locator('#product-drawer')).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Editar produto' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Editar produto', includeHidden: true })).toHaveCount(0);
     await page.route('**/api/backoffice/catalog/products', async (route) => {
         const response = await route.fetch();
         const data = await response.json();
         await route.fulfill({ response, json: { ...data, products: data.products.map((product) => ({ ...product, status: 'pausado' })) } });
     });
     await page.reload();
-    await page.getByRole('button', { name: 'Editar produto' }).click();
+    await clickRowAction(page.getByRole('button', { name: 'Editar produto', includeHidden: true }));
     await expect(page.locator('#product-drawer')).toHaveAttribute('data-mode', 'edit');
     await expect(page.locator('#product-drawer-title')).toHaveText('Editar dados do produto');
     await expect(page.locator('#product-form-submit')).toHaveText('Salvar alterações');
@@ -893,9 +897,9 @@ test('módulos replica o contrato visual, personalizações e estados do drawer'
         return {
             width: getComputedStyle(drawer).width,
             cards: drawer.querySelectorAll('#module-form > .fs-card.fs-card-panel').length,
-            labelsHaveSpans: labels.every((label) => label.firstElementChild?.matches('span.fs-u-ml-2')),
+            labelsHaveSpans: labels.every((label) => label.firstElementChild?.matches('span')),
             cardBodySpacing: [...drawer.querySelectorAll('#module-form .fs-card-panel > .fs-card-body')]
-                .every((body) => body.matches('.fs-u-mx-2.fs-u-mt-2.fs-u-mb-3')),
+                .every((body) => getComputedStyle(body).padding === '14px 16px 16px'),
             compactMultiSelects: [...drawer.querySelectorAll('#module-form select[multiple]')]
                 .every((select) => select.getAttribute('size') === '1'),
             textareaPadding: [...new Set(textareas.map((textarea) => getComputedStyle(textarea).padding))],
@@ -920,14 +924,14 @@ test('módulos replica o contrato visual, personalizações e estados do drawer'
     await expect(page.locator('#module-personalizations-drawer')).toBeHidden();
 
     await page.locator('#module-drawer-close').click();
-    await expect(page.getByRole('button', { name: 'Editar módulo' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Editar módulo', includeHidden: true })).toHaveCount(0);
     await page.route('**/api/backoffice/catalog', async (route) => {
         const response = await route.fetch();
         const data = await response.json();
         await route.fulfill({ response, json: { ...data, products: data.products.map((product) => ({ ...product, modules: product.modules.map((module) => ({ ...module, status: 'inativo', publication_state: 'pausado' })) })) } });
     });
     await page.reload();
-    await page.getByRole('button', { name: 'Editar módulo' }).click();
+    await clickRowAction(page.getByRole('button', { name: 'Editar módulo', includeHidden: true }));
     await expect(page.locator('#module-drawer')).toHaveAttribute('data-mode', 'edit');
     await expect(page.locator('#module-drawer-title')).toHaveText('Editar dados do módulo');
     await expect(page.locator('#module-form-submit')).toHaveText('Salvar alterações');
@@ -953,7 +957,7 @@ test('salvar alterações de módulo usa PATCH no módulo em edição', async ({
         await route.fulfill({ response, json: { ...data, products: data.products.map((product) => ({ ...product, modules: product.modules.map((module) => ({ ...module, status: 'inativo', publication_state: 'pausado' })) })) } });
     });
     await page.goto('/backoffice/modulos');
-    await page.getByRole('button', { name: 'Editar módulo' }).click();
+    await clickRowAction(page.getByRole('button', { name: 'Editar módulo', includeHidden: true }));
     await expect(page.locator('#module-drawer')).toHaveAttribute('data-mode', 'edit');
     await page.locator('#module-name').fill('Gestão de processos atualizada');
     await page.locator('#module-form-submit').click();
@@ -972,7 +976,7 @@ test('salvar alterações de produto usa PATCH no produto em edição', async ({
         await route.fulfill({ response, json: { ...data, products: data.products.map((product) => ({ ...product, status: 'pausado' })) } });
     });
     await page.goto('/backoffice/produtos');
-    await page.getByRole('button', { name: 'Editar produto' }).click();
+    await clickRowAction(page.getByRole('button', { name: 'Editar produto', includeHidden: true }));
     await expect(page.locator('#product-drawer')).toHaveAttribute('data-mode', 'edit');
     await page.locator('#product-name').fill('Fokus Law atualizado');
     await page.locator('#product-form-submit').click();
@@ -992,7 +996,7 @@ test('salvar alterações de plano usa PATCH no plano em edição', async ({ pag
         await route.fulfill({ response, json: data.map((plan) => ({ ...plan, status: 'inativo', publication_state: 'pausado' })) });
     });
     await page.goto('/backoffice/planos');
-    await page.getByRole('button', { name: 'Editar plano' }).click();
+    await clickRowAction(page.getByRole('button', { name: 'Editar plano', includeHidden: true }));
     await expect(page.locator('#plan-drawer')).toHaveAttribute('data-mode', 'edit');
     await page.locator('#plan-name').fill('Essencial atualizado');
     await page.locator('#plan-form-submit').dblclick();
@@ -1018,19 +1022,19 @@ for (const result of ['success', 'network-error']) {
             else await route.abort('failed');
         });
         await page.goto('/backoffice/planos');
-        await page.getByRole('button', { name: 'Editar plano' }).click();
+        await clickRowAction(page.getByRole('button', { name: 'Editar plano', includeHidden: true }));
         await page.locator('#plan-name').fill('Alteração sintética');
         await page.locator('#plan-form-submit').click();
         await expect.poll(() => requests).toBe(1);
         await page.evaluate(() => window.__backofficeRouter.navigate('companies'));
         await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'companies');
         await page.evaluate(() => window.__backofficeRouter.navigate('subscription-plans'));
-        await expect(page.getByRole('button', { name: 'Editar plano' })).toBeDisabled();
+        await expect(page.getByRole('button', { name: 'Editar plano', includeHidden: true })).toBeDisabled();
         await page.locator('#plan-form').evaluate((form) => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
         expect(requests).toBe(1);
         release();
         await expect(page.locator('#plans-message')).toContainText('Confira a situação do plano');
-        await expect(page.getByRole('button', { name: 'Editar plano' })).toBeDisabled();
+        await expect(page.getByRole('button', { name: 'Editar plano', includeHidden: true })).toBeDisabled();
         expect(requests).toBe(1);
         expect(pageErrors).toEqual([]);
     });
@@ -1048,12 +1052,12 @@ for (const operation of ['save', 'activate']) {
         await page.route(url, async (route) => { requests += 1; await route.fulfill({ status: 408, json: { message: 'Tempo esgotado.' } }); });
         await page.goto('/backoffice/planos');
         if (operation === 'save') {
-            await page.getByRole('button', { name: 'Editar plano' }).click();
+            await clickRowAction(page.getByRole('button', { name: 'Editar plano', includeHidden: true }));
             await page.locator('#plan-form-submit').click();
             await expect(page.locator('#plan-form-submit')).toBeDisabled();
             await page.locator('#plan-form').evaluate((form) => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
         } else {
-            await page.locator('#plan-list [data-plan-action="activate"]').click();
+            await clickRowAction(page.locator('#plan-list [data-plan-action="activate"]'));
             await expect(page.locator('#plan-list [data-plan-action="activate"]')).toBeDisabled();
         }
         await expect(page.locator('#plans-message')).toContainText('Confira a situação do plano');
@@ -1073,7 +1077,7 @@ test('salvar plano permite corrigir e reenviar após rejeição HTTP', async ({ 
         await route.fulfill({ status: 422, json: { message: 'Dados inválidos.' } });
     });
     await page.goto('/backoffice/planos');
-    await page.getByRole('button', { name: 'Editar plano' }).click();
+    await clickRowAction(page.getByRole('button', { name: 'Editar plano', includeHidden: true }));
     await page.locator('#plan-form-submit').click();
     await expect(page.locator('#plans-message')).toContainText('Dados inválidos');
     await expect(page.locator('#plan-form-submit')).toBeEnabled();
@@ -1133,7 +1137,7 @@ test('planos impedem ações repetidas enquanto a ativação está em andamento'
         await toast.getByRole('button', { name: 'Fechar mensagem' }).click();
     }
     await expect(toasts.locator('[data-toast-persistent="true"]')).toHaveCount(0);
-    await activate.click();
+    await clickRowAction(activate);
     await expect.poll(() => requests).toBe(2);
     release();
 });
@@ -1150,7 +1154,7 @@ test('planos sinalizam resultado incerto e bloqueiam nova ação até atualizaç
         await route.abort('failed');
     });
     await page.goto('/backoffice/planos');
-    await page.locator('#plan-list [data-plan-action="activate"]').click();
+    await clickRowAction(page.locator('#plan-list [data-plan-action="activate"]'));
     await expect(page.locator('#plans-message')).toContainText('Confira a situação do plano');
     await expect(page.locator('#plan-list [data-plan-action="activate"]')).toBeDisabled();
     await page.locator('#plan-search').fill('Essencial');
@@ -1176,7 +1180,7 @@ test('plano mantém bloqueio quando atualização após sucesso falha', async ({
         await route.fulfill({ json: { message: 'Plano ativado.' } });
     });
     await page.goto('/backoffice/planos');
-    await page.locator('#plan-list [data-plan-action="activate"]').click();
+    await clickRowAction(page.locator('#plan-list [data-plan-action="activate"]'));
     await expect(page.locator('#plans-message')).toContainText('Confira a situação do plano');
     await expect(page.locator('#plan-list [data-plan-action="activate"]')).toBeDisabled();
     expect(requests).toBe(1);
@@ -1200,7 +1204,7 @@ for (const result of ['success', 'network-error']) {
             else await route.abort('failed');
         });
         await page.goto('/backoffice/planos');
-        await page.locator('#plan-list [data-plan-action="activate"]').click();
+        await clickRowAction(page.locator('#plan-list [data-plan-action="activate"]'));
         await expect.poll(() => requests).toBe(1);
         await page.evaluate(() => window.__backofficeRouter.navigate('companies'));
         await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'companies');
@@ -1266,14 +1270,14 @@ test('planos replica o contrato visual, composição e estados do drawer', async
     await expect(page.locator('#plan-annual-price')).toHaveText('R$ 249,00');
 
     await page.locator('#plan-drawer-close').click();
-    await expect(page.getByRole('button', { name: 'Editar plano' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Editar plano', includeHidden: true })).toHaveCount(0);
     await page.route('**/api/backoffice/plans', async (route) => {
         const response = await route.fetch();
         const data = await response.json();
         await route.fulfill({ response, json: data.map((plan) => ({ ...plan, status: 'inativo', publication_state: 'pausado' })) });
     });
     await page.reload();
-    await page.getByRole('button', { name: 'Editar plano' }).click();
+    await clickRowAction(page.getByRole('button', { name: 'Editar plano', includeHidden: true }));
     await expect(page.locator('#plan-drawer')).toHaveAttribute('data-mode', 'edit');
     await expect(page.locator('#plan-form-submit')).toHaveText('Salvar alterações');
     await expect(page.locator('#plan-code')).toBeDisabled();
@@ -1391,6 +1395,7 @@ test('Vouchers filtra, pagina e consulta regras, resgates e reservas em drawer r
         await page.locator('#voucher-search').fill('Campanha visual 1');
         await expect(page.locator('#voucher-list tr')).toHaveCount(9);
         await page.locator('#voucher-search').fill('');
+        await openFilters(page);
         await page.locator('#voucher-product-filter').selectOption('PRD_VOUCHER_LAW');
         await page.locator('#voucher-type-filter').selectOption('trial_free');
         await page.locator('#voucher-status-filter').selectOption('expirada');
@@ -1398,7 +1403,7 @@ test('Vouchers filtra, pagina e consulta regras, resgates e reservas em drawer r
         await expect(page.locator('#voucher-list')).toContainText('CAMPANHA3');
         await page.locator('#voucher-type-filter').selectOption('');
         await page.locator('#voucher-status-filter').selectOption('');
-        await page.getByRole('button', { name: 'Filtrar' }).click();
+        await applyFilters(page);
 
         await page.locator('#voucher-search').fill('');
         await page.getByRole('button', { name: 'Próxima página' }).click();
@@ -1461,10 +1466,10 @@ test('Vouchers cria campanha e limita ações comerciais às permissões documen
     await page.goto('/backoffice/vouchers');
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'vouchers');
     await expect(page.getByRole('button', { name: 'Novo voucher' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Arquivar voucher' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Excluir voucher' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Pausar voucher' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Reativar voucher' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Arquivar voucher', includeHidden: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Excluir voucher', includeHidden: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Pausar voucher', includeHidden: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Reativar voucher', includeHidden: true })).toHaveCount(0);
     await page.getByRole('button', { name: 'Novo voucher' }).click();
     await expect(page.locator('#voucher-drawer')).toBeVisible();
     await page.locator('#voucher-name').fill('Campanha de boas-vindas');
@@ -1491,7 +1496,7 @@ test('Vouchers cria campanha e limita ações comerciais às permissões documen
     await expect(page.locator('#voucher-message')).toContainText('Voucher cadastrado.');
     await expect(page.locator('#voucher-list')).toContainText('Campanha de boas-vindas');
     await expect(page.locator('#voucher-drawer')).toBeHidden();
-    await page.getByRole('button', { name: 'Editar voucher' }).click();
+    await clickRowAction(page.locator('#voucher-list').getByRole('button', { name: 'Editar voucher', includeHidden: true }));
     await expect(page.locator('#voucher-drawer-title')).toHaveText('Editar voucher');
     await expect(page.locator('#voucher-form-submit')).toHaveText('Salvar alterações');
     await expect(page.locator('#voucher-view-panel')).toBeHidden();
@@ -1556,7 +1561,7 @@ test('Vouchers recupera última página após exclusão e cancela busca ao sair'
     await expect(page.locator('#voucher-list tr')).toHaveCount(15);
     await page.getByRole('button', { name: 'Próxima página' }).click();
     await expect(page.locator('#voucher-list')).toContainText('Voucher 15');
-    await page.getByRole('button', { name: 'Excluir voucher' }).click();
+    await clickRowAction(page.getByRole('button', { name: 'Excluir voucher', includeHidden: true }));
     await page.locator('#voucher-action-reason').fill('Teste de exclusão');
     await page.getByRole('button', { name: 'Confirmar exclusão' }).click();
     await expect(page.locator('#voucher-table-footer-summary')).toContainText('página 1 de 1');

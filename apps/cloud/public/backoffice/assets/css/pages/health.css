@@ -29,11 +29,6 @@ html[data-role="admin"] .health-views {
     align-items: center;
 }
 
-/* No computador, os cinco filtros da trilha e o botão ficam em uma linha só. */
-html[data-role="admin"] .health-page .backoffice-list-toolbar .fs-form-label.backoffice-list-field--search {
-    flex: 1 1 200px;
-}
-
 /* Linha aberta e os seus detalhes: a mesma cor, para se lerem juntas. */
 html[data-role="admin"] .health-events tbody tr:is([data-selected], .health-detail) > * {
     background: var(--backoffice-list-hover);
@@ -119,9 +114,6 @@ html[data-role="admin"] .health-notices .backoffice-col--primary small {
     }
     html[data-role="admin"] .health-notice {
         padding-inline: 16px;
-    }
-    html[data-role="admin"] .health-page .backoffice-list-toolbar .fs-form-label.backoffice-list-field--search {
-        flex-basis: 100%;
     }
     /* O selo "Falha" desce para a linha de baixo em vez de encostar em "Detalhes". */
     html[data-role="admin"] .health-events tbody tr > .backoffice-col--primary {

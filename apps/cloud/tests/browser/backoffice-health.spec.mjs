@@ -1,5 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { showAreaTabs } from './support/backoffice-navigation.mjs';
+import { openFilters } from './support/list-filters.mjs';
 
 const me = { id: 'PAD_ANA', name: 'Ana Souza', role: 'superadministrador', permissions: ['platform.audit.view_all', 'platform.audit.view_commercial', 'platform.companies.manage', 'platform.companies.view'] };
 const commercial = { id: 'PAD_BIA', name: 'Bia Lima', role: 'administrador_comercial', permissions: ['platform.audit.view_commercial', 'platform.companies.view'] };
@@ -77,6 +79,7 @@ const trailCalls = ({ asked }) => asked.filter((call) => call.startsWith('/audit
 test('saúde mostra o que parou, por serviço, unidade e rotina', async ({ page }) => {
     await open(page);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Saúde');
+    await showAreaTabs(page);
     await expect(page.getByRole('navigation', { name: 'Seções de Auditoria e saúde' }).getByRole('link')).toHaveText(['Saúde', 'Trilha de auditoria', 'Eventos do sistema']);
 
     const services = panel(page, 'Serviços');
@@ -182,6 +185,7 @@ test('os filtros da trilha vão ao servidor, ao endereço e à exportação', as
     const form = page.getByRole('search', { name: 'Filtrar a trilha' });
     await expect(form.getByLabel('Resultado')).toHaveCount(0);
     await form.getByLabel('Busca').fill('Ana');
+    await openFilters(form);
     await form.getByLabel('Tipo').selectOption('acessos');
     await form.getByLabel('Resultado').selectOption('falha');
     await form.getByLabel('De', { exact: true }).fill('2026-12-01');

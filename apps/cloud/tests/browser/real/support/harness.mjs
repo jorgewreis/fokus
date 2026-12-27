@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect } from '@playwright/test';
-import { navigateByMenu } from '../../support/backoffice-navigation.mjs';
+import { navigateByMenu, showAreaTabs } from '../../support/backoffice-navigation.mjs';
+import { applyFilters } from '../../support/list-filters.mjs';
 
 // Utilitários compartilhados pela suíte do backoffice com servidor real.
 export const BASE_URL = 'https://localhost:8443';
@@ -85,6 +86,7 @@ export async function gotoPayments(page) {
 }
 
 export async function openRefundsTab(page) {
+    await showAreaTabs(page);
     const listed = page.waitForResponse(isRefundList);
     await page.locator('.backoffice-list-tabs').getByRole('link', { name: 'Reembolsos' }).click();
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'refunds');
@@ -96,7 +98,7 @@ export async function filterRefunds(page, query) {
     const panel = page.locator('#billing-refunds-panel');
     await panel.getByLabel('Busca').fill(query);
     const listed = page.waitForResponse((response) => isRefundList(response) && new URL(response.url()).searchParams.get('q') === query);
-    await panel.getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(panel);
     await listed;
     await expect(page.locator('#billing-refunds-list tr')).toHaveCount(1);
 }

@@ -59,7 +59,7 @@ export function Support({ context }: { context: PageContext }) {
 
     return (
         <>
-            <AreaHeader context={context} area="Equipe e acessos" title="Suporte" description="Chamados, entradas no Law e pedidos de recuperação do segundo fator.">
+            <AreaHeader context={context} title="Suporte" description="Chamados, entradas no Law e pedidos de recuperação do segundo fator.">
                 <button ref={openRef} className="fs-btn fs-btn-primary" id="ticket-open" type="button" aria-expanded={opening !== false} onClick={() => { action.clear(); setOpening('ticket'); }}>
                     <img src="/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png" alt="" />Abrir chamado
                 </button>

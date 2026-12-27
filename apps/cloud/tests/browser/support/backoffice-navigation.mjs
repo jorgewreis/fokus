@@ -53,3 +53,9 @@ export async function expectNavigationAtRest(page, width) {
     await expect(areas(page)).toBeVisible();
     await expect(page.locator('[data-backoffice-panel-toggle]')).toHaveAttribute('aria-expanded', String(width >= 1280));
 }
+
+/** As abas da área só aparecem com o menu lateral recolhido ou no celular: aberto, ele já mostra as páginas (REI-941). */
+export async function showAreaTabs(page) {
+    const toggle = page.locator('[data-backoffice-panel-toggle]');
+    if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') === 'true') await toggle.press('Enter');
+}

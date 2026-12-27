@@ -10,7 +10,7 @@ export function Roles({ context }: { context: PageContext }) {
     const { data, error, retry } = useRequest<RolesResponse>(context, '/backoffice/admins/roles', 'Não foi possível carregar os papéis.');
     return (
         <>
-            <AreaHeader context={context} area="Equipe e acessos" title="Papéis" description="O que cada papel pode consultar e fazer no backoffice." />
+            <AreaHeader context={context} title="Papéis" description="O que cada papel pode consultar e fazer no backoffice." />
             {error ? <LoadError message={error} onRetry={retry} />
                 : !data ? <p className="backoffice-list-note" role="status">Carregando…</p> : <Matrix {...data} />}
         </>

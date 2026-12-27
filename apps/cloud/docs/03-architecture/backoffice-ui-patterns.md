@@ -98,7 +98,7 @@ oficial quando o conjunto de dados permitir.
 ## Página de lista
 
 Padrão das listagens do backoffice no visual do Fokus Law (REI-792, etapa 4b),
-na paleta carvão e couro. A primeira página migrada é Assinaturas
+em vidro com contorno âmbar (REI-941; ver "Vidro e âmbar"). A primeira página migrada é Assinaturas
 (`pages/subscriptions.html` e `assets/js/subscriptions-page.js`); a segunda é
 Pagamentos (`pages/pagamentos.html` e `assets/js/payments-page.js`), com três
 listas (Pagamentos, Reembolsos e Conciliação), uma por endereço; a terceira é Vouchers
@@ -136,10 +136,13 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
 │                                 a Visão geral do Catálogo mantém os três totais que já mostrava)
 ├── nav.fs-tabs.backoffice-list-tabs  só nas áreas com abas (Cobrança), vazia e com data-area-tabs; o router preenche
 └── section.backoffice-list-panel  aria-labelledby no título da lista
-    ├── .backoffice-list-panel__head    h2 (tabindex="-1"), subtítulo e contagem (__count, mono)
+    ├── h2.backoffice-list-panel__title  visualmente oculto (tabindex="-1"): leitor de tela e destino do foco
     ├── form.fs-filter-form.backoffice-list-toolbar  role="search" e aria-label
-    │   ├── label.fs-form-label.backoffice-list-field[--search|--date] > span + controle
-    │   └── .backoffice-list-toolbar__actions  Filtrar (outline) e Limpar filtros (.backoffice-btn-ghost, hidden sem filtro ativo)
+    │   ├── label.fs-form-label.backoffice-list-field.backoffice-list-field--search
+    │   ├── button.backoffice-filters-toggle[data-filters-toggle]  "Filtros", aria-expanded, contagem dos aplicados
+    │   ├── Limpar filtros                (.backoffice-btn-ghost, hidden sem filtro ativo)
+    │   ├── .backoffice-list-panel__count  contagem da lista (mono)
+    │   └── .backoffice-list-filters[hidden]  demais campos (backoffice-list-field[--date]) e Aplicar (outline)
     ├── .fs-table-responsive.fs-datatable.backoffice-data-table[data-fs="datatable"]
     │   ├── table.fs-table.fs-table-records   aria-labelledby no h2
     │   │   ├── thead th[scope="col"]        coluna de ação com rótulo visualmente oculto
@@ -152,12 +155,23 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
 
 ### Regras
 
-- **Cabeçalho**: título, uma linha de descrição e no máximo uma ação principal.
+- **Cabeçalho**: título, uma linha de descrição e no máximo uma ação principal,
+  sempre à direita do título. Não há rótulo da área acima do título: a barra
+  superior diz a área e a página.
+- **Título do quadro**: quando ele só repetiria o da página (listas de registros),
+  o `h2` leva `fs-u-visually-hidden` e a contagem fica na barra da lista. O título
+  continua no DOM para leitores de tela e como destino do foco.
   O texto de apoio usa `--color-umber-700` (não o cinza `#909090` do Fokus
   Styles, que fica abaixo de 4,5:1 no fundo creme).
-- **Filtros**: todo campo tem rótulo visível; a ordem do Tab é a ordem visual
-  (busca, selects, datas, Filtrar, Limpar filtros). Campo de data usa
-  `backoffice-list-field--date`, mais estreito que um select. Filtrar grava os
+- **Filtros** (REI-941): a busca fica à vista e os demais campos começam recolhidos no
+  botão "Filtros", para a lista vir logo abaixo do título. `assets/js/list-filters.js`
+  abre e recolhe, e abre sozinho quando um campo recolhido é inválido; a página chama
+  `BackofficeFilters.sync(form)` ao aplicar, limpar ou restaurar os filtros, e o botão
+  mostra quantos estão aplicados. Nas páginas em React, a mesma barra é `ListToolbar`.
+  Sem outros filtros, a barra tem só a busca e "Buscar". A busca tem rótulo só para
+  leitor de tela; os demais campos, rótulo visível. A ordem do Tab é busca, Filtros,
+  Limpar filtros, campos e Aplicar. Campo de data usa
+  `backoffice-list-field--date`, mais estreito que um select. Aplicar grava os
   filtros na URL com `history.replaceState`; Limpar filtros só aparece com algum
   filtro ativo, zera campos, URL e página e devolve o foco à busca.
   Pagamentos, Reembolsos e Conciliação também levam à URL a página da lista e o
@@ -170,34 +184,40 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   preenchida. No Catálogo nenhuma
   página levava os filtros à URL e nenhuma passa a levar: Produtos e Módulos
   filtram na memória enquanto se digita ou se troca o select, Planos ao digitar e
-  ao clicar em Filtrar, e Interessados consulta o servidor só ao clicar em
-  Filtrar. Em Interessados, o aviso do índice de produtos e "Produtos anteriores"
+  ao clicar em Aplicar, e Interessados consulta o servidor só ao clicar em
+  Aplicar. Em Interessados, o aviso do índice de produtos e "Produtos anteriores"
   e "Mais produtos" ficam numa linha de dica (`.backoffice-list-toolbar__hint`)
   depois das ações, na mesma ordem do Tab.
-- **Abas da área**: em Cobrança, `nav.fs-tabs.backoffice-list-tabs` fica entre
+- **Abas da área**: `nav.fs-tabs.backoffice-list-tabs.backoffice-area-nav` fica entre
   o cabeçalho e o conteúdo e repete as páginas da área no menu, como controle
-  segmentado do Law (página aberta preenchida em carvão, texto branco). São
+  segmentado do Law (página aberta preenchida em âmbar). Só aparece com o menu
+  lateral recolhido ou no celular; com ele aberto, as páginas já estão lá. São
   links com endereço próprio, não abas ARIA: a página aberta tem
   `aria-current="page"`, o Tab passa por todas e abrir em outra guia funciona. O
   fragmento traz só o `<nav data-area-tabs>` vazio; o router o preenche a partir
   do registro, só com o que o perfil pode abrir. Depois do clique, o foco vai
-  para a mesma aba na página nova. Elas não rolam (a rolagem cortaria o anel de
-  foco): abaixo de 760px ocupam a largura toda e, se faltar espaço, quebram
-  linha. Em cores forçadas a aba da página aberta ganha contorno.
-- **Números do topo**: `dl.backoffice-metrics` com `div.backoffice-metric`, uma
-  coluna no celular, duas no tablet e quatro na tela larga.
+  para a mesma aba na página nova. Abaixo de 760px ficam em uma linha só, que
+  desliza para o lado e abre com a página atual à vista; o anel de foco é interno,
+  porque a rolagem cortaria o externo. Em cores forçadas a aba da página aberta ganha contorno.
+- **Celular**: título e ação principal na mesma linha, sem a descrição. Com mais de uma
+  ação, elas descem para a linha de baixo.
+- **Nome da página**: o título é o mesmo rótulo do menu (Interessados, Planos).
+- **Formulário no drawer**: seções `.fs-card.fs-card-panel` sem faixa no título; o
+  espaçamento e a largura dos campos vêm de `components/list-page.css`. Não use
+  `fs-u-m*` nem `fs-u-gap-*` ali: os utilitários do Fokus Styles são `!important`.
+- **Números do topo**: `dl.backoffice-metrics` com `div.backoffice-metric`, duas
+  colunas no celular e no tablet e quatro na tela larga.
 - **Tabela**: cabeçalho fixo no rolar da página (`position: sticky` no `th`;
   por isso o painel não usa `overflow: hidden` e a tabela não tem rolagem
   própria), linhas com hover e `:focus-within`, números em JetBrains Mono, a
-  coluna principal como `<th scope="row">`. A ação da linha é um botão de
-  ícone de 32px com `aria-label` que diz a ação e o registro ("Ver detalhes da
-  assinatura de Empresa X") e um PNG do Streamline com `alt=""`; a dica
-  (`title`) mostra só a ação. Com mais de uma ação por linha (Vouchers: ver,
-  editar, pausar, reativar, arquivar, excluir), a célula é
-  `td.backoffice-col--actions` e os botões ficam em `.backoffice-row-actions`,
-  lado a lado; no cartão a célula vira o par "Ações" com os botões quebrando
-  linha. Depois de uma ação que redesenha a lista, o foco vai para o botão
-  equivalente da mesma linha (pausar devolve o foco a Reativar). Carimbos de data e
+  coluna principal como `<th scope="row">`. As ações da linha saem de
+  `assets/js/row-actions.js` e têm o nome escrito: a primeira (ver os dados) fica
+  à vista e as outras vão para o menu "Mais ações", um popover nativo dentro da
+  própria célula (`td.backoffice-col--actions` com `.backoffice-row-actions`). O
+  `aria-label` completa a ação com o registro ("Ver detalhes da assinatura de
+  Empresa X"). O menu fecha com Esc, clique fora ou ao escolher; o foco vai para
+  "Mais ações", de onde diálogos e gavetas o devolvem. Depois de uma ação que
+  redesenha a lista, o foco volta à mesma linha (`rowFocusTarget`). Carimbos de data e
   hora vão em `td.backoffice-col--number` (JetBrains Mono); fora de uma coluna, como o
   código do registro nos detalhes da Trilha de auditoria, o valor leva `.backoffice-mono`. Em Empresas
   qualquer redesenho (ação, filtro, atualização silenciosa depois de uma operação
@@ -345,7 +365,7 @@ A guarda de saída do router (`router.setLeaveGuard(guarda)`) deve devolver a
 resposta da primitiva: `confirmLeave()` converte o resultado em booleano e só
 sai da página com `true`. Os estilos ficam em
 `public/backoffice/assets/css/components/dialog.css`, com os tokens da paleta
-carvão e couro, foco âmbar de 3px (`--admin-signal`), animação apenas sem
+do admin, foco âmbar de 3px (`--admin-signal`), animação apenas sem
 movimento reduzido e bordas visíveis em cores forçadas.
 
 Diálogos com campos (motivo, valor, justificativa) continuam como `fs-modal`
@@ -410,7 +430,12 @@ A navegação segue o Fokus Law:
   abre um `<dialog>` com todas as áreas e páginas; Esc, "Fechar" ou clique no
   fundo fecham e o foco volta ao botão. O cabeçalho fica fixo no topo ao rolar.
 
-O nome acima do título de cada página é o da área dela no menu.
+- **Barra superior**: diz onde a pessoa está (área, página que contém a aberta e a
+  própria página, tiradas do registro), a busca, a data e os avisos. No celular
+  traz a marca e a busca, fixa no topo.
+- **Conta da pessoa**: um cartão só (`[data-backoffice-account]`), com nome,
+  perfil, tema e Sair. Fica no menu lateral, abaixo da marca; no celular,
+  `backoffice-shell.js` o leva para o alto do menu do cabeçalho.
 
 Área sem página acessível ao perfil não aparece. Página que o perfil não pode
 abrir não é desenhada; o endereço direto mostra "Você não tem acesso a esta
@@ -422,7 +447,7 @@ superadministrador, administrador comercial e um perfil só com
 `platform.access`.
 
 Os estilos ficam em `public/backoffice/assets/css/layout/navigation.css`, com
-os tokens `--bo-sidebar-*` da paleta carvão e couro (ver "Temas claro e
+os tokens `--bo-sidebar-*` (ver "Temas claro e
 escuro") e foco âmbar de 3px (`--admin-signal`). Ícones do menu são PNGs Streamline com `alt=""`.
 
 ### Paleta de comandos
@@ -446,16 +471,24 @@ declaradas em `commands`, um "ir para" por página do menu e os registros de
 ## Temas claro e escuro
 
 O admin tem tema claro e escuro (REI-792, etapa 6). O padrão segue
-`prefers-color-scheme`; o menu da conta, no cabeçalho, oferece **Claro**,
+`prefers-color-scheme`; o menu da conta oferece **Claro**,
 **Escuro** e **Sistema**, e a escolha fica no `localStorage`.
+
+### Vidro e âmbar
+
+O desenho é o do Fokus Law (vidro, contorno neon, reflexo diagonal), em âmbar. A
+receita de superfície está só em `layout/glass.css`, com os tokens `--bo-glass-*`,
+`--bo-neon*`, `--bo-halo` e `--bo-wash`: uma superfície nova entra nas listas de
+seletores dela, sem definir fundo, borda ou sombra própria. A barra do celular é
+opaca, porque o conteúdo rola por baixo.
 
 ### Tokens
 
 - Toda cor de tela sai de um token semântico `--bo-*`, declarado uma vez em
   `public/backoffice/assets/css/themes/theme.css` (bloco
-  `html[data-role="admin"]`) como `light-dark(claro, escuro)`. O valor claro é
-  o que o admin já usava; o escuro é oklch na matiz 64 (couro), com croma baixo.
-  Nada de roxo, e a matiz não é a do Fokus Law.
+  `html[data-role="admin"]`) como `light-dark(claro, escuro)`. O claro é
+  o âmbar escolhido por Jorge em 27/12/2026 (REI-941); o escuro é oklch na matiz 64, com croma baixo.
+  Nada de roxo: a cor é o que distingue o Admin do Fokus Law, já que o desenho é o mesmo.
 - `color-scheme` vem do `data-theme` do `<html>`
   (`html[data-theme="dark"] { color-scheme: dark }`); é isso que escolhe o
   lado do `light-dark()`. Controles nativos (select, scrollbar) acompanham.
@@ -464,7 +497,7 @@ O admin tem tema claro e escuro (REI-792, etapa 6). O padrão segue
   texto (`--bo-ink`, `-emphasis`, `-body`, `-soft`, `-muted`, `-subtle`,
   `-disabled`, `-neutral`, `-neutral-soft`, `-gray`), linhas (`--bo-line`,
   `-soft`, `-header`, `-neutral`, `-gray`, `-hairline`), linha de controle
-  (`--bo-control-line`, `-strong`), acento couro (`--bo-accent`, `-strong`,
+  (`--bo-control-line`, `-strong`), acento âmbar (`--bo-accent`, `-strong`,
   `-soft`, `--bo-on-accent`), ação (`--bo-primary`, `--bo-on-primary`,
   `--bo-secondary`, `--bo-on-secondary`), foco (`--bo-focus`, âmbar #ED9B33
   nos dois temas, com `--bo-focus-keyline`), navegação (`--bo-sidebar-*`),
@@ -526,47 +559,49 @@ foco, basta o âmbar ou o contorno atingir 3:1. Tabela gerada com
 
 | Uso | Mínimo | Claro | Escuro |
 | --- | --- | --- | --- |
-| Texto principal na tela | 4.5:1 | 16.27:1 (#1a1714 / #f7f4ef) | 15.02:1 (#efeae4 / #191714) |
+| Texto principal na tela | 4.5:1 | 16.57:1 (#1a1714 / #fbf6ec) | 15.19:1 (#efeae4 / #1a1510) |
+| Texto principal no ponto mais forte do fundo | 4.5:1 | 14.15:1 (#1a1714 / #f4e3c6) | 11.14:1 (#efeae4 / #412b13) |
+| Descrição da página no ponto mais forte do fundo | 4.5:1 | 6.55:1 (#5a4c3f / #f4e3c6) | 7.59:1 (#ccc2b8 / #412b13) |
 | Texto principal na superfície | 4.5:1 | 17.85:1 (#1a1714 / #ffffff) | 13.43:1 (#efeae4 / #25211d) |
-| Texto principal em linha sob o ponteiro | 4.5:1 | 16.41:1 (#1a1714 / #f7f5f3) | 12.05:1 (#efeae4 / #2e2925) |
-| Texto de ênfase no cabeçalho | 4.5:1 | 14.33:1 (#2c2620 / #fbfaf8) | 12.96:1 (#e8e2da / #211d1a) |
+| Texto principal em linha sob o ponteiro | 4.5:1 | 16.57:1 (#1a1714 / #fbf6ec) | 12.06:1 (#efeae4 / #2f2923) |
+| Texto de ênfase no cabeçalho | 4.5:1 | 14.49:1 (#2c2620 / #fffbf4) | 12.97:1 (#e8e2da / #231d17) |
 | Texto de corpo na superfície | 4.5:1 | 11.54:1 (#42372f / #ffffff) | 10.79:1 (#dbd3cb / #25211d) |
 | Texto secundário (ink-soft) na superfície | 4.5:1 | 8.27:1 (#5a4c3f / #ffffff) | 9.15:1 (#ccc2b8 / #25211d) |
-| Texto secundário (ink-soft) no fundo da lista | 4.5:1 | 7.60:1 (#5a4c3f / #f7f5f3) | 10.02:1 (#ccc2b8 / #1c1916) |
+| Texto secundário (ink-soft) no fundo da lista | 4.5:1 | 7.74:1 (#5a4c3f / #fbf7ef) | 10.02:1 (#ccc2b8 / #1d1814) |
 | Texto apagado (ink-muted) na superfície | 4.5:1 | 6.03:1 (#706051 / #ffffff) | 7.98:1 (#c2b5a9 / #25211d) |
-| Texto apagado (ink-muted) em superfície suave | 4.5:1 | 5.55:1 (#706051 / #f7f5f3) | 7.16:1 (#c2b5a9 / #2e2925) |
+| Texto apagado (ink-muted) em superfície suave | 4.5:1 | 5.60:1 (#706051 / #fbf6ec) | 7.16:1 (#c2b5a9 / #2f2923) |
 | Texto sutil (ink-subtle) na superfície | 4.5:1 | 4.80:1 (#816f5f / #ffffff) | 6.92:1 (#b6a89c / #25211d) |
-| Texto sutil (ink-subtle) no cabeçalho | 4.5:1 | 4.60:1 (#816f5f / #fbfaf8) | 7.21:1 (#b6a89c / #211d1a) |
-| Cartão de métrica: legenda (ink-muted) | 4.5:1 | 5.55:1 (#706051 / #f7f5f3) | 7.16:1 (#c2b5a9 / #2e2925) |
-| Cartão de métrica: valor | 4.5:1 | 13.74:1 (#2c2620 / #f7f5f3) | 11.16:1 (#e8e2da / #2e2925) |
-| Título neutro no painel | 4.5:1 | 13.97:1 (#252525 / #f7f4ef) | 14.58:1 (#ebe7e2 / #191714) |
+| Texto sutil (ink-subtle) no cabeçalho | 4.5:1 | 4.66:1 (#816f5f / #fffbf4) | 7.21:1 (#b6a89c / #231d17) |
+| Cartão de métrica: legenda (ink-muted) | 4.5:1 | 5.60:1 (#706051 / #fbf6ec) | 7.16:1 (#c2b5a9 / #2f2923) |
+| Cartão de métrica: valor | 4.5:1 | 13.87:1 (#2c2620 / #fbf6ec) | 11.17:1 (#e8e2da / #2f2923) |
+| Título neutro no painel | 4.5:1 | 14.23:1 (#252525 / #fbf6ec) | 14.74:1 (#ebe7e2 / #1a1510) |
 | Título neutro em cartão | 4.5:1 | 15.20:1 (#252525 / #fefefe) | 12.84:1 (#ebe7e2 / #26221e) |
-| Subtítulo neutro no painel | 4.5:1 | 5.50:1 (#706051 / #f7f4ef) | 8.32:1 (#bbafa4 / #191714) |
+| Subtítulo neutro no painel | 4.5:1 | 5.60:1 (#706051 / #fbf6ec) | 8.41:1 (#bbafa4 / #1a1510) |
 | Subtítulo neutro em cartão | 4.5:1 | 5.98:1 (#706051 / #fefefe) | 7.33:1 (#bbafa4 / #26221e) |
 | Texto cinza legado em fundo cinza | 4.5:1 | 4.80:1 (#686868 / #eeeeee) | 7.04:1 (#c2bcb7 / #33302c) |
-| Acento couro como texto na tela | 4.5:1 | 5.50:1 (#706051 / #f7f4ef) | 8.28:1 (#c6ac94 / #191714) |
-| Acento couro forte como texto na superfície | 4.5:1 | 8.27:1 (#5a4c3f / #ffffff) | 8.52:1 (#d1b9a4 / #25211d) |
-| Avatar: iniciais sobre couro claro | 4.5:1 | 12.50:1 (#2c2620 / #eeeae7) | 9.87:1 (#e8e2da / #37322d) |
-| Selo neutro | 4.5:1 | 9.65:1 (#42372f / #eeeae7) | 8.56:1 (#dbd3cb / #37322d) |
-| Botão primário: texto | 4.5:1 | 14.94:1 (#ffffff / #2c2620) | 12.06:1 (#1a1613 / #e1d1c0) |
-| Botão primário: limite contra a superfície | 3:1 | 14.94:1 (#2c2620 / #ffffff) | 10.77:1 (#e1d1c0 / #25211d) |
-| Botão secundário: texto | 4.5:1 | 6.03:1 (#ffffff / #706051) | 8.29:1 (#1a1613 / #c4ac97) |
-| Passo selecionado: texto sobre couro | 4.5:1 | 7.60:1 (#f7f5f3 / #5a4c3f) | 9.53:1 (#1a1613 / #d1b9a4) |
+| Acento âmbar como texto na tela | 4.5:1 | 4.82:1 (#a15c00 / #fbf6ec) | 9.56:1 (#e7b375 / #1a1510) |
+| Acento âmbar forte como texto na superfície | 4.5:1 | 7.35:1 (#7f4900 / #ffffff) | 9.70:1 (#efc189 / #25211d) |
+| Avatar: iniciais sobre âmbar | 4.5:1 | 5.19:1 (#ffffff / #a15c00) | 10.23:1 (#1a1510 / #f0b871) |
+| Selo neutro | 4.5:1 | 7.13:1 (#5a4a37 / #f3eadb) | 8.57:1 (#ddd2c7 / #3a3129) |
+| Botão primário: texto | 4.5:1 | 5.19:1 (#ffffff / #a15c00) | 10.23:1 (#1a1510 / #f0b871) |
+| Botão primário: limite contra a superfície | 3:1 | 5.19:1 (#a15c00 / #ffffff) | 9.04:1 (#f0b871 / #25211d) |
+| Botão secundário: texto | 4.5:1 | 7.35:1 (#ffffff / #7f4900) | 8.85:1 (#1a1613 / #d9af7f) |
+| Passo selecionado: texto sobre âmbar | 4.5:1 | 7.13:1 (#fffbf4 / #7f4900) | 10.97:1 (#1a1510 / #efc189) |
 | Linha de controle (campo) na superfície | 3:1 | 4.80:1 (#816f5f / #ffffff) | 4.04:1 (#8b7d71 / #25211d) |
-| Linha de controle (campo) em superfície suave | 3:1 | 4.42:1 (#816f5f / #f7f5f3) | 3.62:1 (#8b7d71 / #2e2925) |
+| Linha de controle (campo) em superfície suave | 3:1 | 4.46:1 (#816f5f / #fbf6ec) | 3.63:1 (#8b7d71 / #2f2923) |
 | Foco (âmbar ou contorno) na superfície | 3:1 | 17.85:1 (#1a1714 / #ffffff) | 7.12:1 (#ed9b33 / #25211d) |
-| Foco (âmbar ou contorno) na tela | 3:1 | 16.27:1 (#1a1714 / #f7f4ef) | 7.97:1 (#ed9b33 / #191714) |
-| Foco (âmbar ou contorno) em superfície suave | 3:1 | 16.41:1 (#1a1714 / #f7f5f3) | 6.39:1 (#ed9b33 / #2e2925) |
-| Foco âmbar na navegação | 3:1 | 6.64:1 (#ed9b33 / #2c2620) | 8.14:1 (#ed9b33 / #181411) |
+| Foco (âmbar ou contorno) na tela | 3:1 | 16.57:1 (#1a1714 / #fbf6ec) | 8.06:1 (#ed9b33 / #1a1510) |
+| Foco (âmbar ou contorno) em superfície suave | 3:1 | 16.57:1 (#1a1714 / #fbf6ec) | 6.40:1 (#ed9b33 / #2f2923) |
+| Foco (âmbar ou contorno) na navegação | 3:1 | 17.00:1 (#1a1714 / #fdf9f1) | 7.23:1 (#ed9b33 / #251f1a) |
 | Contorno do anel contra o âmbar | 3:1 | 7.94:1 (#1a1714 / #ed9b33) | 8.63:1 (#0f0d0b / #ed9b33) |
-| Foco do cabeçalho (fs-focus-color) na superfície | 3:1 | 14.33:1 (#2c2620 / #fbfaf8) | 11.22:1 (#e1d1c0 / #211d1a) |
-| Linha do gráfico na superfície | 3:1 | 6.03:1 (#706051 / #ffffff) | 7.40:1 (#c6ac94 / #25211d) |
-| Navegação: área aberta | 4.5:1 | 9.58:1 (#f7f5f3 / #443f39) | 11.73:1 (#f2f0ed / #322f2c) |
-| Navegação: nome do sistema | 4.5:1 | 13.74:1 (#f7f5f3 / #2c2620) | 16.05:1 (#f2f0ed / #181411) |
-| Navegação: link do menu | 4.5:1 | 12.50:1 (#eeeae7 / #2c2620) | 13.78:1 (#e4dfda / #181411) |
-| Navegação: texto de apoio | 4.5:1 | 8.02:1 (#c7bcb3 / #2c2620) | 9.44:1 (#c2b9b0 / #181411) |
-| Navegação: link sob o ponteiro | 4.5:1 | 10.21:1 (#f7f5f3 / #403b35) | 12.47:1 (#f2f0ed / #2d2a27) |
-| Navegação: item ativo | 4.5:1 | 16.41:1 (#1a1714 / #f7f5f3) | 13.77:1 (#181411 / #e6ded8) |
+| Foco do cabeçalho (fs-focus-color) na superfície | 3:1 | 5.03:1 (#a15c00 / #fffbf4) | 9.42:1 (#f0b871 / #231d17) |
+| Linha do gráfico na superfície | 3:1 | 5.19:1 (#a15c00 / #ffffff) | 8.45:1 (#e7b375 / #25211d) |
+| Navegação: área aberta | 4.5:1 | 17.85:1 (#1a1714 / #ffffff) | 10.75:1 (#f3efec / #3d332b) |
+| Navegação: nome do sistema | 4.5:1 | 17.00:1 (#1a1714 / #fdf9f1) | 14.25:1 (#f3efec / #251f1a) |
+| Navegação: link do menu | 4.5:1 | 10.99:1 (#42372f / #fdf9f1) | 12.23:1 (#e5ded9 / #251f1a) |
+| Navegação: texto de apoio | 4.5:1 | 5.74:1 (#706051 / #fdf9f1) | 8.38:1 (#c3b8af / #251f1a) |
+| Navegação: link sob o ponteiro | 4.5:1 | 15.17:1 (#1a1714 / #f9ebd6) | 10.08:1 (#f3efec / #463725) |
+| Navegação: item ativo | 4.5:1 | 17.85:1 (#1a1714 / #ffffff) | 10.75:1 (#f3efec / #3d332b) |
 | Sucesso: selo de status | 4.5:1 | 7.34:1 (#076042 / #edfff8) | 8.30:1 (#80daac / #153223) |
 | Sucesso: aviso de formulário | 4.5:1 | 5.27:1 (#06754e / #e8f9f3) | 8.32:1 (#80daac / #282e26) |
 | Sucesso: status de assinatura (painel) | 4.5:1 | 5.31:1 (#28734b / #eef8f1) | 8.30:1 (#80daac / #153223) |
@@ -583,8 +618,8 @@ foco, basta o âmbar ou o contorno atingir 3:1. Tabela gerada com
 | Informação: aviso de formulário | 4.5:1 | 5.61:1 (#00699e / #f0f9ff) | 8.13:1 (#98cceb / #162e3c) |
 | Diálogo: título | 4.5:1 | 17.85:1 (#1a1714 / #ffffff) | 13.43:1 (#efeae4 / #25211d) |
 | Diálogo: borda de perigo | 3:1 | 4.06:1 (#fc0606 / #ffffff) | 5.17:1 (#ea6a64 / #25211d) |
-| Diálogo: borda padrão (couro) | 3:1 | 8.27:1 (#5a4c3f / #ffffff) | 8.52:1 (#d1b9a4 / #25211d) |
-| Gaveta: rótulo em superfície suave | 4.5:1 | 5.55:1 (#706051 / #f7f5f3) | 7.16:1 (#c2b5a9 / #2e2925) |
+| Diálogo: borda padrão (âmbar) | 3:1 | 7.35:1 (#7f4900 / #ffffff) | 9.70:1 (#efc189 / #25211d) |
+| Gaveta: rótulo em superfície suave | 4.5:1 | 5.60:1 (#706051 / #fbf6ec) | 7.16:1 (#c2b5a9 / #2f2923) |
 | Marcador de atividade: criação | 3:1 | 4.68:1 (#18845b / #ffffff) | 6.35:1 (#44b782 / #25211d) |
 | Marcador de atividade: pausa | 3:1 | 3.96:1 (#ab7523 / #ffffff) | 7.33:1 (#e1a447 / #25211d) |
 | Marcador de atividade: exclusão | 3:1 | 5.07:1 (#c53d4b / #ffffff) | 5.17:1 (#ea6a64 / #25211d) |
@@ -596,14 +631,14 @@ foco, basta o âmbar ou o contorno atingir 3:1. Tabela gerada com
 | Fokus Styles: alerta de erro | 4.5:1 | 12.35:1 (#4e0d0e / #fce2e0) | 7.41:1 (#f8a49d / #41211e) |
 | Fokus Styles: dica (tooltip) | 4.5:1 | 17.85:1 (#ffffff / #1a1714) | 15.03:1 (#1a1613 / #efeae4) |
 | Fokus Styles: botão de perigo | 4.5:1 | 5.13:1 (#ffffff / #cc3335) | 5.79:1 (#1a1613 / #ea6a64) |
-| Selo fs-badge-soft-primary | 4.5:1 | 12.65:1 (#221e19 / #e1e1e0) | 8.60:1 (#e9dfd4 / #403934) |
-| Selo fs-badge-soft-secondary | 4.5:1 | 9.47:1 (#41382f / #ebe9e7) | 7.94:1 (#dccec1 / #3b342e) |
+| Selo fs-badge-soft-primary | 4.5:1 | 8.97:1 (#57360b / #f2e8db) | 8.24:1 (#f0d4b0 / #423629) |
+| Selo fs-badge-soft-secondary | 4.5:1 | 10.18:1 (#472e0b / #ede6db) | 8.03:1 (#e5d0b6 / #3e352a) |
 | Selo fs-badge-soft-success | 4.5:1 | 5.92:1 (#146b32 / #ddf9e7) | 7.60:1 (#a2d3b8 / #2a362b) |
 | Selo fs-badge-soft-warning | 4.5:1 | 5.46:1 (#7f5f22 / #fef5e2) | 7.86:1 (#e9cb9d / #3f3323) |
 | Selo fs-badge-soft-danger | 4.5:1 | 9.03:1 (#6a2423 / #f8e2e3) | 7.17:1 (#edb1ab / #412b27) |
 | Selo fs-badge-soft-info | 4.5:1 | 9.56:1 (#0e3c52 / #dbeaf1) | 7.71:1 (#b3cfdd / #2f3437) |
 
-76 pares de tokens atendem ao WCAG AA nos temas claro e escuro.
+78 pares de tokens atendem ao WCAG AA nos temas claro e escuro.
 
 ## Processo para novas páginas
 
@@ -658,7 +693,7 @@ das próximas são as mesmas:
   tokens e ícones são os mesmos das demais páginas. Páginas da mesma área podem dividir
   o módulo e o fragmento, como as duas do Catálogo: `context.page` diz qual delas abrir.
 - O cabeçalho com as abas da área é `AreaHeader`, e o aviso do resultado de uma ação é
-  `Alert`, e o filtro de um toque com a contagem é `FilterButton`, todos em
+  `Alert`, e o filtro de um toque com a contagem é `FilterButton`, e a barra da lista é `ListToolbar`, todos em
   `shared/parts.tsx`. As classes que mais de uma página usa (campo com
   rótulo, link, filtros, colunas, linha do tempo, pares de rótulo e valor e matriz) ficam em
   `components/list-page.css`, com o prefixo `backoffice-`; a folha da página traz só o que é dela.

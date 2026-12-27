@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { applyFilters } from '../support/list-filters.mjs';
 import {
     api, confirmRefundAction, credentials, gotoPayments, isRefundList, openAs, openRefundDetail, openRefundsTab, stubCalls,
 } from './support/harness.mjs';
@@ -16,7 +17,7 @@ test('reembolso parcial passa por solicitação, aprovação e execução com pe
     await gotoPayments(page);
     const paymentsPanel = page.locator('#billing-payments-panel');
     await paymentsPanel.getByLabel('Busca').fill(payment.provider_payment_id);
-    await paymentsPanel.getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(paymentsPanel);
     await expect(page.locator('#billing-payments-list tr')).toHaveCount(1);
     await page.locator('#billing-payments-list').getByRole('button', { name: 'Ver detalhes do pagamento' }).click();
     await expect(page.locator('#billing-drawer')).toBeVisible();

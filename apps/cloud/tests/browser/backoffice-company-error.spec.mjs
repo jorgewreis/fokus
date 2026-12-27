@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { clickRowAction } from './support/row-actions.mjs';
+import { applyFilters } from './support/list-filters.mjs';
 
 for (const width of [375, 1440]) {
     test(`empresa informa erro dentro do drawer e impede envio repetido em ${width}px`, async ({ page }) => {
@@ -128,7 +130,7 @@ for (const method of ['POST', 'PATCH']) for (const reopen of [false, true]) {
         });
         await page.goto('/backoffice/empresas');
         if (method === 'PATCH') {
-            await page.getByRole('button', { name: 'Editar empresa' }).click();
+            await clickRowAction(page.getByRole('button', { name: 'Editar empresa', includeHidden: true }));
             await page.locator('#company-legal-name').fill('Alteração sintética');
         } else {
             await page.locator('#company-create').click();
@@ -165,7 +167,7 @@ for (const method of ['POST', 'PATCH']) for (const reopen of [false, true]) {
             await page.locator('#company-form-cancel').click();
             await expect(page.locator('#company-operation-page-status')).toBeVisible();
         }
-        await page.locator('#company-filter-form button[type=submit]').click();
+        await applyFilters(page.locator('#company-filter-form'));
         await expect(page.locator('#company-operation-page-status')).toBeVisible();
         await page.locator('#company-create').click();
         await expect(page.locator('#company-operation-drawer-status')).toBeVisible();
@@ -199,7 +201,7 @@ for (const [status, reopen] of [[200, false], [200, true], [422, true]]) {
             return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: [{ ...fakeCompany, legal_name: saved ? 'Alteração sintética' : fakeCompany.legal_name }], meta: { total: 1, current_page: 1, per_page: 15, last_page: 1 }, summary: {} }) });
         });
         await page.goto('/backoffice/empresas');
-        await page.getByRole('button', { name: 'Editar empresa' }).click();
+        await clickRowAction(page.getByRole('button', { name: 'Editar empresa', includeHidden: true }));
         await expect(page.locator('#company-drawer')).toBeVisible();
         await page.locator('#company-legal-name').fill('Alteração sintética');
         await page.locator('#company-form-submit').click();
@@ -303,7 +305,7 @@ for (const method of ['POST', 'PATCH']) for (const success of [false, true]) for
         });
         await page.goto('/backoffice/empresas');
         if (method === 'PATCH') {
-            await page.getByRole('button', { name: 'Editar empresa' }).click();
+            await clickRowAction(page.getByRole('button', { name: 'Editar empresa', includeHidden: true }));
         } else {
             await page.locator('#company-create').click();
             await page.locator('#company-document-number').fill('11222333000181');
@@ -683,7 +685,7 @@ test('resposta antiga da atualização não substitui resultado de filtro mais r
     releasePost();
     await oldListRequest;
     await page.locator('#company-query').fill('novo');
-    await page.locator('#company-filter-form').getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page.locator('#company-filter-form'));
     await expect(page.locator('#company-list')).toContainText('Resultado novo');
     const oldResponse = page.waitForResponse((response) => response.request().method() === 'GET' && response.url().includes('/companies?') && !response.url().includes('q='));
     releaseOldList();
@@ -752,10 +754,10 @@ test('falha de atualização informa no drawer sem roubar foco e limpa após nov
     await expect(pageStatus).toContainText('Não foi possível atualizar a lista');
     await page.screenshot({ path: test.info().outputPath('company-refresh-status.png') });
     await expect(page.locator('#company-create')).toBeFocused();
-    await page.locator('#company-filter-form').getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page.locator('#company-filter-form'));
     await expect(page.locator('.fs-backoffice-toast')).toContainText('Falha novamente');
     await expect(pageStatus).toBeVisible();
-    await page.locator('#company-filter-form').getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page.locator('#company-filter-form'));
     await retryRequest;
     await expect(pageStatus).toBeVisible();
     releaseRetry();
@@ -819,7 +821,7 @@ for (const method of ['POST', 'PATCH']) for (const result of ['network', 408, 50
         });
         await page.goto('/backoffice/empresas');
         if (method === 'PATCH') {
-            await page.getByRole('button', { name: 'Editar empresa' }).click();
+            await clickRowAction(page.getByRole('button', { name: 'Editar empresa', includeHidden: true }));
             await page.locator('#company-legal-name').fill('Alteração sintética');
         } else {
             await page.locator('#company-create').click();

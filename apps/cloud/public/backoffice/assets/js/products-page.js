@@ -1,5 +1,6 @@
 import { createRecordsDrawer } from "./records-drawer.js";
 import { compact } from "./backoffice-pagination.js";
+import { rowAction, rowActionOf, rowActions, rowFocusTarget } from "./row-actions.js";
 
 const mutationStates = new Map();
 
@@ -52,11 +53,11 @@ export async function mount(root, context = {}) {
     };
     mutation.listeners.add(syncMutation);
     const pageSize = 15;
-    const iconsPath = "/backoffice/assets/icons/";
     const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#039;" }[character]));
     const showMessage = (text, tone = "danger") => { const node = $("#products-message"); node.textContent = text || ""; node.dataset.tone = tone; node.hidden = !text; };
-    // Botão de ícone de 32px da Página de lista: o nome acessível diz a ação e o produto; a dica mostra só a ação.
-    const action = (type, product, label, icon) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action" type="button" data-product-action="${type}" data-product-id="${escapeHtml(product.id)}" aria-label="${escapeHtml(`${label} ${product.name || product.code || "sem nome"}`)}" title="${label}"><img src="${iconsPath}${icon}" alt="" /></button>`;
+    // O nome acessível diz a ação e o produto.
+    const productName = (product) => product.name || product.code || "sem nome";
+    const action = (type, product, label, icon, options = {}) => rowAction({ attributes: `data-product-action="${type}" data-product-id="${escapeHtml(product.id)}"`, label, subject: productName(product), icon, ...options });
     const filteredProducts = () => {
         const query = $("#product-search").value.trim().toLowerCase();
         const status = $("#product-status-filter").value;
@@ -73,10 +74,10 @@ export async function mount(root, context = {}) {
     const productActions = (product) => {
         const needsCatalogPublication = product.publication_pending || Number(product.published_catalog_version) === 0;
         const lifecycle = product.status === "ativo"
-            ? action("pause", product, "Pausar produto", "Common-File-Subtract--Streamline-Ultimate.png") + (needsCatalogPublication ? action("publish", product, "Revisar e publicar o catálogo", "File-Code-2--Streamline-Ultimate.png") : "")
-            : action("activate", product, "Ativar produto", "Common-File-Check--Streamline-Ultimate.png") + action("delete", product, "Excluir produto", "Common-File-Remove--Streamline-Ultimate.png");
+            ? [action("pause", product, "Pausar produto", "Common-File-Subtract--Streamline-Ultimate.png"), needsCatalogPublication && action("publish", product, "Revisar e publicar o catálogo", "File-Code-2--Streamline-Ultimate.png")]
+            : [action("activate", product, "Ativar produto", "Common-File-Check--Streamline-Ultimate.png"), action("delete", product, "Excluir produto", "Common-File-Remove--Streamline-Ultimate.png", { danger: true })];
         const edit = ["pausado", "inativo"].includes(product.status) ? action("edit", product, "Editar produto", "Common-File-Edit--Streamline-Ultimate.png") : "";
-        return `${action("view", product, "Ver detalhes do produto", "Folder-File--Streamline-Ultimate.png")}${edit}${lifecycle}`;
+        return rowActions([action("view", product, "Ver detalhes do produto", "", { text: "Ver detalhes" }), edit, ...lifecycle].filter(Boolean), productName(product));
     };
     const renderPagination = (currentPage, totalPages) => {
         pagination.innerHTML = `${compact({ attribute: "data-product-page", current: currentPage, last: totalPages })}`;
@@ -85,7 +86,7 @@ export async function mount(root, context = {}) {
     const listTitle = $("#product-list-title");
     const hasActiveFilters = () => Boolean($("#product-search").value.trim() || $("#product-status-filter").value);
     // "Limpar filtros" só aparece com algum filtro aplicado.
-    const syncClearFilters = () => { $("#product-filter-clear").hidden = !hasActiveFilters(); };
+    const syncClearFilters = () => { $("#product-filter-clear").hidden = !hasActiveFilters(); window.BackofficeFilters?.sync($("#product-filter-form")); };
     // Foco depois de redesenhar a lista: volta à mesma ação do mesmo produto; se ela sumiu,
     // à ação equivalente (pausar e ativar se alternam) ou a "Ver detalhes"; se a linha
     // sumiu, ao título da lista. Só age quando o foco estava na lista: nunca rouba o foco.
@@ -93,8 +94,8 @@ export async function mount(root, context = {}) {
     const focusedRowAction = () => {
         const active = document.activeElement;
         if (!active || !list.contains(active)) return null;
-        const button = active.closest("[data-product-action]") || active.closest("tr")?.querySelector("[data-product-action]");
-        return { id: button?.dataset.productId ?? "", action: active.closest("[data-product-action]")?.dataset.productAction || "view" };
+        const button = rowActionOf(active, "[data-product-action]") || active.closest("tr")?.querySelector("[data-product-action]");
+        return { id: button?.dataset.productId ?? "", action: rowActionOf(active, "[data-product-action]")?.dataset.productAction || "view" };
     };
     const focusRowAction = (target) => {
         if (!target || !alive()) return;
@@ -102,7 +103,7 @@ export async function mount(root, context = {}) {
         const next = [target.action, EQUIVALENT_ACTION[target.action], "view"].filter(Boolean)
             .map((name) => buttons.find((button) => button.dataset.productAction === name))
             .find(Boolean);
-        (next || listTitle).focus();
+        (rowFocusTarget(next) || listTitle).focus();
     };
     const setListState = ({ loading = false, error = "" } = {}) => {
         table.setAttribute("aria-busy", loading ? "true" : "false");

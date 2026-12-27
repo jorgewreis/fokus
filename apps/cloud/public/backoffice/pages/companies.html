@@ -3,7 +3,6 @@
 <main class="backoffice-companies-page backoffice-records-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="companies-page-title">
     <header class="fs-page-layout backoffice-list-header">
         <div class="fs-page-header-display">
-            <span>Clientes</span>
             <h1 id="companies-page-title">Empresas</h1>
             <p>Cadastre e acompanhe pessoas físicas e jurídicas, seus administradores e assinaturas.</p>
         </div>
@@ -46,14 +45,7 @@
     <div id="company-operation-page-status" class="fs-alert fs-alert-warning backoffice-companies-notice" hidden><span data-company-operation-text role="status" aria-live="polite"></span> <button type="button" class="fs-btn fs-btn-outline-primary" data-company-operation-ack>Entendi</button></div>
 
     <section class="backoffice-list-panel" aria-labelledby="company-list-title">
-        <div class="backoffice-list-panel__head">
-            <div>
-                <h2 class="backoffice-list-panel__title" id="company-list-title" tabindex="-1">Empresas cadastradas</h2>
-                <p class="backoffice-list-panel__subtitle">Consulte dados, responsáveis, assinaturas e ações disponíveis.</p>
-            </div>
-            <span class="backoffice-list-panel__count" id="company-table-summary">Carregando empresas...</span>
-        </div>
-
+        <h2 class="backoffice-list-panel__title fs-u-visually-hidden" id="company-list-title" tabindex="-1">Empresas cadastradas</h2>
         <form id="company-filter-form" class="fs-filter-form backoffice-list-toolbar" role="search" aria-label="Filtrar empresas">
             <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="company-query">
                 <span>Nome ou documento</span>
@@ -62,20 +54,22 @@
                     <input class="fs-form-control" id="company-query" name="q" type="search" placeholder="Buscar por nome, CPF ou CNPJ" autocomplete="off" />
                 </span>
             </label>
-            <label class="fs-form-label backoffice-list-field" for="company-status">
-                <span>Status</span>
-                <select class="fs-form-select" id="company-status" name="status">
-                    <option value="">Todos os status</option>
-                    <option value="ativa">Ativas</option>
-                    <option value="suspensa">Suspensas</option>
-                    <option value="pendente">Pendentes</option>
-                    <option value="encerrando">Em encerramento</option>
-                    <option value="encerrada">Encerradas</option>
-                </select>
-            </label>
-            <div class="backoffice-list-toolbar__actions">
-                <button class="fs-btn fs-btn-outline-primary" id="company-filter-submit" type="submit">Filtrar</button>
-                <button class="fs-btn backoffice-btn-ghost" id="company-filter-clear" type="button" hidden>Limpar filtros</button>
+            <button class="fs-btn backoffice-filters-toggle" id="company-filters-toggle" type="button" data-filters-toggle aria-expanded="false" aria-controls="company-filters"><span>Filtros</span><span class="backoffice-filters-toggle__count" data-filters-count aria-hidden="true" hidden></span></button>
+            <button class="fs-btn backoffice-btn-ghost" id="company-filter-clear" type="button" hidden>Limpar filtros</button>
+            <span class="backoffice-list-panel__count" id="company-table-summary">Carregando empresas...</span>
+            <div class="backoffice-list-filters" id="company-filters" hidden>
+                <label class="fs-form-label backoffice-list-field" for="company-status">
+                    <span>Status</span>
+                    <select class="fs-form-select" id="company-status" name="status">
+                        <option value="">Todos os status</option>
+                        <option value="ativa">Ativas</option>
+                        <option value="suspensa">Suspensas</option>
+                        <option value="pendente">Pendentes</option>
+                        <option value="encerrando">Em encerramento</option>
+                        <option value="encerrada">Encerradas</option>
+                    </select>
+                </label>
+                <button class="fs-btn fs-btn-outline-primary" id="company-filter-submit" type="submit">Aplicar</button>
             </div>
         </form>
 
@@ -133,24 +127,24 @@
             <input type="hidden" id="company-version" name="version" />
             <section class="fs-card fs-card-panel" aria-labelledby="company-legal-title">
                 <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title" id="company-legal-title">Dados da empresa</h3><p class="fs-card-subtitle">Identificação legal do cadastro.</p></div></div>
-                <div class="fs-card-body fs-u-mx-2 fs-u-mt-2 fs-u-mb-3">
-                    <div class="fs-form-row fs-u-mb-2">
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="company-document-type"><span class="fs-u-ml-2">Tipo de documento</span><select class="fs-form-select fs-width-300" id="company-document-type" name="document_type"><option value="cnpj">CNPJ</option><option value="cpf">CPF</option></select></label></div>
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="company-document-number"><span class="fs-u-ml-2">Documento</span><input class="fs-form-control fs-width-500" id="company-document-number" name="document_number" inputmode="text" placeholder="00.000.000/0000-00" autocomplete="off" required /><small id="company-document-error" class="fs-invalid-feedback" role="alert" aria-live="polite"></small></label></div>
+                <div class="fs-card-body">
+                    <div class="fs-form-row">
+                        <div class="fs-form-col"><label class="fs-form-label" for="company-document-type"><span>Tipo de documento</span><select class="fs-form-select fs-width-300" id="company-document-type" name="document_type"><option value="cnpj">CNPJ</option><option value="cpf">CPF</option></select></label></div>
+                        <div class="fs-form-col"><label class="fs-form-label" for="company-document-number"><span>Documento</span><input class="fs-form-control fs-width-500" id="company-document-number" name="document_number" inputmode="text" placeholder="00.000.000/0000-00" autocomplete="off" required /><small id="company-document-error" class="fs-invalid-feedback" role="alert" aria-live="polite"></small></label></div>
                     </div>
-                    <label class="fs-form-label fs-u-mt-3" for="company-legal-name"><span class="fs-u-ml-2" id="company-name-label">Razão social</span><input class="fs-form-control fs-width-600" id="company-legal-name" name="legal_name" placeholder="Nome jurídico da empresa" required maxlength="255" /></label>
+                    <label class="fs-form-label" for="company-legal-name"><span id="company-name-label">Razão social</span><input class="fs-form-control fs-width-600" id="company-legal-name" name="legal_name" placeholder="Nome jurídico da empresa" required maxlength="255" /></label>
                 </div>
             </section>
             <section class="fs-card fs-card-panel" aria-labelledby="company-admin-title">
                 <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title" id="company-admin-title">Administrador responsável</h3><p class="fs-card-subtitle">Dados de acesso e contato principal.</p></div></div>
-                <div class="fs-card-body fs-u-mx-2 fs-u-mt-2 fs-u-mb-3">
-                    <div class="fs-form-row fs-u-mb-2">
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="company-admin-name"><span class="fs-u-ml-2">Nome completo</span><input class="fs-form-control fs-width-600" id="company-admin-name" name="name" placeholder="Nome do administrador" required maxlength="255" /></label></div>
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="company-admin-cpf"><span class="fs-u-ml-2">CPF</span><input class="fs-form-control" id="company-admin-cpf" name="cpf" inputmode="numeric" placeholder="000.000.000-00" autocomplete="off" required /><small id="company-admin-cpf-error" class="fs-invalid-feedback" role="alert" aria-live="polite"></small></label></div>
+                <div class="fs-card-body">
+                    <div class="fs-form-row">
+                        <div class="fs-form-col"><label class="fs-form-label" for="company-admin-name"><span>Nome completo</span><input class="fs-form-control fs-width-600" id="company-admin-name" name="name" placeholder="Nome do administrador" required maxlength="255" /></label></div>
+                        <div class="fs-form-col"><label class="fs-form-label" for="company-admin-cpf"><span>CPF</span><input class="fs-form-control" id="company-admin-cpf" name="cpf" inputmode="numeric" placeholder="000.000.000-00" autocomplete="off" required /><small id="company-admin-cpf-error" class="fs-invalid-feedback" role="alert" aria-live="polite"></small></label></div>
                     </div>
-                    <div class="fs-form-row fs-u-mb-2">
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="company-admin-email"><span class="fs-u-ml-2">E-mail profissional</span><input class="fs-form-control fs-width-600" id="company-admin-email" name="email" type="email" placeholder="nome@empresa.com" required maxlength="255" /></label></div>
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" id="company-password-field" for="company-admin-password"><span class="fs-u-ml-2">Senha inicial</span><input class="fs-form-control fs-width-400" id="company-admin-password" name="password" type="password" minlength="12" placeholder="Mínimo de 12 caracteres" autocomplete="new-password" /><small class="fs-form-text">Utilize mais de 12 caracteres</small></label></div>
+                    <div class="fs-form-row">
+                        <div class="fs-form-col"><label class="fs-form-label" for="company-admin-email"><span>E-mail profissional</span><input class="fs-form-control fs-width-600" id="company-admin-email" name="email" type="email" placeholder="nome@empresa.com" required maxlength="255" /></label></div>
+                        <div class="fs-form-col"><label class="fs-form-label" id="company-password-field" for="company-admin-password"><span>Senha inicial</span><input class="fs-form-control fs-width-400" id="company-admin-password" name="password" type="password" minlength="12" placeholder="Mínimo de 12 caracteres" autocomplete="new-password" /><small class="fs-form-text">Utilize mais de 12 caracteres</small></label></div>
                     </div>
                 </div>
             </section>

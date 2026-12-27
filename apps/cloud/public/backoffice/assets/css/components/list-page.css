@@ -11,7 +11,7 @@
  * o roteiro está em
  * docs/03-architecture/backoffice-ui-patterns.md, seção "Página de lista".
  *
- * Só tokens da paleta carvão e couro (umber) e dos tons de estado; nenhuma cor
+ * Só tokens da paleta âmbar e dos tons de estado; nenhuma cor
  * literal. Foco âmbar de 3px (--admin-signal) com um contorno carvão de 1px,
  * porque o âmbar sozinho sobre branco fica abaixo de 3:1. Movimento só sem
  * prefers-reduced-motion; bordas e foco visíveis em cores forçadas.
@@ -55,7 +55,7 @@ html[data-role="admin"] .backoffice-list-page {
     gap: 20px;
     width: 100%;
     max-width: 1600px;
-    padding: 28px 32px 40px;
+    padding: 22px 20px 32px;
     color: var(--backoffice-list-ink);
     font-family: var(--font-body);
 }
@@ -74,7 +74,7 @@ html[data-role="admin"] .backoffice-list-page .backoffice-list-header {
     align-self: stretch;
     display: flex;
     flex-flow: row wrap;
-    align-items: flex-end;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 16px;
     margin: 0;
@@ -111,7 +111,7 @@ html[data-role="admin"] .backoffice-list-header .fs-page-header-display > p {
     line-height: 1.6;
 }
 html[data-role="admin"] .backoffice-list-page .backoffice-list-header > .backoffice-list-header__action {
-    align-self: flex-end;
+    align-self: flex-start;
 }
 
 /* Botões da página na altura de controle do Law (36px, raio 8px). */
@@ -157,7 +157,7 @@ html[data-role="admin"] .backoffice-list-page .fs-btn-primary > img {
 }
 
 /* ---------- Abas da página (ficha) e da área (links entre as páginas de Cobrança) ---------- */
-/* Controle segmentado como no Law: a aba ativa é preenchida em carvão.
+/* Controle segmentado como no Law: a aba ativa é preenchida em âmbar.
    Sem rolagem própria (que cortaria o anel de foco): em tela muito estreita as abas quebram linha. */
 html[data-role="admin"] .backoffice-list-page .fs-tabs.backoffice-list-tabs {
     display: inline-flex;
@@ -197,8 +197,8 @@ html[data-role="admin"] .backoffice-list-tabs .fs-nav-link:hover {
     background: var(--backoffice-list-line-soft);
 }
 html[data-role="admin"] .backoffice-list-tabs .fs-nav-link.is-active {
-    background: var(--backoffice-list-ink);
-    color: var(--backoffice-list-surface);
+    background: var(--bo-primary);
+    color: var(--bo-on-primary);
 }
 html[data-role="admin"] .backoffice-list-tabs .fs-nav-link[hidden] {
     display: none;
@@ -215,11 +215,14 @@ html[data-role="admin"] .backoffice-metrics {
     gap: 16px;
     margin: 0;
 }
+@media (max-width: 760px) {
+    html[data-role="admin"] .backoffice-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+}
 html[data-role="admin"] .backoffice-metric {
     padding: 16px 20px;
-    border: 1px solid var(--bo-line);
-    border-radius: var(--radius-card);
-    background: var(--bo-surface);
 }
 html[data-role="admin"] .backoffice-metric dt {
     color: var(--bo-ink-soft);
@@ -264,6 +267,10 @@ html[data-role="admin"] .backoffice-list-failure {
 html[data-role="admin"] .backoffice-list-panel > .backoffice-list-failure {
     padding: 4px 20px 16px;
 }
+/* O título do quadro (páginas em React) já traz o espaço de cima. */
+html[data-role="admin"] .backoffice-list-page .backoffice-list-panel__head + .fs-filter-form.backoffice-list-toolbar {
+    padding-top: 0;
+}
 html[data-role="admin"] .backoffice-list-toolbar + :is(.backoffice-list-note, .backoffice-list-failure) {
     padding-top: 16px;
 }
@@ -274,7 +281,7 @@ html[data-role="admin"] .backoffice-list-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    align-self: flex-end;
+    align-self: flex-start;
     gap: 8px;
 }
 html[data-role="admin"] .backoffice-area-tabs {
@@ -360,9 +367,9 @@ html[data-role="admin"] .backoffice-filter:hover {
     background: var(--bo-surface-subtle);
 }
 html[data-role="admin"] .backoffice-filter[aria-pressed="true"] {
-    border-color: var(--bo-ink);
-    background: var(--bo-ink);
-    color: var(--bo-surface);
+    border-color: var(--bo-primary);
+    background: var(--bo-primary);
+    color: var(--bo-on-primary);
 }
 html[data-role="admin"] .backoffice-filter span {
     color: var(--bo-ink-muted);
@@ -493,10 +500,6 @@ html[data-role="admin"] .backoffice-list-panel {
     align-self: stretch;
     width: 100%;
     min-width: 0;
-    border: 1px solid var(--backoffice-list-line);
-    border-radius: var(--radius-card);
-    background: var(--backoffice-list-surface);
-    box-shadow: 0 1px 2px color-mix(in srgb, var(--bo-shadow) 6%, transparent);
 }
 html[data-role="admin"] .backoffice-list-panel__head {
     display: flex;
@@ -536,16 +539,16 @@ html[data-role="admin"] .backoffice-list-panel__count {
     font-size: 12px;
 }
 
-/* Barra de filtros: campos rotulados na ordem do Tab, depois Filtrar e Limpar filtros. */
+/* Barra da lista: busca, "Filtros", Limpar filtros e contagem em uma linha; os demais campos abrem embaixo (list-filters.js). */
 html[data-role="admin"] .backoffice-list-page .fs-filter-form.backoffice-list-toolbar {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: center;
     justify-content: flex-start;
     gap: 12px;
     margin: 0;
-    padding: 12px 20px 16px;
-    border-top: 1px solid var(--backoffice-list-line-soft);
+    padding: 14px 20px;
+    border-top: 0;
     border-bottom: 1px solid var(--backoffice-list-line);
 }
 html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field {
@@ -556,7 +559,63 @@ html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-
     margin: 0;
 }
 html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field--search {
-    flex-basis: 300px;
+    flex: 0 1 420px;
+}
+/* O texto do campo já diz o que buscar: o rótulo fica para o leitor de tela. */
+html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field--search > span:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+html[data-role="admin"] .backoffice-list-toolbar > .backoffice-list-panel__count {
+    margin: 0 0 0 auto;
+    white-space: nowrap;
+}
+html[data-role="admin"] .backoffice-list-page .fs-btn.backoffice-filters-toggle {
+    border: 1px solid var(--backoffice-list-control-line);
+    background: var(--backoffice-list-surface);
+    color: var(--backoffice-list-ink);
+}
+html[data-role="admin"] .backoffice-list-page .fs-btn.backoffice-filters-toggle:is(:hover, [aria-expanded="true"]) {
+    border-color: var(--bo-primary);
+    background: var(--bo-surface-subtle);
+}
+html[data-role="admin"] .backoffice-filters-toggle__count {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: var(--radius-pill);
+    background: var(--bo-primary);
+    color: var(--bo-on-primary);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 18px;
+}
+html[data-role="admin"] :is(.backoffice-filters-toggle__count, .backoffice-list-filters)[hidden] {
+    display: none;
+}
+html[data-role="admin"] .backoffice-list-filters {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--backoffice-list-line-soft);
+}
+/* Os :not() vencem o "align-self: flex-start" que o Fokus Styles dá a todo botão. */
+html[data-role="admin"] .backoffice-list-page .backoffice-list-toolbar .fs-btn:not(.fs-btn-icon):not(.fs-btn-close):not(.fs-table-action) {
+    align-self: center;
+    height: var(--backoffice-list-control-height);
+}
+html[data-role="admin"] .backoffice-list-page .backoffice-list-filters > .fs-btn:not(.fs-btn-icon):not(.fs-btn-close):not(.fs-table-action) {
+    align-self: flex-end;
 }
 /* Campo de data (período): mais estreito que um select. */
 html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field--date {
@@ -618,12 +677,6 @@ html[data-role="admin"] .backoffice-list-toolbar .fs-input-group-subtle > .fs-in
 html[data-role="admin"] .backoffice-list-toolbar .fs-input-group-subtle .fs-input-group-icon {
     width: 18px;
     height: 18px;
-}
-html[data-role="admin"] .backoffice-list-toolbar__actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
 }
 
 /* ---------- Tabela no estilo DataTable do Law ---------- */
@@ -690,7 +743,7 @@ html[data-role="admin"] .backoffice-data-table .fs-table thead th {
     height: 36px;
     padding-block: 0;
     border-bottom: 1px solid var(--backoffice-list-line);
-    background: var(--backoffice-list-surface);
+    background: var(--bo-table-head);
     color: var(--backoffice-list-ink-soft);
     font-size: 12px;
     font-weight: 500;
@@ -777,12 +830,13 @@ html[data-role="admin"] :is(.backoffice-list-page, .backoffice-list-drawer) .bac
     font-size: 12px;
 }
 html[data-role="admin"] .backoffice-data-table .backoffice-col--action {
-    width: 52px;
+    width: 1%;
     text-align: right;
+    white-space: nowrap;
 }
 /*
  * Várias ações na linha (Vouchers): a célula .backoffice-col--actions encolhe até
- * caber os botões de 32px, lado a lado e alinhados à direita. No cartão, vira uma
+ * caber os botões, lado a lado e alinhados à direita. No cartão, vira uma
  * linha rótulo/valor ("Ações"), com os botões quebrando linha se faltar espaço.
  */
 html[data-role="admin"] .backoffice-data-table .backoffice-col--actions {
@@ -799,30 +853,75 @@ html[data-role="admin"] .backoffice-data-table .backoffice-row-actions {
     vertical-align: middle;
 }
 
-/* Ação da linha: botão de ícone de 32px, com nome acessível próprio. */
-html[data-role="admin"] .backoffice-data-table .fs-table-action.backoffice-row-action {
+/* Ação da linha: botão com o nome escrito (row-actions.js). */
+html[data-role="admin"] .fs-table-action.backoffice-row-action {
     display: inline-flex;
-    flex: 0 0 32px;
+    flex: 0 0 auto;
     align-items: center;
     justify-content: center;
-    width: 32px;
-    min-width: 32px;
+    gap: 8px;
+    box-sizing: border-box;
+    width: auto;
     height: 32px;
     min-height: 32px;
-    padding: 0;
-    border: 1px solid transparent;
+    padding: 0 10px;
+    border: 1px solid var(--bo-line);
     border-radius: var(--radius-control);
-    background: transparent;
+    background: var(--bo-surface);
+    color: var(--bo-ink);
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 18px;
+    white-space: nowrap;
     cursor: pointer;
     transition: background-color var(--motion-duration-fast) var(--motion-ease-out), border-color var(--motion-duration-fast) var(--motion-ease-out);
 }
-html[data-role="admin"] .backoffice-data-table .fs-table-action.backoffice-row-action:hover {
-    border-color: var(--backoffice-list-line);
-    background: var(--backoffice-list-surface);
+html[data-role="admin"] .fs-table-action.backoffice-row-action:is(:hover, .is-open) {
+    border-color: var(--bo-neon);
+    background: var(--bo-surface-subtle);
 }
-html[data-role="admin"] .backoffice-data-table .fs-table-action.backoffice-row-action > img {
-    width: 18px;
-    height: 18px;
+html[data-role="admin"] .fs-table-action.backoffice-row-action:disabled {
+    color: var(--bo-ink-disabled);
+    cursor: not-allowed;
+}
+
+/* Menu "Mais ações": popover nativo, posicionado por row-actions.js junto do botão. */
+html[data-role="admin"] .backoffice-row-menu {
+    position: fixed;
+    inset: auto;
+    box-sizing: border-box;
+    min-width: 200px;
+    max-width: calc(100vw - 16px);
+    margin: 0;
+    padding: 6px;
+    border: 1px solid var(--bo-line);
+    border-radius: var(--radius-card);
+    background: var(--bo-surface);
+    box-shadow: 0 12px 30px var(--bo-shadow-popover);
+}
+html[data-role="admin"] .backoffice-row-menu:popover-open {
+    display: grid;
+    gap: 2px;
+}
+html[data-role="admin"] .backoffice-row-menu .fs-table-action.backoffice-row-action {
+    justify-content: flex-start;
+    width: 100%;
+    height: 38px;
+    border-color: transparent;
+    background: transparent;
+    text-align: left;
+}
+html[data-role="admin"] .backoffice-row-menu .fs-table-action.backoffice-row-action:hover {
+    border-color: transparent;
+    background: var(--bo-surface-subtle);
+}
+html[data-role="admin"] .backoffice-row-menu .backoffice-row-action[data-tone="danger"]:not(:disabled) {
+    color: var(--bo-danger-ink-3);
+}
+html[data-role="admin"] .backoffice-row-menu .backoffice-row-action > img {
+    width: 16px;
+    height: 16px;
 }
 
 /* Linhas como cartões quando o painel é estreito (tablet e celular). */
@@ -918,8 +1017,21 @@ html[data-role="admin"] .backoffice-data-table .fs-table-action.backoffice-row-a
     html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field {
         flex: 1 1 200px;
     }
+    /* Busca e "Filtros" na primeira linha; contagem e Limpar filtros na segunda. */
     html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field--search {
-        flex: 1 1 100%;
+        flex: 1 1 0;
+        min-width: 55%;
+    }
+    html[data-role="admin"] .backoffice-list-toolbar > .backoffice-list-panel__count {
+        order: 1;
+        margin-left: 0;
+    }
+    html[data-role="admin"] .backoffice-list-toolbar > .backoffice-btn-ghost {
+        order: 2;
+        margin-left: auto;
+    }
+    html[data-role="admin"] .backoffice-list-toolbar > :is(.backoffice-list-filters, .backoffice-list-toolbar__hint) {
+        order: 3;
     }
     html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field--date {
         flex: 1 1 140px;
@@ -1362,6 +1474,61 @@ html[data-role="admin"] .backoffice-list-drawer textarea.fs-form-control {
     line-height: 1.5;
 }
 
+/* Formulários do drawer: seções claras, sem faixa cinza, e campos na largura do cartão. */
+html[data-role="admin"] .backoffice-list-drawer .fs-card.fs-card-panel > .fs-card-header {
+    padding: 14px 16px 0;
+    border-bottom: 0;
+    background: none;
+}
+html[data-role="admin"] .backoffice-list-drawer .fs-card.fs-card-panel > .fs-card-body:not(.fs-form-row) {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: 0;
+}
+html[data-role="admin"] .backoffice-list-drawer .fs-card.fs-card-panel > .fs-card-body {
+    padding: 14px 16px 16px;
+}
+/* Descrições ocupam a linha inteira. */
+html[data-role="admin"] .backoffice-list-drawer .fs-card-panel .fs-form-label:has(> textarea) {
+    grid-column: 1 / -1;
+}
+/* Ações no fim do formulário: seguem o fundo do drawer, alinhadas aos cartões. */
+html[data-role="admin"] .backoffice-list-drawer form.fs-offcanvas-body > .fs-offcanvas-footer {
+    padding: 0;
+    border-top: 0;
+    background: none;
+}
+html[data-role="admin"] .backoffice-list-drawer .fs-card-panel .fs-form-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+    gap: 14px;
+    margin: 0;
+}
+html[data-role="admin"] .backoffice-list-drawer .fs-card-panel .fs-form-row > * {
+    width: auto;
+    max-width: none;
+    min-width: 0;
+    padding: 0;
+}
+html[data-role="admin"] .backoffice-list-drawer .fs-card-panel .fs-form-label:not([hidden]) {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+    margin: 0;
+}
+html[data-role="admin"] .backoffice-list-drawer .fs-card-panel .fs-form-label > span:first-child:not(.fs-input-group) {
+    margin: 0;
+    padding: 0;
+    background: none;
+    line-height: 16px;
+}
+html[data-role="admin"] .backoffice-list-drawer .fs-card :is(.fs-form-control, .fs-form-select) {
+    width: 100% !important;
+    max-width: none;
+    min-width: 0;
+}
+
 @media (max-width: 760px) {
     html[data-role="admin"] .backoffice-list-page {
         padding: 20px 16px 36px;
@@ -1369,6 +1536,17 @@ html[data-role="admin"] .backoffice-list-drawer textarea.fs-form-control {
     html[data-role="admin"] .backoffice-list-header .fs-page-header-display > h1 {
         font-size: 32px;
         line-height: 36px;
+    }
+    /* Título e ação principal na mesma linha; sem a descrição, a lista sobe. */
+    html[data-role="admin"] .backoffice-list-page:not(.company-record-page) {
+        gap: 14px;
+    }
+    html[data-role="admin"] .backoffice-list-page .backoffice-list-header {
+        align-items: center;
+        gap: 10px;
+    }
+    html[data-role="admin"] .backoffice-list-page:not(.company-record-page) .backoffice-list-header .fs-page-header-display > p {
+        display: none;
     }
     /* Abas na largura toda; as que não cabem passam para a linha de baixo. */
     html[data-role="admin"] .backoffice-list-page .fs-tabs.backoffice-list-tabs {
@@ -1379,6 +1557,28 @@ html[data-role="admin"] .backoffice-list-drawer textarea.fs-form-control {
         flex: 1 1 auto;
         padding-inline: 10px;
     }
+    /* Páginas da área em uma linha só, que desliza para o lado; a borda some aos poucos enquanto há mais abas. */
+    html[data-role="admin"] .backoffice-list-page .fs-tabs.backoffice-area-nav {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+        mask-image: linear-gradient(to left, transparent, black var(--backoffice-tabs-fade));
+        animation: backoffice-tabs-fade linear both;
+        animation-timeline: scroll(self inline);
+    }
+    html[data-role="admin"] .backoffice-area-nav .fs-nav-link:focus-visible {
+        outline-offset: -3px;
+    }
+}
+@property --backoffice-tabs-fade {
+    inherits: false;
+    initial-value: 0px;
+    syntax: "<length>";
+}
+@keyframes backoffice-tabs-fade {
+    from { --backoffice-tabs-fade: 36px; }
+    to { --backoffice-tabs-fade: 0px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1421,4 +1621,25 @@ html[data-role="admin"] .backoffice-list-drawer textarea.fs-form-control {
     html[data-role="admin"] .backoffice-list-drawer .backoffice-drawer-actions .backoffice-drawer-menu-trigger {
         border-color: ButtonText;
     }
+}
+
+/* ---------- Rota sem acesso ou inexistente ---------- */
+html[data-role="admin"] .backoffice-route-state {
+    padding: 22px 20px 32px;
+}
+html[data-role="admin"] .backoffice-route-state h1 {
+    margin: 0;
+    color: var(--bo-ink);
+    font-family: var(--font-display);
+    font-size: 36px;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    line-height: 40px;
+}
+html[data-role="admin"] .backoffice-route-state p {
+    max-width: 64ch;
+    margin: 0;
+    color: var(--bo-ink-soft);
+    font-size: 14px;
+    line-height: 22px;
 }

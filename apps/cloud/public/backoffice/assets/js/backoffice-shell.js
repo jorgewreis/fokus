@@ -37,8 +37,27 @@
         setPanelState(panelChoice || (widePanelQuery.matches ? "expanded" : "collapsed"));
     }
 
+    // Localização na barra superior: área, página que contém a aberta e a própria página.
+    const locationTrail = document.querySelector("[data-backoffice-location]");
+    function renderLocation() {
+        const pages = window.BackofficePageRegistry;
+        const page = pages[activeNavigation.activePageId || activeNavigation.requestedPageId];
+        const area = navigation.groups.find((group) => group.id === page?.group)?.label;
+        const labels = [area, pages[page?.parent]?.label, page?.label].filter(Boolean).filter((label, index, all) => all.indexOf(label) === index);
+        locationTrail.replaceChildren(...labels.flatMap((label, index) => {
+            const item = document.createElement("span");
+            item.textContent = label;
+            if (!index) return [item];
+            const separator = document.createElement("img");
+            separator.src = "/backoffice/assets/icons/Arrow-Down-1--Streamline-Ultimate.png?v=20260915-sidebar-icons-v2";
+            separator.alt = "";
+            return [separator, item];
+        }));
+    }
+
     function renderNavigation() {
         const { activePageId, requestedPageId } = activeNavigation;
+        renderLocation();
         areasNav.innerHTML = navigation.areasMarkup(navigationModel, activePageId, requestedPageId);
         if (mobileMenu?.open) mobileMenuNav.innerHTML = navigation.mobileMarkup(navigationModel, activePageId);
     }
@@ -97,9 +116,26 @@
         if (!skipFocusRestore) mobileMenuOpen?.focus();
     });
     syncPanelToViewport();
-    window.matchMedia("(max-width: 760px)").addEventListener("change", (event) => {
-        if (!event.matches) closeMobileMenu({ restoreFocus: false });
+    // Uma conta só na página: no menu lateral ou, no celular, no menu do cabeçalho.
+    const compactQuery = window.matchMedia("(max-width: 760px)");
+    const account = document.querySelector("[data-backoffice-account]");
+    const placeAccount = () => {
+        if (compactQuery.matches) mobileMenu.querySelector("[data-backoffice-account-slot]").append(account);
+        else areasNav.before(account);
+    };
+    placeAccount();
+    compactQuery.addEventListener("change", () => {
+        if (!compactQuery.matches) closeMobileMenu({ restoreFocus: false });
+        placeAccount();
     });
+
+    // Data do dia, no formato do Fokus Law: "Dom, 27 dez 2026".
+    const today = new Date();
+    const datePart = (options) => new Intl.DateTimeFormat("pt-BR", options).format(today).replace(".", "");
+    const weekday = datePart({ weekday: "short" });
+    const headerDate = document.querySelector("[data-backoffice-date]");
+    headerDate.dateTime = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    headerDate.textContent = `${weekday.charAt(0).toUpperCase()}${weekday.slice(1)}, ${datePart({ day: "2-digit" })} ${datePart({ month: "short" })} ${today.getFullYear()}`;
 
     function initFokusStylesComponents() {
         const definitions = [
@@ -165,7 +201,7 @@
     const adminHeaderUserDetails = document.querySelector(".admin-user-details");
     const adminHeaderUserMenu = document.querySelector("#admin-user-menu");
     adminHeaderUserDetails.addEventListener("click", () => { const open = adminHeaderUserMenu.hidden; adminHeaderUserMenu.hidden = !open; adminHeaderUserDetails.setAttribute("aria-expanded", String(open)); });
-    document.addEventListener("click", (event) => { if (!event.target.closest(".admin-header-user")) { adminHeaderUserMenu.hidden = true; adminHeaderUserDetails.setAttribute("aria-expanded", "false"); } });
+    document.addEventListener("click", (event) => { if (!event.target.closest(".admin-account")) { adminHeaderUserMenu.hidden = true; adminHeaderUserDetails.setAttribute("aria-expanded", "false"); } });
     // Tema (REI-792, etapa 6): grupo de rádio no menu da conta. theme-boot.js, carregado no
     // <head>, aplica e guarda a escolha; aqui só o controle. Setas mudam a escolha e o foco
     // (padrão de radiogroup da WAI-ARIA), Espaço e Enter confirmam; só o item marcado entra no Tab.
@@ -204,6 +240,8 @@
     // Escape fecha o menu da conta e devolve o foco ao botão que o abriu.
     adminHeaderUserMenu.addEventListener("keydown", (event) => {
         if (event.key !== "Escape") return;
+        // Dentro do menu do celular, o Esc fecha só a conta, não o diálogo.
+        event.preventDefault();
         adminHeaderUserMenu.hidden = true;
         adminHeaderUserDetails.setAttribute("aria-expanded", "false");
         adminHeaderUserDetails.focus();

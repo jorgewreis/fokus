@@ -1,8 +1,7 @@
 <main class="company-page backoffice-interests-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="interests-page-title">
     <header class="fs-page-layout backoffice-list-header">
         <div class="fs-page-header-display">
-            <span>Clientes</span>
-            <h1 id="interests-page-title">Interesses de produtos</h1>
+            <h1 id="interests-page-title">Interessados</h1>
             <p>Diagnósticos recebidos para os produtos da plataforma.</p>
         </div>
     </header>
@@ -10,24 +9,19 @@
     <div id="interest-message" class="fs-alert" role="status" aria-live="polite" hidden></div>
 
     <section class="backoffice-list-panel" aria-labelledby="interest-list-title">
-        <div class="backoffice-list-panel__head">
-            <div>
-                <h2 class="backoffice-list-panel__title" id="interest-list-title" tabindex="-1">Interessados</h2>
-                <p class="backoffice-list-panel__subtitle">Filtre por produto, perfil ou status e abra o detalhe para atualizar o atendimento.</p>
-            </div>
-        </div>
-
+        <h2 class="backoffice-list-panel__title fs-u-visually-hidden" id="interest-list-title" tabindex="-1">Interessados</h2>
         <form class="fs-form fs-filter-form backoffice-list-toolbar" id="interest-filter-form" role="search" aria-label="Filtrar interesses">
             <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="interest-product-filter">
                 <span>Produto</span>
                 <input class="fs-form-control" id="interest-product-filter" name="product" list="interest-product-options" autocomplete="off" maxlength="120" placeholder="Código do produto" />
                 <datalist id="interest-product-options"></datalist>
             </label>
-            <label class="fs-form-label backoffice-list-field" for="interest-profile-filter"><span>Perfil</span><input class="fs-form-control" id="interest-profile-filter" name="profile" placeholder="Ex.: Advocacia" /></label>
-            <label class="fs-form-label backoffice-list-field" for="interest-status-filter"><span>Status</span><select class="fs-form-select" id="interest-status-filter" name="status"><option value="">Todos</option><option value="novo">Novo</option><option value="contatado">Contatado</option><option value="qualificado">Qualificado</option><option value="arquivado">Arquivado</option></select></label>
-            <div class="backoffice-list-toolbar__actions">
-                <button class="fs-btn fs-btn-outline-primary" id="interest-filter-submit" type="submit">Filtrar</button>
-                <button class="fs-btn backoffice-btn-ghost" id="interest-filter-clear" type="button" hidden>Limpar filtros</button>
+            <button class="fs-btn backoffice-filters-toggle" id="interest-filters-toggle" type="button" data-filters-toggle aria-expanded="false" aria-controls="interest-filters"><span>Filtros</span><span class="backoffice-filters-toggle__count" data-filters-count aria-hidden="true" hidden></span></button>
+            <button class="fs-btn backoffice-btn-ghost" id="interest-filter-clear" type="button" hidden>Limpar filtros</button>
+            <div class="backoffice-list-filters" id="interest-filters" hidden>
+                <label class="fs-form-label backoffice-list-field" for="interest-profile-filter"><span>Perfil</span><input class="fs-form-control" id="interest-profile-filter" name="profile" placeholder="Ex.: Advocacia" /></label>
+                <label class="fs-form-label backoffice-list-field" for="interest-status-filter"><span>Status</span><select class="fs-form-select" id="interest-status-filter" name="status"><option value="">Todos</option><option value="novo">Novo</option><option value="contatado">Contatado</option><option value="qualificado">Qualificado</option><option value="arquivado">Arquivado</option></select></label>
+                <button class="fs-btn fs-btn-outline-primary" id="interest-filter-submit" type="submit">Aplicar</button>
             </div>
             <div class="backoffice-list-toolbar__hint">
                 <p id="interest-product-error" role="status" aria-live="polite" hidden></p>
@@ -81,4 +75,4 @@
         <div id="interest-detail-content" class="backoffice-list-panel__body"></div>
     </section>
 </main>
-<script src="/backoffice/assets/js/product-interests-page.js?v=20261215-rei-792-etapa-4c-catalogo"></script>
+<script src="/backoffice/assets/js/product-interests-page.js?v=20261227-organizacao"></script>

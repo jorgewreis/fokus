@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { clickRowAction } from './support/row-actions.mjs';
 
 const voucher = { id: 'VCH_TEST', name: 'Teste sintético', code: 'TEST1234', status: 'ativa', computed_status: 'ativa', discount_type: 'percentage', discount_value: 10, product_name: 'Produto sintético', redemptions_count: 0 };
 const stubList = async (page) => page.route('**/api/backoffice/vouchers?**', (route) => route.fulfill({ json: { data: [voucher], meta: { total: 1, last_page: 1 } } }));
@@ -38,7 +39,7 @@ for (const result of ['success', 'network-error']) {
             else await route.abort('failed');
         });
         await page.goto('/backoffice/vouchers');
-        await page.locator('[data-voucher-action="pause"]').click();
+        await clickRowAction(page.locator('[data-voucher-action="pause"]'));
         await expect.poll(() => count).toBe(1);
         await page.evaluate(() => window.__backofficeRouter.navigate('companies'));
         await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'companies');
@@ -60,7 +61,7 @@ for (const status of [408, 422, 503]) {
         await stubList(page);
         await page.route('**/api/backoffice/vouchers/VCH_TEST', async (route) => { count += 1; await route.fulfill({ status, json: { message: 'Recusado.' } }); });
         await page.goto('/backoffice/vouchers');
-        await page.locator('[data-voucher-action="pause"]').click();
+        await clickRowAction(page.locator('[data-voucher-action="pause"]'));
         if (status === 422) {
             await expect(page.locator('#voucher-message')).toContainText('Recusado.');
             await expect(page.locator('[data-voucher-action="pause"]')).toBeEnabled();
@@ -83,7 +84,7 @@ test('arquivamento bloqueia submissões concorrentes', async ({ page }) => {
         await route.fulfill({ status: 422, json: { message: 'Recusado.' } });
     });
     await page.goto('/backoffice/vouchers');
-    await page.locator('[data-voucher-action="archive"]').click();
+    await clickRowAction(page.locator('[data-voucher-action="archive"]'));
     await page.locator('#voucher-action-reason').fill('Teste sintético');
     await page.locator('#voucher-action-form').evaluate((form) => {
         form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -105,7 +106,7 @@ test('resultado confirmado com listagem indisponível mantém voucher reservado'
     });
     await page.route('**/api/backoffice/vouchers/VCH_TEST', (route) => route.fulfill({ json: { message: 'Atualizado.' } }));
     await page.goto('/backoffice/vouchers');
-    await page.locator('[data-voucher-action="pause"]').click();
+    await clickRowAction(page.locator('[data-voucher-action="pause"]'));
     await expect(page.locator('#voucher-message')).toContainText('Atualize a página e confira a situação do voucher');
     await expect(page.locator('#voucher-create')).toBeDisabled();
 });

@@ -1,7 +1,6 @@
 <main class="backoffice-records-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="billing-page-title">
     <header class="fs-page-layout backoffice-list-header">
         <div class="fs-page-header-display">
-            <span>Cobrança</span>
             <h1 id="billing-page-title">Pagamentos</h1>
             <p id="billing-page-subtitle">Consulte as cobranças e solicite reembolsos.</p>
         </div>
@@ -12,14 +11,7 @@
     <div id="billing-message" class="fs-alert" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
     <section class="backoffice-list-panel" id="billing-payments-panel" aria-labelledby="billing-payments-title">
-        <div class="backoffice-list-panel__head">
-            <div>
-                <h2 class="backoffice-list-panel__title" id="billing-payments-title" tabindex="-1">Pagamentos</h2>
-                <p class="backoffice-list-panel__subtitle">Status financeiro normalizado pela aplicação com base no Mercado Pago.</p>
-            </div>
-            <span class="backoffice-list-panel__count" id="billing-payments-summary">Carregando pagamentos...</span>
-        </div>
-
+        <h2 class="backoffice-list-panel__title fs-u-visually-hidden" id="billing-payments-title" tabindex="-1">Pagamentos</h2>
         <form class="fs-filter-form backoffice-list-toolbar" id="billing-payments-filter-form" role="search" aria-label="Filtrar pagamentos">
             <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="billing-payments-query">
                 <span>Busca</span>
@@ -28,23 +20,25 @@
                     <input class="fs-form-control" id="billing-payments-query" name="q" type="search" placeholder="Empresa ou identificador" autocomplete="off" />
                 </span>
             </label>
-            <label class="fs-form-label backoffice-list-field" for="billing-payments-status">
-                <span>Status</span>
-                <select class="fs-form-select" id="billing-payments-status" name="status">
-                    <option value="">Todos os status</option>
-                    <option value="aguardando_pagamento">Aguardando pagamento</option>
-                    <option value="aprovado">Aprovado</option>
-                    <option value="recusado">Recusado</option>
-                    <option value="cancelado">Cancelado</option>
-                    <option value="estornado">Estornado</option>
-                    <option value="em_disputa">Em disputa</option>
-                </select>
-            </label>
-            <label class="fs-form-label backoffice-list-field backoffice-list-field--date" for="billing-payments-from"><span>Registrado desde</span><input class="fs-form-control" id="billing-payments-from" name="date_from" type="date" /></label>
-            <label class="fs-form-label backoffice-list-field backoffice-list-field--date" for="billing-payments-to"><span>Registrado até</span><input class="fs-form-control" id="billing-payments-to" name="date_to" type="date" /></label>
-            <div class="backoffice-list-toolbar__actions">
-                <button class="fs-btn fs-btn-outline-primary" id="billing-payments-filter-submit" type="submit">Filtrar</button>
-                <button class="fs-btn backoffice-btn-ghost" id="billing-payments-filter-clear" type="button" hidden>Limpar filtros</button>
+            <button class="fs-btn backoffice-filters-toggle" id="billing-payments-filters-toggle" type="button" data-filters-toggle aria-expanded="false" aria-controls="billing-payments-filters"><span>Filtros</span><span class="backoffice-filters-toggle__count" data-filters-count aria-hidden="true" hidden></span></button>
+            <button class="fs-btn backoffice-btn-ghost" id="billing-payments-filter-clear" type="button" hidden>Limpar filtros</button>
+            <span class="backoffice-list-panel__count" id="billing-payments-summary">Carregando pagamentos...</span>
+            <div class="backoffice-list-filters" id="billing-payments-filters" hidden>
+                <label class="fs-form-label backoffice-list-field" for="billing-payments-status">
+                    <span>Status</span>
+                    <select class="fs-form-select" id="billing-payments-status" name="status">
+                        <option value="">Todos os status</option>
+                        <option value="aguardando_pagamento">Aguardando pagamento</option>
+                        <option value="aprovado">Aprovado</option>
+                        <option value="recusado">Recusado</option>
+                        <option value="cancelado">Cancelado</option>
+                        <option value="estornado">Estornado</option>
+                        <option value="em_disputa">Em disputa</option>
+                    </select>
+                </label>
+                <label class="fs-form-label backoffice-list-field backoffice-list-field--date" for="billing-payments-from"><span>Registrado desde</span><input class="fs-form-control" id="billing-payments-from" name="date_from" type="date" /></label>
+                <label class="fs-form-label backoffice-list-field backoffice-list-field--date" for="billing-payments-to"><span>Registrado até</span><input class="fs-form-control" id="billing-payments-to" name="date_to" type="date" /></label>
+                <button class="fs-btn fs-btn-outline-primary" id="billing-payments-filter-submit" type="submit">Aplicar</button>
             </div>
         </form>
 
@@ -86,14 +80,7 @@
     </section>
 
     <section class="backoffice-list-panel" id="billing-reconciliation-panel" aria-labelledby="billing-reconciliation-title">
-        <div class="backoffice-list-panel__head">
-            <div>
-                <h2 class="backoffice-list-panel__title" id="billing-reconciliation-title" tabindex="-1">Divergências</h2>
-                <p class="backoffice-list-panel__subtitle">A correção é manual, auditada e restrita ao superadministrador.</p>
-            </div>
-            <span class="backoffice-list-panel__count" id="billing-reconciliation-summary">Carregando divergências...</span>
-        </div>
-
+        <h2 class="backoffice-list-panel__title fs-u-visually-hidden" id="billing-reconciliation-title" tabindex="-1">Divergências</h2>
         <form class="fs-filter-form backoffice-list-toolbar" id="billing-reconciliation-filter-form" role="search" aria-label="Filtrar divergências">
             <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="billing-reconciliation-query">
                 <span>Busca</span>
@@ -102,30 +89,32 @@
                     <input class="fs-form-control" id="billing-reconciliation-query" name="q" type="search" placeholder="Empresa ou identificador" autocomplete="off" />
                 </span>
             </label>
-            <label class="fs-form-label backoffice-list-field" for="billing-reconciliation-status">
-                <span>Situação</span>
-                <select class="fs-form-select" id="billing-reconciliation-status" name="status">
-                    <option value="">Todas as situações</option>
-                    <option value="aberta">Aberta</option>
-                    <option value="em_revisao">Em revisão</option>
-                    <option value="corrigida">Corrigida</option>
-                    <option value="descartada">Descartada</option>
-                </select>
-            </label>
-            <label class="fs-form-label backoffice-list-field" for="billing-reconciliation-impact">
-                <span>Impacto</span>
-                <select class="fs-form-select" id="billing-reconciliation-impact" name="impact">
-                    <option value="">Todos os impactos</option>
-                    <option value="alto">Alto</option>
-                    <option value="medio">Médio</option>
-                    <option value="baixo">Baixo</option>
-                </select>
-            </label>
-            <label class="fs-form-label backoffice-list-field backoffice-list-field--date" for="billing-reconciliation-from"><span>Aberta desde</span><input class="fs-form-control" id="billing-reconciliation-from" name="date_from" type="date" /></label>
-            <label class="fs-form-label backoffice-list-field backoffice-list-field--date" for="billing-reconciliation-to"><span>Aberta até</span><input class="fs-form-control" id="billing-reconciliation-to" name="date_to" type="date" /></label>
-            <div class="backoffice-list-toolbar__actions">
-                <button class="fs-btn fs-btn-outline-primary" id="billing-reconciliation-filter-submit" type="submit">Filtrar</button>
-                <button class="fs-btn backoffice-btn-ghost" id="billing-reconciliation-filter-clear" type="button" hidden>Limpar filtros</button>
+            <button class="fs-btn backoffice-filters-toggle" id="billing-reconciliation-filters-toggle" type="button" data-filters-toggle aria-expanded="false" aria-controls="billing-reconciliation-filters"><span>Filtros</span><span class="backoffice-filters-toggle__count" data-filters-count aria-hidden="true" hidden></span></button>
+            <button class="fs-btn backoffice-btn-ghost" id="billing-reconciliation-filter-clear" type="button" hidden>Limpar filtros</button>
+            <span class="backoffice-list-panel__count" id="billing-reconciliation-summary">Carregando divergências...</span>
+            <div class="backoffice-list-filters" id="billing-reconciliation-filters" hidden>
+                <label class="fs-form-label backoffice-list-field" for="billing-reconciliation-status">
+                    <span>Situação</span>
+                    <select class="fs-form-select" id="billing-reconciliation-status" name="status">
+                        <option value="">Todas as situações</option>
+                        <option value="aberta">Aberta</option>
+                        <option value="em_revisao">Em revisão</option>
+                        <option value="corrigida">Corrigida</option>
+                        <option value="descartada">Descartada</option>
+                    </select>
+                </label>
+                <label class="fs-form-label backoffice-list-field" for="billing-reconciliation-impact">
+                    <span>Impacto</span>
+                    <select class="fs-form-select" id="billing-reconciliation-impact" name="impact">
+                        <option value="">Todos os impactos</option>
+                        <option value="alto">Alto</option>
+                        <option value="medio">Médio</option>
+                        <option value="baixo">Baixo</option>
+                    </select>
+                </label>
+                <label class="fs-form-label backoffice-list-field backoffice-list-field--date" for="billing-reconciliation-from"><span>Aberta desde</span><input class="fs-form-control" id="billing-reconciliation-from" name="date_from" type="date" /></label>
+                <label class="fs-form-label backoffice-list-field backoffice-list-field--date" for="billing-reconciliation-to"><span>Aberta até</span><input class="fs-form-control" id="billing-reconciliation-to" name="date_to" type="date" /></label>
+                <button class="fs-btn fs-btn-outline-primary" id="billing-reconciliation-filter-submit" type="submit">Aplicar</button>
             </div>
         </form>
 
@@ -167,14 +156,7 @@
     </section>
 
     <section class="backoffice-list-panel" id="billing-refunds-panel" aria-labelledby="billing-refunds-title">
-        <div class="backoffice-list-panel__head">
-            <div>
-                <h2 class="backoffice-list-panel__title" id="billing-refunds-title" tabindex="-1">Solicitações de reembolso</h2>
-                <p class="backoffice-list-panel__subtitle">Solicitação, aprovação e execução registradas com auditoria.</p>
-            </div>
-            <span class="backoffice-list-panel__count" id="billing-refunds-summary">Carregando reembolsos...</span>
-        </div>
-
+        <h2 class="backoffice-list-panel__title fs-u-visually-hidden" id="billing-refunds-title" tabindex="-1">Solicitações de reembolso</h2>
         <form class="fs-filter-form backoffice-list-toolbar" id="billing-refunds-filter-form" role="search" aria-label="Filtrar reembolsos">
             <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="billing-refunds-query">
                 <span>Busca</span>
@@ -183,21 +165,23 @@
                     <input class="fs-form-control" id="billing-refunds-query" name="q" type="search" placeholder="Empresa ou identificador" autocomplete="off" />
                 </span>
             </label>
-            <label class="fs-form-label backoffice-list-field" for="billing-refunds-status">
-                <span>Status</span>
-                <select class="fs-form-select" id="billing-refunds-status" name="status">
-                    <option value="">Todos os status</option>
-                    <option value="solicitado">Solicitado</option>
-                    <option value="aprovado">Aprovado</option>
-                    <option value="executado">Executado</option>
-                    <option value="recusado">Recusado</option>
-                </select>
-            </label>
-            <label class="fs-form-label backoffice-list-field backoffice-list-field--date" for="billing-refunds-from"><span>Solicitado desde</span><input class="fs-form-control" id="billing-refunds-from" name="date_from" type="date" /></label>
-            <label class="fs-form-label backoffice-list-field backoffice-list-field--date" for="billing-refunds-to"><span>Solicitado até</span><input class="fs-form-control" id="billing-refunds-to" name="date_to" type="date" /></label>
-            <div class="backoffice-list-toolbar__actions">
-                <button class="fs-btn fs-btn-outline-primary" id="billing-refunds-filter-submit" type="submit">Filtrar</button>
-                <button class="fs-btn backoffice-btn-ghost" id="billing-refunds-filter-clear" type="button" hidden>Limpar filtros</button>
+            <button class="fs-btn backoffice-filters-toggle" id="billing-refunds-filters-toggle" type="button" data-filters-toggle aria-expanded="false" aria-controls="billing-refunds-filters"><span>Filtros</span><span class="backoffice-filters-toggle__count" data-filters-count aria-hidden="true" hidden></span></button>
+            <button class="fs-btn backoffice-btn-ghost" id="billing-refunds-filter-clear" type="button" hidden>Limpar filtros</button>
+            <span class="backoffice-list-panel__count" id="billing-refunds-summary">Carregando reembolsos...</span>
+            <div class="backoffice-list-filters" id="billing-refunds-filters" hidden>
+                <label class="fs-form-label backoffice-list-field" for="billing-refunds-status">
+                    <span>Status</span>
+                    <select class="fs-form-select" id="billing-refunds-status" name="status">
+                        <option value="">Todos os status</option>
+                        <option value="solicitado">Solicitado</option>
+                        <option value="aprovado">Aprovado</option>
+                        <option value="executado">Executado</option>
+                        <option value="recusado">Recusado</option>
+                    </select>
+                </label>
+                <label class="fs-form-label backoffice-list-field backoffice-list-field--date" for="billing-refunds-from"><span>Solicitado desde</span><input class="fs-form-control" id="billing-refunds-from" name="date_from" type="date" /></label>
+                <label class="fs-form-label backoffice-list-field backoffice-list-field--date" for="billing-refunds-to"><span>Solicitado até</span><input class="fs-form-control" id="billing-refunds-to" name="date_to" type="date" /></label>
+                <button class="fs-btn fs-btn-outline-primary" id="billing-refunds-filter-submit" type="submit">Aplicar</button>
             </div>
         </form>
 

@@ -1,11 +1,10 @@
-<link data-page-css="users" rel="stylesheet" href="/backoffice/assets/css/pages/users.css?v=20261225-avisos" />
+<link data-page-css="users" rel="stylesheet" href="/backoffice/assets/css/pages/users.css?v=20261227-organizacao" />
 
 <main class="backoffice-users-page backoffice-records-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="users-page-title">
     <header class="fs-page-layout backoffice-list-header">
         <div class="fs-page-header-display">
-            <span>Clientes</span>
             <h1 id="users-page-title">Usuários</h1>
-            <p>Quem acessa os produtos contratados, com o perfil em cada empresa.</p>
+            <p>Quem acessa os produtos contratados, com o perfil em cada empresa. As contas da equipe ficam em Equipe e acessos.</p>
         </div>
         <button class="fs-btn fs-btn-primary backoffice-list-header__action" id="user-invite" type="button" disabled>Novo usuário</button>
     </header>
@@ -14,14 +13,7 @@
     <p id="user-invite-progress" class="backoffice-users-progress" role="status" aria-live="polite" hidden></p>
 
     <section class="backoffice-list-panel" aria-labelledby="users-list-title">
-        <div class="backoffice-list-panel__head">
-            <div>
-                <h2 class="backoffice-list-panel__title" id="users-list-title" tabindex="-1">Contas cadastradas</h2>
-                <p class="backoffice-list-panel__subtitle">Uma linha por pessoa. As contas da equipe ficam em Equipe e acessos.</p>
-            </div>
-            <span class="backoffice-list-panel__count" id="users-table-summary">Carregando usuários...</span>
-        </div>
-
+        <h2 class="backoffice-list-panel__title fs-u-visually-hidden" id="users-list-title" tabindex="-1">Contas cadastradas</h2>
         <form id="users-filter-form" class="fs-filter-form backoffice-list-toolbar" role="search" aria-label="Buscar usuários">
             <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="users-query">
                 <span>Nome ou e-mail</span>
@@ -30,10 +22,9 @@
                     <input class="fs-form-control" id="users-query" name="q" type="search" placeholder="Buscar por nome ou e-mail" autocomplete="off">
                 </span>
             </label>
-            <div class="backoffice-list-toolbar__actions">
-                <button class="fs-btn fs-btn-outline-primary" id="users-filter-submit" type="submit">Buscar</button>
-                <button class="fs-btn backoffice-btn-ghost" id="users-filter-clear" type="button" hidden>Limpar filtros</button>
-            </div>
+            <button class="fs-btn fs-btn-outline-primary" id="users-filter-submit" type="submit">Buscar</button>
+            <button class="fs-btn backoffice-btn-ghost" id="users-filter-clear" type="button" hidden>Limpar filtros</button>
+            <span class="backoffice-list-panel__count" id="users-table-summary">Carregando usuários...</span>
         </form>
 
         <div class="fs-table-responsive fs-datatable backoffice-data-table" data-fs="datatable" data-fs-page-size="1000" aria-busy="true">

@@ -29,9 +29,6 @@ for (const width of [320, 375, 700, 760]) {
         expect(menuBox.y + menuBox.height).toBeLessThanOrEqual(titleBox.y);
         expect(menuBox.x + menuBox.width).toBeLessThanOrEqual(userBox.x);
         expect(menuBox.x).toBeGreaterThanOrEqual(0);
-        const avatarBox = await page.locator('.admin-user-avatar').boundingBox();
-        expect(avatarBox.width).toBe(36);
-        expect(avatarBox.height).toBe(36);
         expect(userBox.x + userBox.width).toBeLessThanOrEqual(width);
         // O conteúdo começa na borda: nada reservado para o menu lateral escondido.
         expect((await page.locator('.container-content').boundingBox()).x).toBe(0);
@@ -44,6 +41,10 @@ for (const width of [320, 375, 700, 760]) {
         await page.keyboard.press('Enter');
         await expect(dialog).toBeVisible();
         await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+        // A conta da pessoa fica no alto do menu do celular (REI-941).
+        const avatarBox = await dialog.locator('.admin-user-avatar').boundingBox();
+        expect(avatarBox.width).toBe(40);
+        expect(avatarBox.height).toBe(40);
         await expect(dialog.getByRole('link', { name: 'Empresas' })).toHaveAttribute('aria-current', 'page');
         await expect(dialog.getByRole('link', { name: 'Empresas' })).toBeFocused();
         await expect(dialog.getByRole('link', { name: 'Empresas' })).toHaveCSS('outline-color', 'rgb(237, 155, 51)');
@@ -96,6 +97,31 @@ test('o menu móvel lista todas as áreas do perfil e navega pelo link', async (
     await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
     await expect(dialog.getByRole('link', { name: 'Módulos', exact: true })).toHaveAttribute('aria-current', 'page');
     await expect(dialog.getByRole('link', { name: 'Módulos', exact: true })).toBeFocused();
+});
+
+test('no celular, a conta abre no menu, troca o tema e o Esc fecha só ela', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/backoffice/empresas');
+    await expect(page.locator('#companies-page-title')).toBeVisible();
+    await page.getByRole('button', { name: 'Abrir menu de navegação' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Navegação' });
+    const account = dialog.locator('.admin-user-details');
+    await account.click();
+    const options = dialog.getByRole('radiogroup', { name: 'Tema' });
+    await expect(options).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Sair' })).toBeVisible();
+    await options.getByRole('radio', { name: 'Escuro' }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.keyboard.press('Escape');
+    await expect(options).toBeHidden();
+    await expect(dialog).toBeVisible();
+    await expect(account).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    // Na tela larga a mesma conta volta para o menu lateral, sem cópia.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.locator('#sidebar .admin-user-details')).toBeVisible();
+    await expect(page.locator('#dashboard-user-name')).toHaveCount(1);
 });
 
 for (const width of [320, 375]) {

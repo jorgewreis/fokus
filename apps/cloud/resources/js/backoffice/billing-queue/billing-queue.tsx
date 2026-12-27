@@ -3,7 +3,7 @@ import type { PageContext } from '../page-context';
 import { billingTarget } from '../shared/billing-target';
 import { count, day, money, type Label } from '../shared/format';
 import { Pagination } from '../shared/pagination';
-import { AreaHeader, Empty, FilterButton, LoadError, Metric, PageLink, Panel, plainClick, Status } from '../shared/parts';
+import { AreaHeader, Empty, FilterButton, ListToolbar, LoadError, Metric, PageLink, Panel, plainClick, Status } from '../shared/parts';
 import { useRequest } from '../shared/use-request';
 import type { Kind, QueueItem, QueueResponse } from './types';
 
@@ -60,7 +60,7 @@ export function BillingQueue({ context }: { context: PageContext }) {
 
     return (
         <>
-            <AreaHeader context={context} area="Cobrança" title="Fila de trabalho" description="O que está atrasado, pendente ou divergente, em uma só fila.">
+            <AreaHeader context={context} title="Fila de trabalho" description="O que está atrasado, pendente ou divergente, em uma só fila.">
                 <a className="fs-btn fs-btn-outline-primary" href={`/api/backoffice/billing/queue/export${query.size ? `?${query}` : ''}`} download><img src="/backoffice/assets/icons/Download-Square-3--Streamline-Ultimate.png" alt="" />Exportar</a>
                 {create && <a className="fs-btn fs-btn-primary" href={create.href} onClick={openCreate}><img src="/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png" alt="" />{create.label}</a>}
             </AreaHeader>
@@ -68,25 +68,16 @@ export function BillingQueue({ context }: { context: PageContext }) {
             {data && <Totals summary={data.summary} />}
 
             <Panel id="billing-queue-list" title={data ? `${count(data.meta.total, 'item', 'itens')} na fila` : 'Itens na fila'} subtitle="Do mais urgente ao menos urgente.">
-                <form className="fs-filter-form backoffice-list-toolbar" role="search" aria-label="Filtrar a fila" onSubmit={search}>
-                    {kinds.length > 1 && (
-                        <div className="backoffice-filters" role="group" aria-label="Tipo de item">
-                            <FilterButton label="Tudo" total={data ? total : null} pressed={kind === null} onClick={() => apply({ kind: null })} />
-                            {kinds.map(({ id, label }) => <FilterButton key={id} label={label[0]} total={data?.counts[id] ?? null} pressed={kind === id} onClick={() => apply({ kind: id })} />)}
-                        </div>
-                    )}
-                    <label className="fs-form-label backoffice-list-field backoffice-list-field--search" htmlFor="billing-queue-search">
-                        <span>Empresa</span>
-                        <span className="fs-input-group fs-input-group-subtle">
-                            <span className="fs-input-group-text" aria-hidden="true"><img className="fs-input-group-icon" src="/backoffice/assets/icons/Search-Bar--Streamline-Ultimate.png" alt="" /></span>
-                            <input ref={searchRef} className="fs-form-control" id="billing-queue-search" type="search" placeholder="Nome da empresa" maxLength={150} autoComplete="off" defaultValue={term} />
-                        </span>
-                    </label>
-                    <div className="backoffice-list-toolbar__actions">
-                        <button className="fs-btn fs-btn-outline-primary" type="submit">Filtrar</button>
-                        {(kind || term) && <button className="fs-btn backoffice-btn-ghost" type="button" onClick={clear}>Limpar filtros</button>}
+                <ListToolbar
+                    id="billing-queue-search" label="Filtrar a fila" searchRef={searchRef} onSubmit={search} onClear={clear} filtered={Boolean(kind || term)}
+                    search={{ label: 'Empresa', placeholder: 'Nome da empresa', maxLength: 150, value: term }}
+                />
+                {kinds.length > 1 && (
+                    <div className="backoffice-filters billing-queue-kinds" role="group" aria-label="Tipo de item">
+                        <FilterButton label="Tudo" total={data ? total : null} pressed={kind === null} onClick={() => apply({ kind: null })} />
+                        {kinds.map(({ id, label }) => <FilterButton key={id} label={label[0]} total={data?.counts[id] ?? null} pressed={kind === id} onClick={() => apply({ kind: id })} />)}
                     </div>
-                </form>
+                )}
                 {error ? <LoadError message={error} onRetry={retry} />
                     : !data ? <p className="backoffice-list-note" role="status">Carregando…</p>
                         : data.data.length === 0 ? <Empty>{emptyText(kinds.length > 0, Boolean(kind || term))}</Empty> : (

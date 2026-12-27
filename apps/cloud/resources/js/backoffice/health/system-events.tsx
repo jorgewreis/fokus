@@ -2,7 +2,7 @@ import { type FormEvent, useRef } from 'react';
 import type { PageContext } from '../page-context';
 import { count, type Label, moment } from '../shared/format';
 import { type Page, Pagination } from '../shared/pagination';
-import { AreaHeader, Empty, LoadError, Panel, Status } from '../shared/parts';
+import { AreaHeader, Empty, ListToolbar, LoadError, Panel, Status } from '../shared/parts';
 import { useRequest } from '../shared/use-request';
 import { EventTable, type Fact } from './event-table';
 import { CHANNELS } from './format';
@@ -15,7 +15,7 @@ const FILTERS = ['q', 'origem', 'de', 'ate'] as const;
 
 export function SystemEvents({ context }: { context: PageContext }) {
     const { filters, page, filtered, apply } = useFilters(FILTERS);
-    const formRef = useRef<HTMLFormElement>(null);
+    const searchRef = useRef<HTMLInputElement>(null);
     const search = query({ action: filters.q, actor_type: filters.origem, from: filters.de, to: filters.ate, page });
     const { data, error, loading, retry } = useRequest<Page<SystemEvent>>(context, `/backoffice/audit/system-events?${search}`, 'Não foi possível carregar os eventos.');
     const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -24,19 +24,19 @@ export function SystemEvents({ context }: { context: PageContext }) {
         apply(Object.fromEntries(FILTERS.map((name) => [name, String(values.get(name) ?? '').trim()])) as typeof filters);
     };
     const clear = () => {
-        formRef.current?.querySelector('input')?.focus();
+        searchRef.current?.focus();
         apply({ q: '', origem: '', de: '', ate: '' });
     };
 
     return (
         <>
-            <AreaHeader context={context} area="Auditoria e saúde" title="Eventos do sistema" description="O que as rotinas agendadas e o Mercado Pago mudaram, sem ação da equipe." />
+            <AreaHeader context={context} title="Eventos do sistema" description="O que as rotinas agendadas e o Mercado Pago mudaram, sem ação da equipe." />
             <Panel id="health-events-title" title={data ? count(data.meta.total, 'evento', 'eventos') : 'Eventos'} subtitle="Do mais recente ao mais antigo.">
-                <form ref={formRef} key={JSON.stringify(filters)} className="fs-filter-form backoffice-list-toolbar" role="search" aria-label="Filtrar os eventos" onSubmit={submit}>
-                    <label className="fs-form-label backoffice-list-field backoffice-list-field--search" htmlFor="health-events-q">
-                        <span>Busca</span>
-                        <input className="fs-form-control" id="health-events-q" name="q" type="search" placeholder="O que aconteceu" maxLength={100} autoComplete="off" defaultValue={filters.q} />
-                    </label>
+                <ListToolbar
+                    id="health-events-q" formKey={JSON.stringify(filters)} label="Filtrar os eventos" searchRef={searchRef} onSubmit={submit} onClear={clear} filtered={filtered}
+                    applied={FILTERS.filter((name) => name !== 'q' && filters[name]).length}
+                    search={{ name: 'q', label: 'Busca', placeholder: 'O que aconteceu', maxLength: 100, value: filters.q }}
+                >
                     <label className="fs-form-label backoffice-list-field" htmlFor="health-events-origin">
                         <span>Origem</span>
                         <select className="fs-form-select" id="health-events-origin" name="origem" defaultValue={filters.origem}>
@@ -47,11 +47,7 @@ export function SystemEvents({ context }: { context: PageContext }) {
                     </label>
                     <DateField id="health-events-from" name="de" label="De" value={filters.de} />
                     <DateField id="health-events-to" name="ate" label="Até" value={filters.ate} />
-                    <div className="backoffice-list-toolbar__actions">
-                        <button className="fs-btn fs-btn-outline-primary" type="submit">Filtrar</button>
-                        {filtered && <button className="fs-btn backoffice-btn-ghost" type="button" onClick={clear}>Limpar filtros</button>}
-                    </div>
-                </form>
+                </ListToolbar>
                 {error ? <LoadError message={error} onRetry={retry} />
                     : !data ? <p className="backoffice-list-note" role="status">Carregando…</p>
                         : data.data.length === 0 ? <Empty>{filtered ? 'Nenhum evento encontrado com estes filtros.' : 'Nenhum evento registrado ainda.'}</Empty> : (

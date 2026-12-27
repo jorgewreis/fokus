@@ -14,9 +14,11 @@ test('ordem de teclado: pular para o conteúdo, depois as áreas', async ({ page
     await routeAdmin(page);
     await page.goto('/backoffice/empresas');
     await expect(page.locator('[data-backoffice-page="companies"]').first()).toBeVisible();
-    // O primeiro Tab mostra "Pular para o conteúdo" (REI-792); as áreas vêm logo depois.
+    // O primeiro Tab mostra "Pular para o conteúdo" (REI-792); a conta da pessoa e as áreas vêm depois.
     await page.keyboard.press('Tab');
     await expect(page.locator('.admin-skip-link')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.locator('#sidebar .admin-user-details')).toBeFocused();
     await page.keyboard.press('Tab');
     const home = areas(page).getByRole('link', { name: 'Hoje' });
     await expect(home).toBeFocused();
@@ -95,7 +97,7 @@ test('menu recolhe para os ícones e expande, sem perder a página', async ({ pa
     await expect(toggle).toHaveAttribute('aria-controls', 'backoffice-areas');
     await expect(toggle).toHaveAccessibleName('Recolher menu');
     const expandedLeft = await content.evaluate((element) => element.getBoundingClientRect().left);
-    expect(expandedLeft).toBe(280);
+    expect(expandedLeft).toBe(292);
 
     await toggle.focus();
     await page.keyboard.press('Enter');
@@ -130,6 +132,13 @@ test('em notebook o menu começa recolhido e o conteúdo ocupa a largura', async
     const box = await page.locator('.container-content').boundingBox();
     expect(box.x).toBe(88);
     expect(Math.round(box.x + box.width)).toBe(1024);
+    // Aberto, o menu já mostra as páginas da área: as abas do alto da página não as repetem (REI-941).
+    const areaTabs = page.locator('.backoffice-area-nav');
+    const menuToggle = page.locator('[data-backoffice-panel-toggle]');
+    if (await menuToggle.getAttribute('aria-expanded') === 'true') await menuToggle.click();
+    await expect(areaTabs).toBeVisible();
+    await menuToggle.click();
+    await expect(areaTabs).toBeHidden();
 });
 
 test('com movimento reduzido o menu não anima', async ({ page }) => {

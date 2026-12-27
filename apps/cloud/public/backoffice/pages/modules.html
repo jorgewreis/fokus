@@ -3,8 +3,7 @@
 <main class="backoffice-modules-page backoffice-records-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="modules-page-title">
     <header class="fs-page-layout backoffice-list-header">
         <div class="fs-page-header-display">
-            <span>Catálogo</span>
-            <h1 id="modules-page-title">Modulos</h1>
+            <h1 id="modules-page-title">Módulos</h1>
             <p>Gerencie os componentes comerciais, suas funcionalidades e personalizações.</p>
         </div>
         <button class="fs-btn fs-btn-primary backoffice-list-header__action" id="module-new" type="button" data-fs-target="#module-drawer"><img src="/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png" alt="" />Novo módulo</button>
@@ -15,14 +14,7 @@
     <div class="fs-alert" id="modules-message" role="status" aria-live="polite" hidden></div>
 
     <section class="backoffice-list-panel" aria-labelledby="module-list-title">
-        <div class="backoffice-list-panel__head">
-            <div>
-                <h2 class="backoffice-list-panel__title" id="module-list-title" tabindex="-1">Módulos cadastrados</h2>
-                <p class="backoffice-list-panel__subtitle">Consulte funcionalidades, preços, publicação e planos vinculados.</p>
-            </div>
-            <span class="backoffice-list-panel__count" id="module-table-summary">Carregando módulos...</span>
-        </div>
-
+        <h2 class="backoffice-list-panel__title fs-u-visually-hidden" id="module-list-title" tabindex="-1">Módulos cadastrados</h2>
         <form class="fs-filter-form backoffice-list-toolbar" id="module-filter-form" role="search" aria-label="Filtrar módulos">
             <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="module-query">
                 <span>Nome ou código</span>
@@ -31,11 +23,13 @@
                     <input class="fs-form-control" id="module-query" type="search" placeholder="Nome ou código do módulo" autocomplete="off" />
                 </span>
             </label>
-            <label class="fs-form-label backoffice-list-field" for="module-product-filter"><span>Produto</span><select class="fs-form-select" id="module-product-filter"><option value="">Todos os produtos</option></select></label>
-            <label class="fs-form-label backoffice-list-field" for="module-status-filter"><span>Status</span><select class="fs-form-select" id="module-status-filter"><option value="">Todos os status</option><option value="ativo">Ativos</option><option value="inativo">Inativos</option><option value="rascunho">Rascunhos</option><option value="pausado">Pausados</option><option value="arquivado">Arquivados</option></select></label>
-            <div class="backoffice-list-toolbar__actions">
-                <button class="fs-btn fs-btn-outline-primary" id="module-filter-submit" type="submit">Filtrar</button>
-                <button class="fs-btn backoffice-btn-ghost" id="module-filter-clear" type="button" hidden>Limpar filtros</button>
+            <button class="fs-btn backoffice-filters-toggle" id="module-filters-toggle" type="button" data-filters-toggle aria-expanded="false" aria-controls="module-filters"><span>Filtros</span><span class="backoffice-filters-toggle__count" data-filters-count aria-hidden="true" hidden></span></button>
+            <button class="fs-btn backoffice-btn-ghost" id="module-filter-clear" type="button" hidden>Limpar filtros</button>
+            <span class="backoffice-list-panel__count" id="module-table-summary">Carregando módulos...</span>
+            <div class="backoffice-list-filters" id="module-filters" hidden>
+                <label class="fs-form-label backoffice-list-field" for="module-product-filter"><span>Produto</span><select class="fs-form-select" id="module-product-filter"><option value="">Todos os produtos</option></select></label>
+                <label class="fs-form-label backoffice-list-field" for="module-status-filter"><span>Status</span><select class="fs-form-select" id="module-status-filter"><option value="">Todos os status</option><option value="ativo">Ativos</option><option value="inativo">Inativos</option><option value="rascunho">Rascunhos</option><option value="pausado">Pausados</option><option value="arquivado">Arquivados</option></select></label>
+                <button class="fs-btn fs-btn-outline-primary" id="module-filter-submit" type="submit">Aplicar</button>
             </div>
         </form>
 
@@ -88,49 +82,49 @@
         <form class="fs-offcanvas-body fs-form" id="module-form" novalidate>
             <section class="fs-card fs-card-panel" aria-labelledby="module-main-data-title">
                 <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title" id="module-main-data-title">Dados principais</h3><p class="fs-card-subtitle">O código público, status inicial, ordem e destaque são definidos automaticamente.</p></div></div>
-                <div class="fs-card-body fs-u-mx-2 fs-u-mt-2 fs-u-mb-3">
-                    <div class="fs-form-row fs-u-mb-2">
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="module-product"><span class="fs-u-ml-2">Produto</span><select class="fs-form-select fs-width-500" id="module-product" name="product_id" aria-describedby="module-product-help" required></select><small class="fs-form-text" id="module-product-help">Produto ao qual o módulo pertence.</small></label></div>
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="module-name"><span class="fs-u-ml-2">Nome da funcionalidade</span><input class="fs-form-control fs-width-600" id="module-name" name="name" maxlength="120" required /></label></div>
+                <div class="fs-card-body">
+                    <div class="fs-form-row">
+                        <div class="fs-form-col"><label class="fs-form-label" for="module-product"><span>Produto</span><select class="fs-form-select fs-width-500" id="module-product" name="product_id" aria-describedby="module-product-help" required></select><small class="fs-form-text" id="module-product-help">Produto ao qual o módulo pertence.</small></label></div>
+                        <div class="fs-form-col"><label class="fs-form-label" for="module-name"><span>Nome da funcionalidade</span><input class="fs-form-control fs-width-600" id="module-name" name="name" maxlength="120" required /></label></div>
                     </div>
-                    <div class="fs-form-row fs-u-mb-2">
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="module-code-technical"><span class="fs-u-ml-2">Família técnica</span><select class="fs-form-select fs-width-500" id="module-code-technical" name="module_code" required></select></label><div id="module-code-custom-wrap" hidden><input class="fs-form-control fs-width-600 fs-u-mt-2" id="module-code-custom" name="module_code_custom_name" maxlength="120" placeholder="Nome da nova família técnica" /></div></div>
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="module-segments"><span class="fs-u-ml-2">Segmentos</span><select class="fs-form-select fs-width-500" id="module-segments" name="segments[]" multiple required size="1"></select></label></div>
+                    <div class="fs-form-row">
+                        <div class="fs-form-col"><label class="fs-form-label" for="module-code-technical"><span>Família técnica</span><select class="fs-form-select fs-width-500" id="module-code-technical" name="module_code" required></select></label><div id="module-code-custom-wrap" hidden><input class="fs-form-control fs-width-600 fs-u-mt-2" id="module-code-custom" name="module_code_custom_name" maxlength="120" placeholder="Nome da nova família técnica" /></div></div>
+                        <div class="fs-form-col"><label class="fs-form-label" for="module-segments"><span>Segmentos</span><select class="fs-form-select fs-width-500" id="module-segments" name="segments[]" multiple required size="1"></select></label></div>
                     </div>
-                    <div class="fs-form-row fs-u-mb-2">
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="module-context"><span class="fs-u-ml-2">Contexto</span><select class="fs-form-select fs-width-500" id="module-context" name="context_code"><option value="">Selecione um contexto</option></select></label></div>
-                        <div class="fs-form-col" id="module-edit-controls" hidden><label class="fs-form-label fs-u-mt-3" for="module-order"><span class="fs-u-ml-2">Ordem de exibição</span><select class="fs-form-select fs-width-300" id="module-order" name="display_order" disabled></select></label><label class="fs-form-label fs-u-mt-3" for="module-featured"><span class="fs-u-ml-2">Destaque</span><select class="fs-form-select fs-width-300" id="module-featured" name="featured"><option value="0">Não</option><option value="1">Sim</option></select></label></div>
+                    <div class="fs-form-row">
+                        <div class="fs-form-col"><label class="fs-form-label" for="module-context"><span>Contexto</span><select class="fs-form-select fs-width-500" id="module-context" name="context_code"><option value="">Selecione um contexto</option></select></label></div>
+                        <div class="fs-form-col" id="module-edit-controls" hidden><label class="fs-form-label" for="module-order"><span>Ordem de exibição</span><select class="fs-form-select fs-width-300" id="module-order" name="display_order" disabled></select></label><label class="fs-form-label" for="module-featured"><span>Destaque</span><select class="fs-form-select fs-width-300" id="module-featured" name="featured"><option value="0">Não</option><option value="1">Sim</option></select></label></div>
                     </div>
                 </div>
             </section>
 
             <section class="fs-card fs-card-panel" aria-labelledby="module-content-title">
                 <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title" id="module-content-title">Conteúdo comercial e técnico</h3><p class="fs-card-subtitle">Use descrições que possam ser aproveitadas no catálogo publicado.</p></div></div>
-                <div class="fs-card-body fs-u-mx-2 fs-u-mt-2 fs-u-mb-3">
-                    <div class="fs-form-row fs-u-mb-2">
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="module-price"><span class="fs-u-ml-2">Preço mensal</span><span class="fs-input-group"><span class="fs-input-group-text" aria-hidden="true">R$</span><input class="fs-form-control fs-width-400" id="module-price" name="monthly_price" type="text" inputmode="decimal" autocomplete="off" data-currency-input required /></span></label></div>
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="module-price-estimate"><span class="fs-u-ml-2">Preço estimado</span><select class="fs-form-select fs-width-300" id="module-price-estimate" name="price_is_estimate"><option value="0">Não</option><option value="1">Sim</option></select></label></div>
+                <div class="fs-card-body">
+                    <div class="fs-form-row">
+                        <div class="fs-form-col"><label class="fs-form-label" for="module-price"><span>Preço mensal</span><span class="fs-input-group"><span class="fs-input-group-text" aria-hidden="true">R$</span><input class="fs-form-control fs-width-400" id="module-price" name="monthly_price" type="text" inputmode="decimal" autocomplete="off" data-currency-input required /></span></label></div>
+                        <div class="fs-form-col"><label class="fs-form-label" for="module-price-estimate"><span>Preço estimado</span><select class="fs-form-select fs-width-300" id="module-price-estimate" name="price_is_estimate"><option value="0">Não</option><option value="1">Sim</option></select></label></div>
                     </div>
-                    <label class="fs-form-label fs-u-mt-3" for="module-technical-description"><span class="fs-u-ml-2">Descrição técnica</span><textarea class="fs-form-control fs-width-600" id="module-technical-description" name="technical_description" maxlength="2000"></textarea></label>
-                    <label class="fs-form-label fs-u-mt-3" for="module-commercial-content"><span class="fs-u-ml-2">Conteúdo comercial</span><textarea class="fs-form-control fs-width-600" id="module-commercial-content" name="commercial_content" maxlength="20000"></textarea></label>
+                    <label class="fs-form-label" for="module-technical-description"><span>Descrição técnica</span><textarea class="fs-form-control fs-width-600" id="module-technical-description" name="technical_description" maxlength="2000"></textarea></label>
+                    <label class="fs-form-label" for="module-commercial-content"><span>Conteúdo comercial</span><textarea class="fs-form-control fs-width-600" id="module-commercial-content" name="commercial_content" maxlength="20000"></textarea></label>
                 </div>
             </section>
 
             <section class="fs-card fs-card-panel" aria-labelledby="module-rules-title">
                 <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title" id="module-rules-title">Funcionalidades e regras</h3><p class="fs-card-subtitle">Selecione opções válidas para a família e o produto.</p></div></div>
-                <div class="fs-card-body fs-u-mx-2 fs-u-mt-2 fs-u-mb-3">
-                    <label class="fs-form-label fs-u-mt-3" for="module-capabilities"><span class="fs-u-ml-2">Funcionalidades oferecidas</span><select class="fs-form-select fs-width-600" id="module-capabilities" name="capability_codes[]" multiple size="1"></select></label>
+                <div class="fs-card-body">
+                    <label class="fs-form-label" for="module-capabilities"><span>Funcionalidades oferecidas</span><select class="fs-form-select fs-width-600" id="module-capabilities" name="capability_codes[]" multiple size="1"></select></label>
                     <div id="module-capabilities-custom-wrap" hidden><input class="fs-form-control fs-width-600 fs-u-mt-2" id="module-capabilities-custom" placeholder="Outra funcionalidade (pressione Enter)" /></div>
-                    <div class="fs-form-row fs-u-mb-2">
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="module-dependencies"><span class="fs-u-ml-2">Dependências</span><select class="fs-form-select fs-width-500" id="module-dependencies" name="dependency_ids[]" multiple size="1"></select></label></div>
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="module-incompatibilities"><span class="fs-u-ml-2">Incompatibilidades</span><select class="fs-form-select fs-width-500" id="module-incompatibilities" name="incompatibility_ids[]" multiple size="1"></select></label></div>
+                    <div class="fs-form-row">
+                        <div class="fs-form-col"><label class="fs-form-label" for="module-dependencies"><span>Dependências</span><select class="fs-form-select fs-width-500" id="module-dependencies" name="dependency_ids[]" multiple size="1"></select></label></div>
+                        <div class="fs-form-col"><label class="fs-form-label" for="module-incompatibilities"><span>Incompatibilidades</span><select class="fs-form-select fs-width-500" id="module-incompatibilities" name="incompatibility_ids[]" multiple size="1"></select></label></div>
                     </div>
                 </div>
             </section>
 
             <section class="fs-card fs-card-panel" aria-labelledby="module-personalizations-section-title">
                 <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title" id="module-personalizations-section-title">Personalizações e limites</h3><p class="fs-card-subtitle">Capacidade e uso são personalizações independentes, com faixas e acréscimo mensal.</p></div></div>
-                <div class="fs-card-body fs-u-mx-2 fs-u-mt-2 fs-u-mb-3"><button class="fs-btn fs-btn-outline-primary fs-width-400" id="module-personalizations-open" type="button" data-fs-target="#module-personalizations-drawer">Configurar personalizações</button><div id="module-personalizations-summary" class="fs-u-mt-2 fs-u-color-secondary">Nenhuma personalização configurada.</div></div>
+                <div class="fs-card-body"><button class="fs-btn fs-btn-outline-primary fs-width-400" id="module-personalizations-open" type="button" data-fs-target="#module-personalizations-drawer">Configurar personalizações</button><div id="module-personalizations-summary" class="fs-u-mt-2 fs-u-color-secondary">Nenhuma personalização configurada.</div></div>
             </section>
 
             <div class="fs-offcanvas-footer"><button class="fs-btn fs-btn-outline-primary fs-width-300" id="module-form-cancel" type="button">Cancelar</button><button class="fs-btn fs-btn-primary fs-width-400" id="module-form-submit" type="submit">Cadastrar módulo</button></div>

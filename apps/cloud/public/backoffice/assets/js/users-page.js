@@ -15,7 +15,6 @@ export async function mount(root, context = {}) {
     const form = $("#user-form");
     const message = $("#users-message");
     const canManage = context.admin?.role === "superadministrador" && (window.__backofficePermissions || new Set()).has("platform.security.manage");
-    const iconBase = "/backoffice/assets/icons/";
     const drawerController = createRecordsDrawer({ trigger, drawer });
     const modal = window.FokusStyles?.Modal?.getOrCreateInstance($("#user-action-trigger"));
     let active = true;
@@ -30,7 +29,7 @@ export async function mount(root, context = {}) {
     const status = (value) => { const tone = ["ativo", "ativa", "active"].includes(value) ? "success" : ["pendente", "pending"].includes(value) ? "info" : ["bloqueado", "bloqueada", "bloqueio_temporario", "blocked", "suspenso", "suspensa", "suspended"].includes(value) ? "warning" : "secondary"; return `<span class="fs-badge fs-badge-soft-${tone} backoffice-status" data-tone="${tone}">${esc(labels[value] || value || "Sem status")}</span>`; };
     const showMessage = (text, tone = "danger") => { message.textContent = text || ""; message.dataset.tone = tone; message.hidden = !text; };
     // Botão de ícone de 32px: o nome acessível diz a ação e a conta; a dica (title) mostra só a ação.
-    const detailsButton = (user) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action" type="button" data-user-action="details" data-user-id="${esc(user.id)}" aria-label="${esc(`Ver detalhes de ${user.name || user.email || "conta sem nome"}`)}" title="Ver detalhes"><img src="${iconBase}Single-Man-Actions-Text--Streamline-Ultimate.png" alt=""></button>`;
+    const detailsButton = (user) => `<button class="fs-btn fs-table-action backoffice-row-action" type="button" data-user-action="details" data-user-id="${esc(user.id)}" aria-label="${esc(`Ver detalhes de ${user.name || user.email || "conta sem nome"}`)}"><span>Ver detalhes</span></button>`;
     const table = root.querySelector(".backoffice-data-table") || document.querySelector(".backoffice-users-page .backoffice-data-table");
     const listTitle = $("#users-list-title");
     const filterForm = $("#users-filter-form");

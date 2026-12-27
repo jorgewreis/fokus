@@ -1,8 +1,8 @@
 import { createRecordsDrawer } from "./records-drawer.js";
 import { compact } from "./backoffice-pagination.js";
+import { rowAction, rowActions, rowFocusTarget } from "./row-actions.js";
 
 const PAGE_SIZE = 15;
-const ICONS_PATH = "/backoffice/assets/icons/";
 const ICONS = {
     view: "Folder-File--Streamline-Ultimate.png",
     edit: "Common-File-Edit--Streamline-Ultimate.png",
@@ -197,7 +197,7 @@ export async function mount(root, context = {}) {
     const FILTER_FIELDS = ["#voucher-search", "#voucher-product-filter", "#voucher-type-filter", "#voucher-status-filter"];
     const hasActiveFilters = () => FILTER_FIELDS.some((selector) => $(selector).value.trim() !== "");
     // "Limpar filtros" só aparece com algum filtro preenchido.
-    const syncClearFilters = () => { $("#voucher-filter-clear").hidden = !hasActiveFilters(); };
+    const syncClearFilters = () => { $("#voucher-filter-clear").hidden = !hasActiveFilters(); window.BackofficeFilters?.sync($("#voucher-filter-form")); };
 
     const currentStatus = (voucher) => voucher.computed_status || voucher.status || "";
     const statusBadge = (value) => {
@@ -214,22 +214,22 @@ export async function mount(root, context = {}) {
         return "—";
     };
 
-    // Botão de ícone de 32px da Página de lista: o nome acessível diz a ação e o voucher; a dica mostra só a ação.
+    // O nome acessível diz a ação e o voucher.
     const voucherName = (voucher) => voucher.name || voucher.code || "sem nome";
-    const actionButton = (type, voucher, label) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action" type="button" data-voucher-action="${type}" data-voucher-id="${escapeHtml(voucher.id)}" aria-label="${escapeHtml(`${label} ${voucherName(voucher)}`)}" title="${escapeHtml(label)}"><img src="${ICONS_PATH}${ICONS[type]}" alt="" /></button>`;
+    const actionButton = (type, voucher, label, options = {}) => rowAction({ attributes: `data-voucher-action="${type}" data-voucher-id="${escapeHtml(voucher.id)}"`, label, subject: voucherName(voucher), icon: ICONS[type], ...options });
 
     const actionsFor = (voucher) => {
         const status = currentStatus(voucher);
         const redemptions = Number(voucher.redemptions_count || 0);
-        const actions = [actionButton("view", voucher, "Ver detalhes do voucher")];
+        const actions = [actionButton("view", voucher, "Ver detalhes do voucher", { text: "Ver detalhes", icon: "" })];
         if (permissionLabel(voucher) && voucher.status !== "encerrada") actions.push(actionButton("edit", voucher, "Editar voucher"));
         if (canChangeVoucherStatus && status === "ativa") actions.push(actionButton("pause", voucher, "Pausar voucher"));
         if (canChangeVoucherStatus && status === "suspensa") actions.push(actionButton("reactivate", voucher, "Reativar voucher"));
         if (canChangeVoucherStatus && canPublish && voucher.status !== "encerrada") {
             actions.push(actionButton("archive", voucher, "Arquivar voucher"));
-            if (redemptions === 0) actions.push(actionButton("delete", voucher, "Excluir voucher"));
+            if (redemptions === 0) actions.push(actionButton("delete", voucher, "Excluir voucher", { danger: true }));
         }
-        return actions.join("");
+        return rowActions(actions, voucherName(voucher));
     };
 
     const isBatch = (voucher) => voucher?.code_mode === "batch";
@@ -877,7 +877,7 @@ export async function mount(root, context = {}) {
         state.pendingAction = null;
         $("#voucher-action-form").reset();
         $("#voucher-action-error").hidden = true;
-        state.actionTrigger?.focus();
+        rowFocusTarget(state.actionTrigger)?.focus();
         state.actionTrigger = null;
     };
 
@@ -1296,7 +1296,7 @@ export async function mount(root, context = {}) {
     listen(actionTrigger, "fs:hidden", resetActionDialog);
     listen(createTrigger, "fs:hidden", () => {
         releaseGenerated();
-        if (state.lastTrigger?.isConnected) state.lastTrigger.focus();
+        if (state.lastTrigger?.isConnected) rowFocusTarget(state.lastTrigger).focus();
         state.lastTrigger = null;
     });
 
@@ -1343,7 +1343,7 @@ export async function mount(root, context = {}) {
                     const next = trigger.isConnected ? trigger
                         : list.querySelector(`[data-voucher-id="${id}"][data-voucher-action="${action === "pause" ? "reactivate" : "pause"}"]`)
                             || list.querySelector(`[data-voucher-id="${id}"][data-voucher-action="view"]`);
-                    if (live()) next?.focus();
+                    if (live()) rowFocusTarget(next)?.focus();
                 };
             }
         } catch (error) {

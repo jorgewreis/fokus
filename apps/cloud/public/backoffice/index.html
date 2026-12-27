@@ -22,19 +22,23 @@
         <!-- IMPORT CSS -->
         <link
             rel="stylesheet"
-            href="/backoffice/assets/css/main.css?v=20261225-avisos"
+            href="/backoffice/assets/css/main.css?v=20261227-organizacao"
         />
         <link
             rel="stylesheet"
-            href="/backoffice/assets/css/layout/container.css?v=20261214-rei-792-tokens"
+            href="/backoffice/assets/css/layout/container.css?v=20261227-organizacao"
         />
         <link
             rel="stylesheet"
-            href="/backoffice/assets/css/pages/admin-dashboard.css?v=20261225-avisos"
+            href="/backoffice/assets/css/pages/admin-dashboard.css?v=20261227-organizacao"
         />
         <link
             rel="stylesheet"
-            href="/backoffice/assets/css/layout/navigation.css?v=20261224-seis-areas"
+            href="/backoffice/assets/css/layout/navigation.css?v=20261227-organizacao"
+        />
+        <link
+            rel="stylesheet"
+            href="/backoffice/assets/css/layout/glass.css?v=20261227-organizacao"
         />
         <link
             rel="stylesheet"
@@ -46,12 +50,13 @@
         <script src="/assets/js/fokus.min.js?v=20261123-fokus-styles-3-0-0"></script>
         <script src="/backoffice/assets/js/toast-notifications.js?v=20261215-rei-792-etapa-5b"></script>
         <script src="/backoffice/assets/js/backoffice-dialog.js?v=20261215-rei-792-dialogo-v2"></script>
-        <script src="/backoffice/assets/js/form-system.js?v=20261225-avisos"></script>
+        <script src="/backoffice/assets/js/form-system.js?v=20261227-organizacao"></script>
         <script src="/assets/js/brazilian-documents.js?v=20260930-document-validation-v1"></script>
         <script src="/backoffice/assets/js/currency-input.js?v=20260902-currency-prefix-fix"></script>
         <script src="/backoffice/assets/js/records-page.js?v=20261113-page-owner-v1"></script>
         <script type="module" src="/backoffice/assets/js/backoffice-pagination.js?v=20261214-rei-793-paginacao"></script>
-        <script src="/backoffice/assets/js/backoffice-router.js?v=20261225-avisos"></script>
+        <script src="/backoffice/assets/js/list-filters.js?v=20261227-organizacao"></script>
+        <script src="/backoffice/assets/js/backoffice-router.js?v=20261227-organizacao"></script>
         <template id="backoffice-app-template">
         <a class="admin-skip-link" href="#page-content" data-skip-to-content>Pular para o conteúdo</a>
         <div class="admin-shell" data-panel-state="expanded">
@@ -60,6 +65,26 @@
                 <div class="admin-navigation__brand">
                     <img src="/backoffice/assets/icons/Amazon-Web-Service-Private--Streamline-Ultimate-Regular.png" alt="" width="30" height="30" />
                     <p>Fokus Cloud <span>Administração da plataforma</span></p>
+                </div>
+                <!-- Conta da pessoa: nome, perfil, tema e saída. No celular, backoffice-shell.js a leva para o menu do cabeçalho. -->
+                <div class="admin-account" data-backoffice-account>
+                    <button class="admin-user-details" type="button" aria-expanded="false" aria-controls="admin-user-menu">
+                        <span class="admin-user-avatar" id="dashboard-user-initials" aria-hidden="true">AD</span>
+                        <span class="admin-user-details__text">
+                            <strong id="dashboard-user-name">Administrador</strong>
+                            <span id="dashboard-user-role">Administrador</span>
+                        </span>
+                    </button>
+                    <nav class="admin-user-menu" id="admin-user-menu" hidden aria-label="Menu do usuário">
+                    <!-- REI-792 etapa 6: tema claro, escuro ou do sistema (theme-boot.js guarda a escolha). -->
+                    <div class="admin-theme-choice" role="radiogroup" aria-labelledby="admin-theme-choice-label" data-backoffice-theme-choice>
+                        <span class="admin-theme-choice__label" id="admin-theme-choice-label">Tema</span>
+                        <button type="button" role="radio" aria-checked="false" data-backoffice-theme-option="light">Claro</button>
+                        <button type="button" role="radio" aria-checked="false" data-backoffice-theme-option="dark">Escuro</button>
+                        <button type="button" role="radio" aria-checked="true" data-backoffice-theme-option="system">Sistema</button>
+                    </div>
+                    <button type="button" data-dashboard-logout>Sair</button>
+                </nav>
                 </div>
                 <nav class="admin-navigation__areas" id="backoffice-areas" aria-label="Áreas" data-backoffice-areas></nav>
                 <button
@@ -90,6 +115,17 @@
                         >
                             <img src="/backoffice/assets/icons/Navigation-Menu-3--Streamline-Ultimate-Bold.png" alt="" width="22" height="22" />
                         </button>
+                        <!-- Marca só no celular, onde o menu lateral some. -->
+                        <div class="admin-header-brand">
+                            <img src="/backoffice/assets/icons/Amazon-Web-Service-Private--Streamline-Ultimate-Regular.png" alt="" width="28" height="28" />
+                            <p>Fokus Cloud <span>Administração</span></p>
+                        </div>
+                        <!-- Onde a pessoa está: área e página, tiradas do registro (backoffice-shell.js). -->
+                        <div class="admin-location">
+                            <strong>Administração da plataforma</strong>
+                            <p data-backoffice-location></p>
+                        </div>
+                        <div class="admin-search">
                         <label class="admin-global-search">
                             <img src="/backoffice/assets/icons/Seo-Search--Streamline-Ultimate.png" alt="" />
                             <input type="search" placeholder="Buscar ou executar um comando" aria-label="Buscar ou executar um comando" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-controls="admin-command-list" aria-expanded="false" aria-keyshortcuts="Control+K Meta+K" autocomplete="off" />
@@ -98,25 +134,12 @@
                         <div class="admin-global-search-results" id="admin-global-search-results" tabindex="-1" hidden></div>
                         <!-- Anúncio da paleta só por aria-live: o papel status fica para o carregamento da página. -->
                         <p class="fs-u-visually-hidden" id="admin-global-search-status" aria-live="polite" aria-atomic="true"></p>
+                        </div>
                         <div class="admin-header-user">
+                            <time class="admin-header-date" data-backoffice-date></time>
                             <button class="admin-notifications-button" type="button" title="Avisos da plataforma" aria-label="Avisos da plataforma">
                                 <img src="/backoffice/assets/icons/Alarm-Bell--Streamline-Ultimate-Regular.png" alt="" aria-hidden="true" />
                             </button>
-                            <div class="admin-user-avatar" id="dashboard-user-initials">AD</div>
-                            <button class="admin-user-details" type="button" aria-expanded="false" aria-controls="admin-user-menu">
-                                <strong id="dashboard-user-name">Administrador</strong>
-                                <span id="dashboard-user-role">Administrador</span>
-                            </button>
-                            <nav class="admin-user-menu" id="admin-user-menu" hidden aria-label="Menu do usuário">
-                                <!-- REI-792 etapa 6: tema claro, escuro ou do sistema (theme-boot.js guarda a escolha). -->
-                                <div class="admin-theme-choice" role="radiogroup" aria-labelledby="admin-theme-choice-label" data-backoffice-theme-choice>
-                                    <span class="admin-theme-choice__label" id="admin-theme-choice-label">Tema</span>
-                                    <button type="button" role="radio" aria-checked="false" data-backoffice-theme-option="light">Claro</button>
-                                    <button type="button" role="radio" aria-checked="false" data-backoffice-theme-option="dark">Escuro</button>
-                                    <button type="button" role="radio" aria-checked="true" data-backoffice-theme-option="system">Sistema</button>
-                                </div>
-                                <button type="button" data-dashboard-logout>Sair</button>
-                            </nav>
                         </div>
                     </header>
                     <div class="admin-header-toast" id="admin-header-toast" role="status" aria-live="polite" hidden>
@@ -132,11 +155,12 @@
                 <strong id="backoffice-mobile-navigation-title">Navegação</strong>
                 <button class="admin-mobile-menu__close" type="button" data-backoffice-mobile-close>Fechar</button>
             </div>
+            <div class="admin-mobile-menu__account" data-backoffice-account-slot></div>
             <nav aria-label="Navegação móvel" data-backoffice-mobile-navigation></nav>
         </dialog>
 
-        <script src="/backoffice/assets/js/backoffice-command-palette.js?v=20261225-avisos"></script>
-        <script src="/backoffice/assets/js/backoffice-shell.js?v=20261225-avisos"></script>
+        <script src="/backoffice/assets/js/backoffice-command-palette.js?v=20261227-organizacao"></script>
+        <script src="/backoffice/assets/js/backoffice-shell.js?v=20261227-organizacao"></script>
         <!-- REI-792 etapa 5a: a pilha de toasts existe antes da primeira mensagem. -->
         <div id="backoffice-toast-container" class="fs-toast-container fs-backoffice-toast-container"></div>
         <!-- REI-792 etapa 5b: as duas regiões vivas do shell, uma educada e uma assertiva (erros). -->
