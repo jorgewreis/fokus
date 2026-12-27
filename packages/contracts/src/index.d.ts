@@ -58,7 +58,17 @@ export interface LawExpedition {
   upcoming?: readonly { position: number; step: number; title: string; dueInDays: number; deadlineRule: LawDeadlineRule | null }[];
   /** Perguntas do modelo com a resposta dada. A resposta trava quando a sequência chega à primeira tarefa que depende dela. */
   questions?: readonly (LawTemplateQuestion & { position: number; answer: number | null; changeable: boolean })[];
+  /** Movimentação do DataJud que deu origem à expedição. */
+  originMovement?: LawExpeditionMovement | null;
 }
+
+/** `courtId`: identificador no sistema do tribunal, digitado por quem cria; o DataJud não o informa. */
+export interface LawExpeditionMovement { key: string; code: number; at: string | null; title: string; courtId: string | null }
+export interface LawExpeditionMovementInput { key: string; courtId?: string }
+/** Movimentação do processo que corresponde a um ato da unidade. `expeditions`: quantas ela já gerou, fora as canceladas. */
+export interface LawActMovement { key: string; code: number; at: string | null; title: string; act: string; expeditions: number }
+/** `consultedAt` nulo: o DataJud ainda não respondeu para este processo. */
+export interface LawActMovements { consultedAt: string | null; movements: LawActMovement[] }
 
 /** Expedição aberta em versão anterior do modelo, com as tarefas que tem hoje (REI-677). */
 export interface LawOpenTemplateExpedition {
@@ -1137,6 +1147,8 @@ export interface LawExpeditionFromTemplate {
   document?: LawExpeditionDocument;
   processCnj: string;
   origin: string;
+  /** Movimentação do DataJud escolhida como origem. Precisa corresponder ao ato de `origin`. */
+  originMovement?: LawExpeditionMovementInput;
   priority: ExpeditionPriority;
   /** Opcional: sem texto, a determinação leva o nome do modelo de expedição. */
   determinationTitle?: string;

@@ -88,6 +88,9 @@ export const lawExpeditionSchema = {
     questions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['position', 'text', 'options', 'answer', 'changeable'], properties: {
       position: { type: 'integer', minimum: 1 }, text: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, answer: { type: ['integer', 'null'] }, changeable: { type: 'boolean' },
     } } },
+    originMovement: { anyOf: [{ type: 'null' }, { type: 'object', additionalProperties: false, required: ['key', 'code', 'at', 'title', 'courtId'], properties: {
+      key: { type: 'string', maxLength: 80 }, code: { type: 'integer', minimum: 1 }, at: { type: ['string', 'null'] }, title: { type: 'string', maxLength: 500 }, courtId: { type: ['string', 'null'], maxLength: 20 },
+    } }] },
   },
 };
 

@@ -19,6 +19,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { lawQuery } from '../../lib/law-query';
+import { movementWhen } from './origin-movements';
 import { AllocationFields, type AllocationChoice } from './allocation-fields';
 import {
   DEADLINE_DISCLAIMER,
@@ -392,6 +393,10 @@ export function ExpeditionPanel({ spaceId, expeditionId, stages, canChange, canC
             <input value={fields.origin} maxLength={120} disabled={!editable}
               onChange={(event) => setFields({ ...fields, origin: event.target.value })} />
           </label>
+          {expedition.originMovement && (
+            <p className="panel-note">Movimentação de origem: {expedition.originMovement.title}, {movementWhen(expedition.originMovement.at)}
+              {expedition.originMovement.courtId && ` (id ${expedition.originMovement.courtId})`}.{fields.origin.trim() !== expedition.origin && ' Ao trocar a origem, este vínculo será retirado.'}</p>
+          )}
           <label>Prioridade
             <select value={fields.priority} disabled={!editable}
               onChange={(event) => setFields({ ...fields, priority: event.target.value as ExpeditionPriority })}>

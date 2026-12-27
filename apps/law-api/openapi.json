@@ -21836,6 +21836,24 @@
                     "minLength": 1,
                     "maxLength": 120
                   },
+                  "originMovement": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "key"
+                    ],
+                    "properties": {
+                      "key": {
+                        "type": "string",
+                        "minLength": 3,
+                        "maxLength": 80
+                      },
+                      "courtId": {
+                        "type": "string",
+                        "pattern": "^[0-9]{1,20}$"
+                      }
+                    }
+                  },
                   "priority": {
                     "type": "string",
                     "enum": [
@@ -22435,6 +22453,51 @@
                           }
                         }
                       }
+                    },
+                    "originMovement": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "key",
+                            "code",
+                            "at",
+                            "title",
+                            "courtId"
+                          ],
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "maxLength": 80
+                            },
+                            "code": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "title": {
+                              "type": "string",
+                              "maxLength": 500
+                            },
+                            "courtId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 20
+                            }
+                          }
+                        }
+                      ]
                     }
                   }
                 }
@@ -22713,6 +22776,51 @@
                           }
                         }
                       }
+                    },
+                    "originMovement": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "key",
+                            "code",
+                            "at",
+                            "title",
+                            "courtId"
+                          ],
+                          "properties": {
+                            "key": {
+                              "type": "string",
+                              "maxLength": 80
+                            },
+                            "code": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "title": {
+                              "type": "string",
+                              "maxLength": 500
+                            },
+                            "courtId": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 20
+                            }
+                          }
+                        }
+                      ]
                     }
                   }
                 }
@@ -33425,6 +33533,30 @@
             },
             "in": "path",
             "name": "typeId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/act-movements": {
+      "get": {
+        "tags": [
+          "Processos"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
             "required": true
           }
         ],
