@@ -16,7 +16,7 @@ const TAGS: Record<string, string> = {
   people: 'Pessoas', processes: 'Processos', 'process-sectors': 'Processos', 'sector-move-acts': 'Processos', 'cnj-tables': 'Tabelas do CNJ',
   'task-catalog': 'Catálogo de tarefas', 'task-types': 'Catálogo de tarefas', 'task-models': 'Catálogo de tarefas', 'hierarchy-rules': 'Catálogo de tarefas',
   'expedition-catalog': 'Expedições', 'expedition-templates': 'Expedições', 'expedition-template-drafts': 'Expedições', 'document-numbers': 'Expedições', 'document-types': 'Expedições', expeditions: 'Expedições', 'standalone-tasks': 'Expedições',
-  'work-items': 'Tarefas', 'work-listing': 'Tarefas', tasks: 'Tarefas', 'ordering-weights': 'Tarefas', 'assignment-candidates': 'Tarefas', allocations: 'Tarefas',
+  'control-lists': 'Listas de controle', 'work-items': 'Tarefas', 'work-listing': 'Tarefas', tasks: 'Tarefas', 'ordering-weights': 'Tarefas', 'assignment-candidates': 'Tarefas', allocations: 'Tarefas',
   signatures: 'Assinaturas', notifications: 'Avisos', notices: 'Avisos', 'message-preview': 'Mensagens externas', messages: 'Mensagens externas',
   compliance: 'Cumprimento', consultations: 'Consultas aos tribunais', 'movement-links': 'Movimentações',
   audit: 'Auditoria', analytics: 'Painéis', central: 'Painéis', 'space-configuration': 'Espaço de trabalho', workspaces: 'Espaço de trabalho',

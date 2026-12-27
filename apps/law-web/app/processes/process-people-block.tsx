@@ -4,9 +4,10 @@ import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawPerso
 import { DataTable, Dialog } from '@fokus/ui';
 import Link from 'next/link';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import dynamic from 'next/dynamic';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
-import { invalidateLaw, lawQuery } from '../../lib/law-query';
+import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey } from '../../lib/law-query';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { FloatingMenu } from '../floating-menu';
 import { defendantIdentityLabel, searchResultLine } from './labels';
@@ -19,6 +20,7 @@ const failures: Record<string, string> = {
   fiscal_document_required: 'Esta pessoa não tem CPF nem CNPJ no cadastro. Informe a identificação provisória.',
   defendant_underage: 'Réu precisa ser maior de 18 anos. Esta pessoa é menor de idade pela data de nascimento do cadastro.',
   person_not_found: 'A pessoa não existe mais no cadastro. Atualize a busca.',
+  person_in_custody: 'Este réu está preso por este processo. Registre o fim da prisão antes de mudar o papel ou removê-lo.',
   link_not_found: 'Esta pessoa não está mais vinculada ao processo. A lista foi atualizada.',
   module_not_in_plan: 'O adicional Réus não está ativo na assinatura da unidade.',
   permission_denied: 'Seu perfil não permite alterar as pessoas do processo.',
@@ -29,12 +31,19 @@ const identityOf = (person: LawProcessPerson) => (person.hasTaxId
   ? (person.nature === 'legal' ? 'CNPJ cadastrado' : 'CPF cadastrado')
   : `Provisório: ${person.provisionalId ?? '—'}`);
 
+/** Situação do réu neste processo e, se diferente, o status da pessoa. */
+export const custodyText = (person: Pick<LawProcessPerson, 'detained' | 'custodySituation'>) => (person.custodySituation === 'detained' ? 'Preso'
+  : person.detained ? 'Solto, preso em outro processo' : 'Solto');
+
 /** "x pessoas cadastradas", no singular quando há uma só. */
 export const peopleCountText = (count: number) => (count === 0 ? 'Nenhuma pessoa cadastrada'
   : count === 1 ? '1 pessoa cadastrada' : `${count} pessoas cadastradas`);
 
+// Abre só a pedido: o código e o estilo dela não entram na carga inicial da ficha.
+const CustodyDialog = dynamic(() => import('./custody-dialog').then((module) => module.CustodyDialog), { ssr: false });
+
 /** Janela sobre o card (Vincular pessoa, Alterar papel): erro dentro da janela e botões de mesma altura no rodapé. */
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
     <Dialog placement="none" dismissOnBackdrop className="pd-modal" aria-label={title} onDismiss={onClose}>
       <h3>{title}</h3>
@@ -57,11 +66,15 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
   const [error, setError] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
   const [changing, setChanging] = useState<LawProcessPerson | null>(null);
+  const [custodyOf, setCustodyOf] = useState<string | null>(null);
 
   const query = useQuery(lawQuery<LawProcessPeople>(path));
   // Falha é não ter o que mostrar: uma releitura que falha mantém as pessoas já carregadas.
   const view: View = query.data ? { status: 'ready', data: query.data } : query.isError ? { status: 'failed' } : { status: 'loading' };
-  const load = () => invalidateLaw(path);
+  // Vínculo e prisão mudam as prioridades do processo: a ficha também é relida.
+  const load = async () => {
+    await Promise.all([invalidateLaw(path), getLawQueryClient().invalidateQueries({ queryKey: lawQueryKey(`/processes/${encodeURIComponent(cnj)}`), exact: true })]);
+  };
   // O card do processo mostra a contagem na aba: avisa a cada resposta nova.
   const count = query.data?.people.length;
   useEffect(() => { if (count !== undefined) onCount?.(count); }, [count, onCount]);
@@ -72,7 +85,7 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
 
   const unlink = async (person: LawProcessPerson) => {
     setError(null);
-    try { await lawSend('DELETE', `${path}/${encodeURIComponent(person.personId)}`); await load(); } catch { setError('Não foi possível remover a pessoa do processo.'); }
+    try { await lawSend('DELETE', `${path}/${encodeURIComponent(person.personId)}`); await load(); } catch (failure) { setError(failureText(failure, 'Não foi possível remover a pessoa do processo.')); }
   };
 
   return (
@@ -84,10 +97,14 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
         )}
       </div>
       {people.length > 0 && (
-        <DataTable className="pd-table" rows={people} getRowId={(person) => person.personId} hidden={canLink ? [] : ['actions']}
+        <DataTable className="pd-table" rows={people} getRowId={(person) => person.personId} hidden={[...(canLink ? [] : ['actions']), ...(people.some((person) => person.role === 'defendant') ? [] : ['custody'])]}
           columns={[
             { id: 'person', header: 'Pessoa', className: 'pd-name', cell: (person) => person.fullName },
             { id: 'role', header: 'Papel', className: 'pd-role', cell: (person) => LAW_PROCESS_PERSON_ROLE_LABELS[person.role] },
+            { id: 'custody', header: 'Situação', className: 'pd-custody', cell: (person) => (person.role !== 'defendant' ? null : (
+              <button type="button" className="pd-custody__open" data-detained={person.detained || undefined} aria-label={`Situação prisional de ${person.fullName}: ${custodyText(person)}`}
+                onClick={() => { setError(null); setCustodyOf(person.personId); }}>{custodyText(person)}</button>
+            )) },
             { id: 'doc', header: 'Documento', className: 'pd-doc', cell: (person) => identityOf(person) },
             { id: 'actions', header: 'Ações', hiddenHeader: true, className: 'pd-menu-cell', cell: (person) => (
               <FloatingMenu label={`Ações de ${person.fullName}`} triggerClassName="pd-dots" triggerContent={<span aria-hidden="true">···</span>}
@@ -113,6 +130,7 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
           </ul>
         </div>
       )}
+      {custodyOf && <CustodyDialog path={`${path}/${encodeURIComponent(custodyOf)}/custodies`} canEdit={canLink} onClose={() => setCustodyOf(null)} onChanged={load} />}
       {linking && (
         <LinkPersonDialog path={path} roles={roles} canRegister={canRegister}
           onClose={() => setLinking(false)} onLinked={async () => { setLinking(false); await load(); }} />

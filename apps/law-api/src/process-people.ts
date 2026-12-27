@@ -17,6 +17,8 @@ import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js'
 import { ModuleAccessService } from './module-access.js';
 import { lawContext } from './permission-gate.js';
 import { recordAudit } from './audit-log.js';
+import { detainedByProcess, detainedPeople, lockPerson, reconcileCustodyPriorities, registerCustodyRoutes } from './custodies.js';
+import { retryingDeadlock } from './deadlock-retry.js';
 
 /**
  * Pessoas do processo (REI-707): vínculo de uma pessoa do cadastro com o processo, com papel. Uma pessoa tem um só papel
@@ -30,10 +32,12 @@ export class ProcessPersonFiscalDocumentRequiredError extends Error {}
 export class ProcessPersonLinkNotFoundError extends Error {}
 /** Réu pessoa física precisa ser maior de 18 anos (REI-705): menor de idade. */
 export class ProcessDefendantUnderageError extends Error {}
+/** O réu está preso por este processo: antes de sair ou mudar de papel, a prisão precisa ser encerrada (Jorge, 26/12/2026). */
+export class ProcessPersonInCustodyError extends Error {}
 
 type LinkRow = RowDataPacket & {
   personId: string; fullName: string; nature: 'natural' | 'legal'; role: LawProcessPersonRole;
-  provisionalId: string | null; hasTaxId: number | boolean; createdAt: Date | string;
+  provisionalId: string | null; hasTaxId: number | boolean; detainedHere: number; createdAt: Date | string;
 };
 type FormerRow = RowDataPacket & { defendantId: string; fullName: string; cpfLast4: string | null; alternativeId: string | null; createdAt: Date | string };
 
@@ -59,13 +63,17 @@ export class ProcessPeopleService {
     const [rows] = await this.pool.execute<LinkRow[]>(`
       SELECT l.person_id AS personId, p.full_name AS fullName, p.person_nature AS nature, l.role_code AS role, l.provisional_id AS provisionalId,
         EXISTS (SELECT 1 FROM law_person_documents d WHERE d.organization_id = l.organization_id AND d.unit_id = l.unit_id
-          AND d.person_id = l.person_id AND d.document_type IN ('cpf', 'cnpj')) AS hasTaxId, l.created_at AS createdAt
+          AND d.person_id = l.person_id AND d.document_type IN ('cpf', 'cnpj')) AS hasTaxId, l.created_at AS createdAt,
+        EXISTS (SELECT 1 FROM law_person_custodies c WHERE c.organization_id = l.organization_id AND c.unit_id = l.unit_id
+          AND c.person_id = l.person_id AND c.process_id = l.process_id AND c.ended_on IS NULL) AS detainedHere
       FROM law_process_people AS l
       JOIN law_people AS p ON p.organization_id = l.organization_id AND p.unit_id = l.unit_id AND p.person_id = l.person_id
       WHERE l.organization_id = ? AND l.unit_id = ? AND l.process_id = ? ORDER BY l.created_at, l.person_id`, scope);
+    const detained = await detainedPeople(this.pool, session.tenant, rows.map((row) => row.personId));
     const people = rows.map((row): LawProcessPerson => ({
       personId: row.personId, fullName: row.fullName, nature: row.nature, role: row.role, hasTaxId: Boolean(row.hasTaxId),
-      provisionalId: row.provisionalId, createdAt: iso(row.createdAt),
+      provisionalId: row.provisionalId, createdAt: iso(row.createdAt), detained: detained.has(row.personId),
+      custodySituation: row.role === 'defendant' ? (Number(row.detainedHere) ? 'detained' : 'released') : null,
     }));
     const [former] = await this.pool.execute<FormerRow[]>(`
       SELECT defendant_id AS defendantId, full_name AS fullName, cpf_last4 AS cpfLast4, alternative_id AS alternativeId, created_at AS createdAt
@@ -77,7 +85,11 @@ export class ProcessPeopleService {
   }
 
   /** A pessoa precisa de CPF ou CNPJ no cadastro. Sem eles, só com a identificação provisória, em qualquer papel (REI-666). */
-  async link(session: LawSession, processId: string, input: LawProcessPersonLink): Promise<LawProcessPerson> {
+  link(session: LawSession, processId: string, input: LawProcessPersonLink): Promise<LawProcessPerson> {
+    return retryingDeadlock(() => this.linkOnce(session, processId, input));
+  }
+
+  private async linkOnce(session: LawSession, processId: string, input: LawProcessPersonLink): Promise<LawProcessPerson> {
     const scope = [session.tenant.organizationId, session.tenant.unitId];
     const connection = await this.pool.getConnection();
     let provisional = false;
@@ -109,6 +121,8 @@ export class ProcessPeopleService {
         await connection.execute(`INSERT IGNORE INTO law_process_legal_priorities (organization_id, unit_id, process_id, priority_code)
           VALUES (?, ?, ?, 'child_or_adolescent')`, [...scope, processId]);
       }
+      // Réu que já está preso por outro processo marca a prioridade ao ser vinculado.
+      if (input.role === 'defendant') await reconcileCustodyPriorities(connection, session, [processId]);
       await connection.commit();
     } catch (error) {
       await connection.rollback();
@@ -128,13 +142,18 @@ export class ProcessPeopleService {
    * Troca o papel de uma pessoa já vinculada, sem desfazer o vínculo. Valem as mesmas regras do vínculo: réu pessoa física
    * precisa ser maior de 18 anos, e vítima menor de 18 anos marca a prioridade "criança/adolescente" no processo.
    */
-  async changeRole(session: LawSession, processId: string, personId: string, role: LawProcessPersonRole): Promise<LawProcessPerson> {
+  changeRole(session: LawSession, processId: string, personId: string, role: LawProcessPersonRole): Promise<LawProcessPerson> {
+    return retryingDeadlock(() => this.changeRoleOnce(session, processId, personId, role));
+  }
+
+  private async changeRoleOnce(session: LawSession, processId: string, personId: string, role: LawProcessPersonRole): Promise<LawProcessPerson> {
     const scope = [session.tenant.organizationId, session.tenant.unitId];
     const connection = await this.pool.getConnection();
     let previous: LawProcessPersonRole | null = null;
     let minorVictim = false;
     try {
       await connection.beginTransaction();
+      await lockPerson(connection, session.tenant, personId);
       const [links] = await connection.execute<RowDataPacket[]>(`
         SELECT l.role_code AS role, p.person_nature AS nature, TIMESTAMPDIFF(YEAR, p.birth_date, CURDATE()) AS age
         FROM law_process_people AS l
@@ -149,12 +168,14 @@ export class ProcessPeopleService {
       }
       minorVictim = role === 'victim' && links[0].nature === 'natural' && age !== null && age < LAW_ADULT_AGE;
       if (previous !== role) {
+        if (previous === 'defendant' && await detainedByProcess(connection, session.tenant, processId, personId)) throw new ProcessPersonInCustodyError();
         await connection.execute(`UPDATE law_process_people SET role_code = ?
           WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?`, [role, ...scope, processId, personId]);
         if (minorVictim) {
           await connection.execute(`INSERT IGNORE INTO law_process_legal_priorities (organization_id, unit_id, process_id, priority_code)
             VALUES (?, ?, ?, 'child_or_adolescent')`, [...scope, processId]);
         }
+        if (previous === 'defendant' || role === 'defendant') await reconcileCustodyPriorities(connection, session, [processId]);
       }
       await connection.commit();
     } catch (error) {
@@ -172,14 +193,21 @@ export class ProcessPeopleService {
     return found;
   }
 
-  async unlink(session: LawSession, processId: string, personId: string): Promise<void> {
+  unlink(session: LawSession, processId: string, personId: string): Promise<void> {
+    return retryingDeadlock(() => this.unlinkOnce(session, processId, personId));
+  }
+
+  private async unlinkOnce(session: LawSession, processId: string, personId: string): Promise<void> {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
+      await lockPerson(connection, session.tenant, personId);
+      if (await detainedByProcess(connection, session.tenant, processId, personId)) throw new ProcessPersonInCustodyError();
       const [result] = await connection.execute<ResultSetHeader>(
         'DELETE FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?',
         [session.tenant.organizationId, session.tenant.unitId, processId, personId]);
       if (result.affectedRows !== 1) throw new ProcessPersonLinkNotFoundError();
+      await reconcileCustodyPriorities(connection, session, [processId]);
       await this.audit(session, 'process.person.unlinked', processId, { personId }, connection);
       await connection.commit();
     } catch (error) {
@@ -224,6 +252,7 @@ export const processPeopleErrors: readonly DomainErrorMapping[] = [
   [ProcessPersonFiscalDocumentRequiredError, 422, 'fiscal_document_required'],
   [ProcessDefendantUnderageError, 422, 'defendant_underage'],
   [ProcessPersonLinkNotFoundError, 404, 'link_not_found'],
+  [ProcessPersonInCustodyError, 409, 'person_in_custody'],
 ];
 
 const personParams = { type: 'object', additionalProperties: false, required: ['cnj', 'personId'], properties: {
@@ -233,6 +262,7 @@ export function registerProcessPeopleRoutes(app: FastifyInstance, pool: Pool, fi
   modules: ModuleAccessService = new ModuleAccessService(pool)): ProcessPeopleService {
   const service = new ProcessPeopleService(pool);
   registerDomainErrors(app, processPeopleErrors);
+  registerCustodyRoutes(app, pool, find, isValidCnj);
   const defendantsEnabled = async (current: LawSession) => !reusAddonRequired() || (await modules.decide(current.tenant, 'pessoas.reus')).allowed;
 
   app.get<{ Params: { cnj: string } }>('/processes/:cnj/people', {

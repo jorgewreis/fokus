@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import {
-  isLawProcess, isLawProcessRegistration, isLawProcessUpdate, isValidCnjNumber, LAW_LEGAL_PRIORITY_CODES,
+  isLawProcess, isLawProcessRegistration, isLawProcessUpdate, isValidCnjNumber, LAW_AUTOMATIC_LEGAL_PRIORITY_CODES, LAW_LEGAL_PRIORITY_CODES,
 } from '@fokus/contracts';
 import { formatCnjNumber, ProcessNotFoundError, ProcessService } from '../src/processes.js';
 import type { LawSession } from '@fokus/auth';
 
+/** As que se marcam à mão: a que o sistema marca sozinho é recusada no cadastro. */
+const manualCodes = LAW_LEGAL_PRIORITY_CODES.filter((code) => !LAW_AUTOMATIC_LEGAL_PRIORITY_CODES.includes(code));
 const cnj = '0000832-36.1997.8.19.0001';
 const sessionFor = (unitId: string, subject = 'synthetic-server'): LawSession => ({
   issuer: 'https://cloud.synthetic.test',
@@ -81,6 +83,8 @@ function createFakePool() {
       subjectCodes.delete(String(values[2]));
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
+    // Só apaga marca posta pela situação prisional: aqui não há prisões.
+    if (sql.includes('from_custody = TRUE')) return [{ affectedRows: 0 } as ResultSetHeader, []];
     if (sql.includes('DELETE FROM law_process_legal_priorities')) {
       priorities.delete(String(values[2]));
       return [{ affectedRows: 1 } as ResultSetHeader, []];
@@ -220,7 +224,7 @@ describe('Law process registry', () => {
     expect(audit[0]!.eventData).not.toContain('Réu sintético');
   });
 
-  it.each(LAW_LEGAL_PRIORITY_CODES.map((code, index) => [code, (index + 1) * 10] as const))(
+  it.each(manualCodes.map((code, index) => [code, (index + 1) * 10] as const))(
     'stores the %s legal priority and reads it with its own unit weight',
     async (code, weight) => {
       const { pool, weights } = createFakePool();
@@ -237,11 +241,11 @@ describe('Law process registry', () => {
 
   it('exposes class, subjects, defendant and all five priorities in catalog order without overwriting on reuse', async () => {
     const { pool, weights } = createFakePool();
-    LAW_LEGAL_PRIORITY_CODES.forEach((code, index) => weights.set(`synthetic-org/unit-a/${code}`, index + 1));
+    manualCodes.forEach((code, index) => weights.set(`synthetic-org/unit-a/${code}`, index + 1));
     const processes = new ProcessService(pool);
     const created = await processes.createOrReuse(sessionFor('unit-a'), 'server', {
       cnj, defendantName: 'Réu sintético', confidentialityLevel: 0, className: 'Classe sintética',
-      subjects: ['Assunto B', 'Assunto A'], legalPriorities: [...LAW_LEGAL_PRIORITY_CODES].reverse(),
+      subjects: ['Assunto B', 'Assunto A'], legalPriorities: [...manualCodes].reverse(),
     });
     const reused = await processes.createOrReuse(sessionFor('unit-a'), 'server', {
       cnj, defendantName: 'Outro nome', confidentialityLevel: 0, className: 'Outra classe', subjects: ['Outro'], legalPriorities: [],
@@ -249,7 +253,7 @@ describe('Law process registry', () => {
 
     expect(created.process).toMatchObject({
       defendantName: 'Réu sintético', className: 'Classe sintética', subjects: ['Assunto B', 'Assunto A'],
-      legalPriorities: LAW_LEGAL_PRIORITY_CODES.map((code, index) => ({ code, weight: index + 1 })),
+      legalPriorities: manualCodes.map((code, index) => ({ code, weight: index + 1 })),
     });
     expect(reused.process).toEqual(created.process);
   });

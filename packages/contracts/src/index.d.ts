@@ -209,7 +209,8 @@ export interface LawStandaloneTaskRegistration {
 }
 
 export type LawLegalPriorityCode =
-  | 'child_or_adolescent' | 'person_with_disability' | 'elderly' | 'detained_defendant' | 'domestic_violence';
+  | 'child_or_adolescent' | 'person_with_disability' | 'elderly' | 'detained_defendant' | 'domestic_violence'
+  | 'detained_elsewhere';
 
 export interface LawProcessLegalPriority {
   code: LawLegalPriorityCode;
@@ -599,6 +600,7 @@ export declare const LAW_CONFIDENTIALITY_LABELS: readonly [
 ];
 export declare function confidentialityLabel(level: number): string;
 export declare const LAW_LEGAL_PRIORITY_CODES: readonly LawLegalPriorityCode[];
+export declare const LAW_AUTOMATIC_LEGAL_PRIORITY_CODES: readonly LawLegalPriorityCode[];
 export declare const LAW_PROCESS_MAX_SUBJECTS: number;
 export declare const TASK_ASSIGNMENT_MODES: readonly TaskAssignmentMode[];
 export declare const lawProcessRegistrationSchema: {
@@ -661,6 +663,10 @@ export interface LawProcessPerson {
   /** Identificação provisória do vínculo (REI-666); null quando a pessoa tem CPF ou CNPJ. */
   provisionalId: string | null;
   createdAt: string;
+  /** Status da pessoa: há ao menos uma prisão ativa, por este processo ou por outro. */
+  detained?: boolean;
+  /** Situação do réu neste processo; nula para os demais papéis. */
+  custodySituation?: LawCustodySituation | null;
 }
 export interface LawProcessPeople {
   people: LawProcessPerson[];
@@ -1514,6 +1520,8 @@ export interface LawPerson {
   parentId?: string | null;
   /** Sigilo da pessoa (REI-842), de 0 a 5 como o do processo. */
   confidentialityLevel?: number;
+  /** Status "réu preso": há ao menos uma prisão ativa. Ausente quando a rota não o calcula. */
+  detained?: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -1837,3 +1845,83 @@ export interface LawIntegrationStatus {
     }>;
   };
 }
+
+/** Prisões do réu (Jorge, 26/12/2026). */
+export type LawCustodySituation = 'detained' | 'released';
+export type LawCustodyType = 'flagrante' | 'temporary' | 'preventive' | 'sentence' | 'other';
+export type LawCustodyEndReason = 'release' | 'revocation' | 'relaxation' | 'substitution' | 'sentence_served' | 'transfer' | 'mistake' | 'other';
+export declare const LAW_CUSTODY_TYPES: readonly LawCustodyType[];
+export declare const LAW_CUSTODY_TYPE_LABELS: Readonly<Record<LawCustodyType, string>>;
+export declare const LAW_CUSTODY_END_REASONS: readonly LawCustodyEndReason[];
+export declare const LAW_CUSTODY_END_REASON_LABELS: Readonly<Record<LawCustodyEndReason, string>>;
+export interface LawCustodyInput {
+  origin: 'process' | 'external'; type: LawCustodyType; startedOn: string; reviewBaseOn?: string | null; facility?: string | null;
+  externalProcess?: string | null; externalCourt?: string | null;
+}
+export interface LawCustodyUpdate {
+  type?: LawCustodyType; startedOn?: string; reviewBaseOn?: string; facility?: string | null; externalProcess?: string | null; externalCourt?: string; checkedOn?: string;
+}
+export interface LawCustodyEnd { endedOn: string; reason: LawCustodyEndReason }
+export interface LawCustody {
+  id: string; origin: 'process' | 'other_process' | 'external'; cnj: string | null; type: LawCustodyType; startedOn: string; reviewBaseOn: string;
+  facility: string | null; externalProcess: string | null; externalCourt: string | null; checkedOn: string | null; endedOn: string | null; endReason: LawCustodyEndReason | null;
+}
+export interface LawPersonCustodies {
+  personId: string; fullName: string; detained: boolean; situation: LawCustodySituation; custodies: LawCustody[];
+  /** Há prisão ativa por processo que o perfil não pode abrir. */
+  restrictedActive: boolean;
+}
+export declare const lawCustodyInputSchema: Record<string, unknown>;
+export declare const lawCustodyUpdateSchema: Record<string, unknown>;
+export declare const lawCustodyEndSchema: Record<string, unknown>;
+export declare const lawCustodySchema: Record<string, unknown>;
+export declare const lawPersonCustodiesSchema: Record<string, unknown>;
+
+/** Listas de controle (Jorge, 26/12/2026). */
+export type LawControlListFieldType = 'date' | 'text' | 'option' | 'boolean';
+export type LawControlListSource = 'manual' | 'custody';
+export interface LawControlListField { id: string; label: string; type: LawControlListFieldType; options: string[] }
+export interface LawControlListFieldInput { id?: string; label: string; type: LawControlListFieldType; options?: readonly string[] }
+export interface LawControlListInput {
+  name: string; description: string | null; source: LawControlListSource; reviewDays: number | null; alertDays: number | null;
+  fields: readonly LawControlListFieldInput[]; closeReasons: readonly string[];
+}
+export interface LawControlListTemplate extends LawControlListInput { key: 'custody' | 'monitoring' | 'protective' }
+export interface LawControlList {
+  id: string; name: string; description: string | null; source: LawControlListSource; reviewDays: number | null; alertDays: number | null;
+  fields: LawControlListField[]; closeReasons: string[]; archived: boolean; counts: { active: number; overdue: number; upcoming: number };
+}
+export type LawControlListValues = Record<string, string | boolean | null>;
+export interface LawControlListRecordInput { cnj: string; personId: string; baseOn: string; reason: string; values: LawControlListValues }
+export interface LawControlListRecordUpdate { baseOn?: string; values?: LawControlListValues }
+export interface LawControlListRecordClose { closedOn: string; reason: string }
+export interface LawControlListRecord {
+  id: string; cnj: string; personId: string; personName: string; baseOn: string; nextReviewOn: string | null; reason: string;
+  values: LawControlListValues; closedOn: string | null; closeReason: string | null;
+}
+export interface LawControlListDetainee {
+  personId: string; personName: string;
+  processes: { cnj: string; situation: LawCustodySituation; type: LawCustodyType | null; startedOn: string | null; facility: string | null; nextReviewOn: string | null }[];
+  external: { process: string | null; court: string; type: LawCustodyType; checkedOn: string }[];
+  restrictedActive: boolean; nextReviewOn: string | null;
+}
+export interface LawControlListPage<T> { list: LawControlList; total: number; page: number; pageSize: number; today: string; items: T[] }
+export interface LawControlListHistory {
+  events: { id: string; action: 'included' | 'updated' | 'closed'; actor: string; at: string; changes: { label: string; before: string | null; after: string | null }[] }[];
+}
+export declare const LAW_CONTROL_LIST_FIELD_TYPES: readonly LawControlListFieldType[];
+export declare const LAW_CONTROL_LIST_FIELD_TYPE_LABELS: Readonly<Record<LawControlListFieldType, string>>;
+export declare const LAW_CONTROL_LIST_MAX_FIELDS: 8;
+export declare const LAW_CONTROL_LIST_PAGE_SIZE: 50;
+export declare const LAW_CONTROL_LIST_TEMPLATES: readonly LawControlListTemplate[];
+export declare const lawControlListInputSchema: Record<string, unknown>;
+export declare const lawControlListSchema: Record<string, unknown>;
+export declare const lawControlListsSchema: Record<string, unknown>;
+export declare const lawControlListRecordInputSchema: Record<string, unknown>;
+export declare const lawControlListRecordUpdateSchema: Record<string, unknown>;
+export declare const lawControlListRecordCloseSchema: Record<string, unknown>;
+export declare const lawControlListRecordSchema: Record<string, unknown>;
+export declare const lawControlListDetaineeSchema: Record<string, unknown>;
+export declare const lawControlListRecordsSchema: Record<string, unknown>;
+export declare const lawControlListDetaineesSchema: Record<string, unknown>;
+export declare const lawControlListHistorySchema: Record<string, unknown>;

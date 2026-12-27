@@ -5,6 +5,7 @@ import {
   isValidCnjNumber,
   isLawProcessRegistration,
   isLawProcessUpdate,
+  LAW_AUTOMATIC_LEGAL_PRIORITY_CODES,
   LAW_LEGAL_PRIORITY_CODES,
   LAW_PROCESS_UNIT_SITUATIONS,
   type LawLegalPriorityCode,
@@ -21,6 +22,8 @@ import {
 } from '@fokus/contracts';
 import { isValidCpf, type LawSession } from '@fokus/auth';
 import { canReadProcessInScope, processVisibilitySql, type LawRole } from './authorization.js';
+import { custodyPriorities, reconcileCustodyPriorities } from './custodies.js';
+import { retryingDeadlock } from './deadlock-retry.js';
 import { recordAudit } from './audit-log.js';
 import { likeContains } from './sql-like.js';
 
@@ -51,15 +54,18 @@ type ProcessDetails = { subjects: string[]; subjectCodes: Array<number | null>; 
 type SubjectRow = RowDataPacket & { subjectName: string; subjectCode: number | null };
 type PriorityRow = RowDataPacket & { code: LawLegalPriorityCode; weight: number };
 
-/** Vítima menor de 18 anos vinculada ao processo marca "criança/adolescente" e a prioridade não sai enquanto ela estiver lá (REI-705). */
-export async function lockedPriorities(database: Pool | PoolConnection, session: LawSession, processId: string): Promise<LawLegalPriorityCode[]> {
+/**
+ * Prioridades que o cadastro impõe e ninguém tira à mão: "criança/adolescente" enquanto houver vítima menor de 18 anos (REI-705),
+ * "Réu preso" e "Preso em outro processo" conforme a situação dos réus (Jorge, 26/12/2026).
+ */
+export async function lockedPriorities(database: Pool | PoolConnection, session: LawSession, processId: string, lock = false): Promise<LawLegalPriorityCode[]> {
   const [rows] = await database.execute<RowDataPacket[]>(`
     SELECT 1 FROM law_process_people l
     JOIN law_people p ON p.organization_id = l.organization_id AND p.unit_id = l.unit_id AND p.person_id = l.person_id
     WHERE l.organization_id = ? AND l.unit_id = ? AND l.process_id = ? AND l.role_code = 'victim'
       AND p.person_nature = 'natural' AND p.birth_date IS NOT NULL AND TIMESTAMPDIFF(YEAR, p.birth_date, CURDATE()) < 18 LIMIT 1
   `, [session.tenant.organizationId, session.tenant.unitId, processId]);
-  return rows.length > 0 ? ['child_or_adolescent'] : [];
+  return [...(rows.length > 0 ? ['child_or_adolescent' as const] : []), ...await custodyPriorities(database, session.tenant, processId, lock)];
 }
 
 async function readDetails(database: Pool | PoolConnection, session: LawSession, processId: string): Promise<ProcessDetails> {
@@ -158,6 +164,9 @@ export class InvalidCnjError extends Error {}
 export class ProcessNotFoundError extends Error {}
 /** A correção tirou uma prioridade que o cadastro impõe (vítima menor de 18 anos). */
 export class ProcessPriorityLockedError extends Error {}
+/** Prioridade que só o sistema marca, pedida à mão sem réu que a justifique. */
+export class ProcessPriorityAutomaticError extends Error {}
+const automatic = (code: LawLegalPriorityCode) => LAW_AUTOMATIC_LEGAL_PRIORITY_CODES.includes(code);
 
 /** Inclusão temporária do administrador que cadastra grau 2–5; a REI-533 exige prazo final. */
 const ADMINISTRATOR_CREATOR_INCLUSION_MS = 24 * 60 * 60 * 1000;
@@ -170,6 +179,7 @@ export class ProcessService {
     if (!isLawProcessRegistration(input)) {
       throw new TypeError('Process registration is invalid.');
     }
+    if (input.legalPriorities?.some(automatic)) throw new ProcessPriorityAutomaticError();
 
     const connection = await this.pool.getConnection();
     try {
@@ -258,7 +268,11 @@ export class ProcessService {
   }
 
   /** Corrige sigilo, classe, assuntos e prioridades após o cadastro. Reuso do POST continua sem sobrescrever. */
-  async update(session: LawSession, role: LawRole, value: string, input: LawProcessUpdate): Promise<LawProcess> {
+  update(session: LawSession, role: LawRole, value: string, input: LawProcessUpdate): Promise<LawProcess> {
+    return retryingDeadlock(() => this.updateOnce(session, role, value, input));
+  }
+
+  private async updateOnce(session: LawSession, role: LawRole, value: string, input: LawProcessUpdate): Promise<LawProcess> {
     if (!isLawProcessUpdate(input)) throw new TypeError('Process update is invalid.');
     const cnjDigits = canonicalCnjDigits(value);
     const connection = await this.pool.getConnection();
@@ -281,7 +295,8 @@ export class ProcessService {
       if (!row || !await canReadProcessInScope(connection, row, session, role)) throw new ProcessNotFoundError();
 
       if (input.legalPriorities !== undefined) {
-        const locked = await lockedPriorities(connection, session, row.processId);
+        const locked = await lockedPriorities(connection, session, row.processId, true);
+        if (input.legalPriorities.some((code) => automatic(code) && !locked.includes(code))) throw new ProcessPriorityAutomaticError();
         if (locked.some((code) => !input.legalPriorities!.includes(code))) throw new ProcessPriorityLockedError();
       }
       const previousLevel = Number(row.confidentialityLevel);
@@ -317,6 +332,7 @@ export class ProcessService {
       if (input.subjects !== undefined) await replaceSubjects(connection, session, row.processId, input.subjects, input.subjectCodes);
       if (input.legalPriorities !== undefined) {
         await replacePriorities(connection, session, row.processId, input.legalPriorities);
+        await reconcileCustodyPriorities(connection, session, [row.processId]);
       }
 
       if (nextLevel >= 2) {

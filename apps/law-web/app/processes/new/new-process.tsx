@@ -9,7 +9,7 @@ import { useState, type FormEvent } from 'react';
 import { LawApiError, lawSend } from '../../../lib/law-api';
 import { fetchLaw, lawQuery } from '../../../lib/law-query';
 import { useLawSession } from '../../session-context';
-import { LAW_LEGAL_PRIORITY_CODES, legalPriorityLabels, toggleLegalPriority } from '../legal-priorities';
+import { legalPriorityLabels, manualLegalPriorities, toggleLegalPriority } from '../legal-priorities';
 import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel, secrecyLevels } from '../labels';
 import {
   PREVIEW_BLOCKED_NOTE,
@@ -225,7 +225,7 @@ function Form() {
         <legend>Prioridades legais</legend>
         <p className="processes-help">Marque as que se aplicam ao processo. Elas entram na ordenação da fila.</p>
         <ul className="processes-priority-list">
-          {LAW_LEGAL_PRIORITY_CODES.map((code) => (
+          {manualLegalPriorities.map((code) => (
             <li key={code}>
               <label>
                 <input

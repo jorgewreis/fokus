@@ -69,6 +69,7 @@ export const legalPriorityLabels: Record<LawLegalPriorityCode, string> = {
   elderly: 'Idoso',
   detained_defendant: 'Réu preso',
   domestic_violence: 'Violência doméstica',
+  detained_elsewhere: 'Preso em outro processo',
 };
 
 export const personName = (person: { displayName: string | null }): string => person.displayName ?? 'Sem nome cadastrado';
