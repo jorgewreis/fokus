@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\LawContactController;
 use App\Http\Controllers\Api\LawHearingController;
 use App\Http\Controllers\Api\LawNoticeController;
 use App\Http\Controllers\Api\LawNotificationController;
+use App\Http\Controllers\Api\LawServiceDatajudController;
 use App\Http\Controllers\Api\LawServicePeopleController;
 use App\Http\Controllers\Api\LawServiceUnitController;
 use App\Http\Controllers\Api\LawShellController;
@@ -71,6 +72,10 @@ Route::prefix('internal/law/people')
 Route::post('/internal/law/units/profile', [LawServiceUnitController::class, 'update'])
     ->withoutMiddleware(RequireApiCsrfToken::class)
     ->middleware([VerifyLawServiceSignature::class, 'throttle:30,1,law-service-units']);
+
+Route::post('/internal/law/datajud/search', [LawServiceDatajudController::class, 'search'])
+    ->withoutMiddleware(RequireApiCsrfToken::class)
+    ->middleware([VerifyLawServiceSignature::class, 'throttle:60,1,law-service-datajud']);
 
 Route::post('/auth/register-company', [AuthController::class, 'registerCompany'])->middleware('throttle:5,10,customer-registration');
 Route::get('/auth/login-companies', [AuthController::class, 'loginCompanies'])->middleware('throttle:30,1,customer-login-companies');

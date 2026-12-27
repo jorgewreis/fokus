@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DJEN_MAX_PAGES, courtSourcesFromEnv, datajudSource, djenSource, type CourtFetch } from '../src/court-sources.js';
+import { DJEN_MAX_PAGES, courtSourcesFromEnv, datajudCloudSource, datajudSource, djenSource, type CourtFetch } from '../src/court-sources.js';
+import { serviceSignature } from '../src/unit-invitations.js';
 
 const cnj = '05001234520238050001';
 const signal = new AbortController().signal;
@@ -44,6 +45,32 @@ describe('DataJud (dados sintéticos)', () => {
     await expect(withoutHits.consult(cnj, signal)).rejects.toThrow('sem hits');
     const refused = datajudSource({ endpoint: 'https://datajud.test', authorization: 'Basic eA==', fetch: async () => json({}, 503) });
     await expect(refused.consult(cnj, signal)).rejects.toThrow('503');
+  });
+});
+
+describe('DataJud pelo Fokus Cloud (dados sintéticos)', () => {
+  const cloud = { baseUrl: 'https://cloud.synthetic.test', secret: 's'.repeat(40) };
+
+  it('pede com a assinatura de serviço, sem chave do CNJ, e lê o mesmo formato', async () => {
+    let seen: { url: string; init: RequestInit } | undefined;
+    const fetch = (async (url: string, init: RequestInit) => { seen = { url, init }; return json({ hits: { hits: [{ _source: {
+      classe: { codigo: 283, nome: 'Ação Penal' }, movimentos: [{ dataHora: '2026-11-30T10:00:00.000Z', codigo: 581, nome: 'Juntada de petição' }],
+    } }] } }); }) as unknown as typeof globalThis.fetch;
+    const source = datajudCloudSource(cloud, { fetch });
+    expect(await source.consult(cnj, signal)).toEqual([{ date: '2026-11-30', at: '2026-11-30T10:00:00.000Z', code: 581, title: 'Juntada de petição' }]);
+    expect((await source.describe!(cnj, signal))?.class).toEqual({ code: 283, name: 'Ação Penal' });
+    const headers = seen!.init.headers as Record<string, string>; const path = '/api/internal/law/datajud/search';
+    expect(seen!.url).toBe(`https://cloud.synthetic.test${path}`);
+    expect(JSON.parse(String(seen!.init.body))).toEqual({ process_number: cnj });
+    expect(headers.Authorization).toBeUndefined();
+    expect(headers['x-fokus-signature']).toBe(serviceSignature(cloud.secret, headers['x-fokus-timestamp']!, headers['x-fokus-nonce']!, 'POST', path, String(seen!.init.body)));
+  });
+
+  it('trata recusa e limite do Cloud como falha, nunca como resultado vazio', async () => {
+    for (const status of [429, 502, 503]) {
+      const source = datajudCloudSource(cloud, { fetch: (async () => json({}, status)) as unknown as typeof globalThis.fetch });
+      await expect(source.consult(cnj, signal)).rejects.toThrow(`answered ${status}`);
+    }
   });
 });
 
@@ -116,5 +143,9 @@ describe('registro por ambiente', () => {
     expect(codes({})).toEqual(['djen']);
     expect(codes({ LAW_DATAJUD_AUTHORIZATION: 'Basic eA==' })).toEqual(['datajud', 'djen']);
     expect(codes({ LAW_DATAJUD_AUTHORIZATION: 'Basic eA==', LAW_DATAJUD_URL: 'off', LAW_DJEN_URL: 'off' })).toEqual([]);
+    const viaCloud = (env: NodeJS.ProcessEnv) => courtSourcesFromEnv(env, { baseUrl: 'https://cloud.synthetic.test', secret: 's'.repeat(40) }).map((source) => source.code);
+    expect(viaCloud({ NODE_ENV: 'production' })).toEqual(['datajud', 'djen']);
+    expect(viaCloud({ NODE_ENV: 'production', LAW_DATAJUD_URL: 'off' })).toEqual(['djen']);
+    expect(viaCloud({})).toEqual([]);
   });
 });

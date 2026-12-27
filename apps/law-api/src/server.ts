@@ -126,8 +126,9 @@ registerLawAuthentication(app, {
 });
 // Serviços que as rotas e os jobs dividem.
 const deadlineAdjuster = new DeadlineAdjuster(database);
+const cloudService = parseCloudServiceConfig(process.env, nodeEnv !== 'production');
 // Sources exist only when configured in the environment; without them consultations answer as unavailable.
-const courtService = new CourtConsultationService(database, courtSourcesFromEnv());
+const courtService = new CourtConsultationService(database, courtSourcesFromEnv(process.env, cloudService));
 // Tabelas unificadas de classes e assuntos do CNJ: cópia local, carregada na primeira vez e renovada quando antiga.
 // Em produção (que inclui o DEV) vale o endereço público da TPU, salvo LAW_TPU_SYNC=off. Fora dela, só se LAW_TPU_URL estiver definido.
 const tpuUrl = process.env.LAW_TPU_SYNC === 'off' ? null
@@ -158,7 +159,7 @@ registerLawRoutes(app, {
   unitProjection: unitProjectionSecret && oidcIssuer ? { secret: unitProjectionSecret, issuer: oidcIssuer, supportAccessLimit: supportAccesses } : null,
   // Convite e cadastro de pessoas pelo Law (REI-727): chama o Cloud por credencial de serviço. Sem LAW_SERVICE_SECRET e
   // LAW_CLOUD_SERVICE_URL o recurso fica indisponível (503) e a interface esconde os botões.
-  cloudService: parseCloudServiceConfig(process.env, nodeEnv !== 'production'),
+  cloudService,
   pingDatabase: () => database.query('SELECT 1'),
 });
 

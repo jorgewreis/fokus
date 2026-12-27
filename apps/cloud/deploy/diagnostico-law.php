@@ -87,7 +87,14 @@ try {
     $queues = $linked === [] ? null : app(LawUnitConsultations::class)->forUnits(array_slice($linked, 0, LawUnitConsultations::MAX_UNITS));
     echo '   rotina de consultas ativa no Law: '.($queues === null ? 'nenhuma unidade para perguntar' : (is_bool($queues['worker_enabled']) ? $yes($queues['worker_enabled']) : 'sem resposta').'; esperando: '
         .array_sum(array_column($queues['units'], 'waiting')).'; com falha: '.array_sum(array_column($queues['units'], 'failed')))."\n";
-    echo '   chave do DataJud no Cloud: '.$yes(! empty(config('services.datajud.api_key')))."\n";
+    echo '   chave do DataJud no Cloud: '.$yes(! empty(config('services.datajud.api_key')));
+    try {
+        // Busca vazia, com número que não existe: só diz se o CNJ aceita a chave.
+        echo '; busca vazia com ela: '.Http::connectTimeout(5)->timeout(20)->acceptJson()->withHeaders(['Authorization' => 'APIKey '.trim((string) config('services.datajud.api_key'))])
+            ->post(rtrim((string) config('services.datajud.base_url'), '/').'/api_publica_tjba/_search', ['size' => 0, 'query' => ['match' => ['numeroProcesso' => str_repeat('0', 20)]]])->status()." (esperado 200)\n";
+    } catch (Throwable) {
+        echo "; busca vazia com ela: sem resposta\n";
+    }
     if ($origin !== null) {
         echo '   página pública de entrada do suporte: '.$status('GET', $origin.'/auth/support')." (esperado 200)\n";
     }

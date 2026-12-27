@@ -90,23 +90,29 @@ export function parseCloudServiceConfig(env: NodeJS.ProcessEnv, allowLoopbackHtt
   return { baseUrl: parsed.origin, secret };
 }
 
-/** Pedido assinado ao Cloud. A recusa com motivo vira `CloudRefusalError`; quem chama confere o status de sucesso. */
-export async function postToCloud(cloud: CloudServiceConfig, path: string, payload: Readonly<Record<string, string | null>>,
+/** Envio assinado ao Cloud. Devolve a resposta como veio, e falha de rede sobe para quem chama. */
+export function fetchCloud(cloud: CloudServiceConfig, path: string, payload: Readonly<Record<string, string | null>>, signal: AbortSignal,
   dependencies: { fetch?: typeof fetch; now?: () => Date } = {}): Promise<Response> {
   const body = JSON.stringify(payload);
   const timestamp = String((dependencies.now ?? (() => new Date()))().getTime());
   const nonce = randomBytes(18).toString('base64url');
+  return (dependencies.fetch ?? fetch)(`${cloud.baseUrl}${path}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json', accept: 'application/json',
+      'x-fokus-timestamp': timestamp, 'x-fokus-nonce': nonce,
+      'x-fokus-signature': serviceSignature(cloud.secret, timestamp, nonce, 'POST', path, body),
+    },
+    body, redirect: 'error', signal,
+  });
+}
+
+/** Pedido assinado ao Cloud. A recusa com motivo vira `CloudRefusalError`; quem chama confere o status de sucesso. */
+export async function postToCloud(cloud: CloudServiceConfig, path: string, payload: Readonly<Record<string, string | null>>,
+  dependencies: { fetch?: typeof fetch; now?: () => Date } = {}): Promise<Response> {
   let response: Response;
   try {
-    response = await (dependencies.fetch ?? fetch)(`${cloud.baseUrl}${path}`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json', accept: 'application/json',
-        'x-fokus-timestamp': timestamp, 'x-fokus-nonce': nonce,
-        'x-fokus-signature': serviceSignature(cloud.secret, timestamp, nonce, 'POST', path, body),
-      },
-      body, redirect: 'error', signal: AbortSignal.timeout(CLOUD_TIMEOUT_MS),
-    });
+    response = await fetchCloud(cloud, path, payload, AbortSignal.timeout(CLOUD_TIMEOUT_MS), dependencies);
   } catch {
     // Sem nova tentativa: repetir poderia duplicar o pedido. A pessoa vê o erro e decide.
     throw new CloudUnavailableError();
