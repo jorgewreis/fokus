@@ -34,3 +34,6 @@ export function fieldText(field: LawControlListField, value: string | boolean | 
   if (typeof value === 'boolean') return value ? 'Sim' : 'Não';
   return field.type === 'date' ? formatCivilDay(value) : value;
 }
+
+/** As colunas seguem os registros à vista, não o filtro: ao trocá-lo, os anteriores ficam na tela até a resposta chegar. */
+export const recordsAreClosed = (items: ReadonlyArray<{ closedOn: string | null }>): boolean => items.length > 0 && items.every((item) => item.closedOn !== null);
