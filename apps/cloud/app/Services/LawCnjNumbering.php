@@ -53,16 +53,22 @@ final class LawCnjNumbering
 
         $result = [];
         foreach ($courts as $segment => $items) {
-            foreach ($items as [$code, $name]) $result[] = ['segment' => (string) $segment, 'code' => $code, 'name' => $name];
+            foreach ($items as [$code, $name]) {
+                $result[] = ['segment' => (string) $segment, 'code' => $code, 'name' => $name];
+            }
         }
+
         return $result;
     }
 
     public static function isValidCourt(string $segment, string $court): bool
     {
         foreach (self::courts() as $item) {
-            if ($item['segment'] === $segment && $item['code'] === $court) return true;
+            if ($item['segment'] === $segment && $item['code'] === $court) {
+                return true;
+            }
         }
+
         return false;
     }
 
@@ -81,6 +87,7 @@ final class LawCnjNumbering
         return array_map(function (array $state, int $index) use ($institution, $acronym): array {
             $code = str_pad((string) ($index + 1), 2, '0', STR_PAD_LEFT);
             $shortName = $state[0] === 'DF' ? ($acronym === 'TJ' ? 'TJDFT' : 'TRE-DFT') : ($acronym === 'TJ' ? "TJ{$state[0]}" : "TRE-{$state[0]}");
+
             return [$code, "{$institution} do {$state[1]} ({$shortName})"];
         }, $states, array_keys($states));
     }
