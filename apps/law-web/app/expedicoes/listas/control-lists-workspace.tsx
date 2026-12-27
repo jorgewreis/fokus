@@ -34,14 +34,14 @@ export function ControlListsWorkspace() {
           <p>Pessoas e medidas que a unidade acompanha depois que a expedição termina.</p>
         </div>
       </header>
-      {allowed ? <Lists canEdit={can('work.update')} canConfigure={can('work.catalog.manage')} canReport={can('work.control_report.approve')} /> : (
+      {allowed ? <Lists canEdit={can('work.update')} canConfigure={can('work.catalog.manage')} canReport={can('work.control_report.approve')} canReveal={can('person.document.reveal')} /> : (
         <StateCard title="Sem permissão para ver as listas"><p>As listas mostram pessoas e processos. Seu perfil precisa consultar tarefas, processos e contatos. Fale com a chefia.</p></StateCard>
       )}
     </PageShell>
   );
 }
 
-function Lists({ canEdit, canConfigure, canReport }: { canEdit: boolean; canConfigure: boolean; canReport: boolean }) {
+function Lists({ canEdit, canConfigure, canReport, canReveal }: { canEdit: boolean; canConfigure: boolean; canReport: boolean; canReveal: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -79,7 +79,7 @@ function Lists({ canEdit, canConfigure, canReport }: { canEdit: boolean; canConf
           <button type="button" aria-pressed={reports} onClick={() => go(current.id, true)}>Relações em PDF</button>
         </div>
       )}
-      {reports ? <ReportsPanel key={current.id} list={current} settings={canConfigure ? SETTINGS : null} /> : <ListContent key={current.id} list={current} canEdit={canEdit} />}
+      {reports ? <ReportsPanel key={current.id} list={current} canReveal={canReveal} settings={canConfigure ? SETTINGS : null} /> : <ListContent key={current.id} list={current} canEdit={canEdit} />}
     </>
   );
 }

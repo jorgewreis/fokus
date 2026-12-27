@@ -14,6 +14,8 @@ import {
   type LawExpeditionCondition,
   type LawTemplateQuestion,
   type LawTaskModel,
+  type LawActMovement,
+  type LawActMovements,
 } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
@@ -28,6 +30,7 @@ import { ProcessBlock, useProcess } from './process-block';
 import { daysLabel } from '../templates/template-versions';
 import { useDueForecasts, type DueTerm } from './due-forecast';
 import { parseDays } from './schedule';
+import { MOVEMENT_OPTION, movementLabel, movementsNote, movementWhen } from './origin-movements';
 import './new-expedition-panel.css';
 
 /** Somente leitura: prazo, pontuação, prioridade mínima e regra vêm do modelo; a criação não altera nada disso. */
@@ -47,6 +50,10 @@ type Step = 'document' | 'tasks';
 type Fields = {
   cnj: string;
   origin: string;
+  /** Chave da movimentação escolhida como origem; vazia quando o ato foi escolhido direto. */
+  movement: string;
+  /** Identificador da movimentação no sistema do tribunal, digitado por quem cria. */
+  courtId: string;
   priority: ExpeditionPriority;
   templateId: string;
   lines: Line[];
@@ -56,10 +63,11 @@ type Fields = {
   answers: (number | null)[];
 };
 
-type Errors = Partial<Record<'cnj' | 'origin' | 'templateId' | 'tasks' | 'form', string>>;
+type Errors = Partial<Record<'cnj' | 'origin' | 'courtId' | 'templateId' | 'tasks' | 'form', string>>;
 
 const failures: Record<string, readonly [keyof Errors, string]> = {
   process_not_found: ['cnj', 'Este processo já existe, mas está fora do seu acesso.'],
+  origin_movement_unavailable: ['origin', 'A movimentação escolhida mudou na última consulta ao DataJud. Escolha a origem de novo.'],
   invalid_assignee: ['form', 'Nenhuma pessoa da unidade pôde receber uma das tarefas: não há regra de alocação que sirva nem servidor elegível para ler este processo. Revise as regras do modelo de tarefa ou a lotação da unidade.'],
   expedition_template_not_found: ['templateId', 'O modelo não está mais disponível.'],
   template_changed: ['templateId', 'O modelo ganhou uma nova versão. Feche o painel e abra novamente.'],
@@ -106,6 +114,7 @@ function validateDocumentStep(fields: Fields): Errors {
   const errors: Errors = {};
   if (!fields.cnj.trim()) errors.cnj = 'Informe o número do processo.';
   if (!fields.origin) errors.origin = 'Escolha o ato de origem.';
+  if (fields.movement && !/^\d{0,20}$/.test(fields.courtId.trim())) errors.courtId = 'O id da movimentação só tem números, até 20.';
   return errors;
 }
 
@@ -155,7 +164,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const cnjInput = useRef<HTMLInputElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
   const [fields, setFields] = useState<Fields>(() => ({
-    cnj: '', origin: '', priority: 'medium', templateId: '', lines: [], included: [], answers: [],
+    cnj: '', origin: '', movement: '', courtId: '', priority: 'medium', templateId: '', lines: [], included: [], answers: [],
   }));
   const [errors, setErrors] = useState<Errors>({});
   const [dirty, setDirty] = useState(false);
@@ -164,6 +173,10 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const [step, setStep] = useState<Step>('document');
   // The server counts the days from the submission, so an open panel must not keep yesterday as base.
   const process = useProcess(fields.cnj, canReadProcess);
+  // A falha aqui não impede a criação: o ato continua podendo ser escolhido na lista.
+  const movementsQuery = useQuery({ ...lawQuery<LawActMovements>(`/processes/${encodeURIComponent(fields.cnj.trim())}/act-movements`), enabled: process.status === 'found', retry: false, staleTime: 0 });
+  const movements: readonly LawActMovement[] = process.status === 'found' ? movementsQuery.data?.movements ?? [] : [];
+  const movement = movements.find((item) => item.key === fields.movement);
   const actsQuery = useActs();
   const acts = actsQuery.data?.acts ?? [];
   const summary = listedErrors(errors);
@@ -242,6 +255,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
     const body: LawExpeditionFromTemplate = {
       processCnj: fields.cnj.trim(),
       origin: fields.origin.trim(),
+      ...(fields.movement ? { originMovement: { key: fields.movement, ...(fields.courtId.trim() ? { courtId: fields.courtId.trim() } : {}) } } : {}),
       priority: fields.priority,
       templateId: template.id,
       templateVersion: template.currentVersion,
@@ -260,6 +274,12 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
         ? [known[0], error instanceof LawApiError && error.detail ? `${known[1]} (${error.detail})` : known[1]] as const
         : ['form', unexpectedFailure(error)] as const;
       setReviewing(false);
+      // O campo recusado pode estar na primeira etapa, que fica escondida durante a conferência.
+      if (field === 'cnj' || field === 'origin') setStep('document');
+      if (error instanceof LawApiError && error.code === 'origin_movement_unavailable') {
+        setFields((value) => ({ ...value, origin: '', movement: '', courtId: '' }));
+        void movementsQuery.refetch();
+      }
       setErrors({ [field]: text });
       focusErrors();
     } finally {
@@ -300,18 +320,41 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
           <div className="expedition-step" hidden={step !== 'document'}>
           <label>Número do processo (CNJ)
             <input ref={cnjInput} value={fields.cnj} maxLength={25} autoComplete="off" required {...described('cnj')}
-              onChange={(event) => change({ cnj: event.target.value })} />
+              onChange={(event) => change({ cnj: event.target.value, ...(fields.movement ? { origin: '', movement: '', courtId: '' } : {}) })} />
           </label>
           {message('cnj')}
           <ProcessBlock state={process} />
 
           <label>Ato de origem
-            <select value={fields.origin} required {...described('origin')} onChange={(event) => change({ origin: event.target.value })}>
+            <select value={fields.movement ? MOVEMENT_OPTION + fields.movement : fields.origin} required {...described('origin')} onChange={(event) => {
+              const chosen = movements.find((item) => MOVEMENT_OPTION + item.key === event.target.value);
+              change({ origin: chosen?.act ?? event.target.value, movement: chosen?.key ?? '', courtId: '' });
+            }}>
               <option value="">Escolher ato…</option>
-              {acts.map((item) => <option key={item.act} value={item.act}>{item.act}</option>)}
+              {movements.length > 0 && (
+                <optgroup label="Movimentações do processo (DataJud)">
+                  {movements.map((item) => <option key={item.key} value={MOVEMENT_OPTION + item.key}>{movementLabel(item)}</option>)}
+                </optgroup>
+              )}
+              {movements.length > 0
+                ? <optgroup label="Todos os atos">{acts.map((item) => <option key={item.act} value={item.act}>{item.act}</option>)}</optgroup>
+                : acts.map((item) => <option key={item.act} value={item.act}>{item.act}</option>)}
             </select>
           </label>
           {message('origin')}
+          {process.status === 'found' && !movement && <p className="panel-note" role="status">{movementsNote(movementsQuery)}</p>}
+          {movement && movement.expeditions > 0 && (
+            <p className="panel-note" role="status"><b>Atenção:</b> esta movimentação já gerou {plural(movement.expeditions, 'expedição', 'expedições')}. Confira antes de criar outra.</p>
+          )}
+          {movement && (
+            <>
+              <label>Id da movimentação no sistema do tribunal (opcional)
+                <input value={fields.courtId} inputMode="numeric" maxLength={20} autoComplete="off" {...described('courtId')}
+                  onChange={(event) => change({ courtId: event.target.value })} />
+              </label>
+              {message('courtId')}
+            </>
+          )}
 
           <label>Prioridade da expedição
             <select value={fields.priority} onChange={(event) => change({ priority: event.target.value as ExpeditionPriority })}>
@@ -371,6 +414,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
             <dl>
               <dt>Processo</dt><dd>{fields.cnj.trim()}</dd>
               <dt>Origem</dt><dd>{fields.origin.trim()}</dd>
+              {movement && <><dt>Movimentação</dt><dd>{movement.title}, {movementWhen(movement.at)}{fields.courtId.trim() && ` (id ${fields.courtId.trim()})`}</dd></>}
               <dt>Prioridade</dt><dd>{priorityLabels[fields.priority]}</dd>
               <dt>Modelo</dt><dd>{template.name}</dd>
               <dt>Versão do modelo</dt><dd>{template.currentVersion}</dd>

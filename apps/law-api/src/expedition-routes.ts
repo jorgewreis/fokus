@@ -9,6 +9,7 @@ import { hasLawPermission, type AuthorizationSnapshot } from './authorization.js
 import { SignerNotFoundError, SignerNoLongerEligibleError } from './signatures.js';
 import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionAnswerLockedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
 import { ExpeditionService } from './expeditions.js';
+import { OriginMovementInvalidError } from './expedition-movements.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 
@@ -27,6 +28,7 @@ export const expeditionErrors: readonly DomainErrorMapping[] = [
   [ExpeditionTemplateInUseError, 409, 'template_archived_in_use'],
   [ExpeditionTemplateChangedError, 409, 'template_changed'],
   [ExpeditionProcessNotFoundError, 404, 'process_not_found'],
+  [OriginMovementInvalidError, 422, 'origin_movement_unavailable'],
   [ExpeditionAssigneeNotFoundError, 422, 'invalid_assignee'],
   [ExpeditionAssigneeRequiredError, 422, 'assignee_required'],
   [ExpeditionItemNotFoundError, 404, 'work_item_not_found'],
@@ -121,6 +123,8 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     schema: { params, body: { type: 'object', additionalProperties: false,
       required: ['processCnj', 'origin', 'priority', 'templateId'], properties: {
         processCnj: { type: 'string', minLength: 20, maxLength: 25 }, origin: { type: 'string', minLength: 1, maxLength: 120 },
+        originMovement: { type: 'object', additionalProperties: false, required: ['key'], properties: {
+          key: { type: 'string', minLength: 3, maxLength: 80 }, courtId: { type: 'string', pattern: '^[0-9]{1,20}$' } } },
         priority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
         determinationTitle: { type: 'string', minLength: 1, maxLength: 500 }, templateId: { type: 'string', format: 'uuid' },
         templateVersion: { type: 'integer', minimum: 1 },
@@ -142,7 +146,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     ] },
   }, async (request, reply) => {
     const { session, authorization } = lawContext(request);
-    if (!mayCreate(authorization, [])) return reply.code(403).send({ error: 'permission_denied' });
+    if (!mayCreate(authorization, []) || (request.body.originMovement && !hasLawPermission(authorization, 'process.read'))) return reply.code(403).send({ error: 'permission_denied' });
     return reply.code(201).send(await service.createFromTemplate(session, authorization.role, request.params.spaceId, request.body));
   });
   app.post<{ Params: { spaceId: string }; Body: LawStandaloneTaskRegistration }>('/workspaces/:spaceId/standalone-tasks', {

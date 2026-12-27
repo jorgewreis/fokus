@@ -1,3 +1,6 @@
 /* Regras vindas de tasks.css (REI-777): só este componente as desenha, então carregam com ele. */
 .panel-task-stages { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
 .panel-task-stages li { display: grid; gap: 2px; padding: 0; border: 0; border-radius: 0; }
+/* A opção com data, título e ato é longa: a lista cabe no painel e o texto dela é que se corta. */
+.new-task-fields > .expedition-step, .new-task-fields .expedition-step > label { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.new-task-fields .expedition-step select { width: 100%; min-width: 0; text-overflow: ellipsis; }

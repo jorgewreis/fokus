@@ -33,6 +33,10 @@ Quando o envio falha, a entrega fica `failed` e o motivo vai para `failure_code`
 | `smtp_<código>` | resposta temporária do servidor (4xx/5xx), com o número |
 | `transport` | falha não classificada |
 
+### Relações das listas de controle
+
+A relação aprovada também sai por este e-mail, com o PDF anexado, quando a lista tem o endereço do destinatário (`control-report-delivery.ts`). Exige `LAW_MESSAGING_MODE=live` e conexão cifrada: fora da porta 465, o servidor precisa oferecer STARTTLS, ou nada é enviado. O remetente é o de `SMTP_FROM`, e a tela o mostra a quem aprova. Para desligar só este envio, retire o endereço da configuração da lista.
+
 ## Telegram e WhatsApp
 
 - Telegram: `TELEGRAM_BOT_TOKEN`. O destino é o chat registrado para a pessoa.

@@ -240,14 +240,25 @@ TABLE law_control_list_reports ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN decided_by_subject varchar(255) COLLATE utf8mb4_bin NULL DEFAULT NULL
   COLUMN decided_at timestamp(3) NULL DEFAULT NULL
   COLUMN return_reason varchar(300) COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
+  COLUMN recipient_email varchar(254) COLLATE ascii_general_ci NULL DEFAULT NULL
+  COLUMN core_hash char(64) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN delivery_status varchar(16) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN delivery_attempts tinyint unsigned NOT NULL DEFAULT 0
+  COLUMN delivery_at timestamp(3) NULL DEFAULT NULL
+  COLUMN delivery_code varchar(40) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN sent_at timestamp(3) NULL DEFAULT NULL
+  COLUMN pdf_expired_at timestamp(3) NULL DEFAULT NULL
   PRIMARY KEY (organization_id, unit_id, report_id)
+  INDEX law_control_list_reports_delivery (delivery_status, delivery_at)
   INDEX law_control_list_reports_status (status, prepared_at)
   UNIQUE law_control_list_reports_version (organization_id, unit_id, list_id, period_from, period_to, version)
   FOREIGN KEY law_control_list_reports_list_fk (organization_id, unit_id, list_id) REFERENCES law_control_lists (organization_id, unit_id, list_id) ON UPDATE NO ACTION ON DELETE RESTRICT
-  CHECK law_control_list_reports_decision_ck ((`status` not in (_utf8mb4\'returned\',_utf8mb4\'approved\')) or (`decided_at` is not null))
-  CHECK law_control_list_reports_file_ck ((`status` not in (_utf8mb4\'pending\',_utf8mb4\'approved\')) or (`pdf` is not null))
+  CHECK law_control_list_reports_decision_ck ((`status` not in (_ascii\'returned\',_ascii\'approved\')) or (`decided_at` is not null))
+  CHECK law_control_list_reports_delivery_ck ((`delivery_status` is null) or ((`delivery_status` in (_utf8mb4\'queued\',_utf8mb4\'sending\',_utf8mb4\'sent\',_utf8mb4\'failed\',_utf8mb4\'unknown\')) and (`status` = _utf8mb4\'approved\') and (`recipient_email` is not null)))
+  CHECK law_control_list_reports_kept_ck ((`status` not in (_utf8mb4\'pending\',_utf8mb4\'approved\')) or (`pdf` is not null) or ((`status` = _utf8mb4\'approved\') and (`pdf_expired_at` is not null)))
   CHECK law_control_list_reports_period_ck (`period_from` <= `period_to`)
-  CHECK law_control_list_reports_status_ck (`status` in (_utf8mb4\'pending\',_utf8mb4\'returned\',_utf8mb4\'replaced\',_utf8mb4\'approved\'))
+  CHECK law_control_list_reports_sent_ck ((`delivery_status` <=> _utf8mb4\'sent\') = (`sent_at` is not null))
+  CHECK law_control_list_reports_status_ck (`status` in (_ascii\'pending\',_ascii\'returned\',_ascii\'replaced\',_ascii\'approved\'))
 
 TABLE law_control_list_reviews ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
@@ -453,6 +464,23 @@ TABLE law_expedition_documents ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   PRIMARY KEY (organization_id, unit_id, space_id, expedition_id)
   FOREIGN KEY law_expedition_documents_expedition_fk (organization_id, unit_id, space_id, expedition_id) REFERENCES law_work_items (organization_id, unit_id, space_id, work_item_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_expedition_documents_type_ck (char_length(`document_type`) between 1 and 80)
+
+TABLE law_expedition_movements ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN expedition_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN process_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN movement_key varchar(80) COLLATE ascii_bin NOT NULL
+  COLUMN movement_code int unsigned NOT NULL
+  COLUMN movement_at varchar(40) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN movement_title varchar(500) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  COLUMN court_movement_id varchar(20) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN linked_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, space_id, expedition_id)
+  INDEX law_expedition_movements_movement (organization_id, unit_id, process_id, movement_key)
+  FOREIGN KEY law_expedition_movements_item_fk (organization_id, unit_id, space_id, expedition_id) REFERENCES law_work_items (organization_id, unit_id, space_id, work_item_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  FOREIGN KEY law_expedition_movements_process_fk (organization_id, unit_id, process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 
 TABLE law_expedition_options ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL

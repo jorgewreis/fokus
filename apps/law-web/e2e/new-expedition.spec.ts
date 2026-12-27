@@ -307,3 +307,57 @@ test('asks the template questions and includes optional and conditional tasks on
     templateId: 'template', includedPositions: [3], answers: [1],
   });
 });
+
+test('offers the court movements of the case as origin and links the chosen one', async ({ page }) => {
+  const act = (name: string, templateId: string | null) => ({ act: name, enabled: true, sectorId: null, sectorArchived: false, templateId, movements: [], uses: 0 });
+  const key = '332:2026-12-10T12:00:00.000Z';
+  let refused = true;
+  const calls = await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'process.read'] } },
+    [`GET /processes/${cnj}`]: { status: 200, body: { className: null, subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] } },
+    [`GET /processes/${cnj}/act-movements`]: { status: 200, body: { consultedAt: '2026-12-20T12:00:00.000Z', movements: [
+      { key, code: 332, at: '2026-12-10T12:00:00.000Z', title: 'Concessão de liberdade', act: 'Decisão', expeditions: 1 },
+      { key: '970:2026-12-05', code: 970, at: '2026-12-05', title: 'Audiência', act: 'Audiência', expeditions: 0 }] } },
+    'GET /sector-move-acts': { status: 200, body: { sectors: [], entrySectorId: null, acts: [act('Despacho', null), act('Decisão', 'decisao'), act('Audiência', null)] } },
+    'GET /workspaces/space/expedition-templates': { status: 200, body: [{ id: 'decisao', name: 'Cumprimento de decisão', status: 'active', currentVersion: 1, versions: [version(1, [{ title: 'Minutar', dueInDays: 2 }])] }] },
+    'POST /workspaces/space/expeditions/from-template': () => (refused ? { status: 422, body: { error: 'origin_movement_unavailable' } } : { status: 201, body: { id: 'expedition' } }),
+  });
+  await page.goto('/expedicoes/tarefas?nova=expedicao');
+  const panel = page.getByRole('dialog', { name: 'Nova expedição' });
+  const origin = panel.getByRole('combobox', { name: /^Ato de origem/ });
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await expect(origin.locator('optgroup')).toHaveCount(2);
+  await expect(origin.locator('option')).toHaveText(['Escolher ato…', /10\/12\/2026.* · Concessão de liberdade \(Decisão\) · já tem expedição/, '05/12/2026 · Audiência', 'Despacho', 'Decisão', 'Audiência']);
+  // A opção longa não alarga o painel no celular.
+  await page.setViewportSize({ width: 360, height: 800 });
+  await origin.selectOption({ index: 1 });
+  expect(await panel.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await origin.selectOption('');
+  const id = panel.getByLabel(/^Id da movimentação/);
+  await expect(id).toHaveCount(0);
+  const choose = async () => {
+    await origin.selectOption({ index: 1 });
+    await expect(panel.getByText('esta movimentação já gerou 1 expedição')).toBeVisible();
+    await id.fill('12a');
+    await panel.getByRole('button', { name: 'Avançar: diligências' }).click();
+    await expect(panel.getByRole('alert')).toContainText('só tem números');
+    await id.fill('482913');
+    await completeDocumentStep(panel);
+    await expect(panel.locator('select[data-after-review]')).toHaveValue('decisao');
+    await panel.getByRole('button', { name: 'Revisar e criar' }).click();
+    await expect(panel.locator('dt', { hasText: /^Movimentação$/ }).locator('xpath=following-sibling::dd[1]')).toContainText('(id 482913)');
+    await panel.getByRole('button', { name: 'Confirmar criação' }).click();
+  };
+  await choose();
+  // A consulta mudou no meio: volta ao campo, sem a escolha antiga.
+  await expect(panel.getByRole('alert')).toContainText('mudou na última consulta');
+  await expect(origin).toBeVisible();
+  await expect(origin).toHaveValue('');
+  refused = false;
+  await choose();
+  await expect(panel).toHaveCount(0);
+  expect(calls.filter((call) => call.key === 'POST /workspaces/space/expeditions/from-template').at(-1)?.body).toEqual({
+    processCnj: cnj, origin: 'Decisão', originMovement: { key, courtId: '482913' }, priority: 'medium', templateId: 'decisao', templateVersion: 1,
+  });
+});

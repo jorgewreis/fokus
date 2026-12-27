@@ -30,6 +30,7 @@ const CROSS_UNIT: Array<{ file: string; pattern: RegExp; reason: string }> = [
   { file: 'court-consultations.ts', pattern: /^\s*UPDATE\s+law_court_consultations\s+SET\s+(status|movement_claim_token|movement_status)/, reason: 'worker das consultas, pela reserva (claim_token)' },
   { file: 'people.ts', pattern: /^\s*SELECT person_id AS personId, person_nature AS nature/, reason: 'fragmento selectPerson, sempre seguido de byPerson ou do WHERE da unidade' },
   { file: 'messages.ts', pattern: /^\s*UPDATE\s+law_message_deliveries\s+SET\s+status/, reason: 'worker das entregas, pelo delivery_id reservado' },
+  { file: 'control-report-delivery.ts', pattern: /^SELECT \$\{queuedColumns\} FROM law_control_list_reports AS rp WHERE/, reason: 'envio interrompido e fim da guarda das relações; cada uma é atualizada com a unidade dela' },
 ];
 
 function statements(): Array<{ file: string; sql: string }> {

@@ -50,6 +50,7 @@
 .cl-facts div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; }
 .cl-facts dt { color: var(--law-ink-soft); font-size: 13px; }
 .cl-facts dd { margin: 0; overflow-wrap: anywhere; }
+.cl-route { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .cl-history { display: grid; gap: 10px; margin: 0 0 4px; padding-left: 18px; font-size: 13px; }
 .cl-history p { margin: 0; }
 .cl-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 8px; }

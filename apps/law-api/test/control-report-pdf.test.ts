@@ -3,9 +3,10 @@ import type { Pool } from 'mysql2/promise';
 import { describe, expect, it, vi } from 'vitest';
 import { ControlListInvalidError, normalizedReport } from '../src/control-lists.js';
 import { cellsOf, ControlReportForbiddenError, ControlReportRoutine, ControlReportService, isMonthly, previousMonth, type SourceRow } from '../src/control-reports.js';
-import { printable, renderControlReport, reportTitle } from '../src/control-report-pdf.js';
+import { partyText, type Party } from '../src/control-report-parties.js';
+import { ControlReportLayoutError, printable, renderControlReport, reportTitle, tableRows, wrapped } from '../src/control-report-pdf.js';
 
-const base = { unitName: 'Vara Sintética', listName: 'Medidas', recipient: 'Cejusc', from: '2026-11-01', to: '2026-11-30', monthly: true, version: 1, rectifies: null, preparedAt: new Date('2026-12-27T13:00:00Z'), timeZone: 'America/Bahia',
+const base = { unitName: 'Vara Sintética', letterhead: ['Tribunal Sintético', 'Vara Sintética da comarca de Exemplo'], listName: 'Medidas', recipient: 'Cejusc', from: '2026-11-01', to: '2026-11-30', monthly: true, version: 1, rectifies: null, preparedAt: new Date('2026-12-27T13:00:00Z'), timeZone: 'America/Bahia',
   columns: [{ key: 'cnj', label: 'Processo' }, { key: 'person', label: 'Pessoa' }] };
 const pages = (pdf: Buffer) => pdf.toString('latin1').match(/\/Type \/Page\b(?!s)/g)!.length;
 
@@ -28,13 +29,42 @@ describe('arquivo da relação', () => {
     const rows = Array.from({ length: 80 }, (_, index) => ['0000001-59.2026.8.05.0001', `Pessoa Fictícia ${index}`]);
     expect(pages(await renderControlReport({ ...base, rows }))).toBe(3);
   });
+  it('deita a folha com réu e vítima e quebra o registro com muitas pessoas sem perder linha', async () => {
+    const columns = [{ key: 'cnj', label: 'Processo' }, { key: 'accused', label: 'Réu' }, { key: 'victim', label: 'Vítima' }];
+    const person = (index: number): Party => ({ id: `p${index}`, name: `Pessoa Fictícia ${index}`, taxId: 'CPF 000.000.001-91', phone: '(73) 99999-0000', address: 'Rua Fictícia, 10, Centro, Ilhéus/BA', level: 0 });
+    const cell = partyText(Array.from({ length: 12 }, (_, index) => person(index)), 'Réu');
+    const pdf = await renderControlReport({ ...base, columns, rows: [['0000001-59.2026.8.05.0001', cell, partyText([person(99)], 'Vítima')]] });
+    expect(pdf.toString('latin1')).toMatch(/\/MediaBox \[0 0 841/);
+    expect(pages(pdf)).toBeGreaterThan(1);
+    const split = tableRows(columns, [['processo', cell, partyText([person(99)], 'Vítima')]], (text) => text.split('\n').length <= 20);
+    expect(split.map((row) => [row[0], row[1], row[2]!.match(/Réu: /g)!.length, row[3] === ''])).toEqual([['1', 'processo', 4, false], ['1 (cont.)', 'processo', 4, true], ['1 (cont.)', 'processo', 4, true]]);
+    expect(split.map((row) => row[2]).join('\n\n')).toBe(cell);
+    // Colunas demais para o texto: recusa, em vez de cortar.
+    const many = Array.from({ length: 13 }, (_, index) => ({ key: `campo${index}`, label: 'Campo' }));
+    await expect(renderControlReport({ ...base, columns: many, rows: [many.map(() => 'palavra '.repeat(200))] })).rejects.toBeInstanceOf(ControlReportLayoutError);
+  });
+  it('quebra a linha antes da borda e não perde nenhuma letra', () => {
+    const measure = (text: string) => text.length;
+    expect(wrapped('Rua Fictícia dos Exemplos, 10\nCEP 45650-000', 12, measure)).toBe('Rua Fictícia\ndos\nExemplos, 10\nCEP\n45650-000');
+    expect(wrapped('abcdefghij kl', 4, measure)).toBe('abcd\nefgh\nij\nkl');
+    const text = 'Praça Antônio Conceição, 1.000, Bloco 2, Apartamento 303'.repeat(4);
+    for (let width = 3; width < 60; width += 1) {
+      const lines = wrapped(text, width, measure).split('\n');
+      expect(lines.join('').replace(/ /g, '')).toBe(text.replace(/ /g, ''));
+      expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(width);
+    }
+  });
+  it('diz o que falta no cadastro da pessoa', () => {
+    expect(partyText([], 'Réu')).toBe('Não vinculado ao processo');
+    expect(partyText([{ id: 'p1', name: 'Ana Fictícia', taxId: null, phone: null, address: null, level: 0 }], 'Vítima')).toBe('Vítima: Ana Fictícia\nCPF não informado\nTelefone não informado\nEndereço não informado');
+  });
 });
 
 describe('regras da relação', () => {
   const field = { id: 'aaaa1111', label: 'Observação', type: 'text' as const, options: [] };
   it('guarda as colunas na ordem do PDF e retira a que saiu da lista', () => {
     expect(normalizedReport(null, [], [])).toBeNull();
-    expect(normalizedReport({ recipient: '  Cejusc ', day: 5, columns: [field.id, 'closing', 'cnj'] }, [field], [])).toEqual({ recipient: 'Cejusc', day: 5, columns: ['cnj', 'closing', field.id] });
+    expect(normalizedReport({ recipient: '  Cejusc ', email: ' Cejusc@TJBA.jus.br', day: 5, columns: [field.id, 'closing', 'cnj'] }, [field], [])).toEqual({ recipient: 'Cejusc', email: 'cejusc@tjba.jus.br', day: 5, columns: ['cnj', 'closing', field.id] });
     expect(normalizedReport({ recipient: 'Cejusc', day: null, columns: ['cnj', field.id] }, [], [field])!.columns).toEqual(['cnj']);
     for (const wrong of [{ recipient: ' ', columns: ['cnj'] }, { recipient: 'Cejusc', columns: ['bbbb2222'] }, { recipient: 'Cejusc', columns: [field.id] }]) {
       expect(() => normalizedReport({ day: null, ...wrong }, [], wrong.columns[0] === field.id ? [field] : [])).toThrow(ControlListInvalidError);
@@ -52,7 +82,7 @@ describe('regras da relação', () => {
     const service = new ControlReportService(pool);
     const session = { tenant: { organizationId: 'o', unitId: 'u' } } as LawSession;
     for (const attempt of [() => service.list(session, 'server', 'l'), () => service.prepare(session, 'administrator', 'l', { from: '2026-11-01', to: '2026-11-30' }), () => service.file(session, 'server', 'l', 'r'),
-      () => service.approve(session, 'server', 'l', 'r', 'h'), () => service.returnBack(session, 'server', 'l', 'r', 'x')]) await expect(attempt()).rejects.toBeInstanceOf(ControlReportForbiddenError);
+      () => service.approve(session, 'server', 'l', 'r', 'h'), () => service.returnBack(session, 'server', 'l', 'r', 'x'), () => service.send(session, 'server', 'l', 'r', 'h')]) await expect(attempt()).rejects.toBeInstanceOf(ControlReportForbiddenError);
     expect(execute).not.toHaveBeenCalled();
     expect(await new ControlReportRoutine(pool, { resolve: vi.fn() }).run()).toBe(0);
   });

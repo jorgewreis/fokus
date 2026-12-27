@@ -44,6 +44,10 @@ Toda leitura da API no `law-web` passa pelo TanStack Query (REI-777, etapa 3b), 
 
 Para cada interface registrar consumidor/produtor, versão, autenticação e autorização, dados, schema, validação, erros, idempotência, timeouts, limites, retries, logs permitidos e política de descontinuação. Testes de contrato devem verificar compatibilidade producer/consumer com exemplos seguros e sintéticos.
 
+## PDF gerado pelo Law
+
+Todo PDF começa com o cabeçalho da unidade (Jorge, 27/12/2026): tribunal; vara “da comarca de” comarca; endereço; telefone e e-mail, uma linha para cada, antes do conteúdo. Use `readLetterhead` e `drawLetterhead` (`apps/law-api/src/pdf-letterhead.ts`). Não use `doc.table` do PDFKit: ele corta o fim do texto de algumas células sem avisar. A tabela é desenhada como em `control-report-pdf.ts`.
+
 ## Papéis, capacidades e escopo por setor (REI-838)
 
 - **Vocabulário único**: papéis do Law, correspondência com os perfis do Cloud, permissões padrão de cada papel e o mapa das capacidades `law.*` do Cloud ficam em `@fokus/contracts` (`LAW_ROLE_CATALOG`, `LAW_CLOUD_ROLE_MAP`, `LAW_CLOUD_CAPABILITY_MAP`). A API e a tela de perfis leem dali, sem lista própria.
