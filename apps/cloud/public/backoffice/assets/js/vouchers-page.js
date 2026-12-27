@@ -197,7 +197,7 @@ export async function mount(root, context = {}) {
     const FILTER_FIELDS = ["#voucher-search", "#voucher-product-filter", "#voucher-type-filter", "#voucher-status-filter"];
     const hasActiveFilters = () => FILTER_FIELDS.some((selector) => $(selector).value.trim() !== "");
     // "Limpar filtros" só aparece com algum filtro preenchido.
-    const syncClearFilters = () => { $("#voucher-filter-clear").hidden = !hasActiveFilters(); };
+    const syncClearFilters = () => { $("#voucher-filter-clear").hidden = !hasActiveFilters(); window.BackofficeFilters?.sync($("#voucher-filter-form")); };
 
     const currentStatus = (voucher) => voucher.computed_status || voucher.status || "";
     const statusBadge = (value) => {

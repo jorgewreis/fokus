@@ -2,7 +2,7 @@ import { type FormEvent, useRef, useState } from 'react';
 import type { PageContext } from '../page-context';
 import { count, device, type Label, moment } from '../shared/format';
 import { Pagination } from '../shared/pagination';
-import { AreaHeader, Empty, LoadError, PageLink, Panel, Status } from '../shared/parts';
+import { AreaHeader, Empty, ListToolbar, LoadError, PageLink, Panel, Status } from '../shared/parts';
 import { useRequest } from '../shared/use-request';
 import { EventTable, type Fact } from './event-table';
 import { actorName, entityName, fieldName, fieldValue } from './format';
@@ -17,7 +17,7 @@ export function Trail({ context }: { context: PageContext }) {
     const seesAccess = context.admin?.role === 'superadministrador';
     const { filters, page, filtered, apply } = useFilters(FILTERS);
     const [kind, setKind] = useState(filters.tipo);
-    const formRef = useRef<HTMLFormElement>(null);
+    const searchRef = useRef<HTMLInputElement>(null);
     const search = query({
         q: filters.q, kind: seesAccess && filters.tipo, result: seesAccess && filters.tipo === 'acessos' && filters.resultado, from: filters.de, to: filters.ate, views: filters.consultas && 1,
     });
@@ -29,7 +29,7 @@ export function Trail({ context }: { context: PageContext }) {
         apply(Object.fromEntries(FILTERS.map((name) => [name, String(values.get(name) ?? '').trim()])) as typeof filters);
     };
     const clear = () => {
-        formRef.current?.querySelector('input')?.focus();
+        searchRef.current?.focus();
         setKind('');
         apply({ q: '', tipo: '', resultado: '', de: '', ate: '', consultas: '' });
     };
@@ -40,11 +40,11 @@ export function Trail({ context }: { context: PageContext }) {
                 <a className="fs-btn fs-btn-outline-primary" href={`/api/backoffice/audit/export${search.size ? `?${search}` : ''}`} download><img src="/backoffice/assets/icons/Download-Square-3--Streamline-Ultimate.png" alt="" />Exportar</a>
             </AreaHeader>
             <Panel id="health-trail-title" title={data ? count(data.meta.total, 'registro', 'registros') : 'Registros'} subtitle="Do mais recente ao mais antigo. As ações ficam guardadas por 180 dias, e a exportação traz até 5.000 registros.">
-                <form ref={formRef} key={JSON.stringify(filters)} className="fs-filter-form backoffice-list-toolbar" role="search" aria-label="Filtrar a trilha" onSubmit={submit}>
-                    <label className="fs-form-label backoffice-list-field backoffice-list-field--search" htmlFor="health-trail-q">
-                        <span>Busca</span>
-                        <input className="fs-form-control" id="health-trail-q" name="q" type="search" placeholder="Pessoa, empresa ou ação" maxLength={150} autoComplete="off" defaultValue={filters.q} />
-                    </label>
+                <ListToolbar
+                    id="health-trail-q" formKey={JSON.stringify(filters)} label="Filtrar a trilha" searchRef={searchRef} onSubmit={submit} onClear={clear} filtered={filtered}
+                    applied={FILTERS.filter((name) => name !== 'q' && filters[name]).length}
+                    search={{ name: 'q', label: 'Busca', placeholder: 'Pessoa, empresa ou ação', maxLength: 150, value: filters.q }}
+                >
                     {seesAccess && (
                         <label className="fs-form-label backoffice-list-field" htmlFor="health-trail-kind">
                             <span>Tipo</span>
@@ -71,11 +71,7 @@ export function Trail({ context }: { context: PageContext }) {
                         <input className="fs-check-input" type="checkbox" name="consultas" value="1" defaultChecked={Boolean(filters.consultas)} />
                         <span className="fs-check-label">Mostrar consultas</span>
                     </label>
-                    <div className="backoffice-list-toolbar__actions">
-                        <button className="fs-btn fs-btn-outline-primary" type="submit">Filtrar</button>
-                        {filtered && <button className="fs-btn backoffice-btn-ghost" type="button" onClick={clear}>Limpar filtros</button>}
-                    </div>
-                </form>
+                </ListToolbar>
                 {error ? <LoadError message={error} onRetry={retry} />
                     : !data ? <p className="backoffice-list-note" role="status">Carregando…</p>
                         : data.data.length === 0 ? <Empty>{filtered ? 'Nenhum registro encontrado com estes filtros.' : 'Nenhuma ação registrada ainda.'}</Empty> : (

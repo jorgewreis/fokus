@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261227-vidro-ambar";
+    const ASSET_VERSION = "20261227-organizacao";
     const ICON_BASE = "/backoffice/assets/icons/";
     const ICON_VERSION = "20260915-sidebar-icons-v2";
 
@@ -190,6 +190,13 @@
             + `<ul class="admin-area__pages">${group.pages.map((page) => pageLink(page, activePageId, { sidebar: false })).join("")}</ul></section>`;
     }).join("");
 
+    /** No celular as abas da área deslizam em uma linha: a página aberta fica à vista. */
+    const revealCurrentTab = (root) => {
+        const nav = root.querySelector(".backoffice-area-nav");
+        const current = nav?.querySelector(".is-active");
+        if (current) nav.scrollLeft = current.offsetLeft - nav.offsetLeft - (nav.clientWidth - current.offsetWidth) / 2;
+    };
+
     /** Abas da área aberta, no alto da página. Com o menu lateral aberto, que já mostra as mesmas páginas, o CSS as esconde. */
     const tabsMarkup = (model, activePageId) => {
         const group = model.find((entry) => entry.pages.some((page) => page.id === activePageId));
@@ -365,6 +372,7 @@
             this.currentRoot = pageRoot;
             window.FokusForm?.enhance(pageRoot);
             this.onComponentsReady?.(pageRoot);
+            revealCurrentTab(pageRoot);
             window.initBackofficeRecordsPage?.(pageRoot);
 
             const context = {

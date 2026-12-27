@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
+import { openFilters } from './support/list-filters.mjs';
 
 // Assinaturas no padrão "Página de lista" (REI-792 etapa 4b): a jornada inteira
-// funciona só com teclado. Filtros na ordem do Tab, Filtrar e Limpar filtros,
+// funciona só com teclado. Filtros na ordem do Tab, Aplicar e Limpar filtros,
 // tabela, detalhe no drawer, encerramento imediato confirmado pelo diálogo único
 // do backoffice (foco começa em "Voltar") e, ao fechar o drawer, o foco volta ao
 // botão da linha que o abriu.
@@ -57,16 +58,18 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('#subscription-list tr')).toHaveCount(15);
         await expect(page.locator('#subscription-filter-clear')).toBeHidden();
 
-        // Filtros: a ação principal vem antes, depois busca, produto, status e Filtrar.
+        // Filtros: a ação principal vem antes, depois busca, produto, status e Aplicar.
+        await openFilters(page);
         await page.locator('#subscription-create-open').focus();
         const order = [];
-        for (let step = 0; step < 4; step += 1) {
+        for (let step = 0; step < 5; step += 1) {
             await page.keyboard.press('Tab');
             order.push(await focusedId(page));
         }
-        expect(order).toEqual(['subscription-query', 'subscription-product', 'subscription-status', 'subscription-filter-submit']);
+        expect(order).toEqual(['subscription-query', 'subscription-filters-toggle', 'subscription-product', 'subscription-status', 'subscription-filter-submit']);
         await expectAmberRing(page.locator('#subscription-filter-submit'));
 
+        await page.keyboard.press('Shift+Tab');
         await page.keyboard.press('Shift+Tab');
         await page.keyboard.press('Shift+Tab');
         await page.keyboard.press('Shift+Tab');
@@ -76,7 +79,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('#subscription-list tr')).toHaveCount(1);
         expect(await page.evaluate(() => new URL(location.href).searchParams.get('q'))).toBe('Empresa de Demonstração');
 
-        // Limpar filtros aparece depois de Filtrar e devolve a lista completa, com o foco na busca.
+        // Limpar filtros aparece depois de Aplicar e devolve a lista completa, com o foco na busca.
         await tabUntil(page, page.locator('#subscription-filter-clear'), { limit: 6 });
         await page.keyboard.press('Enter');
         await expect(page.locator('#subscription-query')).toBeFocused();

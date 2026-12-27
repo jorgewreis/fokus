@@ -136,10 +136,13 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
 │                                 a Visão geral do Catálogo mantém os três totais que já mostrava)
 ├── nav.fs-tabs.backoffice-list-tabs  só nas áreas com abas (Cobrança), vazia e com data-area-tabs; o router preenche
 └── section.backoffice-list-panel  aria-labelledby no título da lista
-    ├── .backoffice-list-panel__head    h2 (tabindex="-1"), subtítulo e contagem (__count, mono)
+    ├── h2.backoffice-list-panel__title  visualmente oculto (tabindex="-1"): leitor de tela e destino do foco
     ├── form.fs-filter-form.backoffice-list-toolbar  role="search" e aria-label
-    │   ├── label.fs-form-label.backoffice-list-field[--search|--date] > span + controle
-    │   └── .backoffice-list-toolbar__actions  Filtrar (outline) e Limpar filtros (.backoffice-btn-ghost, hidden sem filtro ativo)
+    │   ├── label.fs-form-label.backoffice-list-field.backoffice-list-field--search
+    │   ├── button.backoffice-filters-toggle[data-filters-toggle]  "Filtros", aria-expanded, contagem dos aplicados
+    │   ├── Limpar filtros                (.backoffice-btn-ghost, hidden sem filtro ativo)
+    │   ├── .backoffice-list-panel__count  contagem da lista (mono)
+    │   └── .backoffice-list-filters[hidden]  demais campos (backoffice-list-field[--date]) e Aplicar (outline)
     ├── .fs-table-responsive.fs-datatable.backoffice-data-table[data-fs="datatable"]
     │   ├── table.fs-table.fs-table-records   aria-labelledby no h2
     │   │   ├── thead th[scope="col"]        coluna de ação com rótulo visualmente oculto
@@ -156,14 +159,19 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   sempre à direita do título. Não há rótulo da área acima do título: a barra
   superior diz a área e a página.
 - **Título do quadro**: quando ele só repetiria o da página (listas de registros),
-  o `h2` leva `fs-u-visually-hidden` e o cabeçalho do quadro,
-  `backoffice-list-panel__head--count`: fica à vista só a contagem. O título
+  o `h2` leva `fs-u-visually-hidden` e a contagem fica na barra da lista. O título
   continua no DOM para leitores de tela e como destino do foco.
   O texto de apoio usa `--color-umber-700` (não o cinza `#909090` do Fokus
   Styles, que fica abaixo de 4,5:1 no fundo creme).
-- **Filtros**: todo campo tem rótulo visível; a ordem do Tab é a ordem visual
-  (busca, selects, datas, Filtrar, Limpar filtros). Campo de data usa
-  `backoffice-list-field--date`, mais estreito que um select. Filtrar grava os
+- **Filtros** (REI-941): a busca fica à vista e os demais campos começam recolhidos no
+  botão "Filtros", para a lista vir logo abaixo do título. `assets/js/list-filters.js`
+  abre e recolhe, e abre sozinho quando um campo recolhido é inválido; a página chama
+  `BackofficeFilters.sync(form)` ao aplicar, limpar ou restaurar os filtros, e o botão
+  mostra quantos estão aplicados. Nas páginas em React, a mesma barra é `ListToolbar`.
+  Sem outros filtros, a barra tem só a busca e "Buscar". A busca tem rótulo só para
+  leitor de tela; os demais campos, rótulo visível. A ordem do Tab é busca, Filtros,
+  Limpar filtros, campos e Aplicar. Campo de data usa
+  `backoffice-list-field--date`, mais estreito que um select. Aplicar grava os
   filtros na URL com `history.replaceState`; Limpar filtros só aparece com algum
   filtro ativo, zera campos, URL e página e devolve o foco à busca.
   Pagamentos, Reembolsos e Conciliação também levam à URL a página da lista e o
@@ -176,8 +184,8 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   preenchida. No Catálogo nenhuma
   página levava os filtros à URL e nenhuma passa a levar: Produtos e Módulos
   filtram na memória enquanto se digita ou se troca o select, Planos ao digitar e
-  ao clicar em Filtrar, e Interessados consulta o servidor só ao clicar em
-  Filtrar. Em Interessados, o aviso do índice de produtos e "Produtos anteriores"
+  ao clicar em Aplicar, e Interessados consulta o servidor só ao clicar em
+  Aplicar. Em Interessados, o aviso do índice de produtos e "Produtos anteriores"
   e "Mais produtos" ficam numa linha de dica (`.backoffice-list-toolbar__hint`)
   depois das ações, na mesma ordem do Tab.
 - **Abas da área**: `nav.fs-tabs.backoffice-list-tabs.backoffice-area-nav` fica entre
@@ -188,9 +196,15 @@ main.backoffice-records-page.backoffice-list-page.container-page.fs-container-fl
   `aria-current="page"`, o Tab passa por todas e abrir em outra guia funciona. O
   fragmento traz só o `<nav data-area-tabs>` vazio; o router o preenche a partir
   do registro, só com o que o perfil pode abrir. Depois do clique, o foco vai
-  para a mesma aba na página nova. Elas não rolam (a rolagem cortaria o anel de
-  foco): abaixo de 760px ocupam a largura toda e, se faltar espaço, quebram
-  linha. Em cores forçadas a aba da página aberta ganha contorno.
+  para a mesma aba na página nova. Abaixo de 760px ficam em uma linha só, que
+  desliza para o lado e abre com a página atual à vista; o anel de foco é interno,
+  porque a rolagem cortaria o externo. Em cores forçadas a aba da página aberta ganha contorno.
+- **Celular**: título e ação principal na mesma linha, sem a descrição. Com mais de uma
+  ação, elas descem para a linha de baixo.
+- **Nome da página**: o título é o mesmo rótulo do menu (Interessados, Planos).
+- **Formulário no drawer**: seções `.fs-card.fs-card-panel` sem faixa no título; o
+  espaçamento e a largura dos campos vêm de `components/list-page.css`. Não use
+  `fs-u-m*` nem `fs-u-gap-*` ali: os utilitários do Fokus Styles são `!important`.
 - **Números do topo**: `dl.backoffice-metrics` com `div.backoffice-metric`, duas
   colunas no celular e no tablet e quatro na tela larga.
 - **Tabela**: cabeçalho fixo no rolar da página (`position: sticky` no `th`;
@@ -679,7 +693,7 @@ das próximas são as mesmas:
   tokens e ícones são os mesmos das demais páginas. Páginas da mesma área podem dividir
   o módulo e o fragmento, como as duas do Catálogo: `context.page` diz qual delas abrir.
 - O cabeçalho com as abas da área é `AreaHeader`, e o aviso do resultado de uma ação é
-  `Alert`, e o filtro de um toque com a contagem é `FilterButton`, todos em
+  `Alert`, e o filtro de um toque com a contagem é `FilterButton`, e a barra da lista é `ListToolbar`, todos em
   `shared/parts.tsx`. As classes que mais de uma página usa (campo com
   rótulo, link, filtros, colunas, linha do tempo, pares de rótulo e valor e matriz) ficam em
   `components/list-page.css`, com o prefixo `backoffice-`; a folha da página traz só o que é dela.

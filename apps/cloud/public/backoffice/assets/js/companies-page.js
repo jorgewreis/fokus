@@ -190,7 +190,7 @@ export async function mount(root, context = {}) {
     const filterForm = $("#company-filter-form");
     const hasActiveFilters = () => Boolean(state.query || state.status);
     // "Limpar filtros" só aparece com algum filtro aplicado.
-    const syncClearFilters = () => { $("#company-filter-clear").hidden = !hasActiveFilters(); };
+    const syncClearFilters = () => { $("#company-filter-clear").hidden = !hasActiveFilters(); window.BackofficeFilters?.sync($("#company-filter-form")); };
     // Foco depois de redesenhar a lista: volta à mesma ação (ou ao nome) da mesma empresa; se ela sumiu,
     // à ação equivalente (suspender e reativar se alternam) ou a "Ver dados"; se a linha
     // sumiu, ao título da lista. Só age quando o foco estava na lista: nunca rouba o foco.

@@ -1,11 +1,11 @@
-import { C as e, _ as t, a as n, d as r, g as i, i as a, l as o, n as s, p as c, r as l, s as u, u as d, v as f, w as p, x as m, y as h } from "./react-shared-D-1XwEfl.js";
-import { t as g } from "./react-shared-CIPwblzK.js";
-import { t as _ } from "./react-shared-DFLmx8Ha.js";
+import { S as e, T as t, _ as n, a as r, b as i, c as a, d as o, f as s, i as c, m as l, n as u, r as d, u as f, v as p, w as m, y as h } from "./react-shared-8uTN4gXr.js";
+import { t as g } from "./react-shared-CjGVjaV1.js";
+import { t as _ } from "./react-shared-DZ91j4MP.js";
 // resources/js/backoffice/team/format.ts
-var v = p(), y = e(), b = {
+var v = t(), y = m(), b = {
 	superadministrador: "Superadministrador",
 	administrador_comercial: "Administrador comercial"
-}, x = (e) => e ? b[e] ?? m(e) : "Sem papel", S = {
+}, x = (t) => t ? b[t] ?? e(t) : "Sem papel", S = {
 	ativo: ["Ativo", "success"],
 	convite_enviado: ["Convite enviado", "info"],
 	convite_vencido: ["Convite vencido", "warning"],
@@ -36,7 +36,7 @@ var v = p(), y = e(), b = {
 	"backoffice.mfa_self_reset": "Autenticador redefinido",
 	"backoffice.user_detail_viewed": "Dados da conta consultados",
 	"backoffice.platform_admin_security_events_viewed": "Eventos de segurança consultados"
-}, T = (e) => w[e] ?? m(e.replace(/^[a-z]+\./, "")), E = (e) => e.endsWith("_viewed"), D = {
+}, T = (t) => w[t] ?? e(t.replace(/^[a-z]+\./, "")), E = (e) => e.endsWith("_viewed"), D = {
 	aberto: ["Aberto", "info"],
 	resolvido: ["Resolvido", "success"]
 }, O = {
@@ -77,31 +77,31 @@ var v = p(), y = e(), b = {
 		"platform.audit.view_commercial": "Consultar a auditoria comercial",
 		"platform.audit.view_all": "Consultar a auditoria completa"
 	}]
-], j = c();
-function M({ context: e, adminId: r, support: i, onChange: a }) {
-	let o = `/backoffice/directory/platform-admins/${encodeURIComponent(r)}/law-support`, { busy: s, notice: c, run: u } = g(e, a), [f, p] = (0, v.useState)(!1), m = async ({ id: e }) => {
-		await u(o, {
+], j = l();
+function M({ context: e, adminId: t, support: n, onChange: i }) {
+	let a = `/backoffice/directory/platform-admins/${encodeURIComponent(t)}/law-support`, { busy: s, notice: c, run: l } = g(e, i), [u, f] = (0, v.useState)(!1), m = async ({ id: e }) => {
+		await l(a, {
 			method: "PUT",
 			body: { user_id: e },
 			done: "Conta vinculada."
-		}) && (p(!1), document.getElementById("team-law-title")?.focus());
+		}) && (f(!1), document.getElementById("team-law-title")?.focus());
 	}, h = async () => {
 		await window.BackofficeDialog.confirm({
 			title: "Desvincular a conta do Law?",
 			message: "A pessoa deixa de entrar como suporte nas unidades, e a sessão de suporte aberta no Law é encerrada.",
 			confirmText: "Desvincular"
-		}) && await u(o, {
+		}) && await l(a, {
 			method: "DELETE",
 			done: "Vínculo removido."
 		}) && document.getElementById("team-law-title")?.focus();
 	};
-	return /* @__PURE__ */ (0, j.jsxs)(d, {
+	return /* @__PURE__ */ (0, j.jsxs)(o, {
 		id: "team-law-title",
 		title: "Suporte no Fokus Law",
 		subtitle: "A conta com que esta pessoa entra nas unidades para atender um chamado.",
-		children: [c && /* @__PURE__ */ (0, j.jsx)(l, { ...c }), i.linked && i.account ? /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [/* @__PURE__ */ (0, j.jsxs)("dl", {
+		children: [c && /* @__PURE__ */ (0, j.jsx)(d, { ...c }), n.linked && n.account ? /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [/* @__PURE__ */ (0, j.jsxs)("dl", {
 			className: "backoffice-facts",
-			children: [/* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Conta" }), /* @__PURE__ */ (0, j.jsxs)("dd", { children: [i.account.name, /* @__PURE__ */ (0, j.jsx)("span", { children: i.account.email })] })] }), /* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Segundo fator" }), /* @__PURE__ */ (0, j.jsx)("dd", { children: i.account.totp_enabled_at ? `Ativo desde ${t(i.account.totp_enabled_at)}` : "Não cadastrado" })] })]
+			children: [/* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Conta" }), /* @__PURE__ */ (0, j.jsxs)("dd", { children: [n.account.name, /* @__PURE__ */ (0, j.jsx)("span", { children: n.account.email })] })] }), /* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Segundo fator" }), /* @__PURE__ */ (0, j.jsx)("dd", { children: n.account.totp_enabled_at ? `Ativo desde ${p(n.account.totp_enabled_at)}` : "Não cadastrado" })] })]
 		}), /* @__PURE__ */ (0, j.jsx)("div", {
 			className: "team-actions",
 			children: /* @__PURE__ */ (0, j.jsx)("button", {
@@ -111,25 +111,25 @@ function M({ context: e, adminId: r, support: i, onChange: a }) {
 				onClick: () => void h(),
 				children: "Desvincular"
 			})
-		})] }) : f ? /* @__PURE__ */ (0, j.jsx)(N, {
+		})] }) : u ? /* @__PURE__ */ (0, j.jsx)(N, {
 			context: e,
-			base: o,
+			base: a,
 			busy: s,
 			onChoose: (e) => void m(e),
-			onCancel: () => p(!1)
-		}) : /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [/* @__PURE__ */ (0, j.jsx)(n, { children: "Sem conta vinculada, esta pessoa não entra como suporte nas unidades do Law." }), /* @__PURE__ */ (0, j.jsx)("div", {
+			onCancel: () => f(!1)
+		}) : /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [/* @__PURE__ */ (0, j.jsx)(r, { children: "Sem conta vinculada, esta pessoa não entra como suporte nas unidades do Law." }), /* @__PURE__ */ (0, j.jsx)("div", {
 			className: "team-actions",
 			children: /* @__PURE__ */ (0, j.jsx)("button", {
 				className: "fs-btn fs-btn-outline-primary",
 				type: "button",
-				onClick: () => p(!0),
+				onClick: () => f(!0),
 				children: "Vincular uma conta"
 			})
 		})] })]
 	});
 }
 function N({ context: e, base: t, busy: n, onChoose: r, onCancel: i }) {
-	let [a, o] = (0, v.useState)(""), { data: c, error: l, retry: d } = s(e, `${t}/candidates?${new URLSearchParams({ q: (0, v.useDeferredValue)(a.trim()) })}`, "Não foi possível buscar as contas.");
+	let [o, s] = (0, v.useState)(""), { data: c, error: l, retry: d } = u(e, `${t}/candidates?${new URLSearchParams({ q: (0, v.useDeferredValue)(o.trim()) })}`, "Não foi possível buscar as contas.");
 	return /* @__PURE__ */ (0, j.jsxs)("div", {
 		className: "team-form",
 		children: [
@@ -142,12 +142,12 @@ function N({ context: e, base: t, busy: n, onChoose: r, onCancel: i }) {
 					type: "search",
 					maxLength: 120,
 					autoComplete: "off",
-					value: a,
-					onChange: (e) => o(e.target.value),
+					value: o,
+					onChange: (e) => s(e.target.value),
 					autoFocus: !0
 				})]
 			}),
-			l ? /* @__PURE__ */ (0, j.jsx)(u, {
+			l ? /* @__PURE__ */ (0, j.jsx)(a, {
 				message: l,
 				onRetry: d
 			}) : c && (c.data.length === 0 ? /* @__PURE__ */ (0, j.jsx)("p", { children: "Nenhuma conta disponível. Ela precisa estar ativa, com e-mail confirmado, segundo fator cadastrado e sem outro vínculo." }) : /* @__PURE__ */ (0, j.jsx)("ul", {
@@ -225,41 +225,41 @@ var P = {
 	"deactivate"
 ];
 function I({ context: e, admin: t, onChange: n }) {
-	let i = `/backoffice/admins/${encodeURIComponent(t.id)}`, a = s(e, `/backoffice/directory/users/plataforma/${encodeURIComponent(t.id)}`, "Não foi possível carregar a conta."), o = s(e, `${i}/security-events`, "Não foi possível carregar os eventos."), c = () => {
-		n(), a.retry(), o.retry();
-	}, { busy: f, notice: p, run: m, clear: _ } = g(e, c), [y, b] = (0, v.useState)(null), w = (e) => {
+	let r = `/backoffice/admins/${encodeURIComponent(t.id)}`, c = u(e, `/backoffice/directory/users/plataforma/${encodeURIComponent(t.id)}`, "Não foi possível carregar a conta."), l = u(e, `${r}/security-events`, "Não foi possível carregar os eventos."), f = () => {
+		n(), c.retry(), l.retry();
+	}, { busy: p, notice: m, run: h, clear: _ } = g(e, f), [y, b] = (0, v.useState)(null), w = (e) => {
 		_(), b(e === y ? null : e);
 	}, T = () => {
 		document.getElementById(`team-action-${y}`)?.focus(), _(), b(null);
 	}, E = async (e) => {
 		if (e.preventDefault(), !y) return;
-		let { path: t, method: n, done: r } = P[y];
-		await m(`${i}/${t}`, {
+		let { path: t, method: n, done: i } = P[y];
+		await h(`${r}/${t}`, {
 			method: n,
 			body: Object.fromEntries(new FormData(e.currentTarget)),
-			done: r
+			done: i
 		}) && (b(null), document.getElementById("team-admin-title")?.focus());
-	}, D = y && P[y], O = a.data;
-	return /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [/* @__PURE__ */ (0, j.jsxs)(d, {
+	}, D = y && P[y], O = c.data;
+	return /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [/* @__PURE__ */ (0, j.jsxs)(o, {
 		id: "team-admin-title",
 		title: t.name,
 		subtitle: x(t.role),
-		action: /* @__PURE__ */ (0, j.jsx)(r, {
+		action: /* @__PURE__ */ (0, j.jsx)(s, {
 			value: C(t),
 			labels: S
 		}),
 		children: [
-			p && /* @__PURE__ */ (0, j.jsx)(l, { ...p }),
-			a.error ? /* @__PURE__ */ (0, j.jsx)(u, {
-				message: a.error,
-				onRetry: a.retry
+			m && /* @__PURE__ */ (0, j.jsx)(d, { ...m }),
+			c.error ? /* @__PURE__ */ (0, j.jsx)(a, {
+				message: c.error,
+				onRetry: c.retry
 			}) : /* @__PURE__ */ (0, j.jsxs)("dl", {
 				className: "backoffice-facts team-facts",
 				children: [
 					/* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "E-mail" }), /* @__PURE__ */ (0, j.jsxs)("dd", { children: [O?.email ?? t.email, O?.pending_email && /* @__PURE__ */ (0, j.jsxs)("span", { children: ["Aguarda confirmação: ", O.pending_email] })] })] }),
 					/* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Autenticador" }), /* @__PURE__ */ (0, j.jsx)("dd", { children: t.mfa_enabled ? "Cadastrado" : "Cadastra no próximo acesso" })] }),
-					/* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Último acesso" }), /* @__PURE__ */ (0, j.jsx)("dd", { children: t.last_login_at ? h(t.last_login_at) : "Nunca entrou" })] }),
-					t.awaiting_activation && /* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Convite" }), /* @__PURE__ */ (0, j.jsx)("dd", { children: t.invitation_expires_at ? `${C(t) === "convite_enviado" ? "Vale até" : "Venceu em"} ${h(t.invitation_expires_at)}` : "Vencido" })] })
+					/* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Último acesso" }), /* @__PURE__ */ (0, j.jsx)("dd", { children: t.last_login_at ? i(t.last_login_at) : "Nunca entrou" })] }),
+					t.awaiting_activation && /* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Convite" }), /* @__PURE__ */ (0, j.jsx)("dd", { children: t.invitation_expires_at ? `${C(t) === "convite_enviado" ? "Vale até" : "Venceu em"} ${i(t.invitation_expires_at)}` : "Vencido" })] })
 				]
 			}),
 			/* @__PURE__ */ (0, j.jsxs)("div", {
@@ -268,8 +268,8 @@ function I({ context: e, admin: t, onChange: n }) {
 					t.awaiting_activation && /* @__PURE__ */ (0, j.jsx)("button", {
 						className: "fs-btn fs-btn-primary",
 						type: "button",
-						disabled: f,
-						onClick: () => void m(`${i}/invitation`, { done: "Convite enviado." }),
+						disabled: p,
+						onClick: () => void h(`${r}/invitation`, { done: "Convite enviado." }),
 						children: "Reenviar convite"
 					}),
 					F(t).map((e) => /* @__PURE__ */ (0, j.jsx)("button", {
@@ -339,8 +339,8 @@ function I({ context: e, admin: t, onChange: n }) {
 						children: [/* @__PURE__ */ (0, j.jsx)("button", {
 							className: `fs-btn ${D.danger ? "fs-btn-danger" : "fs-btn-primary"}`,
 							type: "submit",
-							disabled: f,
-							children: f ? "Enviando…" : D.submit
+							disabled: p,
+							children: p ? "Enviando…" : D.submit
 						}), /* @__PURE__ */ (0, j.jsx)("button", {
 							className: "fs-btn fs-btn-outline-primary",
 							type: "button",
@@ -353,44 +353,44 @@ function I({ context: e, admin: t, onChange: n }) {
 		]
 	}), /* @__PURE__ */ (0, j.jsxs)("div", {
 		className: "backoffice-columns",
-		children: [/* @__PURE__ */ (0, j.jsx)(L, { ...o }), O && t.status !== "desativado" && !t.awaiting_activation && /* @__PURE__ */ (0, j.jsx)(M, {
+		children: [/* @__PURE__ */ (0, j.jsx)(L, { ...l }), O && t.status !== "desativado" && !t.awaiting_activation && /* @__PURE__ */ (0, j.jsx)(M, {
 			context: e,
 			adminId: t.id,
 			support: O.law_support,
-			onChange: c
+			onChange: f
 		})]
 	})] });
 }
-function L({ data: e, error: t, retry: r }) {
-	let [i, a] = (0, v.useState)(!1), o = e?.events.filter(({ action: e }) => !E(e)) ?? [], s = i ? o : o.slice(0, 10);
-	return /* @__PURE__ */ (0, j.jsxs)(d, {
+function L({ data: e, error: t, retry: n }) {
+	let [s, c] = (0, v.useState)(!1), l = e?.events.filter(({ action: e }) => !E(e)) ?? [], u = s ? l : l.slice(0, 10);
+	return /* @__PURE__ */ (0, j.jsxs)(o, {
 		id: "team-events-title",
 		title: "Eventos de segurança",
 		subtitle: "Entradas, recusas e alterações desta conta.",
-		children: [t ? /* @__PURE__ */ (0, j.jsx)(u, {
+		children: [t ? /* @__PURE__ */ (0, j.jsx)(a, {
 			message: t,
-			onRetry: r
-		}) : e ? o.length === 0 ? /* @__PURE__ */ (0, j.jsx)(n, { children: "Nenhum evento registrado." }) : /* @__PURE__ */ (0, j.jsx)("ul", {
+			onRetry: n
+		}) : e ? l.length === 0 ? /* @__PURE__ */ (0, j.jsx)(r, { children: "Nenhum evento registrado." }) : /* @__PURE__ */ (0, j.jsx)("ul", {
 			className: "backoffice-timeline",
-			children: s.map(({ id: e, action: t, created_at: n, actor_name: r, reason: i }) => /* @__PURE__ */ (0, j.jsxs)("li", { children: [/* @__PURE__ */ (0, j.jsx)("time", {
+			children: u.map(({ id: e, action: t, created_at: n, actor_name: r, reason: a }) => /* @__PURE__ */ (0, j.jsxs)("li", { children: [/* @__PURE__ */ (0, j.jsx)("time", {
 				dateTime: R(n),
-				children: h(R(n))
+				children: i(R(n))
 			}), /* @__PURE__ */ (0, j.jsxs)("div", { children: [
 				/* @__PURE__ */ (0, j.jsx)("strong", { children: T(t) }),
 				r && /* @__PURE__ */ (0, j.jsxs)("span", { children: ["Por ", r] }),
-				i && /* @__PURE__ */ (0, j.jsx)("span", { children: i })
+				a && /* @__PURE__ */ (0, j.jsx)("span", { children: a })
 			] })] }, e))
 		}) : /* @__PURE__ */ (0, j.jsx)("p", {
 			className: "backoffice-list-note",
 			role: "status",
 			children: "Carregando…"
-		}), o.length > s.length && /* @__PURE__ */ (0, j.jsx)("div", {
+		}), l.length > u.length && /* @__PURE__ */ (0, j.jsx)("div", {
 			className: "team-actions",
 			children: /* @__PURE__ */ (0, j.jsxs)("button", {
 				className: "fs-btn fs-btn-outline-primary",
 				type: "button",
-				onClick: () => a(!0),
-				children: ["Ver mais ", o.length - s.length]
+				onClick: () => c(!0),
+				children: ["Ver mais ", l.length - u.length]
 			})
 		})]
 	});
@@ -398,7 +398,7 @@ function L({ data: e, error: t, retry: r }) {
 var R = (e) => /[zZ]|[+-]\d\d:\d\d$/.test(e) ? e : `${e.replace(" ", "T")}Z`;
 // resources/js/backoffice/team/admins.tsx
 function z({ context: e }) {
-	let { data: t, error: n, loading: r, retry: i } = s(e, "/backoffice/admins", "Não foi possível carregar os administradores."), { busy: o, notice: c, run: f, clear: p } = g(e, i), [m, h] = (0, v.useState)(() => new URLSearchParams(location.search).get("conta")), [_, y] = (0, v.useState)(!1), b = (0, v.useRef)(null), x = (0, v.useRef)(!1);
+	let { data: t, error: n, loading: r, retry: i } = u(e, "/backoffice/admins", "Não foi possível carregar os administradores."), { busy: s, notice: l, run: f, clear: p } = g(e, i), [m, h] = (0, v.useState)(() => new URLSearchParams(location.search).get("conta")), [_, y] = (0, v.useState)(!1), b = (0, v.useRef)(null), x = (0, v.useRef)(!1);
 	(0, v.useEffect)(() => {
 		x.current && document.getElementById("team-admin-title")?.focus(), x.current = !1;
 	}, [m]);
@@ -415,7 +415,7 @@ function z({ context: e }) {
 		}) && C();
 	}, T = t?.admins.find(({ id: e }) => e === m);
 	return /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [
-		/* @__PURE__ */ (0, j.jsx)(a, {
+		/* @__PURE__ */ (0, j.jsx)(c, {
 			context: e,
 			title: "Administradores",
 			description: "Quem da equipe entra no backoffice, com que papel e com quais proteções.",
@@ -434,8 +434,8 @@ function z({ context: e }) {
 				}), "Convidar administrador"]
 			})
 		}),
-		c && /* @__PURE__ */ (0, j.jsx)(l, { ...c }),
-		_ && /* @__PURE__ */ (0, j.jsx)(d, {
+		l && /* @__PURE__ */ (0, j.jsx)(d, { ...l }),
+		_ && /* @__PURE__ */ (0, j.jsx)(o, {
 			id: "team-invite-title",
 			title: "Convidar administrador",
 			subtitle: "A pessoa recebe um link válido por 24 horas para criar a senha. No primeiro acesso, cadastra o autenticador.",
@@ -479,8 +479,8 @@ function z({ context: e }) {
 						children: [/* @__PURE__ */ (0, j.jsx)("button", {
 							className: "fs-btn fs-btn-primary",
 							type: "submit",
-							disabled: o,
-							children: o ? "Enviando…" : "Enviar convite"
+							disabled: s,
+							children: s ? "Enviando…" : "Enviar convite"
 						}), /* @__PURE__ */ (0, j.jsx)("button", {
 							className: "fs-btn fs-btn-outline-primary",
 							type: "button",
@@ -491,7 +491,7 @@ function z({ context: e }) {
 				]
 			})
 		}),
-		n ? /* @__PURE__ */ (0, j.jsx)(u, {
+		n ? /* @__PURE__ */ (0, j.jsx)(a, {
 			message: n,
 			onRetry: i
 		}) : t ? /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [/* @__PURE__ */ (0, j.jsx)(V, {
@@ -527,8 +527,8 @@ function B({ id: e, value: t, autoFocus: n }) {
 		})]
 	});
 }
-function V({ admins: e, loading: t, selected: n, onSelect: i }) {
-	return /* @__PURE__ */ (0, j.jsx)(d, {
+function V({ admins: e, loading: t, selected: n, onSelect: r }) {
+	return /* @__PURE__ */ (0, j.jsx)(o, {
 		id: "team-admins-title",
 		title: "Contas da equipe",
 		subtitle: "Abra uma conta para ver os eventos de segurança e alterar o acesso.",
@@ -576,7 +576,7 @@ function V({ admins: e, loading: t, selected: n, onSelect: i }) {
 								className: "backoffice-link",
 								type: "button",
 								"aria-pressed": e.id === n,
-								onClick: () => i(e.id),
+								onClick: () => r(e.id),
 								children: e.name
 							}), /* @__PURE__ */ (0, j.jsx)("small", { children: e.is_self ? "Você" : e.email })]
 						}),
@@ -600,7 +600,7 @@ function V({ admins: e, loading: t, selected: n, onSelect: i }) {
 						}),
 						/* @__PURE__ */ (0, j.jsx)("td", {
 							"data-label": "Último acesso",
-							children: e.last_login_at ? h(e.last_login_at) : /* @__PURE__ */ (0, j.jsx)("span", {
+							children: e.last_login_at ? i(e.last_login_at) : /* @__PURE__ */ (0, j.jsx)("span", {
 								className: "team-muted",
 								children: "Nunca entrou"
 							})
@@ -608,7 +608,7 @@ function V({ admins: e, loading: t, selected: n, onSelect: i }) {
 						/* @__PURE__ */ (0, j.jsx)("td", {
 							className: "backoffice-col--status",
 							"data-label": "Situação",
-							children: /* @__PURE__ */ (0, j.jsx)(r, {
+							children: /* @__PURE__ */ (0, j.jsx)(s, {
 								value: C(e),
 								labels: S
 							})
@@ -621,12 +621,12 @@ function V({ admins: e, loading: t, selected: n, onSelect: i }) {
 }
 // resources/js/backoffice/team/roles.tsx
 function H({ context: e }) {
-	let { data: t, error: n, retry: r } = s(e, "/backoffice/admins/roles", "Não foi possível carregar os papéis.");
-	return /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [/* @__PURE__ */ (0, j.jsx)(a, {
+	let { data: t, error: n, retry: r } = u(e, "/backoffice/admins/roles", "Não foi possível carregar os papéis.");
+	return /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [/* @__PURE__ */ (0, j.jsx)(c, {
 		context: e,
 		title: "Papéis",
 		description: "O que cada papel pode consultar e fazer no backoffice."
-	}), n ? /* @__PURE__ */ (0, j.jsx)(u, {
+	}), n ? /* @__PURE__ */ (0, j.jsx)(a, {
 		message: n,
 		onRetry: r
 	}) : t ? /* @__PURE__ */ (0, j.jsx)(U, { ...t }) : /* @__PURE__ */ (0, j.jsx)("p", {
@@ -636,14 +636,14 @@ function H({ context: e }) {
 	})] });
 }
 function U({ roles: e, permissions: t }) {
-	let n = new Set(A.flatMap(([, e]) => Object.keys(e))), r = new Map(t.map((e) => [e.code, e.roles])), a = [...A.map(([e, t]) => ({
+	let r = new Set(A.flatMap(([, e]) => Object.keys(e))), i = new Map(t.map((e) => [e.code, e.roles])), a = [...A.map(([e, t]) => ({
 		name: e,
-		items: Object.entries(t).filter(([e]) => r.has(e))
+		items: Object.entries(t).filter(([e]) => i.has(e))
 	})), {
 		name: "Outras",
-		items: t.filter(({ code: e }) => !n.has(e)).map(({ code: e, name: t }) => [e, t])
+		items: t.filter(({ code: e }) => !r.has(e)).map(({ code: e, name: t }) => [e, t])
 	}].filter(({ items: e }) => e.length > 0);
-	return /* @__PURE__ */ (0, j.jsx)(d, {
+	return /* @__PURE__ */ (0, j.jsx)(o, {
 		id: "team-roles-title",
 		title: "O que cada papel pode fazer",
 		subtitle: "Os papéis são fixos. Para mudar o de uma pessoa, abra a conta dela em Administradores.",
@@ -656,9 +656,9 @@ function U({ roles: e, permissions: t }) {
 					className: "backoffice-col--primary",
 					scope: "col",
 					children: "Permissão"
-				}), e.map(({ code: e, name: t, admins: n }) => /* @__PURE__ */ (0, j.jsxs)("th", {
+				}), e.map(({ code: e, name: t, admins: r }) => /* @__PURE__ */ (0, j.jsxs)("th", {
 					scope: "col",
-					children: [t, /* @__PURE__ */ (0, j.jsx)("small", { children: i(n, "conta", "contas") })]
+					children: [t, /* @__PURE__ */ (0, j.jsx)("small", { children: n(r, "conta", "contas") })]
 				}, e))] }) }), /* @__PURE__ */ (0, j.jsx)("tbody", { children: a.map(({ name: t, items: n }) => /* @__PURE__ */ (0, j.jsxs)(v.Fragment, { children: [/* @__PURE__ */ (0, j.jsx)("tr", {
 					className: "team-roles__group",
 					children: /* @__PURE__ */ (0, j.jsx)("th", {
@@ -671,7 +671,7 @@ function U({ roles: e, permissions: t }) {
 					scope: "row",
 					children: n
 				}), e.map((e) => {
-					let n = r.get(t)?.includes(e.code) ?? !1;
+					let n = i.get(t)?.includes(e.code) ?? !1;
 					return /* @__PURE__ */ (0, j.jsx)("td", {
 						className: "backoffice-matrix__cell",
 						"data-label": e.name,
@@ -685,7 +685,7 @@ function U({ roles: e, permissions: t }) {
 }
 // resources/js/backoffice/team/sessions.tsx
 function W({ context: e }) {
-	let { data: t, error: n, loading: r, retry: o } = s(e, "/backoffice/admins/sessions", "Não foi possível carregar as sessões."), { busy: c, notice: p, run: m } = g(e, o), _ = async ({ id: e, admin: t }) => {
+	let { data: t, error: r, loading: s, retry: l } = u(e, "/backoffice/admins/sessions", "Não foi possível carregar as sessões."), { busy: f, notice: p, run: m } = g(e, l), _ = async ({ id: e, admin: t }) => {
 		await window.BackofficeDialog.confirm({
 			title: `Encerrar a sessão de ${t.name}?`,
 			message: "O navegador sai do backoffice no próximo clique. Para impedir uma nova entrada, bloqueie a conta em Administradores.",
@@ -693,22 +693,22 @@ function W({ context: e }) {
 		}) && await m(`/backoffice/admins/sessions/${encodeURIComponent(e)}/end`, { done: "Sessão encerrada." }) && document.getElementById("team-sessions-title")?.focus();
 	}, v = new Set(t?.data.map(({ admin: e }) => e.id)).size;
 	return /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [
-		/* @__PURE__ */ (0, j.jsx)(a, {
+		/* @__PURE__ */ (0, j.jsx)(c, {
 			context: e,
 			title: "Sessões",
 			description: "Quem está conectado ao backoffice, de onde e desde quando."
 		}),
-		p && /* @__PURE__ */ (0, j.jsx)(l, { ...p }),
-		n ? /* @__PURE__ */ (0, j.jsx)(u, {
-			message: n,
-			onRetry: o
-		}) : t ? /* @__PURE__ */ (0, j.jsx)(d, {
+		p && /* @__PURE__ */ (0, j.jsx)(d, { ...p }),
+		r ? /* @__PURE__ */ (0, j.jsx)(a, {
+			message: r,
+			onRetry: l
+		}) : t ? /* @__PURE__ */ (0, j.jsx)(o, {
 			id: "team-sessions-title",
 			title: "Sessões abertas",
-			subtitle: `${i(t.data.length, "sessão", "sessões")} de ${i(v, "pessoa", "pessoas")}. Sem uso, a sessão se encerra sozinha.`,
+			subtitle: `${n(t.data.length, "sessão", "sessões")} de ${n(v, "pessoa", "pessoas")}. Sem uso, a sessão se encerra sozinha.`,
 			children: /* @__PURE__ */ (0, j.jsx)("div", {
 				className: "fs-table-responsive backoffice-data-table",
-				"aria-busy": r,
+				"aria-busy": s,
 				children: /* @__PURE__ */ (0, j.jsxs)("table", {
 					className: "fs-table fs-table-records fs-table-hover",
 					"aria-labelledby": "team-sessions-title",
@@ -747,15 +747,15 @@ function W({ context: e }) {
 						}),
 						/* @__PURE__ */ (0, j.jsxs)("td", {
 							"data-label": "Aparelho",
-							children: [f(e.user_agent), e.ip_address && /* @__PURE__ */ (0, j.jsxs)("small", { children: ["IP ", e.ip_address] })]
+							children: [h(e.user_agent), e.ip_address && /* @__PURE__ */ (0, j.jsxs)("small", { children: ["IP ", e.ip_address] })]
 						}),
 						/* @__PURE__ */ (0, j.jsx)("td", {
 							"data-label": "Entrada",
-							children: h(e.started_at)
+							children: i(e.started_at)
 						}),
 						/* @__PURE__ */ (0, j.jsx)("td", {
 							"data-label": "Última atividade",
-							children: h(e.last_seen_at)
+							children: i(e.last_seen_at)
 						}),
 						/* @__PURE__ */ (0, j.jsx)("td", {
 							className: "backoffice-col--action",
@@ -767,7 +767,7 @@ function W({ context: e }) {
 								className: "backoffice-link",
 								type: "button",
 								"aria-label": `Encerrar a sessão de ${e.admin.name}`,
-								disabled: c,
+								disabled: f,
 								onClick: () => void _(e),
 								children: "Encerrar"
 							})
@@ -784,29 +784,29 @@ function W({ context: e }) {
 }
 // resources/js/backoffice/team/recoveries.tsx
 function G({ context: e }) {
-	let { data: t, error: r, retry: i } = s(e, "/backoffice/mfa-recuperacao", "Não foi possível carregar os pedidos."), { busy: a, notice: o, run: c, clear: f } = g(e, i, "se o pedido ainda está na lista"), [p, m] = (0, v.useState)(null), _ = t?.data.find(({ id: e }) => e === p), y = () => {
-		document.getElementById(`team-recovery-${p}`)?.focus(), f(), m(null);
+	let { data: t, error: n, retry: s } = u(e, "/backoffice/mfa-recuperacao", "Não foi possível carregar os pedidos."), { busy: c, notice: l, run: f, clear: p } = g(e, s, "se o pedido ainda está na lista"), [m, h] = (0, v.useState)(null), _ = t?.data.find(({ id: e }) => e === m), y = () => {
+		document.getElementById(`team-recovery-${m}`)?.focus(), p(), h(null);
 	}, b = (e) => {
 		e.preventDefault();
 		let t = String(new FormData(e.currentTarget).get("note") ?? "").trim(), n = e.nativeEvent.submitter?.getAttribute("value") === "aprovar";
-		c(`/backoffice/mfa-recuperacao/${p}/${n ? "aprovar" : "recusar"}`, {
+		f(`/backoffice/mfa-recuperacao/${m}/${n ? "aprovar" : "recusar"}`, {
 			body: n ? { identity_check: t } : { reason: t },
 			done: n ? "Recuperação aprovada." : "Pedido recusado.",
 			onDone: () => {
-				m(null), document.getElementById("team-recoveries-title")?.focus();
+				h(null), document.getElementById("team-recoveries-title")?.focus();
 			}
 		});
 	};
-	return /* @__PURE__ */ (0, j.jsxs)(d, {
+	return /* @__PURE__ */ (0, j.jsxs)(o, {
 		id: "team-recoveries-title",
 		title: "Pedidos de recuperação do segundo fator",
 		subtitle: "Pessoas que perderam o autenticador. Confira a identidade por um contato que você já conhecia, nunca pelo que veio no pedido.",
 		children: [
-			o && /* @__PURE__ */ (0, j.jsx)(l, { ...o }),
-			r ? /* @__PURE__ */ (0, j.jsx)(u, {
-				message: r,
-				onRetry: i
-			}) : t ? t.data.length === 0 ? /* @__PURE__ */ (0, j.jsx)(n, { children: "Nenhum pedido aguarda avaliação." }) : /* @__PURE__ */ (0, j.jsx)("div", {
+			l && /* @__PURE__ */ (0, j.jsx)(d, { ...l }),
+			n ? /* @__PURE__ */ (0, j.jsx)(a, {
+				message: n,
+				onRetry: s
+			}) : t ? t.data.length === 0 ? /* @__PURE__ */ (0, j.jsx)(r, { children: "Nenhum pedido aguarda avaliação." }) : /* @__PURE__ */ (0, j.jsx)("div", {
 				className: "fs-table-responsive backoffice-data-table",
 				children: /* @__PURE__ */ (0, j.jsxs)("table", {
 					className: "fs-table fs-table-records fs-table-hover",
@@ -837,8 +837,8 @@ function G({ context: e }) {
 								children: "Ações"
 							})
 						})
-					] }) }), /* @__PURE__ */ (0, j.jsx)("tbody", { children: t.data.map(({ id: e, person: t, company: n, requested_at: r, deadline_at: i }) => /* @__PURE__ */ (0, j.jsxs)("tr", {
-						"data-selected": e === p || void 0,
+					] }) }), /* @__PURE__ */ (0, j.jsx)("tbody", { children: t.data.map(({ id: e, person: t, company: n, requested_at: r, deadline_at: a }) => /* @__PURE__ */ (0, j.jsxs)("tr", {
+						"data-selected": e === m || void 0,
 						children: [
 							/* @__PURE__ */ (0, j.jsxs)("th", {
 								className: "backoffice-col--primary",
@@ -852,11 +852,11 @@ function G({ context: e }) {
 							}),
 							/* @__PURE__ */ (0, j.jsx)("td", {
 								"data-label": "Pedido",
-								children: h(r)
+								children: i(r)
 							}),
 							/* @__PURE__ */ (0, j.jsx)("td", {
 								"data-label": "Vence em",
-								children: h(i)
+								children: i(a)
 							}),
 							/* @__PURE__ */ (0, j.jsx)("td", {
 								className: "backoffice-col--action",
@@ -866,9 +866,9 @@ function G({ context: e }) {
 									id: `team-recovery-${e}`,
 									type: "button",
 									"aria-label": `Avaliar o pedido de ${t.name}`,
-									"aria-expanded": e === p,
+									"aria-expanded": e === m,
 									onClick: () => {
-										f(), m(e === p ? null : e);
+										p(), h(e === m ? null : e);
 									},
 									children: "Avaliar"
 								})
@@ -913,14 +913,14 @@ function G({ context: e }) {
 								className: "fs-btn fs-btn-primary",
 								type: "submit",
 								value: "aprovar",
-								disabled: a,
+								disabled: c,
 								children: "Aprovar"
 							}),
 							/* @__PURE__ */ (0, j.jsx)("button", {
 								className: "fs-btn fs-btn-danger",
 								type: "submit",
 								value: "recusar",
-								disabled: a,
+								disabled: c,
 								children: "Recusar"
 							}),
 							/* @__PURE__ */ (0, j.jsx)("button", {
@@ -937,22 +937,22 @@ function G({ context: e }) {
 	});
 }
 // resources/js/backoffice/team/ticket-form.tsx
-function K({ context: e, companyId: t, unitId: n, entry: r, action: { busy: i, run: a }, onCreated: o, onCancel: c }) {
-	let { data: l, error: f, retry: p } = s(e, "/backoffice/support/companies", "Não foi possível carregar as empresas."), [m, h] = (0, v.useState)(t), g = l?.data.find(({ id: e }) => e === m)?.units ?? [];
-	return /* @__PURE__ */ (0, j.jsx)(d, {
+function K({ context: e, companyId: t, unitId: n, entry: r, action: { busy: i, run: s }, onCreated: c, onCancel: l }) {
+	let { data: d, error: f, retry: p } = u(e, "/backoffice/support/companies", "Não foi possível carregar as empresas."), [m, h] = (0, v.useState)(t), g = d?.data.find(({ id: e }) => e === m)?.units ?? [];
+	return /* @__PURE__ */ (0, j.jsx)(o, {
 		id: "team-ticket-form-title",
 		title: "Abrir chamado",
 		subtitle: `${r ? "O Law só abre com um chamado. Registre o que vai atender e, em seguida, confirme a entrada." : "Registre quem pediu ajuda e o que acontece."} Não inclua dados de processo, senha ou documento.`,
-		children: f ? /* @__PURE__ */ (0, j.jsx)(u, {
+		children: f ? /* @__PURE__ */ (0, j.jsx)(a, {
 			message: f,
 			onRetry: p
-		}) : l ? /* @__PURE__ */ (0, j.jsxs)("form", {
+		}) : d ? /* @__PURE__ */ (0, j.jsxs)("form", {
 			className: "team-form",
 			"aria-labelledby": "team-ticket-form-title",
 			onSubmit: (e) => {
 				e.preventDefault();
 				let t = new FormData(e.currentTarget), n = (e) => String(t.get(e) ?? "").trim();
-				a("/backoffice/support/tickets", {
+				s("/backoffice/support/tickets", {
 					body: {
 						company_id: m,
 						law_unit_id: n("law_unit_id") || null,
@@ -960,7 +960,7 @@ function K({ context: e, companyId: t, unitId: n, entry: r, action: { busy: i, r
 						details: n("details") || null
 					},
 					done: "Chamado aberto.",
-					onDone: ({ ticket: e }) => o(e.id)
+					onDone: ({ ticket: e }) => c(e.id)
 				});
 			},
 			children: [
@@ -978,7 +978,7 @@ function K({ context: e, companyId: t, unitId: n, entry: r, action: { busy: i, r
 						children: [/* @__PURE__ */ (0, j.jsx)("option", {
 							value: "",
 							children: "Escolha a empresa"
-						}), l.data.map(({ id: e, name: t }) => /* @__PURE__ */ (0, j.jsx)("option", {
+						}), d.data.map(({ id: e, name: t }) => /* @__PURE__ */ (0, j.jsx)("option", {
 							value: e,
 							children: t
 						}, e))]
@@ -1037,7 +1037,7 @@ function K({ context: e, companyId: t, unitId: n, entry: r, action: { busy: i, r
 					}), /* @__PURE__ */ (0, j.jsx)("button", {
 						className: "fs-btn fs-btn-outline-primary",
 						type: "button",
-						onClick: c,
+						onClick: l,
 						children: "Cancelar"
 					})]
 				})
@@ -1050,17 +1050,17 @@ function K({ context: e, companyId: t, unitId: n, entry: r, action: { busy: i, r
 	});
 }
 // resources/js/backoffice/team/ticket-record.tsx
-function q({ context: e, id: t, action: { busy: i, run: a, clear: c }, canEnter: l, entering: f, onEntering: p }) {
-	let m = `/backoffice/support/tickets/${t}`, { data: g, error: _, retry: y } = s(e, m, "Não foi possível carregar o chamado."), [b, x] = (0, v.useState)(!1);
-	if (_) return /* @__PURE__ */ (0, j.jsx)(d, {
+function q({ context: e, id: t, action: { busy: n, run: c, clear: l }, canEnter: d, entering: p, onEntering: m }) {
+	let h = `/backoffice/support/tickets/${t}`, { data: g, error: _, retry: y } = u(e, h, "Não foi possível carregar o chamado."), [b, x] = (0, v.useState)(!1);
+	if (_) return /* @__PURE__ */ (0, j.jsx)(o, {
 		id: "team-ticket-title",
 		title: "Chamado",
-		children: /* @__PURE__ */ (0, j.jsx)(u, {
+		children: /* @__PURE__ */ (0, j.jsx)(a, {
 			message: _,
 			onRetry: y
 		})
 	});
-	if (!g) return /* @__PURE__ */ (0, j.jsx)(d, {
+	if (!g) return /* @__PURE__ */ (0, j.jsx)(o, {
 		id: "team-ticket-title",
 		title: "Chamado",
 		children: /* @__PURE__ */ (0, j.jsx)("p", {
@@ -1069,7 +1069,7 @@ function q({ context: e, id: t, action: { busy: i, run: a, clear: c }, canEnter:
 			children: "Carregando…"
 		})
 	});
-	let { ticket: S, history: C } = g, w = S.status === "aberto", T = w && l && !!S.unit?.linked && e.permissions.has("platform.law_support"), E = w ? {
+	let { ticket: S, history: C } = g, w = S.status === "aberto", T = w && d && !!S.unit?.linked && e.permissions.has("platform.law_support"), E = w ? {
 		open: "Resolver",
 		label: "O que resolveu",
 		name: "resolution",
@@ -1084,13 +1084,13 @@ function q({ context: e, id: t, action: { busy: i, run: a, clear: c }, canEnter:
 		path: "reopen",
 		done: "Chamado reaberto."
 	}, O = () => {
-		x(!1), p(!1), y(), document.getElementById("team-ticket-title")?.focus();
+		x(!1), m(!1), y(), document.getElementById("team-ticket-title")?.focus();
 	}, A = (e) => {
-		c(), p(e === "enter" && !f), x(e === "move" && !b);
+		l(), m(e === "enter" && !p), x(e === "move" && !b);
 	}, M = (e) => {
-		c(), x(!1), p(!1), document.getElementById(e)?.focus();
+		l(), x(!1), m(!1), document.getElementById(e)?.focus();
 	}, N = (e) => {
-		e.preventDefault(), a(`${m}/${E.path}`, {
+		e.preventDefault(), c(`${h}/${E.path}`, {
 			body: Object.fromEntries(new FormData(e.currentTarget)),
 			done: E.done,
 			onDone: O
@@ -1098,7 +1098,7 @@ function q({ context: e, id: t, action: { busy: i, run: a, clear: c }, canEnter:
 	}, P = async (e) => {
 		e.preventDefault();
 		let t = Object.fromEntries(new FormData(e.currentTarget)), n = window.open("", "_blank");
-		n && (n.opener = null), await a(`${m}/law-entry`, {
+		n && (n.opener = null), await c(`${h}/law-entry`, {
 			body: t,
 			done: "Entrada registrada. Continue na aba do Fokus Law.",
 			onDone: ({ url: e }) => {
@@ -1106,11 +1106,11 @@ function q({ context: e, id: t, action: { busy: i, run: a, clear: c }, canEnter:
 			}
 		}) ? O() : n?.close();
 	};
-	return /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [/* @__PURE__ */ (0, j.jsxs)(d, {
+	return /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [/* @__PURE__ */ (0, j.jsxs)(o, {
 		id: "team-ticket-title",
 		title: S.code,
 		subtitle: S.subject,
-		action: /* @__PURE__ */ (0, j.jsx)(r, {
+		action: /* @__PURE__ */ (0, j.jsx)(s, {
 			value: S.status,
 			labels: D
 		}),
@@ -1118,7 +1118,7 @@ function q({ context: e, id: t, action: { busy: i, run: a, clear: c }, canEnter:
 			/* @__PURE__ */ (0, j.jsxs)("dl", {
 				className: "backoffice-facts team-facts",
 				children: [
-					/* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Empresa" }), /* @__PURE__ */ (0, j.jsx)("dd", { children: /* @__PURE__ */ (0, j.jsx)(o, {
+					/* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Empresa" }), /* @__PURE__ */ (0, j.jsx)("dd", { children: /* @__PURE__ */ (0, j.jsx)(f, {
 						context: e,
 						page: "company-record",
 						href: "/backoffice/empresa",
@@ -1127,8 +1127,8 @@ function q({ context: e, id: t, action: { busy: i, run: a, clear: c }, canEnter:
 						children: S.company.name
 					}) })] }),
 					/* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Unidade" }), /* @__PURE__ */ (0, j.jsxs)("dd", { children: [S.unit?.name ?? "Nenhuma", S.unit && !S.unit.linked && /* @__PURE__ */ (0, j.jsx)("span", { children: "Sem ligação com o Law" })] })] }),
-					/* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Aberto" }), /* @__PURE__ */ (0, j.jsxs)("dd", { children: [h(S.opened_at), S.opened_by && /* @__PURE__ */ (0, j.jsxs)("span", { children: ["Por ", S.opened_by] })] })] }),
-					S.resolved_at && /* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Resolvido" }), /* @__PURE__ */ (0, j.jsxs)("dd", { children: [h(S.resolved_at), S.resolved_by && /* @__PURE__ */ (0, j.jsxs)("span", { children: ["Por ", S.resolved_by] })] })] })
+					/* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Aberto" }), /* @__PURE__ */ (0, j.jsxs)("dd", { children: [i(S.opened_at), S.opened_by && /* @__PURE__ */ (0, j.jsxs)("span", { children: ["Por ", S.opened_by] })] })] }),
+					S.resolved_at && /* @__PURE__ */ (0, j.jsxs)("div", { children: [/* @__PURE__ */ (0, j.jsx)("dt", { children: "Resolvido" }), /* @__PURE__ */ (0, j.jsxs)("dd", { children: [i(S.resolved_at), S.resolved_by && /* @__PURE__ */ (0, j.jsxs)("span", { children: ["Por ", S.resolved_by] })] })] })
 				]
 			}),
 			S.details && /* @__PURE__ */ (0, j.jsx)("p", {
@@ -1149,7 +1149,7 @@ function q({ context: e, id: t, action: { busy: i, run: a, clear: c }, canEnter:
 					className: "fs-btn fs-btn-primary",
 					id: "team-ticket-enter",
 					type: "button",
-					"aria-expanded": f,
+					"aria-expanded": p,
 					onClick: () => A("enter"),
 					children: "Entrar no Law"
 				}), /* @__PURE__ */ (0, j.jsx)("button", {
@@ -1161,7 +1161,7 @@ function q({ context: e, id: t, action: { busy: i, run: a, clear: c }, canEnter:
 					children: E.open
 				})]
 			}),
-			T && f && /* @__PURE__ */ (0, j.jsxs)("form", {
+			T && p && /* @__PURE__ */ (0, j.jsxs)("form", {
 				className: "team-form",
 				"aria-label": `Entrar no Law pelo ${S.code}`,
 				onSubmit: (e) => void P(e),
@@ -1191,8 +1191,8 @@ function q({ context: e, id: t, action: { busy: i, run: a, clear: c }, canEnter:
 						children: [/* @__PURE__ */ (0, j.jsx)("button", {
 							className: "fs-btn fs-btn-primary",
 							type: "submit",
-							disabled: i,
-							children: i ? "Enviando…" : "Confirmar e entrar"
+							disabled: n,
+							children: n ? "Enviando…" : "Confirmar e entrar"
 						}), /* @__PURE__ */ (0, j.jsx)("button", {
 							className: "fs-btn fs-btn-outline-primary",
 							type: "button",
@@ -1225,8 +1225,8 @@ function q({ context: e, id: t, action: { busy: i, run: a, clear: c }, canEnter:
 					children: [/* @__PURE__ */ (0, j.jsx)("button", {
 						className: "fs-btn fs-btn-primary",
 						type: "submit",
-						disabled: i,
-						children: i ? "Enviando…" : E.submit
+						disabled: n,
+						children: n ? "Enviando…" : E.submit
 					}), /* @__PURE__ */ (0, j.jsx)("button", {
 						className: "fs-btn fs-btn-outline-primary",
 						type: "button",
@@ -1236,14 +1236,14 @@ function q({ context: e, id: t, action: { busy: i, run: a, clear: c }, canEnter:
 				})]
 			})
 		]
-	}), /* @__PURE__ */ (0, j.jsx)(d, {
+	}), /* @__PURE__ */ (0, j.jsx)(o, {
 		id: "team-ticket-history",
 		title: "Histórico do chamado",
-		children: C.length === 0 ? /* @__PURE__ */ (0, j.jsx)(n, { children: "Nada registrado ainda." }) : /* @__PURE__ */ (0, j.jsx)("ul", {
+		children: C.length === 0 ? /* @__PURE__ */ (0, j.jsx)(r, { children: "Nada registrado ainda." }) : /* @__PURE__ */ (0, j.jsx)("ul", {
 			className: "backoffice-timeline",
-			children: C.map(({ id: e, action: t, actor_name: n, reason: r, created_at: i }) => /* @__PURE__ */ (0, j.jsxs)("li", { children: [/* @__PURE__ */ (0, j.jsx)("time", {
-				dateTime: i,
-				children: h(i)
+			children: C.map(({ id: e, action: t, actor_name: n, reason: r, created_at: a }) => /* @__PURE__ */ (0, j.jsxs)("li", { children: [/* @__PURE__ */ (0, j.jsx)("time", {
+				dateTime: a,
+				children: i(a)
 			}), /* @__PURE__ */ (0, j.jsxs)("div", { children: [
 				/* @__PURE__ */ (0, j.jsx)("strong", { children: k(t) }),
 				n && /* @__PURE__ */ (0, j.jsxs)("span", { children: ["Por ", n] }),
@@ -1255,10 +1255,10 @@ function q({ context: e, id: t, action: { busy: i, run: a, clear: c }, canEnter:
 // resources/js/backoffice/team/support.tsx
 var J = ({ unit: e, law_entries: t }, { account: n, limit: r }) => e ? e.linked ? n ? t === null || r === null ? "O Law não informou" : `${t} de ${r}` : "Sem conta no Law" : "Sem ligação com o Law" : "Sem unidade", Y = ({ status: e, unit: t, law_entries: n }, { account: r, limit: i }) => e === "aberto" && r && !!t?.linked && (n === null || i === null || n < i);
 function X({ context: e }) {
-	let r = (0, v.useRef)(new URLSearchParams(location.search)).current, [i, c] = (0, v.useState)("aberto"), [f, p] = (0, v.useState)(1), { data: m, error: h, loading: y, retry: b } = s(e, `/backoffice/support/tickets?${new URLSearchParams({
-		status: i,
-		page: String(f)
-	})}`, "Não foi possível carregar os chamados."), x = g(e, b, "a lista de chamados"), [S, C] = (0, v.useState)(() => Number(r.get("chamado")) || null), [w, T] = (0, v.useState)(() => r.has("chamado") && r.has("entrar")), [E, D] = (0, v.useState)(() => r.has("empresa") && (r.has("entrar") ? "entry" : "ticket")), O = (0, v.useRef)(null), k = (0, v.useRef)(!1);
+	let t = (0, v.useRef)(new URLSearchParams(location.search)).current, [n, i] = (0, v.useState)("aberto"), [s, l] = (0, v.useState)(1), { data: m, error: h, loading: y, retry: b } = u(e, `/backoffice/support/tickets?${new URLSearchParams({
+		status: n,
+		page: String(s)
+	})}`, "Não foi possível carregar os chamados."), x = g(e, b, "a lista de chamados"), [S, C] = (0, v.useState)(() => Number(t.get("chamado")) || null), [w, T] = (0, v.useState)(() => t.has("chamado") && t.has("entrar")), [E, D] = (0, v.useState)(() => t.has("empresa") && (t.has("entrar") ? "entry" : "ticket")), O = (0, v.useRef)(null), k = (0, v.useRef)(!1);
 	(0, v.useEffect)(() => {
 		k.current && !w && document.getElementById("team-ticket-title")?.focus(), k.current = !1;
 	}, [S, w]);
@@ -1267,10 +1267,10 @@ function X({ context: e }) {
 	}, M = () => {
 		D(!1), O.current?.focus();
 	}, N = (e) => {
-		D(!1), c("aberto"), p(1), A(e, E === "entry");
+		D(!1), i("aberto"), l(1), A(e, E === "entry");
 	}, P = m?.law, F = m?.data.find(({ id: e }) => e === S);
 	return /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [
-		/* @__PURE__ */ (0, j.jsx)(a, {
+		/* @__PURE__ */ (0, j.jsx)(c, {
 			context: e,
 			title: "Suporte",
 			description: "Chamados, entradas no Law e pedidos de recuperação do segundo fator.",
@@ -1289,11 +1289,11 @@ function X({ context: e }) {
 				}), "Abrir chamado"]
 			})
 		}),
-		x.notice && /* @__PURE__ */ (0, j.jsx)(l, { ...x.notice }),
+		x.notice && /* @__PURE__ */ (0, j.jsx)(d, { ...x.notice }),
 		E && /* @__PURE__ */ (0, j.jsx)(K, {
 			context: e,
-			companyId: r.get("empresa") ?? "",
-			unitId: r.get("unidade") ?? "",
+			companyId: t.get("empresa") ?? "",
+			unitId: t.get("unidade") ?? "",
 			entry: E === "entry",
 			action: x,
 			onCreated: N,
@@ -1301,7 +1301,7 @@ function X({ context: e }) {
 		}),
 		P && !P.account && e.permissions.has("platform.law_support") && /* @__PURE__ */ (0, j.jsxs)("div", {
 			className: "team-notice",
-			children: [/* @__PURE__ */ (0, j.jsx)("p", { children: "Sua conta não tem uma conta de suporte no Law. Sem ela, você registra e resolve chamados, mas não entra nas unidades." }), e.permissions.has("platform.security.manage") && /* @__PURE__ */ (0, j.jsx)(o, {
+			children: [/* @__PURE__ */ (0, j.jsx)("p", { children: "Sua conta não tem uma conta de suporte no Law. Sem ela, você registra e resolve chamados, mas não entra nas unidades." }), e.permissions.has("platform.security.manage") && /* @__PURE__ */ (0, j.jsx)(f, {
 				context: e,
 				page: "team-admins",
 				href: "/backoffice/administradores",
@@ -1310,7 +1310,7 @@ function X({ context: e }) {
 				children: "Vincular em Administradores"
 			})]
 		}),
-		/* @__PURE__ */ (0, j.jsxs)(d, {
+		/* @__PURE__ */ (0, j.jsxs)(o, {
 			id: "team-tickets-title",
 			title: "Chamados",
 			subtitle: "Abra um chamado para ver o que foi feito, entrar na unidade ou registrar a solução.",
@@ -1320,9 +1320,9 @@ function X({ context: e }) {
 				children: [/* @__PURE__ */ (0, j.jsx)("span", { children: "Situação" }), /* @__PURE__ */ (0, j.jsxs)("select", {
 					className: "fs-form-select",
 					id: "team-ticket-status",
-					value: i,
+					value: n,
 					onChange: (e) => {
-						c(e.target.value), p(1);
+						i(e.target.value), l(1);
 					},
 					children: [/* @__PURE__ */ (0, j.jsx)("option", {
 						value: "aberto",
@@ -1333,14 +1333,14 @@ function X({ context: e }) {
 					})]
 				})]
 			}),
-			children: [h ? /* @__PURE__ */ (0, j.jsx)(u, {
+			children: [h ? /* @__PURE__ */ (0, j.jsx)(a, {
 				message: h,
 				onRetry: b
 			}) : !m || !P ? /* @__PURE__ */ (0, j.jsx)("p", {
 				className: "backoffice-list-note",
 				role: "status",
 				children: "Carregando…"
-			}) : m.data.length === 0 ? /* @__PURE__ */ (0, j.jsx)(n, { children: i === "aberto" ? "Nenhum chamado aberto." : "Nenhum chamado resolvido." }) : /* @__PURE__ */ (0, j.jsx)("div", {
+			}) : m.data.length === 0 ? /* @__PURE__ */ (0, j.jsx)(r, { children: n === "aberto" ? "Nenhum chamado aberto." : "Nenhum chamado resolvido." }) : /* @__PURE__ */ (0, j.jsx)("div", {
 				className: "fs-table-responsive backoffice-data-table",
 				"aria-busy": y,
 				children: /* @__PURE__ */ (0, j.jsxs)("table", {
@@ -1358,13 +1358,13 @@ function X({ context: e }) {
 						}),
 						/* @__PURE__ */ (0, j.jsx)("th", {
 							scope: "col",
-							children: i === "aberto" ? "Aberto em" : "Resolvido em"
+							children: n === "aberto" ? "Aberto em" : "Resolvido em"
 						}),
-						i === "aberto" && /* @__PURE__ */ (0, j.jsx)("th", {
+						n === "aberto" && /* @__PURE__ */ (0, j.jsx)("th", {
 							scope: "col",
 							children: "Suas entradas no Law"
 						}),
-						i === "aberto" && /* @__PURE__ */ (0, j.jsx)("th", {
+						n === "aberto" && /* @__PURE__ */ (0, j.jsx)("th", {
 							className: "backoffice-col--action",
 							scope: "col",
 							children: /* @__PURE__ */ (0, j.jsx)("span", {
@@ -1394,14 +1394,14 @@ function X({ context: e }) {
 								children: [e.unit?.name ?? "Nenhuma", /* @__PURE__ */ (0, j.jsx)("small", { children: e.company.name })]
 							}),
 							/* @__PURE__ */ (0, j.jsx)("td", {
-								"data-label": i === "aberto" ? "Aberto em" : "Resolvido em",
-								children: t(e.resolved_at ?? e.opened_at)
+								"data-label": n === "aberto" ? "Aberto em" : "Resolvido em",
+								children: p(e.resolved_at ?? e.opened_at)
 							}),
-							i === "aberto" && /* @__PURE__ */ (0, j.jsx)("td", {
+							n === "aberto" && /* @__PURE__ */ (0, j.jsx)("td", {
 								"data-label": "Suas entradas no Law",
 								children: J(e, P)
 							}),
-							i === "aberto" && /* @__PURE__ */ (0, j.jsx)("td", {
+							n === "aberto" && /* @__PURE__ */ (0, j.jsx)("td", {
 								className: "backoffice-col--action",
 								"data-label": "Ações",
 								children: Y(e, P) && /* @__PURE__ */ (0, j.jsx)("button", {
@@ -1421,7 +1421,7 @@ function X({ context: e }) {
 				label: "Páginas de chamados",
 				meta: m.meta,
 				loading: y,
-				onPage: p
+				onPage: l
 			})]
 		}),
 		S && /* @__PURE__ */ (0, j.jsx)(q, {

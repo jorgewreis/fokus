@@ -267,6 +267,10 @@ html[data-role="admin"] .backoffice-list-failure {
 html[data-role="admin"] .backoffice-list-panel > .backoffice-list-failure {
     padding: 4px 20px 16px;
 }
+/* O título do quadro (páginas em React) já traz o espaço de cima. */
+html[data-role="admin"] .backoffice-list-page .backoffice-list-panel__head + .fs-filter-form.backoffice-list-toolbar {
+    padding-top: 0;
+}
 html[data-role="admin"] .backoffice-list-toolbar + :is(.backoffice-list-note, .backoffice-list-failure) {
     padding-top: 16px;
 }
@@ -497,12 +501,6 @@ html[data-role="admin"] .backoffice-list-panel {
     width: 100%;
     min-width: 0;
 }
-/* O título do quadro repete o da página: fica só a contagem à vista. */
-html[data-role="admin"] .backoffice-list-panel__head.backoffice-list-panel__head--count {
-    justify-content: flex-start;
-    column-gap: 0;
-    padding-bottom: 8px;
-}
 html[data-role="admin"] .backoffice-list-panel__head {
     display: flex;
     flex-wrap: wrap;
@@ -541,16 +539,16 @@ html[data-role="admin"] .backoffice-list-panel__count {
     font-size: 12px;
 }
 
-/* Barra de filtros: campos rotulados na ordem do Tab, depois Filtrar e Limpar filtros. */
+/* Barra da lista: busca, "Filtros", Limpar filtros e contagem em uma linha; os demais campos abrem embaixo (list-filters.js). */
 html[data-role="admin"] .backoffice-list-page .fs-filter-form.backoffice-list-toolbar {
     display: flex;
     flex-wrap: wrap;
-    align-items: flex-end;
+    align-items: center;
     justify-content: flex-start;
     gap: 12px;
     margin: 0;
-    padding: 12px 20px 16px;
-    border-top: 1px solid var(--backoffice-list-line-soft);
+    padding: 14px 20px;
+    border-top: 0;
     border-bottom: 1px solid var(--backoffice-list-line);
 }
 html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field {
@@ -561,7 +559,63 @@ html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-
     margin: 0;
 }
 html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field--search {
-    flex-basis: 300px;
+    flex: 0 1 420px;
+}
+/* O texto do campo já diz o que buscar: o rótulo fica para o leitor de tela. */
+html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field--search > span:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+html[data-role="admin"] .backoffice-list-toolbar > .backoffice-list-panel__count {
+    margin: 0 0 0 auto;
+    white-space: nowrap;
+}
+html[data-role="admin"] .backoffice-list-page .fs-btn.backoffice-filters-toggle {
+    border: 1px solid var(--backoffice-list-control-line);
+    background: var(--backoffice-list-surface);
+    color: var(--backoffice-list-ink);
+}
+html[data-role="admin"] .backoffice-list-page .fs-btn.backoffice-filters-toggle:is(:hover, [aria-expanded="true"]) {
+    border-color: var(--bo-primary);
+    background: var(--bo-surface-subtle);
+}
+html[data-role="admin"] .backoffice-filters-toggle__count {
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: var(--radius-pill);
+    background: var(--bo-primary);
+    color: var(--bo-on-primary);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    line-height: 18px;
+}
+html[data-role="admin"] :is(.backoffice-filters-toggle__count, .backoffice-list-filters)[hidden] {
+    display: none;
+}
+html[data-role="admin"] .backoffice-list-filters {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--backoffice-list-line-soft);
+}
+/* Os :not() vencem o "align-self: flex-start" que o Fokus Styles dá a todo botão. */
+html[data-role="admin"] .backoffice-list-page .backoffice-list-toolbar .fs-btn:not(.fs-btn-icon):not(.fs-btn-close):not(.fs-table-action) {
+    align-self: center;
+    height: var(--backoffice-list-control-height);
+}
+html[data-role="admin"] .backoffice-list-page .backoffice-list-filters > .fs-btn:not(.fs-btn-icon):not(.fs-btn-close):not(.fs-table-action) {
+    align-self: flex-end;
 }
 /* Campo de data (período): mais estreito que um select. */
 html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field--date {
@@ -623,12 +677,6 @@ html[data-role="admin"] .backoffice-list-toolbar .fs-input-group-subtle > .fs-in
 html[data-role="admin"] .backoffice-list-toolbar .fs-input-group-subtle .fs-input-group-icon {
     width: 18px;
     height: 18px;
-}
-html[data-role="admin"] .backoffice-list-toolbar__actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
 }
 
 /* ---------- Tabela no estilo DataTable do Law ---------- */
@@ -969,8 +1017,21 @@ html[data-role="admin"] .backoffice-row-menu .backoffice-row-action > img {
     html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field {
         flex: 1 1 200px;
     }
+    /* Busca e "Filtros" na primeira linha; contagem e Limpar filtros na segunda. */
     html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field--search {
-        flex: 1 1 100%;
+        flex: 1 1 0;
+        min-width: 55%;
+    }
+    html[data-role="admin"] .backoffice-list-toolbar > .backoffice-list-panel__count {
+        order: 1;
+        margin-left: 0;
+    }
+    html[data-role="admin"] .backoffice-list-toolbar > .backoffice-btn-ghost {
+        order: 2;
+        margin-left: auto;
+    }
+    html[data-role="admin"] .backoffice-list-toolbar > :is(.backoffice-list-filters, .backoffice-list-toolbar__hint) {
+        order: 3;
     }
     html[data-role="admin"] .backoffice-list-toolbar .fs-form-label.backoffice-list-field--date {
         flex: 1 1 140px;
@@ -1413,6 +1474,61 @@ html[data-role="admin"] .backoffice-list-drawer textarea.fs-form-control {
     line-height: 1.5;
 }
 
+/* Formulários do drawer: seções claras, sem faixa cinza, e campos na largura do cartão. */
+html[data-role="admin"] .backoffice-list-drawer .fs-card.fs-card-panel > .fs-card-header {
+    padding: 14px 16px 0;
+    border-bottom: 0;
+    background: none;
+}
+html[data-role="admin"] .backoffice-list-drawer .fs-card.fs-card-panel > .fs-card-body:not(.fs-form-row) {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: 0;
+}
+html[data-role="admin"] .backoffice-list-drawer .fs-card.fs-card-panel > .fs-card-body {
+    padding: 14px 16px 16px;
+}
+/* Descrições ocupam a linha inteira. */
+html[data-role="admin"] .backoffice-list-drawer .fs-card-panel .fs-form-label:has(> textarea) {
+    grid-column: 1 / -1;
+}
+/* Ações no fim do formulário: seguem o fundo do drawer, alinhadas aos cartões. */
+html[data-role="admin"] .backoffice-list-drawer form.fs-offcanvas-body > .fs-offcanvas-footer {
+    padding: 0;
+    border-top: 0;
+    background: none;
+}
+html[data-role="admin"] .backoffice-list-drawer .fs-card-panel .fs-form-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+    gap: 14px;
+    margin: 0;
+}
+html[data-role="admin"] .backoffice-list-drawer .fs-card-panel .fs-form-row > * {
+    width: auto;
+    max-width: none;
+    min-width: 0;
+    padding: 0;
+}
+html[data-role="admin"] .backoffice-list-drawer .fs-card-panel .fs-form-label:not([hidden]) {
+    display: grid;
+    gap: 6px;
+    width: 100%;
+    margin: 0;
+}
+html[data-role="admin"] .backoffice-list-drawer .fs-card-panel .fs-form-label > span:first-child:not(.fs-input-group) {
+    margin: 0;
+    padding: 0;
+    background: none;
+    line-height: 16px;
+}
+html[data-role="admin"] .backoffice-list-drawer .fs-card :is(.fs-form-control, .fs-form-select) {
+    width: 100% !important;
+    max-width: none;
+    min-width: 0;
+}
+
 @media (max-width: 760px) {
     html[data-role="admin"] .backoffice-list-page {
         padding: 20px 16px 36px;
@@ -1420,6 +1536,17 @@ html[data-role="admin"] .backoffice-list-drawer textarea.fs-form-control {
     html[data-role="admin"] .backoffice-list-header .fs-page-header-display > h1 {
         font-size: 32px;
         line-height: 36px;
+    }
+    /* Título e ação principal na mesma linha; sem a descrição, a lista sobe. */
+    html[data-role="admin"] .backoffice-list-page:not(.company-record-page) {
+        gap: 14px;
+    }
+    html[data-role="admin"] .backoffice-list-page .backoffice-list-header {
+        align-items: center;
+        gap: 10px;
+    }
+    html[data-role="admin"] .backoffice-list-page:not(.company-record-page) .backoffice-list-header .fs-page-header-display > p {
+        display: none;
     }
     /* Abas na largura toda; as que não cabem passam para a linha de baixo. */
     html[data-role="admin"] .backoffice-list-page .fs-tabs.backoffice-list-tabs {
@@ -1430,6 +1557,28 @@ html[data-role="admin"] .backoffice-list-drawer textarea.fs-form-control {
         flex: 1 1 auto;
         padding-inline: 10px;
     }
+    /* Páginas da área em uma linha só, que desliza para o lado; a borda some aos poucos enquanto há mais abas. */
+    html[data-role="admin"] .backoffice-list-page .fs-tabs.backoffice-area-nav {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none;
+        mask-image: linear-gradient(to left, transparent, black var(--backoffice-tabs-fade));
+        animation: backoffice-tabs-fade linear both;
+        animation-timeline: scroll(self inline);
+    }
+    html[data-role="admin"] .backoffice-area-nav .fs-nav-link:focus-visible {
+        outline-offset: -3px;
+    }
+}
+@property --backoffice-tabs-fade {
+    inherits: false;
+    initial-value: 0px;
+    syntax: "<length>";
+}
+@keyframes backoffice-tabs-fade {
+    from { --backoffice-tabs-fade: 36px; }
+    to { --backoffice-tabs-fade: 0px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

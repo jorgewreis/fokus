@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { CONTEXT_OPTIONS, STUB_URL, api, credentials, gotoBackofficePage, openAs } from './support/harness.mjs';
 import { clickRowAction } from '../support/row-actions.mjs';
+import { applyFilters } from '../support/list-filters.mjs';
 
 // Lote de códigos individuais (REI-798) de ponta a ponta: o superadministrador cria o
 // voucher de lote pela tela, gera dois códigos, baixa o arquivo na própria página, confirma
@@ -166,7 +167,7 @@ test('lote de dois códigos: arquivo baixado na página, ativação, resgate ún
     await page.locator('#voucher-drawer-close').click();
     await expect(page.locator('#voucher-drawer')).toBeHidden();
     await page.locator('#voucher-search').fill(campaign);
-    await page.getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page);
     const row = page.locator(`[data-voucher-action="pause"][data-voucher-id="${voucherId}"]`);
     await clickRowAction(row);
     const confirm = page.getByRole('alertdialog', { name: 'Pausar voucher?' });

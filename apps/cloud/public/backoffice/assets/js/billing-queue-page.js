@@ -1,8 +1,8 @@
-import { C as e, _ as t, a as n, b as r, c as i, d as a, f as o, g as s, i as c, l, n as u, o as d, p as f, s as p, u as m, w as h } from "./react-shared-D-1XwEfl.js";
-import { t as g } from "./react-shared-Ch0mWasS.js";
-import { t as _ } from "./react-shared-DFLmx8Ha.js";
+import { T as e, _ as t, a as n, c as r, d as i, f as a, i as o, l as s, m as c, n as l, o as u, p as d, s as f, u as p, v as m, w as h, x as g } from "./react-shared-8uTN4gXr.js";
+import { t as _ } from "./react-shared-Ch0mWasS.js";
+import { t as v } from "./react-shared-DZ91j4MP.js";
 // resources/js/backoffice/billing-queue/billing-queue.tsx
-var v = e(), y = h(), b = f(), x = [
+var y = h(), b = e(), x = c(), S = [
 	{
 		id: "atraso",
 		label: ["Atraso", "danger"],
@@ -23,21 +23,21 @@ var v = e(), y = h(), b = f(), x = [
 		label: ["Pendente", "secondary"],
 		permission: "platform.subscriptions.manage"
 	}
-], S = Object.fromEntries(x.map(({ id: e, label: t }) => [e, t]));
-function C({ context: e }) {
-	let t = x.filter(({ permission: t }) => e.permissions.has(t)), [r, i] = (0, y.useState)(() => {
+], C = Object.fromEntries(S.map(({ id: e, label: t }) => [e, t]));
+function w({ context: e }) {
+	let a = S.filter(({ permission: t }) => e.permissions.has(t)), [s, c] = (0, b.useState)(() => {
 		let e = new URLSearchParams(location.search);
 		return {
-			kind: t.find(({ id: t }) => t === e.get("tipo"))?.id ?? null,
+			kind: a.find(({ id: t }) => t === e.get("tipo"))?.id ?? null,
 			term: e.get("q")?.trim() ?? "",
 			page: Math.max(1, Math.trunc(Number(e.get("page"))) || 1)
 		};
-	}), a = (0, y.useRef)(null), { kind: l, term: f, page: h } = r, g = new URLSearchParams({
-		...l && { kind: l },
-		...f && { q: f }
-	}), { data: v, error: S, loading: C, retry: D } = u(e, `/backoffice/billing/queue?${new URLSearchParams([...g, ["page", String(h)]])}`, "Não foi possível carregar a fila."), O = (e) => {
+	}), p = (0, b.useRef)(null), { kind: m, term: h, page: g } = s, _ = new URLSearchParams({
+		...m && { kind: m },
+		...h && { q: h }
+	}), { data: y, error: C, loading: w, retry: O } = l(e, `/backoffice/billing/queue?${new URLSearchParams([..._, ["page", String(g)]])}`, "Não foi possível carregar a fila."), k = (e) => {
 		let t = {
-			...r,
+			...s,
 			page: 1,
 			...e
 		}, n = new URLSearchParams({
@@ -45,263 +45,234 @@ function C({ context: e }) {
 			...t.term && { q: t.term },
 			...t.page > 1 && { page: String(t.page) }
 		});
-		history.replaceState(history.state, "", `${location.pathname}${n.size ? `?${n}` : ""}`), i(t);
-	}, k = (e) => {
-		e.preventDefault(), O({ term: a.current?.value.trim() ?? "" });
-	}, A = () => {
-		a.current && (a.current.value = ""), a.current?.focus(), O({
+		history.replaceState(history.state, "", `${location.pathname}${n.size ? `?${n}` : ""}`), c(t);
+	}, A = (e) => {
+		e.preventDefault(), k({ term: p.current?.value.trim() ?? "" });
+	}, j = () => {
+		p.current && (p.current.value = ""), p.current?.focus(), k({
 			kind: null,
 			term: ""
 		});
-	}, j = window.BackofficeCommands.find("nova-assinatura"), M = (e) => {
-		j && o(e) && (e.preventDefault(), window.BackofficeCommands.run(j));
-	}, N = Object.values(v?.counts ?? {}).reduce((e, t) => e + t, 0);
-	return /* @__PURE__ */ (0, b.jsxs)(b.Fragment, { children: [
-		/* @__PURE__ */ (0, b.jsxs)(c, {
+	}, M = window.BackofficeCommands.find("nova-assinatura"), N = (e) => {
+		M && d(e) && (e.preventDefault(), window.BackofficeCommands.run(M));
+	}, P = Object.values(y?.counts ?? {}).reduce((e, t) => e + t, 0);
+	return /* @__PURE__ */ (0, x.jsxs)(x.Fragment, { children: [
+		/* @__PURE__ */ (0, x.jsxs)(o, {
 			context: e,
 			title: "Fila de trabalho",
 			description: "O que está atrasado, pendente ou divergente, em uma só fila.",
-			children: [/* @__PURE__ */ (0, b.jsxs)("a", {
+			children: [/* @__PURE__ */ (0, x.jsxs)("a", {
 				className: "fs-btn fs-btn-outline-primary",
-				href: `/api/backoffice/billing/queue/export${g.size ? `?${g}` : ""}`,
+				href: `/api/backoffice/billing/queue/export${_.size ? `?${_}` : ""}`,
 				download: !0,
-				children: [/* @__PURE__ */ (0, b.jsx)("img", {
+				children: [/* @__PURE__ */ (0, x.jsx)("img", {
 					src: "/backoffice/assets/icons/Download-Square-3--Streamline-Ultimate.png",
 					alt: ""
 				}), "Exportar"]
-			}), j && /* @__PURE__ */ (0, b.jsxs)("a", {
+			}), M && /* @__PURE__ */ (0, x.jsxs)("a", {
 				className: "fs-btn fs-btn-primary",
-				href: j.href,
-				onClick: M,
-				children: [/* @__PURE__ */ (0, b.jsx)("img", {
+				href: M.href,
+				onClick: N,
+				children: [/* @__PURE__ */ (0, x.jsx)("img", {
 					src: "/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png",
 					alt: ""
-				}), j.label]
+				}), M.label]
 			})]
 		}),
-		v && /* @__PURE__ */ (0, b.jsx)(T, { summary: v.summary }),
-		/* @__PURE__ */ (0, b.jsxs)(m, {
+		y && /* @__PURE__ */ (0, x.jsx)(E, { summary: y.summary }),
+		/* @__PURE__ */ (0, x.jsxs)(i, {
 			id: "billing-queue-list",
-			title: v ? `${s(v.meta.total, "item", "itens")} na fila` : "Itens na fila",
+			title: y ? `${t(y.meta.total, "item", "itens")} na fila` : "Itens na fila",
 			subtitle: "Do mais urgente ao menos urgente.",
-			children: [/* @__PURE__ */ (0, b.jsxs)("form", {
-				className: "fs-filter-form backoffice-list-toolbar",
-				role: "search",
-				"aria-label": "Filtrar a fila",
-				onSubmit: k,
-				children: [
-					t.length > 1 && /* @__PURE__ */ (0, b.jsxs)("div", {
-						className: "backoffice-filters",
-						role: "group",
-						"aria-label": "Tipo de item",
-						children: [/* @__PURE__ */ (0, b.jsx)(d, {
-							label: "Tudo",
-							total: v ? N : null,
-							pressed: l === null,
-							onClick: () => O({ kind: null })
-						}), t.map(({ id: e, label: t }) => /* @__PURE__ */ (0, b.jsx)(d, {
-							label: t[0],
-							total: v?.counts[e] ?? null,
-							pressed: l === e,
-							onClick: () => O({ kind: e })
-						}, e))]
-					}),
-					/* @__PURE__ */ (0, b.jsxs)("label", {
-						className: "fs-form-label backoffice-list-field backoffice-list-field--search",
-						htmlFor: "billing-queue-search",
-						children: [/* @__PURE__ */ (0, b.jsx)("span", { children: "Empresa" }), /* @__PURE__ */ (0, b.jsxs)("span", {
-							className: "fs-input-group fs-input-group-subtle",
-							children: [/* @__PURE__ */ (0, b.jsx)("span", {
-								className: "fs-input-group-text",
-								"aria-hidden": "true",
-								children: /* @__PURE__ */ (0, b.jsx)("img", {
-									className: "fs-input-group-icon",
-									src: "/backoffice/assets/icons/Search-Bar--Streamline-Ultimate.png",
-									alt: ""
+			children: [
+				/* @__PURE__ */ (0, x.jsx)(f, {
+					id: "billing-queue-search",
+					label: "Filtrar a fila",
+					searchRef: p,
+					onSubmit: A,
+					onClear: j,
+					filtered: !!(m || h),
+					search: {
+						label: "Empresa",
+						placeholder: "Nome da empresa",
+						maxLength: 150,
+						value: h
+					}
+				}),
+				a.length > 1 && /* @__PURE__ */ (0, x.jsxs)("div", {
+					className: "backoffice-filters billing-queue-kinds",
+					role: "group",
+					"aria-label": "Tipo de item",
+					children: [/* @__PURE__ */ (0, x.jsx)(u, {
+						label: "Tudo",
+						total: y ? P : null,
+						pressed: m === null,
+						onClick: () => k({ kind: null })
+					}), a.map(({ id: e, label: t }) => /* @__PURE__ */ (0, x.jsx)(u, {
+						label: t[0],
+						total: y?.counts[e] ?? null,
+						pressed: m === e,
+						onClick: () => k({ kind: e })
+					}, e))]
+				}),
+				C ? /* @__PURE__ */ (0, x.jsx)(r, {
+					message: C,
+					onRetry: O
+				}) : y ? y.data.length === 0 ? /* @__PURE__ */ (0, x.jsx)(n, { children: T(a.length > 0, !!(m || h)) }) : /* @__PURE__ */ (0, x.jsxs)(x.Fragment, { children: [/* @__PURE__ */ (0, x.jsx)("div", {
+					className: "fs-table-responsive backoffice-data-table",
+					"aria-busy": w,
+					children: /* @__PURE__ */ (0, x.jsxs)("table", {
+						className: "fs-table fs-table-records fs-table-hover",
+						"aria-labelledby": "billing-queue-list",
+						children: [/* @__PURE__ */ (0, x.jsx)("thead", { children: /* @__PURE__ */ (0, x.jsxs)("tr", { children: [
+							/* @__PURE__ */ (0, x.jsx)("th", {
+								className: "backoffice-col--primary",
+								scope: "col",
+								children: "Empresa"
+							}),
+							/* @__PURE__ */ (0, x.jsx)("th", {
+								scope: "col",
+								children: "O que houve"
+							}),
+							/* @__PURE__ */ (0, x.jsx)("th", {
+								scope: "col",
+								children: "Data"
+							}),
+							/* @__PURE__ */ (0, x.jsx)("th", {
+								className: "backoffice-col--number",
+								scope: "col",
+								children: "Valor"
+							}),
+							/* @__PURE__ */ (0, x.jsx)("th", {
+								scope: "col",
+								children: "Efeito no Law"
+							}),
+							/* @__PURE__ */ (0, x.jsx)("th", {
+								className: "backoffice-col--action",
+								scope: "col",
+								children: /* @__PURE__ */ (0, x.jsx)("span", {
+									className: "fs-u-visually-hidden",
+									children: "Ações"
 								})
-							}), /* @__PURE__ */ (0, b.jsx)("input", {
-								ref: a,
-								className: "fs-form-control",
-								id: "billing-queue-search",
-								type: "search",
-								placeholder: "Nome da empresa",
-								maxLength: 150,
-								autoComplete: "off",
-								defaultValue: f
-							})]
-						})]
-					}),
-					/* @__PURE__ */ (0, b.jsxs)("div", {
-						className: "backoffice-list-toolbar__actions",
-						children: [/* @__PURE__ */ (0, b.jsx)("button", {
-							className: "fs-btn fs-btn-outline-primary",
-							type: "submit",
-							children: "Filtrar"
-						}), (l || f) && /* @__PURE__ */ (0, b.jsx)("button", {
-							className: "fs-btn backoffice-btn-ghost",
-							type: "button",
-							onClick: A,
-							children: "Limpar filtros"
-						})]
-					})
-				]
-			}), S ? /* @__PURE__ */ (0, b.jsx)(p, {
-				message: S,
-				onRetry: D
-			}) : v ? v.data.length === 0 ? /* @__PURE__ */ (0, b.jsx)(n, { children: w(t.length > 0, !!(l || f)) }) : /* @__PURE__ */ (0, b.jsxs)(b.Fragment, { children: [/* @__PURE__ */ (0, b.jsx)("div", {
-				className: "fs-table-responsive backoffice-data-table",
-				"aria-busy": C,
-				children: /* @__PURE__ */ (0, b.jsxs)("table", {
-					className: "fs-table fs-table-records fs-table-hover",
-					"aria-labelledby": "billing-queue-list",
-					children: [/* @__PURE__ */ (0, b.jsx)("thead", { children: /* @__PURE__ */ (0, b.jsxs)("tr", { children: [
-						/* @__PURE__ */ (0, b.jsx)("th", {
-							className: "backoffice-col--primary",
-							scope: "col",
-							children: "Empresa"
-						}),
-						/* @__PURE__ */ (0, b.jsx)("th", {
-							scope: "col",
-							children: "O que houve"
-						}),
-						/* @__PURE__ */ (0, b.jsx)("th", {
-							scope: "col",
-							children: "Data"
-						}),
-						/* @__PURE__ */ (0, b.jsx)("th", {
-							className: "backoffice-col--number",
-							scope: "col",
-							children: "Valor"
-						}),
-						/* @__PURE__ */ (0, b.jsx)("th", {
-							scope: "col",
-							children: "Efeito no Law"
-						}),
-						/* @__PURE__ */ (0, b.jsx)("th", {
-							className: "backoffice-col--action",
-							scope: "col",
-							children: /* @__PURE__ */ (0, b.jsx)("span", {
-								className: "fs-u-visually-hidden",
-								children: "Ações"
 							})
-						})
-					] }) }), /* @__PURE__ */ (0, b.jsx)("tbody", { children: v.data.map((t) => /* @__PURE__ */ (0, b.jsx)(E, {
-						context: e,
-						item: t
-					}, `${t.kind}:${t.id}`)) })]
+						] }) }), /* @__PURE__ */ (0, x.jsx)("tbody", { children: y.data.map((t) => /* @__PURE__ */ (0, x.jsx)(D, {
+							context: e,
+							item: t
+						}, `${t.kind}:${t.id}`)) })]
+					})
+				}), /* @__PURE__ */ (0, x.jsxs)("div", {
+					className: "backoffice-list-panel__footer",
+					children: [/* @__PURE__ */ (0, x.jsx)("span", { children: t(y.meta.total, "item", "itens") }), /* @__PURE__ */ (0, x.jsx)(v, {
+						label: "Paginação da fila",
+						meta: y.meta,
+						loading: w,
+						onPage: (e) => k({ page: e })
+					})]
+				})] }) : /* @__PURE__ */ (0, x.jsx)("p", {
+					className: "backoffice-list-note",
+					role: "status",
+					children: "Carregando…"
 				})
-			}), /* @__PURE__ */ (0, b.jsxs)("div", {
-				className: "backoffice-list-panel__footer",
-				children: [/* @__PURE__ */ (0, b.jsx)("span", { children: s(v.meta.total, "item", "itens") }), /* @__PURE__ */ (0, b.jsx)(_, {
-					label: "Paginação da fila",
-					meta: v.meta,
-					loading: C,
-					onPage: (e) => O({ page: e })
-				})]
-			})] }) : /* @__PURE__ */ (0, b.jsx)("p", {
-				className: "backoffice-list-note",
-				role: "status",
-				children: "Carregando…"
-			})]
+			]
 		})
 	] });
 }
-var w = (e, t) => e ? t ? "Nenhum item encontrado com estes filtros." : "Nada atrasado, pendente ou divergente." : "O seu perfil não consulta assinaturas, reembolsos nem divergências, que formam a fila.";
-function T({ summary: { overdue: e, upcoming: t, refunds: n, divergences: a } }) {
-	return !e && !t && !n && a === null ? null : /* @__PURE__ */ (0, b.jsxs)("dl", {
+var T = (e, t) => e ? t ? "Nenhum item encontrado com estes filtros." : "Nada atrasado, pendente ou divergente." : "O seu perfil não consulta assinaturas, reembolsos nem divergências, que formam a fila.";
+function E({ summary: { overdue: e, upcoming: n, refunds: r, divergences: i } }) {
+	return !e && !n && !r && i === null ? null : /* @__PURE__ */ (0, x.jsxs)("dl", {
 		className: "backoffice-metrics",
 		children: [
-			e && /* @__PURE__ */ (0, b.jsx)(i, {
+			e && /* @__PURE__ */ (0, x.jsx)(s, {
 				label: "Em atraso",
-				value: r(e.amount),
-				note: s(e.count, "assinatura", "assinaturas")
+				value: g(e.amount),
+				note: t(e.count, "assinatura", "assinaturas")
 			}),
-			t && /* @__PURE__ */ (0, b.jsx)(i, {
+			n && /* @__PURE__ */ (0, x.jsx)(s, {
 				label: "A receber em 7 dias",
-				value: r(t.amount),
-				note: s(t.count, "renovação", "renovações")
+				value: g(n.amount),
+				note: t(n.count, "renovação", "renovações")
 			}),
-			n && /* @__PURE__ */ (0, b.jsx)(i, {
+			r && /* @__PURE__ */ (0, x.jsx)(s, {
 				label: "Reembolsos a decidir",
-				value: r(n.amount),
-				note: s(n.count, "pedido", "pedidos")
+				value: g(r.amount),
+				note: t(r.count, "pedido", "pedidos")
 			}),
-			a !== null && /* @__PURE__ */ (0, b.jsx)(i, {
+			i !== null && /* @__PURE__ */ (0, x.jsx)(s, {
 				label: "Divergências",
-				value: a.toLocaleString("pt-BR"),
+				value: i.toLocaleString("pt-BR"),
 				note: "entre o Cloud e o Mercado Pago"
 			})
 		]
 	});
 }
-function E({ context: e, item: n }) {
-	let { law: i } = n, o = [n.product_name, n.plan_name].filter(Boolean).join(", ");
-	return /* @__PURE__ */ (0, b.jsxs)("tr", { children: [
-		/* @__PURE__ */ (0, b.jsxs)("th", {
+function D({ context: e, item: t }) {
+	let { law: n } = t, r = [t.product_name, t.plan_name].filter(Boolean).join(", ");
+	return /* @__PURE__ */ (0, x.jsxs)("tr", { children: [
+		/* @__PURE__ */ (0, x.jsxs)("th", {
 			className: "backoffice-col--primary",
 			scope: "row",
 			"data-label": "Empresa",
-			children: [/* @__PURE__ */ (0, b.jsx)("strong", { children: n.company_name }), o && /* @__PURE__ */ (0, b.jsx)("small", { children: o })]
+			children: [/* @__PURE__ */ (0, x.jsx)("strong", { children: t.company_name }), r && /* @__PURE__ */ (0, x.jsx)("small", { children: r })]
 		}),
-		/* @__PURE__ */ (0, b.jsx)("td", {
+		/* @__PURE__ */ (0, x.jsx)("td", {
 			"data-label": "O que houve",
-			children: /* @__PURE__ */ (0, b.jsxs)("div", {
+			children: /* @__PURE__ */ (0, x.jsxs)("div", {
 				className: "billing-queue-event",
-				children: [/* @__PURE__ */ (0, b.jsx)(a, {
-					value: n.kind,
-					labels: S
-				}), /* @__PURE__ */ (0, b.jsxs)("div", { children: [/* @__PURE__ */ (0, b.jsx)("strong", { children: n.title }), n.note && /* @__PURE__ */ (0, b.jsx)("small", { children: n.note })] })]
+				children: [/* @__PURE__ */ (0, x.jsx)(a, {
+					value: t.kind,
+					labels: C
+				}), /* @__PURE__ */ (0, x.jsxs)("div", { children: [/* @__PURE__ */ (0, x.jsx)("strong", { children: t.title }), t.note && /* @__PURE__ */ (0, x.jsx)("small", { children: t.note })] })]
 			})
 		}),
-		/* @__PURE__ */ (0, b.jsx)("td", {
+		/* @__PURE__ */ (0, x.jsx)("td", {
 			"data-label": "Data",
-			children: n.at ? t(n.at) : "Não informada"
+			children: t.at ? m(t.at) : "Não informada"
 		}),
-		/* @__PURE__ */ (0, b.jsx)("td", {
+		/* @__PURE__ */ (0, x.jsx)("td", {
 			className: "backoffice-col--number",
 			"data-label": "Valor",
-			children: n.amount === null ? "Não informado" : r(n.amount)
+			children: t.amount === null ? "Não informado" : g(t.amount)
 		}),
-		/* @__PURE__ */ (0, b.jsx)("td", {
+		/* @__PURE__ */ (0, x.jsx)("td", {
 			"data-label": "Efeito no Law",
-			children: i ? /* @__PURE__ */ (0, b.jsxs)("div", { children: [/* @__PURE__ */ (0, b.jsx)("strong", { children: i.effect }), /* @__PURE__ */ (0, b.jsx)("small", { children: D(i) })] }) : "Nenhum"
+			children: n ? /* @__PURE__ */ (0, x.jsxs)("div", { children: [/* @__PURE__ */ (0, x.jsx)("strong", { children: n.effect }), /* @__PURE__ */ (0, x.jsx)("small", { children: O(n) })] }) : "Nenhum"
 		}),
-		/* @__PURE__ */ (0, b.jsx)("td", {
+		/* @__PURE__ */ (0, x.jsx)("td", {
 			className: "backoffice-col--action",
 			"data-label": "Ações",
-			children: /* @__PURE__ */ (0, b.jsx)(O, {
+			children: /* @__PURE__ */ (0, x.jsx)(k, {
 				context: e,
-				item: n
+				item: t
 			})
 		})
 	] });
 }
-var D = ({ until: e, units: n }) => {
-	let r = n ? s(n, "unidade", "unidades") : null;
-	return e ? `Até ${t(e)}, ${r ? `em ${r}` : "nenhuma unidade ligada"}` : r ? `Em ${r}` : "Nenhuma unidade ligada";
+var O = ({ until: e, units: n }) => {
+	let r = n ? t(n, "unidade", "unidades") : null;
+	return e ? `Até ${m(e)}, ${r ? `em ${r}` : "nenhuma unidade ligada"}` : r ? `Em ${r}` : "Nenhuma unidade ligada";
 };
-function O({ context: e, item: t }) {
-	let n = g(e, t.kind, t.id, {
+function k({ context: e, item: t }) {
+	let n = _(e, t.kind, t.id, {
 		id: t.company_id,
 		name: t.company_name
 	});
-	return /* @__PURE__ */ (0, b.jsxs)(l, {
+	return /* @__PURE__ */ (0, x.jsxs)(p, {
 		className: "backoffice-link",
 		context: e,
 		page: n.page,
 		href: n.href,
 		search: n.search,
-		children: [n.text, /* @__PURE__ */ (0, b.jsxs)("span", {
+		children: [n.text, /* @__PURE__ */ (0, x.jsxs)("span", {
 			className: "fs-u-visually-hidden",
 			children: [" de ", t.company_name]
 		})]
 	});
 }
 // resources/js/backoffice/billing-queue/index.tsx
-function k(e, t) {
+function A(e, t) {
 	let n = e.querySelector("[data-billing-queue]");
 	if (!n) throw Error("A fila de trabalho não encontrou o seu contêiner.");
-	let r = (0, v.createRoot)(n);
-	return r.render(/* @__PURE__ */ (0, b.jsx)(C, { context: t })), () => r.unmount();
+	let r = (0, y.createRoot)(n);
+	return r.render(/* @__PURE__ */ (0, x.jsx)(w, { context: t })), () => r.unmount();
 }
-export { k as mount };
+export { A as mount };

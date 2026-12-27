@@ -86,7 +86,7 @@ export async function mount(root, context = {}) {
     const listTitle = $("#product-list-title");
     const hasActiveFilters = () => Boolean($("#product-search").value.trim() || $("#product-status-filter").value);
     // "Limpar filtros" só aparece com algum filtro aplicado.
-    const syncClearFilters = () => { $("#product-filter-clear").hidden = !hasActiveFilters(); };
+    const syncClearFilters = () => { $("#product-filter-clear").hidden = !hasActiveFilters(); window.BackofficeFilters?.sync($("#product-filter-form")); };
     // Foco depois de redesenhar a lista: volta à mesma ação do mesmo produto; se ela sumiu,
     // à ação equivalente (pausar e ativar se alternam) ou a "Ver detalhes"; se a linha
     // sumiu, ao título da lista. Só age quando o foco estava na lista: nunca rouba o foco.
