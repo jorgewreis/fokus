@@ -743,6 +743,8 @@ export function mount(root, context = {}) {
     // primeira página sem filtros e o foco vai para a busca, primeiro campo da barra.
     const syncClearFilters = () => {
         $("#subscription-filter-clear").hidden = !(state.query || state.status || state.productId);
+        // Os produtos do filtro chegam depois da página: a contagem vem do estado, não do campo.
+        window.BackofficeFilters?.sync($("#subscription-filter-form"), [state.status, state.productId].filter(Boolean).length);
     };
     const onFilterClear = () => {
         const filterForm = $("#subscription-filter-form");

@@ -1,6 +1,6 @@
-import { C as e, _ as t, a as n, b as r, c as i, d as a, g as o, i as s, l as c, n as l, p as u, r as d, s as f, t as p, u as m, w as h, x as g, y as _ } from "./react-shared-D-1XwEfl.js";
+import { S as e, T as t, _ as n, a as r, b as i, c as a, d as o, f as s, i as c, l, m as u, n as d, r as f, t as p, u as m, v as h, w as g, x as _ } from "./react-shared-8uTN4gXr.js";
 // resources/js/backoffice/catalog/parts.tsx
-var v = e(), y = h(), b = u(), x = {
+var v = g(), y = t(), b = u(), x = {
 	incluido: ["Novo", "info"],
 	alterado: ["Alterado", "warning"],
 	retirado: ["Sai do catálogo", "danger"]
@@ -30,7 +30,7 @@ var v = e(), y = h(), b = u(), x = {
 	available_standalone: ["Passa a ser vendido avulso", "Deixa de ser vendido avulso"]
 };
 function D(e) {
-	let [t, n] = (0, y.useState)(() => new URLSearchParams(location.search).get("produto")), r = l(e, `/backoffice/catalog/review${t ? `?product=${encodeURIComponent(t)}` : ""}`, "Não foi possível carregar o catálogo."), i = (e) => {
+	let [t, n] = (0, y.useState)(() => new URLSearchParams(location.search).get("produto")), r = d(e, `/backoffice/catalog/review${t ? `?product=${encodeURIComponent(t)}` : ""}`, "Não foi possível carregar o catálogo."), i = (e) => {
 		O({ produto: e }), n(e);
 	};
 	return {
@@ -40,7 +40,7 @@ function D(e) {
 }
 var O = (e) => history.replaceState(history.state, "", `${location.pathname}?${new URLSearchParams(e)}`);
 function k({ context: e, title: t, description: n, review: r, onProduct: i, children: a }) {
-	return /* @__PURE__ */ (0, b.jsxs)(s, {
+	return /* @__PURE__ */ (0, b.jsxs)(c, {
 		context: e,
 		title: t,
 		description: n,
@@ -95,7 +95,7 @@ function A({ changes: e, labelledBy: t }) {
 				/* @__PURE__ */ (0, b.jsx)("td", {
 					className: "backoffice-col--status",
 					"data-label": "Situação",
-					children: /* @__PURE__ */ (0, b.jsx)(a, {
+					children: /* @__PURE__ */ (0, b.jsx)(s, {
 						value: e.kind,
 						labels: x
 					})
@@ -110,62 +110,62 @@ function j({ change: e }) {
 		children: e.fields.map((e) => /* @__PURE__ */ (0, b.jsx)("li", { children: M(e) }, e.field))
 	});
 }
-function M({ field: e, from: t, to: n, added: i = [], removed: a = [] }) {
-	if (T[e]) return T[e];
-	if (E[e]) return E[e][+!n];
-	let o = w[e] ?? g(e);
-	if (t === void 0) {
-		let t = e === "capabilities" || e === "segments", n = (e) => (t ? e.map(g) : e).join(", ");
-		return `${o}: ${[i.length && `entra ${n(i)}`, a.length && `sai ${n(a)}`].filter(Boolean).join("; ")}`;
+function M({ field: t, from: n, to: r, added: i = [], removed: a = [] }) {
+	if (T[t]) return T[t];
+	if (E[t]) return E[t][+!r];
+	let o = w[t] ?? e(t);
+	if (n === void 0) {
+		let n = t === "capabilities" || t === "segments", r = (t) => (n ? t.map(e) : t).join(", ");
+		return `${o}: ${[i.length && `entra ${r(i)}`, a.length && `sai ${r(a)}`].filter(Boolean).join("; ")}`;
 	}
-	let s = (t) => e === "monthly_amount" ? r(Number(t)) : e === "segment" ? g(String(t)) : `“${t}”`;
-	return `${o}: de ${s(t)} para ${s(n)}`;
+	let s = (n) => t === "monthly_amount" ? _(Number(n)) : t === "segment" ? e(String(n)) : `“${n}”`;
+	return `${o}: de ${s(n)} para ${s(r)}`;
 }
 var N = ({ companies: e, law_units: t }) => {
 	if (!e) return "Nenhuma empresa tem contrato com o que muda.";
-	let n = t ? `, e ${o(t, "unidade do Law está ligada", "unidades do Law estão ligadas")} a ${e === 1 ? "ela" : "elas"}` : "";
-	return `${o(e, "empresa tem", "empresas têm")} contrato com o que muda${n}.`;
+	let r = t ? `, e ${n(t, "unidade do Law está ligada", "unidades do Law estão ligadas")} a ${e === 1 ? "ela" : "elas"}` : "";
+	return `${n(e, "empresa tem", "empresas têm")} contrato com o que muda${r}.`;
 };
 // resources/js/backoffice/catalog/matrix.tsx
 function P({ context: e }) {
-	let { data: t, error: r, loading: i, retry: a, choose: o } = D(e), s = t ? `?produto=${encodeURIComponent(t.product.code)}` : "", l = t?.product.version;
+	let { data: t, error: n, loading: i, retry: s, choose: c } = D(e), l = t ? `?produto=${encodeURIComponent(t.product.code)}` : "", u = t?.product.version;
 	return /* @__PURE__ */ (0, b.jsxs)(b.Fragment, { children: [/* @__PURE__ */ (0, b.jsxs)(k, {
 		context: e,
 		title: "Módulos por plano",
 		description: "O que cada plano vende e o que ele libera no produto.",
 		review: t,
-		onProduct: o,
-		children: [l && /* @__PURE__ */ (0, b.jsx)(c, {
+		onProduct: c,
+		children: [u && /* @__PURE__ */ (0, b.jsx)(m, {
 			context: e,
 			className: "fs-btn fs-btn-outline-primary",
 			page: "catalog-publications",
 			href: "/backoffice/publicacoes",
-			search: `${s}&de=${l}&para=rascunho`,
+			search: `${l}&de=${u}&para=rascunho`,
 			children: "Comparar versões"
-		}), /* @__PURE__ */ (0, b.jsx)(c, {
+		}), /* @__PURE__ */ (0, b.jsx)(m, {
 			context: e,
 			className: "fs-btn fs-btn-primary",
 			page: "catalog-publications",
 			href: "/backoffice/publicacoes",
-			search: s,
+			search: l,
 			children: "Revisar e publicar"
 		})]
-	}), r ? /* @__PURE__ */ (0, b.jsx)(f, {
-		message: r,
-		onRetry: a
+	}), n ? /* @__PURE__ */ (0, b.jsx)(a, {
+		message: n,
+		onRetry: s
 	}) : t ? /* @__PURE__ */ (0, b.jsxs)(b.Fragment, { children: [
 		/* @__PURE__ */ (0, b.jsx)(I, { review: t }),
 		/* @__PURE__ */ (0, b.jsx)(L, { review: t }),
-		/* @__PURE__ */ (0, b.jsx)(m, {
+		/* @__PURE__ */ (0, b.jsx)(o, {
 			id: "catalog-matrix-title",
 			title: `${t.product.name}: módulos por plano`,
 			subtitle: "Como está no rascunho, com o que ainda não foi publicado.",
-			children: t.modules.length === 0 ? /* @__PURE__ */ (0, b.jsx)(n, { children: "Nenhum módulo cadastrado neste produto." }) : /* @__PURE__ */ (0, b.jsx)(R, {
+			children: t.modules.length === 0 ? /* @__PURE__ */ (0, b.jsx)(r, { children: "Nenhum módulo cadastrado neste produto." }) : /* @__PURE__ */ (0, b.jsx)(R, {
 				review: t,
 				loading: i
 			})
 		}),
-		t.law_alerts.length > 0 && /* @__PURE__ */ (0, b.jsx)(m, {
+		t.law_alerts.length > 0 && /* @__PURE__ */ (0, b.jsx)(o, {
 			id: "catalog-law-title",
 			title: "Conferência com o Law",
 			subtitle: "Não impede a publicação, mas a unidade não recebe o que o plano promete.",
@@ -199,60 +199,60 @@ function F(e) {
 		"."
 	] }, `${e}:${t}:${n}`))];
 }
-function I({ review: { product: e, changes: t, impact: n } }) {
-	let r = {
+function I({ review: { product: e, changes: t, impact: r } }) {
+	let i = {
 		abertas: null,
 		bloqueadas: "Enquanto a nova versão não for publicada, novas contratações ficam bloqueadas.",
 		sem_versao: "Este produto ainda não tem versão publicada: ninguém consegue contratá-lo.",
 		produto_inativo: "O produto está pausado: ninguém consegue contratá-lo."
 	}[e.sales];
-	return !r && t.length === 0 ? null : /* @__PURE__ */ (0, b.jsx)("div", {
+	return !i && t.length === 0 ? null : /* @__PURE__ */ (0, b.jsx)("div", {
 		className: "fs-alert fs-alert-warning catalog-notice",
 		children: /* @__PURE__ */ (0, b.jsxs)("p", { children: [
 			t.length > 0 && /* @__PURE__ */ (0, b.jsxs)(b.Fragment, { children: [
 				/* @__PURE__ */ (0, b.jsxs)("strong", { children: [
 					"Rascunho com ",
-					o(t.length, "alteração", "alterações"),
+					n(t.length, "alteração", "alterações"),
 					"."
 				] }),
 				" ",
-				N(n),
+				N(r),
 				" "
 			] }),
-			r,
+			i,
 			t.length > 0 && " Os contratos vigentes mantêm os módulos e o preço; a nova versão vale para novas contratações e trocas de plano."
 		] })
 	});
 }
-function L({ review: { product: e, changes: n, impact: r, law_alerts: a, modules: s } }) {
+function L({ review: { product: e, changes: t, impact: r, law_alerts: i, modules: a } }) {
 	return /* @__PURE__ */ (0, b.jsxs)("dl", {
 		className: "backoffice-metrics",
 		children: [
-			/* @__PURE__ */ (0, b.jsx)(i, {
+			/* @__PURE__ */ (0, b.jsx)(l, {
 				label: "Versão publicada",
 				value: e.release_version ?? (e.version ? `v${e.version}` : "Nenhuma"),
-				note: e.published_at ? `em ${t(e.published_at)}` : "ainda não publicada"
+				note: e.published_at ? `em ${h(e.published_at)}` : "ainda não publicada"
 			}),
-			/* @__PURE__ */ (0, b.jsx)(i, {
+			/* @__PURE__ */ (0, b.jsx)(l, {
 				label: "Alterações no rascunho",
-				value: n.length.toLocaleString("pt-BR"),
-				note: r.price_changes ? `${o(r.price_changes, "plano muda", "planos mudam")} de preço` : "nenhum plano muda de preço"
+				value: t.length.toLocaleString("pt-BR"),
+				note: r.price_changes ? `${n(r.price_changes, "plano muda", "planos mudam")} de preço` : "nenhum plano muda de preço"
 			}),
-			/* @__PURE__ */ (0, b.jsx)(i, {
+			/* @__PURE__ */ (0, b.jsx)(l, {
 				label: "Empresas afetadas",
 				value: r.companies.toLocaleString("pt-BR"),
-				note: s.some(({ law: e }) => e) ? o(r.law_units, "unidade do Law", "unidades do Law") : "com contrato do que muda"
+				note: a.some(({ law: e }) => e) ? n(r.law_units, "unidade do Law", "unidades do Law") : "com contrato do que muda"
 			}),
-			s.some(({ law: e }) => e) && /* @__PURE__ */ (0, b.jsx)(i, {
+			a.some(({ law: e }) => e) && /* @__PURE__ */ (0, b.jsx)(l, {
 				label: "Alertas do Law",
-				value: a.length.toLocaleString("pt-BR"),
+				value: i.length.toLocaleString("pt-BR"),
 				note: "códigos e dependências"
 			})
 		]
 	});
 }
 function R({ review: { plans: e, modules: t }, loading: n }) {
-	let i = t.some(({ law: e }) => e);
+	let r = t.some(({ law: e }) => e);
 	return /* @__PURE__ */ (0, b.jsx)("div", {
 		className: "fs-table-responsive backoffice-data-table",
 		"aria-busy": n,
@@ -268,9 +268,9 @@ function R({ review: { plans: e, modules: t }, loading: n }) {
 				e.map((e) => /* @__PURE__ */ (0, b.jsxs)("th", {
 					className: "backoffice-matrix__cell",
 					scope: "col",
-					children: [/* @__PURE__ */ (0, b.jsx)("span", { children: e.name }), /* @__PURE__ */ (0, b.jsx)("small", { children: e.status === "ativo" ? r(e.monthly_amount) : "Pausado" })]
+					children: [/* @__PURE__ */ (0, b.jsx)("span", { children: e.name }), /* @__PURE__ */ (0, b.jsx)("small", { children: e.status === "ativo" ? _(e.monthly_amount) : "Pausado" })]
 				}, e.id)),
-				i && /* @__PURE__ */ (0, b.jsx)("th", {
+				r && /* @__PURE__ */ (0, b.jsx)("th", {
 					scope: "col",
 					children: "O que libera no Law"
 				}),
@@ -305,14 +305,14 @@ function R({ review: { plans: e, modules: t }, loading: n }) {
 						})] })
 					}, e.id);
 				}),
-				i && /* @__PURE__ */ (0, b.jsx)("td", {
+				r && /* @__PURE__ */ (0, b.jsx)("td", {
 					"data-label": "O que libera no Law",
 					children: t.law && /* @__PURE__ */ (0, b.jsx)(z, { law: t.law })
 				}),
 				/* @__PURE__ */ (0, b.jsx)("td", {
 					className: "backoffice-col--status",
 					"data-label": "Situação",
-					children: /* @__PURE__ */ (0, b.jsx)(a, {
+					children: /* @__PURE__ */ (0, b.jsx)(s, {
 						value: t.situation,
 						labels: S
 					})
@@ -322,7 +322,7 @@ function R({ review: { plans: e, modules: t }, loading: n }) {
 	});
 }
 function z({ law: e }) {
-	return e.status === "sem_correspondencia" ? /* @__PURE__ */ (0, b.jsx)(a, {
+	return e.status === "sem_correspondencia" ? /* @__PURE__ */ (0, b.jsx)(s, {
 		value: e.status,
 		labels: { sem_correspondencia: ["Sem correspondência", "danger"] }
 	}) : e.status === "portal" ? /* @__PURE__ */ (0, b.jsx)("span", {
@@ -333,24 +333,24 @@ function z({ law: e }) {
 // resources/js/backoffice/catalog/publications.tsx
 var B = "rascunho";
 function V({ context: e }) {
-	let { data: t, error: n, loading: r, retry: i, choose: a } = D(e), [o, s] = (0, y.useState)(null), [c, l] = (0, y.useState)(() => {
+	let { data: t, error: n, loading: r, retry: i, choose: o } = D(e), [s, c] = (0, y.useState)(null), [l, u] = (0, y.useState)(() => {
 		let e = new URLSearchParams(location.search), [t, n] = [e.get("de"), e.get("para")];
 		return t && n ? {
 			from: t,
 			to: n
 		} : null;
-	}), u = (e) => {
-		s(null), l(null), a(e);
+	}), d = (e) => {
+		c(null), u(null), o(e);
 	}, p = (0, y.useRef)(!1);
 	(0, y.useEffect)(() => {
 		p.current && document.getElementById("catalog-compare-title")?.focus(), p.current = !1;
-	}, [c]);
+	}, [l]);
 	let m = (e) => {
 		t && O({
 			produto: t.product.code,
 			de: e.from,
 			para: e.to
-		}), l(e);
+		}), u(e);
 	};
 	return /* @__PURE__ */ (0, b.jsxs)(b.Fragment, { children: [
 		/* @__PURE__ */ (0, b.jsx)(k, {
@@ -358,10 +358,10 @@ function V({ context: e }) {
 			title: "Publicações",
 			description: "O que muda na próxima versão, quem é afetado e o que as anteriores mudaram.",
 			review: t,
-			onProduct: u
+			onProduct: d
 		}),
-		o && /* @__PURE__ */ (0, b.jsx)(d, { ...o }),
-		n ? /* @__PURE__ */ (0, b.jsx)(f, {
+		s && /* @__PURE__ */ (0, b.jsx)(f, { ...s }),
+		n ? /* @__PURE__ */ (0, b.jsx)(a, {
 			message: n,
 			onRetry: i
 		}) : t ? /* @__PURE__ */ (0, b.jsxs)(b.Fragment, { children: [
@@ -370,13 +370,13 @@ function V({ context: e }) {
 				review: t,
 				loading: r,
 				onResult: (e) => {
-					s(e), i(), document.getElementById("catalog-next-title")?.focus();
+					c(e), i(), document.getElementById("catalog-next-title")?.focus();
 				}
 			}, t.product.id),
-			c && t.product.version && /* @__PURE__ */ (0, b.jsx)(G, {
+			l && t.product.version && /* @__PURE__ */ (0, b.jsx)(G, {
 				context: e,
 				review: t,
-				range: c,
+				range: l,
 				onRange: m
 			}, t.fingerprint),
 			/* @__PURE__ */ (0, b.jsx)(W, {
@@ -392,13 +392,13 @@ function V({ context: e }) {
 		})
 	] });
 }
-function H({ context: e, review: t, loading: r, onResult: i }) {
-	let { product: a, changes: s, blockers: l, impact: u, law_alerts: d } = t, [f, h] = (0, y.useState)(!1), g = s.length > 0 || a.sales !== "abertas", _ = e.permissions.has("platform.catalog.publish"), v = async (n) => {
+function H({ context: e, review: t, loading: i, onResult: a }) {
+	let { product: s, changes: c, blockers: l, impact: u, law_alerts: d } = t, [f, h] = (0, y.useState)(!1), g = c.length > 0 || s.sales !== "abertas", _ = e.permissions.has("platform.catalog.publish"), v = async (n) => {
 		if (n.preventDefault(), f) return;
 		let r = new FormData(n.currentTarget);
 		h(!0);
 		try {
-			let n = await e.api.request(`/backoffice/catalog/${encodeURIComponent(a.id)}/publish`, {
+			let n = await e.api.request(`/backoffice/catalog/${encodeURIComponent(s.id)}/publish`, {
 				method: "POST",
 				body: {
 					fingerprint: t.fingerprint,
@@ -406,12 +406,12 @@ function H({ context: e, review: t, loading: r, onResult: i }) {
 					reason: String(r.get("reason") ?? "").trim()
 				}
 			});
-			e.signal.aborted || i({
+			e.signal.aborted || a({
 				tone: "success",
 				text: `Catálogo publicado na versão ${n.release_version ?? `v${n.version}`}.`
 			});
 		} catch (t) {
-			e.signal.aborted || i({
+			e.signal.aborted || a({
 				tone: "danger",
 				text: p(t, "Não foi possível publicar o catálogo.")
 			});
@@ -419,29 +419,29 @@ function H({ context: e, review: t, loading: r, onResult: i }) {
 			e.signal.aborted || h(!1);
 		}
 	};
-	return g ? /* @__PURE__ */ (0, b.jsxs)(m, {
+	return g ? /* @__PURE__ */ (0, b.jsxs)(o, {
 		id: "catalog-next-title",
 		title: "Próxima publicação",
 		subtitle: U(t),
-		children: [s.length > 0 && /* @__PURE__ */ (0, b.jsx)(A, {
-			changes: s,
+		children: [c.length > 0 && /* @__PURE__ */ (0, b.jsx)(A, {
+			changes: c,
 			labelledBy: "catalog-next-title"
 		}), /* @__PURE__ */ (0, b.jsxs)("div", {
 			className: "catalog-review",
 			children: [
-				s.length > 0 && /* @__PURE__ */ (0, b.jsxs)("p", { children: [
+				c.length > 0 && /* @__PURE__ */ (0, b.jsxs)("p", { children: [
 					N(u),
 					" ",
 					"Os contratos vigentes mantêm os módulos e o preço; a nova versão vale para novas contratações e trocas de plano."
 				] }),
 				d.length > 0 && /* @__PURE__ */ (0, b.jsxs)("p", { children: [
-					/* @__PURE__ */ (0, b.jsx)(c, {
+					/* @__PURE__ */ (0, b.jsx)(m, {
 						context: e,
 						className: "backoffice-link",
 						page: "catalog-matrix",
 						href: "/backoffice/catalogo",
-						search: `?produto=${encodeURIComponent(a.code)}`,
-						children: o(d.length, "alerta do Law", "alertas do Law")
+						search: `?produto=${encodeURIComponent(s.code)}`,
+						children: n(d.length, "alerta do Law", "alertas do Law")
 					}),
 					" para conferir. Não ",
 					d.length === 1 ? "impede" : "impedem",
@@ -486,34 +486,34 @@ function H({ context: e, review: t, loading: r, onResult: i }) {
 						/* @__PURE__ */ (0, b.jsx)("button", {
 							className: "fs-btn fs-btn-primary",
 							type: "submit",
-							disabled: f || r,
-							children: f ? "Publicando…" : `Publicar ${a.name}`
+							disabled: f || i,
+							children: f ? "Publicando…" : `Publicar ${s.name}`
 						})
 					]
 				}) : /* @__PURE__ */ (0, b.jsx)("p", { children: "O seu perfil consulta o catálogo, mas não publica." })
 			]
 		})]
-	}) : /* @__PURE__ */ (0, b.jsx)(m, {
+	}) : /* @__PURE__ */ (0, b.jsx)(o, {
 		id: "catalog-next-title",
 		title: "Próxima publicação",
-		children: /* @__PURE__ */ (0, b.jsxs)(n, { children: [
+		children: /* @__PURE__ */ (0, b.jsxs)(r, { children: [
 			"Nada a publicar: o catálogo está igual à versão ",
-			a.release_version ?? a.version,
+			s.release_version ?? s.version,
 			"."
 		] })
 	});
 }
-var U = ({ product: { sales: e, release_version: t, version: n }, changes: r }) => {
+var U = ({ product: { sales: e, release_version: t, version: r }, changes: i }) => {
 	if (e === "sem_versao") return "Este produto ainda não tem versão publicada: ninguém consegue contratá-lo.";
-	let i = r.length ? `${o(r.length, "alteração", "alterações")} desde a versão ${t ?? n}.` : `Mesmo conteúdo da versão ${t ?? n}.`;
-	return e === "bloqueadas" ? `${i} Novas contratações ficam bloqueadas até publicar.` : i;
+	let a = i.length ? `${n(i.length, "alteração", "alterações")} desde a versão ${t ?? r}.` : `Mesmo conteúdo da versão ${t ?? r}.`;
+	return e === "bloqueadas" ? `${a} Novas contratações ficam bloqueadas até publicar.` : a;
 };
-function W({ review: { publications: e, publications_total: t }, onCompare: r }) {
-	return /* @__PURE__ */ (0, b.jsx)(m, {
+function W({ review: { publications: e, publications_total: t }, onCompare: n }) {
+	return /* @__PURE__ */ (0, b.jsx)(o, {
 		id: "catalog-history-title",
 		title: "Versões publicadas",
 		subtitle: t > e.length ? `As ${e.length} mais recentes de ${t.toLocaleString("pt-BR")}.` : void 0,
-		children: e.length === 0 ? /* @__PURE__ */ (0, b.jsx)(n, { children: "Nenhuma versão publicada." }) : /* @__PURE__ */ (0, b.jsx)("div", {
+		children: e.length === 0 ? /* @__PURE__ */ (0, b.jsx)(r, { children: "Nenhuma versão publicada." }) : /* @__PURE__ */ (0, b.jsx)("div", {
 			className: "fs-table-responsive backoffice-data-table",
 			children: /* @__PURE__ */ (0, b.jsxs)("table", {
 				className: "fs-table fs-table-records fs-table-hover",
@@ -543,39 +543,39 @@ function W({ review: { publications: e, publications_total: t }, onCompare: r })
 							children: "Ações"
 						})
 					})
-				] }) }), /* @__PURE__ */ (0, b.jsx)("tbody", { children: e.map(({ version: t, release_version: n, published_at: i, published_by: a, reason: o }, s) => {
-					let c = n ?? `v${t}`, l = e[s + 1];
+				] }) }), /* @__PURE__ */ (0, b.jsx)("tbody", { children: e.map(({ version: t, release_version: r, published_at: a, published_by: o, reason: s }, c) => {
+					let l = r ?? `v${t}`, u = e[c + 1];
 					return /* @__PURE__ */ (0, b.jsxs)("tr", { children: [
 						/* @__PURE__ */ (0, b.jsx)("th", {
 							scope: "row",
 							"data-label": "Versão",
-							children: c
+							children: l
 						}),
 						/* @__PURE__ */ (0, b.jsx)("td", {
 							"data-label": "Data",
-							children: _(i)
+							children: i(a)
 						}),
 						/* @__PURE__ */ (0, b.jsx)("td", {
 							"data-label": "Quem publicou",
-							children: a ?? "Não informado"
-						}),
-						/* @__PURE__ */ (0, b.jsx)("td", {
-							"data-label": "Motivo",
 							children: o ?? "Não informado"
 						}),
 						/* @__PURE__ */ (0, b.jsx)("td", {
+							"data-label": "Motivo",
+							children: s ?? "Não informado"
+						}),
+						/* @__PURE__ */ (0, b.jsx)("td", {
 							className: "backoffice-col--actions",
-							"data-label": l && "Ações",
-							children: l && /* @__PURE__ */ (0, b.jsxs)("button", {
+							"data-label": u && "Ações",
+							children: u && /* @__PURE__ */ (0, b.jsxs)("button", {
 								className: "backoffice-link",
 								type: "button",
-								onClick: () => r({
-									from: String(l.version),
+								onClick: () => n({
+									from: String(u.version),
 									to: String(t)
 								}),
 								children: ["O que mudou", /* @__PURE__ */ (0, b.jsxs)("span", {
 									className: "fs-u-visually-hidden",
-									children: [" na versão ", c]
+									children: [" na versão ", l]
 								})]
 							})
 						})
@@ -585,15 +585,15 @@ function W({ review: { publications: e, publications_total: t }, onCompare: r })
 		})
 	});
 }
-function G({ context: e, review: { product: t, publications: r }, range: i, onRange: a }) {
-	let o = `/backoffice/catalog/${encodeURIComponent(t.id)}/compare?${new URLSearchParams({
+function G({ context: e, review: { product: t, publications: n }, range: i, onRange: s }) {
+	let c = `/backoffice/catalog/${encodeURIComponent(t.id)}/compare?${new URLSearchParams({
 		from: i.from,
 		to: i.to
-	})}`, { data: s, error: c, loading: u, retry: d } = l(e, o, "Não foi possível comparar as versões."), p = r.map(({ version: e, release_version: t }) => /* @__PURE__ */ (0, b.jsx)("option", {
+	})}`, { data: l, error: u, loading: f, retry: p } = d(e, c, "Não foi possível comparar as versões."), m = n.map(({ version: e, release_version: t }) => /* @__PURE__ */ (0, b.jsx)("option", {
 		value: e,
 		children: t ?? `v${e}`
 	}, e));
-	return /* @__PURE__ */ (0, b.jsx)(m, {
+	return /* @__PURE__ */ (0, b.jsx)(o, {
 		id: "catalog-compare-title",
 		title: "Comparar versões",
 		action: /* @__PURE__ */ (0, b.jsxs)("div", {
@@ -605,11 +605,11 @@ function G({ context: e, review: { product: t, publications: r }, range: i, onRa
 					className: "fs-form-select",
 					id: "catalog-from",
 					value: i.from,
-					onChange: (e) => a({
+					onChange: (e) => s({
 						...i,
 						from: e.target.value
 					}),
-					children: p
+					children: m
 				})]
 			}), /* @__PURE__ */ (0, b.jsxs)("label", {
 				className: "backoffice-field",
@@ -618,24 +618,24 @@ function G({ context: e, review: { product: t, publications: r }, range: i, onRa
 					className: "fs-form-select",
 					id: "catalog-to",
 					value: i.to,
-					onChange: (e) => a({
+					onChange: (e) => s({
 						...i,
 						to: e.target.value
 					}),
 					children: [/* @__PURE__ */ (0, b.jsx)("option", {
 						value: B,
 						children: "Rascunho"
-					}), p]
+					}), m]
 				})]
 			})]
 		}),
-		children: c ? /* @__PURE__ */ (0, b.jsx)(f, {
-			message: c,
-			onRetry: d
-		}) : s ? s.changes.length === 0 ? /* @__PURE__ */ (0, b.jsx)(n, { children: "Nenhuma diferença entre as duas." }) : /* @__PURE__ */ (0, b.jsx)("div", {
-			"aria-busy": u,
+		children: u ? /* @__PURE__ */ (0, b.jsx)(a, {
+			message: u,
+			onRetry: p
+		}) : l ? l.changes.length === 0 ? /* @__PURE__ */ (0, b.jsx)(r, { children: "Nenhuma diferença entre as duas." }) : /* @__PURE__ */ (0, b.jsx)("div", {
+			"aria-busy": f,
 			children: /* @__PURE__ */ (0, b.jsx)(A, {
-				changes: s.changes,
+				changes: l.changes,
 				labelledBy: "catalog-compare-title"
 			})
 		}) : /* @__PURE__ */ (0, b.jsx)("p", {

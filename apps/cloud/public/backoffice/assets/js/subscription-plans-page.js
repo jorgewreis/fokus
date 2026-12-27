@@ -79,7 +79,7 @@ export async function mount(root, context = {}) {
     const listTitle = $("#plan-list-title");
     const hasActiveFilters = () => Boolean($("#plan-search").value.trim() || $("#plan-status-filter").value || $("#plan-segment-filter").value);
     // "Limpar filtros" só aparece com algum filtro aplicado.
-    const syncClearFilters = () => { $("#plan-filter-clear").hidden = !hasActiveFilters(); };
+    const syncClearFilters = () => { $("#plan-filter-clear").hidden = !hasActiveFilters(); window.BackofficeFilters?.sync($("#plan-filter-form")); };
     // Foco depois de redesenhar a lista: volta à mesma ação do mesmo plano; se ela sumiu ou está
     // bloqueada, à ação equivalente (pausar e ativar se alternam; publicar vira pausar; arquivar vira
     // excluir) ou a "Ver detalhes"; se a linha sumiu, ao título da lista. Só age quando o foco estava

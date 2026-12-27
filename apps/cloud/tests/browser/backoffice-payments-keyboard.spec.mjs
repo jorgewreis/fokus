@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { showAreaTabs } from './support/backoffice-navigation.mjs';
+import { closeFilters, openFilters } from './support/list-filters.mjs';
 
 // Pagamentos no padrão "Página de lista" (REI-792 etapa 4b): a jornada inteira
-// funciona só com teclado. Filtros na ordem do Tab, Filtrar e Limpar filtros,
+// funciona só com teclado. Filtros na ordem do Tab, Aplicar e Limpar filtros,
 // tabela, detalhe no drawer, troca de página pelas abas da área, decisão da conciliação no
 // fs-modal com motivo (diálogo com campo) e, ao fechar cada camada, o foco volta a
 // quem a abriu.
@@ -100,9 +101,10 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('#billing-payments-filter-form')).toHaveAttribute('role', 'search');
         await expect(page.locator('#billing-payments-filter-clear')).toBeHidden();
 
-        // Filtros: depois das abas da área (links), busca, status, as duas datas e Filtrar.
+        // Filtros: depois das abas da área (links), busca, status, as duas datas e Aplicar.
         const activeTab = page.locator('.backoffice-list-tabs [aria-current="page"]');
         await showAreaTabs(page);
+        await openFilters(page);
         await activeTab.focus();
         await expectAmberRing(activeTab);
         const order = [];
@@ -112,8 +114,9 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
             // Os segmentos de dia, mês e ano do campo de data são paradas do mesmo campo.
             if (order.at(-1) !== key) order.push(key);
         }
-        expect(order).toEqual(['A', 'billing-payments-query', 'billing-payments-status', 'billing-payments-from', 'billing-payments-to', 'billing-payments-filter-submit']);
+        expect(order).toEqual(['A', 'billing-payments-query', 'billing-payments-filters-toggle', 'billing-payments-status', 'billing-payments-from', 'billing-payments-to', 'billing-payments-filter-submit']);
         await expectAmberRing(page.locator('#billing-payments-filter-submit'));
+        await closeFilters(page);
 
         await tabUntil(page, page.locator('#billing-payments-query'), { key: 'Shift+Tab', limit: 10 });
         await page.keyboard.type('Empresa Alpha');
@@ -121,7 +124,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('#billing-payments-list tr')).toHaveCount(1);
         await expect(page.locator('#billing-payments-summary')).toHaveText('1 registros');
 
-        // Limpar filtros aparece depois de Filtrar e devolve a lista completa, com o foco na busca.
+        // Limpar filtros aparece depois de Aplicar e devolve a lista completa, com o foco na busca.
         const clear = page.locator('#billing-payments-filter-clear');
         await expect(clear).toBeVisible();
         await tabUntil(page, clear, { limit: 12 });

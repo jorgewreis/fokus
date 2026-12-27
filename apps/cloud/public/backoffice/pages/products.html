@@ -14,13 +14,7 @@
     <div class="fs-alert" id="products-message" role="status" aria-live="polite" hidden></div>
 
     <section class="backoffice-list-panel" aria-labelledby="product-list-title">
-        <div class="backoffice-list-panel__head backoffice-list-panel__head--count">
-            <div>
-                <h2 class="backoffice-list-panel__title fs-u-visually-hidden" id="product-list-title" tabindex="-1">Produtos cadastrados</h2>
-            </div>
-            <span class="backoffice-list-panel__count" id="product-table-summary">Carregando produtos...</span>
-        </div>
-
+        <h2 class="backoffice-list-panel__title fs-u-visually-hidden" id="product-list-title" tabindex="-1">Produtos cadastrados</h2>
         <form class="fs-filter-form backoffice-list-toolbar" id="product-filter-form" role="search" aria-label="Filtrar produtos">
             <label class="fs-form-label backoffice-list-field backoffice-list-field--search" for="product-search">
                 <span>Nome ou código</span>
@@ -29,17 +23,19 @@
                     <input class="fs-form-control" id="product-search" name="q" type="search" placeholder="Nome ou código do produto" autocomplete="off" />
                 </span>
             </label>
-            <label class="fs-form-label backoffice-list-field" for="product-status-filter">
-                <span>Status</span>
-                <select class="fs-form-select" id="product-status-filter">
-                    <option value="">Todos os status</option>
-                    <option value="ativo">Ativos</option>
-                    <option value="pausado">Pausados</option>
-                </select>
-            </label>
-            <div class="backoffice-list-toolbar__actions">
-                <button class="fs-btn fs-btn-outline-primary" id="product-filter-submit" type="submit">Filtrar</button>
-                <button class="fs-btn backoffice-btn-ghost" id="product-filter-clear" type="button" hidden>Limpar filtros</button>
+            <button class="fs-btn backoffice-filters-toggle" id="product-filters-toggle" type="button" data-filters-toggle aria-expanded="false" aria-controls="product-filters"><span>Filtros</span><span class="backoffice-filters-toggle__count" data-filters-count aria-hidden="true" hidden></span></button>
+            <button class="fs-btn backoffice-btn-ghost" id="product-filter-clear" type="button" hidden>Limpar filtros</button>
+            <span class="backoffice-list-panel__count" id="product-table-summary">Carregando produtos...</span>
+            <div class="backoffice-list-filters" id="product-filters" hidden>
+                <label class="fs-form-label backoffice-list-field" for="product-status-filter">
+                    <span>Status</span>
+                    <select class="fs-form-select" id="product-status-filter">
+                        <option value="">Todos os status</option>
+                        <option value="ativo">Ativos</option>
+                        <option value="pausado">Pausados</option>
+                    </select>
+                </label>
+                <button class="fs-btn fs-btn-outline-primary" id="product-filter-submit" type="submit">Aplicar</button>
             </div>
         </form>
 
@@ -93,20 +89,20 @@
         <form class="fs-offcanvas-body fs-form" id="product-form" novalidate>
             <section class="fs-card fs-card-panel" aria-labelledby="product-data-title">
                 <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title" id="product-data-title">Dados do produto</h3><p class="fs-card-subtitle">Identificação técnica e comercial do produto.</p></div></div>
-                <div class="fs-card-body fs-u-mx-2 fs-u-mt-2 fs-u-mb-3">
-                    <div class="fs-form-row fs-u-mb-2">
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="product-code"><span class="fs-u-ml-2">Código técnico</span><input class="fs-form-control fs-width-600" id="product-code" name="code" maxlength="64" required /></label></div>
-                        <div class="fs-form-col"><label class="fs-form-label fs-u-mt-3" for="product-name"><span class="fs-u-ml-2">Nome do produto</span><input class="fs-form-control fs-width-600" id="product-name" name="name" maxlength="120" required /></label></div>
+                <div class="fs-card-body">
+                    <div class="fs-form-row">
+                        <div class="fs-form-col"><label class="fs-form-label" for="product-code"><span>Código técnico</span><input class="fs-form-control fs-width-600" id="product-code" name="code" maxlength="64" required /></label></div>
+                        <div class="fs-form-col"><label class="fs-form-label" for="product-name"><span>Nome do produto</span><input class="fs-form-control fs-width-600" id="product-name" name="name" maxlength="120" required /></label></div>
                     </div>
                 </div>
             </section>
 
             <section class="fs-card fs-card-panel" aria-labelledby="product-organization-title">
                 <div class="fs-card-header"><div class="fs-card-header-title"><h3 class="fs-card-title" id="product-organization-title">Organização</h3><p class="fs-card-subtitle">Novos produtos são posicionados automaticamente ao final da lista.</p></div></div>
-                <div class="fs-card-body fs-u-mx-2 fs-u-mt-2 fs-u-mb-3">
-                    <label class="fs-form-label fs-u-mt-3" id="product-display-order-field" for="product-display-order" hidden><span class="fs-u-ml-2">Ordem de exibição</span><select class="fs-form-select fs-width-400" id="product-display-order" name="display_order" disabled></select></label>
-                    <label class="fs-form-label fs-u-mt-3" for="product-technical-description"><span class="fs-u-ml-2">Descrição técnica</span><textarea class="fs-form-control fs-width-600" id="product-technical-description" name="technical_description" maxlength="2000"></textarea></label>
-                    <label class="fs-form-label fs-u-mt-3" for="product-commercial-content"><span class="fs-u-ml-2">Descrição comercial</span><textarea class="fs-form-control fs-width-600" id="product-commercial-content" name="commercial_content" maxlength="20000"></textarea></label>
+                <div class="fs-card-body">
+                    <label class="fs-form-label" id="product-display-order-field" for="product-display-order" hidden><span>Ordem de exibição</span><select class="fs-form-select fs-width-400" id="product-display-order" name="display_order" disabled></select></label>
+                    <label class="fs-form-label" for="product-technical-description"><span>Descrição técnica</span><textarea class="fs-form-control fs-width-600" id="product-technical-description" name="technical_description" maxlength="2000"></textarea></label>
+                    <label class="fs-form-label" for="product-commercial-content"><span>Descrição comercial</span><textarea class="fs-form-control fs-width-600" id="product-commercial-content" name="commercial_content" maxlength="20000"></textarea></label>
                 </div>
             </section>
 

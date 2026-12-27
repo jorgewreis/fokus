@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { areas, expectNavigationAtRest, navigateByMenu } from './support/backoffice-navigation.mjs';
 import { clickRowAction } from './support/row-actions.mjs';
+import { applyFilters, openFilters } from './support/list-filters.mjs';
 
 const selectFokusOption = async (page, label, option) => {
     await page.getByRole('button', { name: label, exact: true }).click();
@@ -187,9 +188,10 @@ test('Assinaturas filtra por empresa, produto e status e consulta detalhes em dr
         await expect(page.locator('#subscription-list tr')).toHaveCount(15);
 
         await page.getByLabel('Empresa ou produto').fill('Demonstração');
+        await openFilters(page);
         await page.locator('#subscription-product').selectOption('PRD_LAW');
         await page.locator('#subscription-status').selectOption('ativa');
-        await page.getByRole('button', { name: 'Filtrar' }).click();
+        await applyFilters(page);
         await expect(page.locator('#subscription-list tr')).toHaveCount(1);
         await expect(page.locator('#subscription-list')).toContainText('Empresa de Demonstração');
         await expect(page.locator('#subscription-pagination .fs-page-item.is-active')).toContainText('1');
@@ -545,13 +547,13 @@ test('Assinaturas comunica resultado vazio e falha de carregamento', async ({ pa
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'subscriptions');
     await expect(page.locator('#subscription-list tr')).toHaveCount(15);
     await page.getByLabel('Empresa ou produto').fill('empresa inexistente');
-    await page.getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page);
     await expect(page.locator('[data-fs-datatable-empty]')).toBeVisible();
     await expect(page.locator('#subscription-table-summary')).toHaveText('0 assinaturas encontradas');
     expect(await page.evaluate(() => new URL(location.href).searchParams.get('q'))).toBe('empresa inexistente');
 
     await page.getByLabel('Empresa ou produto').fill('erro');
-    await page.getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page);
     await expect(page.locator('[data-fs-datatable-error]')).toContainText('Serviço indisponível.');
     await expect(page.locator('[data-fs-datatable-loading]')).toBeHidden();
 });
@@ -730,11 +732,11 @@ test('drawer de empresas preserva largura, cards e alertas do contrato visual', 
                 const body = card.querySelector(':scope > .fs-card-body');
                 return body && body.getBoundingClientRect().bottom <= card.getBoundingClientRect().bottom + 1;
             }),
-            cardBodySpacing: cards.every((card) => card.querySelector(':scope > .fs-card-body.fs-u-mx-2.fs-u-mt-2.fs-u-mb-3')),
+            cardBodySpacing: cards.every((card) => getComputedStyle(card.querySelector(':scope > .fs-card-body')).padding === '14px 16px 16px'),
             rowSpacing: [...drawer.querySelectorAll('#company-form .fs-card-body > .fs-form-row')]
-                .every((row) => row.classList.contains('fs-u-mb-2')),
-            labelsHaveSpans: labels.every((label) => label.firstElementChild?.matches('span.fs-u-ml-2')),
-            labelsHaveSpacing: labels.every((label) => label.classList.contains('fs-u-mt-3')),
+                .every((row) => getComputedStyle(row).gap === '14px'),
+            labelsHaveSpans: labels.every((label) => label.firstElementChild?.matches('span')),
+            labelsHaveSpacing: labels.every((label) => getComputedStyle(label).margin === '0px'),
             labelsFitContent: labels.every((label) => getComputedStyle(label).width !== 'auto'),
             columnsDoNotGrow: formColumns.every((column) => getComputedStyle(column).flex === '0 1 auto'),
             controlsUseGoogleSans: controls.every((control) => getComputedStyle(control).fontFamily.includes('Google Sans')),
@@ -785,6 +787,7 @@ test('controles compartilhados preservam a cascata do Fokus Styles', async ({ pa
     await page.goto('/backoffice/produtos');
     await expect(page.locator('#product-pagination .fs-page-item.is-active .fs-page-link')).toHaveCount(1);
 
+    await openFilters(page);
     const beforeHover = await page.evaluate(() => {
         const filter = document.querySelector('#product-filter-form .fs-btn-outline-primary');
         const activePage = document.querySelector('#product-pagination .fs-page-item.is-active .fs-page-link');
@@ -832,10 +835,10 @@ test('produtos replica o contrato visual e mantém create, edit e view independe
         return {
             width: getComputedStyle(drawer).width,
             cards: drawer.querySelectorAll('#product-form > .fs-card.fs-card-panel').length,
-            labelsHaveSpans: labels.every((label) => label.firstElementChild?.matches('span.fs-u-ml-2')),
-            labelsHaveSpacing: labels.every((label) => label.classList.contains('fs-u-mt-3')),
+            labelsHaveSpans: labels.every((label) => label.firstElementChild?.matches('span')),
+            labelsHaveSpacing: labels.every((label) => getComputedStyle(label).margin === '0px'),
             cardBodySpacing: [...drawer.querySelectorAll('#product-form .fs-card-panel > .fs-card-body')]
-                .every((body) => body.matches('.fs-u-mx-2.fs-u-mt-2.fs-u-mb-3')),
+                .every((body) => getComputedStyle(body).padding === '14px 16px 16px'),
             controlsUseGoogleSans: controls.every((control) => getComputedStyle(control).fontFamily.includes('Google Sans')),
             textareaPadding: [...new Set(textareas.map((textarea) => `${getComputedStyle(textarea).paddingTop} ${getComputedStyle(textarea).paddingRight}`))],
             fieldWidths: {
@@ -894,9 +897,9 @@ test('módulos replica o contrato visual, personalizações e estados do drawer'
         return {
             width: getComputedStyle(drawer).width,
             cards: drawer.querySelectorAll('#module-form > .fs-card.fs-card-panel').length,
-            labelsHaveSpans: labels.every((label) => label.firstElementChild?.matches('span.fs-u-ml-2')),
+            labelsHaveSpans: labels.every((label) => label.firstElementChild?.matches('span')),
             cardBodySpacing: [...drawer.querySelectorAll('#module-form .fs-card-panel > .fs-card-body')]
-                .every((body) => body.matches('.fs-u-mx-2.fs-u-mt-2.fs-u-mb-3')),
+                .every((body) => getComputedStyle(body).padding === '14px 16px 16px'),
             compactMultiSelects: [...drawer.querySelectorAll('#module-form select[multiple]')]
                 .every((select) => select.getAttribute('size') === '1'),
             textareaPadding: [...new Set(textareas.map((textarea) => getComputedStyle(textarea).padding))],
@@ -1392,6 +1395,7 @@ test('Vouchers filtra, pagina e consulta regras, resgates e reservas em drawer r
         await page.locator('#voucher-search').fill('Campanha visual 1');
         await expect(page.locator('#voucher-list tr')).toHaveCount(9);
         await page.locator('#voucher-search').fill('');
+        await openFilters(page);
         await page.locator('#voucher-product-filter').selectOption('PRD_VOUCHER_LAW');
         await page.locator('#voucher-type-filter').selectOption('trial_free');
         await page.locator('#voucher-status-filter').selectOption('expirada');
@@ -1399,7 +1403,7 @@ test('Vouchers filtra, pagina e consulta regras, resgates e reservas em drawer r
         await expect(page.locator('#voucher-list')).toContainText('CAMPANHA3');
         await page.locator('#voucher-type-filter').selectOption('');
         await page.locator('#voucher-status-filter').selectOption('');
-        await page.getByRole('button', { name: 'Filtrar' }).click();
+        await applyFilters(page);
 
         await page.locator('#voucher-search').fill('');
         await page.getByRole('button', { name: 'Próxima página' }).click();

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { openFilters } from './support/list-filters.mjs';
 
 for (const width of [320, 375, 1440]) {
     for (const [route, pageId] of [['pagamentos', 'pagamentos'], ['conciliacao', 'reconciliation'], ['reembolsos', 'refunds'], ['vouchers', 'vouchers']]) {
@@ -18,6 +19,7 @@ for (const width of [320, 375, 1440]) {
             }[route];
             const form = page.locator(formSelector);
             await expect(form).toBeVisible();
+            await openFilters(form);
             const controls = form.locator('input, select, button');
             // REI-792 4b: Pagamentos segue a "Página de lista"; o cartão dos filtros é o painel
             // da lista (.backoffice-list-panel) e "Limpar filtros" só aparece com filtro ativo.

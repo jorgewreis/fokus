@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { showAreaTabs } from './support/backoffice-navigation.mjs';
+import { applyFilters, openFilters } from './support/list-filters.mjs';
 
 const grantBillingPermissions = async (page) => {
     await page.route('**/api/backoffice/auth/me', async (route) => {
@@ -89,10 +90,11 @@ test('console financeiro pagina, filtra e conclui ações pelos drawers', async 
     await expect(page.locator('#billing-payments-list tr')).toHaveCount(15);
 
     await page.locator('#billing-payments-query').fill('Empresa Alpha');
+    await openFilters(page);
     await page.locator('#billing-payments-status').selectOption('aprovado');
     await page.locator('#billing-payments-from').fill('2026-09-01');
     await page.locator('#billing-payments-to').fill('2026-09-30');
-    await page.getByRole('button', { name: 'Filtrar' }).first().click();
+    await applyFilters(page);
     await expect(page.locator('#billing-payments-list tr')).toHaveCount(1);
     expect(listRequests.at(-1)).toEqual({ path: 'payments', q: 'Empresa Alpha', date_from: '2026-09-01' });
     const paymentDetail = page.getByRole('button', { name: 'Detalhes' });

@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { clickRowAction } from './support/row-actions.mjs';
+import { applyFilters } from './support/list-filters.mjs';
 
 for (const width of [375, 1440]) {
     test(`empresa informa erro dentro do drawer e impede envio repetido em ${width}px`, async ({ page }) => {
@@ -166,7 +167,7 @@ for (const method of ['POST', 'PATCH']) for (const reopen of [false, true]) {
             await page.locator('#company-form-cancel').click();
             await expect(page.locator('#company-operation-page-status')).toBeVisible();
         }
-        await page.locator('#company-filter-form button[type=submit]').click();
+        await applyFilters(page.locator('#company-filter-form'));
         await expect(page.locator('#company-operation-page-status')).toBeVisible();
         await page.locator('#company-create').click();
         await expect(page.locator('#company-operation-drawer-status')).toBeVisible();
@@ -684,7 +685,7 @@ test('resposta antiga da atualização não substitui resultado de filtro mais r
     releasePost();
     await oldListRequest;
     await page.locator('#company-query').fill('novo');
-    await page.locator('#company-filter-form').getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page.locator('#company-filter-form'));
     await expect(page.locator('#company-list')).toContainText('Resultado novo');
     const oldResponse = page.waitForResponse((response) => response.request().method() === 'GET' && response.url().includes('/companies?') && !response.url().includes('q='));
     releaseOldList();
@@ -753,10 +754,10 @@ test('falha de atualização informa no drawer sem roubar foco e limpa após nov
     await expect(pageStatus).toContainText('Não foi possível atualizar a lista');
     await page.screenshot({ path: test.info().outputPath('company-refresh-status.png') });
     await expect(page.locator('#company-create')).toBeFocused();
-    await page.locator('#company-filter-form').getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page.locator('#company-filter-form'));
     await expect(page.locator('.fs-backoffice-toast')).toContainText('Falha novamente');
     await expect(pageStatus).toBeVisible();
-    await page.locator('#company-filter-form').getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page.locator('#company-filter-form'));
     await retryRequest;
     await expect(pageStatus).toBeVisible();
     releaseRetry();

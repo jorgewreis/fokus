@@ -350,6 +350,7 @@ export function mount(root, context = {}) {
     // "Limpar filtros" só aparece com algum filtro ativo.
     const syncClearFilters = () => {
         $(`#billing-${kind}-filter-clear`).hidden = Object.keys(list.filters).length === 0;
+        window.BackofficeFilters?.sync(form);
     };
     const updateFilters = (event) => {
         event.preventDefault();

@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { chooseRowAction, rowMenuTrigger } from './support/row-actions.mjs';
+import { closeFilters, openFilters } from './support/list-filters.mjs';
 
 // Vouchers no padrão "Página de lista" (REI-792 etapa 4b, terceira página): a jornada
-// inteira funciona só com teclado. Filtros na ordem do Tab, Filtrar e Limpar filtros,
+// inteira funciona só com teclado. Filtros na ordem do Tab, Aplicar e Limpar filtros,
 // ações da linha com nome que diz a ação e o voucher, detalhe no drawer, a pausa de um
 // voucher de lote pela confirmação sem campo (alertdialog) e, ao fechar cada camada, o
 // foco volta a quem a abriu.
@@ -96,18 +97,21 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         // Status por tom: o texto diz o status; o tom vem de data-tone.
         await expect(rows.first().locator('.backoffice-status[data-tone="success"]')).toHaveText('Ativa');
 
-        // Cabeçalho com uma única ação primária; depois dela, busca, os três filtros e Filtrar.
+        // Cabeçalho com uma única ação primária; depois dela, busca, os três filtros e Aplicar.
         const create = page.locator('#voucher-create');
         await expect(page.locator('.backoffice-list-header .fs-btn-primary')).toHaveCount(1);
         await create.focus();
         await expectAmberRing(create);
+        await openFilters(page);
+        await create.focus();
         const order = [];
         for (let step = 0; step < 10 && order.at(-1) !== 'voucher-filter-submit'; step += 1) {
             await page.keyboard.press('Tab');
             order.push(await focusedId(page));
         }
-        expect(order).toEqual(['voucher-search', 'voucher-product-filter', 'voucher-type-filter', 'voucher-status-filter', 'voucher-filter-submit']);
+        expect(order).toEqual(['voucher-search', 'voucher-filters-toggle', 'voucher-product-filter', 'voucher-type-filter', 'voucher-status-filter', 'voucher-filter-submit']);
         await expectAmberRing(page.locator('#voucher-filter-submit'));
+        await closeFilters(page);
 
         await tabUntil(page, page.locator('#voucher-search'), { key: 'Shift+Tab', limit: 6 });
         await page.keyboard.type('Alpha');

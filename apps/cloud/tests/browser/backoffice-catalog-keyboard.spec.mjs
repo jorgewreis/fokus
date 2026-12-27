@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
 import { chooseRowAction, rowMenuTrigger } from './support/row-actions.mjs';
 import { showAreaTabs } from './support/backoffice-navigation.mjs';
+import { openFilters } from './support/list-filters.mjs';
 
 // Catálogo no padrão "Página de lista" (REI-792 etapa 4c, sétima e última migração):
 // Produtos, Planos e Interessados funcionam só com teclado. Filtros na ordem do Tab,
-// Filtrar e Limpar filtros, ações da linha com nome que diz a ação e o registro, detalhe
+// Aplicar e Limpar filtros, ações da linha com nome que diz a ação e o registro, detalhe
 // no drawer com o foco de volta à linha, pausar pela confirmação sem campo (alertdialog:
 // Esc não altera nada, confirmar altera uma única vez), "Tentar novamente", estados vazios
 // e, depois de cada redesenho da lista, o foco no botão equivalente da mesma linha.
@@ -146,7 +147,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(rows.first().locator('td[data-label="Status"] .backoffice-status[data-tone="success"]')).toHaveText('Ativo');
         await expect(rows.nth(2).locator('td[data-label="Status"] .backoffice-status[data-tone="warning"]')).toHaveText('Pausado');
 
-        // Cabeçalho com uma única ação primária; depois dela, busca, status e Filtrar.
+        // Cabeçalho com uma única ação primária; depois dela, busca, status e Aplicar.
         const create = page.locator('#product-new');
         await expect(page.locator('.backoffice-list-header .fs-btn-primary')).toHaveCount(1);
         await create.focus();
@@ -158,12 +159,14 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await page.keyboard.press('Tab');
         await expect(tabs.first()).toBeFocused();
         await tabUntil(page, tabs.last(), { limit: 5 });
+        await openFilters(page);
+        await tabs.last().focus();
         const order = [];
         for (let step = 0; step < 8 && order.at(-1) !== 'product-filter-submit'; step += 1) {
             await page.keyboard.press('Tab');
             order.push(await focusedId(page));
         }
-        expect(order).toEqual(['product-search', 'product-status-filter', 'product-filter-submit']);
+        expect(order).toEqual(['product-search', 'product-filters-toggle', 'product-status-filter', 'product-filter-submit']);
 
         await tabUntil(page, page.locator('#product-search'), { key: 'Shift+Tab', limit: 4 });
         await page.keyboard.type('Lead');
@@ -257,14 +260,16 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await page.keyboard.press('Tab');
         await expect(tabs.first()).toBeFocused();
         await tabUntil(page, tabs.last(), { limit: 5 });
+        await openFilters(page);
+        await tabs.last().focus();
         const order = [];
         for (let step = 0; step < 8 && order.at(-1) !== 'plan-filter-submit'; step += 1) {
             await page.keyboard.press('Tab');
             order.push(await focusedId(page));
         }
-        expect(order).toEqual(['plan-search', 'plan-status-filter', 'plan-segment-filter', 'plan-filter-submit']);
+        expect(order).toEqual(['plan-search', 'plan-filters-toggle', 'plan-status-filter', 'plan-segment-filter', 'plan-filter-submit']);
 
-        // Status pelo teclado: Pausados (4ª opção) e Filtrar.
+        // Status pelo teclado: Pausados (4ª opção) e Aplicar.
         await page.locator('#plan-status-filter').focus();
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('ArrowDown');
@@ -275,7 +280,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('#plan-table-summary')).toHaveText('1 registro encontrado');
         const clear = page.locator('#plan-filter-clear');
         await expect(clear).toBeVisible();
-        await tabUntil(page, clear, { limit: 3 });
+        await tabUntil(page, clear, { key: 'Shift+Tab', limit: 5 });
         await page.keyboard.press('Enter');
         await expect(page.locator('#plan-search')).toBeFocused();
         await expect(rows).toHaveCount(3);
@@ -339,14 +344,16 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         const productField = page.locator('#interest-product-filter');
         await productField.focus();
         await expectAmberRing(productField);
+        await openFilters(page);
+        await productField.focus();
         const order = [];
         for (let step = 0; step < 6 && order.at(-1) !== 'interest-filter-submit'; step += 1) {
             await page.keyboard.press('Tab');
             order.push(await focusedId(page));
         }
-        expect(order).toEqual(['interest-profile-filter', 'interest-status-filter', 'interest-filter-submit']);
+        expect(order).toEqual(['interest-filters-toggle', 'interest-profile-filter', 'interest-status-filter', 'interest-filter-submit']);
 
-        // Status Contatado (3ª opção) e Filtrar: a consulta vai ao servidor com o filtro.
+        // Status Contatado (3ª opção) e Aplicar: a consulta vai ao servidor com o filtro.
         await page.locator('#interest-status-filter').focus();
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('ArrowDown');
@@ -356,7 +363,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(rows.first().locator('th[scope="row"]')).toHaveText('Bruno Sintético');
         const clear = page.locator('#interest-filter-clear');
         await expect(clear).toBeVisible();
-        await tabUntil(page, clear, { limit: 3 });
+        await tabUntil(page, clear, { key: 'Shift+Tab', limit: 5 });
         await expectAmberRing(clear);
         await page.keyboard.press('Enter');
         await expect(productField).toBeFocused();
@@ -422,6 +429,7 @@ test('Interessados: lista vazia mantém a lista visível e explica o filtro', as
     await page.goto('/backoffice/interesses');
     await expect(page.locator('#interest-list')).toBeVisible();
     await expect(page.locator('#interest-list .backoffice-list-state-row')).toContainText('Nenhum interesse encontrado.');
+    await openFilters(page);
     await page.locator('#interest-profile-filter').fill('Advocacia');
     await page.locator('#interest-filter-submit').press('Enter');
     await expect(page.locator('#interest-list .backoffice-list-state-row')).toContainText('Nenhum interesse encontrado com os filtros informados.');
@@ -491,7 +499,7 @@ test('Produtos: excluir pede confirmação; Esc não exclui e confirmar exclui u
     const state = await setup(page);
     await page.goto('/backoffice/produtos');
     const remove = page.getByRole('button', { name: 'Excluir produto Fokus Academy', exact: true, includeHidden: true });
-    await page.locator('#product-filter-submit').focus();
+    await page.locator('#product-filters-toggle').focus();
     await tabUntil(page, rowMenuTrigger(remove), { limit: 20 });
     await expectAmberRing(rowMenuTrigger(remove));
     await chooseRowAction(page, remove);

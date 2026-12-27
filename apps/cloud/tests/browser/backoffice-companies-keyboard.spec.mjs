@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { chooseRowAction, rowMenuTrigger } from './support/row-actions.mjs';
+import { openFilters } from './support/list-filters.mjs';
 
 // Empresas no padrão "Página de lista" (REI-792 etapa 4c, quarta página): a jornada
-// inteira funciona só com teclado. Filtros na ordem do Tab, Filtrar e Limpar filtros,
+// inteira funciona só com teclado. Filtros na ordem do Tab, Aplicar e Limpar filtros,
 // ações da linha com nome que diz a ação e a empresa, detalhe e edição no drawer com o
 // foco de volta à linha, suspender e remover pela confirmação sem campo (alertdialog) e,
 // depois de cada redesenho da lista, o foco no botão equivalente da mesma linha ou no
@@ -99,17 +100,19 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(rows.first().locator('.backoffice-status[data-tone="success"]')).toHaveText('Ativa');
         await expect(rows.nth(2).locator('.backoffice-status[data-tone="info"]')).toHaveText('Pendente');
 
-        // Cabeçalho com uma única ação primária; depois dela, busca, status e Filtrar.
+        // Cabeçalho com uma única ação primária; depois dela, busca, status e Aplicar.
         const create = page.locator('#company-create');
         await expect(page.locator('.backoffice-list-header .fs-btn-primary')).toHaveCount(1);
         await create.focus();
         await expectAmberRing(create);
+        await openFilters(page);
+        await create.focus();
         const order = [];
         for (let step = 0; step < 8 && order.at(-1) !== 'company-filter-submit'; step += 1) {
             await page.keyboard.press('Tab');
             order.push(await focusedId(page));
         }
-        expect(order).toEqual(['company-query', 'company-status', 'company-filter-submit']);
+        expect(order).toEqual(['company-query', 'company-filters-toggle', 'company-status', 'company-filter-submit']);
         await expectAmberRing(page.locator('#company-filter-submit'));
 
         await tabUntil(page, page.locator('#company-query'), { key: 'Shift+Tab', limit: 4 });
@@ -231,6 +234,7 @@ test('Empresas: status filtra pelo teclado e a lista vazia explica como sair do 
     await setup(page);
     await page.goto('/backoffice/empresas');
     await expect(page.locator('#company-list tr')).toHaveCount(3);
+    await openFilters(page);
     await page.locator('#company-status').focus();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('ArrowDown');

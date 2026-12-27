@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { applyFilters } from './support/list-filters.mjs';
 
 test('o filtro usa produtos autorizados e códigos históricos', async ({ page }) => {
     await page.route('**/api/backoffice/auth/me', route => route.fulfill({ json: { admin: {
@@ -18,7 +19,7 @@ test('o filtro usa produtos autorizados e códigos históricos', async ({ page }
     await expect(page.locator('#interest-product-options option').first()).toHaveAttribute('label', 'Produto Novo');
     await expect(page.getByText("Cannot read properties of null", { exact: false })).toHaveCount(0);
     await product.fill('retired');
-    await page.getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page);
     await expect.poll(() => selected).toBe('retired');
 });
 
@@ -32,7 +33,7 @@ test('falha de catálogo informa o operador sem inventar opções', async ({ pag
     await expect(page.locator('#interest-product-error')).toBeVisible();
     await expect(page.locator('#interest-product-options option')).toHaveCount(0);
     await page.locator('#interest-product-filter').fill('legacy');
-    await page.getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page);
 });
 
 test('sugestões históricas pendentes permitem código manual e navegação paginada', async ({ page }) => {
@@ -55,7 +56,7 @@ test('sugestões históricas pendentes permitem código manual e navegação pag
     await page.getByRole('button', { name: 'Produtos anteriores' }).click();
     await expect.poll(() => pages.at(-1)).toBe(1);
     await page.locator('#interest-product-filter').fill('historico-manual');
-    await page.getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page);
 });
 
 test('a paginação mantém controles limitados mesmo com muitas páginas', async ({ page }) => {
@@ -104,10 +105,10 @@ test('respostas atrasadas não substituem o filtro nem atravessam suspensão', a
     await page.goto('/backoffice/interesses');
     await expect(page.locator('#interest-list')).toContainText('Inicial');
     await page.locator('#interest-product-filter').fill('antigo');
-    await page.getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page);
     await started;
     await page.locator('#interest-product-filter').fill('novo');
-    await page.getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page);
     await expect(page.locator('#interest-list')).toContainText('novo');
     resolveOld();
     await oldDone;
@@ -218,7 +219,7 @@ test('falha do novo filtro limpa resultado anterior e permite repetir', async ({
     await page.goto('/backoffice/interesses');
     await expect(page.locator('#interest-list')).toContainText('Resultado anterior');
     await page.locator('#interest-product-filter').fill('novo');
-    await page.getByRole('button', { name: 'Filtrar' }).click();
+    await applyFilters(page);
     await expect(page.locator('#interest-list')).not.toContainText('Resultado anterior');
     await page.getByRole('button', { name: 'Tentar novamente' }).click();
     await expect(page.locator('#interest-list')).toContainText('novo');
@@ -293,7 +294,7 @@ test('carregamento acessível acompanha somente consulta mais recente', async ({
         await route.fulfill({ json: { data: [], meta: { total: 0, current_page: 1, last_page: 1 } } });
     });
     await page.goto('/backoffice/interesses'); await expect(page.locator('#interest-list')).toHaveAttribute('aria-busy', 'false');
-    await page.locator('#interest-product-filter').fill('espera'); await page.getByRole('button', { name: 'Filtrar' }).click(); await begun;
+    await page.locator('#interest-product-filter').fill('espera'); await applyFilters(page); await begun;
     await expect(page.locator('#interest-list')).toHaveAttribute('aria-busy', 'true');
     await expect(page.locator('#interest-loading')).toHaveText('Carregando interesses...');
     release(); await expect(page.locator('#interest-list')).toHaveAttribute('aria-busy', 'false');
@@ -310,8 +311,8 @@ test('resposta antiga não encerra carregamento ou erro da consulta nova', async
         return route.fulfill({ json: { data: [], meta: { total: 0, current_page: 1, last_page: 1 } } });
     });
     await page.goto('/backoffice/interesses'); await expect(page.locator('#interest-list')).toHaveAttribute('aria-busy', 'false');
-    await page.locator('#interest-product-filter').fill('antigo'); await page.getByRole('button', { name: 'Filtrar' }).click(); await begunOld;
-    await page.locator('#interest-product-filter').fill('novo'); await page.getByRole('button', { name: 'Filtrar' }).click(); await begunNew;
+    await page.locator('#interest-product-filter').fill('antigo'); await applyFilters(page); await begunOld;
+    await page.locator('#interest-product-filter').fill('novo'); await applyFilters(page); await begunNew;
     const oldResponse = page.waitForResponse(response => response.url().includes("product=antigo")); releaseOld(); await oldResponse; await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0))); await expect(page.locator('#interest-loading')).toBeVisible(); await expect(page.locator('#interest-list')).toHaveAttribute('aria-busy', 'true');
     releaseNew(); await expect(page.locator('#interest-loading')).toBeHidden(); await expect(page.locator('#interest-list')).toHaveAttribute('aria-busy', 'false'); await expect(page.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
 });
@@ -327,8 +328,8 @@ test('resposta antiga após erro novo não apaga erro nem retry', async ({ page 
         return route.fulfill({ json: { data: [], meta: { total: 0, current_page: 1, last_page: 1 } } });
     });
     await page.goto('/backoffice/interesses'); await expect(page.locator('#interest-list')).toHaveAttribute('aria-busy', 'false');
-    await page.locator('#interest-product-filter').fill('antigo'); await page.getByRole('button', { name: 'Filtrar' }).click(); await begun;
-    await page.locator('#interest-product-filter').fill('novo'); await page.getByRole('button', { name: 'Filtrar' }).click();
+    await page.locator('#interest-product-filter').fill('antigo'); await applyFilters(page); await begun;
+    await page.locator('#interest-product-filter').fill('novo'); await applyFilters(page);
     await expect(page.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
     const response = page.waitForResponse(result => result.url().includes('product=antigo')); release(); await response; await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
     await expect(page.getByRole('button', { name: 'Tentar novamente' })).toBeVisible(); await expect(page.locator('#backoffice-toast-container')).toContainText('Erro novo'); await expect(page.locator('#interest-list')).toHaveAttribute('aria-busy', 'false');
