@@ -48,11 +48,13 @@ export function datajudSource(options: DatajudOptions): CourtSource {
   }));
 }
 
+/** O DataJud chega a levar perto de 30 s; o Cloud responde em até 50 s. */
+const CLOUD_DATAJUD_TIMEOUT_MS = 55_000;
 const CLOUD_DATAJUD_PATH = '/api/internal/law/datajud/search';
 
 /** DataJud pelo Fokus Cloud, que escolhe a base do tribunal, cuida da chave do CNJ e devolve o registro público no mesmo formato. */
 export function datajudCloudSource(cloud: CloudServiceConfig, dependencies: { fetch?: typeof fetch } = {}): CourtSource {
-  return datajudFrom((cnjDigits, signal, court) => fetchCloud(cloud, CLOUD_DATAJUD_PATH, { process_number: cnjDigits, court: court ?? null }, signal, dependencies));
+  return { ...datajudFrom((cnjDigits, signal, court) => fetchCloud(cloud, CLOUD_DATAJUD_PATH, { process_number: cnjDigits, court: court ?? null }, signal, dependencies)), timeoutMs: CLOUD_DATAJUD_TIMEOUT_MS };
 }
 
 function datajudFrom(search: (cnjDigits: string, signal: AbortSignal, court?: string | null) => Promise<Response>): CourtSource {

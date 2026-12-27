@@ -20,8 +20,8 @@ class LawDatajudSearch
         '19' => 'rj', '20' => 'rn', '21' => 'rs', '22' => 'ro', '23' => 'rr', '24' => 'sc', '25' => 'se', '26' => 'sp', '27' => 'to',
     ];
 
-    /** Menos que os 15 s que o Law espera, para a resposta chegar a tempo. */
-    private const BUDGET_SECONDS = 13;
+    /** O CNJ chega a levar perto de 30 s. Menos que os 55 s que o Law espera, para a resposta chegar a tempo. */
+    private const BUDGET_SECONDS = 50;
 
     private float $startedAt = 0.0;
 
@@ -59,6 +59,9 @@ class LawDatajudSearch
         $informed = ' '.$plain((string) $text).' ';
         if (trim($informed) === '') {
             return null;
+        }
+        if (str_contains($informed, ' stj ')) {
+            return 'stj';
         }
         $byName = [];
         foreach (LawCnjNumbering::courts() as $item) {

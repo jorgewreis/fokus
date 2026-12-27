@@ -845,7 +845,7 @@ class LawPermissionsTest extends TestCase
         $this->signedLawServicePost($path, ['process_number' => '05001234520239990001'])->assertUnprocessable();
 
         $names = ['TJ-BA' => 'tjba', 'Tribunal de Justiça do Mato Grosso do Sul' => 'tjms', 'Tribunal de Justiça de Mato Grosso' => 'tjmt', 'TRE/BA' => 'tre-ba',
-            'Tribunal Regional do Trabalho da 5ª Região' => 'trt5', 'Superior Tribunal de Justiça' => 'stj', 'Poder Judiciário' => null, '' => null];
+            'Tribunal Regional do Trabalho da 5ª Região' => 'trt5', 'Superior Tribunal de Justiça' => 'stj', 'STJ' => 'stj', 'Poder Judiciário' => null, '' => null];
         foreach ($names as $name => $court) {
             $this->assertSame($court, LawDatajudSearch::courtFromName($name), $name);
         }
