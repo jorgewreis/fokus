@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
-use App\Services\LawDatajudClient;
+use App\Services\LawDatajudSearch;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
  */
 class LawServiceDatajudController extends Controller
 {
-    public function search(Request $request, LawDatajudClient $datajud): JsonResponse
+    public function search(Request $request, LawDatajudSearch $datajud): JsonResponse
     {
         $data = $request->validate(['process_number' => ['required', 'string', 'regex:/^\d{20}$/']]);
         $result = $datajud->search($data['process_number']);
