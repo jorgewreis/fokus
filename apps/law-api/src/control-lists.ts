@@ -30,6 +30,8 @@ export class ControlListCustodyExistsError extends Error {}
 export class ControlListArchivedError extends Error {}
 /** Um modelo em uso, ou uma tarefa ainda aberta, inclui nela: arquivá-la faria a conclusão deixar de incluir em silêncio. */
 export class ControlListSectorError extends Error {}
+/** A decisão responde a um ciclo que outra pessoa acabou de encerrar. */
+export class ControlReviewChangedError extends Error {}
 export class ControlListInUseError extends Error {}
 export class ControlRecordNotFoundError extends Error {}
 export class ControlRecordInvalidError extends Error {}
@@ -246,9 +248,11 @@ export class ControlListService {
   }
 
   /** Decisão da revisão. Prorrogar exige data posterior à data-base, e o prazo recomeça nela; os demais dados não mudam. */
-  async decide(connection: PoolConnection, session: LawSession, role: LawRole, listId: string, recordId: string, decision: LawControlReviewDecision, today: string): Promise<void> {
+  async decide(connection: PoolConnection, session: LawSession, role: LawRole, listId: string, recordId: string, decision: LawControlReviewDecision, today: string, reviewedBaseOn?: string): Promise<void> {
     const list = await this.writable(session, listId, connection);
     const row = await this.openRecord(connection, session, role, listId, recordId);
+    // Com o registro travado: se foi prorrogado enquanto a tarefa era concluída, a resposta não vale para a nova medida.
+    if (reviewedBaseOn !== undefined && row.baseOn !== reviewedBaseOn) throw new ControlReviewChangedError();
     if (decision.outcome === 'closed') { await this.finish(connection, session, list, row, { closedOn: decision.decidedOn, reason: decision.reason }, today); return; }
     if (decision.decidedOn <= row.baseOn || decision.decidedOn > today) throw new ControlRecordInvalidError();
     const nextReviewOn = list.reviewDays === null ? null : addCivilDays(decision.decidedOn, list.reviewDays);
@@ -518,6 +522,7 @@ export const controlListErrors: readonly DomainErrorMapping[] = [
   [ControlListCustodyExistsError, 409, 'control_list_custody_exists'],
   [ControlListArchivedError, 409, 'control_list_archived'],
   [ControlListInUseError, 409, 'control_list_in_use'],
+  [ControlReviewChangedError, 409, 'control_review_changed'],
   [ControlListSectorError, 422, 'review_sector_not_found'],
   [ControlRecordNotFoundError, 404, 'control_record_not_found'],
   [ControlRecordInvalidError, 422, 'invalid_control_record'],

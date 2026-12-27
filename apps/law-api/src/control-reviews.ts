@@ -66,10 +66,10 @@ export async function decideControlReview(connection: PoolConnection, pool: Pool
   // O fuso é lido pela conexão da transação: pedir outra ao pool, com todas em uso, travaria a API.
   const today = calendarDayOf(new Date(), await unitTimeZones(pool).zoneOf(session.tenant, connection));
   if (decision.decidedOn > today) throw new ControlRecordInvalidError();
-  if (review.recordId) { await new ControlListService(pool).decide(connection, session, role, review.listId, review.recordId, decision, today); return; }
+  if (review.recordId) { await new ControlListService(pool).decide(connection, session, role, review.listId, review.recordId, decision, today, review.baseOn); return; }
   if (decision.outcome === 'closed' && !(LAW_CUSTODY_END_REASONS as readonly string[]).includes(decision.reason)) throw new ControlRecordInvalidError();
   await new CustodyService(pool).decide(connection, session, review.processId, review.personId, review.custodyId!, today, decision.outcome === 'closed'
-    ? { endedOn: decision.decidedOn, reason: decision.reason as LawCustodyEndReason } : { reviewBaseOn: decision.decidedOn });
+    ? { endedOn: decision.decidedOn, reason: decision.reason as LawCustodyEndReason } : { reviewBaseOn: decision.decidedOn }, review.baseOn);
 }
 
 export class ControlReviewService {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
+import { ControlReviewChangedError } from './control-lists.js';
 import { lawCustodyEndSchema, lawCustodyInputSchema, lawCustodyUpdateSchema, lawPersonCustodiesSchema, type LawCustody, type LawCustodyEnd, type LawCustodyEndReason,
   type LawCustodyInput, type LawCustodyType, type LawCustodyUpdate, type LawLegalPriorityCode, type LawPersonCustodies } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
@@ -204,9 +205,10 @@ export class CustodyService {
   }
 
   /** Decisão da revisão periódica, na transação da tarefa que a cumpre: mantida, conta de novo a partir dela; senão, a prisão termina. */
-  async decide(connection: PoolConnection, session: LawSession, processId: string, personId: string, custodyId: string, today: string, decision: LawCustodyEnd | { reviewBaseOn: string }): Promise<void> {
+  async decide(connection: PoolConnection, session: LawSession, processId: string, personId: string, custodyId: string, today: string, decision: LawCustodyEnd | { reviewBaseOn: string }, reviewedBaseOn: string): Promise<void> {
     await this.apply(connection, session, processId, personId, async () => {
       const row = await this.active(connection, session, processId, personId, custodyId);
+      if (row.reviewBaseOn !== reviewedBaseOn) throw new ControlReviewChangedError();
       const scope = [session.tenant.organizationId, session.tenant.unitId, custodyId];
       if ('reason' in decision) {
         if (decision.endedOn < row.startedOn || decision.endedOn > today) throw new CustodyDateError();

@@ -2,7 +2,7 @@ import type { LawSession } from '@fokus/auth';
 import type { LawControlListInput, LawControlReviewDecision } from '@fokus/contracts';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ControlListInUseError, ControlListSectorError, ControlListService, ControlRecordInvalidError } from '../src/control-lists.js';
+import { ControlListInUseError, ControlListSectorError, ControlListService, ControlRecordInvalidError, ControlReviewChangedError } from '../src/control-lists.js';
 import { ControlReviewOpener } from '../src/control-review-opener.js';
 import { ControlReviewForbiddenError, ControlReviewRequiredError, ControlReviewService } from '../src/control-reviews.js';
 import { CustodyDateError, CustodyService } from '../src/custodies.js';
@@ -122,6 +122,12 @@ integration('revisão periódica das listas de controle', { timeout: 60_000 }, (
     expect(await lists.renew(lead, 'lead', listId, fabio.id, { decidedOn: today })).toMatchObject({ baseOn: today });
     expect(await reviews.preview(server, 'server', space, review!.taskId, all)).toBeNull();
     await conclude(review!.taskId);
+    // Conclusão que leu o prazo anterior, com a prorrogação gravada no meio do caminho: não encerra a medida nova.
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await expect(lists.decide(connection, lead, 'lead', listId, fabio.id, { outcome: 'closed', decidedOn: today, reason: 'Revogação' }, today, fabio.baseOn)).rejects.toBeInstanceOf(ControlReviewChangedError);
+    } finally { await connection.rollback(); connection.release(); }
     const gil = await include('Gil Fictício', addCivilDays(today, -90));
     await opener.run();
     const [cancelled] = await reviewsOf(gil.id);
@@ -156,6 +162,11 @@ integration('revisão periódica das listas de controle', { timeout: 60_000 }, (
     expect(detainee.processes.find((item) => item.cnj === cnj)!.reviewTaskId).toBe(first!.taskId);
     await expect(conclude(first!.taskId, { outcome: 'renewed', decidedOn: today }, { record: true, custody: false })).rejects.toBeInstanceOf(ControlReviewForbiddenError);
     await expect(conclude(first!.taskId, { outcome: 'renewed', decidedOn: started })).rejects.toBeInstanceOf(CustodyDateError);
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      await expect(custodies.decide(connection, lead, ids[cnj]!, ids['Davi Fictício']!, kept, today, { endedOn: today, reason: 'revocation' }, addCivilDays(started, -1))).rejects.toBeInstanceOf(ControlReviewChangedError);
+    } finally { await connection.rollback(); connection.release(); }
     await conclude(first!.taskId, { outcome: 'renewed', decidedOn: today });
     await expect(conclude(second!.taskId, { outcome: 'closed', decidedOn: today, reason: 'inexistente' })).rejects.toBeInstanceOf(ControlRecordInvalidError);
     await conclude(second!.taskId, { outcome: 'closed', decidedOn: today, reason: 'revocation' });
@@ -166,7 +177,8 @@ integration('revisão periódica das listas de controle', { timeout: 60_000 }, (
   it('antecipa para o dia com expediente, e a mudança na Agenda também antecipa, sem adiar', async () => {
     const calendar = await loadUnitCalendar(pool, tenant, '2026-01-01', '2026-02-01');
     expect(['2026-01-14', '2026-01-17', '2026-01-18'].map((day) => reviewDeadline(calendar, day))).toEqual(['2026-01-14', '2026-01-16', '2026-01-16']);
-    const [[before]] = await pool.execute<Array<RowDataPacket & { due: Date; id: string }>>(`SELECT wi.due_at AS due, wi.work_item_id AS id FROM law_work_items AS wi JOIN law_control_list_reviews AS rv ON rv.space_id = wi.space_id AND rv.task_id = wi.work_item_id LIMIT 1`);
+    const [[before]] = await pool.execute<Array<RowDataPacket & { due: Date; id: string }>>(`SELECT wi.due_at AS due, wi.work_item_id AS id FROM law_work_items AS wi JOIN law_control_list_reviews AS rv ON rv.space_id = wi.space_id AND rv.task_id = wi.work_item_id
+      JOIN law_workflow_states AS st ON st.space_id = wi.space_id AND st.workflow_id = wi.workflow_id AND st.state_id = wi.state_id AND st.is_terminal = FALSE LIMIT 1`);
     // Um domingo: a regra comum passaria para a segunda.
     await pool.execute(`UPDATE law_work_items SET due_at = '2027-01-17 15:00:00' WHERE work_item_id = ?`, [before!.id]);
     const read = async () => (await pool.execute<Array<RowDataPacket & { due: Date }>>('SELECT due_at AS due FROM law_work_items WHERE work_item_id = ?', [before!.id]))[0][0]!.due.getTime();

@@ -17,6 +17,7 @@ export const controlEntryRefusals: Record<string, string> = {
 /** Por que a tarefa de revisão não foi concluída. */
 export const controlReviewRefusals: Record<string, string> = {
   control_review_required: 'ela é a revisão de uma lista de controle; conclua uma por vez, registrando a decisão',
+  control_review_changed: 'a decisão acabou de ser registrada por outra pessoa; feche e conclua de novo',
   control_review_forbidden: 'seu perfil não pode registrar a decisão da revisão',
   invalid_custody_date: 'a data da decisão não cabe nesta prisão',
 };
