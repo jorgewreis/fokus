@@ -41,12 +41,14 @@ integration('correção única dos horários do DataJud', { timeout: 30_000 }, (
       VALUES (?, ?, ?, 'datajud', 'done', CURRENT_TIMESTAMP(3), ?, ?, ?, ?) ON DUPLICATE KEY UPDATE status = 'done', result_entries = VALUES(result_entries), result_hash = VALUES(result_hash)`,
     [...scope, process.id, lead.issuer, lead.subject, JSON.stringify(stored), 'b'.repeat(64)]);
     const [items] = await pool.execute<RowDataPacket[]>('SELECT * FROM law_work_items WHERE organization_id = ? AND unit_id = ? LIMIT 1', scope);
-    const copies = ['court-time-1', 'court-time-2', 'court-time-3'];
+    // A quarta e a quinta são o mesmo andamento, com e sem a meia-noite na chave.
+    const copies = ['court-time-1', 'court-time-2', 'court-time-3', 'court-time-4', 'court-time-5'];
+    const linked = [...stored.slice(0, 3), { code: 61, at: '2026-12-07' }, { code: 61, at: '2026-12-07T00:00:00.000Z' }];
     for (const [index, id] of copies.entries()) {
       const source = items[0]!;
       const columns = ['organization_id', 'unit_id', 'space_id', 'item_type_id', 'workflow_id', 'state_id', 'title', 'confidentiality_level'];
       await pool.execute(`INSERT INTO law_work_items (work_item_id, process_id, ${columns.join(', ')}) VALUES (?, ?, ${columns.map(() => '?').join(', ')})`, [id, process.id, ...columns.map((column) => source[column])]);
-      const { code, at } = stored[index]!;
+      const { code, at } = linked[index]!;
       await pool.execute(`INSERT INTO law_task_movement_links (organization_id, unit_id, space_id, work_item_id, process_id, movement_key, movement_code, movement_at, linked_by_issuer, linked_by_subject)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...scope, source.space_id, id, process.id, `${code}:${at}`, code, at, lead.issuer, lead.subject]);
     }
@@ -63,7 +65,8 @@ integration('correção única dos horários do DataJud', { timeout: 30_000 }, (
     const corrected = await read();
     expect(corrected.consulted.entries.map((entry: { at: string | null }) => entry.at)).toEqual(['2026-12-10T17:00:00.000Z', '2026-12-10T20:00:00.000Z', null, null]);
     expect(corrected.consulted).toMatchObject({ hash: 'b'.repeat(64), news: 0 });
-    expect(corrected.links).toEqual([['51:2026-12-10T17:00:00.000Z', '2026-12-10T17:00:00.000Z'], ['51:2026-12-10T20:00:00.000Z', '2026-12-10T20:00:00.000Z'], ['60:2026-12-09', '2026-12-09']]);
+    expect(corrected.links).toEqual([['51:2026-12-10T17:00:00.000Z', '2026-12-10T17:00:00.000Z'], ['51:2026-12-10T20:00:00.000Z', '2026-12-10T20:00:00.000Z'], ['60:2026-12-09', '2026-12-09'],
+      ['61:2026-12-07', '2026-12-07'], ['61:2026-12-07T00:00:00.000Z', '2026-12-07T00:00:00.000Z']]);
     expect(corrected.origins).toEqual(['51:2026-12-10T17:00:00.000Z']);
 
     expect(await correctCourtTimesOnce(pool)).toEqual({ applied: false, consultations: 0, links: 0 });

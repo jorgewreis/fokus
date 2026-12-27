@@ -17,7 +17,7 @@ const correctedAt = (at: string, zone: string): string => (at.includes('T') ? co
 
 export type CourtTimeCorrection = { applied: boolean; consultations: number; links: number };
 type UnitRow = RowDataPacket & { organizationId: string; unitId: string; timeZone: string | null };
-type LinkRow = RowDataPacket & { spaceId: string; itemId: string; code: number; at: string };
+type LinkRow = RowDataPacket & { spaceId: string; itemId: string; code: number; at: string; processId: string };
 /** Tabela e coluna vêm só desta lista; nenhum valor externo entra no texto. */
 const LINKS = [{ table: 'law_task_movement_links', item: 'work_item_id' }, { table: 'law_expedition_movements', item: 'expedition_id' }] as const;
 
@@ -47,10 +47,17 @@ export async function correctCourtTimesOnce(pool: Pool): Promise<CourtTimeCorrec
           }
           for (const { table, item } of LINKS) {
             // O instante só anda para a frente (ou para trás) por igual: na ordem certa, nenhuma chave nova encontra outra ainda não corrigida.
-            const [found] = await connection.execute<LinkRow[]>(`SELECT space_id AS spaceId, ${item} AS itemId, movement_code AS code, movement_at AS at
+            const [found] = await connection.execute<LinkRow[]>(`SELECT space_id AS spaceId, ${item} AS itemId, movement_code AS code, movement_at AS at, process_id AS processId
               FROM ${table} WHERE organization_id = ? AND unit_id = ? AND movement_at LIKE '%T%' ORDER BY movement_at DESC FOR UPDATE`, scope);
             for (const link of found) {
               const at = correctedAt(link.at, zone);
+              // Meia-noite e "só o dia" eram chaves diferentes do mesmo andamento e podem estar em duas tarefas. A chave é única
+              // por processo: o segundo vínculo fica como está, em vez de impedir a partida.
+              if (table === 'law_task_movement_links') {
+                const [taken] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_task_movement_links
+                  WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND movement_key = ? LIMIT 1`, [...scope, link.processId, `${link.code}:${at}`]);
+                if (taken.length) continue;
+              }
               await connection.execute(`UPDATE ${table} SET movement_key = ?, movement_at = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND ${item} = ?`,
                 [`${link.code}:${at}`, at, ...scope, link.spaceId, link.itemId]);
               links += 1;
