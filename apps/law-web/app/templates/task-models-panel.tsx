@@ -8,6 +8,7 @@ import { LawApiError, lawSend } from '../../lib/law-api';
 import { lawQuery, spaceMembersQuery, useWorkspaces } from '../../lib/law-query';
 import { PRIORITIES, PRIORITY_NAMES, describeRule, draftFromVersion, emptyDraft, inputFromDraft, performerOf, validateModelDraft, type ModelDraft } from './task-model-form';
 import { PerformerField } from './performer-field';
+import { ControlListField } from './control-list-field';
 import { NumberTypeField } from './number-type-field';
 import { formatCourtDate } from '../../lib/dates';
 
@@ -145,6 +146,7 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
         {oldRules.length ? `Este modelo ainda distribui pelas regras antigas: ${oldRules.map((rule) => describeRule(rule, memberName)).join('; ')}.` : 'Este modelo ainda não diz quem faz a tarefa.'} Escolha o setor ou a pessoa e publique.</p>}
       <PerformerField spaceId={spaceId} name="task-model" value={draft.performer} isSignature={draft.isSignature} onChange={(performer) => set({ performer })} onSignature={(isSignature) => set({ isSignature })} />
       <NumberTypeField spaceId={spaceId} value={draft.numberTypeId} onChange={(numberTypeId) => set({ numberTypeId })} />
+      <ControlListField value={draft.controlListId} onChange={(controlListId) => set({ controlListId })} />
       <fieldset className="task-models__loose">
         <legend>Só quando a tarefa for avulsa</legend>
         <div className="task-models__grid">

@@ -855,6 +855,8 @@ test('shows the expeditions linked to the process in the detail (REI-857)', asyn
   await mockApi(page, {
     ...both,
     ...detailReads,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'person.read'] } },
+    [`GET /processes/${cnj}/control-records`]: { status: 200, body: { today: '2026-12-26', records: [{ id: 'r1', listId: 'l1', list: 'Monitoramento eletrônico', archived: false, personName: 'Davi Fictício', baseOn: '2026-09-01', nextReviewOn: '2026-11-30', closedOn: null, closeReason: null }] } },
     'GET /processes': { status: 200, body: { processes: items } },
     'GET /workspaces/space/expedition-list': { status: 200, body: {
       items: [
@@ -878,6 +880,9 @@ test('shows the expeditions linked to the process in the detail (REI-857)', asyn
   await expect(linked.getByText('Ofício 48/2026', { exact: true })).toBeVisible();
   await expect(linked).not.toContainText('Outra expedição');
   await expect(linked.getByRole('link', { name: 'Abrir em Expedições' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
+  const records = detail.getByRole('region', { name: 'Listas de controle do processo' });
+  await expect(records).toContainText('revisão vencida em 30/11/2026');
+  await expect(records.getByRole('link', { name: 'Monitoramento eletrônico' })).toHaveAttribute('href', '/expedicoes/listas?lista=l1');
 });
 
 test('shows open managerial deadlines for the process (REI-862)', async ({ page }) => {

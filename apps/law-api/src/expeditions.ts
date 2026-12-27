@@ -24,6 +24,7 @@ import { isSignatureTask, syncSignatureTask } from './signature-tasks.js';
 import { withdrawSignature, assertStillSigner } from './signatures.js';
 import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionAnswerLockedError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
 import { recordAudit } from './audit-log.js';
+import { enterControlList, type ControlEntryAnswer } from './control-entries.js';
 import { cancelNumbers, issuedNumbers, issueNumber, itemKey } from './document-numbers.js';
 export * from './expedition-errors.js';
 
@@ -977,7 +978,7 @@ export class ExpeditionService {
   }
 
   private async transitionOnce(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
-    claimsAllowed = false, numberSectorId?: string): Promise<void> {
+    claimsAllowed = false, numberSectorId?: string, control?: ControlEntryAnswer): Promise<void> {
     const connection = await this.pool.getConnection();
     try {
       await this.beginOnExpedition(connection, session, spaceId, workItemId);
@@ -1024,6 +1025,7 @@ export class ExpeditionService {
       }
       if (target.category === 'completed') {
         await issueNumber(connection, this.pool, session, role, spaceId, workItemId, numberSectorId);
+        await enterControlList(connection, this.pool, session, spaceId, workItemId, processes[0].processId, control);
       }
       if (leavingSignature) await withdrawSignature(connection, session, spaceId, workItemId);
       await connection.execute(`UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
@@ -1278,7 +1280,8 @@ export class ExpeditionService {
   }
 
   /** The signer's single click: records the signature made elsewhere and concludes the task. */
-  async completeSignature(session: LawSession, role: LawRole, spaceId: string, signatureId: string, numberSectorId?: string, claimsAllowed = false): Promise<void> {
+  async completeSignature(session: LawSession, role: LawRole, spaceId: string, signatureId: string, numberSectorId?: string, claimsAllowed = false,
+    control?: ControlEntryAnswer): Promise<void> {
     const scope = [session.tenant.organizationId, session.tenant.unitId, spaceId] as const;
     const [requests] = await this.pool.execute<Array<RowDataPacket & { workItemId: string }>>(`SELECT work_item_id AS workItemId
       FROM law_signature_requests WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND signature_id = ?
@@ -1298,6 +1301,7 @@ export class ExpeditionService {
       [session.issuer, session.subject, ...scope, signatureId]);
       if (!await this.moveItem(connection, session, spaceId, { ...item, stage: 'signed' }, 'completed')) throw new ExpeditionInvalidStateError();
       await issueNumber(connection, this.pool, session, role, spaceId, item.id, numberSectorId);
+      await enterControlList(connection, this.pool, session, spaceId, item.id, process.processId, control);
       await this.audit(connection, session, 'work.signature.completed', 'work_item', item.id,
         { signatureId, systemName: pending[0].systemName });
       await confirmExecutor(connection, session, spaceId, item.id, item.parentId);

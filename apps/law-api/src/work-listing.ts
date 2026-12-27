@@ -1,3 +1,4 @@
+import { pendingControlLists } from './control-entries.js';
 import { expeditionDocuments, issuedNumbers, itemKey, pendingNumbers } from './document-numbers.js';
 import { expeditionSteps, stepKey } from './expedition-executor.js';
 import { signatureTaskIds } from './signature-tasks.js';
@@ -279,6 +280,7 @@ export class WorkListingService {
     [day.start, day.start, day.end, ...ranking.columnValues, ...ranking.legalJoinValues, ...values]);
 
     const numbering = await pendingNumbers(this.pool, session, rows.map((row) => row.id));
+    const controlListOf = await pendingControlLists(this.pool, session, rows);
     const pageSpaces = [...new Set(rows.map((row) => row.spaceId))];
     const groupRows = new Map<string, TaskRow>();
     for (const row of rows) if (!groupRows.has(groupOf(row.spaceId, row.expeditionId))) groupRows.set(groupOf(row.spaceId, row.expeditionId), row);
@@ -325,6 +327,7 @@ export class WorkListingService {
           updatedAt: row.updatedAt.toISOString(),
           ranking: explainRanking(row, due.dueStatus, ranking.weights.legalPriorityCap),
           ...(numbering.has(row.id) ? { numbers: numbering.get(row.id)! } : {}),
+          ...(controlListOf(row) ? { controlList: controlListOf(row)! } : {}),
           document: documentOf(issued.get(itemKey(row.spaceId, row.id)), row.expeditionId ? documents.get(itemKey(row.spaceId, row.expeditionId)) : undefined),
         };
       }),

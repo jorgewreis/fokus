@@ -63,6 +63,7 @@ const board = (numbering: object, after: object): Replies => {
     ...signedIn,
     'GET /workspaces/space/tasks': { status: 200, body: { ...list, items: [task] } },
     'GET /workspaces/space/task-catalog': { status: 200, body: { workflow: { stages: [{ code: 'open', name: 'Aberta', terminal: false }, { code: 'completed', name: 'Concluída', terminal: true }] }, taskTypes: [] } },
+    'GET /workspaces/space/work-items/draft/control-entry': { status: 200, body: { control: null } },
     'GET /workspaces/space/work-items/draft/number': () => ({ status: 200, body: { numbering: done ? after : numbering } }),
     'PATCH /workspaces/space/work-items/draft/stage': () => { done = true; return { status: 204 }; },
   };

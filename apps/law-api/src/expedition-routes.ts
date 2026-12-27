@@ -1,7 +1,8 @@
 /** Rotas HTTP das expedições, separadas do serviço (REI-777). Permissão e erros declarados na rota (etapa 3 do plano de 12/12). */
+import { mayEnterControlList } from './control-entries.js';
 import type { Pool } from 'mysql2/promise';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { lawExpeditionRegistrationSchema, lawExpeditionTemplateRegistrationSchema, lawStandaloneTaskRegistrationSchema, lawExpeditionSchema, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplateRegistration, type LawExpeditionTemplateVersionInput, type LawDeadlineRule, LAW_DEADLINE_RULES, type LawStandaloneTaskRegistration, lawCancellationSchema, lawExpeditionUpdateSchema, lawExpeditionTaskAdditionSchema, type LawExpeditionTaskAddition, lawWorkTaskUpdateSchema, type LawCancellation, type LawExpeditionUpdate, type LawWorkTaskUpdate } from '@fokus/contracts';
+import { lawControlEntrySchema, type LawControlEntry, lawExpeditionRegistrationSchema, lawExpeditionTemplateRegistrationSchema, lawStandaloneTaskRegistrationSchema, lawExpeditionSchema, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplateRegistration, type LawExpeditionTemplateVersionInput, type LawDeadlineRule, LAW_DEADLINE_RULES, type LawStandaloneTaskRegistration, lawCancellationSchema, lawExpeditionUpdateSchema, lawExpeditionTaskAdditionSchema, type LawExpeditionTaskAddition, lawWorkTaskUpdateSchema, type LawCancellation, type LawExpeditionUpdate, type LawWorkTaskUpdate } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission, type AuthorizationSnapshot } from './authorization.js';
 import { SignerNotFoundError, SignerNoLongerEligibleError } from './signatures.js';
@@ -184,16 +185,16 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     if (!history) return reply.code(404).send({ error: 'work_item_not_found' });
     return history;
   });
-  app.patch<{ Params: ItemParams; Body: { stage: string; numberSectorId?: string } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
+  app.patch<{ Params: ItemParams; Body: { stage: string; numberSectorId?: string; controlEntry?: LawControlEntry } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
     schema: { params: itemParams, body: { type: 'object', additionalProperties: false, required: ['stage'], properties: {
       stage: { type: 'string', minLength: 1, maxLength: 80 },
-      numberSectorId: { type: 'string', minLength: 1, maxLength: 64 },
+      numberSectorId: { type: 'string', minLength: 1, maxLength: 64 }, controlEntry: lawControlEntrySchema,
     } } },
     config: { permission: 'work.update' },
   }, async (request, reply) => {
     const { session, authorization } = lawContext(request);
     await service.transitionTask(session, authorization.role, request.params.spaceId, request.params.workItemId, request.body.stage,
-      Boolean(authorization.policies.assignment_changes_enabled), request.body.numberSectorId);
+      Boolean(authorization.policies.assignment_changes_enabled), request.body.numberSectorId, { ...(request.body.controlEntry ? { entry: request.body.controlEntry } : {}), allowed: mayEnterControlList(authorization) });
     return reply.code(204).send();
   });
 
@@ -208,8 +209,8 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     return reply.code(204).send();
   });
 
-  app.post<{ Params: { spaceId: string; signatureId: string }; Body: { numberSectorId?: string } | null | undefined }>('/workspaces/:spaceId/signatures/:signatureId/completion', {
-    schema: { body: { type: ['object', 'null'], additionalProperties: false, properties: { numberSectorId: { type: 'string', minLength: 1, maxLength: 64 } } }, params: { type: 'object', additionalProperties: false, required: ['spaceId', 'signatureId'], properties: {
+  app.post<{ Params: { spaceId: string; signatureId: string }; Body: { numberSectorId?: string; controlEntry?: LawControlEntry } | null | undefined }>('/workspaces/:spaceId/signatures/:signatureId/completion', {
+    schema: { body: { type: ['object', 'null'], additionalProperties: false, properties: { numberSectorId: { type: 'string', minLength: 1, maxLength: 64 }, controlEntry: lawControlEntrySchema } }, params: { type: 'object', additionalProperties: false, required: ['spaceId', 'signatureId'], properties: {
       spaceId: { type: 'string', minLength: 1, maxLength: 64 }, signatureId: { type: 'string', minLength: 1, maxLength: 64 },
     } } },
     // A assinatura é a peça pedida: um item de trabalho ausente responde como assinatura ausente.
@@ -217,7 +218,7 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
   }, async (request, reply) => {
     const { session, authorization } = lawContext(request);
     await service.completeSignature(session, authorization.role, request.params.spaceId, request.params.signatureId, request.body?.numberSectorId,
-      Boolean(authorization.policies.assignment_changes_enabled));
+      Boolean(authorization.policies.assignment_changes_enabled), { ...(request.body?.controlEntry ? { entry: request.body.controlEntry } : {}), allowed: mayEnterControlList(authorization) });
     return reply.code(204).send();
   });
 

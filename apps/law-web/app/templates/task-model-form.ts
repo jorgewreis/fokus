@@ -16,6 +16,8 @@ export interface ModelDraft {
   deadlineRule?: LawDeadlineRule;
   /** Tipo de documento que a tarefa numera ao ser concluída. */
   numberTypeId?: string;
+  /** Lista de controle que a conclusão alimenta. */
+  controlListId?: string;
 }
 
 export const emptyDraft = (): ModelDraft => ({ name: '', points: '1', minimumPriority: 'low', maximumDays: '10', overdueDaysPerLevel: '5', performer: noPerformer, isSignature: false });
@@ -32,6 +34,7 @@ export const draftFromVersion = (name: string, version: LawTaskModelVersion): Mo
   overdueDaysPerLevel: String(version.overdueDaysPerLevel), performer: performerOf(version) ?? noPerformer, isSignature: Boolean(version.isSignature),
   ...(version.deadlineRule && version.deadlineRule !== 'CPP_798' ? { deadlineRule: version.deadlineRule } : {}),
   ...(version.numberTypeId ? { numberTypeId: version.numberTypeId } : {}),
+  ...(version.controlListId ? { controlListId: version.controlListId } : {}),
 });
 
 export type DraftProblem = string | null;
@@ -60,6 +63,7 @@ export function inputFromDraft(draft: ModelDraft): LawTaskModelInput {
     maximumDays: Number(draft.maximumDays), overdueDaysPerLevel: Number(draft.overdueDaysPerLevel), isSignature: draft.isSignature,
     ...(draft.deadlineRule ? { deadlineRule: draft.deadlineRule } : {}),
     ...(draft.numberTypeId ? { numberTypeId: draft.numberTypeId } : {}),
+    ...(draft.controlListId ? { controlListId: draft.controlListId } : {}),
     ...performerInput(draft.performer),
   };
 }

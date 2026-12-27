@@ -5,6 +5,7 @@ import { LawApiError } from '../../../lib/law-api';
 const failures: Record<string, string> = {
   control_list_name_taken: 'Já existe uma lista com esse nome, ativa ou arquivada.',
   control_list_custody_exists: 'A unidade já tem uma lista de réus presos ativa.',
+  control_list_in_use: 'Um modelo de tarefa em uso, ou uma tarefa ainda aberta, inclui nesta lista. Tire a lista do modelo, em Modelos, e conclua as tarefas abertas antes de arquivá-la.',
   control_list_archived: 'A lista foi arquivada. Atualize a página.',
   control_list_not_found: 'A lista não existe mais. Atualize a página.',
   invalid_control_list: 'Confira a lista: nomes de coluna não se repetem, coluna de opção tem ao menos duas opções e é preciso ao menos um motivo de encerramento.',
