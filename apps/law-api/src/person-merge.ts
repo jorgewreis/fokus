@@ -449,11 +449,19 @@ export class PersonMergeService {
         await insertRow(connection, 'law_process_people', link, true);
       }
 
-      // Prisões e registros de listas de controle que passaram voltam; os criados depois ficam com a que ficou.
+      // Prisões e registros de listas de controle que passaram voltam. Os criados depois acompanham o vínculo com o processo: se ele volta,
+      // voltam com ele, ou a prisão ficaria ativa sem réu vinculado para encerrá-la. Os demais ficam com a que ficou.
       for (const [table, column, ids] of [['law_person_custodies', 'custody_id', snapshot.custodies], ['law_control_list_records', 'record_id', snapshot.controlRecords]] as const) {
         for (const id of ids ?? []) {
           await connection.execute(`UPDATE ${table} SET person_id = ? WHERE organization_id = ? AND unit_id = ? AND ${column} = ? AND person_id = ?`,
             [absorbedId, ...tenant, id, survivorId]);
+        }
+      }
+      for (const table of ['law_person_custodies', 'law_control_list_records'] as const) {
+        for (const processId of snapshot.movedProcesses) {
+          await connection.execute(`UPDATE ${table} SET person_id = ? WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND process_id = ?
+              AND created_at >= (SELECT merged_at FROM law_person_merges WHERE organization_id = ? AND unit_id = ? AND merge_id = ?)`,
+          [absorbedId, ...tenant, survivorId, processId, ...tenant, mergeId]);
         }
       }
       if (snapshot.custodies?.length || snapshot.movedProcesses.length) {

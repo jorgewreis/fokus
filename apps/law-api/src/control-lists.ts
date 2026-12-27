@@ -213,7 +213,9 @@ export class ControlListService {
         if (dup(error)) throw new ControlRecordDuplicateError();
         throw error;
       }
-      await this.log(connection, session, id, 'included', [{ label: 'Motivo da inclusão', before: null, after: clean(input.reason) }, { label: 'Data-base', before: null, after: shown(input.baseOn) }], listId);
+      // Os valores iniciais entram no histórico: a coluna pode ser retirada da lista depois.
+      const filled = list.fields.filter((field) => (values[field.id] ?? null) !== null).map((field) => ({ label: field.label, before: null, after: shown(values[field.id]) }));
+      await this.log(connection, session, id, 'included', [{ label: 'Motivo da inclusão', before: null, after: clean(input.reason) }, { label: 'Data-base', before: null, after: shown(input.baseOn) }, ...filled], listId);
     });
     return this.record(session, role, listId, id);
   }

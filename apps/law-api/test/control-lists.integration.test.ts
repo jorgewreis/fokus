@@ -172,6 +172,8 @@ integration('réu preso e listas de controle', { timeout: 60_000 }, () => {
     await lists.close(server, 'server', list.id, record.id, { closedOn: today, reason: 'Revogação' });
     expect((await lists.records(server, 'server', list.id, { status: 'closed' })).items).toMatchObject([{ id: record.id, closeReason: 'Revogação' }]);
     expect((await lists.history(server, 'server', list.id, record.id)).events.map((event) => event.action).sort()).toEqual(['closed', 'included', 'updated', 'updated']);
+    const included = (await lists.history(server, 'server', list.id, record.id)).events.find((event) => event.action === 'included')!;
+    expect(included.changes.map((change) => change.after)).toEqual(['Decisão', expect.any(String), 'Urbana']);
     await lists.setArchived(lead, 'lead', list.id, true);
     await expect(lists.include(server, 'server', list.id, input)).rejects.toBeInstanceOf(ControlListArchivedError);
     expect((await lists.lists(server, 'server')).map((item) => item.name)).toEqual(['Réus presos']);
@@ -194,7 +196,12 @@ integration('réu preso e listas de controle', { timeout: 60_000 }, () => {
     const merge = await merges.merge(lead, ids['Ana Repetida']!, { absorbedId: ids['Ana Fictícia']!, reason: 'Cadastro repetido' });
     expect(merge.moved).toMatchObject({ custodies: expect.any(Number) as number });
     expect(await codes(b)).toEqual(['detained_elsewhere']);
+    // Prisão registrada depois da unificação, em processo cujo vínculo volta ao desfazer: volta com ele e pode ser encerrada.
+    await custodies.create(lead, ids[a]!, ids['Ana Repetida']!, { origin: 'process', type: 'temporary', startedOn: today });
     await merges.undo(lead, merge.id);
+    const restored = await custodies.read(lead, 'lead', ids[a]!, ids['Ana Fictícia']!);
+    expect(restored.situation).toBe('detained');
+    await custodies.end(lead, ids[a]!, ids['Ana Fictícia']!, restored.custodies.find((item) => item.origin === 'process' && !item.endedOn)!.id, { endedOn: today, reason: 'release' });
     expect(await codes(b)).toEqual([]);
     expect((await custodies.read(lead, 'lead', ids[secretProcess]!, ids['Ana Fictícia']!)).situation).toBe('detained');
     // Quem tem prisão no histórico não sai do cadastro, mesmo sem vínculo com processo.
