@@ -58,6 +58,20 @@
 .ag-form { display: grid; gap: 12px; }
 .ag-dates { display: grid; align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .ag-dates .permissions-field { align-content: start; }
+.ag-dates input[readonly] { cursor: pointer; }
+/* Calendário das telas de toque: cada dia com 44 px de altura para o dedo. */
+.ag-picker { box-sizing: border-box; width: min(360px, calc(100% - 24px)); max-width: none; max-height: calc(100% - 24px); padding: 14px; color: var(--law-ink); border: 1px solid var(--law-border); border-radius: var(--law-radius-xl); background: var(--law-surface); }
+.ag-picker::backdrop { background: light-dark(#10182866, oklch(0.1 0.02 263.4 / 0.6)); }
+.ag-picker-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.ag-picker-head h2 { margin: 0; font-size: 15px; }
+.ag-picker-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; margin-bottom: 12px; }
+.ag-picker-weekday { padding: 4px 0; color: var(--law-ink-soft); font-size: 11px; text-align: center; }
+.ag-picker :is(.ag-picker-head, .ag-picker-grid) button { min-width: 0; height: 44px; padding: 0; border: 1px solid transparent; border-radius: var(--law-radius-md); background: none; color: var(--law-primary); font: inherit; font-size: 15px; cursor: pointer; }
+.ag-picker .ag-picker-head button { width: 44px; font-size: 20px; }
+.ag-picker .ag-picker-grid button[aria-current='date'] { border-color: var(--law-primary); }
+.ag-picker .ag-picker-grid button[aria-pressed='true'] { background: var(--law-primary); color: var(--law-surface); }
+.ag-picker :is(.ag-picker-head, .ag-picker-grid) button:disabled { color: var(--law-ink-soft); opacity: .4; cursor: not-allowed; }
+.ag-picker .ag-picker-grid button:disabled { text-decoration: line-through; }
 .ag-dates .panel-error { color: var(--law-alert-error-ink); font-size: 12.5px; }
 .ag-form textarea { width: 100%; font: inherit; border: 1px solid light-dark(#DCD6E6, oklch(0.342 0.028 250)); border-radius: var(--law-radius-md); padding: 6px 8px; background: light-dark(#fff, oklch(0.262 0.028 250)); }
 /* Excluir fica longe de Salvar. */

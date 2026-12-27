@@ -296,6 +296,49 @@ test('says at once when the end comes before the start or the start before today
   await expect.poll(() => calls.find((call) => call.key === 'POST /agenda/events')?.body).toMatchObject({ startsOn: '2026-12-21', endsOn: '2026-12-22' });
 });
 
+test.describe('em tela de toque', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 740 } });
+
+  test('opens a calendar where the refused days cannot be tapped', async ({ page }) => {
+    const calls = await mockApi(page, replies(manager));
+    await page.goto('/sistema/agenda');
+    await page.getByRole('button', { name: 'Novo evento' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Novo evento' });
+    await dialog.getByLabel('Descrição').fill('Evento sintético');
+    await dialog.getByRole('button', { name: 'Salvar evento' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('Escolha a data de início.');
+
+    const field = (name: string) => dialog.getByRole('textbox', { name });
+    const day = (name: string) => page.getByRole('button', { name, exact: false });
+    await field('Início').tap();
+    const start = page.getByRole('dialog', { name: 'Escolher o início' });
+    await expect(start.getByRole('button', { name: 'Mês anterior' })).toBeDisabled();
+    await expect(day('10 de dezembro de 2026')).toBeDisabled();
+    await expect(day('11 de dezembro de 2026')).toBeEnabled();
+    await day('21 de dezembro de 2026').tap();
+    await expect(start).toHaveCount(0);
+    await expect(field('Início')).toHaveValue('2026-12-21');
+
+    // Esc fecha só o calendário, e o formulário continua como estava.
+    await field('Fim').tap();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Escolher o fim' })).toHaveCount(0);
+    await expect(field('Início')).toHaveValue('2026-12-21');
+    await field('Fim').tap();
+    await expect(day('20 de dezembro de 2026')).toBeDisabled();
+    await day('22 de dezembro de 2026').tap();
+    await expect(field('Fim')).toHaveValue('2026-12-22');
+
+    // O início passa do fim: o fim vai junto, e nunca sobra um período invertido.
+    await field('Início').tap();
+    await day('30 de dezembro de 2026').tap();
+    await expect(field('Fim')).toHaveValue('2026-12-30');
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Salvar evento' }).click();
+    await expect.poll(() => calls.find((call) => call.key === 'POST /agenda/events')?.body).toMatchObject({ startsOn: '2026-12-30', endsOn: '2026-12-30' });
+  });
+});
+
 test('limits the own-absence request to today onward', async ({ page }) => {
   await mockApi(page, { ...replies(reader), 'GET /agenda/absence-requests': { status: 200, body: [] } });
   await page.goto('/sistema/agenda');
