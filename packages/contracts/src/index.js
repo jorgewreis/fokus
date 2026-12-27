@@ -2434,6 +2434,27 @@ export const lawControlListDetaineeSchema = {
     restrictedActive: { type: 'boolean' }, nextReviewOn: nullableOf(civilDateSchema),
   },
 };
+/** As propriedades ficam fora das alternativas: o Fastify retira o que a primeira não conhece, e a segunda nunca seria aceita. */
+export const lawControlEntrySchema = {
+  type: 'object', additionalProperties: false,
+  properties: {
+    personIds: { type: 'array', minItems: 1, maxItems: 50, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 64 } }, baseOn: civilDateSchema, values: controlListValuesSchema,
+    skipReason: customText(200),
+  },
+  oneOf: [{ required: ['personIds', 'baseOn', 'values'] }, { required: ['skipReason'] }],
+};
+export const lawControlEntryPreviewSchema = { type: 'object', additionalProperties: false, required: ['control'], properties: { control: nullableOf({
+  type: 'object', additionalProperties: false, required: ['list', 'entered', 'today', 'cnj', 'people'], properties: {
+    list: { type: 'object', additionalProperties: false, required: ['id', 'name', 'reviewDays', 'fields'], properties: {
+      id: { type: 'string' }, name: { type: 'string' }, reviewDays: lawControlListSchema.properties.reviewDays, fields: lawControlListSchema.properties.fields } },
+    entered: { type: 'boolean' }, today: civilDateSchema, cnj: { type: 'string' },
+    people: nullableOf({ type: 'array', items: { type: 'object', additionalProperties: false, required: ['personId', 'fullName', 'role', 'active'], properties: {
+      personId: { type: 'string' }, fullName: { type: 'string' }, role: { type: 'string' }, active: { type: 'boolean' } } } }),
+  } }) } };
+export const lawProcessControlRecordsSchema = { type: 'object', additionalProperties: false, required: ['today', 'records'], properties: { today: civilDateSchema, records: { type: 'array', items: {
+  type: 'object', additionalProperties: false, required: ['id', 'listId', 'list', 'archived', 'personName', 'baseOn', 'nextReviewOn', 'closedOn', 'closeReason'], properties: {
+    id: { type: 'string' }, listId: { type: 'string' }, list: { type: 'string' }, archived: { type: 'boolean' }, personName: { type: 'string' }, baseOn: civilDateSchema,
+    nextReviewOn: nullableOf(civilDateSchema), closedOn: nullableOf(civilDateSchema), closeReason: nullableOf({ type: 'string' }) } } } } };
 const controlListPage = (item) => ({ type: 'object', additionalProperties: false, required: ['list', 'total', 'page', 'pageSize', 'today', 'items'], properties: {
   list: lawControlListSchema, total: { type: 'integer' }, page: { type: 'integer' }, pageSize: { type: 'integer' }, today: civilDateSchema, items: { type: 'array', items: item } } });
 export const lawControlListRecordsSchema = controlListPage(lawControlListRecordSchema);

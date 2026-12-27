@@ -1,6 +1,7 @@
 /** Rotas HTTP de processos, pessoas-réu e consultas (REI-777: separadas do serviço). */
 import type { Pool } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
+import { registerControlEntryRoutes } from './control-entries.js';
 import { registerSectorMoveRoutes } from './sector-moves.js';
 import { registerProcessPeopleRoutes } from './process-people.js';
 import { isValidCnjNumber, isLawProcessRegistration, isLawProcessUpdate, LAW_LEGAL_PRIORITY_CODES, lawConsultationHealthSchema, lawProcessDailySeriesSchema, lawProcessDefendantRegistrationSchema, lawProcessDefendantSchema, lawProcessHistorySchema, lawProcessListSchema, lawProcessSummarySchema, LAW_PROCESS_UNIT_SITUATIONS, lawProcessSituationInputSchema, lawProcessRegistrationSchema, lawProcessUpdateSchema, lawProcessSchema, type LawLegalPriorityCode, type LawProcessDefendantRegistration, type LawProcessRegistration, type LawProcessUpdate } from '@fokus/contracts';
@@ -255,6 +256,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     return reply.code(201).send(await defendants.add(session, process.id, request.body));
   });
 
+  registerControlEntryRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
   registerProcessPeopleRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
 
   app.get<{ Params: { cnj: string } }>('/processes/:cnj', {

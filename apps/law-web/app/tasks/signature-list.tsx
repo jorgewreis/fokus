@@ -11,12 +11,15 @@ import {
   signatureStageModel,
   type SignatureListSource,
 } from './signature-stage-model';
-import { CompletionDialog } from './completion-dialog';
+import { controlEntryRefusals, numberRefusals } from './signature-refusals';
+import { CompletionDialog, type CompletionAnswer } from './completion-dialog';
 import './signature-list.css';
 import { formatCourtDate } from '../../lib/dates';
 
 
 const failures: Record<string, string> = {
+  ...numberRefusals,
+  ...controlEntryRefusals,
   signature_closed: 'a pendência já não está aberta',
   signer_not_eligible: 'só uma magistrada ativa da unidade conclui a assinatura',
   signature_not_found: 'a pendência não foi encontrada',
@@ -121,13 +124,13 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
     }
   }
 
-  async function sign(item: SignatureListSource, numberSectorId?: string) {
+  async function sign(item: SignatureListSource, answer?: CompletionAnswer) {
     setSigning(item.id);
     setMessage('');
     try {
       // Com todos os espaços na lista (REI-830), a baixa vai para o espaço da própria assinatura.
       const target = isAllSpaces(spaceId) ? spaceBase(item.spaceId) : base;
-      await lawSend('POST', `${target}/signatures/${encodeURIComponent(item.id)}/completion`, numberSectorId ? { numberSectorId } : undefined);
+      await lawSend('POST', `${target}/signatures/${encodeURIComponent(item.id)}/completion`, answer && Object.keys(answer).length ? answer : undefined);
       setNumbering(null);
       const closedAt = new Date().toISOString();
       setRegistered((current) => [
@@ -141,8 +144,8 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
       ]);
       setMessage(`Baixa registrada em “${shortTaskTitle(item.title)}”. A peça permanece só no sistema de origem.`);
     } catch (error) {
-      // Quem escolhe o setor só é perguntado quando a tarefa assinada também gera o número do documento.
-      if (!numberSectorId && error instanceof LawApiError && error.code === 'number_sector_required') { setNumbering(item); return; }
+      // Só há pergunta quando a tarefa assinada também gera o número do documento ou alimenta uma lista de controle.
+      if (!answer && error instanceof LawApiError && ['number_sector_required', 'control_entry_required'].includes(error.code)) { setNumbering(item); return; }
       setMessage(`“${shortTaskTitle(item.title)}” não recebeu baixa: ${reason(error)}.`);
     } finally {
       setSigning('');
@@ -155,9 +158,9 @@ export function SignatureList({ spaceId, items, failed, canSign, canConfigure, o
       <p className="task-muted">{SIGNATURE_DISCLAIMER} Depois de assinar lá, dê baixa aqui.</p>
       <p role="status" className="signature-area__message">{message}</p>
       {returning && <ReturnDialog title={returning.title} saving={Boolean(signing)} onCancel={() => setReturning(null)} onSubmit={(reason) => void giveBack(reason)} />}
-      {numbering && <CompletionDialog title={numbering.title} saving={Boolean(signing)} problem={null}
+      {numbering && <CompletionDialog title={numbering.title} saving={Boolean(signing)} problem={message || null}
         numbered={{ spaceId: isAllSpaces(spaceId) ? numbering.spaceId ?? spaceId : spaceId, taskId: numbering.workItemId }}
-        onCancel={() => setNumbering(null)} onSubmit={(sectorId) => void sign(numbering, sectorId)} />}
+        onCancel={() => { setNumbering(null); setMessage(''); }} onSubmit={(answer) => void sign(numbering, answer)} />}
       {failed && (
         <div role="alert"><p>Não foi possível carregar as assinaturas.</p><Button action="retry" onClick={onRetry}>Tentar novamente</Button></div>
       )}
