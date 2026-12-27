@@ -35,6 +35,16 @@ function verify(manifest) {
     assert.deepEqual(fs.readdirSync(CACHE).sort(), manifest.files.map(row => row.key).sort());
     assert.equal(sha(fs.readFileSync(path.join(REPORT, 'instrument-sans-OFL.txt'))), manifest.license.sha256);
 }
+/** Falha passageira do servidor externo não reprova a validação; resposta definitiva (como 404) não é repetida. */
+async function fetchWithRetry(fetcher, url, options) {
+    for (let attempt = 1; ; attempt += 1) {
+        try {
+            const response = await fetcher(url, {...options, redirect:'error', signal:AbortSignal.timeout(60000)});
+            if (response.ok || attempt === 4 || (response.status < 500 && response.status !== 429)) return response;
+        } catch (error) { if (attempt === 4) throw error; }
+        await new Promise(resolve => setTimeout(resolve, attempt * 5000));
+    }
+}
 async function setup() {
     assert.equal(process.env.RELEASE_FONT_SETUP, '1', 'Only the download/setup stage may fetch fonts');
     // A warm inherited cache must not masquerade as a reproducible fresh download.
@@ -47,7 +57,7 @@ async function setup() {
     globalThis.fetch = async (input, options = {}) => {
         const url = String(input instanceof Request ? input.url : input);
         assert.ok(allowedFontUrl(url), 'Unreviewed font URL: ' + url);
-        const response = await originalFetch(url, {...options, redirect:'error', signal:AbortSignal.timeout(60000)});
+        const response = await fetchWithRetry(originalFetch, url, options);
         assert.ok(response.ok, 'Font HTTP status ' + response.status);
         const bytes = Buffer.from(await response.clone().arrayBuffer());
         rows.set(url, {url, key:cacheKey(url, url === CSS_URL), bytes:bytes.length, sha256:sha(bytes)});
@@ -57,7 +67,7 @@ async function setup() {
         const { build } = await import('vite');
         await build({root:ROOT}); // Preparatory only; never counted as the offline build gate.
     } finally { globalThis.fetch = originalFetch; }
-    const response = await originalFetch(LICENSE_URL, {redirect:'error', signal:AbortSignal.timeout(60000)});
+    const response = await fetchWithRetry(originalFetch, LICENSE_URL, {});
     assert.ok(response.ok, 'Official license fetch failed');
     const license = Buffer.from(await response.arrayBuffer());
     assert.ok(license.toString().includes('Copyright 2022 The Instrument Sans Project Authors'));

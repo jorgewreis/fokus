@@ -78,6 +78,7 @@ class ProductionSecurityHardeningTest extends TestCase
         $this->assertGreaterThan(50, $checked);
         $this->assertSame([
             'api/integrations/usage',
+            'api/internal/law/datajud/search',
             'api/internal/law/people/invitations',
             'api/internal/law/people/registrations',
             'api/internal/law/units/profile',
@@ -103,7 +104,7 @@ class ProductionSecurityHardeningTest extends TestCase
         app()->instance('env', 'local');
         Config::set('services.law_api.service_secret', str_repeat('s', 40));
 
-        foreach (['people/registrations', 'people/invitations', 'units/profile'] as $path) {
+        foreach (['people/registrations', 'people/invitations', 'units/profile', 'datajud/search'] as $path) {
             $this->postJson('/api/internal/law/'.$path, [])->assertUnauthorized();
         }
     }

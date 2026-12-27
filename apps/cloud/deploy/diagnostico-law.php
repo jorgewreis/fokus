@@ -87,7 +87,26 @@ try {
     $queues = $linked === [] ? null : app(LawUnitConsultations::class)->forUnits(array_slice($linked, 0, LawUnitConsultations::MAX_UNITS));
     echo '   rotina de consultas ativa no Law: '.($queues === null ? 'nenhuma unidade para perguntar' : (is_bool($queues['worker_enabled']) ? $yes($queues['worker_enabled']) : 'sem resposta').'; esperando: '
         .array_sum(array_column($queues['units'], 'waiting')).'; com falha: '.array_sum(array_column($queues['units'], 'failed')))."\n";
-    echo '   chave do DataJud no Cloud: '.$yes(! empty(config('services.datajud.api_key')))."\n";
+    // Busca vazia, com número que não existe: só diz se o CNJ aceita a chave. A chave nunca aparece aqui.
+    $probe = static function (string $key): string {
+        try {
+            return (string) Http::connectTimeout(5)->timeout(40)->acceptJson()->withHeaders(['Authorization' => 'APIKey '.$key])
+                ->post(rtrim((string) config('services.datajud.base_url'), '/').'/api_publica_tjba/_search', ['size' => 0, 'query' => ['match' => ['numeroProcesso' => str_repeat('0', 20)]]])->status();
+        } catch (Throwable) {
+            return 'sem resposta';
+        }
+    };
+    $configured = trim((string) config('services.datajud.api_key'));
+    echo '   chave do DataJud gravada no Cloud: '.($configured === '' ? 'não' : 'sim; busca vazia com ela: '.$probe($configured))."\n";
+    try {
+        $page = Http::connectTimeout(5)->timeout(20)->get('https://datajud-wiki.cnj.jus.br/api-publica/acesso/');
+        $published = preg_match('~Authorization:\s*APIKey\s*(?:<[^>]*>\s*)*([A-Za-z0-9+/_-]{20,200}={0,2})\s*<~', $page->body(), $match) === 1 ? $match[1] : null;
+        $began = microtime(true);
+        echo '   página do CNJ com a chave vigente: '.$page->status().'; chave encontrada: '.$yes($published !== null)
+            .($published === null ? '' : '; igual à gravada: '.$yes($published === $configured).'; busca vazia com ela: '.$probe($published).' (esperado 200), em '.round(microtime(true) - $began, 1).' s')."\n";
+    } catch (Throwable) {
+        echo "   página do CNJ com a chave vigente: sem resposta\n";
+    }
     if ($origin !== null) {
         echo '   página pública de entrada do suporte: '.$status('GET', $origin.'/auth/support')." (esperado 200)\n";
     }

@@ -7,6 +7,7 @@ use App\Mail\FokusLawSystemMail;
 use App\Models\User;
 use App\Services\LawAccessLifecycle;
 use App\Services\LawAuthorizationService;
+use App\Services\LawDatajudSearch;
 use App\Services\LawUnitDeliveries;
 use App\Services\LawUnitProjection;
 use App\Services\LawUnitSummaryProjection;
@@ -14,6 +15,7 @@ use App\Services\PrefixedUlid;
 use App\Support\LawInternalSignature;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -769,6 +771,87 @@ class LawPermissionsTest extends TestCase
 
             return $sent['public_name'] === 'Vara Sintética' && $sent['city'] === 'Cidade Sintética' && $sent['contact'] === null;
         });
+    }
+
+    public function test_law_service_reads_datajud_with_the_key_kept_in_the_cloud(): void
+    {
+        $this->configureLawService();
+        config(['services.datajud.api_key' => 'chave-de-teste', 'services.datajud.base_url' => 'https://datajud.test']);
+        $path = '/api/internal/law/datajud/search';
+        $number = '05001234520238050001';
+        $record = ['classe' => ['codigo' => 283, 'nome' => 'Ação Penal'], 'movimentos' => [['codigo' => 581, 'nome' => 'Juntada', 'dataHora' => '2026-11-30T10:00:00.000Z']]];
+        Http::fake(['datajud.test/*' => Http::sequence()
+            ->push(['timed_out' => false, '_shards' => ['failed' => 0], 'hits' => ['hits' => [['_id' => 'interno', '_source' => $record]]]])
+            ->push(['hits' => ['hits' => []]])
+            ->push([], 429)
+            ->push(['timed_out' => true, 'hits' => ['hits' => []]])
+            ->push(['hits' => ['hits' => [null]]])
+            ->push(['hits' => ['hits' => [['_id' => 'sem-registro']]]])]);
+
+        $this->signedLawServicePost($path, ['process_number' => $number])->assertOk()->assertExactJson(['hits' => ['hits' => [['_source' => $record]]]]);
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://datajud.test/api_publica_tjba/_search'
+            && $request->hasHeader('Authorization', 'APIKey chave-de-teste') && $request->data()['query']['match']['numeroProcesso'] === $number);
+        $this->signedLawServicePost($path, ['process_number' => $number])->assertOk()->assertExactJson(['hits' => ['hits' => []]]);
+        foreach ([429, 502, 502, 502] as $status) {
+            $this->signedLawServicePost($path, ['process_number' => $number])->assertStatus($status);
+        }
+
+        $this->signedLawServicePost($path, ['process_number' => '123'])->assertUnprocessable();
+        $this->postJson($path, ['process_number' => $number])->assertUnauthorized();
+        Http::assertSentCount(6);
+    }
+
+    public function test_datajud_follows_the_court_of_the_unit_and_renews_the_public_key_by_itself(): void
+    {
+        $this->configureLawService();
+        config(['services.datajud.api_key' => 'chave-antiga', 'services.datajud.base_url' => 'https://datajud.test', 'services.datajud.key_page_url' => 'https://wiki.test/acesso/']);
+        $path = '/api/internal/law/datajud/search';
+        $current = str_repeat('Nova', 14).'==';
+        $record = ['classe' => ['codigo' => 283]];
+        $page = '<p>utilize o formato "Authorization: APIKey <!-- -->[Chave Pública]<!-- -->"</p><li>Authorization: APIKey <strong>'.$current.'</strong></li>';
+        $sent = [];
+        Http::fake(function ($request) use (&$sent, &$page, $current, $record) {
+            if ($request->url() === 'https://wiki.test/acesso/') {
+                $sent[] = 'pagina';
+
+                return Http::response($page);
+            }
+            $sent[] = basename(dirname($request->url()));
+            if (! $request->hasHeader('Authorization', 'APIKey '.$current)) {
+                return Http::response([], 401);
+            }
+
+            return Http::response(['hits' => ['hits' => str_contains($request->url(), 'trf1') ? [['_source' => $record]] : []]]);
+        });
+        $found = ['hits' => ['hits' => [['_source' => $record]]]];
+
+        // O tribunal da unidade vem primeiro; sem o processo nele, vale o que o número indica. A chave recusada é trocada sozinha.
+        $this->signedLawServicePost($path, ['process_number' => '10016228320244013301', 'court' => 'Tribunal de Justiça do Estado da Bahia'])->assertOk()->assertExactJson($found);
+        $this->assertSame(['api_publica_tjba', 'pagina', 'api_publica_tjba', 'api_publica_trf1'], $sent);
+        $sent = [];
+        $this->signedLawServicePost($path, ['process_number' => '05001234520238050001', 'court' => 'TRF1'])->assertOk()->assertExactJson($found);
+        $this->signedLawServicePost($path, ['process_number' => '05001234520238050001', 'court' => 'Fórum local'])->assertOk()->assertExactJson(['hits' => ['hits' => []]]);
+        $this->assertSame(['api_publica_trf1', 'api_publica_tjba'], $sent);
+
+        // Página sem chave reconhecível: a consulta falha e a página não é relida a cada pedido.
+        Cache::forget('law:datajud:published-key');
+        Cache::forget('law:datajud:published-key-pause');
+        $page = '<p>em manutenção</p>';
+        $sent = [];
+        foreach ([1, 2] as $attempt) {
+            $this->signedLawServicePost($path, ['process_number' => '05001234520238050001'])->assertStatus(502);
+        }
+        $this->assertSame(['api_publica_tjba', 'pagina', 'api_publica_tjba'], $sent);
+        $this->signedLawServicePost($path, ['process_number' => '05001234520239990001'])->assertUnprocessable();
+
+        $names = ['TJ-BA' => 'tjba', 'Tribunal de Justiça do Mato Grosso do Sul' => 'tjms', 'Tribunal de Justiça de Mato Grosso' => 'tjmt', 'TRE/BA' => 'tre-ba',
+            'Tribunal Regional do Trabalho da 5ª Região' => 'trt5', 'Superior Tribunal de Justiça' => 'stj', 'STJ' => 'stj', 'Poder Judiciário' => null, '' => null];
+        foreach ($names as $name => $court) {
+            $this->assertSame($court, LawDatajudSearch::courtFromName($name), $name);
+        }
+        foreach (['tjse' => '00000000000008250000', 'tjsp' => '00000000000008260000', 'tjdft' => '00000000000008070000', 'tst' => '00000000000005000000'] as $court => $number) {
+            $this->assertSame($court, LawDatajudSearch::courtFromNumber($number));
+        }
     }
 
     public function test_law_service_invites_an_existing_account_by_email_only(): void
