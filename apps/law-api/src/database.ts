@@ -29,7 +29,7 @@ export function allowsPublicKeyRetrieval(host: string): boolean {
 }
 
 export function createLawDatabase(config: LawDatabaseConfig): Pool {
-  return createPool({
+  const pool = createPool({
     ...config,
     allowPublicKeyRetrieval: allowsPublicKeyRetrieval(config.host),
     charset: 'utf8mb4',
@@ -40,4 +40,12 @@ export function createLawDatabase(config: LawDatabaseConfig): Pool {
     connectTimeout: 5_000,
     timezone: 'Z',
   });
+  // `timezone` só diz ao driver como ler e escrever datas; o relógio do banco (CURRENT_TIMESTAMP) segue o fuso da sessão.
+  // Sem fixá-la, um servidor em -03:00 carimba três horas atrás do que a API lê (REI-940).
+  // É o primeiro comando de cada conexão; se falhar, ela é descartada para nunca gravar no fuso errado.
+  pool.on('connection', (connection) => {
+    const raw = connection as unknown as { query(sql: string, done: (error: Error | null) => void): void; destroy(): void };
+    raw.query("SET time_zone = '+00:00'", (error) => { if (error) raw.destroy(); });
+  });
+  return pool;
 }

@@ -23,6 +23,7 @@ import { TaskEscalationService } from './task-escalation.js';
 import { lawFastifyOptions, parseTrustProxy, registerErrorBoundary, registerSecurityHeaders } from './observability.js';
 import { MysqlFixedWindowLimiter, mysqlRateLimitStore, pruneRateLimitBuckets, readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
 import { AccessExpiryNotifier } from './access-expiry.js';
+import { correctClockOnce } from './clock-correction.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { deleteExpiredInternalNonces } from './internal-request-nonce.js';
 import { deleteEndedPlatformNotices } from './platform-notices.js';
@@ -83,6 +84,9 @@ const oidcVerifier = oidcIssuer && oidcAudience
 
 const database = createLawDatabase(readLawDatabaseConfig());
 await database.query('SELECT 1');
+// Horários gravados antes de a conexão ser fixada em UTC: corrige uma única vez, antes de atender (REI-940).
+const clock = await correctClockOnce(database);
+if (clock.applied) app.log.info({ offsetMinutes: clock.offsetMinutes, corrected: clock.corrected }, 'stored times corrected to UTC');
 // Um só gancho de encerramento, para a ordem não depender de como o Fastify ordena os onClose: primeiro os jobs
 // param e terminam o que estava no meio, depois o banco fecha.
 const jobs = new BackgroundJobs(app.log);

@@ -25,6 +25,7 @@ const SCOPE_FRAGMENTS = ['${byPerson}', '${where}', '${where.sql}'];
 /** Rotinas que percorrem todas as unidades de propósito; cada uma localiza a linha pelo identificador próprio já reservado. */
 const CROSS_UNIT: Array<{ file: string; pattern: RegExp; reason: string }> = [
   { file: 'central-snapshots.ts', pattern: /SELECT DISTINCT time_zone AS timeZone FROM law_units/, reason: 'fusos em uso, para agrupar o retrato diário' },
+  { file: 'clock-correction.ts', pattern: /law_clock_correction_runs/, reason: 'marca única por banco da correção de horários (REI-940), sem dado de unidade' },
   { file: 'unit-time-zone.ts', pattern: /SELECT DISTINCT time_zone AS timeZone FROM law_units WHERE status = 'active'/, reason: 'fusos dos jobs diários' },
   { file: 'court-consultations.ts', pattern: /^\s*UPDATE\s+law_court_consultations\s+SET\s+(status|movement_claim_token|movement_status)/, reason: 'worker das consultas, pela reserva (claim_token)' },
   { file: 'people.ts', pattern: /^\s*SELECT person_id AS personId, person_nature AS nature/, reason: 'fragmento selectPerson, sempre seguido de byPerson ou do WHERE da unidade' },

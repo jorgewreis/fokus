@@ -19,6 +19,7 @@ import { lawContext } from './permission-gate.js';
 import { recordAudit } from './audit-log.js';
 import { detainedByProcess, detainedPeople, lockPerson, reconcileCustodyPriorities, registerCustodyRoutes } from './custodies.js';
 import { retryingDeadlock } from './deadlock-retry.js';
+import { unitToday } from './unit-calendar.js';
 
 /**
  * Pessoas do processo (REI-707): vínculo de uma pessoa do cadastro com o processo, com papel. Uma pessoa tem um só papel
@@ -98,10 +99,10 @@ export class ProcessPeopleService {
       await connection.beginTransaction();
       // A linha da pessoa fica travada até o fim: a data de nascimento não muda entre a conferência da idade e o vínculo.
       const [people] = await connection.execute<RowDataPacket[]>(`
-        SELECT p.person_id AS personId, p.person_nature AS nature, TIMESTAMPDIFF(YEAR, p.birth_date, CURDATE()) AS age,
+        SELECT p.person_id AS personId, p.person_nature AS nature, TIMESTAMPDIFF(YEAR, p.birth_date, ?) AS age,
           EXISTS (SELECT 1 FROM law_person_documents d WHERE d.organization_id = p.organization_id
           AND d.unit_id = p.unit_id AND d.person_id = p.person_id AND d.document_type IN ('cpf', 'cnpj')) AS hasTaxId
-        FROM law_people AS p WHERE p.organization_id = ? AND p.unit_id = ? AND p.person_id = ? LIMIT 1 FOR UPDATE`, [...scope, input.personId]);
+        FROM law_people AS p WHERE p.organization_id = ? AND p.unit_id = ? AND p.person_id = ? LIMIT 1 FOR UPDATE`, [await unitToday(connection, session.tenant), ...scope, input.personId]);
       if (!people[0]) throw new ProcessPersonNotFoundError();
       const provisionalId = input.provisionalId?.trim() || null;
       const hasTaxId = Boolean(people[0].hasTaxId);
@@ -155,11 +156,11 @@ export class ProcessPeopleService {
       await connection.beginTransaction();
       await lockPerson(connection, session.tenant, personId);
       const [links] = await connection.execute<RowDataPacket[]>(`
-        SELECT l.role_code AS role, p.person_nature AS nature, TIMESTAMPDIFF(YEAR, p.birth_date, CURDATE()) AS age
+        SELECT l.role_code AS role, p.person_nature AS nature, TIMESTAMPDIFF(YEAR, p.birth_date, ?) AS age
         FROM law_process_people AS l
         JOIN law_people AS p ON p.organization_id = l.organization_id AND p.unit_id = l.unit_id AND p.person_id = l.person_id
         WHERE l.organization_id = ? AND l.unit_id = ? AND l.process_id = ? AND l.person_id = ? LIMIT 1 FOR UPDATE`,
-      [...scope, processId, personId]);
+      [await unitToday(connection, session.tenant), ...scope, processId, personId]);
       if (!links[0]) throw new ProcessPersonLinkNotFoundError();
       previous = links[0].role as LawProcessPersonRole;
       const age = links[0].age === null || links[0].age === undefined ? null : Number(links[0].age);
