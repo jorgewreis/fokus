@@ -783,13 +783,15 @@ class LawPermissionsTest extends TestCase
             ->push(['hits' => ['hits' => []]])
             ->push([], 429)
             ->push([], 401)
-            ->push(['timed_out' => true, 'hits' => ['hits' => []]])]);
+            ->push(['timed_out' => true, 'hits' => ['hits' => []]])
+            ->push(['hits' => ['hits' => [null]]])
+            ->push(['hits' => ['hits' => [['_id' => 'sem-registro']]]])]);
 
         $this->signedLawServicePost($path, ['process_number' => $number])->assertOk()->assertExactJson(['hits' => ['hits' => [['_source' => $record]]]]);
         Http::assertSent(fn ($request): bool => $request->url() === 'https://datajud.test/api_publica_tjba/_search'
             && $request->hasHeader('Authorization', 'APIKey chave-de-teste') && $request->data()['query']['match']['numeroProcesso'] === $number);
         $this->signedLawServicePost($path, ['process_number' => $number])->assertOk()->assertExactJson(['hits' => ['hits' => []]]);
-        foreach ([429, 502, 502] as $status) {
+        foreach ([429, 502, 502, 502, 502] as $status) {
             $this->signedLawServicePost($path, ['process_number' => $number])->assertStatus($status);
         }
 
@@ -797,7 +799,7 @@ class LawPermissionsTest extends TestCase
         $this->postJson($path, ['process_number' => $number])->assertUnauthorized();
         config(['services.datajud.api_key' => '']);
         $this->signedLawServicePost($path, ['process_number' => $number])->assertStatus(503);
-        Http::assertSentCount(5);
+        Http::assertSentCount(7);
     }
 
     public function test_law_service_invites_an_existing_account_by_email_only(): void

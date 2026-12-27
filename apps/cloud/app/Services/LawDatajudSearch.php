@@ -37,6 +37,14 @@ class LawDatajudSearch
             return ['status' => $response->status() === 429 ? 429 : 502, 'hits' => []];
         }
 
-        return ['status' => 200, 'hits' => array_values(array_map(fn (array $hit): array => ['_source' => (array) ($hit['_source'] ?? [])], array_filter($hits, 'is_array')))];
+        $records = [];
+        foreach ($hits as $hit) {
+            if (! is_array($hit) || ! is_array($hit['_source'] ?? null)) {
+                return ['status' => 502, 'hits' => []];
+            }
+            $records[] = ['_source' => $hit['_source']];
+        }
+
+        return ['status' => 200, 'hits' => $records];
     }
 }
