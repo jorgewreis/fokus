@@ -74,6 +74,7 @@ test('asks for the sector when the signed task also numbers a document', async (
     ...replies,
     'GET /workspaces/space/signatures': { status: 200, body: [pending] },
     'GET /workspaces/space/work-items/draft/control-entry': { status: 200, body: { control: null } },
+    'GET /workspaces/space/work-items/draft/control-review': { status: 200, body: { review: null } },
     'GET /workspaces/space/work-items/draft/number': { status: 200, body: { numbering: { type: 'Ofício', issued: null, sector: sectors[1], choices: sectors } } },
     'POST /workspaces/space/signatures/sig-1/completion': (_url: URL, body: unknown) => ((body as { numberSectorId?: string } | undefined)?.numberSectorId
       ? { status: 204 } : { status: 409, body: { error: 'number_sector_required' } }),

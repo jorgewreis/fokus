@@ -1,14 +1,15 @@
 'use client';
 
-import type { LawControlEntry } from '@fokus/contracts';
+import type { LawControlEntry, LawControlReviewDecision } from '@fokus/contracts';
 import { Button, Dialog } from '@fokus/ui';
 import { ControlEntryChoice, useControlEntry } from './control-entry-choice';
+import { ControlReviewChoice, useControlReview } from './control-review-choice';
 import { NumberChoice, useNumberChoice } from './number-choice';
 import './new-task-panel.css';
 
-export type CompletionAnswer = { numberSectorId?: string; controlEntry?: LawControlEntry };
+export type CompletionAnswer = { numberSectorId?: string; controlEntry?: LawControlEntry; reviewDecision?: LawControlReviewDecision };
 
-/** Passo de conclusão da tarefa que gera número ou alimenta uma lista de controle: diz o que vai sair e pergunta só o que falta. */
+/** Passo de conclusão da tarefa que gera número, alimenta uma lista de controle ou cumpre a revisão dela: diz o que vai sair e pergunta só o que falta. */
 export function CompletionDialog({ title, saving, problem, numbered, onCancel, onSubmit }: {
   title: string;
   saving: boolean;
@@ -19,11 +20,12 @@ export function CompletionDialog({ title, saving, problem, numbered, onCancel, o
 }) {
   const number = useNumberChoice(numbered.spaceId, numbered.taskId, true);
   const control = useControlEntry(numbered.spaceId, numbered.taskId);
-  const ready = number.ready && control.ready;
+  const review = useControlReview(numbered.spaceId, numbered.taskId);
+  const ready = number.ready && control.ready && review.ready;
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (ready) onSubmit({ ...(number.sectorId ? { numberSectorId: number.sectorId } : {}), ...(control.entry ? { controlEntry: control.entry } : {}) });
+    if (ready) onSubmit({ ...(number.sectorId ? { numberSectorId: number.sectorId } : {}), ...(control.entry ? { controlEntry: control.entry } : {}), ...(review.decision ? { reviewDecision: review.decision } : {}) });
   }
 
   return (
@@ -33,6 +35,7 @@ export function CompletionDialog({ title, saving, problem, numbered, onCancel, o
         <p className="task-muted">{title}</p>
         <NumberChoice choice={number} />
         <ControlEntryChoice choice={control} />
+        <ControlReviewChoice choice={review} />
         {problem ? <p className="panel-error" role="alert">{problem}</p> : null}
         <div className="panel-actions">
           <Button action="cancel" onClick={onCancel} isDisabled={saving}>Cancelar</Button>

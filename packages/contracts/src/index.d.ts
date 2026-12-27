@@ -815,6 +815,8 @@ export interface LawTaskListRow {
   numbers?: string;
   /** Lista de controle que a conclusão alimenta; ausente quando não há ou a tarefa já incluiu. */
   controlList?: string;
+  /** Lista de controle de que a tarefa é a revisão, ainda sem decisão. */
+  controlReview?: string;
   /** Documento já numerado: o que a tarefa gerou ou, sem um próprio, o da expedição dela. */
   document: LawTaskDocument | null;
 }
@@ -1889,10 +1891,14 @@ export interface LawControlListFieldInput { id?: string; label: string; type: La
 export interface LawControlListInput {
   name: string; description: string | null; source: LawControlListSource; reviewDays: number | null; alertDays: number | null;
   fields: readonly LawControlListFieldInput[]; closeReasons: readonly string[];
+  /** Setor que recebe as revisões. Ausente: não muda. */
+  reviewSector?: { spaceId: string; id: string } | null;
 }
 export interface LawControlListTemplate extends LawControlListInput { key: 'custody' | 'monitoring' | 'protective' }
 export interface LawControlList {
   id: string; name: string; description: string | null; source: LawControlListSource; reviewDays: number | null; alertDays: number | null;
+  /** Setor que recebe as expedições de revisão. Nulo: a lista só destaca o que vence. */
+  reviewSector: { spaceId: string; id: string; name: string } | null;
   fields: LawControlListField[]; closeReasons: string[]; archived: boolean; counts: { active: number; overdue: number; upcoming: number };
 }
 export type LawControlListValues = Record<string, string | boolean | null>;
@@ -1902,16 +1908,18 @@ export interface LawControlListRecordClose { closedOn: string; reason: string }
 export interface LawControlListRecord {
   id: string; cnj: string; personId: string; personName: string; baseOn: string; nextReviewOn: string | null; reason: string;
   values: LawControlListValues; closedOn: string | null; closeReason: string | null;
+  /** Só na listagem: tarefa de revisão em andamento, e o dia de decidir quando a data cai em dia sem expediente. */
+  reviewTaskId?: string | null; reviewBy?: string | null;
 }
 export interface LawControlListDetainee {
   personId: string; personName: string;
-  processes: { cnj: string; situation: LawCustodySituation; type: LawCustodyType | null; startedOn: string | null; facility: string | null; nextReviewOn: string | null }[];
+  processes: { cnj: string; situation: LawCustodySituation; type: LawCustodyType | null; startedOn: string | null; facility: string | null; nextReviewOn: string | null; reviewTaskId: string | null; reviewBy: string | null }[];
   external: { process: string | null; court: string; type: LawCustodyType; checkedOn: string }[];
   restrictedActive: boolean; nextReviewOn: string | null;
 }
 export interface LawControlListPage<T> { list: LawControlList; total: number; page: number; pageSize: number; today: string; items: T[] }
 export interface LawControlListHistory {
-  events: { id: string; action: 'included' | 'updated' | 'closed'; actor: string; at: string; changes: { label: string; before: string | null; after: string | null }[] }[];
+  events: { id: string; action: 'included' | 'updated' | 'renewed' | 'closed'; actor: string; at: string; changes: { label: string; before: string | null; after: string | null }[] }[];
 }
 /** Resposta de quem conclui a tarefa que alimenta uma lista: quem entra, ou por que ninguém entra. */
 export type LawControlEntry = { personIds: readonly string[]; baseOn: string; values: LawControlListValues } | { skipReason: string };
@@ -1926,6 +1934,15 @@ export interface LawProcessControlRecords {
   today: string;
   records: { id: string; listId: string; list: string; archived: boolean; personName: string; baseOn: string; nextReviewOn: string | null; closedOn: string | null; closeReason: string | null }[];
 }
+/** Decisão que cumpre a revisão. `reason` é o motivo de encerramento da lista ou, na prisão, o código do fim dela. */
+export type LawControlReviewDecision = { outcome: 'renewed'; decidedOn: string } | { outcome: 'closed'; decidedOn: string; reason: string };
+export interface LawControlReviewPreview {
+  list: { name: string; reviewDays: number | null }; kind: 'record' | 'custody'; cnj: string; personName: string | null;
+  baseOn: string; nextReviewOn: string | null; today: string; reasons: { code: string; label: string }[]; allowed: boolean;
+}
+export declare const lawControlReviewDecisionSchema: Record<string, unknown>;
+export declare const lawControlReviewPreviewSchema: Record<string, unknown>;
+export declare const lawControlListRecordRenewSchema: Record<string, unknown>;
 export declare const lawControlEntrySchema: Record<string, unknown>;
 export declare const lawControlEntryPreviewSchema: Record<string, unknown>;
 export declare const lawProcessControlRecordsSchema: Record<string, unknown>;

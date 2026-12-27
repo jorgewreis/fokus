@@ -5,6 +5,7 @@ import cors from '@fastify/cors';
 import { randomBytes } from 'node:crypto';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { DEFAULT_AUTH_RATE_LIMITS, DEFAULT_SESSION_TTL, readSessionTtlMs, registerLawAuthentication } from './auth.js';
+import { ControlReviewOpener } from './control-review-opener.js';
 import { BackgroundJobs } from './background-jobs.js';
 import { DeadlineAdjuster } from './unit-calendar.js';
 import { CnjTableService } from './cnj-tables.js';
@@ -22,6 +23,7 @@ import { TaskEscalationService } from './task-escalation.js';
 import { lawFastifyOptions, parseTrustProxy, registerErrorBoundary, registerSecurityHeaders } from './observability.js';
 import { MysqlFixedWindowLimiter, mysqlRateLimitStore, pruneRateLimitBuckets, readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
 import { AccessExpiryNotifier } from './access-expiry.js';
+import { correctClockOnce } from './clock-correction.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { deleteExpiredInternalNonces } from './internal-request-nonce.js';
 import { deleteEndedPlatformNotices } from './platform-notices.js';
@@ -82,6 +84,9 @@ const oidcVerifier = oidcIssuer && oidcAudience
 
 const database = createLawDatabase(readLawDatabaseConfig());
 await database.query('SELECT 1');
+// Horários gravados antes de a conexão ser fixada em UTC: corrige uma única vez, antes de atender (REI-940).
+const clock = await correctClockOnce(database);
+if (clock.applied) app.log.info({ offsetMinutes: clock.offsetMinutes, corrected: clock.corrected }, 'stored times corrected to UTC');
 // Um só gancho de encerramento, para a ordem não depender de como o Fastify ordena os onClose: primeiro os jobs
 // param e terminam o que estava no meio, depois o banco fecha.
 const jobs = new BackgroundJobs(app.log);
@@ -126,6 +131,7 @@ registerLawAuthentication(app, {
 });
 // Serviços que as rotas e os jobs dividem.
 const deadlineAdjuster = new DeadlineAdjuster(database);
+const controlReviews = new ControlReviewOpener(database);
 const cloudService = parseCloudServiceConfig(process.env, nodeEnv !== 'production');
 // Sources exist only when configured in the environment; without them consultations answer as unavailable.
 const courtService = new CourtConsultationService(database, courtSourcesFromEnv(process.env, cloudService));
@@ -154,6 +160,8 @@ registerLawRoutes(app, {
     app.log.error({ err: error, unitId: scope?.unitId }, 'deadline adjustment after an agenda change failed');
     throw error;
   }),
+  // Até 20 por requisição; o que passar disso sai na rotina de hora em hora.
+  openReviews: (scope) => controlReviews.run(scope, 20).then(() => undefined, (error: unknown) => { app.log.error({ err: error, unitId: scope.unitId }, 'opening control list reviews failed'); }),
   // Endereço do portal do Fokus Cloud, por ambiente, para o botão "Gerenciar no portal" (REI-719).
   portalUrl: process.env.LAW_CLOUD_PORTAL_URL?.replace(/\/+$/, '') || null,
   unitProjection: unitProjectionSecret && oidcIssuer ? { secret: unitProjectionSecret, issuer: oidcIssuer, supportAccessLimit: supportAccesses } : null,
@@ -191,6 +199,9 @@ jobs.dailyInZones('task-escalation', 0, 10, unitZones, (zone) => taskEscalation.
 // Prazos e Agenda (REI-717): ao subir o servidor e depois todo dia às 00:05 do fuso da unidade, leva ao dia útil as tarefas abertas que vencem em dia sem expediente.
 jobs.after('deadline-adjustment-initial', 15_000, () => deadlineAdjuster.run());
 jobs.dailyInZones('deadline-adjustment', 0, 5, unitZones, (zone) => deadlineAdjuster.runInZone(zone));
+// Revisões das listas de controle: ao subir e de hora em hora, abre a expedição do que entrou no prazo de aviso. Repetir não duplica.
+jobs.after('control-reviews-initial', 30_000, () => controlReviews.run());
+jobs.every('control-reviews', 60 * 60 * 1000, () => controlReviews.run());
 // Auditoria (REI-839): todo dia às 03:30 UTC copia para o arquivo frio os eventos que passaram da janela da tela, sem alterar o registro.
 const auditArchiver = new AuditArchiver(database);
 jobs.dailyInZones('audit-archive', 3, 30, async () => ['UTC'], () => auditArchiver.run());

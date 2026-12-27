@@ -24,6 +24,7 @@ import { isSignatureTask, syncSignatureTask } from './signature-tasks.js';
 import { withdrawSignature, assertStillSigner } from './signatures.js';
 import { ExpeditionWorkspaceNotFoundError, ExpeditionCatalogConflictError, ExpeditionAssigneeRequiredError, ExpeditionProcessNotFoundError, ExpeditionAssigneeNotFoundError, ExpeditionInvalidStateError, ExpeditionAnswerLockedError, ExpeditionRuleLimitError, ExpeditionTemplateChangedError, ExpeditionItemNotFoundError, ExpeditionTemplateNotFoundError, ExpeditionTemplateInUseError, ExpeditionClosedError, ExpeditionChangeNotAllowedError, SignatureRequiredError, SignatureNotFoundError, SignatureClosedError } from './expedition-errors.js';
 import { recordAudit } from './audit-log.js';
+import { decideControlReview, type ControlReviewAnswer } from './control-reviews.js';
 import { enterControlList, type ControlEntryAnswer } from './control-entries.js';
 import { cancelNumbers, issuedNumbers, issueNumber, itemKey } from './document-numbers.js';
 export * from './expedition-errors.js';
@@ -140,6 +141,9 @@ export function validateDocument(document: LawExpeditionDocument): void {
 
 const asIso = (value: Date | string): string => value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 
+/** Expedição aberta pelo próprio sistema: o setor que a recebe e o que se grava junto com ela. O prazo vem pronto e não é adiado. */
+type SystemOpening = { sectorId: string; within: (connection: PoolConnection, expeditionId: string, taskIds: readonly string[]) => Promise<void> };
+
 export class ExpeditionService {
   constructor(private readonly pool: Pool) {}
 
@@ -246,6 +250,16 @@ export class ExpeditionService {
     }
   }
 
+  /** Expedição que o sistema abre sozinho, com acesso a qualquer processo da unidade: a tarefa vai para quem o setor indicar e possa abri-lo. */
+  async openBySystem(session: LawSession, spaceId: string, input: LawExpeditionRegistration, sectorId: string, within: SystemOpening['within']): Promise<void> {
+    const open = () => retryingDeadlock(() => this.createOnce(session, 'lead', spaceId, input, undefined, undefined, [], false, { sectorId, within }));
+    try { await open(); } catch (error) {
+      if (!(error instanceof ExpeditionCatalogConflictError) || !error.repairable) throw error;
+      await this.initializeCatalog(session, spaceId);
+      await open();
+    }
+  }
+
   /**
    * Processo ainda não cadastrado é cadastrado na hora, só com o número, em sigilo 0 (REI-685). Um processo que já existe mas está
    * fora do acesso de quem cria continua recusado pela verificação de leitura que vem em seguida.
@@ -269,7 +283,7 @@ export class ExpeditionService {
 
   private async createOnce(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionRegistration,
     source?: ExpeditionTemplateSource, document?: LawExpeditionDocument, modelTerms: readonly (ModelTaskTerms | undefined)[] = [],
-    lotteryFallback = false): Promise<LawExpedition> {
+    lotteryFallback = false, system?: SystemOpening): Promise<LawExpedition> {
     if (document) validateDocument(document);
     if (!isValidCnjNumber(input.processCnj) || input.origin.trim() !== input.origin || !input.origin.trim()
       || input.origin.length > 120 || input.determinationTitle.trim() !== input.determinationTitle
@@ -283,7 +297,7 @@ export class ExpeditionService {
     const engine = new DeadlineEngine(this.pool);
     const taskDues = await Promise.all(input.tasks.map((task, index) => {
       const deadline = modelTerms[index]?.deadline;
-      return deadline ? engine.count(session.tenant, deadline.startedAt, deadline.days, deadline.rule) : this.businessDue(this.pool, session, new Date(task.dueAt));
+      return deadline ? engine.count(session.tenant, deadline.startedAt, deadline.days, deadline.rule) : system ? new Date(task.dueAt) : this.businessDue(this.pool, session, new Date(task.dueAt));
     }));
     const connection = await this.pool.getConnection();
     try {
@@ -344,7 +358,8 @@ export class ExpeditionService {
         // Allocated one at a time, so that a rule by role counts the tasks already created here.
         // A regra do modelo de tarefa vale quando ninguém foi nomeado e nenhum modo foi escolhido: a primeira que servir define o único responsável.
         const terms = modelTerms[index];
-        const allocation = await this.allocate(connection, session, spaceId, taskType.id, process, { ...task, lotteryFallback, ...(task.assigneeSubject || task.allocation ? {} : await this.indicated(connection, session, spaceId, terms, input.origin, process)) });
+        const allocation = await this.allocate(connection, session, spaceId, taskType.id, process, { ...task, lotteryFallback, ...(system ? await this.fromSector(connection, session, spaceId, system.sectorId, process)
+          : task.assigneeSubject || task.allocation ? {} : await this.indicated(connection, session, spaceId, terms, input.origin, process)) });
         allocations[index] = allocation;
         await connection.execute(`INSERT INTO law_work_items
           (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, parent_item_id, parent_item_type_id,
@@ -381,6 +396,7 @@ export class ExpeditionService {
         ...(modelTerms.some(Boolean) ? { taskModelTerms: taskIds.map((taskId, index) => modelTerms[index]
           ? { taskId, priority: modelTerms[index]!.priority, points: modelTerms[index]!.points } : { taskId }) } : {}),
       });
+      await system?.within(connection, expeditionId, taskIds);
       await connection.commit();
     } catch (error) {
       await connection.rollback();
@@ -978,7 +994,7 @@ export class ExpeditionService {
   }
 
   private async transitionOnce(session: LawSession, role: LawRole, spaceId: string, workItemId: string, targetStageCode: string,
-    claimsAllowed = false, numberSectorId?: string, control?: ControlEntryAnswer): Promise<void> {
+    claimsAllowed = false, numberSectorId?: string, control?: ControlEntryAnswer, review?: ControlReviewAnswer): Promise<void> {
     const connection = await this.pool.getConnection();
     try {
       await this.beginOnExpedition(connection, session, spaceId, workItemId);
@@ -1026,6 +1042,7 @@ export class ExpeditionService {
       if (target.category === 'completed') {
         await issueNumber(connection, this.pool, session, role, spaceId, workItemId, numberSectorId);
         await enterControlList(connection, this.pool, session, spaceId, workItemId, processes[0].processId, control);
+        await decideControlReview(connection, this.pool, session, role, spaceId, workItemId, review);
       }
       if (leavingSignature) await withdrawSignature(connection, session, spaceId, workItemId);
       await connection.execute(`UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
@@ -1702,6 +1719,12 @@ export class ExpeditionService {
     await this.track(connection, session, spaceId, taskId, terms);
     await this.saveDeadline(connection, session, spaceId, taskId, terms.deadline);
     await syncSignatureTask(connection, session, spaceId, taskId);
+  }
+
+  /** Quem o setor indica. Sem ninguém presente que possa abrir o processo, a tarefa espera alguém ser indicado. */
+  private async fromSector(connection: PoolConnection, session: LawSession, spaceId: string, sectorId: string, process: ProcessRow): Promise<{ modelSubject?: string; free?: true }> {
+    const subject = await sectorAssignee(connection, session, spaceId, sectorId, process);
+    return subject ? { modelSubject: subject } : { free: true };
   }
 
   /** Quem o modelo de tarefa aponta. `free`: o setor não tem ninguém presente, ou quem assina não pode agora, e a tarefa espera alguém ser indicado. */

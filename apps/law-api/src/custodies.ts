@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
+import { ControlReviewChangedError } from './control-lists.js';
 import { lawCustodyEndSchema, lawCustodyInputSchema, lawCustodyUpdateSchema, lawPersonCustodiesSchema, type LawCustody, type LawCustodyEnd, type LawCustodyEndReason,
   type LawCustodyInput, type LawCustodyType, type LawCustodyUpdate, type LawLegalPriorityCode, type LawPersonCustodies } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
@@ -203,24 +204,44 @@ export class CustodyService {
     return rows[0];
   }
 
+  /** Decisão da revisão periódica, na transação da tarefa que a cumpre: mantida, conta de novo a partir dela; senão, a prisão termina. */
+  async decide(connection: PoolConnection, session: LawSession, processId: string, personId: string, custodyId: string, today: string, decision: LawCustodyEnd | { reviewBaseOn: string }, reviewedBaseOn: string): Promise<void> {
+    await this.apply(connection, session, processId, personId, async () => {
+      const row = await this.active(connection, session, processId, personId, custodyId);
+      if (row.reviewBaseOn !== reviewedBaseOn) throw new ControlReviewChangedError();
+      const scope = [session.tenant.organizationId, session.tenant.unitId, custodyId];
+      if ('reason' in decision) {
+        if (decision.endedOn < row.startedOn || decision.endedOn > today) throw new CustodyDateError();
+        await connection.execute('UPDATE law_person_custodies SET ended_on = ?, end_reason = ? WHERE organization_id = ? AND unit_id = ? AND custody_id = ?', [decision.endedOn, decision.reason, ...scope]);
+        return { action: 'process.custody.ended', data: { custodyId, personId, reason: decision.reason } };
+      }
+      if (decision.reviewBaseOn <= row.reviewBaseOn || decision.reviewBaseOn > today) throw new CustodyDateError();
+      await connection.execute('UPDATE law_person_custodies SET review_base_on = ? WHERE organization_id = ? AND unit_id = ? AND custody_id = ?', [decision.reviewBaseOn, ...scope]);
+      return { action: 'process.custody.updated', data: { custodyId, personId, changed: ['reviewBaseOn'] } };
+    });
+  }
+
   /** Pessoa travada, vínculo de réu conferido, a mudança, as prioridades de todos os processos dela e a auditoria, juntos. */
+  private async apply(connection: PoolConnection, session: LawSession, processId: string, personId: string, work: () => Promise<{ action: string; data: Record<string, unknown> }>): Promise<void> {
+    await lockPerson(connection, session.tenant, personId);
+    const [links] = await connection.execute<Array<RowDataPacket & { nature: string }>>(`SELECT p.person_nature AS nature FROM law_process_people AS l
+      JOIN law_people AS p ON p.organization_id = l.organization_id AND p.unit_id = l.unit_id AND p.person_id = l.person_id
+      WHERE l.organization_id = ? AND l.unit_id = ? AND l.process_id = ? AND l.person_id = ? AND l.role_code = 'defendant' FOR SHARE`, [session.tenant.organizationId, session.tenant.unitId, processId, personId]);
+    if (!links[0]) throw new CustodyLinkNotFoundError();
+    if (links[0].nature !== 'natural') throw new CustodyPersonNatureError();
+    const event = await work();
+    await reconcileCustodyPriorities(connection, session, await defendantProcesses(connection, session.tenant, personId));
+    await recordAudit(connection, session, { action: event.action, resourceType: 'process', resourceId: processId, data: event.data });
+  }
+
   private async change(session: LawSession, processId: string, personId: string,
     work: (connection: PoolConnection, today: string) => Promise<{ action: string; data: Record<string, unknown> }>): Promise<void> {
-    const scope = [session.tenant.organizationId, session.tenant.unitId];
     const today = await unitToday(this.pool, session.tenant);
     await retryingDeadlock(async () => {
       const connection = await this.pool.getConnection();
       try {
         await connection.beginTransaction();
-        await lockPerson(connection, session.tenant, personId);
-        const [links] = await connection.execute<Array<RowDataPacket & { nature: string }>>(`SELECT p.person_nature AS nature FROM law_process_people AS l
-          JOIN law_people AS p ON p.organization_id = l.organization_id AND p.unit_id = l.unit_id AND p.person_id = l.person_id
-          WHERE l.organization_id = ? AND l.unit_id = ? AND l.process_id = ? AND l.person_id = ? AND l.role_code = 'defendant' FOR SHARE`, [...scope, processId, personId]);
-        if (!links[0]) throw new CustodyLinkNotFoundError();
-        if (links[0].nature !== 'natural') throw new CustodyPersonNatureError();
-        const event = await work(connection, today);
-        await reconcileCustodyPriorities(connection, session, await defendantProcesses(connection, session.tenant, personId));
-        await recordAudit(connection, session, { action: event.action, resourceType: 'process', resourceId: processId, data: event.data });
+        await this.apply(connection, session, processId, personId, () => work(connection, today));
         await connection.commit();
       } catch (error) {
         await connection.rollback();

@@ -58,6 +58,7 @@ import { formatCnjNumber } from './processes.js';
 import { recordAudit } from './audit-log.js';
 import { registerPersonMergeRoutes } from './person-merge.js';
 import { likeContains } from './sql-like.js';
+import { unitToday } from './unit-calendar.js';
 
 export { likeContains };
 
@@ -829,7 +830,8 @@ export class PeopleService {
 export async function applyPersonBirthDateRules(connection: PoolConnection, session: LawSession, personId: string): Promise<void> {
   const key = [session.tenant.organizationId, session.tenant.unitId, personId];
   const [rows] = await connection.execute<RowDataPacket[]>(
-    `SELECT 1 AS minor FROM law_people ${byPerson} AND person_nature = 'natural' AND birth_date IS NOT NULL AND TIMESTAMPDIFF(YEAR, birth_date, CURDATE()) < 18`, key);
+    `SELECT 1 AS minor FROM law_people ${byPerson} AND person_nature = 'natural' AND birth_date IS NOT NULL AND TIMESTAMPDIFF(YEAR, birth_date, ?) < 18`,
+    [...key, await unitToday(connection, session.tenant)]);
   if (rows.length === 0) return;
   const [defendant] = await connection.execute<RowDataPacket[]>(
     "SELECT 1 FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND role_code = 'defendant' LIMIT 1", key);

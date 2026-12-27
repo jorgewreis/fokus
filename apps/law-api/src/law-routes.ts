@@ -14,7 +14,8 @@ import { registerProductionRoutes } from './production-routes.js';
 import { registerPeopleRoutes } from './people.js';
 import { registerPostalCodeRoutes } from './postal-codes.js';
 import { registerTaskCatalogRoutes } from './task-catalog.js';
-import { registerControlListRoutes } from './control-lists.js';
+import { registerControlReviewRoutes } from './control-reviews.js';
+import { registerControlListRoutes, type OpenReviews } from './control-lists.js';
 import { registerDocumentNumberRoutes } from './document-numbers.js';
 import { registerTemplateDraftRoutes } from './template-drafts.js';
 import { registerExpeditionRoutes } from './expedition-routes.js';
@@ -60,6 +61,8 @@ export type LawRouteDependencies = {
   /** Tabelas unificadas de classes e assuntos do CNJ (cópia local). */
   cnjTables: CnjTableService;
   /** Leva ao dia útil as tarefas que vencem em dia sem expediente; a Agenda chama ao mudar o calendário. */
+  /** Abre as revisões das listas de controle que acabaram de ficar devidas. */
+  openReviews?: OpenReviews;
   adjustDeadlines: Parameters<typeof registerAgendaRoutes>[3];
   /** Endereço do portal do Fokus Cloud para "Gerenciar no portal" (REI-719), ou null. */
   portalUrl: string | null;
@@ -87,7 +90,8 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   registerExpeditionRoutes(app, database);
   registerTemplateDraftRoutes(app, database);
   registerDocumentNumberRoutes(app, database);
-  registerControlListRoutes(app, database);
+  registerControlListRoutes(app, database, deps.openReviews);
+  registerControlReviewRoutes(app, database);
   registerComplianceRoutes(app, database);
   registerHierarchyRuleRoutes(app, database);
   registerTaskModelRoutes(app, database);

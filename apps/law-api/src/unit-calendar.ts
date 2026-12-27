@@ -105,6 +105,18 @@ export function loadCalendarFor(db: Queryable, scope: UnitScope, dues: readonly 
   return loadUnitCalendar(db, scope, addCivilDays(days[0]!, -1), addDays(days[days.length - 1]!, LOOKAHEAD_DAYS));
 }
 
+/** Procura para trás o dia com expediente: cobre recesso e feriados emendados. */
+export const REVIEW_LOOKBACK_DAYS = 45;
+
+/**
+ * Dia em que a decisão precisa sair: a própria data da revisão ou, sem expediente nela, o último dia útil anterior. É o contrário da regra
+ * dos prazos processuais, que adia: a revisão da prisão não pode passar da data.
+ */
+export function reviewDeadline(calendar: UnitCalendar, reviewOn: string): string {
+  for (let day = reviewOn, step = 0; step <= REVIEW_LOOKBACK_DAYS; step += 1, day = addCivilDays(day, -1)) if (calendar.isBusinessDay(day)) return day;
+  return reviewOn;
+}
+
 /** Quem está afastado em `day` (AAAA-MM-DD, dia da vara): fica fora da distribuição automática (REI-718). */
 export async function absentSubjectsOn(db: Queryable, scope: UnitScope, day: string): Promise<Set<string>> {
   const [rows] = await db.execute<Array<RowDataPacket & { subject: string }>>(`SELECT DISTINCT subject FROM law_staff_absences
@@ -117,6 +129,8 @@ type OpenTaskRow = RowDataPacket & {
   assigneeIssuer?: string | null; assigneeSubject?: string | null; processId?: string | null;
   /** Origem da contagem (REI-841): presente, o prazo é recontado inteiro pela regra; ausente, só vai ao próximo dia em que corre. */
   deadlineRule?: string | null; deadlineStartedAt?: Date | null; deadlineDays?: number | null;
+  /** Tarefa de revisão de lista de controle: o vencimento se antecipa, nunca se adia. */
+  review?: number;
 };
 
 /** O vencimento certo da tarefa no calendário atual: recontado pela regra quando há origem, senão só levado ao dia em que o prazo corre. */
@@ -128,21 +142,29 @@ export function expectedDue(calendar: UnitCalendar, task: Pick<OpenTaskRow, 'due
   return adjustToBusinessDay(calendar, new Date(task.dueAt));
 }
 
+/** O vencimento da revisão que ficou em dia sem expediente volta ao último dia útil. Se ele já passou, a data fica como está. */
+export function expectedReviewDue(calendar: UnitCalendar, due: Date, now: Date): Date {
+  const day = calendarDayOf(due, calendar.zone);
+  const earlier = reviewDeadline(calendar, day);
+  if (earlier === day || earlier < calendarDayOf(now, calendar.zone)) return due;
+  return atSameLocalTime(calendar, due, earlier);
+}
+
 /** Ator técnico do ajuste. A barra não existe nos identificadores do Cloud, então não colide com conta real. */
 export const CALENDAR_SUBJECT = 'system/unit-calendar';
 const CALENDAR_DISPLAY_NAME = 'Agenda da unidade (sistema)';
 
 /**
- * Autor dos ajustes no histórico. A auditoria só aceita autor com lotação na unidade (chave estrangeira), então o ator técnico
+ * Autor, no histórico, do que o próprio sistema faz. A auditoria só aceita autor com lotação na unidade (chave estrangeira), então o ator técnico
  * tem a dele, suspensa e sem papel, como a da carga inicial: não entra no sistema nem aparece em Membros. O emissor é o das
  * pessoas da unidade, com que as telas de histórico procuram o nome.
  */
-async function calendarActor(connection: PoolConnection, unit: UnitScope): Promise<AuditActor> {
+export async function systemActor(connection: Queryable, unit: UnitScope, subject: string, displayName: string): Promise<AuditActor> {
   const [people] = await connection.execute<Array<RowDataPacket & { issuer: string }>>(
     'SELECT issuer FROM law_user_unit_assignments WHERE organization_id = ? AND unit_id = ? ORDER BY created_at, issuer LIMIT 1', [unit.organizationId, unit.unitId]);
-  const actor = { organizationId: unit.organizationId, unitId: unit.unitId, issuer: people[0]?.issuer ?? 'system', subject: CALENDAR_SUBJECT };
+  const actor = { organizationId: unit.organizationId, unitId: unit.unitId, issuer: people[0]?.issuer ?? 'system', subject };
   await connection.execute(`INSERT IGNORE INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, display_name, status)
-    VALUES (?, ?, ?, ?, ?, 'suspended')`, [actor.issuer, actor.subject, actor.organizationId, actor.unitId, CALENDAR_DISPLAY_NAME]);
+    VALUES (?, ?, ?, ?, ?, 'suspended')`, [actor.issuer, actor.subject, actor.organizationId, actor.unitId, displayName]);
   return actor;
 }
 
@@ -152,7 +174,7 @@ async function calendarActor(connection: PoolConnection, unit: UnitScope): Promi
  * Não devolve a data ao apagar um evento: o prazo já informado a quem cumpre não volta atrás sozinho.
  */
 export class DeadlineAdjuster {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly pool: Pool, private readonly now: () => Date = () => new Date()) {}
 
   /** O ajuste de todas as unidades ativas de um fuso (job diário à meia-noite de cada zona, REI-836). */
   async runInZone(zone: string): Promise<number> {
@@ -165,7 +187,8 @@ export class DeadlineAdjuster {
     const [rows] = await this.pool.execute<OpenTaskRow[]>(`SELECT wi.organization_id AS organizationId, wi.unit_id AS unitId,
         wi.space_id AS spaceId, wi.work_item_id AS taskId, wi.due_at AS dueAt,
         wi.assignee_issuer AS assigneeIssuer, wi.assignee_subject AS assigneeSubject, COALESCE(parent.process_id, wi.process_id) AS processId,
-        wi.deadline_rule AS deadlineRule, wi.deadline_started_at AS deadlineStartedAt, wi.deadline_days AS deadlineDays
+        wi.deadline_rule AS deadlineRule, wi.deadline_started_at AS deadlineStartedAt, wi.deadline_days AS deadlineDays,
+        EXISTS (SELECT 1 FROM law_control_list_reviews AS rv WHERE rv.organization_id = wi.organization_id AND rv.unit_id = wi.unit_id AND rv.space_id = wi.space_id AND rv.task_id = wi.work_item_id) AS review
       FROM law_work_items AS wi
       LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
         AND parent.space_id = wi.space_id AND parent.work_item_id = wi.parent_item_id
@@ -180,14 +203,14 @@ export class DeadlineAdjuster {
     for (const tasks of byUnit.values()) {
       const unit = { organizationId: tasks[0]!.organizationId, unitId: tasks[0]!.unitId };
       const calendar = await loadCalendarFor(this.pool, unit, tasks.flatMap((task) => [new Date(task.dueAt),
-        ...(task.deadlineStartedAt ? [new Date(task.deadlineStartedAt)] : [])]));
-      const moves = tasks.map((task) => ({ task, to: expectedDue(calendar, task) }))
+        ...(Number(task.review) ? [new Date(new Date(task.dueAt).getTime() - REVIEW_LOOKBACK_DAYS * DEADLINE_DAY_MS)] : []), ...(task.deadlineStartedAt ? [new Date(task.deadlineStartedAt)] : [])]));
+      const moves = tasks.map((task) => ({ task, to: Number(task.review) ? expectedReviewDue(calendar, new Date(task.dueAt), this.now()) : expectedDue(calendar, task) }))
         .filter(({ task, to }) => to.getTime() !== new Date(task.dueAt).getTime());
       if (!moves.length) continue;
       const connection = await this.pool.getConnection();
       try {
         await connection.beginTransaction();
-        const actor = await calendarActor(connection, unit);
+        const actor = await systemActor(connection, unit, CALENDAR_SUBJECT, CALENDAR_DISPLAY_NAME);
         for (const { task, to } of moves) {
           const [updated] = await connection.execute<RowDataPacket[] & { affectedRows: number }>(`UPDATE law_work_items SET due_at = ?
             WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ? AND due_at = ?`,
