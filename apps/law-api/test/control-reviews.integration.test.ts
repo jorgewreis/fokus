@@ -190,4 +190,26 @@ integration('revisão periódica das listas de controle', { timeout: 60_000 }, (
     await adjustOn('2027-01-10T15:00:00Z');
     expect(await read()).toBe(sunday - 2 * 86_400_000);
   });
+
+  it('lista arquivada depois da seleção não ganha revisão nem expedição', async () => {
+    const name = 'Lista arquivada na hora';
+    const raced = (await lists.save(lead, 'lead', { ...input, name, reviewSector: sector })).id;
+    const record = await lists.include(lead, 'lead', raced, { cnj, personId: ids['Davi Fictício']!, baseOn: addCivilDays(today, -100), reason: 'Decisão', values: {} });
+    // Arquiva logo depois de a rotina escolher o que abrir, antes de ela abrir.
+    let archived = false;
+    const racing = new Proxy(pool, { get(target, property) {
+      const value = Reflect.get(target, property) as unknown;
+      if (property !== 'execute') return typeof value === 'function' ? value.bind(target) : value;
+      return async (...query: Parameters<Pool['execute']>) => {
+        const result = await target.execute(...query);
+        if (!archived && String(query[0]).includes("l.source = 'custody'")) { archived = true; await lists.setArchived(lead, 'lead', raced, true); }
+        return result;
+      };
+    } });
+    await new ControlReviewOpener(racing).run();
+    expect(archived).toBe(true);
+    expect(await reviewsOf(record.id)).toHaveLength(0);
+    const [opened] = await pool.execute<RowDataPacket[]>('SELECT 1 FROM law_work_items WHERE title LIKE ?', [`%${name}%`]);
+    expect(opened).toHaveLength(0);
+  });
 });
