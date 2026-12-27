@@ -9,7 +9,7 @@ import { topicsOf } from '../src/audit-text.js';
 import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.js';
 
 const cnj = '0000001-02.2026.8.05.0001';
-const list: LawControlList = { id: 'list-1', name: 'Lista', description: null, source: 'manual', reviewDays: 90, alertDays: 15, reviewSector: null, fields: [], closeReasons: ['Término'], archived: false, counts: { active: 0, overdue: 0, upcoming: 0 } };
+const list: LawControlList = { id: 'list-1', name: 'Lista', description: null, source: 'manual', reviewDays: 90, alertDays: 15, reviewSector: null, report: null, fields: [], closeReasons: ['Término'], archived: false, counts: { active: 0, overdue: 0, upcoming: 0 } };
 const input = { name: 'Lista', description: null, source: 'manual', reviewDays: 90, alertDays: 15, fields: [], closeReasons: ['Término'] };
 const custodies: LawPersonCustodies = { personId: 'p1', fullName: 'Pessoa Fictícia', detained: true, situation: 'released', custodies: [], restrictedActive: true };
 const pool = { query: vi.fn(), execute: vi.fn() } as unknown as Pool;

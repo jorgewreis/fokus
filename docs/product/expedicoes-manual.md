@@ -39,7 +39,11 @@ Nas **demais listas**, o registro é incluído pelo número do processo e por um
 
 A tarefa de revisão só é concluída com a decisão e a data dela: **prorrogar**, e o prazo recomeça nessa data, ou **encerrar**, com o motivo. Na prisão, a decisão atualiza a ficha do processo e exige a permissão de alterar a situação prisional. Se a decisão já foi registrada na lista ou na ficha, a tarefa conclui sem perguntar. Reabrir a tarefa não desfaz a decisão. Fora da tarefa, o registro também é prorrogado pela própria lista, em **Prorrogar**; **Alterar** serve para corrigir uma data errada. Há uma só expedição por prazo: se ela for cancelada, o sistema não abre outra, e o registro continua em destaque. Sem setor, a lista só destaca o que vence. O sistema controla prazos e registra; não decide pela manutenção da medida.
 
-As listas ainda não geram relação em PDF nem enviam e-mail.
+**Relação em PDF.** A lista de registros próprios pode gerar uma relação para um destinatário, como o Cejusc. A configuração define o nome dele, o que o PDF mostra e, se for o caso, o dia do mês em que o sistema prepara a do mês anterior e avisa quem confere. Em **Relações em PDF**, na própria lista, a relação também é preparada para qualquer período de até um ano. Entram os registros cuja data-base de entrada está no período, inclusive os já encerrados; a prorrogação não muda essa data. Mês sem registros gera relação negativa.
+
+Só chefia e magistrada preparam, abrem e conferem, porque a relação reúne processos de qualquer grau de sigilo; a tela avisa quando há processo de grau 2 a 5. É preciso abrir o PDF para aprovar, e a aprovação vale para aquele arquivo. Quem encontra erro devolve com o motivo ou corrige o registro. Se um registro ou a configuração mudar antes da aprovação, a versão perde a validade, e outra é preparada. Depois da aprovação, a correção gera uma relação retificadora, e a aprovada continua guardada. A versão devolvida ou substituída perde o arquivo. Sem conferência, o aviso se repete a cada sete dias. Preparo, abertura, aprovação e devolução ficam na Auditoria, sem nomes.
+
+**O sistema não envia a relação.** Depois de aprovada, o PDF é encaminhado pelo meio usado hoje. Ainda não há prazo de guarda definido para as relações aprovadas.
 
 ## Relatórios
 A Central analítica: tarefas por situação do prazo em cada grupo, evolução das vencidas e proporção no prazo, com **Exportar CSV auditado**. Mostra somente itens visíveis ao perfil.
@@ -67,6 +71,7 @@ Só a tarefa marcada **É assinatura** oferece a etapa de assinatura; nas demais
 | Indicar ou trocar responsável | `work.assign` |
 | Consultar as listas de controle | `work.read`, `process.read` e `person.read` |
 | Incluir, alterar, prorrogar e encerrar registro de lista | `work.update`, `process.read` e `person.read` |
+| Preparar, abrir e conferir relações em PDF | `work.control_report.approve`, `process.read`, `person.read` e perfil Magistrada ou Chefia |
 | Criar, alterar e arquivar listas | `work.catalog.manage`, `process.read` e `person.read` |
 | Gerir modelos, numeração e atos | `work.catalog.manage` |
 

@@ -118,6 +118,7 @@
                         "work.assign",
                         "work.confirm_assignment",
                         "work.catalog.manage",
+                        "work.control_report.approve",
                         "process.read",
                         "process.create",
                         "process.catalog.manage",
@@ -305,7 +306,7 @@
                 "properties": {
                   "overrides": {
                     "type": "array",
-                    "maxItems": 24,
+                    "maxItems": 25,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -323,6 +324,7 @@
                             "work.assign",
                             "work.confirm_assignment",
                             "work.catalog.manage",
+                            "work.control_report.approve",
                             "process.read",
                             "process.create",
                             "process.catalog.manage",
@@ -471,6 +473,7 @@
                         "work.assign",
                         "work.confirm_assignment",
                         "work.catalog.manage",
+                        "work.control_report.approve",
                         "process.read",
                         "process.create",
                         "process.catalog.manage",
@@ -23921,6 +23924,7 @@
                           "reviewDays",
                           "alertDays",
                           "reviewSector",
+                          "report",
                           "fields",
                           "closeReasons",
                           "archived",
@@ -23996,6 +24000,44 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "report": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "additionalProperties": false,
+                            "required": [
+                              "recipient",
+                              "day",
+                              "columns"
+                            ],
+                            "properties": {
+                              "recipient": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 120,
+                                "pattern": "\\S"
+                              },
+                              "day": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 1,
+                                "maximum": 28
+                              },
+                              "columns": {
+                                "type": "array",
+                                "minItems": 1,
+                                "maxItems": 13,
+                                "uniqueItems": true,
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9]{3,8}$"
+                                }
+                              }
+                            }
                           },
                           "fields": {
                             "type": "array",
@@ -24210,6 +24252,44 @@
                         "maxLength": 64
                       }
                     }
+                  },
+                  "report": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": false,
+                    "required": [
+                      "recipient",
+                      "day",
+                      "columns"
+                    ],
+                    "properties": {
+                      "recipient": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "pattern": "\\S"
+                      },
+                      "day": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "maximum": 28
+                      },
+                      "columns": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 13,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]{3,8}$"
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -24232,6 +24312,7 @@
                     "reviewDays",
                     "alertDays",
                     "reviewSector",
+                    "report",
                     "fields",
                     "closeReasons",
                     "archived",
@@ -24307,6 +24388,44 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "report": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "recipient",
+                        "day",
+                        "columns"
+                      ],
+                      "properties": {
+                        "recipient": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "pattern": "\\S"
+                        },
+                        "day": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "maximum": 28
+                        },
+                        "columns": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 13,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9]{3,8}$"
+                          }
+                        }
+                      }
                     },
                     "fields": {
                       "type": "array",
@@ -24520,6 +24639,44 @@
                         "maxLength": 64
                       }
                     }
+                  },
+                  "report": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": false,
+                    "required": [
+                      "recipient",
+                      "day",
+                      "columns"
+                    ],
+                    "properties": {
+                      "recipient": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 120,
+                        "pattern": "\\S"
+                      },
+                      "day": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 1,
+                        "maximum": 28
+                      },
+                      "columns": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 13,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]{3,8}$"
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -24554,6 +24711,7 @@
                     "reviewDays",
                     "alertDays",
                     "reviewSector",
+                    "report",
                     "fields",
                     "closeReasons",
                     "archived",
@@ -24629,6 +24787,44 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "report": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "recipient",
+                        "day",
+                        "columns"
+                      ],
+                      "properties": {
+                        "recipient": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "pattern": "\\S"
+                        },
+                        "day": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "maximum": 28
+                        },
+                        "columns": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 13,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9]{3,8}$"
+                          }
+                        }
+                      }
                     },
                     "fields": {
                       "type": "array",
@@ -24736,6 +24932,7 @@
                     "reviewDays",
                     "alertDays",
                     "reviewSector",
+                    "report",
                     "fields",
                     "closeReasons",
                     "archived",
@@ -24811,6 +25008,44 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "report": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "recipient",
+                        "day",
+                        "columns"
+                      ],
+                      "properties": {
+                        "recipient": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "pattern": "\\S"
+                        },
+                        "day": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "maximum": 28
+                        },
+                        "columns": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 13,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9]{3,8}$"
+                          }
+                        }
+                      }
                     },
                     "fields": {
                       "type": "array",
@@ -24918,6 +25153,7 @@
                     "reviewDays",
                     "alertDays",
                     "reviewSector",
+                    "report",
                     "fields",
                     "closeReasons",
                     "archived",
@@ -24993,6 +25229,44 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "report": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "recipient",
+                        "day",
+                        "columns"
+                      ],
+                      "properties": {
+                        "recipient": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 120,
+                          "pattern": "\\S"
+                        },
+                        "day": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "maximum": 28
+                        },
+                        "columns": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 13,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9]{3,8}$"
+                          }
+                        }
+                      }
                     },
                     "fields": {
                       "type": "array",
@@ -25155,6 +25429,7 @@
                         "reviewDays",
                         "alertDays",
                         "reviewSector",
+                        "report",
                         "fields",
                         "closeReasons",
                         "archived",
@@ -25230,6 +25505,44 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "report": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "additionalProperties": false,
+                          "required": [
+                            "recipient",
+                            "day",
+                            "columns"
+                          ],
+                          "properties": {
+                            "recipient": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120,
+                              "pattern": "\\S"
+                            },
+                            "day": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1,
+                              "maximum": 28
+                            },
+                            "columns": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 13,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9]{3,8}$"
+                              }
+                            }
+                          }
                         },
                         "fields": {
                           "type": "array",
@@ -25691,6 +26004,7 @@
                         "reviewDays",
                         "alertDays",
                         "reviewSector",
+                        "report",
                         "fields",
                         "closeReasons",
                         "archived",
@@ -25766,6 +26080,44 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "report": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "additionalProperties": false,
+                          "required": [
+                            "recipient",
+                            "day",
+                            "columns"
+                          ],
+                          "properties": {
+                            "recipient": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 120,
+                              "pattern": "\\S"
+                            },
+                            "day": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ],
+                              "minimum": 1,
+                              "maximum": 28
+                            },
+                            "columns": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 13,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[a-z0-9]{3,8}$"
+                              }
+                            }
+                          }
                         },
                         "fields": {
                           "type": "array",
@@ -26787,6 +27139,782 @@
                               "type": "boolean"
                             }
                           }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-lists/{listId}/reports": {
+      "get": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "today",
+                    "reports"
+                  ],
+                  "properties": {
+                    "today": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "reports": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "from",
+                          "to",
+                          "monthly",
+                          "version",
+                          "rectifies",
+                          "status",
+                          "latest",
+                          "outdated",
+                          "recipient",
+                          "columns",
+                          "records",
+                          "restricted",
+                          "pdfHash",
+                          "preparedBy",
+                          "preparedAt",
+                          "decidedBy",
+                          "decidedAt",
+                          "returnReason"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "from": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "to": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "monthly": {
+                            "type": "boolean"
+                          },
+                          "version": {
+                            "type": "integer"
+                          },
+                          "rectifies": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "returned",
+                              "replaced",
+                              "approved"
+                            ]
+                          },
+                          "latest": {
+                            "type": "boolean"
+                          },
+                          "outdated": {
+                            "type": "boolean"
+                          },
+                          "recipient": {
+                            "type": "string"
+                          },
+                          "columns": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "records": {
+                            "type": "integer"
+                          },
+                          "restricted": {
+                            "type": "integer"
+                          },
+                          "pdfHash": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "preparedBy": {
+                            "type": "string"
+                          },
+                          "preparedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "decidedBy": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "decidedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "returnReason": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "from",
+                  "to"
+                ],
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "to": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "from",
+                    "to",
+                    "monthly",
+                    "version",
+                    "rectifies",
+                    "status",
+                    "latest",
+                    "outdated",
+                    "recipient",
+                    "columns",
+                    "records",
+                    "restricted",
+                    "pdfHash",
+                    "preparedBy",
+                    "preparedAt",
+                    "decidedBy",
+                    "decidedAt",
+                    "returnReason"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "monthly": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "rectifies": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "returned",
+                        "replaced",
+                        "approved"
+                      ]
+                    },
+                    "latest": {
+                      "type": "boolean"
+                    },
+                    "outdated": {
+                      "type": "boolean"
+                    },
+                    "recipient": {
+                      "type": "string"
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "records": {
+                      "type": "integer"
+                    },
+                    "restricted": {
+                      "type": "integer"
+                    },
+                    "pdfHash": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "preparedBy": {
+                      "type": "string"
+                    },
+                    "preparedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "decidedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decidedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "returnReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-lists/{listId}/reports/{reportId}/file": {
+      "get": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "reportId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/control-lists/{listId}/reports/{reportId}/approve": {
+      "post": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "pdfHash"
+                ],
+                "properties": {
+                  "pdfHash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "reportId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "from",
+                    "to",
+                    "monthly",
+                    "version",
+                    "rectifies",
+                    "status",
+                    "latest",
+                    "outdated",
+                    "recipient",
+                    "columns",
+                    "records",
+                    "restricted",
+                    "pdfHash",
+                    "preparedBy",
+                    "preparedAt",
+                    "decidedBy",
+                    "decidedAt",
+                    "returnReason"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "monthly": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "rectifies": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "returned",
+                        "replaced",
+                        "approved"
+                      ]
+                    },
+                    "latest": {
+                      "type": "boolean"
+                    },
+                    "outdated": {
+                      "type": "boolean"
+                    },
+                    "recipient": {
+                      "type": "string"
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "records": {
+                      "type": "integer"
+                    },
+                    "restricted": {
+                      "type": "integer"
+                    },
+                    "pdfHash": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "preparedBy": {
+                      "type": "string"
+                    },
+                    "preparedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "decidedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decidedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "returnReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-lists/{listId}/reports/{reportId}/return": {
+      "post": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300,
+                    "pattern": "\\S"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "reportId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "from",
+                    "to",
+                    "monthly",
+                    "version",
+                    "rectifies",
+                    "status",
+                    "latest",
+                    "outdated",
+                    "recipient",
+                    "columns",
+                    "records",
+                    "restricted",
+                    "pdfHash",
+                    "preparedBy",
+                    "preparedAt",
+                    "decidedBy",
+                    "decidedAt",
+                    "returnReason"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "monthly": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "rectifies": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "returned",
+                        "replaced",
+                        "approved"
+                      ]
+                    },
+                    "latest": {
+                      "type": "boolean"
+                    },
+                    "outdated": {
+                      "type": "boolean"
+                    },
+                    "recipient": {
+                      "type": "string"
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "records": {
+                      "type": "integer"
+                    },
+                    "restricted": {
+                      "type": "integer"
+                    },
+                    "pdfHash": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "preparedBy": {
+                      "type": "string"
+                    },
+                    "preparedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "decidedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decidedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "returnReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
                         },
                         {
                           "type": "null"
@@ -30561,7 +31689,7 @@
                 "properties": {
                   "preferences": {
                     "type": "array",
-                    "maxItems": 24,
+                    "maxItems": 27,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -30579,6 +31707,7 @@
                             "deadline_adjusted",
                             "calendar_changed",
                             "consultation_failed",
+                            "control_report",
                             "access_lifecycle",
                             "test",
                             "tasks"

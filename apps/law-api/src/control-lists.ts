@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import { lawControlListRecordRenewSchema, LAW_CONTROL_LIST_PAGE_SIZE, lawControlListDetaineesSchema, lawControlListHistorySchema, lawControlListInputSchema, lawControlListRecordCloseSchema, lawControlListRecordInputSchema,
+import { LAW_CONTROL_REPORT_COLUMNS, lawControlListRecordRenewSchema, type LawControlReportConfig, LAW_CONTROL_LIST_PAGE_SIZE, lawControlListDetaineesSchema, lawControlListHistorySchema, lawControlListInputSchema, lawControlListRecordCloseSchema, lawControlListRecordInputSchema,
   lawControlListRecordSchema, lawControlListRecordsSchema, lawControlListRecordUpdateSchema, lawControlListSchema, lawControlListsSchema, type LawControlList, type LawControlListDetainee,
   type LawControlListField, type LawControlListHistory, type LawControlListInput, type LawControlListPage, type LawControlListRecord, type LawControlListRecordClose, type LawControlListRecordInput,
   type LawControlListRecordUpdate, type LawControlListValues, type LawControlReviewDecision, type LawCustodyType } from '@fokus/contracts';
@@ -39,7 +39,7 @@ export class ControlRecordDuplicateError extends Error {}
 export class ControlRecordPersonError extends Error {}
 export class ControlRecordProcessError extends Error {}
 
-type ListRow = RowDataPacket & { id: string; name: string; description: string | null; source: 'manual' | 'custody'; reviewDays: number | null; alertDays: number | null; reviewSpaceId: string | null; reviewSectorId: string | null; reviewSectorName: string | null;
+type ListRow = RowDataPacket & { id: string; name: string; description: string | null; source: 'manual' | 'custody'; reviewDays: number | null; alertDays: number | null; reviewSpaceId: string | null; reviewSectorId: string | null; reviewSectorName: string | null; report: unknown;
   fields: unknown; closeReasons: unknown; archived: number };
 type RecordRow = RowDataPacket & { id: string; listId: string; cnjDigits: string; personId: string; personName: string; baseOn: string; nextReviewOn: string | null; reason: string;
   fieldValues: unknown; closedOn: string | null; closeReason: string | null };
@@ -47,15 +47,15 @@ type Queryable = Pool | PoolConnection;
 type NewRecord = Pick<LawControlListRecordInput, 'personId' | 'baseOn' | 'reason' | 'values'> & { processId: string; origin?: { spaceId: string; taskId: string } };
 export type ControlListFilter = { status?: 'active' | 'closed'; review?: 'overdue' | 'upcoming'; q?: string; page?: number };
 
-const json = <T>(value: unknown): T => (typeof value === 'string' ? JSON.parse(value) : value) as T;
+export const json = <T>(value: unknown): T => (typeof value === 'string' ? JSON.parse(value) : value) as T;
 const clean = (value: string) => value.trim().replace(/\s+/g, ' ');
-const isDay = (value: unknown): value is string => {
+export const isDay = (value: unknown): value is string => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 };
 const dup = (error: unknown): string | null => ((error as { code?: string }).code === 'ER_DUP_ENTRY' ? String((error as Error).message) : null);
-const shown = (value: string | boolean | null | undefined): string | null => (value === null || value === undefined ? null
+export const shown = (value: string | boolean | null | undefined): string | null => (value === null || value === undefined ? null
   : typeof value === 'boolean' ? (value ? 'Sim' : 'Não') : isDay(value) ? value.split('-').reverse().join('/') : value);
 
 /** Colunas da lista: as que já existem mantêm o id e o tipo, as novas ganham id. */
@@ -75,6 +75,19 @@ export function normalizedFields(input: LawControlListInput['fields'], current: 
   });
 }
 
+/** Configuração da relação. A coluna retirada da lista sai dela também; a que nunca existiu é recusada. */
+export function normalizedReport(input: LawControlReportConfig | null, fields: readonly LawControlListField[], before: readonly LawControlListField[]): LawControlReportConfig | null {
+  if (!input) return null;
+  const fixed = LAW_CONTROL_REPORT_COLUMNS as readonly string[];
+  const known = (list: readonly LawControlListField[], id: string) => list.some((field) => field.id === id);
+  if (input.columns.some((id) => !fixed.includes(id) && !known(fields, id) && !known(before, id))) throw new ControlListInvalidError();
+  // A ordem do PDF é a da lista: primeiro as fixas, depois as próprias.
+  const columns = [...fixed, ...fields.map((field) => field.id)].filter((id) => input.columns.includes(id));
+  const recipient = clean(input.recipient);
+  if (!recipient || !columns.length) throw new ControlListInvalidError();
+  return { recipient, day: input.day, columns };
+}
+
 /** Valores conferidos com as colunas. O que não veio fica como estava, e uma opção retirada da lista continua valendo onde já foi gravada. */
 export function normalizedValues(fields: readonly LawControlListField[], input: LawControlListValues, current: LawControlListValues = {}): LawControlListValues {
   const result: LawControlListValues = { ...current };
@@ -91,12 +104,12 @@ export function normalizedValues(fields: readonly LawControlListField[], input: 
 }
 
 const listColumns = `list_id AS id, name, description, source, review_days AS reviewDays, alert_days AS alertDays, columns_config AS fields,
-  close_reasons AS closeReasons, archived_at IS NOT NULL AS archived, review_space_id AS reviewSpaceId, review_sector_id AS reviewSectorId,
+  close_reasons AS closeReasons, archived_at IS NOT NULL AS archived, report_config AS report, review_space_id AS reviewSpaceId, review_sector_id AS reviewSectorId,
   (SELECT s.name FROM law_sectors AS s WHERE s.organization_id = law_control_lists.organization_id AND s.unit_id = law_control_lists.unit_id AND s.space_id = review_space_id AND s.sector_id = review_sector_id) AS reviewSectorName`;
 const toList = (row: ListRow): Omit<LawControlList, 'counts'> => ({
   id: row.id, name: row.name, description: row.description, source: row.source, reviewDays: row.reviewDays === null ? null : Number(row.reviewDays),
   alertDays: row.alertDays === null ? null : Number(row.alertDays), reviewSector: row.reviewSectorId ? { spaceId: row.reviewSpaceId!, id: row.reviewSectorId, name: row.reviewSectorName ?? 'Setor excluído' } : null,
-  fields: json<LawControlListField[]>(row.fields), closeReasons: json<string[]>(row.closeReasons), archived: Boolean(Number(row.archived)),
+  report: json<LawControlReportConfig | null>(row.report), fields: json<LawControlListField[]>(row.fields), closeReasons: json<string[]>(row.closeReasons), archived: Boolean(Number(row.archived)),
 });
 /** Junta a `plan` o item de trabalho indicado, se ele ainda não terminou. */
 const openItem = (column: string) => `JOIN law_work_items AS wi ON wi.organization_id = plan.organization_id AND wi.unit_id = plan.unit_id AND wi.space_id = plan.space_id AND wi.work_item_id = ${column}
@@ -138,20 +151,22 @@ export class ControlListService {
       // Quem não informa o setor não o altera. Sem revisão periódica, não há o que abrir.
       const chosen = input.reviewSector === undefined ? before?.reviewSector ?? null : input.reviewSector;
       const sector = next.reviewDays !== null && chosen ? await this.reviewSector(connection, session, chosen, before?.reviewSector?.id === chosen.id) : null;
-      const values = [next.name, next.description, next.reviewDays, next.alertDays, JSON.stringify(next.fields), JSON.stringify(next.closeReasons), sector?.spaceId ?? null, sector?.id ?? null];
+      const report = input.report === undefined ? before?.report ?? null : input.report;
+      const nextReport = custody ? null : normalizedReport(report, next.fields, before?.fields ?? []);
+      const values = [next.name, next.description, next.reviewDays, next.alertDays, JSON.stringify(next.fields), JSON.stringify(next.closeReasons), sector?.spaceId ?? null, sector?.id ?? null, nextReport ? JSON.stringify(nextReport) : null];
       try {
         if (before) {
-          await connection.execute(`UPDATE law_control_lists SET name = ?, description = ?, review_days = ?, alert_days = ?, columns_config = ?, close_reasons = ?, review_space_id = ?, review_sector_id = ?
+          await connection.execute(`UPDATE law_control_lists SET name = ?, description = ?, review_days = ?, alert_days = ?, columns_config = ?, close_reasons = ?, review_space_id = ?, review_sector_id = ?, report_config = ?
             WHERE organization_id = ? AND unit_id = ? AND list_id = ?`, [...values, ...this.scope(session), id]);
         } else {
-          await connection.execute(`INSERT INTO law_control_lists (name, description, review_days, alert_days, columns_config, close_reasons, review_space_id, review_sector_id, organization_id, unit_id, list_id, source,
-            created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...values, ...this.scope(session), id, input.source, session.issuer, session.subject]);
+          await connection.execute(`INSERT INTO law_control_lists (name, description, review_days, alert_days, columns_config, close_reasons, review_space_id, review_sector_id, report_config, organization_id, unit_id, list_id, source,
+            created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...values, ...this.scope(session), id, input.source, session.issuer, session.subject]);
         }
       } catch (error) { throw this.conflict(error); }
-      const summary = (list: Pick<LawControlList, 'name' | 'reviewDays' | 'alertDays' | 'fields' | 'closeReasons'>, reviewSector: { name: string } | null) => ({
-        name: list.name, reviewSector: reviewSector?.name ?? null, reviewDays: list.reviewDays, alertDays: list.alertDays, columns: list.fields.map((field) => field.label).join(', '), closeReasons: list.closeReasons.join(', ') });
+      const summary = (list: Pick<LawControlList, 'name' | 'reviewDays' | 'alertDays' | 'fields' | 'closeReasons'>, reviewSector: { name: string } | null, listed: LawControlReportConfig | null) => ({
+        name: list.name, reviewSector: reviewSector?.name ?? null, reviewDays: list.reviewDays, alertDays: list.alertDays, columns: list.fields.map((field) => field.label).join(', '), closeReasons: list.closeReasons.join(', '), reportRecipient: listed?.recipient ?? null, reportDay: listed?.day ?? null, reportColumns: listed?.columns.join(', ') ?? null });
       await recordAudit(connection, session, { action: before ? 'work.control_list.updated' : 'work.control_list.created', resourceType: 'control_list', resourceId: id,
-        ...(before ? { before: summary(before, before.reviewSector), after: summary(next, sector) } : { data: { name: next.name, source: input.source } }) });
+        ...(before ? { before: summary(before, before.reviewSector, before.report), after: summary(next, sector, nextReport) } : { data: { name: next.name, source: input.source } }) });
     });
     return this.find(session, role, id);
   }
@@ -256,7 +271,7 @@ export class ControlListService {
     if (decision.outcome === 'closed') { await this.finish(connection, session, list, row, { closedOn: decision.decidedOn, reason: decision.reason }, today); return; }
     if (decision.decidedOn <= row.baseOn || decision.decidedOn > today) throw new ControlRecordInvalidError();
     const nextReviewOn = list.reviewDays === null ? null : addCivilDays(decision.decidedOn, list.reviewDays);
-    await connection.execute(`UPDATE law_control_list_records SET base_on = ?, next_review_on = ? WHERE organization_id = ? AND unit_id = ? AND record_id = ?`, [decision.decidedOn, nextReviewOn, ...this.scope(session), recordId]);
+    await connection.execute(`UPDATE law_control_list_records SET entered_base_on = COALESCE(entered_base_on, base_on), base_on = ?, next_review_on = ? WHERE organization_id = ? AND unit_id = ? AND record_id = ?`, [decision.decidedOn, nextReviewOn, ...this.scope(session), recordId]);
     await this.log(connection, session, recordId, 'renewed', [{ label: 'Data da decisão', before: shown(row.baseOn), after: shown(decision.decidedOn) },
       { label: 'Próxima revisão', before: shown(row.nextReviewOn), after: shown(nextReviewOn) }], listId);
   }

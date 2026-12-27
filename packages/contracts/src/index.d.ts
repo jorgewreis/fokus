@@ -1673,7 +1673,7 @@ export type LawPermissionId =
   | 'process.read' | 'process.create' | 'person.read' | 'person.manage' | 'profiles.read' | 'profiles.manage'
   | 'unit.policies.manage' | 'substitutes.manage' | 'process.inclusions.manage' | 'audit.read' | 'agenda.manage'
   | 'absences.manage' | 'subscription.read' | 'members.invite' | 'process.catalog.manage' | 'person.delete'
-  | 'person.document.reveal' | 'person.merge';
+  | 'person.document.reveal' | 'person.merge' | 'work.control_report.approve';
 export type LawPermissionGroupId = 'work' | 'governance' | 'agenda';
 export interface LawPermissionCatalogEntry { id: LawPermissionId; label: string; group: LawPermissionGroupId | null }
 export declare const LAW_PERMISSION_CATALOG: readonly LawPermissionCatalogEntry[];
@@ -1738,7 +1738,7 @@ export type LawBondType = 'effective' | 'commissioned' | 'intern' | 'resident' |
 export declare const LAW_BOND_TYPES: readonly LawBondType[];
 export declare const LAW_TEMPORARY_BOND_TYPES: readonly LawBondType[];
 export declare const LAW_BOND_TYPE_LABELS: Readonly<Record<LawBondType, string>>;
-export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'access_lifecycle' | 'test';
+export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'control_report' | 'access_lifecycle' | 'test';
 export type LawNoticePreferenceType = LawSystemNoticeType | 'tasks';
 export type LawNoticeChannel = 'email' | 'telegram' | 'whatsapp';
 export type LawNoticeFrequency = 'immediate' | 'digest' | 'off';
@@ -1891,14 +1891,35 @@ export interface LawControlListFieldInput { id?: string; label: string; type: La
 export interface LawControlListInput {
   name: string; description: string | null; source: LawControlListSource; reviewDays: number | null; alertDays: number | null;
   fields: readonly LawControlListFieldInput[]; closeReasons: readonly string[];
+  /** Relação em PDF. Ausente: não muda. Nula: a lista não gera relação. */
+  report?: LawControlReportConfig | null;
   /** Setor que recebe as revisões. Ausente: não muda. */
   reviewSector?: { spaceId: string; id: string } | null;
 }
+export type LawControlReportColumn = 'cnj' | 'person' | 'entered' | 'reason' | 'closing';
+/** `day`: dia do mês em que a relação do mês anterior é preparada; nulo, só quando alguém pede. `columns`: fixas ou ids das colunas da lista. */
+export interface LawControlReportConfig { recipient: string; day: number | null; columns: string[] }
+export interface LawControlReport {
+  id: string; from: string; to: string; monthly: boolean; version: number; rectifies: number | null; status: 'pending' | 'returned' | 'replaced' | 'approved';
+  /** `latest`: última versão do período. `outdated`: os dados mudaram depois de preparada. */
+  latest: boolean; outdated: boolean; recipient: string; columns: string[]; records: number; restricted: number;
+  /** Nulo quando a versão já não tem arquivo. */
+  pdfHash: string | null; preparedBy: string; preparedAt: string; decidedBy: string | null; decidedAt: string | null; returnReason: string | null;
+}
+export declare const LAW_CONTROL_REPORT_COLUMNS: readonly LawControlReportColumn[];
+export declare const LAW_CONTROL_REPORT_COLUMN_LABELS: Readonly<Record<LawControlReportColumn, string>>;
+export declare const LAW_CONTROL_REPORT_STATUS_LABELS: Readonly<Record<LawControlReport['status'], string>>;
+export declare const lawControlReportInputSchema: Record<string, unknown>;
+export declare const lawControlReportApprovalSchema: Record<string, unknown>;
+export declare const lawControlReportReturnSchema: Record<string, unknown>;
+export declare const lawControlReportSchema: Record<string, unknown>;
+export declare const lawControlReportsSchema: Record<string, unknown>;
 export interface LawControlListTemplate extends LawControlListInput { key: 'custody' | 'monitoring' | 'protective' }
 export interface LawControlList {
   id: string; name: string; description: string | null; source: LawControlListSource; reviewDays: number | null; alertDays: number | null;
   /** Setor que recebe as expedições de revisão. Nulo: a lista só destaca o que vence. */
   reviewSector: { spaceId: string; id: string; name: string } | null;
+  report: LawControlReportConfig | null;
   fields: LawControlListField[]; closeReasons: string[]; archived: boolean; counts: { active: number; overdue: number; upcoming: number };
 }
 export type LawControlListValues = Record<string, string | boolean | null>;

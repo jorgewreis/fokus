@@ -5,6 +5,7 @@ import cors from '@fastify/cors';
 import { randomBytes } from 'node:crypto';
 import { createCloudOidcVerifier } from '@fokus/auth/oidc';
 import { DEFAULT_AUTH_RATE_LIMITS, DEFAULT_SESSION_TTL, readSessionTtlMs, registerLawAuthentication } from './auth.js';
+import { ControlReportRoutine } from './control-reports.js';
 import { ControlReviewOpener } from './control-review-opener.js';
 import { BackgroundJobs } from './background-jobs.js';
 import { DeadlineAdjuster } from './unit-calendar.js';
@@ -198,6 +199,10 @@ jobs.dailyInZones('deadline-adjustment', 0, 5, unitZones, (zone) => deadlineAdju
 // Revisões das listas de controle: ao subir e de hora em hora, abre a expedição do que entrou no prazo de aviso. Repetir não duplica.
 jobs.after('control-reviews-initial', 30_000, () => controlReviews.run());
 jobs.every('control-reviews', 60 * 60 * 1000, () => controlReviews.run());
+// Relações das listas de controle: prepara a do mês anterior no dia definido e lembra a chefia do que espera conferência. Nada é enviado.
+const controlReports = new ControlReportRoutine(database, new AuthorizationService(database, cpfIdentitySecret));
+jobs.after('control-reports-initial', 45_000, () => controlReports.run());
+jobs.every('control-reports', 60 * 60 * 1000, () => controlReports.run());
 // Auditoria (REI-839): todo dia às 03:30 UTC copia para o arquivo frio os eventos que passaram da janela da tela, sem alterar o registro.
 const auditArchiver = new AuditArchiver(database);
 jobs.dailyInZones('audit-archive', 3, 30, async () => ['UTC'], () => auditArchiver.run());

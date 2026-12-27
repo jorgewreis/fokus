@@ -2025,6 +2025,7 @@ export const LAW_PERMISSION_CATALOG = Object.freeze([
   { id: 'work.assign', label: 'Atribuir responsáveis', group: 'work' },
   { id: 'work.confirm_assignment', label: 'Confirmar atribuições', group: 'work' },
   { id: 'work.catalog.manage', label: 'Gerenciar tipos e fluxos', group: 'work' },
+  { id: 'work.control_report.approve', label: 'Conferir e aprovar a relação das listas de controle', group: 'work' },
   { id: 'process.read', label: 'Consultar processos', group: 'work' },
   { id: 'process.create', label: 'Criar processos', group: 'work' },
   { id: 'process.catalog.manage', label: 'Gerenciar setores dos processos', group: 'work' },
@@ -2067,12 +2068,13 @@ export const LAW_ROLE_CATALOG = Object.freeze([
   Object.freeze({ code: 'judge', label: 'Magistrada', cloudRoles: Object.freeze([]), lawOnly: true,
     defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
       'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage',
-      'audit.read', 'agenda.manage', 'absences.manage', 'process.catalog.manage', 'person.delete', 'person.document.reveal', 'person.merge']) }),
+      'audit.read', 'agenda.manage', 'absences.manage', 'process.catalog.manage', 'person.delete', 'person.document.reveal', 'person.merge',
+      'work.control_report.approve']) }),
   Object.freeze({ code: 'lead', label: 'Chefia', cloudRoles: Object.freeze(['chief_clerk']),
     defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
       'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage',
       'audit.read', 'agenda.manage', 'absences.manage', 'members.invite', 'process.catalog.manage', 'person.delete', 'person.document.reveal',
-      'person.merge']) }),
+      'person.merge', 'work.control_report.approve']) }),
   Object.freeze({ code: 'server', label: 'Servidor', cloudRoles: Object.freeze(['operator']),
     defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'process.read', 'process.create', 'person.read', 'person.manage']) }),
 ]);
@@ -2116,6 +2118,8 @@ export const LAW_PERMISSION_LOCKS = Object.freeze({
   'person.delete': Object.freeze({ roles: Object.freeze(['judge', 'lead']), match: 'primary', requires: 'process.read', nonDelegable: true }),
   // Unificar repõe vínculos com processos de qualquer grau: fica com quem lê todos os graus, como a exclusão (REI-842).
   'person.merge': Object.freeze({ roles: Object.freeze(['judge', 'lead']), match: 'primary', requires: 'process.read', nonDelegable: true }),
+  // A relação traz processos de qualquer grau: fica com quem lê todos os graus.
+  'work.control_report.approve': Object.freeze({ roles: Object.freeze(['judge', 'lead']), match: 'primary', requires: 'person.read', nonDelegable: true }),
   'members.invite': Object.freeze({ roles: Object.freeze(['administrator', 'lead']), match: 'any', nonDelegable: true }),
   'profiles.manage': Object.freeze({ roles: Object.freeze(['administrator']), match: 'any', nonDelegable: true, alwaysFor: Object.freeze(['administrator']) }),
   'unit.policies.manage': Object.freeze({ roles: Object.freeze(['administrator']), match: 'any', nonDelegable: true }),
@@ -2140,14 +2144,14 @@ export function lawProfileMayHold(baseRole, permission) {
  * Central de avisos (REI-840). Avisos do sistema vêm de eventos de domínio (`emit` na API); `tasks` reúne os avisos de
  * tarefas, que já existiam e são calculados a partir do trabalho. O sino do shell lê os dois.
  */
-export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'access_lifecycle', 'test']);
+export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'control_report', 'access_lifecycle', 'test']);
 export const LAW_NOTICE_PREFERENCE_TYPES = Object.freeze([...LAW_SYSTEM_NOTICE_TYPES, 'tasks']);
 export const LAW_PLATFORM_NOTICE_KINDS = Object.freeze(['manutencao', 'instabilidade', 'comunicado']);
 export const LAW_NOTICE_CHANNELS = Object.freeze(['email', 'telegram', 'whatsapp']);
 export const LAW_NOTICE_FREQUENCIES = Object.freeze(['immediate', 'digest', 'off']);
 export const LAW_NOTICE_TYPE_LABELS = Object.freeze({
   invite: 'Convites para a unidade', permission_changed: 'Mudanças nos seus perfis e permissões', deadline_adjusted: 'Prazos ajustados pelo calendário',
-  calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal',
+  calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal', control_report: 'Relações à espera de conferência',
   access_lifecycle: 'Validade do acesso e sessões', test: 'Aviso de teste', tasks: 'Avisos de tarefas',
 });
 /** Padrão sem preferência gravada: e-mail em resumo, mensageiros na hora. Tarefas só vão no envio diário (sem `immediate`). */
@@ -2367,6 +2371,15 @@ export const LAW_CONTROL_LIST_TEMPLATES = Object.freeze([
     closeReasons: Object.freeze(['Revogação da medida', 'Término da medida']),
   }),
 ]);
+/** Colunas fixas que a relação em PDF pode trazer. As próprias da lista entram pelo id. */
+export const LAW_CONTROL_REPORT_COLUMNS = Object.freeze(['cnj', 'person', 'entered', 'reason', 'closing']);
+export const LAW_CONTROL_REPORT_COLUMN_LABELS = Object.freeze({ cnj: 'Processo', person: 'Pessoa', entered: 'Data-base', reason: 'Motivo da inclusão', closing: 'Encerramento' });
+export const LAW_CONTROL_REPORT_STATUS_LABELS = Object.freeze({ pending: 'Aguarda conferência', returned: 'Devolvida', replaced: 'Substituída', approved: 'Aprovada' });
+const controlReportConfig = {
+  type: ['object', 'null'], additionalProperties: false, required: ['recipient', 'day', 'columns'], properties: {
+    recipient: customText(120), day: { type: ['integer', 'null'], minimum: 1, maximum: 28 },
+    columns: { type: 'array', minItems: 1, maxItems: LAW_CONTROL_LIST_MAX_FIELDS + LAW_CONTROL_REPORT_COLUMNS.length, uniqueItems: true, items: { type: 'string', pattern: '^[a-z0-9]{3,8}$' } } },
+};
 const controlListFieldInput = {
   type: 'object', additionalProperties: false, required: ['label', 'type'],
   properties: {
@@ -2384,15 +2397,17 @@ export const lawControlListInputSchema = {
     fields: { type: 'array', maxItems: LAW_CONTROL_LIST_MAX_FIELDS, items: controlListFieldInput },
     closeReasons: { type: 'array', maxItems: 12, items: customText(80) },
     reviewSector: { type: ['object', 'null'], additionalProperties: false, required: ['spaceId', 'id'], properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 }, id: { type: 'string', minLength: 1, maxLength: 64 } } },
+    report: controlReportConfig,
   },
 };
 export const lawControlListSchema = {
   type: 'object', additionalProperties: false,
-  required: ['id', 'name', 'description', 'source', 'reviewDays', 'alertDays', 'reviewSector', 'fields', 'closeReasons', 'archived', 'counts'],
+  required: ['id', 'name', 'description', 'source', 'reviewDays', 'alertDays', 'reviewSector', 'report', 'fields', 'closeReasons', 'archived', 'counts'],
   properties: {
     id: { type: 'string' }, name: { type: 'string' }, description: nullableOf({ type: 'string' }), source: { type: 'string', enum: ['manual', 'custody'] },
     reviewDays: nullableOf({ type: 'integer' }), alertDays: nullableOf({ type: 'integer' }),
     reviewSector: nullableOf({ type: 'object', additionalProperties: false, required: ['spaceId', 'id', 'name'], properties: { spaceId: { type: 'string' }, id: { type: 'string' }, name: { type: 'string' } } }),
+    report: controlReportConfig,
     fields: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'label', 'type', 'options'], properties: {
       id: { type: 'string' }, label: { type: 'string' }, type: { type: 'string', enum: LAW_CONTROL_LIST_FIELD_TYPES }, options: { type: 'array', items: { type: 'string' } } } } },
     closeReasons: { type: 'array', items: { type: 'string' } }, archived: { type: 'boolean' },
@@ -2415,6 +2430,20 @@ export const lawControlListRecordUpdateSchema = {
 export const lawControlListRecordCloseSchema = {
   type: 'object', additionalProperties: false, required: ['closedOn', 'reason'], properties: { closedOn: civilDateSchema, reason: customText(80) },
 };
+export const lawControlReportInputSchema = { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: civilDateSchema, to: civilDateSchema } };
+export const lawControlReportApprovalSchema = { type: 'object', additionalProperties: false, required: ['pdfHash'], properties: { pdfHash: { type: 'string', pattern: '^[0-9a-f]{64}$' } } };
+export const lawControlReportReturnSchema = { type: 'object', additionalProperties: false, required: ['reason'], properties: { reason: customText(300) } };
+export const lawControlReportSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['id', 'from', 'to', 'monthly', 'version', 'rectifies', 'status', 'latest', 'outdated', 'recipient', 'columns', 'records', 'restricted', 'pdfHash', 'preparedBy', 'preparedAt', 'decidedBy', 'decidedAt', 'returnReason'],
+  properties: {
+    id: { type: 'string' }, from: civilDateSchema, to: civilDateSchema, monthly: { type: 'boolean' }, version: { type: 'integer' }, rectifies: nullableOf({ type: 'integer' }),
+    status: { type: 'string', enum: ['pending', 'returned', 'replaced', 'approved'] }, latest: { type: 'boolean' }, outdated: { type: 'boolean' }, recipient: { type: 'string' }, columns: { type: 'array', items: { type: 'string' } },
+    records: { type: 'integer' }, restricted: { type: 'integer' }, pdfHash: nullableOf({ type: 'string' }), preparedBy: { type: 'string' }, preparedAt: { type: 'string', format: 'date-time' },
+    decidedBy: nullableOf({ type: 'string' }), decidedAt: nullableOf({ type: 'string', format: 'date-time' }), returnReason: nullableOf({ type: 'string' }),
+  },
+};
+export const lawControlReportsSchema = { type: 'object', additionalProperties: false, required: ['today', 'reports'], properties: { today: civilDateSchema, reports: { type: 'array', items: lawControlReportSchema } } };
 export const lawControlListRecordRenewSchema = { type: 'object', additionalProperties: false, required: ['decidedOn'], properties: { decidedOn: civilDateSchema } };
 /** As propriedades ficam fora da condição, como em lawControlEntrySchema. */
 export const lawControlReviewDecisionSchema = {
