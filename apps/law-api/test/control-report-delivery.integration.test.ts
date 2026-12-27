@@ -72,8 +72,8 @@ integration('envio da relação aprovada', { timeout: 60_000 }, () => {
 
   it('leva só a vítima do registro e o réu do processo, com os dados do cadastro', async () => {
     const [mine] = await partiesOf(pool, [tenant.organizationId, tenant.unitId], [{ processId: ids.process!, personId: ids['Vítima Um']! }], secret, false);
-    expect(mine!.victim).toEqual([{ name: 'Vítima Um', taxId: 'CPF 529.982.247-25', phone: '(73) 99999-0000', address: 'Rua Fictícia, 10, Centro, Ilhéus/BA, CEP 45650-000', level: 0 }]);
-    expect(mine!.accused).toEqual([{ name: 'Réu Um', taxId: null, phone: null, address: null, level: 0 }]);
+    expect(mine!.victim).toEqual([{ id: ids['Vítima Um'], name: 'Vítima Um', taxId: 'CPF 529.982.247-25', phone: '(73) 99999-0000', address: 'Rua Fictícia, 10, Centro, Ilhéus/BA, CEP 45650-000', level: 0 }]);
+    expect(mine!.accused).toEqual([{ id: ids['Réu Um'], name: 'Réu Um', taxId: null, phone: null, address: null, level: 0 }]);
     const [accused] = await partiesOf(pool, [tenant.organizationId, tenant.unitId], [{ processId: ids.process!, personId: ids['Réu Um']! }], secret, false);
     expect(accused!.victim.map((person) => person.name)).toEqual(['Vítima Dois', 'Vítima Um']);
     expect(await partiesOf(pool, [tenant.organizationId, 'outra'], [{ processId: ids.process!, personId: ids['Réu Um']! }], secret, false)).toEqual([{ accused: [], victim: [] }]);
@@ -118,12 +118,24 @@ integration('envio da relação aprovada', { timeout: 60_000 }, () => {
     expect(outbox).toHaveLength(1);
     expect(outbox[0]).toMatchObject({ to: email, messageId: `<control-report-${report.id}@synthetic.test>` });
     expect(createHash('sha256').update(outbox[0]!.pdf).digest('hex')).toBe(report.pdfHash);
-    expect(`${outbox[0]!.subject} ${outbox[0]!.text} ${outbox[0]!.filename}`).not.toMatch(/Vítima|Réu|9700601|529|Envio de teste/);
+    expect(`${outbox[0]!.subject} ${outbox[0]!.text} ${outbox[0]!.filename}`).not.toMatch(/Vítima|Réu|9700601|529\.982|52998224725|Envio de teste/);
     expect((await newest()).delivery).toMatchObject({ status: 'sent', code: null });
     await expect(reports.send(lead, 'lead', listId, report.id, report.pdfHash!)).rejects.toBeInstanceOf(ControlReportNotSendableError);
     const log = await events(report.id);
     expect(log.map((event) => event.code)).toEqual(['work.control_report.prepared', 'work.control_report.approved', 'work.control_report.sent']);
-    expect(JSON.stringify(log)).not.toMatch(/Vítima|Réu|529|cejusc@/);
+    expect(JSON.stringify(log)).not.toMatch(/Vítima|Réu|529\.982|52998224725|cejusc@/);
+    // Outro réu com o mesmo nome no lugar do que foi enviado pede retificação.
+    const twin = (await people.create(lead, { nature: 'natural', fullName: 'Réu Um', birthDate: '1980-01-01', confirmDuplicateName: true } as never)).id;
+    const swap = (to: string, from: string) => pool.execute(`UPDATE law_process_people SET person_id = ? WHERE process_id = ? AND person_id = ?`, [to, ids.process!, from]);
+    await swap(twin, ids['Réu Um']!);
+    expect((await newest()).outdated).toBe(true);
+    const replaced = await prepare();
+    expect(replaced).toMatchObject({ version: report.version + 1, rectifies: report.version });
+    await swap(ids['Réu Um']!, twin);
+    // A pendente também percebe a troca, embora o PDF seja o mesmo.
+    await expect(approve(replaced)).rejects.toBeInstanceOf(ControlReportOutdatedError);
+    await pool.execute('DELETE FROM law_control_list_reports WHERE report_id = ?', [replaced.id]);
+    expect((await newest()).outdated).toBe(false);
     // Telefone novo depois do envio não pede retificação.
     await people.changeContact(lead, ids['Vítima Um']!, 'phones', { op: 'replace', position: 0, item: { number: '73977770000', label: null, category: 'mobile', primary: true } } as never, 'lead');
     expect((await newest()).outdated).toBe(false);

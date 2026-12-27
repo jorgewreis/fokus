@@ -24,6 +24,7 @@ const failures: Record<string, string> = {
   control_report_unchanged: 'A relação aprovada deste período já tem estes mesmos dados. Não há o que retificar.',
   control_report_not_found: 'Esta versão não tem mais arquivo. Atualize a página.',
   control_report_decided: 'Esta versão já foi aprovada, devolvida ou substituída. Atualize a página.',
+  document_reveal_required: 'O PDF mostra CPF, e seu perfil não pode ver documentos inteiros.',
   control_report_sending_changed: 'A situação do envio por e-mail mudou enquanto você conferia. Nada foi aprovado nem enviado. Atualize a página e confira de novo.',
   control_report_not_sendable: 'Esta versão não pode ser enviada agora: já foi enviada, está em envio ou o e-mail está desligado. Atualize a página.',
   control_report_outdated: 'Um registro ou a configuração da lista mudou depois do preparo, e esta versão perdeu a validade. Prepare uma nova.',

@@ -15,11 +15,12 @@ const reportsPath = (list: LawControlList) => `/control-lists/${encodeURICompone
 const pdfUrl = (list: LawControlList, report: LawControlReport) => `${lawApiBaseUrl}${reportsPath(list)}/${encodeURIComponent(report.id)}/file`;
 
 /** Relações em PDF da lista (Jorge, 27/12/2026): preparo, conferência, aprovação e envio. Com endereço na lista e e-mail ligado, a aprovação envia. */
-export function ReportsPanel({ list, settings }: { list: LawControlList; settings: string | null }) {
+export function ReportsPanel({ list, canReveal, settings }: { list: LawControlList; canReveal: boolean; settings: string | null }) {
   const base = reportsPath(list);
   const query = useQuery({ ...lawQuery<{ today: string; sender: string | null; headerMissing: string[]; reports: LawControlReport[] }>(base), staleTime: 0,
     refetchInterval: (current) => (current.state.data?.reports.some((report) => report.delivery?.status === 'queued' || report.delivery?.status === 'sending') ? 20_000 : false) });
   const sender = query.data?.sender ?? null;
+  const readable = (report: LawControlReport) => canReveal || !report.documents;
   const [checking, setChecking] = useState<LawControlReport | null>(null);
   const [sending, setSending] = useState<LawControlReport | null>(null);
   const [saving, setSaving] = useState(false);
@@ -62,12 +63,13 @@ export function ReportsPanel({ list, settings }: { list: LawControlList; setting
               {report.delivery && <p className={report.delivery.status === 'failed' || report.delivery.status === 'unknown' ? 'cl-warn' : undefined}>{LAW_CONTROL_REPORT_DELIVERY_LABELS[report.delivery.status]}{report.delivery.sentAt ? ` em ${formatCourtMoment(report.delivery.sentAt)}` : ''}, para {report.email}.
                 {report.delivery.code ? ` Motivo: ${sendFailure(report.delivery.code)}.` : ''}{report.delivery.status === 'unknown' ? ' Pergunte ao destinatário se recebeu antes de enviar de novo.' : ''}</p>}
               {report.expiredAt && <p>PDF apagado em {formatCourtMoment(report.expiredAt)}, ao fim da guarda.</p>}
+              {report.pdfHash && !readable(report) && <p className="cl-warn">O PDF mostra CPF, e seu perfil não pode ver documentos inteiros.</p>}
               {report.outdated && <p className="cl-warn">{report.status === 'approved' ? 'Os registros do período mudaram depois da aprovação. Prepare a retificadora.' : 'Um registro ou a configuração mudou depois do preparo. Esta versão não pode ser aprovada.'}</p>}
               <div className="cl-actions">
-                {report.status === 'pending' && !report.outdated && <Button action="confirm" small aria-label={`Conferir ${reportName(report)}`} onClick={() => { setNotice(''); setProblem(''); setChecking(report); }}>Conferir</Button>}
+                {report.status === 'pending' && !report.outdated && readable(report) && <Button action="confirm" small aria-label={`Conferir ${reportName(report)}`} onClick={() => { setNotice(''); setProblem(''); setChecking(report); }}>Conferir</Button>}
                 {list.report && report.latest && (report.outdated || report.status === 'returned') && <Button action="confirm" small isDisabled={saving} aria-label={`Preparar nova versão de ${reportName(report)}`} onClick={() => void prepare(report)}>Preparar nova versão</Button>}
-                {sender && report.status === 'approved' && report.latest && report.email && report.pdfHash && (!report.delivery || report.delivery.status === 'failed' || report.delivery.status === 'unknown') && <Button action="confirm" small aria-label={`${report.delivery ? 'Enviar de novo' : 'Enviar'} ${reportName(report)}`} onClick={() => { setNotice(''); setProblem(''); setSending(report); }}>{report.delivery ? 'Enviar de novo' : 'Enviar'}</Button>}
-                {report.pdfHash && <a className={buttonClassName('open', undefined, true)} href={pdfUrl(list, report)} target="_blank" rel="noopener noreferrer" aria-label={`Abrir PDF de ${reportName(report)}, versão ${report.version}, em outra aba`}>Abrir PDF</a>}
+                {sender && readable(report) && report.status === 'approved' && report.latest && report.email && report.pdfHash && (!report.delivery || report.delivery.status === 'failed' || report.delivery.status === 'unknown') && <Button action="confirm" small aria-label={`${report.delivery ? 'Enviar de novo' : 'Enviar'} ${reportName(report)}`} onClick={() => { setNotice(''); setProblem(''); setSending(report); }}>{report.delivery ? 'Enviar de novo' : 'Enviar'}</Button>}
+                {report.pdfHash && readable(report) && <a className={buttonClassName('open', undefined, true)} href={pdfUrl(list, report)} target="_blank" rel="noopener noreferrer" aria-label={`Abrir PDF de ${reportName(report)}, versão ${report.version}, em outra aba`}>Abrir PDF</a>}
               </div>
             </li>
           ))}
