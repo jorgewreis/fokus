@@ -465,6 +465,23 @@ TABLE law_expedition_documents ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_expedition_documents_expedition_fk (organization_id, unit_id, space_id, expedition_id) REFERENCES law_work_items (organization_id, unit_id, space_id, work_item_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_expedition_documents_type_ck (char_length(`document_type`) between 1 and 80)
 
+TABLE law_expedition_movements ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN expedition_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN process_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN movement_key varchar(80) COLLATE ascii_bin NOT NULL
+  COLUMN movement_code int unsigned NOT NULL
+  COLUMN movement_at varchar(40) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN movement_title varchar(500) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  COLUMN court_movement_id varchar(20) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN linked_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, space_id, expedition_id)
+  INDEX law_expedition_movements_movement (organization_id, unit_id, process_id, movement_key)
+  FOREIGN KEY law_expedition_movements_item_fk (organization_id, unit_id, space_id, expedition_id) REFERENCES law_work_items (organization_id, unit_id, space_id, work_item_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  FOREIGN KEY law_expedition_movements_process_fk (organization_id, unit_id, process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+
 TABLE law_expedition_options ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
