@@ -12,7 +12,7 @@ import { LawApiError, lawGet, lawSend } from '../../lib/law-api';
 import { deadlineKindFromExpedition, deadlineListHint } from './deadline-presentation-model';
 import { dueLabel } from './format';
 import { AssigneeName } from './assignee-name';
-import { CompletionDialog } from './completion-dialog';
+import { CompletionDialog, type CompletionAnswer } from './completion-dialog';
 import { dragBoardCard } from './board-drag';
 import {
   allowsStage,
@@ -179,14 +179,14 @@ export function TaskBoard({ spaceId, rows, groups = [], stages, canMove, refresh
   const layout = boardLayout(stages, shown);
   const permissionNotice = boardPermissionNotice(canMove);
 
-  async function move(row: LawTaskListRow, code: string, { confirmed = false, undoing = false, numberSectorId }: { confirmed?: boolean; undoing?: boolean; numberSectorId?: string } = {}) {
+  async function move(row: LawTaskListRow, code: string, { confirmed, undoing = false }: { confirmed?: CompletionAnswer; undoing?: boolean } = {}) {
     const name = resolveStageName(code, layout.columns, row.nextStages);
     if (busy || !code || row.stage.code === code) return;
     if (!canMove || !allowsStage(row, code)) {
       setFeedback(boardMoveBlockedClient(row.title, name, row.stage.name));
       return;
     }
-    if (code === 'completed' && !confirmed && row.numbers) { setCompletionProblem(null); setCompleting({ row, code }); return; }
+    if (code === 'completed' && !confirmed && (row.numbers || row.controlList)) { setCompletionProblem(null); setCompleting({ row, code }); return; }
     const retry: BoardMoveRetry = { taskId: row.id, title: shortTaskTitle(row.title), stageCode: code, stageName: name };
     const target = layout.columns.find((column) => column.stage.code === code)?.stage
       ?? row.nextStages.find((stage) => stage.code === code) ?? { code, name };
@@ -195,12 +195,12 @@ export function TaskBoard({ spaceId, rows, groups = [], stages, canMove, refresh
     setOptimistic({ move: { taskId: row.id, stage: target }, basis: null });
     try {
       await lawSend('PATCH', `/workspaces/${encodeURIComponent(spaceId)}/work-items/${encodeURIComponent(row.id)}/stage`,
-        { stage: code, ...(numberSectorId ? { numberSectorId } : {}) });
+        { stage: code, ...confirmed });
       const issued = code === 'completed' && row.numbers ? await issuedNumber(spaceId, row.id) : null;
       // The notice goes to the toaster's live region; the board's own region stays for refusals and their retry.
       const origin = row.stage;
       toast({
-        message: `${boardMoveSucceeded(shortTaskTitle(row.title), name).message}${issued ? ` Número gerado: ${issued}.` : ''}`,
+        message: `${boardMoveSucceeded(shortTaskTitle(row.title), name).message}${issued ? ` Número gerado: ${issued}.` : ''}${confirmed?.controlEntry && 'personIds' in confirmed.controlEntry ? ` Incluído em ${row.controlList}.` : ''}`,
         // Undoing is a move back like any other: the server decides whether the stage allows it.
         ...(undoing ? {} : { action: { label: 'Desfazer', run: () => undo.current({ ...row, stage: { ...row.stage, code, name }, nextStages: [origin] }, origin.code) } }),
       });
@@ -259,7 +259,7 @@ export function TaskBoard({ spaceId, rows, groups = [], stages, canMove, refresh
         <CompletionDialog key="completion" title={shortTaskTitle(completing.row.title)} saving={moving} problem={completionProblem}
           numbered={{ spaceId, taskId: completing.row.id }}
           onCancel={() => { setCompleting(null); setCompletionProblem(null); }}
-          onSubmit={(numberSectorId) => void move(completing.row, completing.code, { confirmed: true, numberSectorId })} />
+          onSubmit={(confirmed) => void move(completing.row, completing.code, { confirmed })} />
       ) : null}
       </AnimatePresence>
       <LayoutGroup id={`task-board-${spaceId}`}>

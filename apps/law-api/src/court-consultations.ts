@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { Pool, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { isValidCnjNumber, type LawCourtConsultation, type LawCourtConsultationList, type LawCourtEntry,
   type LawCourtSourceCode } from '@fokus/contracts';
@@ -27,6 +27,8 @@ export interface CourtSource {
   readonly timeoutMs?: number;
   /** `court`: tribunal informado nos dados da unidade, que escolhe a base no DataJud. */
   consult(cnjDigits: string, signal: AbortSignal, court?: string | null): Promise<readonly LawCourtEntry[]>;
+  /** Andamentos com a classe e os assuntos numa só resposta, quando a fonte traz tudo junto. A rotina a prefere a `consult`. */
+  read?(cnjDigits: string, signal: AbortSignal, court?: string | null): Promise<{ entries: readonly LawCourtEntry[]; description: CourtDescription | null }>;
   /** Classe e assuntos com código, quando a fonte os informa. Null quando a fonte não achou o processo. */
   describe?(cnjDigits: string, signal: AbortSignal, court?: string | null): Promise<CourtDescription | null>;
 }
@@ -141,6 +143,44 @@ type Claimed = RowDataPacket & {
   requestedByIssuer?: string | null; requestedBySubject?: string | null;
 };
 type Locked = RowDataPacket & { resultEntries: unknown; resultHash: string | null; lastConsultedAt: Date | null; movementStatus: string; movementTitles: unknown; issuer: string; subject: string };
+/** `position` dos assuntos é um byte; a tabela do CNJ não chega perto disso num processo. */
+const MAX_SUBJECTS = 50;
+
+/**
+ * Classe e assuntos que faltam no processo, com o que a fonte informou. O que a unidade já gravou não muda, e um processo
+ * que ficou sigiloso durante a consulta não é tocado. A auditoria diz que a origem foi a fonte.
+ */
+async function fillMissingDetails(connection: PoolConnection, scope: { organizationId: string; unitId: string }, processId: string,
+  description: CourtDescription, requester: { issuer: string; subject: string }, source: LawCourtSourceCode): Promise<void> {
+  const ids = [scope.organizationId, scope.unitId, processId];
+  const [rows] = await connection.execute<Array<RowDataPacket & { className: string | null; classCode: number | null; subjects: number }>>(`
+    SELECT class_name AS className, class_code AS classCode, (SELECT COUNT(*) FROM law_process_subjects AS s
+        WHERE s.organization_id = p.organization_id AND s.unit_id = p.unit_id AND s.process_id = p.process_id) AS subjects
+    FROM law_processes AS p WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND confidentiality_level = 0 FOR UPDATE`, ids);
+  const stored = rows[0];
+  if (!stored) return;
+  const nameOf = (item: { code: number; name: string | null }) => (item.name ?? `Código ${item.code}`).slice(0, 255);
+  const changed: string[] = [];
+  const found = description.class;
+  if (found && !stored.className && stored.classCode === null) {
+    await connection.execute('UPDATE law_processes SET class_name = ?, class_code = ? WHERE organization_id = ? AND unit_id = ? AND process_id = ?',
+      [nameOf(found), found.code, ...ids]);
+    changed.push('className');
+  }
+  // Assuntos com o mesmo nome valem uma vez só, como no cadastro.
+  const subjects = description.subjects.filter((item, index, all) => all.findIndex((other) => nameOf(other) === nameOf(item)) === index).slice(0, MAX_SUBJECTS);
+  if (subjects.length && Number(stored.subjects) === 0) {
+    for (const [index, item] of subjects.entries()) {
+      await connection.execute(`INSERT INTO law_process_subjects (organization_id, unit_id, process_id, position, subject_name, subject_code)
+        VALUES (?, ?, ?, ?, ?, ?)`, [...ids, index + 1, nameOf(item), item.code]);
+    }
+    changed.push('subjects');
+  }
+  if (!changed.length) return;
+  await recordAudit(connection, { ...scope, ...requester }, { action: 'process.updated', resourceType: 'process', resourceId: processId, data: { changed, source },
+    ...(changed.includes('className') ? { before: { className: null }, after: { className: nameOf(found!) } } : {}) });
+}
+
 type PendingMovement = RowDataPacket & {
   organizationId: string; unitId: string; processId: string; source: LawCourtSourceCode; titles: unknown; movementKey: string; attempts: number;
   issuer: string; subject: string;
@@ -400,10 +440,12 @@ export class CourtConsultationService {
       }
       const source = this.sources.find((item) => item.code === row.source)!;
       const signal = AbortSignal.timeout(source.timeoutMs ?? this.options.timeoutMs);
-      const entries = newestEntries(await Promise.race([
-        source.consult(row.cnjDigits, signal, row.court),
+      const answer = await Promise.race([
+        source.read ? source.read(row.cnjDigits, signal, row.court)
+          : source.consult(row.cnjDigits, signal, row.court).then((list) => ({ entries: list, description: null })),
         new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true })),
-      ]), MAX_ENTRIES);
+      ]);
+      const entries = newestEntries(answer.entries, MAX_ENTRIES);
       const hash = fingerprint(entries);
       const news = consultationHasNews(row.resultHash, hash, entries.length);
       const scope = { organizationId: row.organizationId, unitId: row.unitId };
@@ -437,6 +479,9 @@ export class CourtConsultationService {
         [clock(), JSON.stringify(entries), hash, news ? 1 : 0, ...(movementKey ? [JSON.stringify(titles), movementKey, clock()] : []), ...key]);
         if ((updated as { affectedRows: number }).affectedRows !== 1) { await connection.rollback(); return; }
         await recordAudit(connection, { organizationId: scope.organizationId, unitId: scope.unitId, issuer: current.issuer, subject: current.subject }, { action: 'process.consultation.completed', resourceType: 'process', resourceId: row.processId, data: { source: row.source, entries: entries.length, news, movement: movementKey ? 'pending' : 'none' } });
+        if (answer.description) {
+          await fillMissingDetails(connection, scope, row.processId, answer.description, { issuer: current.issuer, subject: current.subject }, row.source);
+        }
         await connection.commit();
       } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
       // A movimentação já está gravada como pendente: se esta tentativa falhar no meio, a fila a retoma quando a reserva vencer.

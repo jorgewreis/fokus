@@ -1,6 +1,6 @@
 'use client';
 
-import type { LawControlList, LawControlListField, LawControlListHistory, LawControlListRecord, LawControlListValues, LawProcessPeople } from '@fokus/contracts';
+import type { LawControlList, LawControlListHistory, LawControlListRecord, LawProcessPeople } from '@fokus/contracts';
 import { isValidCnjNumber } from '@fokus/contracts';
 import { Button, Dialog } from '@fokus/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -9,6 +9,7 @@ import { formatCivilDay, formatCourtMoment, todayInCourt } from '../../../lib/da
 import { lawSend } from '../../../lib/law-api';
 import { lawQuery } from '../../../lib/law-query';
 import { controlListFailure, fieldText } from './control-lists-model';
+import { useFieldValues } from './field-inputs';
 
 export type RecordDialogTarget = { mode: 'include' } | { mode: 'open'; record: LawControlListRecord };
 type Props = { list: LawControlList; target: RecordDialogTarget; canEdit: boolean; onClose: () => void; onDone: (message: string) => void };
@@ -76,31 +77,13 @@ const Actions = ({ saving, problem, onCancel, label }: FormState & { label: stri
   </>
 );
 
-function FieldInput({ field, value, onChange }: { field: LawControlListField; value: string | boolean | null; onChange: (value: string | boolean | null) => void }) {
-  if (field.type === 'boolean') {
-    return <label>{field.label}<select value={value === null ? '' : value ? 'sim' : 'nao'} onChange={(event) => onChange(event.target.value === '' ? null : event.target.value === 'sim')}><option value="">Não informado</option><option value="sim">Sim</option><option value="nao">Não</option></select></label>;
-  }
-  const text = typeof value === 'string' ? value : '';
-  if (field.type === 'option') {
-    const options = text && !field.options.includes(text) ? [text, ...field.options] : field.options;
-    return <label>{field.label}<select value={text} onChange={(event) => onChange(event.target.value || null)}><option value="">Não informado</option>{options.map((option) => <option key={option} value={option}>{option}</option>)}</select></label>;
-  }
-  return <label>{field.label}<input type={field.type === 'date' ? 'date' : 'text'} maxLength={field.type === 'text' ? 200 : undefined} value={text} onChange={(event) => onChange(event.target.value || null)} /></label>;
-}
-
-function useValues(list: LawControlList, initial: LawControlListValues = {}) {
-  const [values, setValues] = useState<LawControlListValues>(() => Object.fromEntries(list.fields.map((field) => [field.id, initial[field.id] ?? null])));
-  const inputs = list.fields.map((field) => <FieldInput key={field.id} field={field} value={values[field.id] ?? null} onChange={(value) => setValues((current) => ({ ...current, [field.id]: value }))} />);
-  return { values, inputs };
-}
-
 function IncludeForm({ list, onSubmit, ...state }: { list: LawControlList; onSubmit: (body: unknown, name: string) => void } & FormState) {
   const today = todayInCourt();
   const [cnj, setCnj] = useState('');
   const [personId, setPersonId] = useState('');
   const [baseOn, setBaseOn] = useState(today);
   const [reason, setReason] = useState('');
-  const { values, inputs } = useValues(list);
+  const { values, inputs } = useFieldValues(list.fields);
   const valid = isValidCnjNumber(cnj.trim());
   const query = useQuery({ ...lawQuery<LawProcessPeople>(`/processes/${encodeURIComponent(cnj.trim())}/people`), enabled: valid });
   const people = valid ? query.data?.people ?? [] : [];
@@ -126,7 +109,7 @@ function IncludeForm({ list, onSubmit, ...state }: { list: LawControlList; onSub
 
 function EditForm({ list, record, onSubmit, ...state }: { list: LawControlList; record: LawControlListRecord; onSubmit: (body: unknown) => void } & FormState) {
   const [baseOn, setBaseOn] = useState(record.baseOn);
-  const { values, inputs } = useValues(list, record.values);
+  const { values, inputs } = useFieldValues(list.fields, record.values);
   return (
     <form className="cl-form" onSubmit={(event) => { event.preventDefault(); onSubmit({ baseOn, values }); }}>
       <p className="panel-note">{record.personName}, processo {record.cnj}</p>

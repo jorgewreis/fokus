@@ -42,7 +42,7 @@ Mostra as tarefas ligadas **àquele número de processo**, e só elas, respeitan
 Aba com os **prazos gerenciais abertos** das tarefas daquele CNJ (`work.read`), ordenados pela Agenda da unidade (atrasados, vencendo hoje e a vencer). O vencimento já considera dias sem expediente. Não substituem prazo processual. Quem não lê Expedições/Tarefas não vê a aba.
 
 ### Expedições
-Aba do módulo de Expedições (`work.read`): lista as expedições daquele CNJ em todos os espaços, com a mesma regra de visibilidade e sigilo. Quem não lê Expedições não vê a aba.
+Aba do módulo de Expedições (`work.read`): lista as expedições daquele CNJ em todos os espaços, com a mesma regra de visibilidade e sigilo. Quem não lê Expedições não vê a aba. Abaixo delas aparecem os registros do processo nas **listas de controle**, ativos e encerrados, para quem também consulta pessoas.
 
 ## Novo processo
 Formulário com **Número CNJ**, **Sigilo** e **Prioridades legais**. A classe e os assuntos vêm do DataJud quando a consulta responde; quando não, são informados pelo número da tabela do CNJ. Prioridades legais travadas pelo cadastro, como a de criança e adolescente quando a vítima é menor, não podem ser desmarcadas. Só aparece para quem tem `process.create`.

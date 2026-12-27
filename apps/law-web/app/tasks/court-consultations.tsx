@@ -3,7 +3,7 @@
 import { tipProps } from '../hint-layer';
 import type { LawCourtConsultation, LawCourtConsultationList, LawCourtEntry, LawMovementLinks, LawMovementTaskRef } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { invalidateLaw, lawQuery } from '../../lib/law-query';
 import { COURT_CONSULTATION_RESTRICTED_NOTE } from '../processes/labels';
@@ -68,6 +68,8 @@ export function CourtConsultationsBlock({
 }) {
   const [message, setMessage] = useState<string | null>(null);
   const [watching, setWatching] = useState(0);
+  /** A ficha já foi relida depois da resposta deste pedido? */
+  const sheetRefreshed = useRef(false);
   const [allEntries, setAllEntries] = useState(false);
   const [ignored, setIgnored] = useState<readonly string[]>([]);
   const [picking, setPicking] = useState<string | null>(null);
@@ -115,7 +117,14 @@ export function CourtConsultationsBlock({
   // After a request the answer takes a worker cycle: look again a few times, then stop.
   useEffect(() => {
     if (!watching || watching > WATCH_LIMIT) return;
-    const timer = setTimeout(() => { void refetch().then(() => setWatching((count) => count + 1)); }, WATCH_EVERY_MS);
+    const timer = setTimeout(() => {
+      void refetch().then((next) => {
+        setWatching((count) => count + 1);
+        // A resposta do DataJud também preenche classe e assuntos que faltavam: a ficha e a lista são relidas.
+        const answered = next.data?.consultations.some((item) => item.source === 'datajud' && item.status === 'done');
+        if (answered && !sheetRefreshed.current) { sheetRefreshed.current = true; void invalidateLaw('/processes'); }
+      });
+    }, WATCH_EVERY_MS);
     return () => clearTimeout(timer);
   }, [watching, refetch]);
 
@@ -124,7 +133,7 @@ export function CourtConsultationsBlock({
     try {
       await lawSend('POST', `${path}${suffix}`);
       setMessage(done);
-      if (suffix === '') setWatching(1);
+      if (suffix === '') { sheetRefreshed.current = false; setWatching(1); }
       await invalidateLaw(path);
       // Zerar novidade (REI-852): a lista do Acervo lê hasNews das consultas; releia o selo NEW.
       if (suffix === '/seen') await invalidateLaw('/processes');

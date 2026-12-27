@@ -11,6 +11,7 @@ import { invalidateLaw } from '../../lib/law-query';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { saveActs, useActs, withSuggestion } from '../tasks/act-catalog';
 import { plural } from '../tasks/format';
+import { ControlListField } from './control-list-field';
 import { NumberTypeField } from './number-type-field';
 import { PerformerField, usePerformers } from './performer-field';
 import { noPerformer, performerInput, performerOf, performerProblem, PRIORITIES, PRIORITY_NAMES } from './task-model-form';
@@ -249,6 +250,7 @@ function TaskCard({ index, task, total, models, known, version, questions, withN
           {performer && <span><Icon name="users" /> {nameOf(performer)}</span>}
           {version?.isSignature && <span className="template-tag template-tag--draft">É assinatura</span>}
           {version?.numberTypeId && <span className="template-tag template-tag--draft">Gera número</span>}
+          {version?.controlListId && <span className="template-tag template-tag--draft">Inclui em lista</span>}
           {!known && <span className="template-tag template-tag--draft">Fora do cadastro</span>}
         </p>
       )}
@@ -311,7 +313,7 @@ function Conditions({ conditions, questions, onChange }: { conditions: readonly 
 }
 
 function NewTask({ spaceId, onCancel, onCreated }: { spaceId: string; onCancel: () => void; onCreated: (model: LawTaskModel) => void }) {
-  const [fields, setFields] = useState({ name: '', days: '5', rule: LAW_DEADLINE_RULES.includes('CPC_219') ? 'CPC_219' as LawDeadlineRule : LAW_DEADLINE_RULES[0]!, points: 1, numberTypeId: undefined as string | undefined, performer: noPerformer, isSignature: false });
+  const [fields, setFields] = useState({ name: '', days: '5', rule: LAW_DEADLINE_RULES.includes('CPC_219') ? 'CPC_219' as LawDeadlineRule : LAW_DEADLINE_RULES[0]!, points: 1, numberTypeId: undefined as string | undefined, controlListId: undefined as string | undefined, performer: noPerformer, isSignature: false });
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
   const path = `/workspaces/${encodeURIComponent(spaceId)}/task-models`;
@@ -322,7 +324,7 @@ function NewTask({ spaceId, onCancel, onCreated }: { spaceId: string; onCancel: 
     if (missing) { setProblem(missing); return; }
     setSaving(true); setProblem('');
     try {
-      const response = await lawSend('POST', path, { name: fields.name.trim(), points: fields.points, minimumPriority: 'low', maximumDays, deadlineRule: fields.rule, isSignature: fields.isSignature, ...performerInput(fields.performer), ...(fields.numberTypeId ? { numberTypeId: fields.numberTypeId } : {}) });
+      const response = await lawSend('POST', path, { name: fields.name.trim(), points: fields.points, minimumPriority: 'low', maximumDays, deadlineRule: fields.rule, isSignature: fields.isSignature, ...performerInput(fields.performer), ...(fields.numberTypeId ? { numberTypeId: fields.numberTypeId } : {}), ...(fields.controlListId ? { controlListId: fields.controlListId } : {}) });
       const model = await response.json() as LawTaskModel;
       await invalidateLaw(path);
       onCreated(model);
@@ -341,6 +343,7 @@ function NewTask({ spaceId, onCancel, onCreated }: { spaceId: string; onCancel: 
       </fieldset>
       <PerformerField spaceId={spaceId} name="new-task" value={fields.performer} isSignature={fields.isSignature} onChange={(performer) => setFields({ ...fields, performer })} onSignature={(isSignature) => setFields({ ...fields, isSignature })} />
       <NumberTypeField spaceId={spaceId} value={fields.numberTypeId} onChange={(numberTypeId) => setFields({ ...fields, numberTypeId })} />
+      <ControlListField value={fields.controlListId} onChange={(controlListId) => setFields({ ...fields, controlListId })} />
       {problem && <p className="panel-error" role="alert">{problem}</p>}
       <div className="builder-task__buttons"><Button action="cancel" onClick={onCancel} isDisabled={saving}>Cancelar</Button><Button action="create" onClick={() => void create()} isDisabled={saving}>Criar tarefa</Button></div>
     </div>

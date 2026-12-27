@@ -92,6 +92,8 @@ export interface LawTaskModelInput {
   sectorId?: string | null;
   /** A tarefa é a assinatura, e quem assina é o responsável por ela. */
   isSignature?: boolean;
+  /** Lista de controle que recebe as pessoas indicadas ao concluir a tarefa. */
+  controlListId?: string | null;
   name: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
   /** Como o prazo máximo é contado (REI-841). Padrão CPP_798. */
   deadlineRule?: LawDeadlineRule;
@@ -106,7 +108,7 @@ export interface LawTaskModelStage {
 }
 export interface LawTaskModelVersion {
   number: number; publishedAt: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
-  deadlineRule: LawDeadlineRule; numberTypeId?: string | null; sectorId?: string | null; isSignature?: boolean;
+  deadlineRule: LawDeadlineRule; numberTypeId?: string | null; sectorId?: string | null; isSignature?: boolean; controlListId?: string | null;
   overdueDaysPerLevel: number; rules: readonly (LawTaskModelRule & { position: number })[];
   stages: readonly (LawTaskModelStage & { position: number; nature: LawTaskModelStageNature; transitions: readonly number[] })[];
 }
@@ -811,6 +813,8 @@ export interface LawTaskListRow {
   ranking: LawTaskRanking;
   /** Tipo de documento que concluir a tarefa numera; ausente quando não gera número ou já gerou. */
   numbers?: string;
+  /** Lista de controle que a conclusão alimenta; ausente quando não há ou a tarefa já incluiu. */
+  controlList?: string;
   /** Documento já numerado: o que a tarefa gerou ou, sem um próprio, o da expedição dela. */
   document: LawTaskDocument | null;
 }
@@ -1909,6 +1913,22 @@ export interface LawControlListPage<T> { list: LawControlList; total: number; pa
 export interface LawControlListHistory {
   events: { id: string; action: 'included' | 'updated' | 'closed'; actor: string; at: string; changes: { label: string; before: string | null; after: string | null }[] }[];
 }
+/** Resposta de quem conclui a tarefa que alimenta uma lista: quem entra, ou por que ninguém entra. */
+export type LawControlEntry = { personIds: readonly string[]; baseOn: string; values: LawControlListValues } | { skipReason: string };
+export interface LawControlEntryPreview {
+  list: { id: string; name: string; reviewDays: number | null; fields: LawControlListField[] };
+  /** A tarefa já incluiu antes de ser reaberta: concluir de novo não pergunta nada. */
+  entered: boolean; today: string; cnj: string;
+  /** Pessoas do processo; `active` já está na lista. Nulo quando o perfil não pode consultar pessoas. */
+  people: { personId: string; fullName: string; role: LawProcessPersonRole; active: boolean }[] | null;
+}
+export interface LawProcessControlRecords {
+  today: string;
+  records: { id: string; listId: string; list: string; archived: boolean; personName: string; baseOn: string; nextReviewOn: string | null; closedOn: string | null; closeReason: string | null }[];
+}
+export declare const lawControlEntrySchema: Record<string, unknown>;
+export declare const lawControlEntryPreviewSchema: Record<string, unknown>;
+export declare const lawProcessControlRecordsSchema: Record<string, unknown>;
 export declare const LAW_CONTROL_LIST_FIELD_TYPES: readonly LawControlListFieldType[];
 export declare const LAW_CONTROL_LIST_FIELD_TYPE_LABELS: Readonly<Record<LawControlListFieldType, string>>;
 export declare const LAW_CONTROL_LIST_MAX_FIELDS: 8;

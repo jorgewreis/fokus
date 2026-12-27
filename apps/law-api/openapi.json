@@ -22844,6 +22844,62 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 64
+                  },
+                  "controlEntry": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "personIds": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        }
+                      },
+                      "baseOn": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "values": {
+                        "type": "object",
+                        "maxProperties": 8,
+                        "propertyNames": {
+                          "pattern": "^[a-z0-9]{8}$"
+                        },
+                        "additionalProperties": {
+                          "type": [
+                            "string",
+                            "boolean",
+                            "null"
+                          ],
+                          "maxLength": 200
+                        }
+                      },
+                      "skipReason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "pattern": "\\S"
+                      }
+                    },
+                    "oneOf": [
+                      {
+                        "required": [
+                          "personIds",
+                          "baseOn",
+                          "values"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "skipReason"
+                        ]
+                      }
+                    ]
                   }
                 }
               }
@@ -22953,6 +23009,62 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 64
+                  },
+                  "controlEntry": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "personIds": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 50,
+                        "uniqueItems": true,
+                        "items": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        }
+                      },
+                      "baseOn": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "values": {
+                        "type": "object",
+                        "maxProperties": 8,
+                        "propertyNames": {
+                          "pattern": "^[a-z0-9]{8}$"
+                        },
+                        "additionalProperties": {
+                          "type": [
+                            "string",
+                            "boolean",
+                            "null"
+                          ],
+                          "maxLength": 200
+                        }
+                      },
+                      "skipReason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "pattern": "\\S"
+                      }
+                    },
+                    "oneOf": [
+                      {
+                        "required": [
+                          "personIds",
+                          "baseOn",
+                          "values"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "skipReason"
+                        ]
+                      }
+                    ]
                   }
                 }
               }
@@ -26392,6 +26504,17 @@
                   "isSignature": {
                     "type": "boolean"
                   },
+                  "controlListId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "rules": {
                     "type": "array",
                     "maxItems": 20,
@@ -26616,6 +26739,17 @@
                   },
                   "isSignature": {
                     "type": "boolean"
+                  },
+                  "controlListId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "rules": {
                     "type": "array",
@@ -32803,6 +32937,294 @@
                                 }
                               }
                             }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{spaceId}/work-items/{workItemId}/control-entry": {
+      "get": {
+        "tags": [
+          "Tarefas"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "spaceId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "workItemId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "control"
+                  ],
+                  "properties": {
+                    "control": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "list",
+                            "entered",
+                            "today",
+                            "cnj",
+                            "people"
+                          ],
+                          "properties": {
+                            "list": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "name",
+                                "reviewDays",
+                                "fields"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "reviewDays": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "fields": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "id",
+                                      "label",
+                                      "type",
+                                      "options"
+                                    ],
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "label": {
+                                        "type": "string"
+                                      },
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "date",
+                                          "text",
+                                          "option",
+                                          "boolean"
+                                        ]
+                                      },
+                                      "options": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "entered": {
+                              "type": "boolean"
+                            },
+                            "today": {
+                              "type": "string",
+                              "format": "date"
+                            },
+                            "cnj": {
+                              "type": "string"
+                            },
+                            "people": {
+                              "anyOf": [
+                                {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "personId",
+                                      "fullName",
+                                      "role",
+                                      "active"
+                                    ],
+                                    "properties": {
+                                      "personId": {
+                                        "type": "string"
+                                      },
+                                      "fullName": {
+                                        "type": "string"
+                                      },
+                                      "role": {
+                                        "type": "string"
+                                      },
+                                      "active": {
+                                        "type": "boolean"
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/control-records": {
+      "get": {
+        "tags": [
+          "Processos"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "today",
+                    "records"
+                  ],
+                  "properties": {
+                    "today": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "records": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "listId",
+                          "list",
+                          "archived",
+                          "personName",
+                          "baseOn",
+                          "nextReviewOn",
+                          "closedOn",
+                          "closeReason"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "listId": {
+                            "type": "string"
+                          },
+                          "list": {
+                            "type": "string"
+                          },
+                          "archived": {
+                            "type": "boolean"
+                          },
+                          "personName": {
+                            "type": "string"
+                          },
+                          "baseOn": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "nextReviewOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "closedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "closeReason": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         }
                       }

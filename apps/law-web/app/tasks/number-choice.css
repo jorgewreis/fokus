@@ -3,3 +3,10 @@
 .completion-dialog h2 { margin: 0; }
 .completion-dialog .number-choice { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--law-radius-sm); color: var(--law-alert-success-ink); background: var(--law-alert-success-bg); font-size: 13.5px; }
 .completion-dialog .number-choice strong { font-size: 17px; font-weight: 600; overflow-wrap: anywhere; }
+.completion-dialog { max-height: calc(100dvh - 32px); overflow: auto; }
+.control-entry { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 14px; border: 1px solid var(--law-border); border-radius: var(--law-radius-card); }
+.control-entry legend { padding: 0 6px; font-size: 14px; font-weight: 600; }
+.control-entry p { margin: 0; }
+.control-entry__people { display: grid; gap: 4px; }
+.completion-dialog .control-entry :is(.control-entry__people label, .control-entry__skip) { display: flex; align-items: center; gap: 10px; min-height: 40px; color: var(--law-ink); font-size: 14px; }
+.control-entry small { display: block; color: var(--law-ink-soft); font-size: 12.5px; }

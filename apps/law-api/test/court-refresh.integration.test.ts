@@ -29,6 +29,40 @@ integration('periodic consultation refresh and batch retry (REI-843)', { timeout
   const statusOf = async (processId: string) => (await pool.execute<RowDataPacket[]>(`SELECT status FROM law_court_consultations
     WHERE process_id = ? AND source = 'datajud'`, [processId]))[0][0]?.status as string | undefined;
 
+  it('preenche classe e assuntos que faltam com a resposta do DataJud, sem trocar o que a unidade gravou nem tocar processo sigiloso', async () => {
+    const description = { class: { code: 283, name: 'Ação Penal sintética' }, subjects: [{ code: 3417, name: 'Assunto sintético' }, { code: 9999, name: null }] };
+    let calls = 0;
+    let beforeAnswer: () => Promise<unknown> = async () => undefined;
+    const source: CourtSource = { code: 'datajud', consult: async () => { throw new Error('a rotina deve usar read'); },
+      read: async () => { calls += 1; await beforeAnswer(); return { entries: [{ date: '2026-12-01', title: 'Juntada' }], description }; } };
+    const service = new CourtConsultationService(pool, [source], { maxAttempts: 1, retryBaseMs: 1 });
+    const processes = new ProcessService(pool);
+    const base = { defendantName: 'Réu sintético 694', confidentialityLevel: 0 as const, legalPriorities: [] };
+    const consult = async (cnj: string) => { await service.request(lead, 'lead', cnj); await service.runDue(20, new Date(Date.now() + 1000)); };
+    const updates = async (id: string) => (await pool.execute<RowDataPacket[]>(`SELECT event_data AS data FROM law_audit_events
+      WHERE action_code = 'process.updated' AND resource_id = ?`, [id]))[0];
+
+    const empty = (await processes.createOrReuse(lead, 'lead', { ...base, cnj: cnjFor('9006940') })).process;
+    await consult(empty.cnj);
+    expect(await processes.findByCnj(lead, 'lead', empty.cnj)).toMatchObject({ className: 'Ação Penal sintética', classCode: 283,
+      subjects: ['Assunto sintético', 'Código 9999'], subjectCodes: [3417, 9999] });
+    expect(calls).toBe(1);
+    expect(await updates(empty.id)).toHaveLength(1);
+    // Uma nova consulta com a mesma resposta não grava de novo.
+    await consult(empty.cnj);
+    expect(await updates(empty.id)).toHaveLength(1);
+
+    const filled = (await processes.createOrReuse(lead, 'lead', { ...base, cnj: cnjFor('9006941'), className: 'Classe da unidade', subjects: ['Assunto da unidade'] })).process;
+    await consult(filled.cnj);
+    expect(await processes.findByCnj(lead, 'lead', filled.cnj)).toMatchObject({ className: 'Classe da unidade', subjects: ['Assunto da unidade'] });
+
+    const secret = (await processes.createOrReuse(lead, 'lead', { ...base, cnj: cnjFor('9006942') })).process;
+    beforeAnswer = () => pool.execute('UPDATE law_processes SET confidentiality_level = 1 WHERE process_id = ?', [secret.id]);
+    await consult(secret.cnj);
+    const [rows] = await pool.execute<RowDataPacket[]>('SELECT class_name AS className FROM law_processes WHERE process_id = ?', [secret.id]);
+    expect(rows[0]?.className).toBeNull();
+  });
+
   it('requeues only active, non-restricted processes past the policy, and retries the failed ones in batch with audit', async () => {
     let failing = false;
     const source: CourtSource = { code: 'datajud', consult: async () => { if (failing) throw new Error('timeout'); return [{ date: '2026-12-01', title: 'Juntada' }]; } };

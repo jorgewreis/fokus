@@ -1,6 +1,6 @@
 import type { LawTaskListRow } from '@fokus/contracts';
 import { plural } from './format';
-import { numberRefusals, signatureRefusals } from './signature-refusals';
+import { controlEntryRefusals, numberRefusals, signatureRefusals } from './signature-refusals';
 
 export type BoardStage = { code: string; name: string; category?: string; terminal?: boolean };
 
@@ -40,6 +40,7 @@ const moveRefusals: Record<string, string> = {
   work_item_not_found: 'a tarefa não foi encontrada',
   ...signatureRefusals,
   ...numberRefusals,
+  ...controlEntryRefusals,
 };
 
 /** Maps a server refusal code to the short reason shown on the board. */

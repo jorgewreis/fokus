@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldText, reviewStatus } from './control-lists-model';
+import { fieldText, recordsAreClosed, reviewStatus } from './control-lists-model';
 
 describe('listas de controle', () => {
   it('diz quanto falta para a revisão e marca o alerta', () => {
@@ -15,5 +15,10 @@ describe('listas de controle', () => {
     expect(fieldText(field('boolean'), false)).toBe('Não');
     expect(fieldText(field('date'), '2026-12-01')).toBe('01/12/2026');
     expect(fieldText(field('text'), null)).toBeNull();
+  });
+  it('mostra as colunas de encerramento só quando os registros à vista estão encerrados', () => {
+    expect(recordsAreClosed([{ closedOn: null }])).toBe(false);
+    expect(recordsAreClosed([{ closedOn: '2026-12-26' }])).toBe(true);
+    expect(recordsAreClosed([])).toBe(false);
   });
 });

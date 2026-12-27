@@ -226,6 +226,7 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
     case 'unit.profile.updated':
       return { topic: 'policies', text: `${who} alterou os dados da unidade.`, changes: changesOf(data) };
     case 'process.updated':
+      if (data.source === 'datajud') return { topic: 'processes', text: 'O DataJud preencheu classe ou assuntos que faltavam no processo.', changes: changesOf(data) };
       return { topic: 'processes', text: `${who} alterou o cadastro do processo.`, changes: changesOf(data) };
     case 'process.situation.changed':
       return { topic: 'processes', text: `${who} alterou a situação do processo.`, changes: changesOf(data) };

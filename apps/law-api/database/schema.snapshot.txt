@@ -179,13 +179,16 @@ TABLE law_control_list_records ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN field_values json NOT NULL
   COLUMN closed_on date NULL DEFAULT NULL
   COLUMN close_reason varchar(80) COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
-  COLUMN active_key varchar(80) COLLATE ascii_bin NULL DEFAULT NULL STORED GENERATED AS (if((`closed_on` is null),concat(`process_id`,_utf8mb4\':\',`person_id`),NULL))
+  COLUMN active_key varchar(80) COLLATE ascii_bin NULL DEFAULT NULL STORED GENERATED AS (if((`closed_on` is null),concat(`process_id`,_ascii\':\',`person_id`),NULL))
   COLUMN created_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
   COLUMN created_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
   COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
   COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
+  COLUMN origin_space_id varchar(64) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN origin_task_id varchar(64) COLLATE ascii_bin NULL DEFAULT NULL
   PRIMARY KEY (organization_id, unit_id, record_id)
   UNIQUE law_control_list_records_active (organization_id, unit_id, list_id, active_key)
+  INDEX law_control_list_records_origin (organization_id, unit_id, origin_space_id, origin_task_id)
   INDEX law_control_list_records_person (organization_id, unit_id, person_id)
   INDEX law_control_list_records_process (organization_id, unit_id, process_id)
   INDEX law_control_list_records_review (organization_id, unit_id, list_id, closed_on, next_review_on)
@@ -1420,6 +1423,7 @@ TABLE law_task_model_versions ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN number_type_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
   COLUMN performer_sector_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
   COLUMN is_signature tinyint(1) NOT NULL DEFAULT 0
+  COLUMN control_list_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
   PRIMARY KEY (organization_id, unit_id, space_id, model_id, version_number)
   INDEX law_task_model_versions_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id)
   FOREIGN KEY law_task_model_versions_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id) REFERENCES law_user_unit_assignments (issuer, subject, organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
