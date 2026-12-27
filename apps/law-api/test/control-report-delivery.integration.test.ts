@@ -144,6 +144,13 @@ integration('envio da relação aprovada', { timeout: 60_000 }, () => {
     for (const attempts of [0, 1]) await (courier(2) as unknown as { send(row: object, using: object): Promise<boolean> }).send({ ...stale, attempts }, mailer);
     expect((await newest()).delivery).toEqual({ status: 'queued', sentAt: null, code: 'smtp_connection' });
     expect((await pool.execute<Array<RowDataPacket & { attempts: number }>>('SELECT delivery_attempts AS attempts FROM law_control_list_reports WHERE report_id = ?', [report.id]))[0][0]!.attempts).toBe(1);
+    // O aviso falha: nem situação nem auditoria ficam gravadas, e a próxima passada trata como dúvida.
+    answer = () => { throw new ReportMailError('smtp_rejected', 'failed'); };
+    const broken = new ControlReportCourier(pool, { notify: async () => { throw new Error('aviso indisponível'); } }, mailer, () => new Date(Date.now() + 10 * 60_000));
+    await expect(broken.deliver()).rejects.toThrow('aviso indisponível');
+    expect((await newest()).delivery!.status).toBe('sending');
+    expect((await events(report.id)).map((event) => event.code)).not.toContain('work.control_report.send_failed');
+    await pool.execute(`UPDATE law_control_list_reports SET delivery_status = 'queued' WHERE report_id = ?`, [report.id]);
     answer = () => { throw new ReportMailError('smtp_timeout', 'unknown'); };
     expect(await courier(10).deliver()).toBe(0);
     expect((await newest()).delivery).toMatchObject({ status: 'unknown', code: 'smtp_timeout' });

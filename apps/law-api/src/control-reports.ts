@@ -350,8 +350,8 @@ export class ControlReportRoutine {
   }
 
   /** Aviso a quem confere, sem dado da relação. */
-  async notify(unit: { organizationId: string; unitId: string }, listId: string, title: string, dedupeKey: string): Promise<void> {
-    await emit(this.pool, { type: 'control_report', organizationId: unit.organizationId, unitId: unit.unitId, recipients: await this.approvers(unit), title, link: `/expedicoes/listas?lista=${listId}&visao=relacoes`, dedupeKey });
+  async notify(db: Queryable, unit: { organizationId: string; unitId: string }, listId: string, title: string, dedupeKey: string): Promise<void> {
+    await emit(db, { type: 'control_report', organizationId: unit.organizationId, unitId: unit.unitId, recipients: await this.approvers(unit), title, link: `/expedicoes/listas?lista=${listId}&visao=relacoes`, dedupeKey });
   }
 
   /** Quem pode conferir agora, com perfis, substituições e ajustes já considerados. */

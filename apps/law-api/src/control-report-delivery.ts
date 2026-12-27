@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { LawSession } from '@fokus/auth';
 import { LAW_CONTROL_REPORT_KEEP_MONTHS } from '@fokus/contracts';
-import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import nodemailer from 'nodemailer';
 import { recordAudit } from './audit-log.js';
 import { classifyEmailFailure, readMessagingConfig } from './channels.js';
 import { reportFileName, reportTitle } from './control-report-pdf.js';
 import { isMonthly, REPORT_SUBJECT, REPORT_SYSTEM_NAME, type ControlReportRoutine } from './control-reports.js';
+import { retryingDeadlock } from './deadlock-retry.js';
 import { systemActor } from './unit-calendar.js';
 
 /**
@@ -129,14 +130,19 @@ export class ControlReportCourier {
     for (const row of rows) await this.finish(row, 'unknown', 'interrupted');
   }
 
-  private async finish(row: Queued, status: 'sent' | 'failed' | 'unknown', code: string | null): Promise<void> {
-    const [updated] = await this.pool.execute<ResultSetHeader>(`UPDATE law_control_list_reports SET delivery_status = ?, delivery_code = ?, sent_at = ? WHERE organization_id = ? AND unit_id = ? AND report_id = ? AND delivery_status = 'sending'`,
-      [status, code, status === 'sent' ? this.now() : null, row.organizationId, row.unitId, row.id]);
-    if (updated.affectedRows !== 1) return;
-    await this.audit(row, status === 'sent' ? 'sent' : status === 'failed' ? 'send_failed' : 'send_unconfirmed', code ? { code } : {});
-    if (status === 'sent') return;
-    await this.routine.notify(row, row.listId, status === 'failed' ? 'Uma relação de lista de controle aprovada não foi enviada.' : 'Não foi possível confirmar o envio de uma relação de lista de controle.',
-      `control-report-mail:${row.id}:${this.now().getTime()}`);
+  /** Situação, auditoria e aviso na mesma transação: se ela falhar, a versão continua em envio e vira dúvida para a chefia, nunca um envio sem registro. */
+  private finish(row: Queued, status: 'sent' | 'failed' | 'unknown', code: string | null): Promise<boolean> {
+    return this.transaction(async (connection) => {
+      const [updated] = await connection.execute<ResultSetHeader>(`UPDATE law_control_list_reports SET delivery_status = ?, delivery_code = ?, sent_at = ? WHERE organization_id = ? AND unit_id = ? AND report_id = ? AND delivery_status = 'sending'`,
+        [status, code, status === 'sent' ? this.now() : null, row.organizationId, row.unitId, row.id]);
+      if (updated.affectedRows !== 1) return false;
+      await this.audit(connection, row, status === 'sent' ? 'sent' : status === 'failed' ? 'send_failed' : 'send_unconfirmed', code ? { code } : {});
+      if (status !== 'sent') {
+        await this.routine.notify(connection, row, row.listId, status === 'failed' ? 'Uma relação de lista de controle aprovada não foi enviada.' : 'Não foi possível confirmar o envio de uma relação de lista de controle.',
+          `control-report-mail:${row.id}:${this.now().getTime()}`);
+      }
+      return true;
+    });
   }
 
   /** Apaga o PDF aprovado três meses depois do envio ou, sem envio, da aprovação. O registro da relação fica. */
@@ -144,18 +150,33 @@ export class ControlReportCourier {
     const [rows] = await this.pool.execute<Queued[]>(`SELECT ${queuedColumns} FROM law_control_list_reports AS rp WHERE ${EXPIRED} LIMIT 500`, [this.now()]);
     let expired = 0;
     for (const row of rows) {
-      const [updated] = await this.pool.execute<ResultSetHeader>(`UPDATE law_control_list_reports AS rp SET rp.pdf = NULL, rp.pdf_expired_at = ? WHERE rp.organization_id = ? AND rp.unit_id = ? AND rp.report_id = ? AND ${EXPIRED}`,
-        [this.now(), row.organizationId, row.unitId, row.id, this.now()]);
-      if (updated.affectedRows !== 1) continue;
-      expired += 1;
-      await this.audit(row, 'expired', {});
+      const done = await this.transaction(async (connection) => {
+        const [updated] = await connection.execute<ResultSetHeader>(`UPDATE law_control_list_reports AS rp SET rp.pdf = NULL, rp.pdf_expired_at = ? WHERE rp.organization_id = ? AND rp.unit_id = ? AND rp.report_id = ? AND ${EXPIRED}`,
+          [this.now(), row.organizationId, row.unitId, row.id, this.now()]);
+        if (updated.affectedRows !== 1) return false;
+        await this.audit(connection, row, 'expired', {});
+        return true;
+      });
+      if (done) expired += 1;
     }
     return expired;
   }
 
-  private async audit(row: Queued, action: string, extra: Record<string, unknown>): Promise<void> {
-    const actor = await systemActor(this.pool, row, REPORT_SUBJECT, REPORT_SYSTEM_NAME);
-    await recordAudit(this.pool, { issuer: actor.issuer, subject: actor.subject, tenant: { organizationId: row.organizationId, unitId: row.unitId } } as LawSession,
+  private transaction<T>(work: (connection: PoolConnection) => Promise<T>): Promise<T> {
+    return retryingDeadlock(async () => {
+      const connection = await this.pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const result = await work(connection);
+        await connection.commit();
+        return result;
+      } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
+    });
+  }
+
+  private async audit(connection: PoolConnection, row: Queued, action: string, extra: Record<string, unknown>): Promise<void> {
+    const actor = await systemActor(connection, row, REPORT_SUBJECT, REPORT_SYSTEM_NAME);
+    await recordAudit(connection, { issuer: actor.issuer, subject: actor.subject, tenant: { organizationId: row.organizationId, unitId: row.unitId } } as LawSession,
       { action: `work.control_report.${action}`, resourceType: 'control_report', resourceId: row.id, data: { listId: row.listId, version: row.version, ...extra } });
   }
 }
