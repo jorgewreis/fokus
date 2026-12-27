@@ -2,7 +2,7 @@ import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { PersonDocumentProtector } from './people.js';
 
 /** Réu e vítima mostrados na relação (Jorge, 27/12/2026): nome, CPF ou CNPJ, telefone principal e primeiro endereço do cadastro. */
-export type Party = { name: string; taxId: string | null; phone: string | null; address: string | null; level: number };
+export type Party = { id: string; name: string; taxId: string | null; phone: string | null; address: string | null; level: number };
 export type RecordParties = { accused: Party[]; victim: Party[] };
 
 const BATCH = 1000;
@@ -15,7 +15,8 @@ const address = (row: AddressRow) => [[row.street, row.number, row.complement, r
 export const PARTY_BREAK = '\n\n';
 /** O que falta no cadastro aparece como não informado, para a chefia notar na conferência. */
 export const partyText = (people: readonly Party[], role: string): string => (people.length ? people.map((person) => [`${role}: ${person.name}`, person.taxId ?? 'CPF não informado', person.phone ? `Telefone ${person.phone}` : 'Telefone não informado', person.address ?? 'Endereço não informado'].join('\n')).join(PARTY_BREAK) : 'Não vinculado ao processo');
-export const partyNames = (people: readonly Party[]): string => people.map((person) => person.name).join('\n');
+/** Quem são as pessoas, sem documento nem contatos. Só entra no resumo da relação, nunca no arquivo. */
+export const partyNames = (people: readonly Party[]): string => people.map((person) => `${person.id} ${person.name}`).join('\n');
 
 /**
  * Réu e vítima de cada registro, na ordem dos registros. Se a pessoa do registro é ré ou vítima do processo, só ela entra naquela coluna: a relação não leva
@@ -61,6 +62,6 @@ export async function partiesOf(db: Pool | PoolConnection, scope: readonly [stri
     const document = documentOf.get(id); const contact = phoneOf.get(id); const home = addressOf.get(id);
     return [id, { taxId: document ? taxId(protector.open(Buffer.from(document.cipher)).replace(/\D/g, '')) : null, phone: contact ? phone(contact.number) : null, address: home ? address(home) : null }] as const;
   }));
-  const party = (link: { personId: string; name: string; level: number }): Party => ({ name: link.name, level: Number(link.level), ...view.get(link.personId)! });
+  const party = (link: { personId: string; name: string; level: number }): Party => ({ id: link.personId, name: link.name, level: Number(link.level), ...view.get(link.personId)! });
   return chosen.map((item) => ({ accused: item.accused.map(party), victim: item.victim.map(party) }));
 }

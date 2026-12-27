@@ -2444,13 +2444,13 @@ export const lawControlReportSendSchema = { type: 'object', additionalProperties
 export const lawControlReportReturnSchema = { type: 'object', additionalProperties: false, required: ['reason'], properties: { reason: customText(300) } };
 export const lawControlReportSchema = {
   type: 'object', additionalProperties: false,
-  required: ['id', 'from', 'to', 'monthly', 'version', 'rectifies', 'status', 'latest', 'outdated', 'recipient', 'columns', 'records', 'restricted', 'pdfHash', 'preparedBy', 'preparedAt', 'decidedBy', 'decidedAt', 'returnReason', 'email', 'delivery', 'expiredAt'],
+  required: ['id', 'from', 'to', 'monthly', 'version', 'rectifies', 'status', 'latest', 'outdated', 'recipient', 'columns', 'records', 'restricted', 'pdfHash', 'preparedBy', 'preparedAt', 'decidedBy', 'decidedAt', 'returnReason', 'documents', 'email', 'delivery', 'expiredAt'],
   properties: {
     id: { type: 'string' }, from: civilDateSchema, to: civilDateSchema, monthly: { type: 'boolean' }, version: { type: 'integer' }, rectifies: nullableOf({ type: 'integer' }),
     status: { type: 'string', enum: ['pending', 'returned', 'replaced', 'approved'] }, latest: { type: 'boolean' }, outdated: { type: 'boolean' }, recipient: { type: 'string' }, columns: { type: 'array', items: { type: 'string' } },
     records: { type: 'integer' }, restricted: { type: 'integer' }, pdfHash: nullableOf({ type: 'string' }), preparedBy: { type: 'string' }, preparedAt: { type: 'string', format: 'date-time' },
     decidedBy: nullableOf({ type: 'string' }), decidedAt: nullableOf({ type: 'string', format: 'date-time' }), returnReason: nullableOf({ type: 'string' }),
-    email: nullableOf({ type: 'string' }), expiredAt: nullableOf({ type: 'string', format: 'date-time' }),
+    documents: { type: 'boolean' }, email: nullableOf({ type: 'string' }), expiredAt: nullableOf({ type: 'string', format: 'date-time' }),
     delivery: nullableOf({ type: 'object', additionalProperties: false, required: ['status', 'sentAt', 'code'], properties: {
       status: { type: 'string', enum: ['queued', 'sending', 'sent', 'failed', 'unknown'] }, sentAt: nullableOf({ type: 'string', format: 'date-time' }), code: nullableOf({ type: 'string' }) } }),
   },

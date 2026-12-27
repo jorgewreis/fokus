@@ -1905,6 +1905,8 @@ export interface LawControlReport {
   latest: boolean; outdated: boolean; recipient: string; columns: string[]; records: number; restricted: number;
   /** Nulo quando a versão já não tem arquivo. */
   pdfHash: string | null; preparedBy: string; preparedAt: string; decidedBy: string | null; decidedAt: string | null; returnReason: string | null;
+  /** O PDF traz CPF ou CNPJ inteiro: abrir, aprovar e enviar exigem `person.document.reveal`. */
+  documents: boolean;
   /** Endereço com que a versão foi preparada. */
   email: string | null;
   /** Nulo: nada foi mandado enviar. `unknown`: não se sabe se saiu. */

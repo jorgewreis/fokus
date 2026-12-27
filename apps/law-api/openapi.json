@@ -27348,6 +27348,7 @@
                           "decidedBy",
                           "decidedAt",
                           "returnReason",
+                          "documents",
                           "email",
                           "delivery",
                           "expiredAt"
@@ -27457,6 +27458,9 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "documents": {
+                            "type": "boolean"
                           },
                           "email": {
                             "anyOf": [
@@ -27607,6 +27611,7 @@
                     "decidedBy",
                     "decidedAt",
                     "returnReason",
+                    "documents",
                     "email",
                     "delivery",
                     "expiredAt"
@@ -27716,6 +27721,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "documents": {
+                      "type": "boolean"
                     },
                     "email": {
                       "anyOf": [
@@ -27907,6 +27915,7 @@
                     "decidedBy",
                     "decidedAt",
                     "returnReason",
+                    "documents",
                     "email",
                     "delivery",
                     "expiredAt"
@@ -28016,6 +28025,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "documents": {
+                      "type": "boolean"
                     },
                     "email": {
                       "anyOf": [
@@ -28170,6 +28182,7 @@
                     "decidedBy",
                     "decidedAt",
                     "returnReason",
+                    "documents",
                     "email",
                     "delivery",
                     "expiredAt"
@@ -28279,6 +28292,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "documents": {
+                      "type": "boolean"
                     },
                     "email": {
                       "anyOf": [
@@ -28435,6 +28451,7 @@
                     "decidedBy",
                     "decidedAt",
                     "returnReason",
+                    "documents",
                     "email",
                     "delivery",
                     "expiredAt"
@@ -28544,6 +28561,9 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "documents": {
+                      "type": "boolean"
                     },
                     "email": {
                       "anyOf": [

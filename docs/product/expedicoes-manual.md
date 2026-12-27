@@ -77,7 +77,7 @@ Só a tarefa marcada **É assinatura** oferece a etapa de assinatura; nas demais
 | Indicar ou trocar responsável | `work.assign` |
 | Consultar as listas de controle | `work.read`, `process.read` e `person.read` |
 | Incluir, alterar, prorrogar e encerrar registro de lista | `work.update`, `process.read` e `person.read` |
-| Preparar, abrir, conferir e enviar relações em PDF | `work.control_report.approve`, `process.read`, `person.read` e perfil Magistrada ou Chefia |
+| Preparar, abrir, conferir e enviar relações em PDF | `work.control_report.approve`, `process.read`, `person.read` e perfil Magistrada ou Chefia; com réu ou vítima no PDF, abrir, aprovar e enviar pedem também `person.document.reveal` |
 | Criar, alterar e arquivar listas | `work.catalog.manage`, `process.read` e `person.read` |
 | Gerir modelos, numeração e atos | `work.catalog.manage` |
 

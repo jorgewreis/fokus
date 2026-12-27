@@ -31,7 +31,7 @@ describe('arquivo da relação', () => {
   });
   it('deita a folha com réu e vítima e quebra o registro com muitas pessoas sem perder linha', async () => {
     const columns = [{ key: 'cnj', label: 'Processo' }, { key: 'accused', label: 'Réu' }, { key: 'victim', label: 'Vítima' }];
-    const person = (index: number): Party => ({ name: `Pessoa Fictícia ${index}`, taxId: 'CPF 000.000.001-91', phone: '(73) 99999-0000', address: 'Rua Fictícia, 10, Centro, Ilhéus/BA', level: 0 });
+    const person = (index: number): Party => ({ id: `p${index}`, name: `Pessoa Fictícia ${index}`, taxId: 'CPF 000.000.001-91', phone: '(73) 99999-0000', address: 'Rua Fictícia, 10, Centro, Ilhéus/BA', level: 0 });
     const cell = partyText(Array.from({ length: 12 }, (_, index) => person(index)), 'Réu');
     const pdf = await renderControlReport({ ...base, columns, rows: [['0000001-59.2026.8.05.0001', cell, partyText([person(99)], 'Vítima')]] });
     expect(pdf.toString('latin1')).toMatch(/\/MediaBox \[0 0 841/);
@@ -56,7 +56,7 @@ describe('arquivo da relação', () => {
   });
   it('diz o que falta no cadastro da pessoa', () => {
     expect(partyText([], 'Réu')).toBe('Não vinculado ao processo');
-    expect(partyText([{ name: 'Ana Fictícia', taxId: null, phone: null, address: null, level: 0 }], 'Vítima')).toBe('Vítima: Ana Fictícia\nCPF não informado\nTelefone não informado\nEndereço não informado');
+    expect(partyText([{ id: 'p1', name: 'Ana Fictícia', taxId: null, phone: null, address: null, level: 0 }], 'Vítima')).toBe('Vítima: Ana Fictícia\nCPF não informado\nTelefone não informado\nEndereço não informado');
   });
 });
 

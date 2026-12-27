@@ -6,7 +6,7 @@ import { authorization, mockApi, signedIn, type Replies } from './support';
 const list = { id: 'l1', name: 'Medidas protetivas', description: null, source: 'manual', reviewDays: null, alertDays: null, reviewSector: null, report: { recipient: 'Cejusc', day: 5, columns: ['cnj', 'person'] }, archived: false,
   counts: { active: 2, overdue: 0, upcoming: 0 }, fields: [{ id: 'f1000000', label: 'Data do envio', type: 'date', options: [] }], closeReasons: ['Revogação'] };
 const pending = { id: 'r1', from: '2026-11-01', to: '2026-11-30', monthly: true, version: 1, rectifies: null, status: 'pending', latest: true, outdated: false, recipient: 'Cejusc', columns: ['Processo', 'Pessoa'], records: 2, restricted: 1,
-  pdfHash: 'a'.repeat(64), preparedBy: 'Chefia Fictícia', preparedAt: '2026-12-05T12:00:00.000Z', decidedBy: null, decidedAt: null, returnReason: null, email: null, delivery: null, expiredAt: null };
+  pdfHash: 'a'.repeat(64), preparedBy: 'Chefia Fictícia', preparedAt: '2026-12-05T12:00:00.000Z', decidedBy: null, decidedAt: null, returnReason: null, documents: false, email: null, delivery: null, expiredAt: null };
 const decided = { decidedBy: 'Chefia Fictícia', decidedAt: '2026-12-06T12:00:00.000Z' };
 const as = (...permissions: string[]): Replies => ({ ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'person.read', ...permissions] } },
   'GET /control-lists': { status: 200, body: { lists: [list] } }, 'GET /control-lists/l1/records': { status: 200, body: { list, total: 0, page: 1, pageSize: 50, today: '2026-12-27', items: [] } } });
@@ -64,6 +64,19 @@ test('mostra de onde e para onde vai antes de aprovar, e só a chefia repete o e
   await again.getByRole('button', { name: 'Enviar', exact: true }).click();
   await expect(item).toContainText(`Enviada em 06/12/2026`);
   await expect(item.getByRole('button', { name: /^Enviar/ })).toHaveCount(0);
+});
+
+test('quem não pode ver documentos inteiros não abre nem aprova o PDF com CPF', async ({ page }) => {
+  const permissions = [...authorization.permissions.filter((item: string) => item !== 'person.document.reveal'), 'process.read', 'person.read', 'work.control_report.approve'];
+  const as2 = (extra: string[]): Replies => ({ ...as(), 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...permissions, ...extra] } }, 'GET /control-lists/l1/reports': reports({ ...pending, documents: true }) });
+  await mockApi(page, as2([]));
+  await page.goto('/expedicoes/listas?lista=l1&visao=relacoes');
+  await expect(page.getByText('O PDF mostra CPF, e seu perfil não pode ver documentos inteiros.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Conferir/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^Abrir PDF/ })).toHaveCount(0);
+  await mockApi(page, as2(['person.document.reveal']));
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Conferir/ })).toBeVisible();
 });
 
 test('devolve com o motivo e prepara a versão nova do mesmo período', async ({ page }) => {

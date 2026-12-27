@@ -40,6 +40,8 @@ export class ControlReportNotFoundError extends Error {}
 export class ControlReportDecidedError extends Error {}
 /** Os registros, ou a configuração da relação, mudaram depois do preparo. */
 export class ControlReportOutdatedError extends Error {}
+/** A relação mostra CPF ou CNPJ inteiro, e o perfil não pode vê-lo (REI-842). */
+export class ControlReportDocumentsError extends Error {}
 /** A tela de quem aprova dizia uma coisa sobre o envio, e a situação é outra. */
 export class ControlReportSendingChangedError extends Error {}
 /** Sem endereço, sem e-mail ligado, já enviada, em envio ou fora da guarda. */
@@ -90,7 +92,7 @@ const restrictedIn = (rows: readonly SourceRow[], columns: readonly Column[]) =>
   || PARTY_COLUMNS.some((key) => columns.some((column) => column.key === key) && row.parties?.[key as keyof RecordParties].some((person) => person.level >= 2))).length;
 /** Com o cabeçalho, na pendente: o PDF conferido não pode sair com endereço ou telefone antigo da unidade. */
 const contentHash = (columns: readonly Column[], cells: readonly string[][], letterhead?: readonly string[]) => hash(JSON.stringify([columns, cells, ...(letterhead ? [letterhead] : [])]));
-/** O conteúdo sem CPF, telefone e endereço: a relação aprovada não pede retificação porque alguém mudou de telefone. */
+/** O conteúdo sem CPF, telefone e endereço: a relação aprovada não pede retificação porque alguém mudou de telefone, mas pede se a pessoa for outra, ainda que de mesmo nome. */
 const coreHash = (rows: readonly SourceRow[], columns: readonly Column[], to: string) => contentHash(columns, cellsOf(rows, columns, to, partyNames));
 
 const reportColumns = `rp.report_id AS id, DATE_FORMAT(rp.period_from, '%Y-%m-%d') AS \`from\`, DATE_FORMAT(rp.period_to, '%Y-%m-%d') AS \`to\`, rp.version, rp.rectifies_version AS rectifies, rp.status, rp.list_name AS listName,
@@ -153,6 +155,13 @@ export class ControlReportService {
       return id;
     });
     return this.one(session, listId, reportId);
+  }
+
+  /** O PDF com réu ou vítima traz o documento inteiro: abrir, aprovar e enviar pedem a mesma permissão que o revela na ficha da pessoa. */
+  async assertDocuments(session: LawSession, listId: string, reportId: string, allowed: boolean): Promise<void> {
+    if (allowed) return;
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { columns: unknown }>>('SELECT columns_snapshot AS `columns` FROM law_control_list_reports WHERE organization_id = ? AND unit_id = ? AND list_id = ? AND report_id = ?', [...this.scope(session), listId, reportId]);
+    if (rows[0] && showsParties(json<Column[]>(rows[0].columns))) throw new ControlReportDocumentsError();
   }
 
   /** O arquivo da versão, com a abertura registrada na auditoria. */
@@ -233,7 +242,7 @@ export class ControlReportService {
       id: report.id, from: report.from, to: report.to, monthly: isMonthly(report.from, report.to), version: report.version, rectifies: report.rectifies, status: report.status, latest: Number(report.newest) === 1,
       outdated: current.includes(report) && this.outdated(report, list, inPeriod(source, report.from, report.to)), recipient: report.recipient, columns: json<Column[]>(report.columns).map((column) => column.label),
       records: report.records, restricted: report.restricted, pdfHash: Number(report.hasPdf) === 1 ? report.pdfHash : null, preparedBy: report.preparedBy ?? 'Pessoa sem lotação na unidade', preparedAt: new Date(report.preparedAt).toISOString(),
-      decidedBy: report.decidedAt ? report.decidedBy ?? 'Pessoa sem lotação na unidade' : null, decidedAt: report.decidedAt ? new Date(report.decidedAt).toISOString() : null, returnReason: report.returnReason, email: report.email, expiredAt: report.expiredAt ? new Date(report.expiredAt).toISOString() : null,
+      decidedBy: report.decidedAt ? report.decidedBy ?? 'Pessoa sem lotação na unidade' : null, decidedAt: report.decidedAt ? new Date(report.decidedAt).toISOString() : null, returnReason: report.returnReason, documents: showsParties(json<Column[]>(report.columns)), email: report.email, expiredAt: report.expiredAt ? new Date(report.expiredAt).toISOString() : null,
       delivery: report.delivery ? { status: report.delivery, sentAt: report.sentAt ? new Date(report.sentAt).toISOString() : null, code: report.deliveryCode } : null,
     }));
   }
@@ -370,6 +379,7 @@ export class ControlReportRoutine {
 
 export const controlReportErrors: readonly DomainErrorMapping[] = [
   [ControlReportForbiddenError, 403, 'permission_denied'],
+  [ControlReportDocumentsError, 403, 'document_reveal_required'],
   [ControlReportNotConfiguredError, 409, 'control_report_not_configured'],
   [ControlReportPeriodError, 422, 'invalid_report_period'],
   [ControlReportTooLargeError, 422, 'control_report_too_large'],
@@ -400,15 +410,18 @@ export function registerControlReportRoutes(app: FastifyInstance, pool: Pool, se
   });
   app.get<{ Params: ReportParams }>('/control-lists/:listId/reports/:reportId/file', { schema: { params: reportParams }, config: conferring }, async (request, reply) => {
     const { session, authorization } = lawContext(request);
+    await service.assertDocuments(session, request.params.listId, request.params.reportId, hasLawPermission(authorization, 'person.document.reveal'));
     const { pdf, name } = await service.file(session, authorization.role, request.params.listId, request.params.reportId);
     return reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `inline; filename="${name}"`).header('Cache-Control', 'no-store').send(pdf);
   });
   app.post<{ Params: ReportParams; Body: { pdfHash: string; send?: boolean } }>('/control-lists/:listId/reports/:reportId/approve', { schema: { params: reportParams, body: lawControlReportApprovalSchema, response: { 200: lawControlReportSchema } }, config: conferring }, async (request) => {
     const { session, authorization } = lawContext(request);
+    await service.assertDocuments(session, request.params.listId, request.params.reportId, hasLawPermission(authorization, 'person.document.reveal'));
     return service.approve(session, authorization.role, request.params.listId, request.params.reportId, request.body.pdfHash, request.body.send);
   });
   app.post<{ Params: ReportParams; Body: { pdfHash: string } }>('/control-lists/:listId/reports/:reportId/send', { schema: { params: reportParams, body: lawControlReportSendSchema, response: { 200: lawControlReportSchema } }, config: conferring }, async (request) => {
     const { session, authorization } = lawContext(request);
+    await service.assertDocuments(session, request.params.listId, request.params.reportId, hasLawPermission(authorization, 'person.document.reveal'));
     return service.send(session, authorization.role, request.params.listId, request.params.reportId, request.body.pdfHash);
   });
   app.post<{ Params: ReportParams; Body: { reason: string } }>('/control-lists/:listId/reports/:reportId/return', { schema: { params: reportParams, body: lawControlReportReturnSchema, response: { 200: lawControlReportSchema } }, config: conferring }, async (request) => {
