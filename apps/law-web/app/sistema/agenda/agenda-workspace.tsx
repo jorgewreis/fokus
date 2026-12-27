@@ -7,6 +7,8 @@ import { DataTable, Dialog, Field, LoadingState, PageHeading, PageShell } from '
 import { LawApiError, lawSend, type LawUnitMemberView } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
 import { nationalHolidays, type Coverage, type EventKind } from './holidays';
+import { periodProblem } from './period';
+import { PeriodFields } from './period-fields';
 import '../sistema.css';
 import './agenda.css';
 import { addDays, civilDay, courtMidnight, daysInMonth, monthStart, todayInCourt, weekdayOf } from '../../../lib/dates';
@@ -45,10 +47,6 @@ const UPCOMING_DAYS = 15;
 const sundayOf = (iso: string) => plusDays(iso, -weekdayOf(iso));
 const latest = (left: string, right: string) => (left > right ? left : right);
 const retroactiveMessage = 'Não é possível cadastrar data anterior a hoje. Escolha hoje ou uma data futura.';
-/** Menor início aceito: hoje; ao editar, o início já gravado pode ser mantido mesmo que tenha passado. */
-const minStart = (kept?: string) => (kept && kept < today() ? kept : today());
-/** Menor fim aceito: hoje; ao editar, o fim já gravado pode ser mantido mesmo que o registro já tenha terminado. */
-const minEnd = (startsOn: string, kept?: string) => latest(startsOn, kept && kept < today() ? kept : today());
 const covers = (item: { startsOn: string; endsOn: string }, iso: string) => item.startsOn <= iso && iso <= item.endsOn;
 
 type RequestStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
@@ -456,8 +454,7 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
   onSave: (input: Omit<CalendarEvent, 'id'>) => void; onDelete?: () => void;
 }) {
   const [kind, setKind] = useState<EventKind>(event?.kind ?? 'municipal_holiday');
-  const [startsOn, setStartsOn] = useState(event?.startsOn ?? '');
-  const [endsOn, setEndsOn] = useState(event?.endsOn ?? '');
+  const [period, setPeriod] = useState({ startsOn: event?.startsOn ?? '', endsOn: event?.endsOn ?? '' });
   const [description, setDescription] = useState(event?.description ?? '');
   const [coverage, setCoverage] = useState<Coverage>(event?.coverage ?? 'full');
   const [suspension, setSuspension] = useState<Suspension>(suspensionOf(event?.suspendsDeadlines));
@@ -470,7 +467,8 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
 
   function submit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
-    onSave({ kind, startsOn, endsOn: endsOn || startsOn, description: description.trim(), coverage,
+    if (periodProblem(period, today(), event ?? undefined)) return;
+    onSave({ kind, startsOn: period.startsOn, endsOn: period.endsOn || period.startsOn, description: description.trim(), coverage,
       suspendsDeadlines: suspension === 'default' ? null : suspension === 'yes' });
   }
 
@@ -480,10 +478,7 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
           {(Object.keys(eventKindLabels) as EventKind[]).map((value) => <option key={value} value={value}>{eventKindLabels[value]}</option>)}
         </select>}</Field>
       <Field className="permissions-field" label="Descrição">{(control) => <input {...control} required maxLength={160} value={description} onChange={(changed) => setDescription(changed.target.value)} placeholder="Ex.: Dois de Julho" />}</Field>
-      <div className="ag-dates">
-        <Field className="permissions-field" label="Início">{(control) => <input {...control} type="date" required value={startsOn} min={minStart(event?.startsOn)} onChange={(changed) => setStartsOn(changed.target.value)} />}</Field>
-        <Field className="permissions-field" label="Fim">{(control) => <input {...control} type="date" value={endsOn} min={minEnd(startsOn, event?.endsOn)} onChange={(changed) => setEndsOn(changed.target.value)} />}</Field>
-      </div>
+      <PeriodFields value={period} kept={event ?? undefined} onChange={setPeriod} />
       <Field className="permissions-field" label="Abrangência">{(control) => <select {...control} value={coverage} onChange={(changed) => setCoverage(changed.target.value as Coverage)}>
           <option value="full">Expediente integral (sem expediente)</option>
           <option value="half">Meio expediente (continua dia útil)</option>
@@ -508,8 +503,7 @@ function AbsencePanel({ absence, canManage, members, saving, defaultDate, onClos
 }) {
   const [subject, setSubject] = useState(absence?.subject ?? '');
   const [kind, setKind] = useState<AbsenceKind>(absence?.kind ?? 'vacation');
-  const [startsOn, setStartsOn] = useState(absence?.startsOn ?? defaultDate);
-  const [endsOn, setEndsOn] = useState(absence?.endsOn ?? '');
+  const [period, setPeriod] = useState({ startsOn: absence?.startsOn ?? defaultDate, endsOn: absence?.endsOn ?? '' });
   const [reason, setReason] = useState(absence?.reason ?? '');
   const [note, setNote] = useState(absence?.note ?? '');
 
@@ -522,7 +516,8 @@ function AbsencePanel({ absence, canManage, members, saving, defaultDate, onClos
 
   function submit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
-    onSave({ subject, kind, startsOn, endsOn: endsOn || startsOn, reason: reason.trim() || null, note: note.trim() || null });
+    if (periodProblem(period, today(), absence ?? undefined)) return;
+    onSave({ subject, kind, startsOn: period.startsOn, endsOn: period.endsOn || period.startsOn, reason: reason.trim() || null, note: note.trim() || null });
   }
 
   return <Drawer title={absence ? 'Editar afastamento' : 'Novo afastamento'} subtitle="O tipo, o motivo e a observação só aparecem para quem gerencia afastamentos." onClose={onClose}>
@@ -536,10 +531,7 @@ function AbsencePanel({ absence, canManage, members, saving, defaultDate, onClos
       <Field className="permissions-field" label="Tipo">{(control) => <select {...control} value={kind} onChange={(changed) => setKind(changed.target.value as AbsenceKind)}>
           {(Object.keys(absenceKindLabels) as AbsenceKind[]).map((value) => <option key={value} value={value}>{absenceKindLabels[value]}</option>)}
         </select>}</Field>
-      <div className="ag-dates">
-        <Field className="permissions-field" label="Início">{(control) => <input {...control} type="date" required value={startsOn} min={minStart(absence?.startsOn)} onChange={(changed) => setStartsOn(changed.target.value)} />}</Field>
-        <Field className="permissions-field" label="Fim">{(control) => <input {...control} type="date" required value={endsOn} min={minEnd(startsOn, absence?.endsOn)} onChange={(changed) => setEndsOn(changed.target.value)} />}</Field>
-      </div>
+      <PeriodFields value={period} kept={absence ?? undefined} endRequired onChange={setPeriod} />
       <Field className="permissions-field" label="Motivo (visível só à chefia)">{(control) => <input {...control} maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} />}</Field>
       <Field className="permissions-field" label="Observação (visível só à chefia)">{(control) => <textarea {...control} maxLength={500} rows={3} value={note} onChange={(changed) => setNote(changed.target.value)} />}</Field>
       <div className="permissions-form-actions">
@@ -557,28 +549,25 @@ function RequestPanel({ saving, defaultDate, onClose, onSave }: {
   onSave: (input: { kind: AbsenceKind; startsOn: string; endsOn: string; reason: string | null; note: string | null }) => void;
 }) {
   const [kind, setKind] = useState<AbsenceKind>('vacation');
-  const [startsOn, setStartsOn] = useState(defaultDate);
-  const [endsOn, setEndsOn] = useState('');
+  const [period, setPeriod] = useState({ startsOn: defaultDate, endsOn: '' });
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
   function submit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
-    onSave({ kind, startsOn, endsOn: endsOn || startsOn, reason: reason.trim() || null, note: note.trim() || null });
+    if (periodProblem(period, today())) return;
+    onSave({ kind, startsOn: period.startsOn, endsOn: period.endsOn || period.startsOn, reason: reason.trim() || null, note: note.trim() || null });
   }
   return <Drawer title="Solicitar afastamento" subtitle="O pedido vai para a chefia. Só depois de aprovado o afastamento aparece na agenda." onClose={onClose}>
     <form onSubmit={submit} className="ag-form">
       <Field className="permissions-field" label="Tipo">{(control) => <select {...control} value={kind} onChange={(changed) => setKind(changed.target.value as AbsenceKind)}>
           {(Object.keys(absenceKindLabels) as AbsenceKind[]).map((value) => <option key={value} value={value}>{absenceKindLabels[value]}</option>)}
         </select>}</Field>
-      <div className="ag-dates">
-        <Field className="permissions-field" label="Início">{(control) => <input {...control} type="date" required value={startsOn} min={minStart()} onChange={(changed) => setStartsOn(changed.target.value)} />}</Field>
-        <Field className="permissions-field" label="Fim">{(control) => <input {...control} type="date" required value={endsOn} min={latest(startsOn, today())} onChange={(changed) => setEndsOn(changed.target.value)} />}</Field>
-      </div>
+      <PeriodFields value={period} endRequired onChange={setPeriod} />
       <Field className="permissions-field" label="Motivo (visível só à chefia)">{(control) => <input {...control} maxLength={200} value={reason} onChange={(changed) => setReason(changed.target.value)} />}</Field>
       <Field className="permissions-field" label="Observação (visível só à chefia)">{(control) => <textarea {...control} maxLength={500} rows={3} value={note} onChange={(changed) => setNote(changed.target.value)} />}</Field>
       <div className="permissions-form-actions">
         <button type="button" className="fs-btn act-cancel" onClick={onClose}>Cancelar</button>
-        <button type="submit" className="fs-btn act-confirm" disabled={saving || !startsOn}>{saving ? 'Enviando…' : 'Enviar pedido'}</button>
+        <button type="submit" className="fs-btn act-confirm" disabled={saving || !period.startsOn}>{saving ? 'Enviando…' : 'Enviar pedido'}</button>
       </div>
     </form>
   </Drawer>;

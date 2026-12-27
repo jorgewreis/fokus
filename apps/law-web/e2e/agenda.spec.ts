@@ -271,6 +271,31 @@ test('restricts the date inputs to today onward and explains a retroactive refus
   await expect(absenceDialog.getByLabel('Fim')).toHaveAttribute('min', '2026-12-11');
 });
 
+// O seletor de data do iPhone ignora o limite do campo: o erro precisa aparecer no formulário, e nada é enviado.
+test('says at once when the end comes before the start or the start before today, and sends nothing', async ({ page }) => {
+  const calls = await mockApi(page, replies(manager));
+  await page.goto('/sistema/agenda');
+  await page.getByRole('button', { name: 'Novo evento' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Novo evento' });
+  // Sem a validação do navegador, como em quem não a aplica.
+  await dialog.locator('form').evaluate((form: HTMLFormElement) => { form.noValidate = true; });
+  await dialog.getByLabel('Descrição').fill('Evento sintético');
+  await dialog.getByLabel('Início').fill('2026-12-10');
+  await expect(dialog.getByRole('alert')).toHaveText('O início não pode ser anterior a hoje.');
+  await dialog.getByRole('button', { name: 'Salvar evento' }).click();
+  await dialog.getByLabel('Início').fill('2026-12-21');
+  await dialog.getByLabel('Fim').fill('2026-12-20');
+  await expect(dialog.getByRole('alert')).toHaveText('O fim não pode ser anterior ao início.');
+  await expect(dialog.getByLabel('Fim')).toHaveAttribute('aria-invalid', 'true');
+  await dialog.getByRole('button', { name: 'Salvar evento' }).click();
+  await expect(dialog).toBeVisible();
+  expect(calls.filter((call) => call.key.startsWith('POST'))).toEqual([]);
+  await dialog.getByLabel('Fim').fill('2026-12-22');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Salvar evento' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'POST /agenda/events')?.body).toMatchObject({ startsOn: '2026-12-21', endsOn: '2026-12-22' });
+});
+
 test('limits the own-absence request to today onward', async ({ page }) => {
   await mockApi(page, { ...replies(reader), 'GET /agenda/absence-requests': { status: 200, body: [] } });
   await page.goto('/sistema/agenda');
