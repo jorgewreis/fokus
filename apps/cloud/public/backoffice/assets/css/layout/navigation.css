@@ -3,20 +3,15 @@
  *
  * O markup é gerado do registro de páginas em backoffice-router.js. Este
  * arquivo vem depois de admin-dashboard.css no index.html e é a única fonte
- * de estilo do menu: paleta carvão e couro (tokens umber), foco âmbar de 3px.
+ * de estilo do menu: vidro claro com contorno âmbar (layout/glass.css), foco âmbar de 3px.
  */
 html[data-role="admin"] .admin-shell {
     --admin-menu-gap: 16px;
-    --admin-menu-width: 264px;
+    --admin-menu-width: 276px;
     --admin-navigation-width: calc(var(--admin-menu-gap) + var(--admin-menu-width));
 }
 html[data-role="admin"] .admin-shell[data-panel-state="collapsed"] {
     --admin-menu-width: 72px;
-}
-
-/* O fundo da página aparece em volta do menu. */
-html[data-role="admin"] body {
-    background: var(--admin-cream);
 }
 
 /* Menu: cartão fixo à esquerda, afastado das bordas da janela, como no Law. */
@@ -31,9 +26,8 @@ html[data-role="admin"] .admin-navigation {
     gap: 16px;
     box-sizing: border-box;
     width: var(--admin-menu-width);
-    padding: 20px 12px 14px;
-    border-radius: 14px;
-    background: var(--bo-sidebar-panel);
+    padding: 20px 14px 14px;
+    border-radius: var(--radius-window);
     color: var(--bo-sidebar-ink);
     font-family: var(--font-body);
 }
@@ -44,8 +38,12 @@ html[data-role="admin"] .admin-shell .container-content {
     transition: none;
     will-change: auto;
 }
-html[data-role="admin"] :is(.admin-navigation__brand, .admin-navigation__toggle, .admin-area__link) img {
-    filter: brightness(0) invert(1);
+/* Traço do Streamline em cinza: escuro no tema claro e claro no escuro. */
+html[data-role="admin"] :is(.admin-navigation, .admin-mobile-menu) img {
+    filter: grayscale(1);
+}
+html[data-role="admin"][data-theme="dark"] :is(.admin-navigation, .admin-mobile-menu) img {
+    filter: var(--bo-icon-filter);
 }
 
 html[data-role="admin"] .admin-navigation__brand {
@@ -89,7 +87,7 @@ html[data-role="admin"] :is(.admin-areas, .admin-area__pages) {
     list-style: none;
 }
 
-/* Área: ícone, nome e seta; a área aberta ganha a barra âmbar. */
+/* Área: ícone, nome e seta; a área aberta ganha o contorno neon. */
 html[data-role="admin"] .admin-area__link {
     display: flex;
     align-items: center;
@@ -106,13 +104,14 @@ html[data-role="admin"] .admin-area__link {
     transition: background-color var(--motion-duration-fast) var(--motion-ease-out);
 }
 html[data-role="admin"] :is(.admin-area__link, .admin-area__page):hover {
-    background: color-mix(in srgb, var(--bo-sidebar-ink) 10%, transparent);
+    background: color-mix(in srgb, var(--bo-neon) 16%, transparent);
     color: var(--bo-sidebar-ink);
 }
 html[data-role="admin"] .admin-area__link[aria-current] {
-    background: color-mix(in srgb, var(--bo-sidebar-ink) 12%, transparent);
-    box-shadow: inset 3px 0 0 var(--admin-signal);
-    color: var(--bo-sidebar-ink);
+    background: var(--bo-sidebar-active);
+    box-shadow: 0 0 0 1.5px var(--bo-neon), 0 0 16px -2px var(--bo-neon);
+    color: var(--bo-sidebar-on-active);
+    font-weight: 600;
 }
 html[data-role="admin"] .admin-area__icon {
     flex: 0 0 22px;
@@ -158,12 +157,12 @@ html[data-role="admin"] .admin-area__page[aria-current] {
 
 html[data-role="admin"] .admin-navigation .admin-navigation__toggle {
     display: grid;
-    margin: 0 3px;
+    margin: 0;
     padding: 0;
     place-items: center;
     height: 42px;
     border: 1px solid color-mix(in srgb, var(--bo-sidebar-ink) 22%, transparent);
-    border-radius: var(--radius-md);
+    border-radius: 50%;
     background: transparent;
     cursor: pointer;
 }
@@ -183,6 +182,28 @@ html[data-role="admin"] [data-panel-state="collapsed"] .admin-area__label {
     clip-path: inset(50%);
     white-space: nowrap;
 }
+html[data-role="admin"] [data-panel-state="collapsed"] .admin-navigation {
+    padding-inline: 8px;
+}
+html[data-role="admin"] [data-panel-state="collapsed"] .admin-navigation__brand {
+    justify-content: center;
+    padding: 0;
+}
+html[data-role="admin"] [data-panel-state="collapsed"] .admin-user-details {
+    justify-content: center;
+    min-height: 48px;
+    padding: 4px;
+    border-color: transparent;
+    background: transparent;
+}
+/* Nome e perfil continuam para leitores de tela. */
+html[data-role="admin"] [data-panel-state="collapsed"] .admin-navigation .admin-user-details__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
 html[data-role="admin"] [data-panel-state="collapsed"] .admin-area__link {
     justify-content: center;
     padding: 0;
@@ -190,8 +211,10 @@ html[data-role="admin"] [data-panel-state="collapsed"] .admin-area__link {
 
 /* Foco visível âmbar em todo item do menu, inclusive no menu do celular. */
 html[data-role="admin"] :is(.admin-area__link, .admin-area__page, .admin-navigation__toggle, .admin-menu-button, .admin-mobile-menu__close):focus-visible {
-    outline: 3px solid var(--admin-signal);
+    outline: 3px solid var(--admin-signal) !important;
     outline-offset: 0;
+    /* Sobre fundo claro, o contorno carvão separa o anel âmbar. */
+    box-shadow: 0 0 0 1px var(--bo-focus-keyline) !important;
 }
 
 /* Botão do menu no cabeçalho: só aparece quando o menu lateral some (celular). */
@@ -252,6 +275,9 @@ html[data-role="admin"] .admin-mobile-menu .admin-mobile-menu__close {
     font-size: 14px;
     cursor: pointer;
 }
+html[data-role="admin"] .admin-mobile-menu__account {
+    margin-bottom: 14px;
+}
 html[data-role="admin"] .admin-mobile-menu__section + .admin-mobile-menu__section {
     margin-top: 12px;
 }
@@ -267,6 +293,13 @@ html[data-role="admin"] .admin-mobile-menu__title {
     text-transform: none;
 }
 
+/* Com o menu lateral aberto, as páginas da área já estão nele: as abas saem do alto da página. */
+@media (min-width: 761px) {
+    html[data-role="admin"] .admin-shell[data-panel-state="expanded"] .backoffice-list-page .backoffice-area-nav {
+        display: none;
+    }
+}
+
 /* Celular: o menu lateral sai da tela e o menu abre pelo botão do cabeçalho (como no Law). */
 @media (max-width: 760px) {
     html[data-role="admin"] .admin-navigation {
@@ -278,13 +311,6 @@ html[data-role="admin"] .admin-mobile-menu__title {
     }
     html[data-role="admin"] .admin-final-header .admin-menu-button {
         display: grid;
-    }
-    /* Cabeçalho fixo no topo: o botão do menu continua à mão ao rolar a página. */
-    html[data-role="admin"] .admin-final-dashboard .admin-final-header {
-        position: sticky;
-        top: 0;
-        z-index: 10;
-        grid-template-columns: auto minmax(0, 1fr) auto !important;
     }
 }
 
@@ -299,7 +325,7 @@ html[data-role="admin"] .admin-mobile-menu__title {
         outline: 2px solid CanvasText;
     }
     html[data-role="admin"] :is(.admin-area__link, .admin-area__page, .admin-navigation__toggle, .admin-menu-button, .admin-mobile-menu__close):focus-visible {
-        outline-color: Highlight;
+        outline-color: Highlight !important;
     }
 }
 

@@ -9,11 +9,10 @@ const args = Object.fromEntries(process.argv.slice(2).map((item) => {
 }));
 const id = args.id?.trim();
 const title = args.title?.trim();
-const context = args.context?.trim() || 'Administração';
 const description = args.description?.trim() || 'Gerencie os registros desta área.';
 
 if (!id || !/^[a-z0-9-]+$/.test(id) || !title) {
-    throw new Error('Uso: npm run backoffice:page:new -- --id=minha-pagina --title="Minha página" [--context=Administração] [--description="..."]');
+    throw new Error('Uso: npm run backoffice:page:new -- --id=minha-pagina --title="Minha página" [--description="..."]');
 }
 
 const root = resolve(import.meta.dirname, '..');
@@ -27,7 +26,6 @@ await access(pageTarget, constants.F_OK).then(() => { throw new Error(`A página
 const source = await (await import('node:fs/promises')).readFile(resolve(root, 'docs/templates/backoffice-record-page.html'), 'utf8');
 const page = source
     .replaceAll('{{PAGE_ID}}', id)
-    .replaceAll('{{CONTEXT}}', context)
     .replaceAll('{{TITLE}}', title)
     .replaceAll('{{DESCRIPTION}}', description);
 await mkdir(moduleDirectory, { recursive: true });

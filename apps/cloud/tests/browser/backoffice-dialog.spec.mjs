@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { areas } from './support/backoffice-navigation.mjs';
+import { clickRowAction, rowMenuTrigger } from './support/row-actions.mjs';
 
 // Diálogo de confirmação do backoffice (REI-792 etapa 5b): <dialog> nativo com
 // showModal() atrás de window.BackofficeDialog.confirm. Só o botão de confirmar
@@ -33,12 +34,12 @@ test('confirmação destrutiva: só o botão de confirmar executa e o foco volta
         await route.fulfill({ json: { message: 'Empresa removida.' } });
     });
     await page.goto('/backoffice/empresas');
-    const remove = page.getByRole('button', { name: 'Excluir empresa' });
+    const remove = page.getByRole('button', { name: 'Excluir empresa', includeHidden: true });
     const dialog = page.getByRole('alertdialog', { name: 'Remover esta empresa?' });
     const cancel = dialog.getByRole('button', { name: 'Voltar' });
     const confirm = dialog.getByRole('button', { name: 'Remover empresa' });
     const open = async () => {
-        await remove.click();
+        await clickRowAction(remove);
         await expect(dialog).toBeVisible();
         await expect(cancel).toBeFocused();
     };
@@ -63,28 +64,28 @@ test('confirmação destrutiva: só o botão de confirmar executa e o foco volta
     // Esc: false, o diálogo sai e o foco volta ao botão da linha.
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await expect(remove).toBeFocused();
+    await expect(rowMenuTrigger(remove)).toBeFocused();
     expect(deletes).toEqual([]);
 
     // Clique no fundo escurecido: false.
     await open();
     await page.mouse.click(8, 8);
     await expect(dialog).toHaveCount(0);
-    await expect(remove).toBeFocused();
+    await expect(rowMenuTrigger(remove)).toBeFocused();
     expect(deletes).toEqual([]);
 
     // Enter com o foco inicial (Cancelar): false.
     await open();
     await page.keyboard.press('Enter');
     await expect(dialog).toHaveCount(0);
-    await expect(remove).toBeFocused();
+    await expect(rowMenuTrigger(remove)).toBeFocused();
     expect(deletes).toEqual([]);
 
     // Cancelar pelo clique: false.
     await open();
     await cancel.click();
     await expect(dialog).toHaveCount(0);
-    await expect(remove).toBeFocused();
+    await expect(rowMenuTrigger(remove)).toBeFocused();
     expect(deletes).toEqual([]);
 
     // Só o botão de confirmar executa a ação.

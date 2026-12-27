@@ -32,8 +32,7 @@ const badge = (value) => {
     const tone = TONES[value] || "secondary";
     return `<span class="fs-badge fs-badge-soft-${tone} backoffice-status" data-tone="${tone}">${escapeHtml(label(value))}</span>`;
 };
-const ICON_DETAIL = "/backoffice/assets/icons/Folder-File--Streamline-Ultimate.png";
-const rowAction = (key, label, title) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action" type="button" data-billing-detail="${escapeHtml(key)}" aria-label="${escapeHtml(label)}" title="${escapeHtml(title)}"><img src="${ICON_DETAIL}" alt="" /></button>`;
+const rowAction = (key, label, text) => `<button class="fs-btn fs-table-action backoffice-row-action" type="button" data-billing-detail="${escapeHtml(key)}" aria-label="${escapeHtml(label)}"><span>${escapeHtml(text)}</span></button>`;
 
 
 /*
@@ -116,7 +115,7 @@ export function mount(root, context = {}) {
         <td class="backoffice-col--number" data-label="Valor">${escapeHtml(money(item.amount, item.currency))}</td>
         <td class="backoffice-col--status" data-label="Status">${badge(item.status)}</td>
         <td class="backoffice-col--number" data-label="Período">${escapeHtml(date(item.billing_period_starts_at))} – ${escapeHtml(date(item.billing_period_ends_at))}</td>
-        <td class="backoffice-col--action" data-label="Ações">${rowAction(`payments:${item.id}`, `Ver detalhes do pagamento de ${companyOf(item)}`, "Ver detalhes do pagamento")}</td>
+        <td class="backoffice-col--action" data-label="Ações">${rowAction(`payments:${item.id}`, `Ver detalhes do pagamento de ${companyOf(item)}`, "Ver detalhes")}</td>
     </tr>`).join("");
     const reconciliationRows = (items) => items.map((item) => `<tr>
         <th class="backoffice-col--primary" scope="row" data-label="Empresa"><strong>${escapeHtml(companyOf(item))}</strong><small>${escapeHtml(item.company_id || "—")}</small></th>
@@ -124,7 +123,7 @@ export function mount(root, context = {}) {
         <td class="backoffice-col--status" data-label="Status local">${badge(item.internal_status)}</td>
         <td class="backoffice-col--status" data-label="Mercado Pago">${badge(item.mercado_pago_status)}</td>
         <td class="backoffice-col--status" data-label="Impacto">${badge(item.impact)}</td>
-        <td class="backoffice-col--action" data-label="Ações">${rowAction(`reconciliation:${item.id}`, `Analisar divergência de ${companyOf(item)}`, "Analisar divergência")}</td>
+        <td class="backoffice-col--action" data-label="Ações">${rowAction(`reconciliation:${item.id}`, `Analisar divergência de ${companyOf(item)}`, "Analisar")}</td>
     </tr>`).join("");
     const refundRows = (items) => items.map((item) => `<tr>
         <th class="backoffice-col--primary" scope="row" data-label="Empresa"><strong>${escapeHtml(companyOf(item))}</strong><small>${escapeHtml(item.id)}</small></th>
@@ -132,7 +131,7 @@ export function mount(root, context = {}) {
         <td class="backoffice-col--number" data-label="Valor">${escapeHtml(money(item.amount))}</td>
         <td data-label="Caso">${escapeHtml(CASE_LABELS[item.allowed_case] || item.allowed_case || "—")}</td>
         <td class="backoffice-col--status" data-label="Status">${badge(item.status)}</td>
-        <td class="backoffice-col--action" data-label="Ações">${rowAction(`refunds:${item.id}`, `Ver detalhes do reembolso de ${companyOf(item)}`, "Ver detalhes do reembolso")}</td>
+        <td class="backoffice-col--action" data-label="Ações">${rowAction(`refunds:${item.id}`, `Ver detalhes do reembolso de ${companyOf(item)}`, "Ver detalhes")}</td>
     </tr>`).join("");
     const renderers = { payments: paymentRows, reconciliation: reconciliationRows, refunds: refundRows };
 

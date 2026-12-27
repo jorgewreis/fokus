@@ -1,0 +1,66 @@
+/*
+ * Vidro e neon do backoffice (REI-941): a receita de superfície do Fokus Law (glass.css do
+ * law-web), em âmbar. É a única: menu, barra superior, painéis, cartões e indicadores usam o
+ * mesmo fundo, contorno e brilho, e uma superfície nova entra nas listas de seletores abaixo.
+ */
+html[data-role="admin"] body {
+    background-color: var(--bo-canvas);
+    background-image:
+        radial-gradient(1100px 700px at 100% 0, var(--bo-wash), transparent 65%),
+        radial-gradient(900px 700px at 0 100%, var(--bo-wash), transparent 60%),
+        linear-gradient(160deg, var(--bo-canvas), var(--bo-wash-soft));
+    background-attachment: fixed;
+}
+
+html[data-role="admin"] :is(.admin-navigation, .admin-final-header, .backoffice-list-panel, .backoffice-metric, .backoffice-route-state > .fs-card) {
+    border: 0;
+    background:
+        linear-gradient(105deg, var(--bo-glass-sheen) 0 min(38%, 300px), transparent calc(min(38%, 300px) + 1px)),
+        linear-gradient(165deg, var(--bo-glass-a), var(--bo-glass-b));
+    box-shadow: 0 0 21px -4px var(--bo-halo), inset 0 0 20px var(--bo-glass-inner);
+}
+html[data-role="admin"] :is(.backoffice-list-panel, .backoffice-metric, .backoffice-route-state > .fs-card) {
+    position: relative;
+    border-radius: var(--radius-card);
+}
+/* O contorno fica dentro da caixa, acima do cabeçalho fixo das tabelas, e não recebe cliques. */
+html[data-role="admin"] :is(.admin-navigation, .admin-final-header, .backoffice-list-panel, .backoffice-metric, .backoffice-route-state > .fs-card)::after {
+    position: absolute;
+    z-index: 2;
+    inset: 0;
+    padding: 1.5px;
+    border-radius: inherit;
+    background: var(--bo-neon-line);
+    content: "";
+    mask: linear-gradient(currentColor 0 0) content-box exclude, linear-gradient(currentColor 0 0);
+    pointer-events: none;
+}
+/* Sob o ponteiro ou com o foco dentro, o neon do cartão acende. */
+html[data-role="admin"] :is(.backoffice-list-panel, .backoffice-metric):is(:hover, :focus-within) {
+    --bo-halo: color-mix(in srgb, var(--bo-neon) 50%, transparent);
+}
+
+/* Ação principal com o brilho do neon, como no Law. */
+html[data-role="admin"] .backoffice-list-page .fs-btn-primary:not(:disabled, :focus-visible) {
+    box-shadow: 0 4px 12px -4px var(--bo-neon);
+}
+
+/* Celular: a barra fica fixa sobre o conteúdo que rola, então é opaca, de ponta a ponta e sem contorno. */
+@media (max-width: 760px) {
+    html[data-role="admin"] .admin-shell .admin-final-header {
+        background: var(--bo-header);
+        box-shadow: 0 1px 0 var(--bo-line-header);
+    }
+    html[data-role="admin"] .admin-shell .admin-final-header::after {
+        content: none;
+    }
+}
+
+@media (forced-colors: active) {
+    html[data-role="admin"] :is(.admin-navigation, .admin-final-header, .backoffice-list-panel, .backoffice-metric, .backoffice-route-state > .fs-card) {
+        border: 1px solid CanvasText;
+    }
+    html[data-role="admin"] :is(.admin-navigation, .admin-final-header, .backoffice-list-panel, .backoffice-metric, .backoffice-route-state > .fs-card)::after {
+        content: none;
+    }
+}

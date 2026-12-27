@@ -36,7 +36,7 @@ export function Trail({ context }: { context: PageContext }) {
 
     return (
         <>
-            <AreaHeader context={context} area="Auditoria e saúde" title="Trilha de auditoria" description={seesAccess ? 'O que a equipe e as pessoas fizeram, e quem entrou.' : 'O que a equipe e as pessoas fizeram.'}>
+            <AreaHeader context={context} title="Trilha de auditoria" description={seesAccess ? 'O que a equipe e as pessoas fizeram, e quem entrou.' : 'O que a equipe e as pessoas fizeram.'}>
                 <a className="fs-btn fs-btn-outline-primary" href={`/api/backoffice/audit/export${search.size ? `?${search}` : ''}`} download><img src="/backoffice/assets/icons/Download-Square-3--Streamline-Ultimate.png" alt="" />Exportar</a>
             </AreaHeader>
             <Panel id="health-trail-title" title={data ? count(data.meta.total, 'registro', 'registros') : 'Registros'} subtitle="Do mais recente ao mais antigo. As ações ficam guardadas por 180 dias, e a exportação traz até 5.000 registros.">

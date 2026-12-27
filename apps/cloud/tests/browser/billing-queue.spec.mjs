@@ -1,5 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { showAreaTabs } from './support/backoffice-navigation.mjs';
 
 const permissions = ['platform.payments.view', 'platform.subscriptions.manage', 'platform.reconciliation.view', 'platform.refunds.request', 'platform.companies.view'];
 const base = { product_name: 'Fokus Law', plan_name: 'Law Institucional', law: null };
@@ -38,6 +39,7 @@ test('a fila mostra os totais, o que houve, o valor e o efeito no Law', async ({
     await expect(metric(page, 'Reembolsos a decidir')).toHaveText(/R\$\s20,00\s*1 pedido/);
     await expect(metric(page, 'Divergências')).toContainText('1');
     await expect(page.getByRole('heading', { level: 2 })).toHaveText('4 itens na fila');
+    await showAreaTabs(page);
     await expect(page.getByRole('navigation', { name: 'Seções de Cobrança' }).getByRole('link', { name: 'Fila de trabalho' })).toHaveAttribute('aria-current', 'page');
 
     const late = row(page, 'Comarca Modelo');
@@ -151,7 +153,7 @@ for (const width of [1440, 768, 320]) {
             await expect(row(page, 'Comarca Modelo')).toBeVisible();
             expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
             const metrics = await page.locator('.backoffice-metric').evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect().top));
-            expect(new Set(metrics).size, 'linhas de indicadores').toBe({ 1440: 1, 768: 2, 320: 4 }[width]);
+            expect(new Set(metrics).size, 'linhas de indicadores').toBe({ 1440: 1, 768: 2, 320: 2 }[width]);
             const search = await page.locator('.backoffice-list-field--search .fs-input-group > *').evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().height));
             expect(new Set(search).size, 'ícone e campo de busca com a mesma altura').toBe(1);
             expect(await page.locator('.container-content').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);

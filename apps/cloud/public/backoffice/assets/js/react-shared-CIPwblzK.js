@@ -1,4 +1,4 @@
-import { t as e, w as t } from "./react-shared-BWFN48VQ.js";
+import { t as e, w as t } from "./react-shared-D-1XwEfl.js";
 // resources/js/backoffice/shared/use-action.ts
 var n = t(), r = !1;
 function i(t, i, a = "a situação da conta") {

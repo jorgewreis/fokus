@@ -1,5 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { showAreaTabs } from './support/backoffice-navigation.mjs';
 
 const me = { id: 'PAD_ANA', name: 'Ana Souza', role: 'superadministrador', permissions: ['platform.security.manage', 'platform.users.view'] };
 const base = { status: 'ativo', last_login_at: '2026-12-23T12:00:00Z', locked_until: null, is_self: false, mfa_enabled: true, law_support: false, awaiting_activation: false, invitation_expires_at: null };
@@ -60,6 +61,7 @@ const detail = (page, name) => page.getByRole('region', { name, exact: true });
 test('administradores mostra papel, proteções e situação de cada conta', async ({ page }) => {
     await open(page, 'administradores');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Administradores');
+    await showAreaTabs(page);
     await expect(page.getByRole('navigation', { name: 'Seções de Equipe e acessos' }).getByRole('link')).toHaveText(['Administradores', 'Papéis', 'Sessões']);
     await expect(row(page, 'Ana Souza')).toContainText('Superadministrador');
     await expect(row(page, 'Ana Souza')).toContainText('Você');

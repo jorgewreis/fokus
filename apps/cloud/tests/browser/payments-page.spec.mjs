@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { showAreaTabs } from './support/backoffice-navigation.mjs';
 
 const grantBillingPermissions = async (page) => {
     await page.route('**/api/backoffice/auth/me', async (route) => {
@@ -104,6 +105,7 @@ test('console financeiro pagina, filtra e conclui ações pelos drawers', async 
     await expect(paymentDetail).toBeFocused();
 
     // Conciliação e Reembolsos são páginas da área: a aba troca o endereço e fica com o foco.
+    await showAreaTabs(page);
     const areaTabs = page.getByRole('navigation', { name: 'Seções de Cobrança' });
     await areaTabs.getByRole('link', { name: 'Conciliação' }).click();
     await expect(page).toHaveURL(/\/backoffice\/conciliacao$/);

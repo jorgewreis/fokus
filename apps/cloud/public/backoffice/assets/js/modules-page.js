@@ -1,5 +1,6 @@
 import { createRecordsDrawer } from "./records-drawer.js";
 import { compact } from "./backoffice-pagination.js";
+import { rowAction, rowActionOf, rowActions, rowFocusTarget } from "./row-actions.js";
 import { pauseReach } from "./catalog-reach.js";
 
 const mutationStates = new Map();
@@ -194,8 +195,8 @@ export async function mount(root, context = {}) {
     const focusedRowAction = () => {
         const active = document.activeElement;
         if (!active || !list.contains(active)) return null;
-        const button = active.closest("[data-module-action]") || active.closest("tr")?.querySelector("[data-module-action]");
-        return { id: button?.dataset.moduleId ?? "", action: active.closest("[data-module-action]")?.dataset.moduleAction || "view" };
+        const button = rowActionOf(active, "[data-module-action]") || active.closest("tr")?.querySelector("[data-module-action]");
+        return { id: button?.dataset.moduleId ?? "", action: rowActionOf(active, "[data-module-action]")?.dataset.moduleAction || "view" };
     };
     const focusRowAction = (target) => {
         if (!target || !alive()) return;
@@ -203,7 +204,7 @@ export async function mount(root, context = {}) {
         const next = [target.action, EQUIVALENT_ACTION[target.action], "view"].filter(Boolean)
             .map((name) => buttons.find((button) => button.dataset.moduleAction === name))
             .find(Boolean);
-        (next || listTitle)?.focus();
+        (rowFocusTarget(next) || listTitle)?.focus();
     };
     const focusLost = () => !document.activeElement || document.activeElement === document.body;
     const setListState = ({ loading = false, error = "" } = {}) => {
@@ -227,18 +228,19 @@ export async function mount(root, context = {}) {
         const pages = Math.max(1, Math.ceil(rows.length / pageSize));
         state.page = Math.min(Math.max(state.page, 1), pages);
         const visible = rows.slice((state.page - 1) * pageSize, state.page * pageSize);
-        // Botão de ícone de 32px da Página de lista: o nome acessível diz a ação e o módulo; a dica mostra só a ação.
-        const action = (type, label, file, module, danger = false) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action${danger ? " fs-btn-danger" : ""}" type="button" data-module-action="${type}" data-module-id="${escapeHtml(module.id)}" aria-label="${escapeHtml(`${label} ${module.name || module.code || "sem nome"}`)}" title="${label}"><img src="/backoffice/assets/icons/${file}" alt="" /></button>`;
+        // O nome acessível diz a ação e o módulo.
+        const moduleName = (module) => module.name || module.code || "sem nome";
+        const action = (type, label, icon, module, options = {}) => rowAction({ attributes: `data-module-action="${type}" data-module-id="${escapeHtml(module.id)}"`, label, subject: moduleName(module), icon, ...options });
         const actions = (module) => {
             const canPublish = context.permissions?.has("platform.catalog.publish") || window.__backofficePermissions?.has("platform.catalog.publish");
-            const items = [action("view", "Ver detalhes do módulo", "Folder-File--Streamline-Ultimate.png", module)];
+            const items = [action("view", "Ver detalhes do módulo", "", module, { text: "Ver detalhes" })];
             if (["pausado", "inativo"].includes(module.status)) items.push(action("edit", "Editar módulo", "Common-File-Edit--Streamline-Ultimate.png", module));
             if (module.status === "rascunho" && canPublish) items.push(action("pause", "Pausar módulo para editar", "File-Code-Subtract--Streamline-Ultimate.png", module), action("archive", "Arquivar módulo", "File-Code-Remove--Streamline-Ultimate.png", module));
             else if (module.status === "ativo" && module.publication_state === "publicado" && canPublish) items.push(action("pause", "Pausar publicação", "File-Code-Subtract--Streamline-Ultimate.png", module));
             else if (module.status === "ativo" && canPublish) items.push(action("pause", "Pausar módulo para editar", "File-Code-Subtract--Streamline-Ultimate.png", module), action("publish", "Publicar módulo", "File-Code-2--Streamline-Ultimate.png", module));
             else if (module.status !== "arquivado" && canPublish) items.push(action("activate", "Reativar módulo", "Common-File-Check--Streamline-Ultimate.png", module));
-            if (module.status === "arquivado" && canPublish) items.push(action("delete", "Excluir módulo", "Common-File-Remove--Streamline-Ultimate.png", module, true));
-            return items.join("");
+            if (module.status === "arquivado" && canPublish) items.push(action("delete", "Excluir módulo", "Common-File-Remove--Streamline-Ultimate.png", module, { danger: true }));
+            return rowActions(items, moduleName(module));
         };
         // Módulo como cabeçalho da linha (th[scope=row]); o data-label de cada célula vira rótulo
         // quando a linha é cartão (painel abaixo de 720px). Lista vazia: nenhuma linha, e o

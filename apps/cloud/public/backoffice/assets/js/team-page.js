@@ -1,6 +1,6 @@
-import { C as e, _ as t, a as n, d as r, g as i, i as a, l as o, n as s, p as c, r as l, s as u, u as d, v as f, w as p, x as m, y as h } from "./react-shared-BWFN48VQ.js";
-import { t as g } from "./react-shared-DYLYHxjJ.js";
-import { t as _ } from "./react-shared-DdE0tX5E.js";
+import { C as e, _ as t, a as n, d as r, g as i, i as a, l as o, n as s, p as c, r as l, s as u, u as d, v as f, w as p, x as m, y as h } from "./react-shared-D-1XwEfl.js";
+import { t as g } from "./react-shared-CIPwblzK.js";
+import { t as _ } from "./react-shared-DFLmx8Ha.js";
 // resources/js/backoffice/team/format.ts
 var v = p(), y = e(), b = {
 	superadministrador: "Superadministrador",
@@ -417,7 +417,6 @@ function z({ context: e }) {
 	return /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [
 		/* @__PURE__ */ (0, j.jsx)(a, {
 			context: e,
-			area: "Equipe e acessos",
 			title: "Administradores",
 			description: "Quem da equipe entra no backoffice, com que papel e com quais proteções.",
 			children: /* @__PURE__ */ (0, j.jsxs)("button", {
@@ -625,7 +624,6 @@ function H({ context: e }) {
 	let { data: t, error: n, retry: r } = s(e, "/backoffice/admins/roles", "Não foi possível carregar os papéis.");
 	return /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [/* @__PURE__ */ (0, j.jsx)(a, {
 		context: e,
-		area: "Equipe e acessos",
 		title: "Papéis",
 		description: "O que cada papel pode consultar e fazer no backoffice."
 	}), n ? /* @__PURE__ */ (0, j.jsx)(u, {
@@ -697,7 +695,6 @@ function W({ context: e }) {
 	return /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [
 		/* @__PURE__ */ (0, j.jsx)(a, {
 			context: e,
-			area: "Equipe e acessos",
 			title: "Sessões",
 			description: "Quem está conectado ao backoffice, de onde e desde quando."
 		}),
@@ -1275,7 +1272,6 @@ function X({ context: e }) {
 	return /* @__PURE__ */ (0, j.jsxs)(j.Fragment, { children: [
 		/* @__PURE__ */ (0, j.jsx)(a, {
 			context: e,
-			area: "Equipe e acessos",
 			title: "Suporte",
 			description: "Chamados, entradas no Law e pedidos de recuperação do segundo fator.",
 			children: /* @__PURE__ */ (0, j.jsxs)("button", {

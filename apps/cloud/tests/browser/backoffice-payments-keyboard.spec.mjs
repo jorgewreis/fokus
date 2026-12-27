@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { showAreaTabs } from './support/backoffice-navigation.mjs';
 
 // Pagamentos no padrão "Página de lista" (REI-792 etapa 4b): a jornada inteira
 // funciona só com teclado. Filtros na ordem do Tab, Filtrar e Limpar filtros,
@@ -101,6 +102,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
 
         // Filtros: depois das abas da área (links), busca, status, as duas datas e Filtrar.
         const activeTab = page.locator('.backoffice-list-tabs [aria-current="page"]');
+        await showAreaTabs(page);
         await activeTab.focus();
         await expectAmberRing(activeTab);
         const order = [];

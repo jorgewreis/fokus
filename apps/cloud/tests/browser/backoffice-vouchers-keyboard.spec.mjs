@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { chooseRowAction, rowMenuTrigger } from './support/row-actions.mjs';
 
 // Vouchers no padrão "Página de lista" (REI-792 etapa 4b, terceira página): a jornada
 // inteira funciona só com teclado. Filtros na ordem do Tab, Filtrar e Limpar filtros,
@@ -131,7 +132,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         const steps = await tabUntil(page, view, { limit: 10 });
         expect(steps).toBeLessThanOrEqual(6);
         await expectAmberRing(view);
-        await expect(view).toHaveCSS('width', '32px');
+        await expect(view).toHaveText('Ver detalhes');
         await expect(view).toHaveCSS('height', '32px');
 
         // Detalhe: Enter abre o drawer e o foco entra nele; Esc fecha e devolve o foco à linha.
@@ -145,10 +146,10 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(view).toBeFocused();
 
         // Pausa de voucher de lote: confirmação sem campo (alertdialog) com as contagens reais.
-        const pause = page.getByRole('button', { name: 'Pausar voucher Campanha Alpha de lote', exact: true });
-        await tabUntil(page, pause, { limit: 6 });
-        await expectAmberRing(pause);
-        await page.keyboard.press('Enter');
+        const pause = page.getByRole('button', { name: 'Pausar voucher Campanha Alpha de lote', exact: true, includeHidden: true });
+        await tabUntil(page, rowMenuTrigger(pause), { limit: 6 });
+        await expectAmberRing(rowMenuTrigger(pause));
+        await chooseRowAction(page, pause);
         const dialog = page.getByRole('alertdialog', { name: 'Pausar voucher?' });
         await expect(dialog).toBeVisible();
         await expect(dialog).toContainText('Os 40 códigos ainda não usados');
@@ -156,11 +157,11 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(dialog.getByRole('button', { name: 'Voltar' })).toBeFocused();
         await page.keyboard.press('Escape');
         await expect(page.locator('dialog.backoffice-dialog')).toHaveCount(0);
-        await expect(pause).toBeFocused();
+        await expect(rowMenuTrigger(pause)).toBeFocused();
         expect(state.patches).toEqual([]);
 
         // De novo: Tab até Pausar voucher e Enter confirma uma única vez.
-        await page.keyboard.press('Enter');
+        await chooseRowAction(page, pause);
         await expect(dialog).toBeVisible();
         await tabUntil(page, dialog.getByRole('button', { name: 'Pausar voucher', exact: true }), { limit: 4 });
         await page.keyboard.press('Enter');
@@ -172,7 +173,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('#backoffice-toast-container .fs-toast-body')).toContainText('Voucher pausado.');
         await expect(rows.first().locator('.backoffice-status[data-tone="warning"]')).toHaveText('Suspensa');
         // A linha foi redesenhada: o foco vai para a ação oposta, Reativar, da mesma linha.
-        await expect(page.getByRole('button', { name: 'Reativar voucher Campanha Alpha de lote', exact: true })).toBeFocused();
+        await expect(rowMenuTrigger(page.getByRole('button', { name: 'Reativar voucher Campanha Alpha de lote', exact: true, includeHidden: true }))).toBeFocused();
         expect(state.patches).toHaveLength(1);
         expect(errors).toEqual([]);
     });

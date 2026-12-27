@@ -1,5 +1,6 @@
 import { createRecordsDrawer } from "./records-drawer.js";
 import { compact } from "./backoffice-pagination.js";
+import { rowAction, rowActionOf, rowActions, rowFocusTarget } from "./row-actions.js";
 
 // Only an outcome code is retained across SPA mounts; no form data or server
 // message is shared. Scope notices to the authenticated platform admin.
@@ -169,8 +170,7 @@ export async function mount(root, context = {}) {
         formError.scrollIntoView({ block: "nearest" });
         formError.focus({ preventScroll: true });
     };
-    const B = "/backoffice/assets/icons/";
-    const icons = { edit: "Common-File-Edit--Streamline-Ultimate.png", deactivate: "Common-File-Subtract--Streamline-Ultimate.png", activate: "Common-File-Quill--Streamline-Ultimate.png", remove: "Common-File-Remove--Streamline-Ultimate.png", details: "Folder-File--Streamline-Ultimate.png" };
+    const icons = { edit: "Common-File-Edit--Streamline-Ultimate.png", deactivate: "Common-File-Subtract--Streamline-Ultimate.png", activate: "Common-File-Quill--Streamline-Ultimate.png", remove: "Common-File-Remove--Streamline-Ultimate.png" };
     const escapeHtml = (value) => String(value ?? "").replace(/[&<>'"]/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;","'":"&#039;","\"":"&quot;"}[char]));
     const documents = window.FokusDocuments;
     const formatDocument = (value, type) => type === "cpf" ? documents.formatCpf(value) || "-" : documents.formatCnpj(value) || "-";
@@ -178,12 +178,13 @@ export async function mount(root, context = {}) {
     // Status por tom da Página de lista: o texto diz o estado; o data-tone só reforça. "secondary" é o neutro.
     const statusBadge = (value) => { const tone = { ativa: "success", suspensa: "warning", pendente: "info", encerrando: "warning", encerrada: "secondary" }[value] || "secondary"; return `<span class="fs-badge fs-badge-soft-${tone} backoffice-status" data-tone="${tone}">${escapeHtml(moneyStatus[value] || value || "Sem status")}</span>`; };
     const formatBytes = (value) => { if (value == null || value === "") return "Não disponível"; const bytes = Number(value); if (!Number.isFinite(bytes) || bytes < 0) return "Não disponível"; if (bytes < 1024) return `${bytes.toLocaleString("pt-BR")} bytes`; const units = ["KB", "MB", "GB", "TB"]; let size = bytes; let index = -1; do { size /= 1024; index += 1; } while (size >= 1024 && index < units.length - 1); return `${size.toLocaleString("pt-BR", { minimumFractionDigits: index === 0 ? 0 : 2, maximumFractionDigits: 2 })} ${units[index]}`; };
-    // Botão de ícone de 32px: o nome acessível diz a ação e a empresa; a dica mostra só a ação.
-    const action = (name, company, label) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action" type="button" data-company-action="${name}" data-company-id="${escapeHtml(company.id)}" aria-label="${escapeHtml(`${label} ${company.legal_name || company.name || "sem nome"}`)}" title="${escapeHtml(label)}"><img src="${B}${icons[name]}" alt="" /></button>`;
+    // O nome acessível diz a ação e a empresa.
+    const companyName = (company) => company.legal_name || company.name || "sem nome";
+    const action = (name, company, label, options = {}) => rowAction({ attributes: `data-company-action="${name}" data-company-id="${escapeHtml(company.id)}"`, label, subject: companyName(company), icon: icons[name], ...options });
     const showMessage = (value, tone = "danger") => { message.textContent = value || ""; message.dataset.tone = tone; message.hidden = !value; };
     const setSummary = (summary = {}) => { $("#company-summary-total").textContent = Number(summary.total || 0).toLocaleString("pt-BR"); $("#company-summary-active").textContent = Number(summary.active || 0).toLocaleString("pt-BR"); $("#company-summary-suspended").textContent = Number(summary.suspended || 0).toLocaleString("pt-BR"); $("#company-summary-pending").textContent = Number(summary.pending || 0).toLocaleString("pt-BR"); };
     const renderPagination = (meta = {}) => { const lastPage = Math.max(1, Number(meta.last_page || 1)); const currentPage = Math.min(lastPage, Math.max(1, Number(meta.current_page || 1))); pagination.innerHTML = `${compact({ attribute: "data-company-page", current: currentPage, last: lastPage })}`; };
-    const companyActions = (company) => { const shared = [action("details", company, "Ver dados da empresa"), action("edit", company, "Editar empresa")]; const contextual = { ativa: Number(company.active_subscriptions || 0) === 0 ? [action("deactivate", company, "Suspender empresa")] : [], suspensa: [action("activate", company, "Reativar empresa"), action("remove", company, "Excluir empresa")] }; return [...shared, ...(contextual[company.status] || [])].join(""); };
+    const companyActions = (company) => { const shared = [action("details", company, "Ver dados da empresa", { text: "Ver dados" }), action("edit", company, "Editar empresa")]; const contextual = { ativa: Number(company.active_subscriptions || 0) === 0 ? [action("deactivate", company, "Suspender empresa")] : [], suspensa: [action("activate", company, "Reativar empresa"), action("remove", company, "Excluir empresa", { danger: true })] }; return rowActions([...shared, ...(contextual[company.status] || [])], companyName(company)); };
     const table = root.querySelector(".backoffice-data-table");
     const listTitle = $("#company-list-title");
     const filterForm = $("#company-filter-form");
@@ -199,8 +200,8 @@ export async function mount(root, context = {}) {
         if (!active || !list.contains(active)) return null;
         const row = active.closest("tr");
         if (active.matches("[data-company-record]")) return { id: active.dataset.companyRecord, action: "record" };
-        const button = active.closest("[data-company-action]") || row?.querySelector("[data-company-action]");
-        return { id: button?.dataset.companyId ?? "", action: active.closest("[data-company-action]")?.dataset.companyAction || "details" };
+        const button = rowActionOf(active, "[data-company-action]") || row?.querySelector("[data-company-action]");
+        return { id: button?.dataset.companyId ?? "", action: rowActionOf(active, "[data-company-action]")?.dataset.companyAction || "details" };
     };
     const focusRowAction = (target) => {
         if (!target || !isPageActive()) return;
@@ -209,7 +210,7 @@ export async function mount(root, context = {}) {
         const next = record || [target.action, EQUIVALENT_ACTION[target.action], "details"].filter(Boolean)
             .map((name) => list.querySelector(`[data-company-id="${id}"][data-company-action="${name}"]`))
             .find(Boolean);
-        (next || listTitle).focus();
+        (rowFocusTarget(next) || listTitle).focus();
     };
     const render = (response) => {
         const rows = response.data || [];

@@ -60,7 +60,7 @@ export function BillingQueue({ context }: { context: PageContext }) {
 
     return (
         <>
-            <AreaHeader context={context} area="Cobrança" title="Fila de trabalho" description="O que está atrasado, pendente ou divergente, em uma só fila.">
+            <AreaHeader context={context} title="Fila de trabalho" description="O que está atrasado, pendente ou divergente, em uma só fila.">
                 <a className="fs-btn fs-btn-outline-primary" href={`/api/backoffice/billing/queue/export${query.size ? `?${query}` : ''}`} download><img src="/backoffice/assets/icons/Download-Square-3--Streamline-Ultimate.png" alt="" />Exportar</a>
                 {create && <a className="fs-btn fs-btn-primary" href={create.href} onClick={openCreate}><img src="/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png" alt="" />{create.label}</a>}
             </AreaHeader>

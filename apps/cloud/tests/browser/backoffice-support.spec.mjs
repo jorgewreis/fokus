@@ -1,5 +1,6 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { showAreaTabs } from './support/backoffice-navigation.mjs';
 
 const me = { id: 'PAD_ANA', name: 'Ana Souza', role: 'superadministrador', permissions: ['platform.companies.manage', 'platform.companies.view', 'platform.security.manage', 'platform.law_support'] };
 const comarca = { id: 'CMP_COMARCA', name: 'Comarca Modelo' };
@@ -55,6 +56,7 @@ const panel = (page, name) => page.getByRole('region', { name, exact: true });
 test('suporte abre a área e lista os chamados com as entradas usadas no Law', async ({ page }) => {
     await open(page);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Suporte');
+    await showAreaTabs(page);
     await expect(page.getByRole('navigation', { name: 'Seções de Equipe e acessos' }).getByRole('link')).toHaveText(['Suporte', 'Administradores', 'Papéis', 'Sessões']);
     await expect(row(page, 'CH-0142')).toContainText('Expedições não aparece no menu');
     await expect(row(page, 'CH-0142')).toContainText('2ª Vara Modelo');

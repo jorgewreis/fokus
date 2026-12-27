@@ -30,7 +30,7 @@ export function SystemEvents({ context }: { context: PageContext }) {
 
     return (
         <>
-            <AreaHeader context={context} area="Auditoria e saúde" title="Eventos do sistema" description="O que as rotinas agendadas e o Mercado Pago mudaram, sem ação da equipe." />
+            <AreaHeader context={context} title="Eventos do sistema" description="O que as rotinas agendadas e o Mercado Pago mudaram, sem ação da equipe." />
             <Panel id="health-events-title" title={data ? count(data.meta.total, 'evento', 'eventos') : 'Eventos'} subtitle="Do mais recente ao mais antigo.">
                 <form ref={formRef} key={JSON.stringify(filters)} className="fs-filter-form backoffice-list-toolbar" role="search" aria-label="Filtrar os eventos" onSubmit={submit}>
                     <label className="fs-form-label backoffice-list-field backoffice-list-field--search" htmlFor="health-events-q">

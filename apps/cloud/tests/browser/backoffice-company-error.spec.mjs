@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { clickRowAction } from './support/row-actions.mjs';
 
 for (const width of [375, 1440]) {
     test(`empresa informa erro dentro do drawer e impede envio repetido em ${width}px`, async ({ page }) => {
@@ -128,7 +129,7 @@ for (const method of ['POST', 'PATCH']) for (const reopen of [false, true]) {
         });
         await page.goto('/backoffice/empresas');
         if (method === 'PATCH') {
-            await page.getByRole('button', { name: 'Editar empresa' }).click();
+            await clickRowAction(page.getByRole('button', { name: 'Editar empresa', includeHidden: true }));
             await page.locator('#company-legal-name').fill('Alteração sintética');
         } else {
             await page.locator('#company-create').click();
@@ -199,7 +200,7 @@ for (const [status, reopen] of [[200, false], [200, true], [422, true]]) {
             return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ data: [{ ...fakeCompany, legal_name: saved ? 'Alteração sintética' : fakeCompany.legal_name }], meta: { total: 1, current_page: 1, per_page: 15, last_page: 1 }, summary: {} }) });
         });
         await page.goto('/backoffice/empresas');
-        await page.getByRole('button', { name: 'Editar empresa' }).click();
+        await clickRowAction(page.getByRole('button', { name: 'Editar empresa', includeHidden: true }));
         await expect(page.locator('#company-drawer')).toBeVisible();
         await page.locator('#company-legal-name').fill('Alteração sintética');
         await page.locator('#company-form-submit').click();
@@ -303,7 +304,7 @@ for (const method of ['POST', 'PATCH']) for (const success of [false, true]) for
         });
         await page.goto('/backoffice/empresas');
         if (method === 'PATCH') {
-            await page.getByRole('button', { name: 'Editar empresa' }).click();
+            await clickRowAction(page.getByRole('button', { name: 'Editar empresa', includeHidden: true }));
         } else {
             await page.locator('#company-create').click();
             await page.locator('#company-document-number').fill('11222333000181');
@@ -819,7 +820,7 @@ for (const method of ['POST', 'PATCH']) for (const result of ['network', 408, 50
         });
         await page.goto('/backoffice/empresas');
         if (method === 'PATCH') {
-            await page.getByRole('button', { name: 'Editar empresa' }).click();
+            await clickRowAction(page.getByRole('button', { name: 'Editar empresa', includeHidden: true }));
             await page.locator('#company-legal-name').fill('Alteração sintética');
         } else {
             await page.locator('#company-create').click();

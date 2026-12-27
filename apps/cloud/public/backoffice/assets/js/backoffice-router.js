@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261225-avisos";
+    const ASSET_VERSION = "20261227-vidro-ambar";
     const ICON_BASE = "/backoffice/assets/icons/";
     const ICON_VERSION = "20260915-sidebar-icons-v2";
 
@@ -190,11 +190,11 @@
             + `<ul class="admin-area__pages">${group.pages.map((page) => pageLink(page, activePageId, { sidebar: false })).join("")}</ul></section>`;
     }).join("");
 
-    /** Abas da área aberta, no alto da página: as mesmas páginas do menu lateral, que pode estar recolhido. */
+    /** Abas da área aberta, no alto da página. Com o menu lateral aberto, que já mostra as mesmas páginas, o CSS as esconde. */
     const tabsMarkup = (model, activePageId) => {
         const group = model.find((entry) => entry.pages.some((page) => page.id === activePageId));
         if (!group || group.pages.length === 1) return "";
-        return `<nav class="fs-tabs backoffice-list-tabs" aria-label="Seções de ${escapeHtml(group.label)}">${group.pages.map((page) =>
+        return `<nav class="fs-tabs backoffice-list-tabs backoffice-area-nav" aria-label="Seções de ${escapeHtml(group.label)}">${group.pages.map((page) =>
             `<a class="fs-nav-link${page.id === activePageId ? " is-active" : ""}" href="${escapeHtml(pageHref(page))}" data-page-link="${escapeHtml(page.id)}"${currentMark(page.id === activePageId)}>${escapeHtml(page.label)}</a>`).join("")}</nav>`;
     };
 

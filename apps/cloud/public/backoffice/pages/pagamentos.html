@@ -1,7 +1,6 @@
 <main class="backoffice-records-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="billing-page-title">
     <header class="fs-page-layout backoffice-list-header">
         <div class="fs-page-header-display">
-            <span>Cobrança</span>
             <h1 id="billing-page-title">Pagamentos</h1>
             <p id="billing-page-subtitle">Consulte as cobranças e solicite reembolsos.</p>
         </div>
@@ -12,10 +11,9 @@
     <div id="billing-message" class="fs-alert" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
     <section class="backoffice-list-panel" id="billing-payments-panel" aria-labelledby="billing-payments-title">
-        <div class="backoffice-list-panel__head">
+        <div class="backoffice-list-panel__head backoffice-list-panel__head--count">
             <div>
-                <h2 class="backoffice-list-panel__title" id="billing-payments-title" tabindex="-1">Pagamentos</h2>
-                <p class="backoffice-list-panel__subtitle">Status financeiro normalizado pela aplicação com base no Mercado Pago.</p>
+                <h2 class="backoffice-list-panel__title fs-u-visually-hidden" id="billing-payments-title" tabindex="-1">Pagamentos</h2>
             </div>
             <span class="backoffice-list-panel__count" id="billing-payments-summary">Carregando pagamentos...</span>
         </div>
@@ -86,10 +84,9 @@
     </section>
 
     <section class="backoffice-list-panel" id="billing-reconciliation-panel" aria-labelledby="billing-reconciliation-title">
-        <div class="backoffice-list-panel__head">
+        <div class="backoffice-list-panel__head backoffice-list-panel__head--count">
             <div>
-                <h2 class="backoffice-list-panel__title" id="billing-reconciliation-title" tabindex="-1">Divergências</h2>
-                <p class="backoffice-list-panel__subtitle">A correção é manual, auditada e restrita ao superadministrador.</p>
+                <h2 class="backoffice-list-panel__title fs-u-visually-hidden" id="billing-reconciliation-title" tabindex="-1">Divergências</h2>
             </div>
             <span class="backoffice-list-panel__count" id="billing-reconciliation-summary">Carregando divergências...</span>
         </div>
@@ -167,10 +164,9 @@
     </section>
 
     <section class="backoffice-list-panel" id="billing-refunds-panel" aria-labelledby="billing-refunds-title">
-        <div class="backoffice-list-panel__head">
+        <div class="backoffice-list-panel__head backoffice-list-panel__head--count">
             <div>
-                <h2 class="backoffice-list-panel__title" id="billing-refunds-title" tabindex="-1">Solicitações de reembolso</h2>
-                <p class="backoffice-list-panel__subtitle">Solicitação, aprovação e execução registradas com auditoria.</p>
+                <h2 class="backoffice-list-panel__title fs-u-visually-hidden" id="billing-refunds-title" tabindex="-1">Solicitações de reembolso</h2>
             </div>
             <span class="backoffice-list-panel__count" id="billing-refunds-summary">Carregando reembolsos...</span>
         </div>

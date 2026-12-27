@@ -41,7 +41,7 @@ export function Admins({ context }: { context: PageContext }) {
 
     return (
         <>
-            <AreaHeader context={context} area="Equipe e acessos" title="Administradores" description="Quem da equipe entra no backoffice, com que papel e com quais proteções.">
+            <AreaHeader context={context} title="Administradores" description="Quem da equipe entra no backoffice, com que papel e com quais proteções.">
                 <button ref={inviteRef} className="fs-btn fs-btn-primary" id="admin-invite" type="button" aria-expanded={inviting} onClick={() => { clear(); setInviting(true); }}>
                     <img src="/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png" alt="" />Convidar administrador
                 </button>

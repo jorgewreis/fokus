@@ -1,4 +1,4 @@
-import { C as e, S as t, a as n, b as r, c as i, d as a, g as o, i as s, l as c, m as l, n as u, o as d, p as f, s as p, u as m, w as h } from "./react-shared-BWFN48VQ.js";
+import { C as e, S as t, a as n, b as r, c as i, d as a, g as o, i as s, l as c, m as l, n as u, o as d, p as f, s as p, u as m, w as h } from "./react-shared-D-1XwEfl.js";
 import { t as g } from "./react-shared-Ch0mWasS.js";
 // resources/js/backoffice/today/today.tsx
 var _ = e(), v = h(), y = f(), b = [
@@ -32,34 +32,28 @@ var _ = e(), v = h(), y = f(), b = [
 			permission: "platform.companies.manage"
 		}
 	}
-], x = () => (/* @__PURE__ */ new Date()).toLocaleDateString("pt-BR", {
-	timeZone: "America/Bahia",
-	weekday: "long",
-	day: "numeric",
-	month: "long"
-});
-function S({ context: e }) {
+];
+function x({ context: e }) {
 	let { data: t, error: n, loading: r, retry: i } = u(e, "/backoffice/dashboard", "Não foi possível carregar os assuntos do dia.");
 	return /* @__PURE__ */ (0, y.jsxs)(y.Fragment, { children: [/* @__PURE__ */ (0, y.jsx)(s, {
 		context: e,
-		area: x(),
 		title: "Hoje",
-		description: t ? E(t.decisions) : "O que espera uma decisão e os números do dia."
+		description: t ? T(t.decisions) : "O que espera uma decisão e os números do dia."
 	}), n ? /* @__PURE__ */ (0, y.jsx)(p, {
 		message: n,
 		onRetry: i
 	}) : t ? /* @__PURE__ */ (0, y.jsxs)(y.Fragment, { children: [
-		/* @__PURE__ */ (0, y.jsx)(D, { metrics: t.metrics }),
-		/* @__PURE__ */ (0, y.jsx)(k, {
+		/* @__PURE__ */ (0, y.jsx)(E, { metrics: t.metrics }),
+		/* @__PURE__ */ (0, y.jsx)(O, {
 			context: e,
 			decisions: t.decisions
 		}),
 		/* @__PURE__ */ (0, y.jsxs)("div", {
 			className: "backoffice-columns today-columns",
-			children: [/* @__PURE__ */ (0, y.jsx)(I, {
+			children: [/* @__PURE__ */ (0, y.jsx)(F, {
 				context: e,
 				upcoming: t.upcoming
-			}), t.services && /* @__PURE__ */ (0, y.jsx)(R, {
+			}), t.services && /* @__PURE__ */ (0, y.jsx)(L, {
 				context: e,
 				services: t.services
 			})]
@@ -70,7 +64,7 @@ function S({ context: e }) {
 		children: r ? "Carregando…" : ""
 	})] });
 }
-var C = [
+var S = [
 	"Nenhum",
 	"Um",
 	"Dois",
@@ -82,12 +76,12 @@ var C = [
 	"Oito",
 	"Nove",
 	"Dez"
-], w = (e) => C[e] ?? e.toLocaleString("pt-BR"), T = (e) => Object.values(e).reduce((e, t) => e + t, 0);
-function E({ counts: e, overdue: t }) {
-	let n = T(e);
-	return Object.keys(e).length === 0 ? "Os números do dia." : n === 0 ? "Nada espera uma decisão sua agora." : n === 1 ? `Um assunto espera uma decisão sua.${t ? " Já passou do prazo." : ""}` : `${w(n)} assuntos esperam uma decisão sua. ${w(t)} ${t === 0 ? "passou" : t === 1 ? "já passou" : "já passaram"} do prazo.`;
+], C = (e) => S[e] ?? e.toLocaleString("pt-BR"), w = (e) => Object.values(e).reduce((e, t) => e + t, 0);
+function T({ counts: e, overdue: t }) {
+	let n = w(e);
+	return Object.keys(e).length === 0 ? "Os números do dia." : n === 0 ? "Nada espera uma decisão sua agora." : n === 1 ? `Um assunto espera uma decisão sua.${t ? " Já passou do prazo." : ""}` : `${C(n)} assuntos esperam uma decisão sua. ${C(t)} ${t === 0 ? "passou" : t === 1 ? "já passou" : "já passaram"} do prazo.`;
 }
-function D({ metrics: e }) {
+function E({ metrics: e }) {
 	let { overdue: t, units: n } = e;
 	return /* @__PURE__ */ (0, y.jsxs)("dl", {
 		className: "backoffice-metrics",
@@ -110,13 +104,13 @@ function D({ metrics: e }) {
 			n && /* @__PURE__ */ (0, y.jsx)(i, {
 				label: "Unidades ligadas ao Law",
 				value: n.linked.toLocaleString("pt-BR"),
-				note: O(n)
+				note: D(n)
 			})
 		]
 	});
 }
-var O = ({ total: e, stopped: t }) => e === 0 ? "Nenhuma cadastrada" : `de ${o(e, "cadastrada", "cadastradas")}; ${t === 0 ? "nenhuma parada" : o(t, "parada", "paradas")}`;
-function k({ context: e, decisions: { counts: t, items: r } }) {
+var D = ({ total: e, stopped: t }) => e === 0 ? "Nenhuma cadastrada" : `de ${o(e, "cadastrada", "cadastradas")}; ${t === 0 ? "nenhuma parada" : o(t, "parada", "paradas")}`;
+function O({ context: e, decisions: { counts: t, items: r } }) {
 	let i = b.filter(({ id: e }) => t[e] !== void 0), [a, o] = (0, v.useState)(() => i.find(({ id: e }) => e === new URLSearchParams(location.search).get("area"))?.id ?? null);
 	if (i.length === 0) return null;
 	let s = (e) => {
@@ -132,7 +126,7 @@ function k({ context: e, decisions: { counts: t, items: r } }) {
 				"aria-label": "Área",
 				children: [/* @__PURE__ */ (0, y.jsx)(d, {
 					label: "Tudo",
-					total: T(t),
+					total: w(t),
 					pressed: a === null,
 					onClick: () => s(null)
 				}), i.map(({ id: e, label: n }) => /* @__PURE__ */ (0, y.jsx)(d, {
@@ -173,7 +167,7 @@ function k({ context: e, decisions: { counts: t, items: r } }) {
 								children: "Ações"
 							})
 						})
-					] }) }), /* @__PURE__ */ (0, y.jsx)("tbody", { children: l.map((t) => /* @__PURE__ */ (0, y.jsx)(A, {
+					] }) }), /* @__PURE__ */ (0, y.jsx)("tbody", { children: l.map((t) => /* @__PURE__ */ (0, y.jsx)(k, {
 						context: e,
 						item: t
 					}, `${t.kind}:${t.id}`)) })]
@@ -201,14 +195,14 @@ function k({ context: e, decisions: { counts: t, items: r } }) {
 		]
 	});
 }
-function A({ context: e, item: n }) {
-	let { page: r, href: i, search: o, text: s } = P(e, n);
+function k({ context: e, item: n }) {
+	let { page: r, href: i, search: o, text: s } = N(e, n);
 	return /* @__PURE__ */ (0, y.jsxs)("tr", { children: [
 		/* @__PURE__ */ (0, y.jsxs)("th", {
 			className: "backoffice-col--primary",
 			scope: "row",
 			"data-label": "Assunto",
-			children: [/* @__PURE__ */ (0, y.jsx)("strong", { children: n.title }), /* @__PURE__ */ (0, y.jsx)("small", { children: j(n) })]
+			children: [/* @__PURE__ */ (0, y.jsx)("strong", { children: n.title }), /* @__PURE__ */ (0, y.jsx)("small", { children: A(n) })]
 		}),
 		/* @__PURE__ */ (0, y.jsx)("td", {
 			"data-label": "Empresa",
@@ -222,7 +216,7 @@ function A({ context: e, item: n }) {
 			"data-label": "Prazo",
 			children: n.overdue || n.due_at ? /* @__PURE__ */ (0, y.jsx)(a, {
 				value: "prazo",
-				labels: { prazo: N(n) }
+				labels: { prazo: M(n) }
 			}) : "Sem prazo"
 		}),
 		/* @__PURE__ */ (0, y.jsx)("td", {
@@ -242,13 +236,13 @@ function A({ context: e, item: n }) {
 		})
 	] });
 }
-var j = ({ amount: e, note: t }) => e === null ? t : [r(e), t && t.charAt(0).toLowerCase() + t.slice(1)].filter(Boolean).join(", "), M = (e) => Date.parse(e.toLocaleDateString("en-CA", { timeZone: "America/Bahia" }));
-function N({ overdue: e, due_at: t }) {
+var A = ({ amount: e, note: t }) => e === null ? t : [r(e), t && t.charAt(0).toLowerCase() + t.slice(1)].filter(Boolean).join(", "), j = (e) => Date.parse(e.toLocaleDateString("en-CA", { timeZone: "America/Bahia" }));
+function M({ overdue: e, due_at: t }) {
 	if (e || !t) return ["Vencido", "danger"];
-	let n = Math.round((M(new Date(t)) - M(/* @__PURE__ */ new Date())) / 864e5);
+	let n = Math.round((j(new Date(t)) - j(/* @__PURE__ */ new Date())) / 864e5);
 	return n <= 0 ? ["Vence hoje", "warning"] : n === 1 ? ["Vence amanhã", "warning"] : [`Em ${n} dias`, "secondary"];
 }
-function P(e, { kind: t, id: n, company: r }) {
+function N(e, { kind: t, id: n, company: r }) {
 	return t === "unidade" ? {
 		page: "company-record",
 		href: "/backoffice/empresa",
@@ -265,7 +259,7 @@ function P(e, { kind: t, id: n, company: r }) {
 		text: "Atender chamado"
 	} : g(e, t, n, r);
 }
-var F = [
+var P = [
 	{
 		id: "renewals",
 		label: "Renovações de assinatura",
@@ -291,8 +285,8 @@ var F = [
 		href: "/backoffice/administradores"
 	}
 ];
-function I({ context: e, upcoming: t }) {
-	let n = F.filter(({ id: e }) => t[e] !== null);
+function F({ context: e, upcoming: t }) {
+	let n = P.filter(({ id: e }) => t[e] !== null);
 	return n.length === 0 ? null : /* @__PURE__ */ (0, y.jsx)(m, {
 		id: "today-upcoming",
 		title: "Vencem nos próximos 7 dias",
@@ -308,14 +302,14 @@ function I({ context: e, upcoming: t }) {
 		})
 	});
 }
-var L = {
+var I = {
 	law: "Fokus Law",
 	mercado_pago: "Mercado Pago",
 	email: "E-mail",
 	lead_uso: "Uso do Fokus Lead",
 	rotinas: "Rotinas agendadas"
 };
-function R({ context: e, services: t }) {
+function L({ context: e, services: t }) {
 	return /* @__PURE__ */ (0, y.jsx)(m, {
 		id: "today-services",
 		title: "Situação dos serviços",
@@ -328,7 +322,7 @@ function R({ context: e, services: t }) {
 		}),
 		children: /* @__PURE__ */ (0, y.jsx)("dl", {
 			className: "backoffice-facts",
-			children: t.map(({ code: e, state: t }) => /* @__PURE__ */ (0, y.jsxs)("div", { children: [/* @__PURE__ */ (0, y.jsx)("dt", { children: L[e] ?? e }), /* @__PURE__ */ (0, y.jsx)("dd", { children: /* @__PURE__ */ (0, y.jsx)(a, {
+			children: t.map(({ code: e, state: t }) => /* @__PURE__ */ (0, y.jsxs)("div", { children: [/* @__PURE__ */ (0, y.jsx)("dt", { children: I[e] ?? e }), /* @__PURE__ */ (0, y.jsx)("dd", { children: /* @__PURE__ */ (0, y.jsx)(a, {
 				value: t,
 				labels: l
 			}) })] }, e))
@@ -336,10 +330,10 @@ function R({ context: e, services: t }) {
 	});
 }
 // resources/js/backoffice/today/index.tsx
-function z(e, t) {
+function R(e, t) {
 	let n = e.querySelector("[data-today]");
 	if (!n) throw Error("A página Hoje não encontrou onde ser desenhada.");
 	let r = (0, _.createRoot)(n);
-	return r.render(/* @__PURE__ */ (0, y.jsx)(S, { context: t })), () => r.unmount();
+	return r.render(/* @__PURE__ */ (0, y.jsx)(x, { context: t })), () => r.unmount();
 }
-export { z as mount };
+export { R as mount };
