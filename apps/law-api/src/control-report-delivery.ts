@@ -81,6 +81,8 @@ export function reportMessage({ from, to, version, rectifies }: Period, unitName
 const RETRY_MINUTES = [5, 15, 60, 240];
 /** Mais que o maior tempo de um envio: a que ficou presa foi interrompida no meio. */
 const STUCK_MINUTES = 15;
+/** Uma versão mais nova do mesmo período foi aprovada antes de esta sair. Não pede aviso: é o que a chefia quis. */
+const SUPERSEDED = 'superseded';
 type Unit = { organizationId: string; unitId: string };
 type Queued = RowDataPacket & Unit & Period & { id: string; listId: string; attempts: number };
 
@@ -104,6 +106,8 @@ export class ControlReportCourier {
     const [claimed] = await this.pool.execute<ResultSetHeader>(`UPDATE law_control_list_reports SET delivery_status = 'sending', delivery_attempts = delivery_attempts + 1, delivery_at = ?, delivery_code = NULL
       WHERE organization_id = ? AND unit_id = ? AND report_id = ? AND delivery_status = 'queued' AND delivery_attempts = ? AND delivery_at <= ?`, [this.now(), ...key, row.attempts, this.now()]);
     if (claimed.affectedRows !== 1) return false;
+    // Conferido já com a versão reservada, em toda tentativa: aprovada a retificadora, a anterior não sai mais.
+    if (await this.superseded(row)) { await this.finish(row, 'failed', SUPERSEDED); return false; }
     const attempt = row.attempts + 1;
     let failure: ReportMailError | null = null;
     try {
@@ -124,6 +128,12 @@ export class ControlReportCourier {
     return false;
   }
 
+  private async superseded(row: Queued): Promise<boolean> {
+    const [newer] = await this.pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_control_list_reports WHERE organization_id = ? AND unit_id = ? AND list_id = ? AND period_from = ? AND period_to = ? AND version > ? AND status = 'approved' LIMIT 1`,
+      [row.organizationId, row.unitId, row.listId, row.from, row.to, row.version]);
+    return newer.length > 0;
+  }
+
   /** Servidor reiniciado no meio do envio: não se sabe se saiu. */
   private async interrupted(): Promise<void> {
     const [rows] = await this.pool.execute<Queued[]>(`SELECT ${queuedColumns} FROM law_control_list_reports AS rp WHERE rp.delivery_status = 'sending' AND rp.delivery_at < ?`, [new Date(this.now().getTime() - STUCK_MINUTES * 60_000)]);
@@ -137,7 +147,7 @@ export class ControlReportCourier {
         [status, code, status === 'sent' ? this.now() : null, row.organizationId, row.unitId, row.id]);
       if (updated.affectedRows !== 1) return false;
       await this.audit(connection, row, status === 'sent' ? 'sent' : status === 'failed' ? 'send_failed' : 'send_unconfirmed', code ? { code } : {});
-      if (status !== 'sent') {
+      if (status !== 'sent' && code !== SUPERSEDED) {
         await this.routine.notify(connection, row, row.listId, status === 'failed' ? 'Uma relação de lista de controle aprovada não foi enviada.' : 'Não foi possível confirmar o envio de uma relação de lista de controle.',
           `control-report-mail:${row.id}:${this.now().getTime()}`);
       }
