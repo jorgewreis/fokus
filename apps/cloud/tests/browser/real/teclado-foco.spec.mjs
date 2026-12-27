@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { api, credentials, gotoPayments, isRefundList, openAs, requestRefund, tabTo } from './support/harness.mjs';
+import { showAreaTabs } from '../support/backoffice-navigation.mjs';
 
 // T6: só teclado. Tab até a ação da linha, Enter abre o drawer, Escape fecha e
 // o foco volta ao botão da linha; no drawer do reembolso, o modal da decisão
@@ -31,6 +32,8 @@ test('teclado alcança as ações financeiras e o foco volta a quem abriu cada c
     await expect(page.locator(`#billing-payments-list [data-billing-detail="${paymentKey}"]`)).toBeFocused();
 
     // Abas da área: Shift+Tab até Reembolsos e Enter abre a página, com o foco na aba dela.
+    await showAreaTabs(page);
+    await page.locator(`#billing-payments-list [data-billing-detail="${paymentKey}"]`).focus();
     const refundsTab = page.locator('.backoffice-list-tabs').getByRole('link', { name: 'Reembolsos' });
     await tabTo(page, refundsTab, { reverse: true });
     let listed = page.waitForResponse(isRefundList);

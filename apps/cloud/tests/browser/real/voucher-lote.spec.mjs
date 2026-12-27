@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { CONTEXT_OPTIONS, STUB_URL, api, credentials, gotoBackofficePage, openAs } from './support/harness.mjs';
+import { clickRowAction } from '../support/row-actions.mjs';
 
 // Lote de códigos individuais (REI-798) de ponta a ponta: o superadministrador cria o
 // voucher de lote pela tela, gera dois códigos, baixa o arquivo na própria página, confirma
@@ -167,7 +168,7 @@ test('lote de dois códigos: arquivo baixado na página, ativação, resgate ún
     await page.locator('#voucher-search').fill(campaign);
     await page.getByRole('button', { name: 'Filtrar' }).click();
     const row = page.locator(`[data-voucher-action="pause"][data-voucher-id="${voucherId}"]`);
-    await row.click();
+    await clickRowAction(row);
     const confirm = page.getByRole('alertdialog', { name: 'Pausar voucher?' });
     await expect(confirm).toHaveAccessibleDescription(`Novos resgates ficarão bloqueados. Os 1 códigos ainda não usados deixarão de ser aceitos em novos checkouts. ${PAYMENTS} Os 1 resgates confirmados não são afetados.`);
     const paused = page.waitForResponse(isPath('PATCH', `/api/backoffice/vouchers/${voucherId}`));
