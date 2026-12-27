@@ -188,6 +188,26 @@ integration('envio da relação aprovada', { timeout: 60_000 }, () => {
     expect(outbox.at(-1)!.subject).toContain('retificadora');
   });
 
+  it('a versão que esperava nova tentativa não sai depois de aprovada a retificadora', async () => {
+    const waiting = async () => (await reports.list(lead, 'lead', listId)).reports;
+    await include('Vítima Dois');
+    const old = await prepare();
+    await approve(old);
+    answer = () => { throw new ReportMailError('smtp_connection', 'retry'); };
+    expect(await courier().deliver()).toBe(0);
+    answer = () => undefined;
+    const corrected = { ...input, report: { ...input.report!, email: 'corrigido@synthetic.jus.br' } };
+    await lists.save(lead, 'lead', corrected, listId);
+    const next = await prepare();
+    await approve(next);
+    const before = outbox.length;
+    expect(await courier(30).deliver()).toBe(1);
+    expect(outbox.slice(before).map((mail) => mail.to)).toEqual(['corrigido@synthetic.jus.br']);
+    expect((await waiting()).find((report) => report.id === old.id)!.delivery).toMatchObject({ status: 'failed', code: 'superseded' });
+    const [notices] = await pool.execute<RowDataPacket[]>('SELECT 1 FROM law_system_notices WHERE dedupe_key LIKE ?', [`control-report-mail:${old.id}:%`]);
+    expect(notices).toHaveLength(0);
+  });
+
   it('apaga o PDF três meses depois e mantém o registro', async () => {
     const report = await newest();
     const after = (months: number, days: number) => { const date = new Date(); date.setUTCMonth(date.getUTCMonth() + months); return new ControlReportCourier(pool, routine, mailer, () => new Date(date.getTime() + days * 86_400_000)); };
@@ -195,7 +215,7 @@ integration('envio da relação aprovada', { timeout: 60_000 }, () => {
     expect(await after(3, 5).expire()).toBeGreaterThanOrEqual(2);
     expect(await after(3, 5).expire()).toBe(0);
     const kept = await newest();
-    expect(kept).toMatchObject({ id: report.id, status: 'approved', pdfHash: null, records: 2, delivery: { status: 'sent' } });
+    expect(kept).toMatchObject({ id: report.id, status: 'approved', pdfHash: null, records: 3, delivery: { status: 'sent' } });
     expect(kept.expiredAt).not.toBeNull();
     await expect(reports.file(lead, 'lead', listId, report.id)).rejects.toBeInstanceOf(ControlReportNotFoundError);
     expect((await events(report.id)).at(-1)!.code).toBe('work.control_report.expired');
