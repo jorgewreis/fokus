@@ -132,11 +132,13 @@ export class ControlReportService {
       const cells = cellsOf(rows, columns, to);
       const content = contentHash(columns, cells, list.letterhead.lines);
       const restricted = restrictedIn(rows, columns);
-      const [versions] = await connection.execute<Array<RowDataPacket & { id: string; version: number; status: LawControlReport['status']; contentHash: string; recipient: string; email: string | null; listName: string; restricted: number }>>(`SELECT report_id AS id, version, status,
-          restricted_count AS restricted, content_hash AS contentHash, recipient, recipient_email AS email, list_name AS listName FROM law_control_list_reports
+      const [versions] = await connection.execute<Array<RowDataPacket & { id: string; version: number; status: LawControlReport['status']; contentHash: string; coreHash: string | null; recipient: string; email: string | null; listName: string; restricted: number }>>(`SELECT report_id AS id, version, status,
+          restricted_count AS restricted, content_hash AS contentHash, core_hash AS coreHash, recipient, recipient_email AS email, list_name AS listName FROM law_control_list_reports
         WHERE organization_id = ? AND unit_id = ? AND list_id = ? AND period_from = ? AND period_to = ? ORDER BY version DESC FOR UPDATE`, [...this.scope(session), listId, from, to]);
       const last = versions[0];
-      const same = (other: { contentHash: string; recipient: string; email: string | null; listName: string }) => other.contentHash === content && other.email === email && other.recipient === list.report!.recipient && other.listName === list.name;
+      // O resumo com a identidade entra na conta: um homônimo sem nenhum dado diferente ainda é outra pessoa.
+      const core = coreHash(rows, columns, to);
+      const same = (other: { contentHash: string; coreHash: string | null; recipient: string; email: string | null; listName: string }) => other.contentHash === content && (other.coreHash === null || other.coreHash === core) && other.email === email && other.recipient === list.report!.recipient && other.listName === list.name;
       if (last?.status === 'pending' && same(last) && last.restricted === restricted) return last.id;
       const approved = versions.find((item) => item.status === 'approved');
       if (approved && approved === last && same(approved)) throw new ControlReportUnchangedError();
@@ -150,7 +152,7 @@ export class ControlReportService {
       await connection.execute(`INSERT INTO law_control_list_reports (organization_id, unit_id, report_id, list_id, period_from, period_to, version, rectifies_version, list_name, recipient, columns_snapshot, record_count, restricted_count,
           content_hash, core_hash, recipient_email, pdf, pdf_hash, prepared_by_issuer, prepared_by_subject, prepared_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [...this.scope(session), id, listId, from, to, version, approved?.version ?? null, list.name, list.report.recipient, JSON.stringify(columns), rows.length, restricted,
-        content, coreHash(rows, columns, to), email, pdf, hash(pdf), session.issuer, session.subject, preparedAt]);
+        content, core, email, pdf, hash(pdf), session.issuer, session.subject, preparedAt]);
       await recordAudit(connection, session, { action: 'work.control_report.prepared', resourceType: 'control_report', resourceId: id, data: { listId, from, to, version, records: rows.length } });
       return id;
     });

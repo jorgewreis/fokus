@@ -129,7 +129,10 @@ integration('envio da relação aprovada', { timeout: 60_000 }, () => {
     const swap = (to: string, from: string) => pool.execute(`UPDATE law_process_people SET person_id = ? WHERE process_id = ? AND person_id = ?`, [to, ids.process!, from]);
     await swap(twin, ids['Réu Um']!);
     expect((await newest()).outdated).toBe(true);
+    const replaced = await prepare();
+    expect(replaced).toMatchObject({ version: report.version + 1, rectifies: report.version });
     await swap(ids['Réu Um']!, twin);
+    await pool.execute('DELETE FROM law_control_list_reports WHERE report_id = ?', [replaced.id]);
     expect((await newest()).outdated).toBe(false);
     // Telefone novo depois do envio não pede retificação.
     await people.changeContact(lead, ids['Vítima Um']!, 'phones', { op: 'replace', position: 0, item: { number: '73977770000', label: null, category: 'mobile', primary: true } } as never, 'lead');
