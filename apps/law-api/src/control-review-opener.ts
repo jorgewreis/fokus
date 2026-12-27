@@ -88,6 +88,10 @@ export class ControlReviewOpener {
   /** Liga a expedição ao ciclo, na transação em que ela nasce. A chave única impede a segunda. */
   private async register(connection: PoolConnection, session: LawSession, row: DueRow, expeditionId: string, taskId: string): Promise<void> {
     const scope = [row.organizationId, row.unitId];
+    // A lista pode ter sido arquivada, ou ficado sem setor, depois da seleção. Travada até o fim: arquivar espera esta revisão existir, e então recusa.
+    const [list] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_control_lists WHERE organization_id = ? AND unit_id = ? AND list_id = ?
+      AND archived_at IS NULL AND review_space_id = ? AND review_sector_id = ? FOR SHARE`, [...scope, row.listId, row.spaceId, row.sectorId]);
+    if (!list.length) throw new ReviewNotDueError();
     const [current] = await connection.execute<RowDataPacket[]>(row.recordId
       ? 'SELECT 1 FROM law_control_list_records WHERE organization_id = ? AND unit_id = ? AND record_id = ? AND base_on = ? AND closed_on IS NULL FOR SHARE'
       : `SELECT 1 FROM law_person_custodies WHERE organization_id = ? AND unit_id = ? AND custody_id = ? AND review_base_on = ? AND ended_on IS NULL AND custody_type = 'preventive' FOR SHARE`,

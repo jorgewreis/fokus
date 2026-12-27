@@ -127,10 +127,71 @@ export function changesOf(data: Record<string, unknown>): AuditChange[] {
   });
 }
 
+const SOURCE_NAMES: Record<string, string> = { datajud: 'DataJud', djen: 'DJEN' };
+
+/**
+ * O que a pessoa fez, para os códigos em que o verbo e o tipo de recurso, montados sozinhos, diriam outra coisa: a consulta
+ * ao tribunal que termina não conclui o processo, e a expedição e a assinatura são gravadas como tarefa.
+ */
+const PHRASES: Record<string, string> = {
+  'process.consultation.requested': 'pediu a consulta de um processo ao tribunal',
+  'process.defendant.added': 'incluiu um réu em um processo',
+  'process.person.linked': 'vinculou uma pessoa a um processo',
+  'process.person.unlinked': 'desvinculou uma pessoa de um processo',
+  'process.person.role_changed': 'mudou a participação de uma pessoa em um processo',
+  'process.reused': 'usou um processo já cadastrado',
+  'process.sector.moved': 'mudou o setor de um processo',
+  'person.document.revealed': 'viu o documento completo de uma pessoa',
+  'person.merged': 'unificou dois cadastros de uma pessoa',
+  'person.merge.undone': 'desfez a unificação de dois cadastros de uma pessoa',
+  'work.expedition.created': 'criou uma expedição',
+  'work.expedition.started': 'iniciou uma expedição',
+  'work.expedition.completed': 'concluiu uma expedição',
+  'work.expedition.cancelled': 'cancelou uma expedição',
+  'work.expedition.updated': 'alterou uma expedição',
+  'work.expedition.answers_changed': 'alterou as respostas de uma expedição',
+  'work.expedition.task_added': 'incluiu uma tarefa em uma expedição',
+  'work.expedition.recipient_added': 'incluiu um destinatário em uma expedição',
+  'work.expedition.migrated_template': 'atualizou uma expedição para a versão nova do modelo',
+  'work.expedition.compliance_recorded': 'registrou o cumprimento de uma expedição',
+  'work.expedition.compliance_closed': 'encerrou o cumprimento de uma expedição',
+  'work.expedition_catalog.initialized': 'preparou o cadastro de expedições',
+  'work.expedition_template.published': 'publicou um modelo de expedição',
+  'work.expedition_template.archived': 'arquivou um modelo de expedição',
+  'work.expedition_template.deleted': 'excluiu um modelo de expedição',
+  'work.expedition_template.draft_discarded': 'descartou o rascunho de um modelo de expedição',
+  'work.signature.requested': 'pediu uma assinatura',
+  'work.signature.completed': 'deu baixa em uma assinatura',
+  'work.signature.withdrawn': 'retirou um pedido de assinatura',
+  'work.signature.settings_changed': 'alterou a configuração das assinaturas',
+  'work.control_list.entry_skipped': 'concluiu uma tarefa sem incluir ninguém na lista de controle',
+  'work.control_list.review_opened': 'abriu a revisão de um registro de lista de controle',
+  'work.assignment.changed': 'trocou o responsável por uma tarefa',
+  'work.assignment.confirmed': 'confirmou o responsável por uma tarefa',
+  'work.allocation.manual': 'definiu o responsável por uma tarefa',
+  'work.movement.linked': 'vinculou uma tarefa a um andamento do tribunal',
+  'work.movement.unlinked': 'desvinculou uma tarefa de um andamento do tribunal',
+  'work.configuration.item_type_created': 'criou um tipo de tarefa',
+  'work.configuration.item_type_updated': 'alterou um tipo de tarefa',
+  'work.configuration.item_type_archived': 'arquivou um tipo de tarefa',
+  'work.configuration.stage_added': 'incluiu uma etapa no fluxo de trabalho',
+  'work.configuration.stage_renamed': 'renomeou uma etapa do fluxo de trabalho',
+  'work.configuration.transitions_replaced': 'redefiniu as passagens entre as etapas do fluxo de trabalho',
+  'work.ordering_weights.changed': 'alterou os pesos que ordenam as tarefas',
+  'work.production_policy.activated': 'ativou uma política de produção',
+  'work.production_policy.previewed': 'simulou a distribuição de tarefas',
+  'work.production_policy.eligibility_changed': 'definiu quem participa da distribuição de tarefas',
+  'work.task_catalog.initialized': 'preparou o cadastro de tarefas',
+  'work.task_type.default_assignee.changed': 'alterou o responsável padrão de um tipo de tarefa',
+  'work.type.movements.updated': 'definiu os andamentos ligados a um tipo de tarefa',
+  'unit.initial_load.applied': 'aplicou a carga inicial da unidade',
+};
+
 /** Texto para qualquer evento sem frase própria: o verbo vem do fim do código, o objeto do tipo de recurso. */
 function genericAudit(action: string, resourceType: string, data: Record<string, unknown>, who: string): AuditText | null {
   const [topic] = topicsOf(action);
   if (!topic) return null;
+  if (PHRASES[action]) return { topic, text: `${who} ${PHRASES[action]}.`, changes: changesOf(data) };
   const last = action.split('.').at(-1) ?? '';
   const verb = VERBS[last] ?? 'registrou uma ação em';
   const object = action === 'process.content.accessed' ? 'um processo sigiloso' : RESOURCES[resourceType] ?? 'um registro';
@@ -244,6 +305,15 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
       return { topic: 'expeditions', text: `${who} devolveu uma assinatura para a tarefa anterior${data.reason ? `: ${String(data.reason)}` : ''}.`, changes: [] };
     case 'work.document_type.created':
       return { topic: 'work', text: `${who} criou o tipo de documento “${String(data.name ?? '')}”.`, changes: [] };
+    // A consulta termina sozinha: quem a pediu, ou pediu a última, não fez nada neste momento.
+    case 'process.consultation.completed':
+      return { topic: 'processes', text: `A consulta de um processo ao ${SOURCE_NAMES[String(data.source)] ?? 'tribunal'} terminou.`, changes: [] };
+    case 'process.consultation.movement': {
+      const source = SOURCE_NAMES[String(data.source)] ?? 'tribunal';
+      return { topic: 'processes', text: data.outcome === 'applied' ? `Um andamento do ${source} mudou o setor de um processo.`
+        : data.outcome === 'failed' ? `Um andamento do ${source} deveria mudar o setor de um processo, mas a mudança falhou.`
+          : `Um andamento do ${source} foi analisado e não mudou o setor do processo.`, changes: [] };
+    }
     default:
       return genericAudit(action, resourceType, data, who);
   }
