@@ -1,0 +1,50 @@
+name: Temporário · campos do DataJud
+# Consulta avulsa à API pública do CNJ. Imprime só nomes, tipos e formato dos campos, nunca valores nem números de processo.
+on:
+  push:
+    branches: [tmp/datajud-campos]
+permissions: {}
+jobs:
+  campos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Consultar
+        shell: python
+        run: |
+          import collections, json, re, urllib.request, urllib.error
+          def http(url, body=None, headers={}, timeout=80):
+              r = urllib.request.Request(url, data=json.dumps(body).encode() if body else None, headers={'User-Agent': 'fokus-law', **headers})
+              return urllib.request.urlopen(r, timeout=timeout).read().decode('utf-8', 'replace')
+          page = http('https://datajud-wiki.cnj.jus.br/api-publica/acesso/')
+          m = re.search(r'APIKey\s*(?:<[^>]*>\s*)*([A-Za-z0-9+/_-]{20,200}={0,2})', page)
+          if not m: raise SystemExit('chave pública não localizada na página do CNJ')
+          key = m.group(1); print('::add-mask::' + key)
+          H = {'Authorization': 'APIKey ' + key, 'Content-Type': 'application/json'}
+          def shape(v):
+              if isinstance(v, bool): return 'booleano'
+              if isinstance(v, (int, float)): return f'número de {len(str(v))} dígitos'
+              if isinstance(v, str): return f'texto numérico de {len(v)}' if v.isdigit() else 'texto'
+              return 'nulo' if v is None else type(v).__name__
+          def walk(v, path, out):
+              if isinstance(v, dict):
+                  for k, x in v.items(): walk(x, path + '.' + k if path else k, out)
+              elif isinstance(v, list):
+                  for x in v: walk(x, path + '[]', out)
+              else: out[path][shape(v)] += 1
+          def search(court, body):
+              try: return json.loads(http(f'https://api-publica.datajud.cnj.jus.br/api_publica_{court}/_search', body, H))
+              except urllib.error.HTTPError as e: print(court, 'HTTP', e.code); return None
+              except Exception as e: print(court, type(e).__name__); return None
+          for name, court, query in [('TJBA, qualquer sistema', 'tjba', {'match_all': {}}), ('TJBA, PJe', 'tjba', {'match': {'sistema.nome': 'Pje'}}), ('TRF1', 'trf1', {'match_all': {}})]:
+              data = search(court, {'size': 30, 'query': query, 'sort': [{'@timestamp': 'desc'}]})
+              if not data: continue
+              hits = data['hits']['hits']; out = collections.defaultdict(collections.Counter)
+              for h in hits: walk(h['_source'], '', out)
+              print(f'\n== {name}: {len(hits)} processos, {sum(len(h["_source"].get("movimentos") or []) for h in hits)} movimentações')
+              print('chaves do resultado:', sorted({k for h in hits for k in h}))
+              for p in sorted(out): print(' ', p, dict(out[p].most_common(4)))
+          for f in ['id', 'idMovimento', 'identificador', 'identificadorMovimento', 'numero', 'sequencial', 'idDocumento']:
+              for label, q in (('direto', {'exists': {'field': 'movimentos.' + f}}), ('aninhado', {'nested': {'path': 'movimentos', 'ignore_unmapped': True, 'query': {'exists': {'field': 'movimentos.' + f}}}})):
+                  d = search('tjba', {'size': 0, 'terminate_after': 1000, 'query': q})
+                  if d: print('campo movimentos.' + f, label, d['hits']['total'])
