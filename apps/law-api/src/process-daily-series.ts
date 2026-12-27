@@ -27,7 +27,7 @@ export function activeByLevel(rows: readonly DailyProcessRow[]): Map<number, num
 
 /**
  * Andamentos por dia e nível, só nos dias de `from` a `to` (inclusive). Chave `dia|nível`. O dia sai do instante do
- * andamento no fuso da unidade; `date` é o dia em UTC e só vale quando a fonte não informou a hora.
+ * andamento no fuso da unidade; quando a fonte não informa a hora, vale `date`, o dia do tribunal.
  */
 export function movementsByDay(rows: readonly DailyProcessRow[], from: string, to: string, zone: string): Map<string, number> {
   const counts = new Map<string, number>();

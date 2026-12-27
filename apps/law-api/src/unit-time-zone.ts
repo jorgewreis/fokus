@@ -112,7 +112,7 @@ export const civilDaysBetween = (from: string, to: string): number => Math.round
  * O instante em que o relógio da zona marca a hora pedida no dia. Na hora repetida (fim do horário de verão) vale a
  * primeira; na hora que não existe (início), o instante logo depois do salto.
  */
-function zonedWallInstant(day: string, hour: number, minute: number, zone: string): number {
+export function zonedWallInstant(day: string, hour: number, minute: number, zone: string): number {
   const wall = parseDay(day) + (hour * 60 + minute) * MINUTE_MS;
   const before = wall - zoneOffsetMs(wall, zone);
   const after = wall - zoneOffsetMs(before, zone);

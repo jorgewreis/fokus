@@ -25,10 +25,10 @@ export interface CourtSource {
   readonly code: LawCourtSourceCode;
   /** Prazo próprio da fonte, quando ela costuma demorar mais que o prazo comum. */
   readonly timeoutMs?: number;
-  /** `court`: tribunal informado nos dados da unidade, que escolhe a base no DataJud. */
-  consult(cnjDigits: string, signal: AbortSignal, court?: string | null): Promise<readonly LawCourtEntry[]>;
+  /** `court`: tribunal informado nos dados da unidade, que escolhe a base no DataJud. `zone`: fuso em que a hora da fonte é lida. */
+  consult(cnjDigits: string, signal: AbortSignal, court?: string | null, zone?: string): Promise<readonly LawCourtEntry[]>;
   /** Andamentos com a classe e os assuntos numa só resposta, quando a fonte traz tudo junto. A rotina a prefere a `consult`. */
-  read?(cnjDigits: string, signal: AbortSignal, court?: string | null): Promise<{ entries: readonly LawCourtEntry[]; description: CourtDescription | null }>;
+  read?(cnjDigits: string, signal: AbortSignal, court?: string | null, zone?: string): Promise<{ entries: readonly LawCourtEntry[]; description: CourtDescription | null }>;
   /** Classe e assuntos com código, quando a fonte os informa. Null quando a fonte não achou o processo. */
   describe?(cnjDigits: string, signal: AbortSignal, court?: string | null): Promise<CourtDescription | null>;
 }
@@ -91,7 +91,8 @@ export function consultationHasNews(previousHash: string | null, nextHash: strin
   return entryCount > 0 && (previousHash === null || previousHash !== nextHash);
 }
 
-const moment = (entry: LawCourtEntry): string => entry.at ?? entry.date ?? '';
+/** Ordem no tempo: o dia do tribunal e, dentro dele, o instante. O que não tem hora vem antes dos que têm. */
+export const moment = (entry: Pick<LawCourtEntry, 'at' | 'date'>): string => (entry.at ? `${entry.date ?? entry.at.slice(0, 10)}T${entry.at}` : entry.date ?? '');
 /** Compara a hora só quando os dois a têm; sem data, não há como dizer que é anterior. */
 const isEarlier = (one: string, other: string): boolean => {
   const size = one.length > 10 && other.length > 10 ? undefined : 10;
@@ -439,10 +440,11 @@ export class CourtConsultationService {
         return;
       }
       const source = this.sources.find((item) => item.code === row.source)!;
+      const zone = await unitTimeZones(this.pool).zoneOf({ organizationId: row.organizationId, unitId: row.unitId });
       const signal = AbortSignal.timeout(source.timeoutMs ?? this.options.timeoutMs);
       const answer = await Promise.race([
-        source.read ? source.read(row.cnjDigits, signal, row.court)
-          : source.consult(row.cnjDigits, signal, row.court).then((list) => ({ entries: list, description: null })),
+        source.read ? source.read(row.cnjDigits, signal, row.court, zone)
+          : source.consult(row.cnjDigits, signal, row.court, zone).then((list) => ({ entries: list, description: null })),
         new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true })),
       ]);
       const entries = newestEntries(answer.entries, MAX_ENTRIES);

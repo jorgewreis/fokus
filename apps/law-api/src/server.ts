@@ -26,6 +26,7 @@ import { lawFastifyOptions, parseTrustProxy, registerErrorBoundary, registerSecu
 import { MysqlFixedWindowLimiter, mysqlRateLimitStore, pruneRateLimitBuckets, readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
 import { AccessExpiryNotifier } from './access-expiry.js';
 import { correctClockOnce } from './clock-correction.js';
+import { correctCourtTimesOnce } from './court-time-correction.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { deleteExpiredInternalNonces } from './internal-request-nonce.js';
 import { deleteEndedPlatformNotices } from './platform-notices.js';
@@ -89,6 +90,9 @@ await database.query('SELECT 1');
 // Horários gravados antes de a conexão ser fixada em UTC: corrige uma única vez, antes de atender (REI-940).
 const clock = await correctClockOnce(database);
 if (clock.applied) app.log.info({ offsetMinutes: clock.offsetMinutes, corrected: clock.corrected }, 'stored times corrected to UTC');
+// Horários do DataJud lidos como UTC: também uma única vez, antes de atender e de qualquer rotina.
+const courtTimes = await correctCourtTimesOnce(database);
+if (courtTimes.applied) app.log.info({ consultations: courtTimes.consultations, links: courtTimes.links }, 'stored court times corrected');
 // Um só gancho de encerramento, para a ordem não depender de como o Fastify ordena os onClose: primeiro os jobs
 // param e terminam o que estava no meio, depois o banco fecha.
 const jobs = new BackgroundJobs(app.log);

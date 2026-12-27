@@ -158,7 +158,8 @@ export function CourtConsultationsBlock({
   const lastConsultedAt = consulted.map((item) => item.consultedAt!).sort().at(-1);
   const merged: Merged[] = list.consultations
     .flatMap((item) => item.entries.map((entry) => ({ ...entry, source: item.source })))
-    .sort((x, y) => (y.at ?? y.date ?? '').localeCompare(x.at ?? x.date ?? ''));
+    // O dia primeiro, depois a hora: quem não tem hora fica no fim do próprio dia.
+    .sort((x, y) => entryDay(y).localeCompare(entryDay(x)) || (y.at ?? '').localeCompare(x.at ?? ''));
   const sources = list.consultations.filter((item) => item.entries.length > 0);
   const shownSource = sources.some((item) => item.source === only) ? only : 'all';
   const filtered = shownSource === 'all' ? merged : merged.filter((entry) => entry.source === shownSource);

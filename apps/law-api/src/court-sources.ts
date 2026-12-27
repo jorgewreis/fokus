@@ -1,5 +1,6 @@
 import type { LawCourtEntry } from '@fokus/contracts';
 import type { CourtDescription, CourtSource } from './court-consultations.js';
+import { DEFAULT_UNIT_TIME_ZONE, zonedWallInstant } from './unit-time-zone.js';
 import { fetchCloud, type CloudServiceConfig } from './unit-invitations.js';
 
 /** Injectable transport, so tests never reach a real base. */
@@ -15,11 +16,19 @@ const isoDay = (value: unknown): string | null => {
   return match ? match[1]! : null;
 };
 
-const instant = (value: unknown): string | null => {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return null;
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
-};
+/**
+ * Instante de um andamento do DataJud. A fonte manda a hora do relógio do tribunal com a marca de UTC ("Z"), medido em 27/12/2026 em
+ * 46 mil andamentos do TJBA e do TRF1: a hora é lida no fuso da unidade. Meia-noite exata é "sem hora informada", como em 83% dos do
+ * TJBA, e fica só o dia. Um deslocamento explícito, que hoje não ocorre, é respeitado.
+ */
+export function courtInstant(value: unknown, zone: string): string | null {
+  const match = typeof value === 'string' ? /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(value) : null;
+  if (!match || Number.isNaN(new Date(`${match[1]}T${match[2]}:${match[3]}:${match[4] ?? '00'}Z`).getTime())) return null;
+  const [, day, hour, minute, second = '00', fraction = '', offset = 'Z'] = match;
+  if (!/^(Z|[+-]00:?00)$/.test(offset)) { const parsed = new Date(value as string); return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString(); }
+  if (`${hour}${minute}${second}` === '000000') return null;
+  try { return new Date(zonedWallInstant(day!, Number(hour), Number(minute), zone) + Number(second) * 1000 + Number(fraction.padEnd(3, '0').slice(0, 3))).toISOString(); } catch { return null; }
+}
 
 const movementCode = (value: unknown): number | null => {
   const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
@@ -66,9 +75,9 @@ function datajudFrom(search: (cnjDigits: string, signal: AbortSignal, court?: st
     if (!Array.isArray(hits)) throw new Error('datajud: resposta sem hits');
     return hits.map((hit) => hit._source ?? {});
   };
-  const read: NonNullable<CourtSource['read']> = async (cnjDigits, signal, court) => {
+  const read: NonNullable<CourtSource['read']> = async (cnjDigits, signal, court, zone) => {
     const found = await records(cnjDigits, signal, court);
-    return { entries: found.flatMap(movementsOf), description: found[0] ? describeRecord(found[0]) : null };
+    return { entries: found.flatMap((record) => movementsOf(record, zone ?? DEFAULT_UNIT_TIME_ZONE)), description: found[0] ? describeRecord(found[0]) : null };
   };
   return {
     code: 'datajud',
@@ -78,11 +87,11 @@ function datajudFrom(search: (cnjDigits: string, signal: AbortSignal, court?: st
   };
 }
 
-function movementsOf(record: DatajudRecord): LawCourtEntry[] {
+function movementsOf(record: DatajudRecord, zone: string): LawCourtEntry[] {
   if (!Array.isArray(record.movimentos)) return [];
   return (record.movimentos as Array<{ dataHora?: unknown; nome?: unknown; codigo?: unknown }>).flatMap((movement) => {
     const title = text(movement.nome);
-    return title ? [{ date: isoDay(movement.dataHora), at: instant(movement.dataHora), code: movementCode(movement.codigo), title }] : [];
+    return title ? [{ date: isoDay(movement.dataHora), at: courtInstant(movement.dataHora, zone), code: movementCode(movement.codigo), title }] : [];
   });
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DJEN_MAX_PAGES, courtSourcesFromEnv, datajudCloudSource, datajudSource, djenSource, type CourtFetch } from '../src/court-sources.js';
+import { DJEN_MAX_PAGES, courtInstant, courtSourcesFromEnv, datajudCloudSource, datajudSource, djenSource, type CourtFetch } from '../src/court-sources.js';
 import { serviceSignature } from '../src/unit-invitations.js';
 
 const cnj = '05001234520238050001';
@@ -36,6 +36,23 @@ describe('DataJud, consulta prévia (dados sintéticos)', () => {
   });
 });
 
+describe('hora dos andamentos do DataJud', () => {
+  it('lê a hora do tribunal no fuso da unidade, apesar da marca de UTC', () => {
+    expect(courtInstant('2026-11-30T14:05:09.120Z', 'America/Bahia')).toBe('2026-11-30T17:05:09.120Z');
+    expect(courtInstant('2026-11-30T22:30:00.000Z', 'America/Bahia')).toBe('2026-12-01T01:30:00.000Z');
+    expect(courtInstant('2026-11-30T14:05:09', 'America/Manaus')).toBe('2026-11-30T18:05:09.000Z');
+    // No horário de verão antigo, a Bahia estava em -02:00.
+    expect(courtInstant('2011-12-15T14:00:00.000Z', 'America/Bahia')).toBe('2011-12-15T16:00:00.000Z');
+  });
+
+  it('trata meia-noite exata como sem hora, respeita deslocamento explícito e recusa o ilegível', () => {
+    expect(courtInstant('2026-11-30T00:00:00.000Z', 'America/Bahia')).toBeNull();
+    expect(courtInstant('2026-11-30T00:00:01.000Z', 'America/Bahia')).toBe('2026-11-30T03:00:01.000Z');
+    expect(courtInstant('2026-11-30T14:00:00-04:00', 'America/Bahia')).toBe('2026-11-30T18:00:00.000Z');
+    for (const value of [null, '', '2026-11-30', '2026-13-40T10:00:00Z', 'ontem']) expect(courtInstant(value, 'America/Bahia')).toBeNull();
+  });
+});
+
 describe('DataJud (dados sintéticos)', () => {
   it('envia a chave no cabeçalho e converte movimentos em entradas com data', async () => {
     let seen: { url: string; init: RequestInit } | undefined;
@@ -44,7 +61,7 @@ describe('DataJud (dados sintéticos)', () => {
     } }] } }); };
     const source = datajudSource({ endpoint: 'https://datajud.test/_search', authorization: 'Basic c2ludGV0aWNv', fetch });
     const entries = await source.consult(cnj, signal);
-    expect(entries).toEqual([{ date: '2026-11-30', at: '2026-11-30T10:00:00.000Z', code: 581, title: 'Juntada de petição' }]);
+    expect(entries).toEqual([{ date: '2026-11-30', at: '2026-11-30T13:00:00.000Z', code: 581, title: 'Juntada de petição' }]);
     expect(seen?.url).toBe('https://datajud.test/_search');
     expect((seen?.init.headers as Record<string, string>).Authorization).toBe('Basic c2ludGV0aWNv');
     expect(JSON.parse(String(seen?.init.body))).toMatchObject({ query: { match: { numeroProcesso: cnj } } });
@@ -67,7 +84,7 @@ describe('DataJud pelo Fokus Cloud (dados sintéticos)', () => {
       classe: { codigo: 283, nome: 'Ação Penal' }, movimentos: [{ dataHora: '2026-11-30T10:00:00.000Z', codigo: 581, nome: 'Juntada de petição' }],
     } }] } }); }) as unknown as typeof globalThis.fetch;
     const source = datajudCloudSource(cloud, { fetch });
-    expect(await source.consult(cnj, signal)).toEqual([{ date: '2026-11-30', at: '2026-11-30T10:00:00.000Z', code: 581, title: 'Juntada de petição' }]);
+    expect(await source.consult(cnj, signal)).toEqual([{ date: '2026-11-30', at: '2026-11-30T13:00:00.000Z', code: 581, title: 'Juntada de petição' }]);
     expect(JSON.parse(String(seen!.init.body))).toEqual({ process_number: cnj, court: null });
     expect((await source.describe!(cnj, signal, 'Tribunal de Justiça da Bahia'))?.class).toEqual({ code: 283, name: 'Ação Penal' });
     const headers = seen!.init.headers as Record<string, string>; const path = '/api/internal/law/datajud/search';

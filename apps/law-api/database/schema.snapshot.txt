@@ -341,6 +341,14 @@ TABLE law_court_consultations ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   INDEX law_court_consultations_refresh (status, consulted_at)
   FOREIGN KEY law_court_consultations_process_fk (organization_id, unit_id, process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
 
+TABLE law_court_time_correction_runs ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN run_id tinyint unsigned NOT NULL
+  COLUMN corrected_consultations int unsigned NOT NULL
+  COLUMN corrected_links int unsigned NOT NULL
+  COLUMN applied_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (run_id)
+  CHECK law_court_time_correction_runs_single_ck (`run_id` = 1)
+
 TABLE law_custom_field_definitions ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
