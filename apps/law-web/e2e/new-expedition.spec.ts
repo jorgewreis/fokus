@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { authorization, completeDocumentStep, mockApi, signedIn } from './support';
+import { authorization, completeDocumentStep, forecastFrom, mockApi, signedIn } from './support';
 
 const cnj = '0000001-59.2026.8.05.0001';
 const version = (number: number, tasks: { title: string; dueInDays: number }[]) =>
@@ -39,6 +39,7 @@ test('creates an expedition from an active template after review, without adjust
   // The days count from the creation, so the clock is fixed at the moment the panel opens.
   await page.clock.setFixedTime(new Date('2026-12-10T15:00:00.000Z'));
   const calls = await mockApi(page, {
+    'GET /workspaces/space/deadline-forecast': forecastFrom('2026-12-10T15:00:00.000Z'),
     ...signedIn,
     'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'process.read'] } },
     [`GET /processes/${cnj}`]: { status: 200, body: { className: null, subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] } },
@@ -88,7 +89,7 @@ test('creates an expedition from an active template after review, without adjust
   await expect(panel).toContainText('Liberação de cada tarefa, com a contagem do modelo dela');
   const tasks = panel.getByRole('list', { name: 'Tarefas da sequência' }).locator(':scope > li');
   await expect(tasks).toHaveCount(2);
-  await expect(tasks.nth(0)).toContainText('Conclusão prevista para 12/12');
+  await expect(tasks.nth(0)).toContainText('Conclusão prevista para 12/12/2026');
   await expect(tasks.nth(0)).toContainText('3');
   await expect(tasks.nth(0)).toContainText('Média');
   await expect(tasks.nth(0).getByRole('img', { name: /Alocação: .*chefia/ })).toBeVisible();
@@ -109,6 +110,7 @@ test('creates an expedition from an active template after review, without adjust
 test('review allows editing without creating and keeps the template version read-only', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-10T15:00:00.000Z'));
   const calls = await mockApi(page, {
+    'GET /workspaces/space/deadline-forecast': forecastFrom('2026-12-10T15:00:00.000Z'),
     ...signedIn,
     'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'process.read'] } },
     [`GET /processes/${cnj}`]: { status: 200, body: { className: null, subjects: [], defendantName: 'Réu Sintético', legalPriorities: [] } },
