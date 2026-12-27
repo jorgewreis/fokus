@@ -1271,6 +1271,9 @@
                             "minimum": 0,
                             "maximum": 5
                           },
+                          "detained": {
+                            "type": "boolean"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
@@ -2120,6 +2123,9 @@
                           "minimum": 0,
                           "maximum": 5
                         },
+                        "detained": {
+                          "type": "boolean"
+                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
@@ -2938,6 +2944,9 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 5
+                        },
+                        "detained": {
+                          "type": "boolean"
                         },
                         "createdAt": {
                           "type": "string",
@@ -4312,6 +4321,9 @@
                           "minimum": 0,
                           "maximum": 5
                         },
+                        "detained": {
+                          "type": "boolean"
+                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
@@ -5515,6 +5527,9 @@
                           "minimum": 0,
                           "maximum": 5
                         },
+                        "detained": {
+                          "type": "boolean"
+                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
@@ -6512,6 +6527,9 @@
                           "minimum": 0,
                           "maximum": 5
                         },
+                        "detained": {
+                          "type": "boolean"
+                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
@@ -7338,6 +7356,9 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 5
+                        },
+                        "detained": {
+                          "type": "boolean"
                         },
                         "createdAt": {
                           "type": "string",
@@ -8167,6 +8188,9 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 5
+                        },
+                        "detained": {
+                          "type": "boolean"
                         },
                         "createdAt": {
                           "type": "string",
@@ -9096,6 +9120,9 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 5
+                        },
+                        "detained": {
+                          "type": "boolean"
                         },
                         "createdAt": {
                           "type": "string",
@@ -10036,6 +10063,9 @@
                           "minimum": 0,
                           "maximum": 5
                         },
+                        "detained": {
+                          "type": "boolean"
+                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
@@ -10862,6 +10892,9 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 5
+                        },
+                        "detained": {
+                          "type": "boolean"
                         },
                         "createdAt": {
                           "type": "string",
@@ -11691,6 +11724,9 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 5
+                        },
+                        "detained": {
+                          "type": "boolean"
                         },
                         "createdAt": {
                           "type": "string",
@@ -12606,6 +12642,9 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 5
+                        },
+                        "detained": {
+                          "type": "boolean"
                         },
                         "createdAt": {
                           "type": "string",
@@ -13532,6 +13571,9 @@
                           "minimum": 0,
                           "maximum": 5
                         },
+                        "detained": {
+                          "type": "boolean"
+                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
@@ -14358,6 +14400,9 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 5
+                        },
+                        "detained": {
+                          "type": "boolean"
                         },
                         "createdAt": {
                           "type": "string",
@@ -15187,6 +15232,9 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 5
+                        },
+                        "detained": {
+                          "type": "boolean"
                         },
                         "createdAt": {
                           "type": "string",
@@ -16088,6 +16136,9 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 5
+                        },
+                        "detained": {
+                          "type": "boolean"
                         },
                         "createdAt": {
                           "type": "string",
@@ -17000,6 +17051,9 @@
                           "minimum": 0,
                           "maximum": 5
                         },
+                        "detained": {
+                          "type": "boolean"
+                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time"
@@ -17826,6 +17880,9 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 5
+                        },
+                        "detained": {
+                          "type": "boolean"
                         },
                         "createdAt": {
                           "type": "string",
@@ -18655,6 +18712,9 @@
                           "type": "integer",
                           "minimum": 0,
                           "maximum": 5
+                        },
+                        "detained": {
+                          "type": "boolean"
                         },
                         "createdAt": {
                           "type": "string",
@@ -23661,6 +23721,2263 @@
         }
       }
     },
+    "/control-lists": {
+      "get": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "archived",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "lists"
+                  ],
+                  "properties": {
+                    "lists": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "name",
+                          "description",
+                          "source",
+                          "reviewDays",
+                          "alertDays",
+                          "fields",
+                          "closeReasons",
+                          "archived",
+                          "counts"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "manual",
+                              "custody"
+                            ]
+                          },
+                          "reviewDays": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "alertDays": {
+                            "anyOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "fields": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "label",
+                                "type",
+                                "options"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "date",
+                                    "text",
+                                    "option",
+                                    "boolean"
+                                  ]
+                                },
+                                "options": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "closeReasons": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "archived": {
+                            "type": "boolean"
+                          },
+                          "counts": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "active",
+                              "overdue",
+                              "upcoming"
+                            ],
+                            "properties": {
+                              "active": {
+                                "type": "integer"
+                              },
+                              "overdue": {
+                                "type": "integer"
+                              },
+                              "upcoming": {
+                                "type": "integer"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "description",
+                  "source",
+                  "reviewDays",
+                  "alertDays",
+                  "fields",
+                  "closeReasons"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "\\S"
+                  },
+                  "description": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300,
+                        "pattern": "\\S"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "custody"
+                    ]
+                  },
+                  "reviewDays": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 3650
+                  },
+                  "alertDays": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 365
+                  },
+                  "fields": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "label",
+                        "type"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]{8}$"
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60,
+                          "pattern": "\\S"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "date",
+                            "text",
+                            "option",
+                            "boolean"
+                          ]
+                        },
+                        "options": {
+                          "type": "array",
+                          "maxItems": 20,
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60,
+                            "pattern": "\\S"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "closeReasons": {
+                    "type": "array",
+                    "maxItems": 12,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "pattern": "\\S"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "name",
+                    "description",
+                    "source",
+                    "reviewDays",
+                    "alertDays",
+                    "fields",
+                    "closeReasons",
+                    "archived",
+                    "counts"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "manual",
+                        "custody"
+                      ]
+                    },
+                    "reviewDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "alertDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "label",
+                          "type",
+                          "options"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "date",
+                              "text",
+                              "option",
+                              "boolean"
+                            ]
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "closeReasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "archived": {
+                      "type": "boolean"
+                    },
+                    "counts": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "active",
+                        "overdue",
+                        "upcoming"
+                      ],
+                      "properties": {
+                        "active": {
+                          "type": "integer"
+                        },
+                        "overdue": {
+                          "type": "integer"
+                        },
+                        "upcoming": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-lists/{listId}": {
+      "put": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "description",
+                  "source",
+                  "reviewDays",
+                  "alertDays",
+                  "fields",
+                  "closeReasons"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "\\S"
+                  },
+                  "description": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300,
+                        "pattern": "\\S"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "manual",
+                      "custody"
+                    ]
+                  },
+                  "reviewDays": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 3650
+                  },
+                  "alertDays": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 365
+                  },
+                  "fields": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "label",
+                        "type"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "pattern": "^[a-z0-9]{8}$"
+                        },
+                        "label": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 60,
+                          "pattern": "\\S"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "date",
+                            "text",
+                            "option",
+                            "boolean"
+                          ]
+                        },
+                        "options": {
+                          "type": "array",
+                          "maxItems": 20,
+                          "items": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60,
+                            "pattern": "\\S"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "closeReasons": {
+                    "type": "array",
+                    "maxItems": 12,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "pattern": "\\S"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "name",
+                    "description",
+                    "source",
+                    "reviewDays",
+                    "alertDays",
+                    "fields",
+                    "closeReasons",
+                    "archived",
+                    "counts"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "manual",
+                        "custody"
+                      ]
+                    },
+                    "reviewDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "alertDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "label",
+                          "type",
+                          "options"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "date",
+                              "text",
+                              "option",
+                              "boolean"
+                            ]
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "closeReasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "archived": {
+                      "type": "boolean"
+                    },
+                    "counts": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "active",
+                        "overdue",
+                        "upcoming"
+                      ],
+                      "properties": {
+                        "active": {
+                          "type": "integer"
+                        },
+                        "overdue": {
+                          "type": "integer"
+                        },
+                        "upcoming": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-lists/{listId}/archive": {
+      "post": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "name",
+                    "description",
+                    "source",
+                    "reviewDays",
+                    "alertDays",
+                    "fields",
+                    "closeReasons",
+                    "archived",
+                    "counts"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "manual",
+                        "custody"
+                      ]
+                    },
+                    "reviewDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "alertDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "label",
+                          "type",
+                          "options"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "date",
+                              "text",
+                              "option",
+                              "boolean"
+                            ]
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "closeReasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "archived": {
+                      "type": "boolean"
+                    },
+                    "counts": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "active",
+                        "overdue",
+                        "upcoming"
+                      ],
+                      "properties": {
+                        "active": {
+                          "type": "integer"
+                        },
+                        "overdue": {
+                          "type": "integer"
+                        },
+                        "upcoming": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-lists/{listId}/restore": {
+      "post": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "name",
+                    "description",
+                    "source",
+                    "reviewDays",
+                    "alertDays",
+                    "fields",
+                    "closeReasons",
+                    "archived",
+                    "counts"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "manual",
+                        "custody"
+                      ]
+                    },
+                    "reviewDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "alertDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "fields": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "label",
+                          "type",
+                          "options"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "date",
+                              "text",
+                              "option",
+                              "boolean"
+                            ]
+                          },
+                          "options": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "closeReasons": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "archived": {
+                      "type": "boolean"
+                    },
+                    "counts": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "active",
+                        "overdue",
+                        "upcoming"
+                      ],
+                      "properties": {
+                        "active": {
+                          "type": "integer"
+                        },
+                        "overdue": {
+                          "type": "integer"
+                        },
+                        "upcoming": {
+                          "type": "integer"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-lists/{listId}/records": {
+      "get": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "closed"
+              ]
+            },
+            "in": "query",
+            "name": "status",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "overdue",
+                "upcoming"
+              ]
+            },
+            "in": "query",
+            "name": "review",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "in": "query",
+            "name": "q",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            },
+            "in": "query",
+            "name": "page",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "list",
+                    "total",
+                    "page",
+                    "pageSize",
+                    "today",
+                    "items"
+                  ],
+                  "properties": {
+                    "list": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "name",
+                        "description",
+                        "source",
+                        "reviewDays",
+                        "alertDays",
+                        "fields",
+                        "closeReasons",
+                        "archived",
+                        "counts"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "manual",
+                            "custody"
+                          ]
+                        },
+                        "reviewDays": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "alertDays": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "fields": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "id",
+                              "label",
+                              "type",
+                              "options"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "date",
+                                  "text",
+                                  "option",
+                                  "boolean"
+                                ]
+                              },
+                              "options": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "closeReasons": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "archived": {
+                          "type": "boolean"
+                        },
+                        "counts": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "active",
+                            "overdue",
+                            "upcoming"
+                          ],
+                          "properties": {
+                            "active": {
+                              "type": "integer"
+                            },
+                            "overdue": {
+                              "type": "integer"
+                            },
+                            "upcoming": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "pageSize": {
+                      "type": "integer"
+                    },
+                    "today": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "cnj",
+                          "personId",
+                          "personName",
+                          "baseOn",
+                          "nextReviewOn",
+                          "reason",
+                          "values",
+                          "closedOn",
+                          "closeReason"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "cnj": {
+                            "type": "string"
+                          },
+                          "personId": {
+                            "type": "string"
+                          },
+                          "personName": {
+                            "type": "string"
+                          },
+                          "baseOn": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "nextReviewOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reason": {
+                            "type": "string"
+                          },
+                          "values": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": [
+                                "string",
+                                "boolean",
+                                "null"
+                              ]
+                            }
+                          },
+                          "closedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "closeReason": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "cnj",
+                  "personId",
+                  "baseOn",
+                  "reason",
+                  "values"
+                ],
+                "properties": {
+                  "cnj": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 25
+                  },
+                  "personId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "baseOn": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "pattern": "\\S"
+                  },
+                  "values": {
+                    "type": "object",
+                    "maxProperties": 8,
+                    "propertyNames": {
+                      "pattern": "^[a-z0-9]{8}$"
+                    },
+                    "additionalProperties": {
+                      "type": [
+                        "string",
+                        "boolean",
+                        "null"
+                      ],
+                      "maxLength": 200
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "cnj",
+                    "personId",
+                    "personName",
+                    "baseOn",
+                    "nextReviewOn",
+                    "reason",
+                    "values",
+                    "closedOn",
+                    "closeReason"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "cnj": {
+                      "type": "string"
+                    },
+                    "personId": {
+                      "type": "string"
+                    },
+                    "personName": {
+                      "type": "string"
+                    },
+                    "baseOn": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "nextReviewOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "values": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": [
+                          "string",
+                          "boolean",
+                          "null"
+                        ]
+                      }
+                    },
+                    "closedOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "closeReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-lists/{listId}/detainees": {
+      "get": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active",
+                "closed"
+              ]
+            },
+            "in": "query",
+            "name": "status",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "overdue",
+                "upcoming"
+              ]
+            },
+            "in": "query",
+            "name": "review",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "in": "query",
+            "name": "q",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100000
+            },
+            "in": "query",
+            "name": "page",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "list",
+                    "total",
+                    "page",
+                    "pageSize",
+                    "today",
+                    "items"
+                  ],
+                  "properties": {
+                    "list": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "name",
+                        "description",
+                        "source",
+                        "reviewDays",
+                        "alertDays",
+                        "fields",
+                        "closeReasons",
+                        "archived",
+                        "counts"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "source": {
+                          "type": "string",
+                          "enum": [
+                            "manual",
+                            "custody"
+                          ]
+                        },
+                        "reviewDays": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "alertDays": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "fields": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "id",
+                              "label",
+                              "type",
+                              "options"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "label": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "date",
+                                  "text",
+                                  "option",
+                                  "boolean"
+                                ]
+                              },
+                              "options": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "closeReasons": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "archived": {
+                          "type": "boolean"
+                        },
+                        "counts": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "active",
+                            "overdue",
+                            "upcoming"
+                          ],
+                          "properties": {
+                            "active": {
+                              "type": "integer"
+                            },
+                            "overdue": {
+                              "type": "integer"
+                            },
+                            "upcoming": {
+                              "type": "integer"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "page": {
+                      "type": "integer"
+                    },
+                    "pageSize": {
+                      "type": "integer"
+                    },
+                    "today": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "personId",
+                          "personName",
+                          "processes",
+                          "external",
+                          "restrictedActive",
+                          "nextReviewOn"
+                        ],
+                        "properties": {
+                          "personId": {
+                            "type": "string"
+                          },
+                          "personName": {
+                            "type": "string"
+                          },
+                          "processes": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "cnj",
+                                "situation",
+                                "type",
+                                "startedOn",
+                                "facility",
+                                "nextReviewOn"
+                              ],
+                              "properties": {
+                                "cnj": {
+                                  "type": "string"
+                                },
+                                "situation": {
+                                  "type": "string",
+                                  "enum": [
+                                    "detained",
+                                    "released"
+                                  ]
+                                },
+                                "type": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "flagrante",
+                                        "temporary",
+                                        "preventive",
+                                        "sentence",
+                                        "other"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "startedOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "facility": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "nextReviewOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          },
+                          "external": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "process",
+                                "court",
+                                "type",
+                                "checkedOn"
+                              ],
+                              "properties": {
+                                "process": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "court": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "flagrante",
+                                    "temporary",
+                                    "preventive",
+                                    "sentence",
+                                    "other"
+                                  ]
+                                },
+                                "checkedOn": {
+                                  "type": "string",
+                                  "format": "date"
+                                }
+                              }
+                            }
+                          },
+                          "restrictedActive": {
+                            "type": "boolean"
+                          },
+                          "nextReviewOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-lists/{listId}/records/{recordId}": {
+      "patch": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "baseOn": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "values": {
+                    "type": "object",
+                    "maxProperties": 8,
+                    "propertyNames": {
+                      "pattern": "^[a-z0-9]{8}$"
+                    },
+                    "additionalProperties": {
+                      "type": [
+                        "string",
+                        "boolean",
+                        "null"
+                      ],
+                      "maxLength": 200
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "recordId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "cnj",
+                    "personId",
+                    "personName",
+                    "baseOn",
+                    "nextReviewOn",
+                    "reason",
+                    "values",
+                    "closedOn",
+                    "closeReason"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "cnj": {
+                      "type": "string"
+                    },
+                    "personId": {
+                      "type": "string"
+                    },
+                    "personName": {
+                      "type": "string"
+                    },
+                    "baseOn": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "nextReviewOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "values": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": [
+                          "string",
+                          "boolean",
+                          "null"
+                        ]
+                      }
+                    },
+                    "closedOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "closeReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-lists/{listId}/records/{recordId}/close": {
+      "post": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "closedOn",
+                  "reason"
+                ],
+                "properties": {
+                  "closedOn": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "\\S"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "recordId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "cnj",
+                    "personId",
+                    "personName",
+                    "baseOn",
+                    "nextReviewOn",
+                    "reason",
+                    "values",
+                    "closedOn",
+                    "closeReason"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "cnj": {
+                      "type": "string"
+                    },
+                    "personId": {
+                      "type": "string"
+                    },
+                    "personName": {
+                      "type": "string"
+                    },
+                    "baseOn": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "nextReviewOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "values": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": [
+                          "string",
+                          "boolean",
+                          "null"
+                        ]
+                      }
+                    },
+                    "closedOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "closeReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-lists/{listId}/records/{recordId}/history": {
+      "get": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "recordId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "events"
+                  ],
+                  "properties": {
+                    "events": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "action",
+                          "actor",
+                          "at",
+                          "changes"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "action": {
+                            "type": "string",
+                            "enum": [
+                              "included",
+                              "updated",
+                              "closed"
+                            ]
+                          },
+                          "actor": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "changes": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "label",
+                                "before",
+                                "after"
+                              ],
+                              "properties": {
+                                "label": {
+                                  "type": "string"
+                                },
+                                "before": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "after": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/workspaces/{spaceId}/expeditions/{expeditionId}/compliance": {
       "get": {
         "tags": [
@@ -26718,7 +29035,8 @@
                       "person_with_disability",
                       "elderly",
                       "detained_defendant",
-                      "domestic_violence"
+                      "domestic_violence",
+                      "detained_elsewhere"
                     ],
                     "properties": {
                       "child_or_adolescent": {
@@ -26742,6 +29060,11 @@
                         "maximum": 10000
                       },
                       "domestic_violence": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 10000
+                      },
+                      "detained_elsewhere": {
                         "type": "integer",
                         "minimum": 0,
                         "maximum": 10000
@@ -28504,7 +30827,7 @@
                   },
                   "legalPriorities": {
                     "type": "array",
-                    "maxItems": 5,
+                    "maxItems": 6,
                     "uniqueItems": true,
                     "items": {
                       "type": "string",
@@ -28513,7 +30836,8 @@
                         "person_with_disability",
                         "elderly",
                         "detained_defendant",
-                        "domestic_violence"
+                        "domestic_violence",
+                        "detained_elsewhere"
                       ]
                     }
                   }
@@ -28630,7 +30954,7 @@
                         },
                         "legalPriorities": {
                           "type": "array",
-                          "maxItems": 5,
+                          "maxItems": 6,
                           "items": {
                             "type": "object",
                             "additionalProperties": false,
@@ -28646,7 +30970,8 @@
                                   "person_with_disability",
                                   "elderly",
                                   "detained_defendant",
-                                  "domestic_violence"
+                                  "domestic_violence",
+                                  "detained_elsewhere"
                                 ]
                               },
                               "weight": {
@@ -28659,7 +30984,7 @@
                         },
                         "lockedLegalPriorities": {
                           "type": "array",
-                          "maxItems": 5,
+                          "maxItems": 6,
                           "uniqueItems": true,
                           "items": {
                             "type": "string",
@@ -28668,7 +30993,8 @@
                               "person_with_disability",
                               "elderly",
                               "detained_defendant",
-                              "domestic_violence"
+                              "domestic_violence",
+                              "detained_elsewhere"
                             ]
                           }
                         },
@@ -28796,7 +31122,7 @@
                         },
                         "legalPriorities": {
                           "type": "array",
-                          "maxItems": 5,
+                          "maxItems": 6,
                           "items": {
                             "type": "object",
                             "additionalProperties": false,
@@ -28812,7 +31138,8 @@
                                   "person_with_disability",
                                   "elderly",
                                   "detained_defendant",
-                                  "domestic_violence"
+                                  "domestic_violence",
+                                  "detained_elsewhere"
                                 ]
                               },
                               "weight": {
@@ -28825,7 +31152,7 @@
                         },
                         "lockedLegalPriorities": {
                           "type": "array",
-                          "maxItems": 5,
+                          "maxItems": 6,
                           "uniqueItems": true,
                           "items": {
                             "type": "string",
@@ -28834,7 +31161,8 @@
                               "person_with_disability",
                               "elderly",
                               "detained_defendant",
-                              "domestic_violence"
+                              "domestic_violence",
+                              "detained_elsewhere"
                             ]
                           }
                         },
@@ -28898,7 +31226,8 @@
                 "person_with_disability",
                 "elderly",
                 "detained_defendant",
-                "domestic_violence"
+                "domestic_violence",
+                "detained_elsewhere"
               ]
             },
             "in": "query",
@@ -29760,7 +32089,7 @@
                   },
                   "legalPriorities": {
                     "type": "array",
-                    "maxItems": 5,
+                    "maxItems": 6,
                     "uniqueItems": true,
                     "items": {
                       "type": "string",
@@ -29769,7 +32098,8 @@
                         "person_with_disability",
                         "elderly",
                         "detained_defendant",
-                        "domestic_violence"
+                        "domestic_violence",
+                        "detained_elsewhere"
                       ]
                     }
                   }
@@ -29890,7 +32220,7 @@
                     },
                     "legalPriorities": {
                       "type": "array",
-                      "maxItems": 5,
+                      "maxItems": 6,
                       "items": {
                         "type": "object",
                         "additionalProperties": false,
@@ -29906,7 +32236,8 @@
                               "person_with_disability",
                               "elderly",
                               "detained_defendant",
-                              "domestic_violence"
+                              "domestic_violence",
+                              "detained_elsewhere"
                             ]
                           },
                           "weight": {
@@ -29919,7 +32250,7 @@
                     },
                     "lockedLegalPriorities": {
                       "type": "array",
-                      "maxItems": 5,
+                      "maxItems": 6,
                       "uniqueItems": true,
                       "items": {
                         "type": "string",
@@ -29928,7 +32259,8 @@
                           "person_with_disability",
                           "elderly",
                           "detained_defendant",
-                          "domestic_violence"
+                          "domestic_violence",
+                          "detained_elsewhere"
                         ]
                       }
                     },
@@ -30059,7 +32391,7 @@
                     },
                     "legalPriorities": {
                       "type": "array",
-                      "maxItems": 5,
+                      "maxItems": 6,
                       "items": {
                         "type": "object",
                         "additionalProperties": false,
@@ -30075,7 +32407,8 @@
                               "person_with_disability",
                               "elderly",
                               "detained_defendant",
-                              "domestic_violence"
+                              "domestic_violence",
+                              "detained_elsewhere"
                             ]
                           },
                           "weight": {
@@ -30088,7 +32421,7 @@
                     },
                     "lockedLegalPriorities": {
                       "type": "array",
-                      "maxItems": 5,
+                      "maxItems": 6,
                       "uniqueItems": true,
                       "items": {
                         "type": "string",
@@ -30097,7 +32430,8 @@
                           "person_with_disability",
                           "elderly",
                           "detained_defendant",
-                          "domestic_violence"
+                          "domestic_violence",
+                          "detained_elsewhere"
                         ]
                       }
                     },
@@ -30481,6 +32815,1035 @@
         }
       }
     },
+    "/processes/{cnj}/people/{personId}/custodies": {
+      "get": {
+        "tags": [
+          "Pessoas"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "personId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "personId",
+                    "fullName",
+                    "detained",
+                    "situation",
+                    "custodies",
+                    "restrictedActive"
+                  ],
+                  "properties": {
+                    "personId": {
+                      "type": "string"
+                    },
+                    "fullName": {
+                      "type": "string"
+                    },
+                    "detained": {
+                      "type": "boolean"
+                    },
+                    "situation": {
+                      "type": "string",
+                      "enum": [
+                        "detained",
+                        "released"
+                      ]
+                    },
+                    "custodies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "origin",
+                          "cnj",
+                          "type",
+                          "startedOn",
+                          "reviewBaseOn",
+                          "facility",
+                          "externalProcess",
+                          "externalCourt",
+                          "checkedOn",
+                          "endedOn",
+                          "endReason"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "origin": {
+                            "type": "string",
+                            "enum": [
+                              "process",
+                              "other_process",
+                              "external"
+                            ]
+                          },
+                          "cnj": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "flagrante",
+                              "temporary",
+                              "preventive",
+                              "sentence",
+                              "other"
+                            ]
+                          },
+                          "startedOn": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "reviewBaseOn": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "facility": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "externalProcess": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "externalCourt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "checkedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endReason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "release",
+                                  "revocation",
+                                  "relaxation",
+                                  "substitution",
+                                  "sentence_served",
+                                  "transfer",
+                                  "mistake",
+                                  "other"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "restrictedActive": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Pessoas"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "origin",
+                  "type",
+                  "startedOn"
+                ],
+                "properties": {
+                  "origin": {
+                    "type": "string",
+                    "enum": [
+                      "process",
+                      "external"
+                    ]
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "flagrante",
+                      "temporary",
+                      "preventive",
+                      "sentence",
+                      "other"
+                    ]
+                  },
+                  "startedOn": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reviewBaseOn": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "facility": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160,
+                        "pattern": "\\S"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "externalProcess": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "\\S"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "externalCourt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160,
+                        "pattern": "\\S"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "personId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "personId",
+                    "fullName",
+                    "detained",
+                    "situation",
+                    "custodies",
+                    "restrictedActive"
+                  ],
+                  "properties": {
+                    "personId": {
+                      "type": "string"
+                    },
+                    "fullName": {
+                      "type": "string"
+                    },
+                    "detained": {
+                      "type": "boolean"
+                    },
+                    "situation": {
+                      "type": "string",
+                      "enum": [
+                        "detained",
+                        "released"
+                      ]
+                    },
+                    "custodies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "origin",
+                          "cnj",
+                          "type",
+                          "startedOn",
+                          "reviewBaseOn",
+                          "facility",
+                          "externalProcess",
+                          "externalCourt",
+                          "checkedOn",
+                          "endedOn",
+                          "endReason"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "origin": {
+                            "type": "string",
+                            "enum": [
+                              "process",
+                              "other_process",
+                              "external"
+                            ]
+                          },
+                          "cnj": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "flagrante",
+                              "temporary",
+                              "preventive",
+                              "sentence",
+                              "other"
+                            ]
+                          },
+                          "startedOn": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "reviewBaseOn": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "facility": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "externalProcess": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "externalCourt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "checkedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endReason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "release",
+                                  "revocation",
+                                  "relaxation",
+                                  "substitution",
+                                  "sentence_served",
+                                  "transfer",
+                                  "mistake",
+                                  "other"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "restrictedActive": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/people/{personId}/custodies/{custodyId}": {
+      "patch": {
+        "tags": [
+          "Pessoas"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "flagrante",
+                      "temporary",
+                      "preventive",
+                      "sentence",
+                      "other"
+                    ]
+                  },
+                  "startedOn": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reviewBaseOn": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "facility": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160,
+                        "pattern": "\\S"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "externalProcess": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "\\S"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "externalCourt": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160,
+                    "pattern": "\\S"
+                  },
+                  "checkedOn": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "personId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "custodyId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "personId",
+                    "fullName",
+                    "detained",
+                    "situation",
+                    "custodies",
+                    "restrictedActive"
+                  ],
+                  "properties": {
+                    "personId": {
+                      "type": "string"
+                    },
+                    "fullName": {
+                      "type": "string"
+                    },
+                    "detained": {
+                      "type": "boolean"
+                    },
+                    "situation": {
+                      "type": "string",
+                      "enum": [
+                        "detained",
+                        "released"
+                      ]
+                    },
+                    "custodies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "origin",
+                          "cnj",
+                          "type",
+                          "startedOn",
+                          "reviewBaseOn",
+                          "facility",
+                          "externalProcess",
+                          "externalCourt",
+                          "checkedOn",
+                          "endedOn",
+                          "endReason"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "origin": {
+                            "type": "string",
+                            "enum": [
+                              "process",
+                              "other_process",
+                              "external"
+                            ]
+                          },
+                          "cnj": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "flagrante",
+                              "temporary",
+                              "preventive",
+                              "sentence",
+                              "other"
+                            ]
+                          },
+                          "startedOn": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "reviewBaseOn": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "facility": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "externalProcess": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "externalCourt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "checkedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endReason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "release",
+                                  "revocation",
+                                  "relaxation",
+                                  "substitution",
+                                  "sentence_served",
+                                  "transfer",
+                                  "mistake",
+                                  "other"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "restrictedActive": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/people/{personId}/custodies/{custodyId}/end": {
+      "post": {
+        "tags": [
+          "Pessoas"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "endedOn",
+                  "reason"
+                ],
+                "properties": {
+                  "endedOn": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "release",
+                      "revocation",
+                      "relaxation",
+                      "substitution",
+                      "sentence_served",
+                      "transfer",
+                      "mistake",
+                      "other"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "personId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "custodyId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "personId",
+                    "fullName",
+                    "detained",
+                    "situation",
+                    "custodies",
+                    "restrictedActive"
+                  ],
+                  "properties": {
+                    "personId": {
+                      "type": "string"
+                    },
+                    "fullName": {
+                      "type": "string"
+                    },
+                    "detained": {
+                      "type": "boolean"
+                    },
+                    "situation": {
+                      "type": "string",
+                      "enum": [
+                        "detained",
+                        "released"
+                      ]
+                    },
+                    "custodies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "origin",
+                          "cnj",
+                          "type",
+                          "startedOn",
+                          "reviewBaseOn",
+                          "facility",
+                          "externalProcess",
+                          "externalCourt",
+                          "checkedOn",
+                          "endedOn",
+                          "endReason"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "origin": {
+                            "type": "string",
+                            "enum": [
+                              "process",
+                              "other_process",
+                              "external"
+                            ]
+                          },
+                          "cnj": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "flagrante",
+                              "temporary",
+                              "preventive",
+                              "sentence",
+                              "other"
+                            ]
+                          },
+                          "startedOn": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "reviewBaseOn": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "facility": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "externalProcess": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "externalCourt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "checkedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endReason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "release",
+                                  "revocation",
+                                  "relaxation",
+                                  "substitution",
+                                  "sentence_served",
+                                  "transfer",
+                                  "mistake",
+                                  "other"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "restrictedActive": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/processes/{cnj}/people": {
       "get": {
         "tags": [
@@ -30576,6 +33939,23 @@
                           "createdAt": {
                             "type": "string",
                             "format": "date-time"
+                          },
+                          "detained": {
+                            "type": "boolean"
+                          },
+                          "custodySituation": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "detained",
+                                  "released"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         }
                       }
@@ -30774,6 +34154,23 @@
                     "createdAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "detained": {
+                      "type": "boolean"
+                    },
+                    "custodySituation": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "detained",
+                            "released"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -30907,6 +34304,23 @@
                     "createdAt": {
                       "type": "string",
                       "format": "date-time"
+                    },
+                    "detained": {
+                      "type": "boolean"
+                    },
+                    "custodySituation": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "detained",
+                            "released"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -32553,6 +35967,9 @@
     },
     {
       "name": "Início"
+    },
+    {
+      "name": "Listas de controle"
     },
     {
       "name": "Mensagens externas"

@@ -54,6 +54,8 @@
 .people-form__nature { margin: 0; color: var(--law-ink-soft); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .people-form__members { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--law-ink); font-size: 13px; }
 .people-form__members span { color: var(--law-ink-soft); }
+.people-detained { display: inline-block; width: fit-content; margin: 0; padding: 2px 8px; border-radius: var(--law-radius-sm); color: var(--law-warning); background: var(--law-warning-pale); font-size: 12px; font-weight: 600; }
+.people-name .people-detained { margin-left: 8px; }
 .people-trade-name { display: block; color: var(--law-ink-soft); font-size: 12px; }
 .people-toolbar__search select { min-width: 170px; }
 

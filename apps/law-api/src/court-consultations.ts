@@ -23,9 +23,12 @@ export class CourtConsultationRestrictedError extends Error {}
 /** An external base. No implementation is registered until credentials and authorization exist. */
 export interface CourtSource {
   readonly code: LawCourtSourceCode;
-  consult(cnjDigits: string, signal: AbortSignal): Promise<readonly LawCourtEntry[]>;
+  /** Prazo próprio da fonte, quando ela costuma demorar mais que o prazo comum. */
+  readonly timeoutMs?: number;
+  /** `court`: tribunal informado nos dados da unidade, que escolhe a base no DataJud. */
+  consult(cnjDigits: string, signal: AbortSignal, court?: string | null): Promise<readonly LawCourtEntry[]>;
   /** Classe e assuntos com código, quando a fonte os informa. Null quando a fonte não achou o processo. */
-  describe?(cnjDigits: string, signal: AbortSignal): Promise<CourtDescription | null>;
+  describe?(cnjDigits: string, signal: AbortSignal, court?: string | null): Promise<CourtDescription | null>;
 }
 
 export type CourtDescription = {
@@ -36,6 +39,8 @@ export type CourtDescription = {
 export type CourtOptions = { timeoutMs: number; maxAttempts: number; retryBaseMs: number; staleClaimMs: number };
 const defaults: CourtOptions = { timeoutMs: 15_000, maxAttempts: 5, retryBaseMs: 60_000, staleClaimMs: 10 * 60_000 };
 const MAX_ENTRIES = 200;
+/** No cadastro alguém espera a resposta para preencher classe e assuntos à mão: não passa disto. */
+const PREVIEW_TIMEOUT_MS = 30_000;
 
 export type CourtFailureReason = NonNullable<LawCourtConsultation['failure']>['reason'];
 
@@ -131,7 +136,7 @@ function previousEntryKeys(raw: unknown): string[] {
 }
 
 type Claimed = RowDataPacket & {
-  organizationId: string; unitId: string; processId: string; source: LawCourtSourceCode; attempts: number; cnjDigits: string;
+  organizationId: string; unitId: string; processId: string; source: LawCourtSourceCode; attempts: number; cnjDigits: string; court: string | null;
   resultHash: string | null; confidentialityLevel: number; resultEntries: unknown;
   requestedByIssuer?: string | null; requestedBySubject?: string | null;
 };
@@ -196,17 +201,25 @@ export class CourtConsultationService {
    * Consulta prévia (sem processo cadastrado): primeira fonte que sabe descrever e responde (REI-863).
    * Falha ou ausência vira `null` (não é inexistência); o cadastro segue manual.
    */
-  async describe(cnjDigits: string): Promise<{ description: CourtDescription; source: LawCourtSourceCode } | null> {
+  async describe(cnjDigits: string, scope?: { organizationId: string; unitId: string }): Promise<{ description: CourtDescription; source: LawCourtSourceCode } | null> {
+    if (!this.canDescribe) return null;
+    const court = scope ? await this.unitCourt(scope) : null;
     for (const source of this.sources) {
       if (!source.describe) continue;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), this.options.timeoutMs);
+      const timer = setTimeout(() => controller.abort(), Math.min(source.timeoutMs ?? this.options.timeoutMs, PREVIEW_TIMEOUT_MS));
       try {
-        const found = await source.describe(cnjDigits, controller.signal);
+        const found = await source.describe(cnjDigits, controller.signal, court);
         if (found) return { description: found, source: source.code };
       } catch { /* sem resposta não é inexistência: o cadastro segue manual */ } finally { clearTimeout(timer); }
     }
     return null;
+  }
+
+  private async unitCourt(scope: { organizationId: string; unitId: string }): Promise<string | null> {
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { court: string | null }>>(
+      'SELECT court_name AS court FROM law_unit_profile WHERE organization_id = ? AND unit_id = ?', [scope.organizationId, scope.unitId]);
+    return rows[0]?.court ?? null;
   }
 
   get canDescribe(): boolean { return this.sources.some((source) => source.describe); }
@@ -363,9 +376,10 @@ export class CourtConsultationService {
       if (!(claim as { affectedRows: number }).affectedRows) break;
       const [rows] = await this.pool.execute<Claimed[]>(`SELECT c.organization_id AS organizationId, c.unit_id AS unitId,
           c.process_id AS processId, c.source, c.attempts, c.result_hash AS resultHash, c.result_entries AS resultEntries, p.cnj_digits AS cnjDigits,
-          p.confidentiality_level AS confidentialityLevel, c.requested_by_issuer AS requestedByIssuer, c.requested_by_subject AS requestedBySubject
+          p.confidentiality_level AS confidentialityLevel, u.court_name AS court, c.requested_by_issuer AS requestedByIssuer, c.requested_by_subject AS requestedBySubject
         FROM law_court_consultations AS c JOIN law_processes AS p ON p.organization_id = c.organization_id
           AND p.unit_id = c.unit_id AND p.process_id = c.process_id
+        LEFT JOIN law_unit_profile AS u ON u.organization_id = c.organization_id AND u.unit_id = c.unit_id
         WHERE c.claim_token = ? LIMIT 1`, [token]);
       if (rows[0]) await this.run(rows[0], token, clock);
       done += 1;
@@ -385,9 +399,9 @@ export class CourtConsultationService {
         return;
       }
       const source = this.sources.find((item) => item.code === row.source)!;
-      const signal = AbortSignal.timeout(this.options.timeoutMs);
+      const signal = AbortSignal.timeout(source.timeoutMs ?? this.options.timeoutMs);
       const entries = newestEntries(await Promise.race([
-        source.consult(row.cnjDigits, signal),
+        source.consult(row.cnjDigits, signal, row.court),
         new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true })),
       ]), MAX_ENTRIES);
       const hash = fingerprint(entries);

@@ -18,7 +18,7 @@ export const replies: Replies = {
   'GET /me/notice-channels': { status: 200, body: ['email', 'telegram', 'whatsapp'].map((channel) => ({ channel, state: 'ready', recipient: null, lastFailure: null })) },
   'GET /agenda/events': { status: 200, body: [] }, 'GET /agenda/absences': { status: 200, body: [] }, 'GET /agenda/absent': { status: 200, body: [] },
 };
-const ROUTES = ['/', '/expedicoes', '/expedicoes/tarefas', '/expedicoes/relatorios', '/expedicoes/configuracao/espacos', '/expedicoes/configuracao/hierarquia', '/expedicoes/configuracao/modelos', '/expedicoes/configuracao/atos', '/expedicoes/configuracao/numeracao',
+const ROUTES = ['/', '/expedicoes', '/expedicoes/tarefas', '/expedicoes/listas', '/expedicoes/relatorios', '/expedicoes/configuracao/espacos', '/expedicoes/configuracao/hierarquia', '/expedicoes/configuracao/modelos', '/expedicoes/configuracao/atos', '/expedicoes/configuracao/listas', '/expedicoes/configuracao/numeracao',
   '/processos', '/processos/acervo', '/processos/novo', '/pessoas', '/pessoas/lista', '/sistema/agenda', '/sistema/assinatura', '/sistema/auditoria', '/sistema/notificacoes', '/sistema/paineis', '/sistema/perfis', '/sistema/setores', '/sistema/unidade', '/sistema/usuarios'];
 
 async function open(page: Page, path: string, theme: 'light' | 'dark', width: number, height = 900) {

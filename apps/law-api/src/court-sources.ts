@@ -1,5 +1,6 @@
 import type { LawCourtEntry } from '@fokus/contracts';
 import type { CourtSource } from './court-consultations.js';
+import { fetchCloud, type CloudServiceConfig } from './unit-invitations.js';
 
 /** Injectable transport, so tests never reach a real base. */
 export type CourtFetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -39,15 +40,28 @@ async function readJson(response: Response): Promise<unknown> {
 /** DataJud (CNJ, API pública): busca por número de processo no índice do tribunal. */
 export function datajudSource(options: DatajudOptions): CourtSource {
   const transport: CourtFetch = options.fetch ?? ((url, init) => fetch(url, init));
+  return datajudFrom((cnjDigits, signal) => transport(options.endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: options.authorization },
+    body: JSON.stringify({ query: { match: { numeroProcesso: cnjDigits } }, size: 1 }),
+    signal,
+  }));
+}
+
+/** O DataJud chega a levar perto de 30 s; o Cloud responde em até 50 s. */
+const CLOUD_DATAJUD_TIMEOUT_MS = 55_000;
+const CLOUD_DATAJUD_PATH = '/api/internal/law/datajud/search';
+
+/** DataJud pelo Fokus Cloud, que escolhe a base do tribunal, cuida da chave do CNJ e devolve o registro público no mesmo formato. */
+export function datajudCloudSource(cloud: CloudServiceConfig, dependencies: { fetch?: typeof fetch } = {}): CourtSource {
+  return { ...datajudFrom((cnjDigits, signal, court) => fetchCloud(cloud, CLOUD_DATAJUD_PATH, { process_number: cnjDigits, court: court ?? null }, signal, dependencies)), timeoutMs: CLOUD_DATAJUD_TIMEOUT_MS };
+}
+
+function datajudFrom(search: (cnjDigits: string, signal: AbortSignal, court?: string | null) => Promise<Response>): CourtSource {
   return {
     code: 'datajud',
-    async consult(cnjDigits, signal) {
-      const response = await transport(options.endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: options.authorization },
-        body: JSON.stringify({ query: { match: { numeroProcesso: cnjDigits } }, size: 1 }),
-        signal,
-      });
+    async consult(cnjDigits, signal, court) {
+      const response = await search(cnjDigits, signal, court);
       const body = await readJson(response) as { hits?: { hits?: Array<{ _source?: { movimentos?: unknown } }> } };
       const hits = body.hits?.hits;
       if (!Array.isArray(hits)) throw new Error('datajud: resposta sem hits');
@@ -62,13 +76,8 @@ export function datajudSource(options: DatajudOptions): CourtSource {
       }
       return entries;
     },
-    async describe(cnjDigits, signal) {
-      const response = await transport(options.endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: options.authorization },
-        body: JSON.stringify({ query: { match: { numeroProcesso: cnjDigits } }, size: 1 }),
-        signal,
-      });
+    async describe(cnjDigits, signal, court) {
+      const response = await search(cnjDigits, signal, court);
       const body = await readJson(response) as { hits?: { hits?: Array<{ _source?: { classe?: unknown; assuntos?: unknown } }> } };
       const hits = body.hits?.hits;
       if (!Array.isArray(hits)) throw new Error('datajud: resposta sem hits');
@@ -128,16 +137,16 @@ export function djenSource(options: DjenOptions): CourtSource {
   };
 }
 
-/** Endereços públicos do CNJ. O DataJud tem um índice por tribunal; o piloto é do TJBA. */
+/** Endereços públicos do CNJ. O do DataJud só vale na consulta direta, com chave própria: pelo Cloud, o endereço segue o tribunal da unidade. */
 const PUBLIC_DATAJUD_URL = 'https://api-publica.datajud.cnj.jus.br/api_publica_tjba/_search';
 const PUBLIC_DJEN_URL = 'https://comunicaapi.pje.jus.br/api/v1/comunicacao';
 
 /**
  * Em produção (que inclui o DEV) valem os endereços públicos do CNJ, salvo LAW_DATAJUD_URL ou LAW_DJEN_URL; `off` desliga a fonte.
  * Fora dela, só o que estiver definido: teste e máquina local nunca alcançam uma base real.
- * O DataJud exige ainda a chave, que fica só no ambiente de cada servidor.
+ * O DataJud exige ainda a chave: com LAW_DATAJUD_AUTHORIZATION, o Law consulta direto; sem ela, pede ao Fokus Cloud, que tem a dele.
  */
-export function courtSourcesFromEnv(env: NodeJS.ProcessEnv = process.env): CourtSource[] {
+export function courtSourcesFromEnv(env: NodeJS.ProcessEnv = process.env, cloud: CloudServiceConfig | null = null): CourtSource[] {
   const address = (value: string | undefined, fallback: string): string | null => {
     if (value === 'off') return null;
     return value || (env.NODE_ENV === 'production' ? fallback : null);
@@ -146,6 +155,7 @@ export function courtSourcesFromEnv(env: NodeJS.ProcessEnv = process.env): Court
   const djen = address(env.LAW_DJEN_URL, PUBLIC_DJEN_URL);
   const sources: CourtSource[] = [];
   if (datajud && env.LAW_DATAJUD_AUTHORIZATION) sources.push(datajudSource({ endpoint: datajud, authorization: env.LAW_DATAJUD_AUTHORIZATION }));
+  else if (datajud && cloud) sources.push(datajudCloudSource(cloud));
   if (djen) sources.push(djenSource({ endpoint: djen }));
   return sources;
 }

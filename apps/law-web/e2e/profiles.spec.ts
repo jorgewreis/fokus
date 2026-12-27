@@ -10,14 +10,14 @@ const judge = [...lead, 'process.inclusions.manage'];
 const administrator = [...lead, 'profiles.manage', 'unit.policies.manage'];
 // REI-699: the rail lists the modules; the panel lists the pages of the current module.
 const leadModules = ['Expedições', 'Processos', 'Sistema'];
-const leadAreas = ['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Relatórios', 'Modelos', 'Numeração', 'Atos', '+ Nova expedição'];
+const leadAreas = ['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Listas de controle', 'Relatórios', 'Modelos', 'Listas', 'Numeração', 'Atos', '+ Nova expedição'];
 
 const profiles = [
   { role: 'judge', permissions: judge, modules: leadModules, areas: leadAreas, manual: true },
   { role: 'administrator', permissions: administrator, modules: leadModules, areas: leadAreas, manual: true },
   { role: 'lead', permissions: lead, modules: leadModules, areas: leadAreas, manual: true },
   // Sem profiles.read nem audit.read, Gestão do Sistema mostra só a Agenda (REI-716).
-  { role: 'server', permissions: server, modules: ['Expedições', 'Processos', 'Sistema'], areas: ['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Relatórios', '+ Nova expedição'], manual: false },
+  { role: 'server', permissions: server, modules: ['Expedições', 'Processos', 'Sistema'], areas: ['Painel', 'Tarefas e expedições', 'Quadro', 'Calendário', 'Listas de controle', 'Relatórios', '+ Nova expedição'], manual: false },
 ] as const;
 
 const signedInAs = (role: string, permissions: readonly string[], moduleEnabled = true): Replies => ({

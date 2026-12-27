@@ -182,7 +182,7 @@ test('embedded mobile navigation remains vertical and clear of the host header',
       }
     }
   }
-  expect(linksSeen).toBe(29);
+  expect(linksSeen).toBe(31);
   await expect(dialog.getByRole('link', { name: 'Início', exact: true })).toBeVisible();
   await expect(close).toBeInViewport();
   await close.click();

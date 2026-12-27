@@ -2,7 +2,6 @@
 
 import { tipProps } from '../hint-layer';
 import {
-  LAW_LEGAL_PRIORITY_CODES,
   LAW_PROCESS_UNIT_SITUATIONS,
   type LawLegalPriorityCode,
   type LawProcess,
@@ -13,7 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { fetchLaw, getLawQueryClient, lawQuery, lawQueryKey } from '../../lib/law-query';
-import { legalPriorityLabels } from './legal-priorities';
+import { legalPriorityLabels, lockedPriorityReasons, manualLegalPriorities } from './legal-priorities';
 import { parseSecrecyLevel, plainDate, secrecyLabel, secrecyLevels, sourceNames } from './labels';
 import { codeLabel, type NamedCode } from './metadata-model';
 
@@ -39,8 +38,9 @@ async function resolveCode(kind: 'class' | 'subject', code: number): Promise<Nam
 
 function failureText(failure: unknown): string {
   if (failure instanceof LawApiError && failure.code === 'priority_locked') {
-    return 'Esta prioridade é obrigatória enquanto houver vítima menor de 18 anos vinculada ao processo.';
+    return 'Há prioridade obrigatória neste processo, pela idade da vítima ou pela situação do réu. Atualize a página.';
   }
+  if (failure instanceof LawApiError && failure.code === 'priority_automatic') return 'Preso em outro processo só entra pela situação do réu, na aba Pessoas.';
   if (failure instanceof LawApiError && failure.code === 'permission_denied') return 'Seu perfil não permite alterar o cadastro do processo.';
   return 'Não foi possível salvar. Nada foi alterado.';
 }
@@ -202,7 +202,10 @@ export function ProcessSheet({
     priorities: view.status === 'loading' ? <span className="pd-empty">Carregando…</span>
       : view.status === 'failed' ? <span className="pd-empty">Não foi possível carregar</span>
         : storedPriorities.length > 0 ? (
-          <span className="pd-chips">{storedPriorities.map((code) => <Chip key={code}>{legalPriorityLabels[code]}</Chip>)}</span>
+          <>
+            <span className="pd-chips">{storedPriorities.map((code) => <Chip key={code}>{legalPriorityLabels[code]}</Chip>)}</span>
+            {storedPriorities.includes('detained_defendant') && !locked.includes('detained_defendant') && <span className="pd-help">Réu preso foi marcado à mão. Identifique quem está preso na aba Pessoas.</span>}
+          </>
         ) : <span className="pd-empty">Nenhuma</span>,
   };
 
@@ -273,7 +276,7 @@ export function ProcessSheet({
           {priorities.length > 0 && (
             <span className="pd-chips">
               {priorities.map((code) => (
-                <Chip key={code} note={locked.includes(code) ? 'Obrigatória: há vítima menor de 18 anos no processo' : undefined}
+                <Chip key={code} note={locked.includes(code) ? lockedPriorityReasons[code] : undefined}
                   removeLabel={`Remover prioridade ${legalPriorityLabels[code]}`}
                   onRemove={locked.includes(code) ? undefined : () => setPriorities((current) => current.filter((other) => other !== code))}>
                   {legalPriorityLabels[code]}
@@ -281,11 +284,11 @@ export function ProcessSheet({
               ))}
             </span>
           )}
-          {LAW_LEGAL_PRIORITY_CODES.some((code) => !priorities.includes(code)) && (
+          {manualLegalPriorities.some((code) => !priorities.includes(code)) && (
             <div className="pd-line">
               <select aria-label="Prioridade legal" value={priorityChoice} onChange={(event) => setPriorityChoice(event.target.value)}>
                 <option value="">Escolha a prioridade</option>
-                {LAW_LEGAL_PRIORITY_CODES.filter((code) => !priorities.includes(code)).map((code) => (
+                {manualLegalPriorities.filter((code) => !priorities.includes(code)).map((code) => (
                   <option key={code} value={code}>{legalPriorityLabels[code]}</option>
                 ))}
               </select>
@@ -295,7 +298,8 @@ export function ProcessSheet({
               </button>
             </div>
           )}
-          {locked.length > 0 && <p className="pd-help">Criança/adolescente é obrigatória enquanto houver vítima menor de 18 anos no processo.</p>}
+          {locked.includes('child_or_adolescent') && <p className="pd-help">Criança/adolescente é obrigatória enquanto houver vítima menor de 18 anos no processo.</p>}
+          {locked.some((code) => code !== 'child_or_adolescent') && <p className="pd-help">As prioridades de réu preso seguem a situação de cada réu, na aba Pessoas.</p>}
         </>
       ),
     };
