@@ -66,6 +66,8 @@ return [
     'datajud' => [
         'api_key' => env('DATAJUD_API_KEY'),
         'base_url' => env('DATAJUD_API_BASE_URL', 'https://api-publica.datajud.cnj.jus.br'),
+        // Página oficial em que o CNJ publica a chave vigente.
+        'key_page_url' => env('DATAJUD_KEY_PAGE_URL', 'https://datajud-wiki.cnj.jus.br/api-publica/acesso/'),
         'timeout' => (int) env('DATAJUD_TIMEOUT', 50),
         'connect_timeout' => (int) env('DATAJUD_CONNECT_TIMEOUT', 10),
         'page_size' => (int) env('DATAJUD_PAGE_SIZE', 1000),

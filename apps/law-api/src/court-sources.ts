@@ -50,16 +50,16 @@ export function datajudSource(options: DatajudOptions): CourtSource {
 
 const CLOUD_DATAJUD_PATH = '/api/internal/law/datajud/search';
 
-/** DataJud pelo Fokus Cloud, que guarda a chave do CNJ e devolve o registro público no mesmo formato. */
+/** DataJud pelo Fokus Cloud, que escolhe a base do tribunal, cuida da chave do CNJ e devolve o registro público no mesmo formato. */
 export function datajudCloudSource(cloud: CloudServiceConfig, dependencies: { fetch?: typeof fetch } = {}): CourtSource {
-  return datajudFrom((cnjDigits, signal) => fetchCloud(cloud, CLOUD_DATAJUD_PATH, { process_number: cnjDigits }, signal, dependencies));
+  return datajudFrom((cnjDigits, signal, court) => fetchCloud(cloud, CLOUD_DATAJUD_PATH, { process_number: cnjDigits, court: court ?? null }, signal, dependencies));
 }
 
-function datajudFrom(search: (cnjDigits: string, signal: AbortSignal) => Promise<Response>): CourtSource {
+function datajudFrom(search: (cnjDigits: string, signal: AbortSignal, court?: string | null) => Promise<Response>): CourtSource {
   return {
     code: 'datajud',
-    async consult(cnjDigits, signal) {
-      const response = await search(cnjDigits, signal);
+    async consult(cnjDigits, signal, court) {
+      const response = await search(cnjDigits, signal, court);
       const body = await readJson(response) as { hits?: { hits?: Array<{ _source?: { movimentos?: unknown } }> } };
       const hits = body.hits?.hits;
       if (!Array.isArray(hits)) throw new Error('datajud: resposta sem hits');
@@ -74,8 +74,8 @@ function datajudFrom(search: (cnjDigits: string, signal: AbortSignal) => Promise
       }
       return entries;
     },
-    async describe(cnjDigits, signal) {
-      const response = await search(cnjDigits, signal);
+    async describe(cnjDigits, signal, court) {
+      const response = await search(cnjDigits, signal, court);
       const body = await readJson(response) as { hits?: { hits?: Array<{ _source?: { classe?: unknown; assuntos?: unknown } }> } };
       const hits = body.hits?.hits;
       if (!Array.isArray(hits)) throw new Error('datajud: resposta sem hits');
@@ -135,7 +135,7 @@ export function djenSource(options: DjenOptions): CourtSource {
   };
 }
 
-/** Endereços públicos do CNJ. O DataJud tem um índice por tribunal; o piloto é do TJBA. */
+/** Endereços públicos do CNJ. O do DataJud só vale na consulta direta, com chave própria: pelo Cloud, o endereço segue o tribunal da unidade. */
 const PUBLIC_DATAJUD_URL = 'https://api-publica.datajud.cnj.jus.br/api_publica_tjba/_search';
 const PUBLIC_DJEN_URL = 'https://comunicaapi.pje.jus.br/api/v1/comunicacao';
 

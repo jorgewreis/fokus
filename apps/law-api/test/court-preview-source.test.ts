@@ -29,6 +29,16 @@ describe('fonte da prévia no describe (REI-863)', () => {
     });
   });
 
+  it('leva à fonte o tribunal informado na unidade', async () => {
+    const asked: unknown[] = [];
+    const database = { execute: async () => [[{ court: 'Tribunal de Justiça da Bahia' }]] } as unknown as Pool;
+    const service = new CourtConsultationService(database, [{
+      code: 'datajud', consult: async () => [], describe: async (_cnj, _signal, court) => { asked.push(court); return null; },
+    }], { timeoutMs: 100, maxAttempts: 1, retryBaseMs: 1, staleClaimMs: 1 });
+    await service.describe('05001234520238050001', { organizationId: 'org', unitId: 'unidade' });
+    expect(asked).toEqual(['Tribunal de Justiça da Bahia']);
+  });
+
   it('devolve nulo quando nenhuma fonte responde', async () => {
     const service = new CourtConsultationService(pool, [{
       code: 'datajud',

@@ -58,10 +58,11 @@ describe('DataJud pelo Fokus Cloud (dados sintéticos)', () => {
     } }] } }); }) as unknown as typeof globalThis.fetch;
     const source = datajudCloudSource(cloud, { fetch });
     expect(await source.consult(cnj, signal)).toEqual([{ date: '2026-11-30', at: '2026-11-30T10:00:00.000Z', code: 581, title: 'Juntada de petição' }]);
-    expect((await source.describe!(cnj, signal))?.class).toEqual({ code: 283, name: 'Ação Penal' });
+    expect(JSON.parse(String(seen!.init.body))).toEqual({ process_number: cnj, court: null });
+    expect((await source.describe!(cnj, signal, 'Tribunal de Justiça da Bahia'))?.class).toEqual({ code: 283, name: 'Ação Penal' });
     const headers = seen!.init.headers as Record<string, string>; const path = '/api/internal/law/datajud/search';
     expect(seen!.url).toBe(`https://cloud.synthetic.test${path}`);
-    expect(JSON.parse(String(seen!.init.body))).toEqual({ process_number: cnj });
+    expect(JSON.parse(String(seen!.init.body))).toEqual({ process_number: cnj, court: 'Tribunal de Justiça da Bahia' });
     expect(headers.Authorization).toBeUndefined();
     expect(headers['x-fokus-signature']).toBe(serviceSignature(cloud.secret, headers['x-fokus-timestamp']!, headers['x-fokus-nonce']!, 'POST', path, String(seen!.init.body)));
   });
