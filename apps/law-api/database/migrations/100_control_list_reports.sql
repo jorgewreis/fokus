@@ -6,6 +6,10 @@ ALTER TABLE law_control_lists
 -- Data-base com que o registro entrou, gravada na primeira prorrogação. A relação do mês conta por ela, e não pela data que a prorrogação mudou.
 ALTER TABLE law_control_list_records
   ADD COLUMN entered_base_on DATE NULL;
+-- Registro já prorrogado: a data de entrada é a que a primeira prorrogação substituiu, guardada no histórico.
+UPDATE law_control_list_records SET entered_base_on = (SELECT STR_TO_DATE(JSON_UNQUOTE(JSON_EXTRACT(h.changes, '$[0].before')), '%d/%m/%Y') FROM law_control_list_history AS h
+  WHERE h.organization_id = law_control_list_records.organization_id AND h.unit_id = law_control_list_records.unit_id AND h.record_id = law_control_list_records.record_id AND h.action = 'renewed'
+  ORDER BY h.occurred_at LIMIT 1);
 
 -- Cada linha é uma versão da relação de um período. O arquivo é o conferido, byte a byte. A versão substituída ou devolvida perde o arquivo e mantém o resumo dele.
 CREATE TABLE IF NOT EXISTS law_control_list_reports (

@@ -47,7 +47,7 @@ const REMIND_EVERY_DAYS = 7;
 type Queryable = Pool | PoolConnection;
 type Column = { key: string; label: string };
 type ListRow = RowDataPacket & { name: string; report: unknown; fields: unknown; archived: number };
-type SourceRow = RowDataPacket & { cnjDigits: string; person: string; entered: string; reason: string; fieldValues: unknown; closedOn: string | null; closeReason: string | null; level: number };
+export type SourceRow = RowDataPacket & { cnjDigits: string; person: string; entered: string; reason: string; fieldValues: unknown; closedOn: string | null; closeReason: string | null; level: number };
 type ReportRow = RowDataPacket & { id: string; from: string; to: string; version: number; rectifies: number | null; status: LawControlReport['status']; listName: string; recipient: string; columns: unknown;
   records: number; restricted: number; contentHash: string; pdfHash: string; hasPdf: number; preparedBy: string | null; preparedAt: Date; decidedBy: string | null; decidedAt: Date | null; returnReason: string | null; newest: number };
 type List = { name: string; report: LawControlReportConfig | null; fields: LawControlListField[]; archived: boolean };
@@ -64,7 +64,7 @@ export const previousMonth = (today: string): { from: string; to: string } => {
 const columnsOf = (list: List): Column[] => list.report!.columns.map((key) => ({ key, label: LAW_CONTROL_REPORT_COLUMN_LABELS[key as LawControlReportColumn] ?? list.fields.find((field) => field.id === key)?.label ?? key }));
 const inPeriod = (rows: readonly SourceRow[], from: string, to: string) => rows.filter((row) => row.entered >= from && row.entered <= to);
 /** O texto de cada célula. O encerramento só conta até o fim do período: a revogação posterior não altera a relação já aprovada. */
-function cellsOf(rows: readonly SourceRow[], columns: readonly Column[], to: string): string[][] {
+export function cellsOf(rows: readonly SourceRow[], columns: readonly Column[], to: string): string[][] {
   return rows.map((row) => {
     const values = json<LawControlListValues>(row.fieldValues);
     const fixed: Record<LawControlReportColumn, string> = {
@@ -74,6 +74,8 @@ function cellsOf(rows: readonly SourceRow[], columns: readonly Column[], to: str
     return columns.map(({ key }) => fixed[key as LawControlReportColumn] ?? shown(values[key]) ?? '');
   });
 }
+/** Processos de grau 2 a 5, que pedem o aviso a quem confere. */
+const restrictedIn = (rows: readonly SourceRow[]) => rows.filter((row) => Number(row.level) >= 2).length;
 const contentHash = (columns: readonly Column[], cells: readonly string[][]) => hash(JSON.stringify([columns, cells]));
 
 const reportColumns = `rp.report_id AS id, DATE_FORMAT(rp.period_from, '%Y-%m-%d') AS \`from\`, DATE_FORMAT(rp.period_to, '%Y-%m-%d') AS \`to\`, rp.version, rp.rectifies_version AS rectifies, rp.status, rp.list_name AS listName,
@@ -110,12 +112,13 @@ export class ControlReportService {
       const columns = columnsOf(list);
       const cells = cellsOf(rows, columns, to);
       const content = contentHash(columns, cells);
-      const [versions] = await connection.execute<Array<RowDataPacket & { id: string; version: number; status: LawControlReport['status']; contentHash: string; recipient: string; listName: string }>>(`SELECT report_id AS id, version, status,
-          content_hash AS contentHash, recipient, list_name AS listName FROM law_control_list_reports
+      const restricted = restrictedIn(rows);
+      const [versions] = await connection.execute<Array<RowDataPacket & { id: string; version: number; status: LawControlReport['status']; contentHash: string; recipient: string; listName: string; restricted: number }>>(`SELECT report_id AS id, version, status,
+          restricted_count AS restricted, content_hash AS contentHash, recipient, list_name AS listName FROM law_control_list_reports
         WHERE organization_id = ? AND unit_id = ? AND list_id = ? AND period_from = ? AND period_to = ? ORDER BY version DESC FOR UPDATE`, [...this.scope(session), listId, from, to]);
       const last = versions[0];
       const same = (other: { contentHash: string; recipient: string; listName: string }) => other.contentHash === content && other.recipient === list.report!.recipient && other.listName === list.name;
-      if (last?.status === 'pending' && same(last)) return last.id;
+      if (last?.status === 'pending' && same(last) && last.restricted === restricted) return last.id;
       const approved = versions.find((item) => item.status === 'approved');
       if (approved && approved === last && same(approved)) throw new ControlReportUnchangedError();
       if (last?.status === 'pending') await connection.execute(`UPDATE law_control_list_reports SET status = 'replaced', pdf = NULL WHERE organization_id = ? AND unit_id = ? AND report_id = ?`, [...this.scope(session), last.id]);
@@ -127,7 +130,7 @@ export class ControlReportService {
       const id = randomUUID();
       await connection.execute(`INSERT INTO law_control_list_reports (organization_id, unit_id, report_id, list_id, period_from, period_to, version, rectifies_version, list_name, recipient, columns_snapshot, record_count, restricted_count,
           content_hash, pdf, pdf_hash, prepared_by_issuer, prepared_by_subject, prepared_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [...this.scope(session), id, listId, from, to, version, approved?.version ?? null, list.name, list.report.recipient, JSON.stringify(columns), rows.length, rows.filter((row) => Number(row.level) >= 2).length,
+      [...this.scope(session), id, listId, from, to, version, approved?.version ?? null, list.name, list.report.recipient, JSON.stringify(columns), rows.length, restricted,
         content, pdf, hash(pdf), session.issuer, session.subject, preparedAt]);
       await recordAudit(connection, session, { action: 'work.control_report.prepared', resourceType: 'control_report', resourceId: id, data: { listId, from, to, version, records: rows.length } });
       return id;
@@ -179,11 +182,11 @@ export class ControlReportService {
     return this.one(session, listId, reportId);
   }
 
-  /** Mudou algo que a versão mostra? Na pendente conta também a configuração atual; na aprovada, só os dados das colunas com que ela saiu. */
+  /** Mudou algo que a versão mostra? Na pendente contam também a configuração atual e o sigilo dos processos, que decide o aviso a quem confere; na aprovada, só os dados das colunas com que ela saiu. */
   private outdated(report: ReportRow, list: List, rows: readonly SourceRow[]): boolean {
     const columns = json<Column[]>(report.columns);
     if (contentHash(columns, cellsOf(rows, columns, report.to)) !== report.contentHash) return true;
-    return report.status === 'pending' && (!list.report || list.report.recipient !== report.recipient || list.name !== report.listName || JSON.stringify(columnsOf(list)) !== JSON.stringify(columns));
+    return report.status === 'pending' && (report.restricted !== restrictedIn(rows) || !list.report || list.report.recipient !== report.recipient || list.name !== report.listName || JSON.stringify(columnsOf(list)) !== JSON.stringify(columns));
   }
 
   private async views(session: LawSession, listId: string, list: List, reports: readonly ReportRow[]): Promise<LawControlReport[]> {

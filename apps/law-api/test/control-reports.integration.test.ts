@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { LawSession } from '@fokus/auth';
 import type { LawControlListInput } from '@fokus/contracts';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
@@ -106,6 +107,11 @@ integration('relação em PDF das listas de controle', { timeout: 60_000 }, () =
     const record = (await lists.records(lead, 'lead', listId, {})).items.find((item) => item.personName === 'Ana Fictícia')!;
     await lists.renew(lead, 'lead', listId, record.id, { decidedOn: today });
     expect((await reports.list(lead, 'lead', listId)).reports[0]).toMatchObject({ status: 'approved', outdated: false });
+    // Registro prorrogado antes da migração 100: a data de entrada volta pelo histórico.
+    const entered = async () => (await pool.execute<Array<RowDataPacket & { day: string | null }>>(`SELECT DATE_FORMAT(entered_base_on, '%Y-%m-%d') AS day FROM law_control_list_records WHERE record_id = ?`, [record.id]))[0][0]!.day;
+    await pool.execute('UPDATE law_control_list_records SET entered_base_on = NULL WHERE record_id = ?', [record.id]);
+    await pool.query(/^UPDATE law_control_list_records[^;]+/m.exec(readFileSync(new URL('../database/migrations/100_control_list_reports.sql', import.meta.url), 'utf8'))![0]);
+    expect(await entered()).toBe(addCivilDays(today, -3));
     // Entrada tardia no período: a aprovada continua como está, e a nova a retifica.
     await include('Célia Fictícia', addCivilDays(today, -5), secretProcess);
     expect((await reports.list(lead, 'lead', listId)).reports[0]).toMatchObject({ version: 3, outdated: true });
@@ -115,6 +121,11 @@ integration('relação em PDF das listas de controle', { timeout: 60_000 }, () =
 
   it('trocar o destinatário ou as colunas invalida a pendente e não toca na aprovada', async () => {
     const [pending] = (await reports.list(lead, 'lead', listId)).reports;
+    // O processo passou a sigiloso depois do preparo: o PDF é o mesmo, mas quem confere precisa do aviso.
+    await pool.execute('UPDATE law_processes SET confidentiality_level = 3 WHERE process_id = ?', [ids[cnj]!]);
+    await expect(approve(pending!)).rejects.toBeInstanceOf(ControlReportOutdatedError);
+    await pool.execute('UPDATE law_processes SET confidentiality_level = 0 WHERE process_id = ?', [ids[cnj]!]);
+    expect((await reports.list(lead, 'lead', listId)).reports[0]!.outdated).toBe(false);
     const list = (await lists.lists(lead, 'lead')).find((item) => item.id === listId)!;
     await lists.save(lead, 'lead', { ...input, fields: list.fields, report: { recipient: 'Outro órgão', day: 5, columns: ['cnj'] } }, listId);
     await expect(approve(pending!)).rejects.toBeInstanceOf(ControlReportOutdatedError);
