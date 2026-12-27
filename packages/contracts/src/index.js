@@ -2372,12 +2372,18 @@ export const LAW_CONTROL_LIST_TEMPLATES = Object.freeze([
   }),
 ]);
 /** Colunas fixas que a relação em PDF pode trazer. As próprias da lista entram pelo id. */
-export const LAW_CONTROL_REPORT_COLUMNS = Object.freeze(['cnj', 'person', 'entered', 'reason', 'closing']);
-export const LAW_CONTROL_REPORT_COLUMN_LABELS = Object.freeze({ cnj: 'Processo', person: 'Pessoa', entered: 'Data-base', reason: 'Motivo da inclusão', closing: 'Encerramento' });
+export const LAW_CONTROL_REPORT_COLUMNS = Object.freeze(['cnj', 'person', 'accused', 'victim', 'entered', 'reason', 'closing']);
+export const LAW_CONTROL_REPORT_COLUMN_LABELS = Object.freeze({ cnj: 'Processo', person: 'Pessoa', accused: 'Réu: nome, CPF, telefone e endereço', victim: 'Vítima: nome, CPF, telefone e endereço', entered: 'Data-base', reason: 'Motivo da inclusão', closing: 'Encerramento' });
 export const LAW_CONTROL_REPORT_STATUS_LABELS = Object.freeze({ pending: 'Aguarda conferência', returned: 'Devolvida', replaced: 'Substituída', approved: 'Aprovada' });
+export const LAW_CONTROL_REPORT_DELIVERY_LABELS = Object.freeze({ queued: 'Envio em andamento', sending: 'Envio em andamento', sent: 'Enviada', failed: 'Não enviada', unknown: 'Envio não confirmado' });
+/** Meses de guarda do PDF aprovado, contados do envio ou, sem envio, da aprovação (Jorge, 27/12/2026). */
+export const LAW_CONTROL_REPORT_KEEP_MONTHS = 3;
+/** Um só endereço, sem nome, espaço ou quebra de linha. */
+export const LAW_CONTROL_REPORT_EMAIL_PATTERN = '^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\\.)+[A-Za-z]{2,24}$';
+const reportEmail = { type: ['string', 'null'], maxLength: 254, pattern: LAW_CONTROL_REPORT_EMAIL_PATTERN };
 const controlReportConfig = {
   type: ['object', 'null'], additionalProperties: false, required: ['recipient', 'day', 'columns'], properties: {
-    recipient: customText(120), day: { type: ['integer', 'null'], minimum: 1, maximum: 28 },
+    recipient: customText(120), email: reportEmail, day: { type: ['integer', 'null'], minimum: 1, maximum: 28 },
     columns: { type: 'array', minItems: 1, maxItems: LAW_CONTROL_LIST_MAX_FIELDS + LAW_CONTROL_REPORT_COLUMNS.length, uniqueItems: true, items: { type: 'string', pattern: '^[a-z0-9]{3,8}$' } } },
 };
 const controlListFieldInput = {
@@ -2431,19 +2437,25 @@ export const lawControlListRecordCloseSchema = {
   type: 'object', additionalProperties: false, required: ['closedOn', 'reason'], properties: { closedOn: civilDateSchema, reason: customText(80) },
 };
 export const lawControlReportInputSchema = { type: 'object', additionalProperties: false, required: ['from', 'to'], properties: { from: civilDateSchema, to: civilDateSchema } };
-export const lawControlReportApprovalSchema = { type: 'object', additionalProperties: false, required: ['pdfHash'], properties: { pdfHash: { type: 'string', pattern: '^[0-9a-f]{64}$' } } };
+export const lawControlReportApprovalSchema = { type: 'object', additionalProperties: false, required: ['pdfHash'], properties: { pdfHash: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+  /** O que a tela mostrou a quem aprovou: se a aprovação envia o e-mail. Ausente: não envia. */
+  send: { type: 'boolean' } } };
+export const lawControlReportSendSchema = { type: 'object', additionalProperties: false, required: ['pdfHash'], properties: { pdfHash: { type: 'string', pattern: '^[0-9a-f]{64}$' } } };
 export const lawControlReportReturnSchema = { type: 'object', additionalProperties: false, required: ['reason'], properties: { reason: customText(300) } };
 export const lawControlReportSchema = {
   type: 'object', additionalProperties: false,
-  required: ['id', 'from', 'to', 'monthly', 'version', 'rectifies', 'status', 'latest', 'outdated', 'recipient', 'columns', 'records', 'restricted', 'pdfHash', 'preparedBy', 'preparedAt', 'decidedBy', 'decidedAt', 'returnReason'],
+  required: ['id', 'from', 'to', 'monthly', 'version', 'rectifies', 'status', 'latest', 'outdated', 'recipient', 'columns', 'records', 'restricted', 'pdfHash', 'preparedBy', 'preparedAt', 'decidedBy', 'decidedAt', 'returnReason', 'email', 'delivery', 'expiredAt'],
   properties: {
     id: { type: 'string' }, from: civilDateSchema, to: civilDateSchema, monthly: { type: 'boolean' }, version: { type: 'integer' }, rectifies: nullableOf({ type: 'integer' }),
     status: { type: 'string', enum: ['pending', 'returned', 'replaced', 'approved'] }, latest: { type: 'boolean' }, outdated: { type: 'boolean' }, recipient: { type: 'string' }, columns: { type: 'array', items: { type: 'string' } },
     records: { type: 'integer' }, restricted: { type: 'integer' }, pdfHash: nullableOf({ type: 'string' }), preparedBy: { type: 'string' }, preparedAt: { type: 'string', format: 'date-time' },
     decidedBy: nullableOf({ type: 'string' }), decidedAt: nullableOf({ type: 'string', format: 'date-time' }), returnReason: nullableOf({ type: 'string' }),
+    email: nullableOf({ type: 'string' }), expiredAt: nullableOf({ type: 'string', format: 'date-time' }),
+    delivery: nullableOf({ type: 'object', additionalProperties: false, required: ['status', 'sentAt', 'code'], properties: {
+      status: { type: 'string', enum: ['queued', 'sending', 'sent', 'failed', 'unknown'] }, sentAt: nullableOf({ type: 'string', format: 'date-time' }), code: nullableOf({ type: 'string' }) } }),
   },
 };
-export const lawControlReportsSchema = { type: 'object', additionalProperties: false, required: ['today', 'reports'], properties: { today: civilDateSchema, reports: { type: 'array', items: lawControlReportSchema } } };
+export const lawControlReportsSchema = { type: 'object', additionalProperties: false, required: ['today', 'sender', 'reports'], properties: { today: civilDateSchema, sender: nullableOf({ type: 'string' }), reports: { type: 'array', items: lawControlReportSchema } } };
 export const lawControlListRecordRenewSchema = { type: 'object', additionalProperties: false, required: ['decidedOn'], properties: { decidedOn: civilDateSchema } };
 /** As propriedades ficam fora da condição, como em lawControlEntrySchema. */
 export const lawControlReviewDecisionSchema = {

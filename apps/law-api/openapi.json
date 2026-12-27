@@ -24065,6 +24065,14 @@
                                 "maxLength": 120,
                                 "pattern": "\\S"
                               },
+                              "email": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 254,
+                                "pattern": "^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\\.)+[A-Za-z]{2,24}$"
+                              },
                               "day": {
                                 "type": [
                                   "integer",
@@ -24076,7 +24084,7 @@
                               "columns": {
                                 "type": "array",
                                 "minItems": 1,
-                                "maxItems": 13,
+                                "maxItems": 15,
                                 "uniqueItems": true,
                                 "items": {
                                   "type": "string",
@@ -24317,6 +24325,14 @@
                         "maxLength": 120,
                         "pattern": "\\S"
                       },
+                      "email": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 254,
+                        "pattern": "^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\\.)+[A-Za-z]{2,24}$"
+                      },
                       "day": {
                         "type": [
                           "integer",
@@ -24328,7 +24344,7 @@
                       "columns": {
                         "type": "array",
                         "minItems": 1,
-                        "maxItems": 13,
+                        "maxItems": 15,
                         "uniqueItems": true,
                         "items": {
                           "type": "string",
@@ -24453,6 +24469,14 @@
                           "maxLength": 120,
                           "pattern": "\\S"
                         },
+                        "email": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 254,
+                          "pattern": "^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\\.)+[A-Za-z]{2,24}$"
+                        },
                         "day": {
                           "type": [
                             "integer",
@@ -24464,7 +24488,7 @@
                         "columns": {
                           "type": "array",
                           "minItems": 1,
-                          "maxItems": 13,
+                          "maxItems": 15,
                           "uniqueItems": true,
                           "items": {
                             "type": "string",
@@ -24704,6 +24728,14 @@
                         "maxLength": 120,
                         "pattern": "\\S"
                       },
+                      "email": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 254,
+                        "pattern": "^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\\.)+[A-Za-z]{2,24}$"
+                      },
                       "day": {
                         "type": [
                           "integer",
@@ -24715,7 +24747,7 @@
                       "columns": {
                         "type": "array",
                         "minItems": 1,
-                        "maxItems": 13,
+                        "maxItems": 15,
                         "uniqueItems": true,
                         "items": {
                           "type": "string",
@@ -24852,6 +24884,14 @@
                           "maxLength": 120,
                           "pattern": "\\S"
                         },
+                        "email": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 254,
+                          "pattern": "^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\\.)+[A-Za-z]{2,24}$"
+                        },
                         "day": {
                           "type": [
                             "integer",
@@ -24863,7 +24903,7 @@
                         "columns": {
                           "type": "array",
                           "minItems": 1,
-                          "maxItems": 13,
+                          "maxItems": 15,
                           "uniqueItems": true,
                           "items": {
                             "type": "string",
@@ -25073,6 +25113,14 @@
                           "maxLength": 120,
                           "pattern": "\\S"
                         },
+                        "email": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 254,
+                          "pattern": "^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\\.)+[A-Za-z]{2,24}$"
+                        },
                         "day": {
                           "type": [
                             "integer",
@@ -25084,7 +25132,7 @@
                         "columns": {
                           "type": "array",
                           "minItems": 1,
-                          "maxItems": 13,
+                          "maxItems": 15,
                           "uniqueItems": true,
                           "items": {
                             "type": "string",
@@ -25294,6 +25342,14 @@
                           "maxLength": 120,
                           "pattern": "\\S"
                         },
+                        "email": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "maxLength": 254,
+                          "pattern": "^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\\.)+[A-Za-z]{2,24}$"
+                        },
                         "day": {
                           "type": [
                             "integer",
@@ -25305,7 +25361,7 @@
                         "columns": {
                           "type": "array",
                           "minItems": 1,
-                          "maxItems": 13,
+                          "maxItems": 15,
                           "uniqueItems": true,
                           "items": {
                             "type": "string",
@@ -25570,6 +25626,14 @@
                               "maxLength": 120,
                               "pattern": "\\S"
                             },
+                            "email": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 254,
+                              "pattern": "^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\\.)+[A-Za-z]{2,24}$"
+                            },
                             "day": {
                               "type": [
                                 "integer",
@@ -25581,7 +25645,7 @@
                             "columns": {
                               "type": "array",
                               "minItems": 1,
-                              "maxItems": 13,
+                              "maxItems": 15,
                               "uniqueItems": true,
                               "items": {
                                 "type": "string",
@@ -26145,6 +26209,14 @@
                               "maxLength": 120,
                               "pattern": "\\S"
                             },
+                            "email": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "maxLength": 254,
+                              "pattern": "^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\\.)+[A-Za-z]{2,24}$"
+                            },
                             "day": {
                               "type": [
                                 "integer",
@@ -26156,7 +26228,7 @@
                             "columns": {
                               "type": "array",
                               "minItems": 1,
-                              "maxItems": 13,
+                              "maxItems": 15,
                               "uniqueItems": true,
                               "items": {
                                 "type": "string",
@@ -27226,12 +27298,23 @@
                   "additionalProperties": false,
                   "required": [
                     "today",
+                    "sender",
                     "reports"
                   ],
                   "properties": {
                     "today": {
                       "type": "string",
                       "format": "date"
+                    },
+                    "sender": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "reports": {
                       "type": "array",
@@ -27257,7 +27340,10 @@
                           "preparedAt",
                           "decidedBy",
                           "decidedAt",
-                          "returnReason"
+                          "returnReason",
+                          "email",
+                          "delivery",
+                          "expiredAt"
                         ],
                         "properties": {
                           "id": {
@@ -27364,6 +27450,76 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "email": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "expiredAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "delivery": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "status",
+                                  "sentAt",
+                                  "code"
+                                ],
+                                "properties": {
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "queued",
+                                      "sending",
+                                      "sent",
+                                      "failed",
+                                      "unknown"
+                                    ]
+                                  },
+                                  "sentAt": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "format": "date-time"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "code": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         }
                       }
@@ -27443,7 +27599,10 @@
                     "preparedAt",
                     "decidedBy",
                     "decidedAt",
-                    "returnReason"
+                    "returnReason",
+                    "email",
+                    "delivery",
+                    "expiredAt"
                   ],
                   "properties": {
                     "id": {
@@ -27550,6 +27709,76 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "email": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "expiredAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "delivery": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "status",
+                            "sentAt",
+                            "code"
+                          ],
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "queued",
+                                "sending",
+                                "sent",
+                                "failed",
+                                "unknown"
+                              ]
+                            },
+                            "sentAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "code": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -27594,6 +27823,272 @@
       }
     },
     "/control-lists/{listId}/reports/{reportId}/approve": {
+      "post": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "pdfHash"
+                ],
+                "properties": {
+                  "pdfHash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "send": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "reportId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "from",
+                    "to",
+                    "monthly",
+                    "version",
+                    "rectifies",
+                    "status",
+                    "latest",
+                    "outdated",
+                    "recipient",
+                    "columns",
+                    "records",
+                    "restricted",
+                    "pdfHash",
+                    "preparedBy",
+                    "preparedAt",
+                    "decidedBy",
+                    "decidedAt",
+                    "returnReason",
+                    "email",
+                    "delivery",
+                    "expiredAt"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "from": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "monthly": {
+                      "type": "boolean"
+                    },
+                    "version": {
+                      "type": "integer"
+                    },
+                    "rectifies": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "returned",
+                        "replaced",
+                        "approved"
+                      ]
+                    },
+                    "latest": {
+                      "type": "boolean"
+                    },
+                    "outdated": {
+                      "type": "boolean"
+                    },
+                    "recipient": {
+                      "type": "string"
+                    },
+                    "columns": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "records": {
+                      "type": "integer"
+                    },
+                    "restricted": {
+                      "type": "integer"
+                    },
+                    "pdfHash": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "preparedBy": {
+                      "type": "string"
+                    },
+                    "preparedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "decidedBy": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "decidedAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "returnReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "email": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "expiredAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "delivery": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "status",
+                            "sentAt",
+                            "code"
+                          ],
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "queued",
+                                "sending",
+                                "sent",
+                                "failed",
+                                "unknown"
+                              ]
+                            },
+                            "sentAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "code": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-lists/{listId}/reports/{reportId}/send": {
       "post": {
         "tags": [
           "Listas de controle"
@@ -27667,7 +28162,10 @@
                     "preparedAt",
                     "decidedBy",
                     "decidedAt",
-                    "returnReason"
+                    "returnReason",
+                    "email",
+                    "delivery",
+                    "expiredAt"
                   ],
                   "properties": {
                     "id": {
@@ -27769,6 +28267,76 @@
                       "anyOf": [
                         {
                           "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "email": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "expiredAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "delivery": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "status",
+                            "sentAt",
+                            "code"
+                          ],
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "queued",
+                                "sending",
+                                "sent",
+                                "failed",
+                                "unknown"
+                              ]
+                            },
+                            "sentAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "code": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
                         },
                         {
                           "type": "null"
@@ -27859,7 +28427,10 @@
                     "preparedAt",
                     "decidedBy",
                     "decidedAt",
-                    "returnReason"
+                    "returnReason",
+                    "email",
+                    "delivery",
+                    "expiredAt"
                   ],
                   "properties": {
                     "id": {
@@ -27961,6 +28532,76 @@
                       "anyOf": [
                         {
                           "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "email": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "expiredAt": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "delivery": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "status",
+                            "sentAt",
+                            "code"
+                          ],
+                          "properties": {
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "queued",
+                                "sending",
+                                "sent",
+                                "failed",
+                                "unknown"
+                              ]
+                            },
+                            "sentAt": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "code": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          }
                         },
                         {
                           "type": "null"

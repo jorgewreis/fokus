@@ -67,7 +67,7 @@ const VERBS: Record<string, string> = {
   replaced: 'substituiu', initialized: 'iniciou', migrated: 'migrou', migrated_template: 'migrou', started: 'iniciou', applied: 'aplicou',
   renamed: 'renomeou', reused: 'reaproveitou', recorded: 'registrou', compliance_recorded: 'registrou o cumprimento de',
   compliance_closed: 'encerrou o cumprimento de', closed: 'encerrou', restored: 'reativou', record_included: 'incluiu', record_updated: 'alterou', record_closed: 'encerrou', record_renewed: 'prorrogou',
-  prepared: 'preparou', opened: 'abriu', approved: 'aprovou', returned: 'devolveu',
+  prepared: 'preparou', opened: 'abriu', approved: 'aprovou', returned: 'devolveu', send_requested: 'mandou enviar', send_failed: 'não conseguiu enviar', send_unconfirmed: 'não confirmou o envio de', expired: 'apagou, ao fim da guarda, o arquivo de',
   priority_applied: 'atualizou, pela situação dos réus, as prioridades de', priority_removed: 'atualizou, pela situação dos réus, as prioridades de', stage_changed: 'mudou a etapa de', model_stage_changed: 'mudou a etapa de',
   stage_added: 'incluiu uma etapa em', stage_renamed: 'renomeou uma etapa de', transitions_replaced: 'redefiniu as transições de',
   custom_field_created: 'criou um campo em', custom_field_archived: 'arquivou um campo de', item_type_created: 'criou um tipo em',

@@ -41,9 +41,13 @@ A tarefa de revisão só é concluída com a decisão e a data dela: **prorrogar
 
 **Relação em PDF.** A lista de registros próprios pode gerar uma relação para um destinatário, como o Cejusc. A configuração define o nome dele, o que o PDF mostra e, se for o caso, o dia do mês em que o sistema prepara a do mês anterior e avisa quem confere. Em **Relações em PDF**, na própria lista, a relação também é preparada para qualquer período de até um ano. Entram os registros cuja data-base de entrada está no período, inclusive os já encerrados; a prorrogação não muda essa data. Mês sem registros gera relação negativa.
 
-Só chefia e magistrada preparam, abrem e conferem, porque a relação reúne processos de qualquer grau de sigilo; a tela avisa quando há processo de grau 2 a 5. É preciso abrir o PDF para aprovar, e a aprovação vale para aquele arquivo. Quem encontra erro devolve com o motivo ou corrige o registro. Se um registro ou a configuração mudar antes da aprovação, a versão perde a validade, e outra é preparada. Depois da aprovação, a correção gera uma relação retificadora, e a aprovada continua guardada. A versão devolvida ou substituída perde o arquivo. Sem conferência, o aviso se repete a cada sete dias. Preparo, abertura, aprovação e devolução ficam na Auditoria, sem nomes.
+Só chefia e magistrada preparam, abrem e conferem, porque a relação reúne processos de qualquer grau de sigilo; a tela avisa quando há processo ou pessoa de grau 2 a 5. É preciso abrir o PDF para aprovar, e a aprovação vale para aquele arquivo. Quem encontra erro devolve com o motivo ou corrige o registro. Se um registro ou a configuração mudar antes da aprovação, a versão perde a validade, e outra é preparada. Depois da aprovação, a correção gera uma relação retificadora, e a aprovada continua no histórico. A versão devolvida ou substituída perde o arquivo. Sem conferência, o aviso se repete a cada sete dias. Preparo, abertura, aprovação e devolução ficam na Auditoria, sem nomes.
 
-**O sistema não envia a relação.** Depois de aprovada, o PDF é encaminhado pelo meio usado hoje. Ainda não há prazo de guarda definido para as relações aprovadas.
+**Réu e vítima no PDF.** As colunas **Réu** e **Vítima** mostram nome, CPF, telefone principal e primeiro endereço do cadastro da pessoa. Se a pessoa do registro é a vítima, só ela aparece nessa coluna, e não as outras vítimas do processo; o mesmo vale para o réu. O que falta no cadastro sai como não informado. Mudança nesses dados antes da aprovação invalida a versão; depois dela, só a troca de nome, de pessoa ou de outra coluna pede retificação.
+
+**Envio por e-mail.** Com o endereço do destinatário preenchido na configuração da lista e o e-mail ligado no servidor, a aprovação envia o PDF conferido. A tela mostra o remetente e o destinatário antes de aprovar, e avisa quando o endereço não termina em `.jus.br`. O texto do e-mail não traz nome, número de processo nem o nome da lista. Cada relação sai uma única vez. Se a conexão falhar, o sistema tenta de novo até quatro vezes. Quando não é possível saber se a mensagem saiu, ele não repete: avisa quem confere, que pergunta ao destinatário e decide em **Enviar de novo**. Sem endereço, ou com o e-mail desligado, a aprovação não envia nada, e o PDF é encaminhado pelo meio usado hoje.
+
+**Guarda.** O PDF aprovado é apagado três meses depois do envio ou, se não houve envio, da aprovação. Continuam guardados o período, a versão, a quantidade de registros, quem aprovou e quando foi enviada. As cópias de segurança do banco mantêm o arquivo até vencerem no próprio prazo.
 
 ## Relatórios
 A Central analítica: tarefas por situação do prazo em cada grupo, evolução das vencidas e proporção no prazo, com **Exportar CSV auditado**. Mostra somente itens visíveis ao perfil.
@@ -71,7 +75,7 @@ Só a tarefa marcada **É assinatura** oferece a etapa de assinatura; nas demais
 | Indicar ou trocar responsável | `work.assign` |
 | Consultar as listas de controle | `work.read`, `process.read` e `person.read` |
 | Incluir, alterar, prorrogar e encerrar registro de lista | `work.update`, `process.read` e `person.read` |
-| Preparar, abrir e conferir relações em PDF | `work.control_report.approve`, `process.read`, `person.read` e perfil Magistrada ou Chefia |
+| Preparar, abrir, conferir e enviar relações em PDF | `work.control_report.approve`, `process.read`, `person.read` e perfil Magistrada ou Chefia |
 | Criar, alterar e arquivar listas | `work.catalog.manage`, `process.read` e `person.read` |
 | Gerir modelos, numeração e atos | `work.catalog.manage` |
 

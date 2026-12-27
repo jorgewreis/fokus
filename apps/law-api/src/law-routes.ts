@@ -93,7 +93,7 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   registerDocumentNumberRoutes(app, database);
   registerControlListRoutes(app, database, deps.openReviews);
   registerControlReviewRoutes(app, database);
-  registerControlReportRoutes(app, database);
+  registerControlReportRoutes(app, database, cpfIdentitySecret);
   registerComplianceRoutes(app, database);
   registerHierarchyRuleRoutes(app, database);
   registerTaskModelRoutes(app, database);

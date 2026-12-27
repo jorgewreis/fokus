@@ -60,7 +60,7 @@ integration('relação em PDF das listas de controle', { timeout: 60_000 }, () =
     const report = { recipient: 'Cejusc', day: null, columns: ['person', 'cnj'] };
     await expect(lists.save(lead, 'lead', { ...input, fields: [{ id: noted, label: 'Observação', type: 'text' }], report: { ...report, columns: ['cnj', 'ffffffff'] } }, listId)).rejects.toBeInstanceOf(ControlListInvalidError);
     const saved = await lists.save(lead, 'lead', { ...input, fields: [{ id: noted, label: 'Observação', type: 'text' }], report }, listId);
-    expect(saved.report).toEqual({ recipient: 'Cejusc', day: null, columns: ['cnj', 'person'] });
+    expect(saved.report).toEqual({ recipient: 'Cejusc', email: null, day: null, columns: ['cnj', 'person'] });
     for (const range of [{ from: today, to: addCivilDays(today, 1) }, { from: today, to: period.from }, { from: addCivilDays(today, -400), to: today }, { from: '2026-02-30', to: today }]) await expect(prepare(range)).rejects.toBeInstanceOf(ControlReportPeriodError);
     for (const role of ['server', 'administrator'] as const) {
       await expect(reports.prepare(lead, role, listId, period)).rejects.toBeInstanceOf(ControlReportForbiddenError);
@@ -132,13 +132,13 @@ integration('relação em PDF das listas de controle', { timeout: 60_000 }, () =
     const older = (await reports.list(lead, 'lead', listId)).reports;
     expect(older.map(({ version, status }) => [version, status])).toEqual([[4, 'pending'], [3, 'approved'], [2, 'returned'], [1, 'replaced']]);
     // Retirar a coluna da lista a retira da relação.
-    expect((await lists.save(lead, 'lead', { ...input, fields: [], report: { recipient: 'Cejusc', day: 5, columns: ['cnj', noted] } }, listId)).report).toEqual({ recipient: 'Cejusc', day: 5, columns: ['cnj'] });
+    expect((await lists.save(lead, 'lead', { ...input, fields: [], report: { recipient: 'Cejusc', day: 5, columns: ['cnj', noted] } }, listId)).report).toEqual({ recipient: 'Cejusc', email: null, day: 5, columns: ['cnj'] });
   });
 
   it('prepara sozinha a do mês anterior, uma vez, e avisa só quem pode conferir', async () => {
     const authorization = new AuthorizationService(pool, 'sem-cpf-neste-teste');
     const nextMonth = addCivilDays(`${today.slice(0, 7)}-28`, 10).slice(0, 7);
-    const at = (day: string) => new ControlReportRoutine(pool, authorization, () => new Date(`${nextMonth}-${day}T15:00:00Z`));
+    const at = (day: string) => new ControlReportRoutine(pool, authorization, {}, () => new Date(`${nextMonth}-${day}T15:00:00Z`));
     expect(await new ControlReportRoutine(pool, authorization).run()).toBe(0);
     expect(await at('04').run()).toBe(0);
     expect(await at('05').run()).toBe(1);

@@ -1,4 +1,5 @@
 import PDFDocument from 'pdfkit';
+import { PARTY_BREAK } from './control-report-parties.js';
 
 /** O que a relação mostra. Só o que a lista escolheu entra em `columns` e `rows`; o resto não chega ao arquivo. */
 export type ControlReportDocument = {
@@ -8,6 +9,7 @@ export type ControlReportDocument = {
 
 const MARGIN = 48;
 const FOOTER = 28;
+const PADDING = 5;
 const INK = '#1d1b20';
 const SOFT = '#55525c';
 const LINE = '#c9c6cf';
@@ -28,15 +30,123 @@ export function printable(value: string): string {
   }).join('');
 }
 
+/** Quebra o texto em linhas que cabem em `width`, sem perder nenhuma letra. */
+export function wrapped(value: string, width: number, measure: (text: string) => number): string {
+  return value.split('\n').flatMap((paragraph) => {
+    const lines: string[] = [];
+    let line = '';
+    for (const word of printable(paragraph).split(' ')) {
+      const joined = line ? `${line} ${word}` : word;
+      if (measure(joined) <= width) { line = joined; continue; }
+      if (line) lines.push(line);
+      line = '';
+      // Palavra maior que a coluna: parte onde couber.
+      for (const char of word) {
+        if (line && measure(line + char) > width) { lines.push(line); line = ''; }
+        line += char;
+      }
+    }
+    return [...lines, line];
+  }).join('\n');
+}
+/** Colunas com nome, documento e contatos: pedem a folha deitada. */
+const WIDE = ['accused', 'victim'];
+
+/** Um texto não cabe numa página com as colunas escolhidas. */
+export class ControlReportLayoutError extends Error {}
+
+/**
+ * As linhas da tabela, com o número do registro. O registro com pessoas demais para uma página continua na linha seguinte, que repete o processo.
+ * `fits` diz se o texto cabe na coluna.
+ */
+export function tableRows(columns: ControlReportDocument['columns'], rows: ControlReportDocument['rows'], fits: (text: string, column: number) => boolean): string[][] {
+  return rows.flatMap((row, index) => {
+    const cells = row.map((cell, column) => {
+      if (!WIDE.includes(columns[column]!.key)) return [cell];
+      const parts: string[] = [];
+      for (const person of cell.split(PARTY_BREAK)) {
+        const joined = parts.length ? `${parts.at(-1)!}${PARTY_BREAK}${person}` : person;
+        if (parts.length && fits(joined, column)) parts[parts.length - 1] = joined;
+        else parts.push(person);
+      }
+      return parts;
+    });
+    if (cells.some((parts, column) => parts.some((part) => !fits(part, column)))) throw new ControlReportLayoutError();
+    return Array.from({ length: Math.max(1, ...cells.map((parts) => parts.length)) }, (_, part) => [part ? `${index + 1} (cont.)` : String(index + 1),
+      ...cells.map((parts, column) => parts[part] ?? (columns[column]!.key === 'cnj' ? parts[0]! : ''))]);
+  });
+}
+
 /** Título do documento, também usado pela tela e pelo nome do arquivo. */
 export const reportTitle = (document: Pick<ControlReportDocument, 'monthly' | 'rectifies'>): string =>
   `Relação ${document.rectifies === null ? '' : 'retificadora '}${document.monthly ? 'mensal' : 'do período'}`;
 
+const wholeMonth = (from: string, to: string) => from.endsWith('-01') && new Date(Date.UTC(Number(from.slice(0, 4)), Number(from.slice(5, 7)), 0)).toISOString().slice(0, 10) === to;
+/** Só letras sem acento no nome do arquivo; o nome da lista fica de fora, porque pode dizer do que se trata. */
+export function reportFileName({ from, to, version, rectifies }: Pick<ControlReportDocument, 'from' | 'to' | 'version' | 'rectifies'>): string {
+  const monthly = wholeMonth(from, to);
+  const name = reportTitle({ monthly, rectifies }).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ /g, '-');
+  return `${name}-${monthly ? from.slice(0, 7) : `${from}-a-${to}`}-v${version}.pdf`;
+}
+
+type Doc = InstanceType<typeof PDFDocument>;
+
+/** A tabela é desenhada linha a linha: a do PDFKit corta o fim do texto de algumas células e não avisa. O cabeçalho se repete em cada página. */
+function drawTable(doc: Doc, { columns, rows }: ControlReportDocument, root: PDFKit.PDFStructureElement): void {
+  const keys = columns.map((column) => column.key);
+  const width = doc.page.width - 2 * MARGIN;
+  // Processo e datas têm largura fixa; o resto divide a sobra, com o dobro para réu e vítima. Sem coluna de texto, a última ocupa a sobra.
+  const share = (key: string) => (FIXED_WIDTH[key] ? 0 : WIDE.includes(key) ? 2 : 1);
+  const number = keys.some((key) => WIDE.includes(key)) ? 40 : 28;
+  const free = width - number - keys.reduce((total, key) => total + (FIXED_WIDTH[key] ?? 0), 0);
+  const shares = keys.reduce((total, key) => total + share(key), 0);
+  const widths = [number, ...keys.map((key, index) => (FIXED_WIDTH[key] ?? (free * share(key)) / shares) + (shares === 0 && index === keys.length - 1 ? free : 0))];
+  const bold = (header: boolean) => doc.font(header ? 'Helvetica-Bold' : 'Helvetica').fontSize(9);
+  const linesOf = (text: string, column: number, header = false) => { bold(header); return wrapped(text, widths[column]! - 2 * PADDING, (part) => doc.widthOfString(part)).split('\n'); };
+  const lineHeight = Math.max(bold(true).currentLineHeight(true), bold(false).currentLineHeight(true));
+  const heightOf = (cells: readonly string[][]) => Math.max(...cells.map((lines) => lines.length)) * lineHeight + 2 * PADDING;
+  const bottom = doc.page.height - doc.page.margins.bottom;
+  const header = ['Nº', ...columns.map((column) => column.label)].map((label, column) => linesOf(label, column, true));
+  const room = bottom - MARGIN - heightOf(header);
+  const body = tableRows(columns, rows, (text, column) => heightOf([linesOf(text, column + 1)]) <= room);
+
+  const table = doc.struct('Table');
+  root.add(table);
+  let y = doc.y;
+  const draw = (cells: readonly string[][], head: boolean) => {
+    const height = heightOf(cells);
+    const line = doc.struct('TR');
+    table.add(line);
+    let x = MARGIN;
+    cells.forEach((lines, column) => {
+      const left = x + PADDING;
+      line.add(doc.struct(head ? 'TH' : 'TD', {}, () => {
+        bold(head).fillColor(INK);
+        // O espaço no fim separa as linhas na leitura em voz alta e na cópia.
+        lines.forEach((text, index) => { doc.text(`${text} `, left, y + PADDING + index * lineHeight, { lineBreak: false }); });
+      }));
+      x += widths[column]!;
+    });
+    line.end();
+    y += height;
+    doc.markContent('Artifact', { type: 'Layout' });
+    doc.moveTo(MARGIN, y).lineTo(MARGIN + width, y).lineWidth(head ? 1 : 0.5).strokeColor(head ? SOFT : LINE).stroke();
+    doc.endMarkedContent();
+  };
+  // Relação que começa no fim da página: o cabeçalho nunca fica sozinho.
+  body.forEach((row, index) => {
+    const cells = row.map((text, column) => linesOf(text, column));
+    if (y + heightOf(cells) + (index === 0 ? heightOf(header) : 0) > bottom) { doc.addPage(); y = MARGIN; draw(header, true); } else if (index === 0) draw(header, true);
+    draw(cells, false);
+  });
+  table.end();
+}
+
 /** Monta o arquivo inteiro na memória. Uma relação tem no máximo algumas dezenas de páginas. */
-export function renderControlReport(document: ControlReportDocument): Promise<Buffer> {
+export async function renderControlReport(document: ControlReportDocument): Promise<Buffer> {
   const title = `${reportTitle(document)}: ${document.listName}`;
   const doc = new PDFDocument({
-    size: 'A4', layout: document.columns.length > 4 ? 'landscape' : 'portrait', margins: { top: MARGIN, left: MARGIN, right: MARGIN, bottom: MARGIN + FOOTER }, bufferPages: true,
+    size: 'A4', layout: document.columns.length > 4 || document.columns.some((column) => WIDE.includes(column.key)) ? 'landscape' : 'portrait', margins: { top: MARGIN, left: MARGIN, right: MARGIN, bottom: MARGIN + FOOTER }, bufferPages: true,
     pdfVersion: '1.7', tagged: true, displayTitle: true, lang: 'pt-BR', info: { Title: printable(title), Author: printable(document.unitName), CreationDate: document.preparedAt, ModDate: document.preparedAt },
   });
   const chunks: Buffer[] = [];
@@ -59,20 +169,7 @@ export function renderControlReport(document: ControlReportDocument): Promise<Bu
   write('P', `Total: ${document.rows.length} ${document.rows.length === 1 ? 'registro' : 'registros'}. Versão ${document.version}${document.rectifies === null ? '' : `, que retifica a versão ${document.rectifies}`}.`, 10.5);
   doc.moveDown(1);
   if (document.rows.length === 0) write('P', 'Nenhum registro no período.', 11, INK, 'Helvetica-Bold');
-  else {
-    const table = doc.struct('Table');
-    root.add(table);
-    const widths: (number | '*')[] = [28, ...document.columns.map((column) => FIXED_WIDTH[column.key] ?? '*')];
-    // Só colunas de largura fixa: a última ocupa o que sobra, para a tabela ir de margem a margem.
-    if (!widths.includes('*')) widths[widths.length - 1] = '*';
-    const cell = { padding: 5, border: [0, 0, 0.5, 0], borderColor: LINE, align: { x: 'left', y: 'top' } } as const;
-    doc.font('Helvetica').fontSize(9).fillColor(INK);
-    doc.table({
-      position: { x: MARGIN, y: doc.y }, maxWidth: width, columnStyles: widths, headerRows: 1, defaultStyle: cell, structParent: table,
-      rowStyles: (row: number) => (row === 0 ? { ...cell, font: { src: 'Helvetica-Bold', size: 9 }, border: [0, 0, 1, 0], borderColor: SOFT } : cell),
-      data: [['Nº', ...document.columns.map((column) => printable(column.label))].map((text) => ({ text, type: 'TH' as const })), ...document.rows.map((row, index) => [String(index + 1), ...row.map(printable)])],
-    } as unknown as Parameters<typeof doc.table>[0]);
-  }
+  else drawTable(doc, document, root);
   root.end();
   const prepared = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: document.timeZone }).format(document.preparedAt);
   const { start, count } = doc.bufferedPageRange();
