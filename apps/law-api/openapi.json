@@ -22900,6 +22900,54 @@
                         ]
                       }
                     ]
+                  },
+                  "reviewDecision": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "outcome",
+                      "decidedOn"
+                    ],
+                    "properties": {
+                      "outcome": {
+                        "type": "string",
+                        "enum": [
+                          "renewed",
+                          "closed"
+                        ]
+                      },
+                      "decidedOn": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "reason": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80,
+                        "pattern": "\\S"
+                      }
+                    },
+                    "if": {
+                      "properties": {
+                        "outcome": {
+                          "enum": [
+                            "closed"
+                          ]
+                        }
+                      }
+                    },
+                    "then": {
+                      "required": [
+                        "reason"
+                      ]
+                    },
+                    "else": {
+                      "not": {
+                        "required": [
+                          "reason"
+                        ]
+                      }
+                    }
                   }
                 }
               }
@@ -23872,6 +23920,7 @@
                           "source",
                           "reviewDays",
                           "alertDays",
+                          "reviewSector",
                           "fields",
                           "closeReasons",
                           "archived",
@@ -23915,6 +23964,33 @@
                             "anyOf": [
                               {
                                 "type": "integer"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reviewSector": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "spaceId",
+                                  "id",
+                                  "name"
+                                ],
+                                "properties": {
+                                  "spaceId": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                }
                               },
                               {
                                 "type": "null"
@@ -24111,6 +24187,29 @@
                       "maxLength": 80,
                       "pattern": "\\S"
                     }
+                  },
+                  "reviewSector": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": false,
+                    "required": [
+                      "spaceId",
+                      "id"
+                    ],
+                    "properties": {
+                      "spaceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      }
+                    }
                   }
                 }
               }
@@ -24132,6 +24231,7 @@
                     "source",
                     "reviewDays",
                     "alertDays",
+                    "reviewSector",
                     "fields",
                     "closeReasons",
                     "archived",
@@ -24175,6 +24275,33 @@
                       "anyOf": [
                         {
                           "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reviewSector": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "spaceId",
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "spaceId": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          }
                         },
                         {
                           "type": "null"
@@ -24370,6 +24497,29 @@
                       "maxLength": 80,
                       "pattern": "\\S"
                     }
+                  },
+                  "reviewSector": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "additionalProperties": false,
+                    "required": [
+                      "spaceId",
+                      "id"
+                    ],
+                    "properties": {
+                      "spaceId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      },
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 64
+                      }
+                    }
                   }
                 }
               }
@@ -24403,6 +24553,7 @@
                     "source",
                     "reviewDays",
                     "alertDays",
+                    "reviewSector",
                     "fields",
                     "closeReasons",
                     "archived",
@@ -24446,6 +24597,33 @@
                       "anyOf": [
                         {
                           "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reviewSector": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "spaceId",
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "spaceId": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          }
                         },
                         {
                           "type": "null"
@@ -24557,6 +24735,7 @@
                     "source",
                     "reviewDays",
                     "alertDays",
+                    "reviewSector",
                     "fields",
                     "closeReasons",
                     "archived",
@@ -24600,6 +24779,33 @@
                       "anyOf": [
                         {
                           "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reviewSector": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "spaceId",
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "spaceId": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          }
                         },
                         {
                           "type": "null"
@@ -24711,6 +24917,7 @@
                     "source",
                     "reviewDays",
                     "alertDays",
+                    "reviewSector",
                     "fields",
                     "closeReasons",
                     "archived",
@@ -24754,6 +24961,33 @@
                       "anyOf": [
                         {
                           "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reviewSector": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "spaceId",
+                            "id",
+                            "name"
+                          ],
+                          "properties": {
+                            "spaceId": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          }
                         },
                         {
                           "type": "null"
@@ -24920,6 +25154,7 @@
                         "source",
                         "reviewDays",
                         "alertDays",
+                        "reviewSector",
                         "fields",
                         "closeReasons",
                         "archived",
@@ -24963,6 +25198,33 @@
                           "anyOf": [
                             {
                               "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "reviewSector": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "spaceId",
+                                "id",
+                                "name"
+                              ],
+                              "properties": {
+                                "spaceId": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              }
                             },
                             {
                               "type": "null"
@@ -25122,6 +25384,27 @@
                             "anyOf": [
                               {
                                 "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reviewTaskId": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "reviewBy": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
                               },
                               {
                                 "type": "null"
@@ -25290,6 +25573,27 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "reviewTaskId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reviewBy": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -25386,6 +25690,7 @@
                         "source",
                         "reviewDays",
                         "alertDays",
+                        "reviewSector",
                         "fields",
                         "closeReasons",
                         "archived",
@@ -25429,6 +25734,33 @@
                           "anyOf": [
                             {
                               "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "reviewSector": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "spaceId",
+                                "id",
+                                "name"
+                              ],
+                              "properties": {
+                                "spaceId": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                }
+                              }
                             },
                             {
                               "type": "null"
@@ -25546,7 +25878,9 @@
                                 "type",
                                 "startedOn",
                                 "facility",
-                                "nextReviewOn"
+                                "nextReviewOn",
+                                "reviewTaskId",
+                                "reviewBy"
                               ],
                               "properties": {
                                 "cnj": {
@@ -25598,6 +25932,27 @@
                                   ]
                                 },
                                 "nextReviewOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "reviewTaskId": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "reviewBy": {
                                   "anyOf": [
                                     {
                                       "type": "string",
@@ -25819,6 +26174,27 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "reviewTaskId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reviewBy": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -25963,6 +26339,185 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "reviewTaskId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reviewBy": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/control-lists/{listId}/records/{recordId}/renew": {
+      "post": {
+        "tags": [
+          "Listas de controle"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "decidedOn"
+                ],
+                "properties": {
+                  "decidedOn": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "listId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "recordId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "cnj",
+                    "personId",
+                    "personName",
+                    "baseOn",
+                    "nextReviewOn",
+                    "reason",
+                    "values",
+                    "closedOn",
+                    "closeReason"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "cnj": {
+                      "type": "string"
+                    },
+                    "personId": {
+                      "type": "string"
+                    },
+                    "personName": {
+                      "type": "string"
+                    },
+                    "baseOn": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "nextReviewOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "values": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": [
+                          "string",
+                          "boolean",
+                          "null"
+                        ]
+                      }
+                    },
+                    "closedOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "closeReason": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reviewTaskId": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reviewBy": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -26032,6 +26587,7 @@
                             "enum": [
                               "included",
                               "updated",
+                              "renewed",
                               "closed"
                             ]
                           },
@@ -26081,6 +26637,161 @@
                           }
                         }
                       }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{spaceId}/work-items/{workItemId}/control-review": {
+      "get": {
+        "tags": [
+          "Tarefas"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "spaceId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "workItemId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "review"
+                  ],
+                  "properties": {
+                    "review": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "list",
+                            "kind",
+                            "cnj",
+                            "personName",
+                            "baseOn",
+                            "nextReviewOn",
+                            "today",
+                            "reasons",
+                            "allowed"
+                          ],
+                          "properties": {
+                            "list": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "name",
+                                "reviewDays"
+                              ],
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "reviewDays": {
+                                  "anyOf": [
+                                    {
+                                      "type": "integer"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                }
+                              }
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "record",
+                                "custody"
+                              ]
+                            },
+                            "cnj": {
+                              "type": "string"
+                            },
+                            "personName": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "baseOn": {
+                              "type": "string",
+                              "format": "date"
+                            },
+                            "nextReviewOn": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "format": "date"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "today": {
+                              "type": "string",
+                              "format": "date"
+                            },
+                            "reasons": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "code",
+                                  "label"
+                                ],
+                                "properties": {
+                                  "code": {
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "type": "string"
+                                  }
+                                }
+                              }
+                            },
+                            "allowed": {
+                              "type": "boolean"
+                            }
+                          }
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }

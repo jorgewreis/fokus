@@ -186,7 +186,7 @@ export function TaskBoard({ spaceId, rows, groups = [], stages, canMove, refresh
       setFeedback(boardMoveBlockedClient(row.title, name, row.stage.name));
       return;
     }
-    if (code === 'completed' && !confirmed && (row.numbers || row.controlList)) { setCompletionProblem(null); setCompleting({ row, code }); return; }
+    if (code === 'completed' && !confirmed && (row.numbers || row.controlList || row.controlReview)) { setCompletionProblem(null); setCompleting({ row, code }); return; }
     const retry: BoardMoveRetry = { taskId: row.id, title: shortTaskTitle(row.title), stageCode: code, stageName: name };
     const target = layout.columns.find((column) => column.stage.code === code)?.stage
       ?? row.nextStages.find((stage) => stage.code === code) ?? { code, name };
@@ -200,7 +200,7 @@ export function TaskBoard({ spaceId, rows, groups = [], stages, canMove, refresh
       // The notice goes to the toaster's live region; the board's own region stays for refusals and their retry.
       const origin = row.stage;
       toast({
-        message: `${boardMoveSucceeded(shortTaskTitle(row.title), name).message}${issued ? ` Número gerado: ${issued}.` : ''}${confirmed?.controlEntry && 'personIds' in confirmed.controlEntry ? ` Incluído em ${row.controlList}.` : ''}`,
+        message: `${boardMoveSucceeded(shortTaskTitle(row.title), name).message}${issued ? ` Número gerado: ${issued}.` : ''}${confirmed?.controlEntry && 'personIds' in confirmed.controlEntry ? ` Incluído em ${row.controlList}.` : ''}${confirmed?.reviewDecision ? ` Decisão registrada em ${row.controlReview}.` : ''}`,
         // Undoing is a move back like any other: the server decides whether the stage allows it.
         ...(undoing ? {} : { action: { label: 'Desfazer', run: () => undo.current({ ...row, stage: { ...row.stage, code, name }, nextStages: [origin] }, origin.code) } }),
       });

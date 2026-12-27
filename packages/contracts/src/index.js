@@ -2383,14 +2383,16 @@ export const lawControlListInputSchema = {
     reviewDays: { type: ['integer', 'null'], minimum: 1, maximum: 3650 }, alertDays: { type: ['integer', 'null'], minimum: 0, maximum: 365 },
     fields: { type: 'array', maxItems: LAW_CONTROL_LIST_MAX_FIELDS, items: controlListFieldInput },
     closeReasons: { type: 'array', maxItems: 12, items: customText(80) },
+    reviewSector: { type: ['object', 'null'], additionalProperties: false, required: ['spaceId', 'id'], properties: { spaceId: { type: 'string', minLength: 1, maxLength: 64 }, id: { type: 'string', minLength: 1, maxLength: 64 } } },
   },
 };
 export const lawControlListSchema = {
   type: 'object', additionalProperties: false,
-  required: ['id', 'name', 'description', 'source', 'reviewDays', 'alertDays', 'fields', 'closeReasons', 'archived', 'counts'],
+  required: ['id', 'name', 'description', 'source', 'reviewDays', 'alertDays', 'reviewSector', 'fields', 'closeReasons', 'archived', 'counts'],
   properties: {
     id: { type: 'string' }, name: { type: 'string' }, description: nullableOf({ type: 'string' }), source: { type: 'string', enum: ['manual', 'custody'] },
     reviewDays: nullableOf({ type: 'integer' }), alertDays: nullableOf({ type: 'integer' }),
+    reviewSector: nullableOf({ type: 'object', additionalProperties: false, required: ['spaceId', 'id', 'name'], properties: { spaceId: { type: 'string' }, id: { type: 'string' }, name: { type: 'string' } } }),
     fields: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'label', 'type', 'options'], properties: {
       id: { type: 'string' }, label: { type: 'string' }, type: { type: 'string', enum: LAW_CONTROL_LIST_FIELD_TYPES }, options: { type: 'array', items: { type: 'string' } } } } },
     closeReasons: { type: 'array', items: { type: 'string' } }, archived: { type: 'boolean' },
@@ -2413,22 +2415,35 @@ export const lawControlListRecordUpdateSchema = {
 export const lawControlListRecordCloseSchema = {
   type: 'object', additionalProperties: false, required: ['closedOn', 'reason'], properties: { closedOn: civilDateSchema, reason: customText(80) },
 };
+export const lawControlListRecordRenewSchema = { type: 'object', additionalProperties: false, required: ['decidedOn'], properties: { decidedOn: civilDateSchema } };
+/** As propriedades ficam fora da condição, como em lawControlEntrySchema. */
+export const lawControlReviewDecisionSchema = {
+  type: 'object', additionalProperties: false, required: ['outcome', 'decidedOn'],
+  properties: { outcome: { type: 'string', enum: ['renewed', 'closed'] }, decidedOn: civilDateSchema, reason: customText(80) },
+  if: { properties: { outcome: { const: 'closed' } } }, then: { required: ['reason'] }, else: { not: { required: ['reason'] } },
+};
+export const lawControlReviewPreviewSchema = { type: 'object', additionalProperties: false, required: ['review'], properties: { review: nullableOf({
+  type: 'object', additionalProperties: false, required: ['list', 'kind', 'cnj', 'personName', 'baseOn', 'nextReviewOn', 'today', 'reasons', 'allowed'], properties: {
+    list: { type: 'object', additionalProperties: false, required: ['name', 'reviewDays'], properties: { name: { type: 'string' }, reviewDays: nullableOf({ type: 'integer' }) } },
+    kind: { type: 'string', enum: ['record', 'custody'] }, cnj: { type: 'string' }, personName: nullableOf({ type: 'string' }), baseOn: civilDateSchema, nextReviewOn: nullableOf(civilDateSchema), today: civilDateSchema,
+    reasons: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['code', 'label'], properties: { code: { type: 'string' }, label: { type: 'string' } } } }, allowed: { type: 'boolean' },
+  } }) } };
 export const lawControlListRecordSchema = {
   type: 'object', additionalProperties: false,
   required: ['id', 'cnj', 'personId', 'personName', 'baseOn', 'nextReviewOn', 'reason', 'values', 'closedOn', 'closeReason'],
   properties: {
     id: { type: 'string' }, cnj: { type: 'string' }, personId: { type: 'string' }, personName: { type: 'string' }, baseOn: civilDateSchema,
     nextReviewOn: nullableOf(civilDateSchema), reason: { type: 'string' }, values: { type: 'object', additionalProperties: { type: ['string', 'boolean', 'null'] } },
-    closedOn: nullableOf(civilDateSchema), closeReason: nullableOf({ type: 'string' }),
+    closedOn: nullableOf(civilDateSchema), closeReason: nullableOf({ type: 'string' }), reviewTaskId: nullableOf({ type: 'string' }), reviewBy: nullableOf(civilDateSchema),
   },
 };
 export const lawControlListDetaineeSchema = {
   type: 'object', additionalProperties: false, required: ['personId', 'personName', 'processes', 'external', 'restrictedActive', 'nextReviewOn'],
   properties: {
     personId: { type: 'string' }, personName: { type: 'string' },
-    processes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['cnj', 'situation', 'type', 'startedOn', 'facility', 'nextReviewOn'], properties: {
+    processes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['cnj', 'situation', 'type', 'startedOn', 'facility', 'nextReviewOn', 'reviewTaskId', 'reviewBy'], properties: {
       cnj: { type: 'string' }, situation: { type: 'string', enum: ['detained', 'released'] }, type: nullableOf({ type: 'string', enum: LAW_CUSTODY_TYPES }),
-      startedOn: nullableOf(civilDateSchema), facility: nullableOf({ type: 'string' }), nextReviewOn: nullableOf(civilDateSchema) } } },
+      startedOn: nullableOf(civilDateSchema), facility: nullableOf({ type: 'string' }), nextReviewOn: nullableOf(civilDateSchema), reviewTaskId: nullableOf({ type: 'string' }), reviewBy: nullableOf(civilDateSchema) } } },
     external: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['process', 'court', 'type', 'checkedOn'], properties: {
       process: nullableOf({ type: 'string' }), court: { type: 'string' }, type: { type: 'string', enum: LAW_CUSTODY_TYPES }, checkedOn: civilDateSchema } } },
     restrictedActive: { type: 'boolean' }, nextReviewOn: nullableOf(civilDateSchema),
@@ -2461,6 +2476,6 @@ export const lawControlListRecordsSchema = controlListPage(lawControlListRecordS
 export const lawControlListDetaineesSchema = controlListPage(lawControlListDetaineeSchema);
 export const lawControlListHistorySchema = { type: 'object', additionalProperties: false, required: ['events'], properties: { events: { type: 'array', items: {
   type: 'object', additionalProperties: false, required: ['id', 'action', 'actor', 'at', 'changes'], properties: {
-    id: { type: 'string' }, action: { type: 'string', enum: ['included', 'updated', 'closed'] }, actor: { type: 'string' }, at: { type: 'string', format: 'date-time' },
+    id: { type: 'string' }, action: { type: 'string', enum: ['included', 'updated', 'renewed', 'closed'] }, actor: { type: 'string' }, at: { type: 'string', format: 'date-time' },
     changes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'before', 'after'], properties: {
       label: { type: 'string' }, before: nullableOf({ type: 'string' }), after: nullableOf({ type: 'string' }) } } } } } } } };

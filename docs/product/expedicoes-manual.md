@@ -35,7 +35,11 @@ Nas **demais listas**, o registro é incluído pelo número do processo e por um
 
 **Entrada pela expedição.** A tarefa cujo modelo está marcado com **Inclui em lista de controle ao concluir** pergunta, na conclusão ou na baixa da assinatura, quais pessoas do processo entram na lista, a data-base e as colunas próprias. Só vem marcada a pessoa quando o processo tem uma única. Quem já está ativo na lista não é incluído de novo, e a tarefa reaberta e concluída outra vez mantém o registro que gerou. **Concluir sem incluir** exige o motivo, que fica na Auditoria; é também o caminho quando o processo não tem pessoa vinculada ou o perfil não consulta pessoas. Por perguntar quem entra, essa tarefa não é concluída em lote. Cancelar a expedição depois não retira o registro: quem acompanha a lista o encerra, com o motivo.
 
-As listas ainda não enviam avisos de revisão e não geram relação em PDF.
+**Revisão periódica.** A lista com prazo de revisão pode ter um **setor que recebe a revisão**. Quando o registro entra no prazo de aviso, ou já está vencido, o sistema abre sozinho a expedição **Revisão**, com uma tarefa para quem o setor indicar; se ninguém do setor puder abrir o processo, a tarefa fica sem responsável, para a chefia indicar. A verificação é feita de hora em hora e logo depois de incluir um registro ou salvar a lista. O prazo da tarefa é a data da revisão; se não houver expediente nesse dia, é o último dia útil anterior, porque a revisão não pode passar da data; um feriado cadastrado depois também antecipa o prazo. Se a data já passou, o prazo é o próprio dia da abertura. Na lista de réus presos, vale para a prisão preventiva registrada nos processos da unidade.
+
+A tarefa de revisão só é concluída com a decisão e a data dela: **prorrogar**, e o prazo recomeça nessa data, ou **encerrar**, com o motivo. Na prisão, a decisão atualiza a ficha do processo e exige a permissão de alterar a situação prisional. Se a decisão já foi registrada na lista ou na ficha, a tarefa conclui sem perguntar. Reabrir a tarefa não desfaz a decisão. Fora da tarefa, o registro também é prorrogado pela própria lista, em **Prorrogar**; **Alterar** serve para corrigir uma data errada. Há uma só expedição por prazo: se ela for cancelada, o sistema não abre outra, e o registro continua em destaque. Sem setor, a lista só destaca o que vence. O sistema controla prazos e registra; não decide pela manutenção da medida.
+
+As listas ainda não geram relação em PDF nem enviam e-mail.
 
 ## Relatórios
 A Central analítica: tarefas por situação do prazo em cada grupo, evolução das vencidas e proporção no prazo, com **Exportar CSV auditado**. Mostra somente itens visíveis ao perfil.
@@ -49,7 +53,7 @@ Na aba **Tarefas**, cada modelo de tarefa diz o nome, o prazo, os pontos e **que
 
 Só a tarefa marcada **É assinatura** oferece a etapa de assinatura; nas demais, a opção não aparece ao movimentar. Ela é assinada pelo responsável dela, seja qual for o perfil: ela já nasce em **Assinaturas** para essa pessoa e acompanha a troca de responsável. **Dar baixa** libera a próxima tarefa. **Devolver** reabre a tarefa anterior, com a mesma pessoa, o mesmo número de documento e o prazo contado de novo; quando ela termina, a assinatura volta a ser pedida.
 
-**Listas** cria e altera as listas de controle, a partir de um modelo pronto (réus presos, monitoramento eletrônico e medidas protetivas) ou em branco: nome, prazo de revisão e de aviso em dias, até 8 colunas próprias (data, texto, opção ou sim e não) e motivos de encerramento. O tipo de uma coluna já criada não muda. Só há uma lista de réus presos ativa por unidade. O prazo de revisão alterado vale para os próximos registros; na de réus presos, vale na hora. A lista que um modelo em uso ou uma tarefa ainda aberta alimenta não pode ser arquivada. Arquivar tira a lista da operação e mantém registros e histórico; ela pode ser reativada.
+**Listas** cria e altera as listas de controle, a partir de um modelo pronto (réus presos, monitoramento eletrônico e medidas protetivas) ou em branco: nome, prazo de revisão e de aviso em dias, até 8 colunas próprias (data, texto, opção ou sim e não) e motivos de encerramento. O tipo de uma coluna já criada não muda. Só há uma lista de réus presos ativa por unidade. O prazo de revisão alterado vale para os próximos registros; na de réus presos, vale na hora. O setor que recebe a revisão é opcional. A lista que um modelo em uso ou uma tarefa ainda aberta alimenta, ou que tem revisão em andamento, não pode ser arquivada. Arquivar tira a lista da operação e mantém registros e histórico; ela pode ser reativada.
 
 **Numeração** mostra a contagem de cada setor por tipo de documento (começa com Ofício; a chefia cria outros). A tarefa marcada com **Gera número ao concluir** gera o número na conclusão, pelo setor de quem conclui. O servidor não escolhe: quem não está em nenhum setor não conclui essa tarefa. A chefia, a magistrada e a administração escolhem o setor, já sugerido pelo setor da tarefa. A contagem volta a 1 em 1º de janeiro. Antes do primeiro número do ano, a chefia pode informar o último já usado. Um número nunca é reaproveitado: a tarefa reaberta mantém o seu, e o da expedição cancelada aparece como Cancelado. O número gerado aparece na coluna Documento da expedição. Na lista, o processo que o perfil não pode ver aparece como restrito.
 
@@ -62,7 +66,7 @@ Só a tarefa marcada **É assinatura** oferece a etapa de assinatura; nas demais
 | Criar tarefa ou expedição | `work.create` |
 | Indicar ou trocar responsável | `work.assign` |
 | Consultar as listas de controle | `work.read`, `process.read` e `person.read` |
-| Incluir, alterar e encerrar registro de lista | `work.update`, `process.read` e `person.read` |
+| Incluir, alterar, prorrogar e encerrar registro de lista | `work.update`, `process.read` e `person.read` |
 | Criar, alterar e arquivar listas | `work.catalog.manage`, `process.read` e `person.read` |
 | Gerir modelos, numeração e atos | `work.catalog.manage` |
 

@@ -12,7 +12,7 @@ import { formatCivilDay } from '../../../lib/dates';
 import { invalidateLaw, lawQuery } from '../../../lib/law-query';
 import { useDebouncedValue } from '../../../lib/use-debounced-value';
 import { useLawSession } from '../../session-context';
-import { fieldText, recordsAreClosed, reviewStatus } from './control-lists-model';
+import { fieldText, recordsAreClosed, reviewStatus, reviewTaskHref } from './control-lists-model';
 import { RecordDialog, type RecordDialogTarget } from './record-dialog';
 import '../../tasks/tasks.css';
 import './control-lists.css';
@@ -63,7 +63,7 @@ function Lists({ canEdit, canConfigure }: { canEdit: boolean; canConfigure: bool
       <div className="cl-tabs" role="group" aria-label="Listas da unidade">
         {lists.map((list) => (
           <button key={list.id} type="button" aria-pressed={list.id === current.id} onClick={() => router.replace(`${pathname}?lista=${encodeURIComponent(list.id)}`, { scroll: false })}>
-            {list.name} <span>{list.counts.active}</span>
+            {list.name} <span>{list.counts.active}</span>{list.counts.overdue > 0 && <span className="cl-overdue">{list.counts.overdue} {list.counts.overdue === 1 ? 'vencida' : 'vencidas'}</span>}
           </button>
         ))}
       </div>
@@ -97,7 +97,7 @@ function ListContent({ list, canEdit }: { list: LawControlList; canEdit: boolean
     <section className="tasks-panel cl-panel law-glass" aria-label={list.name}>
       <div className="cl-summary">
         <p>{list.description ?? (custody ? 'Uma linha por pessoa, com a situação em cada processo.' : 'Um registro por pessoa e processo.')}</p>
-        {list.reviewDays !== null && <p>Revisão a cada {list.reviewDays} dias{custody ? ', na prisão preventiva' : ''}.</p>}
+        {list.reviewDays !== null && <p>Revisão a cada {list.reviewDays} dias{custody ? ', na prisão preventiva' : ''}. {list.reviewSector ? `O setor ${list.reviewSector.name} recebe a tarefa de revisão.` : 'Nenhum setor recebe a revisão: a lista só destaca o que vence.'}</p>}
       </div>
       <div className="cl-toolbar">
         <input type="search" aria-label="Buscar por nome ou processo" placeholder="Nome ou processo" value={text} onChange={(event) => filter(() => setText(event.target.value))} />
@@ -137,10 +137,11 @@ function ListContent({ list, canEdit }: { list: LawControlList; canEdit: boolean
   );
 }
 
-const ReviewDate = ({ next, today, alertDays }: { next: string | null; today: string; alertDays: number | null }) => {
+const ReviewDate = ({ next, by, today, alertDays }: { next: string | null; by?: string | null; today: string; alertDays: number | null }) => {
   const status = reviewStatus(next, today, alertDays);
-  return <span className="cl-review" data-tone={status.tone}>{status.text}</span>;
+  return <><span className="cl-review" data-tone={status.tone}>{status.text}</span>{by && <span className="cl-detail">Sem expediente nesse dia: decidir até {formatCivilDay(by)}</span>}</>;
 };
+const ReviewTask = ({ cnj, taskId }: { cnj: string; taskId?: string | null }) => (taskId ? <Link className="cl-task" href={reviewTaskHref(cnj, taskId)}>Abrir tarefa de revisão</Link> : null);
 const ProcessLink = ({ cnj }: { cnj: string }) => <Link className="cl-cnj" href={`/processos/${encodeURIComponent(cnj)}`}>{cnj}</Link>;
 
 function Detainees({ items, today, alertDays }: { items: LawControlListDetainee[]; today: string; alertDays: number | null }) {
@@ -157,6 +158,7 @@ function Detainees({ items, today, alertDays }: { items: LawControlListDetainee[
                   <li key={process.cnj}>
                     <ProcessLink cnj={process.cnj} /> <span className="cl-tag" data-detained={process.situation === 'detained' || undefined}>{process.situation === 'detained' ? 'Preso' : 'Solto'}</span>
                     {process.type && <span className="cl-detail">{LAW_CUSTODY_TYPE_LABELS[process.type]} desde {formatCivilDay(process.startedOn!)}{process.facility ? `, ${process.facility}` : ''}</span>}
+                    <ReviewTask cnj={process.cnj} taskId={process.reviewTaskId} />
                   </li>
                 ))}
                 {item.external.map((other, index) => (
@@ -165,7 +167,7 @@ function Detainees({ items, today, alertDays }: { items: LawControlListDetainee[
                 {item.restrictedActive && <li><span className="cl-tag" data-detained>Preso por processo restrito</span></li>}
               </ul>
             </td>
-            <td data-label="Próxima revisão"><ReviewDate next={item.nextReviewOn} today={today} alertDays={alertDays} /></td>
+            <td data-label="Próxima revisão"><ReviewDate next={item.nextReviewOn} by={item.processes.find((process) => process.nextReviewOn === item.nextReviewOn)?.reviewBy} today={today} alertDays={alertDays} /></td>
           </tr>
         ))}
       </tbody>
@@ -187,7 +189,7 @@ function Records({ list, items, today, closed, onOpen }: { list: LawControlList;
               <td><ProcessLink cnj={item.cnj} /></td>
               <td data-label="Data-base">{formatCivilDay(item.baseOn)}</td>
               {closed ? <><td data-label="Encerramento">{formatCivilDay(item.closedOn!)}</td><td data-label="Motivo">{item.closeReason}</td></>
-                : review && <td data-label="Próxima revisão"><ReviewDate next={item.nextReviewOn} today={today} alertDays={list.alertDays} /></td>}
+                : review && <td data-label="Próxima revisão"><ReviewDate next={item.nextReviewOn} by={item.reviewBy} today={today} alertDays={list.alertDays} /><ReviewTask cnj={item.cnj} taskId={item.reviewTaskId} /></td>}
               {list.fields.map((field) => { const value = fieldText(field, item.values[field.id]); return <td key={field.id} data-label={field.label} data-empty={value === null || undefined}>{value ?? '—'}</td>; })}
             </tr>
           ))}

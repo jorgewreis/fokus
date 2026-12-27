@@ -5,19 +5,19 @@ import { authorization, mockApi, signedIn, type Replies } from './support';
 const cnj = '0000001-59.2026.8.05.0001';
 const other = '0000002-44.2026.8.05.0001';
 const counts = { active: 2, overdue: 1, upcoming: 0 };
-const custodyList = { id: 'l-presos', name: 'Réus presos', description: null, source: 'custody', reviewDays: 90, alertDays: 15, fields: [], closeReasons: [], archived: false, counts };
+const custodyList = { id: 'l-presos', name: 'Réus presos', description: null, source: 'custody', reviewDays: 90, alertDays: 15, reviewSector: { spaceId: 'space', id: 's-cartorio', name: 'Cartório' }, fields: [], closeReasons: [], archived: false, counts };
 const monitoring = {
-  id: 'l-monitor', name: 'Monitoramento eletrônico', description: 'Pessoas com tornozeleira.', source: 'manual', reviewDays: 90, alertDays: 15, archived: false, counts: { active: 1, overdue: 1, upcoming: 0 },
+  id: 'l-monitor', name: 'Monitoramento eletrônico', description: 'Pessoas com tornozeleira.', source: 'manual', reviewDays: 90, alertDays: 15, reviewSector: null, archived: false, counts: { active: 1, overdue: 1, upcoming: 0 },
   fields: [{ id: 'f1', label: 'Tipo de medida', type: 'option', options: ['Cautelar', 'Protetiva'] }, { id: 'f2', label: 'Botão do pânico', type: 'boolean', options: [] }], closeReasons: ['Retirada do equipamento', 'Revogação'],
 };
-const record = { id: 'r1', cnj, personId: 'pe1', personName: 'Fulano Fictício', baseOn: '2026-09-01', nextReviewOn: '2026-11-30', reason: 'Decisão fictícia', values: { f1: 'Cautelar', f2: null }, closedOn: null, closeReason: null };
+const record = { id: 'r1', cnj, personId: 'pe1', personName: 'Fulano Fictício', baseOn: '2026-09-01', nextReviewOn: '2026-11-30', reason: 'Decisão fictícia', values: { f1: 'Cautelar', f2: null }, closedOn: null, closeReason: null, reviewTaskId: 'draft', reviewBy: '2026-11-27' };
 const pageOf = (list: object, items: unknown[]) => ({ list, total: items.length, page: 1, pageSize: 50, today: '2026-12-26', items });
 const detainees = [
   { personId: 'pe1', personName: 'Fulano Fictício', nextReviewOn: '2026-12-20', restrictedActive: false, external: [], processes: [
-    { cnj, situation: 'detained', type: 'preventive', startedOn: '2026-09-21', facility: 'Unidade Fictícia', nextReviewOn: '2026-12-20' },
-    { cnj: other, situation: 'released', type: null, startedOn: null, facility: null, nextReviewOn: null }] },
+    { cnj, situation: 'detained', type: 'preventive', startedOn: '2026-09-21', facility: 'Unidade Fictícia', nextReviewOn: '2026-12-20', reviewTaskId: 'task-custody', reviewBy: '2026-12-18' },
+    { cnj: other, situation: 'released', type: null, startedOn: null, facility: null, nextReviewOn: null, reviewTaskId: null, reviewBy: null }] },
   { personId: 'pe2', personName: 'Beltrano Fictício', nextReviewOn: null, restrictedActive: true, external: [{ process: null, court: 'Vara Fictícia', type: 'preventive', checkedOn: '2026-12-10' }], processes: [
-    { cnj: other, situation: 'released', type: null, startedOn: null, facility: null, nextReviewOn: null }] },
+    { cnj: other, situation: 'released', type: null, startedOn: null, facility: null, nextReviewOn: null, reviewTaskId: null, reviewBy: null }] },
 ];
 const as = (...permissions: string[]): Replies => ({ ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, ...permissions] } } });
 const reader = as('process.read', 'person.read');
@@ -39,6 +39,10 @@ test('mostra o réu preso com a situação em cada processo e filtra as revisõe
   await expect(row.getByRole('listitem').filter({ hasText: cnj })).toContainText('Preso');
   await expect(row.getByRole('listitem').filter({ hasText: other })).toContainText('Solto');
   await expect(row).toContainText('20/12/2026, vencida há');
+  await expect(row).toContainText('Sem expediente nesse dia: decidir até 18/12/2026');
+  await expect(row.getByRole('link', { name: 'Abrir tarefa de revisão' })).toHaveAttribute('href', `/expedicoes/tarefas?espaco=todos&q=${cnj}&abrir=task-custody`);
+  await expect(page.getByRole('button', { name: /^Monitoramento eletrônico/ })).toContainText('1 vencida');
+  await expect(page.getByText('O setor Cartório recebe a tarefa de revisão.')).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: 'Beltrano Fictício' })).toContainText('Preso por outra Vara');
   // A lista de réus presos sai das prisões registradas: não há inclusão à mão.
   await expect(page.getByRole('button', { name: 'Incluir registro' })).toHaveCount(0);
@@ -72,6 +76,34 @@ test('inclui pelo número do processo e encerra com motivo', async ({ page }) =>
   expect(calls.find((call) => call.key.endsWith('/close'))?.body).toEqual({ closedOn: '2026-12-01', reason: 'Revogação' });
 });
 
+test('prorroga pela lista só com data posterior à data-base', async ({ page }) => {
+  const calls = await mockApi(page, { ...operation, 'POST /control-lists/l-monitor/records/r1/renew': { status: 200, body: { ...record, baseOn: '2026-12-01' } } });
+  await page.goto('/expedicoes/listas?lista=l-monitor');
+  await page.getByRole('button', { name: 'Fulano Fictício' }).click();
+  await page.getByRole('dialog', { name: 'Fulano Fictício' }).getByRole('button', { name: 'Prorrogar' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Prorrogar medida' });
+  await expect(dialog.getByLabel('Data da decisão')).toHaveAttribute('min', '2026-09-02');
+  await dialog.getByLabel('Data da decisão').fill('2026-12-01');
+  await dialog.getByRole('button', { name: 'Prorrogar' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'medida prorrogada' })).toBeVisible();
+  expect(calls.find((call) => call.key.endsWith('/renew'))?.body).toEqual({ decidedOn: '2026-12-01' });
+});
+
+test('a chefia escolhe o setor que recebe a revisão', async ({ page }) => {
+  const calls = await mockApi(page, { ...chief, 'GET /control-lists': { status: 200, body: { lists: [monitoring] } }, 'PUT /control-lists/l-monitor': { status: 200, body: monitoring } });
+  await page.goto('/expedicoes/configuracao/listas');
+  await page.getByRole('button', { name: 'Alterar Monitoramento eletrônico' }).click();
+  const form = page.getByRole('form', { name: 'Alterar Monitoramento eletrônico' });
+  await form.getByRole('combobox', { name: /^Setor que recebe a revisão/ }).selectOption({ label: 'Cartório' });
+  await form.getByRole('button', { name: 'Salvar lista' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'lista salva' })).toBeVisible();
+  expect(calls.find((call) => call.key.startsWith('PUT'))?.body).toMatchObject({ reviewDays: 90, reviewSector: { spaceId: 'space', id: 's-cartorio' } });
+  // Sem prazo de revisão, não há o que abrir: o campo some e o setor é retirado.
+  await page.getByRole('button', { name: 'Alterar Monitoramento eletrônico' }).click();
+  await form.getByLabel('Revisão a cada (dias)').fill('');
+  await expect(form.getByRole('combobox', { name: /^Setor/ })).toHaveCount(0);
+});
+
 test('a chefia cria uma lista em branco com coluna de opção, e o erro preserva o que foi digitado', async ({ page }) => {
   let taken = true;
   const calls = await mockApi(page, { ...chief, 'GET /control-lists': { status: 200, body: { lists: [custodyList] } },
@@ -93,7 +125,7 @@ test('a chefia cria uma lista em branco com coluna de opção, e o erro preserva
   await form.getByRole('button', { name: 'Salvar lista' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Fianças: lista salva.' })).toBeVisible();
   expect(calls.findLast((call) => call.key === 'POST /control-lists')?.body).toEqual({ name: 'Fianças', description: null, source: 'manual', reviewDays: null, alertDays: null,
-    fields: [{ label: 'Forma', type: 'option', options: ['Depósito', 'Parcelada'] }], closeReasons: ['Término da medida'] });
+    fields: [{ label: 'Forma', type: 'option', options: ['Depósito', 'Parcelada'] }], closeReasons: ['Término da medida'], reviewSector: null });
 });
 
 test('quem não configura o catálogo não cria listas, e quem não vê pessoas não lê registros', async ({ page }) => {

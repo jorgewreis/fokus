@@ -164,7 +164,7 @@ TABLE law_control_list_history ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   PRIMARY KEY (organization_id, unit_id, event_id)
   INDEX law_control_list_history_record (organization_id, unit_id, record_id, occurred_at)
   FOREIGN KEY law_control_list_history_record_fk (organization_id, unit_id, record_id) REFERENCES law_control_list_records (organization_id, unit_id, record_id) ON UPDATE NO ACTION ON DELETE RESTRICT
-  CHECK law_control_list_history_action_ck (`action` in (_utf8mb4\'included\',_utf8mb4\'updated\',_utf8mb4\'closed\'))
+  CHECK law_control_list_history_action_ck (`action` in (_utf8mb4\'included\',_utf8mb4\'updated\',_utf8mb4\'renewed\',_utf8mb4\'closed\'))
 
 TABLE law_control_list_records ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
@@ -197,6 +197,28 @@ TABLE law_control_list_records ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_control_list_records_process_fk (organization_id, unit_id, process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_control_list_records_close_ck ((`closed_on` is null) = (`close_reason` is null))
 
+TABLE law_control_list_reviews ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN review_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN list_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN record_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN custody_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN base_on date NOT NULL
+  COLUMN space_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN expedition_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN task_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN opened_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, review_id)
+  UNIQUE law_control_list_reviews_custody (organization_id, unit_id, custody_id, base_on)
+  INDEX law_control_list_reviews_list (organization_id, unit_id, list_id)
+  UNIQUE law_control_list_reviews_record (organization_id, unit_id, record_id, base_on)
+  UNIQUE law_control_list_reviews_task (organization_id, unit_id, space_id, task_id)
+  FOREIGN KEY law_control_list_reviews_custody_fk (organization_id, unit_id, custody_id) REFERENCES law_person_custodies (organization_id, unit_id, custody_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  FOREIGN KEY law_control_list_reviews_list_fk (organization_id, unit_id, list_id) REFERENCES law_control_lists (organization_id, unit_id, list_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  FOREIGN KEY law_control_list_reviews_record_fk (organization_id, unit_id, record_id) REFERENCES law_control_list_records (organization_id, unit_id, record_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  CHECK law_control_list_reviews_subject_ck ((`record_id` is null) <> (`custody_id` is null))
+
 TABLE law_control_lists ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
@@ -209,17 +231,20 @@ TABLE law_control_lists ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN columns_config json NOT NULL
   COLUMN close_reasons json NOT NULL
   COLUMN archived_at timestamp(3) NULL DEFAULT NULL
-  COLUMN active_custody tinyint NULL DEFAULT NULL STORED GENERATED AS (if(((`source` = _utf8mb4\'custody\') and (`archived_at` is null)),1,NULL))
+  COLUMN active_custody tinyint NULL DEFAULT NULL STORED GENERATED AS (if(((`source` = _ascii\'custody\') and (`archived_at` is null)),1,NULL))
   COLUMN created_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
   COLUMN created_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
   COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
   COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
+  COLUMN review_space_id varchar(64) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN review_sector_id varchar(64) COLLATE ascii_bin NULL DEFAULT NULL
   PRIMARY KEY (organization_id, unit_id, list_id)
   UNIQUE law_control_lists_custody (organization_id, unit_id, active_custody)
   UNIQUE law_control_lists_name (organization_id, unit_id, name)
   FOREIGN KEY law_control_lists_unit_fk (organization_id, unit_id) REFERENCES law_units (organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_control_lists_days_ck (((`review_days` is null) or (`review_days` between 1 and 3650)) and ((`alert_days` is null) or (`alert_days` between 0 and 365)))
-  CHECK law_control_lists_source_ck (`source` in (_utf8mb4\'manual\',_utf8mb4\'custody\'))
+  CHECK law_control_lists_review_ck ((`review_space_id` is null) = (`review_sector_id` is null))
+  CHECK law_control_lists_source_ck (`source` in (_ascii\'manual\',_ascii\'custody\'))
 
 TABLE law_court_consultations ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL

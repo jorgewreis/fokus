@@ -1,3 +1,4 @@
+import { pendingControlReviews } from './control-reviews.js';
 import { pendingControlLists } from './control-entries.js';
 import { expeditionDocuments, issuedNumbers, itemKey, pendingNumbers } from './document-numbers.js';
 import { expeditionSteps, stepKey } from './expedition-executor.js';
@@ -281,6 +282,7 @@ export class WorkListingService {
 
     const numbering = await pendingNumbers(this.pool, session, rows.map((row) => row.id));
     const controlListOf = await pendingControlLists(this.pool, session, rows);
+    const controlReviewOf = await pendingControlReviews(this.pool, session, rows);
     const pageSpaces = [...new Set(rows.map((row) => row.spaceId))];
     const groupRows = new Map<string, TaskRow>();
     for (const row of rows) if (!groupRows.has(groupOf(row.spaceId, row.expeditionId))) groupRows.set(groupOf(row.spaceId, row.expeditionId), row);
@@ -328,6 +330,7 @@ export class WorkListingService {
           ranking: explainRanking(row, due.dueStatus, ranking.weights.legalPriorityCap),
           ...(numbering.has(row.id) ? { numbers: numbering.get(row.id)! } : {}),
           ...(controlListOf(row) ? { controlList: controlListOf(row)! } : {}),
+          ...(controlReviewOf(row) ? { controlReview: controlReviewOf(row)! } : {}),
           document: documentOf(issued.get(itemKey(row.spaceId, row.id)), row.expeditionId ? documents.get(itemKey(row.spaceId, row.expeditionId)) : undefined),
         };
       }),
