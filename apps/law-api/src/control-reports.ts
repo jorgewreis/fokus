@@ -218,7 +218,7 @@ export class ControlReportService {
   }
 
   /**
-   * Registros que entraram no período, pela data-base original. Na transação da decisão a leitura é a atual, com trava compartilhada: uma
+   * Registros que entraram no período, pela data-base original. Na transação da decisão a leitura é a atual, com trava compartilhada também em processo e pessoa: uma
    * alteração em curso termina antes, e a seguinte espera.
    */
   private async source(db: Queryable, session: LawSession, listId: string, from: string, to: string, lock = true): Promise<SourceRow[]> {
@@ -228,7 +228,7 @@ export class ControlReportService {
       JOIN law_processes AS p ON p.organization_id = r.organization_id AND p.unit_id = r.unit_id AND p.process_id = r.process_id
       JOIN law_people AS pe ON pe.organization_id = r.organization_id AND pe.unit_id = r.unit_id AND pe.person_id = r.person_id
       WHERE r.organization_id = ? AND r.unit_id = ? AND r.list_id = ? AND COALESCE(r.entered_base_on, r.base_on) BETWEEN ? AND ?
-      ORDER BY COALESCE(r.entered_base_on, r.base_on), p.cnj_digits, pe.full_name, r.record_id${lock ? ' FOR SHARE OF r' : ''}`, [...this.scope(session), listId, from, to]);
+      ORDER BY COALESCE(r.entered_base_on, r.base_on), p.cnj_digits, pe.full_name, r.record_id${lock ? ' FOR SHARE' : ''}`, [...this.scope(session), listId, from, to]);
     return rows;
   }
 
