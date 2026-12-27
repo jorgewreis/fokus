@@ -1,6 +1,6 @@
 import type { LawTaskListRow } from '@fokus/contracts';
 import { plural } from './format';
-import { controlEntryRefusals, numberRefusals, signatureRefusals } from './signature-refusals';
+import { controlEntryRefusals, controlReviewRefusals, numberRefusals, signatureRefusals } from './signature-refusals';
 
 export type BoardStage = { code: string; name: string; category?: string; terminal?: boolean };
 
@@ -41,6 +41,7 @@ const moveRefusals: Record<string, string> = {
   ...signatureRefusals,
   ...numberRefusals,
   ...controlEntryRefusals,
+  ...controlReviewRefusals,
 };
 
 /** Maps a server refusal code to the short reason shown on the board. */

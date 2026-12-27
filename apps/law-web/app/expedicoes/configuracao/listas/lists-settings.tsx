@@ -8,6 +8,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { lawSend } from '../../../../lib/law-api';
 import { invalidateLaw, lawQuery } from '../../../../lib/law-query';
 import { useLawSession } from '../../../session-context';
+import { ReviewSectorField } from './review-sector-field';
 import { controlListFailure } from '../../listas/control-lists-model';
 import '../../../tasks/tasks.css';
 import '../../listas/control-lists.css';
@@ -78,7 +79,7 @@ function Board() {
           {lists.map((list) => (
             <li key={list.id} data-archived={list.archived || undefined}>
               <h2>{list.name}</h2>
-              <p>{list.archived ? 'Arquivada' : `${list.counts.active} ${list.counts.active === 1 ? 'registro ativo' : 'registros ativos'}`} · {list.reviewDays === null ? 'sem revisão periódica' : `revisão a cada ${list.reviewDays} dias`}</p>
+              <p>{list.archived ? 'Arquivada' : `${list.counts.active} ${list.counts.active === 1 ? 'registro ativo' : 'registros ativos'}`} · {list.reviewDays === null ? 'sem revisão periódica' : `revisão a cada ${list.reviewDays} dias`}{list.reviewSector && list.reviewDays !== null ? `, recebida por ${list.reviewSector.name}` : ''}</p>
               {list.fields.length > 0 && <p>Colunas: {list.fields.map((field) => field.label).join(', ')}</p>}
               <div className="cl-actions">
                 {!list.archived && <Button action="edit" small aria-label={`Alterar ${list.name}`} onClick={() => open({ list, draft: list })}>Alterar</Button>}
@@ -104,6 +105,7 @@ function ListForm({ list, draft, onCancel, onSaved }: Editing & { onCancel: () =
   const [alertDays, setAlertDays] = useState(draft.alertDays === null ? '' : String(draft.alertDays));
   const [fields, setFields] = useState<FieldDraft[]>(() => draft.fields.map((field, key) => ({ key, id: field.id, label: field.label, type: field.type, options: (field.options ?? []).join('\n') })));
   const [reasons, setReasons] = useState(draft.closeReasons.join('\n'));
+  const [sector, setSector] = useState(draft.reviewSector ?? null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState('');
   const change = (key: number, patch: Partial<FieldDraft>) => setFields((current) => current.map((field) => (field.key === key ? { ...field, ...patch } : field)));
@@ -116,7 +118,7 @@ function ListForm({ list, draft, onCancel, onSaved }: Editing & { onCancel: () =
     const body: LawControlListInput = {
       name: name.trim(), description: description.trim() || null, source: draft.source, reviewDays: reviewDays ? Number(reviewDays) : null, alertDays: reviewDays ? Number(alertDays || 0) : null,
       fields: fields.map((field) => ({ ...(field.id ? { id: field.id } : {}), label: field.label.trim(), type: field.type, options: field.type === 'option' ? lines(field.options) : [] })),
-      closeReasons: custody ? [] : lines(reasons),
+      closeReasons: custody ? [] : lines(reasons), reviewSector: reviewDays && sector ? { spaceId: sector.spaceId, id: sector.id } : null,
     };
     try {
       await lawSend(list ? 'PUT' : 'POST', list ? `/control-lists/${encodeURIComponent(list.id)}` : '/control-lists', body);
@@ -134,6 +136,7 @@ function ListForm({ list, draft, onCancel, onSaved }: Editing & { onCancel: () =
         <label>Revisão a cada (dias)<input inputMode="numeric" placeholder="Sem revisão" value={reviewDays} onChange={(event) => setReviewDays(digits(event.target.value))} /></label>
         <label>Avisar antes (dias)<input inputMode="numeric" disabled={!reviewDays} value={reviewDays ? alertDays : ''} onChange={(event) => setAlertDays(digits(event.target.value))} /></label>
       </div>
+      {reviewDays && <ReviewSectorField current={list?.reviewSector ?? null} value={sector} onChange={setSector} />}
       {!custody && <>
         <fieldset>
           <legend>Colunas adicionais</legend>

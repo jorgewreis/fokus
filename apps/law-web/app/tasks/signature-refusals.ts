@@ -14,6 +14,13 @@ export const controlEntryRefusals: Record<string, string> = {
   invalid_control_record: 'a data-base ou os dados da lista de controle não são válidos',
 };
 
+/** Por que a tarefa de revisão não foi concluída. */
+export const controlReviewRefusals: Record<string, string> = {
+  control_review_required: 'ela é a revisão de uma lista de controle; conclua uma por vez, registrando a decisão',
+  control_review_forbidden: 'seu perfil não pode registrar a decisão da revisão',
+  invalid_custody_date: 'a data da decisão não cabe nesta prisão',
+};
+
 /** Why the server would not put a task in the signature stage, or take it out of it. */
 export const signatureRefusals: Record<string, string> = {
   signature_required: 'a conclusão é dada por quem assina, na lista de assinaturas',

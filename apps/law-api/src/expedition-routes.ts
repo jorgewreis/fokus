@@ -1,8 +1,9 @@
 /** Rotas HTTP das expedições, separadas do serviço (REI-777). Permissão e erros declarados na rota (etapa 3 do plano de 12/12). */
+import { mayDecideReview } from './control-reviews.js';
 import { mayEnterControlList } from './control-entries.js';
 import type { Pool } from 'mysql2/promise';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { lawControlEntrySchema, type LawControlEntry, lawExpeditionRegistrationSchema, lawExpeditionTemplateRegistrationSchema, lawStandaloneTaskRegistrationSchema, lawExpeditionSchema, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplateRegistration, type LawExpeditionTemplateVersionInput, type LawDeadlineRule, LAW_DEADLINE_RULES, type LawStandaloneTaskRegistration, lawCancellationSchema, lawExpeditionUpdateSchema, lawExpeditionTaskAdditionSchema, type LawExpeditionTaskAddition, lawWorkTaskUpdateSchema, type LawCancellation, type LawExpeditionUpdate, type LawWorkTaskUpdate } from '@fokus/contracts';
+import { lawControlEntrySchema, lawControlReviewDecisionSchema, type LawControlEntry, type LawControlReviewDecision, lawExpeditionRegistrationSchema, lawExpeditionTemplateRegistrationSchema, lawStandaloneTaskRegistrationSchema, lawExpeditionSchema, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplateRegistration, type LawExpeditionTemplateVersionInput, type LawDeadlineRule, LAW_DEADLINE_RULES, type LawStandaloneTaskRegistration, lawCancellationSchema, lawExpeditionUpdateSchema, lawExpeditionTaskAdditionSchema, type LawExpeditionTaskAddition, lawWorkTaskUpdateSchema, type LawCancellation, type LawExpeditionUpdate, type LawWorkTaskUpdate } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { hasLawPermission, type AuthorizationSnapshot } from './authorization.js';
 import { SignerNotFoundError, SignerNoLongerEligibleError } from './signatures.js';
@@ -185,16 +186,17 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     if (!history) return reply.code(404).send({ error: 'work_item_not_found' });
     return history;
   });
-  app.patch<{ Params: ItemParams; Body: { stage: string; numberSectorId?: string; controlEntry?: LawControlEntry } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
+  app.patch<{ Params: ItemParams; Body: { stage: string; numberSectorId?: string; controlEntry?: LawControlEntry; reviewDecision?: LawControlReviewDecision } }>('/workspaces/:spaceId/work-items/:workItemId/stage', {
     schema: { params: itemParams, body: { type: 'object', additionalProperties: false, required: ['stage'], properties: {
       stage: { type: 'string', minLength: 1, maxLength: 80 },
-      numberSectorId: { type: 'string', minLength: 1, maxLength: 64 }, controlEntry: lawControlEntrySchema,
+      numberSectorId: { type: 'string', minLength: 1, maxLength: 64 }, controlEntry: lawControlEntrySchema, reviewDecision: lawControlReviewDecisionSchema,
     } } },
     config: { permission: 'work.update' },
   }, async (request, reply) => {
     const { session, authorization } = lawContext(request);
     await service.transitionTask(session, authorization.role, request.params.spaceId, request.params.workItemId, request.body.stage,
-      Boolean(authorization.policies.assignment_changes_enabled), request.body.numberSectorId, { ...(request.body.controlEntry ? { entry: request.body.controlEntry } : {}), allowed: mayEnterControlList(authorization) });
+      Boolean(authorization.policies.assignment_changes_enabled), request.body.numberSectorId, { ...(request.body.controlEntry ? { entry: request.body.controlEntry } : {}), allowed: mayEnterControlList(authorization) },
+      { ...(request.body.reviewDecision ? { decision: request.body.reviewDecision } : {}), allowed: mayDecideReview(authorization) });
     return reply.code(204).send();
   });
 

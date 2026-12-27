@@ -28,7 +28,7 @@ describe('rotas da entrada em lista de controle', () => {
     const included = { personIds: ['pe1'], baseOn: '2026-12-01', values: {} };
     for (const entry of [included, { skipReason: 'Sem efeito' }]) {
       expect((await send(entry)).statusCode).toBe(204);
-      expect(transition.mock.lastCall?.at(-1)).toEqual({ entry, allowed: true });
+      expect(transition.mock.lastCall?.at(-2)).toEqual({ entry, allowed: true });
     }
     for (const wrong of [{}, { personIds: ['pe1'] }, { ...included, personIds: [] }, { ...included, skipReason: 'Os dois' }, { ...included, baseOn: '2026-02-30' }, { skipReason: '' }]) expect((await send(wrong)).statusCode).toBe(400);
     expect(transition).toHaveBeenCalledTimes(2);
@@ -39,7 +39,7 @@ describe('rotas da entrada em lista de controle', () => {
     build(['work.update', 'process.read']);
     const response = await app.inject({ method: 'PATCH', url: stage, payload: { stage: 'completed' } });
     expect([response.statusCode, response.json()]).toEqual([409, { error: 'control_entry_required' }]);
-    expect(transition.mock.lastCall?.at(-1)).toEqual({ allowed: false });
+    expect(transition.mock.lastCall?.at(-2)).toEqual({ allowed: false });
   });
 
   it('mostra os registros do processo só a quem pode ler processos e pessoas', async () => {

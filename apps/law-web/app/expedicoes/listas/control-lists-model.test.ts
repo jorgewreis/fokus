@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldText, recordsAreClosed, reviewStatus } from './control-lists-model';
+import { fieldText, recordsAreClosed, reviewStatus, reviewTaskHref } from './control-lists-model';
 
 describe('listas de controle', () => {
   it('diz quanto falta para a revisão e marca o alerta', () => {
@@ -9,6 +9,9 @@ describe('listas de controle', () => {
     expect(at('2026-12-26', null)).toEqual({ tone: 'upcoming', text: '26/12/2026, vence hoje' });
     expect(at('2027-01-10').tone).toBe('upcoming');
     expect(at('2027-01-11')).toEqual({ tone: 'later', text: '11/01/2027, em 16 dias' });
+  });
+  it('abre a tarefa de revisão pelo número do processo, em qualquer espaço', () => {
+    expect(reviewTaskHref('0000001-59.2026.8.05.0001', 'task 1')).toBe('/expedicoes/tarefas?espaco=todos&q=0000001-59.2026.8.05.0001&abrir=task%201');
   });
   it('mostra cada tipo de coluna em português', () => {
     const field = (type: 'date' | 'boolean' | 'text') => ({ id: 'a', label: 'A', type, options: [] });

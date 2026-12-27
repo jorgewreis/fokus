@@ -105,6 +105,18 @@ export function loadCalendarFor(db: Queryable, scope: UnitScope, dues: readonly 
   return loadUnitCalendar(db, scope, addCivilDays(days[0]!, -1), addDays(days[days.length - 1]!, LOOKAHEAD_DAYS));
 }
 
+/** Procura para trás o dia com expediente: cobre recesso e feriados emendados. */
+export const REVIEW_LOOKBACK_DAYS = 45;
+
+/**
+ * Dia em que a decisão precisa sair: a própria data da revisão ou, sem expediente nela, o último dia útil anterior. É o contrário da regra
+ * dos prazos processuais, que adia: a revisão da prisão não pode passar da data.
+ */
+export function reviewDeadline(calendar: UnitCalendar, reviewOn: string): string {
+  for (let day = reviewOn, step = 0; step <= REVIEW_LOOKBACK_DAYS; step += 1, day = addCivilDays(day, -1)) if (calendar.isBusinessDay(day)) return day;
+  return reviewOn;
+}
+
 /** Quem está afastado em `day` (AAAA-MM-DD, dia da vara): fica fora da distribuição automática (REI-718). */
 export async function absentSubjectsOn(db: Queryable, scope: UnitScope, day: string): Promise<Set<string>> {
   const [rows] = await db.execute<Array<RowDataPacket & { subject: string }>>(`SELECT DISTINCT subject FROM law_staff_absences
@@ -133,16 +145,16 @@ export const CALENDAR_SUBJECT = 'system/unit-calendar';
 const CALENDAR_DISPLAY_NAME = 'Agenda da unidade (sistema)';
 
 /**
- * Autor dos ajustes no histórico. A auditoria só aceita autor com lotação na unidade (chave estrangeira), então o ator técnico
+ * Autor, no histórico, do que o próprio sistema faz. A auditoria só aceita autor com lotação na unidade (chave estrangeira), então o ator técnico
  * tem a dele, suspensa e sem papel, como a da carga inicial: não entra no sistema nem aparece em Membros. O emissor é o das
  * pessoas da unidade, com que as telas de histórico procuram o nome.
  */
-async function calendarActor(connection: PoolConnection, unit: UnitScope): Promise<AuditActor> {
+export async function systemActor(connection: Queryable, unit: UnitScope, subject: string, displayName: string): Promise<AuditActor> {
   const [people] = await connection.execute<Array<RowDataPacket & { issuer: string }>>(
     'SELECT issuer FROM law_user_unit_assignments WHERE organization_id = ? AND unit_id = ? ORDER BY created_at, issuer LIMIT 1', [unit.organizationId, unit.unitId]);
-  const actor = { organizationId: unit.organizationId, unitId: unit.unitId, issuer: people[0]?.issuer ?? 'system', subject: CALENDAR_SUBJECT };
+  const actor = { organizationId: unit.organizationId, unitId: unit.unitId, issuer: people[0]?.issuer ?? 'system', subject };
   await connection.execute(`INSERT IGNORE INTO law_user_unit_assignments (issuer, subject, organization_id, unit_id, display_name, status)
-    VALUES (?, ?, ?, ?, ?, 'suspended')`, [actor.issuer, actor.subject, actor.organizationId, actor.unitId, CALENDAR_DISPLAY_NAME]);
+    VALUES (?, ?, ?, ?, ?, 'suspended')`, [actor.issuer, actor.subject, actor.organizationId, actor.unitId, displayName]);
   return actor;
 }
 
@@ -172,6 +184,8 @@ export class DeadlineAdjuster {
       JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id
         AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id AND s.is_terminal = FALSE
       WHERE wi.due_at IS NOT NULL AND (wi.parent_item_id IS NOT NULL OR wi.deadline_rule IS NOT NULL)
+        -- A revisão da lista de controle foi antecipada para o dia com expediente e não pode ser adiada para depois da data.
+        AND NOT EXISTS (SELECT 1 FROM law_control_list_reviews AS rv WHERE rv.organization_id = wi.organization_id AND rv.unit_id = wi.unit_id AND rv.space_id = wi.space_id AND rv.task_id = wi.work_item_id)
         AND (? IS NULL OR (wi.organization_id = ? AND wi.unit_id = ?))`,
     [scope?.organizationId ?? null, scope?.organizationId ?? null, scope?.unitId ?? null]);
     const byUnit = new Map<string, OpenTaskRow[]>();
@@ -187,7 +201,7 @@ export class DeadlineAdjuster {
       const connection = await this.pool.getConnection();
       try {
         await connection.beginTransaction();
-        const actor = await calendarActor(connection, unit);
+        const actor = await systemActor(connection, unit, CALENDAR_SUBJECT, CALENDAR_DISPLAY_NAME);
         for (const { task, to } of moves) {
           const [updated] = await connection.execute<RowDataPacket[] & { affectedRows: number }>(`UPDATE law_work_items SET due_at = ?
             WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ? AND due_at = ?`,

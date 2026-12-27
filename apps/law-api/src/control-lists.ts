@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import { LAW_CONTROL_LIST_PAGE_SIZE, lawControlListDetaineesSchema, lawControlListHistorySchema, lawControlListInputSchema, lawControlListRecordCloseSchema, lawControlListRecordInputSchema,
+import { lawControlListRecordRenewSchema, LAW_CONTROL_LIST_PAGE_SIZE, lawControlListDetaineesSchema, lawControlListHistorySchema, lawControlListInputSchema, lawControlListRecordCloseSchema, lawControlListRecordInputSchema,
   lawControlListRecordSchema, lawControlListRecordsSchema, lawControlListRecordUpdateSchema, lawControlListSchema, lawControlListsSchema, type LawControlList, type LawControlListDetainee,
   type LawControlListField, type LawControlListHistory, type LawControlListInput, type LawControlListPage, type LawControlListRecord, type LawControlListRecordClose, type LawControlListRecordInput,
-  type LawControlListRecordUpdate, type LawControlListValues, type LawCustodyType } from '@fokus/contracts';
+  type LawControlListRecordUpdate, type LawControlListValues, type LawControlReviewDecision, type LawCustodyType } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { recordAudit } from './audit-log.js';
 import { processVisibilitySql, type LawRole } from './authorization.js';
@@ -14,7 +14,7 @@ import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js'
 import { lawContext } from './permission-gate.js';
 import { formatCnjNumber, ProcessService } from './processes.js';
 import { likeContains } from './sql-like.js';
-import { calendarDayOf, unitToday } from './unit-calendar.js';
+import { calendarDayOf, loadUnitCalendar, REVIEW_LOOKBACK_DAYS, reviewDeadline, unitToday } from './unit-calendar.js';
 import { addCivilDays, unitTimeZones } from './unit-time-zone.js';
 
 /**
@@ -29,6 +29,7 @@ export class ControlListNameTakenError extends Error {}
 export class ControlListCustodyExistsError extends Error {}
 export class ControlListArchivedError extends Error {}
 /** Um modelo em uso, ou uma tarefa ainda aberta, inclui nela: arquivá-la faria a conclusão deixar de incluir em silêncio. */
+export class ControlListSectorError extends Error {}
 export class ControlListInUseError extends Error {}
 export class ControlRecordNotFoundError extends Error {}
 export class ControlRecordInvalidError extends Error {}
@@ -36,7 +37,7 @@ export class ControlRecordDuplicateError extends Error {}
 export class ControlRecordPersonError extends Error {}
 export class ControlRecordProcessError extends Error {}
 
-type ListRow = RowDataPacket & { id: string; name: string; description: string | null; source: 'manual' | 'custody'; reviewDays: number | null; alertDays: number | null;
+type ListRow = RowDataPacket & { id: string; name: string; description: string | null; source: 'manual' | 'custody'; reviewDays: number | null; alertDays: number | null; reviewSpaceId: string | null; reviewSectorId: string | null; reviewSectorName: string | null;
   fields: unknown; closeReasons: unknown; archived: number };
 type RecordRow = RowDataPacket & { id: string; listId: string; cnjDigits: string; personId: string; personName: string; baseOn: string; nextReviewOn: string | null; reason: string;
   fieldValues: unknown; closedOn: string | null; closeReason: string | null };
@@ -88,10 +89,12 @@ export function normalizedValues(fields: readonly LawControlListField[], input: 
 }
 
 const listColumns = `list_id AS id, name, description, source, review_days AS reviewDays, alert_days AS alertDays, columns_config AS fields,
-  close_reasons AS closeReasons, archived_at IS NOT NULL AS archived`;
+  close_reasons AS closeReasons, archived_at IS NOT NULL AS archived, review_space_id AS reviewSpaceId, review_sector_id AS reviewSectorId,
+  (SELECT s.name FROM law_sectors AS s WHERE s.organization_id = law_control_lists.organization_id AND s.unit_id = law_control_lists.unit_id AND s.space_id = review_space_id AND s.sector_id = review_sector_id) AS reviewSectorName`;
 const toList = (row: ListRow): Omit<LawControlList, 'counts'> => ({
   id: row.id, name: row.name, description: row.description, source: row.source, reviewDays: row.reviewDays === null ? null : Number(row.reviewDays),
-  alertDays: row.alertDays === null ? null : Number(row.alertDays), fields: json<LawControlListField[]>(row.fields), closeReasons: json<string[]>(row.closeReasons), archived: Boolean(Number(row.archived)),
+  alertDays: row.alertDays === null ? null : Number(row.alertDays), reviewSector: row.reviewSectorId ? { spaceId: row.reviewSpaceId!, id: row.reviewSectorId, name: row.reviewSectorName ?? 'Setor excluído' } : null,
+  fields: json<LawControlListField[]>(row.fields), closeReasons: json<string[]>(row.closeReasons), archived: Boolean(Number(row.archived)),
 });
 /** Junta a `plan` o item de trabalho indicado, se ele ainda não terminou. */
 const openItem = (column: string) => `JOIN law_work_items AS wi ON wi.organization_id = plan.organization_id AND wi.unit_id = plan.unit_id AND wi.space_id = plan.space_id AND wi.work_item_id = ${column}
@@ -130,20 +133,23 @@ export class ControlListService {
         name: clean(input.name), description: input.description ? clean(input.description) || null : null, reviewDays: input.reviewDays,
         alertDays: input.reviewDays === null ? null : input.alertDays, fields: normalizedFields(input.fields, before?.fields ?? []), closeReasons: reasons,
       };
-      const values = [next.name, next.description, next.reviewDays, next.alertDays, JSON.stringify(next.fields), JSON.stringify(next.closeReasons)];
+      // Quem não informa o setor não o altera. Sem revisão periódica, não há o que abrir.
+      const chosen = input.reviewSector === undefined ? before?.reviewSector ?? null : input.reviewSector;
+      const sector = next.reviewDays !== null && chosen ? await this.reviewSector(connection, session, chosen, before?.reviewSector?.id === chosen.id) : null;
+      const values = [next.name, next.description, next.reviewDays, next.alertDays, JSON.stringify(next.fields), JSON.stringify(next.closeReasons), sector?.spaceId ?? null, sector?.id ?? null];
       try {
         if (before) {
-          await connection.execute(`UPDATE law_control_lists SET name = ?, description = ?, review_days = ?, alert_days = ?, columns_config = ?, close_reasons = ?
+          await connection.execute(`UPDATE law_control_lists SET name = ?, description = ?, review_days = ?, alert_days = ?, columns_config = ?, close_reasons = ?, review_space_id = ?, review_sector_id = ?
             WHERE organization_id = ? AND unit_id = ? AND list_id = ?`, [...values, ...this.scope(session), id]);
         } else {
-          await connection.execute(`INSERT INTO law_control_lists (name, description, review_days, alert_days, columns_config, close_reasons, organization_id, unit_id, list_id, source,
-            created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...values, ...this.scope(session), id, input.source, session.issuer, session.subject]);
+          await connection.execute(`INSERT INTO law_control_lists (name, description, review_days, alert_days, columns_config, close_reasons, review_space_id, review_sector_id, organization_id, unit_id, list_id, source,
+            created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...values, ...this.scope(session), id, input.source, session.issuer, session.subject]);
         }
       } catch (error) { throw this.conflict(error); }
-      const summary = (list: Pick<LawControlList, 'name' | 'reviewDays' | 'alertDays' | 'fields' | 'closeReasons'>) => ({
-        name: list.name, reviewDays: list.reviewDays, alertDays: list.alertDays, columns: list.fields.map((field) => field.label).join(', '), closeReasons: list.closeReasons.join(', ') });
+      const summary = (list: Pick<LawControlList, 'name' | 'reviewDays' | 'alertDays' | 'fields' | 'closeReasons'>, reviewSector: { name: string } | null) => ({
+        name: list.name, reviewSector: reviewSector?.name ?? null, reviewDays: list.reviewDays, alertDays: list.alertDays, columns: list.fields.map((field) => field.label).join(', '), closeReasons: list.closeReasons.join(', ') });
       await recordAudit(connection, session, { action: before ? 'work.control_list.updated' : 'work.control_list.created', resourceType: 'control_list', resourceId: id,
-        ...(before ? { before: summary(before), after: summary(next) } : { data: { name: next.name, source: input.source } }) });
+        ...(before ? { before: summary(before, before.reviewSector), after: summary(next, sector) } : { data: { name: next.name, source: input.source } }) });
     });
     return this.find(session, role, id);
   }
@@ -162,7 +168,10 @@ export class ControlListService {
             OR EXISTS (SELECT 1 FROM law_task_model_tracking AS plan ${openItem('plan.task_id')}
               WHERE plan.organization_id = v.organization_id AND plan.unit_id = v.unit_id AND plan.space_id = v.space_id AND plan.model_id = v.model_id AND plan.model_version_number = v.version_number)) LIMIT 1`,
         [...this.scope(session), listId]);
-        if (using.length) throw new ControlListInUseError();
+        // Revisão aberta ainda espera a decisão, que só vale em lista ativa.
+        const [reviewing] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_control_list_reviews AS plan ${openItem('plan.task_id')}
+          WHERE plan.organization_id = ? AND plan.unit_id = ? AND plan.list_id = ? LIMIT 1`, [...this.scope(session), listId]);
+        if (using.length || reviewing.length) throw new ControlListInUseError();
       }
       try {
         await connection.execute(`UPDATE law_control_lists SET archived_at = ${archived ? 'CURRENT_TIMESTAMP(3)' : 'NULL'} WHERE organization_id = ? AND unit_id = ? AND list_id = ?`,
@@ -196,7 +205,9 @@ export class ControlListService {
     const [rows] = await this.pool.execute<RecordRow[]>(`SELECT ${recordColumns} ${recordJoins} WHERE ${where}
       ORDER BY ${filter.status === 'closed' ? 'r.closed_on DESC' : 'r.next_review_on IS NULL, r.next_review_on'}, pe.full_name, r.record_id
       LIMIT ${LAW_CONTROL_LIST_PAGE_SIZE} OFFSET ${(page - 1) * LAW_CONTROL_LIST_PAGE_SIZE}`, values);
-    return { list, total, page, pageSize: LAW_CONTROL_LIST_PAGE_SIZE, today, items: rows.map((row) => toRecord(row, list.fields)) };
+    const reviews = await this.openReviews(session, 'record', rows.map((row) => row.id));
+    const reviewBy = await this.reviewDeadlines(session, rows.map((row) => row.nextReviewOn));
+    return { list, total, page, pageSize: LAW_CONTROL_LIST_PAGE_SIZE, today, items: rows.map((row) => ({ ...toRecord(row, list.fields), reviewTaskId: reviews.get(row.id) ?? null, reviewBy: reviewBy(row.nextReviewOn) })) };
   }
 
   /** Lista de réus presos: uma linha por pessoa, com a situação em cada processo dela que o perfil abre. */
@@ -225,6 +236,32 @@ export class ControlListService {
       await this.insert(connection, session, list, id, { ...input, processId: process.id });
     });
     return this.record(session, role, listId, id);
+  }
+
+  /** Prorrogação decidida fora de uma tarefa de revisão, pela própria lista. */
+  async renew(session: LawSession, role: LawRole, listId: string, recordId: string, input: { decidedOn: string }): Promise<LawControlListRecord> {
+    const today = await unitToday(this.pool, session.tenant);
+    await this.transaction((connection) => this.decide(connection, session, role, listId, recordId, { outcome: 'renewed', decidedOn: input.decidedOn }, today));
+    return this.record(session, role, listId, recordId);
+  }
+
+  /** Decisão da revisão. Prorrogar exige data posterior à data-base, e o prazo recomeça nela; os demais dados não mudam. */
+  async decide(connection: PoolConnection, session: LawSession, role: LawRole, listId: string, recordId: string, decision: LawControlReviewDecision, today: string): Promise<void> {
+    const list = await this.writable(session, listId, connection);
+    const row = await this.openRecord(connection, session, role, listId, recordId);
+    if (decision.outcome === 'closed') { await this.finish(connection, session, list, row, { closedOn: decision.decidedOn, reason: decision.reason }, today); return; }
+    if (decision.decidedOn <= row.baseOn || decision.decidedOn > today) throw new ControlRecordInvalidError();
+    const nextReviewOn = list.reviewDays === null ? null : addCivilDays(decision.decidedOn, list.reviewDays);
+    await connection.execute(`UPDATE law_control_list_records SET base_on = ?, next_review_on = ? WHERE organization_id = ? AND unit_id = ? AND record_id = ?`, [decision.decidedOn, nextReviewOn, ...this.scope(session), recordId]);
+    await this.log(connection, session, recordId, 'renewed', [{ label: 'Data da decisão', before: shown(row.baseOn), after: shown(decision.decidedOn) },
+      { label: 'Próxima revisão', before: shown(row.nextReviewOn), after: shown(nextReviewOn) }], listId);
+  }
+
+  private async finish(connection: PoolConnection, session: LawSession, list: Omit<LawControlList, 'counts'>, row: RecordRow, input: LawControlListRecordClose, today: string): Promise<void> {
+    if (!list.closeReasons.includes(input.reason) || input.closedOn > today || input.closedOn < row.baseOn) throw new ControlRecordInvalidError();
+    await connection.execute(`UPDATE law_control_list_records SET closed_on = ?, close_reason = ? WHERE organization_id = ? AND unit_id = ? AND record_id = ?`,
+      [input.closedOn, input.reason, ...this.scope(session), row.id]);
+    await this.log(connection, session, row.id, 'closed', [{ label: 'Motivo do encerramento', before: null, after: input.reason }, { label: 'Data do encerramento', before: null, after: shown(input.closedOn) }], list.id);
   }
 
   /** Inclusão pela conclusão de uma tarefa, na transação dela. Quem já está ativo na lista, pelo mesmo processo, continua com o registro que tem. */
@@ -295,21 +332,43 @@ export class ControlListService {
     await this.transaction(async (connection) => {
       const list = await this.writable(session, listId, connection);
       const row = await this.openRecord(connection, session, role, listId, recordId);
-      if (!list.closeReasons.includes(input.reason) || input.closedOn > today || input.closedOn < row.baseOn) throw new ControlRecordInvalidError();
-      await connection.execute(`UPDATE law_control_list_records SET closed_on = ?, close_reason = ? WHERE organization_id = ? AND unit_id = ? AND record_id = ?`,
-        [input.closedOn, input.reason, ...this.scope(session), recordId]);
-      await this.log(connection, session, recordId, 'closed', [{ label: 'Motivo do encerramento', before: null, after: input.reason }, { label: 'Data do encerramento', before: null, after: shown(input.closedOn) }], listId);
+      await this.finish(connection, session, list, row, input, today);
     });
     return this.record(session, role, listId, recordId);
   }
 
   async history(session: LawSession, role: LawRole, listId: string, recordId: string): Promise<LawControlListHistory> {
     await this.record(session, role, listId, recordId);
-    const [rows] = await this.pool.execute<Array<RowDataPacket & { id: string; action: 'included' | 'updated' | 'closed'; actor: string | null; at: Date; changes: unknown }>>(`
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { id: string; action: LawControlListHistory['events'][number]['action']; actor: string | null; at: Date; changes: unknown }>>(`
       SELECT h.event_id AS id, h.action, a.display_name AS actor, h.occurred_at AS at, h.changes FROM law_control_list_history AS h
       LEFT JOIN law_user_unit_assignments AS a ON a.organization_id = h.organization_id AND a.unit_id = h.unit_id AND a.issuer = h.actor_issuer AND a.subject = h.actor_subject
       WHERE h.organization_id = ? AND h.unit_id = ? AND h.record_id = ? ORDER BY h.occurred_at DESC, h.event_id LIMIT 100`, [...this.scope(session), recordId]);
     return { events: rows.map((row) => ({ id: row.id, action: row.action, actor: row.actor ?? 'Não informado', at: new Date(row.at).toISOString(), changes: json(row.changes) })) };
+  }
+
+  /** Setor que recebe as revisões. Um setor arquivado depois continua gravado, mas não pode ser escolhido. */
+  private async reviewSector(connection: PoolConnection, session: LawSession, chosen: { spaceId: string; id: string }, kept: boolean): Promise<{ spaceId: string; id: string; name: string }> {
+    const [rows] = await connection.execute<Array<RowDataPacket & { name: string }>>(`SELECT name FROM law_sectors WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND sector_id = ?${kept ? '' : ` AND status = 'active'
+        AND EXISTS (SELECT 1 FROM law_work_spaces AS sp WHERE sp.organization_id = law_sectors.organization_id AND sp.unit_id = law_sectors.unit_id AND sp.space_id = law_sectors.space_id AND sp.status = 'active')`} FOR SHARE`,
+      [...this.scope(session), chosen.spaceId, chosen.id]);
+    if (!rows[0]) throw new ControlListSectorError();
+    return { spaceId: chosen.spaceId, id: chosen.id, name: rows[0].name };
+  }
+
+  /** Tarefa de revisão em andamento de cada registro, ou prisão. */
+  private async openReviews(session: LawSession, kind: 'record' | 'custody', ids: readonly string[]): Promise<Map<string, string>> {
+    if (ids.length === 0) return new Map();
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { id: string; taskId: string }>>(`SELECT plan.${kind}_id AS id, plan.task_id AS taskId
+      FROM law_control_list_reviews AS plan ${openItem('plan.task_id')} WHERE plan.organization_id = ? AND plan.unit_id = ? AND plan.${kind}_id IN (${ids.map(() => '?').join(', ')})`, [...this.scope(session), ...ids]);
+    return new Map(rows.map((row) => [row.id, row.taskId]));
+  }
+
+  /** Até quando decidir, quando a data da revisão cai em dia sem expediente. Nulo quando não há o que antecipar. */
+  private async reviewDeadlines(session: LawSession, dates: readonly (string | null)[]): Promise<(date: string | null) => string | null> {
+    const days = dates.filter((date): date is string => date !== null).sort();
+    if (days.length === 0) return () => null;
+    const calendar = await loadUnitCalendar(this.pool, session.tenant, addCivilDays(days[0]!, -REVIEW_LOOKBACK_DAYS), days.at(-1)!);
+    return (date) => { const deadline = date && reviewDeadline(calendar, date); return deadline === date ? null : deadline; };
   }
 
   private scope(session: LawSession): [string, string] { return [session.tenant.organizationId, session.tenant.unitId]; }
@@ -365,8 +424,8 @@ export class ControlListService {
   private async allDetainees(session: LawSession, role: LawRole, reviewDays: number | null): Promise<LawControlListDetainee[]> {
     const visibility = processVisibilitySql('p', session, role);
     // Todo processo que o perfil abre em que a pessoa presa é ré, com a prisão por ele, se houver.
-    const [links] = await this.pool.execute<Array<RowDataPacket & { personId: string; personName: string; cnjDigits: string; type: LawCustodyType | null; startedOn: string | null; reviewBaseOn: string | null; facility: string | null }>>(`
-      SELECT l.person_id AS personId, pe.full_name AS personName, p.cnj_digits AS cnjDigits, c.custody_type AS type, DATE_FORMAT(c.started_on, '%Y-%m-%d') AS startedOn,
+    const [links] = await this.pool.execute<Array<RowDataPacket & { personId: string; personName: string; cnjDigits: string; custodyId: string | null; type: LawCustodyType | null; startedOn: string | null; reviewBaseOn: string | null; facility: string | null }>>(`
+      SELECT l.person_id AS personId, pe.full_name AS personName, p.cnj_digits AS cnjDigits, c.custody_id AS custodyId, c.custody_type AS type, DATE_FORMAT(c.started_on, '%Y-%m-%d') AS startedOn,
         DATE_FORMAT(c.review_base_on, '%Y-%m-%d') AS reviewBaseOn, c.facility
       FROM law_process_people AS l
       JOIN law_people AS pe ON pe.organization_id = l.organization_id AND pe.unit_id = l.unit_id AND pe.person_id = l.person_id
@@ -382,11 +441,15 @@ export class ControlListService {
       FROM law_person_custodies AS c
       LEFT JOIN law_processes AS p ON p.organization_id = c.organization_id AND p.unit_id = c.unit_id AND p.process_id = c.process_id
       WHERE c.organization_id = ? AND c.unit_id = ? AND c.ended_on IS NULL ORDER BY c.started_on, c.custody_id`, [...visibility.values, ...this.scope(session)]);
+    const reviewOf = (row: (typeof links)[number]) => (row.type === 'preventive' && row.reviewBaseOn && reviewDays !== null ? addCivilDays(row.reviewBaseOn, reviewDays) : null);
+    const reviews = await this.openReviews(session, 'custody', links.flatMap((row) => (row.custodyId ? [row.custodyId] : [])));
+    const reviewBy = await this.reviewDeadlines(session, links.map(reviewOf));
     const people = new Map<string, LawControlListDetainee>();
     for (const row of links) {
       const person = people.get(row.personId) ?? { personId: row.personId, personName: row.personName, processes: [], external: [], restrictedActive: false, nextReviewOn: null };
-      const nextReviewOn = row.type === 'preventive' && row.reviewBaseOn && reviewDays !== null ? addCivilDays(row.reviewBaseOn, reviewDays) : null;
-      person.processes.push({ cnj: formatCnjNumber(row.cnjDigits), situation: row.type ? 'detained' : 'released', type: row.type, startedOn: row.startedOn, facility: row.facility, nextReviewOn });
+      const nextReviewOn = reviewOf(row);
+      person.processes.push({ cnj: formatCnjNumber(row.cnjDigits), situation: row.type ? 'detained' : 'released', type: row.type, startedOn: row.startedOn, facility: row.facility, nextReviewOn,
+        reviewTaskId: (row.custodyId && reviews.get(row.custodyId)) || null, reviewBy: reviewBy(nextReviewOn) });
       if (nextReviewOn && (!person.nextReviewOn || nextReviewOn < person.nextReviewOn)) person.nextReviewOn = nextReviewOn;
       people.set(row.personId, person);
     }
@@ -418,7 +481,7 @@ export class ControlListService {
     return row;
   }
 
-  private async log(connection: PoolConnection, session: LawSession, recordId: string, action: 'included' | 'updated' | 'closed', changes: LawControlListHistory['events'][number]['changes'], listId: string): Promise<void> {
+  private async log(connection: PoolConnection, session: LawSession, recordId: string, action: LawControlListHistory['events'][number]['action'], changes: LawControlListHistory['events'][number]['changes'], listId: string): Promise<void> {
     await connection.execute(`INSERT INTO law_control_list_history (organization_id, unit_id, event_id, record_id, action, changes, actor_issuer, actor_subject) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       [...this.scope(session), randomUUID(), recordId, action, JSON.stringify(changes), session.issuer, session.subject]);
     // A auditoria guarda a ação, os ids e os nomes das colunas; os valores ficam só no histórico do registro.
@@ -455,6 +518,7 @@ export const controlListErrors: readonly DomainErrorMapping[] = [
   [ControlListCustodyExistsError, 409, 'control_list_custody_exists'],
   [ControlListArchivedError, 409, 'control_list_archived'],
   [ControlListInUseError, 409, 'control_list_in_use'],
+  [ControlListSectorError, 422, 'review_sector_not_found'],
   [ControlRecordNotFoundError, 404, 'control_record_not_found'],
   [ControlRecordInvalidError, 422, 'invalid_control_record'],
   [ControlRecordDuplicateError, 409, 'control_record_already_active'],
@@ -471,7 +535,10 @@ const pageQuery = { type: 'object', additionalProperties: false, properties: {
 type ListParams = { listId: string };
 type RecordParams = { listId: string; recordId: string };
 
-export function registerControlListRoutes(app: FastifyInstance, pool: Pool, service = new ControlListService(pool)): void {
+/** Abre as revisões que a gravação acabou de tornar devidas, sem esperar a rotina. Uma falha aqui não desfaz o que foi gravado. */
+export type OpenReviews = (scope: { organizationId: string; unitId: string }) => Promise<void>;
+
+export function registerControlListRoutes(app: FastifyInstance, pool: Pool, openReviews: OpenReviews = async () => undefined, service = new ControlListService(pool)): void {
   registerDomainErrors(app, controlListErrors);
   // A lista mostra nome de pessoa e número de processo: exige também as duas leituras.
   const read = { permission: ['work.read', 'process.read', 'person.read'] } as const;
@@ -486,11 +553,15 @@ export function registerControlListRoutes(app: FastifyInstance, pool: Pool, serv
   });
   app.post<{ Body: LawControlListInput }>('/control-lists', { schema: { body: lawControlListInputSchema, response: { 201: lawControlListSchema } }, config: configure }, async (request, reply) => {
     const { session, authorization } = lawContext(request);
-    return reply.code(201).send(await service.save(session, authorization.role, request.body));
+    const saved = await service.save(session, authorization.role, request.body);
+    await openReviews(session.tenant);
+    return reply.code(201).send(saved);
   });
   app.put<{ Params: ListParams; Body: LawControlListInput }>('/control-lists/:listId', { schema: { params: listParams, body: lawControlListInputSchema, response: { 200: lawControlListSchema } }, config: configure }, async (request) => {
     const { session, authorization } = lawContext(request);
-    return service.save(session, authorization.role, request.body, request.params.listId);
+    const saved = await service.save(session, authorization.role, request.body, request.params.listId);
+    await openReviews(session.tenant);
+    return saved;
   });
   for (const [action, archived] of [['archive', true], ['restore', false]] as const) {
     app.post<{ Params: ListParams }>(`/control-lists/:listId/${action}`, { schema: { params: listParams, response: { 200: lawControlListSchema } }, config: configure }, async (request) => {
@@ -508,7 +579,9 @@ export function registerControlListRoutes(app: FastifyInstance, pool: Pool, serv
   });
   app.post<{ Params: ListParams; Body: LawControlListRecordInput }>('/control-lists/:listId/records', { schema: { params: listParams, body: lawControlListRecordInputSchema, response: { 201: lawControlListRecordSchema } }, config: write }, async (request, reply) => {
     const { session, authorization } = lawContext(request);
-    return reply.code(201).send(await service.include(session, authorization.role, request.params.listId, request.body));
+    const included = await service.include(session, authorization.role, request.params.listId, request.body);
+    await openReviews(session.tenant);
+    return reply.code(201).send(included);
   });
   app.patch<{ Params: RecordParams; Body: LawControlListRecordUpdate }>('/control-lists/:listId/records/:recordId', { schema: { params: recordParams, body: lawControlListRecordUpdateSchema, response: { 200: lawControlListRecordSchema } }, config: write }, async (request) => {
     const { session, authorization } = lawContext(request);
@@ -517,6 +590,10 @@ export function registerControlListRoutes(app: FastifyInstance, pool: Pool, serv
   app.post<{ Params: RecordParams; Body: LawControlListRecordClose }>('/control-lists/:listId/records/:recordId/close', { schema: { params: recordParams, body: lawControlListRecordCloseSchema, response: { 200: lawControlListRecordSchema } }, config: write }, async (request) => {
     const { session, authorization } = lawContext(request);
     return service.close(session, authorization.role, request.params.listId, request.params.recordId, request.body);
+  });
+  app.post<{ Params: RecordParams; Body: { decidedOn: string } }>('/control-lists/:listId/records/:recordId/renew', { schema: { params: recordParams, body: lawControlListRecordRenewSchema, response: { 200: lawControlListRecordSchema } }, config: write }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return service.renew(session, authorization.role, request.params.listId, request.params.recordId, request.body);
   });
   app.get<{ Params: RecordParams }>('/control-lists/:listId/records/:recordId/history', { schema: { params: recordParams, response: { 200: lawControlListHistorySchema } }, config: read }, async (request) => {
     const { session, authorization } = lawContext(request);
