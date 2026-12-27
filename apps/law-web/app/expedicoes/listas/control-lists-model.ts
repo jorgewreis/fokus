@@ -37,7 +37,7 @@ export const isCourtEmail = (email: string): boolean => /@([a-z0-9-]+\.)+jus\.br
 const sendFailures: Record<string, string> = {
   smtp_auth: 'o servidor de e-mail recusou a conta de envio', smtp_connection: 'não houve conexão com o servidor de e-mail', smtp_timeout: 'o servidor de e-mail não respondeu a tempo',
   smtp_tls: 'a conexão cifrada com o servidor de e-mail falhou', smtp_recipient_rejected: 'o endereço do destinatário foi recusado', smtp_rejected: 'o servidor recusou a mensagem',
-  file_mismatch: 'o arquivo guardado não confere com o aprovado', interrupted: 'o servidor foi reiniciado durante o envio',
+  file_mismatch: 'o arquivo guardado não confere com o aprovado', interrupted: 'o servidor foi reiniciado durante o envio', superseded: 'uma versão mais nova foi aprovada antes',
 };
 export const sendFailure = (code: string | null): string => (code ? sendFailures[code] : undefined) ?? 'o servidor de e-mail não concluiu o envio';
 
