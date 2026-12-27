@@ -2455,7 +2455,9 @@ export const lawControlReportSchema = {
       status: { type: 'string', enum: ['queued', 'sending', 'sent', 'failed', 'unknown'] }, sentAt: nullableOf({ type: 'string', format: 'date-time' }), code: nullableOf({ type: 'string' }) } }),
   },
 };
-export const lawControlReportsSchema = { type: 'object', additionalProperties: false, required: ['today', 'sender', 'reports'], properties: { today: civilDateSchema, sender: nullableOf({ type: 'string' }), reports: { type: 'array', items: lawControlReportSchema } } };
+export const lawControlReportsSchema = { type: 'object', additionalProperties: false, required: ['today', 'sender', 'headerMissing', 'reports'], properties: { today: civilDateSchema, sender: nullableOf({ type: 'string' }),
+  /** Dados da unidade que faltam no cabeçalho do PDF. */
+  headerMissing: { type: 'array', items: { type: 'string' } }, reports: { type: 'array', items: lawControlReportSchema } } };
 export const lawControlListRecordRenewSchema = { type: 'object', additionalProperties: false, required: ['decidedOn'], properties: { decidedOn: civilDateSchema } };
 /** As propriedades ficam fora da condição, como em lawControlEntrySchema. */
 export const lawControlReviewDecisionSchema = {

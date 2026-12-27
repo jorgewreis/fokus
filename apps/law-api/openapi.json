@@ -27299,6 +27299,7 @@
                   "required": [
                     "today",
                     "sender",
+                    "headerMissing",
                     "reports"
                   ],
                   "properties": {
@@ -27315,6 +27316,12 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "headerMissing": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     },
                     "reports": {
                       "type": "array",

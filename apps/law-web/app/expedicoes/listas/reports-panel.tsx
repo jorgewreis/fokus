@@ -17,7 +17,7 @@ const pdfUrl = (list: LawControlList, report: LawControlReport) => `${lawApiBase
 /** Relações em PDF da lista (Jorge, 27/12/2026): preparo, conferência, aprovação e envio. Com endereço na lista e e-mail ligado, a aprovação envia. */
 export function ReportsPanel({ list, settings }: { list: LawControlList; settings: string | null }) {
   const base = reportsPath(list);
-  const query = useQuery({ ...lawQuery<{ today: string; sender: string | null; reports: LawControlReport[] }>(base), staleTime: 0,
+  const query = useQuery({ ...lawQuery<{ today: string; sender: string | null; headerMissing: string[]; reports: LawControlReport[] }>(base), staleTime: 0,
     refetchInterval: (current) => (current.state.data?.reports.some((report) => report.delivery?.status === 'queued' || report.delivery?.status === 'sending') ? 20_000 : false) });
   const sender = query.data?.sender ?? null;
   const [checking, setChecking] = useState<LawControlReport | null>(null);
@@ -42,6 +42,7 @@ export function ReportsPanel({ list, settings }: { list: LawControlList; setting
           : <p>Esta lista ainda não gera relação. {settings ? <Link href={settings}>Definir o destinatário e as colunas</Link> : 'A chefia define o destinatário e as colunas em Expedições, Listas.'}</p>}
         {query.data && list.report && <p>{sender && list.report.email ? `A aprovação envia o PDF de ${sender} para ${list.report.email}.`
           : `A aprovação não envia nada: ${sender ? 'falta o e-mail do destinatário nas configurações da lista' : 'o envio por e-mail está desligado no servidor'}. Abra o PDF e encaminhe pelo meio usado hoje.`}</p>}
+        {query.data && query.data.headerMissing.length > 0 && <p className="cl-warn">Falta no cabeçalho do PDF: {query.data.headerMissing.join(', ')}. Preencha em <Link href="/sistema/unidade">Sistema, Unidade</Link>.</p>}
         <p>O PDF aprovado fica guardado por {LAW_CONTROL_REPORT_KEEP_MONTHS} meses.</p>
       </div>
       {list.report && <PrepareForm saving={saving} onSubmit={(period) => void prepare(period)} />}

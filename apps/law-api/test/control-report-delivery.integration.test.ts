@@ -9,6 +9,7 @@ import { ControlReportCourier, ReportMailError, type ReportMail } from '../src/c
 import { ControlReportDecidedError, ControlReportNotFoundError, ControlReportNotSendableError, ControlReportOutdatedError, ControlReportRoutine, ControlReportSendingChangedError, ControlReportService } from '../src/control-reports.js';
 import { partiesOf } from '../src/control-report-parties.js';
 import { createLawDatabase } from '../src/database.js';
+import { readLetterhead } from '../src/pdf-letterhead.js';
 import { PeopleService } from '../src/people.js';
 import { ProcessPeopleService } from '../src/process-people.js';
 import { ProcessService } from '../src/processes.js';
@@ -78,6 +79,16 @@ integration('envio da relação aprovada', { timeout: 60_000 }, () => {
     expect(await partiesOf(pool, [tenant.organizationId, 'outra'], [{ processId: ids.process!, personId: ids['Réu Um']! }], secret, false)).toEqual([{ accused: [], victim: [] }]);
   });
 
+  it('leva o cabeçalho da unidade, e a mudança dele invalida a pendente', async () => {
+    const report = await prepare();
+    expect((await reports.list(lead, 'lead', listId)).headerMissing).toContain('tribunal');
+    await pool.execute(`INSERT INTO law_unit_profile (organization_id, unit_id, name, court_name, comarca, court_division, address, contact, institutional_email, synced_at, source_updated_at)
+      VALUES (?, ?, 'Unidade', 'Tribunal Sintético', 'Exemplo', '1ª Vara', 'Rua do Fórum, 1', '(73) 3000-0000', 'vara@synthetic.jus.br', CURRENT_TIMESTAMP(3), CURRENT_TIMESTAMP(3))
+      ON DUPLICATE KEY UPDATE court_name = VALUES(court_name)`, [tenant.organizationId, tenant.unitId]);
+    expect(await readLetterhead(pool, tenant)).toMatchObject({ lines: expect.arrayContaining(['Tribunal Sintético']) as string[] });
+    expect((await newest())).toMatchObject({ id: report.id, outdated: true });
+  });
+
   it('sem aprovação nada sai, e a aprovação precisa saber que envia', async () => {
     const report = await prepare();
     expect(report).toMatchObject({ email, delivery: null, columns: ['Processo', 'Réu: nome, CPF, telefone e endereço', 'Vítima: nome, CPF, telefone e endereço'] });
@@ -121,12 +132,18 @@ integration('envio da relação aprovada', { timeout: 60_000 }, () => {
   it('repete só a falha certa, e a dúvida fica com a chefia', async () => {
     await include('Réu Um');
     const report = await prepare();
-    expect(report).toMatchObject({ rectifies: 2, version: 3 });
+    expect(report).toMatchObject({ rectifies: 3, version: 4 });
     await approve(report);
     answer = () => { throw new ReportMailError('smtp_connection', 'retry'); };
     expect(await courier().deliver()).toBe(0);
     expect((await newest()).delivery).toEqual({ status: 'queued', sentAt: null, code: 'smtp_connection' });
     expect(await courier(2).deliver()).toBe(0);
+    // Outro servidor leu a fila antes da falha: não passa por cima do novo horário.
+    const [[stale]] = await pool.execute<Array<RowDataPacket & { organizationId: string }>>(`SELECT organization_id AS organizationId, unit_id AS unitId, report_id AS id, list_id AS listId, 0 AS attempts, version, rectifies_version AS rectifies,
+      DATE_FORMAT(period_from, '%Y-%m-%d') AS \`from\`, DATE_FORMAT(period_to, '%Y-%m-%d') AS \`to\` FROM law_control_list_reports WHERE report_id = ?`, [report.id]);
+    for (const attempts of [0, 1]) await (courier(2) as unknown as { send(row: object, using: object): Promise<boolean> }).send({ ...stale, attempts }, mailer);
+    expect((await newest()).delivery).toEqual({ status: 'queued', sentAt: null, code: 'smtp_connection' });
+    expect((await pool.execute<Array<RowDataPacket & { attempts: number }>>('SELECT delivery_attempts AS attempts FROM law_control_list_reports WHERE report_id = ?', [report.id]))[0][0]!.attempts).toBe(1);
     answer = () => { throw new ReportMailError('smtp_timeout', 'unknown'); };
     expect(await courier(10).deliver()).toBe(0);
     expect((await newest()).delivery).toMatchObject({ status: 'unknown', code: 'smtp_timeout' });

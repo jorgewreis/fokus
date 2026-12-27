@@ -13,6 +13,7 @@ import { ControlReportLayoutError, renderControlReport, reportFileName } from '.
 import { retryingDeadlock } from './deadlock-retry.js';
 import { emit, type NoticeRecipient } from './domain-events.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { readLetterhead, type Letterhead } from './pdf-letterhead.js';
 import { lawContext } from './permission-gate.js';
 import { formatCnjNumber } from './processes.js';
 import { backgroundSession } from './system-notices.js';
@@ -58,7 +59,7 @@ export type SourceRow = RowDataPacket & { processId: string; personId: string; p
 type ReportRow = RowDataPacket & { id: string; from: string; to: string; version: number; rectifies: number | null; status: LawControlReport['status']; listName: string; recipient: string; columns: unknown;
   records: number; restricted: number; contentHash: string; pdfHash: string; hasPdf: number; preparedBy: string | null; preparedAt: Date; decidedBy: string | null; decidedAt: Date | null; returnReason: string | null; newest: number;
   email: string | null; coreHash: string | null; delivery: NonNullable<LawControlReport['delivery']>['status'] | null; deliveryCode: string | null; sentAt: Date | null; expiredAt: Date | null };
-type List = { name: string; report: LawControlReportConfig | null; fields: LawControlListField[]; archived: boolean };
+type List = { name: string; report: LawControlReportConfig | null; fields: LawControlListField[]; archived: boolean; letterhead: Letterhead };
 
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 const monthEnd = (day: string) => { const [year, month] = day.split('-').map(Number); return new Date(Date.UTC(year!, month!, 0)).toISOString().slice(0, 10); };
@@ -87,7 +88,8 @@ const showsParties = (columns: readonly Column[]) => columns.some((column) => PA
 /** Registros de processo, ou com réu ou vítima mostrados, em grau 2 a 5: pedem o aviso a quem confere. */
 const restrictedIn = (rows: readonly SourceRow[], columns: readonly Column[]) => rows.filter((row) => Number(row.level) >= 2
   || PARTY_COLUMNS.some((key) => columns.some((column) => column.key === key) && row.parties?.[key as keyof RecordParties].some((person) => person.level >= 2))).length;
-const contentHash = (columns: readonly Column[], cells: readonly string[][]) => hash(JSON.stringify([columns, cells]));
+/** Com o cabeçalho, na pendente: o PDF conferido não pode sair com endereço ou telefone antigo da unidade. */
+const contentHash = (columns: readonly Column[], cells: readonly string[][], letterhead?: readonly string[]) => hash(JSON.stringify([columns, cells, ...(letterhead ? [letterhead] : [])]));
 /** O conteúdo sem CPF, telefone e endereço: a relação aprovada não pede retificação porque alguém mudou de telefone. */
 const coreHash = (rows: readonly SourceRow[], columns: readonly Column[], to: string) => contentHash(columns, cellsOf(rows, columns, to, partyNames));
 
@@ -104,12 +106,12 @@ export class ControlReportService {
   /** `secret`: abre o CPF gravado. `sender`: endereço de envio; nulo com o e-mail desligado. */
   constructor(private readonly pool: Pool, private readonly now: () => Date = () => new Date(), private readonly options: { secret?: string; sender?: string | null } = {}) {}
 
-  async list(session: LawSession, role: LawRole, listId: string): Promise<{ today: string; sender: string | null; reports: LawControlReport[] }> {
+  async list(session: LawSession, role: LawRole, listId: string): Promise<{ today: string; sender: string | null; headerMissing: string[]; reports: LawControlReport[] }> {
     this.allow(role);
     const list = await this.read(this.pool, session, listId);
     const [rows] = await this.pool.execute<ReportRow[]>(`SELECT ${reportColumns} ${reportSource} WHERE rp.organization_id = ? AND rp.unit_id = ? AND rp.list_id = ?
       ORDER BY rp.period_to DESC, rp.period_from DESC, rp.version DESC LIMIT ${LISTED}`, [...this.scope(session), listId]);
-    return { today: calendarDayOf(this.now(), await unitTimeZones(this.pool).zoneOf(session.tenant)), sender: this.options.sender ?? null, reports: await this.views(session, listId, list, rows) };
+    return { today: calendarDayOf(this.now(), await unitTimeZones(this.pool).zoneOf(session.tenant)), sender: this.options.sender ?? null, headerMissing: list.letterhead.missing, reports: await this.views(session, listId, list, rows) };
   }
 
   /** Prepara a relação do período. A pendente que não mudou é devolvida como está; a que mudou é substituída; a aprovada é retificada. */
@@ -123,11 +125,10 @@ export class ControlReportService {
       if (list.archived) throw new ControlListArchivedError();
       if (!list.report) throw new ControlReportNotConfiguredError();
       const columns = columnsOf(list);
-      const rows = await this.source(connection, session, listId, from, to, columns);
-      if (rows.length > MAX_RECORDS) throw new ControlReportTooLargeError();
+      const rows = await this.source(connection, session, listId, from, to, columns, true, MAX_RECORDS);
       const email = list.report.email ?? null;
       const cells = cellsOf(rows, columns, to);
-      const content = contentHash(columns, cells);
+      const content = contentHash(columns, cells, list.letterhead.lines);
       const restricted = restrictedIn(rows, columns);
       const [versions] = await connection.execute<Array<RowDataPacket & { id: string; version: number; status: LawControlReport['status']; contentHash: string; recipient: string; email: string | null; listName: string; restricted: number }>>(`SELECT report_id AS id, version, status,
           restricted_count AS restricted, content_hash AS contentHash, recipient, recipient_email AS email, list_name AS listName FROM law_control_list_reports
@@ -141,7 +142,7 @@ export class ControlReportService {
       const [[unit]] = await connection.execute<Array<RowDataPacket & { name: string }>>('SELECT display_name AS name FROM law_units WHERE organization_id = ? AND unit_id = ?', this.scope(session));
       const preparedAt = this.now();
       const version = (last?.version ?? 0) + 1;
-      const pdf = await renderControlReport({ unitName: unit!.name, listName: list.name, recipient: list.report.recipient, from, to, monthly: isMonthly(from, to), version, rectifies: approved?.version ?? null,
+      const pdf = await renderControlReport({ unitName: unit!.name, letterhead: list.letterhead.lines, listName: list.name, recipient: list.report.recipient, from, to, monthly: isMonthly(from, to), version, rectifies: approved?.version ?? null,
         preparedAt, timeZone: zone, columns, rows: cells });
       const id = randomUUID();
       await connection.execute(`INSERT INTO law_control_list_reports (organization_id, unit_id, report_id, list_id, period_from, period_to, version, rectifies_version, list_name, recipient, columns_snapshot, record_count, restricted_count,
@@ -220,7 +221,8 @@ export class ControlReportService {
   private outdated(report: ReportRow, list: List, rows: readonly SourceRow[]): boolean {
     const columns = json<Column[]>(report.columns);
     if (report.status === 'approved' && report.coreHash) return coreHash(rows, columns, report.to) !== report.coreHash;
-    if (contentHash(columns, cellsOf(rows, columns, report.to)) !== report.contentHash) return true;
+    // Aprovada antes de existir o resumo sem os dados pessoais: vale a conta daquela época.
+    if (contentHash(columns, cellsOf(rows, columns, report.to), report.status === 'pending' ? list.letterhead.lines : undefined) !== report.contentHash) return true;
     return report.status === 'pending' && (report.restricted !== restrictedIn(rows, columns) || !list.report || list.report.recipient !== report.recipient || (list.report.email ?? null) !== report.email || list.name !== report.listName || JSON.stringify(columnsOf(list)) !== JSON.stringify(columns));
   }
 
@@ -257,7 +259,7 @@ export class ControlReportService {
    * Registros que entraram no período, pela data-base original. Na transação da decisão a leitura é a atual, com trava compartilhada também em processo e pessoa: uma
    * alteração em curso termina antes, e a seguinte espera.
    */
-  private async source(db: Queryable, session: LawSession, listId: string, from: string, to: string, columns: readonly Column[], lock = true): Promise<SourceRow[]> {
+  private async source(db: Queryable, session: LawSession, listId: string, from: string, to: string, columns: readonly Column[], lock = true, limit = Infinity): Promise<SourceRow[]> {
     const [rows] = await db.execute<SourceRow[]>(`SELECT r.process_id AS processId, r.person_id AS personId, p.cnj_digits AS cnjDigits, pe.full_name AS person, DATE_FORMAT(COALESCE(r.entered_base_on, r.base_on), '%Y-%m-%d') AS entered, r.entry_reason AS reason,
         r.field_values AS fieldValues, DATE_FORMAT(r.closed_on, '%Y-%m-%d') AS closedOn, r.close_reason AS closeReason, p.confidentiality_level AS level
       FROM law_control_list_records AS r
@@ -265,7 +267,8 @@ export class ControlReportService {
       JOIN law_people AS pe ON pe.organization_id = r.organization_id AND pe.unit_id = r.unit_id AND pe.person_id = r.person_id
       WHERE r.organization_id = ? AND r.unit_id = ? AND r.list_id = ? AND COALESCE(r.entered_base_on, r.base_on) BETWEEN ? AND ?
       ORDER BY COALESCE(r.entered_base_on, r.base_on), p.cnj_digits, pe.full_name, r.record_id${lock ? ' FOR SHARE' : ''}`, [...this.scope(session), listId, from, to]);
-    if (showsParties(columns) && rows.length && rows.length <= MAX_RECORDS) {
+    if (rows.length > limit) throw new ControlReportTooLargeError();
+    if (showsParties(columns) && rows.length) {
       if (!this.options.secret) throw new Error('Control report parties require the document secret.');
       const parties = await partiesOf(db, this.scope(session), rows, this.options.secret, lock);
       rows.forEach((row, index) => { row.parties = parties[index]!; });
@@ -277,7 +280,7 @@ export class ControlReportService {
     const [rows] = await db.execute<ListRow[]>(`SELECT name, report_config AS report, columns_config AS fields, archived_at IS NOT NULL AS archived FROM law_control_lists
       WHERE organization_id = ? AND unit_id = ? AND list_id = ? AND source = 'manual'${lock ? ' FOR UPDATE' : ''}`, [...this.scope(session), listId]);
     if (!rows[0]) throw new ControlListNotFoundError();
-    return { name: rows[0].name, report: json<LawControlReportConfig | null>(rows[0].report), fields: json<LawControlListField[]>(rows[0].fields), archived: Number(rows[0].archived) === 1 };
+    return { name: rows[0].name, report: json<LawControlReportConfig | null>(rows[0].report), fields: json<LawControlListField[]>(rows[0].fields), archived: Number(rows[0].archived) === 1, letterhead: await readLetterhead(db, session.tenant) };
   }
 
   private allow(role: LawRole): void { if (!readsEveryGrade(role)) throw new ControlReportForbiddenError(); }

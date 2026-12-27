@@ -6,7 +6,7 @@ import { cellsOf, ControlReportForbiddenError, ControlReportRoutine, ControlRepo
 import { partyText, type Party } from '../src/control-report-parties.js';
 import { ControlReportLayoutError, printable, renderControlReport, reportTitle, tableRows, wrapped } from '../src/control-report-pdf.js';
 
-const base = { unitName: 'Vara Sintética', listName: 'Medidas', recipient: 'Cejusc', from: '2026-11-01', to: '2026-11-30', monthly: true, version: 1, rectifies: null, preparedAt: new Date('2026-12-27T13:00:00Z'), timeZone: 'America/Bahia',
+const base = { unitName: 'Vara Sintética', letterhead: ['Tribunal Sintético', 'Vara Sintética da comarca de Exemplo'], listName: 'Medidas', recipient: 'Cejusc', from: '2026-11-01', to: '2026-11-30', monthly: true, version: 1, rectifies: null, preparedAt: new Date('2026-12-27T13:00:00Z'), timeZone: 'America/Bahia',
   columns: [{ key: 'cnj', label: 'Processo' }, { key: 'person', label: 'Pessoa' }] };
 const pages = (pdf: Buffer) => pdf.toString('latin1').match(/\/Type \/Page\b(?!s)/g)!.length;
 

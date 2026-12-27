@@ -1,9 +1,10 @@
 import PDFDocument from 'pdfkit';
 import { PARTY_BREAK } from './control-report-parties.js';
+import { drawLetterhead } from './pdf-letterhead.js';
 
 /** O que a relação mostra. Só o que a lista escolheu entra em `columns` e `rows`; o resto não chega ao arquivo. */
 export type ControlReportDocument = {
-  unitName: string; listName: string; recipient: string; from: string; to: string; monthly: boolean; version: number; rectifies: number | null;
+  unitName: string; letterhead: readonly string[]; listName: string; recipient: string; from: string; to: string; monthly: boolean; version: number; rectifies: number | null;
   preparedAt: Date; timeZone: string; columns: readonly { key: string; label: string }[]; rows: readonly (readonly string[])[];
 };
 
@@ -161,7 +162,7 @@ export async function renderControlReport(document: ControlReportDocument): Prom
   const write = (tag: 'H1' | 'P', text: string, size: number, color = INK, font = 'Helvetica') => root.add(doc.struct(tag, {}, () => {
     doc.font(font).fontSize(size).fillColor(color).text(`${printable(text)} `, MARGIN, doc.y, { width });
   }));
-  write('P', document.unitName, 10, SOFT);
+  drawLetterhead(doc, root, { lines: [...document.letterhead] }, { ink: INK, line: LINE, printable });
   write('H1', title, 16, INK, 'Helvetica-Bold');
   doc.moveDown(0.5);
   write('P', `Destinatário: ${document.recipient}`, 10.5);

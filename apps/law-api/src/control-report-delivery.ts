@@ -99,8 +99,9 @@ export class ControlReportCourier {
 
   private async send(row: Queued, mailer: ControlReportMailer): Promise<boolean> {
     const key = [row.organizationId, row.unitId, row.id];
+    // A tentativa e a hora lidas entram na condição: outro servidor pode ter tentado e reagendado nesse meio-tempo.
     const [claimed] = await this.pool.execute<ResultSetHeader>(`UPDATE law_control_list_reports SET delivery_status = 'sending', delivery_attempts = delivery_attempts + 1, delivery_at = ?, delivery_code = NULL
-      WHERE organization_id = ? AND unit_id = ? AND report_id = ? AND delivery_status = 'queued'`, [this.now(), ...key]);
+      WHERE organization_id = ? AND unit_id = ? AND report_id = ? AND delivery_status = 'queued' AND delivery_attempts = ? AND delivery_at <= ?`, [this.now(), ...key, row.attempts, this.now()]);
     if (claimed.affectedRows !== 1) return false;
     const attempt = row.attempts + 1;
     let failure: ReportMailError | null = null;

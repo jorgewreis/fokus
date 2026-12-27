@@ -10,7 +10,7 @@ const pending = { id: 'r1', from: '2026-11-01', to: '2026-11-30', monthly: true,
 const decided = { decidedBy: 'Chefia Fictícia', decidedAt: '2026-12-06T12:00:00.000Z' };
 const as = (...permissions: string[]): Replies => ({ ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'person.read', ...permissions] } },
   'GET /control-lists': { status: 200, body: { lists: [list] } }, 'GET /control-lists/l1/records': { status: 200, body: { list, total: 0, page: 1, pageSize: 50, today: '2026-12-27', items: [] } } });
-const reports = (...items: object[]) => ({ status: 200, body: { today: '2026-12-27', sender: null, reports: items } });
+const reports = (...items: object[]) => ({ status: 200, body: { today: '2026-12-27', sender: null, headerMissing: ['endereço'], reports: items } });
 
 test('confere o PDF, aprova o mesmo arquivo e avisa que nada foi enviado', async ({ page }) => {
   let approved = false;
@@ -18,6 +18,7 @@ test('confere o PDF, aprova o mesmo arquivo e avisa que nada foi enviado', async
     'GET /control-lists/l1/reports/r1/file': { status: 200, body: {} }, 'POST /control-lists/l1/reports/r1/approve': () => { approved = true; return { status: 200, body: { ...pending, ...decided, status: 'approved' } }; } });
   await page.goto('/expedicoes/listas?lista=l1&visao=relacoes');
   await expect(page.getByText('A aprovação não envia nada: o envio por e-mail está desligado no servidor.')).toBeVisible();
+  await expect(page.getByText('Falta no cabeçalho do PDF: endereço.')).toBeVisible();
   await page.getByRole('button', { name: 'Conferir Relação de novembro de 2026' }).click();
   const dialog = page.getByRole('dialog', { name: 'Conferir relação' });
   await expect(dialog).toContainText('1 registro é de processo ou pessoa em sigilo');
@@ -39,7 +40,7 @@ test('mostra de onde e para onde vai antes de aprovar, e só a chefia repete o e
   const email = 'cejusc@synthetic.jus.br'; const sender = 'suporte@synthetic.test';
   const mailed = { ...list, report: { ...list.report, email } };
   let state: Record<string, unknown> = { ...pending, email };
-  const calls = await mockApi(page, { ...as('work.control_report.approve'), 'GET /control-lists': { status: 200, body: { lists: [mailed] } }, 'GET /control-lists/l1/reports': () => ({ status: 200, body: { today: '2026-12-27', sender, reports: [state] } }),
+  const calls = await mockApi(page, { ...as('work.control_report.approve'), 'GET /control-lists': { status: 200, body: { lists: [mailed] } }, 'GET /control-lists/l1/reports': () => ({ status: 200, body: { today: '2026-12-27', sender, headerMissing: [], reports: [state] } }),
     'GET /control-lists/l1/reports/r1/file': { status: 200, body: {} },
     'POST /control-lists/l1/reports/r1/approve': () => { state = { ...state, ...decided, status: 'approved', delivery: { status: 'unknown', sentAt: null, code: 'smtp_timeout' } }; return { status: 200, body: state }; },
     'POST /control-lists/l1/reports/r1/send': () => { state = { ...state, delivery: { status: 'sent', sentAt: '2026-12-06T12:05:00.000Z', code: null } }; return { status: 200, body: state }; } });
