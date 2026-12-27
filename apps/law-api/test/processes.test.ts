@@ -122,6 +122,7 @@ function createFakePool() {
       audit.push({ action: String(action), resourceId: String(resourceId), eventData: String(eventData) });
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
+    if (sql.includes('SELECT time_zone AS timeZone FROM law_units')) return [[{ timeZone: 'America/Bahia' }] as unknown as RowDataPacket[], []];
     throw new Error(`Unexpected SQL in process test: ${sql}`);
   };
 
