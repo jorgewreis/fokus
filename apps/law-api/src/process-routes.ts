@@ -11,7 +11,7 @@ import { lawContext } from './permission-gate.js';
 import { hasLawPermission } from './authorization.js';
 import { DAILY_SERIES_MAX_DAYS, InvalidDailySeriesError, ProcessDailySeriesService } from './process-daily-series.js';
 import { ProcessHistoryService } from './process-history.js';
-import { InvalidCnjError, ProcessNotFoundError, ProcessPriorityLockedError, ProcessService, ProcessSummaryFilter, InvalidCpfError, InvalidDefendantIdentityError, DuplicateDefendantError, ProcessListService, DefendantService } from './processes.js';
+import { InvalidCnjError, ProcessNotFoundError, ProcessPriorityAutomaticError, ProcessPriorityLockedError, ProcessService, ProcessSummaryFilter, InvalidCpfError, InvalidDefendantIdentityError, DuplicateDefendantError, ProcessListService, DefendantService } from './processes.js';
 
 type CodeResolvers = {
   tables: Pick<CnjTableService, 'resolve'>;
@@ -64,6 +64,7 @@ export const processErrors: readonly DomainErrorMapping[] = [
   [InvalidCnjError, 422, 'invalid_cnj'],
   [ProcessNotFoundError, 404, 'process_not_found'],
   [ProcessPriorityLockedError, 422, 'priority_locked'],
+  [ProcessPriorityAutomaticError, 422, 'priority_automatic'],
   [InvalidCpfError, 422, 'invalid_cpf'],
   [InvalidDefendantIdentityError, 422, 'invalid_defendant_identity'],
   [DuplicateDefendantError, 409, 'defendant_already_registered'],

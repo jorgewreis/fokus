@@ -25,7 +25,7 @@ O papel (réu, vítima, testemunha, defensor, promotor, assistente de acusação
 Ao cadastrar ou renomear uma pessoa com o mesmo nome de outra da mesma natureza na unidade (sem diferença de acento ou caixa), o sistema avisa e pede confirmação ("Cadastrar mesmo assim"). A confirmação fica na Auditoria, sem dados pessoais. Não há unificação automática de cadastros.
 
 ## Exclusão
-Magistratura e chefia com as permissões de consulta a processos e de exclusão de contatos podem excluir um cadastro sem vínculos após confirmação. A API recusa a exclusão se a pessoa ainda estiver vinculada a processos ou se a empresa ainda tiver membros. A exclusão leva junto documentos, endereços e contatos e fica na Auditoria (`person.deleted`), só com a identificação da pessoa.
+Magistratura e chefia com as permissões de consulta a processos e de exclusão de contatos podem excluir um cadastro sem vínculos após confirmação. A API recusa a exclusão se a pessoa ainda estiver vinculada a processos, se a empresa ainda tiver membros ou se houver histórico de prisão ou de lista de controle. A exclusão leva junto documentos, endereços e contatos e fica na Auditoria (`person.deleted`), só com a identificação da pessoa.
 
 ## Permissões
 | Ação | Permissão | Perfis padrão |

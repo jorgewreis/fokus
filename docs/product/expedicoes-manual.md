@@ -26,17 +26,28 @@ Mostra os dados do processo (para quem tem `process.read`), a edição, o cancel
 - A determinação acompanha a situação da expedição.
 Cada mudança fica no histórico e na Auditoria, com quem a fez.
 
+## Listas de controle
+O que a unidade continua acompanhando depois que a expedição termina. Cada unidade cria as suas, e cada lista mostra os registros ativos, os que têm revisão vencida e os que estão a vencer, com busca por nome ou processo.
+
+**Réus presos** se preenche sozinha com as prisões registradas na ficha dos processos (manual de Processos, aba Pessoas). Há uma linha por pessoa, com a situação dela em cada processo: preso ou solto. A revisão é contada somente na prisão preventiva por processo da unidade, a partir da última decisão. Prisão por processo que o perfil não pode abrir aparece apenas como **Preso por processo restrito**.
+
+Nas **demais listas**, o registro é incluído pelo número do processo e por uma pessoa já vinculada a ele, com data-base e motivo. A mesma pessoa não tem dois registros ativos na mesma lista e no mesmo processo. O registro encerrado exige motivo e data, sai dos ativos, continua em **Encerrados** e não volta a ser alterado. Inclusão, alteração e encerramento ficam no histórico do registro e na Auditoria. Registro de processo restrito não aparece para quem não pode abrir o processo.
+
+As listas ainda não recebem registros a partir da expedição, não enviam avisos de revisão e não geram relação em PDF.
+
 ## Relatórios
 A Central analítica: tarefas por situação do prazo em cada grupo, evolução das vencidas e proporção no prazo, com **Exportar CSV auditado**. Mostra somente itens visíveis ao perfil.
 
 ## Configuração (catálogo)
-Para quem gerencia o catálogo (`work.catalog.manage`): **Modelos** de expedição, **Numeração** e **Atos**. Os tipos, o fluxo e os limites entre eles são estrutura interna e não aparecem no menu; as telas continuam no endereço delas para quem gerencia o catálogo. O catálogo padrão é aplicado de forma explícita à unidade, não pela migração, e a ação consta na Auditoria.
+Para quem gerencia o catálogo (`work.catalog.manage`): **Modelos** de expedição, **Listas**, **Numeração** e **Atos**. Os tipos, o fluxo e os limites entre eles são estrutura interna e não aparecem no menu; as telas continuam no endereço delas para quem gerencia o catálogo. O catálogo padrão é aplicado de forma explícita à unidade, não pela migração, e a ação consta na Auditoria.
 
 **Modelos** monta a expedição como uma sequência de tarefas. A primeira nasce com a expedição; cada uma das seguintes é liberada quando a anterior termina, com o prazo contado da liberação, e as marcadas para o mesmo passo são feitas ao mesmo tempo. Cancelar uma tarefa também libera a próxima. Uma tarefa entra sempre, quando quem cria marca, ou conforme a resposta a uma pergunta do modelo, com opções escritas pela chefia. A resposta pode mudar na expedição até a sequência chegar à primeira tarefa que depende dela. A prioridade mínima e a subida por atraso são do modelo de expedição. O que está sendo montado fica em rascunho e só vale depois de publicado; **Como vai ficar** mostra as datas pela Agenda da unidade. Expedições abertas antes da sequência continuam com todas as tarefas liberadas.
 
 Na aba **Tarefas**, cada modelo de tarefa diz o nome, o prazo, os pontos e **quem faz**: uma pessoa ou um setor. No setor, a tarefa vai para quem teve menos pontos nos últimos 30 dias, com as tarefas concluídas ou não, para que terminar rápido não traga mais trabalho. Quem está afastado não recebe, e os dias de afastamento não contam: a comparação é de pontos por dia presente. A ordem da fila só desempata. Quem é indicado pelo sistema aparece como **Responsável a confirmar** até a chefia confirmar ou a pessoa começar: quem inicia ou conclui uma tarefa fica confirmado nela e nas outras da mesma expedição. Sem ninguém presente no setor, a tarefa vai para quem concluiu a primeira tarefa da expedição, já confirmada; se ainda não houve conclusão, fica sem responsável até alguém ser indicado. A tarefa de assinatura não segue essa regra: sem responsável, ela espera a indicação de quem assina. Modelos que ainda usam as regras antigas continuam funcionando, e a tela pede o setor ou a pessoa na próxima versão. A prioridade mínima e a subida por atraso do modelo de tarefa valem só para a tarefa avulsa.
 
 Só a tarefa marcada **É assinatura** oferece a etapa de assinatura; nas demais, a opção não aparece ao movimentar. Ela é assinada pelo responsável dela, seja qual for o perfil: ela já nasce em **Assinaturas** para essa pessoa e acompanha a troca de responsável. **Dar baixa** libera a próxima tarefa. **Devolver** reabre a tarefa anterior, com a mesma pessoa, o mesmo número de documento e o prazo contado de novo; quando ela termina, a assinatura volta a ser pedida.
+
+**Listas** cria e altera as listas de controle, a partir de um modelo pronto (réus presos, monitoramento eletrônico e medidas protetivas) ou em branco: nome, prazo de revisão e de aviso em dias, até 8 colunas próprias (data, texto, opção ou sim e não) e motivos de encerramento. O tipo de uma coluna já criada não muda. Só há uma lista de réus presos ativa por unidade. O prazo de revisão alterado vale para os próximos registros; na de réus presos, vale na hora. Arquivar tira a lista da operação e mantém registros e histórico; ela pode ser reativada.
 
 **Numeração** mostra a contagem de cada setor por tipo de documento (começa com Ofício; a chefia cria outros). A tarefa marcada com **Gera número ao concluir** gera o número na conclusão, pelo setor de quem conclui. O servidor não escolhe: quem não está em nenhum setor não conclui essa tarefa. A chefia, a magistrada e a administração escolhem o setor, já sugerido pelo setor da tarefa. A contagem volta a 1 em 1º de janeiro. Antes do primeiro número do ano, a chefia pode informar o último já usado. Um número nunca é reaproveitado: a tarefa reaberta mantém o seu, e o da expedição cancelada aparece como Cancelado. O número gerado aparece na coluna Documento da expedição. Na lista, o processo que o perfil não pode ver aparece como restrito.
 
@@ -48,6 +59,9 @@ Só a tarefa marcada **É assinatura** oferece a etapa de assinatura; nas demais
 | Ver painel, tarefas, expedições e relatórios | `work.read` |
 | Criar tarefa ou expedição | `work.create` |
 | Indicar ou trocar responsável | `work.assign` |
+| Consultar as listas de controle | `work.read`, `process.read` e `person.read` |
+| Incluir, alterar e encerrar registro de lista | `work.update`, `process.read` e `person.read` |
+| Criar, alterar e arquivar listas | `work.catalog.manage`, `process.read` e `person.read` |
 | Gerir modelos, numeração e atos | `work.catalog.manage` |
 
 ## Regras do menu

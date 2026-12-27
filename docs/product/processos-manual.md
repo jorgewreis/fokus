@@ -30,6 +30,9 @@ Lista as pessoas do cadastro ligadas ao processo, cada uma com **um papel por pr
 - **CPF obrigatório para vincular**, com uma exceção: a pessoa sem documento pode ser vinculada com um **documento provisório** (identificação alternativa, como um RG anotado à mão).
 - **Réu** só aparece como papel quando a unidade tem o adicional Réus (módulo de Pessoas para varas criminais). Sem o adicional, o papel fica oculto. Réus de antes do adicional ficam numa lista própria, **Réus do cadastro anterior**, sem unificação automática com o cadastro de pessoas.
 - **Alterar papel** e **desvincular** ficam no menu de cada linha. Ambos vão para a Auditoria, sem dados pessoais.
+- **Situação** aparece na linha do réu e abre a **Situação prisional**. São dois níveis: o status **Réu preso** é da pessoa e existe enquanto houver ao menos uma prisão ativa; em cada processo ela está **presa** ou **solta**. Ali se registra a prisão por este processo (tipo, data, última decisão e unidade prisional), a prisão por outra Vara e o fim de cada uma, com data e motivo. A de outra Vara guarda a data da última conferência, porque o Law não recebe notícia da soltura. A prisão por outro processo da unidade só se altera por ele; se o perfil não pode abrir esse processo, a tela diz apenas que há prisão ativa.
+- **Prioridades automáticas:** réu preso por este processo marca **Réu preso**; réu solto nele e preso por outro marca **Preso em outro processo**. O sistema põe, bloqueia e retira as duas. A marca de réu preso feita à mão antes desta regra permanece, com o aviso de identificar quem está preso, e passa a ser do sistema quando a prisão é registrada.
+- Enquanto o réu estiver preso por este processo, não é possível mudar o papel dele nem removê-lo.
 - Quem não pode cadastrar pessoas vê a mensagem "Ninguém com esse nome" sem o atalho para cadastrar.
 
 ### Tarefas

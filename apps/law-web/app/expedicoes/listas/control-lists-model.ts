@@ -1,0 +1,35 @@
+import type { LawControlListField } from '@fokus/contracts';
+import { daysBetween, formatCivilDay, type CivilDay } from '../../../lib/dates';
+import { LawApiError } from '../../../lib/law-api';
+
+const failures: Record<string, string> = {
+  control_list_name_taken: 'Já existe uma lista com esse nome, ativa ou arquivada.',
+  control_list_custody_exists: 'A unidade já tem uma lista de réus presos ativa.',
+  control_list_archived: 'A lista foi arquivada. Atualize a página.',
+  control_list_not_found: 'A lista não existe mais. Atualize a página.',
+  invalid_control_list: 'Confira a lista: nomes de coluna não se repetem, coluna de opção tem ao menos duas opções e é preciso ao menos um motivo de encerramento.',
+  control_record_already_active: 'Esta pessoa já tem registro ativo nesta lista, neste processo.',
+  control_record_not_found: 'O registro foi encerrado ou não está mais disponível. Atualize a página.',
+  invalid_control_record: 'Confira as datas, que não podem ser futuras nem o encerramento anterior à data-base, e os valores das colunas.',
+  person_not_in_process: 'Esta pessoa não está mais vinculada ao processo.',
+  process_not_found: 'Processo não encontrado. Confira o número ou cadastre o processo no Acervo.',
+  invalid_cnj: 'O número do processo não é válido.',
+  permission_denied: 'Seu perfil não permite esta ação.',
+};
+export const controlListFailure = (error: unknown): string => (error instanceof LawApiError ? failures[error.code] : undefined) ?? 'Não foi possível salvar. Nada foi alterado.';
+
+export type ReviewTone = 'overdue' | 'upcoming' | 'later' | 'none';
+/** Data da próxima revisão com a distância até ela. A cor acompanha o texto, nunca o substitui. */
+export function reviewStatus(next: CivilDay | null, today: CivilDay, alertDays: number | null): { tone: ReviewTone; text: string } {
+  if (!next) return { tone: 'none', text: 'Sem revisão' };
+  const days = daysBetween(today, next);
+  const plural = (count: number) => `${count} ${count === 1 ? 'dia' : 'dias'}`;
+  const distance = days < 0 ? `vencida há ${plural(-days)}` : days === 0 ? 'vence hoje' : `em ${plural(days)}`;
+  return { tone: days < 0 ? 'overdue' : days <= (alertDays ?? 0) ? 'upcoming' : 'later', text: `${formatCivilDay(next)}, ${distance}` };
+}
+
+export function fieldText(field: LawControlListField, value: string | boolean | null | undefined): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  if (typeof value === 'boolean') return value ? 'Sim' : 'Não';
+  return field.type === 'date' ? formatCivilDay(value) : value;
+}

@@ -17,6 +17,7 @@ const MOVED_LABELS: Record<string, [string, string]> = {
   documents: ['documento', 'documentos'], addresses: ['endereço', 'endereços'], phones: ['telefone', 'telefones'],
   whatsapps: ['canal WhatsApp', 'canais WhatsApp'], emails: ['e-mail', 'e-mails'], processes: ['processo', 'processos'],
   affiliations: ['vínculo', 'vínculos'], subordinates: ['órgão subordinado', 'órgãos subordinados'],
+  custodies: ['registro de prisão', 'registros de prisão'], controlRecords: ['registro em lista de controle', 'registros em listas de controle'],
 };
 
 /** "2 telefones, 1 processo": o que a unificação trouxe para a ficha que ficou. */
@@ -49,6 +50,7 @@ export const mergeReasonProblem = (reason: string): string | null => {
 export const mergeFailures: Record<string, string> = {
   merge_documents: 'As duas fichas têm CPF ou CNPJ diferentes. Confira nos autos antes de unificar.',
   merge_process_role: 'As duas atuam no mesmo processo com papéis diferentes. Ajuste o vínculo no processo antes de unificar.',
+  merge_custody: 'As duas têm registro ativo no mesmo processo, de prisão ou em lista de controle. Encerre um deles antes de unificar.',
   merge_list_full: 'Uma das listas passaria de 10 itens. Retire os contatos repetidos ou antigos antes de unificar.',
   merge_nature: 'Só se unificam pessoas da mesma natureza (física com física, jurídica com jurídica).',
   merge_same_person: 'Escolha outra ficha para unificar.',

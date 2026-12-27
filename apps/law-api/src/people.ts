@@ -53,6 +53,7 @@ import {
   readOrganStructure,
 } from './organ-hierarchy.js';
 import { ProcessPeopleService } from './process-people.js';
+import { detainedPeople } from './custodies.js';
 import { formatCnjNumber } from './processes.js';
 import { recordAudit } from './audit-log.js';
 import { registerPersonMergeRoutes } from './person-merge.js';
@@ -322,9 +323,10 @@ export class PeopleService {
     const hints = await this.listHints(session, page.filter((person) => canReadPersonData(person.confidentialityLevel ?? 0, role)).map((person) => person.id));
     const paths = await organPaths(this.pool, session, page.flatMap((person) => (person.parentId ? [person.parentId] : [])));
     const last = page.at(-1);
+    const detained = await detainedPeople(this.pool, session.tenant, page.map((person) => person.id));
     return {
       people: page.map((person) => ({
-        ...person, document: hints.documents.get(person.id) ?? null, city: hints.cities.get(person.id) ?? null,
+        ...person, detained: detained.has(person.id), document: hints.documents.get(person.id) ?? null, city: hints.cities.get(person.id) ?? null,
         parentPath: person.parentId ? paths.get(person.parentId) ?? null : null,
       })),
       nextCursor: rows.length > limit && last ? encodePeopleCursor(last) : null,
@@ -601,6 +603,11 @@ export class PeopleService {
       const [members] = await connection.execute<RowDataPacket[]>(
         'SELECT 1 FROM law_person_affiliations WHERE organization_id = ? AND unit_id = ? AND company_id = ? LIMIT 1', key);
       if (members.length > 0) throw new PersonHasLinksError();
+      // Prisões e registros de listas de controle são histórico da unidade: enquanto existirem, a pessoa fica.
+      for (const table of ['law_person_custodies', 'law_control_list_records']) {
+        const [history] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM ${table} WHERE organization_id = ? AND unit_id = ? AND person_id = ? LIMIT 1`, key);
+        if (history.length > 0) throw new PersonHasLinksError();
+      }
       // Órgão com subordinados (REI-799): cada um precisa ser movido ou desvinculado antes. A chave RESTRICT é a última barreira.
       const [subordinates] = await connection.execute<RowDataPacket[]>(
         'SELECT 1 FROM law_people WHERE organization_id = ? AND unit_id = ? AND parent_person_id = ? LIMIT 1', key);
@@ -767,7 +774,7 @@ export class PeopleService {
     const parentLabel = parentId ? (await organPaths(connection, session, [parentId])).get(parentId) : undefined;
     const visible = <T>(rows: T[]): T[] => (restricted ? [] : rows);
     return {
-      ...mapPerson(session, people[0]),
+      ...mapPerson(session, people[0]), detained: (await detainedPeople(connection, session.tenant, [personId])).has(personId),
       ...(restricted ? { restricted: true } : {}),
       parent: parentId && parentLabel ? { id: parentId, label: parentLabel } : null,
       // O número só sai mascarado (REI-842): o inteiro, só pela revelação auditada.

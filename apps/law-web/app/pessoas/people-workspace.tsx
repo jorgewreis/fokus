@@ -177,6 +177,7 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
               { id: 'name', header: 'Nome', className: 'people-name', cell: (person) => (
                 <>
                   <button type="button" className="processes-row" onClick={() => setTarget({ mode: 'open', personId: person.id })}>{person.fullName}</button>
+                  {person.detained && <span className="people-detained">Réu preso</span>}
                   {person.tradeName && <span className="people-trade-name">{person.tradeName}</span>}
                   {person.parentPath && <span className="people-trade-name">{person.parentPath}</span>}
                 </>

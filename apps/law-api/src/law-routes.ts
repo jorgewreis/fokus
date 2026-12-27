@@ -14,6 +14,7 @@ import { registerProductionRoutes } from './production-routes.js';
 import { registerPeopleRoutes } from './people.js';
 import { registerPostalCodeRoutes } from './postal-codes.js';
 import { registerTaskCatalogRoutes } from './task-catalog.js';
+import { registerControlListRoutes } from './control-lists.js';
 import { registerDocumentNumberRoutes } from './document-numbers.js';
 import { registerTemplateDraftRoutes } from './template-drafts.js';
 import { registerExpeditionRoutes } from './expedition-routes.js';
@@ -86,6 +87,7 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   registerExpeditionRoutes(app, database);
   registerTemplateDraftRoutes(app, database);
   registerDocumentNumberRoutes(app, database);
+  registerControlListRoutes(app, database);
   registerComplianceRoutes(app, database);
   registerHierarchyRuleRoutes(app, database);
   registerTaskModelRoutes(app, database);

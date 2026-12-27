@@ -1,0 +1,10 @@
+.pd-custody-status { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.pd-custody-list { display: grid; gap: 10px; margin: 0 0 12px; padding: 0; list-style: none; }
+.pd-custody-list li { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-card); font-size: 13px; }
+.pd-custody-list strong { font-weight: 600; }
+.pd-custody-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.pd-custody-past { margin-bottom: 12px; font-size: 13px; }
+.pd-custody-past summary { cursor: pointer; }
+.pd-custody-past ul { margin: 6px 0 0; padding-left: 18px; color: var(--law-ink-soft); }
+.process-scope .pd-modal-form .pd-modal-row--even > label { flex: 1 1 0; min-width: 0; }
+@media (max-width: 767px) { .process-scope .pd-modal-row--even { display: grid; } }

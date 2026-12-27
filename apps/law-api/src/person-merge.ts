@@ -9,6 +9,7 @@ import {
 import { recordAudit } from './audit-log.js';
 import type { LawRole } from './authorization.js';
 import { maskDocument, pickMainDocument } from './document-mask.js';
+import { defendantProcesses, reconcileCustodyPriorities } from './custodies.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { assertOrganParent } from './organ-hierarchy.js';
 import { lawContext } from './permission-gate.js';
@@ -19,7 +20,7 @@ import { applyPersonBirthDateRules, canReadPersonData, PersonDocumentProtector, 
  * veta só a unificação automática: aqui é sempre uma pessoa com person.merge quem escolhe a que fica e dá o motivo.
  */
 
-export type PersonMergeRefusal = 'same_person' | 'nature' | 'documents' | 'process_role' | 'list_full';
+export type PersonMergeRefusal = 'same_person' | 'nature' | 'documents' | 'process_role' | 'list_full' | 'custody';
 /** A unificação não cabe sem decisão humana: documentos diferentes, papéis diferentes no mesmo processo, lista cheia. */
 export class PersonMergeConflictError extends Error {
   constructor(readonly refusal: PersonMergeRefusal) { super(`Person merge refused: ${refusal}.`); }
@@ -100,6 +101,10 @@ type Snapshot = {
   movedMemberCompanies: string[];
   movedCompanyMembers: string[];
   children: string[];
+  /** Prisões que passaram para a que fica; ausente nas unificações anteriores a elas. */
+  custodies?: string[];
+  /** Registros das listas de controle que passaram para a que fica. */
+  controlRecords?: string[];
   survivorParent: { from: string | null; to: string | null } | null;
   /** Nível de sigilo da que fica antes/depois, se a absorvida for mais restrita. */
   survivorConfidentiality: { from: number; to: number } | null;
@@ -342,11 +347,31 @@ export class PersonMergeService {
       }
       if (snapshot.children.length) moved.subordinates = snapshot.children.length;
 
+      // Prisões e listas de controle: tudo passa para a que fica. Duas ativas no mesmo processo pedem decisão humana.
+      const move = async (table: 'law_person_custodies' | 'law_control_list_records', id: 'custody_id' | 'record_id') => {
+        const [owned] = await connection.execute<RowDataPacket[]>(`SELECT ${id} AS id FROM ${table} WHERE organization_id = ? AND unit_id = ? AND person_id = ? FOR UPDATE`, of(absorbedId));
+        if (!owned.length) return [];
+        try {
+          await connection.execute(`UPDATE ${table} SET person_id = ? WHERE organization_id = ? AND unit_id = ? AND person_id = ?`, [survivorId, ...of(absorbedId)]);
+        } catch (error) {
+          if ((error as { code?: string }).code === 'ER_DUP_ENTRY') throw new PersonMergeConflictError('custody');
+          throw error;
+        }
+        return owned.map((row) => String(row.id));
+      };
+      snapshot.custodies = await move('law_person_custodies', 'custody_id');
+      snapshot.controlRecords = await move('law_control_list_records', 'record_id');
+      if (snapshot.custodies.length) moved.custodies = snapshot.custodies.length;
+      if (snapshot.controlRecords.length) moved.controlRecords = snapshot.controlRecords.length;
+
       // 5. Sai a absorvida (as listas dela, em cascata) e entram na que fica os itens que ela não tinha.
       await connection.execute(`DELETE FROM law_people WHERE organization_id = ? AND unit_id = ? AND person_id = ?`, of(absorbedId));
       for (const plan of appendPlan) for (const row of plan.rows) await insertRow(connection, plan.table, row);
       await connection.execute(`UPDATE law_people SET updated_at = CURRENT_TIMESTAMP(3) WHERE organization_id = ? AND unit_id = ? AND person_id = ?`, of(survivorId));
       await applyPersonBirthDateRules(connection, session, survivorId);
+      if (snapshot.custodies.length || snapshot.movedProcesses.length) {
+        await reconcileCustodyPriorities(connection, session, await defendantProcesses(connection, session.tenant, survivorId));
+      }
 
       const mergeId = randomUUID();
       await connection.execute(`INSERT INTO law_person_merges (organization_id, unit_id, merge_id, survivor_person_id, absorbed_person_id,
@@ -422,6 +447,26 @@ export class PersonMergeService {
           if ((result as { affectedRows: number }).affectedRows === 1) continue;
         }
         await insertRow(connection, 'law_process_people', link, true);
+      }
+
+      // Prisões e registros de listas de controle que passaram voltam. Os criados depois acompanham o vínculo com o processo: se ele volta,
+      // voltam com ele, ou a prisão ficaria ativa sem réu vinculado para encerrá-la. Os demais ficam com a que ficou.
+      for (const [table, column, ids] of [['law_person_custodies', 'custody_id', snapshot.custodies], ['law_control_list_records', 'record_id', snapshot.controlRecords]] as const) {
+        for (const id of ids ?? []) {
+          await connection.execute(`UPDATE ${table} SET person_id = ? WHERE organization_id = ? AND unit_id = ? AND ${column} = ? AND person_id = ?`,
+            [absorbedId, ...tenant, id, survivorId]);
+        }
+      }
+      for (const table of ['law_person_custodies', 'law_control_list_records'] as const) {
+        for (const processId of snapshot.movedProcesses) {
+          await connection.execute(`UPDATE ${table} SET person_id = ? WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND process_id = ?
+              AND created_at >= (SELECT merged_at FROM law_person_merges WHERE organization_id = ? AND unit_id = ? AND merge_id = ?)`,
+          [absorbedId, ...tenant, survivorId, processId, ...tenant, mergeId]);
+        }
+      }
+      if (snapshot.custodies?.length || snapshot.movedProcesses.length) {
+        const both = [...await defendantProcesses(connection, session.tenant, survivorId), ...await defendantProcesses(connection, session.tenant, absorbedId)];
+        await reconcileCustodyPriorities(connection, session, both);
       }
 
       // 4. Vínculos com pessoas jurídicas: os que passaram voltam; os demais, se a outra ponta ainda existe, são recriados.

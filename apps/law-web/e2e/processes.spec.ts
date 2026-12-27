@@ -334,6 +334,41 @@ test('changes the role of a linked person and removes a person from the row menu
   await expect.poll(() => calls.some((call) => call.key === `DELETE /processes/${cnj}/people/pe0`)).toBe(true);
 });
 
+test('registra a prisão pela ficha do processo e a soltura depois', async ({ page }) => {
+  const custody = { id: 'c1', origin: 'process', cnj, type: 'preventive', startedOn: '2026-12-01', reviewBaseOn: '2026-12-01', facility: null, externalProcess: null, externalCourt: null, checkedOn: null, endedOn: null, endReason: null };
+  let detained = false;
+  const state = () => ({ personId: 'pe1', fullName: 'Fulano Fictício', detained, situation: detained ? 'detained' : 'released', custodies: detained ? [custody] : [], restrictedActive: false });
+  const base = `/processes/${cnj}/people/pe1/custodies`;
+  const calls = await mockApi(page, {
+    ...both,
+    ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/people`]: () => ({ status: 200, body: { formerDefendants: [], defendantsEnabled: true, people: [{ personId: 'pe1', fullName: 'Fulano Fictício', nature: 'natural', role: 'defendant', hasTaxId: false, provisionalId: null, createdAt: '2026-12-03T12:00:00.000Z', detained, custodySituation: detained ? 'detained' : 'released' }] } }),
+    [`GET ${base}`]: () => ({ status: 200, body: state() }),
+    [`POST ${base}`]: () => { detained = true; return { status: 201, body: state() }; },
+    [`POST ${base}/c1/end`]: () => { detained = false; return { status: 200, body: state() }; },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  await page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('tab', { name: /Pessoas/ }).click();
+  await page.getByRole('button', { name: 'Situação prisional de Fulano Fictício: Solto' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Situação prisional' });
+  await expect(dialog).toContainText('Nenhuma prisão ativa registrada');
+  await dialog.getByRole('button', { name: 'Registrar prisão', exact: true }).click();
+  await dialog.getByLabel('Data da prisão').fill('2026-12-01');
+  await dialog.getByRole('button', { name: 'Salvar' }).click();
+  await expect(dialog).toContainText('Preso neste processo');
+  expect(calls.find((call) => call.key === `POST ${base}`)?.body).toEqual({ origin: 'process', type: 'preventive', startedOn: '2026-12-01', reviewBaseOn: null, facility: null });
+  await shot(page, 'situacao-prisional');
+  await expect(page.locator('.pd-custody__open')).toHaveText('Preso');
+  await dialog.getByRole('button', { name: 'Registrar fim da prisão' }).click();
+  await dialog.getByLabel('Data', { exact: true }).fill('2026-12-20');
+  await dialog.getByRole('button', { name: 'Salvar' }).click();
+  await expect(dialog).toContainText('Sem prisão ativa');
+  expect(calls.find((call) => call.key === `POST ${base}/c1/end`)?.body).toEqual({ endedOn: '2026-12-20', reason: 'release' });
+});
+
 test('shows the latest DataJud movement as the situation and still lets the unit change it afterwards', async ({ page }) => {
   const calls = await mockApi(page, {
     ...both,

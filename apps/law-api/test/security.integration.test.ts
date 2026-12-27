@@ -673,7 +673,7 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
     const configured = {
       overdue: 1000, overduePerDay: 10, overdueDaysCap: 60, dueToday: 600, upcoming: 5,
       taskPriority: { ...none, medium: 7 }, expeditionPriority: none, agePerDay: 1, ageDaysCap: 180, legalPriorityCap: 350,
-      legalPriorities: { child_or_adolescent: 100, person_with_disability: 100, elderly: 100, detained_defendant: 200, domestic_violence: 100 },
+      legalPriorities: { child_or_adolescent: 100, person_with_disability: 100, elderly: 100, detained_defendant: 200, detained_elsewhere: 0, domestic_violence: 100 },
     };
     await weights.save(lead, configured);
     expect(await weights.read(lead)).toEqual(configured);
