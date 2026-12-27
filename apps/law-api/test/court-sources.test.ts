@@ -18,6 +18,16 @@ describe('DataJud, consulta prévia (dados sintéticos)', () => {
     });
   });
 
+  it('lê andamentos, classe e assuntos com uma só chamada ao DataJud', async () => {
+    let calls = 0;
+    const fetch: CourtFetch = async () => { calls += 1; return json({ hits: { hits: [{ _source: { classe: { codigo: 283, nome: 'Ação Penal' },
+      assuntos: [{ codigo: 3370, nome: 'Roubo' }], movimentos: [{ codigo: 60, nome: 'Expedição de documento', dataHora: '2026-12-01T10:00:00.000Z' }] } }] } }); };
+    const answer = await datajudSource({ endpoint: 'https://datajud.test/_search', authorization: 'Basic eA==', fetch }).read!(cnj, signal);
+    expect(answer.entries).toMatchObject([{ title: 'Expedição de documento' }]);
+    expect(answer.description).toEqual({ class: { code: 283, name: 'Ação Penal' }, subjects: [{ code: 3370, name: 'Roubo' }] });
+    expect(calls).toBe(1);
+  });
+
   it('devolve nulo sem processo e falha em erro de rede, nunca um vazio enganoso', async () => {
     const none = datajudSource({ endpoint: 'https://datajud.test', authorization: 'Basic eA==', fetch: async () => json({ hits: { hits: [] } }) });
     expect(await none.describe!(cnj, signal)).toBeNull();
