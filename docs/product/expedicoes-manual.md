@@ -69,6 +69,8 @@ Só a tarefa marcada **É assinatura** oferece a etapa de assinatura; nas demais
 
 **Atos** é a lista única do que acontece no processo e dá início ao trabalho. Cada ato tem o setor para onde leva o processo (ou "Não move"), o modelo de expedição que sugere e os movimentos do CNJ que valem por ele. Um movimento do CNJ pertence a um ato só e decide antes do título do andamento. A nova expedição pede o ato de origem e já traz o modelo sugerido, que pode ser trocado. Renomear ou excluir um ato não altera as expedições que já existem.
 
+**Movimentação de origem.** Quando o processo já foi consultado no DataJud, o campo **Ato de origem** da nova expedição traz primeiro as movimentações dele que correspondem aos atos cadastrados, da mais nova para a mais antiga (até 50), com data, título e ato; abaixo ficam todos os atos. Escolher uma movimentação preenche o ato, sugere o modelo e liga a expedição a ela. Se ela já gerou outra expedição não cancelada, a tela avisa, mas não impede. O vínculo usa o código do CNJ com a data e hora, porque o DataJud não informa um identificador próprio; o id que aparece no sistema do tribunal pode ser digitado no campo opcional. A escolha direta do ato continua valendo, inclusive para processo novo, em sigilo ou ainda não atualizado na base pública. Trocar a origem depois retira o vínculo, e a troca fica na auditoria.
+
 ## Permissões
 | Ação | Permissão |
 |---|---|

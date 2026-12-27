@@ -2,7 +2,7 @@ import { adjustToBusinessDay, loadCalendarFor } from './unit-calendar.js';
 import { countDeadline, deadlineCalendar, DEFAULT_DEADLINE_RULE, DeadlineEngine, type DeadlineRule } from './deadline-engine.js';
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import { expeditionWorkspacePreset, type LawAllocationDraw, type LawAllocationCreationMode, type LawAllocationOrigin, type LawExpedition, type LawExpeditionDocument, type LawExpeditionFromTemplate, type LawExpeditionRegistration, type LawExpeditionTemplate, type LawExpeditionTemplateRegistration, type LawStandaloneTaskRegistration, type ExpeditionPriority, type LawExpeditionTaskAddition, type LawExpeditionUpdate, type LawWorkTaskUpdate, LAW_SIGNATURE_STAGE } from '@fokus/contracts';
+import { expeditionWorkspacePreset, type LawAllocationDraw, type LawAllocationCreationMode, type LawAllocationOrigin, type LawExpedition, type LawExpeditionDocument, type LawExpeditionFromTemplate, type LawExpeditionMovementInput, type LawExpeditionRegistration, type LawExpeditionTemplate, type LawExpeditionTemplateRegistration, type LawStandaloneTaskRegistration, type ExpeditionPriority, type LawExpeditionTaskAddition, type LawExpeditionUpdate, type LawWorkTaskUpdate, LAW_SIGNATURE_STAGE } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { resolveRuleAssignee } from './allocation-rules.js';
 import { nextTaskCode, withTaskCode } from './task-code.js';
@@ -13,6 +13,7 @@ import { claimOnExecution, drawLottery, writeAssignee } from './allocation.js';
 import { confirmExecutor, executors, hasExecuted, idleTasks } from './expedition-executor.js';
 import { formatCnjNumber, ProcessService } from './processes.js';
 import { SectorMoveService } from './sector-moves.js';
+import { dropOriginMovement, originMovement, readOriginMovement, saveOriginMovement } from './expedition-movements.js';
 import { canReadProcessInScope, processVisibilitySql, type LawRole } from './authorization.js';
 import { isValidCnjNumber, templateCondition, templateQuestion, type LawExpeditionCondition, type LawExpeditionConditionInput, type LawExpeditionTemplatePriority, type LawTemplateQuestionInput } from '@fokus/contracts';
 import { chosenOptions, conditionsOf, currentStep, insertPlan, lockingStep, plannedTasks, readAnswers, readPlan, readQuestions, readSequence, saveAnswers, type ExpeditionScope, type PlannedTask } from './expedition-sequence.js';
@@ -239,14 +240,14 @@ export class ExpeditionService {
 
   async create(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionRegistration,
     source?: ExpeditionTemplateSource, document?: LawExpeditionDocument, modelTerms: readonly (ModelTaskTerms | undefined)[] = [],
-    lotteryFallback = false): Promise<LawExpedition> {
+    lotteryFallback = false, movement?: LawExpeditionMovementInput): Promise<LawExpedition> {
     try {
-      return await this.createOnce(session, role, spaceId, input, source, document, modelTerms, lotteryFallback);
+      return await this.createOnce(session, role, spaceId, input, source, document, modelTerms, lotteryFallback, undefined, movement);
     } catch (error) {
       // Tipo, estado ou regra do catálogo inicial que sumiu da unidade é recriado (a operação é idempotente) e a criação tenta de novo uma vez.
       if (!(error instanceof ExpeditionCatalogConflictError) || !error.repairable) throw error;
       await this.initializeCatalog(session, spaceId);
-      return await this.createOnce(session, role, spaceId, input, source, document, modelTerms, lotteryFallback);
+      return await this.createOnce(session, role, spaceId, input, source, document, modelTerms, lotteryFallback, undefined, movement);
     }
   }
 
@@ -283,7 +284,7 @@ export class ExpeditionService {
 
   private async createOnce(session: LawSession, role: LawRole, spaceId: string, input: LawExpeditionRegistration,
     source?: ExpeditionTemplateSource, document?: LawExpeditionDocument, modelTerms: readonly (ModelTaskTerms | undefined)[] = [],
-    lotteryFallback = false, system?: SystemOpening): Promise<LawExpedition> {
+    lotteryFallback = false, system?: SystemOpening, movement?: LawExpeditionMovementInput): Promise<LawExpedition> {
     if (document) validateDocument(document);
     if (!isValidCnjNumber(input.processCnj) || input.origin.trim() !== input.origin || !input.origin.trim()
       || input.origin.length > 120 || input.determinationTitle.trim() !== input.determinationTitle
@@ -291,6 +292,7 @@ export class ExpeditionService {
         || !Number.isFinite(Date.parse(task.dueAt)))) throw new TypeError('Invalid expedition registration.');
     const process = await this.findOrRegisterProcess(session, role, input.processCnj);
     if (!process || !await canReadProcessInScope(this.pool, process, session, role)) throw new ExpeditionProcessNotFoundError();
+    const linked = movement ? await originMovement(this.pool, session.tenant, process.processId, input.origin, movement) : null;
 
     const expeditionId = randomUUID();
     // Com modelo de tarefa, o prazo é contado pela regra dele, como na tarefa avulsa; sem modelo, a data pedida só vai ao próximo dia útil.
@@ -387,7 +389,9 @@ export class ExpeditionService {
          fulfillment_sector, planned_send_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [...itemBase, expeditionId,
         document.type, document.number ?? null, document.recipient ?? null, document.originSector ?? null,
         document.fulfillmentSector ?? null, document.plannedSendDate ?? null]);
+      if (linked) await saveOriginMovement(connection, [...itemBase, expeditionId], process.processId, linked);
       await this.audit(connection, session, 'work.expedition.created', 'work_item', expeditionId, {
+        ...(linked ? { movementKey: linked.key } : {}),
         ...(document ? { documentType: document.type } : {}),
         processId: process.processId, origin: input.origin, priority: input.priority, taskIds,
         allocations: allocations.map((allocation, index) => ({ taskId: taskIds[index], assigneeSubject: allocation.subject,
@@ -600,7 +604,7 @@ export class ExpeditionService {
       priority: version.minimumPriority ? effectivePriority(input.priority, version.minimumPriority) : input.priority,
       // A determinação deixou de ser digitada: sem texto, o modelo de expedição dá o nome.
       determinationTitle: input.determinationTitle ?? template.name, tasks,
-    }, { templateId: template.id, version: version.number, tasks: planned, plan, answers }, input.document, modelTerms, true);
+    }, { templateId: template.id, version: version.number, tasks: planned, plan, answers }, input.document, modelTerms, true, input.originMovement);
   }
 
   async createStandaloneTask(session: LawSession, role: LawRole, spaceId: string, input: LawStandaloneTaskRegistration): Promise<{
@@ -983,6 +987,7 @@ export class ExpeditionService {
         id: row.id, title: row.title, type: row.typeName, stage: row.stage, assigneeSubject: row.assigneeSubject,
         dueAt: asIso(row.dueAt!), document: issued.get(itemKey(spaceId, row.id)) ?? null,
       })),
+      originMovement: await readOriginMovement(this.pool, [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId]),
       ...await readSequence(this.pool, [session.tenant.organizationId, session.tenant.unitId, spaceId, expeditionId],
         { id: root.sourceTemplateId, version: root.sourceVersion }),
     };
@@ -1482,7 +1487,8 @@ export class ExpeditionService {
       await connection.execute(`UPDATE law_work_items SET title = ?, origin = ?, priority = ?
         WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,
       [next.determinationTitle, next.origin, next.priority, ...scope, item.id]);
-      await this.audit(connection, session, 'work.expedition.updated', 'work_item', item.id, { changes });
+      const unlinked = changes.origin ? await dropOriginMovement(connection, [...scope, item.id]) : null;
+      await this.audit(connection, session, 'work.expedition.updated', 'work_item', item.id, { changes, ...(unlinked ? { movementUnlinked: unlinked } : {}) });
     });
   }
 

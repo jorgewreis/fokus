@@ -34,6 +34,7 @@ import { registerNotificationRoutes } from './notifications.js';
 import { registerMessageRoutes } from './messages.js';
 import { registerNoticeRoutes } from './system-notices.js';
 import { registerMovementLinkRoutes } from './movement-links.js';
+import { registerExpeditionMovementRoutes } from './expedition-movements.js';
 import { CourtConsultationService, registerCourtConsultationRoutes } from './court-consultations.js';
 import { registerIntegrationRoutes, type IntegrationRefreshPolicy } from './integrations.js';
 import { registerSessionDeviceRoutes, SessionDeviceService } from './session-devices.js';
@@ -116,6 +117,7 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
     ...(deps.integrations ?? { tpuConfigured: false, refresh: { enabled: false, maxAgeHours: 0, workerIntervalMs: 0 } }) });
   registerProcessPreviewRoute(app, deps.courtService, deps.cnjTables);
   registerMovementLinkRoutes(app, database, deps.cnjTables);
+  registerExpeditionMovementRoutes(app, database);
   registerProcessRoutes(app, database, cpfIdentitySecret, { tables: deps.cnjTables, court: deps.courtService });
   // Prévia e ativação da distribuição por produção (REI-854); não grava assignee na fase 2.
   registerProductionRoutes(app, database, app.authorizationService);
