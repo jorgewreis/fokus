@@ -1,4 +1,4 @@
-import { C as e, _ as t, a as n, b as r, c as i, d as a, g as o, i as s, l as c, n as l, p as u, r as d, s as f, t as p, u as m, w as h, x as g, y as _ } from "./react-shared-BWFN48VQ.js";
+import { C as e, _ as t, a as n, b as r, c as i, d as a, g as o, i as s, l as c, n as l, p as u, r as d, s as f, t as p, u as m, w as h, x as g, y as _ } from "./react-shared-D-1XwEfl.js";
 // resources/js/backoffice/catalog/parts.tsx
 var v = e(), y = h(), b = u(), x = {
 	incluido: ["Novo", "info"],
@@ -42,7 +42,6 @@ var O = (e) => history.replaceState(history.state, "", `${location.pathname}?${n
 function k({ context: e, title: t, description: n, review: r, onProduct: i, children: a }) {
 	return /* @__PURE__ */ (0, b.jsxs)(s, {
 		context: e,
-		area: "Catálogo",
 		title: t,
 		description: n,
 		children: [r && r.products.length > 1 && /* @__PURE__ */ (0, b.jsxs)("label", {

@@ -28,7 +28,7 @@ export function Health({ context }: { context: PageContext }) {
 
     return (
         <>
-            <AreaHeader context={context} area="Auditoria e saúde" title="Saúde" description="Os serviços ligados à plataforma e o que parou.">
+            <AreaHeader context={context} title="Saúde" description="Os serviços ligados à plataforma e o que parou.">
                 <button className="fs-btn fs-btn-primary" type="button" disabled={checking} onClick={check}>{checking ? 'Verificando…' : 'Verificar agora'}</button>
             </AreaHeader>
             {action.notice && <Alert {...action.notice} />}

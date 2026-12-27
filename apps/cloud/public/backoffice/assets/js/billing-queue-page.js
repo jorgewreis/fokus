@@ -1,6 +1,6 @@
-import { C as e, _ as t, a as n, b as r, c as i, d as a, f as o, g as s, i as c, l, n as u, o as d, p as f, s as p, u as m, w as h } from "./react-shared-BWFN48VQ.js";
+import { C as e, _ as t, a as n, b as r, c as i, d as a, f as o, g as s, i as c, l, n as u, o as d, p as f, s as p, u as m, w as h } from "./react-shared-D-1XwEfl.js";
 import { t as g } from "./react-shared-Ch0mWasS.js";
-import { t as _ } from "./react-shared-DdE0tX5E.js";
+import { t as _ } from "./react-shared-DFLmx8Ha.js";
 // resources/js/backoffice/billing-queue/billing-queue.tsx
 var v = e(), y = h(), b = f(), x = [
 	{
@@ -59,7 +59,6 @@ function C({ context: e }) {
 	return /* @__PURE__ */ (0, b.jsxs)(b.Fragment, { children: [
 		/* @__PURE__ */ (0, b.jsxs)(c, {
 			context: e,
-			area: "Cobrança",
 			title: "Fila de trabalho",
 			description: "O que está atrasado, pendente ou divergente, em uma só fila.",
 			children: [/* @__PURE__ */ (0, b.jsxs)("a", {

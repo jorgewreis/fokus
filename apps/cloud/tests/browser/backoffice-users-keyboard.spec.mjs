@@ -134,14 +134,13 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page).toHaveURL(/\/backoffice\/usuarios$/);
 
         // Tabela: a primeira ação da primeira linha vem logo depois da barra de busca,
-        // com nome acessível que diz a ação e a conta; a dica mostra só a ação.
+        // com nome acessível que diz a ação e a conta.
         const details = page.getByRole('button', { name: 'Ver detalhes de Alice Modelo', exact: true });
         const steps = await tabUntil(page, details, { limit: 10 });
         expect(steps).toBeLessThanOrEqual(5);
         await expectAmberRing(details);
-        await expect(details).toHaveCSS('width', '32px');
+        await expect(details).toHaveText('Ver detalhes');
         await expect(details).toHaveCSS('height', '32px');
-        await expect(details).toHaveAttribute('title', 'Ver detalhes');
 
         // Detalhe: Enter abre o drawer e o foco entra nele; Esc fecha e devolve o foco à linha.
         await page.keyboard.press('Enter');

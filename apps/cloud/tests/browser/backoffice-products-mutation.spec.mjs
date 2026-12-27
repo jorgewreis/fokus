@@ -51,6 +51,7 @@ test('roteador importa o módulo e drawer reais',async({page})=>{
   '/backoffice/assets/js/products-page.js':readFileSync(new URL('../../public/backoffice/assets/js/products-page.js',import.meta.url),'utf8'),
   '/backoffice/assets/js/records-drawer.js':readFileSync(new URL('../../public/backoffice/assets/js/records-drawer.js',import.meta.url),'utf8'),
   '/backoffice/assets/js/backoffice-pagination.js':readFileSync(new URL('../../public/backoffice/assets/js/backoffice-pagination.js',import.meta.url),'utf8'),
+  '/backoffice/assets/js/row-actions.js':readFileSync(new URL('../../public/backoffice/assets/js/row-actions.js',import.meta.url),'utf8'),
   '/backoffice/pages/products.html':html,
  };
  const fetched=[];

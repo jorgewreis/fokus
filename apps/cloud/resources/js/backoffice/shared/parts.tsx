@@ -8,12 +8,11 @@ export function Status({ value, labels }: { value: string; labels: Record<string
 }
 
 /** Cabeçalho da página, com as ações à direita e as abas da área logo abaixo. */
-export function AreaHeader({ context, area, title, description, children }: { context: PageContext; area: string; title: string; description: string; children?: ReactNode }) {
+export function AreaHeader({ context, title, description, children }: { context: PageContext; title: string; description: string; children?: ReactNode }) {
     return (
         <>
             <header className="fs-page-layout backoffice-list-header">
                 <div className="fs-page-header-display">
-                    <span>{area}</span>
                     <h1>{title}</h1>
                     <p>{description}</p>
                 </div>

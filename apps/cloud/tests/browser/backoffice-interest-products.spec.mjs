@@ -188,7 +188,9 @@ for (const width of [701, 768, 1280, 1440, 1919, 1920]) test(`controles acessív
     await openNavigationPanel(page, width);
     const search = await page.locator('.admin-global-search').boundingBox();
     const account = await page.locator('.admin-header-user').boundingBox();
-    expect(search.x + search.width).toBeLessThanOrEqual(account.x + 1);
+    // No celular a busca ocupa a segunda linha da barra; acima disso, fica à esquerda dos avisos.
+    if (width <= 760) expect(search.y).toBeGreaterThanOrEqual(account.y + account.height - 1);
+    else expect(search.x + search.width).toBeLessThanOrEqual(account.x + 1);
     expect(account.x + account.width).toBeLessThanOrEqual(width + 1);
     const button = page.getByRole('button', { name: 'Mais produtos' });
     await expect(button).toBeVisible();

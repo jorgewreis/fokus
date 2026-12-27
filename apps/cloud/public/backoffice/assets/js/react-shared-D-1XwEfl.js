@@ -9098,19 +9098,15 @@ function S({ value: e, labels: t }) {
 		children: n
 	});
 }
-function re({ context: e, area: t, title: n, description: r, children: i }) {
+function re({ context: e, title: t, description: n, children: r }) {
 	return /* @__PURE__ */ (0, x.jsxs)(x.Fragment, { children: [/* @__PURE__ */ (0, x.jsxs)("header", {
 		className: "fs-page-layout backoffice-list-header",
 		children: [/* @__PURE__ */ (0, x.jsxs)("div", {
 			className: "fs-page-header-display",
-			children: [
-				/* @__PURE__ */ (0, x.jsx)("span", { children: t }),
-				/* @__PURE__ */ (0, x.jsx)("h1", { children: n }),
-				/* @__PURE__ */ (0, x.jsx)("p", { children: r })
-			]
-		}), i && /* @__PURE__ */ (0, x.jsx)("div", {
+			children: [/* @__PURE__ */ (0, x.jsx)("h1", { children: t }), /* @__PURE__ */ (0, x.jsx)("p", { children: n })]
+		}), r && /* @__PURE__ */ (0, x.jsx)("div", {
 			className: "backoffice-list-actions",
-			children: i
+			children: r
 		})]
 	}), /* @__PURE__ */ (0, x.jsx)("div", {
 		className: "backoffice-area-tabs",

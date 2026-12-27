@@ -31,7 +31,7 @@ export function LawNotices({ context }: { context: PageContext }) {
 
     return (
         <>
-            <AreaHeader context={context} area="Auditoria e saúde" title="Avisos no Law" description="A faixa que aparece no topo de todas as telas do Fokus Law, no período marcado.">
+            <AreaHeader context={context} title="Avisos no Law" description="A faixa que aparece no topo de todas as telas do Fokus Law, no período marcado.">
                 <button ref={newRef} className="fs-btn fs-btn-primary" id="notice-new" type="button" aria-expanded={writing} onClick={() => { action.clear(); setWriting(true); }}>
                     <img src="/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png" alt="" />Novo aviso
                 </button>

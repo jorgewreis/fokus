@@ -22,7 +22,7 @@ export function Sessions({ context }: { context: PageContext }) {
 
     return (
         <>
-            <AreaHeader context={context} area="Equipe e acessos" title="Sessões" description="Quem está conectado ao backoffice, de onde e desde quando." />
+            <AreaHeader context={context} title="Sessões" description="Quem está conectado ao backoffice, de onde e desde quando." />
             {notice && <Alert {...notice} />}
             {error ? <LoadError message={error} onRetry={retry} />
                 : !data ? <p className="backoffice-list-note" role="status">Carregando…</p> : (

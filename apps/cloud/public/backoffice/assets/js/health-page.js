@@ -1,6 +1,6 @@
-import { C as e, S as t, a as n, b as r, d as i, g as a, h as o, i as s, l as c, m as l, n as u, p as d, r as f, s as p, u as m, v as h, w as g, x as _, y as v } from "./react-shared-BWFN48VQ.js";
-import { t as y } from "./react-shared-DYLYHxjJ.js";
-import { t as b } from "./react-shared-DdE0tX5E.js";
+import { C as e, S as t, a as n, b as r, d as i, g as a, h as o, i as s, l as c, m as l, n as u, p as d, r as f, s as p, u as m, v as h, w as g, x as _, y as v } from "./react-shared-D-1XwEfl.js";
+import { t as y } from "./react-shared-CIPwblzK.js";
+import { t as b } from "./react-shared-DFLmx8Ha.js";
 // resources/js/backoffice/health/format.ts
 var x = e(), S = (e) => {
 	let t = Math.max(0, Math.floor((Date.now() - Date.parse(e)) / 6e4));
@@ -135,7 +135,6 @@ function oe({ context: e }) {
 	return /* @__PURE__ */ (0, k.jsxs)(k.Fragment, { children: [
 		/* @__PURE__ */ (0, k.jsx)(s, {
 			context: e,
-			area: "Auditoria e saúde",
 			title: "Saúde",
 			description: "Os serviços ligados à plataforma e o que parou.",
 			children: /* @__PURE__ */ (0, k.jsx)("button", {
@@ -694,7 +693,6 @@ function ue({ context: e }) {
 	return /* @__PURE__ */ (0, k.jsxs)(k.Fragment, { children: [
 		/* @__PURE__ */ (0, k.jsx)(s, {
 			context: e,
-			area: "Auditoria e saúde",
 			title: "Avisos no Law",
 			description: "A faixa que aparece no topo de todas as telas do Fokus Law, no período marcado.",
 			children: /* @__PURE__ */ (0, k.jsxs)("button", {
@@ -953,7 +951,6 @@ function pe({ context: e }) {
 	}), { data: _, error: y, loading: x, retry: S } = u(e, `/backoffice/audit?${new URLSearchParams([...g, ["page", String(o)]])}`, "Não foi possível carregar a trilha.");
 	return /* @__PURE__ */ (0, k.jsxs)(k.Fragment, { children: [/* @__PURE__ */ (0, k.jsx)(s, {
 		context: e,
-		area: "Auditoria e saúde",
 		title: "Trilha de auditoria",
 		description: t ? "O que a equipe e as pessoas fizeram, e quem entrou." : "O que a equipe e as pessoas fizeram.",
 		children: /* @__PURE__ */ (0, k.jsxs)("a", {
@@ -1202,7 +1199,6 @@ function $({ context: e }) {
 	}), { data: f, error: h, loading: g, retry: _ } = u(e, `/backoffice/audit/system-events?${d}`, "Não foi possível carregar os eventos.");
 	return /* @__PURE__ */ (0, k.jsxs)(k.Fragment, { children: [/* @__PURE__ */ (0, k.jsx)(s, {
 		context: e,
-		area: "Auditoria e saúde",
 		title: "Eventos do sistema",
 		description: "O que as rotinas agendadas e o Mercado Pago mudaram, sem ação da equipe."
 	}), /* @__PURE__ */ (0, k.jsxs)(m, {

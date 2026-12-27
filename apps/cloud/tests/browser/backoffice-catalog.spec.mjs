@@ -1,5 +1,7 @@
 import { AxeBuilder } from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
+import { clickRowAction } from './support/row-actions.mjs';
+import { showAreaTabs } from './support/backoffice-navigation.mjs';
 
 const permissions = ['platform.catalog.manage', 'platform.catalog.publish'];
 const law = (status, name = null, requires = []) => ({ status, name, requires });
@@ -63,6 +65,7 @@ test('módulos por plano mostram o que cada código libera no Law e a situação
     const requests = await open(page, matrix);
     await expect(page.locator('#page-content')).toHaveAttribute('data-backoffice-page', 'catalog-matrix');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Módulos por plano');
+    await showAreaTabs(page);
     await expect(page.getByRole('navigation', { name: 'Seções de Catálogo' }).getByRole('link')).toHaveText(['Módulos por plano', 'Publicações', 'Produtos', 'Módulos', 'Planos']);
     await expect(page.getByRole('columnheader')).toHaveText([/^Módulo$/, /Cartório CriminalR\$\s99,50/, /AudiênciasPausado/, /O que libera no Law/, /Situação/]);
 
@@ -189,18 +192,18 @@ test('pausar plano ou módulo avisa quantas empresas e unidades usam o item', as
     await page.route('**/api/backoffice/catalog', (route) => route.fulfill({ json: { products: [{ id: 'PRD-LAW', name: 'Fokus Law', code: 'law', status: 'ativo', modules: [item], plans: [plan] }], publications: [], options: {} } }));
 
     await page.goto('/backoffice/modulos');
-    await page.getByRole('button', { name: /^Pausar publicação/ }).click();
+    await clickRowAction(page.getByRole('button', { name: /^Pausar publicação/, includeHidden: true }));
     const dialog = page.getByRole('alertdialog');
     await expect(dialog).toContainText('3 empresas têm este módulo no contrato, com 1 unidade ligada ao Law.');
     await expect(dialog).toContainText('No Law de advocacia, dentro do portal, o acesso a ele é cortado na hora.');
     await page.keyboard.press('Escape');
 
     await page.goto('/backoffice/planos');
-    await page.getByRole('button', { name: /^Pausar plano/ }).click();
+    await clickRowAction(page.getByRole('button', { name: /^Pausar plano/, includeHidden: true }));
     await expect(dialog).toContainText('3 empresas têm este plano no contrato, com 1 unidade ligada ao Law. Os contratos vigentes continuam.');
     await page.keyboard.press('Escape');
     fail = true;
-    await page.getByRole('button', { name: /^Pausar plano/ }).click();
+    await clickRowAction(page.getByRole('button', { name: /^Pausar plano/, includeHidden: true }));
     await expect(dialog).toContainText('Não foi possível conferir quantas empresas têm este plano.');
 });
 
@@ -208,7 +211,7 @@ test('publicar em Produtos leva à revisão do produto', async ({ page }) => {
     const product = { id: 'PRD-LAW', name: 'Fokus Law', code: 'law', status: 'ativo', version: 1, display_order: 1, publication_pending: true, published_catalog_version: 2, release_version: 'v2.0' };
     await open(page, '/backoffice/', { respond: ({ path }) => path === 'products' ? { products: [product] } : review() });
     await page.goto('/backoffice/produtos');
-    await page.getByRole('button', { name: 'Revisar e publicar o catálogo Fokus Law', exact: true }).click();
+    await clickRowAction(page.getByRole('button', { name: 'Revisar e publicar o catálogo Fokus Law', exact: true, includeHidden: true }));
     await expect(page).toHaveURL(/\/publicacoes\?produto=law$/);
     await expect(next(page)).toBeVisible();
 });

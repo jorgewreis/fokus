@@ -1,4 +1,4 @@
-import { p as e, w as t } from "./react-shared-BWFN48VQ.js";
+import { p as e, w as t } from "./react-shared-D-1XwEfl.js";
 // resources/js/backoffice/shared/pagination.tsx
 var n = t(), r = e();
 function i({ label: e, meta: t, loading: i, onPage: a }) {

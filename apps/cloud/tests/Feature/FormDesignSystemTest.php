@@ -170,7 +170,9 @@ class FormDesignSystemTest extends TestCase
         $this->assertStringNotContainsString('Zip-File-Upload--Streamline-Ultimate.png', $modules);
         $this->assertStringContainsString('const actions = (module)', $modules);
         $this->assertStringNotContainsString('normalizeModuleActions', $modules);
-        $this->assertStringContainsString('fs-table-action', $modules);
+        // O botão da linha sai do componente comum das listas (REI-941).
+        $this->assertStringContainsString('from "./row-actions.js"', $moduleScript);
+        $this->assertStringContainsString('fs-table-action', file_get_contents(base_path('public/backoffice/assets/js/row-actions.js')));
         $this->assertStringContainsString('fs-confirmation-dialog-form', $modules);
         $this->assertStringContainsString('fs-confirmation-dialog-body', $modules);
         $this->assertStringContainsString('fs-confirmation-dialog-field', $modules);

@@ -2,7 +2,7 @@
 
 <main class="backoffice-plans-page backoffice-records-page backoffice-list-page container-page fs-container-fluid" aria-labelledby="plans-page-title">
     <header class="fs-page-layout backoffice-list-header">
-        <div class="fs-page-header-display"><span>Catálogo</span><h1 id="plans-page-title">Planos de assinatura</h1><p>Defina ofertas comerciais, composição, preços e disponibilidade dos planos da plataforma.</p></div>
+        <div class="fs-page-header-display"><h1 id="plans-page-title">Planos de assinatura</h1><p>Defina ofertas comerciais, composição, preços e disponibilidade dos planos da plataforma.</p></div>
         <button class="fs-btn fs-btn-primary backoffice-list-header__action" id="plan-new" type="button" data-fs-target="#plan-drawer"><img src="/backoffice/assets/icons/Add-Square--Streamline-Ultimate.png" alt="" />Novo plano</button>
     </header>
 
@@ -10,10 +10,9 @@
     <div class="fs-alert" id="plans-message" role="status" aria-live="polite" hidden></div>
 
     <section class="backoffice-list-panel" aria-labelledby="plan-list-title">
-        <div class="backoffice-list-panel__head">
+        <div class="backoffice-list-panel__head backoffice-list-panel__head--count">
             <div>
-                <h2 class="backoffice-list-panel__title" id="plan-list-title" tabindex="-1">Planos cadastrados</h2>
-                <p class="backoffice-list-panel__subtitle">Consulte composição, preço, publicação e uso comercial.</p>
+                <h2 class="backoffice-list-panel__title fs-u-visually-hidden" id="plan-list-title" tabindex="-1">Planos cadastrados</h2>
             </div>
             <span class="backoffice-list-panel__count" id="plan-table-summary">Carregando planos...</span>
         </div>

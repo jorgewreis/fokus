@@ -13,14 +13,13 @@ const AREAS: { id: Area; label: string; list: Target & { permission: string } }[
     { id: 'acessos', label: 'Acessos', list: { page: 'team-support', href: '/backoffice/suporte', text: 'Ver o suporte', permission: 'platform.companies.manage' } },
 ];
 
-const longDay = () => new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Bahia', weekday: 'long', day: 'numeric', month: 'long' });
 
 export function Today({ context }: { context: PageContext }) {
     const { data, error, loading, retry } = useRequest<TodayResponse>(context, '/backoffice/dashboard', 'Não foi possível carregar os assuntos do dia.');
 
     return (
         <>
-            <AreaHeader context={context} area={longDay()} title="Hoje" description={data ? headline(data.decisions) : 'O que espera uma decisão e os números do dia.'} />
+            <AreaHeader context={context} title="Hoje" description={data ? headline(data.decisions) : 'O que espera uma decisão e os números do dia.'} />
             {error ? <LoadError message={error} onRetry={retry} />
                 : !data ? <p className="backoffice-list-note" role="status">{loading ? 'Carregando…' : ''}</p> : (
                     <>

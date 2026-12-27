@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { chooseRowAction, rowMenuTrigger } from './support/row-actions.mjs';
+import { showAreaTabs } from './support/backoffice-navigation.mjs';
 
 // Catálogo no padrão "Página de lista" (REI-792 etapa 4c, sétima e última migração):
 // Produtos, Planos e Interessados funcionam só com teclado. Filtros na ordem do Tab,
@@ -150,6 +152,8 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await create.focus();
         await expectAmberRing(create);
         // As abas da área vêm logo depois do cabeçalho, uma parada por página.
+        await showAreaTabs(page);
+        await create.focus();
         const tabs = page.getByRole('navigation', { name: 'Seções de Catálogo' }).getByRole('link');
         await page.keyboard.press('Tab');
         await expect(tabs.first()).toBeFocused();
@@ -178,13 +182,12 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(rows).toHaveCount(3);
         await expect(clear).toBeHidden();
 
-        // Ação da linha: botão de 32px cujo nome diz a ação e o produto; a dica mostra só a ação.
+        // Ação da linha: o texto diz a ação; o nome acessível, também o produto.
         const details = page.getByRole('button', { name: 'Ver detalhes do produto Fokus Law', exact: true });
         await tabUntil(page, details, { limit: 10 });
         await expectAmberRing(details);
-        await expect(details).toHaveCSS('width', '32px');
+        await expect(details).toHaveText('Ver detalhes');
         await expect(details).toHaveCSS('height', '32px');
-        await expect(details).toHaveAttribute('title', 'Ver detalhes do produto');
 
         // Detalhe: Enter abre o drawer e o foco entra nele; Esc fecha e devolve o foco à linha.
         await page.keyboard.press('Enter');
@@ -198,20 +201,20 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(details).toBeFocused();
 
         // Pausar: confirmação sem campo (alertdialog). Esc não altera nada.
-        const pause = page.getByRole('button', { name: 'Pausar produto Fokus Law', exact: true });
-        await tabUntil(page, pause, { limit: 3 });
-        await expectAmberRing(pause);
-        await page.keyboard.press('Enter');
+        const pause = page.getByRole('button', { name: 'Pausar produto Fokus Law', exact: true, includeHidden: true });
+        await tabUntil(page, rowMenuTrigger(pause), { limit: 3 });
+        await expectAmberRing(rowMenuTrigger(pause));
+        await chooseRowAction(page, pause);
         const dialog = page.getByRole('alertdialog', { name: 'Pausar produto?' });
         await expect(dialog).toBeVisible();
         await expect(dialog.getByRole('button', { name: 'Voltar' })).toBeFocused();
         await page.keyboard.press('Escape');
         await expect(page.locator('dialog.backoffice-dialog')).toHaveCount(0);
-        await expect(pause).toBeFocused();
+        await expect(rowMenuTrigger(pause)).toBeFocused();
         expect(state.mutations).toHaveLength(0);
 
         // De novo: Tab até "Pausar produto" e Enter confirma uma única vez.
-        await page.keyboard.press('Enter');
+        await chooseRowAction(page, pause);
         await expect(dialog).toBeVisible();
         await tabUntil(page, dialog.getByRole('button', { name: 'Pausar produto', exact: true }), { limit: 4 });
         await page.keyboard.press('Enter');
@@ -220,7 +223,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('dialog.backoffice-dialog')).toHaveCount(0);
         await expect(rows.first().locator('td[data-label="Status"] .backoffice-status[data-tone="warning"]')).toHaveText('Pausado');
         // A linha foi redesenhada: o foco vai para a ação equivalente, Ativar, da mesma linha.
-        await expect(page.getByRole('button', { name: 'Ativar produto Fokus Law', exact: true })).toBeFocused();
+        await expect(rowMenuTrigger(page.getByRole('button', { name: 'Ativar produto Fokus Law', exact: true, includeHidden: true }))).toBeFocused();
         expect(state.mutations).toHaveLength(1);
         expect(errors).toEqual([]);
     });
@@ -248,6 +251,8 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await create.focus();
         await expectAmberRing(create);
         // As abas da área vêm logo depois do cabeçalho, uma parada por página.
+        await showAreaTabs(page);
+        await create.focus();
         const tabs = page.getByRole('navigation', { name: 'Seções de Catálogo' }).getByRole('link');
         await page.keyboard.press('Tab');
         await expect(tabs.first()).toBeFocused();
@@ -280,8 +285,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         // (o gatilho registrado do drawer é um botão oculto).
         const details = page.getByRole('button', { name: 'Ver detalhes do plano Profissional', exact: true });
         await tabUntil(page, details, { limit: 14 });
-        await expect(details).toHaveCSS('width', '32px');
-        await expect(details).toHaveAttribute('title', 'Ver detalhes do plano');
+        await expect(details).toHaveText('Ver detalhes');
         await page.keyboard.press('Enter');
         await expect(page.locator('#plan-drawer')).toBeVisible();
         await expect(page.locator('#plan-drawer-kicker')).toHaveText('Consulta');
@@ -291,17 +295,18 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(details).toBeFocused();
 
         // Pausar: Esc não altera nada; confirmar altera uma única vez.
-        const pause = page.getByRole('button', { name: 'Pausar plano Profissional', exact: true });
-        await tabUntil(page, pause, { limit: 3 });
-        await page.keyboard.press('Enter');
+        const pause = page.getByRole('button', { name: 'Pausar plano Profissional', exact: true, includeHidden: true });
+        await tabUntil(page, rowMenuTrigger(pause), { limit: 3 });
+        await expectAmberRing(rowMenuTrigger(pause));
+        await chooseRowAction(page, pause);
         const dialog = page.getByRole('alertdialog', { name: 'Pausar plano?' });
         await expect(dialog).toBeVisible();
         await expect(dialog.getByRole('button', { name: 'Voltar' })).toBeFocused();
         await page.keyboard.press('Escape');
         await expect(page.locator('dialog.backoffice-dialog')).toHaveCount(0);
-        await expect(pause).toBeFocused();
+        await expect(rowMenuTrigger(pause)).toBeFocused();
         expect(state.mutations).toHaveLength(0);
-        await page.keyboard.press('Enter');
+        await chooseRowAction(page, pause);
         await expect(dialog).toBeVisible();
         await tabUntil(page, dialog.getByRole('button', { name: 'Pausar plano', exact: true }), { limit: 4 });
         await page.keyboard.press('Enter');
@@ -309,7 +314,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         expect(state.mutations[0]).toEqual({ method: 'POST', path: '/api/backoffice/catalog/plans/PLN_PRO/pause' });
         await expect(rows.nth(1).locator('td[data-label="Status"] .backoffice-status[data-tone="warning"]')).toHaveText('Pausado');
         // Redesenho: Pausar sumiu da linha; o foco vai ao equivalente, Ativar plano.
-        await expect(page.getByRole('button', { name: 'Ativar plano Profissional', exact: true })).toBeFocused();
+        await expect(rowMenuTrigger(page.getByRole('button', { name: 'Ativar plano Profissional', exact: true, includeHidden: true }))).toBeFocused();
         expect(state.mutations).toHaveLength(1);
         expect(errors).toEqual([]);
     });
@@ -359,12 +364,11 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(rows).toHaveCount(2);
         await expect(clear).toBeHidden();
 
-        // Detalhe: botão de 32px; o foco vai ao título do detalhe e "Fechar" o devolve à linha.
+        // Detalhe: o foco vai ao título do detalhe e "Fechar" o devolve à linha.
         const details = page.getByRole('button', { name: 'Ver detalhes do interesse de Bruno Sintético', exact: true });
         await tabUntil(page, details, { limit: 16 });
         await expectAmberRing(details);
-        await expect(details).toHaveCSS('width', '32px');
-        await expect(details).toHaveAttribute('title', 'Ver detalhes');
+        await expect(details).toHaveText('Ver detalhes');
         await page.keyboard.press('Enter');
         await expect(page.locator('#interest-detail')).toBeVisible();
         await expect(page.locator('#interest-detail-name')).toBeFocused();
@@ -486,10 +490,11 @@ test('Planos: atualização da lista com o foco numa linha mantém o foco nela',
 test('Produtos: excluir pede confirmação; Esc não exclui e confirmar exclui uma única vez', async ({ page }) => {
     const state = await setup(page);
     await page.goto('/backoffice/produtos');
-    const remove = page.getByRole('button', { name: 'Excluir produto Fokus Academy', exact: true });
+    const remove = page.getByRole('button', { name: 'Excluir produto Fokus Academy', exact: true, includeHidden: true });
     await page.locator('#product-filter-submit').focus();
-    await tabUntil(page, remove, { limit: 20 });
-    await page.keyboard.press('Enter');
+    await tabUntil(page, rowMenuTrigger(remove), { limit: 20 });
+    await expectAmberRing(rowMenuTrigger(remove));
+    await chooseRowAction(page, remove);
     const dialog = page.getByRole('alertdialog', { name: 'Excluir produto?' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('Esta ação não pode ser desfeita.');
@@ -497,24 +502,24 @@ test('Produtos: excluir pede confirmação; Esc não exclui e confirmar exclui u
     await expect(dialog.getByRole('button', { name: 'Voltar' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(page.locator('dialog.backoffice-dialog')).toHaveCount(0);
-    await expect(remove).toBeFocused();
+    await expect(rowMenuTrigger(remove)).toBeFocused();
     expect(state.mutations).toHaveLength(0);
 
     // "Voltar" também não exclui.
-    await page.keyboard.press('Enter');
+    await chooseRowAction(page, remove);
     await expect(dialog).toBeVisible();
     await page.keyboard.press('Enter');
     await expect(page.locator('dialog.backoffice-dialog')).toHaveCount(0);
     expect(state.mutations).toHaveLength(0);
 
     // Confirmar exclui uma única vez e a linha sai da lista.
-    await remove.focus();
-    await page.keyboard.press('Enter');
+    await rowMenuTrigger(remove).focus();
+    await chooseRowAction(page, remove);
     await expect(dialog).toBeVisible();
     await tabUntil(page, dialog.getByRole('button', { name: 'Excluir produto', exact: true }), { limit: 4 });
     await page.keyboard.press('Enter');
     await expect.poll(() => state.mutations.length).toBe(1);
     expect(state.mutations[0]).toEqual({ method: 'DELETE', path: '/api/backoffice/catalog/products/PRD_ACAD' });
-    await expect(page.getByRole('button', { name: 'Excluir produto Fokus Academy', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Excluir produto Fokus Academy', exact: true, includeHidden: true })).toHaveCount(0);
     expect(state.mutations).toHaveLength(1);
 });

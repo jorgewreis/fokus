@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { chooseRowAction, rowMenuTrigger } from './support/row-actions.mjs';
 
 // Empresas no padrão "Página de lista" (REI-792 etapa 4c, quarta página): a jornada
 // inteira funciona só com teclado. Filtros na ordem do Tab, Filtrar e Limpar filtros,
@@ -132,14 +133,13 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page).toHaveURL(/\/backoffice\/empresas$/);
 
         // Tabela: a primeira ação da primeira linha vem logo depois da barra de filtros,
-        // com nome acessível que diz a ação e a empresa; a dica mostra só a ação.
+        // com nome acessível que diz a ação e a empresa.
         const details = page.getByRole('button', { name: 'Ver dados da empresa Alpha Advocacia Ltda', exact: true });
         const steps = await tabUntil(page, details, { limit: 10 });
         expect(steps).toBeLessThanOrEqual(6);
         await expectAmberRing(details);
-        await expect(details).toHaveCSS('width', '32px');
+        await expect(details).toHaveText('Ver dados');
         await expect(details).toHaveCSS('height', '32px');
-        await expect(details).toHaveAttribute('title', 'Ver dados da empresa');
 
         // Detalhe: Enter abre o drawer e o foco entra nele; Esc fecha e devolve o foco à linha.
         await page.keyboard.press('Enter');
@@ -152,9 +152,10 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(details).toBeFocused();
 
         // Edição: salvar fecha o drawer, a lista é redesenhada e o foco volta ao Editar da mesma linha.
-        const edit = page.getByRole('button', { name: 'Editar empresa Alpha Advocacia Ltda', exact: true });
-        await tabUntil(page, edit, { limit: 3 });
-        await page.keyboard.press('Enter');
+        const edit = page.getByRole('button', { name: 'Editar empresa Alpha Advocacia Ltda', exact: true, includeHidden: true });
+        await tabUntil(page, rowMenuTrigger(edit), { limit: 3 });
+        await expectAmberRing(rowMenuTrigger(edit));
+        await chooseRowAction(page, edit);
         await expect.poll(() => focusIsInside(page, '#company-drawer')).toBe(true);
         await tabUntil(page, page.locator('#company-legal-name'), { limit: 6 });
         await page.keyboard.press('End');
@@ -162,25 +163,25 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await page.keyboard.press('Enter');
         await expect(page.locator('#company-drawer')).toBeHidden();
         await expect(rows.first().locator('th[scope="row"]')).toContainText('Alpha Advocacia Ltda ME');
-        await expect(page.getByRole('button', { name: 'Editar empresa Alpha Advocacia Ltda ME', exact: true })).toBeFocused();
+        await expect(rowMenuTrigger(page.getByRole('button', { name: 'Editar empresa Alpha Advocacia Ltda ME', exact: true, includeHidden: true }))).toBeFocused();
         expect(state.mutations.map(({ method, id }) => `${method} ${id}`)).toEqual(['PATCH CMP_ALPHA']);
 
         // Suspender: confirmação sem campo (alertdialog). Esc não altera nada.
-        const suspend = page.getByRole('button', { name: 'Suspender empresa Alpha Advocacia Ltda ME', exact: true });
-        await tabUntil(page, suspend, { limit: 3 });
-        await expectAmberRing(suspend);
-        await page.keyboard.press('Enter');
+        const suspend = page.getByRole('button', { name: 'Suspender empresa Alpha Advocacia Ltda ME', exact: true, includeHidden: true });
+        await tabUntil(page, rowMenuTrigger(suspend), { limit: 3 });
+        await expectAmberRing(rowMenuTrigger(suspend));
+        await chooseRowAction(page, suspend);
         const dialog = page.getByRole('alertdialog', { name: 'Suspender esta empresa?' });
         await expect(dialog).toBeVisible();
         // O foco começa em Voltar: Enter por engano não suspende.
         await expect(dialog.getByRole('button', { name: 'Voltar' })).toBeFocused();
         await page.keyboard.press('Escape');
         await expect(page.locator('dialog.backoffice-dialog')).toHaveCount(0);
-        await expect(suspend).toBeFocused();
+        await expect(rowMenuTrigger(suspend)).toBeFocused();
         expect(state.mutations).toHaveLength(1);
 
         // De novo: Tab até Suspender empresa e Enter confirma uma única vez.
-        await page.keyboard.press('Enter');
+        await chooseRowAction(page, suspend);
         await expect(dialog).toBeVisible();
         await tabUntil(page, dialog.getByRole('button', { name: 'Suspender empresa', exact: true }), { limit: 4 });
         await page.keyboard.press('Enter');
@@ -191,12 +192,13 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
         await expect(page.locator('#backoffice-toast-container')).toContainText('Empresa desativada.');
         await expect(rows.first().locator('.backoffice-status[data-tone="warning"]')).toHaveText('Suspensa');
         // A linha foi redesenhada: o foco vai para a ação equivalente, Reativar, da mesma linha.
-        await expect(page.getByRole('button', { name: 'Reativar empresa Alpha Advocacia Ltda ME', exact: true })).toBeFocused();
+        await expect(rowMenuTrigger(page.getByRole('button', { name: 'Reativar empresa Alpha Advocacia Ltda ME', exact: true, includeHidden: true }))).toBeFocused();
 
         // Remover: a linha sai da lista e o foco vai ao título da lista.
-        const remove = page.getByRole('button', { name: 'Excluir empresa Alpha Advocacia Ltda ME', exact: true });
-        await tabUntil(page, remove, { limit: 3 });
-        await page.keyboard.press('Enter');
+        const remove = page.getByRole('button', { name: 'Excluir empresa Alpha Advocacia Ltda ME', exact: true, includeHidden: true });
+        await tabUntil(page, rowMenuTrigger(remove), { limit: 3 });
+        await expectAmberRing(rowMenuTrigger(remove));
+        await chooseRowAction(page, remove);
         const removeDialog = page.getByRole('alertdialog', { name: 'Remover esta empresa?' });
         await expect(removeDialog).toBeVisible();
         await tabUntil(page, removeDialog.getByRole('button', { name: 'Remover empresa', exact: true }), { limit: 4 });
@@ -280,13 +282,13 @@ test('Empresas: atualização da lista com o foco numa linha mantém o foco nela
     const state = await setup(page);
     await page.goto('/backoffice/empresas');
     await expect(page.locator('#company-list tr')).toHaveCount(3);
-    const edit = page.getByRole('button', { name: 'Editar empresa Beta Imóveis Ltda', exact: true });
-    await tabUntil(page, edit, { limit: 22 });
+    const edit = page.getByRole('button', { name: 'Editar empresa Beta Imóveis Ltda', exact: true, includeHidden: true });
+    await tabUntil(page, rowMenuTrigger(edit), { limit: 22 });
     // Um redesenho vindo de fora (outra aba concluiu a operação, filtro reenviado) troca as linhas.
     state.companies.unshift(base('CMP_NOVA', 'Nova Empresa Ltda', 'ativa'));
     await page.locator('#company-filter-form').evaluate((form) => form.requestSubmit());
     await expect(page.locator('#company-list tr')).toHaveCount(4);
-    await expect(edit).toBeFocused();
+    await expect(rowMenuTrigger(edit)).toBeFocused();
     // O nome, que abre a ficha, também guarda o foco.
     const record = page.getByRole('link', { name: 'Beta Imóveis Ltda', exact: true });
     await record.focus();

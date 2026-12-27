@@ -36,7 +36,7 @@ export const replaceSearch = (params: Record<string, string>) => history.replace
 
 export function Header({ context, title, description, review, onProduct, children }: { context: PageContext; title: string; description: string; review: Review | null; onProduct: (code: string) => void; children?: ReactNode }) {
     return (
-        <AreaHeader context={context} area="Catálogo" title={title} description={description}>
+        <AreaHeader context={context} title={title} description={description}>
             {review && review.products.length > 1 && (
                 <label className="backoffice-field" htmlFor="catalog-product">
                     <span>Produto</span>

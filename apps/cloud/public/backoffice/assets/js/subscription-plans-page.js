@@ -1,5 +1,6 @@
 import { createRecordsDrawer } from "./records-drawer.js";
 import { compact } from "./backoffice-pagination.js";
+import { rowAction, rowActionOf, rowActions, rowFocusTarget } from "./row-actions.js";
 import { pauseReach } from "./catalog-reach.js";
 
 const isUncertainResult = (error) => !error.status || error.status === 408 || error.status >= 500;
@@ -30,9 +31,15 @@ export async function mount(root, context = {}) {
     // Status por tom da Página de lista: o texto diz o estado; o data-tone só reforça. "secondary" é o neutro.
     const badge = (value) => { const normalized = String(value || "").toLowerCase(); const tone = ["ativo", "publicado"].includes(normalized) ? "success" : ["pausado", "rascunho"].includes(normalized) ? "warning" : ["arquivado"].includes(normalized) ? "danger" : "secondary"; return `<span class="fs-badge fs-badge-soft-${tone} backoffice-status" data-tone="${tone}">${escapeHtml(labels[normalized] || value || "-")}</span>`; };
     const planVersion = (plan) => plan.release_version || (Number(plan.published_version) > 0 ? `v${Number(plan.published_version)}.0` : "—");
-    const icon = { view: "Folder-File--Streamline-Ultimate.png", edit: "Common-File-Edit--Streamline-Ultimate.png", activate: "Common-File-Check--Streamline-Ultimate.png", publish: "File-Code-2--Streamline-Ultimate.png", pause: "Common-File-Subtract--Streamline-Ultimate.png", archive: "File-Code-Remove--Streamline-Ultimate.png", delete: "Common-File-Remove--Streamline-Ultimate.png" };
-    // Botão de ícone de 32px da Página de lista: o nome acessível diz a ação e o plano; a dica mostra só a ação.
-    const action = (type, plan, label, danger = false) => `<button class="fs-btn fs-btn-icon fs-btn-icon-plain fs-table-action backoffice-row-action${danger ? " fs-btn-danger" : ""}" type="button" data-plan-action="${type}" data-plan-id="${escapeHtml(plan.id)}" ${type !== "view" && (planSaveState || planActionStates.has(String(plan.id))) ? "disabled" : ""} ${type !== "view" && (planSaveState === "pending" || planActionStates.get(String(plan.id)) === "pending") ? 'aria-busy="true"' : ""} aria-label="${escapeHtml(`${label} ${plan.full_name || plan.name || plan.code || "sem nome"}`)}" title="${label}"><img src="/backoffice/assets/icons/${icon[type]}" alt="" /></button>`;
+    const icon = { edit: "Common-File-Edit--Streamline-Ultimate.png", activate: "Common-File-Check--Streamline-Ultimate.png", publish: "File-Code-2--Streamline-Ultimate.png", pause: "Common-File-Subtract--Streamline-Ultimate.png", archive: "File-Code-Remove--Streamline-Ultimate.png", delete: "Common-File-Remove--Streamline-Ultimate.png" };
+    // O nome acessível diz a ação e o plano.
+    const planName = (plan) => plan.full_name || plan.name || plan.code || "sem nome";
+    const action = (type, plan, label, options = {}) => {
+        const running = type === "view" ? null : planActionStates.get(String(plan.id));
+        const blocked = type !== "view" && (planSaveState || planActionStates.has(String(plan.id)));
+        const busy = type !== "view" && (planSaveState === "pending" || running === "pending");
+        return rowAction({ attributes: `data-plan-action="${type}" data-plan-id="${escapeHtml(plan.id)}"${blocked ? " disabled" : ""}${busy ? ' aria-busy="true"' : ""}`, label, subject: planName(plan), icon: icon[type], ...options });
+    };
     const product = (id) => state.catalog.products.find((item) => String(item.id) === String(id));
     const allModules = () => state.catalog.products.flatMap((item) => (item.modules || []).map((module) => ({ ...module, product_name: item.name, product_code: item.code })));
     const selectedModuleIds = () => state.modules.map((module) => String(module.id));
@@ -58,14 +65,14 @@ export async function mount(root, context = {}) {
     const renderProducts = () => { const current = field("product_id").value; $("#plan-product").innerHTML = '<option value="">Selecione um produto</option>' + state.catalog.products.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)} (${escapeHtml(item.code)})</option>`).join(""); field("product_id").value = current; renderPlanSegments(field("segment").value); const segments = [...new Set(state.plans.map((plan) => plan.segment).filter(Boolean))].sort(); $("#plan-segment-filter").innerHTML = '<option value="">Todos os segmentos</option>' + segments.map((segment) => `<option value="${escapeHtml(segment)}">${escapeHtml(segment)}</option>`).join(""); };
     const planActions = (plan) => {
         const canPublish = context.permissions?.has("platform.catalog.publish") || window.__backofficePermissions?.has("platform.catalog.publish");
-        const items = [action("view", plan, "Ver detalhes do plano")];
+        const items = [action("view", plan, "Ver detalhes do plano", { text: "Ver detalhes" })];
         if (["pausado", "inativo"].includes(plan.status) && plan.publication_state !== "arquivado") items.push(action("edit", plan, "Editar plano"));
-        if (!canPublish) return items.join("");
-        if (plan.publication_state === "arquivado") items.push(action("delete", plan, "Excluir plano", true));
+        if (!canPublish) return rowActions(items, planName(plan));
+        if (plan.publication_state === "arquivado") items.push(action("delete", plan, "Excluir plano", { danger: true }));
         else if (plan.status === "ativo" && plan.publication_state === "publicado") items.push(action("pause", plan, "Pausar plano"));
         else if (plan.status === "ativo") items.push(action("pause", plan, "Pausar plano para editar"), action("publish", plan, "Publicar plano"));
         else if (["inativo", "pausado"].includes(plan.status)) items.push(action("activate", plan, "Ativar plano"), action("archive", plan, "Arquivar plano"));
-        return items.join("");
+        return rowActions(items, planName(plan));
     };
     const renderPagination = (totalPages) => { $("#plan-pagination").innerHTML = `${compact({ attribute: "data-plan-page", current: state.page, last: totalPages })}`; };
     const table = root.querySelector(".backoffice-data-table");
@@ -81,8 +88,8 @@ export async function mount(root, context = {}) {
     const focusedRowAction = () => {
         const active = document.activeElement;
         if (!active || !list.contains(active)) return null;
-        const button = active.closest("[data-plan-action]") || active.closest("tr")?.querySelector("[data-plan-action]");
-        return { id: button?.dataset.planId ?? "", action: active.closest("[data-plan-action]")?.dataset.planAction || "view" };
+        const button = rowActionOf(active, "[data-plan-action]") || active.closest("tr")?.querySelector("[data-plan-action]");
+        return { id: button?.dataset.planId ?? "", action: rowActionOf(active, "[data-plan-action]")?.dataset.planAction || "view" };
     };
     const focusRowAction = (target) => {
         if (!target || !live()) return;
@@ -90,7 +97,7 @@ export async function mount(root, context = {}) {
         const next = [target.action, EQUIVALENT_ACTION[target.action], "view"].filter(Boolean)
             .map((name) => buttons.find((button) => button.dataset.planAction === name))
             .find(Boolean);
-        (next || listTitle).focus();
+        (rowFocusTarget(next) || listTitle).focus();
     };
     // Foco perdido: no <body> ou ainda num drawer ou diálogo que acabou de fechar (no fs:hidden
     // o foco continua no Fechar do painel oculto; o gatilho registrado é um botão oculto).
