@@ -165,8 +165,8 @@ integration('réu preso e listas de controle', { timeout: 60_000 }, () => {
     await expect(lists.update(server, 'server', list.id, hidden.id, { values: {} })).rejects.toBeInstanceOf(ControlRecordNotFoundError);
     // Prazo novo da lista não mexe em data gravada; a opção retirada continua onde já estava.
     await lists.save(lead, 'lead', { ...manual, reviewDays: 30, fields: [{ id: anklet, label: 'Tornozeleira nº', type: 'text' }, { id: zone, label: 'Área', type: 'option', options: ['Rural', 'Mista'] }] }, list.id);
-    const edited = await lists.update(server, 'server', list.id, record.id, { values: { [anklet]: 'T-1', [zone]: 'Urbana' } });
-    expect(edited).toMatchObject({ nextReviewOn: addCivilDays(today, 10), values: { [anklet]: 'T-1', [zone]: 'Urbana' } });
+    const edited = await lists.update(server, 'server', list.id, record.id, { values: { [anklet]: '1234-56-78', [zone]: 'Urbana' } });
+    expect(edited).toMatchObject({ nextReviewOn: addCivilDays(today, 10), values: { [anklet]: '1234-56-78', [zone]: 'Urbana' } });
     expect((await lists.update(server, 'server', list.id, record.id, { baseOn: today })).nextReviewOn).toBe(addCivilDays(today, 30));
     await expect(lists.close(server, 'server', list.id, record.id, { closedOn: today, reason: 'Inventado' })).rejects.toBeInstanceOf(ControlRecordInvalidError);
     await lists.close(server, 'server', list.id, record.id, { closedOn: today, reason: 'Revogação' });

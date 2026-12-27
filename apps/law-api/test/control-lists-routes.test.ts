@@ -3,7 +3,7 @@ import type { Pool } from 'mysql2/promise';
 import type { LawControlList, LawPersonCustodies } from '@fokus/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AuthorizationSnapshot } from '../src/authorization.js';
-import { ControlListService, ControlRecordDuplicateError, normalizedFields, normalizedValues, registerControlListRoutes } from '../src/control-lists.js';
+import { ControlListService, ControlRecordDuplicateError, ControlRecordInvalidError, normalizedFields, normalizedValues, registerControlListRoutes } from '../src/control-lists.js';
 import { CustodyAlreadyActiveError, CustodyService, registerCustodyRoutes } from '../src/custodies.js';
 import { topicsOf } from '../src/audit-text.js';
 import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.js';
@@ -70,7 +70,7 @@ describe('rotas de listas de controle e prisões', () => {
     expect(fields.map(({ label, options }) => [label, options])).toEqual([['Área', ['A', 'B']], ['Visto', []], ['Dia', []]]);
     const [area, seen, date] = fields.map((field) => field.id) as [string, string, string];
     expect(normalizedValues(fields, { [area]: 'A', [seen]: false, [date]: '2026-02-28' })).toEqual({ [area]: 'A', [seen]: false, [date]: '2026-02-28' });
-    for (const wrong of [{ [area]: 'C' }, { [seen]: 'sim' }, { [date]: '2026-02-30' }, { desconhecida: 'x' }]) expect(() => normalizedValues(fields, wrong)).toThrow();
+    for (const wrong of [{ [area]: 'C' }, { [seen]: 'sim' }, { [date]: '2026-02-30' }, { [date]: '1234-56-78' }, { desconhecida: 'x' }]) expect(() => normalizedValues(fields, wrong)).toThrow(ControlRecordInvalidError);
     expect(() => normalizedFields([{ id: area, label: 'Área', type: 'text' }], fields)).toThrow();
     expect(() => normalizedFields([{ label: 'A', type: 'text' }, { label: 'a', type: 'text' }], [])).toThrow();
     for (const action of ['work.control_list.created', 'work.control_list.record_closed']) expect(topicsOf(action)).toEqual(['expeditions']);
