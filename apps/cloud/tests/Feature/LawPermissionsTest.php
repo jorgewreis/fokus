@@ -771,6 +771,35 @@ class LawPermissionsTest extends TestCase
         });
     }
 
+    public function test_law_service_reads_datajud_with_the_key_kept_in_the_cloud(): void
+    {
+        $this->configureLawService();
+        config(['services.datajud.api_key' => 'chave-de-teste', 'services.datajud.base_url' => 'https://datajud.test']);
+        $path = '/api/internal/law/datajud/search';
+        $number = '05001234520238050001';
+        $record = ['classe' => ['codigo' => 283, 'nome' => 'Ação Penal'], 'movimentos' => [['codigo' => 581, 'nome' => 'Juntada', 'dataHora' => '2026-11-30T10:00:00.000Z']]];
+        Http::fake(['datajud.test/*' => Http::sequence()
+            ->push(['timed_out' => false, '_shards' => ['failed' => 0], 'hits' => ['hits' => [['_id' => 'interno', '_source' => $record]]]])
+            ->push(['hits' => ['hits' => []]])
+            ->push([], 429)
+            ->push([], 401)
+            ->push(['timed_out' => true, 'hits' => ['hits' => []]])]);
+
+        $this->signedLawServicePost($path, ['process_number' => $number])->assertOk()->assertExactJson(['hits' => ['hits' => [['_source' => $record]]]]);
+        Http::assertSent(fn ($request): bool => $request->url() === 'https://datajud.test/api_publica_tjba/_search'
+            && $request->hasHeader('Authorization', 'APIKey chave-de-teste') && $request->data()['query']['match']['numeroProcesso'] === $number);
+        $this->signedLawServicePost($path, ['process_number' => $number])->assertOk()->assertExactJson(['hits' => ['hits' => []]]);
+        foreach ([429, 502, 502] as $status) {
+            $this->signedLawServicePost($path, ['process_number' => $number])->assertStatus($status);
+        }
+
+        $this->signedLawServicePost($path, ['process_number' => '123'])->assertUnprocessable();
+        $this->postJson($path, ['process_number' => $number])->assertUnauthorized();
+        config(['services.datajud.api_key' => '']);
+        $this->signedLawServicePost($path, ['process_number' => $number])->assertStatus(503);
+        Http::assertSentCount(5);
+    }
+
     public function test_law_service_invites_an_existing_account_by_email_only(): void
     {
         $this->configureLawService();
