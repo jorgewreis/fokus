@@ -14,8 +14,12 @@ export async function openRowMenu(action) {
     return action;
 }
 
+/** A lista pode ser redesenhada com o menu aberto (busca em curso), e ele fecha: reabre e tenta de novo. */
 export async function clickRowAction(action, options) {
-    await (await openRowMenu(action)).click(options);
+    await expect(async () => {
+        if (!await action.isVisible()) await rowMenuTrigger(action).click({ timeout: 2000 });
+        await action.click({ timeout: 2000, ...options });
+    }).toPass({ timeout: 20_000 });
 }
 
 /** Só pelo teclado, com o foco em "Mais ações": Enter abre o menu, Tab chega à ação e Enter a executa. */
