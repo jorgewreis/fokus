@@ -18,6 +18,8 @@ const GLOBAL_TABLES = ['law_sessions', 'law_support_sessions', 'law_consumed_oid
   'law_audit_archive_runs',
   // Contadores do limite de requisições (REI-845): chave em hash, sem unidade.
   'law_rate_limit_buckets',
+  // Marca da correção única dos horários do DataJud, sem dado de unidade.
+  'law_court_time_correction_runs',
   // Avisos do Cloud para a faixa do topo: da plataforma, com as unidades que os veem na própria linha.
   'law_platform_notices'];
 /** Fragmentos interpolados que carregam o escopo (WHERE organization_id = ? AND unit_id = ? ...). */
