@@ -3,7 +3,7 @@
  * nomes já resolvidos, e devolve a frase, o assunto e, quando há, o antes e o depois. O motivo e a observação de um
  * afastamento nunca entram aqui: a auditoria só guarda quem se afasta e o período, e este módulo só lê esses campos.
  */
-import { LAW_CONFIDENTIALITY_LABELS } from '@fokus/contracts';
+import { LAW_CONFIDENTIALITY_LABELS, LAW_JUDICIAL_ACT_LABELS } from '@fokus/contracts';
 export const AUDIT_TOPICS = ['access', 'profiles', 'substitutes', 'agenda', 'absences', 'policies', 'processes', 'people', 'expeditions', 'work',
   'messages', 'reports', 'initial_load'] as const;
 export type AuditTopic = (typeof AUDIT_TOPICS)[number];
@@ -87,7 +87,8 @@ const FIELDS: Record<string, string> = {
   contact: 'Contato institucional', email: 'E-mail institucional',
   dueAt: 'Prazo', title: 'Título', name: 'Nome', status: 'Situação', situation: 'Situação', description: 'Descrição', assigneeSubject: 'Responsável',
   confidentialityLevel: 'Grau de sigilo', className: 'Classe', priority: 'Prioridade', stage: 'Etapa', sector: 'Setor', sectorId: 'Setor', active: 'Ativo',
-  origin: 'Origem',
+  origin: 'Origem', actedOn: 'Data do ato', kind: 'Tipo do ato',
+  idle_attention: 'Primeiro alerta (dias)', idle_near: 'Perto do limite (dias)', idle_over: 'Limite da unidade (dias)', idle_official: 'Prazo do CNJ (dias)',
 };
 
 const ORIGIN_LABELS: Record<string, string> = {
@@ -116,6 +117,7 @@ function fieldValue(field: string, value: unknown): string {
     }
   }
   if (field === 'origin' && typeof value === 'string' && ORIGIN_LABELS[value]) return ORIGIN_LABELS[value]!;
+  if (field === 'kind' && typeof value === 'string' && value in LAW_JUDICIAL_ACT_LABELS) return LAW_JUDICIAL_ACT_LABELS[value as keyof typeof LAW_JUDICIAL_ACT_LABELS];
   return readable(value);
 }
 
@@ -141,6 +143,8 @@ const PHRASES: Record<string, string> = {
   'process.person.unlinked': 'desvinculou uma pessoa de um processo',
   'process.person.role_changed': 'mudou a participação de uma pessoa em um processo',
   'process.reused': 'usou um processo já cadastrado',
+  'process.judicial_act.changed': 'alterou o último ato do juiz registrado em um processo',
+  'unit.policy.alert_limits_changed': 'alterou os prazos dos alertas de processos',
   'process.sector.moved': 'mudou o setor de um processo',
   'person.document.revealed': 'viu o documento completo de uma pessoa',
   'person.merged': 'unificou dois cadastros de uma pessoa',

@@ -39,6 +39,7 @@ export const HOME_CARDS: Readonly<Record<LawHomeCardId, HomeCardInfo>> = {
   'proc.withNews': { title: 'Processos com novidade', sub: 'Não vistos nas consultas externas', module: 'Processos', permission: 'process.read', kpi: true },
   'proc.noSituation': { title: 'Processos sem situação', sub: 'A consultar', module: 'Processos', permission: 'process.read', kpi: true },
   'proc.restricted': { title: 'Processos restritos', sub: 'Sem consulta externa', module: 'Processos', permission: 'process.read', kpi: true },
+  'proc.idle': { title: 'Processos parados', sub: 'Acima do primeiro alerta', module: 'Processos', permission: 'process.read', kpi: true },
   'proc.situations': { title: 'Processos por situação', sub: 'Distribuição atual', module: 'Processos', permission: 'process.read', block: 'situations' },
   'pes.total': { title: 'Pessoas cadastradas', sub: 'Na unidade', module: 'Pessoas', permission: 'person.read', kpi: true },
   'pes.natural': { title: 'Pessoas físicas', sub: 'Contatos', module: 'Pessoas', permission: 'person.read', kpi: true },

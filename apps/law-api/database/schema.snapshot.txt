@@ -1028,6 +1028,19 @@ TABLE law_process_inclusions ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_process_inclusions_user_fk (included_issuer, included_subject, organization_id, unit_id) REFERENCES law_user_unit_assignments (issuer, subject, organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_process_inclusions_validity_ck ((`valid_until` is null) or (`valid_until` > `valid_from`))
 
+TABLE law_process_judicial_acts ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN process_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN acted_on date NOT NULL
+  COLUMN act_kind varchar(16) COLLATE ascii_bin NOT NULL
+  COLUMN recorded_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
+  COLUMN recorded_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
+  COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, process_id)
+  FOREIGN KEY law_process_judicial_acts_process_fk (organization_id, unit_id, process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  CHECK law_process_judicial_acts_kind_ck (`act_kind` in (_utf8mb4\'order\',_utf8mb4\'decision\',_utf8mb4\'judgment\'))
+
 TABLE law_process_legal_priorities ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
@@ -1612,6 +1625,16 @@ TABLE law_task_type_cnj_movements ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   PRIMARY KEY (organization_id, unit_id, space_id, item_type_id, movement_code)
   INDEX law_task_type_cnj_movements_code (organization_id, unit_id, movement_code)
   FOREIGN KEY law_task_type_cnj_movements_type_fk (organization_id, unit_id, space_id, item_type_id) REFERENCES law_work_item_types (organization_id, unit_id, space_id, item_type_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+
+TABLE law_unit_alert_limits ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN limit_code varchar(40) COLLATE ascii_bin NOT NULL
+  COLUMN days smallint unsigned NOT NULL
+  COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, limit_code)
+  FOREIGN KEY law_unit_alert_limits_unit_fk (organization_id, unit_id) REFERENCES law_units (organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  CHECK law_unit_alert_limits_days_ck (`days` between 1 and 3650)
 
 TABLE law_unit_calendar_events ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL

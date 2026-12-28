@@ -64,7 +64,7 @@ test('os filtros abrem no painel, valem na hora e viram etiquetas removíveis', 
   const trigger = page.getByRole('button', { name: /^Filtros/ });
   await trigger.click();
   const panel = page.getByRole('dialog', { name: 'Filtros' });
-  await expect(panel.getByRole('combobox')).toHaveCount(5);
+  await expect(panel.getByRole('combobox')).toHaveCount(6);
   await panel.getByLabel('Filtrar por setor', { exact: true }).selectOption('s1');
   await expect(page).toHaveURL(/setor=s1/);
   await panel.getByLabel('Filtrar por situação').selectOption('Em andamento');

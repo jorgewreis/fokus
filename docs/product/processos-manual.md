@@ -5,11 +5,14 @@ Este manual descreve, em linguagem de cartório, o que cada tela do módulo Gest
 ## Painel
 Quatro indicadores: **Processos cadastrados**, **Com novidade** (processos com movimentação nova vinda da consulta externa), **Sem situação** (ainda sem situação definida) e **Restritos** (com sigilo acima do público). Quem lê processos (`process.read`) vê o Painel.
 
+O quadro **Processos parados** conta os processos sem despacho, decisão ou sentença, em dias corridos: **mais de 60**, **perto de 100**, **mais de 100** e **mais de 120** (prazo do Provimento CNJ 193/2025). "Mais de 60" inclui as faixas seguintes. Cada linha abre a mesma lista no Acervo, começando pelo que espera há mais tempo. Processos suspensos, arquivados ou em recurso aparecem como **pausados** e ficam fora da contagem; os que não têm nenhum andamento aparecem como **sem informação**, nunca como em dia. A chefia ou a magistrada muda os prazos em **Sistema > Unidade**.
+
 ## Acervo
 Lista os processos da unidade que o perfil pode ver. Processos com sigilo que o perfil não alcança não aparecem na lista, na busca nem nos totais.
 
-- **Busca por número CNJ ou nome da parte** (réu, vítima e demais pessoas vinculadas) e **filtros** (classe, situação, setor, origem do setor e prioridade). A origem do setor separa movimento manual, por modelo, pelo DataJud ou processos ainda sem movimento. Os filtros são aplicados no servidor, sobre todos os processos, e não só sobre a página aberta; o botão de limpar volta à lista inteira.
-- **Display** escolhe as colunas exibidas: Setor, Origem do setor, Assuntos, Situação, Última consulta e Sigilo. Por padrão a origem do setor fica desligada; a escolha vale só enquanto a tela está aberta e volta ao padrão ao recarregar.
+- **Busca por número CNJ ou nome da parte** (réu, vítima e demais pessoas vinculadas) e **filtros** (classe, situação, tempo sem ato do juiz, setor, origem do setor e prioridade). A origem do setor separa movimento manual, por modelo, pelo DataJud ou processos ainda sem movimento. Os filtros são aplicados no servidor, sobre todos os processos, e não só sobre a página aberta; o botão de limpar volta à lista inteira.
+- **Display** escolhe as colunas exibidas: Setor, Origem do setor, Assuntos, Situação, Último ato do juiz, Última consulta e Sigilo. Por padrão a origem do setor fica desligada; a escolha vale só enquanto a tela está aberta e volta ao padrão ao recarregar.
+- **Último ato do juiz:** acima do primeiro prazo, uma etiqueta dupla diz há quantos dias o processo está parado e qual prazo passou ou está perto. Dentro do prazo, mostra só os dias.
 - **Menu da linha:** "Mover para <setor>", um item por setor da unidade, muda o processo de setor, e o card abre ao clicar na linha.
 - **Cadastrar processo** leva à tela Novo processo e só aparece para quem pode criar (`process.create`).
 
@@ -20,6 +23,7 @@ O card tem três abas, que carregam ao abrir (os contadores aparecem antes do cl
 
 ### Dados
 - **Cadastro:** segmento, tribunal e comarca de origem, lidos do próprio número do processo (o nome da comarca aparece para a Bahia; nos demais tribunais, só o código); classe, assuntos, nível de sigilo, prioridades legais, setor ativo e situação. A edição é por campo, em classe, assuntos, sigilo, prioridades e situação, para quem pode corrigir o processo. Sem a resposta do DataJud, classe e assuntos são informados pelo número da tabela do CNJ e passam a ser exibidos como texto.
+- **Último ato do juiz:** o ato e a data de onde a contagem parte. O ato vem dos andamentos do DataJud, reconhecido pelo código da tabela do CNJ (Decisão, Despacho e Julgamento). Conclusão, juntada e certidão não contam. Quem corrige o processo pode **registrar o ato à mão** (despacho, decisão ou sentença, com a data): é o caminho do processo sigiloso, que não vai à consulta externa, e do ato que o DataJud ainda não publicou. Vale o mais recente dos dois.
 - **Inclusões de sigilo:** em processo restrito, quem gerencia concede e revoga o acesso de pessoas específicas. Sem a permissão, o bloco não é nem solicitado ao servidor.
 - **Consultas externas:** mostram a fonte (por exemplo, DataJud), a data da consulta, o selo **Novidade** quando há movimentação nova, e a **política de reconsulta** (próxima janela, fila aguardando o worker, ou desligada por sigilo ≥ 1 / situação arquivada), alinhada a Sistema › Integrações. A hora dos andamentos do DataJud é a do tribunal, lida no fuso da unidade; o andamento que a fonte envia sem hora mostra só o dia.
 
@@ -60,6 +64,8 @@ Configuração em **Sistema > Setores** (permissão `process.catalog.manage`, se
 | Cadastrar processo | `process.create` |
 | Vincular pessoa ao processo | `process.create` e `person.read` |
 | Gerenciar Setores e atos | `process.catalog.manage` |
+| Registrar o último ato do juiz | `process.create` |
+| Mudar os prazos dos alertas | `process.alerts.manage` (só Chefia e Magistrada) |
 | Ver a seção Pessoas do card | `person.read` |
 
 Os perfis padrão e o que cada um recebe estão em Sistema > Perfis.
