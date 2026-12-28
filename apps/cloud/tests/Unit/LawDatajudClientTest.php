@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Services\LawCnjNumbering;
+use App\Services\LawCourtTime;
 use App\Services\LawDatajudClient;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -112,5 +113,25 @@ class LawDatajudClientTest extends TestCase
         $this->assertSame('synced', $result['status']);
         $this->assertCount(5000, $result['metadata']['recent_movements']);
         $this->assertTrue($result['metadata']['movements_truncated']);
+    }
+
+    public function test_movement_times_are_read_in_the_unit_time_zone(): void
+    {
+        $movements = [
+            ['nome' => 'Sem hora', 'dataHora' => '2026-12-09T00:00:00.000Z'],
+            ['nome' => 'Conclusão', 'dataHora' => '2026-12-10T14:05:09.000Z'],
+            ['nome' => 'Horário de verão antigo', 'dataHora' => '2011-12-15T14:00:00.000Z'],
+        ];
+        Http::fake(['datajud.test/*' => Http::response(['hits' => ['hits' => [['_source' => ['numeroProcesso' => '10016228320244013301', 'movimentos' => $movements]]]]])]);
+
+        $bahia = app(LawDatajudClient::class)->lookup('10016228320244013301', 'America/Bahia')['metadata'];
+        $this->assertSame(['2026-12-10T14:05:09-03:00', '2026-12-09', '2011-12-15T14:00:00-02:00'], array_column($bahia['recent_movements'], 'occurred_at'));
+        $this->assertSame(LawCourtTime::MARK, $bahia['movement_times']);
+        $manaus = app(LawDatajudClient::class)->lookup('10016228320244013301', 'America/Manaus')['metadata'];
+        $this->assertSame('2026-12-10T14:05:09-04:00', $manaus['recent_movements'][0]['occurred_at']);
+        $this->assertSame('2026-12-10T14:05:09-03:00', LawCourtTime::read('2026-12-10T14:05:09Z', 'fuso inválido'));
+        foreach (['2026-12-10T14:00:00-04:00', '2026-02-31T10:00:00Z', 'ontem', '2026-12-10'] as $kept) {
+            $this->assertSame($kept, LawCourtTime::read($kept, 'America/Bahia'));
+        }
     }
 }

@@ -11,6 +11,7 @@ use App\Services\LawAuthorizationService;
 use App\Services\LawCaseManagementService;
 use App\Services\LawCnjConfidentiality;
 use App\Services\LawCnjNumbering;
+use App\Services\LawCourtTime;
 use App\Services\LawDatajudClient;
 use App\Services\PrefixedUlid;
 use App\Support\LawDjenClassName;
@@ -424,7 +425,8 @@ class LawCaseController extends Controller
 
         return response()->json([
             'case' => array_merge($cases->caseArray($current), [
-                'official_metadata' => json_decode((string) ($current->datajud_metadata ?? ''), true) ?: [],
+                'official_metadata' => LawCourtTime::official(json_decode((string) ($current->datajud_metadata ?? ''), true) ?: [],
+                    DB::table('law_units')->where('company_id', $companyId)->where('id', $current->law_unit_id)->value('time_zone')),
                 'djen_metadata' => LawDjenClassName::metadata(json_decode((string) ($current->djen_metadata ?? ''), true) ?: []),
             ]), 'contacts' => $contacts, 'relations' => $relations,
             'datajud' => ['status' => (string) $current->datajud_sync_status, 'code' => $latestDatajudState['datajud_result_code'] ?? null, 'message' => $latestDatajud->reason ?? null],

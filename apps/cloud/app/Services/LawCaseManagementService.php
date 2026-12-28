@@ -94,7 +94,8 @@ class LawCaseManagementService
 
     public function syncDatajud(object $case, ?string $actorId, LawDatajudClient $client, string $eventType = 'datajud_sync'): array
     {
-        $result = $client->lookup((string) $case->case_number);
+        $timeZone = DB::table('law_units')->where('company_id', $case->company_id)->where('id', $case->law_unit_id)->value('time_zone');
+        $result = $client->lookup((string) $case->case_number, is_string($timeZone) ? $timeZone : null);
         $companyId = (string) $case->company_id;
         $caseId = (string) $case->id;
 
@@ -159,7 +160,7 @@ class LawCaseManagementService
                 }
             }
 
-            foreach (['tribunal', 'degree', 'system', 'format', 'confidentiality_level_cnj', 'filing_date', 'source_updated_at', 'court_municipality_code', 'recent_movements', 'records', 'movements_truncated'] as $field) {
+            foreach (['tribunal', 'degree', 'system', 'format', 'confidentiality_level_cnj', 'filing_date', 'source_updated_at', 'court_municipality_code', 'recent_movements', 'movement_times', 'records', 'movements_truncated'] as $field) {
                 if (array_key_exists($field, $result['metadata'] ?? [])) {
                     $official[$field] = $result['metadata'][$field];
                 }
