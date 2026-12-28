@@ -92,6 +92,28 @@ function PlusIcon() {
   );
 }
 
+/** Quantidade de vínculos, com botão para abrir e fechar a lista completa (Jorge, 28/12/2026). */
+export function CountedList({ id, count, one, many, none, subject, children }: {
+  id: string; count: number; one: string; many: string; none?: string;
+  /** O que a lista traz, para o nome acessível do botão. */
+  subject: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  if (count === 0) return none ? <p className="panel-note">{none}</p> : null;
+  return (
+    <>
+      <div className="people-form__count">
+        <strong>{count === 1 ? one : `${count.toLocaleString('pt-BR')} ${many}`}</strong>
+        <button type="button" className="fs-btn act-open" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+          {open ? 'Ocultar lista' : 'Ver lista completa'}<span className="visually-hidden"> de {subject}</span>
+        </button>
+      </div>
+      <div id={id} className="people-form__full" hidden={!open}>{open && children}</div>
+    </>
+  );
+}
+
 /**
  * Seção da ficha. Com `onAdd`, o título ganha o botão "+" que abre o formulário do item (como o lápis do card de
  * processo): o formulário só aparece quando pedido, para a ficha não mostrar todos os campos de uma vez.

@@ -95,8 +95,8 @@ export const emptyCompany = (): CompanyDraft => ({ companyId: '', role: '' });
 
 /** Textos que mudam com a natureza da pessoa. */
 export const natureText = {
-  natural: { label: 'Pessoa física', name: 'Nome completo', date: 'Data de nascimento', section: 'Dados pessoais' },
-  legal: { label: 'Pessoa jurídica', name: 'Razão social', date: 'Data de constituição', section: 'Dados da pessoa jurídica' },
+  natural: { label: 'Pessoa física', name: 'Nome completo', section: 'Dados pessoais' },
+  legal: { label: 'Pessoa jurídica', name: 'Razão social', section: 'Dados da pessoa jurídica' },
 } as const;
 
 export function draftOf(person: LawPersonDetail | null): Draft {
@@ -142,6 +142,7 @@ export function withNature(draft: Draft, nature: LawPersonNature): Draft {
     ...draft,
     nature,
     tradeName: nature === 'legal' ? draft.tradeName : '',
+    birthDate: nature === 'natural' ? draft.birthDate : '',
     birthState: nature === 'natural' ? draft.birthState : '',
     birthCity: nature === 'natural' ? draft.birthCity : '',
     parentId: nature === 'legal' ? draft.parentId : '',
@@ -189,8 +190,9 @@ export function toRegistration(draft: Draft, today: string, creating = true, con
   const legal = draft.nature === 'legal';
   const fullName = legal ? clean(draft.fullName) : formatPersonName(draft.fullName);
   if (!fullName) problems.fullName = legal ? 'Informe a razão social.' : 'Informe o nome completo.';
-  if (draft.birthDate && !isLawBirthDate(draft.birthDate, today)) {
-    problems.birthDate = `Informe uma ${legal ? 'data de constituição' : 'data de nascimento'} válida, anterior a hoje.`;
+  // A ficha da pessoa jurídica não tem data (Jorge, 28/12/2026); a já gravada segue como está.
+  if (!legal && draft.birthDate && !isLawBirthDate(draft.birthDate, today)) {
+    problems.birthDate = 'Informe uma data de nascimento válida, anterior a hoje.';
   }
   if (!legal && draft.birthState && !clean(draft.birthCity)) problems.birthplace = 'Informe a cidade de nascimento ou deixe a UF em branco.';
   const birthplace = joinBirthplace(draft.birthCity, draft.birthState);

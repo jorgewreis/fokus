@@ -115,3 +115,7 @@
 .people-master__provenance--verified { color: var(--law-ink); }
 .people-master__merge { display: grid; gap: 8px; margin-top: 8px; }
 .people-master__merge textarea { width: 100%; }
+/* Vínculos do órgão: a quantidade e o botão na mesma linha; a lista aberta rola dentro da própria área. */
+.people-form__count { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.people-form__count strong { font-weight: 600; }
+.people-form__full { max-height: 320px; overflow: auto; }

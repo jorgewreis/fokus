@@ -102,12 +102,14 @@
 }
 @media (prefers-reduced-motion: reduce) { .processes-detail, .process-scope .pd-modal { animation: none; } }
 @media (max-width: 720px) {
-  /* Pessoas do processo: cada linha empilha nome, papel e documento, com o menu ao lado. */
+  /* Pessoas do processo: o nome em cima; embaixo, na mesma linha, papel, situação e documento; o menu fica à direita. */
   .process-scope .pd-table, .process-scope .pd-table tbody { display: block; }
   .process-scope .pd-table thead { display: none; }
-  .process-scope .pd-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 8px 0; border-bottom: 1px solid var(--pd-line); }
-  .process-scope .pd-table td { grid-column: 1; padding: 1px 0; border: 0; }
-  .process-scope .pd-table .pd-menu-cell { grid-area: 1 / 2 / span 3; align-self: center; width: auto; }
+  .process-scope .pd-table tr { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 12px 48px 12px 0; border-bottom: 1px solid var(--pd-line); }
+  .process-scope .pd-table td { padding: 0; border: 0; }
+  .process-scope .pd-table td:empty { display: none; }
+  .process-scope .pd-table .pd-name { width: 100%; font-size: 14.5px; overflow-wrap: anywhere; }
+  .process-scope .pd-table .pd-menu-cell { position: absolute; top: 50%; right: 0; width: auto; transform: translateY(-50%); }
   .process-scope :is(.pd-dots, .pd-pencil) { width: 40px; height: 40px; }
   .process-scope a.pd-chip { height: 34px; padding: 0 12px; }
 }

@@ -6,7 +6,11 @@
 .pd-row-menu button:hover, .pd-row-menu button:focus-visible { background: var(--law-primary-pale); }
 .pd-row-menu button.pd-danger { color: var(--law-red); }
 @media (max-width: 767px) { .pd-row-menu button { min-height: 44px; font-size: 14px; } }
-.process-scope .pd-custody__open { padding: 3px 9px; border: 1px solid var(--law-border); border-radius: var(--law-radius-sm); color: var(--law-ink); background: transparent; font: inherit; font-size: 12.5px; text-align: start; cursor: pointer; }
+.process-scope .pd-custody__open { position: relative; padding: 2px 8px; border: 1px solid var(--law-border); border-radius: var(--law-radius-sm); color: var(--law-ink); background: transparent; font: inherit; font-size: 12px; text-align: start; cursor: pointer; }
 .process-scope .pd-custody__open[data-detained] { border-color: transparent; color: var(--law-warning); background: var(--law-warning-pale); font-weight: 600; }
 .process-scope .pd-custody__open:hover, .process-scope .pd-custody__open:focus-visible { border-color: var(--law-primary); }
-@media (max-width: 767px) { .process-scope .pd-custody__open { min-height: 40px; margin-block: 4px; } }
+/* No celular a etiqueta tem o tamanho das demais; a área de toque passa dela. */
+@media (max-width: 767px) {
+  .process-scope .pd-custody__open { padding: 0 9px; font-size: 12.5px; line-height: 22px; white-space: nowrap; }
+  .process-scope .pd-custody__open::after { content: ''; position: absolute; inset: -10px -4px; }
+}

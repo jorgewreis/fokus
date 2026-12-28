@@ -16,7 +16,7 @@ Execute com três contas: servidor, chefia e administrador (e uma conta sem aces
 | 10 | chefia | Aba Pessoas: buscar dois homônimos | cada um aparece com documento mascarado e cidade diferentes; nenhum documento inteiro na tela | |
 | 11 | chefia | Aba Pessoas: vincular como Vítima, depois alterar para Testemunha da acusação | o papel muda; um só papel por pessoa | |
 | 12 | sem acesso | Digitar o endereço de um processo restrito | acesso negado ou "não encontrado", sem dados | |
-| 13 | chefia | Aba Pessoas: vincular pessoa sem CPF com documento provisório | aceita; sem o provisório, recusa | |
+| 13 | chefia | Aba Pessoas: vincular pessoa sem CPF com a opção Sem documento marcada | aceita; sem a opção, recusa e a marca | |
 | 14 | chefia | Unidade sem o adicional Réus: abrir Vincular pessoa | o papel Réu não aparece | |
 | 15 | chefia | Aba Tarefas | só as tarefas daquele número | |
 | 16 | chefia | Sistema > Setores: criar um ato com um setor de destino | o processo muda de setor ao receber o ato | |

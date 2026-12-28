@@ -23,7 +23,7 @@ import {
   type Draft, type EntryList, type Entries,
 } from './person-form-model';
 
-import { phoneDigitsOf, usePersonProcesses, placeholders, COMPANY_LIMIT, useCompanies, companyChoices, useParentOptions, organLabel, Section, EntryBox, EntryItems, EntryItem } from './person-parts';
+import { phoneDigitsOf, usePersonProcesses, placeholders, COMPANY_LIMIT, useCompanies, companyChoices, useParentOptions, organLabel, CountedList, Section, EntryBox, EntryItems, EntryItem } from './person-parts';
 import { OrganStructurePanel } from './organ-tree';
 import { DuplicatesNotice, MergeHistory, ProvenanceFields, ProvenanceTag, RevealDocuments } from './person-master';
 import { canSetConfidentiality } from './person-master-model';
@@ -344,6 +344,15 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
     }
   }
 
+  const processesTable = processes.status === 'ready' && (
+    <DataTable className="task-table people-table" rows={processes.data.processes} getRowId={(process) => `${process.cnj}-${process.role}`}
+      columns={[
+        { id: 'cnj', header: 'Processo', className: 'processes-date', cell: (process) => process.cnj },
+        { id: 'role', header: 'Papel', cell: (process) => LAW_PROCESS_PERSON_ROLE_LABELS[process.role] },
+        { id: 'class', header: 'Classe', cell: (process) => process.className ?? '—' },
+      ]} />
+  );
+
   const fields = fieldErrors('person', shown);
   const error = (key: string) => fields.message(key, 'p');
   const invalid = fields.described;
@@ -404,9 +413,11 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
                 <input type="text" value={draft.tradeName} maxLength={255} onChange={(event) => set('tradeName', event.target.value)} />
               </label>
             )}
-            <label>{text.date}
-              <input type="date" value={draft.birthDate} max={lastBirthDate} {...invalid('birthDate')} onChange={(event) => set('birthDate', event.target.value)} />
-            </label>
+            {!legal && (
+              <label>Data de nascimento
+                <input type="date" value={draft.birthDate} max={lastBirthDate} {...invalid('birthDate')} onChange={(event) => set('birthDate', event.target.value)} />
+              </label>
+            )}
           </div>
           {error('birthDate')}
           {!legal && (
@@ -683,20 +694,21 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
             </EntryItems>
           </Section>
         )}
-
-        {legal && person && (
-          <Section title="Pessoas físicas vinculadas" empty="Nenhuma pessoa física vinculada." count={person.members.length}>
-            {person.members.length > 0 && (
-              <ul className="people-form__members">
-                {person.members.map((member) => (
-                  <li key={member.personId}>{member.fullName}{member.role ? <span> · {member.role}</span> : null}</li>
-                ))}
-              </ul>
-            )}
-            <p className="panel-note">O vínculo é feito na ficha da pessoa física.</p>
-          </Section>
-        )}
       </fieldset>
+      {/* Um órgão pode ter muitos vínculos: a ficha mostra a quantidade, e a lista só a pedido. Fica fora do fieldset
+          para o botão funcionar também para quem só lê. */}
+      {legal && person && (
+        <Section title="Pessoas físicas vinculadas">
+          <CountedList id="person-members" count={person.members.length} one="1 pessoa vinculada" many="pessoas vinculadas" none="Nenhuma pessoa física vinculada." subject="pessoas">
+            <ul className="people-form__members">
+              {person.members.map((member) => (
+                <li key={member.personId}>{member.fullName}{member.role ? <span> · {member.role}</span> : null}</li>
+              ))}
+            </ul>
+          </CountedList>
+          <p className="panel-note">O vínculo é feito na ficha da pessoa física.</p>
+        </Section>
+      )}
       {person && canReadProcesses && (
         <section className="people-form__section" aria-label="Processos em que atua">
           <h3>Processos em que atua</h3>
@@ -705,14 +717,9 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
           {processes.status === 'ready' && processes.data.processes.length === 0 && (
             <p className="panel-note">Nenhum processo disponível para consulta nesta ficha.</p>
           )}
-          {processes.status === 'ready' && processes.data.processes.length > 0 && (
-            <DataTable className="task-table people-table" rows={processes.data.processes} getRowId={(process) => `${process.cnj}-${process.role}`}
-              columns={[
-                { id: 'cnj', header: 'Processo', className: 'processes-date', cell: (process) => process.cnj },
-                { id: 'role', header: 'Papel', cell: (process) => LAW_PROCESS_PERSON_ROLE_LABELS[process.role] },
-                { id: 'class', header: 'Classe', cell: (process) => process.className ?? '—' },
-              ]} />
-          )}
+          {processes.status === 'ready' && processes.data.processes.length > 0 && (legal ? (
+            <CountedList id="person-processes" count={processes.data.processes.length} one="1 processo vinculado" many="processos vinculados" subject="processos">{processesTable}</CountedList>
+          ) : processesTable)}
         </section>
       )}
       {person && !restricted && <DuplicatesNotice person={person} canMerge={canMerge && editable} onChanged={onReload} />}

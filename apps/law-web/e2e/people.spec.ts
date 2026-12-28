@@ -127,10 +127,15 @@ test('lists the people, searches by name on the server and opens a read-only rec
   await expect(company.getByText('Pessoa jurídica', { exact: true })).toBeVisible();
   await expect(company.getByLabel('Razão social')).toHaveValue('Empresa Sintética Ltda');
   await expect(company.getByLabel('Nome fantasia')).toHaveValue('Sintética Comércio');
-  await expect(company.getByLabel('Data de constituição')).toHaveValue('2001-03-01');
+  await expect(company.getByLabel(/^Data de/)).toHaveCount(0);
   await expect(company.getByLabel('Naturalidade (cidade)')).toHaveCount(0);
   await expect(company.getByRole('group', { name: 'Documento 1' })).toContainText('11.222.333/0001-81');
-  await expect(company.getByRole('region', { name: 'Pessoas físicas vinculadas' })).toContainText('Ana Sintética · Sócia');
+  // Só a quantidade; a lista completa abre a pedido, também para quem só lê.
+  const members = company.getByRole('region', { name: 'Pessoas físicas vinculadas' });
+  await expect(members).toContainText('1 pessoa vinculada');
+  await expect(members).not.toContainText('Ana Sintética');
+  await members.getByRole('button', { name: 'Ver lista completa de pessoas' }).click();
+  await expect(members).toContainText('Ana Sintética · Sócia');
   await shot(page, 'pessoas-juridica-ficha');
   await company.getByRole('button', { name: 'Fechar' }).click();
 });
@@ -327,7 +332,7 @@ test('registers a legal person with CNPJ and trade name', async ({ page }) => {
   await expect(dialog).toContainText('Informe a razão social.');
   await dialog.getByLabel('Razão social').fill('Comércio Sintético S.A.');
   await dialog.getByLabel('Nome fantasia').fill('Loja Sintética');
-  await dialog.getByLabel('Data de constituição').fill('2010-07-15');
+  await expect(dialog.getByLabel(/^Data de/)).toHaveCount(0);
   const document = await openEntry(dialog, 'Novo documento');
   await expect(document.getByLabel('Tipo')).toHaveValue('cnpj');
   await expect(document.getByLabel('Tipo').locator('option')).toHaveText(['CNPJ', 'Outro']);
@@ -343,7 +348,7 @@ test('registers a legal person with CNPJ and trade name', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Cadastrar' }).click();
   await expect(dialog).toHaveCount(0);
   expect(calls.find((call) => call.key === 'POST /people')?.body).toEqual({
-    nature: 'legal', fullName: 'Comércio Sintético S.A.', tradeName: 'Loja Sintética', birthDate: '2010-07-15',
+    nature: 'legal', fullName: 'Comércio Sintético S.A.', tradeName: 'Loja Sintética', birthDate: null,
     documents: [{ type: 'cnpj', number: CNPJ, issuer: null }], addresses: [], phones: [], whatsapps: [], emails: [],
   });
 });
@@ -763,9 +768,39 @@ test('keeps the name on one line and the tags side by side on the phone, and ali
   await shot(page, 'pessoas-lista-celular');
   await name.click();
   const dialog = page.getByRole('dialog', { name: 'Editar pessoa' });
-  const title = (await dialog.getByRole('heading', { name: 'Editar pessoa' }).boundingBox())!;
-  const tag = (await dialog.getByText('Réu preso', { exact: true }).boundingBox())!;
-  expect(Math.abs(title.y + title.height / 2 - tag.y - tag.height / 2)).toBeLessThan(2);
-  expect(tag.x).toBeGreaterThan(title.x + title.width);
+  await expect(dialog.getByText('Réu preso', { exact: true })).toBeVisible();
+  // As duas medidas na mesma leitura: a janela ainda pode estar deslizando ao abrir.
+  const { gap, offset } = await dialog.locator('.people-dialog__title').evaluate((head) => {
+    const [title, tag] = [...head.children].map((child) => child.getBoundingClientRect());
+    return { gap: tag!.left - title!.right, offset: Math.abs(title!.top + title!.height / 2 - tag!.top - tag!.height / 2) };
+  });
+  expect(offset).toBeLessThan(2);
+  expect(gap).toBeGreaterThan(0);
   await shot(page, 'pessoas-ficha-celular');
+});
+
+test('shows only how many people and processes an organ has, and the full list on request', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 900 });
+  const calls = await mockApi(page, {
+    ...manager, ...reads,
+    'GET /people/c1/processes': { status: 200, body: { processes: ['9000705-52.2026.8.05.0001', '9000706-37.2026.8.05.0001'].map((cnj) => (
+      { cnj, role: 'victim', className: 'Ação Penal', confidentialityLevel: 0, linkedAt: '2026-12-01T12:00:00.000Z' })) } },
+    'PATCH /people/c1': { status: 200, body: { person: companyDetail } },
+  });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('table').getByRole('button', { name: 'Empresa Sintética Ltda' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Editar pessoa' });
+  const processes = dialog.getByRole('region', { name: 'Processos em que atua' });
+  await expect(processes).toContainText('2 processos vinculados');
+  await expect(processes.getByRole('table')).toHaveCount(0);
+  await processes.scrollIntoViewIfNeeded();
+  await shot(page, 'pessoas-orgao-quantidades');
+  await processes.getByRole('button', { name: 'Ver lista completa de processos' }).click();
+  await expect(processes).toContainText('9000706-37.2026.8.05.0001');
+  await shot(page, 'pessoas-orgao-lista');
+  await processes.getByRole('button', { name: 'Ocultar lista' }).click();
+  await expect(processes.getByRole('table')).toHaveCount(0);
+  // A data já gravada não se perde ao salvar, embora a ficha não a mostre mais.
+  await dialog.getByRole('button', { name: 'Salvar alterações' }).click();
+  await expect.poll(() => (calls.find((call) => call.key === 'PATCH /people/c1')?.body as { birthDate?: string } | undefined)?.birthDate).toBe('2001-03-01');
 });
