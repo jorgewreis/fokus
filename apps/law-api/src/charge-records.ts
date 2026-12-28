@@ -1,7 +1,8 @@
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { LawAlertLimits, LawCharge, LawChargeInput, LawChargeSuspensionInput, LawProcessIdle, LawProcessPrescription } from '@fokus/contracts';
 import { fineOf } from './minimum-wage.js';
-import { findProvision, heinousnessOn, PENAL_LAWS } from './penal-catalog.js';
+import { findProvision, heinousnessOn, PENAL_LAWS, type FindProvision } from './penal-catalog.js';
+import { unitCatalog } from './penal-overrides.js';
 import { governingDate, prescriptionFingerprint, prescriptionOf, worstPrescription } from './prescription.js';
 
 /** Leitura das imputações e das suspensões, com a prescrição calculada na hora. Quem grava é `charges.ts`. */
@@ -58,11 +59,11 @@ export async function loadCharges(db: Queryable, tenant: ChargeTenant, processId
   };
 }
 
-export type ChargeContext = { today: string; limits: LawAlertLimits; idle?: Pick<LawProcessIdle, 'level' | 'days'> | null };
+export type ChargeContext = { today: string; limits: LawAlertLimits; idle?: Pick<LawProcessIdle, 'level' | 'days'> | null; find?: FindProvision };
 
 export function chargeView(record: ChargeRecord, suspensions: readonly SuspensionRecord[], context: ChargeContext): { view: LawCharge; fingerprint: string } {
   const { charge } = record;
-  const provision = findProvision(charge.provisionCode);
+  const provision = (context.find ?? findProvision)(charge.provisionCode);
   const prescription = prescriptionOf(charge, {
     ...context, birthDate: record.birthDate, legalPerson: record.legalPerson,
     suspensions: suspensions.filter((item) => item.processId === record.processId && item.personId === record.personId),
@@ -83,9 +84,9 @@ export async function unitCharges(db: Queryable, tenant: ChargeTenant, context: 
   const { charges, suspensions } = await loadCharges(db, tenant);
   const byProcess = new Map<string, LawCharge[]>();
   if (charges.length === 0) return byProcess;
-  const idleOf = await idles([...new Set(charges.map((record) => record.processId))]);
+  const [idleOf, { find }] = await Promise.all([idles([...new Set(charges.map((record) => record.processId))]), unitCatalog(db, tenant)]);
   for (const record of charges) {
-    const { view } = chargeView(record, suspensions, { ...context, idle: idleOf.get(record.processId) ?? null });
+    const { view } = chargeView(record, suspensions, { ...context, find, idle: idleOf.get(record.processId) ?? null });
     byProcess.set(record.processId, [...(byProcess.get(record.processId) ?? []), view]);
   }
   return byProcess;

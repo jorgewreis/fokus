@@ -1,14 +1,14 @@
 'use client';
 
 import { LAW_CHARGE_CLOSE_REASONS, LAW_CHARGE_CLOSE_REASON_LABELS, LAW_CHARGE_DECREASES, LAW_CHARGE_INCREASES, LAW_CHARGE_INCREASE_LABELS, LAW_CHARGE_STAGES, LAW_CHARGE_STAGE_LABELS, LAW_CHARGE_TERM_REASONS,
-  LAW_CHARGE_TERM_REASON_LABELS, LAW_HEINOUSNESS, LAW_HEINOUSNESS_LABELS, LAW_PENALTY_MAX_DAYS, LAW_SENTENCE_KINDS, LAW_SENTENCE_KIND_LABELS, LAW_SENTENCE_REGIMES, LAW_SENTENCE_REGIME_LABELS, lawPenaltyDays,
-  lawPenaltyParts, type LawCharge, type LawChargeInput, type LawPenalProvision, type LawPenalProvisionList } from '@fokus/contracts';
+  LAW_CHARGE_TERM_REASON_LABELS, LAW_HEINOUSNESS, LAW_HEINOUSNESS_LABELS, LAW_SENTENCE_KINDS, LAW_SENTENCE_KIND_LABELS, LAW_SENTENCE_REGIMES, LAW_SENTENCE_REGIME_LABELS, type LawCharge, type LawChargeInput, type LawPenalProvision, type LawPenalProvisionList } from '@fokus/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { todayInCourt } from '../../lib/dates';
 import { lawQuery } from '../../lib/law-query';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { coherent, emptyCharge, inputOf, isConvicted, penaltyLine } from './prescription-model';
+import { PenaltyField } from './penalty-field';
 import { Modal } from './process-people-block';
 
 type Change = (patch: Partial<LawChargeInput>) => void;
@@ -110,25 +110,6 @@ function FractionField({ draft, change }: { draft: LawChargeInput; change: Chang
   const name = (item: string) => { const [top, bottom] = item.split('/'); return bottom === '1' ? `${top} ${top === '1' ? 'salário mínimo' : 'salários mínimos'}` : `${item} do salário mínimo`; };
   return <label>Valor do dia-multa<select required value={value} onChange={(event) => { const [top, bottom] = event.target.value.split('/').map(Number); change({ fineNumerator: top || null, fineDenominator: bottom || null }); }}>
     <option value="">Escolha a fração</option>{(value && !common.includes(value) ? [value, ...common] : common).map((item) => <option key={item} value={item}>{name(item)}</option>)}</select></label>;
-}
-
-function PenaltyField({ legend, value, onChange }: { legend: string; value: number | null; onChange: (value: number | null) => void }) {
-  const [parts, setParts] = useState(() => { const { years, months, days } = lawPenaltyParts(value ?? 0); return value === null ? { years: '', months: '', days: '' } : { years: String(years), months: String(months), days: String(days) }; });
-  const type = (field: keyof typeof parts, text: string) => {
-    const next = { ...parts, [field]: text };
-    setParts(next);
-    const total = lawPenaltyDays({ years: Number(next.years) || 0, months: Number(next.months) || 0, days: Number(next.days) || 0 });
-    onChange(total > 0 ? Math.min(total, LAW_PENALTY_MAX_DAYS) : null);
-  };
-  return (
-    <fieldset><legend>{legend}</legend>
-      <div className="pd-charge-penalty">
-        {([['years', 'Anos', 40], ['months', 'Meses', 11], ['days', 'Dias', 29]] as const).map(([field, label, max]) => (
-          <label key={field}>{label}<input type="number" inputMode="numeric" min={0} max={max} step={1} value={parts[field]} onChange={(event) => type(field, event.target.value)} /></label>
-        ))}
-      </div>
-    </fieldset>
-  );
 }
 
 /** Busca única por nome, artigo ou lei, ou a lei inteira, dispositivo a dispositivo. Fora do catálogo, a unidade digita o crime e a pena. */

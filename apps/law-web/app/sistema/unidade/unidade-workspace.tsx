@@ -6,6 +6,7 @@ import { Button, Field, LoadingState, PageHeading, PageShell } from '@fokus/ui';
 import { LawApiError, lawGet, lawSend } from '../../../lib/law-api';
 import { useLawSession } from '../../session-context';
 import { AlertLimitsCard } from './alert-limits-card';
+import { PenalWatchCard } from './penal-watch-card';
 import '../sistema.css';
 import './unidade.css';
 import { formatCourtMoment } from '../../../lib/dates';
@@ -166,7 +167,7 @@ export function UnidadeWorkspace() {
           </ul>
         )}
       </section>
-      {authorization?.permissions.includes('process.read') && <AlertLimitsCard />}
+      {authorization?.permissions.includes('process.read') && <><AlertLimitsCard /><PenalWatchCard /></>}
     </PageShell>
   );
 }

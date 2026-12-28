@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { LAW_PRESCRIPTION_FILTERS, lawPenaltyText, type LawAlertLimits, type LawChargeInput, type LawChargeSuspensionInput, type LawPrescription, type LawPrescriptionFilter,
   type LawPrescriptionMissing, type LawPrescriptionRisk, type LawProcessIdle, type LawProcessPrescription } from '@fokus/contracts';
-import { applicableVersion, findProvision } from './penal-catalog.js';
+import { applicableVersion, findProvision, type FindProvision } from './penal-catalog.js';
 import { addCivilDays, civilDaysBetween } from './unit-time-zone.js';
 
 /**
@@ -33,6 +33,8 @@ export type PrescriptionContext = {
   legalPerson?: boolean;
   suspensions: readonly Suspension[]; today: string; limits: LawAlertLimits;
   idle?: Pick<LawProcessIdle, 'level' | 'days'> | null;
+  /** Catálogo com as mudanças que a unidade confirmou. */
+  find?: FindProvision;
 };
 
 const br = (day: string) => day.split('-').reverse().join('/');
@@ -68,8 +70,8 @@ const fraction = (value: string) => { const [top, bottom] = value.split('/').map
 
 type Penalty = { days: number | null; fixedMonths: number | null; steps: LawPrescription['steps']; warnings: string[] };
 /** A pena máxima que rege a prescrição antes do trânsito em julgado para a acusação, com tentativa e causas de aumento e diminuição. */
-export function abstractPenalty(charge: ChargeFacts): Penalty {
-  const provision = findProvision(charge.provisionCode);
+export function abstractPenalty(charge: ChargeFacts, find: FindProvision = findProvision): Penalty {
+  const provision = find(charge.provisionCode);
   const steps: LawPrescription['steps'] = []; const warnings: string[] = [];
   if (provision?.fixedTermYears) return { days: null, fixedMonths: provision.fixedTermYears * 12, steps: [{ label: 'Prazo próprio', value: `${provision.fixedTermYears} anos, fixado na própria lei` }], warnings };
   let days = charge.manualMaxDays;
@@ -187,7 +189,7 @@ export function prescriptionOf(charge: ChargeFacts, context: PrescriptionContext
 
   if (charge.finalOn && charge.sentenceKind !== 'conviction' && !charge.appealDecisionOn) return { ...blank, reasons: ['Trânsito em julgado sem condenação'] };
 
-  const penalty = abstractPenalty(charge);
+  const penalty = abstractPenalty(charge, context.find);
   const { steps, warnings } = penalty;
   const law = governingDate(charge);
   const missing: LawPrescriptionMissing[] = [...(law ? [] : ['fact_date' as const]), ...(penalty.days === null && penalty.fixedMonths === null ? ['penalty' as const] : [])];

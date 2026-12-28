@@ -21,7 +21,9 @@ const GLOBAL_TABLES = ['law_sessions', 'law_support_sessions', 'law_consumed_oid
   // Marca da correção única dos horários do DataJud, sem dado de unidade.
   'law_court_time_correction_runs',
   // Avisos do Cloud para a faixa do topo: da plataforma, com as unidades que os veem na própria linha.
-  'law_platform_notices'];
+  'law_platform_notices',
+  // Leitura das leis penais no Planalto: o texto da lei é o mesmo para todas as unidades. A decisão de cada uma tem a sua tabela.
+  'law_penal_sources', 'law_penal_changes'];
 /** Fragmentos interpolados que carregam o escopo (WHERE organization_id = ? AND unit_id = ? ...). */
 const SCOPE_FRAGMENTS = ['${byPerson}', '${where}', '${where.sql}'];
 /** Rotinas que percorrem todas as unidades de propósito; cada uma localiza a linha pelo identificador próprio já reservado. */

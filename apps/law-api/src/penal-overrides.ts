@@ -1,0 +1,26 @@
+import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
+import type { LawPenaltyKind } from '@fokus/contracts';
+import { PENAL_CATALOG, PENAL_LAWS, type FindProvision, type PenalLawCode, type PenalProvision } from './penal-catalog.js';
+
+/** O catálogo como a unidade o vê: o do sistema, mais as penas novas que a chefia ou a magistrada confirmou (penal-watch.ts). */
+export type ConfirmedVersion = { code: string; law: PenalLawCode; device: string; name: string; from: string; min: number; max: number; kind: LawPenaltyKind; by: string };
+export type UnitCatalog = { find: FindProvision; list: readonly PenalProvision[] };
+type Queryable = Pick<Pool, 'execute'> | Pick<PoolConnection, 'execute'>;
+
+export function catalogWith(confirmed: readonly ConfirmedVersion[]): UnitCatalog {
+  const merged = new Map<string, PenalProvision>(PENAL_CATALOG.map((provision) => [provision.code, provision]));
+  for (const { code, law, device, name, from, min, max, kind, by } of [...confirmed].sort((a, b) => a.from.localeCompare(b.from))) {
+    const known = merged.get(code);
+    // Quando o catálogo do sistema já traz a redação, ou uma posterior, ela prevalece sobre a confirmada na unidade.
+    if (known && known.versions.at(-1)!.from >= from) continue;
+    if (!known && !(law in PENAL_LAWS)) continue;
+    merged.set(code, { ...(known ?? { code, law, device, name }), versions: [...(known?.versions ?? []), { from, min, max, kind, by }] });
+  }
+  return { find: (code) => (code ? merged.get(code) ?? null : null), list: [...merged.values()] };
+}
+
+export async function unitCatalog(db: Queryable, tenant: { organizationId: string; unitId: string }): Promise<UnitCatalog> {
+  const [rows] = await db.execute<Array<RowDataPacket & { versions: ConfirmedVersion[] | string }>>(`SELECT versions FROM law_unit_penal_decisions
+    WHERE organization_id = ? AND unit_id = ? AND decision = 'applied' ORDER BY decided_at, change_id`, [tenant.organizationId, tenant.unitId]);
+  return catalogWith(rows.flatMap((row) => (typeof row.versions === 'string' ? JSON.parse(row.versions) as ConfirmedVersion[] : row.versions ?? [])));
+}

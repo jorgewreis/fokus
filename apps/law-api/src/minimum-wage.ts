@@ -14,7 +14,9 @@ export const MINIMUM_WAGES: ReadonlyArray<readonly [from: string, cents: number]
   ['2027-01-01', 174_300],
 ];
 
-export const minimumWageOn = (day: string) => MINIMUM_WAGES.reduce<{ from: string; cents: number } | null>((found, [from, cents]) => (from <= day ? { from, cents } : found), null);
+/** Depois do último ano da tabela, nulo: usar o salário antigo daria um valor errado sem aviso. */
+export const minimumWageOn = (day: string) => (day.slice(0, 4) > MINIMUM_WAGES.at(-1)![0].slice(0, 4) ? null
+  : MINIMUM_WAGES.reduce<{ from: string; cents: number } | null>((found, [from, cents]) => (from <= day ? { from, cents } : found), null));
 
 /**
  * Valor histórico da pena de multa: dias-multa × fração × salário mínimo da data do fato, sem as frações de centavo (art. 11). A correção
