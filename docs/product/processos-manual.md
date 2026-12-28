@@ -40,6 +40,8 @@ Aparece para quem lê Pessoas (`person.read`). Cada réu tem uma lista própria,
 - **Sentença e multa:** pena aplicada, regime, dias-multa e fração ficam gravados para a Guia. O valor da multa usa o salário mínimo da data do fato, sem a correção monetária do art. 49, § 2º, que depende da data da execução.
 - **Avisos:** a chefia e a magistrada recebem aviso, uma vez por etapa e por data, de cada imputação, quando o risco fica alto, no último aviso (padrão: 90 dias) e quando o prazo vence pela conta. O aviso não traz nome nem crime.
 
+**Mudança na lei.** Uma vez por dia o sistema lê no Planalto o Código Penal, a Lei de Drogas e as demais leis do catálogo. Se um artigo muda, a chefia e a magistrada recebem aviso, e em **Sistema > Unidade** aparecem o texto anterior, o novo e a pena proposta já preenchida. Depois de **uma confirmação**, com a data em que a lei entrou em vigor, a conta de todos os processos da unidade passa a usar a pena nova nos fatos posteriores, ou nos anteriores, se ela for menor. As contas conferidas que mudarem pedem nova conferência. Sem confirmação, nada muda. Se a mudança for em uma regra do cálculo, como os prazos do art. 109, a tela avisa que o próprio sistema precisa ser atualizado.
+
 O que o sistema não calcula: a prescrição da execução, o acréscimo da continuidade delitiva e do concurso de crimes, e as causas que dependem de decisão. Réu com imputação em aberto não pode ser desvinculado: encerre-a antes, com o motivo.
 
 ### Pessoas

@@ -416,6 +416,36 @@ export const lawPenalProvisionListSchema = {
   },
 };
 
+/** Mudança percebida na lei (Jorge, 28/12/2026): o sistema propõe a pena nova, e a chefia ou a magistrada confirma. */
+export const LAW_PENAL_CHANGE_KINDS = Object.freeze(['penalty', 'text', 'rule', 'new']);
+export const LAW_PENAL_CHANGE_KIND_LABELS = Object.freeze({ penalty: 'A pena mudou', text: 'O texto mudou', rule: 'Mudou uma regra do cálculo', new: 'Artigo novo com pena' });
+export const lawPenalWatchSchema = {
+  type: 'object', additionalProperties: false, required: ['canDecide', 'sources', 'changes'],
+  properties: {
+    canDecide: { type: 'boolean' },
+    sources: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['code', 'name', 'url', 'checkedAt', 'failing'],
+      properties: { code: chargeText(20), name: chargeText(80), url: { type: 'string', maxLength: 200 }, checkedAt: orNull({ type: 'string', format: 'date-time' }), failing: { type: 'boolean' } } } },
+    changes: { type: 'array', maxItems: 100, items: { type: 'object', additionalProperties: false,
+      required: ['id', 'law', 'url', 'article', 'kind', 'before', 'after', 'detectedAt', 'decision', 'provisions'],
+      properties: {
+        id: chargeText(64), law: chargeText(80), url: { type: 'string', maxLength: 200 }, article: chargeText(12), kind: oneOf(LAW_PENAL_CHANGE_KINDS), before: orNull({ type: 'string' }), after: orNull({ type: 'string' }),
+        detectedAt: { type: 'string', format: 'date-time' }, decision: orNull(oneOf(['applied', 'dismissed'])),
+        /** Dispositivos do catálogo no artigo. `read`: a pena proposta veio do texto da lei; senão é a atual, e a pessoa a confere. */
+        provisions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['code', 'name', 'device', 'currentMinDays', 'currentMaxDays', 'minDays', 'maxDays', 'read'],
+          properties: { code: chargeText(60), name: { type: 'string' }, device: chargeText(60), currentMinDays: orNull(penaltyDaysSchema), currentMaxDays: orNull(penaltyDaysSchema), minDays: orNull(penaltyDaysSchema), maxDays: orNull(penaltyDaysSchema), read: { type: 'boolean' } } } },
+      } } },
+  },
+};
+export const lawPenalDecisionSchema = {
+  type: 'object', additionalProperties: false, required: ['decision', 'effectiveOn', 'by', 'versions'],
+  properties: {
+    decision: oneOf(['applied', 'dismissed']),
+    effectiveOn: orNull(chargeDate), by: orNull(chargeText(60)),
+    versions: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['code', 'name', 'minDays', 'maxDays'],
+      properties: { code: chargeText(60), name: chargeText(160), minDays: penaltyDaysSchema, maxDays: { ...penaltyDaysSchema, minimum: 1 } } } },
+  },
+};
+
 const chargeFields = {
   /** Dispositivo do catálogo; sem ele, crime, dispositivo e pena máxima são digitados. */
   provisionCode: orNull(chargeText(60)), crime: orNull(chargeText(160)), device: orNull(chargeText(160)), manualMaxDays: orNull({ ...penaltyDaysSchema, minimum: 1 }),
@@ -2208,7 +2238,7 @@ export const LAW_MODULE_MANIFEST = Object.freeze([
   Object.freeze({
     key: 'processos', name: 'Gestão de Processos', shortName: 'Processos', mark: 'P', webBase: '/processos', readPermission: 'process.read',
     planCodes: Object.freeze(['processos']), requires: Object.freeze([]),
-    apiPrefixes: Object.freeze(['processes', 'process-sectors', 'sector-move-acts', 'penal-provisions']), apiNested: Object.freeze([{ under: 'workspaces', segment: 'sectors' }]),
+    apiPrefixes: Object.freeze(['processes', 'process-sectors', 'sector-move-acts', 'penal-provisions', 'penal-watch']), apiNested: Object.freeze([{ under: 'workspaces', segment: 'sectors' }]),
   }),
   Object.freeze({
     key: 'pessoas', name: 'Gestão de Contatos', shortName: 'Pessoas', mark: 'C', webBase: '/pessoas', readPermission: 'person.read',

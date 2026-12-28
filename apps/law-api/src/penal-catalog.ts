@@ -257,7 +257,8 @@ export const PENAL_CATALOG: readonly PenalProvision[] = [
 ];
 
 const byCode = new Map(PENAL_CATALOG.map((provision) => [provision.code, provision]));
-export const findProvision = (code: string | null | undefined): PenalProvision | null => (code ? byCode.get(code) ?? null : null);
+export type FindProvision = (code: string | null | undefined) => PenalProvision | null;
+export const findProvision: FindProvision = (code: string | null | undefined): PenalProvision | null => (code ? byCode.get(code) ?? null : null);
 
 /** A redação em vigor no dia; nula quando o fato é anterior à primeira redação cadastrada. */
 export function versionOn(provision: PenalProvision, day: string): Version | null {
@@ -280,16 +281,17 @@ export function heinousnessOn(provision: PenalProvision, factOn: string): LawHei
 }
 
 const plain = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[ºª°.,;:()§/]/g, ' ').replace(/\s+/g, ' ').trim();
-const haystack = new Map(PENAL_CATALOG.map((provision) => {
+const haystackOf = (provision: PenalProvision) => {
   const { name, reference } = PENAL_LAWS[provision.law];
-  return [provision.code, ` ${plain(`${provision.name} ${provision.device} ${name} ${reference} ${reference.replace(/\./g, '')} ${provision.law === 'cp' ? 'cp' : ''}`)} `];
-}));
+  return ` ${plain(`${provision.name} ${provision.device} ${name} ${reference} ${reference.replace(/\./g, '')} ${provision.law === 'cp' ? 'cp' : ''}`)} `;
+};
+const haystack = new Map(PENAL_CATALOG.map((provision) => [provision.code, haystackOf(provision)]));
 
 /** Busca por nome, artigo ou lei, em qualquer ordem: "roubo", "157", "11343 33". Número casa inteiro; palavra, pelo começo. */
-export function searchProvisions(query: string, limit = 20): PenalProvision[] {
+export function searchProvisions(query: string, list: readonly PenalProvision[] = PENAL_CATALOG, limit = 20): PenalProvision[] {
   const terms = plain(query.replace(/(\d)\.(\d)/g, '$1$2')).split(' ').filter((term) => term && !['art', 'lei', 'n', 'no', 'de', 'do', 'da'].includes(term));
   if (terms.length === 0) return [];
-  return PENAL_CATALOG.filter((provision) => terms.every((term) => haystack.get(provision.code)!.includes(/^\d/.test(term) ? ` ${term} ` : ` ${term}`))).slice(0, limit);
+  return list.filter((provision) => terms.every((term) => (haystack.get(provision.code) ?? haystackOf(provision)).includes(/^\d/.test(term) ? ` ${term} ` : ` ${term}`))).slice(0, limit);
 }
 
 export function viewProvision(provision: PenalProvision): LawPenalProvision {

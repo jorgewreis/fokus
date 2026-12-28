@@ -25,6 +25,7 @@ import { TaskEscalationService } from './task-escalation.js';
 import { lawFastifyOptions, parseTrustProxy, registerErrorBoundary, registerSecurityHeaders } from './observability.js';
 import { MysqlFixedWindowLimiter, mysqlRateLimitStore, pruneRateLimitBuckets, readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
 import { AccessExpiryNotifier } from './access-expiry.js';
+import { PenalWatcher } from './penal-watch.js';
 import { PrescriptionNotifier } from './prescription-notices.js';
 import { correctClockOnce } from './clock-correction.js';
 import { correctCourtTimesOnce } from './court-time-correction.js';
@@ -228,6 +229,10 @@ jobs.every('notice-immediate', Number(process.env.LAW_NOTICE_INTERVAL_MS ?? 5 * 
 // Avisos de vencimento da lotação (REI-845) antes do resumo diário, para entrarem no e-mail do mesmo dia.
 const accessExpiry = new AccessExpiryNotifier(database);
 jobs.dailyInZones('access-expiry-notices', 6, 30, unitZones, (zone) => accessExpiry.runInZone(zone));
+// Leis penais (28/12/2026): uma leitura por dia no Planalto, antes dos avisos, e uma ao subir se a última já envelheceu.
+const penalWatcher = new PenalWatcher(database);
+jobs.after('penal-law-watch-initial', 2 * 60_000, () => penalWatcher.runIfStale());
+jobs.dailyInZones('penal-law-watch', 8, 10, async () => ['UTC'], () => penalWatcher.run());
 // Prescrição (28/12/2026), também antes do resumo diário.
 const prescriptions = new PrescriptionNotifier(database, new AuthorizationService(database, cpfIdentitySecret));
 jobs.dailyInZones('prescription-notices', 6, 40, unitZones, (zone) => prescriptions.runInZone(zone));

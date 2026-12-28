@@ -11,7 +11,8 @@ import { CHARGE_COLUMNS, chargeView, loadCharges, type ChargeContext } from './c
 import { lockPerson } from './custodies.js';
 import { retryingDeadlock } from './deadlock-retry.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
-import { findProvision, PENAL_CATALOG, PENAL_LAWS, searchProvisions, viewProvision } from './penal-catalog.js';
+import { findProvision, PENAL_LAWS, searchProvisions, viewProvision, type FindProvision } from './penal-catalog.js';
+import { unitCatalog } from './penal-overrides.js';
 import { lawContext } from './permission-gate.js';
 import { idlesOf } from './processes.js';
 import { likeContains } from './sql-like.js';
@@ -30,8 +31,8 @@ export class ChargeChangedError extends Error {}
 const clean = (value: string | null) => value?.trim().replace(/\s+/g, ' ') || null;
 
 /** Dado normalizado e coerente, ou o erro com os campos a rever. As datas seguem a ordem do processo. */
-export function checkedCharge(input: LawChargeInput, today: string): LawChargeInput {
-  const provision = findProvision(input.provisionCode);
+export function checkedCharge(input: LawChargeInput, today: string, find: FindProvision = findProvision): LawChargeInput {
+  const provision = find(input.provisionCode);
   // Com dispositivo do catálogo, nome e artigo vêm dele, e não do que ficou digitado antes.
   const charge: LawChargeInput = { ...input, crime: provision ? null : clean(input.crime), device: provision ? null : clean(input.device) };
   const wrong = new Set<string>();
@@ -73,8 +74,9 @@ export class ChargeService {
   constructor(private readonly pool: Pool) {}
 
   private async context(session: LawSession, processId: string): Promise<ChargeContext> {
-    const [today, limits, idle] = await Promise.all([unitToday(this.pool, session.tenant), readAlertLimits(this.pool, session.tenant), idlesOf(this.pool, session.tenant, [processId])]);
-    return { today, limits, idle: idle.get(processId) ?? null };
+    const [today, limits, idles, { find }] = await Promise.all([unitToday(this.pool, session.tenant), readAlertLimits(this.pool, session.tenant), idlesOf(this.pool, session.tenant, [processId]),
+      unitCatalog(this.pool, session.tenant)]);
+    return { today, limits, idle: idles.get(processId) ?? null, find };
   }
 
   /** Todos os réus vinculados, com ou sem imputação, e os que já saíram mas ainda têm registro no processo. */
@@ -98,12 +100,13 @@ export class ChargeService {
   async create(session: LawSession, processId: string, { personId, charge: input }: LawChargeCreate): Promise<void> {
     await this.change(session, processId, async (connection, today) => {
       await this.defendant(connection, session, processId, personId);
-      const charge = checkedCharge(input, today);
+      const { find } = await unitCatalog(connection, session.tenant);
+      const charge = checkedCharge(input, today, find);
       const id = randomUUID();
       await connection.execute(`INSERT INTO law_process_charges (organization_id, unit_id, charge_id, process_id, person_id, created_by_issuer, created_by_subject, ${COLUMNS})
         VALUES (?, ?, ?, ?, ?, ?, ?, ${CHARGE_COLUMNS.map(() => '?').join(', ')})`,
       [session.tenant.organizationId, session.tenant.unitId, id, processId, personId, session.issuer, session.subject, ...values(charge)]);
-      return { action: 'process.charge.created', data: { chargeId: id, personId }, before: {}, after: this.shown(charge) };
+      return { action: 'process.charge.created', data: { chargeId: id, personId }, before: {}, after: this.shown(charge, find) };
     });
   }
 
@@ -111,20 +114,21 @@ export class ChargeService {
     await this.change(session, processId, async (connection, today) => {
       const record = await this.locked(connection, session, processId, chargeId);
       if (record.version !== version) throw new ChargeChangedError();
-      const charge = checkedCharge(input, today);
+      const { find } = await unitCatalog(connection, session.tenant);
+      const charge = checkedCharge(input, today, find);
       await connection.execute(`UPDATE law_process_charges SET ${ASSIGNMENTS} WHERE organization_id = ? AND unit_id = ? AND charge_id = ?`,
         [...values(charge), session.tenant.organizationId, session.tenant.unitId, chargeId]);
-      return { action: 'process.charge.updated', data: { chargeId, personId: record.personId }, before: this.shown(record.charge), after: this.shown(charge) };
+      return { action: 'process.charge.updated', data: { chargeId, personId: record.personId }, before: this.shown(record.charge, find), after: this.shown(charge, find) };
     });
   }
 
   /** Conferência humana da conta como ela está agora. Qualquer mudança que a altere pede outra. */
   async review(session: LawSession, processId: string, chargeId: string, seen: string): Promise<void> {
-    const { limits } = await this.context(session, processId);
+    const { limits, find } = await this.context(session, processId);
     await this.change(session, processId, async (connection, today) => {
       const record = await this.locked(connection, session, processId, chargeId);
       const { suspensions } = await loadCharges(connection, session.tenant, processId);
-      const { view, fingerprint } = chargeView(record, suspensions, { today, limits });
+      const { view, fingerprint } = chargeView(record, suspensions, { today, limits, find });
       if (fingerprint !== seen) throw new ChargeChangedError();
       if (view.prescription.state === 'incomplete') throw new ChargeReviewIncompleteError();
       await connection.execute(`UPDATE law_process_charges SET reviewed_on = ?, reviewed_fingerprint = ?, reviewed_by_issuer = ?, reviewed_by_subject = ?
@@ -166,8 +170,8 @@ export class ChargeService {
   }
 
   /** Só o que tem valor: a inclusão não lista na auditoria trinta campos vazios. */
-  private shown(charge: LawChargeInput): Record<string, unknown> {
-    const provision = findProvision(charge.provisionCode);
+  private shown(charge: LawChargeInput, find: FindProvision): Record<string, unknown> {
+    const provision = find(charge.provisionCode);
     // Código escolhido em lista não é texto livre: com outro nome, a redação da auditoria não o esconde como faz com os motivos digitados.
     const { termReason, closeReason, provisionCode: _code, ...rest } = charge;
     const shown = { ...rest, provision: provision ? `${provision.name} (${provision.device})` : null, termBasis: termReason, closure: closeReason };
@@ -213,7 +217,8 @@ export class ChargeService {
 
   /** Busca no catálogo por texto ou por lei. Junto, o que a unidade já digitou à mão nos processos que o perfil pode ver. */
   async provisions(session: LawSession, role: LawRole, query: string, lawCode: string | undefined): Promise<LawPenalProvisionList> {
-    const found = lawCode ? PENAL_CATALOG.filter((item) => item.law === lawCode) : searchProvisions(query);
+    const { list } = await unitCatalog(this.pool, session.tenant);
+    const found = lawCode ? list.filter((item) => item.law === lawCode) : searchProvisions(query, list);
     const visibility = processVisibilitySql('p', session, role);
     const text = query.trim();
     const [custom] = lawCode || text.length < 3 ? [[]] : await this.pool.execute<Array<RowDataPacket & { crime: string; device: string; maxDays: number }>>(`SELECT c.crime, c.device, c.manual_max_days AS maxDays
