@@ -33,7 +33,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/pdfkit": "^0.17.7",
     "@types/qrcode": "^1.5.6",
-    "openapi-types": "^13.0.1",
+    "openapi-types": "^13.1.1",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   }
