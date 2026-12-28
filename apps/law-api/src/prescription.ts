@@ -240,11 +240,16 @@ export function prescriptionOf(charge: ChargeFacts, context: PrescriptionContext
     }
   }
   if (settled && !applied && penalty.fixedMonths === null) return { ...blank, state: 'incomplete', missing: ['applied_penalty'], warnings, steps, reasons: ['A sentença já é definitiva para a acusação, e o prazo passa a seguir a pena aplicada'] };
-  if (charge.finalOn) return { ...blank, warnings, steps, reasons: ['Trânsito em julgado: a pretensão punitiva terminou, e a prescrição da execução é controlada no juízo dela'] };
-
   const from = marks.at(-1)!;
   const months = applied ? half(applied.months) : half(abstract.months);
   const { limit, suspended, open } = limitFrom(from.on, months, periods);
+  // O último trecho vai até o trânsito em julgado: prazo vencido antes dele não some com o encerramento.
+  if (charge.finalOn && !open && limit < charge.finalOn) {
+    steps.push({ label: 'Intervalo vencido', value: `de ${br(from.on)} (${from.label}) a ${br(charge.finalOn)} (trânsito em julgado), com o prazo terminando em ${br(limit)}` });
+    return { ...blank, state: 'expired', limitOn: limit, warnings, steps, reasons: [`O prazo teria vencido em ${br(limit)}, antes do trânsito em julgado: conferir`] };
+  }
+  if (charge.finalOn) return { ...blank, warnings, steps, reasons: ['Trânsito em julgado: a pretensão punitiva terminou, e a prescrição da execução é controlada no juízo dela'] };
+
   steps.push({ label: 'Contagem desde', value: `${br(from.on)} (${from.label})` });
   if (suspended > 0) steps.push({ label: 'Tempo suspenso', value: dayCount(suspended) });
   if (open) {

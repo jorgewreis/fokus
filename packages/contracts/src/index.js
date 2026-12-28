@@ -2433,7 +2433,7 @@ export const LAW_NOTICE_CHANNELS = Object.freeze(['email', 'telegram', 'whatsapp
 export const LAW_NOTICE_FREQUENCIES = Object.freeze(['immediate', 'digest', 'off']);
 export const LAW_NOTICE_TYPE_LABELS = Object.freeze({
   invite: 'Convites para a unidade', permission_changed: 'Mudanças nos seus perfis e permissões', deadline_adjusted: 'Prazos ajustados pelo calendário',
-  calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal', control_report: 'Relações à espera de conferência',
+  calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal', control_report: 'Relações à espera de conferência', prescription: 'Risco de prescrição e mudanças na lei penal',
   access_lifecycle: 'Validade do acesso e sessões', test: 'Aviso de teste', tasks: 'Avisos de tarefas',
 });
 /** Padrão sem preferência gravada: e-mail em resumo, mensageiros na hora. Tarefas só vão no envio diário (sem `immediate`). */

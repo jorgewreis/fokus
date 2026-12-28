@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAW_NOTICE_CHANNELS, LAW_NOTICE_FREQUENCIES, LAW_NOTICE_PREFERENCE_TYPES } from '@fokus/contracts';
+import { LAW_NOTICE_CHANNELS, LAW_NOTICE_FREQUENCIES, LAW_NOTICE_PREFERENCE_TYPES, LAW_NOTICE_TYPE_LABELS } from '@fokus/contracts';
 import { bellLabel, CHANNEL_LABELS, FREQUENCY_LABELS, nextFrequency, NOTICE_GROUPS } from './notice-bell-model';
 
 describe('sino de avisos (REI-840)', () => {
@@ -9,6 +9,7 @@ describe('sino de avisos (REI-840)', () => {
     expect(bellLabel(120)).toEqual({ badge: '99+', label: 'Avisos, 120 novos' });
   });
 
+  it('todo tipo tem nome em português', () => expect(LAW_NOTICE_PREFERENCE_TYPES.filter((type) => !LAW_NOTICE_TYPE_LABELS[type])).toEqual([]));
   it('mostra cada tipo do contrato uma vez, menos o de teste', () => {
     expect(NOTICE_GROUPS.flatMap((group) => group.types).sort()).toEqual(LAW_NOTICE_PREFERENCE_TYPES.filter((type) => type !== 'test').sort());
   });
