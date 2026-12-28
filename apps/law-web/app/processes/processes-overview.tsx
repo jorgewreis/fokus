@@ -4,13 +4,14 @@ import { PanelHeading } from '../gsap/panel-heading';
 import { tipProps } from '../hint-layer';
 import type { LawAlertLimitsView, LawIdleFilter, LawPrescriptionFilter, LawProcessSummary } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
+import { lawApiBaseUrl } from '../../lib/law-api';
 import { lawQuery } from '../../lib/law-query';
 import Link from 'next/link';
 import { useState } from 'react';
-import { KpiTile } from '@fokus/ui';
+import { KpiTile, buttonClassName } from '@fokus/ui';
 import { percent, stagger } from '../analytics/chart-basics';
 import { plural } from '../tasks/format';
-import { idleFilterLabels } from './idle-model';
+import { idleFilterLabels, pauseBreakdown } from './idle-model';
 import { PRESCRIPTION_FILTER_LABELS } from './prescription-model';
 import { insightOf, overviewOf, type Slice } from './processes-overview-model';
 import { acervoHrefForIdle, acervoHrefForKpi, acervoHrefForPrescription, type ProcessKpiKind } from './processes-kpi-links';
@@ -40,7 +41,7 @@ export function ProcessesOverview({ summary }: { summary: LawProcessSummary }) {
       </div>
       <p className="analytics__insight processes-insight" role="status">{insightOf(overview)}</p>
       {summary.prescription && <PrescriptionCard counts={summary.prescription} index={4} />}
-      {summary.idle && <IdleCard counts={summary.idle} total={overview.total} index={4} />}
+      {summary.idle && <IdleCard counts={summary.idle} pauses={summary.idlePauses} total={overview.total} index={4} />}
       <div className="processes-charts">
         <SituationBars slices={overview.situations} total={overview.total} index={4} />
         <ClassDonut slices={overview.classes} total={overview.total} index={5} />
@@ -85,7 +86,7 @@ function PrescriptionCard({ counts, index }: { counts: NonNullable<LawProcessSum
 }
 
 /** Processos parados (28/12/2026): cada linha abre no Acervo a lista contada, do que espera há mais tempo. */
-function IdleCard({ counts, total, index }: { counts: NonNullable<LawProcessSummary['idle']>; total: number; index: number }) {
+function IdleCard({ counts, pauses, total, index }: { counts: NonNullable<LawProcessSummary['idle']>; pauses: LawProcessSummary['idlePauses']; total: number; index: number }) {
   const view = useQuery(lawQuery<LawAlertLimitsView>('/unit/alert-limits')).data;
   const labels = idleFilterLabels(view?.limits);
   return (
@@ -102,8 +103,12 @@ function IdleCard({ counts, total, index }: { counts: NonNullable<LawProcessSumm
       </ul>
       <p className="processes-idle-card__note">
         <Link href={acervoHrefForIdle('unknown')}>{plural(counts.unknown, 'processo sem informação', 'processos sem informação')}</Link>
-        {' e '}<Link href={acervoHrefForIdle('paused')}>{plural(counts.paused, 'pausado', 'pausados')}</Link> (suspensos, arquivados ou em recurso) ficam fora da contagem.
+        {' e '}<Link href={acervoHrefForIdle('paused')}>{plural(counts.paused, 'pausado', 'pausados')}</Link> ({pauseBreakdown(pauses)}) ficam fora da contagem.
         {view?.canManage && <>{' '}<Link href="/sistema/unidade#un-alerts-title">Ajustar os prazos</Link></>}
+      </p>
+      <p className="processes-idle-card__actions">
+        <a className={buttonClassName('export', undefined, true)} href={`${lawApiBaseUrl}/processes/idle-report`} target="_blank" rel="noopener noreferrer">Relatório em PDF</a>
+        <span>Contagens e fila, sem nomes de partes. A geração fica na auditoria.</span>
       </p>
     </section>
   );

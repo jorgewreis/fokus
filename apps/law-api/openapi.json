@@ -32523,7 +32523,7 @@
                 "properties": {
                   "preferences": {
                     "type": "array",
-                    "maxItems": 30,
+                    "maxItems": 33,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -32545,6 +32545,7 @@
                             "access_lifecycle",
                             "test",
                             "prescription",
+                            "idle_process",
                             "tasks"
                           ]
                         },
@@ -34329,7 +34330,9 @@
                               "basis",
                               "level",
                               "mark",
-                              "pause"
+                              "pause",
+                              "movementOn",
+                              "movementDays"
                             ],
                             "properties": {
                               "state": {
@@ -34404,6 +34407,20 @@
                                   "appeal",
                                   null
                                 ]
+                              },
+                              "movementOn": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date"
+                              },
+                              "movementDays": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0
                               }
                             }
                           },
@@ -34919,6 +34936,29 @@
                           "minimum": 0
                         },
                         "unknown": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "idlePauses": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "suspended",
+                        "appeal",
+                        "archived"
+                      ],
+                      "properties": {
+                        "suspended": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "appeal": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "archived": {
                           "type": "integer",
                           "minimum": 0
                         }
@@ -35985,6 +36025,18 @@
             "name": "cnj",
             "required": true
           }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/processes/idle-report": {
+      "get": {
+        "tags": [
+          "Processos"
         ],
         "responses": {
           "200": {

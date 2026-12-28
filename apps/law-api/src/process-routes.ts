@@ -3,6 +3,7 @@ import type { Pool } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import { registerControlEntryRoutes } from './control-entries.js';
 import { registerJudicialActRoute } from './idle-processes.js';
+import { registerIdleReportRoute } from './idle-report.js';
 import { registerSectorMoveRoutes } from './sector-moves.js';
 import { registerProcessPeopleRoutes } from './process-people.js';
 import { isValidCnjNumber, isLawProcessRegistration, isLawProcessUpdate, LAW_IDLE_FILTERS, LAW_PRESCRIPTION_FILTERS, LAW_LEGAL_PRIORITY_CODES, lawConsultationHealthSchema, lawProcessDailySeriesSchema, lawProcessDefendantRegistrationSchema, lawProcessDefendantSchema, lawProcessHistorySchema, lawProcessListSchema, lawProcessSummarySchema, LAW_PROCESS_UNIT_SITUATIONS, lawProcessSituationInputSchema, lawProcessRegistrationSchema, lawProcessUpdateSchema, lawProcessSchema, type LawIdleFilter, type LawPrescriptionFilter, type LawLegalPriorityCode, type LawProcessDefendantRegistration, type LawProcessRegistration, type LawProcessUpdate } from '@fokus/contracts';
@@ -264,6 +265,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
   });
 
   registerJudicialActRoute(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
+  registerIdleReportRoute(app, pool, lists);
   registerControlEntryRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
   registerProcessPeopleRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
 
