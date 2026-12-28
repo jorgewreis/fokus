@@ -27,7 +27,7 @@ const charge = {
 };
 const defendant = (more: object = {}) => ({ personId: 'a1', fullName: 'Ana Fictícia', hasBirthDate: false, charges: [charge], suspensions: [], ...more });
 const path = (n: number) => `/processes/${cnj(n)}`;
-const replies = (permissions: string[] = ['process.create', 'person.read', 'process.alerts.manage']): Replies => ({
+const replies = (permissions: string[] = ['process.create', 'person.read', 'process.prescription.review']): Replies => ({
   ...signedIn,
   'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', ...permissions] } },
   'GET /processes': (url) => {
@@ -73,7 +73,7 @@ test('o painel conta por risco e abre a mesma lista', async ({ page }) => {
   await expect(card).toContainText('Processo sem imputação cadastrada não entra na conta');
 });
 
-test('o aviso abre a aba com a conta aberta, e a chefia a confere', async ({ page }) => {
+test('o aviso abre a aba com a conta aberta, e quem tem a permissão a confere', async ({ page }) => {
   const reviewed = { ...charge, review: 'current', reviewedOn: '2026-12-28' };
   let current: object = charge;
   const calls = await open(page, `/processos/${cnj(1)}?aba=imputacoes`, 1280, { ...replies(), [`GET ${path(1)}/charges`]: () => ({ status: 200, body: { defendants: [defendant({ charges: [current] })] } }),
@@ -93,6 +93,29 @@ test('quem só lê vê a conta, sem alterar nem conferir', async ({ page }) => {
   await open(page, `/processos/${cnj(1)}?aba=imputacoes`, 1280, replies(['person.read']));
   await expect(block(page)).toContainText('Furto simples');
   await expect(block(page).getByRole('button')).toHaveCount(0);
+});
+
+test('conferir é do perfil: quem só define os prazos dos alertas não confere', async ({ page }) => {
+  await open(page, `/processos/${cnj(1)}?aba=imputacoes`, 1280, replies(['process.create', 'person.read', 'process.alerts.manage']));
+  await expect(block(page).getByRole('button', { name: 'Alterar a imputação de Furto simples' })).toBeVisible();
+  await expect(block(page).getByRole('button', { name: 'Conferi a conta' })).toHaveCount(0);
+});
+
+test('dados para a Guia: o que a sentença trouxe, o que falta e a cópia', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const convicted = { ...charge, sentenceKind: 'conviction', sentenceOn: '2026-11-03', sentencePublishedOn: '2026-11-05', appliedDays: 720, regime: 'open', fineDays: 10, fineNumerator: 1, fineDenominator: 30,
+    fine: { amountCents: 34_833, wageCents: 104_500, wageFrom: '2020-02-01', wageBy: null, missing: [] } };
+  await open(page, `/processos/${cnj(1)}?aba=imputacoes`, 1280, { ...replies(['person.read']), [`GET ${path(1)}/charges`]: { status: 200, body: { defendants: [defendant({ charges: [convicted] })] } } });
+  const guide = block(page).locator('.pd-guide');
+  await guide.getByText('Dados para a Guia').click();
+  await expect(guide).toContainText('O Law não emite a Guia.');
+  await expect(guide).toContainText('Faltam 2 dados');
+  for (const [label, value] of [['Data do fato', '10/03/2020'], ['Hediondo', 'Não'], ['Sentença', 'Condenatória, de 03/11/2026'], ['Pena aplicada', '2 anos'], ['Regime inicial', 'Aberto'], ['Dias-multa', '10'], ['Trânsito em julgado', 'Não informado']] as const) {
+    await expect(guide.locator('dl > div', { has: page.getByText(label, { exact: true }) }).locator('dd')).toContainText(value);
+  }
+  await guide.getByRole('button', { name: 'Copiar os dados' }).click();
+  await expect(guide.getByRole('status')).toHaveText('Dados copiados.');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Réu: Ana Fictícia');
 });
 
 test('sem acesso a pessoas, a aba não aparece', async ({ page }) => {

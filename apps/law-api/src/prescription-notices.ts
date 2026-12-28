@@ -10,7 +10,7 @@ import { membersAbleTo } from './system-notices.js';
 import { activeUnitsIn, civilDaysBetween, zonedDay } from './unit-time-zone.js';
 
 /**
- * Avisos de prescrição à chefia e à magistrada (Jorge, 28/12/2026), uma vez por dia, no fuso da unidade: quando o risco fica alto, no último
+ * Avisos de prescrição a quem define os prazos e a quem confere a conta (Jorge, 28/12/2026), uma vez por dia, no fuso da unidade: quando o risco fica alto, no último
  * aviso e quando o prazo vence pela conta. Cada etapa avisa uma vez por data de prazo: mudou a data, avisa de novo. O título não leva nome
  * nem crime, e o aviso é do processo, então só chega a quem o lê.
  */
@@ -32,6 +32,10 @@ export class PrescriptionNotifier {
     let recipients: NoticeRecipient[] | null = null;
     const chiefs = async () => (recipients ??= await membersAbleTo(this.pool, this.authorization, unit, (snapshot) => hasLawPermission(snapshot, 'process.alerts.manage') && hasLawPermission(snapshot, 'process.read')));
     let created = await this.lawNotices(unit, chiefs);
+    let reviewing: NoticeRecipient[] | null = null;
+    // O risco interessa também a quem confere a conta, como o gabinete; a mudança na lei, só a quem a confirma.
+    const watchers = async () => (reviewing ??= await membersAbleTo(this.pool, this.authorization, unit, (snapshot) => hasLawPermission(snapshot, 'process.read')
+      && (hasLawPermission(snapshot, 'process.alerts.manage') || hasLawPermission(snapshot, 'process.prescription.review'))));
     const limits = await readAlertLimits(this.pool, unit);
     // Cada imputação conta por si: o prazo vencido de um réu não pode calar o aviso do outro. Datas iguais no mesmo processo dão um aviso só.
     const charges = await unitCharges(this.pool, unit, { today, limits }, (ids) => idlesOf(this.pool, unit, ids));
@@ -48,7 +52,7 @@ export class PrescriptionNotifier {
     for (const { processId, limitOn, left, step } of due) {
       const date = limitOn.split('-').reverse().join('/');
       created += await emit(this.pool, {
-        ...unit, type: 'prescription', recipients: await chiefs(), processId, link: `/processos/${numbers.get(processId) ?? ''}?aba=imputacoes`, dedupeKey: `prescription:${processId}:${step}:${limitOn}`,
+        ...unit, type: 'prescription', recipients: await watchers(), processId, link: `/processos/${numbers.get(processId) ?? ''}?aba=imputacoes`, dedupeKey: `prescription:${processId}:${step}:${limitOn}`,
         title: step === 'expired' ? `O prazo de prescrição de um processo terminou em ${date}, pela conta. Confira.`
           : `Um processo tem risco alto de prescrição: ${left === 0 ? 'o prazo termina hoje' : left === 1 ? 'falta 1 dia' : `faltam ${left} dias`} (${date}).`,
       });

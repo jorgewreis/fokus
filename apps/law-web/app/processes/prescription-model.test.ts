@@ -1,6 +1,6 @@
 import type { LawCharge, LawPenalProvision } from '@fokus/contracts';
 import { describe, expect, it } from 'vitest';
-import { chargeProblem, coherent, emptyCharge, fineLine, missingText, penaltyLine, prescriptionTag } from './prescription-model';
+import { chargeProblem, coherent, emptyCharge, fineLine, guideLines, missingText, penaltyLine, prescriptionTag } from './prescription-model';
 
 const item = (more: object) => ({ state: 'running' as const, limitOn: '2028-08-04', risk: 'low' as const, suspendedOn: null, ...more });
 
@@ -37,4 +37,20 @@ it('multa: valor por extenso, ou o que falta', () => {
   expect(fine({}, {})).toBe('500 dias-multa de 1/30 do salário mínimo de R$ 1.045,00: R$ 17.416,66, sem correção monetária.');
   expect(fine({}, { amountCents: null, missing: ['fraction'] })).toBe('500 dias-multa. Para o valor, falta a fração do salário mínimo.');
   expect(fine({ fine: null }, {})).toBeUndefined();
+});
+
+describe('dados para a Guia', () => {
+  const charge = (more: object) => ({ ...emptyCharge(), id: 'c1', title: 'Furto simples', reference: 'Código Penal, art. 155, caput', heinousSuggested: 'none', factOn: '2020-03-10', receivedOn: '2020-08-05',
+    sentenceKind: 'conviction', sentenceOn: '2026-11-03', fine: null, ...more }) as unknown as LawCharge;
+  const of = (more: object) => Object.fromEntries(guideLines('0000001-11.2020.8.05.0103', 'Ana Fictícia', charge(more)).map((line) => [line.label, line.value?.replace(/\u00a0/g, ' ') ?? null]));
+  it('traz o que foi cadastrado e deixa nulo o que falta', () => {
+    expect(of({ appliedDays: 720, regime: 'semi_open', heinous: 'equivalent' })).toMatchObject({ Processo: '0000001-11.2020.8.05.0103', 'Réu': 'Ana Fictícia', Crime: 'Furto simples, Código Penal, art. 155, caput',
+      'Data do fato': '10/03/2020', Hediondo: 'Equiparado a hediondo', 'Sentença': 'Condenatória, de 03/11/2026', 'Publicação da sentença': null, 'Pena aplicada': '2 anos', 'Regime inicial': 'Semiaberto',
+      'Dias-multa': 'Sem multa informada', 'Trânsito em julgado': null });
+  });
+  it('só multa: sem regime, com o valor calculado', () => {
+    const lines = of({ fineOnly: true, fineDays: 10, fineNumerator: 1, fineDenominator: 30, fine: { amountCents: 34_833, wageCents: 104_500, wageFrom: '2020-02-01', wageBy: null, missing: [] } });
+    expect(lines).toMatchObject({ 'Pena aplicada': 'Só multa', 'Dias-multa': '10', 'Valor do dia-multa': '1/30 do salário mínimo de R$ 1.045,00', 'Valor da multa': 'R$ 348,33, sem correção monetária' });
+    expect(lines).not.toHaveProperty('Regime inicial'); expect(lines).not.toHaveProperty('Acórdão');
+  });
 });
