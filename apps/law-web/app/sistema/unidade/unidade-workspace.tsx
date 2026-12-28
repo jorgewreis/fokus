@@ -4,6 +4,8 @@ import { fetchLaw } from '../../../lib/law-query';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Button, Field, LoadingState, PageHeading, PageShell } from '@fokus/ui';
 import { LawApiError, lawGet, lawSend } from '../../../lib/law-api';
+import { useLawSession } from '../../session-context';
+import { AlertLimitsCard } from './alert-limits-card';
 import '../sistema.css';
 import './unidade.css';
 import { formatCourtMoment } from '../../../lib/dates';
@@ -76,6 +78,7 @@ const syncedLabel = (iso: string) => formatCourtMoment(iso);
  * Consulta para quem tem perfil ativo; ligar e desligar políticas só com a permissão de gerenciá-las.
  */
 export function UnidadeWorkspace() {
+  const { authorization } = useLawSession();
   const [summary, setSummary] = useState<UnitSummary | null>(null);
   const [policies, setPolicies] = useState<PolicyList | null>(null);
   const [failed, setFailed] = useState(false);
@@ -163,6 +166,7 @@ export function UnidadeWorkspace() {
           </ul>
         )}
       </section>
+      {authorization?.permissions.includes('process.read') && <AlertLimitsCard />}
     </PageShell>
   );
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Checkbox, DataTable, Icon, LoadingState, PageShell, StateCard } from '@fokus/ui';
-import { LAW_LEGAL_PRIORITY_CODES, LAW_PROCESS_UNIT_SITUATIONS, type LawLegalPriorityCode, type LawProcess, type LawProcessList, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
+import { LAW_IDLE_FILTERS, LAW_LEGAL_PRIORITY_CODES, LAW_PROCESS_UNIT_SITUATIONS, type LawAlertLimitsView, type LawIdleFilter, type LawLegalPriorityCode, type LawProcess, type LawProcessList, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSoughtText } from '../sought-text';
@@ -25,18 +25,20 @@ import {
   sectorOriginLabels,
   sectorOriginNoteLabels,
 } from './sector-origin';
+import { DoubleTag } from './double-tag';
+import { idleFilterLabels, idleOrigin, idleTag, idleText } from './idle-model';
 import { FilterSelect, type AcervoFilter } from './filter-select';
 import './processes-workspace.css';
 import '../phone-list.css';
 import { elapsedDays } from '../../lib/dates';
 
-type Column = 'sector' | 'sectorOrigin' | 'subjects' | 'situation' | 'lastConsulted' | 'secrecy';
+type Column = 'sector' | 'sectorOrigin' | 'subjects' | 'situation' | 'idle' | 'lastConsulted' | 'secrecy';
 const columnNames: Record<Column, string> = {
-  sector: 'Setor', sectorOrigin: 'Origem do setor', subjects: 'Assuntos', situation: 'Situação',
+  sector: 'Setor', sectorOrigin: 'Origem do setor', subjects: 'Assuntos', situation: 'Situação', idle: 'Último ato do juiz',
   lastConsulted: 'Última consulta', secrecy: 'Sigilo',
 };
 /** Colunas ligadas por padrão; origem do setor fica no Display (REI-860). */
-const defaultColumns: Column[] = ['sector', 'subjects', 'situation', 'lastConsulted', 'secrecy'];
+const defaultColumns: Column[] = ['sector', 'subjects', 'situation', 'idle', 'lastConsulted', 'secrecy'];
 const allColumns = Object.keys(columnNames) as Column[];
 
 /** O setor inicial da unidade tem uma cor; os demais, outra. O nome não conta (REI-932). */
@@ -124,6 +126,9 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const newsFilter = params.get('novidade') === '1';
   const restrictedFilter = params.get('restritos') === '1';
   const situationFilter = params.get('situacao');
+  // Processos parados (28/12/2026): o mesmo recorte do painel; a lista vem do que espera há mais tempo.
+  const idleParam = params.get('parado');
+  const idleFilter = (LAW_IDLE_FILTERS as readonly string[]).includes(idleParam ?? '') ? idleParam as LawIdleFilter : null;
   // Origem da movimentação de setor (REI-860).
   const sectorOriginParam = params.get('origemSetor');
   const sectorOriginFilter = isSectorOriginFilter(sectorOriginParam) ? sectorOriginParam : null;
@@ -149,6 +154,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     || (LAW_PROCESS_UNIT_SITUATIONS as readonly string[]).includes(situationFilter ?? '');
   if (situationOk && situationFilter) search.set('situation', situationFilter);
   if (sectorOriginFilter) search.set('sectorOrigin', sectorOriginFilter);
+  if (idleFilter) search.set('idle', idleFilter);
   // A página vale para o texto com que foi pedida: outra busca começa na primeira.
   const askedPage = query.trim() === soughtText.trim() ? pageParam ?? 1 : 1;
   if (askedPage > 1) search.set('page', String(askedPage));
@@ -167,6 +173,8 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const turning = list.isPlaceholderData;
   const unitSectors = useQuery(lawQuery<{ sectors: Array<{ id: string; name: string }>; entrySectorId?: string | null }>('/process-sectors')).data;
   const targets = unitSectors?.sectors ?? noTargets;
+  // Os prazos dão nome às faixas do filtro; sem eles, os nomes são genéricos.
+  const idleLabels = idleFilterLabels(useQuery(lawQuery<LawAlertLimitsView>('/unit/alert-limits')).data?.limits);
   /** Relê a lista, o resumo e o card aberto depois de uma mudança (setor, cadastro ou edição no card). */
   const reload = () => void invalidateLaw('/processes');
 
@@ -258,10 +266,10 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     panel.current?.focus({ preventScroll: true });
     panel.current?.scrollIntoView({ block: 'start' });
   }
-  const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter || newsFilter || restrictedFilter || situationOk || sectorOriginFilter);
+  const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter || newsFilter || restrictedFilter || situationOk || sectorOriginFilter || idleFilter);
   function clearFilters() {
     setQuery('');
-    writeParams({ q: null, setor: null, classe: null, prioridade: null, cnj: null, novidade: null, restritos: null, situacao: null, origemSetor: null });
+    writeParams({ q: null, setor: null, classe: null, prioridade: null, cnj: null, novidade: null, restritos: null, situacao: null, origemSetor: null, parado: null });
   }
 
   const named = (names: readonly string[]) => names.map((name) => ({ value: name, label: name }));
@@ -270,6 +278,8 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
       options: named(classFilter && !classOptions.includes(classFilter) ? [classFilter, ...classOptions] : classOptions) },
     { param: 'situacao', label: 'Situação', by: 'situação', all: 'Todas as situações', value: situationOk ? situationFilter : null,
       options: [{ value: 'none', label: 'Sem situação' }, ...named(LAW_PROCESS_UNIT_SITUATIONS)] },
+    { param: 'parado', label: 'Parado', by: 'tempo sem ato do juiz', all: 'Com ou sem ato recente', value: idleFilter,
+      options: LAW_IDLE_FILTERS.map((level) => ({ value: level, label: idleLabels[level] })) },
     { param: 'setor', label: 'Setor', by: 'setor', all: 'Todos os setores', value: sectorFilter, options: targets.map(({ id, name }) => ({ value: id, label: name })) },
     { param: 'origemSetor', label: 'Origem do setor', by: 'origem do setor', all: 'Todas as origens do setor', value: sectorOriginFilter,
       options: SECTOR_MOVE_ORIGINS.map((origin) => ({ value: origin, label: sectorOriginLabels[origin] })) },
@@ -424,6 +434,12 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             { id: 'situation', header: 'Situação', className: 'processes-cell-situation', cell: (item) => (item.situation
               ? <span className="processes-situation" data-paused={item.situation.text === 'Suspenso' || undefined}>{item.situation.text}</span>
               : <><span className="off-phone">—</span><span className="processes-situation on-phone" data-none>Sem situação</span></>) },
+            { id: 'idle', header: 'Último ato do juiz', className: 'processes-cell-idle', cell: (item) => {
+              const tag = idleTag(item.idle);
+              // No computador, o título da coluna já diz do que se trata; no celular não há título.
+              if (tag) return <DoubleTag tone={tag.tone} fact={<><span className="on-phone">Parado há </span>{tag.count}</>} mark={tag.mark} tip={idleOrigin(item.idle!)} />;
+              return <span className="off-phone processes-idle">{item.idle ? idleText(item.idle) : '—'}</span>;
+            } },
             { id: 'lastConsulted', header: 'Última consulta', className: 'processes-date processes-cell-extra', cell: (item) => (item.lastConsultedAt && item.lastConsultedSource ? shortDate(item.lastConsultedAt) : '—') },
             { id: 'secrecy', header: 'Sigilo', className: 'processes-cell-secrecy', cell: (item) => (
               <span className={`processes-tag${item.confidentialityLevel > 0 ? ' processes-tag--secret' : ''}`}>{secrecyLabel(item.confidentialityLevel)}</span>

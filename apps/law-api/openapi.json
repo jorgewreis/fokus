@@ -122,6 +122,7 @@
                         "process.read",
                         "process.create",
                         "process.catalog.manage",
+                        "process.alerts.manage",
                         "person.delete",
                         "person.document.reveal",
                         "person.merge",
@@ -306,7 +307,7 @@
                 "properties": {
                   "overrides": {
                     "type": "array",
-                    "maxItems": 25,
+                    "maxItems": 26,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -328,6 +329,7 @@
                             "process.read",
                             "process.create",
                             "process.catalog.manage",
+                            "process.alerts.manage",
                             "person.delete",
                             "person.document.reveal",
                             "person.merge",
@@ -477,6 +479,7 @@
                         "process.read",
                         "process.create",
                         "process.catalog.manage",
+                        "process.alerts.manage",
                         "person.delete",
                         "person.document.reveal",
                         "person.merge",
@@ -31315,7 +31318,7 @@
                   },
                   "cards": {
                     "type": "array",
-                    "maxItems": 28,
+                    "maxItems": 29,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -31341,6 +31344,7 @@
                             "proc.withNews",
                             "proc.noSituation",
                             "proc.restricted",
+                            "proc.idle",
                             "proc.situations",
                             "proc.active",
                             "exp.dueSoon",
@@ -31488,7 +31492,7 @@
                   },
                   "cards": {
                     "type": "array",
-                    "maxItems": 28,
+                    "maxItems": 29,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -31514,6 +31518,7 @@
                             "proc.withNews",
                             "proc.noSituation",
                             "proc.restricted",
+                            "proc.idle",
                             "proc.situations",
                             "proc.active",
                             "exp.dueSoon",
@@ -31612,7 +31617,7 @@
                   },
                   "locked": {
                     "type": "array",
-                    "maxItems": 28,
+                    "maxItems": 29,
                     "uniqueItems": true,
                     "items": {
                       "type": "string",
@@ -31628,6 +31633,7 @@
                         "proc.withNews",
                         "proc.noSituation",
                         "proc.restricted",
+                        "proc.idle",
                         "proc.situations",
                         "proc.active",
                         "exp.dueSoon",
@@ -34103,6 +34109,22 @@
           },
           {
             "schema": {
+              "type": "string",
+              "enum": [
+                "attention",
+                "near",
+                "over",
+                "official",
+                "paused",
+                "unknown"
+              ]
+            },
+            "in": "query",
+            "name": "idle",
+            "required": false
+          },
+          {
+            "schema": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
@@ -34272,6 +34294,95 @@
                                 }
                               }
                             ]
+                          },
+                          "idle": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "state",
+                              "days",
+                              "since",
+                              "act",
+                              "basis",
+                              "level",
+                              "mark",
+                              "pause"
+                            ],
+                            "properties": {
+                              "state": {
+                                "type": "string",
+                                "enum": [
+                                  "counted",
+                                  "paused",
+                                  "unknown"
+                                ]
+                              },
+                              "days": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0
+                              },
+                              "since": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date"
+                              },
+                              "act": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "maxLength": 255
+                              },
+                              "basis": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "datajud",
+                                  "manual",
+                                  "first_movement",
+                                  null
+                                ]
+                              },
+                              "level": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "attention",
+                                  "near",
+                                  "over",
+                                  "official",
+                                  null
+                                ]
+                              },
+                              "mark": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 1
+                              },
+                              "pause": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "enum": [
+                                  "suspended",
+                                  "archived",
+                                  "appeal",
+                                  null
+                                ]
+                              }
+                            }
                           },
                           "subjects": {
                             "type": "array",
@@ -34670,6 +34781,44 @@
                             "type": "integer",
                             "minimum": 0
                           }
+                        }
+                      }
+                    },
+                    "idle": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "attention",
+                        "near",
+                        "over",
+                        "official",
+                        "paused",
+                        "unknown"
+                      ],
+                      "properties": {
+                        "attention": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "near": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "over": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "official": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "paused": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "unknown": {
+                          "type": "integer",
+                          "minimum": 0
                         }
                       }
                     },
@@ -35631,6 +35780,75 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/judicial-act": {
+      "put": {
+        "tags": [
+          "Processos"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "act"
+                ],
+                "properties": {
+                  "act": {
+                    "anyOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "on",
+                          "kind"
+                        ],
+                        "properties": {
+                          "on": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "order",
+                              "decision",
+                              "judgment"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
           }
         }
       }
@@ -38608,6 +38826,174 @@
         "responses": {
           "200": {
             "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/unit/alert-limits": {
+      "get": {
+        "tags": [
+          "Unidade"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "limits",
+                    "canManage"
+                  ],
+                  "properties": {
+                    "limits": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "idle_attention",
+                        "idle_near",
+                        "idle_over",
+                        "idle_official"
+                      ],
+                      "properties": {
+                        "idle_attention": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3650
+                        },
+                        "idle_near": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3650
+                        },
+                        "idle_over": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3650
+                        },
+                        "idle_official": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3650
+                        }
+                      }
+                    },
+                    "canManage": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Unidade"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "limits"
+                ],
+                "properties": {
+                  "limits": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "idle_attention",
+                      "idle_near",
+                      "idle_over",
+                      "idle_official"
+                    ],
+                    "properties": {
+                      "idle_attention": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 3650
+                      },
+                      "idle_near": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 3650
+                      },
+                      "idle_over": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 3650
+                      },
+                      "idle_official": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 3650
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "limits",
+                    "canManage"
+                  ],
+                  "properties": {
+                    "limits": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "idle_attention",
+                        "idle_near",
+                        "idle_over",
+                        "idle_official"
+                      ],
+                      "properties": {
+                        "idle_attention": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3650
+                        },
+                        "idle_near": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3650
+                        },
+                        "idle_over": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3650
+                        },
+                        "idle_official": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 3650
+                        }
+                      }
+                    },
+                    "canManage": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

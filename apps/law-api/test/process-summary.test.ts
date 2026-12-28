@@ -76,13 +76,16 @@ describe('painel de Gestão de Processos (REI-700)', () => {
     const calls: Array<{ sql: string; values: unknown[] }> = [];
     const pool = { execute: async (sql: string, values: unknown[]) => {
       calls.push({ sql, values });
-      return [[row({ hasNews: 1 })], []];
+      return [sql.includes('FROM law_processes') ? [row({ hasNews: 1 })] : [], []];
     } } as unknown as Pool;
     const summary = await new ProcessListService(pool).summary(session, 'server', now);
     expect(summary.total).toBe(1);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.sql).not.toMatch(/LIMIT/);
-    expect(calls[0]!.sql).toMatch(/law_process_inclusions/);
-    expect(calls[0]!.values.slice(0, 4)).toEqual(['synthetic-org', 'synthetic-unit', 'server', 'server']);
+    // Além dos processos, só os prazos dos alertas, a tabela de movimentos do CNJ e o fuso da unidade.
+    const listed = calls.filter((call) => call.sql.includes('FROM law_processes'));
+    expect(listed).toHaveLength(1);
+    expect(calls.length).toBeLessThanOrEqual(4);
+    expect(listed[0]!.sql).not.toMatch(/LIMIT/);
+    expect(listed[0]!.sql).toMatch(/law_process_inclusions/);
+    expect(listed[0]!.values.slice(0, 4)).toEqual(['synthetic-org', 'synthetic-unit', 'server', 'server']);
   });
 });

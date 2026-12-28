@@ -277,6 +277,65 @@ export const lawProcessSchema = {
 
 
 /** Linha da lista de processos: só o que a tabela mostra; sem réus, assuntos nem prioridades. */
+/**
+ * Prazos dos alertas processuais, em dias (Jorge, 28/12/2026). Os padrões seguem a prática da unidade e o Provimento CNJ 193/2025;
+ * a chefia ou a magistrada os altera em Sistema › Unidade, para acompanhar mudança da norma sem nova versão do sistema.
+ */
+export const LAW_ALERT_LIMITS = Object.freeze([
+  { code: 'idle_attention', group: 'idle', label: 'Primeiro alerta', description: 'Alerta o processo que passar deste número de dias sem despacho, decisão ou sentença.', defaultDays: 60 },
+  { code: 'idle_near', group: 'idle', label: 'Perto do limite', description: 'A partir deste dia, o alerta avisa que o limite está próximo.', defaultDays: 90 },
+  { code: 'idle_over', group: 'idle', label: 'Limite da unidade', description: 'Acima deste número de dias, o processo aparece como parado além do limite.', defaultDays: 100 },
+  { code: 'idle_official', group: 'idle', label: 'Prazo do CNJ', description: 'Prazo do Provimento CNJ 193/2025 para o processo sem movimentação.', defaultDays: 120 },
+].map((entry) => Object.freeze(entry)));
+export const LAW_ALERT_LIMIT_MAX_DAYS = 3650;
+/** Dentro de cada grupo os prazos crescem na ordem do catálogo; fora disso, um alerta esconderia o outro. */
+export function areLawAlertLimitsOrdered(limits) {
+  return LAW_ALERT_LIMITS.every((entry, index) => {
+    const previous = LAW_ALERT_LIMITS[index - 1];
+    return !previous || previous.group !== entry.group || limits[previous.code] < limits[entry.code];
+  });
+}
+const alertLimitValuesSchema = {
+  type: 'object', additionalProperties: false, required: LAW_ALERT_LIMITS.map((entry) => entry.code),
+  properties: Object.fromEntries(LAW_ALERT_LIMITS.map((entry) => [entry.code, { type: 'integer', minimum: 1, maximum: LAW_ALERT_LIMIT_MAX_DAYS }])),
+};
+export const lawAlertLimitsInputSchema = { type: 'object', additionalProperties: false, required: ['limits'], properties: { limits: alertLimitValuesSchema } };
+export const lawAlertLimitsSchema = {
+  type: 'object', additionalProperties: false, required: ['limits', 'canManage'], properties: { limits: alertLimitValuesSchema, canManage: { type: 'boolean' } },
+};
+
+/** Ato do juiz registrado à mão: serve ao processo que não vai à fonte externa e ao que ela ainda não publicou. */
+export const LAW_JUDICIAL_ACT_KINDS = Object.freeze(['order', 'decision', 'judgment']);
+export const LAW_JUDICIAL_ACT_LABELS = Object.freeze({ order: 'Despacho', decision: 'Decisão', judgment: 'Sentença' });
+export const lawJudicialActInputSchema = {
+  type: 'object', additionalProperties: false, required: ['act'],
+  properties: { act: { anyOf: [{ type: 'null' }, {
+    type: 'object', additionalProperties: false, required: ['on', 'kind'],
+    properties: { on: { type: 'string', format: 'date' }, kind: { type: 'string', enum: LAW_JUDICIAL_ACT_KINDS } },
+  }] } },
+};
+
+/** Processos parados: faixa do alerta, da mais branda à mais grave. */
+export const LAW_IDLE_LEVELS = Object.freeze(['attention', 'near', 'over', 'official']);
+/** Filtro do Acervo. `attention`, `over` e `official` somam as faixas mais graves; `near` é só a faixa perto do limite. */
+export const LAW_IDLE_FILTERS = Object.freeze([...LAW_IDLE_LEVELS, 'paused', 'unknown']);
+export const lawProcessIdleSchema = {
+  type: 'object', additionalProperties: false, required: ['state', 'days', 'since', 'act', 'basis', 'level', 'mark', 'pause'],
+  properties: {
+    /** `paused`: suspenso, arquivado ou em recurso. `unknown`: não há andamento nem ato registrado. */
+    state: { type: 'string', enum: ['counted', 'paused', 'unknown'] },
+    days: { type: ['integer', 'null'], minimum: 0 },
+    since: { type: ['string', 'null'], format: 'date' },
+    act: { type: ['string', 'null'], maxLength: 255 },
+    /** De onde vem a data: ato do DataJud, ato registrado pela unidade ou, sem ato algum, o andamento mais antigo. */
+    basis: { type: ['string', 'null'], enum: ['datajud', 'manual', 'first_movement', null] },
+    level: { type: ['string', 'null'], enum: [...LAW_IDLE_LEVELS, null] },
+    /** Prazo, em dias, a que o alerta se refere. */
+    mark: { type: ['integer', 'null'], minimum: 1 },
+    pause: { type: ['string', 'null'], enum: ['suspended', 'archived', 'appeal', null] },
+  },
+};
+
 export const lawProcessListItemSchema = {
   type: 'object', additionalProperties: false,
   required: ['id', 'cnj', 'className', 'confidentialityLevel', 'lastConsultedAt', 'lastConsultedSource', 'hasNews', 'situation', 'situationEditable', 'subjects', 'createdAt'],
@@ -303,6 +362,7 @@ export const lawProcessListItemSchema = {
         act: { type: ['string', 'null'], maxLength: 255 },
       },
     }] },
+    idle: lawProcessIdleSchema,
     subjects: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 1, maxLength: 255 } },
     className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
@@ -338,6 +398,9 @@ export const lawProcessSummarySchema = {
     recent: { type: 'integer', minimum: 0 },
     situations: { type: 'array', maxItems: 50, items: lawProcessSummaryCountSchema },
     classes: { type: 'array', maxItems: 50, items: lawProcessSummaryCountSchema },
+    /** Processos parados: `attention`, `over` e `official` são cumulativos, como no filtro do Acervo. */
+    idle: { type: 'object', additionalProperties: false, required: LAW_IDLE_FILTERS,
+      properties: Object.fromEntries(LAW_IDLE_FILTERS.map((level) => [level, { type: 'integer', minimum: 0 }])) },
     generatedAt: { type: 'string', format: 'date-time' },
   },
 };
@@ -1070,7 +1133,7 @@ export function isLawCentralLayout(value) {
 // Só a disposição é guardada: cada cartão pede os seus próprios dados à API, então ela nunca concede acesso.
 export const LAW_HOME_CARD_IDS = [
   'exp.mine', 'exp.overdue', 'exp.dueToday', 'exp.pendingConfirmation', 'exp.deadlines', 'exp.pendencies', 'exp.expeditions',
-  'proc.total', 'proc.withNews', 'proc.noSituation', 'proc.restricted', 'proc.situations',
+  'proc.total', 'proc.withNews', 'proc.noSituation', 'proc.restricted', 'proc.idle', 'proc.situations',
   'proc.active', 'exp.dueSoon', 'proc.hearings', 'exp.signatures',
   'proc.movements', 'exp.nextDeadlines', 'proc.agenda',
   'pes.total', 'pes.natural', 'pes.legal', 'pes.recent',
@@ -1119,6 +1182,7 @@ export const LAW_HOME_FILTER_KEYS = Object.freeze({
   'proc.total': ['situation', 'class'],
   'proc.withNews': ['situation', 'class'],
   'proc.noSituation': ['class'],
+  'proc.idle': ['situation', 'class'],
   'proc.restricted': ['situation', 'class'],
   'pes.total': ['document'],
   'pes.natural': ['document'],
@@ -2032,6 +2096,7 @@ export const LAW_PERMISSION_CATALOG = Object.freeze([
   { id: 'process.read', label: 'Consultar processos', group: 'work' },
   { id: 'process.create', label: 'Criar processos', group: 'work' },
   { id: 'process.catalog.manage', label: 'Gerenciar setores dos processos', group: 'work' },
+  { id: 'process.alerts.manage', label: 'Definir os prazos dos alertas de processos', group: 'work' },
   { id: 'person.delete', label: 'Excluir contatos sem vínculo com processo', group: 'work' },
   { id: 'person.document.reveal', label: 'Revelar o documento inteiro de contatos', group: 'work' },
   { id: 'person.merge', label: 'Unificar contatos duplicados', group: 'work' },
@@ -2072,12 +2137,12 @@ export const LAW_ROLE_CATALOG = Object.freeze([
     defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
       'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage',
       'audit.read', 'agenda.manage', 'absences.manage', 'process.catalog.manage', 'person.delete', 'person.document.reveal', 'person.merge',
-      'work.control_report.approve']) }),
+      'work.control_report.approve', 'process.alerts.manage']) }),
   Object.freeze({ code: 'lead', label: 'Chefia', cloudRoles: Object.freeze(['chief_clerk']),
     defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
       'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage',
       'audit.read', 'agenda.manage', 'absences.manage', 'members.invite', 'process.catalog.manage', 'person.delete', 'person.document.reveal',
-      'person.merge', 'work.control_report.approve']) }),
+      'person.merge', 'work.control_report.approve', 'process.alerts.manage']) }),
   Object.freeze({ code: 'server', label: 'Servidor', cloudRoles: Object.freeze(['operator']),
     defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'process.read', 'process.create', 'person.read', 'person.manage']) }),
 ]);
@@ -2122,6 +2187,7 @@ export const LAW_PERMISSION_LOCKS = Object.freeze({
   // Unificar repõe vínculos com processos de qualquer grau: fica com quem lê todos os graus, como a exclusão (REI-842).
   'person.merge': Object.freeze({ roles: Object.freeze(['judge', 'lead']), match: 'primary', requires: 'process.read', nonDelegable: true }),
   // A relação traz processos de qualquer grau: fica com quem lê todos os graus.
+  'process.alerts.manage': Object.freeze({ roles: Object.freeze(['judge', 'lead']), match: 'any', nonDelegable: true }),
   'work.control_report.approve': Object.freeze({ roles: Object.freeze(['judge', 'lead']), match: 'primary', requires: 'person.read', nonDelegable: true }),
   'members.invite': Object.freeze({ roles: Object.freeze(['administrator', 'lead']), match: 'any', nonDelegable: true }),
   'profiles.manage': Object.freeze({ roles: Object.freeze(['administrator']), match: 'any', nonDelegable: true, alwaysFor: Object.freeze(['administrator']) }),

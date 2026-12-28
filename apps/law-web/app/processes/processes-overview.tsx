@@ -2,50 +2,18 @@
 
 import { PanelHeading } from '../gsap/panel-heading';
 import { tipProps } from '../hint-layer';
-import type { LawProcessSummary, LawProcessSummaryCount } from '@fokus/contracts';
+import type { LawAlertLimitsView, LawIdleFilter, LawProcessSummary } from '@fokus/contracts';
+import { useQuery } from '@tanstack/react-query';
+import { lawQuery } from '../../lib/law-query';
 import Link from 'next/link';
 import { useState } from 'react';
 import { KpiTile } from '@fokus/ui';
 import { percent, stagger } from '../analytics/chart-basics';
 import { plural } from '../tasks/format';
-import { acervoHrefForKpi, type ProcessKpiKind } from './processes-kpi-links';
+import { idleFilterLabels } from './idle-model';
+import { insightOf, overviewOf, type Slice } from './processes-overview-model';
+import { acervoHrefForIdle, acervoHrefForKpi, type ProcessKpiKind } from './processes-kpi-links';
 import './processes-overview.css';
-
-const NO_SITUATION = 'Sem situação';
-const NO_CLASS = 'Classe não informada';
-/** Situações por tamanho: um matiz, do mais escuro (maior) ao mais claro. */
-const SITUATION_SHADES = ['var(--law-chart-seq-purple-4)', 'var(--law-chart-seq-purple-3)', 'var(--law-chart-seq-purple-2)', 'var(--law-chart-seq-purple-1)'];
-/** Classes: identidade, não situação. Antes usava vermelho, amarelo e verde, que são as cores de prazo; agora os três
- *  primeiros tons categóricos, que se distinguem par a par também para daltonismo. */
-const CLASS_COLORS = ['var(--law-chart-cat-1)', 'var(--law-chart-cat-2)', 'var(--law-chart-cat-3)'];
-
-type Slice = { label: string; value: number; color: string };
-
-/** Mantém as `top` maiores contagens do servidor e junta o restante do total em "Outras". */
-function topWithRest(counts: readonly LawProcessSummaryCount[], total: number, top: number, empty: string): { label: string; value: number }[] {
-  const shown = counts.slice(0, top).map((count) => ({ label: count.label ?? empty, value: count.value }));
-  const rest = total - shown.reduce((sum, item) => sum + item.value, 0);
-  return rest > 0 ? [...shown, { label: 'Outras', value: rest }] : shown;
-}
-
-/** Fatias e indicadores do painel a partir do resumo calculado no servidor (REI-700). */
-export function overviewOf(summary: LawProcessSummary) {
-  const situations = topWithRest(summary.situations, summary.total, 5, NO_SITUATION).map((slice, index): Slice => ({
-    ...slice, color: slice.label === NO_SITUATION || slice.label === 'Outras' ? 'var(--law-chart-neutral)' : SITUATION_SHADES[Math.min(index, SITUATION_SHADES.length - 1)]!,
-  }));
-  const classes = topWithRest(summary.classes, summary.total, 3, NO_CLASS).map((slice, index): Slice => ({ ...slice, color: slice.label === NO_CLASS || slice.label === 'Outras' ? 'var(--law-chart-neutral)' : CLASS_COLORS[index] ?? 'var(--law-chart-neutral)' }));
-  return { total: summary.total, withNews: summary.withNews, noSituation: summary.noSituation, restricted: summary.restricted, recent: summary.recent, situations, classes };
-}
-
-/** Frase de leitura calculada do resumo: o que merece atenção primeiro. */
-export function insightOf(overview: ReturnType<typeof overviewOf>): string {
-  const parts: string[] = [];
-  if (overview.withNews > 0) parts.push(`${plural(overview.withNews, 'processo tem', 'processos têm')} movimentação nova desde a última visita`);
-  if (overview.noSituation > 0) parts.push(`${plural(overview.noSituation, 'processo está', 'processos estão')} sem situação`);
-  if (overview.restricted > 0) parts.push(`${plural(overview.restricted, 'é restrito', 'são restritos')} e ${overview.restricted === 1 ? 'não recebe' : 'não recebem'} consulta externa`);
-  if (parts.length === 0) return 'Nenhum processo pede atenção agora: todos têm situação e nenhum traz novidade não vista.';
-  return `${parts.join('; ')}. Comece pelos que têm novidade.`;
-}
 
 export function ProcessesOverview({ summary }: { summary: LawProcessSummary }) {
   const overview = overviewOf(summary);
@@ -70,11 +38,42 @@ export function ProcessesOverview({ summary }: { summary: LawProcessSummary }) {
         ))}
       </div>
       <p className="analytics__insight processes-insight" role="status">{insightOf(overview)}</p>
+      {summary.idle && <IdleCard counts={summary.idle} total={overview.total} index={4} />}
       <div className="processes-charts">
         <SituationBars slices={overview.situations} total={overview.total} index={4} />
         <ClassDonut slices={overview.classes} total={overview.total} index={5} />
       </div>
     </div>
+  );
+}
+
+const IDLE_ROWS: ReadonlyArray<{ level: LawIdleFilter; color: string }> = [
+  { level: 'attention', color: 'var(--law-chart-status-warning)' }, { level: 'near', color: 'var(--law-chart-status-warning)' },
+  { level: 'over', color: 'var(--law-chart-status-critical)' }, { level: 'official', color: 'var(--law-chart-status-critical)' },
+];
+
+/** Processos parados (28/12/2026): cada linha abre no Acervo a lista contada, do que espera há mais tempo. */
+function IdleCard({ counts, total, index }: { counts: NonNullable<LawProcessSummary['idle']>; total: number; index: number }) {
+  const view = useQuery(lawQuery<LawAlertLimitsView>('/unit/alert-limits')).data;
+  const labels = idleFilterLabels(view?.limits);
+  return (
+    <section className="processes-card processes-idle-card law-glass" style={stagger(index)} aria-labelledby="processes-idle-title">
+      <CardTitle id="processes-idle-title" title="Processos parados" subtitle="Dias corridos sem despacho, decisão ou sentença" />
+      <ul className="processes-bars">
+        {IDLE_ROWS.map(({ level, color }) => (
+          <li key={level}>
+            <Link href={acervoHrefForIdle(level)} aria-label={`${labels[level]}: ${counts[level]}. Abrir no acervo`}>{labels[level]}</Link>
+            <span className="processes-bars__track"><i style={{ width: `${total > 0 ? (counts[level] / total) * 100 : 0}%`, background: color }} /></span>
+            <b>{counts[level]}</b>
+          </li>
+        ))}
+      </ul>
+      <p className="processes-idle-card__note">
+        <Link href={acervoHrefForIdle('unknown')}>{plural(counts.unknown, 'processo sem informação', 'processos sem informação')}</Link>
+        {' e '}<Link href={acervoHrefForIdle('paused')}>{plural(counts.paused, 'pausado', 'pausados')}</Link> (suspensos, arquivados ou em recurso) ficam fora da contagem.
+        {view?.canManage && <>{' '}<Link href="/sistema/unidade#un-alerts-title">Ajustar os prazos</Link></>}
+      </p>
+    </section>
   );
 }
 

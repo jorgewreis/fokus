@@ -284,6 +284,40 @@ export interface LawProcessPreview {
   subjects: Array<{ code: number; name: string }>;
 }
 
+/** Prazos dos alertas processuais, em dias, que a chefia ou a magistrada define. */
+export type LawAlertLimitCode = 'idle_attention' | 'idle_near' | 'idle_over' | 'idle_official';
+export type LawAlertLimits = Record<LawAlertLimitCode, number>;
+export declare const LAW_ALERT_LIMITS: readonly { code: LawAlertLimitCode; group: 'idle'; label: string; description: string; defaultDays: number }[];
+export declare const LAW_ALERT_LIMIT_MAX_DAYS: number;
+export declare function areLawAlertLimitsOrdered(limits: LawAlertLimits): boolean;
+export interface LawAlertLimitsView { limits: LawAlertLimits; canManage: boolean }
+export declare const lawAlertLimitsInputSchema: Record<string, unknown>;
+export declare const lawAlertLimitsSchema: Record<string, unknown>;
+
+/** Ato do juiz registrado à mão, para o processo que a fonte externa não informa. */
+export type LawJudicialActKind = 'order' | 'decision' | 'judgment';
+export interface LawJudicialActInput { act: { on: string; kind: LawJudicialActKind } | null }
+export declare const LAW_JUDICIAL_ACT_KINDS: readonly LawJudicialActKind[];
+export declare const LAW_JUDICIAL_ACT_LABELS: Readonly<Record<LawJudicialActKind, string>>;
+export declare const lawJudicialActInputSchema: Record<string, unknown>;
+
+/** Processos parados: dias desde o último despacho, decisão ou sentença. */
+export type LawIdleLevel = 'attention' | 'near' | 'over' | 'official';
+export type LawIdleFilter = LawIdleLevel | 'paused' | 'unknown';
+export declare const LAW_IDLE_LEVELS: readonly LawIdleLevel[];
+export declare const LAW_IDLE_FILTERS: readonly LawIdleFilter[];
+export interface LawProcessIdle {
+  state: 'counted' | 'paused' | 'unknown';
+  days: number | null;
+  since: string | null;
+  act: string | null;
+  basis: 'datajud' | 'manual' | 'first_movement' | null;
+  level: LawIdleLevel | null;
+  mark: number | null;
+  pause: 'suspended' | 'archived' | 'appeal' | null;
+}
+export declare const lawProcessIdleSchema: Record<string, unknown>;
+
 export interface LawProcessListItem {
   id: string;
   cnj: string;
@@ -298,6 +332,8 @@ export interface LawProcessListItem {
   situationEditable: boolean;
   /** Setor em que o processo está agora (REI-683). Sem movimentação registrada, o processo está no Cartório (since e origin nulos). */
   sector?: { id: string; name: string; since: string | null; origin: 'manual' | 'model' | 'datajud' | null; act: string | null } | null;
+  /** Tempo sem ato do juiz; ausente quando o servidor ainda não o calcula. */
+  idle?: LawProcessIdle;
   subjects: string[];
   createdAt: string;
 }
@@ -331,6 +367,8 @@ export interface LawProcessSummary {
   situations: LawProcessSummaryCount[];
   /** As classes mais frequentes (até 50), da maior para a menor. */
   classes: LawProcessSummaryCount[];
+  /** Processos parados por faixa; `attention`, `over` e `official` são cumulativos. */
+  idle?: Record<LawIdleFilter, number>;
   generatedAt: string;
 }
 
@@ -954,7 +992,7 @@ export declare function isLawCentralLayout(value: unknown): value is LawCentralL
 
 export type LawHomeCardId =
   | 'exp.mine' | 'exp.overdue' | 'exp.dueToday' | 'exp.pendingConfirmation' | 'exp.deadlines' | 'exp.pendencies' | 'exp.expeditions'
-  | 'proc.total' | 'proc.withNews' | 'proc.noSituation' | 'proc.restricted' | 'proc.situations'
+  | 'proc.total' | 'proc.withNews' | 'proc.noSituation' | 'proc.restricted' | 'proc.idle' | 'proc.situations'
   | 'proc.active' | 'exp.dueSoon' | 'proc.hearings' | 'exp.signatures'
   | 'proc.movements' | 'exp.nextDeadlines' | 'proc.agenda'
   | 'pes.total' | 'pes.natural' | 'pes.legal' | 'pes.recent'
@@ -1685,7 +1723,7 @@ export type LawPermissionId =
   | 'process.read' | 'process.create' | 'person.read' | 'person.manage' | 'profiles.read' | 'profiles.manage'
   | 'unit.policies.manage' | 'substitutes.manage' | 'process.inclusions.manage' | 'audit.read' | 'agenda.manage'
   | 'absences.manage' | 'subscription.read' | 'members.invite' | 'process.catalog.manage' | 'person.delete'
-  | 'person.document.reveal' | 'person.merge' | 'work.control_report.approve';
+  | 'person.document.reveal' | 'person.merge' | 'work.control_report.approve' | 'process.alerts.manage';
 export type LawPermissionGroupId = 'work' | 'governance' | 'agenda';
 export interface LawPermissionCatalogEntry { id: LawPermissionId; label: string; group: LawPermissionGroupId | null }
 export declare const LAW_PERMISSION_CATALOG: readonly LawPermissionCatalogEntry[];

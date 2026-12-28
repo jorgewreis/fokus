@@ -112,6 +112,12 @@ Manuais de aceitação descrevem pré-condições, perfil e permissões, massa s
 - **Recálculo.** Quando a Agenda muda (criar, alterar ou excluir evento) e todo dia às 00:05 do fuso da unidade, o `DeadlineAdjuster` reconta pela regra as tarefas abertas com origem e leva ao próximo dia em que o prazo corre as demais. Cada mudança é auditada como `work.task.updated`, com `reason: unit_calendar`, e avisa o responsável (`deadline_adjusted`). A mudança da Agenda também avisa os administradores (`calendar_changed`).
 - **Feriados nacionais.** O catálogo (`lawNationalHolidays`, fixos e móveis pela Páscoa) mora no contrato. A API o serve em `GET /agenda/holiday-catalog?year=AAAA` e a tela da Agenda usa o mesmo código. A importação para a unidade continua com revisão humana: o recesso e os pontos facultativos dependem do regimento do tribunal.
 
+## Alertas de processos
+
+- **Prazos** (`alert-limits.ts`): o catálogo e os padrões são `LAW_ALERT_LIMITS`, no contrato; a unidade grava em `law_unit_alert_limits` só o que difere do padrão. `GET/PUT /unit/alert-limits`, com `process.alerts.manage` (travada em Chefia e Magistrada). Prazo novo entra no catálogo, sem migração.
+- **Processos parados** (`idle-processes.ts`): cálculo na leitura, sem rotina nem coluna derivada, sobre `law_court_consultations.result_entries` e `law_process_judicial_acts` (ato registrado à mão). Ato do juiz é o código abaixo de Decisão (3), Despacho (11009) ou Julgamento (193) na tabela de movimentos do CNJ; o título só decide quando não há código conhecido. Suspensão (25) e levantamento (14974) valem até o próximo andamento que os desfaça, e não só como último andamento. A situação escolhida pela unidade prevalece.
+- O filtro `idle` do Acervo e as contagens do resumo usam a mesma função (`matchesIdle`), sobre processos já filtrados por `processVisibilitySql`.
+
 ## Pessoa mestre (REI-842)
 
 - **Documento mascarado por padrão.** A ficha, a lista e as respostas de cadastro e edição devolvem o documento mascarado (`masked: true`). O número inteiro só sai por `POST /people/:id/documents/reveal`, que exige `person.document.reveal` (Cloud: `law.contacts.sensitive.view`) e grava `person.document.revealed` na auditoria, com os tipos e sem os números. Na edição, o mascarado volta como chegou e a API mantém o gravado do mesmo tipo e máscara. Um mascarado sem par é recusado.

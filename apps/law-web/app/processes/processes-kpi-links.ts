@@ -1,3 +1,8 @@
+import type { LawIdleFilter } from '@fokus/contracts';
+
+/** Processos parados: a faixa contada no painel abre a mesma lista no Acervo. */
+export const acervoHrefForIdle = (level: LawIdleFilter): string => `/processos/acervo?parado=${level}`;
+
 /** Destino do Acervo para cada KPI do painel (REI-849). */
 export type ProcessKpiKind = 'total' | 'withNews' | 'noSituation' | 'restricted';
 
