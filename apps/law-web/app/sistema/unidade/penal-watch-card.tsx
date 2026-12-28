@@ -92,10 +92,10 @@ function Change({ change, canDecide, saving, error, onDecide }: { change: LawPen
           </div>
           {drafts.map((item, index) => (
             <fieldset key={item.code} className="un-law-provision">
-              <legend><label><input type="checkbox" checked={item.include} onChange={(event) => edit(item.code, { include: event.target.checked })} />{item.name && change.kind !== 'new' ? `${item.name}, ${item.device}` : item.device}</label></legend>
+              <legend><label><input type="checkbox" checked={item.include} onChange={(event) => edit(item.code, { include: event.target.checked })} />{change.provisions[index]!.name ? `${change.provisions[index]!.name}, ${item.device}` : item.device}</label></legend>
               <p>Hoje: {rangeText(change.provisions[index]!.currentMinDays, change.provisions[index]!.currentMaxDays)}.{!change.provisions[index]!.read && ' O texto não traz a pena por extenso: se a mudança a afeta, marque e informe.'}</p>
               {item.include && <>
-                {change.kind === 'new' && <label>Nome do crime<input type="text" maxLength={160} value={item.name} onChange={(event) => edit(item.code, { name: event.target.value })} /></label>}
+                {!change.provisions[index]!.name && <label>Nome do crime<input type="text" maxLength={160} value={item.name} onChange={(event) => edit(item.code, { name: event.target.value })} /></label>}
                 <PenaltyField legend="Pena mínima" value={item.minDays} onChange={(minDays) => edit(item.code, { minDays })} />
                 <PenaltyField legend="Pena máxima" value={item.maxDays} onChange={(maxDays) => edit(item.code, { maxDays })} />
               </>}

@@ -29,11 +29,13 @@ export function decodePage(bytes: Uint8Array, contentType: string | null): strin
 
 const BREAKS = new Set(['br', 'p', 'div', 'tr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'li']);
 const VOID = new Set(['br', 'img', 'meta', 'link', 'input', 'hr']);
+/** Comentário, script e estilo saem inteiros, inclusive sem fechamento; depois vêm a marca e o texto. */
+const PIECES = /<!--[\s\S]*?(?:--!?>|$)|<(script|style)\b[\s\S]*?(?:<\/\1\b[^>]*>|$)|<[^>]*>|[^<]+/gi;
 /** Linhas do texto em vigor. */
 export function currentLines(html: string): string[] {
   const out: string[] = []; const open: Array<{ tag: string; struck: boolean }> = []; let struck = 0;
-  const source = html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, '');
-  for (const [piece] of source.matchAll(/<[^>]*>|[^<]+/g)) {
+  for (const [piece, hidden] of html.matchAll(PIECES)) {
+    if (hidden) continue;
     const tag = /^<(\/?)([a-z][a-z0-9]*)/i.exec(piece);
     if (!tag) { if (!struck && piece[0] !== '<') out.push(piece.replace(/\s+/g, ' ')); continue; }
     const name = tag[2]!.toLowerCase();
@@ -55,7 +57,8 @@ export function currentLines(html: string): string[] {
 export function articlesOf(html: string): LawText {
   const articles = new Map<string, string>(); let current: string | null = null;
   for (const line of currentLines(html)) {
-    const found = /^[“"]?Art\s?\.?\s?(\d{1,3}(?:\.\d{3})?)\s?[ºo°]?\s?[-–]?([A-Z]{1,2})?(?=[\s.\-–]|$)/.exec(line);
+    // A letra só faz parte do número depois do traço e colada nele: em "Art. 2º A pena" e "Art. 121 - A pena" ela já é o texto.
+    const found = /^[“"]?Art\s?\.?\s?(\d{1,3}(?:\.\d{3})?)\s?[ºo°]?(?:\s?[-–]([A-Z]{1,2}))?(?=[\s.\-–]|$)/.exec(line);
     if (found) current = `${found[1]}${found[2] ? `-${found[2]}` : ''}`;
     else if (/^(CAP[ÍI]TULO|T[ÍI]TULO|SE[ÇC][ÃA]O|PARTE (GERAL|ESPECIAL))\b/i.test(line)) current = null;
     if (current) articles.set(current, articles.has(current) ? `${articles.get(current)}\n${line}` : line);

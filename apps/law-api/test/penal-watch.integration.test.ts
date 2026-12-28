@@ -29,11 +29,11 @@ const pageOf = (code: SourceCode, theft: string) => [...new Set([...PENAL_SOURCE
   .map((article) => `<p>Art. ${article}. ${code === 'cp' && article === '155' ? `Subtrair coisa alheia:</p><p>Pena - reclusão, de ${theft}, e multa.` : `Texto fictício ${article}.`}</p>`).join('');
 
 integration('acompanhamento das leis penais', { timeout: 60_000 }, () => {
-  let pool: Pool; let service: PenalChangeService; let today: string; let theft = 'um a seis anos'; let broken: SourceCode | null = null; let truncated = false;
+  let pool: Pool; let service: PenalChangeService; let today: string; let theft = 'um a seis anos'; let created = ''; let broken: SourceCode | null = null; let truncated = false;
   const watcher = () => new PenalWatcher(pool, async (url) => {
     const code = (Object.keys(PENAL_SOURCES) as SourceCode[]).find((item) => PENAL_SOURCES[item].url === url)!;
     if (code === broken) return new Response('fora do ar', { status: 503 });
-    return new Response(new TextEncoder().encode(truncated && code === 'cp' ? '<p>Art. 1. Só isto.</p>' : pageOf(code, theft)), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    return new Response(new TextEncoder().encode(truncated && code === 'cp' ? '<p>Art. 1. Só isto.</p>' : pageOf(code, theft) + (created && code === 'cp' ? `<p>Art. 155-A. Fato novo:</p><p>Pena - detenção, de ${created}.</p>` : '')), { headers: { 'content-type': 'text/html; charset=utf-8' } });
   });
   const pending = async () => (await service.read(tenant)).changes.filter((change) => change.decision === null);
 
@@ -91,5 +91,20 @@ integration('acompanhamento das leis penais', { timeout: 60_000 }, () => {
     await expect(service.decide(lead, 'nao-existe', { decision: 'dismissed', effectiveOn: null, by: null, versions: [] }, today)).rejects.toBeInstanceOf(PenalChangeNotFoundError);
     const [events] = await pool.execute<Array<RowDataPacket & { data: { changes: unknown } }>>("SELECT event_data AS data FROM law_audit_events WHERE action_code = 'unit.policy.penal_change_decided' AND resource_id = ? ORDER BY occurred_at", [change.id]);
     expect(events.map((event) => event.data.changes)).toEqual([{ decision: { from: null, to: 'applied' } }, { decision: { from: 'applied', to: 'dismissed' } }]);
+  });
+
+  it('artigo criado por lei nova segue acompanhado depois de confirmado', async () => {
+    const decide = (id: string, name: string, max: number, effectiveOn: string) => service.decide(lead, id, { decision: 'applied', effectiveOn, by: 'Lei fictícia', versions: [{ code: 'cp-155-a', name, minDays: years(1), maxDays: years(max) }] }, today);
+    created = 'um a dois anos'; expect(await watcher().run()).toBe(1);
+    const [first] = await pending(); expect(first).toMatchObject({ article: '155-A', kind: 'new', provisions: [{ code: 'cp-155-a', name: '', currentMaxDays: null, maxDays: years(2) }] });
+    created = 'um a três anos'; expect(await watcher().run()).toBe(1);
+    // Sem o artigo confirmado, a mudança seguinte ainda pode criá-lo, já com a pena atual.
+    expect((await pending()).find((change) => change.kind === 'penalty')).toMatchObject({ provisions: [{ name: '', currentMaxDays: null, maxDays: years(3) }] });
+    await decide(first!.id, 'Fato novo', 2, '2026-06-01');
+    const [second] = await pending(); expect(second).toMatchObject({ kind: 'penalty', provisions: [{ name: 'Fato novo', currentMaxDays: years(2), maxDays: years(3), read: true }] });
+    await expect(decide(second!.id, 'Fato novo', 3, '2026-06-01')).rejects.toBeInstanceOf(PenalDecisionError);
+    await decide(second!.id, 'Fato novo', 3, today); await decide(second!.id, 'Fato novo', 3, today);
+    expect((await unitCatalog(pool, tenant)).find('cp-155-a')!.versions.map((version) => version.max)).toEqual([years(2), years(3)]);
+    expect(await pending()).toEqual([]);
   });
 });

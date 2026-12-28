@@ -6,9 +6,9 @@ import { lawPenalDecisionSchema, lawPenalWatchSchema, type LawPenalChange, type 
 import { recordAudit } from './audit-log.js';
 import { hasLawPermission } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
-import { findProvision, PENAL_LAWS, type PenalLawCode, type PenalProvision } from './penal-catalog.js';
+import { PENAL_LAWS, type PenalLawCode, type PenalProvision } from './penal-catalog.js';
 import { unitCatalog, type ConfirmedVersion, type UnitCatalog } from './penal-overrides.js';
-import { articleOf, articlesOf, decodePage, penaltyIn, penaltyOf, provisionsByArticle, type LawText } from './penal-text.js';
+import { articleOf, articlesOf, decodePage, penaltyIn, penaltyOf, provisionsByArticle, type LawText, type TextPenalty } from './penal-text.js';
 import { lawContext } from './permission-gate.js';
 import { lockOrganizationUnit } from './production-policy-lock.js';
 
@@ -45,10 +45,14 @@ export type DetectedChange = { article: string; kind: LawPenalChangeKind; before
 const essence = (text: string) => text.replace(/\((?:Reda[çc][ãa]o|Inclu[íi]d|Vide|Vig[êe]ncia|Acrescid|Renumerad|Produ[çc][ãa]o|Revogad|Promulga|Express[ãa]o|Regulamento)[^)]*\)/gi, ' ')
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9§]+/g, ' ').trim();
 const fingerprintOf = (change: DetectedChange) => createHash('sha256').update(JSON.stringify([change.kind, essence(change.before ?? ''), essence(change.after ?? '')])).digest('hex');
-const hasPenalty = (text: string) => text.split('\n').some((line) => penaltyOf(line) !== null);
+const firstPenalty = (text: string): TextPenalty | null => text.split('\n').map(penaltyOf).find((item) => item !== null) ?? null;
+const hasPenalty = (text: string) => firstPenalty(text) !== null;
 
-export function snapshotOf(code: SourceCode, text: LawText): Snapshot {
-  const wanted = new Set([...PENAL_SOURCES[code].rules, ...(isLaw(code) ? provisionsByArticle(code).keys() : [])]);
+/** Artigos acompanhados: os do catálogo, os das regras e os que surgiram com pena depois da primeira leitura, que também podem mudar. */
+export function snapshotOf(code: SourceCode, text: LawText, previous: Snapshot | null = null): Snapshot {
+  const known = new Set(previous?.all);
+  const added = previous && isLaw(code) ? [...text].filter(([article, body]) => !known.has(article) && hasPenalty(body)).map(([article]) => article) : [];
+  const wanted = new Set([...PENAL_SOURCES[code].rules, ...(isLaw(code) ? provisionsByArticle(code).keys() : []), ...Object.keys(previous?.tracked ?? {}), ...added]);
   return { all: [...text.keys()], tracked: Object.fromEntries([...text].filter(([article]) => wanted.has(article))) };
 }
 
@@ -56,18 +60,14 @@ export function snapshotOf(code: SourceCode, text: LawText): Snapshot {
 export function detectChanges(code: SourceCode, text: LawText, previous: Snapshot | null): DetectedChange[] {
   const provisions = isLaw(code) ? provisionsByArticle(code) : new Map<string, PenalProvision[]>();
   const rules = new Set(PENAL_SOURCES[code].rules);
-  const differs = (before: string | null, after: string, list: readonly PenalProvision[]) => list.some((item) => {
-    const now = penaltyIn(after, item.device);
-    if (!now) return false;
-    const was = before === null ? item.versions.at(-1)! : penaltyIn(before, item.device);
-    return !was || was.min !== now.min || was.max !== now.max;
-  });
+  const changed = (was: TextPenalty | null, now: TextPenalty | null) => now !== null && (!was || was.min !== now.min || was.max !== now.max);
+  const differs = (before: string | null, after: string, list: readonly PenalProvision[]) => list.some((item) => changed(before === null ? item.versions.at(-1)! : penaltyIn(before, item.device), penaltyIn(after, item.device)));
   if (!previous) return [...provisions].flatMap(([article, list]) => { const after = text.get(article); return after && differs(null, after, list) ? [{ article, kind: 'penalty' as const, before: null, after }] : []; });
   const changes: DetectedChange[] = [];
   for (const [article, before] of Object.entries(previous.tracked)) {
     const after = text.get(article) ?? null;
     if (after !== null && essence(after) === essence(before)) continue;
-    changes.push({ article, before, after, kind: rules.has(article) ? 'rule' : after !== null && differs(before, after, provisions.get(article) ?? []) ? 'penalty' : 'text' });
+    changes.push({ article, before, after, kind: rules.has(article) ? 'rule' : after !== null && (provisions.has(article) ? differs(before, after, provisions.get(article)!) : changed(firstPenalty(before), firstPenalty(after))) ? 'penalty' : 'text' });
   }
   const known = new Set(previous.all);
   if (isLaw(code)) for (const [article, after] of text) if (!known.has(article) && hasPenalty(after)) changes.push({ article, kind: 'new', before: null, after });
@@ -112,7 +112,7 @@ export class PenalWatcher {
     const [rows] = await this.pool.execute<SourceRow[]>('SELECT source_code AS code, articles FROM law_penal_sources WHERE source_code = ?', [code]);
     const stored = rows[0]?.articles ?? null;
     const previous = typeof stored === 'string' ? JSON.parse(stored) as Snapshot : stored;
-    const next = snapshotOf(code, text);
+    const next = snapshotOf(code, text, previous);
     // Página incompleta ou de formato novo pareceria uma revogação em massa: não vale como leitura.
     const expected = previous ? Object.keys(previous.tracked) : [...PENAL_SOURCES[code].rules, ...(isLaw(code) ? provisionsByArticle(code).keys() : [])];
     const present = expected.filter((article) => article in next.tracked).length;
@@ -154,9 +154,11 @@ const CHANGES = `SELECT c.change_id AS id, c.source_code AS code, c.article, c.c
 /** Uma linha por dispositivo do artigo, com a pena lida no texto novo ou, se ela não se lê (fração, remissão), a atual para conferir. */
 function proposalsOf(row: ChangeRow, catalog: UnitCatalog): LawPenalChange['provisions'] {
   if (row.kind === 'rule' || !isLaw(row.code)) return [];
-  if (row.kind === 'new') {
-    const read = row.after?.split('\n').map(penaltyOf).find((item) => item !== null) ?? null;
-    return [{ code: `${row.code}-${row.article.toLowerCase()}`, name: '', device: `art. ${row.article}`, currentMinDays: null, currentMaxDays: null, minDays: read?.min ?? null, maxDays: read?.max ?? null, read: read !== null }];
+  // Artigo criado depois do catálogo: um só dispositivo, com a pena que o texto trouxer. A unidade pode já tê-lo confirmado, ou não.
+  if (!provisionsByArticle(row.code).has(row.article)) {
+    const code = `${row.code}-${row.article.toLowerCase()}`; const known = catalog.find(code); const current = known?.versions.at(-1) ?? null; const read = row.after ? firstPenalty(row.after) : null;
+    if (!known && !read) return [];
+    return [{ code, name: known?.name ?? '', device: `art. ${row.article}`, currentMinDays: current?.min ?? null, currentMaxDays: current?.max ?? null, minDays: read?.min ?? current?.min ?? null, maxDays: read?.max ?? current?.max ?? null, read: read !== null }];
   }
   return catalog.list.filter((item) => item.law === row.code && articleOf(item) === row.article && !item.fixedTermYears).map((item) => {
     const current = item.versions.at(-1)!; const read = row.after ? penaltyIn(row.after, item.device) : null;
@@ -209,7 +211,7 @@ export class PenalChangeService {
       const [rows] = await connection.execute<ChangeRow[]>(`${CHANGES} WHERE c.change_id = ?`, [organizationId, unitId, changeId]);
       const row = rows[0];
       if (!row || !(row.code in PENAL_SOURCES)) throw new PenalChangeNotFoundError();
-      const versions = input.decision === 'applied' ? this.versions(row, input, await unitCatalog(connection, session.tenant), today) : [];
+      const versions = input.decision === 'applied' ? this.versions(row, input, await unitCatalog(connection, session.tenant, changeId), today) : [];
       await connection.execute(`INSERT INTO law_unit_penal_decisions (organization_id, unit_id, change_id, decision, versions, decided_by_issuer, decided_by_subject) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE decision = VALUES(decision), versions = VALUES(versions), decided_by_issuer = VALUES(decided_by_issuer), decided_by_subject = VALUES(decided_by_subject)`,
       [organizationId, unitId, changeId, input.decision, JSON.stringify(versions), session.issuer, session.subject]);
@@ -230,8 +232,8 @@ export class PenalChangeService {
     const law = row.code;
     return input.versions.map(({ code, name, minDays, maxDays }) => {
       const item = offered.get(code); const current = catalog.find(code)?.versions.at(-1) ?? null;
-      // Vigência anterior à última redação do catálogo não teria efeito nenhum: melhor recusar do que aceitar e ignorar.
-      if (!item || minDays > maxDays || effectiveOn <= (findProvision(code)?.versions.at(-1)?.from ?? '')) throw new PenalDecisionError();
+      // Vigência que não passe da última redação, do sistema ou já confirmada, não teria efeito nenhum: melhor recusar do que aceitar e ignorar.
+      if (!item || minDays > maxDays || effectiveOn <= (catalog.find(code)?.versions.at(-1)?.from ?? '')) throw new PenalDecisionError();
       const after = (row.after ?? '').toLowerCase();
       const kind: LawPenaltyKind = current?.kind ?? (after.includes('reclusão') ? 'reclusion' : after.includes('detenção') ? 'detention' : after.includes('prisão simples') ? 'simple_prison' : 'other');
       return { code, law, device: item.device, name: (item.name || name).trim(), from: effectiveOn, min: minDays, max: maxDays, kind, by: by.trim() };

@@ -33,6 +33,12 @@ describe('leitura da página', () => {
     const text = articlesOf(page('<p>Art. 121-A. Matar mulher:</p><p>Pena – reclusão, de 20 (vinte) a 40 (quarenta) anos.</p><p>TÍTULO II</p><p>DOS CRIMES</p><p>Art. 1.024. Outro</p>'));
     expect([...text.keys()]).toEqual(['121-A', '1.024']); expect(text.get('121-A')).not.toContain('CRIMES');
   });
+  it('palavra que abre o texto não vira letra do artigo', () => {
+    expect([...articlesOf(page('<p>Art. 2º A pena:</p><p>Art. 5o O juiz</p><p>Art. 121 - A pena</p><p>Art. 1º-A. Texto</p><p>Art. 218–B Texto</p>')).keys()]).toEqual(['2', '5', '121', '1-A', '218-B']);
+  });
+  it('comentário, script e estilo saem inteiros, mesmo sem fechamento', () => {
+    expect([...articlesOf(page('<!-- <p>Art. 7º Oculto</p> --><script>"<p>Art. 8º Oculto</p>"</script ><p>Art. 9º Texto</p><scr<script></script>ipt><p>Art. 10. Texto</p><!-- <p>Art. 11. Oculto</p>')).keys()]).toEqual(['9', '10']);
+  });
   it('entende Windows-1252, UTF-8 e UTF-16', () => {
     expect(decodePage(Uint8Array.from([0x70, 0xe3, 0x6f]), 'text/html')).toBe('pão'); expect(decodePage(new TextEncoder().encode('pão'), 'text/html; charset=utf-8')).toBe('pão');
     expect(decodePage(Uint8Array.from([0xff, 0xfe, 0x70, 0, 0xe3, 0, 0x6f, 0]), null).replace('\ufeff', '')).toBe('pão');
@@ -55,6 +61,13 @@ describe('mudança na lei', () => {
     const added = theft('um a seis anos') + '<p>Art. 155-A. Fato novo:</p><p>Pena - detenção, de um a dois anos.</p><p>Art. 155-B. Sem pena.</p>';
     expect(detectChanges('cp', read(added), before)).toMatchObject([{ article: '155-A', kind: 'new' }]);
     expect(detectChanges('cp', read('<p>Art. 1º Outro.</p>'), before)).toMatchObject([{ article: '155', kind: 'text', after: null }]);
+  });
+  it('artigo novo passa a ser acompanhado, e a pena dele também pode mudar ou acabar', () => {
+    const added = (penalty: string) => `${theft('um a seis anos')}<p>Art. 155-A. Fato novo:</p><p>Pena - detenção, de ${penalty}.</p>`;
+    const known = snapshotOf('cp', read(added('um a dois anos')), before); const again = snapshotOf('cp', read(added('um a dois anos')), known);
+    expect(detectChanges('cp', read(added('um a dois anos')), known)).toEqual([]);
+    expect(detectChanges('cp', read(added('um a três anos')), again)).toMatchObject([{ article: '155-A', kind: 'penalty' }]);
+    expect(detectChanges('cp', read(theft('um a seis anos')), again)).toMatchObject([{ article: '155-A', kind: 'text', after: null }]);
   });
   it('mudança em regra do cálculo é dita como tal', () => {
     const rule = snapshotOf('cp', read('<p>Art. 115 - São reduzidos de metade os prazos.</p>'));

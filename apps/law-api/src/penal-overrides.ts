@@ -19,8 +19,9 @@ export function catalogWith(confirmed: readonly ConfirmedVersion[]): UnitCatalog
   return { find: (code) => (code ? merged.get(code) ?? null : null), list: [...merged.values()] };
 }
 
-export async function unitCatalog(db: Queryable, tenant: { organizationId: string; unitId: string }): Promise<UnitCatalog> {
+/** `except` deixa de fora uma decisão, para que ela possa ser refeita. */
+export async function unitCatalog(db: Queryable, tenant: { organizationId: string; unitId: string }, except = ''): Promise<UnitCatalog> {
   const [rows] = await db.execute<Array<RowDataPacket & { versions: ConfirmedVersion[] | string }>>(`SELECT versions FROM law_unit_penal_decisions
-    WHERE organization_id = ? AND unit_id = ? AND decision = 'applied' ORDER BY decided_at, change_id`, [tenant.organizationId, tenant.unitId]);
+    WHERE organization_id = ? AND unit_id = ? AND decision = 'applied' AND change_id <> ? ORDER BY decided_at, change_id`, [tenant.organizationId, tenant.unitId, except]);
   return catalogWith(rows.flatMap((row) => (typeof row.versions === 'string' ? JSON.parse(row.versions) as ConfirmedVersion[] : row.versions ?? [])));
 }
