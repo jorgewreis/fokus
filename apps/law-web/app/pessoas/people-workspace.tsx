@@ -176,15 +176,18 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
             columns={[
               { id: 'name', header: 'Nome', className: 'people-name', cell: (person) => (
                 <>
-                  <button type="button" className="processes-row" onClick={() => setTarget({ mode: 'open', personId: person.id })}>{person.fullName}</button>
-                  {person.detained && <span className="people-detained">Réu preso</span>}
+                  <button type="button" className="processes-row" title={person.fullName} onClick={() => setTarget({ mode: 'open', personId: person.id })}>{person.fullName}</button>
                   {person.tradeName && <span className="people-trade-name">{person.tradeName}</span>}
                   {person.parentPath && <span className="people-trade-name">{person.parentPath}</span>}
                 </>
               ) },
-              { id: 'nature', header: 'Natureza', cell: (person) => <span className="people-nature" data-nature={person.nature}>{natureText[person.nature].label}</span> },
-              { id: 'birth', header: 'Nascimento ou constituição', className: 'processes-date', cell: (person) => (!person.birthDate ? dash : person.nature === 'legal'
-                ? <><span className="on-phone">Constituída em </span>{calendarDate(person.birthDate)}</>
+              { id: 'nature', header: 'Natureza', cell: (person) => (
+                <span className="people-tags">
+                  <span className="people-nature" data-nature={person.nature}>{natureText[person.nature].label}</span>
+                  {person.detained && <span className="people-detained">Réu preso</span>}
+                </span>
+              ) },
+              { id: 'birth', header: 'Nascimento', className: 'processes-date', cell: (person) => (!person.birthDate || person.nature === 'legal' ? dash
                 : `${calendarDate(person.birthDate)} · ${ageOn(person.birthDate, today)} anos`) },
               { id: 'birthplace', header: 'Naturalidade', cell: (person) => person.birthplace ?? dash },
               { id: 'created', header: 'Cadastro', className: 'processes-date off-phone', cell: (person) => shortDate(person.createdAt) },

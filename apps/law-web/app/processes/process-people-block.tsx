@@ -17,7 +17,7 @@ type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; da
 
 const failures: Record<string, string> = {
   person_already_linked: 'Esta pessoa já está vinculada a este processo. Cada pessoa tem um só papel por processo.',
-  fiscal_document_required: 'Esta pessoa não tem CPF nem CNPJ no cadastro. Informe a identificação provisória.',
+  fiscal_document_required: 'Esta pessoa não tem CPF nem CNPJ no cadastro. Marcamos “Sem documento”: toque em Vincular pessoa para confirmar.',
   defendant_underage: 'Réu precisa ser maior de 18 anos. Esta pessoa é menor de idade pela data de nascimento do cadastro.',
   person_not_found: 'A pessoa não existe mais no cadastro. Atualize a busca.',
   person_in_custody: 'Este réu está preso por este processo. Registre o fim da prisão antes de mudar o papel ou removê-lo.',
@@ -27,9 +27,12 @@ const failures: Record<string, string> = {
 };
 const failureText = (failure: unknown, fallback: string) => (failure instanceof LawApiError ? failures[failure.code] ?? fallback : fallback);
 
+/** Vínculo de pessoa sem CPF nem CNPJ (Jorge, 28/12/2026): basta marcar, sem justificar. É também o texto gravado no vínculo. */
+const WITHOUT_DOCUMENT = 'Sem documento';
+
 const identityOf = (person: LawProcessPerson) => (person.hasTaxId
   ? (person.nature === 'legal' ? 'CNPJ cadastrado' : 'CPF cadastrado')
-  : `Provisório: ${person.provisionalId ?? '—'}`);
+  : WITHOUT_DOCUMENT);
 
 /** Situação do réu neste processo e, se diferente, o status da pessoa. */
 export const custodyText = (person: Pick<LawProcessPerson, 'detained' | 'custodySituation'>) => (person.custodySituation === 'detained' ? 'Preso'
@@ -153,8 +156,7 @@ function LinkPersonDialog({ path, roles, canRegister, onClose, onLinked }: {
   const [search, setSearch] = useState('');
   const [person, setPerson] = useState<LawPersonListItem | null>(null);
   const [role, setRole] = useState<LawProcessPersonRole>('victim');
-  const [provisional, setProvisional] = useState(false);
-  const [provisionalId, setProvisionalId] = useState('');
+  const [withoutDocument, setWithoutDocument] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -165,17 +167,17 @@ function LinkPersonDialog({ path, roles, canRegister, onClose, onLinked }: {
 
   const searching = search.trim().length >= 2 && person === null;
   const results = searching ? found : [];
-  const ready = person !== null && (!provisional || provisionalId.trim().length > 0);
+  const ready = person !== null;
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!ready || saving || !person) return;
     setSaving(true);
     setError(null);
     try {
-      await lawSend('POST', path, { personId: person.id, role, provisionalId: provisional ? provisionalId.trim() : null });
+      await lawSend('POST', path, { personId: person.id, role, provisionalId: withoutDocument ? WITHOUT_DOCUMENT : null });
       await onLinked();
     } catch (failure) {
-      if (failure instanceof LawApiError && failure.code === 'fiscal_document_required') setProvisional(true);
+      if (failure instanceof LawApiError && failure.code === 'fiscal_document_required') setWithoutDocument(true);
       setError(failureText(failure, 'Não foi possível vincular a pessoa.'));
     } finally {
       setSaving(false);
@@ -211,17 +213,11 @@ function LinkPersonDialog({ path, roles, canRegister, onClose, onLinked }: {
             </select>
           </label>
           <label className="pd-check">
-            <input type="checkbox" checked={provisional} aria-label="Documento provisório"
-              onChange={(event) => { setProvisional(event.target.checked); if (!event.target.checked) setProvisionalId(''); }} />
-            Documento provisório
+            <input type="checkbox" checked={withoutDocument} onChange={(event) => setWithoutDocument(event.target.checked)} />
+            Sem documento
           </label>
         </div>
-        {provisional && (
-          <label>Identificação provisória
-            <input type="text" maxLength={80} value={provisionalId} aria-label="Identificação provisória" placeholder="RG, certidão, observação…" onChange={(event) => setProvisionalId(event.target.value)} />
-          </label>
-        )}
-        <p className="pd-help">A pessoa precisa ter CPF ou CNPJ no cadastro. Sem eles, use a identificação provisória. Cada pessoa tem um só papel por processo.</p>
+        <p className="pd-help">A pessoa precisa ter CPF ou CNPJ no cadastro. Se não tiver, marque Sem documento. Cada pessoa tem um só papel por processo.</p>
         {error && <p className="pd-error" role="alert">{error}</p>}
         <div className="pd-modal-actions">
           <button type="button" className="fs-btn act-cancel" onClick={onClose}>Cancelar</button>

@@ -8,7 +8,6 @@ import { processPanelsFor, type ProcessPanel } from './process-panel-registry';
 import './process-panels';
 import '../expedicoes/process-expeditions-panel';
 import './process-card.css';
-import './process-detail.css';
 
 /**
  * Corpo da ficha do processo, em abas vindas do registro de painéis (REI-843): Dados, Pessoas, Tarefas e o que outro

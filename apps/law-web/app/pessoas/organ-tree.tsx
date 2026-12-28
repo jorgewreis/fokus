@@ -12,7 +12,7 @@ import { initialExpanded, navigate, organCounts, TREE_KEYS, visibleRows, type Or
  * Aba Estrutura da ficha do órgão (REI-799, modelo B): a árvore recuada do órgão de nível mais alto até o último
  * subordinado, com o órgão aberto destacado. Padrão tree view do WAI-ARIA: um só item no Tab (roving tabindex), setas
  * para andar, abrir e recolher ramos, Home e End, Enter para abrir a ficha do órgão. Os ramos também abrem e recolhem
- * pelo clique no triângulo.
+ * pelo clique no triângulo. Cada linha traz só a razão social; os totais, só os do órgão aberto (Jorge, 28/12/2026).
  */
 export function OrganStructurePanel({ personId, canManage, onOpen, onAddSubordinate, onChangeParent }: {
   personId: string;
@@ -86,7 +86,6 @@ function OrganTree({ structure, onOpen }: { structure: LawOrganStructure; onOpen
         {rows.map((row) => {
           const { node } = row;
           const current = node.id === currentId;
-          const name = node.tradeName ?? node.fullName;
           return (
             <div key={node.id} role="treeitem" data-organ-id={node.id} className={`people-tree__row${current ? ' people-tree__row--current' : ''}`}
               aria-level={node.level} aria-posinset={row.position} aria-setsize={row.siblings}
@@ -98,12 +97,13 @@ function OrganTree({ structure, onOpen }: { structure: LawOrganStructure; onOpen
                 onClick={(event) => { if (row.hasChildren) { event.stopPropagation(); toggle(node.id); focusRow(node.id); } }}>
                 {row.hasChildren ? (row.expanded ? '▾' : '▸') : ''}
               </span>
-              <span className="people-tree__name">
-                {name}
-                {node.tradeName && node.tradeName !== node.fullName && <span className="people-tree__legal"> {node.fullName}</span>}
-              </span>
-              <span className="people-tree__counts">{organCounts(node)}</span>
-              {current && <span className="people-tree__here">você está aqui</span>}
+              <span className="people-tree__name" title={node.fullName}>{node.fullName}</span>
+              {current && (
+                <span className="people-tree__detail">
+                  <span className="people-tree__counts">{organCounts(node)}</span>
+                  <span className="people-tree__here">você está aqui</span>
+                </span>
+              )}
             </div>
           );
         })}

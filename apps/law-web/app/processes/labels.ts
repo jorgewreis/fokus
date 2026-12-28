@@ -35,7 +35,8 @@ export const maskedCpf = (defendant: Pick<LawProcessDefendant, 'cpfLast4'>): str
 /** Exibição do identificador do réu: CPF mascarado ou identificação alternativa (REI-666). */
 export const defendantIdentityLabel = (defendant: Pick<LawProcessDefendant, 'cpfLast4' | 'alternativeId'>): string => {
   if (defendant.cpfLast4) return maskedCpf(defendant);
-  return `Sem CPF · ${defendant.alternativeId?.trim() || 'identificação provisória'}`;
+  const alternative = defendant.alternativeId?.trim();
+  return alternative ? `Sem CPF · ${alternative}` : 'Sem documento';
 };
 
 export const formatCpfInput = (value: string): string => {

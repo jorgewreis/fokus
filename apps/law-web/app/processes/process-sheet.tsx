@@ -14,6 +14,7 @@ import { LawApiError, lawSend } from '../../lib/law-api';
 import { fetchLaw, getLawQueryClient, lawQuery, lawQueryKey } from '../../lib/law-query';
 import { legalPriorityLabels, lockedPriorityReasons, manualLegalPriorities } from './legal-priorities';
 import { parseSecrecyLevel, plainDate, secrecyLabel, secrecyLevels, sourceNames } from './labels';
+import { cnjOrigin } from './cnj-origin';
 import { codeLabel, type NamedCode } from './metadata-model';
 
 type Field = 'level' | 'situation' | 'class' | 'subjects' | 'priorities';
@@ -312,8 +313,29 @@ export function ProcessSheet({
     );
   }
 
-  const fields: Field[] = ['level', 'situation', 'class', 'subjects', 'priorities'];
+  // Ordem pedida por Jorge (28/12/2026): o que vem do próprio número, o cadastro e, por fim, onde e como o processo está.
+  const origin = cnjOrigin(item.cnj);
+  const readOnly = (label: string, value: ReactNode) => (
+    <div key={label} className="pd-row"><dt>{label}</dt><dd><span className="pd-value">{value}</span></dd></div>
+  );
   const editable = canCreate && view.status === 'ready';
+  const row = (field: Field) => (
+    <div key={field} className={`pd-row${editing === field ? ' is-editing' : ''}${editable ? ' is-editable' : ''}`}>
+      <dt>{fieldNames[field]}</dt>
+      <dd>
+        {editing === field ? editor(field) : (
+          <>
+            <span className="pd-value">{readValue[field]}</span>
+            {editable && editing === null && (
+              <button type="button" className="pd-pencil" aria-label={`Editar ${fieldNames[field].toLowerCase()}`} onClick={() => open(field)}>
+                <PencilIcon />
+              </button>
+            )}
+          </>
+        )}
+      </dd>
+    </div>
+  );
   return (
     <section aria-label="Cadastro" className="pd-sheet-section">
       {view.status === 'failed' && <p className="panel-note" role="alert">Não foi possível carregar prioridades e detalhes do cadastro.</p>}
@@ -338,23 +360,10 @@ export function ProcessSheet({
         </div>
       )}
       <dl className="pd-sheet">
-        {fields.map((field) => (
-          <div key={field} className={`pd-row${editing === field ? ' is-editing' : ''}${editable ? ' is-editable' : ''}`}>
-            <dt>{fieldNames[field]}</dt>
-            <dd>
-              {editing === field ? editor(field) : (
-                <>
-                  <span className="pd-value">{readValue[field]}</span>
-                  {editable && editing === null && (
-                    <button type="button" className="pd-pencil" aria-label={`Editar ${fieldNames[field].toLowerCase()}`} onClick={() => open(field)}>
-                      <PencilIcon />
-                    </button>
-                  )}
-                </>
-              )}
-            </dd>
-          </div>
-        ))}
+        {origin && [readOnly('Segmento', origin.segment), readOnly('Tribunal', origin.court), readOnly('Comarca de origem', origin.origin)]}
+        {(['class', 'subjects', 'level', 'priorities'] as const).map(row)}
+        {readOnly('Setor ativo', item.sector?.name ?? <span className="pd-empty">Não informado</span>)}
+        {row('situation')}
       </dl>
     </section>
   );

@@ -270,7 +270,7 @@ test('opens the detail with consultations and the people of the process, and lin
     .toEqual({ personId: 'pe2', role: 'victim', provisionalId: null });
 });
 
-test('links a person without CPF using the provisional identification and hides the Réu role without the add-on (REI-666, REI-704)', async ({ page }) => {
+test('links a person without CPF marking Sem documento, with nothing to justify, and hides the Réu role without the add-on (REI-666, REI-704)', async ({ page }) => {
   const calls = await mockApi(page, {
     ...both,
     ...detailReads,
@@ -280,7 +280,7 @@ test('links a person without CPF using the provisional identification and hides 
     [`GET /processes/${cnj}/people`]: { status: 200, body: { people: [], formerDefendants: [], defendantsEnabled: false } },
     'GET /people': { status: 200, body: { people: [personRow] } },
     [`POST /processes/${cnj}/people`]: { status: 201, body: {
-      personId: 'pe1', fullName: 'Vítima Sintética', nature: 'natural', role: 'prosecutor', hasTaxId: false, provisionalId: 'RG 12.345.678-9', createdAt: '2026-12-09T12:00:00.000Z',
+      personId: 'pe1', fullName: 'Vítima Sintética', nature: 'natural', role: 'prosecutor', hasTaxId: false, provisionalId: 'Sem documento', createdAt: '2026-12-09T12:00:00.000Z',
     } },
   });
   await page.goto('/processes');
@@ -295,12 +295,12 @@ test('links a person without CPF using the provisional identification and hides 
   await dialog.getByLabel('Buscar pessoa no cadastro').fill('Vítima');
   await dialog.getByRole('button', { name: /Vítima Sintética/ }).click();
   await dialog.getByLabel('Papel no processo').selectOption('prosecutor');
-  await dialog.getByRole('checkbox', { name: 'Documento provisório' }).check();
-  await expect(dialog.getByRole('button', { name: 'Vincular pessoa' })).toBeDisabled();
-  await dialog.getByRole('textbox', { name: 'Identificação provisória' }).fill('RG 12.345.678-9');
+  await dialog.getByRole('checkbox', { name: 'Sem documento' }).check();
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await shot(page, 'vincular-sem-documento');
   await dialog.getByRole('button', { name: 'Vincular pessoa' }).click();
   await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/people`)?.body)
-    .toEqual({ personId: 'pe1', role: 'prosecutor', provisionalId: 'RG 12.345.678-9' });
+    .toEqual({ personId: 'pe1', role: 'prosecutor', provisionalId: 'Sem documento' });
 });
 
 test('changes the role of a linked person and removes a person from the row menu', async ({ page }) => {
@@ -804,6 +804,11 @@ test('without create permission the cadastro form is not shown', async ({ page }
   await page.getByRole('button', { name: cnj }).click();
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
   await expect(detail.getByRole('region', { name: 'Cadastro' })).toBeVisible();
+  // Segmento, tribunal e comarca vêm do próprio número; depois o cadastro, o setor e a situação.
+  await expect(detail.getByRole('region', { name: 'Cadastro' }).locator('dt')).toHaveText(
+    ['Segmento', 'Tribunal', 'Comarca de origem', 'Classe', 'Assuntos', 'Sigilo', 'Prioridades', 'Setor ativo', 'Situação']);
+  await expect(detail.getByRole('region', { name: 'Cadastro' })).toContainText('0001 - Salvador');
+  await shot(page, 'dados-ordem');
   await expect(detail.getByRole('region', { name: 'Cadastro' })).toContainText('Ação penal sintética');
   await expect(detail.getByRole('button', { name: /^Editar / })).toHaveCount(0);
   expect(calls.some((call) => call.key.startsWith('PATCH /processes/'))).toBe(false);
@@ -1198,4 +1203,38 @@ test('the non-modal process card and its modal keep separate keyboard behavior (
   await page.keyboard.press('Escape');
   await expect(detail).toBeHidden();
   await expect(row).toBeFocused();
+});
+
+test('shows on the phone the name above and role, custody and document on the line below, with the tag at the standard size', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const base = { nature: 'natural', createdAt: '2026-12-03T12:00:00.000Z' };
+  await mockApi(page, {
+    ...both,
+    ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/people`]: { status: 200, body: { formerDefendants: [], defendantsEnabled: true, people: [
+      { ...base, personId: 'a', fullName: 'Fulano Fictício', role: 'defendant', hasTaxId: false, provisionalId: 'Texto antigo', detained: true, custodySituation: 'detained' },
+      { ...base, personId: 'b', fullName: 'Beltrano Fictício de Sobrenome Bastante Comprido', role: 'defendant', hasTaxId: true, provisionalId: null, detained: true, custodySituation: 'released' },
+      { ...base, personId: 'c', fullName: 'Vítima Sintética', role: 'victim', hasTaxId: false, provisionalId: 'Sem documento', detained: false, custodySituation: null },
+    ] } },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  await page.getByRole('dialog', { name: 'Detalhe do processo' }).getByRole('tab', { name: /Pessoas/ }).click();
+  const row = page.getByRole('region', { name: 'Pessoas do processo' }).getByRole('row').filter({ hasText: 'Fulano' });
+  await expect(row).toContainText('Sem documento');
+  await expect(row).not.toContainText('Texto antigo');
+  const box = async (text: string) => (await row.getByText(text, { exact: true }).boundingBox())!;
+  const [name, role, tag, document] = [await box('Fulano Fictício'), await box('Réu'), await box('Preso'), await box('Sem documento')];
+  const middle = (item: { y: number; height: number }) => item.y + item.height / 2;
+  expect(role.y).toBeGreaterThanOrEqual(name.y + name.height);
+  expect(Math.abs(middle(role) - middle(tag))).toBeLessThan(2);
+  expect(Math.abs(middle(document) - middle(tag))).toBeLessThan(2);
+  expect(Math.round(tag.height)).toBe(24);
+  await shot(page, 'pessoas-processo-celular');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // No painel do computador, a etiqueta longa quebra em vez de empurrar a tabela para fora.
+  expect(await page.locator('.pd-people').evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+  await shot(page, 'pessoas-processo-pc');
 });
