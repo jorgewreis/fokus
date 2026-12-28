@@ -3,7 +3,7 @@ import { installRgb, worstContrast } from './contrast';
 import { authorization, mockApi, signedIn, type Replies } from './support';
 
 // Processos parados (28/12/2026): etiqueta dupla, filtro, painel, registro do ato e prazos da unidade.
-const idle = (more: object) => ({ state: 'counted', days: 20, since: '2026-12-08', act: 'Mero expediente', basis: 'datajud', level: null, mark: null, pause: null, ...more });
+const idle = (more: object) => ({ state: 'counted', days: 20, since: '2026-12-08', act: 'Mero expediente', basis: 'datajud', level: null, mark: null, pause: null, movementOn: null, movementDays: null, ...more });
 const item = (n: number, idleOf: object) => ({
   id: `p${n}`, cnj: `000000${n}-00.2026.8.05.0001`, className: 'Ação Penal - Procedimento Ordinário', confidentialityLevel: 0, lastConsultedAt: null, lastConsultedSource: null,
   hasNews: false, situationEditable: true, situation: { text: 'Em andamento', movement: null, date: null, origin: 'manual' }, subjects: ['Assunto sintético'],
@@ -11,7 +11,7 @@ const item = (n: number, idleOf: object) => ({
 });
 const items = [
   item(1, { days: 72, since: '2026-10-17', level: 'attention', mark: 60 }), item(2, { days: 94, since: '2026-09-25', level: 'near', mark: 100 }),
-  item(3, { days: 108, since: '2026-09-11', level: 'over', mark: 100 }), item(4, { days: 131, since: '2026-08-19', level: 'official', mark: 120, basis: 'first_movement', act: null }),
+  item(3, { days: 108, since: '2026-09-11', level: 'over', mark: 100, movementOn: '2026-12-25', movementDays: 3 }), item(4, { days: 131, since: '2026-08-19', level: 'official', mark: 120, basis: 'first_movement', act: null }),
   item(5, {}), item(6, { state: 'paused', pause: 'suspended' }), item(7, { state: 'unknown', days: null, since: null, act: null, basis: null }),
 ];
 const last = items[6]!.cnj;
@@ -26,7 +26,7 @@ const replies = (canManage = true): Replies => ({
   'GET /process-sectors': { status: 200, body: { sectors: [{ id: 's1', name: 'Cartório' }] } },
   'GET /unit/alert-limits': { status: 200, body: { limits, canManage } },
   'GET /processes/summary': { status: 200, body: { total: 7, withNews: 0, noSituation: 0, restricted: 0, recent: 0, situations: [{ label: 'Em andamento', value: 7 }], classes: [{ label: 'Ação Penal', value: 7 }],
-    idle: { attention: 4, near: 1, over: 2, official: 1, paused: 1, unknown: 1 }, generatedAt: '2026-12-10T12:00:00.000Z' } },
+    idle: { attention: 4, near: 1, over: 2, official: 1, paused: 1, unknown: 1 }, idlePauses: { suspended: 1, appeal: 0, archived: 0 }, generatedAt: '2026-12-10T12:00:00.000Z' } },
   'GET /processes/consultation-health': { status: 200, body: { available: true, pending: 0, running: 0, failed: 0, oldestPendingAt: null } },
   'GET /unit/summary': { status: 200, body: { synced: false, syncedAt: null, portalUrl: null } },
   'GET /unit/policies': { status: 200, body: { policies: [], canManage: false } },
@@ -73,6 +73,19 @@ test('o painel conta por faixa e abre a mesma lista no Acervo', async ({ page })
   await expect(card.getByRole('link', { name: 'Mais de 60 dias: 4. Abrir no acervo' })).toHaveAttribute('href', '/processos/acervo?parado=attention');
   await expect(card).toContainText('1 processo sem informação');
   await expect(card.getByRole('link', { name: 'Ajustar os prazos' })).toBeVisible();
+  await expect(card).toContainText('1 pausado (suspensos: 1; em grau de recurso: 0; arquivados: 0)');
+  const report = card.getByRole('link', { name: 'Relatório em PDF' });
+  await expect(report).toHaveAttribute('href', /\/processes\/idle-report$/); await expect(report).toHaveAttribute('target', '_blank');
+});
+
+test('a ficha do processo parado mostra o último andamento e abre a expedição já com o número', async ({ page }) => {
+  const third = items[2]!.cnj;
+  await open(page, `/processos/acervo?cnj=${third}`, 1280, { ...replies(),
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'process.create', 'work.read', 'work.create'] } },
+    [`GET /processes/${third}`]: { status: 200, body: { id: 'p3', cnj: third, className: null, confidentialityLevel: 0, legalPriorities: [], lockedLegalPriorities: [], subjects: [], subjectCodes: [] } } });
+  const sheet = page.getByRole('region', { name: 'Cadastro' });
+  await expect(sheet).toContainText('Último andamento em 25/12/2026, há 3 dias.');
+  await expect(sheet.getByRole('link', { name: 'Abrir expedição para este processo' })).toHaveAttribute('href', `/expedicoes/tarefas?nova=expedicao&processo=${third}`);
 });
 
 test('a ficha explica a contagem e registra o ato que o DataJud não informou', async ({ page }) => {

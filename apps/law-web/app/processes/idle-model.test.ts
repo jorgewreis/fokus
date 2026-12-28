@@ -1,9 +1,9 @@
 import type { LawProcessIdle } from '@fokus/contracts';
 import { describe, expect, it } from 'vitest';
-import { idleFilterLabels, idleOrigin, idleTag, idleText } from './idle-model';
+import { idleFilterLabels, idleOrigin, idleTag, idleText, movementText, pauseBreakdown } from './idle-model';
 
 const idle = (more: Partial<LawProcessIdle> = {}): LawProcessIdle => ({
-  state: 'counted', days: 72, since: '2026-10-17', act: 'Mero expediente', basis: 'datajud', level: 'attention', mark: 60, pause: null, ...more,
+  state: 'counted', days: 72, since: '2026-10-17', act: 'Mero expediente', basis: 'datajud', level: 'attention', mark: 60, pause: null, movementOn: null, movementDays: null, ...more,
 });
 
 describe('etiqueta do processo parado', () => {
@@ -26,6 +26,15 @@ describe('etiqueta do processo parado', () => {
     expect(idleOrigin(idle({ basis: 'manual', act: 'Decisão' }))).toBe('Decisão em 17/10/2026, registrado pela unidade.');
     expect(idleOrigin(idle({ basis: 'first_movement', act: null }))).toContain('Contado do andamento mais antigo, de 17/10/2026');
     expect(idleOrigin(idle({ since: null }))).toContain('Registre a data');
+  });
+  it('mostra o último andamento quando ele não é o próprio ato do juiz', () => {
+    expect(movementText(idle({ movementOn: '2026-12-25', movementDays: 3 }))).toBe('Último andamento em 25/12/2026, há 3 dias.');
+    expect(movementText(idle({ movementOn: '2026-12-28', movementDays: 0 }))).toBe('Último andamento em 28/12/2026, hoje.');
+    expect(movementText(idle({ movementOn: '2026-10-17', movementDays: 72 }))).toBeNull(); expect(movementText(idle())).toBeNull();
+  });
+  it('diz os pausados pelo motivo', () => {
+    expect(pauseBreakdown({ suspended: 2, appeal: 0, archived: 1 })).toBe('suspensos: 2; em grau de recurso: 0; arquivados: 1');
+    expect(pauseBreakdown(undefined)).toBe('suspensos, arquivados ou em recurso');
   });
   it('os filtros trazem os prazos da unidade', () => {
     expect(idleFilterLabels({ idle_attention: 45, idle_over: 80, idle_official: 120 })).toMatchObject({ attention: 'Mais de 45 dias', near: 'Perto de 80 dias', over: 'Mais de 80 dias' });

@@ -35,6 +35,22 @@ test('suggests the template of the chosen act without replacing one picked by ha
   await expect(chosen).toHaveValue('decisao');
 });
 
+test('opens with the process number already filled when the link from the process sheet brings it', async ({ page }) => {
+  await mockApi(page, {
+    ...signedIn,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: ['work.read', 'work.create', 'process.read'] } },
+    'GET /sector-move-acts': { status: 200, body: { sectors: [], entrySectorId: null, acts: [] } },
+    'GET /workspaces/space/expedition-templates': { status: 200, body: [] },
+  });
+  await page.goto(`/expedicoes/tarefas?nova=expedicao&processo=${cnj}`);
+  const panel = page.getByRole('dialog', { name: 'Nova expedição' });
+  await expect(panel.getByLabel('Número do processo (CNJ)')).toHaveValue(cnj);
+  // Fechado e aberto de novo pelo botão, o cadastro volta vazio.
+  await panel.getByRole('button', { name: /Cancelar|Fechar/ }).first().click();
+  await page.getByRole('button', { name: 'Nova expedição' }).click();
+  await expect(page.getByRole('dialog', { name: 'Nova expedição' }).getByLabel('Número do processo (CNJ)')).toHaveValue('');
+});
+
 test('creates an expedition from an active template after review, without adjusting anything the task model owns', async ({ page }) => {
   // The days count from the creation, so the clock is fixed at the moment the panel opens.
   await page.clock.setFixedTime(new Date('2026-12-10T15:00:00.000Z'));

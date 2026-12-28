@@ -121,6 +121,8 @@ Manuais de aceitação descrevem pré-condições, perfil e permissões, massa s
 - **Acompanhamento das leis** (`penal-watch.ts`, `penal-text.ts`, `penal-overrides.ts`): leitura diária às 08:10 UTC, de todo o sistema (`law_penal_sources`, `law_penal_changes`); a decisão é da unidade (`law_unit_penal_decisions`). `unitCatalog` junta o catálogo às penas confirmadas; quando uma versão do sistema traz a mesma redação, ela prevalece. Página com menos de 90% dos artigos esperados conta como falha, e não como revogação. Mudança em `PENAL_SOURCES[...].rules` exige alterar o código.
 - **Salário mínimo** (`minimum-wage.ts`): valor novo entra no fim da lista, todo ano, para o dia-multa.
 - O filtro `idle` do Acervo e as contagens do resumo usam a mesma função (`matchesIdle`), sobre processos já filtrados por `processVisibilitySql`.
+- **Avisos de processos parados** (`idle-notices.ts`, rotina diária às 6h45 no fuso da unidade): um aviso por processo só nos três dias seguintes à passagem do limite ou do prazo de referência (`dedupeKey` com processo, faixa e data do ato), e um resumo por semana. Faixa nova de aviso por processo precisa da mesma janela, para a primeira execução não inundar o sino.
+- **Relatório de processos parados** (`idle-report.ts`): `GET /processes/idle-report` monta o PDF com `ProcessListService`, logo com o sigilo de quem pede; não leva nome de parte e registra `process.idle_report.exported` sem dado de processo. As peças comuns de PDF (`drawTable`, `drawFooters`, `printable`) ficam em `control-report-pdf.ts`.
 
 ## Pessoa mestre (REI-842)
 

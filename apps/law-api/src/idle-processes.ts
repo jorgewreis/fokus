@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { LawSession } from '@fokus/auth';
-import { LAW_IDLE_FILTERS, LAW_JUDICIAL_ACT_LABELS, lawJudicialActInputSchema, type LawAlertLimits, type LawIdleFilter, type LawJudicialActInput, type LawJudicialActKind,
+import { LAW_IDLE_FILTERS, LAW_IDLE_PAUSES, LAW_JUDICIAL_ACT_LABELS, lawJudicialActInputSchema, type LawAlertLimits, type LawIdleFilter, type LawIdlePause, type LawJudicialActInput, type LawJudicialActKind,
   type LawProcessIdle } from '@fokus/contracts';
 import { recordAudit } from './audit-log.js';
 import type { LawRole } from './authorization.js';
@@ -105,12 +105,15 @@ export function idleOf(source: IdleSource, { tree, limits, today, zone }: IdleCo
     : judged ? { since: judged.day, act: judged.entry.title.slice(0, 255), basis: 'datajud' }
       : { since: oldest?.day ?? null, act: null, basis: oldest ? 'first_movement' : null };
   const days = base.since ? civilDaysBetween(base.since, today) : null;
+  // O segundo relógio: qualquer andamento, do juiz ou do cartório.
+  const moved = dated[0]?.day ?? null;
+  const movement = { movementOn: moved, movementDays: moved ? civilDaysBetween(moved, today) : null };
   // A situação escolhida pela unidade prevalece; sem ela, vale o último andamento que abriu ou encerrou uma pausa.
   const pause = source.manualSituation ? PAUSED_SITUATIONS[source.manualSituation] ?? null
     : dated.map(({ entry }) => pauseOf(entry, tree)).find((found) => found !== undefined) ?? null;
-  if (pause) return { state: 'paused', days, ...base, level: null, mark: null, pause };
-  if (days === null) return { state: 'unknown', days, ...base, level: null, mark: null, pause: null };
-  return { state: 'counted', days, ...base, ...idleLevel(days, limits), pause: null };
+  if (pause) return { state: 'paused', days, ...base, level: null, mark: null, pause, ...movement };
+  if (days === null) return { state: 'unknown', days, ...base, level: null, mark: null, pause: null, ...movement };
+  return { state: 'counted', days, ...base, ...idleLevel(days, limits), pause: null, ...movement };
 }
 
 const CUMULATIVE: Readonly<Record<'attention' | 'over' | 'official', readonly string[]>> = {
@@ -125,6 +128,10 @@ export function matchesIdle(idle: LawProcessIdle, filter: LawIdleFilter): boolea
 
 export function countIdle(items: readonly LawProcessIdle[]): Record<LawIdleFilter, number> {
   return Object.fromEntries(LAW_IDLE_FILTERS.map((filter) => [filter, items.filter((item) => matchesIdle(item, filter)).length])) as Record<LawIdleFilter, number>;
+}
+
+export function countPauses(items: readonly LawProcessIdle[]): Record<LawIdlePause, number> {
+  return Object.fromEntries(LAW_IDLE_PAUSES.map((pause) => [pause, items.filter((item) => item.state === 'paused' && item.pause === pause).length])) as Record<LawIdlePause, number>;
 }
 
 export class JudicialActDateError extends Error {}
