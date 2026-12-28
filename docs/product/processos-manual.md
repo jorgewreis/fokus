@@ -19,7 +19,7 @@ Abrir um processo mostra o **card** em painel lateral, com o endereço do proces
 O card tem três abas, que carregam ao abrir (os contadores aparecem antes do clique): **Dados**, **Pessoas** e **Tarefas**.
 
 ### Dados
-- **Cadastro:** classe, assuntos, nível de sigilo e prioridades legais, com edição por campo para quem pode corrigir o processo. Sem a resposta do DataJud, classe e assuntos são informados pelo número da tabela do CNJ e passam a ser exibidos como texto.
+- **Cadastro:** segmento, tribunal e comarca de origem, lidos do próprio número do processo (o nome da comarca aparece para a Bahia; nos demais tribunais, só o código); classe, assuntos, nível de sigilo, prioridades legais, setor ativo e situação. A edição é por campo, em classe, assuntos, sigilo, prioridades e situação, para quem pode corrigir o processo. Sem a resposta do DataJud, classe e assuntos são informados pelo número da tabela do CNJ e passam a ser exibidos como texto.
 - **Inclusões de sigilo:** em processo restrito, quem gerencia concede e revoga o acesso de pessoas específicas. Sem a permissão, o bloco não é nem solicitado ao servidor.
 - **Consultas externas:** mostram a fonte (por exemplo, DataJud), a data da consulta, o selo **Novidade** quando há movimentação nova, e a **política de reconsulta** (próxima janela, fila aguardando o worker, ou desligada por sigilo ≥ 1 / situação arquivada), alinhada a Sistema › Integrações. A hora dos andamentos do DataJud é a do tribunal, lida no fuso da unidade; o andamento que a fonte envia sem hora mostra só o dia.
 

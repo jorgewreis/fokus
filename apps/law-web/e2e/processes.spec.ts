@@ -804,6 +804,11 @@ test('without create permission the cadastro form is not shown', async ({ page }
   await page.getByRole('button', { name: cnj }).click();
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
   await expect(detail.getByRole('region', { name: 'Cadastro' })).toBeVisible();
+  // Segmento, tribunal e comarca vêm do próprio número; depois o cadastro, o setor e a situação.
+  await expect(detail.getByRole('region', { name: 'Cadastro' }).locator('dt')).toHaveText(
+    ['Segmento', 'Tribunal', 'Comarca de origem', 'Classe', 'Assuntos', 'Sigilo', 'Prioridades', 'Setor ativo', 'Situação']);
+  await expect(detail.getByRole('region', { name: 'Cadastro' })).toContainText('0001 - Salvador');
+  await shot(page, 'dados-ordem');
   await expect(detail.getByRole('region', { name: 'Cadastro' })).toContainText('Ação penal sintética');
   await expect(detail.getByRole('button', { name: /^Editar / })).toHaveCount(0);
   expect(calls.some((call) => call.key.startsWith('PATCH /processes/'))).toBe(false);
