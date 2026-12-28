@@ -604,8 +604,8 @@ export class PeopleService {
       const [members] = await connection.execute<RowDataPacket[]>(
         'SELECT 1 FROM law_person_affiliations WHERE organization_id = ? AND unit_id = ? AND company_id = ? LIMIT 1', key);
       if (members.length > 0) throw new PersonHasLinksError();
-      // Prisões e registros de listas de controle são histórico da unidade: enquanto existirem, a pessoa fica.
-      for (const table of ['law_person_custodies', 'law_control_list_records']) {
+      // Prisões, registros de listas de controle e imputações são histórico da unidade: enquanto existirem, a pessoa fica.
+      for (const table of ['law_person_custodies', 'law_control_list_records', 'law_process_charges', 'law_process_charge_suspensions']) {
         const [history] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM ${table} WHERE organization_id = ? AND unit_id = ? AND person_id = ? LIMIT 1`, key);
         if (history.length > 0) throw new PersonHasLinksError();
       }

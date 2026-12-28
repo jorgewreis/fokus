@@ -286,6 +286,10 @@ export const LAW_ALERT_LIMITS = Object.freeze([
   { code: 'idle_near', group: 'idle', label: 'Perto do limite', description: 'A partir deste dia, o alerta avisa que o limite está próximo.', defaultDays: 90 },
   { code: 'idle_over', group: 'idle', label: 'Limite da unidade', description: 'Acima deste número de dias, o processo aparece como parado além do limite.', defaultDays: 100 },
   { code: 'idle_official', group: 'idle', label: 'Prazo do CNJ', description: 'Prazo do Provimento CNJ 193/2025 para o processo sem movimentação.', defaultDays: 120 },
+  // Prescrição: antecedência em relação à data em que o prazo termina, da menor para a maior.
+  { code: 'prescription_last', group: 'prescription', label: 'Último aviso', description: 'Avisa a chefia e a magistrada quando faltar este número de dias.', defaultDays: 90 },
+  { code: 'prescription_high', group: 'prescription', label: 'Risco alto', description: 'A partir deste número de dias, a prescrição aparece com risco alto.', defaultDays: 180 },
+  { code: 'prescription_medium', group: 'prescription', label: 'Risco médio', description: 'A partir deste número de dias, a prescrição aparece com risco médio.', defaultDays: 365 },
 ].map((entry) => Object.freeze(entry)));
 export const LAW_ALERT_LIMIT_MAX_DAYS = 3650;
 /** Dentro de cada grupo os prazos crescem na ordem do catálogo; fora disso, um alerta esconderia o outro. */
@@ -336,6 +340,168 @@ export const lawProcessIdleSchema = {
   },
 };
 
+/**
+ * Imputações do réu e prescrição (Jorge, 28/12/2026). Cada réu responde por cada crime em separado (Código Penal, art. 119): o registro
+ * é por réu e crime, reúne os dados da denúncia e da sentença, e a prescrição e a Guia só os leem.
+ */
+export const LAW_PENALTY_KINDS = Object.freeze(['reclusion', 'detention', 'simple_prison', 'other']);
+export const LAW_PENALTY_KIND_LABELS = Object.freeze({ reclusion: 'Reclusão', detention: 'Detenção', simple_prison: 'Prisão simples', other: 'Outra pena' });
+export const LAW_HEINOUSNESS = Object.freeze(['none', 'heinous', 'equivalent']);
+export const LAW_HEINOUSNESS_LABELS = Object.freeze({ none: 'Comum', heinous: 'Hediondo', equivalent: 'Equiparado a hediondo' });
+export const LAW_CHARGE_STAGES = Object.freeze(['citation', 'defense', 'instruction', 'arguments', 'concluded']);
+export const LAW_CHARGE_STAGE_LABELS = Object.freeze({
+  citation: 'Citação', defense: 'Resposta à acusação', instruction: 'Instrução', arguments: 'Alegações finais', concluded: 'Concluso para sentença',
+});
+/** Termo inicial diferente da data do fato (art. 111). */
+export const LAW_CHARGE_TERM_REASONS = Object.freeze(['attempt', 'permanent', 'discovered', 'victim_adult']);
+export const LAW_CHARGE_TERM_REASON_LABELS = Object.freeze({
+  attempt: 'Tentativa: dia em que cessou a atividade criminosa', permanent: 'Crime permanente: dia em que cessou a permanência',
+  discovered: 'Bigamia ou registro civil: dia em que o fato se tornou conhecido', victim_adult: 'Crime sexual ou violento contra criança ou adolescente: dia em que a vítima fez 18 anos',
+});
+export const LAW_CHARGE_INCREASES = Object.freeze(['1/6', '1/3', '1/2', '2/3', '1/1', '2/1']);
+export const LAW_CHARGE_INCREASE_LABELS = Object.freeze({ '1/6': 'Um sexto', '1/3': 'Um terço', '1/2': 'Metade', '2/3': 'Dois terços', '1/1': 'Dobro', '2/1': 'Triplo' });
+export const LAW_CHARGE_DECREASES = Object.freeze(['1/6', '1/3', '1/2', '2/3']);
+export const LAW_SENTENCE_KINDS = Object.freeze(['conviction', 'acquittal', 'other']);
+export const LAW_SENTENCE_KIND_LABELS = Object.freeze({ conviction: 'Condenatória', acquittal: 'Absolutória', other: 'Outra' });
+export const LAW_SENTENCE_REGIMES = Object.freeze(['closed', 'semi_open', 'open']);
+export const LAW_SENTENCE_REGIME_LABELS = Object.freeze({ closed: 'Fechado', semi_open: 'Semiaberto', open: 'Aberto' });
+export const LAW_CHARGE_CLOSE_REASONS = Object.freeze(['acquitted', 'extinguished', 'dismissed', 'mistake']);
+export const LAW_CHARGE_CLOSE_REASON_LABELS = Object.freeze({
+  acquitted: 'Absolvição definitiva', extinguished: 'Extinção da punibilidade', dismissed: 'Denúncia rejeitada ou processo encerrado', mistake: 'Registro feito por engano',
+});
+export const LAW_CHARGE_SUSPENSION_REASONS = Object.freeze(['absent_defendant', 'conditional_suspension', 'non_prosecution', 'prejudicial', 'abroad', 'appeals', 'other']);
+export const LAW_CHARGE_SUSPENSION_REASON_LABELS = Object.freeze({
+  absent_defendant: 'Réu citado por edital que não compareceu (CPP, art. 366)', conditional_suspension: 'Suspensão condicional do processo (Lei nº 9.099/1995, art. 89)',
+  non_prosecution: 'Acordo de não persecução penal (CP, art. 116, IV)', prejudicial: 'Questão prejudicial em outro processo (CP, art. 116, I)',
+  abroad: 'Cumprimento de pena no exterior (CP, art. 116, II)', appeals: 'Embargos ou recursos aos Tribunais Superiores inadmissíveis (CP, art. 116, III)', other: 'Outra causa legal',
+});
+/** Quarenta anos: o maior máximo de pena da legislação, no ano de 360 dias usado para as faixas do art. 109. */
+export const LAW_PENALTY_MAX_DAYS = 40 * 360;
+/** Pena escrita em anos, meses e dias, no ano de 360 dias e no mês de 30, como na contagem das penas. */
+export const lawPenaltyDays = ({ years = 0, months = 0, days = 0 }) => years * 360 + months * 30 + days;
+export const lawPenaltyParts = (total) => ({ years: Math.floor(total / 360), months: Math.floor((total % 360) / 30), days: Math.round(total % 30) });
+export function lawPenaltyText(total) {
+  const { years, months, days } = lawPenaltyParts(total);
+  const part = (count, one, many) => (count > 0 ? [`${count} ${count === 1 ? one : many}`] : []);
+  const parts = [...part(years, 'ano', 'anos'), ...part(months, 'mês', 'meses'), ...part(days, 'dia', 'dias')];
+  return parts.length === 0 ? 'sem pena privativa de liberdade' : parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}`;
+}
+
+const chargeDate = { type: 'string', format: 'date' };
+const orNull = (schema) => ({ anyOf: [schema, { type: 'null' }] });
+const oneOf = (values) => ({ type: 'string', enum: values });
+const penaltyDaysSchema = { type: 'integer', minimum: 0, maximum: LAW_PENALTY_MAX_DAYS };
+const chargeText = (max) => ({ type: 'string', minLength: 1, maxLength: max, pattern: '\\S' });
+
+export const lawPenalProvisionSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['code', 'law', 'lawReference', 'device', 'name', 'sourceUrl', 'checkedOn', 'note', 'fixedTermYears', 'versions', 'heinous'],
+  properties: {
+    code: chargeText(60), law: chargeText(80), lawReference: chargeText(60), device: chargeText(60), name: chargeText(160), sourceUrl: { type: 'string', maxLength: 200 }, checkedOn: chargeDate,
+    note: orNull({ type: 'string', maxLength: 300 }), fixedTermYears: orNull({ type: 'integer', minimum: 1 }),
+    /** Redações da pena, da mais antiga à atual. */
+    versions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['from', 'minDays', 'maxDays', 'kind', 'by'],
+      properties: { from: chargeDate, minDays: penaltyDaysSchema, maxDays: penaltyDaysSchema, kind: oneOf(LAW_PENALTY_KINDS), by: chargeText(60) } } },
+    heinous: orNull({ type: 'object', additionalProperties: false, required: ['from', 'level'], properties: { from: chargeDate, level: oneOf(['heinous', 'equivalent']) } }),
+  },
+};
+export const lawPenalProvisionListSchema = {
+  type: 'object', additionalProperties: false, required: ['laws', 'provisions', 'custom'],
+  properties: {
+    laws: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['code', 'name', 'reference'], properties: { code: chargeText(20), name: chargeText(80), reference: chargeText(60) } } },
+    provisions: { type: 'array', maxItems: 200, items: lawPenalProvisionSchema },
+    /** Dispositivos que a própria unidade digitou antes, com a pena informada: não foram conferidos na fonte. */
+    custom: { type: 'array', maxItems: 20, items: { type: 'object', additionalProperties: false, required: ['crime', 'device', 'maxDays'],
+      properties: { crime: chargeText(160), device: chargeText(160), maxDays: penaltyDaysSchema } } },
+  },
+};
+
+const chargeFields = {
+  /** Dispositivo do catálogo; sem ele, crime, dispositivo e pena máxima são digitados. */
+  provisionCode: orNull(chargeText(60)), crime: orNull(chargeText(160)), device: orNull(chargeText(160)), manualMaxDays: orNull({ ...penaltyDaysSchema, minimum: 1 }),
+  factOn: orNull(chargeDate), termOn: orNull(chargeDate), termReason: orNull(oneOf(LAW_CHARGE_TERM_REASONS)),
+  attempted: { type: 'boolean' }, increase: orNull(oneOf(LAW_CHARGE_INCREASES)), decrease: orNull(oneOf(LAW_CHARGE_DECREASES)),
+  /** Nulo aceita a sugestão do catálogo para a data do fato. */
+  heinous: orNull(oneOf(LAW_HEINOUSNESS)),
+  sexualViolenceAgainstWoman: { type: 'boolean' }, imprescriptible: { type: 'boolean' },
+  receivedOn: orNull(chargeDate), pronouncedOn: orNull(chargeDate), pronouncementConfirmedOn: orNull(chargeDate),
+  stage: orNull(oneOf(LAW_CHARGE_STAGES)), expectedSentenceOn: orNull(chargeDate),
+  sentenceKind: orNull(oneOf(LAW_SENTENCE_KINDS)), sentenceOn: orNull(chargeDate), sentencePublishedOn: orNull(chargeDate),
+  appliedDays: orNull({ ...penaltyDaysSchema, minimum: 1 }), regime: orNull(oneOf(LAW_SENTENCE_REGIMES)),
+  fineDays: orNull({ type: 'integer', minimum: 1, maximum: 40000 }),
+  /** Valor do dia-multa em fração do salário mínimo da data do fato: entre 1/30 e 5 (Código Penal, art. 49, § 1º). */
+  fineNumerator: orNull({ type: 'integer', minimum: 1, maximum: 5 }), fineDenominator: orNull({ type: 'integer', minimum: 1, maximum: 30 }),
+  finalForProsecutionOn: orNull(chargeDate), finalOn: orNull(chargeDate),
+  closeReason: orNull(oneOf(LAW_CHARGE_CLOSE_REASONS)),
+};
+export const LAW_CHARGE_FIELDS = Object.freeze(Object.keys(chargeFields));
+export const lawChargeInputSchema = { type: 'object', additionalProperties: false, required: [...LAW_CHARGE_FIELDS], properties: chargeFields };
+export const lawChargeCreateSchema = {
+  type: 'object', additionalProperties: false, required: ['personId', 'charge'], properties: { personId: chargeText(64), charge: lawChargeInputSchema },
+};
+export const lawChargeSuspensionInputSchema = {
+  type: 'object', additionalProperties: false, required: ['startedOn', 'endedOn', 'reason'],
+  properties: { startedOn: chargeDate, endedOn: orNull(chargeDate), reason: oneOf(LAW_CHARGE_SUSPENSION_REASONS) },
+};
+export const lawChargeSuspensionCreateSchema = {
+  type: 'object', additionalProperties: false, required: ['personId', 'suspension'], properties: { personId: chargeText(64), suspension: lawChargeSuspensionInputSchema },
+};
+
+/** Situação do prazo. `expired` pede conferência: o sistema nunca declara o crime prescrito. */
+export const LAW_PRESCRIPTION_STATES = Object.freeze(['running', 'suspended', 'expired', 'incomplete', 'imprescriptible', 'closed']);
+export const LAW_PRESCRIPTION_RISKS = Object.freeze(['low', 'medium', 'high']);
+export const LAW_PRESCRIPTION_RISK_LABELS = Object.freeze({ low: 'Risco baixo', medium: 'Risco médio', high: 'Risco alto' });
+/** Filtro do Acervo e contagem do painel: o réu e o crime em pior situação no processo. */
+export const LAW_PRESCRIPTION_FILTERS = Object.freeze(['expired', 'high', 'medium', 'low', 'suspended', 'incomplete']);
+export const LAW_PRESCRIPTION_MISSING = Object.freeze(['fact_date', 'penalty', 'received_date']);
+
+export const lawPrescriptionSchema = {
+  type: 'object', additionalProperties: false,
+  required: ['state', 'limitOn', 'risk', 'reasons', 'missing', 'warnings', 'suspendedOn', 'remainingDays', 'steps'],
+  properties: {
+    state: oneOf(LAW_PRESCRIPTION_STATES),
+    /** Último dia do prazo. Com suspensão sem fim previsto, é nulo, e `remainingDays` diz quanto falta quando ela acabar. */
+    limitOn: orNull(chargeDate), risk: orNull(oneOf(LAW_PRESCRIPTION_RISKS)),
+    reasons: { type: 'array', items: { type: 'string' } }, missing: { type: 'array', items: oneOf(LAW_PRESCRIPTION_MISSING) }, warnings: { type: 'array', items: { type: 'string' } },
+    suspendedOn: orNull(chargeDate), remainingDays: orNull({ type: 'integer' }),
+    /** A conta, linha a linha, para quem confere. */
+    steps: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'value'], properties: { label: { type: 'string' }, value: { type: 'string' } } } },
+  },
+};
+export const lawProcessPrescriptionSchema = {
+  type: 'object', additionalProperties: false, required: ['state', 'limitOn', 'risk', 'suspendedOn', 'crime', 'charges'],
+  properties: {
+    state: oneOf(LAW_PRESCRIPTION_STATES), limitOn: orNull(chargeDate), risk: orNull(oneOf(LAW_PRESCRIPTION_RISKS)), suspendedOn: orNull(chargeDate), crime: chargeText(160),
+    /** Quantas imputações acompanhadas há no processo; a que aparece é a de pior situação. */
+    charges: { type: 'integer', minimum: 1 },
+  },
+};
+export const lawChargeFineSchema = {
+  type: 'object', additionalProperties: false, required: ['amountCents', 'wageCents', 'wageFrom', 'wageBy', 'missing'],
+  properties: {
+    amountCents: orNull({ type: 'integer', minimum: 0 }), wageCents: orNull({ type: 'integer', minimum: 1 }), wageFrom: orNull(chargeDate), wageBy: orNull({ type: 'string' }),
+    missing: { type: 'array', items: oneOf(['fact_date', 'fraction', 'wage']) },
+  },
+};
+export const lawChargeSchema = {
+  type: 'object', additionalProperties: false, required: ['id', ...LAW_CHARGE_FIELDS, 'title', 'reference', 'heinousSuggested', 'review', 'reviewedOn', 'prescription', 'fine'],
+  properties: {
+    id: chargeText(64), ...chargeFields, title: { type: 'string' },
+    /** Lei e dispositivo, por extenso. */
+    reference: { type: 'string' }, heinousSuggested: oneOf(LAW_HEINOUSNESS),
+    /** `stale`: algo que muda a conta foi alterado depois da conferência. */
+    review: oneOf(['none', 'current', 'stale']), reviewedOn: orNull(chargeDate), prescription: lawPrescriptionSchema, fine: orNull(lawChargeFineSchema),
+  },
+};
+export const lawProcessChargesSchema = {
+  type: 'object', additionalProperties: false, required: ['defendants'],
+  properties: { defendants: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['personId', 'fullName', 'hasBirthDate', 'charges', 'suspensions'],
+    properties: {
+      personId: chargeText(64), fullName: { type: 'string' }, hasBirthDate: { type: 'boolean' }, charges: { type: 'array', items: lawChargeSchema },
+      suspensions: { type: 'array', items: { ...lawChargeSuspensionInputSchema, required: ['id', ...lawChargeSuspensionInputSchema.required], properties: { id: chargeText(64), ...lawChargeSuspensionInputSchema.properties } } },
+    } } } },
+};
+
 export const lawProcessListItemSchema = {
   type: 'object', additionalProperties: false,
   required: ['id', 'cnj', 'className', 'confidentialityLevel', 'lastConsultedAt', 'lastConsultedSource', 'hasNews', 'situation', 'situationEditable', 'subjects', 'createdAt'],
@@ -363,6 +529,7 @@ export const lawProcessListItemSchema = {
       },
     }] },
     idle: lawProcessIdleSchema,
+    prescription: { anyOf: [{ type: 'null' }, lawProcessPrescriptionSchema] },
     subjects: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 1, maxLength: 255 } },
     className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
@@ -401,6 +568,9 @@ export const lawProcessSummarySchema = {
     /** Processos parados: `attention`, `over` e `official` são cumulativos, como no filtro do Acervo. */
     idle: { type: 'object', additionalProperties: false, required: LAW_IDLE_FILTERS,
       properties: Object.fromEntries(LAW_IDLE_FILTERS.map((level) => [level, { type: 'integer', minimum: 0 }])) },
+    /** Prescrição: cada processo conta uma vez, pela imputação em pior situação. */
+    prescription: { type: 'object', additionalProperties: false, required: LAW_PRESCRIPTION_FILTERS,
+      properties: Object.fromEntries(LAW_PRESCRIPTION_FILTERS.map((level) => [level, { type: 'integer', minimum: 0 }])) },
     generatedAt: { type: 'string', format: 'date-time' },
   },
 };
@@ -2025,7 +2195,7 @@ export const LAW_MODULE_MANIFEST = Object.freeze([
   Object.freeze({
     key: 'processos', name: 'Gestão de Processos', shortName: 'Processos', mark: 'P', webBase: '/processos', readPermission: 'process.read',
     planCodes: Object.freeze(['processos']), requires: Object.freeze([]),
-    apiPrefixes: Object.freeze(['processes', 'process-sectors', 'sector-move-acts']), apiNested: Object.freeze([{ under: 'workspaces', segment: 'sectors' }]),
+    apiPrefixes: Object.freeze(['processes', 'process-sectors', 'sector-move-acts', 'penal-provisions']), apiNested: Object.freeze([{ under: 'workspaces', segment: 'sectors' }]),
   }),
   Object.freeze({
     key: 'pessoas', name: 'Gestão de Contatos', shortName: 'Pessoas', mark: 'C', webBase: '/pessoas', readPermission: 'person.read',
@@ -2213,7 +2383,7 @@ export function lawProfileMayHold(baseRole, permission) {
  * Central de avisos (REI-840). Avisos do sistema vêm de eventos de domínio (`emit` na API); `tasks` reúne os avisos de
  * tarefas, que já existiam e são calculados a partir do trabalho. O sino do shell lê os dois.
  */
-export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'control_report', 'access_lifecycle', 'test']);
+export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'control_report', 'access_lifecycle', 'test', 'prescription']);
 export const LAW_NOTICE_PREFERENCE_TYPES = Object.freeze([...LAW_SYSTEM_NOTICE_TYPES, 'tasks']);
 export const LAW_PLATFORM_NOTICE_KINDS = Object.freeze(['manutencao', 'instabilidade', 'comunicado']);
 export const LAW_NOTICE_CHANNELS = Object.freeze(['email', 'telegram', 'whatsapp']);

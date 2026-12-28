@@ -80,10 +80,10 @@ describe('painel de Gestão de Processos (REI-700)', () => {
     } } as unknown as Pool;
     const summary = await new ProcessListService(pool).summary(session, 'server', now);
     expect(summary.total).toBe(1);
-    // Além dos processos, só os prazos dos alertas, a tabela de movimentos do CNJ e o fuso da unidade.
+    // Além dos processos, só os prazos dos alertas, a tabela de movimentos do CNJ, o fuso da unidade e as imputações.
     const listed = calls.filter((call) => call.sql.includes('FROM law_processes'));
     expect(listed).toHaveLength(1);
-    expect(calls.length).toBeLessThanOrEqual(4);
+    expect(calls.length).toBeLessThanOrEqual(5);
     expect(listed[0]!.sql).not.toMatch(/LIMIT/);
     expect(listed[0]!.sql).toMatch(/law_process_inclusions/);
     expect(listed[0]!.values.slice(0, 4)).toEqual(['synthetic-org', 'synthetic-unit', 'server', 'server']);

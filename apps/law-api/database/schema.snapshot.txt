@@ -956,6 +956,79 @@ TABLE law_platform_notices ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   PRIMARY KEY (notice_id)
   INDEX law_platform_notices_ends (ends_at_ms)
 
+TABLE law_process_charge_suspensions ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN suspension_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN process_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN person_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN started_on date NOT NULL
+  COLUMN ended_on date NULL DEFAULT NULL
+  COLUMN reason varchar(24) COLLATE ascii_bin NOT NULL
+  COLUMN created_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
+  COLUMN created_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
+  COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, suspension_id)
+  INDEX law_process_charge_suspensions_person (organization_id, unit_id, person_id)
+  INDEX law_process_charge_suspensions_process (organization_id, unit_id, process_id, person_id)
+  FOREIGN KEY law_process_charge_suspensions_person_fk (organization_id, unit_id, person_id) REFERENCES law_people (organization_id, unit_id, person_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  FOREIGN KEY law_process_charge_suspensions_process_fk (organization_id, unit_id, process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  CHECK law_process_charge_suspensions_dates_ck ((`ended_on` is null) or (`ended_on` >= `started_on`))
+
+TABLE law_process_charges ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN charge_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN process_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN person_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN provision_code varchar(60) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN crime varchar(160) COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
+  COLUMN device varchar(160) COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
+  COLUMN manual_max_days smallint unsigned NULL DEFAULT NULL
+  COLUMN fact_on date NULL DEFAULT NULL
+  COLUMN term_on date NULL DEFAULT NULL
+  COLUMN term_reason varchar(16) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN attempted tinyint(1) NOT NULL DEFAULT 0
+  COLUMN increase_fraction varchar(4) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN decrease_fraction varchar(4) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN heinous varchar(12) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN sexual_violence_against_woman tinyint(1) NOT NULL DEFAULT 0
+  COLUMN imprescriptible tinyint(1) NOT NULL DEFAULT 0
+  COLUMN received_on date NULL DEFAULT NULL
+  COLUMN pronounced_on date NULL DEFAULT NULL
+  COLUMN pronouncement_confirmed_on date NULL DEFAULT NULL
+  COLUMN stage varchar(16) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN expected_sentence_on date NULL DEFAULT NULL
+  COLUMN sentence_kind varchar(12) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN sentence_on date NULL DEFAULT NULL
+  COLUMN sentence_published_on date NULL DEFAULT NULL
+  COLUMN applied_days smallint unsigned NULL DEFAULT NULL
+  COLUMN regime varchar(12) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN fine_days smallint unsigned NULL DEFAULT NULL
+  COLUMN fine_numerator tinyint unsigned NULL DEFAULT NULL
+  COLUMN fine_denominator tinyint unsigned NULL DEFAULT NULL
+  COLUMN final_for_prosecution_on date NULL DEFAULT NULL
+  COLUMN final_on date NULL DEFAULT NULL
+  COLUMN close_reason varchar(16) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN reviewed_on date NULL DEFAULT NULL
+  COLUMN reviewed_fingerprint char(64) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN reviewed_by_issuer varchar(255) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN reviewed_by_subject varchar(255) COLLATE utf8mb4_bin NULL DEFAULT NULL
+  COLUMN created_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
+  COLUMN created_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
+  COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, charge_id)
+  INDEX law_process_charges_person (organization_id, unit_id, person_id)
+  INDEX law_process_charges_process (organization_id, unit_id, process_id, person_id)
+  FOREIGN KEY law_process_charges_person_fk (organization_id, unit_id, person_id) REFERENCES law_people (organization_id, unit_id, person_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  FOREIGN KEY law_process_charges_process_fk (organization_id, unit_id, process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  CHECK law_process_charges_crime_ck ((`provision_code` is not null) or ((`crime` is not null) and (`device` is not null)))
+  CHECK law_process_charges_fine_ck ((`fine_numerator` is null) = (`fine_denominator` is null))
+  CHECK law_process_charges_review_ck ((`reviewed_on` is null) = (`reviewed_fingerprint` is null))
+  CHECK law_process_charges_term_ck ((`term_on` is null) = (`term_reason` is null))
+
 TABLE law_process_daily_counts ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL

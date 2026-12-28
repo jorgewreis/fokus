@@ -16,7 +16,7 @@ import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js'
 import { readLetterhead, type Letterhead } from './pdf-letterhead.js';
 import { lawContext } from './permission-gate.js';
 import { formatCnjNumber } from './processes.js';
-import { backgroundSession } from './system-notices.js';
+import { membersAbleTo } from './system-notices.js';
 import { calendarDayOf, systemActor } from './unit-calendar.js';
 import { addCivilDays, civilDaysBetween, unitTimeZones } from './unit-time-zone.js';
 
@@ -367,16 +367,8 @@ export class ControlReportRoutine {
   }
 
   /** Quem pode conferir agora, com perfis, substituições e ajustes já considerados. */
-  private async approvers(unit: { organizationId: string; unitId: string }): Promise<NoticeRecipient[]> {
-    const [members] = await this.pool.execute<Array<RowDataPacket & NoticeRecipient>>(`SELECT r.issuer, r.subject FROM law_user_unit_roles AS r
-      JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
-      WHERE r.organization_id = ? AND r.unit_id = ? AND r.status = 'active'`, [unit.organizationId, unit.unitId]);
-    const able: NoticeRecipient[] = [];
-    for (const { issuer, subject } of members) {
-      const snapshot = await this.authorization.resolve(backgroundSession({ issuer, subject, ...unit }));
-      if (snapshot?.moduleEnabled && readsEveryGrade(snapshot.role) && hasLawPermission(snapshot, 'work.control_report.approve')) able.push({ issuer, subject });
-    }
-    return able;
+  private approvers(unit: { organizationId: string; unitId: string }): Promise<NoticeRecipient[]> {
+    return membersAbleTo(this.pool, this.authorization, unit, (snapshot) => readsEveryGrade(snapshot.role) && hasLawPermission(snapshot, 'work.control_report.approve'));
   }
 }
 
