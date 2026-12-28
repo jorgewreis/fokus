@@ -31318,7 +31318,7 @@
                   },
                   "cards": {
                     "type": "array",
-                    "maxItems": 29,
+                    "maxItems": 30,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -31345,6 +31345,7 @@
                             "proc.noSituation",
                             "proc.restricted",
                             "proc.idle",
+                            "proc.prescription",
                             "proc.situations",
                             "proc.active",
                             "exp.dueSoon",
@@ -31492,7 +31493,7 @@
                   },
                   "cards": {
                     "type": "array",
-                    "maxItems": 29,
+                    "maxItems": 30,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -31519,6 +31520,7 @@
                             "proc.noSituation",
                             "proc.restricted",
                             "proc.idle",
+                            "proc.prescription",
                             "proc.situations",
                             "proc.active",
                             "exp.dueSoon",
@@ -31617,7 +31619,7 @@
                   },
                   "locked": {
                     "type": "array",
-                    "maxItems": 29,
+                    "maxItems": 30,
                     "uniqueItems": true,
                     "items": {
                       "type": "string",
@@ -31634,6 +31636,7 @@
                         "proc.noSituation",
                         "proc.restricted",
                         "proc.idle",
+                        "proc.prescription",
                         "proc.situations",
                         "proc.active",
                         "exp.dueSoon",

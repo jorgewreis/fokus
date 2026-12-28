@@ -4,6 +4,7 @@ import type { AuthorizationService } from './authorization.js';
 import { hasLawPermission } from './authorization.js';
 import { unitPrescriptions } from './charge-records.js';
 import { emit } from './domain-events.js';
+import { formatCnjNumber } from './processes.js';
 import { membersAbleTo } from './system-notices.js';
 import { activeUnitsIn, civilDaysBetween, zonedDay } from './unit-time-zone.js';
 
@@ -37,12 +38,12 @@ export class PrescriptionNotifier {
     const recipients = await membersAbleTo(this.pool, this.authorization, unit, (snapshot) => hasLawPermission(snapshot, 'process.alerts.manage') && hasLawPermission(snapshot, 'process.read'));
     const [rows] = await this.pool.execute<Array<RowDataPacket & { id: string; digits: string }>>(`SELECT process_id AS id, cnj_digits AS digits FROM law_processes
       WHERE organization_id = ? AND unit_id = ? AND process_id IN (${due.map(() => '?').join(', ')})`, [organizationId, unitId, ...due.map((item) => item.processId)]);
-    const digits = new Map(rows.map((row) => [row.id, row.digits]));
+    const numbers = new Map(rows.map((row) => [row.id, formatCnjNumber(row.digits)]));
     let created = 0;
     for (const { processId, limitOn, left, step } of due) {
       const date = limitOn.split('-').reverse().join('/');
       created += await emit(this.pool, {
-        ...unit, type: 'prescription', recipients, processId, link: `/processos/${digits.get(processId) ?? ''}?aba=imputacoes`, dedupeKey: `prescription:${processId}:${step}:${limitOn}`,
+        ...unit, type: 'prescription', recipients, processId, link: `/processos/${numbers.get(processId) ?? ''}?aba=imputacoes`, dedupeKey: `prescription:${processId}:${step}:${limitOn}`,
         title: step === 'expired' ? `O prazo de prescrição de um processo terminou em ${date}, pela conta. Confira.`
           : `Um processo tem risco alto de prescrição: ${left === 0 ? 'o prazo termina hoje' : left === 1 ? 'falta 1 dia' : `faltam ${left} dias`} (${date}).`,
       });

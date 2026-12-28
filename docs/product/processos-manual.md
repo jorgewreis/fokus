@@ -5,27 +5,42 @@ Este manual descreve, em linguagem de cartório, o que cada tela do módulo Gest
 ## Painel
 Quatro indicadores: **Processos cadastrados**, **Com novidade** (processos com movimentação nova vinda da consulta externa), **Sem situação** (ainda sem situação definida) e **Restritos** (com sigilo acima do público). Quem lê processos (`process.read`) vê o Painel.
 
+O quadro **Prescrição** conta os processos pela imputação em pior situação: **prazo vencido, conferir**, **risco alto**, **risco médio** e **risco baixo**, além dos que têm dado faltando ou prazo suspenso. Só entram os processos com imputação cadastrada. Cada linha abre a mesma lista no Acervo, do prazo mais próximo ao mais distante.
+
 O quadro **Processos parados** conta os processos sem despacho, decisão ou sentença, em dias corridos: **mais de 60**, **perto de 100**, **mais de 100** e **mais de 120** (prazo do Provimento CNJ 193/2025). "Mais de 60" inclui as faixas seguintes. Cada linha abre a mesma lista no Acervo, começando pelo que espera há mais tempo. Processos suspensos, arquivados ou em recurso aparecem como **pausados** e ficam fora da contagem; os que não têm nenhum andamento aparecem como **sem informação**, nunca como em dia. A chefia ou a magistrada muda os prazos em **Sistema > Unidade**.
 
 ## Acervo
 Lista os processos da unidade que o perfil pode ver. Processos com sigilo que o perfil não alcança não aparecem na lista, na busca nem nos totais.
 
-- **Busca por número CNJ ou nome da parte** (réu, vítima e demais pessoas vinculadas) e **filtros** (classe, situação, tempo sem ato do juiz, setor, origem do setor e prioridade). A origem do setor separa movimento manual, por modelo, pelo DataJud ou processos ainda sem movimento. Os filtros são aplicados no servidor, sobre todos os processos, e não só sobre a página aberta; o botão de limpar volta à lista inteira.
-- **Display** escolhe as colunas exibidas: Setor, Origem do setor, Assuntos, Situação, Último ato do juiz, Última consulta e Sigilo. Por padrão a origem do setor fica desligada; a escolha vale só enquanto a tela está aberta e volta ao padrão ao recarregar.
+- **Busca por número CNJ ou nome da parte** (réu, vítima e demais pessoas vinculadas) e **filtros** (classe, situação, tempo sem ato do juiz, prescrição, setor, origem do setor e prioridade). A origem do setor separa movimento manual, por modelo, pelo DataJud ou processos ainda sem movimento. Os filtros são aplicados no servidor, sobre todos os processos, e não só sobre a página aberta; o botão de limpar volta à lista inteira.
+- **Display** escolhe as colunas exibidas: Setor, Origem do setor, Assuntos, Situação, Prescrição, Último ato do juiz, Última consulta e Sigilo. Por padrão a origem do setor e a última consulta ficam desligadas; a escolha vale só enquanto a tela está aberta e volta ao padrão ao recarregar.
 - **Último ato do juiz:** acima do primeiro prazo, uma etiqueta dupla diz há quantos dias o processo está parado e qual prazo passou ou está perto. Dentro do prazo, mostra só os dias.
+- **Prescrição:** etiqueta dupla com o último dia do prazo e o risco. "Venceu em" com "conferir" quer dizer que a conta terminou, e não que o crime prescreveu: quem declara é a magistrada.
 - **Menu da linha:** "Mover para <setor>", um item por setor da unidade, muda o processo de setor, e o card abre ao clicar na linha.
 - **Cadastrar processo** leva à tela Novo processo e só aparece para quem pode criar (`process.create`).
 
 Abrir um processo mostra o **card** em painel lateral, com o endereço do processo na barra (`?cnj=`), de modo que o link pode ser copiado e reaberto. O endereço antigo de página própria do processo abre o mesmo card. Escape fecha o card e devolve o foco à linha de origem.
 
 ## Card do processo
-O card tem três abas, que carregam ao abrir (os contadores aparecem antes do clique): **Dados**, **Pessoas** e **Tarefas**.
+O card tem as abas **Dados**, **Pessoas** e **Tarefas**, que carregam ao abrir (os contadores aparecem antes do clique), e **Imputações**, que carrega quando é aberta.
 
 ### Dados
 - **Cadastro:** segmento, tribunal e comarca de origem, lidos do próprio número do processo (o nome da comarca aparece para a Bahia; nos demais tribunais, só o código); classe, assuntos, nível de sigilo, prioridades legais, setor ativo e situação. A edição é por campo, em classe, assuntos, sigilo, prioridades e situação, para quem pode corrigir o processo. Sem a resposta do DataJud, classe e assuntos são informados pelo número da tabela do CNJ e passam a ser exibidos como texto.
 - **Último ato do juiz:** o ato e a data de onde a contagem parte. O ato vem dos andamentos do DataJud, reconhecido pelo código da tabela do CNJ (Decisão, Despacho e Julgamento). Conclusão, juntada e certidão não contam. Quem corrige o processo pode **registrar o ato à mão** (despacho, decisão ou sentença, com a data): é o caminho do processo sigiloso, que não vai à consulta externa, e do ato que o DataJud ainda não publicou. Vale o mais recente dos dois.
 - **Inclusões de sigilo:** em processo restrito, quem gerencia concede e revoga o acesso de pessoas específicas. Sem a permissão, o bloco não é nem solicitado ao servidor.
 - **Consultas externas:** mostram a fonte (por exemplo, DataJud), a data da consulta, o selo **Novidade** quando há movimentação nova, e a **política de reconsulta** (próxima janela, fila aguardando o worker, ou desligada por sigilo ≥ 1 / situação arquivada), alinhada a Sistema › Integrações. A hora dos andamentos do DataJud é a do tribunal, lida no fuso da unidade; o andamento que a fonte envia sem hora mostra só o dia.
+
+### Imputações
+Aparece para quem lê Pessoas (`person.read`). Cada réu tem uma lista própria, e cada crime é um registro, porque a prescrição corre em separado para cada um (Código Penal, art. 119).
+
+- **Crime:** a busca aceita nome, artigo ou número da lei ("roubo", "157", "11.343"), ou a lei inteira, dispositivo a dispositivo. A pena é a da data do fato; a lei posterior só entra quando a pena máxima é menor. O que não está no catálogo é digitado, com a pena máxima, e volta como sugestão nas próximas buscas.
+- **Conta:** data do fato, recebimento da denúncia, pronúncia, sentença condenatória publicada, tentativa, causas de aumento e de diminuição, idade do réu e suspensões. "Como o prazo foi calculado" mostra cada passo. Faltando dado, a tela diz qual, e não estima.
+- **Risco:** segue os prazos de **Sistema > Unidade** (padrão: 180 dias para alto e 365 para médio). Sentença prevista para depois do prazo é risco alto; citação ou defesa pendente e processo sem ato do juiz além do limite sobem um degrau, cada um, quando o prazo já está à vista.
+- **Conferência:** a chefia ou a magistrada marca "Conferi a conta". Se um dado que muda o resultado for alterado depois, a tela pede outra.
+- **Sentença e multa:** pena aplicada, regime, dias-multa e fração ficam gravados para a Guia. O valor da multa usa o salário mínimo da data do fato, sem a correção monetária do art. 49, § 2º, que depende da data da execução.
+- **Avisos:** a chefia e a magistrada recebem aviso, uma vez por etapa, quando o risco fica alto, no último aviso (padrão: 90 dias) e quando o prazo vence pela conta. O aviso não traz nome nem crime.
+
+O que o sistema não calcula: a prescrição da execução, o acréscimo da continuidade delitiva e do concurso de crimes, e as causas que dependem de decisão. Réu com imputação em aberto não pode ser desvinculado: encerre-a antes, com o motivo.
 
 ### Pessoas
 Lista as pessoas do cadastro ligadas ao processo, cada uma com **um papel por processo**: Réu, Vítima, Testemunha da defesa, Testemunha da acusação, Defensor público, Defensor, Promotor de justiça, Assistente de acusação e Terceiro interessado. O papel pertence ao vínculo com o processo, não à pessoa: a mesma pessoa pode ter papéis diferentes em processos diferentes.

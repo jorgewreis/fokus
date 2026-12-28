@@ -2,7 +2,7 @@
 
 import { PanelHeading } from '../gsap/panel-heading';
 import { tipProps } from '../hint-layer';
-import type { LawAlertLimitsView, LawIdleFilter, LawProcessSummary } from '@fokus/contracts';
+import type { LawAlertLimitsView, LawIdleFilter, LawPrescriptionFilter, LawProcessSummary } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { lawQuery } from '../../lib/law-query';
 import Link from 'next/link';
@@ -11,8 +11,9 @@ import { KpiTile } from '@fokus/ui';
 import { percent, stagger } from '../analytics/chart-basics';
 import { plural } from '../tasks/format';
 import { idleFilterLabels } from './idle-model';
+import { PRESCRIPTION_FILTER_LABELS } from './prescription-model';
 import { insightOf, overviewOf, type Slice } from './processes-overview-model';
-import { acervoHrefForIdle, acervoHrefForKpi, type ProcessKpiKind } from './processes-kpi-links';
+import { acervoHrefForIdle, acervoHrefForKpi, acervoHrefForPrescription, type ProcessKpiKind } from './processes-kpi-links';
 import './processes-overview.css';
 
 export function ProcessesOverview({ summary }: { summary: LawProcessSummary }) {
@@ -38,6 +39,7 @@ export function ProcessesOverview({ summary }: { summary: LawProcessSummary }) {
         ))}
       </div>
       <p className="analytics__insight processes-insight" role="status">{insightOf(overview)}</p>
+      {summary.prescription && <PrescriptionCard counts={summary.prescription} index={4} />}
       {summary.idle && <IdleCard counts={summary.idle} total={overview.total} index={4} />}
       <div className="processes-charts">
         <SituationBars slices={overview.situations} total={overview.total} index={4} />
@@ -51,6 +53,36 @@ const IDLE_ROWS: ReadonlyArray<{ level: LawIdleFilter; color: string }> = [
   { level: 'attention', color: 'var(--law-chart-status-warning)' }, { level: 'near', color: 'var(--law-chart-status-warning)' },
   { level: 'over', color: 'var(--law-chart-status-critical)' }, { level: 'official', color: 'var(--law-chart-status-critical)' },
 ];
+
+const PRESCRIPTION_ROWS: ReadonlyArray<{ level: LawPrescriptionFilter; color: string }> = [
+  { level: 'expired', color: 'var(--law-chart-status-critical)' }, { level: 'high', color: 'var(--law-chart-status-critical)' },
+  { level: 'medium', color: 'var(--law-chart-status-warning)' }, { level: 'low', color: 'var(--law-chart-neutral)' },
+];
+
+/** Prescrição (28/12/2026): só os processos com imputação cadastrada entram na conta, e o cartão diz isso. */
+function PrescriptionCard({ counts, index }: { counts: NonNullable<LawProcessSummary['prescription']>; index: number }) {
+  const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
+  return (
+    <section className="processes-card processes-idle-card law-glass" style={stagger(index)} aria-labelledby="processes-prescription-title">
+      <CardTitle id="processes-prescription-title" title="Prescrição" subtitle="Pela imputação em pior situação de cada processo" />
+      {total === 0 ? <p className="processes-idle-card__note">Nenhum processo com imputação cadastrada. Registre o crime e as datas na aba Imputações da ficha, e o prazo aparece aqui.</p> : <>
+        <ul className="processes-bars">
+          {PRESCRIPTION_ROWS.map(({ level, color }) => (
+            <li key={level}>
+              <Link href={acervoHrefForPrescription(level)} aria-label={`${PRESCRIPTION_FILTER_LABELS[level]}: ${counts[level]}. Abrir no acervo`}>{PRESCRIPTION_FILTER_LABELS[level]}</Link>
+              <span className="processes-bars__track"><i style={{ width: `${(counts[level] / total) * 100}%`, background: color }} /></span>
+              <b>{counts[level]}</b>
+            </li>
+          ))}
+        </ul>
+        <p className="processes-idle-card__note">
+          <Link href={acervoHrefForPrescription('incomplete')}>{plural(counts.incomplete, 'processo com dado faltando', 'processos com dado faltando')}</Link>
+          {' e '}<Link href={acervoHrefForPrescription('suspended')}>{plural(counts.suspended, 'com prazo suspenso', 'com prazo suspenso')}</Link>. Processo sem imputação cadastrada não entra na conta.
+        </p>
+      </>}
+    </section>
+  );
+}
 
 /** Processos parados (28/12/2026): cada linha abre no Acervo a lista contada, do que espera há mais tempo. */
 function IdleCard({ counts, total, index }: { counts: NonNullable<LawProcessSummary['idle']>; total: number; index: number }) {

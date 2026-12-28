@@ -287,9 +287,9 @@ export const LAW_ALERT_LIMITS = Object.freeze([
   { code: 'idle_over', group: 'idle', label: 'Limite da unidade', description: 'Acima deste número de dias, o processo aparece como parado além do limite.', defaultDays: 100 },
   { code: 'idle_official', group: 'idle', label: 'Prazo do CNJ', description: 'Prazo do Provimento CNJ 193/2025 para o processo sem movimentação.', defaultDays: 120 },
   // Prescrição: antecedência em relação à data em que o prazo termina, da menor para a maior.
-  { code: 'prescription_last', group: 'prescription', label: 'Último aviso', description: 'Avisa a chefia e a magistrada quando faltar este número de dias.', defaultDays: 90 },
-  { code: 'prescription_high', group: 'prescription', label: 'Risco alto', description: 'A partir deste número de dias, a prescrição aparece com risco alto.', defaultDays: 180 },
-  { code: 'prescription_medium', group: 'prescription', label: 'Risco médio', description: 'A partir deste número de dias, a prescrição aparece com risco médio.', defaultDays: 365 },
+  { code: 'prescription_last', group: 'prescription', label: 'Prescrição: último aviso', description: 'Avisa de novo a chefia e a magistrada quando faltarem estes dias para o prazo terminar.', defaultDays: 90 },
+  { code: 'prescription_high', group: 'prescription', label: 'Prescrição: risco alto', description: 'Risco alto quando faltarem estes dias ou menos para o prazo terminar.', defaultDays: 180 },
+  { code: 'prescription_medium', group: 'prescription', label: 'Prescrição: risco médio', description: 'Risco médio quando faltarem estes dias ou menos para o prazo terminar.', defaultDays: 365 },
 ].map((entry) => Object.freeze(entry)));
 export const LAW_ALERT_LIMIT_MAX_DAYS = 3650;
 /** Dentro de cada grupo os prazos crescem na ordem do catálogo; fora disso, um alerta esconderia o outro. */
@@ -1303,7 +1303,7 @@ export function isLawCentralLayout(value) {
 // Só a disposição é guardada: cada cartão pede os seus próprios dados à API, então ela nunca concede acesso.
 export const LAW_HOME_CARD_IDS = [
   'exp.mine', 'exp.overdue', 'exp.dueToday', 'exp.pendingConfirmation', 'exp.deadlines', 'exp.pendencies', 'exp.expeditions',
-  'proc.total', 'proc.withNews', 'proc.noSituation', 'proc.restricted', 'proc.idle', 'proc.situations',
+  'proc.total', 'proc.withNews', 'proc.noSituation', 'proc.restricted', 'proc.idle', 'proc.prescription', 'proc.situations',
   'proc.active', 'exp.dueSoon', 'proc.hearings', 'exp.signatures',
   'proc.movements', 'exp.nextDeadlines', 'proc.agenda',
   'pes.total', 'pes.natural', 'pes.legal', 'pes.recent',
@@ -1353,6 +1353,7 @@ export const LAW_HOME_FILTER_KEYS = Object.freeze({
   'proc.withNews': ['situation', 'class'],
   'proc.noSituation': ['class'],
   'proc.idle': ['situation', 'class'],
+  'proc.prescription': ['situation', 'class'],
   'proc.restricted': ['situation', 'class'],
   'pes.total': ['document'],
   'pes.natural': ['document'],

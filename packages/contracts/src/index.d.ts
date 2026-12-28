@@ -1089,7 +1089,7 @@ export declare function isLawCentralLayout(value: unknown): value is LawCentralL
 
 export type LawHomeCardId =
   | 'exp.mine' | 'exp.overdue' | 'exp.dueToday' | 'exp.pendingConfirmation' | 'exp.deadlines' | 'exp.pendencies' | 'exp.expeditions'
-  | 'proc.total' | 'proc.withNews' | 'proc.noSituation' | 'proc.restricted' | 'proc.idle' | 'proc.situations'
+  | 'proc.total' | 'proc.withNews' | 'proc.noSituation' | 'proc.restricted' | 'proc.idle' | 'proc.prescription' | 'proc.situations'
   | 'proc.active' | 'exp.dueSoon' | 'proc.hearings' | 'exp.signatures'
   | 'proc.movements' | 'exp.nextDeadlines' | 'proc.agenda'
   | 'pes.total' | 'pes.natural' | 'pes.legal' | 'pes.recent'

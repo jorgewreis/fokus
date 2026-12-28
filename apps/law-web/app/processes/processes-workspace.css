@@ -46,8 +46,8 @@
   .processes-table td.processes-cell-sector, .processes-table .processes-sector { display: contents; }
   .processes-table .processes-sector > .processes-tag { order: 3; }
   .processes-table .processes-sector-note { order: 6; width: 100%; }
-  .processes-table td.processes-cell-idle { order: 3; }
-  .processes-table td.processes-cell-idle:not(:has(.double-tag)) { display: none; }
+  .processes-table td:is(.processes-cell-idle, .processes-cell-prescription) { order: 3; }
+  .processes-table td:is(.processes-cell-idle, .processes-cell-prescription):not(:has(.double-tag)) { display: none; }
   .processes-table .double-tag { line-height: 22px; border-radius: var(--law-radius-sm); }
   .processes-table tr:has(input) td:has(.task-menu-trigger) { margin-left: 0; }
   .processes-table .processes-number { display: flex; align-items: center; justify-content: space-between; line-height: 20px; }

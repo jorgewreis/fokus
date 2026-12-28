@@ -135,7 +135,7 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
     const [rows] = await pool.execute<Array<RowDataPacket & { title: string; processId: string; subject: string; link: string }>>("SELECT title, process_id AS processId, recipient_subject AS subject, link FROM law_system_notices WHERE notice_type = 'prescription'");
     expect(new Set(rows.map((row) => row.processId))).toEqual(new Set([ids[a], ids[hidden]]));
     expect(rows.map((row) => row.subject)).not.toContain('server-synthetic');
-    for (const row of rows) { expect(row.title).not.toMatch(/Bruno|Caio|Furto/); expect(row.link).toMatch(/^\/processos\/\d{20}\?aba=imputacoes$/); }
+    for (const row of rows) { expect(row.title).not.toMatch(/Bruno|Caio|Furto/); expect(row.link).toMatch(/^\/processos\/\d{7}-\d{2}\.2026\.8\.05\.0001\?aba=imputacoes$/); }
   });
 
   it('oferece de novo o que a unidade digitou, só dos processos que a pessoa vê', async () => {

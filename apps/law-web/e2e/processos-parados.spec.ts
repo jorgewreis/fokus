@@ -15,7 +15,7 @@ const items = [
   item(5, {}), item(6, { state: 'paused', pause: 'suspended' }), item(7, { state: 'unknown', days: null, since: null, act: null, basis: null }),
 ];
 const last = items[6]!.cnj;
-const limits = { idle_attention: 60, idle_near: 90, idle_over: 100, idle_official: 120 };
+const limits = { idle_attention: 60, idle_near: 90, idle_over: 100, idle_official: 120, prescription_last: 90, prescription_high: 180, prescription_medium: 365 };
 const replies = (canManage = true): Replies => ({
   ...signedIn,
   'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'process.create', ...(canManage ? ['process.alerts.manage'] : [])] } },

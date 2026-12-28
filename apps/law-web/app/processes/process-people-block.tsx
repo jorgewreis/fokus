@@ -20,6 +20,7 @@ const failures: Record<string, string> = {
   fiscal_document_required: 'Esta pessoa não tem CPF nem CNPJ no cadastro. Marcamos “Sem documento”: toque em Vincular pessoa para confirmar.',
   defendant_underage: 'Réu precisa ser maior de 18 anos. Esta pessoa é menor de idade pela data de nascimento do cadastro.',
   person_not_found: 'A pessoa não existe mais no cadastro. Atualize a busca.',
+  person_charged: 'Este réu tem imputação em aberto. Encerre-a na aba Imputações antes de mudar o papel ou removê-lo.',
   person_in_custody: 'Este réu está preso por este processo. Registre o fim da prisão antes de mudar o papel ou removê-lo.',
   link_not_found: 'Esta pessoa não está mais vinculada ao processo. A lista foi atualizada.',
   module_not_in_plan: 'O adicional Réus não está ativo na assinatura da unidade.',
@@ -46,9 +47,9 @@ export const peopleCountText = (count: number) => (count === 0 ? 'Nenhuma pessoa
 const CustodyDialog = dynamic(() => import('./custody-dialog').then((module) => module.CustodyDialog), { ssr: false });
 
 /** Janela sobre o card (Vincular pessoa, Alterar papel): erro dentro da janela e botões de mesma altura no rodapé. */
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
   return (
-    <Dialog placement="none" dismissOnBackdrop className="pd-modal" aria-label={title} onDismiss={onClose}>
+    <Dialog placement="none" dismissOnBackdrop className={wide ? 'pd-modal pd-modal--wide' : 'pd-modal'} aria-label={title} onDismiss={onClose}>
       <h3>{title}</h3>
       {children}
     </Dialog>

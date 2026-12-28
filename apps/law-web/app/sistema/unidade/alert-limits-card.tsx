@@ -16,7 +16,7 @@ export function AlertLimitsCard() {
   return (
     <section className="perm-card un-card" aria-labelledby="un-alerts-title">
       <h2 id="un-alerts-title">Prazos dos alertas de processos</h2>
-      <p className="un-sub">Dias corridos sem despacho, decisão ou sentença. {query.data && !query.data.canManage ? 'Somente a chefia ou a magistrada pode alterá-los.' : 'Cada mudança vale na hora para toda a unidade e fica registrada na auditoria.'}</p>
+      <p className="un-sub">Processos parados contam os dias corridos sem ato do juiz; a prescrição, os dias que faltam para o prazo terminar. {query.data && !query.data.canManage ? 'Somente a chefia ou a magistrada pode alterá-los.' : 'Cada mudança vale na hora para toda a unidade e fica registrada na auditoria.'}</p>
       {notice && <p className="permissions-live-notice" role="status">{notice}</p>}
       {query.isError && !query.data ? <p className="panel-error" role="alert">Não foi possível carregar os prazos. Atualize a página.</p>
         : !query.data ? <LoadingState variant="lines" label="Carregando…" />
@@ -34,7 +34,7 @@ function LimitsForm({ view, onSaved, onEdit }: { view: LawAlertLimitsView; onSav
   async function save(event: FormEvent) {
     event.preventDefault();
     const limits = Object.fromEntries(LAW_ALERT_LIMITS.map(({ code }) => [code, Number(values[code])])) as LawAlertLimits;
-    if (!areLawAlertLimitsOrdered(limits)) { setError('Os prazos precisam crescer: primeiro alerta, perto do limite, limite da unidade e prazo do CNJ.'); return; }
+    if (!areLawAlertLimitsOrdered(limits)) { setError('Os prazos precisam crescer: primeiro alerta, perto do limite, limite da unidade e prazo do CNJ; e, na prescrição, último aviso, risco alto e risco médio.'); return; }
     setSaving(true); setError('');
     try {
       const saved = await (await lawSend('PUT', PATH, { limits })).json() as LawAlertLimitsView;
