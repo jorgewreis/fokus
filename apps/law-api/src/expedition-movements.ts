@@ -3,6 +3,7 @@ import type { LawSession } from '@fokus/auth';
 import { isValidCnjNumber, type LawActMovement, type LawActMovements, type LawCourtEntry, type LawExpeditionMovement, type LawExpeditionMovementInput } from '@fokus/contracts';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { LawRole } from './authorization.js';
+import { moment } from './court-consultations.js';
 import { registerDomainErrors } from './http-errors.js';
 import { MovementProcessNotFoundError, movementKey } from './movement-links.js';
 import { lawContext } from './permission-gate.js';
@@ -22,8 +23,6 @@ export class OriginMovementInvalidError extends Error {}
 const MAX_MOVEMENTS = 50;
 type Matched = Omit<LawActMovement, 'expeditions'>;
 
-const instantOf = (entry: LawCourtEntry): string => entry.at ?? entry.date ?? '';
-
 /** As que citam um ato, da mais nova para a mais antiga e sem repetição. */
 export function actMovements(entries: readonly LawCourtEntry[], acts: ReadonlyArray<{ act: string; codes: readonly number[] }>): Matched[] {
   const known = acts.map((item) => ({ ...item, moves: true }));
@@ -35,7 +34,7 @@ export function actMovements(entries: readonly LawCourtEntry[], acts: ReadonlyAr
     return found.get(id)!;
   };
   const byKey = new Map<string, Matched>();
-  for (const entry of [...entries].sort((one, other) => instantOf(other).localeCompare(instantOf(one)))) {
+  for (const entry of [...entries].sort((one, other) => moment(other).localeCompare(moment(one)))) {
     const key = movementKey(entry);
     if (!key || !entry.code || byKey.has(key)) continue;
     const act = actOf(entry.code, entry.title);
