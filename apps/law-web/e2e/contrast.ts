@@ -129,7 +129,9 @@ export async function worstContrast(page: Page, nav: Locator, root = '.law-navig
           return hit !== null && (parent.contains(hit) || hit.contains(parent)) && hit.closest('a, button, .law-navigation__brand, p, main, footer') !== null;
         });
         if (!seen) continue;
-        found.push({ text, rgb, x: box.x, y: box.y, width: box.width, height: box.height });
+        // Texto cortado com reticências: só a parte visível conta; o resto fica fora do elemento.
+        const edge = getComputedStyle(parent).textOverflow === 'ellipsis' ? parent.getBoundingClientRect().right : Infinity;
+        found.push({ text, rgb, x: box.x, y: box.y, width: Math.min(box.width, edge - box.x), height: box.height });
       }
     }
     return found;

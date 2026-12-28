@@ -66,7 +66,8 @@ test('o cartão mostra só o que existe e abre a ficha em qualquer ponto', async
   await expect(card(page, 0)).toContainText('Órgão Sintético › Comando Regional Sintético');
   await expect(card(page, 1)).toContainText('17/05/1990');
   await expect(card(page, 1)).toContainText('Salvador/BA');
-  await expect(card(page, 3)).toContainText('Constituída em 01/03/2001');
+  // Pessoa jurídica não mostra a data de constituição (Jorge, 28/12/2026).
+  await expect(card(page, 3)).not.toContainText('01/03/2001');
   expect(await card(page, 2).innerText()).not.toMatch(/—|01\/12\/2026/);
   const box = (await card(page, 2).boundingBox())!;
   await page.mouse.click(box.x + box.width - 20, box.y + box.height - 8);
