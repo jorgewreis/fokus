@@ -8,6 +8,8 @@ use App\Models\User;
 use App\Services\LawAuthorizationService;
 use App\Services\LawCaseManagementService;
 use App\Services\LawCaseWorkflow;
+use App\Services\LawCourtTime;
+use App\Services\LawDatajudClient;
 use App\Services\LawDjenClient;
 use App\Services\PrefixedUlid;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -148,6 +150,25 @@ class LawCaseWorkflowTest extends TestCase
         $this->assertStringNotContainsString('Nota interna', DB::table('law_cases')->where('id', $id)->value('djen_metadata'));
         DB::table('law_cases')->where('id', $id)->update(['internal_confidentiality_level' => 'secret', 'confidentiality_level' => 'secret']);
         $this->patchJson($url, ['status' => 'pending', 'version' => 2])->assertNotFound();
+    }
+
+    public function test_stored_movement_times_are_corrected_on_reading_until_the_next_sync(): void
+    {
+        $id = $this->createCase();
+        $movements = [['name' => 'Conclusão', 'occurred_at' => '2026-12-10T14:00:00+00:00'], ['name' => 'Sem hora', 'occurred_at' => '2026-12-09T00:00:00+00:00']];
+        $stored = json_encode(['recent_movements' => $movements]);
+        DB::table('law_cases')->where('id', $id)->update(['datajud_metadata' => $stored]);
+        $this->getJson('/api/law/cases/'.$id)->assertOk()
+            ->assertJsonPath('case.official_metadata.recent_movements.0.occurred_at', '2026-12-10T14:00:00-03:00')
+            ->assertJsonPath('case.official_metadata.recent_movements.1.occurred_at', '2026-12-09');
+        $this->assertSame(json_decode($stored, true), json_decode(DB::table('law_cases')->where('id', $id)->value('datajud_metadata'), true));
+
+        $client = $this->createMock(LawDatajudClient::class);
+        $client->expects($this->once())->method('lookup')->with($this->anything(), 'America/Bahia')->willReturn(['status' => 'synced', 'code' => 'synced', 'message' => 'Resposta sintética',
+            'metadata' => ['recent_movements' => [['name' => 'Conclusão', 'occurred_at' => '2026-12-10T14:00:00-03:00']], 'movement_times' => LawCourtTime::MARK]]);
+        app(LawCaseManagementService::class)->syncDatajud(DB::table('law_cases')->where('id', $id)->first(), null, $client);
+        $this->getJson('/api/law/cases/'.$id)->assertOk()->assertJsonPath('case.official_metadata.recent_movements.0.occurred_at', '2026-12-10T14:00:00-03:00');
+        $this->assertSame('2026-12-10 17:00:00', DB::table('law_cases')->where('id', $id)->value('last_official_movement_at'));
     }
 
     public function test_projection_is_idempotent_preserves_reviews_and_legacy_columns(): void

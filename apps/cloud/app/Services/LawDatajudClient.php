@@ -2,13 +2,18 @@
 
 namespace App\Services;
 
+use Carbon\Carbon;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 
 class LawDatajudClient
 {
     private const MAX_RESULT_PAGES = 100;
+
     private const MAX_MOVEMENTS = 5000;
+
     private const STATE_CODES = [
         '01' => 'ac', '02' => 'al', '03' => 'ap', '04' => 'am', '05' => 'ba', '06' => 'ce',
         '07' => 'df', '08' => 'es', '09' => 'go', '10' => 'ma', '11' => 'mt', '12' => 'ms',
@@ -17,7 +22,8 @@ class LawDatajudClient
         '25' => 'se', '26' => 'sp', '27' => 'to',
     ];
 
-    public function lookup(string $caseNumber): array
+    /** `$timeZone`: fuso da unidade, em que a hora dos andamentos é lida. */
+    public function lookup(string $caseNumber, ?string $timeZone = null): array
     {
         $apiKey = trim((string) config('services.datajud.api_key'));
         if ($apiKey === '') {
@@ -38,9 +44,9 @@ class LawDatajudClient
             $endpoint = rtrim((string) config('services.datajud.base_url'), '/').'/'.$alias.'/_search';
             $request = Http::connectTimeout(max(2, min(15, (int) config('services.datajud.connect_timeout', 10))))
                 ->timeout(max(5, min(60, (int) config('services.datajud.timeout', 50))))->acceptJson()->withHeaders([
-                'Authorization' => 'APIKey '.$apiKey,
-                'Content-Type' => 'application/json',
-            ]);
+                    'Authorization' => 'APIKey '.$apiKey,
+                    'Content-Type' => 'application/json',
+                ]);
             $requestBody = [
                 'size' => $pageSize,
                 '_source' => [
@@ -60,6 +66,7 @@ class LawDatajudClient
                 if ($response->status() === 429 && in_array($upstreamError, ['circuit_breaking_exception', 'es_rejected_execution_exception'], true)) {
                     return $this->failure('service_busy', 'O Datajud está sobrecarregado e não conseguiu executar a busca. Tente novamente mais tarde; seus dados foram preservados.');
                 }
+
                 return match (true) {
                     in_array($response->status(), [401, 403], true) => $this->failure('authentication_failed', 'O CNJ recusou a chave de acesso ao Datajud. A administração do sistema precisa conferir ou atualizar a chave pública.'),
                     $response->status() === 429 => $this->failure('rate_limited', 'O Datajud está limitando as consultas neste momento. '.$this->retryAdvice($response->header('Retry-After'))),
@@ -85,22 +92,38 @@ class LawDatajudClient
             $seenCursors = [];
             for ($page = 1; count($hits) === $pageSize && $page < self::MAX_RESULT_PAGES; $page++) {
                 $cursor = data_get($hits, (count($hits) - 1).'.sort');
-                if (! is_array($cursor) || $cursor === []) return $this->failure('invalid_response', 'A paginação do DataJud não forneceu o cursor necessário. Nenhum resultado incompleto foi aplicado.');
+                if (! is_array($cursor) || $cursor === []) {
+                    return $this->failure('invalid_response', 'A paginação do DataJud não forneceu o cursor necessário. Nenhum resultado incompleto foi aplicado.');
+                }
                 $cursorKey = json_encode($cursor);
-                if (isset($seenCursors[$cursorKey])) return $this->failure('invalid_response', 'A paginação do DataJud repetiu um cursor. Nenhum resultado incompleto foi aplicado.');
+                if (isset($seenCursors[$cursorKey])) {
+                    return $this->failure('invalid_response', 'A paginação do DataJud repetiu um cursor. Nenhum resultado incompleto foi aplicado.');
+                }
                 $seenCursors[$cursorKey] = true;
                 $nextResponse = $request->post($endpoint, $requestBody + ['search_after' => $cursor]);
-                if (! $nextResponse->successful()) return $this->httpFailure($nextResponse);
+                if (! $nextResponse->successful()) {
+                    return $this->httpFailure($nextResponse);
+                }
                 $nextPayload = $nextResponse->json();
-                if (data_get($nextPayload, 'timed_out') === true) return $this->failure('source_timeout', 'O DataJud não concluiu todas as páginas da consulta. Nenhum resultado incompleto foi aplicado.');
-                if ((int) data_get($nextPayload, '_shards.failed', 0) > 0) return $this->failure('partial_response', 'Uma página do DataJud retornou falha parcial. Nenhum resultado incompleto foi aplicado.');
+                if (data_get($nextPayload, 'timed_out') === true) {
+                    return $this->failure('source_timeout', 'O DataJud não concluiu todas as páginas da consulta. Nenhum resultado incompleto foi aplicado.');
+                }
+                if ((int) data_get($nextPayload, '_shards.failed', 0) > 0) {
+                    return $this->failure('partial_response', 'Uma página do DataJud retornou falha parcial. Nenhum resultado incompleto foi aplicado.');
+                }
                 $hits = data_get($nextPayload, 'hits.hits');
-                if (! is_array($hits)) return $this->failure('invalid_response', 'Uma página do DataJud não pôde ser interpretada.');
+                if (! is_array($hits)) {
+                    return $this->failure('invalid_response', 'Uma página do DataJud não pôde ser interpretada.');
+                }
                 $allHits = [...$allHits, ...$hits];
-                if ($page === self::MAX_RESULT_PAGES - 1 && count($hits) === $pageSize) return $this->failure('result_limit', 'A quantidade de registros excedeu o limite seguro de páginas. Nenhum resultado parcial foi aplicado.');
+                if ($page === self::MAX_RESULT_PAGES - 1 && count($hits) === $pageSize) {
+                    return $this->failure('result_limit', 'A quantidade de registros excedeu o limite seguro de páginas. Nenhum resultado parcial foi aplicado.');
+                }
             }
             $hits = $allHits;
-            if ($hits === []) return ['status' => 'not_found', 'code' => 'not_found', 'metadata' => [], 'message' => 'A consulta foi concluída, mas a API pública do DataJud não disponibilizou dados para este processo. Isso não confirma ausência em bases internas ou sigilosas.'];
+            if ($hits === []) {
+                return ['status' => 'not_found', 'code' => 'not_found', 'metadata' => [], 'message' => 'A consulta foi concluída, mas a API pública do DataJud não disponibilizou dados para este processo. Isso não confirma ausência em bases internas ou sigilosas.'];
+            }
             $sources = [];
             foreach ($hits as $hit) {
                 $candidate = $hit['_source'] ?? null;
@@ -127,7 +150,7 @@ class LawDatajudClient
                 ->map(fn (array $item): array => array_filter([
                     'code' => isset($item['codigo']) ? (string) $item['codigo'] : null,
                     'name' => trim((string) $item['nome']),
-                    'occurred_at' => $this->normalizeDateTime($item['dataHora'] ?? null),
+                    'occurred_at' => $this->movementTime($item['dataHora'] ?? null, $timeZone),
                     'complements' => collect($item['complementosTabelados'] ?? [])->filter(fn ($value) => is_array($value))->map(fn (array $value) => array_filter([
                         'description' => is_scalar($value['descricao'] ?? null) ? trim((string) $value['descricao']) : null,
                         'name' => is_scalar($value['nome'] ?? null) ? trim((string) $value['nome']) : null,
@@ -158,6 +181,7 @@ class LawDatajudClient
                 'source_updated_at' => $this->normalizeDateTime($source['dataHoraUltimaAtualizacao'] ?? $source['@timestamp'] ?? null),
                 'court_municipality_code' => isset($court['codigoMunicipioIBGE']) ? (string) $court['codigoMunicipioIBGE'] : null,
                 'recent_movements' => $movements ?: null,
+                'movement_times' => $movements ? LawCourtTime::MARK : null,
                 'movements_truncated' => $allMovements->count() > self::MAX_MOVEMENTS,
                 'records' => array_map(fn (array $record): array => array_filter([
                     'degree' => isset($record['grau']) ? trim((string) $record['grau']) : null,
@@ -169,6 +193,7 @@ class LawDatajudClient
             ], static fn ($value): bool => $value !== null && $value !== '');
 
             $hasMetadata = (bool) array_filter($metadata, static fn ($value, $key): bool => ! in_array($key, ['records', 'movements_truncated'], true) && $value !== null && $value !== '', ARRAY_FILTER_USE_BOTH);
+
             return [
                 'status' => $hasMetadata ? 'synced' : 'not_found', 'code' => $hasMetadata ? 'synced' : 'no_metadata', 'metadata' => $hasMetadata ? $metadata : [],
                 'message' => $hasMetadata
@@ -179,12 +204,16 @@ class LawDatajudClient
             // Inspect only to classify transport errors; never expose URLs, headers or exception text.
             $timedOut = preg_match('/cURL error 28|timed?\s*out|timeout/i', $exception->getMessage()) === 1;
             $tlsFailed = preg_match('/cURL error (35|51|58|60|77|83)\b/i', $exception->getMessage()) === 1;
-            if ($tlsFailed) return $this->failure('secure_connection_failed', 'O servidor não conseguiu validar a conexão segura com o Datajud. A administração do sistema precisa conferir os certificados e a configuração de conexão.');
+            if ($tlsFailed) {
+                return $this->failure('secure_connection_failed', 'O servidor não conseguiu validar a conexão segura com o Datajud. A administração do sistema precisa conferir os certificados e a configuração de conexão.');
+            }
+
             return $timedOut
                 ? $this->failure('timeout', 'A conexão com o Datajud excedeu o tempo de espera. Tente novamente em alguns instantes.')
                 : $this->failure('connection_failed', 'Não foi possível estabelecer uma conexão segura com o Datajud. Tente novamente; se a falha continuar, a administração do sistema deve conferir a conexão do servidor.');
         } catch (\Throwable $exception) {
-            \Illuminate\Support\Facades\Log::error('Falha interna na consulta Datajud.', ['exception_class' => $exception::class]);
+            Log::error('Falha interna na consulta Datajud.', ['exception_class' => $exception::class]);
+
             return $this->failure('internal_error', 'O sistema encontrou uma falha ao preparar ou interpretar a consulta ao Datajud. Informe a administração do sistema.');
         }
     }
@@ -194,10 +223,13 @@ class LawDatajudClient
         return ['status' => 'error', 'code' => $code, 'message' => $message];
     }
 
-    private function httpFailure(\Illuminate\Http\Client\Response $response): array
+    private function httpFailure(Response $response): array
     {
         $upstreamError = data_get($response->json(), 'error.type') ?? data_get($response->json(), 'error.root_cause.0.type');
-        if ($response->status() === 429 && in_array($upstreamError, ['circuit_breaking_exception', 'es_rejected_execution_exception'], true)) return $this->failure('service_busy', 'O DataJud está sobrecarregado. Tente novamente mais tarde.');
+        if ($response->status() === 429 && in_array($upstreamError, ['circuit_breaking_exception', 'es_rejected_execution_exception'], true)) {
+            return $this->failure('service_busy', 'O DataJud está sobrecarregado. Tente novamente mais tarde.');
+        }
+
         return match (true) {
             in_array($response->status(), [401, 403], true) => $this->failure('authentication_failed', 'O CNJ recusou a chave de acesso ao DataJud.'),
             $response->status() === 429 => $this->failure('rate_limited', 'O DataJud está limitando as consultas. '.$this->retryAdvice($response->header('Retry-After'))),
@@ -210,18 +242,28 @@ class LawDatajudClient
 
     private function flattenRecords(mixed $value): array
     {
-        if (! is_array($value)) return [];
-        if (array_key_exists('nome', $value) || array_key_exists('codigo', $value)) return [$value];
+        if (! is_array($value)) {
+            return [];
+        }
+        if (array_key_exists('nome', $value) || array_key_exists('codigo', $value)) {
+            return [$value];
+        }
         $records = [];
-        foreach ($value as $item) $records = [...$records, ...$this->flattenRecords($item)];
+        foreach ($value as $item) {
+            $records = [...$records, ...$this->flattenRecords($item)];
+        }
+
         return $records;
     }
 
     private function retryAdvice(?string $value): string
     {
         $value = trim((string) $value);
-        if ($value === '') return 'Aguarde alguns minutos antes de tentar novamente.';
+        if ($value === '') {
+            return 'Aguarde alguns minutos antes de tentar novamente.';
+        }
         $seconds = ctype_digit($value) ? (int) $value : (($timestamp = strtotime($value)) !== false ? max(0, $timestamp - time()) : 0);
+
         return $seconds > 0 && $seconds <= 86400
             ? 'O CNJ orienta aguardar pelo menos '.(int) ceil($seconds / 60).' minuto(s) antes de tentar novamente.'
             : 'Aguarde alguns minutos antes de tentar novamente.';
@@ -229,18 +271,33 @@ class LawDatajudClient
 
     private function confidentialityLevel(mixed $value): ?int
     {
-        if (! is_int($value) && ! (is_string($value) && preg_match('/^[0-5]$/D', $value))) return null;
+        if (! is_int($value) && ! (is_string($value) && preg_match('/^[0-5]$/D', $value))) {
+            return null;
+        }
         $level = (int) $value;
+
         return $level >= 0 && $level <= 5 ? $level : null;
+    }
+
+    private function movementTime(mixed $value, ?string $timeZone): ?string
+    {
+        $value = $this->normalizeDateTime($value);
+
+        return $value === null ? null : LawCourtTime::read($value, $timeZone);
     }
 
     private function normalizeDateTime(mixed $value): ?string
     {
         $value = trim((string) $value);
-        if ($value === '') return null;
+        if ($value === '') {
+            return null;
+        }
         try {
-            if (preg_match('/^\d{14}$/', $value)) return \Carbon\Carbon::createFromFormat('YmdHis', $value)->toIso8601String();
-            return \Carbon\Carbon::parse($value)->toIso8601String();
+            if (preg_match('/^\d{14}$/', $value)) {
+                return Carbon::createFromFormat('YmdHis', $value)->toIso8601String();
+            }
+
+            return Carbon::parse($value)->toIso8601String();
         } catch (\Throwable) {
             return null;
         }
@@ -248,21 +305,42 @@ class LawDatajudClient
 
     private function aliasFor(string $digits): ?string
     {
-        if (strlen($digits) !== 20) return null;
+        if (strlen($digits) !== 20) {
+            return null;
+        }
         $segment = $digits[13];
         $courtCode = substr($digits, 14, 2);
 
-        if ($segment === '8' && isset(self::STATE_CODES[$courtCode])) return $courtCode === '07' ? 'api_publica_tjdft' : 'api_publica_tj'.self::STATE_CODES[$courtCode];
-        if ($segment === '4' && in_array($courtCode, ['01', '02', '03', '04', '05', '06'], true)) return 'api_publica_trf'.(int) $courtCode;
-        if ($segment === '5' && $courtCode === '00') return 'api_publica_tst';
-        if ($segment === '6' && $courtCode === '00') return 'api_publica_tse';
-        if ($segment === '5' && (int) $courtCode >= 1 && (int) $courtCode <= 24) return 'api_publica_trt'.(int) $courtCode;
-        if ($segment === '6' && isset(self::STATE_CODES[$courtCode])) return 'api_publica_tre-'.($courtCode === '07' ? 'dft' : self::STATE_CODES[$courtCode]);
-        if ($segment === '3') return 'api_publica_stj';
-        if ($segment === '7') return 'api_publica_stm';
-        if ($segment === '9') return match ($courtCode) {
-            '13' => 'api_publica_tjmmg', '21' => 'api_publica_tjmrs', '26' => 'api_publica_tjmsp', default => null,
-        };
+        if ($segment === '8' && isset(self::STATE_CODES[$courtCode])) {
+            return $courtCode === '07' ? 'api_publica_tjdft' : 'api_publica_tj'.self::STATE_CODES[$courtCode];
+        }
+        if ($segment === '4' && in_array($courtCode, ['01', '02', '03', '04', '05', '06'], true)) {
+            return 'api_publica_trf'.(int) $courtCode;
+        }
+        if ($segment === '5' && $courtCode === '00') {
+            return 'api_publica_tst';
+        }
+        if ($segment === '6' && $courtCode === '00') {
+            return 'api_publica_tse';
+        }
+        if ($segment === '5' && (int) $courtCode >= 1 && (int) $courtCode <= 24) {
+            return 'api_publica_trt'.(int) $courtCode;
+        }
+        if ($segment === '6' && isset(self::STATE_CODES[$courtCode])) {
+            return 'api_publica_tre-'.($courtCode === '07' ? 'dft' : self::STATE_CODES[$courtCode]);
+        }
+        if ($segment === '3') {
+            return 'api_publica_stj';
+        }
+        if ($segment === '7') {
+            return 'api_publica_stm';
+        }
+        if ($segment === '9') {
+            return match ($courtCode) {
+                '13' => 'api_publica_tjmmg', '21' => 'api_publica_tjmrs', '26' => 'api_publica_tjmsp', default => null,
+            };
+        }
+
         return null;
     }
 }
