@@ -1003,8 +1003,10 @@ TABLE law_process_charges ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN sentence_kind varchar(12) COLLATE ascii_bin NULL DEFAULT NULL
   COLUMN sentence_on date NULL DEFAULT NULL
   COLUMN sentence_published_on date NULL DEFAULT NULL
+  COLUMN appeal_decision_on date NULL DEFAULT NULL
   COLUMN applied_days smallint unsigned NULL DEFAULT NULL
   COLUMN regime varchar(12) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN fine_only tinyint(1) NOT NULL DEFAULT 0
   COLUMN fine_days smallint unsigned NULL DEFAULT NULL
   COLUMN fine_numerator tinyint unsigned NULL DEFAULT NULL
   COLUMN fine_denominator tinyint unsigned NULL DEFAULT NULL

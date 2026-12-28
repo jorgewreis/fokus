@@ -604,9 +604,9 @@ export class ProcessListService {
     const [rows] = await this.pool.execute<Array<RowDataPacket & SummaryRow>>(`
       SELECT p.process_id AS processId, p.class_name AS className, p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt,
         p.manual_situation AS manualSituation,
-        CASE WHEN p.manual_situation IS NULL THEN (SELECT c.result_entries FROM law_court_consultations c
+        (SELECT c.result_entries FROM law_court_consultations c
           WHERE c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id
-          AND c.source = 'datajud' AND c.status = 'done') END AS datajudEntries,
+          AND c.source = 'datajud' AND c.status = 'done') AS datajudEntries,
         EXISTS (SELECT 1 FROM law_court_consultations c WHERE c.organization_id = p.organization_id
           AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.has_news = TRUE) AS hasNews,
         ${JUDICIAL_ACT_SQL}

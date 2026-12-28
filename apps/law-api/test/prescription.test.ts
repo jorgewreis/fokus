@@ -188,6 +188,9 @@ describe('estados que não são prazo', () => {
   it('encerrada, imprescritível e com trânsito em julgado saem do controle', () => {
     expect(run({ closeReason: 'acquitted' }).state).toBe('closed'); expect(run({ imprescriptible: true }).state).toBe('imprescriptible');
     expect(run({ sentenceKind: 'conviction', sentenceOn: '2024-01-10', sentencePublishedOn: '2024-01-10', finalOn: '2024-03-01', appliedDays: years(2) }).state).toBe('closed');
+    // O prazo vencido entre a sentença e o trânsito continua à vista.
+    const late = { receivedOn: '2020-05-01', sentenceKind: 'conviction', sentenceOn: '2021-01-02', sentencePublishedOn: '2021-01-02', finalForProsecutionOn: '2021-02-01', appliedDays: years(1) } as const;
+    expect(run({ ...late, finalOn: '2026-01-01' })).toMatchObject({ state: 'expired', limitOn: '2025-01-01' }); expect(run({ ...late, finalOn: '2025-01-01' }).state).toBe('closed');
   });
 });
 
