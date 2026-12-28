@@ -104,6 +104,8 @@ integration('acompanhamento das leis penais', { timeout: 60_000 }, () => {
     const [second] = await pending(); expect(second).toMatchObject({ kind: 'penalty', provisions: [{ name: 'Fato novo', currentMaxDays: years(2), maxDays: years(3), read: true }] });
     await expect(decide(second!.id, 'Fato novo', 3, '2026-06-01')).rejects.toBeInstanceOf(PenalDecisionError);
     await decide(second!.id, 'Fato novo', 3, today); await decide(second!.id, 'Fato novo', 3, today);
+    // A ordem das confirmações não importa: a mais antiga continua à espera depois da mais nova.
+    await service.decide(lead, first!.id, { decision: 'dismissed', effectiveOn: null, by: null, versions: [] }, today); await decide(first!.id, 'Fato novo', 2, '2026-06-01');
     expect((await unitCatalog(pool, tenant)).find('cp-155-a')!.versions.map((version) => version.max)).toEqual([years(2), years(3)]);
     expect(await pending()).toEqual([]);
   });

@@ -6,7 +6,7 @@ import { lawPenalDecisionSchema, lawPenalWatchSchema, type LawPenalChange, type 
 import { recordAudit } from './audit-log.js';
 import { hasLawPermission } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
-import { PENAL_LAWS, type PenalLawCode, type PenalProvision } from './penal-catalog.js';
+import { findProvision, PENAL_LAWS, type PenalLawCode, type PenalProvision } from './penal-catalog.js';
 import { unitCatalog, type ConfirmedVersion, type UnitCatalog } from './penal-overrides.js';
 import { articleOf, articlesOf, decodePage, penaltyIn, penaltyOf, provisionsByArticle, type LawText, type TextPenalty } from './penal-text.js';
 import { lawContext } from './permission-gate.js';
@@ -166,8 +166,8 @@ function proposalsOf(row: ChangeRow, catalog: UnitCatalog): LawPenalChange['prov
   });
 }
 /** A versão nova do sistema já trouxe a pena: a proposta antiga perde o sentido e some da lista. */
-const alreadyKnown = (row: ChangeRow, provisions: LawPenalChange['provisions'], catalog: UnitCatalog) => (row.kind === 'penalty'
-  ? provisions.every((item) => !item.read || (item.minDays === item.currentMinDays && item.maxDays === item.currentMaxDays)) : row.kind === 'new' && catalog.find(provisions[0]?.code) !== null);
+const alreadyKnown = (row: ChangeRow, provisions: LawPenalChange['provisions']) => (row.kind === 'penalty'
+  ? provisions.every((item) => !item.read || (item.minDays === item.currentMinDays && item.maxDays === item.currentMaxDays)) : row.kind === 'new' && isLaw(row.code) && provisionsByArticle(row.code).has(row.article));
 
 export class PenalChangeNotFoundError extends Error {}
 export class PenalDecisionError extends Error {}
@@ -189,7 +189,7 @@ export class PenalChangeService {
         const checkedAt = byCode.get(code)?.checkedAt ?? null;
         return { code, name: PENAL_SOURCES[code].name, url: PENAL_SOURCES[code].url, checkedAt: checkedAt ? new Date(checkedAt).toISOString() : null, failing: byCode.has(code) && (!checkedAt || now - new Date(checkedAt).getTime() > FAILING_DAYS * 86_400_000) };
       }),
-      changes: changes.filter((row) => row.code in PENAL_SOURCES).map((row) => ({ row, provisions: proposalsOf(row, catalog) })).filter(({ row, provisions }) => row.decision !== null || !alreadyKnown(row, provisions, catalog))
+      changes: changes.filter((row) => row.code in PENAL_SOURCES).map((row) => ({ row, provisions: proposalsOf(row, catalog) })).filter(({ row, provisions }) => row.decision !== null || !alreadyKnown(row, provisions))
         // O corte vem depois do filtro: proposta que perdeu o sentido não pode esconder uma que ainda espera decisão.
         .slice(0, LISTED).map(({ row, provisions }) => ({
           id: row.id, law: PENAL_SOURCES[row.code].name, url: PENAL_SOURCES[row.code].url, article: row.article, kind: row.kind, before: row.before, after: row.after, detectedAt: new Date(row.detectedAt).toISOString(), decision: row.decision, provisions,
@@ -234,8 +234,8 @@ export class PenalChangeService {
     const law = row.code;
     return input.versions.map(({ code, name, minDays, maxDays }) => {
       const item = offered.get(code); const current = catalog.find(code)?.versions.at(-1) ?? null;
-      // Vigência que não passe da última redação, do sistema ou já confirmada, não teria efeito nenhum: melhor recusar do que aceitar e ignorar.
-      if (!item || minDays > maxDays || effectiveOn <= (catalog.find(code)?.versions.at(-1)?.from ?? '')) throw new PenalDecisionError();
+      // Vigência que não passe da última redação do sistema é data errada; a mesma de outra já confirmada não teria efeito. Entre as confirmadas, a ordem é livre.
+      if (!item || minDays > maxDays || effectiveOn <= (findProvision(code)?.versions.at(-1)?.from ?? '') || catalog.find(code)?.versions.some((version) => version.from === effectiveOn)) throw new PenalDecisionError();
       const after = (row.after ?? '').toLowerCase();
       const kind: LawPenaltyKind = current?.kind ?? (after.includes('reclusão') ? 'reclusion' : after.includes('detenção') ? 'detention' : after.includes('prisão simples') ? 'simple_prison' : 'other');
       return { code, law, device: item.device, name: (item.name || name).trim(), from: effectiveOn, min: minDays, max: maxDays, kind, by: by.trim() };
