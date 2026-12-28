@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
-    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/rate-limit": "^11.3.1",
     "@fastify/swagger": "^9.10.0",
     "@fokus/auth": "*",
     "@fokus/contracts": "*",
