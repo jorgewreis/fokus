@@ -2,6 +2,8 @@ import { createHmac, randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { SectorMoveService } from './sector-moves.js';
 import { readAlertLimits } from './alert-limits.js';
+import { unitPrescriptions } from './charge-records.js';
+import { comparePrescriptions, countPrescriptions, prescriptionGroup } from './prescription.js';
 import { countIdle, idleOf, loadMovementTree, matchesIdle, type IdleContext, type IdleEntry } from './idle-processes.js';
 import {
   isValidCnjNumber,
@@ -11,6 +13,9 @@ import {
   LAW_LEGAL_PRIORITY_CODES,
   LAW_PROCESS_UNIT_SITUATIONS,
   type LawIdleFilter,
+  type LawProcessIdle,
+  type LawProcessPrescription,
+  type LawPrescriptionFilter,
   type LawJudicialActKind,
   type LawLegalPriorityCode,
   type LawProcess,
@@ -488,8 +493,19 @@ export async function idleContext(pool: Pool, tenant: { organizationId: string; 
   return { limits, tree, zone, today: zonedDay(now, zone) };
 }
 
+/** O tempo parado de cada processo dado, para o risco de prescrição na ficha e nos avisos. */
+export async function idlesOf(pool: Pool, tenant: { organizationId: string; unitId: string }, processIds: readonly string[]): Promise<Map<string, LawProcessIdle>> {
+  if (processIds.length === 0) return new Map();
+  const [[rows], context] = await Promise.all([pool.execute<Array<RowDataPacket & { processId: string; manualSituation: string | null; datajudEntries: unknown } & JudicialActColumns>>(`
+    SELECT p.process_id AS processId, p.manual_situation AS manualSituation, (SELECT c.result_entries FROM law_court_consultations c WHERE c.organization_id = p.organization_id
+      AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud' AND c.status = 'done') AS datajudEntries, ${JUDICIAL_ACT_SQL}
+    FROM law_processes p ${JUDICIAL_ACT_JOIN} WHERE p.organization_id = ? AND p.unit_id = ? AND p.process_id IN (${processIds.map(() => '?').join(', ')})`, [tenant.organizationId, tenant.unitId, ...processIds]), idleContext(pool, tenant)]);
+  return new Map(rows.map((row) => [row.processId, processIdle(row, context)]));
+}
+
 /** Linha mínima do painel: o que basta para contar, sem os dados de cada processo. */
 export type SummaryRow = {
+  processId?: string;
   className: string | null;
   confidentialityLevel: number | string;
   createdAt: Date | string;
@@ -515,10 +531,12 @@ function ranked(counts: Map<string | null, number>): LawProcessSummaryCount[] {
  */
 export type ProcessSummaryFilter = { situation?: string; class?: string };
 
-export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filter: ProcessSummaryFilter = {}, idle?: IdleContext): LawProcessSummary {
+export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filter: ProcessSummaryFilter = {}, idle?: IdleContext,
+  prescriptions?: ReadonlyMap<string, LawProcessPrescription>): LawProcessSummary {
   const situations = new Map<string | null, number>();
   const classes = new Map<string | null, number>();
   const idles: ReturnType<typeof processIdle>[] = [];
+  const tracked: Array<LawProcessPrescription | null> = [];
   let total = 0;
   let withNews = 0;
   let restricted = 0;
@@ -532,6 +550,7 @@ export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filte
     if (filter.class !== undefined && className !== filter.class) continue;
     total += 1;
     if (idle) idles.push(processIdle(row, idle));
+    if (prescriptions && row.processId) tracked.push(prescriptions.get(row.processId) ?? null);
     situations.set(situation, (situations.get(situation) ?? 0) + 1);
     classes.set(className, (classes.get(className) ?? 0) + 1);
     if (Boolean(Number(row.hasNews))) withNews += 1;
@@ -547,6 +566,7 @@ export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filte
     situations: ranked(situations),
     classes: ranked(classes),
     ...(idle ? { idle: countIdle(idles) } : {}),
+    ...(prescriptions ? { prescription: countPrescriptions(tracked) } : {}),
     generatedAt: now.toISOString(),
   };
 }
@@ -582,11 +602,11 @@ export class ProcessListService {
   async summary(session: LawSession, role: LawRole, now = new Date(), filter: ProcessSummaryFilter = {}): Promise<LawProcessSummary> {
     const visibility = processVisibilitySql('p', session, role);
     const [rows] = await this.pool.execute<Array<RowDataPacket & SummaryRow>>(`
-      SELECT p.class_name AS className, p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt,
+      SELECT p.process_id AS processId, p.class_name AS className, p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt,
         p.manual_situation AS manualSituation,
-        CASE WHEN p.manual_situation IS NULL THEN (SELECT c.result_entries FROM law_court_consultations c
+        (SELECT c.result_entries FROM law_court_consultations c
           WHERE c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id
-          AND c.source = 'datajud' AND c.status = 'done') END AS datajudEntries,
+          AND c.source = 'datajud' AND c.status = 'done') AS datajudEntries,
         EXISTS (SELECT 1 FROM law_court_consultations c WHERE c.organization_id = p.organization_id
           AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.has_news = TRUE) AS hasNews,
         ${JUDICIAL_ACT_SQL}
@@ -594,7 +614,9 @@ export class ProcessListService {
       ${JUDICIAL_ACT_JOIN}
       WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}
     `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values]);
-    return summarizeProcesses(rows, now, filter, await idleContext(this.pool, session.tenant, now));
+    const context = await idleContext(this.pool, session.tenant, now);
+    const idles = new Map(rows.map((row) => [row.processId!, processIdle(row, context)]));
+    return summarizeProcesses(rows, now, filter, context, await unitPrescriptions(this.pool, session.tenant, context, idles));
   }
 
   async list(session: LawSession, role: LawRole, options: {
@@ -607,6 +629,8 @@ export class ProcessListService {
     sectorOrigin?: 'manual' | 'model' | 'datajud' | 'none';
     /** Processos parados: o mesmo critério das contagens do painel. */
     idle?: LawIdleFilter;
+    /** Prescrição da imputação em pior situação, também como no painel. */
+    prescription?: LawPrescriptionFilter;
   }): Promise<LawProcessList> {
     const moves = new SectorMoveService(this.pool);
     const resolved = await moves.resolve(session.tenant);
@@ -664,7 +688,7 @@ export class ProcessListService {
       : { sql: '', values: [] as string[] };
     // Situação nomeada e tempo parado só existem depois do map, que lê os andamentos: com esses filtros, sem LIMIT no SQL.
     const namedSituation = options.situation !== undefined && options.situation !== 'none';
-    const inMemory = namedSituation || options.idle !== undefined;
+    const inMemory = namedSituation || options.idle !== undefined || options.prescription !== undefined;
     const pageSize = Math.trunc(options.limit);
     // A lista pode encolher entre uma página e outra: além da última, responde a última, e não uma página vazia.
     const pageWithin = (total: number) => Math.min(Math.max(Math.trunc(options.page ?? 1), 1), Math.max(Math.ceil(total / pageSize), 1));
@@ -703,9 +727,14 @@ export class ProcessListService {
     `, values);
     const context = await idleContext(this.pool, session.tenant);
     const idles = new Map(rows.map((row) => [row.processId, processIdle(row, context)]));
-    const picked = options.idle === undefined ? rows : rows.filter((row) => matchesIdle(idles.get(row.processId)!, options.idle!))
-      // Com o filtro de parados, a lista vira fila: o que espera há mais tempo vem primeiro.
-      .sort((a, b) => (idles.get(b.processId)!.days ?? -1) - (idles.get(a.processId)!.days ?? -1));
+    const prescriptions = await unitPrescriptions(this.pool, session.tenant, context, idles);
+    let picked: ListRow[] = rows;
+    // Com o filtro de parados, a lista vira fila: o que espera há mais tempo vem primeiro. Com o de prescrição, o prazo mais próximo.
+    if (options.idle !== undefined) picked = picked.filter((row) => matchesIdle(idles.get(row.processId)!, options.idle!)).sort((a, b) => (idles.get(b.processId)!.days ?? -1) - (idles.get(a.processId)!.days ?? -1));
+    if (options.prescription !== undefined) {
+      const of = (row: ListRow) => prescriptions.get(row.processId) ?? null;
+      picked = picked.filter((row) => { const item = of(row); return item !== null && prescriptionGroup(item) === options.prescription; }).sort((a, b) => comparePrescriptions(of(a), of(b)));
+    }
     const sectors = await moves.currentFor(session.tenant, picked.map((row) => row.processId));
     const items = picked.map((row) => {
       const movement = latestMovement(row.datajudEntries);
@@ -720,6 +749,7 @@ export class ProcessListService {
       situationEditable: true,
       sector: sectors.get(row.processId) ?? null,
       idle: idles.get(row.processId)!,
+      prescription: prescriptions.get(row.processId) ?? null,
       subjects: parseSubjects(row.subjectNames),
       id: row.processId,
       cnj: formatCnjNumber(row.cnjDigits),

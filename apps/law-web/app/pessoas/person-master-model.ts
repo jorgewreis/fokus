@@ -18,6 +18,7 @@ const MOVED_LABELS: Record<string, [string, string]> = {
   whatsapps: ['canal WhatsApp', 'canais WhatsApp'], emails: ['e-mail', 'e-mails'], processes: ['processo', 'processos'],
   affiliations: ['vínculo', 'vínculos'], subordinates: ['órgão subordinado', 'órgãos subordinados'],
   custodies: ['registro de prisão', 'registros de prisão'], controlRecords: ['registro em lista de controle', 'registros em listas de controle'],
+  charges: ['imputação', 'imputações'],
 };
 
 /** "2 telefones, 1 processo": o que a unificação trouxe para a ficha que ficou. */

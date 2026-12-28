@@ -162,6 +162,7 @@ export function CardBody({ id, base, baseNote, filter }: { id: LawHomeCardId; ba
     case 'proc.withNews': return <Kpi load={processes} value={proc?.withNews ?? null} unit="não vistos" context="Com movimentação nova" alert />;
     case 'proc.noSituation': return <Kpi load={processes} value={proc?.noSituation ?? null} unit="a consultar" context="Sem situação nem andamento" />;
     case 'proc.restricted': return <Kpi load={processes} value={proc?.restricted ?? null} unit="sem consulta externa" context="Sigilo 2 ou mais" />;
+    case 'proc.prescription': return <Kpi load={processes} value={proc?.prescription ? proc.prescription.expired + proc.prescription.high : null} unit={proc?.prescription ? `${proc.prescription.medium} em risco médio` : 'por imputação'} context="Prazo vencido pela conta ou risco alto" alert />;
     case 'proc.idle': return <Kpi load={processes} value={proc?.idle?.attention ?? null} unit={proc?.idle ? `${proc.idle.over} além do limite` : 'sem ato do juiz'} context="Sem despacho, decisão ou sentença" alert />;
     case 'pes.total': return <Kpi load={people} value={pes?.total ?? null} unit="na unidade" context="Contatos" />;
     case 'pes.natural': return <Kpi load={people} value={pes?.natural ?? null} unit="contatos e partes" context="Físicas cadastradas" />;

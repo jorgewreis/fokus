@@ -132,7 +132,7 @@ describe('rotas', () => {
   it('lê os prazos padrão e diz se a pessoa pode alterá-los', async () => {
     await build(['process.read']);
     const response = await app.inject({ method: 'GET', url: '/unit/alert-limits' });
-    expect(response.json()).toEqual({ limits: { idle_attention: 60, idle_near: 90, idle_over: 100, idle_official: 120 }, canManage: false });
+    expect(response.json()).toEqual({ limits: { idle_attention: 60, idle_near: 90, idle_over: 100, idle_official: 120, prescription_last: 90, prescription_high: 180, prescription_medium: 365 }, canManage: false });
   });
   it('só quem tem a permissão altera, e a auditoria guarda o antes e o depois', async () => {
     const limits = { ...DEFAULT_ALERT_LIMITS, idle_over: 110 };

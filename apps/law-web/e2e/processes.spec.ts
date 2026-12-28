@@ -48,8 +48,9 @@ test('lists the processes with news, secrecy and the display menu', async ({ pag
   await page.goto('/processes');
   const table = page.getByRole('table');
   await expect(table.getByRole('button', { name: cnj })).toBeVisible();
-  await expect(table).toContainText('06/12/2026');
   await expect(table.getByRole('columnheader', { name: 'Assuntos' })).toBeVisible();
+  // A última consulta cedeu lugar à prescrição: continua no Display.
+  await expect(table.getByRole('columnheader', { name: 'Última consulta' })).toHaveCount(0);
   await expect(table.getByRole('columnheader', { name: 'Classe' })).toHaveCount(0);
   await expect(table).toContainText('Roubo · Associação criminosa');
   await expect(table.locator('.processes-class').nth(0)).toHaveText('Ação penal sintética');
@@ -65,6 +66,8 @@ test('lists the processes with news, secrecy and the display menu', async ({ pag
   await page.getByRole('button', { name: 'Display' }).click();
   await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Assuntos').uncheck();
   await expect(table.getByRole('columnheader', { name: 'Assuntos' })).toHaveCount(0);
+  await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Última consulta').check();
+  await expect(table).toContainText('06/12/2026');
   await shot(page, 'lista-display');
 });
 

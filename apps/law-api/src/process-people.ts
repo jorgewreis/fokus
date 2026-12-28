@@ -18,6 +18,8 @@ import { ModuleAccessService } from './module-access.js';
 import { lawContext } from './permission-gate.js';
 import { recordAudit } from './audit-log.js';
 import { detainedByProcess, detainedPeople, lockPerson, reconcileCustodyPriorities, registerCustodyRoutes } from './custodies.js';
+import { hasOpenCharge } from './charge-records.js';
+import { registerChargeRoutes } from './charges.js';
 import { retryingDeadlock } from './deadlock-retry.js';
 import { unitToday } from './unit-calendar.js';
 
@@ -35,6 +37,8 @@ export class ProcessPersonLinkNotFoundError extends Error {}
 export class ProcessDefendantUnderageError extends Error {}
 /** O réu está preso por este processo: antes de sair ou mudar de papel, a prisão precisa ser encerrada (Jorge, 26/12/2026). */
 export class ProcessPersonInCustodyError extends Error {}
+/** O réu tem imputação em aberto: antes de sair ou mudar de papel, ela precisa ser encerrada (Jorge, 28/12/2026). */
+export class ProcessPersonChargedError extends Error {}
 
 type LinkRow = RowDataPacket & {
   personId: string; fullName: string; nature: 'natural' | 'legal'; role: LawProcessPersonRole;
@@ -170,6 +174,7 @@ export class ProcessPeopleService {
       minorVictim = role === 'victim' && links[0].nature === 'natural' && age !== null && age < LAW_ADULT_AGE;
       if (previous !== role) {
         if (previous === 'defendant' && await detainedByProcess(connection, session.tenant, processId, personId)) throw new ProcessPersonInCustodyError();
+        if (previous === 'defendant' && await hasOpenCharge(connection, session.tenant, processId, personId)) throw new ProcessPersonChargedError();
         await connection.execute(`UPDATE law_process_people SET role_code = ?
           WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?`, [role, ...scope, processId, personId]);
         if (minorVictim) {
@@ -204,6 +209,7 @@ export class ProcessPeopleService {
       await connection.beginTransaction();
       await lockPerson(connection, session.tenant, personId);
       if (await detainedByProcess(connection, session.tenant, processId, personId)) throw new ProcessPersonInCustodyError();
+      if (await hasOpenCharge(connection, session.tenant, processId, personId)) throw new ProcessPersonChargedError();
       const [result] = await connection.execute<ResultSetHeader>(
         'DELETE FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?',
         [session.tenant.organizationId, session.tenant.unitId, processId, personId]);
@@ -254,6 +260,7 @@ export const processPeopleErrors: readonly DomainErrorMapping[] = [
   [ProcessDefendantUnderageError, 422, 'defendant_underage'],
   [ProcessPersonLinkNotFoundError, 404, 'link_not_found'],
   [ProcessPersonInCustodyError, 409, 'person_in_custody'],
+  [ProcessPersonChargedError, 409, 'person_charged'],
 ];
 
 const personParams = { type: 'object', additionalProperties: false, required: ['cnj', 'personId'], properties: {
@@ -264,6 +271,7 @@ export function registerProcessPeopleRoutes(app: FastifyInstance, pool: Pool, fi
   const service = new ProcessPeopleService(pool);
   registerDomainErrors(app, processPeopleErrors);
   registerCustodyRoutes(app, pool, find, isValidCnj);
+  registerChargeRoutes(app, pool, find, isValidCnj);
   const defendantsEnabled = async (current: LawSession) => !reusAddonRequired() || (await modules.decide(current.tenant, 'pessoas.reus')).allowed;
 
   app.get<{ Params: { cnj: string } }>('/processes/:cnj/people', {

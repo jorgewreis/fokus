@@ -89,6 +89,7 @@ const FIELDS: Record<string, string> = {
   confidentialityLevel: 'Grau de sigilo', className: 'Classe', priority: 'Prioridade', stage: 'Etapa', sector: 'Setor', sectorId: 'Setor', active: 'Ativo',
   origin: 'Origem', actedOn: 'Data do ato', kind: 'Tipo do ato',
   idle_attention: 'Primeiro alerta (dias)', idle_near: 'Perto do limite (dias)', idle_over: 'Limite da unidade (dias)', idle_official: 'Prazo do CNJ (dias)',
+  prescription_last: 'Último aviso de prescrição (dias)', prescription_high: 'Prescrição em risco alto (dias)', prescription_medium: 'Prescrição em risco médio (dias)',
 };
 
 const ORIGIN_LABELS: Record<string, string> = {
@@ -143,6 +144,12 @@ const PHRASES: Record<string, string> = {
   'process.person.unlinked': 'desvinculou uma pessoa de um processo',
   'process.person.role_changed': 'mudou a participação de uma pessoa em um processo',
   'process.reused': 'usou um processo já cadastrado',
+  'process.charge.created': 'registrou uma imputação em um processo',
+  'process.charge.updated': 'alterou uma imputação de um processo',
+  'process.charge.reviewed': 'conferiu a prescrição de uma imputação',
+  'process.charge_suspension.created': 'registrou a suspensão do prazo de prescrição de um réu',
+  'process.charge_suspension.updated': 'alterou a suspensão do prazo de prescrição de um réu',
+  'process.charge_suspension.deleted': 'apagou a suspensão do prazo de prescrição de um réu',
   'process.judicial_act.changed': 'alterou o último ato do juiz registrado em um processo',
   'unit.policy.alert_limits_changed': 'alterou os prazos dos alertas de processos',
   'process.sector.moved': 'mudou o setor de um processo',
@@ -196,7 +203,8 @@ const PHRASES: Record<string, string> = {
 function genericAudit(action: string, resourceType: string, data: Record<string, unknown>, who: string): AuditText | null {
   const [topic] = topicsOf(action);
   if (!topic) return null;
-  if (PHRASES[action]) return { topic, text: `${who} ${PHRASES[action]}.`, changes: changesOf(data) };
+  // Imputação e suspensão: quem lê a auditoria pode não alcançar o processo, então crime, datas e pena ficam só no registro.
+  if (PHRASES[action]) return { topic, text: `${who} ${PHRASES[action]}.`, changes: action.startsWith('process.charge') ? [] : changesOf(data) };
   const last = action.split('.').at(-1) ?? '';
   const verb = VERBS[last] ?? 'registrou uma ação em';
   const object = action === 'process.content.accessed' ? 'um processo sigiloso' : RESOURCES[resourceType] ?? 'um registro';

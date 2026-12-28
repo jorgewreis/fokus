@@ -19,6 +19,7 @@ import { cnjOrigin } from './cnj-origin';
 import { codeLabel, type NamedCode } from './metadata-model';
 
 // Chega depois da ficha, com os próprios estilos: não pesa no CSS inicial da página do processo.
+const PrescriptionRow = dynamic(() => import('./prescription-row').then((row) => row.PrescriptionRow), { ssr: false });
 const IdleRow = dynamic(() => import('./idle-row').then((row) => row.IdleRow), { ssr: false });
 
 type Field = 'level' | 'situation' | 'class' | 'subjects' | 'priorities';
@@ -368,6 +369,7 @@ export function ProcessSheet({
         {(['class', 'subjects', 'level', 'priorities'] as const).map(row)}
         {readOnly('Setor ativo', item.sector?.name ?? <span className="pd-empty">Não informado</span>)}
         {row('situation')}
+        <PrescriptionRow item={item} />
         <IdleRow item={item} canEdit={editable && editing === null} pencil={<PencilIcon />} />
       </dl>
     </section>
