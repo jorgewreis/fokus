@@ -123,6 +123,7 @@
                         "process.create",
                         "process.catalog.manage",
                         "process.alerts.manage",
+                        "process.prescription.review",
                         "person.delete",
                         "person.document.reveal",
                         "person.merge",
@@ -307,7 +308,7 @@
                 "properties": {
                   "overrides": {
                     "type": "array",
-                    "maxItems": 26,
+                    "maxItems": 27,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -330,6 +331,7 @@
                             "process.create",
                             "process.catalog.manage",
                             "process.alerts.manage",
+                            "process.prescription.review",
                             "person.delete",
                             "person.document.reveal",
                             "person.merge",
@@ -480,6 +482,7 @@
                         "process.create",
                         "process.catalog.manage",
                         "process.alerts.manage",
+                        "process.prescription.review",
                         "person.delete",
                         "person.document.reveal",
                         "person.merge",

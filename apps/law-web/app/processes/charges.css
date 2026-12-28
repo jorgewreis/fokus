@@ -37,3 +37,10 @@
 }
 /* Formulário longo: os botões ficam à vista enquanto ele rola. */
 .process-scope .pd-charge-form > .pd-modal-actions { position: sticky; bottom: -18px; margin: 0 -20px -18px; padding: 10px 20px 14px; border-top: 1px solid var(--pd-line); background: var(--law-surface); }
+
+/* Dados para a Guia: lista de conferência para o servidor lançar no sistema do tribunal. */
+.pd-guide .pd-help { margin-top: 6px; }
+.pd-guide dl > div { grid-template-columns: 170px minmax(0, 1fr); }
+.pd-guide__missing { color: var(--law-warn-ink); font-weight: 600; }
+.pd-guide__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+@media (max-width: 520px) { .pd-guide dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }

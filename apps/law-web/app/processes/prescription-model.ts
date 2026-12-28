@@ -1,4 +1,4 @@
-import { LAW_CHARGE_FIELDS, LAW_PRESCRIPTION_RISK_LABELS, lawPenaltyText, type LawCharge, type LawChargeInput, type LawPenalProvision, type LawPrescription, type LawPrescriptionFilter,
+import { LAW_CHARGE_FIELDS, LAW_HEINOUSNESS_LABELS, LAW_PRESCRIPTION_RISK_LABELS, LAW_SENTENCE_KIND_LABELS, LAW_SENTENCE_REGIME_LABELS, lawPenaltyText, type LawCharge, type LawChargeInput, type LawPenalProvision, type LawPrescription, type LawPrescriptionFilter,
   type LawPrescriptionMissing, type LawProcessPrescription } from '@fokus/contracts';
 import { formatCivilDay } from '../../lib/dates';
 import type { DoubleTagTone } from './double-tag';
@@ -79,6 +79,32 @@ export function fineLine(charge: Pick<LawCharge, 'fineDays' | 'fineNumerator' | 
   }
   const { fineNumerator: top, fineDenominator: bottom } = charge;
   return `${days} de ${bottom === 1 ? `${top} ${top === 1 ? 'salário mínimo' : 'salários mínimos'}` : `${top}/${bottom} do salário mínimo`} de ${money(fine.wageCents!)}: ${money(fine.amountCents)}, sem correção monetária.`;
+}
+
+export type GuideLine = { label: string; value: string | null };
+/**
+ * O que a Guia pede, na ordem em que o servidor costuma lançar. Valor nulo é dado que falta, e a tela o diz. Sem prisão a pena é só de multa,
+ * e então regime e pena de prisão não se aplicam, em vez de faltarem.
+ */
+export function guideLines(cnj: string, fullName: string, charge: LawCharge): GuideLine[] {
+  const day = (value: string | null) => (value ? formatCivilDay(value) : null);
+  const { fineDays, fineNumerator: top, fineDenominator: bottom, fine } = charge;
+  const heinous = charge.heinous ?? charge.heinousSuggested;
+  const fraction = top && bottom ? (bottom === 1 ? `${top} ${top === 1 ? 'salário mínimo' : 'salários mínimos'}` : `${top}/${bottom} do salário mínimo`) : null;
+  return [
+    { label: 'Processo', value: cnj }, { label: 'Réu', value: fullName }, { label: 'Crime', value: [charge.title, charge.reference].filter(Boolean).join(', ') || null },
+    { label: 'Data do fato', value: day(charge.factOn) }, { label: 'Hediondo', value: heinous === 'none' ? 'Não' : LAW_HEINOUSNESS_LABELS[heinous] },
+    { label: 'Recebimento da denúncia', value: day(charge.receivedOn) },
+    { label: 'Sentença', value: charge.sentenceKind && charge.sentenceOn ? `${LAW_SENTENCE_KIND_LABELS[charge.sentenceKind]}, de ${day(charge.sentenceOn)}` : null },
+    { label: 'Publicação da sentença', value: day(charge.sentencePublishedOn) },
+    ...(charge.appealDecisionOn ? [{ label: 'Acórdão', value: day(charge.appealDecisionOn) }] : []),
+    { label: 'Pena aplicada', value: charge.fineOnly ? 'Só multa' : charge.appliedDays !== null ? lawPenaltyText(charge.appliedDays) : null },
+    ...(charge.fineOnly ? [] : [{ label: 'Regime inicial', value: charge.regime ? LAW_SENTENCE_REGIME_LABELS[charge.regime] : null }]),
+    { label: 'Dias-multa', value: fineDays ? String(fineDays) : charge.fineOnly ? null : 'Sem multa informada' },
+    ...(fineDays ? [{ label: 'Valor do dia-multa', value: fraction && fine?.wageCents ? `${fraction} de ${money(fine.wageCents)}` : fraction },
+      { label: 'Valor da multa', value: fine?.amountCents != null ? `${money(fine.amountCents)}, sem correção monetária` : null }] : []),
+    { label: 'Trânsito para a acusação', value: day(charge.finalForProsecutionOn) }, { label: 'Trânsito em julgado', value: day(charge.finalOn) },
+  ];
 }
 
 const FIELD_NAMES: Partial<Record<keyof LawChargeInput, string>> = {

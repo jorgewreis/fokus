@@ -1835,7 +1835,7 @@ export type LawPermissionId =
   | 'process.read' | 'process.create' | 'person.read' | 'person.manage' | 'profiles.read' | 'profiles.manage'
   | 'unit.policies.manage' | 'substitutes.manage' | 'process.inclusions.manage' | 'audit.read' | 'agenda.manage'
   | 'absences.manage' | 'subscription.read' | 'members.invite' | 'process.catalog.manage' | 'person.delete'
-  | 'person.document.reveal' | 'person.merge' | 'work.control_report.approve' | 'process.alerts.manage';
+  | 'person.document.reveal' | 'person.merge' | 'work.control_report.approve' | 'process.alerts.manage' | 'process.prescription.review';
 export type LawPermissionGroupId = 'work' | 'governance' | 'agenda';
 export interface LawPermissionCatalogEntry { id: LawPermissionId; label: string; group: LawPermissionGroupId | null }
 export declare const LAW_PERMISSION_CATALOG: readonly LawPermissionCatalogEntry[];

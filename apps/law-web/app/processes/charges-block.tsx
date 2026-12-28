@@ -10,7 +10,7 @@ import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey } from '../../l
 import { useLawSession } from '../session-context';
 import { ChargeDialog } from './charge-dialog';
 import { DoubleTag } from './double-tag';
-import { chargeProblem, fineLine, missingText, prescriptionTag, quietText } from './prescription-model';
+import { chargeProblem, fineLine, guideLines, isConvicted, missingText, prescriptionTag, quietText, type GuideLine } from './prescription-model';
 import { Modal } from './process-people-block';
 import './charges.css';
 
@@ -38,7 +38,7 @@ export function ChargesBlock({ cnj, canEdit }: { cnj: string; canEdit: boolean }
   const base = `/processes/${encodeURIComponent(cnj)}`;
   const path = `${base}/charges`;
   const { authorization } = useLawSession();
-  const canReview = authorization?.permissions.includes('process.alerts.manage') ?? false;
+  const canReview = authorization?.permissions.includes('process.prescription.review') ?? false;
   const query = useQuery({ ...lawQuery<LawProcessCharges>(path), staleTime: 0 });
   const [open, setOpen] = useState<Open | null>(null);
   const [saving, setSaving] = useState(false);
@@ -73,7 +73,7 @@ export function ChargesBlock({ cnj, canEdit }: { cnj: string; canEdit: boolean }
           {!person.hasBirthDate && person.charges.length > 0 && <p className="pd-charge-warn">Sem data de nascimento no cadastro: o prazo pode cair pela metade se o réu tinha menos de 21 anos no fato ou se já tem 70.</p>}
           {person.charges.length === 0 && <p className="pd-help">Nenhuma imputação registrada.</p>}
           {person.charges.length > 0 && <ul>{person.charges.map((charge) => (
-            <ChargeItem key={charge.id} charge={charge} canEdit={canEdit} canReview={canReview} saving={saving} onEdit={() => show({ kind: 'charge', person, charge })}
+            <ChargeItem key={charge.id} cnj={cnj} fullName={person.fullName} charge={charge} canEdit={canEdit} canReview={canReview} saving={saving} onEdit={() => show({ kind: 'charge', person, charge })}
               onReview={() => void send('POST', `${path}/${charge.id}/review`, { fingerprint: charge.fingerprint })} />
           ))}</ul>}
           {person.suspensions.length > 0 && (
@@ -107,7 +107,7 @@ export function ChargesBlock({ cnj, canEdit }: { cnj: string; canEdit: boolean }
   );
 }
 
-function ChargeItem({ charge, canEdit, canReview, saving, onEdit, onReview }: { charge: LawCharge; canEdit: boolean; canReview: boolean; saving: boolean; onEdit: () => void; onReview: () => void }) {
+function ChargeItem({ cnj, fullName, charge, canEdit, canReview, saving, onEdit, onReview }: { cnj: string; fullName: string; charge: LawCharge; canEdit: boolean; canReview: boolean; saving: boolean; onEdit: () => void; onReview: () => void }) {
   const { prescription } = charge;
   const tag = prescriptionTag(prescription);
   const fine = fineLine(charge);
@@ -132,12 +132,33 @@ function ChargeItem({ charge, canEdit, canReview, saving, onEdit, onReview }: { 
           <dl>{prescription.steps.map((step) => <div key={step.label}><dt>{step.label}</dt><dd>{step.value}</dd></div>)}</dl>
         </details>
       )}
+      {isConvicted(charge) && <GuideData lines={guideLines(cnj, fullName, charge)} />}
       <div className="pd-charge__foot">
-        <span className="pd-help">{charge.review === 'current' ? `Conta conferida em ${formatCivilDay(charge.reviewedOn!)}.` : charge.review === 'stale' ? `Conferida em ${formatCivilDay(charge.reviewedOn!)}, mas algo mudou depois: confira de novo.` : 'Conta ainda não conferida pela chefia ou pela magistrada.'}</span>
+        <span className="pd-help">{charge.review === 'current' ? `Conta conferida em ${formatCivilDay(charge.reviewedOn!)}.` : charge.review === 'stale' ? `Conferida em ${formatCivilDay(charge.reviewedOn!)}, mas algo mudou depois: confira de novo.` : 'Conta ainda não conferida.'}</span>
         {canReview && charge.review !== 'current' && tag && prescription.state !== 'incomplete' && <button type="button" className="fs-btn act-mark act-sm" disabled={saving} onClick={onReview}>Conferi a conta</button>}
         {canEdit && <button type="button" className="fs-btn act-edit act-sm" aria-label={`Alterar a imputação de ${charge.title}`} onClick={onEdit}>Alterar</button>}
       </div>
     </li>
+  );
+}
+
+/** Dados para a Guia (Jorge, 28/12/2026): o Law não emite documento. O servidor lança a Guia no sistema do tribunal com o que está aqui. */
+function GuideData({ lines }: { lines: GuideLine[] }) {
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const missing = lines.filter((line) => line.value === null).length;
+  async function copy() {
+    try { await navigator.clipboard.writeText(lines.map((line) => `${line.label}: ${line.value ?? 'não informado'}`).join('\n')); setCopied(true); } catch { setCopied(false); }
+  }
+  return (
+    <details className="pd-guide">
+      <summary>Dados para a Guia</summary>
+      <p className="pd-help">O Law não emite a Guia. Use estes dados ao preenchê-la no sistema do tribunal.{missing > 0 && ` ${missing === 1 ? 'Falta 1 dado' : `Faltam ${missing} dados`}: complete em Alterar.`}</p>
+      <dl>{lines.map((line) => <div key={line.label}><dt>{line.label}</dt><dd className={line.value === null ? 'pd-guide__missing' : undefined}>{line.value ?? 'Não informado'}</dd></div>)}</dl>
+      <div className="pd-guide__actions">
+        <button type="button" className="fs-btn act-export act-sm" onClick={() => void copy()}>Copiar os dados</button>
+        <span className="pd-help" role="status">{copied === true ? 'Dados copiados.' : copied === false ? 'Não foi possível copiar. Selecione o texto acima.' : ''}</span>
+      </div>
+    </details>
   );
 }
 
