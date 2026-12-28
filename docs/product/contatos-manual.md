@@ -16,6 +16,7 @@ A ficha abre em janela, sem página própria. Quem só lê vê os dados sem edi�
 - **Telefones:** cada telefone tem categoria (Celular ou Fixo) e um deles é o principal. O DDD precisa existir, e a categoria precisa combinar com o número (celular tem 9 dígitos e começa em 9; fixo tem 8 dígitos). Número estrangeiro é aceito com "+".
 - **Canais WhatsApp:** só registram o número de celular, com no máximo um principal. O sistema não envia mensagens por WhatsApp.
 - **E-mails** e, na pessoa física, os **vínculos com pessoas jurídicas** (sócio, representante…).
+- **Pessoa jurídica:** a ficha não tem data de constituição. Mostra só a quantidade de pessoas físicas vinculadas e de processos; **Ver lista completa** abre cada lista.
 - **Processos em que atua:** exibe os vínculos que o perfil pode consultar e o papel da pessoa em cada um. A seção exige permissão de Processos. Vínculos fora da visibilidade do perfil ficam fora da ficha e dos totais por papel.
 
 ## Papel no processo
