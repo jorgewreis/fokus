@@ -599,13 +599,19 @@ test('shows the caminho of the organ in the list and the Estrutura tab as a keyb
   const tree = dialog.getByRole('tree', { name: 'Estrutura de órgãos' });
   // O ramo do órgão aberto abre expandido; o outro ramo começa recolhido.
   await expect(tree.getByRole('treeitem')).toHaveCount(5);
-  const current = tree.getByRole('treeitem', { name: /1ª DT/ });
+  const current = tree.getByRole('treeitem', { name: /Primeira Delegacia/ });
   await expect(current).toHaveAttribute('aria-selected', 'true');
   await expect(current).toHaveAttribute('aria-level', '3');
   await expect(current).toContainText('você está aqui');
   await expect(current).toContainText('0 subordinados · 2 processos');
-  await expect(tree.getByRole('treeitem', { name: /DPM/ })).toContainText('2 subordinados · 3 processos');
-  const spt = tree.getByRole('treeitem', { name: /SPT/ });
+  // Só a razão social nas linhas, em uma linha cada; os totais, só no órgão aberto.
+  const department = tree.getByRole('treeitem', { name: /Departamento/ });
+  await expect(department).toHaveText('▾Departamento de Polícia Metropolitana Sintético');
+  await expect(tree).not.toContainText('DPM');
+  await expect(tree.getByText(/subordinado/)).toHaveCount(1);
+  await page.setViewportSize({ width: 360, height: 800 });
+  expect(await department.locator('.people-tree__name').evaluate((name) => [name.getClientRects().length, name.scrollWidth > name.clientWidth, name.clientHeight < 30])).toEqual([1, true, true]);
+  const spt = tree.getByRole('treeitem', { name: /Superintendência/ });
   await expect(spt).toHaveAttribute('aria-expanded', 'false');
 
   // Só um item entra no Tab (o aberto); as setas andam pela árvore, abrem e recolhem ramos.
@@ -613,7 +619,7 @@ test('shows the caminho of the organ in the list and the Estrutura tab as a keyb
   await expect(current).toHaveAttribute('tabindex', '0');
   await current.focus();
   await page.keyboard.press('ArrowDown');
-  await expect(tree.getByRole('treeitem', { name: /2ª DT/ })).toBeFocused();
+  await expect(tree.getByRole('treeitem', { name: /Segunda Delegacia/ })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(spt).toBeFocused();
   await page.keyboard.press('ArrowRight');
@@ -644,7 +650,7 @@ test('opens the record of another organ with Enter, and asks before discarding u
   await dialog.getByLabel('Razão social').fill('Primeira Delegacia Alterada');
   await dialog.getByRole('tab', { name: 'Estrutura' }).click();
   const tree = dialog.getByRole('tree', { name: 'Estrutura de órgãos' });
-  const second = tree.getByRole('treeitem', { name: /2ª DT/ });
+  const second = tree.getByRole('treeitem', { name: /Segunda Delegacia/ });
   await second.focus();
   await page.keyboard.press('Enter');
   await expect(dialog.getByRole('alert')).toContainText('alterações na ficha que ainda não foram salvas');
@@ -659,7 +665,7 @@ test('opens the record of another organ with Enter, and asks before discarding u
   await expect(dialog.getByLabel('Razão social')).toHaveValue('Segunda Delegacia Territorial Sintética');
   // Sem alterações, abrir outro órgão é direto; o órgão que já está aberto não navega.
   await dialog.getByRole('tab', { name: 'Estrutura' }).click();
-  await dialog.getByRole('tree').getByRole('treeitem', { name: /1ª DT/ }).click();
+  await dialog.getByRole('tree').getByRole('treeitem', { name: /Primeira Delegacia/ }).click();
   await expect(dialog.getByLabel('Razão social')).toHaveValue('Primeira Delegacia Territorial Sintética');
 });
 
@@ -736,4 +742,30 @@ test('a reader sees the structure without the actions, and a natural person has 
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
   await mockApi(page, { ...reader, ...reads });
+});
+
+test('keeps the name on one line and the tags side by side on the phone, and aligns the tag with the title of the record', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  const longName = 'Pessoa Sintética de Nome Muito Comprido Para Caber em Uma Só Linha do Celular';
+  await mockApi(page, {
+    ...manager, ...organReads,
+    'GET /people': { status: 200, body: { nextCursor: null, people: [person('p1', longName, { detained: true })] } },
+    'GET /people/p1': { status: 200, body: { person: { ...organDetail('p1', longName, null, null), nature: 'natural', detained: true } } },
+    'GET /people/p1/processes': { status: 200, body: { processes: [] } },
+  });
+  await page.goto('/pessoas/lista');
+  const name = page.getByRole('table').getByRole('button', { name: longName });
+  expect(await name.evaluate((node) => [node.scrollWidth > node.clientWidth, node.clientHeight < 30, getComputedStyle(node).textOverflow])).toEqual([true, true, 'ellipsis']);
+  const middle = async (text: string, exact = true) => { const box = (await page.getByText(text, { exact }).last().boundingBox())!; return { y: box.y + box.height / 2, x: box.x }; };
+  const [nature, detained] = [await middle('Pessoa física'), await middle('Réu preso')];
+  expect(Math.abs(nature.y - detained.y)).toBeLessThan(2);
+  expect(detained.x).toBeGreaterThan(nature.x);
+  await shot(page, 'pessoas-lista-celular');
+  await name.click();
+  const dialog = page.getByRole('dialog', { name: 'Editar pessoa' });
+  const title = (await dialog.getByRole('heading', { name: 'Editar pessoa' }).boundingBox())!;
+  const tag = (await dialog.getByText('Réu preso', { exact: true }).boundingBox())!;
+  expect(Math.abs(title.y + title.height / 2 - tag.y - tag.height / 2)).toBeLessThan(2);
+  expect(tag.x).toBeGreaterThan(title.x + title.width);
+  await shot(page, 'pessoas-ficha-celular');
 });

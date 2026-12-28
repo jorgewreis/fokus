@@ -350,8 +350,10 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
 
   return (
     <>
-    <h2>{title}</h2>
-    {person?.detained && <p className="people-detained">Réu preso</p>}
+    <div className="people-dialog__title">
+      <h2>{title}</h2>
+      {person?.detained && <span className="people-detained">Réu preso</span>}
+    </div>
     {hasStructure && (
       <div className="people-tabs" role="tablist" aria-label="Seções da ficha">
         {(['cadastro', 'estrutura'] as const).map((id) => (
