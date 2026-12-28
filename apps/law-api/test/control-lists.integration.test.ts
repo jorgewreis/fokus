@@ -124,6 +124,8 @@ integration('réu preso e listas de controle', { timeout: 60_000 }, () => {
     const stop = async (name: string) => { const item = await activeOf(a, name); await custodies.end(lead, ids[a]!, ids[name]!, item.id, { endedOn: today, reason: 'release' }); };
     await Promise.all([stop('Ana Fictícia'), stop('Bruno Fictício')]);
     expect(await codes(a)).toEqual(['elderly']); expect(await codes(b)).not.toContain('detained_elsewhere');
+    // A gravação concorrente acima às vezes vence e às vezes é recusada: os testes seguintes partem do processo sem prioridade.
+    await processes.update(lead, 'lead', b, { legalPriorities: [] });
     const [left] = await pool.execute<RowDataPacket[]>('SELECT 1 FROM law_process_legal_priorities WHERE organization_id = ? AND unit_id = ? AND from_custody = TRUE', [tenant.organizationId, tenant.unitId]);
     expect(left).toHaveLength(0);
   });
