@@ -172,6 +172,7 @@ const alreadyKnown = (row: ChangeRow, provisions: LawPenalChange['provisions'], 
 export class PenalChangeNotFoundError extends Error {}
 export class PenalDecisionError extends Error {}
 const FAILING_DAYS = 3;
+const LISTED = 100;
 
 export class PenalChangeService {
   constructor(private readonly pool: Pool) {}
@@ -179,7 +180,7 @@ export class PenalChangeService {
   async read(tenant: { organizationId: string; unitId: string }, now = Date.now()): Promise<Omit<LawPenalWatch, 'canDecide'>> {
     const [[sources], [changes], catalog] = await Promise.all([
       this.pool.execute<SourceRow[]>('SELECT source_code AS code, checked_at AS checkedAt, attempted_at AS attemptedAt FROM law_penal_sources'),
-      this.pool.execute<ChangeRow[]>(`${CHANGES} ORDER BY d.decision IS NOT NULL, c.detected_at DESC, c.change_id LIMIT 100`, [tenant.organizationId, tenant.unitId]),
+      this.pool.execute<ChangeRow[]>(`${CHANGES} ORDER BY d.decision IS NOT NULL, c.detected_at DESC, c.change_id`, [tenant.organizationId, tenant.unitId]),
       unitCatalog(this.pool, tenant),
     ]);
     const byCode = new Map(sources.map((row) => [row.code, row]));
@@ -189,7 +190,8 @@ export class PenalChangeService {
         return { code, name: PENAL_SOURCES[code].name, url: PENAL_SOURCES[code].url, checkedAt: checkedAt ? new Date(checkedAt).toISOString() : null, failing: byCode.has(code) && (!checkedAt || now - new Date(checkedAt).getTime() > FAILING_DAYS * 86_400_000) };
       }),
       changes: changes.filter((row) => row.code in PENAL_SOURCES).map((row) => ({ row, provisions: proposalsOf(row, catalog) })).filter(({ row, provisions }) => row.decision !== null || !alreadyKnown(row, provisions, catalog))
-        .map(({ row, provisions }) => ({
+        // O corte vem depois do filtro: proposta que perdeu o sentido não pode esconder uma que ainda espera decisão.
+        .slice(0, LISTED).map(({ row, provisions }) => ({
           id: row.id, law: PENAL_SOURCES[row.code].name, url: PENAL_SOURCES[row.code].url, article: row.article, kind: row.kind, before: row.before, after: row.after, detectedAt: new Date(row.detectedAt).toISOString(), decision: row.decision, provisions,
         })),
     };

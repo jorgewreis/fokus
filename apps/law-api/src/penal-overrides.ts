@@ -11,10 +11,10 @@ export function catalogWith(confirmed: readonly ConfirmedVersion[]): UnitCatalog
   const merged = new Map<string, PenalProvision>(PENAL_CATALOG.map((provision) => [provision.code, provision]));
   for (const { code, law, device, name, from, min, max, kind, by } of [...confirmed].sort((a, b) => a.from.localeCompare(b.from))) {
     const known = merged.get(code);
-    // Quando o catálogo do sistema já traz a redação, ou uma posterior, ela prevalece sobre a confirmada na unidade.
-    if (known && known.versions.at(-1)!.from >= from) continue;
+    // Na mesma vigência, prevalece a redação do sistema. A anterior a ela fica: é redação histórica, e a mais branda ainda pode beneficiar o réu.
+    if (known?.versions.some((version) => version.from === from)) continue;
     if (!known && !(law in PENAL_LAWS)) continue;
-    merged.set(code, { ...(known ?? { code, law, device, name }), versions: [...(known?.versions ?? []), { from, min, max, kind, by }] });
+    merged.set(code, { ...(known ?? { code, law, device, name }), versions: [...(known?.versions ?? []), { from, min, max, kind, by }].sort((a, b) => a.from.localeCompare(b.from)) });
   }
   return { find: (code) => (code ? merged.get(code) ?? null : null), list: [...merged.values()] };
 }

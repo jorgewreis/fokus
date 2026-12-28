@@ -107,4 +107,11 @@ integration('acompanhamento das leis penais', { timeout: 60_000 }, () => {
     expect((await unitCatalog(pool, tenant)).find('cp-155-a')!.versions.map((version) => version.max)).toEqual([years(2), years(3)]);
     expect(await pending()).toEqual([]);
   });
+
+  it('proposta que perdeu o sentido não esconde a que espera decisão', async () => {
+    const insert = `INSERT INTO law_penal_changes (change_id, source_code, article, change_kind, after_text, fingerprint, detected_at) VALUES (?, 'cp', '155', ?, ?, ?, ?)`;
+    await pool.execute(insert, ['espera', 'text', 'Art. 155. Texto fictício.', 'f'.repeat(64), new Date('2026-01-01T12:00:00Z')]);
+    for (let index = 0; index < 101; index += 1) await pool.execute(insert, [`superada-${index}`, 'new', 'Pena - reclusão, de um a seis anos.', String(index).padStart(64, '0'), new Date('2026-02-01T12:00:00Z')]);
+    expect((await pending()).map((change) => change.id)).toEqual(['espera']);
+  });
 });

@@ -82,7 +82,11 @@ describe('catálogo da unidade', () => {
     expect(find('cp-155')!.versions.at(-1)).toMatchObject({ from: '2027-02-01', max: years(7) }); expect(find('cp-155-a')!.versions).toHaveLength(1);
     expect(list).toHaveLength(PENAL_CATALOG.length + 1); expect(PENAL_CATALOG.find((item) => item.code === 'cp-155')!.versions).toHaveLength(2);
   });
-  it('quando o sistema já tem redação igual ou posterior, ela prevalece', () => expect(catalogWith([{ ...confirmed, from: '2026-05-04' }]).find('cp-155')!.versions.at(-1)!.max).toBe(years(6)));
+  it('redação confirmada que o sistema não traz continua valendo como histórica', () => {
+    const versions = catalogWith([{ ...confirmed, from: '2026-01-10', max: years(3) }]).find('cp-155')!.versions;
+    expect(versions.map((version) => version.from)).toEqual([...versions.map((version) => version.from)].sort()); expect(versions).toHaveLength(3); expect(versions.at(-1)!.max).toBe(years(6)); expect(versions[1]!.max).toBe(years(3));
+  });
+  it('na mesma vigência, prevalece a redação do sistema', () => expect(catalogWith([{ ...confirmed, from: '2026-05-04' }]).find('cp-155')!.versions.at(-1)!.max).toBe(years(6)));
 });
 
 it('depois do último ano da tabela, o salário mínimo falta, em vez de repetir o antigo', () => {
