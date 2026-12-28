@@ -2,9 +2,9 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { readAlertLimits } from './alert-limits.js';
 import type { AuthorizationService } from './authorization.js';
 import { hasLawPermission } from './authorization.js';
-import { unitPrescriptions } from './charge-records.js';
+import { unitCharges } from './charge-records.js';
 import { emit } from './domain-events.js';
-import { formatCnjNumber } from './processes.js';
+import { formatCnjNumber, idlesOf } from './processes.js';
 import { membersAbleTo } from './system-notices.js';
 import { activeUnitsIn, civilDaysBetween, zonedDay } from './unit-time-zone.js';
 
@@ -29,11 +29,14 @@ export class PrescriptionNotifier {
   private async runUnit({ organizationId, unitId }: { organizationId: string; unitId: string }, today: string): Promise<number> {
     const unit = { organizationId, unitId };
     const limits = await readAlertLimits(this.pool, unit);
-    const due = [...await unitPrescriptions(this.pool, unit, { today, limits })].flatMap(([processId, item]) => {
+    // Cada imputação conta por si: o prazo vencido de um réu não pode calar o aviso do outro. Datas iguais no mesmo processo dão um aviso só.
+    const charges = await unitCharges(this.pool, unit, { today, limits }, (ids) => idlesOf(this.pool, unit, ids));
+    const found = [...charges].flatMap(([processId, items]) => items.flatMap(({ prescription: item }) => {
       if (!item.limitOn || (item.state !== 'expired' && item.risk !== 'high')) return [];
       const left = civilDaysBetween(today, item.limitOn);
       return [{ processId, limitOn: item.limitOn, left, step: item.state === 'expired' ? 'expired' : left <= limits.prescription_last ? 'last' : 'high' }];
-    });
+    }));
+    const due = [...new Map(found.map((item) => [`${item.processId}:${item.step}:${item.limitOn}`, item])).values()];
     if (due.length === 0) return 0;
     const recipients = await membersAbleTo(this.pool, this.authorization, unit, (snapshot) => hasLawPermission(snapshot, 'process.alerts.manage') && hasLawPermission(snapshot, 'process.read'));
     const [rows] = await this.pool.execute<Array<RowDataPacket & { id: string; digits: string }>>(`SELECT process_id AS id, cnj_digits AS digits FROM law_processes

@@ -20,7 +20,8 @@ type Open = { kind: 'charge'; person: Defendant; charge: LawCharge | null } | { 
 
 const failures: Record<string, string> = {
   defendant_not_found: 'Esta pessoa não é mais ré neste processo. Atualize a página.', charge_not_found: 'Esta imputação não existe mais. Atualize a página.',
-  suspension_not_found: 'Esta suspensão não existe mais. Atualize a página.', prescription_incomplete: 'Falta dado para fechar a conta: complete a imputação antes de conferir.',
+  suspension_not_found: 'Esta suspensão não existe mais. Atualize a página.', charge_changed: 'Outra pessoa alterou esta imputação enquanto a tela estava aberta. Feche, confira o que mudou e refaça a sua alteração.',
+  prescription_incomplete: 'Falta dado para fechar a conta: complete a imputação antes de conferir.',
   permission_denied: 'Seu perfil não permite esta alteração.',
 };
 const failureText = (failure: unknown): string => {
@@ -52,7 +53,11 @@ export function ChargesBlock({ cnj, canEdit }: { cnj: string; canEdit: boolean }
       setOpen(null);
       // A etiqueta da lista, da ficha e do painel vem da mesma conta.
       await invalidateLaw('/processes');
-    } catch (failure) { setError(failureText(failure)); } finally { setSaving(false); }
+    } catch (failure) {
+      setError(failureText(failure));
+      // A lista atrás da janela passa a mostrar o que a outra pessoa gravou.
+      if (failure instanceof LawApiError && failure.code === 'charge_changed') await invalidateLaw(path);
+    } finally { setSaving(false); }
   }
   const show = (next: Open | null) => { setError(null); setOpen(next); };
 
@@ -69,7 +74,7 @@ export function ChargesBlock({ cnj, canEdit }: { cnj: string; canEdit: boolean }
           {person.charges.length === 0 && <p className="pd-help">Nenhuma imputação registrada.</p>}
           {person.charges.length > 0 && <ul>{person.charges.map((charge) => (
             <ChargeItem key={charge.id} charge={charge} canEdit={canEdit} canReview={canReview} saving={saving} onEdit={() => show({ kind: 'charge', person, charge })}
-              onReview={() => void send('POST', `${path}/${charge.id}/review`, {})} />
+              onReview={() => void send('POST', `${path}/${charge.id}/review`, { fingerprint: charge.fingerprint })} />
           ))}</ul>}
           {person.suspensions.length > 0 && (
             <ul className="pd-charge-suspensions" aria-label="Suspensões do prazo">
@@ -91,7 +96,7 @@ export function ChargesBlock({ cnj, canEdit }: { cnj: string; canEdit: boolean }
       ))}
       {open?.kind === 'charge' && (
         <ChargeDialog fullName={open.person.fullName} charge={open.charge} saving={saving} error={error} onClose={() => show(null)}
-          onSubmit={(input) => void (open.charge ? send('PUT', `${path}/${open.charge.id}`, input) : send('POST', path, { personId: open.person.personId, charge: input }))} />
+          onSubmit={(input) => void (open.charge ? send('PUT', `${path}/${open.charge.id}`, { version: open.charge.version, charge: input }) : send('POST', path, { personId: open.person.personId, charge: input }))} />
       )}
       {open?.kind === 'suspension' && (
         <SuspensionDialog fullName={open.person.fullName} item={open.suspension} saving={saving} error={error} onClose={() => show(null)}
@@ -109,7 +114,7 @@ function ChargeItem({ charge, canEdit, canReview, saving, onEdit, onReview }: { 
   const heinous = charge.heinous ?? charge.heinousSuggested;
   const sentence = charge.sentenceKind && [
     `Sentença ${LAW_SENTENCE_KIND_LABELS[charge.sentenceKind].toLowerCase()} de ${formatCivilDay(charge.sentenceOn!)}`,
-    charge.appliedDays !== null ? lawPenaltyText(charge.appliedDays) : null, charge.regime ? `regime ${LAW_SENTENCE_REGIME_LABELS[charge.regime].toLowerCase()}` : null,
+    charge.appealDecisionOn ? `acórdão de ${formatCivilDay(charge.appealDecisionOn)}` : null, charge.fineOnly ? 'só pena de multa' : charge.appliedDays !== null ? lawPenaltyText(charge.appliedDays) : null, charge.regime ? `regime ${LAW_SENTENCE_REGIME_LABELS[charge.regime].toLowerCase()}` : null,
   ].filter(Boolean).join(', ');
   return (
     <li className="pd-charge">

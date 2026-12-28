@@ -3,8 +3,7 @@
  * nomes já resolvidos, e devolve a frase, o assunto e, quando há, o antes e o depois. O motivo e a observação de um
  * afastamento nunca entram aqui: a auditoria só guarda quem se afasta e o período, e este módulo só lê esses campos.
  */
-import { LAW_CHARGE_CLOSE_REASON_LABELS, LAW_CHARGE_INCREASE_LABELS, LAW_CHARGE_STAGE_LABELS, LAW_CHARGE_SUSPENSION_REASON_LABELS, LAW_CHARGE_TERM_REASON_LABELS, LAW_CONFIDENTIALITY_LABELS,
-  LAW_HEINOUSNESS_LABELS, LAW_JUDICIAL_ACT_LABELS, LAW_SENTENCE_KIND_LABELS, LAW_SENTENCE_REGIME_LABELS, lawPenaltyText } from '@fokus/contracts';
+import { LAW_CONFIDENTIALITY_LABELS, LAW_JUDICIAL_ACT_LABELS } from '@fokus/contracts';
 export const AUDIT_TOPICS = ['access', 'profiles', 'substitutes', 'agenda', 'absences', 'policies', 'processes', 'people', 'expeditions', 'work',
   'messages', 'reports', 'initial_load'] as const;
 export type AuditTopic = (typeof AUDIT_TOPICS)[number];
@@ -91,17 +90,6 @@ const FIELDS: Record<string, string> = {
   origin: 'Origem', actedOn: 'Data do ato', kind: 'Tipo do ato',
   idle_attention: 'Primeiro alerta (dias)', idle_near: 'Perto do limite (dias)', idle_over: 'Limite da unidade (dias)', idle_official: 'Prazo do CNJ (dias)',
   prescription_last: 'Último aviso de prescrição (dias)', prescription_high: 'Prescrição em risco alto (dias)', prescription_medium: 'Prescrição em risco médio (dias)',
-  provision: 'Crime', crime: 'Crime', device: 'Dispositivo', manualMaxDays: 'Pena máxima informada', factOn: 'Data do fato', termOn: 'Termo inicial', termBasis: 'Motivo do termo inicial',
-  attempted: 'Tentativa', increase: 'Causa de aumento', decrease: 'Causa de diminuição', heinous: 'Hediondez', sexualViolenceAgainstWoman: 'Violência sexual contra a mulher',
-  imprescriptible: 'Imprescritível', receivedOn: 'Recebimento da denúncia', pronouncedOn: 'Pronúncia', pronouncementConfirmedOn: 'Confirmação da pronúncia',
-  expectedSentenceOn: 'Previsão da sentença', sentenceKind: 'Tipo da sentença', sentenceOn: 'Data da sentença', sentencePublishedOn: 'Publicação da sentença', appliedDays: 'Pena aplicada',
-  regime: 'Regime inicial', fineDays: 'Dias-multa', fineNumerator: 'Fração do dia-multa (numerador)', fineDenominator: 'Fração do dia-multa (denominador)',
-  finalForProsecutionOn: 'Trânsito para a acusação', finalOn: 'Trânsito em julgado', closure: 'Encerramento', startedOn: 'Início', endedOn: 'Fim', cause: 'Causa da suspensão',
-};
-/** Valores gravados em código, por campo. A etapa das tarefas tem nome próprio, que não está aqui e aparece como foi gravado. */
-const VALUE_LABELS: Record<string, Readonly<Record<string, string>>> = {
-  termBasis: LAW_CHARGE_TERM_REASON_LABELS, increase: LAW_CHARGE_INCREASE_LABELS, heinous: LAW_HEINOUSNESS_LABELS, stage: LAW_CHARGE_STAGE_LABELS, sentenceKind: LAW_SENTENCE_KIND_LABELS,
-  regime: LAW_SENTENCE_REGIME_LABELS, closure: LAW_CHARGE_CLOSE_REASON_LABELS, cause: LAW_CHARGE_SUSPENSION_REASON_LABELS,
 };
 
 const ORIGIN_LABELS: Record<string, string> = {
@@ -131,8 +119,6 @@ function fieldValue(field: string, value: unknown): string {
   }
   if (field === 'origin' && typeof value === 'string' && ORIGIN_LABELS[value]) return ORIGIN_LABELS[value]!;
   if (field === 'kind' && typeof value === 'string' && value in LAW_JUDICIAL_ACT_LABELS) return LAW_JUDICIAL_ACT_LABELS[value as keyof typeof LAW_JUDICIAL_ACT_LABELS];
-  if ((field === 'manualMaxDays' || field === 'appliedDays') && typeof value === 'number') return lawPenaltyText(value);
-  if (typeof value === 'string' && VALUE_LABELS[field]?.[value]) return VALUE_LABELS[field]![value]!;
   return readable(value);
 }
 
@@ -217,7 +203,8 @@ const PHRASES: Record<string, string> = {
 function genericAudit(action: string, resourceType: string, data: Record<string, unknown>, who: string): AuditText | null {
   const [topic] = topicsOf(action);
   if (!topic) return null;
-  if (PHRASES[action]) return { topic, text: `${who} ${PHRASES[action]}.`, changes: changesOf(data) };
+  // Imputação e suspensão: quem lê a auditoria pode não alcançar o processo, então crime, datas e pena ficam só no registro.
+  if (PHRASES[action]) return { topic, text: `${who} ${PHRASES[action]}.`, changes: action.startsWith('process.charge') ? [] : changesOf(data) };
   const last = action.split('.').at(-1) ?? '';
   const verb = VERBS[last] ?? 'registrou uma ação em';
   const object = action === 'process.content.accessed' ? 'um processo sigiloso' : RESOURCES[resourceType] ?? 'um registro';

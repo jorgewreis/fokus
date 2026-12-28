@@ -8,7 +8,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { todayInCourt } from '../../lib/dates';
 import { lawQuery } from '../../lib/law-query';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
-import { coherent, emptyCharge, inputOf, penaltyLine } from './prescription-model';
+import { coherent, emptyCharge, inputOf, isConvicted, penaltyLine } from './prescription-model';
 import { Modal } from './process-people-block';
 
 type Change = (patch: Partial<LawChargeInput>) => void;
@@ -25,13 +25,16 @@ export function ChargeDialog({ fullName, charge, saving, error, onSubmit, onClos
   const [draft, setDraft] = useState<LawChargeInput>(() => (charge ? inputOf(charge) : emptyCharge()));
   const change: Change = (patch) => setDraft((current) => ({ ...current, ...patch }));
   const today = todayInCourt();
-  const day = (label: string, field: { [K in keyof LawChargeInput]: LawChargeInput[K] extends string | null ? K : never }[keyof LawChargeInput], future = false) => (
-    <label>{label}<input type="date" max={future ? undefined : today} value={(draft[field] as string | null) ?? ''} onChange={(event) => change({ [field]: event.target.value || null })} /></label>
+  const day = (label: string, field: { [K in keyof LawChargeInput]: LawChargeInput[K] extends string | null ? K : never }[keyof LawChargeInput], future = false, required = false) => (
+    <label>{label}<input type="date" required={required} max={future ? undefined : today} value={(draft[field] as string | null) ?? ''} onChange={(event) => change({ [field]: event.target.value || null })} /></label>
   );
   const chosen = draft.provisionCode !== null || Boolean(draft.crime?.trim() && draft.device?.trim());
-  const convicted = draft.sentenceKind === 'conviction';
-  const adjusted = draft.termOn !== null || draft.increase !== null || draft.decrease !== null || draft.attempted || draft.heinous !== null || draft.sexualViolenceAgainstWoman || draft.imprescriptible
+  const convicted = isConvicted(draft);
+  const adjusted = draft.pronouncedOn !== null || draft.pronouncementConfirmedOn !== null || draft.termOn !== null || draft.increase !== null || draft.decrease !== null || draft.attempted || draft.heinous !== null || draft.sexualViolenceAgainstWoman || draft.imprescriptible
     || (draft.provisionCode !== null && draft.manualMaxDays !== null);
+  // A seção só abre sozinha ao entrar; depois, quem usa decide. Campo recusado dentro de uma fechada a abre, para o aviso do navegador aparecer.
+  const [adjusting, setAdjusting] = useState(adjusted);
+  const [sentencing, setSentencing] = useState(draft.sentenceKind !== null);
   const submit = (event: FormEvent) => { event.preventDefault(); if (chosen && !saving) onSubmit(coherent(draft)); };
 
   return (
@@ -45,7 +48,7 @@ export function ChargeDialog({ fullName, charge, saving, error, onSubmit, onClos
           <Choice label="Fase do processo" value={draft.stage} codes={LAW_CHARGE_STAGES} names={LAW_CHARGE_STAGE_LABELS} empty="Não informada" onChange={(stage) => change({ stage })} />
           {day('Previsão da sentença', 'expectedSentenceOn', true)}
         </Group>
-        <details open={adjusted || undefined}>
+        <details open={adjusting} onToggle={(event) => setAdjusting(event.currentTarget.open)} onInvalidCapture={() => setAdjusting(true)}>
           <summary>Ajustes da pena e do prazo</summary>
           <div className="pd-charge-grid">
             <Choice label="Hediondez" value={draft.heinous} codes={LAW_HEINOUSNESS} names={LAW_HEINOUSNESS_LABELS} empty="Conforme o catálogo" onChange={(heinous) => change({ heinous })} />
@@ -55,27 +58,28 @@ export function ChargeDialog({ fullName, charge, saving, error, onSubmit, onClos
             <Check label="Violência sexual contra a mulher" checked={draft.sexualViolenceAgainstWoman} onChange={(sexualViolenceAgainstWoman) => change({ sexualViolenceAgainstWoman })} />
             <Check label="Crime imprescritível" checked={draft.imprescriptible} onChange={(imprescriptible) => change({ imprescriptible })} />
             <Choice label="Contar de outra data, porque" value={draft.termReason} codes={LAW_CHARGE_TERM_REASONS} names={LAW_CHARGE_TERM_REASON_LABELS} empty="Conta da data do fato" onChange={(termReason) => change({ termReason })} />
-            {draft.termReason && day('Termo inicial', 'termOn')}
+            {draft.termReason && day('Termo inicial', 'termOn', false, true)}
             {day('Pronúncia (júri)', 'pronouncedOn')}
             {day('Confirmação da pronúncia', 'pronouncementConfirmedOn')}
           </div>
           {draft.provisionCode !== null && <PenaltyField legend="Pena máxima, se for diferente da do catálogo" value={draft.manualMaxDays} onChange={(manualMaxDays) => change({ manualMaxDays })} />}
           <p className="pd-help">O sistema já soma aumento e tentativa pela maior pena possível, como pede o cálculo da prescrição. Não some a continuidade delitiva nem o concurso de crimes.</p>
         </details>
-        <details open={draft.sentenceKind !== null || undefined}>
+        <details open={sentencing} onToggle={(event) => setSentencing(event.currentTarget.open)} onInvalidCapture={() => setSentencing(true)}>
           <summary>Sentença</summary>
           <div className="pd-charge-grid">
             <Choice label="Tipo" value={draft.sentenceKind} codes={LAW_SENTENCE_KINDS} names={LAW_SENTENCE_KIND_LABELS} empty="Ainda não há sentença" onChange={(sentenceKind) => change({ sentenceKind })} />
-            {draft.sentenceKind && <>{day('Data da sentença', 'sentenceOn')}{day('Publicação da sentença', 'sentencePublishedOn')}</>}
+            {draft.sentenceKind && <>{day('Data da sentença', 'sentenceOn', false, true)}{day('Publicação da sentença', 'sentencePublishedOn')}{day('Acórdão que condenou ou confirmou', 'appealDecisionOn')}</>}
             {convicted && <>
-              <Choice label="Regime inicial" value={draft.regime} codes={LAW_SENTENCE_REGIMES} names={LAW_SENTENCE_REGIME_LABELS} empty="Não informado" onChange={(regime) => change({ regime })} />
+              <Check label="Só pena de multa" checked={draft.fineOnly} onChange={(fineOnly) => change({ fineOnly })} />
+              {!draft.fineOnly && <Choice label="Regime inicial" value={draft.regime} codes={LAW_SENTENCE_REGIMES} names={LAW_SENTENCE_REGIME_LABELS} empty="Não informado" onChange={(regime) => change({ regime })} />}
               <NumberField label="Dias-multa" value={draft.fineDays} max={40000} onChange={(fineDays) => change({ fineDays })} />
               {draft.fineDays !== null && <FractionField draft={draft} change={change} />}
               {day('Trânsito para a acusação', 'finalForProsecutionOn')}
             </>}
             {draft.sentenceKind && day('Trânsito em julgado', 'finalOn')}
           </div>
-          {convicted && <PenaltyField legend="Pena aplicada, sem o acréscimo da continuidade" value={draft.appliedDays} onChange={(appliedDays) => change({ appliedDays })} />}
+          {convicted && !draft.fineOnly && <PenaltyField legend="Pena aplicada, sem o acréscimo da continuidade" value={draft.appliedDays} onChange={(appliedDays) => change({ appliedDays })} />}
         </details>
         {charge && <Choice label="Situação" value={draft.closeReason} codes={LAW_CHARGE_CLOSE_REASONS} names={LAW_CHARGE_CLOSE_REASON_LABELS} empty="Acompanhar a prescrição" onChange={(closeReason) => change({ closeReason })} />}
         {error && <p className="pd-error" role="alert">{error}</p>}

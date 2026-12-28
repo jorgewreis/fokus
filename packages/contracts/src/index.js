@@ -427,7 +427,11 @@ const chargeFields = {
   receivedOn: orNull(chargeDate), pronouncedOn: orNull(chargeDate), pronouncementConfirmedOn: orNull(chargeDate),
   stage: orNull(oneOf(LAW_CHARGE_STAGES)), expectedSentenceOn: orNull(chargeDate),
   sentenceKind: orNull(oneOf(LAW_SENTENCE_KINDS)), sentenceOn: orNull(chargeDate), sentencePublishedOn: orNull(chargeDate),
+  /** Acórdão que condenou ou confirmou a condenação: também interrompe o prazo (art. 117, IV; STJ, Tema 1.100). */
+  appealDecisionOn: orNull(chargeDate),
   appliedDays: orNull({ ...penaltyDaysSchema, minimum: 1 }), regime: orNull(oneOf(LAW_SENTENCE_REGIMES)),
+  /** Só pena de multa, dito por quem registra: dias-multa sem a pena de prisão podem ser esquecimento (art. 114, I). */
+  fineOnly: { type: 'boolean' },
   fineDays: orNull({ type: 'integer', minimum: 1, maximum: 40000 }),
   /** Valor do dia-multa em fração do salário mínimo da data do fato: entre 1/30 e 5 (Código Penal, art. 49, § 1º). */
   fineNumerator: orNull({ type: 'integer', minimum: 1, maximum: 5 }), fineDenominator: orNull({ type: 'integer', minimum: 1, maximum: 30 }),
@@ -438,6 +442,14 @@ export const LAW_CHARGE_FIELDS = Object.freeze(Object.keys(chargeFields));
 export const lawChargeInputSchema = { type: 'object', additionalProperties: false, required: [...LAW_CHARGE_FIELDS], properties: chargeFields };
 export const lawChargeCreateSchema = {
   type: 'object', additionalProperties: false, required: ['personId', 'charge'], properties: { personId: chargeText(64), charge: lawChargeInputSchema },
+};
+/** `version` é a que a tela leu: se outra pessoa gravou depois, a alteração é recusada em vez de apagar a dela. */
+export const lawChargeUpdateSchema = {
+  type: 'object', additionalProperties: false, required: ['version', 'charge'], properties: { version: chargeText(32), charge: lawChargeInputSchema },
+};
+/** Confere a conta que estava na tela, e não outra. */
+export const lawChargeReviewSchema = {
+  type: 'object', additionalProperties: false, required: ['fingerprint'], properties: { fingerprint: chargeText(64) },
 };
 export const lawChargeSuspensionInputSchema = {
   type: 'object', additionalProperties: false, required: ['startedOn', 'endedOn', 'reason'],
@@ -453,7 +465,7 @@ export const LAW_PRESCRIPTION_RISKS = Object.freeze(['low', 'medium', 'high']);
 export const LAW_PRESCRIPTION_RISK_LABELS = Object.freeze({ low: 'Risco baixo', medium: 'Risco médio', high: 'Risco alto' });
 /** Filtro do Acervo e contagem do painel: o réu e o crime em pior situação no processo. */
 export const LAW_PRESCRIPTION_FILTERS = Object.freeze(['expired', 'high', 'medium', 'low', 'suspended', 'incomplete']);
-export const LAW_PRESCRIPTION_MISSING = Object.freeze(['fact_date', 'penalty', 'received_date']);
+export const LAW_PRESCRIPTION_MISSING = Object.freeze(['fact_date', 'penalty', 'received_date', 'applied_penalty']);
 
 export const lawPrescriptionSchema = {
   type: 'object', additionalProperties: false,
@@ -484,13 +496,13 @@ export const lawChargeFineSchema = {
   },
 };
 export const lawChargeSchema = {
-  type: 'object', additionalProperties: false, required: ['id', ...LAW_CHARGE_FIELDS, 'title', 'reference', 'heinousSuggested', 'review', 'reviewedOn', 'prescription', 'fine'],
+  type: 'object', additionalProperties: false, required: ['id', ...LAW_CHARGE_FIELDS, 'title', 'reference', 'heinousSuggested', 'review', 'reviewedOn', 'version', 'fingerprint', 'prescription', 'fine'],
   properties: {
     id: chargeText(64), ...chargeFields, title: { type: 'string' },
     /** Lei e dispositivo, por extenso. */
     reference: { type: 'string' }, heinousSuggested: oneOf(LAW_HEINOUSNESS),
     /** `stale`: algo que muda a conta foi alterado depois da conferência. */
-    review: oneOf(['none', 'current', 'stale']), reviewedOn: orNull(chargeDate), prescription: lawPrescriptionSchema, fine: orNull(lawChargeFineSchema),
+    review: oneOf(['none', 'current', 'stale']), reviewedOn: orNull(chargeDate), version: chargeText(32), fingerprint: chargeText(64), prescription: lawPrescriptionSchema, fine: orNull(lawChargeFineSchema),
   },
 };
 export const lawProcessChargesSchema = {

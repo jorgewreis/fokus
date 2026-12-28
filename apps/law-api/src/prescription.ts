@@ -18,6 +18,11 @@ const LAW_12234 = '2010-05-06';
 const LAW_15160 = '2025-07-04';
 /** Lei nº 9.271/1996: antes dela, o art. 366 do CPP não suspendia a prescrição, e o fato anterior não é alcançado. */
 const LAW_9271 = '1996-06-17';
+/** Lei nº 12.650/2012: crime sexual contra criança ou adolescente conta dos 18 anos da vítima. Lei nº 14.344/2022: também o violento. */
+const LAW_12650 = '2012-05-18';
+const LAW_14344 = '2022-07-09';
+/** Lei nº 13.964/2019: suspensão durante recursos inadmissíveis aos Tribunais Superiores. */
+const LAW_13964 = '2020-01-23';
 const YEAR = 360;
 
 export type ChargeFacts = LawChargeInput;
@@ -37,11 +42,14 @@ const termText = (months: number) => {
   return [years ? `${years} ${years === 1 ? 'ano' : 'anos'}` : '', rest ? `${rest} meses` : ''].filter(Boolean).join(' e ');
 };
 
-/** O mesmo dia, `months` meses depois. Em mês mais curto, o último dia dele: 29/02 vence em 28/02. */
+/** O mesmo dia, `months` meses depois. Se o mês não o tem, o dia seguinte (Código Civil, art. 132, § 3º): 29/02 mais um ano é 01/03. */
 export function addCivilMonths(day: string, months: number): string {
   const [year, month, date] = day.split('-').map(Number) as [number, number, number];
-  const last = new Date(Date.UTC(year, month - 1 + months + 1, 0));
-  return new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), Math.min(date, last.getUTCDate()))).toISOString().slice(0, 10);
+  const target = new Date(Date.UTC(year, month - 1 + months, date));
+  const wanted = (((month - 1 + months) % 12) + 12) % 12;
+  // `Date` transborda para o mês seguinte: 31/02 vira 03/03. Vale o primeiro dia dele.
+  if (target.getUTCMonth() !== wanted) target.setUTCDate(1);
+  return target.toISOString().slice(0, 10);
 }
 /** O dia do começo inclui-se no cômputo (art. 10): oito anos contados de 05/08/2020 terminam em 04/08/2028. */
 const lastDayOf = (from: string, months: number) => addCivilDays(addCivilMonths(from, months), -1);
@@ -66,8 +74,8 @@ export function abstractPenalty(charge: ChargeFacts): Penalty {
   if (provision?.fixedTermYears) return { days: null, fixedMonths: provision.fixedTermYears * 12, steps: [{ label: 'Prazo próprio', value: `${provision.fixedTermYears} anos, fixado na própria lei` }], warnings };
   let days = charge.manualMaxDays;
   if (days !== null) steps.push({ label: 'Pena máxima informada', value: lawPenaltyText(days) });
-  else if (provision && charge.factOn) {
-    const applicable = applicableVersion(provision, charge.factOn);
+  else if (provision && governingDate(charge)) {
+    const applicable = applicableVersion(provision, governingDate(charge)!);
     if (applicable) {
       days = applicable.version.max;
       steps.push({ label: 'Pena máxima', value: `${lawPenaltyText(days)} (${provision.device}, ${applicable.version.by})` });
@@ -85,20 +93,34 @@ export function abstractPenalty(charge: ChargeFacts): Penalty {
   return { days, fixedMonths: null, steps, warnings };
 }
 
+/** Data que diz a lei aplicável: no crime permanente, a da cessação (Súmula 711 do STF). */
+export const governingDate = (charge: Pick<ChargeFacts, 'factOn' | 'termOn' | 'termReason'>): string | null => (charge.termReason === 'permanent' && charge.termOn ? charge.termOn : charge.factOn);
+/** Primeira decisão que condenou: a sentença ou, na absolvição reformada, o acórdão. */
+const convictedOn = (charge: ChargeFacts) => (charge.sentenceKind === 'conviction' ? charge.sentenceOn : charge.appealDecisionOn);
+const seventyOn = (birthDate: string) => addCivilMonths(birthDate, 70 * 12);
+const ageExempt = (charge: ChargeFacts) => charge.sexualViolenceAgainstWoman && governingDate(charge)! >= LAW_15160;
+
 /** Idade que reduz o prazo pela metade (art. 115), com o motivo. Nula quando não reduz ou quando não há nascimento. */
 function ageReduction(charge: ChargeFacts, context: PrescriptionContext): string | null {
-  if (!context.birthDate || !charge.factOn) return null;
-  if (charge.sexualViolenceAgainstWoman && charge.factOn >= LAW_15160) return null;
-  if (charge.factOn < addCivilMonths(context.birthDate, 21 * 12)) return 'o réu tinha menos de 21 anos na data do fato';
-  // Sem sentença, vale a idade de hoje: quem já tem 70 anos os terá na data dela.
-  const at = charge.sentenceOn ?? context.today;
-  return at >= addCivilMonths(context.birthDate, 70 * 12) ? `o réu ${charge.sentenceOn ? 'tinha 70 anos ou mais na data da sentença' : 'já completou 70 anos'}` : null;
+  if (!context.birthDate || ageExempt(charge)) return null;
+  if (governingDate(charge)! < addCivilMonths(context.birthDate, 21 * 12)) return 'o réu tinha menos de 21 anos na data do fato';
+  // Sem condenação, vale a idade de hoje: quem já tem 70 anos os terá na data dela.
+  const convicted = convictedOn(charge);
+  return (convicted ?? context.today) >= seventyOn(context.birthDate) ? `o réu ${convicted ? 'tinha 70 anos ou mais na data da condenação' : 'já completou 70 anos'}` : null;
 }
+
+/** Causa de suspensão criada depois do fato e mais grave para o réu não o alcança. */
+const ignoredSuspension = (charge: ChargeFacts, item: Suspension): string | null => {
+  const on = governingDate(charge)!;
+  if (item.reason === 'absent_defendant' && on < LAW_9271) return `A suspensão do art. 366 do CPP não conta: o fato é anterior a ${br(LAW_9271)}, quando a Lei nº 9.271/1996 a criou.`;
+  if (item.reason === 'appeals' && on < LAW_13964) return `A suspensão por recurso inadmissível não conta: o fato é anterior a ${br(LAW_13964)}, quando a Lei nº 13.964/2019 a criou.`;
+  return null;
+};
 
 type Period = { start: string; end: string | null };
 /** Suspensões que contam para o prazo, sem sobreposição. A do art. 366 termina, no máximo, ao fim do prazo do art. 109 (Súmula 415 do STJ). */
 function effectiveSuspensions(charge: ChargeFacts, suspensions: readonly Suspension[], months: number): Period[] {
-  const periods = suspensions.filter((item) => item.reason !== 'absent_defendant' || !charge.factOn || charge.factOn >= LAW_9271).map((item): Period => {
+  const periods = suspensions.filter((item) => !ignoredSuspension(charge, item)).map((item): Period => {
     if (item.reason !== 'absent_defendant') return { start: item.startedOn, end: item.endedOn };
     const cap = addCivilMonths(item.startedOn, months);
     return { start: item.startedOn, end: item.endedOn && item.endedOn < cap ? item.endedOn : cap };
@@ -130,6 +152,7 @@ function interruptions(charge: ChargeFacts): Mark[] {
   return [
     { on: charge.receivedOn, label: 'recebimento da denúncia' }, { on: charge.pronouncedOn, label: 'pronúncia' }, { on: charge.pronouncementConfirmedOn, label: 'decisão que confirmou a pronúncia' },
     { on: charge.sentenceKind === 'conviction' ? charge.sentencePublishedOn : null, label: 'publicação da sentença condenatória' },
+    { on: charge.appealDecisionOn, label: 'publicação do acórdão condenatório' },
   ].filter((mark): mark is Mark => mark.on !== null).sort((a, b) => a.on.localeCompare(b.on));
 }
 
@@ -158,50 +181,63 @@ export function riskOf(charge: ChargeFacts, left: number, limitOn: string, conte
 const blank: LawPrescription = { state: 'closed', limitOn: null, risk: null, reasons: [], missing: [], warnings: [], suspendedOn: null, remainingDays: null, steps: [] };
 
 export function prescriptionOf(charge: ChargeFacts, context: PrescriptionContext): LawPrescription {
-  const { today, limits } = context;
+  const { today } = context;
   if (charge.closeReason) return { ...blank, reasons: ['Imputação encerrada'] };
   if (charge.imprescriptible) return { ...blank, state: 'imprescriptible', reasons: ['Crime imprescritível (Constituição, art. 5º, XLII e XLIV)'] };
 
+  if (charge.finalOn && charge.sentenceKind !== 'conviction' && !charge.appealDecisionOn) return { ...blank, reasons: ['Trânsito em julgado sem condenação'] };
+
   const penalty = abstractPenalty(charge);
   const { steps, warnings } = penalty;
-  const start = charge.termOn ?? charge.factOn;
-  const missing: LawPrescriptionMissing[] = [...(charge.factOn ? [] : ['fact_date' as const]), ...(penalty.days === null && penalty.fixedMonths === null ? ['penalty' as const] : [])];
-  if (!charge.factOn || !start || missing.length > 0) return { ...blank, state: 'incomplete', missing, warnings, steps };
+  const law = governingDate(charge);
+  const missing: LawPrescriptionMissing[] = [...(law ? [] : ['fact_date' as const]), ...(penalty.days === null && penalty.fixedMonths === null ? ['penalty' as const] : [])];
+  if (!charge.factOn || !law || missing.length > 0) return { ...blank, state: 'incomplete', missing, warnings, steps };
 
   const reduction = ageReduction(charge, context);
   const half = (months: number) => (reduction ? months / 2 : months);
-  const abstract = penalty.fixedMonths === null ? termMonthsOf(penalty.days!, charge.factOn) : { months: penalty.fixedMonths, item: null };
+  const abstract = penalty.fixedMonths === null ? termMonthsOf(penalty.days!, law) : { months: penalty.fixedMonths, item: null };
   steps.push({ label: 'Prazo', value: `${termText(abstract.months)}${abstract.item ? ` (Código Penal, art. 109, ${abstract.item})` : ''}` });
   if (reduction) steps.push({ label: 'Redução pela idade', value: `${termText(half(abstract.months))}: ${reduction} (art. 115)` });
   if (!context.birthDate && !context.legalPerson) warnings.push('Sem a data de nascimento do réu, não se sabe se o prazo cai pela metade (art. 115). Cadastre-a para fechar a conta.');
+  for (const item of context.suspensions) { const ignored = ignoredSuspension(charge, item); if (ignored) warnings.push(ignored); }
 
   // Pena aplicada: rege o prazo quando não cabe mais aumentá-la (art. 110, § 1º). Só multa aplicada: dois anos (art. 114, I).
-  const settled = charge.sentenceKind === 'conviction' && Boolean(charge.finalForProsecutionOn ?? charge.finalOn);
+  const settled = convictedOn(charge) !== null && Boolean(charge.finalForProsecutionOn ?? charge.finalOn);
   let applied: { months: number; text: string } | null = null;
   if (settled && penalty.fixedMonths === null) {
-    if (charge.appliedDays !== null) { const term = termMonthsOf(charge.appliedDays, charge.factOn); applied = { months: term.months, text: `pena aplicada de ${lawPenaltyText(charge.appliedDays)} (art. 110, § 1º, e art. 109, ${term.item})` }; }
-    else if (charge.fineDays !== null) applied = { months: 24, text: 'só pena de multa (art. 114, I)' };
-    else warnings.push('Sentença definitiva para a acusação sem a pena aplicada: a conta segue pela pena máxima.');
+    if (charge.appliedDays !== null) { const term = termMonthsOf(charge.appliedDays, law); applied = { months: term.months, text: `pena aplicada de ${lawPenaltyText(charge.appliedDays)} (art. 110, § 1º, e art. 109, ${term.item})` }; }
+    else if (charge.fineOnly) applied = { months: 24, text: 'só pena de multa (art. 114, I)' };
   }
   if (applied) steps.push({ label: 'Prazo pela pena aplicada', value: `${termText(half(applied.months))}: ${applied.text}` });
   if (charge.sentenceKind === 'conviction' && !charge.sentencePublishedOn) warnings.push('A sentença condenatória só interrompe o prazo na data da publicação: informe-a.');
 
-  const marks: Mark[] = [{ on: start, label: charge.termOn ? 'termo inicial informado' : 'data do fato' }, ...interruptions(charge)];
+  // A regra dos 18 anos da vítima não alcança fato anterior à lei que a criou.
+  const lateStart = charge.termReason === 'victim_adult' && charge.factOn < LAW_12650;
+  if (lateStart) warnings.push(`A contagem a partir dos 18 anos da vítima não vale para fato anterior a ${br(LAW_12650)} (Lei nº 12.650/2012): a conta segue da data do fato.`);
+  else if (charge.termReason === 'victim_adult' && charge.factOn < LAW_14344) warnings.push(`Para fato anterior a ${br(LAW_14344)}, a contagem a partir dos 18 anos da vítima só vale em crime sexual (Leis nº 12.650/2012 e nº 14.344/2022): confira.`);
+  const informed = charge.termOn !== null && !lateStart;
+  const start = informed ? charge.termOn! : charge.factOn;
+  const interrupted = interruptions(charge);
+  // Ação proposta antes do termo inicial informado: o prazo só começa no primeiro marco.
+  const marks: Mark[] = interrupted[0] && start > interrupted[0].on ? interrupted : [{ on: start, label: informed ? 'termo inicial informado' : 'data do fato' }, ...interrupted];
   const periods = effectiveSuspensions(charge, context.suspensions, half(abstract.months));
   // Intervalos já encerrados: o prazo pode ter vencido entre dois marcos, inclusive pela pena aplicada (prescrição retroativa).
   for (const [index, mark] of marks.entries()) {
     const next = marks[index + 1];
     if (!next) break;
-    const beforeCharge = index === 0;
-    const terms = [half(abstract.months), ...(applied && (!beforeCharge || charge.factOn < LAW_12234) ? [half(applied.months)] : [])];
+    const beforeCharge = mark.on < (charge.receivedOn ?? '') || (index === 0 && !charge.receivedOn);
+    const terms = [half(abstract.months), ...(applied && (!beforeCharge || law < LAW_12234) ? [half(applied.months)] : [])];
     const { limit, open } = limitFrom(mark.on, Math.min(...terms), periods);
     if (!open && limit < next.on) {
+      // Sem o recebimento da denúncia, o intervalo longo mostra que falta um marco, e não que o prazo venceu.
+      if (index === 0 && !charge.receivedOn) return { ...blank, state: 'incomplete', missing: ['received_date'], warnings, steps, reasons: [`O prazo teria terminado antes de ${next.label}: informe o recebimento da denúncia`] };
       const retroactive = terms.length > 1 && limitFrom(mark.on, terms[0]!, periods).limit >= next.on;
       steps.push({ label: 'Intervalo vencido', value: `de ${br(mark.on)} (${mark.label}) a ${br(next.on)} (${next.label}), com o prazo terminando em ${br(limit)}` });
       return { ...blank, state: 'expired', limitOn: limit, warnings, steps,
         reasons: [`O prazo teria vencido em ${br(limit)}, antes de ${next.label}${retroactive ? ', pela pena aplicada' : ''}: conferir`] };
     }
   }
+  if (settled && !applied && penalty.fixedMonths === null) return { ...blank, state: 'incomplete', missing: ['applied_penalty'], warnings, steps, reasons: ['A sentença já é definitiva para a acusação, e o prazo passa a seguir a pena aplicada'] };
   if (charge.finalOn) return { ...blank, warnings, steps, reasons: ['Trânsito em julgado: a pretensão punitiva terminou, e a prescrição da execução é controlada no juízo dela'] };
 
   const from = marks.at(-1)!;
@@ -225,7 +261,21 @@ export function prescriptionOf(charge: ChargeFacts, context: PrescriptionContext
   if (!charge.receivedOn) warnings.push('Sem o recebimento da denúncia, a contagem segue da data do fato.');
   const paused = periods.find((period) => period.start <= today && period.end !== null && today < period.end);
   if (paused) return { ...blank, state: 'suspended', limitOn: limit, warnings, steps, suspendedOn: paused.start, remainingDays: left, reasons: [`Prazo suspenso, com retomada em ${br(paused.end!)}`] };
-  return { ...blank, state: 'running', limitOn: limit, warnings, steps, remainingDays: left, ...riskOf(charge, left, limit, { ...context, limits }) };
+  // Quem faz 70 anos antes da condenação passa ao prazo pela metade de um dia para o outro: o prazo útil é o que resta até lá.
+  const seventy = context.birthDate && !reduction && !ageExempt(charge) && convictedOn(charge) === null ? seventyOn(context.birthDate) : null;
+  if (seventy && seventy <= limit) {
+    const halved = limitFrom(from.on, months / 2, periods).limit;
+    const useful = halved < seventy ? addCivilDays(seventy, -1) : halved;
+    const note = `O réu faz 70 anos em ${br(seventy)}. Sem condenação até lá, o prazo cai pela metade e termina em ${br(halved)} (art. 115)`;
+    if (charge.expectedSentenceOn && charge.expectedSentenceOn >= today && charge.expectedSentenceOn < seventy) warnings.push(`${note}. A sentença está prevista para antes.`);
+    else {
+      steps.push({ label: 'Aos 70 anos do réu', value: `prazo pela metade a partir de ${br(seventy)}, com fim em ${br(halved)}; data útil para a condenação: ${br(useful)}` });
+      const usefulLeft = civilDaysBetween(today, useful);
+      const { risk, reasons } = riskOf(charge, usefulLeft, useful, context);
+      return { ...blank, state: 'running', limitOn: useful, warnings, steps, remainingDays: usefulLeft, risk, reasons: [...reasons, note] };
+    }
+  }
+  return { ...blank, state: 'running', limitOn: limit, warnings, steps, remainingDays: left, ...riskOf(charge, left, limit, context) };
 }
 
 /** Impressão do que forma a conta. Enquanto for a mesma, a conferência humana continua valendo; o passar dos dias não a altera. */

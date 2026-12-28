@@ -493,13 +493,14 @@ export async function idleContext(pool: Pool, tenant: { organizationId: string; 
   return { limits, tree, zone, today: zonedDay(now, zone) };
 }
 
-/** O tempo parado de um processo, para o risco de prescrição na ficha dele. */
-export async function idleOfProcess(pool: Pool, tenant: { organizationId: string; unitId: string }, processId: string): Promise<LawProcessIdle | null> {
-  const [[rows], context] = await Promise.all([pool.execute<Array<RowDataPacket & { manualSituation: string | null; datajudEntries: unknown } & JudicialActColumns>>(`
-    SELECT p.manual_situation AS manualSituation, (SELECT c.result_entries FROM law_court_consultations c WHERE c.organization_id = p.organization_id
+/** O tempo parado de cada processo dado, para o risco de prescrição na ficha e nos avisos. */
+export async function idlesOf(pool: Pool, tenant: { organizationId: string; unitId: string }, processIds: readonly string[]): Promise<Map<string, LawProcessIdle>> {
+  if (processIds.length === 0) return new Map();
+  const [[rows], context] = await Promise.all([pool.execute<Array<RowDataPacket & { processId: string; manualSituation: string | null; datajudEntries: unknown } & JudicialActColumns>>(`
+    SELECT p.process_id AS processId, p.manual_situation AS manualSituation, (SELECT c.result_entries FROM law_court_consultations c WHERE c.organization_id = p.organization_id
       AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud' AND c.status = 'done') AS datajudEntries, ${JUDICIAL_ACT_SQL}
-    FROM law_processes p ${JUDICIAL_ACT_JOIN} WHERE p.organization_id = ? AND p.unit_id = ? AND p.process_id = ?`, [tenant.organizationId, tenant.unitId, processId]), idleContext(pool, tenant)]);
-  return rows[0] ? processIdle(rows[0], context) : null;
+    FROM law_processes p ${JUDICIAL_ACT_JOIN} WHERE p.organization_id = ? AND p.unit_id = ? AND p.process_id IN (${processIds.map(() => '?').join(', ')})`, [tenant.organizationId, tenant.unitId, ...processIds]), idleContext(pool, tenant)]);
+  return new Map(rows.map((row) => [row.processId, processIdle(row, context)]));
 }
 
 /** Linha mínima do painel: o que basta para contar, sem os dados de cada processo. */

@@ -332,7 +332,7 @@ export type LawChargeSuspensionReason = 'absent_defendant' | 'conditional_suspen
 export type LawPrescriptionState = 'running' | 'suspended' | 'expired' | 'incomplete' | 'imprescriptible' | 'closed';
 export type LawPrescriptionRisk = 'low' | 'medium' | 'high';
 export type LawPrescriptionFilter = 'expired' | 'high' | 'medium' | 'low' | 'suspended' | 'incomplete';
-export type LawPrescriptionMissing = 'fact_date' | 'penalty' | 'received_date';
+export type LawPrescriptionMissing = 'fact_date' | 'penalty' | 'received_date' | 'applied_penalty';
 export declare const LAW_PENALTY_KINDS: readonly LawPenaltyKind[];
 export declare const LAW_PENALTY_KIND_LABELS: Readonly<Record<LawPenaltyKind, string>>;
 export declare const LAW_HEINOUSNESS: readonly LawHeinousness[];
@@ -376,12 +376,14 @@ export interface LawChargeInput {
   heinous: LawHeinousness | null; sexualViolenceAgainstWoman: boolean; imprescriptible: boolean;
   receivedOn: string | null; pronouncedOn: string | null; pronouncementConfirmedOn: string | null;
   stage: LawChargeStage | null; expectedSentenceOn: string | null;
-  sentenceKind: LawSentenceKind | null; sentenceOn: string | null; sentencePublishedOn: string | null;
+  sentenceKind: LawSentenceKind | null; sentenceOn: string | null; sentencePublishedOn: string | null; appealDecisionOn: string | null;
   appliedDays: number | null; regime: LawSentenceRegime | null;
-  fineDays: number | null; fineNumerator: number | null; fineDenominator: number | null;
+  fineOnly: boolean; fineDays: number | null; fineNumerator: number | null; fineDenominator: number | null;
   finalForProsecutionOn: string | null; finalOn: string | null; closeReason: LawChargeCloseReason | null;
 }
 export declare const LAW_CHARGE_FIELDS: readonly (keyof LawChargeInput)[];
+export interface LawChargeUpdate { version: string; charge: LawChargeInput }
+export interface LawChargeReview { fingerprint: string }
 export interface LawChargeCreate { personId: string; charge: LawChargeInput }
 export interface LawChargeSuspensionInput { startedOn: string; endedOn: string | null; reason: LawChargeSuspensionReason }
 export interface LawChargeSuspensionCreate { personId: string; suspension: LawChargeSuspensionInput }
@@ -395,7 +397,7 @@ export interface LawProcessPrescription {
 }
 export interface LawChargeFine { amountCents: number | null; wageCents: number | null; wageFrom: string | null; wageBy: string | null; missing: ('fact_date' | 'fraction' | 'wage')[] }
 export interface LawCharge extends LawChargeInput {
-  id: string; title: string; reference: string; heinousSuggested: LawHeinousness; review: 'none' | 'current' | 'stale'; reviewedOn: string | null; prescription: LawPrescription; fine: LawChargeFine | null;
+  id: string; title: string; reference: string; heinousSuggested: LawHeinousness; review: 'none' | 'current' | 'stale'; reviewedOn: string | null; version: string; fingerprint: string; prescription: LawPrescription; fine: LawChargeFine | null;
 }
 export interface LawProcessCharges {
   defendants: { personId: string; fullName: string; hasBirthDate: boolean; charges: LawCharge[]; suspensions: (LawChargeSuspensionInput & { id: string })[] }[];
@@ -404,6 +406,8 @@ export declare const lawPenalProvisionSchema: Record<string, unknown>;
 export declare const lawPenalProvisionListSchema: Record<string, unknown>;
 export declare const lawChargeInputSchema: Record<string, unknown>;
 export declare const lawChargeCreateSchema: Record<string, unknown>;
+export declare const lawChargeUpdateSchema: Record<string, unknown>;
+export declare const lawChargeReviewSchema: Record<string, unknown>;
 export declare const lawChargeSuspensionInputSchema: Record<string, unknown>;
 export declare const lawChargeSuspensionCreateSchema: Record<string, unknown>;
 export declare const lawPrescriptionSchema: Record<string, unknown>;

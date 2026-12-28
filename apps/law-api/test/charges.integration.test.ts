@@ -3,7 +3,7 @@ import type { LawChargeInput } from '@fokus/contracts';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuthorizationService } from '../src/authorization.js';
-import { ChargeDataError, ChargeDefendantNotFoundError, ChargeNotFoundError, ChargeReviewIncompleteError, ChargeService, ChargeSuspensionNotFoundError } from '../src/charges.js';
+import { ChargeChangedError, ChargeDataError, ChargeDefendantNotFoundError, ChargeNotFoundError, ChargeReviewIncompleteError, ChargeService, ChargeSuspensionNotFoundError } from '../src/charges.js';
 import { createLawDatabase } from '../src/database.js';
 import { recordJudicialAct } from '../src/idle-processes.js';
 import { PeopleService, PersonHasLinksError } from '../src/people.js';
@@ -34,7 +34,7 @@ const secret = 's'.repeat(64);
 const empty: LawChargeInput = {
   provisionCode: null, crime: null, device: null, manualMaxDays: null, factOn: null, termOn: null, termReason: null, attempted: false, increase: null, decrease: null, heinous: null,
   sexualViolenceAgainstWoman: false, imprescriptible: false, receivedOn: null, pronouncedOn: null, pronouncementConfirmedOn: null, stage: null, expectedSentenceOn: null, sentenceKind: null,
-  sentenceOn: null, sentencePublishedOn: null, appliedDays: null, regime: null, fineDays: null, fineNumerator: null, fineDenominator: null, finalForProsecutionOn: null, finalOn: null, closeReason: null,
+  sentenceOn: null, sentencePublishedOn: null, appealDecisionOn: null, appliedDays: null, regime: null, fineOnly: false, fineDays: null, fineNumerator: null, fineDenominator: null, finalForProsecutionOn: null, finalOn: null, closeReason: null,
 };
 
 integration('imputações e prescrição', { timeout: 60_000 }, () => {
@@ -47,6 +47,8 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
     const receivedOn = addCivilDays(addCivilMonths(addCivilDays(today, left), -96), 1);
     return { ...empty, provisionCode: 'cp-155', factOn: addCivilDays(receivedOn, -30), receivedOn, ...more };
   };
+  /** Altera como a tela: com a versão que acabou de ler. */
+  const update = async (cnj: string, name: string, id: string, charge: LawChargeInput) => charges.update(lead, ids[cnj]!, id, { version: (await of(cnj, name))!.charges.find((item) => item.id === id)!.version, charge });
   const listed = async (prescription: 'expired' | 'high' | 'medium' | 'low' | 'suspended' | 'incomplete', session = lead, role: 'lead' | 'server' = 'lead') =>
     (await lists.list(session, role, { limit: 50, prescription })).processes.map((item) => item.cnj);
 
@@ -89,15 +91,19 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
 
   it('a conferência vale até a conta mudar, e conta incompleta não se confere', async () => {
     const id = (await of(a, 'Ana Fictícia'))!.charges[0]!.id;
-    await charges.review(lead, ids[a]!, id);
+    const seen = (await of(a, 'Ana Fictícia'))!.charges[0]!;
+    await charges.review(lead, ids[a]!, id, seen.fingerprint);
     expect((await of(a, 'Ana Fictícia'))!.charges[0]).toMatchObject({ review: 'current', reviewedOn: today });
     await charges.addSuspension(lead, ids[a]!, { personId: ids['Ana Fictícia']!, suspension: { startedOn: addCivilDays(today, -40), endedOn: addCivilDays(today, -10), reason: 'conditional_suspension' } });
     expect((await of(a, 'Ana Fictícia'))!.charges[0]).toMatchObject({ review: 'stale', prescription: { remainingDays: 730 } });
     // A suspensão é de um réu só: a do outro segue igual.
     expect((await of(a, 'Bruno Fictício'))!.charges[0]!.prescription.remainingDays).toBe(100);
-    await charges.update(lead, ids[a]!, id, theft(700, { factOn: null }));
-    await expect(charges.review(lead, ids[a]!, id)).rejects.toBeInstanceOf(ChargeReviewIncompleteError);
-    await charges.update(lead, ids[a]!, id, theft(700));
+    // A conta da tela não é mais esta, e a versão lida antes da conferência também envelheceu.
+    await expect(charges.review(lead, ids[a]!, id, seen.fingerprint)).rejects.toBeInstanceOf(ChargeChangedError);
+    await expect(charges.update(lead, ids[a]!, id, { version: seen.version, charge: theft(700) })).rejects.toBeInstanceOf(ChargeChangedError);
+    await update(a, 'Ana Fictícia', id, theft(700, { factOn: null }));
+    await expect(charges.review(lead, ids[a]!, id, (await of(a, 'Ana Fictícia'))!.charges[0]!.fingerprint)).rejects.toBeInstanceOf(ChargeReviewIncompleteError);
+    await update(a, 'Ana Fictícia', id, theft(700));
   });
 
   it('corrige e apaga a suspensão, com o valor anterior na auditoria', async () => {
@@ -115,14 +121,14 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
     const id = (await of(a, 'Ana Fictícia'))!.charges[0]!.id;
     await expect(charges.create(lead, ids[a]!, { personId: ids['Caio Fictício']!, charge: theft(100) })).rejects.toBeInstanceOf(ChargeDefendantNotFoundError);
     await expect(charges.create(lead, ids[a]!, { personId: ids['Ana Fictícia']!, charge: theft(100, { factOn: today }) })).rejects.toBeInstanceOf(ChargeDataError);
-    await expect(charges.update(lead, ids[b]!, id, theft(100))).rejects.toBeInstanceOf(ChargeNotFoundError);
-    await expect(charges.update(other, ids[a]!, id, theft(100))).rejects.toBeInstanceOf(ChargeNotFoundError);
+    await expect(charges.update(lead, ids[b]!, id, { version: '1', charge: theft(100) })).rejects.toBeInstanceOf(ChargeNotFoundError);
+    await expect(charges.update(other, ids[a]!, id, { version: '1', charge: theft(100) })).rejects.toBeInstanceOf(ChargeNotFoundError);
     expect((await charges.read(other, ids[a]!)).defendants).toEqual([]);
   });
 
   it('grava e devolve a sentença e o valor da multa, que a Guia vai ler', async () => {
     const id = (await of(b, 'Ana Fictícia'))!.charges[0]!.id;
-    await charges.update(lead, ids[b]!, id, { ...empty, provisionCode: 'drogas-33', factOn: '2020-02-01', receivedOn: '2020-06-01', sentenceKind: 'conviction', sentenceOn: '2021-03-01', sentencePublishedOn: '2021-03-02',
+    await update(b, 'Ana Fictícia', id, { ...empty, provisionCode: 'drogas-33', factOn: '2020-02-01', receivedOn: '2020-06-01', sentenceKind: 'conviction', sentenceOn: '2021-03-01', sentencePublishedOn: '2021-03-02',
       appliedDays: 1995, regime: 'semi_open', fineDays: 500, fineNumerator: 1, fineDenominator: 30, finalForProsecutionOn: '2021-04-01' });
     expect((await of(b, 'Ana Fictícia'))!.charges[0]).toMatchObject({ appliedDays: 1995, regime: 'semi_open', heinous: null, heinousSuggested: 'equivalent', fine: { amountCents: 1_741_666, wageCents: 104_500 }, prescription: { limitOn: '2033-03-01' } });
   });
@@ -132,6 +138,10 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
     const zone = await unitTimeZones(pool).zoneOf(tenant);
     expect(await notifier.runInZone(zone)).toBeGreaterThan(0);
     expect(await notifier.runInZone(zone)).toBe(0);
+    // O prazo vencido de um réu não cala o aviso do outro, no mesmo processo.
+    await charges.create(lead, ids[a]!, { personId: ids['Ana Fictícia']!, charge: theft(-5) });
+    await charges.create(lead, ids[a]!, { personId: ids['Bruno Fictício']!, charge: theft(60) });
+    expect(await notifier.runInZone(zone)).toBeGreaterThanOrEqual(2);
     const [rows] = await pool.execute<Array<RowDataPacket & { title: string; processId: string; subject: string; link: string }>>("SELECT title, process_id AS processId, recipient_subject AS subject, link FROM law_system_notices WHERE notice_type = 'prescription'");
     expect(new Set(rows.map((row) => row.processId))).toEqual(new Set([ids[a], ids[hidden]]));
     expect(rows.map((row) => row.subject)).not.toContain('server-synthetic');
@@ -150,11 +160,10 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
     const merges = new PersonMergeService(pool, secret);
     ids['Bruno Repetido'] = (await people.create(lead, { nature: 'natural', fullName: 'Bruno Repetido' } as never)).id;
     const merge = await merges.merge(lead, ids['Bruno Repetido']!, { absorbedId: ids['Bruno Fictício']!, reason: 'Cadastro repetido' });
-    expect(merge.moved).toMatchObject({ charges: 1 });
-    expect((await of(a, 'Bruno Repetido'))!.charges).toHaveLength(1);
+    expect(merge.moved).toMatchObject({ charges: 2 });
+    expect((await of(a, 'Bruno Repetido'))!.charges).toHaveLength(2);
     await merges.undo(lead, merge.id);
-    const [charge] = (await of(a, 'Bruno Fictício'))!.charges;
-    await charges.update(lead, ids[a]!, charge!.id, theft(100, { closeReason: 'dismissed' }));
+    for (const charge of (await of(a, 'Bruno Fictício'))!.charges) await update(a, 'Bruno Fictício', charge.id, theft(100, { closeReason: 'dismissed' }));
     expect(await listed('high')).toEqual([hidden]);
     await links.unlink(lead, ids[a]!, ids['Bruno Fictício']!);
     await expect(people.remove(lead, ids['Bruno Fictício']!)).rejects.toBeInstanceOf(PersonHasLinksError);

@@ -17,11 +17,11 @@ const theft = {
 };
 const input = {
   provisionCode: 'cp-155', crime: null, device: null, manualMaxDays: null, factOn: '2020-03-10', termOn: null, termReason: null, attempted: false, increase: null, decrease: null, heinous: null, sexualViolenceAgainstWoman: false,
-  imprescriptible: false, receivedOn: '2020-08-05', pronouncedOn: null, pronouncementConfirmedOn: null, stage: 'instruction', expectedSentenceOn: null, sentenceKind: null, sentenceOn: null, sentencePublishedOn: null, appliedDays: null,
+  imprescriptible: false, receivedOn: '2020-08-05', pronouncedOn: null, pronouncementConfirmedOn: null, stage: 'instruction', expectedSentenceOn: null, sentenceKind: null, sentenceOn: null, sentencePublishedOn: null, appealDecisionOn: null, fineOnly: false, appliedDays: null,
   regime: null, fineDays: null, fineNumerator: null, fineDenominator: null, finalForProsecutionOn: null, finalOn: null, closeReason: null,
 };
 const charge = {
-  id: 'c1', ...input, title: 'Furto simples', reference: 'Código Penal, art. 155, caput', heinousSuggested: 'none', review: 'none', reviewedOn: null, fine: null,
+  id: 'c1', ...input, title: 'Furto simples', reference: 'Código Penal, art. 155, caput', heinousSuggested: 'none', review: 'none', reviewedOn: null, version: '1', fingerprint: 'f1', fine: null,
   prescription: { state: 'running', limitOn: '2028-08-04', risk: 'low', reasons: ['Faltam 585 dias'], missing: [], warnings: [], suspendedOn: null, remainingDays: 585,
     steps: [{ label: 'Prazo', value: '8 anos (Código Penal, art. 109, IV)' }, { label: 'Contagem desde', value: '05/08/2020 (recebimento da denúncia)' }] },
 };
@@ -86,7 +86,7 @@ test('o aviso abre a aba com a conta aberta, e a chefia a confere', async ({ pag
   await expect(page.getByText(/prescrit[oa]\b/i)).toHaveCount(0);
   await block(page).getByRole('button', { name: 'Conferi a conta' }).click();
   await expect(block(page)).toContainText('Conta conferida em 28/12/2026.');
-  expect(calls.some((call) => call.key === `POST ${path(1)}/charges/c1/review`)).toBe(true);
+  expect(calls.find((call) => call.key === `POST ${path(1)}/charges/c1/review`)?.body).toEqual({ fingerprint: 'f1' });
 });
 
 test('quem só lê vê a conta, sem alterar nem conferir', async ({ page }) => {
@@ -134,6 +134,24 @@ test('dado recusado: a tela diz o campo e guarda o que foi digitado', async ({ p
   await form.getByRole('button', { name: 'Salvar' }).click();
   await expect(form.getByRole('alert')).toContainText('o recebimento da denúncia');
   await expect(form.getByLabel('Recebimento da denúncia')).toHaveValue('2020-01-01');
+});
+
+test('alteração de outra pessoa não é apagada, e campo recusado em seção fechada aparece', async ({ page }) => {
+  const calls = await open(page, `/processos/${cnj(1)}?aba=imputacoes`, 1280, { ...replies(), [`PUT ${path(1)}/charges/c1`]: { status: 409, body: { error: 'charge_changed' } } });
+  await block(page).getByRole('button', { name: 'Alterar a imputação de Furto simples' }).click();
+  const form = page.getByRole('form', { name: 'Imputação' });
+  const section = form.getByText('Ajustes da pena e do prazo');
+  await section.click();
+  await form.getByLabel('Contar de outra data, porque').selectOption('permanent');
+  await section.click();
+  await expect(form.getByLabel('Termo inicial')).toBeHidden();
+  await form.getByRole('button', { name: 'Salvar' }).click();
+  await expect(form.getByLabel('Termo inicial')).toBeVisible();
+  expect(calls.some((call) => call.key.startsWith('PUT'))).toBe(false);
+  await form.getByLabel('Termo inicial').fill('2020-04-01');
+  await form.getByRole('button', { name: 'Salvar' }).click();
+  await expect(form.getByRole('alert')).toContainText('Outra pessoa alterou esta imputação');
+  expect(calls.find((call) => call.key.startsWith('PUT'))?.body).toMatchObject({ version: '1', charge: { termReason: 'permanent', termOn: '2020-04-01' } });
 });
 
 test('crime fora do catálogo: a unidade informa o crime e a pena', async ({ page }) => {

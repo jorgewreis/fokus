@@ -37666,8 +37666,10 @@
                                 "sentenceKind",
                                 "sentenceOn",
                                 "sentencePublishedOn",
+                                "appealDecisionOn",
                                 "appliedDays",
                                 "regime",
+                                "fineOnly",
                                 "fineDays",
                                 "fineNumerator",
                                 "fineDenominator",
@@ -37679,6 +37681,8 @@
                                 "heinousSuggested",
                                 "review",
                                 "reviewedOn",
+                                "version",
+                                "fingerprint",
                                 "prescription",
                                 "fine"
                               ],
@@ -37934,6 +37938,17 @@
                                     }
                                   ]
                                 },
+                                "appealDecisionOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "appliedDays": {
                                   "anyOf": [
                                     {
@@ -37960,6 +37975,9 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "fineOnly": {
+                                  "type": "boolean"
                                 },
                                 "fineDays": {
                                   "anyOf": [
@@ -38068,6 +38086,18 @@
                                     }
                                   ]
                                 },
+                                "version": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 32,
+                                  "pattern": "\\S"
+                                },
+                                "fingerprint": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64,
+                                  "pattern": "\\S"
+                                },
                                 "prescription": {
                                   "type": "object",
                                   "additionalProperties": false,
@@ -38133,7 +38163,8 @@
                                         "enum": [
                                           "fact_date",
                                           "penalty",
-                                          "received_date"
+                                          "received_date",
+                                          "applied_penalty"
                                         ]
                                       }
                                     },
@@ -38367,8 +38398,10 @@
                       "sentenceKind",
                       "sentenceOn",
                       "sentencePublishedOn",
+                      "appealDecisionOn",
                       "appliedDays",
                       "regime",
+                      "fineOnly",
                       "fineDays",
                       "fineNumerator",
                       "fineDenominator",
@@ -38622,6 +38655,17 @@
                           }
                         ]
                       },
+                      "appealDecisionOn": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "appliedDays": {
                         "anyOf": [
                           {
@@ -38648,6 +38692,9 @@
                             "type": "null"
                           }
                         ]
+                      },
+                      "fineOnly": {
+                        "type": "boolean"
                       },
                       "fineDays": {
                         "anyOf": [
@@ -38807,8 +38854,10 @@
                                 "sentenceKind",
                                 "sentenceOn",
                                 "sentencePublishedOn",
+                                "appealDecisionOn",
                                 "appliedDays",
                                 "regime",
+                                "fineOnly",
                                 "fineDays",
                                 "fineNumerator",
                                 "fineDenominator",
@@ -38820,6 +38869,8 @@
                                 "heinousSuggested",
                                 "review",
                                 "reviewedOn",
+                                "version",
+                                "fingerprint",
                                 "prescription",
                                 "fine"
                               ],
@@ -39075,6 +39126,17 @@
                                     }
                                   ]
                                 },
+                                "appealDecisionOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "appliedDays": {
                                   "anyOf": [
                                     {
@@ -39101,6 +39163,9 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "fineOnly": {
+                                  "type": "boolean"
                                 },
                                 "fineDays": {
                                   "anyOf": [
@@ -39209,6 +39274,18 @@
                                     }
                                   ]
                                 },
+                                "version": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 32,
+                                  "pattern": "\\S"
+                                },
+                                "fingerprint": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64,
+                                  "pattern": "\\S"
+                                },
                                 "prescription": {
                                   "type": "object",
                                   "additionalProperties": false,
@@ -39274,7 +39351,8 @@
                                         "enum": [
                                           "fact_date",
                                           "penalty",
-                                          "received_date"
+                                          "received_date",
+                                          "applied_penalty"
                                         ]
                                       }
                                     },
@@ -39475,382 +39553,414 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [
-                  "provisionCode",
-                  "crime",
-                  "device",
-                  "manualMaxDays",
-                  "factOn",
-                  "termOn",
-                  "termReason",
-                  "attempted",
-                  "increase",
-                  "decrease",
-                  "heinous",
-                  "sexualViolenceAgainstWoman",
-                  "imprescriptible",
-                  "receivedOn",
-                  "pronouncedOn",
-                  "pronouncementConfirmedOn",
-                  "stage",
-                  "expectedSentenceOn",
-                  "sentenceKind",
-                  "sentenceOn",
-                  "sentencePublishedOn",
-                  "appliedDays",
-                  "regime",
-                  "fineDays",
-                  "fineNumerator",
-                  "fineDenominator",
-                  "finalForProsecutionOn",
-                  "finalOn",
-                  "closeReason"
+                  "version",
+                  "charge"
                 ],
                 "properties": {
-                  "provisionCode": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 60,
-                        "pattern": "\\S"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
+                  "version": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32,
+                    "pattern": "\\S"
                   },
-                  "crime": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160,
-                        "pattern": "\\S"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "device": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 160,
-                        "pattern": "\\S"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "manualMaxDays": {
-                    "anyOf": [
-                      {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 14400
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "factOn": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "date"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "termOn": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "date"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "termReason": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "attempt",
-                          "permanent",
-                          "discovered",
-                          "victim_adult"
+                  "charge": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "provisionCode",
+                      "crime",
+                      "device",
+                      "manualMaxDays",
+                      "factOn",
+                      "termOn",
+                      "termReason",
+                      "attempted",
+                      "increase",
+                      "decrease",
+                      "heinous",
+                      "sexualViolenceAgainstWoman",
+                      "imprescriptible",
+                      "receivedOn",
+                      "pronouncedOn",
+                      "pronouncementConfirmedOn",
+                      "stage",
+                      "expectedSentenceOn",
+                      "sentenceKind",
+                      "sentenceOn",
+                      "sentencePublishedOn",
+                      "appealDecisionOn",
+                      "appliedDays",
+                      "regime",
+                      "fineOnly",
+                      "fineDays",
+                      "fineNumerator",
+                      "fineDenominator",
+                      "finalForProsecutionOn",
+                      "finalOn",
+                      "closeReason"
+                    ],
+                    "properties": {
+                      "provisionCode": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60,
+                            "pattern": "\\S"
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "attempted": {
-                    "type": "boolean"
-                  },
-                  "increase": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "1/6",
-                          "1/3",
-                          "1/2",
-                          "2/3",
-                          "1/1",
-                          "2/1"
+                      "crime": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 160,
+                            "pattern": "\\S"
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "decrease": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "1/6",
-                          "1/3",
-                          "1/2",
-                          "2/3"
+                      "device": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 160,
+                            "pattern": "\\S"
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "heinous": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "none",
-                          "heinous",
-                          "equivalent"
+                      "manualMaxDays": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 14400
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "sexualViolenceAgainstWoman": {
-                    "type": "boolean"
-                  },
-                  "imprescriptible": {
-                    "type": "boolean"
-                  },
-                  "receivedOn": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "date"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "pronouncedOn": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "date"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "pronouncementConfirmedOn": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "date"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "stage": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "citation",
-                          "defense",
-                          "instruction",
-                          "arguments",
-                          "concluded"
+                      "factOn": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "expectedSentenceOn": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "date"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "sentenceKind": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "conviction",
-                          "acquittal",
-                          "other"
+                      "termOn": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "sentenceOn": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "date"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "sentencePublishedOn": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "date"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "appliedDays": {
-                    "anyOf": [
-                      {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 14400
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "regime": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "closed",
-                          "semi_open",
-                          "open"
+                      "termReason": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "attempt",
+                              "permanent",
+                              "discovered",
+                              "victim_adult"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "fineDays": {
-                    "anyOf": [
-                      {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 40000
+                      "attempted": {
+                        "type": "boolean"
                       },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "fineNumerator": {
-                    "anyOf": [
-                      {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 5
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "fineDenominator": {
-                    "anyOf": [
-                      {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 30
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "finalForProsecutionOn": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "date"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "finalOn": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "format": "date"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "closeReason": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "enum": [
-                          "acquitted",
-                          "extinguished",
-                          "dismissed",
-                          "mistake"
+                      "increase": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "1/6",
+                              "1/3",
+                              "1/2",
+                              "2/3",
+                              "1/1",
+                              "2/1"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
                         ]
                       },
-                      {
-                        "type": "null"
+                      "decrease": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "1/6",
+                              "1/3",
+                              "1/2",
+                              "2/3"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "heinous": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "none",
+                              "heinous",
+                              "equivalent"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sexualViolenceAgainstWoman": {
+                        "type": "boolean"
+                      },
+                      "imprescriptible": {
+                        "type": "boolean"
+                      },
+                      "receivedOn": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "pronouncedOn": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "pronouncementConfirmedOn": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "stage": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "citation",
+                              "defense",
+                              "instruction",
+                              "arguments",
+                              "concluded"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "expectedSentenceOn": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sentenceKind": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "conviction",
+                              "acquittal",
+                              "other"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sentenceOn": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sentencePublishedOn": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "appealDecisionOn": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "appliedDays": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 14400
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "regime": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "closed",
+                              "semi_open",
+                              "open"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "fineOnly": {
+                        "type": "boolean"
+                      },
+                      "fineDays": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 40000
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "fineNumerator": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 5
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "fineDenominator": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 30
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "finalForProsecutionOn": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "finalOn": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "closeReason": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "acquitted",
+                              "extinguished",
+                              "dismissed",
+                              "mistake"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
-                    ]
+                    }
                   }
                 }
               }
@@ -39944,8 +40054,10 @@
                                 "sentenceKind",
                                 "sentenceOn",
                                 "sentencePublishedOn",
+                                "appealDecisionOn",
                                 "appliedDays",
                                 "regime",
+                                "fineOnly",
                                 "fineDays",
                                 "fineNumerator",
                                 "fineDenominator",
@@ -39957,6 +40069,8 @@
                                 "heinousSuggested",
                                 "review",
                                 "reviewedOn",
+                                "version",
+                                "fingerprint",
                                 "prescription",
                                 "fine"
                               ],
@@ -40212,6 +40326,17 @@
                                     }
                                   ]
                                 },
+                                "appealDecisionOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "appliedDays": {
                                   "anyOf": [
                                     {
@@ -40238,6 +40363,9 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "fineOnly": {
+                                  "type": "boolean"
                                 },
                                 "fineDays": {
                                   "anyOf": [
@@ -40346,6 +40474,18 @@
                                     }
                                   ]
                                 },
+                                "version": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 32,
+                                  "pattern": "\\S"
+                                },
+                                "fingerprint": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64,
+                                  "pattern": "\\S"
+                                },
                                 "prescription": {
                                   "type": "object",
                                   "additionalProperties": false,
@@ -40411,7 +40551,8 @@
                                         "enum": [
                                           "fact_date",
                                           "penalty",
-                                          "received_date"
+                                          "received_date",
+                                          "applied_penalty"
                                         ]
                                       }
                                     },
@@ -40604,6 +40745,28 @@
         "tags": [
           "Processos"
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "fingerprint"
+                ],
+                "properties": {
+                  "fingerprint": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "\\S"
+                  }
+                }
+              }
+            }
+          }
+        },
         "parameters": [
           {
             "schema": {
@@ -40691,8 +40854,10 @@
                                 "sentenceKind",
                                 "sentenceOn",
                                 "sentencePublishedOn",
+                                "appealDecisionOn",
                                 "appliedDays",
                                 "regime",
+                                "fineOnly",
                                 "fineDays",
                                 "fineNumerator",
                                 "fineDenominator",
@@ -40704,6 +40869,8 @@
                                 "heinousSuggested",
                                 "review",
                                 "reviewedOn",
+                                "version",
+                                "fingerprint",
                                 "prescription",
                                 "fine"
                               ],
@@ -40959,6 +41126,17 @@
                                     }
                                   ]
                                 },
+                                "appealDecisionOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "appliedDays": {
                                   "anyOf": [
                                     {
@@ -40985,6 +41163,9 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "fineOnly": {
+                                  "type": "boolean"
                                 },
                                 "fineDays": {
                                   "anyOf": [
@@ -41093,6 +41274,18 @@
                                     }
                                   ]
                                 },
+                                "version": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 32,
+                                  "pattern": "\\S"
+                                },
+                                "fingerprint": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64,
+                                  "pattern": "\\S"
+                                },
                                 "prescription": {
                                   "type": "object",
                                   "additionalProperties": false,
@@ -41158,7 +41351,8 @@
                                         "enum": [
                                           "fact_date",
                                           "penalty",
-                                          "received_date"
+                                          "received_date",
+                                          "applied_penalty"
                                         ]
                                       }
                                     },
@@ -41489,8 +41683,10 @@
                                 "sentenceKind",
                                 "sentenceOn",
                                 "sentencePublishedOn",
+                                "appealDecisionOn",
                                 "appliedDays",
                                 "regime",
+                                "fineOnly",
                                 "fineDays",
                                 "fineNumerator",
                                 "fineDenominator",
@@ -41502,6 +41698,8 @@
                                 "heinousSuggested",
                                 "review",
                                 "reviewedOn",
+                                "version",
+                                "fingerprint",
                                 "prescription",
                                 "fine"
                               ],
@@ -41757,6 +41955,17 @@
                                     }
                                   ]
                                 },
+                                "appealDecisionOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "appliedDays": {
                                   "anyOf": [
                                     {
@@ -41783,6 +41992,9 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "fineOnly": {
+                                  "type": "boolean"
                                 },
                                 "fineDays": {
                                   "anyOf": [
@@ -41891,6 +42103,18 @@
                                     }
                                   ]
                                 },
+                                "version": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 32,
+                                  "pattern": "\\S"
+                                },
+                                "fingerprint": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64,
+                                  "pattern": "\\S"
+                                },
                                 "prescription": {
                                   "type": "object",
                                   "additionalProperties": false,
@@ -41956,7 +42180,8 @@
                                         "enum": [
                                           "fact_date",
                                           "penalty",
-                                          "received_date"
+                                          "received_date",
+                                          "applied_penalty"
                                         ]
                                       }
                                     },
@@ -42281,8 +42506,10 @@
                                 "sentenceKind",
                                 "sentenceOn",
                                 "sentencePublishedOn",
+                                "appealDecisionOn",
                                 "appliedDays",
                                 "regime",
+                                "fineOnly",
                                 "fineDays",
                                 "fineNumerator",
                                 "fineDenominator",
@@ -42294,6 +42521,8 @@
                                 "heinousSuggested",
                                 "review",
                                 "reviewedOn",
+                                "version",
+                                "fingerprint",
                                 "prescription",
                                 "fine"
                               ],
@@ -42549,6 +42778,17 @@
                                     }
                                   ]
                                 },
+                                "appealDecisionOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "appliedDays": {
                                   "anyOf": [
                                     {
@@ -42575,6 +42815,9 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "fineOnly": {
+                                  "type": "boolean"
                                 },
                                 "fineDays": {
                                   "anyOf": [
@@ -42683,6 +42926,18 @@
                                     }
                                   ]
                                 },
+                                "version": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 32,
+                                  "pattern": "\\S"
+                                },
+                                "fingerprint": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64,
+                                  "pattern": "\\S"
+                                },
                                 "prescription": {
                                   "type": "object",
                                   "additionalProperties": false,
@@ -42748,7 +43003,8 @@
                                         "enum": [
                                           "fact_date",
                                           "penalty",
-                                          "received_date"
+                                          "received_date",
+                                          "applied_penalty"
                                         ]
                                       }
                                     },
@@ -43026,8 +43282,10 @@
                                 "sentenceKind",
                                 "sentenceOn",
                                 "sentencePublishedOn",
+                                "appealDecisionOn",
                                 "appliedDays",
                                 "regime",
+                                "fineOnly",
                                 "fineDays",
                                 "fineNumerator",
                                 "fineDenominator",
@@ -43039,6 +43297,8 @@
                                 "heinousSuggested",
                                 "review",
                                 "reviewedOn",
+                                "version",
+                                "fingerprint",
                                 "prescription",
                                 "fine"
                               ],
@@ -43294,6 +43554,17 @@
                                     }
                                   ]
                                 },
+                                "appealDecisionOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "appliedDays": {
                                   "anyOf": [
                                     {
@@ -43320,6 +43591,9 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "fineOnly": {
+                                  "type": "boolean"
                                 },
                                 "fineDays": {
                                   "anyOf": [
@@ -43428,6 +43702,18 @@
                                     }
                                   ]
                                 },
+                                "version": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 32,
+                                  "pattern": "\\S"
+                                },
+                                "fingerprint": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64,
+                                  "pattern": "\\S"
+                                },
                                 "prescription": {
                                   "type": "object",
                                   "additionalProperties": false,
@@ -43493,7 +43779,8 @@
                                         "enum": [
                                           "fact_date",
                                           "penalty",
-                                          "received_date"
+                                          "received_date",
+                                          "applied_penalty"
                                         ]
                                       }
                                     },

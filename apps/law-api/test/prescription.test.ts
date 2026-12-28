@@ -8,7 +8,7 @@ import { abstractPenalty, addCivilMonths, comparePrescriptions, countPrescriptio
 const empty: LawChargeInput = {
   provisionCode: null, crime: null, device: null, manualMaxDays: null, factOn: null, termOn: null, termReason: null, attempted: false, increase: null, decrease: null, heinous: null,
   sexualViolenceAgainstWoman: false, imprescriptible: false, receivedOn: null, pronouncedOn: null, pronouncementConfirmedOn: null, stage: null, expectedSentenceOn: null, sentenceKind: null,
-  sentenceOn: null, sentencePublishedOn: null, appliedDays: null, regime: null, fineDays: null, fineNumerator: null, fineDenominator: null, finalForProsecutionOn: null, finalOn: null, closeReason: null,
+  sentenceOn: null, sentencePublishedOn: null, appealDecisionOn: null, appliedDays: null, regime: null, fineOnly: false, fineDays: null, fineNumerator: null, fineDenominator: null, finalForProsecutionOn: null, finalOn: null, closeReason: null,
 };
 const theft: LawChargeInput = { ...empty, provisionCode: 'cp-155', factOn: '2020-03-10', receivedOn: '2020-08-05' };
 const adult = '1985-01-01';
@@ -54,7 +54,11 @@ describe('prazo do art. 109', () => {
   it('menos de um ano: dois anos para o fato anterior a 06/05/2010', () => {
     expect(termMonthsOf(100, '2010-05-05').months).toBe(24); expect(termMonthsOf(100, '2010-05-06').months).toBe(36);
   });
-  it('o fim em mês mais curto cai no último dia dele', () => expect(addCivilMonths('2024-02-29', 12)).toBe('2025-02-28'));
+  it('dia que não existe no mês final passa ao seguinte, e o prazo não perde um dia', () => {
+    expect(addCivilMonths('2024-02-29', 12)).toBe('2025-03-01'); expect(addCivilMonths('2025-03-31', 18)).toBe('2026-10-01'); expect(addCivilMonths('2023-12-15', 1)).toBe('2024-01-15');
+    const threat = { provisionCode: 'cp-147', factOn: '2024-01-10' };
+    expect(run({ ...threat, receivedOn: '2024-02-29' }).limitOn).toBe('2027-02-28'); expect(run({ ...threat, receivedOn: '2024-02-28' }).limitOn).toBe('2027-02-27');
+  });
   it('aumento, tentativa e diminuição seguem a maior pena possível', () => {
     expect(abstractPenalty({ ...theft, attempted: true }).days).toBe(960);
     expect(abstractPenalty({ ...theft, increase: '1/3', decrease: '1/6' }).days).toBe(1600);
@@ -72,8 +76,20 @@ describe('contagem', () => {
   });
   it('setenta anos: conta a data da sentença ou, sem ela, hoje', () => {
     expect(run({}, { birthDate: '1956-12-28' }).limitOn).toBe('2024-08-04');
-    expect(run({}, { birthDate: '1956-12-29' }).limitOn).toBe('2028-08-04');
-    expect(run({ sentenceKind: 'acquittal', sentenceOn: '2026-12-01' }, { birthDate: '1956-12-20' }).limitOn).toBe('2028-08-04');
+    const convicted = { sentenceKind: 'conviction', sentenceOn: '2026-12-01', sentencePublishedOn: '2026-12-02' } as const;
+    expect(run(convicted, { birthDate: '1956-12-20' }).limitOn).toBe('2034-12-01'); expect(run(convicted, { birthDate: '1956-12-01' }).state).toBe('expired');
+    // Absolvido, ainda pode ser condenado em recurso depois dos 70: vale a idade de hoje ou, reformada a sentença, a da data do acórdão.
+    const acquitted = { sentenceKind: 'acquittal', sentenceOn: '2024-07-01' } as const;
+    expect(run(acquitted, { birthDate: '1954-08-01', today: '2024-07-15' }).limitOn).toBe('2024-08-04');
+    expect(run({ ...acquitted, appealDecisionOn: '2024-07-20' }, { birthDate: '1954-08-01', today: '2026-01-01' }).limitOn).toBe('2032-07-19');
+  });
+  it('quem fará 70 anos antes do fim do prazo aparece com a data útil, e não de surpresa', () => {
+    const old = { birthDate: '1957-01-10' };
+    const result = run({}, old);
+    expect(result).toMatchObject({ state: 'running', limitOn: '2027-01-09', risk: 'high', remainingDays: 12 }); expect(result.reasons.join(' ')).toContain('70 anos em 10/01/2027');
+    expect(run({}, { ...old, today: '2027-01-10' })).toMatchObject({ state: 'expired', limitOn: '2024-08-04' });
+    expect(run({ expectedSentenceOn: '2027-01-05' }, old)).toMatchObject({ limitOn: '2028-08-04', risk: 'low' });
+    expect(run({ receivedOn: '2025-08-05' }, { birthDate: '1958-01-10' }).limitOn).toBe('2029-08-04');
   });
   it('violência sexual contra a mulher a partir de 04/07/2025: sem redução', () => {
     const rape = { provisionCode: 'cp-213', receivedOn: '2025-09-01', sexualViolenceAgainstWoman: true };
@@ -102,7 +118,29 @@ describe('contagem', () => {
     expect(run({ ...late, factOn: '2010-05-06' }, { today: '2016-03-01' }).state).toBe('running');
   });
   it('só multa aplicada: dois anos', () => {
-    expect(run({ sentenceKind: 'conviction', sentenceOn: '2022-01-10', sentencePublishedOn: '2022-01-10', finalForProsecutionOn: '2022-02-01', fineDays: 10 }, { today: '2022-03-01' }).limitOn).toBe('2024-01-09');
+    expect(run({ sentenceKind: 'conviction', sentenceOn: '2022-01-10', sentencePublishedOn: '2022-01-10', finalForProsecutionOn: '2022-02-01', fineOnly: true, fineDays: 10 }, { today: '2022-03-01' }).limitOn).toBe('2024-01-09');
+  });
+  it('dias-multa sem a pena de prisão é dado faltando, e não só multa', () => {
+    expect(run({ sentenceKind: 'conviction', sentenceOn: '2024-01-10', sentencePublishedOn: '2024-01-15', finalForProsecutionOn: '2024-02-01', fineDays: 10 })).toMatchObject({ state: 'incomplete', missing: ['applied_penalty'], limitOn: null });
+  });
+  it('o acórdão condenatório recomeça a contagem, mesmo quando só confirma', () => {
+    const upheld = { sentenceKind: 'conviction', sentenceOn: '2018-01-10', sentencePublishedOn: '2018-01-10', finalForProsecutionOn: '2018-02-01', appliedDays: years(1), receivedOn: '2015-06-01', factOn: '2015-01-01' } as const;
+    expect(run(upheld, { today: '2024-01-01' }).state).toBe('expired'); expect(run({ ...upheld, appealDecisionOn: '2021-01-10' }, { today: '2024-01-01' })).toMatchObject({ state: 'running', limitOn: '2025-01-09' });
+  });
+  it('crime permanente segue a lei da cessação (Súmula 711)', () => {
+    const kept = { provisionCode: 'cp-148', factOn: '2009-06-01', termOn: '2011-06-01', receivedOn: '2015-08-01', sentenceKind: 'conviction', sentenceOn: '2016-06-01', sentencePublishedOn: '2016-06-01', finalForProsecutionOn: '2016-07-01', appliedDays: years(1) } as const;
+    expect(run({ ...kept, termReason: 'permanent' }, { today: '2016-08-01' })).toMatchObject({ state: 'running', limitOn: '2020-05-31' });
+  });
+  it('regra mais grave não alcança fato anterior, e a tela diz por quê', () => {
+    const child = { provisionCode: 'cp-213', factOn: '2006-06-01', termOn: '2016-06-01', termReason: 'victim_adult', receivedOn: '2023-06-01' } as const;
+    const old = run(child, { today: '2024-01-01' });
+    expect(old).toMatchObject({ state: 'expired', limitOn: '2022-05-31' }); expect(old.warnings.join(' ')).toContain('12.650/2012');
+    expect(run({ ...child, factOn: '2012-05-18' }, { today: '2024-01-01' })).toMatchObject({ state: 'running', limitOn: '2039-05-31' });
+    const appeal = [suspension('2021-06-01', '2022-05-01', 'appeals')];
+    expect(run({ factOn: '2020-01-22' }, { suspensions: appeal }).limitOn).toBe('2028-08-04'); expect(run({ factOn: '2020-01-23' }, { suspensions: appeal }).limitOn).toBe('2029-07-04');
+  });
+  it('ação proposta antes do termo inicial: conta do recebimento da denúncia', () => {
+    expect(run({ provisionCode: 'cp-213', factOn: '2014-01-01', termOn: '2022-01-01', termReason: 'victim_adult', receivedOn: '2015-01-01' }).limitOn).toBe('2030-12-31');
   });
   it('art. 28 da Lei de Drogas: dois anos, sem depender da pena', () => {
     expect(run({ provisionCode: 'drogas-28', receivedOn: '2026-01-10' }, { today: '2026-02-01' })).toMatchObject({ state: 'expired' });
@@ -137,6 +175,9 @@ describe('estados que não são prazo', () => {
     expect(run({ factOn: null }).missing).toEqual(['fact_date', 'penalty']);
     expect(run({ provisionCode: 'cp-121-a' }).missing).toEqual(['penalty']);
     expect(run({ receivedOn: null, factOn: '2010-01-01' })).toMatchObject({ state: 'incomplete', missing: ['received_date'], limitOn: null });
+    // Com pronúncia ou sentença, o intervalo longo desde o fato também é falta do recebimento.
+    expect(run({ receivedOn: null, factOn: '2012-01-10', sentenceKind: 'conviction', sentenceOn: '2022-01-10', sentencePublishedOn: '2022-01-10' })).toMatchObject({ state: 'incomplete', missing: ['received_date'] });
+    expect(run({ receivedOn: null, factOn: '2012-01-10', pronouncedOn: '2022-01-10' }).state).toBe('incomplete');
     expect(run({ receivedOn: null }).warnings.join(' ')).toContain('data do fato');
   });
   it('vencido pede conferência e não diz que prescreveu', () => {

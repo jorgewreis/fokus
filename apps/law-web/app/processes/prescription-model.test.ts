@@ -20,7 +20,9 @@ describe('formulário', () => {
     expect(coherent(convicted)).toEqual(convicted);
     expect(coherent({ ...convicted, sentenceKind: 'acquittal' })).toMatchObject({ sentenceOn: '2024-01-01', appliedDays: null, fineDays: null, fineNumerator: null, finalForProsecutionOn: null });
     expect(coherent({ ...convicted, sentenceKind: null })).toEqual(emptyCharge());
-    expect(coherent({ ...emptyCharge(), termReason: 'permanent' }).termReason).toBeNull();
+    expect(coherent({ ...emptyCharge(), termReason: 'permanent' }).termReason).toBe('permanent'); expect(coherent({ ...emptyCharge(), termOn: '2024-01-01' }).termOn).toBeNull();
+    expect(coherent({ ...convicted, sentenceKind: 'acquittal', appealDecisionOn: '2025-01-01' })).toMatchObject({ appliedDays: 720, fineDays: 10 });
+    expect(coherent({ ...convicted, fineOnly: true })).toMatchObject({ appliedDays: null, fineDays: 10 });
   });
   it('mostra a pena da data do fato e avisa quando o catálogo não a tem', () => {
     const theft = { fixedTermYears: null, versions: [{ from: '1942-01-01', minDays: 360, maxDays: 1440, kind: 'reclusion', by: 'Redação original' }, { from: '2026-05-04', minDays: 360, maxDays: 2160, kind: 'reclusion', by: 'Lei nº 15.397/2026' }] } as unknown as LawPenalProvision;

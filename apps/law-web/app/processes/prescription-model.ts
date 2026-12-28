@@ -8,7 +8,7 @@ import type { DoubleTagTone } from './double-tag';
 export const PRESCRIPTION_FILTER_LABELS: Record<LawPrescriptionFilter, string> = {
   expired: 'Prazo vencido, conferir', high: 'Risco alto', medium: 'Risco médio', low: 'Risco baixo', suspended: 'Prazo suspenso', incomplete: 'Falta dado',
 };
-export const MISSING_LABELS: Record<LawPrescriptionMissing, string> = { fact_date: 'a data do fato', penalty: 'a pena máxima', received_date: 'a data do recebimento da denúncia' };
+export const MISSING_LABELS: Record<LawPrescriptionMissing, string> = { fact_date: 'a data do fato', penalty: 'a pena máxima', received_date: 'a data do recebimento da denúncia', applied_penalty: 'a pena aplicada ou a indicação de que houve só multa' };
 
 type Tagged = Pick<LawProcessPrescription, 'state' | 'limitOn' | 'risk' | 'suspendedOn'>;
 /** `lead` abre a frase onde não há título de coluna; `date` é o fato e `mark`, a leitura dele. Nula quando nada é acompanhado. */
@@ -39,18 +39,23 @@ export const missingText = (missing: readonly LawPrescriptionMissing[]): string 
 export const emptyCharge = (): LawChargeInput => ({
   provisionCode: null, crime: null, device: null, manualMaxDays: null, factOn: null, termOn: null, termReason: null, attempted: false, increase: null, decrease: null, heinous: null,
   sexualViolenceAgainstWoman: false, imprescriptible: false, receivedOn: null, pronouncedOn: null, pronouncementConfirmedOn: null, stage: null, expectedSentenceOn: null, sentenceKind: null,
-  sentenceOn: null, sentencePublishedOn: null, appliedDays: null, regime: null, fineDays: null, fineNumerator: null, fineDenominator: null, finalForProsecutionOn: null, finalOn: null, closeReason: null,
+  sentenceOn: null, sentencePublishedOn: null, appealDecisionOn: null, appliedDays: null, regime: null, fineOnly: false, fineDays: null, fineNumerator: null, fineDenominator: null, finalForProsecutionOn: null, finalOn: null, closeReason: null,
 });
 /** Só os campos que a API recebe, sem o que ela calculou. */
 export const inputOf = (charge: LawCharge): LawChargeInput => Object.fromEntries(LAW_CHARGE_FIELDS.map((field) => [field, charge[field]])) as unknown as LawChargeInput;
 
+/** Houve condenação, na sentença ou no acórdão que reformou a absolvição. */
+export const isConvicted = (charge: Pick<LawChargeInput, 'sentenceKind' | 'appealDecisionOn'>): boolean => charge.sentenceKind === 'conviction' || (charge.sentenceKind !== null && charge.appealDecisionOn !== null);
+
 /** O que só existe na condenação, ou depois de escolhido o tipo da sentença, sai quando ele muda; senão a API recusaria um campo escondido. */
 export function coherent(charge: LawChargeInput): LawChargeInput {
   const next = { ...charge };
-  if (next.sentenceKind === null) { next.sentenceOn = null; next.sentencePublishedOn = null; next.finalOn = null; }
-  if (next.sentenceKind !== 'conviction') { next.appliedDays = null; next.regime = null; next.fineDays = null; next.finalForProsecutionOn = null; }
+  if (next.sentenceKind === null) { next.sentenceOn = null; next.sentencePublishedOn = null; next.appealDecisionOn = null; next.finalOn = null; }
+  if (!isConvicted(next)) { next.fineOnly = false; next.appliedDays = null; next.regime = null; next.fineDays = null; next.finalForProsecutionOn = null; }
+  if (next.fineOnly) { next.appliedDays = null; next.regime = null; }
   if (next.fineDays === null || next.fineNumerator === null || next.fineDenominator === null) { next.fineNumerator = null; next.fineDenominator = null; }
-  if (next.termOn === null || next.termReason === null) { next.termOn = null; next.termReason = null; }
+  // Motivo sem data não é descartado: a tela a exige. Data sem motivo é sobra de um motivo retirado.
+  if (next.termReason === null) next.termOn = null;
   return next;
 }
 
@@ -79,7 +84,7 @@ export function fineLine(charge: Pick<LawCharge, 'fineDays' | 'fineNumerator' | 
 const FIELD_NAMES: Partial<Record<keyof LawChargeInput, string>> = {
   provisionCode: 'o crime', crime: 'o nome do crime', device: 'o dispositivo legal', factOn: 'a data do fato', termOn: 'o termo inicial', termReason: 'o motivo do termo inicial', receivedOn: 'o recebimento da denúncia',
   pronouncedOn: 'a pronúncia', pronouncementConfirmedOn: 'a confirmação da pronúncia', expectedSentenceOn: 'a previsão da sentença', sentenceKind: 'o tipo da sentença', sentenceOn: 'a data da sentença',
-  sentencePublishedOn: 'a publicação da sentença', appliedDays: 'a pena aplicada', regime: 'o regime', fineDays: 'os dias-multa', fineNumerator: 'a fração do dia-multa, entre 1/30 e 5 salários mínimos',
+  sentencePublishedOn: 'a publicação da sentença', appealDecisionOn: 'o acórdão', fineOnly: 'a indicação de só multa', appliedDays: 'a pena aplicada', regime: 'o regime', fineDays: 'os dias-multa', fineNumerator: 'a fração do dia-multa, entre 1/30 e 5 salários mínimos',
   finalForProsecutionOn: 'o trânsito para a acusação', finalOn: 'o trânsito em julgado',
 };
 export function chargeProblem(fields: readonly string[]): string {

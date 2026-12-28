@@ -34,11 +34,11 @@ O card tem as abas **Dados**, **Pessoas** e **Tarefas**, que carregam ao abrir (
 Aparece para quem lê Pessoas (`person.read`). Cada réu tem uma lista própria, e cada crime é um registro, porque a prescrição corre em separado para cada um (Código Penal, art. 119).
 
 - **Crime:** a busca aceita nome, artigo ou número da lei ("roubo", "157", "11.343"), ou a lei inteira, dispositivo a dispositivo. A pena é a da data do fato; a lei posterior só entra quando a pena máxima é menor. O que não está no catálogo é digitado, com a pena máxima, e volta como sugestão nas próximas buscas.
-- **Conta:** data do fato, recebimento da denúncia, pronúncia, sentença condenatória publicada, tentativa, causas de aumento e de diminuição, idade do réu e suspensões. "Como o prazo foi calculado" mostra cada passo. Faltando dado, a tela diz qual, e não estima.
+- **Conta:** data do fato, recebimento da denúncia, pronúncia, sentença condenatória publicada, acórdão que condenou ou confirmou a condenação, tentativa, causas de aumento e de diminuição, idade do réu e suspensões. "Como o prazo foi calculado" mostra cada passo. Faltando dado, a tela diz qual, e não estima. No crime permanente vale a lei da data em que ele cessou, e regra mais grave não alcança fato anterior a ela: nesse caso a tela avisa. Se o réu fizer 70 anos antes do fim do prazo, a data mostrada é a útil para a condenação, com a explicação.
 - **Risco:** segue os prazos de **Sistema > Unidade** (padrão: 180 dias para alto e 365 para médio). Sentença prevista para depois do prazo é risco alto; citação ou defesa pendente e processo sem ato do juiz além do limite sobem um degrau, cada um, quando o prazo já está à vista.
-- **Conferência:** a chefia ou a magistrada marca "Conferi a conta". Se um dado que muda o resultado for alterado depois, a tela pede outra.
+- **Conferência:** a chefia ou a magistrada marca "Conferi a conta". Se um dado que muda o resultado for alterado depois, a tela pede outra. Se duas pessoas alteram a mesma imputação ao mesmo tempo, a segunda é avisada e nada se perde.
 - **Sentença e multa:** pena aplicada, regime, dias-multa e fração ficam gravados para a Guia. O valor da multa usa o salário mínimo da data do fato, sem a correção monetária do art. 49, § 2º, que depende da data da execução.
-- **Avisos:** a chefia e a magistrada recebem aviso, uma vez por etapa, quando o risco fica alto, no último aviso (padrão: 90 dias) e quando o prazo vence pela conta. O aviso não traz nome nem crime.
+- **Avisos:** a chefia e a magistrada recebem aviso, uma vez por etapa e por data, de cada imputação, quando o risco fica alto, no último aviso (padrão: 90 dias) e quando o prazo vence pela conta. O aviso não traz nome nem crime.
 
 O que o sistema não calcula: a prescrição da execução, o acréscimo da continuidade delitiva e do concurso de crimes, e as causas que dependem de decisão. Réu com imputação em aberto não pode ser desvinculado: encerre-a antes, com o motivo.
 
