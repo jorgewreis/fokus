@@ -21,7 +21,8 @@ export function PenalWatchCard() {
   // Depois de "Verificar agora", a tela relê a cada 4 s até todas as leis terem sido tentadas, ou por 3 minutos.
   const [check, setCheck] = useState<{ requestedAt: string; until: number } | null>(null);
   const query = useQuery({ ...lawQuery<LawPenalWatch>(PATH),
-    refetchInterval: (current) => (check && current.state.data && checkState(current.state.data.sources, check, current.state.dataUpdatedAt).running ? CHECK_EVERY_MS : false) });
+    // A hora da última tentativa de leitura da tela, com ou sem sucesso: se a consulta passar a falhar, a espera também termina.
+    refetchInterval: (current) => (check && current.state.data && checkState(current.state.data.sources, check, Math.max(current.state.dataUpdatedAt, current.state.errorUpdatedAt)).running ? CHECK_EVERY_MS : false) });
   const [notice, setNotice] = useState('');
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -53,7 +54,7 @@ export function PenalWatchCard() {
       setCheckError(failure instanceof LawApiError && failure.code === 'penal_watch_recent' ? 'As leis foram lidas há menos de cinco minutos. Aguarde um pouco para pedir de novo.' : 'Não foi possível pedir a leitura agora.');
     }
   }
-  const checking = check && data ? checkState(data.sources, check, query.dataUpdatedAt) : null;
+  const checking = check && data ? checkState(data.sources, check, Math.max(query.dataUpdatedAt, query.errorUpdatedAt)) : null;
 
   const pending = data?.changes.filter((change) => change.decision === null) ?? [];
   const failed = data?.sources.filter(sourceFailed) ?? [];
@@ -85,7 +86,7 @@ export function PenalWatchCard() {
         {data.canDecide && (
           <div className="un-law-check">
             <button type="button" className="fs-btn act-retry act-sm" disabled={checking?.running ?? false} onClick={() => void verify()}>{checking?.running ? 'Verificando…' : 'Verificar agora'}</button>
-            <span role="status">{checking?.text ?? ''}</span>
+            <span role="status">{checking?.text ?? ''}{checking?.running && query.isError && ' A tela não está conseguindo acompanhar; a leitura segue no servidor.'}</span>
             {checkError && <span className="panel-error" role="alert">{checkError}</span>}
           </div>
         )}
