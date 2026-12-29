@@ -75,7 +75,7 @@ O publico decide a coluna em que o plano aparece na comparacao de planos do site
 
 A lista de publicos, os modulos do Law, os recursos de cada modulo e os modulos previstos ficam em `packages/contracts` (`LAW_AUDIENCES`, `LAW_MODULE_MANIFEST` e `LAW_PLANNED_MODULES`). O Cloud le a copia `app/Support/LawModuleManifest.php`, que e gerada por `node scripts/contracts/law-module-manifest-php.mjs` e nao deve ser editada a mao; um teste da law-api reprova quando a copia fica diferente da fonte.
 
-Limitacao conhecida: a revisao de publicacao do catalogo ainda nao lista a troca de publico entre as alteracoes do plano.
+A revisao de publicacao do catalogo lista a troca de publico entre as alteracoes do plano, e uma revisao feita antes da troca nao serve para publicar.
 
 ## Funcionalidades
 
