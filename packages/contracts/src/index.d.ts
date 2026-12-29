@@ -1880,6 +1880,20 @@ export interface LawAudience { code: LawAudienceCode; label: string; segment: 'a
 export interface LawPlannedModule { key: string; name: string; planCodes: readonly string[]; stage: LawModuleStage; audiences: readonly LawAudienceCode[] }
 export declare const LAW_AUDIENCES: readonly LawAudience[];
 export declare const LAW_PLANNED_MODULES: readonly LawPlannedModule[];
+/** Competências da unidade judiciária: complementos que a gestão importa e remove. */
+export type LawCompetenceCode = 'criminal' | 'juizado_criminal' | 'juizado_civel' | 'civel' | 'familia' | 'fazenda_publica' | 'juizado_fazenda' | 'infancia';
+export interface LawCompetence {
+  code: LawCompetenceCode; label: string; stage: LawModuleStage; deadlineRule: LawDeadlineRule; deadlineBasis: string; doubleTermForPublicEntity: boolean;
+  features: readonly string[]; controlLists: readonly LawControlListTemplate['key'][];
+  processRoles: readonly LawProcessPersonRole[]; legalPriorities: readonly LawLegalPriorityCode[];
+}
+export declare const LAW_COMPETENCES: readonly LawCompetence[];
+export declare function lawCompetenceOffers(kind: 'features' | 'controlLists' | 'processRoles' | 'legalPriorities', item: string,
+  active: readonly LawCompetenceCode[], competences?: readonly LawCompetence[]): boolean;
+export type LawUnitCompetenceStatus = 'active' | 'removed' | 'never';
+export declare const LAW_UNIT_COMPETENCE_STATUSES: readonly LawUnitCompetenceStatus[];
+export interface LawUnitCompetence { code: LawCompetenceCode; label: string; stage: LawModuleStage; status: LawUnitCompetenceStatus; since: string | null }
+export declare const lawUnitCompetencesSchema: Record<string, unknown>;
 export declare function lawCatalogCode(code: string, manifest?: readonly LawModuleManifestEntry<string>[], planned?: readonly LawPlannedModule[]):
   { status: LawModuleStage; key: string; name: string } | { status: 'unknown'; key: null; name: null };
 export declare const LAW_MODULE_MANIFEST: readonly LawModuleManifestEntry[];

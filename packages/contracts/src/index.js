@@ -2298,6 +2298,60 @@ export const LAW_AUDIENCES = Object.freeze([
   Object.freeze({ code: 'orgao_publico', label: 'Órgão público', segment: 'setor_publico', profile: 'orgao_publico', segmentDefault: true }),
 ]);
 
+/**
+ * Competências da unidade judiciária (Jorge, 29/12/2026). O módulo é um só; a gestão da unidade importa e remove complementos, e cada
+ * um diz o que traz: recursos, listas de controle, papéis e prioridades. O que nenhuma competência cita é do modelo genérico e vale
+ * para toda unidade. A competência não faz parte do plano nem muda o preço.
+ *
+ * - `stage`: só a `available` pode ser importada; as outras aparecem como "em preparação" até o conteúdo ficar pronto.
+ * - `deadlineRule`: contagem dos prazos processuais. No Juizado Especial Criminal são dias corridos: o art. 12-A da Lei 9.099/1995
+ *   está no capítulo dos juizados cíveis, e o art. 92 manda aplicar o Código de Processo Penal.
+ * - `doubleTermForPublicEntity`: o ente público tem prazo em dobro (CPC, art. 183).
+ */
+const competence = (code, label, deadlineRule, deadlineBasis, extra = {}) => Object.freeze({
+  code, label, deadlineRule, deadlineBasis, stage: 'soon', doubleTermForPublicEntity: false,
+  features: Object.freeze([]), controlLists: Object.freeze([]), processRoles: Object.freeze([]), legalPriorities: Object.freeze([]), ...extra,
+});
+const CRIMINAL_ROLES = Object.freeze(['defendant', 'victim', 'defense_witness', 'prosecution_witness', 'public_defender', 'defense_lawyer', 'prosecutor', 'private_prosecutor']);
+export const LAW_COMPETENCES = Object.freeze([
+  competence('criminal', 'Vara Criminal', 'CPP_798', 'CPP, art. 798', {
+    stage: 'available', features: Object.freeze(['processos.prescricao', 'processos.leis_penais']),
+    controlLists: Object.freeze(['custody', 'monitoring', 'protective']), processRoles: CRIMINAL_ROLES,
+    legalPriorities: Object.freeze(['detained_defendant', 'domestic_violence', 'detained_elsewhere']),
+  }),
+  competence('juizado_criminal', 'Juizado Especial Criminal', 'CPP_798', 'CPP, art. 798, pelo art. 92 da Lei 9.099/1995', {
+    features: Object.freeze(['processos.prescricao', 'processos.leis_penais']), processRoles: CRIMINAL_ROLES,
+  }),
+  competence('juizado_civel', 'Juizado Especial Cível', 'CPC_219', 'Lei 9.099/1995, art. 12-A'),
+  competence('civel', 'Vara Cível', 'CPC_219', 'CPC, art. 219'),
+  competence('familia', 'Família', 'CPC_219', 'CPC, art. 219'),
+  competence('fazenda_publica', 'Fazenda Pública', 'CPC_219', 'CPC, arts. 183 e 219', { doubleTermForPublicEntity: true }),
+  competence('juizado_fazenda', 'Juizado Especial da Fazenda Pública', 'CPC_219', 'Lei 12.153/2009, arts. 7º e 27, e Lei 9.099/1995, art. 12-A'),
+  competence('infancia', 'Infância e Juventude', 'CPP_798', 'ECA, art. 152, § 2º'),
+]);
+
+/**
+ * Um item (recurso, lista, papel ou prioridade) está à disposição da unidade? Está quando nenhuma competência o cita, por ser do
+ * modelo genérico, ou quando ao menos uma das que a unidade usa o traz.
+ */
+export function lawCompetenceOffers(kind, item, active, competences = LAW_COMPETENCES) {
+  const owners = competences.filter((entry) => entry[kind].includes(item));
+  return owners.length === 0 || owners.some((entry) => active.includes(entry.code));
+}
+
+export const LAW_UNIT_COMPETENCE_STATUSES = Object.freeze(['active', 'removed', 'never']);
+export const lawUnitCompetencesSchema = {
+  type: 'object', additionalProperties: false, required: ['competences'],
+  properties: { competences: { type: 'array', items: {
+    type: 'object', additionalProperties: false, required: ['code', 'label', 'stage', 'status', 'since'],
+    properties: {
+      code: { type: 'string', enum: LAW_COMPETENCES.map((entry) => entry.code) }, label: { type: 'string' },
+      stage: { type: 'string', enum: ['available', 'beta', 'soon'] }, status: { type: 'string', enum: LAW_UNIT_COMPETENCE_STATUSES },
+      since: { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] },
+    },
+  } } },
+};
+
 /** Módulos que o catálogo já conhece e o Law ainda não entrega. Aparecem como "em breve" e não podem ser publicados em plano. */
 export const LAW_PLANNED_MODULES = Object.freeze([
   Object.freeze({ key: 'audiencias', name: 'Gestão de Audiências', planCodes: Object.freeze(['audiencias', 'audiencias_externo']),
