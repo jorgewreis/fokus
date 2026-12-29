@@ -99,6 +99,19 @@ test('no período beta, o menu destaca a página, e a opinião vai com um toque'
   expect(sent[0]!.requestId).toBe(sent[1]!.requestId);
 });
 
+test('com o menu recolhido, o atalho do beta fica dentro do trilho e guarda o nome', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await mockApi(page, { ...replies, 'GET /notices': { status: 200, body: { ...bell, beta } } });
+  await page.goto('/expedicoes/tarefas');
+  await page.getByRole('button', { name: 'Recolher menu' }).click();
+  const link = page.getByRole('link', { name: 'Beta: dê sua opinião, 90 dias restantes' });
+  const nav = page.getByRole('navigation', { name: 'Navegação principal' });
+  await expect.poll(async () => Math.round((await nav.boundingBox())!.width)).toBe(88);
+  const [inner, outer] = [(await link.boundingBox())!, (await nav.boundingBox())!];
+  expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+  await expect(nav.getByRole('button', { name: 'Sair' })).toBeInViewport({ ratio: 1 });
+});
+
 test('sem o Cloud, a página explica e oferece nova tentativa', async ({ page }) => {
   let down = true;
   await mockApi(page, { ...replies, 'GET /suggestions': () => (down ? { status: 503, body: { error: 'invitations_unavailable' } } : { status: 200, body: pageOf([]) }) });

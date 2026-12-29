@@ -55,9 +55,12 @@ return new class extends Migration
             $table->char('voter_subject', 30)->charset('ascii')->collation('ascii_bin');
             $table->string('law_organization_id', 64);
             $table->string('law_unit_id', 64);
+            // Preenchida quando o voto veio de uma sugestão unida a esta: desfazer a união retira só esses.
+            $table->unsignedBigInteger('merged_from_id')->nullable();
             $table->dateTime('created_at');
             $table->primary(['suggestion_id', 'voter_subject']);
             $table->foreign('suggestion_id')->references('id')->on('law_suggestions')->cascadeOnDelete();
+            $table->foreign('merged_from_id')->references('id')->on('law_suggestions')->cascadeOnDelete();
         });
 
         Schema::create('law_beta_participants', function (Blueprint $table): void {

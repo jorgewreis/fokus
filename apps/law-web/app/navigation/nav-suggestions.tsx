@@ -21,11 +21,11 @@ export function NavSuggestions({ pathname, rail, onNavigate }: { pathname: strin
   const left = beta && betaLeft(beta);
   const current = pathname === SUGGESTIONS_PATH;
   return (
-    <Link className="law-navigation__module law-navigation__suggest" href={SUGGESTIONS_PATH} data-beta={beta ? '' : undefined} data-named={named || undefined}
+    <Link className={`law-navigation__module${beta || current ? ' is-active' : ''}`} href={SUGGESTIONS_PATH} data-beta={beta ? '' : undefined} data-named={named || undefined}
       aria-label={named ? undefined : [name, left].filter(Boolean).join(', ')} data-tip={named ? undefined : left ? `${name} (${left})` : 'Sugestões e problemas'}
       aria-current={current ? 'page' : undefined} transitionTypes={current ? undefined : MODULE_SWITCH} onClick={() => { rememberScreen(pathname); onNavigate?.(); }}>
       <span className="law-navigation__mark" aria-hidden="true"><Icon name="lightbulb" size={22} /></span>
-      {named && <span className="law-navigation__label">{name}{left && <small>{left}</small>}</span>}
+      {named && <span className="law-navigation__label">{name}{left && <><br /><small>{left}</small></>}</span>}
     </Link>
   );
 }

@@ -165,9 +165,11 @@ final class LawSuggestions
                 $values += ['revision' => $before->revision + 1, 'notified_from' => now()];
             }
             DB::table('law_suggestions')->where('id', $id)->update($values);
-            // Desfazer a união devolve ao autor a sugestão dele, e ele deixa de contar na outra.
+            // Desfazer a união retira os votos que ela levou. Os de outras ainda unidas à mesma sugestão voltam a contar.
             if ($before->merged_into_id !== null) {
-                DB::table('law_suggestion_votes')->where('suggestion_id', $before->merged_into_id)->where('voter_subject', $before->author_subject)->delete();
+                DB::table('law_suggestion_votes')->where('suggestion_id', $before->merged_into_id)->where('merged_from_id', $id)->delete();
+                $into = DB::table('law_suggestions')->where('id', $before->merged_into_id)->first();
+                DB::table('law_suggestions')->where('merged_into_id', $into->id)->get()->each(fn (object $other) => $this->carryVotes($other, $into));
             }
             $facts = fn (string $status, bool $published, ?string $reply): array => ['status' => $status, 'published' => $published, 'reply' => $reply];
             $this->audit->record($actor->id, 'backoffice.law_suggestion_decided', 'law_suggestion', (string) $id, $before->company_id,
@@ -188,11 +190,7 @@ final class LawSuggestions
             abort_unless($from && $into, 404, 'Sugestão não encontrada.');
             abort_if($into->status === self::REPEATED, 409, self::code($target).' também é repetida. Una à sugestão principal.');
             abort_if($from->status === self::REPEATED, 409, 'Esta sugestão já foi unida a outra.');
-            $votes = DB::table('law_suggestion_votes')->where('suggestion_id', $id)->get()
-                ->map(fn (object $vote): array => ['voter_subject' => $vote->voter_subject, 'law_organization_id' => $vote->law_organization_id, 'law_unit_id' => $vote->law_unit_id])
-                ->push(['voter_subject' => $from->author_subject, 'law_organization_id' => $from->law_organization_id, 'law_unit_id' => $from->law_unit_id])
-                ->reject(fn (array $vote): bool => $vote['voter_subject'] === $into->author_subject);
-            DB::table('law_suggestion_votes')->insertOrIgnore($votes->map(fn (array $vote): array => ['suggestion_id' => $target, ...$vote, 'created_at' => now()])->values()->all());
+            $this->carryVotes($from, $into);
             // As que já tinham sido unidas a esta seguem para a mesma sugestão principal.
             DB::table('law_suggestions')->where('merged_into_id', $id)->update(['merged_into_id' => $target]);
             DB::table('law_suggestions')->where('id', $id)->update(['status' => self::REPEATED, 'merged_into_id' => $target, 'published_at' => null, 'concluded_at' => null, 'status_at' => now(),
@@ -201,6 +199,16 @@ final class LawSuggestions
         });
 
         return $this->forTeam($this->find($id));
+    }
+
+    /** O autor e quem pediu junto passam a contar na sugestão principal, sem tocar no voto que alguém já tinha nela. */
+    private function carryVotes(object $from, object $into): void
+    {
+        $votes = DB::table('law_suggestion_votes')->where('suggestion_id', $from->id)->get()
+            ->map(fn (object $vote): array => ['voter_subject' => $vote->voter_subject, 'law_organization_id' => $vote->law_organization_id, 'law_unit_id' => $vote->law_unit_id])
+            ->push(['voter_subject' => $from->author_subject, 'law_organization_id' => $from->law_organization_id, 'law_unit_id' => $from->law_unit_id])
+            ->reject(fn (array $vote): bool => $vote['voter_subject'] === $into->author_subject);
+        DB::table('law_suggestion_votes')->insertOrIgnore($votes->map(fn (array $vote): array => ['suggestion_id' => $into->id, 'merged_from_id' => $from->id, ...$vote, 'created_at' => now()])->values()->all());
     }
 
     public function forTeam(object $row): array
@@ -219,6 +227,8 @@ final class LawSuggestions
     {
         $mine = $row->author_subject === $actor->subject;
         $published = $row->published_at !== null;
+        // Última barreira do sigilo: a equipe pode retirar a publicação entre a conferência e a resposta.
+        abort_unless($mine || $published, 404, 'Sugestão não encontrada.');
 
         return [
             'id' => (int) $row->id, 'code' => self::code((int) $row->id), 'kind' => $row->kind, 'module' => $row->module, 'status' => $row->status,

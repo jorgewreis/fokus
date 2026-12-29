@@ -84,12 +84,12 @@ export function NavPanel({ pathname, modules, identity, initialRail = false, onN
         <div className="law-navigation__footer">
           {footer.map((module, index) => draw(module, modules.length - footer.length + index))}
           {identity && (
-            <div className="law-navigation__last">
-              <NavSuggestions pathname={pathname} rail={rail} onNavigate={onNavigate} />
+            <div className="nav-last">
               <button type="button" className="law-navigation__exit" disabled={identity.leaving} data-tip={rail ? 'Sair' : undefined} onClick={identity.logout}>
                 <span className="law-navigation__mark" aria-hidden="true"><Icon name="log-out" size={22} /></span>
                 <span className="law-navigation__label">Sair</span>
               </button>
+              <NavSuggestions pathname={pathname} rail={rail} onNavigate={onNavigate} />
             </div>
           )}
           {!onNavigate && (

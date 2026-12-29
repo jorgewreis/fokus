@@ -6,6 +6,7 @@ use App\Http\Middleware\VerifyLawServiceSignature;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformRole;
 use App\Services\PrefixedUlid;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
@@ -130,6 +131,43 @@ class LawSuggestionTest extends TestCase
 
         $this->decide($repeated, ['status' => 'em_analise'])->assertOk()->assertJsonPath('suggestion.merged_into', null);
         $this->getJson(self::URL."/{$main}")->assertJsonPath('suggestion.votes', 1);
+    }
+
+    public function test_undoing_a_merge_keeps_the_votes_that_do_not_come_from_it(): void
+    {
+        $main = $this->publish();
+        $bia = ['actor_subject' => $this->bia, 'unit_id' => 'vara-9'];
+        $first = $this->suggest($bia)->json('suggestion.id');
+        $second = $this->suggest($bia)->json('suggestion.id');
+        foreach ([$first, $second] as $repeated) {
+            $this->postJson(self::URL."/{$repeated}/merge", ['into' => (string) $main])->assertOk();
+        }
+        // Bia ainda conta pela segunda; sem nenhuma das duas, deixa de contar.
+        $this->decide($first, ['status' => 'em_analise'])->assertOk();
+        $this->getJson(self::URL."/{$main}")->assertJsonPath('suggestion.votes', 2);
+        $this->decide($second, ['status' => 'em_analise'])->assertOk();
+        $this->getJson(self::URL."/{$main}")->assertJsonPath('suggestion.votes', 1);
+
+        // O voto que ela mesma deu antes da união fica.
+        $this->law('vote', ['id' => $main, 'wanted' => '1', ...$bia])->assertOk();
+        $this->postJson(self::URL."/{$first}/merge", ['into' => (string) $main])->assertOk();
+        $this->decide($first, ['status' => 'em_analise'])->assertOk();
+        $this->getJson(self::URL."/{$main}")->assertJsonPath('suggestion.votes', 2);
+    }
+
+    public function test_a_suggestion_unpublished_during_a_vote_never_shows_the_original(): void
+    {
+        $id = $this->publish();
+        // A equipe retira a publicação logo depois de o voto ser gravado.
+        DB::listen(function (QueryExecuted $query) use ($id): void {
+            if (str_contains($query->sql, 'insert') && str_contains($query->sql, 'law_suggestion_votes')) {
+                DB::table('law_suggestions')->where('id', $id)->update(['published_at' => null]);
+            }
+        });
+
+        $answer = $this->law('vote', ['id' => $id, 'wanted' => '1', 'actor_subject' => $this->bia, 'unit_id' => 'vara-9'])->assertNotFound();
+
+        $this->assertStringNotContainsString('Quero ver a pauta', (string) $answer->getContent());
     }
 
     public function test_law_receives_each_change_with_who_to_warn(): void
