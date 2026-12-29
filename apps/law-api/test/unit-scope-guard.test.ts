@@ -35,6 +35,7 @@ const CROSS_UNIT: Array<{ file: string; pattern: RegExp; reason: string }> = [
   { file: 'people.ts', pattern: /^\s*SELECT person_id AS personId, person_nature AS nature/, reason: 'fragmento selectPerson, sempre seguido de byPerson ou do WHERE da unidade' },
   { file: 'messages.ts', pattern: /^\s*UPDATE\s+law_message_deliveries\s+SET\s+status/, reason: 'worker das entregas, pelo delivery_id reservado' },
   { file: 'control-report-delivery.ts', pattern: /^SELECT \$\{queuedColumns\} FROM law_control_list_reports AS rp WHERE/, reason: 'envio interrompido e fim da guarda das relações; cada uma é atualizada com a unidade dela' },
+  { file: 'law-beta.ts', pattern: /^DELETE FROM law_beta_units$/, reason: 'cópia da lista do Cloud, regravada inteira a cada busca' },
 ];
 
 function statements(): Array<{ file: string; sql: string }> {

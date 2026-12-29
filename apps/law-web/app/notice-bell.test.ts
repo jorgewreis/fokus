@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LAW_NOTICE_CHANNELS, LAW_NOTICE_FREQUENCIES, LAW_NOTICE_PREFERENCE_TYPES, LAW_NOTICE_TYPE_LABELS } from '@fokus/contracts';
-import { bellLabel, CHANNEL_LABELS, FREQUENCY_LABELS, nextFrequency, NOTICE_GROUPS } from './notice-bell-model';
+import { bellLabel, CHANNEL_LABELS, FREQUENCY_LABELS, nextFrequency, NOTICE_GROUPS, withoutNotice } from './notice-bell-model';
 
 describe('sino de avisos (REI-840)', () => {
   it('mostra o contador e o texto para leitor de tela', () => {
@@ -17,6 +17,14 @@ describe('sino de avisos (REI-840)', () => {
   it('troca de opção em ciclo, pulando a que o tipo não aceita', () => {
     expect([nextFrequency('invite', 'immediate'), nextFrequency('invite', 'digest'), nextFrequency('invite', 'off')]).toEqual(['digest', 'off', 'immediate']);
     expect([nextFrequency('tasks', 'digest'), nextFrequency('tasks', 'off')]).toEqual(['off', 'digest']);
+  });
+
+  it('tira o aviso removido e corrige o contador só se ele não estava lido', () => {
+    const notice = (id: string, read: boolean) => ({ id, type: 'test' as const, title: id, link: null, createdAt: '2026-12-29T12:00:00.000Z', read });
+    const bell = { unread: 3, tasksUnread: 2, platform: [], notices: [notice('novo', false), notice('lido', true)] };
+    expect(withoutNotice(bell, 'novo')).toMatchObject({ unread: 2, notices: [{ id: 'lido' }] });
+    expect(withoutNotice(bell, 'lido')).toMatchObject({ unread: 3, notices: [{ id: 'novo' }] });
+    expect(withoutNotice(bell, 'outro')).toBe(bell);
   });
 
   it('tem rótulo para cada canal e frequência do contrato', () => {

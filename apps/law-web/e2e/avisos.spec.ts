@@ -27,6 +27,56 @@ test('opens the notices from the bell, marks them as read and closes on Escape',
   await expect(bell).toBeFocused();
 });
 
+// Pedido do Jorge, 29/12/2026: o que ficou 2 segundos na tela conta como lido, e um clique remove o aviso.
+test('marks as read only what stayed on screen for two seconds, and removes a notice with one click', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  let notices = Array.from({ length: 14 }, (_, index) => ({ id: `n${index}`, type: 'calendar_changed', link: null as string | null, read: false,
+    title: `Aviso sintético ${index}`, createdAt: '2026-12-27T15:00:00.000Z' }));
+  let refused = false;
+  const calls = await mockApi(page, { ...replies,
+    'GET /notices': () => ({ status: 200, body: { unread: notices.filter((notice) => !notice.read).length, tasksUnread: 0, notices } }),
+    'POST /notices/read': (_url, body) => { const { ids } = body as { ids: string[] }; notices = notices.map((notice) => ({ ...notice, read: notice.read || ids.includes(notice.id) })); return { status: 204 }; },
+    'POST /notices/dismiss': (_url, body) => {
+      if (refused) return { status: 500, body: {} };
+      const { ids } = body as { ids: string[] }; notices = notices.filter((notice) => !ids.includes(notice.id)); return { status: 204 };
+    } });
+  const read = () => calls.filter((call) => call.key === 'POST /notices/read').flatMap((call) => (call.body as { ids: string[] }).ids);
+  const tabHidden = (hidden: boolean) => page.evaluate((value) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
+  await page.goto('/expedicoes/tarefas');
+  await page.getByRole('button', { name: 'Avisos, 14 novos' }).click();
+  const panel = page.getByRole('region', { name: 'Central de avisos' });
+  await expect(panel.getByText('Aviso sintético 0', { exact: true })).toBeVisible();
+  await page.waitForTimeout(1_000);
+  expect(read()).toEqual([]);
+  // A aba escondida zera a contagem: ao voltar, são mais 2 segundos inteiros.
+  await tabHidden(true);
+  await page.waitForTimeout(500);
+  await tabHidden(false);
+  await page.waitForTimeout(1_200);
+  expect(read()).toEqual([]);
+  await expect.poll(() => read().includes('n0')).toBe(true);
+  expect(read()).not.toContain('n13');
+  await expect(panel.locator('[data-notice-id="n0"]')).not.toHaveClass(/is-unread/);
+  await panel.locator('[data-notice-id="n13"]').scrollIntoViewIfNeeded();
+  await expect.poll(() => read().includes('n13')).toBe(true);
+  expect(new Set(read()).size).toBe(read().length);
+
+  const remove = panel.getByRole('button', { name: 'Remover aviso: Aviso sintético 12' });
+  const box = (await remove.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  await remove.click();
+  await expect(panel.locator('[data-notice-id]')).toHaveCount(13);
+  await expect(panel.getByRole('button', { name: 'Remover aviso: Aviso sintético 13' })).toBeFocused();
+  expect(calls.find((call) => call.key === 'POST /notices/dismiss')?.body).toEqual({ ids: ['n12'] });
+  refused = true;
+  await panel.getByRole('button', { name: 'Remover aviso: Aviso sintético 11' }).click();
+  await expect(panel.getByText('Não foi possível remover o aviso. Tente de novo.')).toBeVisible();
+  await expect(panel.locator('[data-notice-id]')).toHaveCount(13);
+});
+
 test('changes how each notice arrives, channel by channel, and undoes what was not saved', async ({ page }) => {
   let refused = false;
   let saved = [{ type: 'invite', channel: 'whatsapp', frequency: 'immediate' }, { type: 'tasks', channel: 'email', frequency: 'digest' }];
@@ -40,7 +90,7 @@ test('changes how each notice arrives, channel by channel, and undoes what was n
     } });
   await page.goto('/sistema/notificacoes');
   const cell = (name: RegExp) => page.getByRole('button', { name });
-  await expect(page.locator('.notice-grid__cell')).toHaveCount(30);
+  await expect(page.locator('.notice-grid__cell')).toHaveCount(36);
   await cell(/^Convites para a unidade por WhatsApp: Na hora/).click();
   await expect(cell(/^Convites para a unidade por WhatsApp: Resumo do dia/)).toBeVisible();
   await expect(page.locator('.notice-grid__status')).toContainText('Preferência salva');
@@ -66,7 +116,7 @@ test('blocks the channels that do not send yet, and says why', async ({ page }) 
   await page.goto('/sistema/notificacoes');
   // A escolha antiga em um canal que não envia aparece bloqueada, não como ligada.
   await expect(page.getByRole('button', { name: 'Convites para a unidade por WhatsApp: Indisponível' })).toBeDisabled();
-  await expect(page.locator('.notice-grid__cell:disabled')).toHaveCount(20);
+  await expect(page.locator('.notice-grid__cell:disabled')).toHaveCount(24);
   await expect(page.locator('.notice-grid__cell.is-on')).toHaveCount(0);
   await expect(page.getByText('WhatsApp: o envio por este canal ainda não existe no Law.')).toBeVisible();
   await expect(page.getByText('Telegram: não há contato seu cadastrado.')).toBeVisible();

@@ -1,11 +1,9 @@
 (() => {
-  const offersNode = document.querySelector('#lp-offers');
-  if (!offersNode) return;
+  if (!document.querySelector('#lp-form') || !window.FokusLawOffers) return;
   const $ = (selector) => document.querySelector(selector);
   const money = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value || 0));
-  const state = { catalog: null, cycle: 'monthly', plan: '', selected: new Set(), quoteTimer: 0, quote: null, selectionMessage: '' };
+  const state = { catalog: null, cycle: window.FokusLawOffers.cycle, plan: '', selected: new Set(), quoteTimer: 0, quote: null, selectionMessage: '' };
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char]));
-  const annualFromMonthly = (monthly) => Math.round(Number(monthly) * 1000) / 100;
   const moduleByCode = (code) => state.catalog?.modules?.find((module) => module.code === code);
   const currentPlan = () => state.catalog?.plans?.find((plan) => plan.code === state.plan);
   const planCodes = () => currentPlan()?.module_codes || [];
@@ -37,35 +35,7 @@
   };
   const expandedSelection = (extraCode = null) => dependencyClosure([...planCodes(), ...state.selected, ...(extraCode ? [extraCode] : [])]);
   const segmentNames = { advocacia: 'ADVOCACIA', setor_publico: 'SETOR PÚBLICO' };
-  const segmentClass = (segment) => segment === 'advocacia' ? 'advocacia' : segment === 'setor_publico' ? 'setor-publico' : 'default';
-
-  // Os mesmos nomes de App\Support\PublishedLawOffers, que desenha os cartões antes do JavaScript.
-  const moduleNames = [['contatos', 'Gestão de Contatos'], ['processos', 'Gestão de Processos'], ['expedicoes', 'Gestão de Expedições <small>em piloto, com ativação assistida</small>']];
-  const includedModules = (plan) => {
-    const names = moduleNames.filter(([code]) => (plan.module_codes || []).some((module) => String(module).includes(`-${code}-`)));
-    return names.length ? `<ul class="lp-offer-modules">${names.map(([, name]) => `<li>${name}</li>`).join('')}</ul>` : '';
-  };
   const hasStandalone = () => (state.catalog?.modules || []).some((module) => module.available_standalone);
-
-  const renderOffers = () => {
-    const plans = state.catalog?.plans || [];
-    const planRank = (plan) => {
-      const name = `${plan.name || ''} ${plan.base_name || ''}`;
-      if (plan.segment === 'advocacia') return 0;
-      if (/geral|órgão|orgao/i.test(name)) return 1;
-      if (/judicial|judici/i.test(name)) return 2;
-      if (plan.segment === 'setor_publico') return 3;
-      return 4;
-    };
-    const orderedPlans = [...plans].sort((left, right) => planRank(left) - planRank(right) || Number(left.display_order || 0) - Number(right.display_order || 0));
-    const cards = orderedPlans.map((plan) => {
-      const action = plan.segment === 'setor_publico' ? 'Assinar' : 'Configurar plano';
-      return `<article class="lp-offer${plan.featured ? ' lp-offer-featured' : ''}">${plan.featured ? '<span class="lp-recommended-badge">Recomendado</span>' : ''}<p class="lp-segment-tag lp-segment-tag--${segmentClass(plan.segment)}">${esc(segmentNames[plan.segment] || plan.segment || 'FOKUS LAW')}</p><h3>${esc(plan.name)}</h3>${plan.description ? `<p>${esc(plan.description)}</p>` : ''}${includedModules(plan)}<strong>${money(state.cycle === 'annual' ? plan.annual_amount : plan.monthly_amount)} <small>/ ${state.cycle === 'annual' ? 'ano' : 'mês'}</small></strong><button class="fs-btn fs-btn-primary law-submit" type="button" data-choose-plan="${esc(plan.code)}">${action}</button></article>`;
-    });
-    // Sem módulo avulso à venda, o cartão levaria a uma cotação que o servidor recusa.
-    if (hasStandalone()) cards.unshift('<article class="lp-offer lp-standalone"><p class="law-eyebrow law-eyebrow-sage">SEM PLANO-BASE</p><h3>Módulos avulsos</h3><p>Escolha só os módulos disponíveis que você vai usar. Sem plano, cada módulo é cobrado pelo preço cheio do catálogo.</p><button class="fs-btn fs-btn-primary law-submit" type="button" data-choose-custom>Escolher módulos</button></article>');
-    offersNode.innerHTML = cards.length ? cards.join('') : '<p class="lp-state">Não há planos ou módulos avulsos disponíveis no catálogo publicado.</p>';
-  };
 
   const renderBuilder = () => {
     const planSelect = $('#lp-plan');
@@ -178,14 +148,17 @@
     }, 180);
   };
 
-  offersNode.addEventListener('click', (event) => {
-    const planButton = event.target.closest('[data-choose-plan]');
-    const customButton = event.target.closest('[data-choose-custom]');
-    if (planButton) { state.plan = planButton.dataset.choosePlan; state.selected.clear(); renderBuilder(); $('#composicao').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); quote(); }
-    if (customButton) { state.plan = ''; state.selected.clear(); renderBuilder(); $('#composicao').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' }); }
+  const scrollToBuilder = () => $('#composicao').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  const choosePlan = (code) => { state.plan = code; state.selected.clear(); state.selectionMessage = ''; renderBuilder(); scrollToBuilder(); quote(); };
+  // Sem o catálogo carregado, o link segue para esta mesma página com o plano no endereço.
+  document.addEventListener('click', (event) => {
+    const link = event.target.closest('[data-choose-plan]');
+    if (!link || !state.catalog || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    choosePlan(link.dataset.choosePlan);
   });
   $('#lp-plan').addEventListener('change', () => { state.plan = $('#lp-plan').value; state.selected.clear(); state.selectionMessage = ''; renderBuilder(); quote(); });
-  document.querySelectorAll('[data-cycle]').forEach((button) => button.addEventListener('click', () => { state.cycle = button.dataset.cycle; document.querySelectorAll('[data-cycle]').forEach((item) => item.setAttribute('aria-pressed', String(item === button))); renderOffers(); quote(); }));
+  document.addEventListener('fokus-law:cycle', (event) => { state.cycle = event.detail; quote(); });
   $('#lp-buy').href = '/contratar/fokus-law';
   $('#lp-buy').addEventListener('click', (event) => { if (!state.quote) { event.preventDefault(); return; } });
 
@@ -202,10 +175,12 @@
     finally { button.disabled = false; }
   });
 
-  window.FokusApi.request('/catalog/fokus-law').then((catalog) => {
+  window.FokusLawOffers.catalog.then((catalog) => {
     state.catalog = catalog;
-    renderOffers(); renderBuilder(); quote();
+    const requested = new URLSearchParams(location.search).get('plano');
+    if (catalog.plans?.some((plan) => plan.code === requested)) choosePlan(requested);
+    else { renderBuilder(); quote(); }
     const profiles = form.elements['profiles[]'];
     profiles.innerHTML = '<option value="">Selecione uma faixa acima de catálogo primeiro</option>';
-  }).catch((error) => { const catalogUnavailable = [404, 422, 503].includes(error.status); offersNode.innerHTML = `<p class="lp-state">${catalogUnavailable ? 'Não há ofertas disponíveis no momento. Consulte novamente em breve.' : 'Não foi possível carregar as ofertas agora. Tente novamente em instantes.'}</p>`; $('#lp-modules').innerHTML = '<p class="lp-state">A composição será exibida assim que as ofertas estiverem disponíveis.</p>'; $('#lp-summary-status').textContent = 'A cotação usa os valores do catálogo publicado.'; });
+  }).catch(() => { $('#lp-modules').innerHTML = '<p class="lp-state">A composição será exibida assim que as ofertas estiverem disponíveis.</p>'; $('#lp-summary-status').textContent = 'A cotação usa os valores do catálogo publicado.'; });
 })();

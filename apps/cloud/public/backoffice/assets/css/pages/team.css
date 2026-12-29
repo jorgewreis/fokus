@@ -1,5 +1,6 @@
 /*
- * Suporte, Administradores, Papéis e Sessões: as páginas em React (resources/js/backoffice/team).
+ * Suporte, Administradores, Papéis e Sessões: as páginas em React (resources/js/backoffice/team). Também veste as
+ * Sugestões e o Beta do Law (resources/js/backoffice/suggestions).
  *
  * Cabeçalho, abas, painel, tabela e selos vêm de components/list-page.css. Só tokens.
  */
@@ -104,6 +105,11 @@ html[data-role="admin"] .team-form--after-table {
     padding-top: 16px;
 }
 
+/* Sugestões: as situações acima da busca, alinhadas ao painel. */
+html[data-role="admin"] .team-page .backoffice-filters {
+    padding-inline: 20px;
+}
+
 /* Papéis: o assunto separa as permissões. */
 html[data-role="admin"] .team-page .team-roles .team-roles__group > th {
     padding-top: 16px;
@@ -113,6 +119,9 @@ html[data-role="admin"] .team-page .team-roles .team-roles__group > th {
 }
 
 @container backoffice-list (max-width: 719px) {
+    html[data-role="admin"] .team-page .backoffice-filters {
+        padding-inline: 16px;
+    }
     html[data-role="admin"] .team-page :is(.team-actions, .team-form, .team-text) {
         padding-inline: 16px;
     }

@@ -20,6 +20,15 @@ permissoes e fluxos especificos do dominio juridico.
 
 ## Paleta visual do modelo publico
 
+Desde 29/12/2026, as paginas `/produtos/fokus-law` e `/produtos/fokus-law/planos`
+usam as cores do proprio sistema (ameixa `#33194f`, violeta `#6a37d4` e nevoa
+`#f5f1fc`), definidas em `public/marketing/products/fokus-law-site.css`. A tabela
+de planos e a secao do beta sao iguais nas duas paginas; quem altera uma altera a
+outra, e `tests/Frontend/law-beta-interest-form.cjs` confere. As telas mostradas,
+em `public/marketing/products/assets/law/`, sao do sistema com dados ficticios.
+
+As paginas de acesso, contratacao e "sob medida" ainda usam a paleta anterior:
+
 A pagina publica do Fokus Law usa seis cores principais. Os tokens abaixo sao
 definidos em `public/marketing/products/fokus-law.css` e devem ser reutilizados
 em vez de novos valores locais:

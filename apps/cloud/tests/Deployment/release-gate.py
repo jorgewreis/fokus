@@ -42,6 +42,7 @@ EXPECTED_NEW_MIGRATIONS = [
     '2026_12_24_000004_create_platform_health.php',
     '2026_12_25_000001_create_law_notices.php',
     '2026_12_26_000001_add_contact_data_to_law_units.php',
+    '2026_12_29_000001_create_law_suggestions.php',
 ]
 EXCLUDED = {'.git', 'vendor', 'node_modules', 'storage', 'test-results', 'playwright-report', '__pycache__'}
 # These are distinct verified execution results: absence of automatic rollback in
@@ -132,7 +133,7 @@ def verify(baseline_dir, candidate_dir, baseline_manifest, candidate_manifest, e
     new = sorted(candidate_migrations - baseline_migrations)
     if (new != EXPECTED_NEW_MIGRATIONS
             or baseline_migrations - candidate_migrations or evidence.get('new_migrations') != new):
-        raise ValueError('Expected exactly thirty named new migrations including the Law access lifecycle, unit deliveries, backoffice sessions, support tickets, platform health, Law notices, unit contact data, unit time zone, Law Beta, forward-only authority and idempotency migrations, and no removed baseline migration')
+        raise ValueError('Expected exactly thirty-one named new migrations including the Law access lifecycle, unit deliveries, backoffice sessions, support tickets, platform health, Law notices, unit contact data, Law suggestions, unit time zone, Law Beta, forward-only authority and idempotency migrations, and no removed baseline migration')
     if evidence.get('recovery_strategy') not in ('roll-forward', 'validated-backup-restore'):
         raise ValueError('Unsafe or missing recovery strategy')
     if evidence.get('tasks_enabled') is not False or evidence.get('publication_authorized') is not False:

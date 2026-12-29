@@ -159,6 +159,14 @@ a.law-navigation__module { color: var(--nav-soft); text-decoration: none; }
 .law-navigation__footer .law-navigation__panel { max-height: 34dvh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--nav-line) transparent; }
 .law-navigation__footer .law-navigation__chevron { rotate: 180deg; }
 
+/* Sugestões: só o ícone, ao lado do Sair. Na gaveta do celular e no período beta, a linha inteira com o nome, acima dele. */
+.nav-last { display: flex; flex-wrap: wrap-reverse; gap: 4px; }
+.nav-last button { flex: 1; width: auto; }
+.nav-last a { width: auto; }
+.nav-last [data-named] { width: 100%; }
+.nav-last [data-beta] { border: 1px solid var(--neon); background: color-mix(in srgb, var(--neon) 14%, transparent); }
+[data-rail] .nav-last { display: block; }
+
 /* Textos que somem no trilho: encolhem com o painel e continuam no nome acessível. A marca tem folga para o contorno do foco,
    sem overflow-clip-margin, que o Safari não tem. */
 .law-navigation__brand > div { margin-inline: -4px; padding-inline: 4px; }

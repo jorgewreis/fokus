@@ -1,0 +1,85 @@
+/* Sugestões, problemas e pedidos de quem usa o Law, com o andamento de cada um. */
+.sg-page { display: grid; gap: 14px; max-width: 920px; }
+.sg-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.sg-bar :is(input, select) { box-sizing: border-box; height: var(--law-control-h); padding: 0 10px; border: 1px solid var(--law-border); border-radius: var(--law-control-r); background-color: var(--law-surface); font: inherit; font-size: 14px; }
+.sg-bar input { flex: 1 1 180px; min-width: 0; }
+.sg-tabs { display: flex; gap: 2px; padding: 3px; border-radius: var(--law-radius-md); background: var(--law-glass-field); }
+.sg-tabs button { min-height: 30px; padding: 0 12px; border: 0; border-radius: var(--law-radius-sm); color: var(--law-ink-soft); background: transparent; font: inherit; font-size: 14px; cursor: pointer; }
+.sg-tabs button[aria-pressed='true'] { color: var(--law-primary); background: var(--law-surface); font-weight: 600; }
+
+.sg-list { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.sg-card { display: grid; gap: 10px; padding: 16px 18px; border: 1px solid var(--law-border); border-radius: var(--law-radius-card); background: var(--law-surface); }
+.sg-card :is(h2, p) { margin: 0; overflow-wrap: anywhere; }
+.sg-card h2 { font-size: 17px; font-weight: 600; line-height: 1.35; }
+.sg-card__top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--law-ink-soft); font-size: 13px; }
+.sg-card__kind { color: var(--law-primary); font-weight: 600; }
+.sg-card__kind[data-kind='problema'] { color: var(--law-err-ink); }
+.sg-status { margin-inline-start: auto; padding: 3px 9px; border: 1px solid var(--sg-line); border-radius: 999px; color: var(--sg-ink); background: var(--sg-bg); font-weight: 600; }
+.sg-status[data-tone='ok'] { --sg-ink: var(--law-ok-ink); --sg-bg: var(--law-ok-bg); --sg-line: var(--law-ok-line); }
+.sg-status[data-tone='warn'] { --sg-ink: var(--law-warn-ink); --sg-bg: var(--law-warn-bg); --sg-line: var(--law-warn-line); }
+.sg-status[data-tone='err'] { --sg-ink: var(--law-err-ink); --sg-bg: var(--law-err-bg); --sg-line: var(--law-err-line); }
+.sg-status[data-tone='info'] { --sg-ink: var(--law-info-ink); --sg-bg: var(--law-info-bg); --sg-line: var(--law-info-line); }
+.sg-status[data-tone='done'] { --sg-ink: var(--law-ink-soft); --sg-bg: transparent; --sg-line: var(--law-border); }
+.sg-card__text { max-width: 75ch; font-size: 14px; line-height: 1.55; white-space: pre-line; }
+.sg-card__reply { padding: 10px 12px; border-radius: var(--law-radius-md); background: var(--law-glass-field); font-size: 14px; line-height: 1.5; white-space: pre-line; }
+.sg-card__reply strong { display: block; font-size: 13px; }
+.sg-card__original { color: var(--law-ink-soft); font-size: 13px; line-height: 1.5; }
+.sg-card__original summary { width: fit-content; cursor: pointer; }
+.sg-card__original p { margin-top: 6px; white-space: pre-line; }
+/* As cinco etapas, da recebida à concluída: cheias até onde a sugestão chegou. O texto da situação diz o mesmo. */
+.sg-steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.sg-steps li { height: 4px; border-radius: var(--law-radius-xs); background: var(--law-border); }
+.sg-steps li[data-done] { background: var(--law-ok); }
+.sg-card__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; color: var(--law-ink-soft); font-size: 13px; }
+.sg-vote { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--law-border); border-radius: 999px; color: var(--law-ink); background: transparent; font: inherit; font-size: 14px; cursor: pointer; }
+.sg-vote:hover { border-color: var(--neon); }
+.sg-vote[aria-pressed='true'] { border-color: var(--neon); background: color-mix(in srgb, var(--neon) 16%, transparent); font-weight: 600; }
+.sg-vote:disabled { opacity: .6; }
+.sg-pages { display: flex; align-items: center; justify-content: center; gap: 12px; color: var(--law-ink-soft); font-size: 14px; }
+
+/* Período beta: a pergunta de um toque, antes da lista. */
+.sg-beta { display: grid; gap: 10px; padding: 16px 18px; border: 1px solid var(--neon); border-radius: var(--law-radius-card); background: color-mix(in srgb, var(--neon) 8%, var(--law-surface)); }
+.sg-beta :is(h2, p) { margin: 0; }
+.sg-beta h2 { font-size: 18px; font-weight: 600; }
+.sg-beta p { color: var(--law-ink-soft); font-size: 14px; }
+.sg-beta__ratings { display: flex; flex-wrap: wrap; gap: 8px; }
+.sg-beta__ratings button { flex: 1 1 150px; min-height: 44px; padding: 0 14px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); color: var(--law-ink); background: var(--law-surface); font: inherit; font-size: 15px; cursor: pointer; }
+.sg-beta__ratings button:hover { border-color: var(--sg-tone); }
+.sg-beta__ratings button[aria-pressed='true'] { border-color: var(--sg-tone); background: color-mix(in srgb, var(--sg-tone) 18%, var(--law-surface)); font-weight: 600; }
+.sg-beta__ratings [data-rating='ajudando'] { --sg-tone: var(--law-ok); }
+.sg-beta__ratings [data-rating='pode_melhorar'] { --sg-tone: var(--law-warn); }
+.sg-beta__ratings [data-rating='atrapalhando'] { --sg-tone: var(--law-err); }
+.sg-beta__status:empty { display: none; }
+.sg-beta form { display: grid; justify-items: start; gap: 10px; }
+
+.sg-field { display: grid; gap: 6px; width: 100%; font-size: 14px; }
+.sg-field label { font-weight: 600; }
+.sg-field :is(input, select, textarea) { box-sizing: border-box; width: 100%; padding: 0 10px; border: 1px solid var(--law-border); border-radius: var(--law-control-r); background-color: var(--law-surface); font: inherit; }
+.sg-field :is(input, select) { height: 40px; }
+.sg-field textarea { padding-block: 9px; line-height: 1.5; resize: vertical; }
+.sg-field [aria-invalid] { border-color: var(--law-err); }
+
+.sg-dialog { box-sizing: border-box; width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 20px; overflow-y: auto; border: 1px solid var(--law-border); border-radius: var(--law-radius-xl); color: var(--law-ink); background: var(--law-surface); }
+.sg-dialog::backdrop { background: light-dark(#09132359, oklch(0.1 0.02 259.4 / 0.524)); }
+.sg-dialog form { display: grid; gap: 14px; }
+.sg-dialog h2 { margin: 0; font-size: 18px; font-weight: 600; }
+.sg-kinds { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; border: 0; }
+.sg-kinds legend { margin-bottom: 6px; padding: 0; font-size: 14px; font-weight: 600; }
+.sg-kinds label { display: flex; flex: 1 1 auto; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); font-size: 14px; cursor: pointer; }
+.sg-kinds label:has(:checked) { border-color: var(--neon); background: color-mix(in srgb, var(--neon) 14%, transparent); }
+.sg-similar { padding: 10px 12px; border-radius: var(--law-radius-md); background: var(--law-info-bg); font-size: 13px; line-height: 1.5; }
+.sg-similar :is(p, ul) { margin: 0; }
+.sg-similar ul { padding: 6px 0 0 18px; }
+.sg-note { margin: 0; color: var(--law-ink-soft); font-size: 13px; line-height: 1.5; }
+.sg-dialog__actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* 16px nos campos: abaixo disso o iPhone aproxima a página ao tocar. */
+@media (max-width: 767px) {
+  .sg-tabs { flex: 1 0 100%; }
+  .sg-tabs button { flex: 1; min-height: 38px; }
+  .sg-bar select { flex: 1 1 140px; min-width: 0; }
+  .sg-bar :is(input, select) { height: 44px; font-size: 16px; }
+  .sg-field :is(input, select, textarea) { font-size: 16px; }
+  .sg-field :is(input, select) { height: 44px; }
+  .sg-vote { min-height: 44px; }
+}

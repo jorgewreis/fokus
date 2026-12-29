@@ -32483,6 +32483,44 @@
         }
       }
     },
+    "/notices/dismiss": {
+      "post": {
+        "tags": [
+          "Avisos"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "ids"
+                ],
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "type": "string",
+                      "minLength": 36,
+                      "maxLength": 36
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/notices/test": {
       "post": {
         "tags": [
@@ -32523,7 +32561,7 @@
                 "properties": {
                   "preferences": {
                     "type": "array",
-                    "maxItems": 33,
+                    "maxItems": 39,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -32546,6 +32584,8 @@
                             "test",
                             "prescription",
                             "idle_process",
+                            "suggestion",
+                            "beta_reminder",
                             "tasks"
                           ]
                         },
@@ -45683,6 +45723,241 @@
         }
       }
     },
+    "/suggestions": {
+      "get": {
+        "tags": [
+          "Sugestões"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "todas",
+                "minhas",
+                "novidades"
+              ]
+            },
+            "in": "query",
+            "name": "view",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "problema",
+                "melhoria",
+                "funcionalidade"
+              ]
+            },
+            "in": "query",
+            "name": "kind",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "recebida",
+                "em_analise",
+                "planejada",
+                "em_desenvolvimento",
+                "concluida",
+                "rejeitada"
+              ]
+            },
+            "in": "query",
+            "name": "status",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "in": "query",
+            "name": "search",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "in": "query",
+            "name": "page",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Sugestões"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "requestId",
+                  "kind",
+                  "module",
+                  "title",
+                  "text"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "problema",
+                      "melhoria",
+                      "funcionalidade"
+                    ]
+                  },
+                  "module": {
+                    "type": "string",
+                    "enum": [
+                      "inicio",
+                      "expedicoes",
+                      "processos",
+                      "pessoas",
+                      "sistema",
+                      "geral",
+                      "novo"
+                    ]
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 120
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 10,
+                    "maxLength": 2000
+                  },
+                  "pagePath": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "pattern": "^/"
+                  },
+                  "appVersion": {
+                    "type": "string",
+                    "maxLength": 64
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/suggestions/{suggestionId}/vote": {
+      "put": {
+        "tags": [
+          "Sugestões"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "wanted"
+                ],
+                "properties": {
+                  "wanted": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "in": "path",
+            "name": "suggestionId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/suggestions/beta": {
+      "post": {
+        "tags": [
+          "Sugestões"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "requestId",
+                  "rating"
+                ],
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "rating": {
+                    "type": "string",
+                    "enum": [
+                      "ajudando",
+                      "pode_melhorar",
+                      "atrapalhando"
+                    ]
+                  },
+                  "comment": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/unit/alert-limits": {
       "get": {
         "tags": [
@@ -47082,6 +47357,9 @@
     },
     {
       "name": "Setores"
+    },
+    {
+      "name": "Sugestões"
     },
     {
       "name": "Tabelas do CNJ"

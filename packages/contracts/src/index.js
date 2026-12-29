@@ -2271,7 +2271,7 @@ export const LAW_CORE_MODULE = Object.freeze({
 
 /** Primeiro segmento das rotas da API do núcleo (sessão, saúde, integração interna, unidade, perfis, agenda, Início e espaços). */
 export const LAW_CORE_API_PREFIXES = Object.freeze([
-  'agenda', 'auth', 'authorization', 'cnj-tables', 'health', 'home', 'internal', 'me', 'notices', 'unit', 'workspaces',
+  'agenda', 'auth', 'authorization', 'cnj-tables', 'health', 'home', 'internal', 'me', 'notices', 'suggestions', 'unit', 'workspaces',
 ]);
 /** Subrecursos do espaço que são da unidade (membros do espaço seguem a unidade, não um módulo). */
 export const LAW_CORE_API_NESTED = Object.freeze([{ under: 'workspaces', segment: 'members' }]);
@@ -2440,7 +2440,7 @@ export function lawProfileMayHold(baseRole, permission) {
  * Central de avisos (REI-840). Avisos do sistema vêm de eventos de domínio (`emit` na API); `tasks` reúne os avisos de
  * tarefas, que já existiam e são calculados a partir do trabalho. O sino do shell lê os dois.
  */
-export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'control_report', 'access_lifecycle', 'test', 'prescription', 'idle_process']);
+export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'control_report', 'access_lifecycle', 'test', 'prescription', 'idle_process', 'suggestion', 'beta_reminder']);
 export const LAW_NOTICE_PREFERENCE_TYPES = Object.freeze([...LAW_SYSTEM_NOTICE_TYPES, 'tasks']);
 export const LAW_PLATFORM_NOTICE_KINDS = Object.freeze(['manutencao', 'instabilidade', 'comunicado']);
 export const LAW_NOTICE_CHANNELS = Object.freeze(['email', 'telegram', 'whatsapp']);
@@ -2449,6 +2449,7 @@ export const LAW_NOTICE_TYPE_LABELS = Object.freeze({
   invite: 'Convites para a unidade', permission_changed: 'Mudanças nos seus perfis e permissões', deadline_adjusted: 'Prazos ajustados pelo calendário',
   calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal', control_report: 'Relações à espera de conferência', prescription: 'Risco de prescrição e mudanças na lei penal', idle_process: 'Processos parados',
   access_lifecycle: 'Validade do acesso e sessões', test: 'Aviso de teste', tasks: 'Avisos de tarefas',
+  suggestion: 'Andamento das suas sugestões', beta_reminder: 'Lembretes do período beta',
 });
 /** Padrão sem preferência gravada: e-mail em resumo, mensageiros na hora. Tarefas só vão no envio diário (sem `immediate`). */
 export function lawDefaultNoticeFrequency(type, channel) {
@@ -2457,6 +2458,40 @@ export function lawDefaultNoticeFrequency(type, channel) {
 }
 export function lawNoticeFrequencyAllowed(type, frequency) {
   return LAW_NOTICE_FREQUENCIES.includes(frequency) && !(type === 'tasks' && frequency === 'immediate');
+}
+
+/**
+ * Sugestões, problemas e pedidos enviados pelo Law e respondidos no backoffice do Fokus Cloud (Jorge, 29/12/2026). Os códigos são os do
+ * Cloud (LawSuggestions.php). O que o autor escreveu só ele e a equipe leem; os demais veem o texto público.
+ */
+export const LAW_SUGGESTION_KINDS = Object.freeze(['problema', 'melhoria', 'funcionalidade']);
+export const LAW_SUGGESTION_KIND_LABELS = Object.freeze({ problema: 'Problema', melhoria: 'Melhoria', funcionalidade: 'Nova funcionalidade' });
+export const LAW_SUGGESTION_MODULE_LABELS = Object.freeze({
+  inicio: 'Início', expedicoes: 'Expedições', processos: 'Processos', pessoas: 'Pessoas', sistema: 'Gestão do Sistema', geral: 'O sistema todo', novo: 'Um módulo novo',
+});
+export const LAW_SUGGESTION_MODULES = Object.freeze(Object.keys(LAW_SUGGESTION_MODULE_LABELS));
+export const LAW_SUGGESTION_STATUSES = Object.freeze(['recebida', 'em_analise', 'planejada', 'em_desenvolvimento', 'concluida', 'rejeitada', 'repetida']);
+/** O nome da situação. Concluída é "Corrigida" no problema e "Implementada" nos demais. */
+export function lawSuggestionStatusLabel(status, kind) {
+  if (status === 'concluida') return kind === 'problema' ? 'Corrigida' : 'Implementada';
+  return { recebida: 'Recebida', em_analise: 'Em análise', planejada: 'Planejada', em_desenvolvimento: 'Em desenvolvimento', rejeitada: 'Rejeitada', repetida: 'Unida a outra' }[status];
+}
+export const LAW_BETA_RATINGS = Object.freeze(['ajudando', 'pode_melhorar', 'atrapalhando']);
+
+const CASE_NUMBER_IN_TEXT = /(?<!\d)\d{7}[-.\s]?\d{2}[-.\s]?\d{4}[-.\s]?\d[-.\s]?\d{2}[-.\s]?\d{4}(?!\d)/;
+const CPF_IN_TEXT = /(?<!\d)\d{3}[.\s]?\d{3}[.\s]?\d{3}[-.\s]?\d{2}(?!\d)/g;
+/** Número de processo ou CPF em texto livre, em palavras, ou nulo. O Cloud confere de novo com o mesmo critério (SensitiveText.php). */
+export function lawSensitiveText(text) {
+  if (CASE_NUMBER_IN_TEXT.test(text)) return 'número de processo';
+  const isCpf = (value) => {
+    const digits = value.replace(/\D/g, '');
+    if (/^(\d)\1{10}$/.test(digits)) return false;
+    return [9, 10].every((length) => {
+      const sum = [...digits.slice(0, length)].reduce((total, digit, index) => total + Number(digit) * (length + 1 - index), 0);
+      return Number(digits[length]) === ((sum * 10) % 11) % 10;
+    });
+  };
+  return (text.match(CPF_IN_TEXT) ?? []).some(isCpf) ? 'CPF' : null;
 }
 
 /**

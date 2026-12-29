@@ -12,8 +12,9 @@ import { channelStates, claimDelivery, dispatchForUser, recordDelivery, type Del
 import { NotificationService } from './notifications.js';
 import { lawSessionOf } from './permission-gate.js';
 import { emit, type DomainEvent, type NoticeRecipient } from './domain-events.js';
-import { activeUnitsIn, zonedDay } from './unit-time-zone.js';
+import { activeUnitsIn, DEFAULT_UNIT_TIME_ZONE, zonedDay } from './unit-time-zone.js';
 import { activePlatformNotices } from './platform-notices.js';
+import { betaPeriod } from './law-beta.js';
 
 /**
  * Central de avisos (REI-840). Um evento de domínio vira aviso no sino de cada destinatário (`emit`). Os jobs entregam nos
@@ -97,7 +98,7 @@ export class NoticeService {
     const authorization = await this.authorization.resolve(session);
     const [rows] = await this.pool.execute<NoticeRow[]>(`SELECT notice_id AS id, notice_type AS type, title, link, process_id AS processId,
         created_at AS createdAt, read_at AS readAt FROM law_system_notices
-      WHERE organization_id = ? AND unit_id = ? AND recipient_issuer = ? AND recipient_subject = ?
+      WHERE organization_id = ? AND unit_id = ? AND recipient_issuer = ? AND recipient_subject = ? AND dismissed_at IS NULL
       ORDER BY created_at DESC, notice_id DESC LIMIT 50`, [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject]);
     const notices = (await readableNotices(this.pool, session, authorization, rows)).map(toNotice);
     let tasksUnread: number | null = null;
@@ -107,7 +108,9 @@ export class NoticeService {
       } catch { tasksUnread = 0; }
     }
     return { unread: notices.filter((notice) => !notice.read).length + (tasksUnread ?? 0), notices, tasksUnread,
-      platform: await activePlatformNotices(this.pool, session.tenant) };
+      platform: await activePlatformNotices(this.pool, session.tenant),
+      // O beta começa e termina no dia da Bahia, como no backoffice.
+      beta: await betaPeriod(this.pool, session.tenant, zonedDay(new Date(), DEFAULT_UNIT_TIME_ZONE)) };
   }
 
   async markRead(session: LawSession, ids: readonly string[] | null): Promise<void> {
@@ -116,6 +119,14 @@ export class NoticeService {
     await this.pool.execute(`UPDATE law_system_notices SET read_at = CURRENT_TIMESTAMP(3)
       WHERE organization_id = ? AND unit_id = ? AND recipient_issuer = ? AND recipient_subject = ? AND read_at IS NULL${filter}`,
     [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, ...(ids ?? [])]);
+  }
+
+  /** Tira o aviso do sino da própria pessoa e o dá por lido. A linha fica, para o mesmo aviso não voltar. */
+  async dismiss(session: LawSession, ids: readonly string[]): Promise<void> {
+    await this.pool.execute(`UPDATE law_system_notices SET dismissed_at = CURRENT_TIMESTAMP(3), read_at = COALESCE(read_at, CURRENT_TIMESTAMP(3))
+      WHERE organization_id = ? AND unit_id = ? AND recipient_issuer = ? AND recipient_subject = ? AND dismissed_at IS NULL
+        AND notice_id IN (${ids.map(() => '?').join(', ')})`,
+    [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, ...ids]);
   }
 
   async preferences(session: LawSession): Promise<LawNoticePreference[]> {
@@ -274,6 +285,15 @@ export function registerNoticeRoutes(app: FastifyInstance, pool: Pool, messaging
     config: { permission: 'session' },
   }, async (request, reply) => {
     await service.markRead(lawSessionOf(request), request.body.ids ?? null);
+    return reply.code(204).send();
+  });
+  app.post<{ Body: { ids: string[] } }>('/notices/dismiss', {
+    schema: { body: { type: 'object', additionalProperties: false, required: ['ids'], properties: {
+      ids: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'string', minLength: 36, maxLength: 36 } },
+    } } },
+    config: { permission: 'session' },
+  }, async (request, reply) => {
+    await service.dismiss(lawSessionOf(request), request.body.ids);
     return reply.code(204).send();
   });
   app.post('/notices/test', { config: { permission: 'session' } }, async (request, reply) => {

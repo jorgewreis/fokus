@@ -1,14 +1,23 @@
 /* Conteúdo da central de avisos (REI-840): carregado ao abrir o sino. */
 .notice-bell__panel { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: min(420px, calc(100vw - 16px)); max-height: min(70vh, 560px); overflow: auto; padding: 8px; border: 1px solid light-dark(rgb(255 255 255 / .55), oklch(0.262 0.028 250 / 0.55)); border-radius: var(--law-radius-md); color: var(--law-ink); background: light-dark(rgb(255 255 255 / .92), oklch(0.262 0.028 250 / 0.92)); box-shadow: 0 10px 28px light-dark(#32244a2e, oklch(0.12 0.03 299.2 / 0.397)); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); }
 .notice-bell__body { display: grid; gap: 8px; font-size: 13px; }
-.notice-bell__list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.notice-bell__item { display: grid; gap: 2px; padding: 6px 8px; border-radius: var(--law-radius-sm); }
-.notice-bell__item.is-unread { background: var(--law-primary-pale); font-weight: 600; }
-.notice-bell__item a { color: inherit; }
-.notice-bell__item small { color: var(--law-ink-soft); font-size: 12px; font-weight: 400; }
+.notice-bell__list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+/* Cada aviso é um cartão: o texto à esquerda e a remoção à direita, com 44px de toque. */
+.notice-bell__item { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: start; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); transition: background-color var(--law-motion-duration-base), border-color var(--law-motion-duration-base); }
+.notice-bell__text { display: grid; gap: 4px; padding: 11px 0 11px 12px; line-height: 1.45; }
+.notice-bell__item.is-unread { border-color: color-mix(in oklab, var(--law-primary) 45%, var(--law-border)); background: var(--law-primary-pale); font-weight: 600; }
+.notice-bell__item a { color: inherit; text-decoration: none; }
+.notice-bell__item a:is(:hover, :focus-visible) { text-decoration: underline; text-underline-offset: 3px; }
+.notice-bell__item small { display: flex; align-items: center; gap: 8px; color: var(--law-ink-soft); font-size: 12px; font-weight: 400; }
+.notice-bell__item b { padding: 1px 6px; border-radius: var(--law-radius-xs); color: var(--law-surface); background: var(--law-primary); font-weight: 600; }
+.notice-bell__remove { display: grid; width: 44px; height: 44px; padding: 0; place-items: center; border: 0; border-radius: var(--law-radius-md); color: var(--law-ink-soft); background: transparent; cursor: pointer; }
+.notice-bell__remove:hover { color: var(--law-err-ink); background: color-mix(in oklab, var(--law-err) 14%, transparent); }
+.notice-bell__remove:focus-visible { outline: 2px solid var(--law-primary-dark); outline-offset: -4px; }
+.notice-bell__status { margin: 0 8px; color: var(--law-err-ink); }
 .notice-bell__empty { margin: 4px 8px; color: var(--law-ink-soft); }
-.notice-bell__tasks { display: block; padding: 6px 8px; border-radius: var(--law-radius-sm); color: var(--law-primary-dark); background: var(--law-primary-pale); font-weight: 600; }
+.notice-bell__tasks { display: block; padding: 11px 12px; border-radius: var(--law-radius-md); color: var(--law-primary-dark); background: var(--law-primary-pale); font-weight: 600; }
 .notice-bell__title { margin: 4px 8px 8px; font-size: 14px; }
 .notice-bell__foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+@media (prefers-reduced-motion: reduce) { .notice-bell__item { transition: none; } }
 /* No celular, o painel ocupa a largura da tela: preso ao sino, ele saía cortado à esquerda. */
-@media (max-width: 767px) { .notice-bell__panel { position: fixed; top: 64px; right: 8px; left: 8px; width: auto; } }
+@media (max-width: 767px) { .notice-bell__panel { position: fixed; top: 64px; right: 8px; left: 8px; width: auto; max-height: calc(100dvh - 80px); } .notice-bell__body { font-size: 14px; } }
