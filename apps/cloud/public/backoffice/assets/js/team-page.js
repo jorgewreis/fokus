@@ -55,7 +55,8 @@ var v = t(), y = m(), b = {
 		"platform.users.view": "Consultar usuários",
 		"platform.product_interests.manage": "Gerir interessados",
 		"platform.law_support": "Entrar como suporte no Fokus Law",
-		"platform.notices.manage": "Publicar avisos no Fokus Law"
+		"platform.notices.manage": "Publicar avisos no Fokus Law",
+		"platform.suggestions.manage": "Avaliar sugestões e gerir o beta do Fokus Law"
 	}],
 	["Cobrança", {
 		"platform.subscriptions.manage": "Gerir assinaturas",

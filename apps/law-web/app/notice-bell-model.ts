@@ -13,6 +13,7 @@ export const NOTICE_GROUPS: readonly { title: string; types: readonly LawNoticeP
   { title: 'Tarefas e prazos', types: ['tasks', 'deadline_adjusted', 'control_report', 'prescription', 'idle_process'] },
   { title: 'Unidade', types: ['calendar_changed', 'consultation_failed'] },
   { title: 'Seu acesso', types: ['invite', 'permission_changed', 'access_lifecycle'] },
+  { title: 'Fokus Law', types: ['suggestion', 'beta_reminder'] },
 ];
 
 /** A próxima opção ao tocar na célula, na ordem na hora, resumo do dia e desligado, sem as que o tipo não aceita. */

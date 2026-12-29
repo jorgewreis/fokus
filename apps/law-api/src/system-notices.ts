@@ -12,8 +12,9 @@ import { channelStates, claimDelivery, dispatchForUser, recordDelivery, type Del
 import { NotificationService } from './notifications.js';
 import { lawSessionOf } from './permission-gate.js';
 import { emit, type DomainEvent, type NoticeRecipient } from './domain-events.js';
-import { activeUnitsIn, zonedDay } from './unit-time-zone.js';
+import { activeUnitsIn, DEFAULT_UNIT_TIME_ZONE, zonedDay } from './unit-time-zone.js';
 import { activePlatformNotices } from './platform-notices.js';
+import { betaPeriod } from './law-beta.js';
 
 /**
  * Central de avisos (REI-840). Um evento de domínio vira aviso no sino de cada destinatário (`emit`). Os jobs entregam nos
@@ -107,7 +108,9 @@ export class NoticeService {
       } catch { tasksUnread = 0; }
     }
     return { unread: notices.filter((notice) => !notice.read).length + (tasksUnread ?? 0), notices, tasksUnread,
-      platform: await activePlatformNotices(this.pool, session.tenant) };
+      platform: await activePlatformNotices(this.pool, session.tenant),
+      // O beta começa e termina no dia da Bahia, como no backoffice.
+      beta: await betaPeriod(this.pool, session.tenant, zonedDay(new Date(), DEFAULT_UNIT_TIME_ZONE)) };
   }
 
   async markRead(session: LawSession, ids: readonly string[] | null): Promise<void> {

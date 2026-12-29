@@ -18,9 +18,11 @@ use App\Http\Controllers\Api\LawNoticeController;
 use App\Http\Controllers\Api\LawNotificationController;
 use App\Http\Controllers\Api\LawServiceDatajudController;
 use App\Http\Controllers\Api\LawServicePeopleController;
+use App\Http\Controllers\Api\LawServiceSuggestionController;
 use App\Http\Controllers\Api\LawServiceUnitController;
 use App\Http\Controllers\Api\LawShellController;
 use App\Http\Controllers\Api\LawSubscriptionController;
+use App\Http\Controllers\Api\LawSuggestionController;
 use App\Http\Controllers\Api\LawTaskController;
 use App\Http\Controllers\Api\LawUnitController;
 use App\Http\Controllers\Api\LawUnitLinkController;
@@ -76,6 +78,18 @@ Route::post('/internal/law/units/profile', [LawServiceUnitController::class, 'up
 Route::post('/internal/law/datajud/search', [LawServiceDatajudController::class, 'search'])
     ->withoutMiddleware(RequireApiCsrfToken::class)
     ->middleware([VerifyLawServiceSignature::class, 'throttle:60,1,law-service-datajud']);
+
+// Sugestões de quem usa o Law. As consultas de todas as pessoas chegam do mesmo servidor, daí o limite maior.
+Route::prefix('internal/law/suggestions')
+    ->withoutMiddleware(RequireApiCsrfToken::class)
+    ->middleware([VerifyLawServiceSignature::class, 'throttle:300,1,law-service-suggestions'])
+    ->group(function () {
+        Route::post('/list', [LawServiceSuggestionController::class, 'index']);
+        Route::post('/create', [LawServiceSuggestionController::class, 'store']);
+        Route::post('/vote', [LawServiceSuggestionController::class, 'vote']);
+        Route::post('/checkin', [LawServiceSuggestionController::class, 'checkin']);
+        Route::post('/sync', [LawServiceSuggestionController::class, 'sync']);
+    });
 
 Route::post('/auth/register-company', [AuthController::class, 'registerCompany'])->middleware('throttle:5,10,customer-registration');
 Route::get('/auth/login-companies', [AuthController::class, 'loginCompanies'])->middleware('throttle:30,1,customer-login-companies');
@@ -376,6 +390,16 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
         Route::get('/companies', [LawNoticeController::class, 'companies']);
         Route::post('/', [LawNoticeController::class, 'store'])->middleware('throttle:10,1,law-notices');
         Route::post('/{notice}/end', [LawNoticeController::class, 'end'])->middleware('throttle:10,1,law-notices');
+    });
+    // Sugestões, problemas e pedidos de quem usa o Fokus Law, e os participantes do beta.
+    Route::middleware(EnsurePlatformPermission::class.':platform.suggestions.manage')->prefix('law-suggestions')->group(function (): void {
+        Route::get('/', [LawSuggestionController::class, 'index']);
+        Route::get('/beta', [LawSuggestionController::class, 'beta']);
+        Route::post('/beta', [LawSuggestionController::class, 'startBeta'])->middleware('throttle:20,1,law-suggestions');
+        Route::post('/beta/{participant}/end', [LawSuggestionController::class, 'endBeta'])->whereNumber('participant')->middleware('throttle:20,1,law-suggestions');
+        Route::get('/{suggestion}', [LawSuggestionController::class, 'show'])->whereNumber('suggestion');
+        Route::post('/{suggestion}/decide', [LawSuggestionController::class, 'decide'])->whereNumber('suggestion')->middleware('throttle:60,1,law-suggestions');
+        Route::post('/{suggestion}/merge', [LawSuggestionController::class, 'merge'])->whereNumber('suggestion')->middleware('throttle:60,1,law-suggestions');
     });
     // Trilha de auditoria: os acessos são só do superadministrador, conferido no controlador.
     Route::get('/audit', [PlatformAuditTrailController::class, 'index'])->middleware(EnsurePlatformPermission::class.':platform.audit.view_commercial');
