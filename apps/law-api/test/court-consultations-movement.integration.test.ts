@@ -103,6 +103,28 @@ integration('DataJud consultation and the sector move it derives (REI-829)', { t
     expect(await audits(process.id, 'process.consultation.movement')).toEqual([{ source: 'datajud', outcome: 'applied', attempts: 1, failure: null }]);
   });
 
+  it('guarda, além do limite, o último ato do juiz que os andamentos mais recentes empurrariam para fora (revisão do PR 869)', async () => {
+    const process = await inGabinete('9008695');
+    const day = (index: number) => new Date(Date.UTC(2025, 0, 1 + index)).toISOString().slice(0, 10);
+    const answer = [{ date: day(0), title: 'Decisão interlocutória' }, ...Array.from({ length: 209 }, (_, index) => ({ date: day(10 + index), title: `Juntada de petição ${index}` }))];
+    const service = new CourtConsultationService(pool, [{ code: 'datajud', consult: async () => answer }], { timeoutMs: 500, maxAttempts: 3, retryBaseMs: 1000 }, moves);
+    const stored = async () => { const raw = (await pool.execute<RowDataPacket[]>(`SELECT result_entries AS entries FROM law_court_consultations
+      WHERE process_id = ? AND source = 'datajud'`, [process.id]))[0][0]!.entries as unknown; return (typeof raw === 'string' ? JSON.parse(raw) : raw) as Array<{ title: string }>; };
+
+    await service.request(lead, 'lead', process.cnj);
+    expect(await service.runDue(10, at(100))).toBe(1);
+    expect(await stored()).toHaveLength(201);
+    expect((await stored())[0]!.title).toBe('Decisão interlocutória');
+
+    // A mesma resposta de novo não vira novidade nem movimentação: as duas continuam medidas nos 200 mais recentes.
+    await service.request(lead, 'lead', process.cnj);
+    await service.runDue(10, at(140));
+    expect(await audits(process.id, 'process.consultation.completed')).toEqual([
+      { source: 'datajud', entries: 200, news: true, movement: 'none' },
+      { source: 'datajud', entries: 200, news: false, movement: 'none' },
+    ]);
+  });
+
   it('never moves twice with the same idempotency key, even when the process went back to the Gabinete', async () => {
     const process = await inGabinete('9008291');
     const key = 'b'.repeat(64);
