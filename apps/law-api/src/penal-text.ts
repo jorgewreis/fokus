@@ -18,11 +18,21 @@ const decoded = (value: string) => value.replace(/&(#x?[\da-f]+|\w+);/gi, (whole
   return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
 });
 
-/** As páginas vêm em Windows-1252, e algumas em UTF-16 ou UTF-8. */
+/**
+ * As páginas vêm em Windows-1252, e algumas em UTF-8 ou UTF-16. A Lei Maria da Penha é servida em UTF-16 sem a marca de ordem dos bytes
+ * (conferido em 28/12/2026): lida como Windows-1252, viraria texto com bytes nulos e nenhum artigo seria reconhecido.
+ */
 export function decodePage(bytes: Uint8Array, contentType: string | null): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
-  if ((bytes[0] === 0xef && bytes[1] === 0xbb) || /utf-8/i.test(contentType ?? '')) return new TextDecoder('utf-8').decode(bytes);
+  const declared = /charset=["']?([\w-]+)/i.exec(contentType ?? '')?.[1]?.toLowerCase() ?? '';
+  if ((bytes[0] === 0xef && bytes[1] === 0xbb) || declared === 'utf-8') return new TextDecoder('utf-8').decode(bytes);
+  // Em UTF-16, o texto em português tem um byte nulo a cada dois; em qualquer outra codificação, quase nenhum.
+  const sample = bytes.subarray(0, 4000); let odd = 0; let even = 0;
+  sample.forEach((byte, index) => { if (byte === 0) { if (index % 2) odd += 1; else even += 1; } });
+  if (odd > sample.length * 0.2 && even * 10 < odd) return new TextDecoder('utf-16le').decode(bytes);
+  if (even > sample.length * 0.2 && odd * 10 < even) return new TextDecoder('utf-16be').decode(bytes);
+  if (declared.startsWith('utf-16')) return new TextDecoder(declared === 'utf-16be' ? 'utf-16be' : 'utf-16le').decode(bytes);
   const latin = new TextDecoder('windows-1252').decode(bytes);
   return /<meta[^>]+charset=["']?utf-8/i.test(latin.slice(0, 4000)) ? new TextDecoder('utf-8').decode(bytes) : latin;
 }
@@ -98,11 +108,14 @@ export function placeOf(device: string): Place | null {
 }
 export const articleOf = (provision: PenalProvision): string => /^art\. (\d+)º?(-[A-Z]{1,2})?/.exec(provision.device)!.slice(1).map((part) => part ?? '').join('');
 
-/** Pena que o texto do artigo traz para o dispositivo. Nula quando ela vem de fração, remissão ou recorte, e só uma pessoa a calcula. */
+/** "Nas mesmas penas incorre quem": a pena do parágrafo é a do caput. */
+const SAME_PENALTY = /\b(incorre|incorrem|incide|incidem)\b.*\bn?as? mesmas? penas?\b|\bn?as? mesmas? penas?\b.*\b(incorre|incorrem|incide|incidem)\b/;
+
+/** Pena que o texto do artigo traz para o dispositivo. Nula quando ela vem de fração ou recorte, e só uma pessoa a calcula. */
 export function penaltyIn(text: string, device: string): TextPenalty | null {
   const place = placeOf(device);
   if (!place) return null;
-  let paragraph = ''; let item = '';
+  let paragraph = ''; let item = ''; let same = false;
   for (const line of text.split('\n')) {
     const mark = /^§\s?(\d+)\s?[ºo°]?\s?(-[A-Z])?(?![a-z])/.exec(line);
     if (mark) { paragraph = `${mark[1]}${mark[2] ?? ''}`; item = ''; }
@@ -112,8 +125,9 @@ export function penaltyIn(text: string, device: string): TextPenalty | null {
     if (paragraph !== place.paragraph || (place.item && item !== place.item)) continue;
     const penalty = penaltyOf(line);
     if (penalty) return penalty;
+    if (place.paragraph && !place.item && SAME_PENALTY.test(plain(line))) same = true;
   }
-  return null;
+  return same ? penaltyIn(text, `art. ${place.article}, caput`) : null;
 }
 
 /** Os dispositivos do catálogo de uma lei, por artigo. */

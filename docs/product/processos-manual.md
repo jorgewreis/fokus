@@ -46,6 +46,8 @@ Aparece para quem lê Pessoas (`person.read`). Cada réu tem uma lista própria,
 
 **Mudança na lei.** Uma vez por dia o sistema lê no Planalto o Código Penal, a Lei de Drogas e as demais leis do catálogo. Se um artigo muda, a chefia e a magistrada recebem aviso, e em **Sistema > Unidade** aparecem o texto anterior, o novo e a pena proposta já preenchida. Depois de **uma confirmação**, com a data em que a lei entrou em vigor, a conta de todos os processos da unidade passa a usar a pena nova nos fatos posteriores, ou nos anteriores, se ela for menor. As contas conferidas que mudarem pedem nova conferência. Sem confirmação, nada muda. Se a mudança for em uma regra do cálculo, como os prazos do art. 109, a tela avisa que o próprio sistema precisa ser atualizado.
 
+Em **Última leitura de cada lei**, cada lei mostra quando foi lida e, se a última tentativa falhou, a hora e o motivo (por exemplo, o Planalto não respondeu a tempo ou recusou o acesso). A chefia e a magistrada podem pedir a leitura na hora, em **Verificar agora**: as leis são lidas uma a uma, a tela acompanha e diz o resultado. Um novo pedido só é aceito cinco minutos depois da última leitura, para não insistir na fonte.
+
 O que o sistema não calcula: a prescrição da execução, o acréscimo da continuidade delitiva e do concurso de crimes, e as causas que dependem de decisão. Réu com imputação em aberto não pode ser desvinculado: encerre-a antes, com o motivo.
 
 ### Pessoas

@@ -3,7 +3,8 @@ import { fineOf } from '../src/minimum-wage.js';
 import { PENAL_CATALOG, years } from '../src/penal-catalog.js';
 import { catalogWith } from '../src/penal-overrides.js';
 import { articlesOf, decodePage, penaltyIn, penaltyOf, placeOf } from '../src/penal-text.js';
-import { detectChanges, snapshotOf } from '../src/penal-watch.js';
+import { detectChanges, failureReason, PenalWatchRecentError, registerPenalWatchRoutes, snapshotOf } from '../src/penal-watch.js';
+import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.js';
 
 const month = 30;
 describe('pena no texto da lei', () => {
@@ -39,6 +40,27 @@ describe('leitura da página', () => {
   it('comentário, script e estilo saem inteiros, mesmo sem fechamento', () => {
     expect([...articlesOf(page('<!-- <p>Art. 7º Oculto</p> --><script>"<p>Art. 8º Oculto</p>"</script ><p>Art. 9º Texto</p><scr<script></script>ipt><p>Art. 10. Texto</p><!-- <p>Art. 11. Oculto</p>')).keys()]).toEqual(['9', '10']);
   });
+  it('entende UTF-16 sem a marca de ordem dos bytes, como a página da Lei Maria da Penha', () => {
+    // Trecho com a estrutura da página oficial lida em 28/12/2026: pena antiga riscada, travessão e a pena em vigor.
+    const html = `<html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-16LE"></head><body><p>Seção IV</p><p><a name="art24a"></a>Art. 24-A. Descumprir decisão judicial que defere medidas protetivas de urgência previstas nesta Lei:&nbsp;</p>
+      <p><span style="color: black; text-decoration:line-through">Pena – detenção, de 3 (três) meses a 2 (dois) anos.</span></p><p>Pena – reclusão, de 2 (dois) a 5 (cinco) anos, e multa.</p></body></html>`;
+    const little = new Uint8Array(new Uint16Array([...html].map((char) => char.charCodeAt(0))).buffer);
+    const big = Uint8Array.from(little, (_, index) => little[index % 2 ? index - 1 : index + 1]!);
+    for (const [bytes, type] of [[little, 'text/html'], [big, 'text/html'], [little, 'text/html; charset=ISO-8859-1']] as const) {
+      const text = articlesOf(decodePage(bytes, type)).get('24-A')!;
+      expect(text).toContain('Descumprir decisão judicial'); expect(penaltyIn(text, 'art. 24-A')).toEqual({ min: years(2), max: years(5) });
+    }
+    const current = PENAL_CATALOG.find((item) => item.code === 'mpenha-24-a')!.versions.at(-1)!;
+    expect({ min: current.min, max: current.max }).toEqual({ min: years(2), max: years(5) });
+    // Texto comum com um byte nulo perdido não vira UTF-16.
+    expect(decodePage(Uint8Array.from([0x70, 0xe3, 0x6f, 0, 0x70, 0xe3, 0x6f]), 'text/html')).toContain('pão');
+  });
+  it('"nas mesmas penas incorre" vale a pena do caput; fração continua sem pena lida', () => {
+    const text = articlesOf(page('<p>Art. 33. Importar drogas:</p><p>Pena - reclusão de 5 (cinco) a 15 (quinze) anos e pagamento de multa.</p><p>§ 1º Nas mesmas penas incorre quem:</p><p>I - importa matéria-prima;</p><p>§ 2º Induzir alguém ao uso:</p><p>Pena - detenção, de 1 (um) a 3 (três) anos.</p><p>§ 4º As penas poderão ser reduzidas de um sexto a dois terços.</p>')).get('33')!;
+    expect(penaltyIn(text, 'art. 33, § 1º')).toEqual({ min: years(5), max: years(15) });
+    expect(penaltyIn(text, 'art. 33, § 2º')).toEqual({ min: years(1), max: years(3) });
+    expect(penaltyIn(text, 'art. 33, § 4º')).toBeNull();
+  });
   it('entende Windows-1252, UTF-8 e UTF-16', () => {
     expect(decodePage(Uint8Array.from([0x70, 0xe3, 0x6f]), 'text/html')).toBe('pão'); expect(decodePage(new TextEncoder().encode('pão'), 'text/html; charset=utf-8')).toBe('pão');
     expect(decodePage(Uint8Array.from([0xff, 0xfe, 0x70, 0, 0xe3, 0, 0x6f, 0]), null).replace('\ufeff', '')).toBe('pão');
@@ -72,6 +94,39 @@ describe('mudança na lei', () => {
   it('mudança em regra do cálculo é dita como tal', () => {
     const rule = snapshotOf('cp', read('<p>Art. 115 - São reduzidos de metade os prazos.</p>'));
     expect(detectChanges('cp', read('<p>Art. 115 - São reduzidos de um terço os prazos.</p>'), rule)).toMatchObject([{ article: '115', kind: 'rule' }]);
+  });
+});
+
+describe('leitura pedida pela tela e motivo da falha', () => {
+  it('diz o motivo em palavras simples, sem a mensagem crua do erro', () => {
+    const failed = (name: string, code?: string) => failureReason(Object.assign(new Error('getaddrinfo interno 10.0.0.1'), { name, cause: code ? { code } : undefined }));
+    expect(failed('TimeoutError')).toBe('o Planalto não respondeu a tempo');
+    expect(failed('TypeError', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE')).toBe('o certificado do site do Planalto não pôde ser verificado');
+    expect(failed('TypeError', 'ENOTFOUND')).toBe('o endereço do Planalto não foi encontrado');
+    expect(failed('TypeError', 'ECONNRESET')).toBe('a conexão com o Planalto foi recusada ou interrompida');
+    expect(failed('TypeError')).toBe('fonte inacessível');
+  });
+  it('só quem define os prazos pede a leitura; pedido repetido em seguida é recusado; o pedido fica na auditoria', async () => {
+    const calls: Array<{ sql: string; values: unknown[] }> = []; let recent = false;
+    const pool = { execute: async (sql: string, values: unknown[] = []) => { calls.push({ sql, values }); return [sql.trimStart().startsWith('SELECT') ? [] : { affectedRows: 1 }, []]; } };
+    const watcher = { request: async () => { if (recent) throw new PenalWatchRecentError(); return '2026-12-28T23:00:00.000Z'; } };
+    const build = async (permissions: Parameters<typeof syntheticAuthorization>[0]) => {
+      const app = buildRouteTestApp({ authorization: syntheticAuthorization(permissions, { role: 'lead', roles: ['lead'] }) });
+      registerPenalWatchRoutes(app, pool as never, async () => '2026-12-28', undefined, watcher as never);
+      await app.ready();
+      return app;
+    };
+    const reader = await build(['process.read']);
+    expect((await reader.inject({ method: 'POST', url: '/penal-watch/check' })).statusCode).toBe(403);
+    await reader.close();
+    const lead = await build(['process.read', 'process.alerts.manage']);
+    const accepted = await lead.inject({ method: 'POST', url: '/penal-watch/check' });
+    expect(accepted.statusCode).toBe(202); expect(accepted.json()).toEqual({ requestedAt: '2026-12-28T23:00:00.000Z' });
+    expect(calls.find((call) => call.sql.includes('INTO law_audit_events'))!.values[5]).toBe('unit.policy.penal_watch_requested');
+    recent = true;
+    const refused = await lead.inject({ method: 'POST', url: '/penal-watch/check' });
+    expect(refused.statusCode).toBe(429); expect(refused.json()).toMatchObject({ error: 'penal_watch_recent' });
+    await lead.close();
   });
 });
 

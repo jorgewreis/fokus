@@ -153,6 +153,7 @@ const PHRASES: Record<string, string> = {
   'process.judicial_act.changed': 'alterou o último ato do juiz registrado em um processo',
   'process.idle_report.exported': 'gerou o relatório de processos parados em PDF',
   'unit.policy.penal_change_decided': 'decidiu sobre uma mudança em lei penal',
+  'unit.policy.penal_watch_requested': 'pediu a leitura das leis penais no Planalto',
   'unit.policy.alert_limits_changed': 'alterou os prazos dos alertas de processos',
   'process.sector.moved': 'mudou o setor de um processo',
   'person.document.revealed': 'viu o documento completo de uma pessoa',

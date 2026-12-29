@@ -45937,6 +45937,8 @@
                           "name",
                           "url",
                           "checkedAt",
+                          "attemptedAt",
+                          "failure",
                           "failing"
                         ],
                         "properties": {
@@ -45961,6 +45963,28 @@
                               {
                                 "type": "string",
                                 "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "attemptedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "failure": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 160
                               },
                               {
                                 "type": "null"
@@ -46289,6 +46313,8 @@
                           "name",
                           "url",
                           "checkedAt",
+                          "attemptedAt",
+                          "failure",
                           "failing"
                         ],
                         "properties": {
@@ -46313,6 +46339,28 @@
                               {
                                 "type": "string",
                                 "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "attemptedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "failure": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 160
                               },
                               {
                                 "type": "null"
@@ -46500,6 +46548,35 @@
                           }
                         }
                       }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/penal-watch/check": {
+      "post": {
+        "tags": [
+          "Processos"
+        ],
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestedAt"
+                  ],
+                  "properties": {
+                    "requestedAt": {
+                      "type": "string",
+                      "format": "date-time"
                     }
                   }
                 }
