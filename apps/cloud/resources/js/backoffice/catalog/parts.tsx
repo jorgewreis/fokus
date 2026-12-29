@@ -10,7 +10,7 @@ export const SITUATIONS: Record<string, Label> = { ...KINDS, publicado: ['Public
 
 const TYPES: Record<ItemType, string> = { product: 'Produto', plan: 'Plano', module: 'Módulo' };
 const FIELDS: Record<string, string> = {
-    name: 'Nome', monthly_amount: 'Preço mensal', module_code: 'Código no Law', segment: 'Segmento', segments: 'Segmentos',
+    name: 'Nome', monthly_amount: 'Preço mensal', module_code: 'Código no Law', segment: 'Segmento', segments: 'Segmentos', audience: 'Público',
     modules: 'Módulos', requires: 'Depende de', incompatible: 'Incompatível com', capabilities: 'Recursos',
 };
 const PHRASES: Record<string, string> = { description: 'Descrição alterada', personalizations: 'Personalizações alteradas' };
@@ -90,7 +90,7 @@ function describe({ field, from, to, added = [], removed = [] }: FieldChange) {
         const list = (items: string[]) => (coded ? items.map(readable) : items).join(', ');
         return `${label}: ${[added.length && `entra ${list(added)}`, removed.length && `sai ${list(removed)}`].filter(Boolean).join('; ')}`;
     }
-    const text = (value: FieldChange['to']) => (field === 'monthly_amount' ? money(Number(value)) : field === 'segment' ? readable(String(value)) : `“${value}”`);
+    const text = (value: FieldChange['to']) => (field === 'monthly_amount' ? money(Number(value)) : field === 'segment' || field === 'audience' ? readable(String(value)) : `“${value}”`);
     return `${label}: de ${text(from)} para ${text(to)}`;
 }
 

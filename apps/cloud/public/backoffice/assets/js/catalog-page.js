@@ -18,6 +18,7 @@ var v = g(), y = t(), b = u(), x = {
 	module_code: "Código no Law",
 	segment: "Segmento",
 	segments: "Segmentos",
+	audience: "Público",
 	modules: "Módulos",
 	requires: "Depende de",
 	incompatible: "Incompatível com",
@@ -118,7 +119,7 @@ function M({ field: t, from: n, to: r, added: i = [], removed: a = [] }) {
 		let n = t === "capabilities" || t === "segments", r = (t) => (n ? t.map(e) : t).join(", ");
 		return `${o}: ${[i.length && `entra ${r(i)}`, a.length && `sai ${r(a)}`].filter(Boolean).join("; ")}`;
 	}
-	let s = (n) => t === "monthly_amount" ? _(Number(n)) : t === "segment" ? e(String(n)) : `“${n}”`;
+	let s = (n) => t === "monthly_amount" ? _(Number(n)) : t === "segment" || t === "audience" ? e(String(n)) : `“${n}”`;
 	return `${o}: de ${s(n)} para ${s(r)}`;
 }
 var N = ({ companies: e, law_units: t }) => {
