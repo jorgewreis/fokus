@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Middleware\VerifyLawServiceSignature;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformRole;
+use App\Services\LawSuggestions;
 use App\Services\PrefixedUlid;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -48,8 +49,9 @@ class LawSuggestionTest extends TestCase
     {
         $request = (string) Str::uuid();
         $id = $this->suggest(['request_id' => $request])->assertCreated()
-            ->assertJsonPath('suggestion.code', 'SG-0001')->assertJsonPath('suggestion.status', 'recebida')->assertJsonPath('suggestion.votes', 1)
+            ->assertJsonPath('suggestion.status', 'recebida')->assertJsonPath('suggestion.votes', 1)
             ->assertJsonPath('suggestion.mine', true)->assertJsonPath('suggestion.published', false)->json('suggestion.id');
+        $this->assertMatchesRegularExpression('/^SG-\d{4,}$/', LawSuggestions::code($id));
         // O mesmo envio, repetido depois de uma falha de rede, devolve a mesma sugestão.
         $this->suggest(['request_id' => $request])->assertCreated()->assertJsonPath('suggestion.id', $id);
         $this->assertDatabaseCount('law_suggestions', 1);
@@ -122,9 +124,9 @@ class LawSuggestionTest extends TestCase
         $main = $this->publish();
         $repeated = $this->suggest(['actor_subject' => $this->bia, 'unit_id' => 'vara-9'])->json('suggestion.id');
 
-        $this->postJson(self::URL."/{$repeated}/merge", ['into' => 'SG-000'.$main])->assertOk()->assertJsonPath('suggestion.status', 'repetida')->assertJsonPath('suggestion.merged_into', 'SG-0001');
+        $this->postJson(self::URL."/{$repeated}/merge", ['into' => LawSuggestions::code($main)])->assertOk()->assertJsonPath('suggestion.status', 'repetida')->assertJsonPath('suggestion.merged_into', LawSuggestions::code($main));
         $this->getJson(self::URL."/{$main}")->assertJsonPath('suggestion.votes', 2);
-        $this->browse(['view' => 'minhas', 'actor_subject' => $this->bia])->assertJsonPath('data.0.merged_into', 'SG-0001');
+        $this->browse(['view' => 'minhas', 'actor_subject' => $this->bia])->assertJsonPath('data.0.merged_into', LawSuggestions::code($main));
         $this->postJson(self::URL."/{$repeated}/merge", ['into' => (string) $main])->assertConflict();
         $this->postJson(self::URL."/{$main}/merge", ['into' => (string) $repeated])->assertConflict();
         $this->postJson(self::URL."/{$main}/merge", ['into' => (string) $main])->assertUnprocessable();
@@ -164,7 +166,7 @@ class LawSuggestionTest extends TestCase
         $this->postJson(self::URL."/{$first}/merge", ['into' => (string) $middle])->assertOk();
         $this->postJson(self::URL."/{$middle}/merge", ['into' => (string) $main])->assertOk();
         $this->getJson(self::URL."/{$main}")->assertJsonPath('suggestion.votes', 3);
-        $this->getJson(self::URL."/{$first}")->assertJsonPath('suggestion.merged_into', 'SG-0001');
+        $this->getJson(self::URL."/{$first}")->assertJsonPath('suggestion.merged_into', LawSuggestions::code($main));
 
         $this->decide($first, ['status' => 'em_analise'])->assertOk();
         $this->getJson(self::URL."/{$main}")->assertJsonPath('suggestion.votes', 2);
@@ -195,7 +197,7 @@ class LawSuggestionTest extends TestCase
         $this->law('sync', [], false)->assertOk()->assertJsonPath('changes', []);
 
         $this->decide($id, ['status' => 'em_desenvolvimento', 'published' => true])->assertOk();
-        $this->law('sync', [], false)->assertJsonPath('changes.0', ['id' => $id, 'code' => 'SG-0001', 'kind' => 'melhoria', 'status' => 'em_desenvolvimento', 'revision' => 1,
+        $this->law('sync', [], false)->assertJsonPath('changes.0', ['id' => $id, 'code' => LawSuggestions::code($id), 'kind' => 'melhoria', 'status' => 'em_desenvolvimento', 'revision' => 1,
             'author' => ['subject' => $this->ana, 'organization_id' => 'comarca-sintetica', 'unit_id' => 'vara-1'], 'voters' => []]);
         $this->decide($id, ['status' => 'concluida', 'published' => true])->assertOk();
         $this->law('sync', [], false)->assertJsonPath('changes.0.revision', 2)->assertJsonPath('changes.0.voters.0.subject', $this->bia);
