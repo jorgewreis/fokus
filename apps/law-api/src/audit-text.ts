@@ -3,7 +3,7 @@
  * nomes já resolvidos, e devolve a frase, o assunto e, quando há, o antes e o depois. O motivo e a observação de um
  * afastamento nunca entram aqui: a auditoria só guarda quem se afasta e o período, e este módulo só lê esses campos.
  */
-import { LAW_CONFIDENTIALITY_LABELS } from '@fokus/contracts';
+import { LAW_CONFIDENTIALITY_LABELS, LAW_JUDICIAL_ACT_LABELS } from '@fokus/contracts';
 export const AUDIT_TOPICS = ['access', 'profiles', 'substitutes', 'agenda', 'absences', 'policies', 'processes', 'people', 'expeditions', 'work',
   'messages', 'reports', 'initial_load'] as const;
 export type AuditTopic = (typeof AUDIT_TOPICS)[number];
@@ -87,7 +87,9 @@ const FIELDS: Record<string, string> = {
   contact: 'Contato institucional', email: 'E-mail institucional',
   dueAt: 'Prazo', title: 'Título', name: 'Nome', status: 'Situação', situation: 'Situação', description: 'Descrição', assigneeSubject: 'Responsável',
   confidentialityLevel: 'Grau de sigilo', className: 'Classe', priority: 'Prioridade', stage: 'Etapa', sector: 'Setor', sectorId: 'Setor', active: 'Ativo',
-  origin: 'Origem',
+  origin: 'Origem', actedOn: 'Data do ato', kind: 'Tipo do ato',
+  idle_attention: 'Primeiro alerta (dias)', idle_near: 'Perto do limite (dias)', idle_over: 'Limite da unidade (dias)', idle_official: 'Prazo do CNJ (dias)',
+  prescription_last: 'Último aviso de prescrição (dias)', prescription_high: 'Prescrição em risco alto (dias)', prescription_medium: 'Prescrição em risco médio (dias)',
 };
 
 const ORIGIN_LABELS: Record<string, string> = {
@@ -116,6 +118,7 @@ function fieldValue(field: string, value: unknown): string {
     }
   }
   if (field === 'origin' && typeof value === 'string' && ORIGIN_LABELS[value]) return ORIGIN_LABELS[value]!;
+  if (field === 'kind' && typeof value === 'string' && value in LAW_JUDICIAL_ACT_LABELS) return LAW_JUDICIAL_ACT_LABELS[value as keyof typeof LAW_JUDICIAL_ACT_LABELS];
   return readable(value);
 }
 
@@ -141,6 +144,17 @@ const PHRASES: Record<string, string> = {
   'process.person.unlinked': 'desvinculou uma pessoa de um processo',
   'process.person.role_changed': 'mudou a participação de uma pessoa em um processo',
   'process.reused': 'usou um processo já cadastrado',
+  'process.charge.created': 'registrou uma imputação em um processo',
+  'process.charge.updated': 'alterou uma imputação de um processo',
+  'process.charge.reviewed': 'conferiu a prescrição de uma imputação',
+  'process.charge_suspension.created': 'registrou a suspensão do prazo de prescrição de um réu',
+  'process.charge_suspension.updated': 'alterou a suspensão do prazo de prescrição de um réu',
+  'process.charge_suspension.deleted': 'apagou a suspensão do prazo de prescrição de um réu',
+  'process.judicial_act.changed': 'alterou o último ato do juiz registrado em um processo',
+  'process.idle_report.exported': 'gerou o relatório de processos parados em PDF',
+  'unit.policy.penal_change_decided': 'decidiu sobre uma mudança em lei penal',
+  'unit.policy.penal_watch_requested': 'pediu a leitura das leis penais no Planalto',
+  'unit.policy.alert_limits_changed': 'alterou os prazos dos alertas de processos',
   'process.sector.moved': 'mudou o setor de um processo',
   'person.document.revealed': 'viu o documento completo de uma pessoa',
   'person.merged': 'unificou dois cadastros de uma pessoa',
@@ -192,7 +206,8 @@ const PHRASES: Record<string, string> = {
 function genericAudit(action: string, resourceType: string, data: Record<string, unknown>, who: string): AuditText | null {
   const [topic] = topicsOf(action);
   if (!topic) return null;
-  if (PHRASES[action]) return { topic, text: `${who} ${PHRASES[action]}.`, changes: changesOf(data) };
+  // Imputação e suspensão: quem lê a auditoria pode não alcançar o processo, então crime, datas e pena ficam só no registro.
+  if (PHRASES[action]) return { topic, text: `${who} ${PHRASES[action]}.`, changes: action.startsWith('process.charge') ? [] : changesOf(data) };
   const last = action.split('.').at(-1) ?? '';
   const verb = VERBS[last] ?? 'registrou uma ação em';
   const object = action === 'process.content.accessed' ? 'um processo sigiloso' : RESOURCES[resourceType] ?? 'um registro';

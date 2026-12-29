@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { CourtConsultationsBlock } from '../tasks/court-consultations';
 import { InclusionsBlock } from './inclusions-block';
 import { LinkedTasksBlock } from './linked-tasks-block';
@@ -37,6 +38,12 @@ registerProcessPanel({
   Component: ({ item, canCreate, canRegisterPeople, onCount }) => (
     <ProcessPeopleBlock key={`d-${item.cnj}`} cnj={item.cnj} canLink={canCreate} canRegister={canRegisterPeople} onCount={onCount} />
   ),
+});
+// Com os próprios estilos, só para quem abre a aba.
+const ChargesBlock = dynamic(() => import('./charges-block').then((block) => block.ChargesBlock), { ssr: false });
+registerProcessPanel({
+  id: 'imputacoes', label: 'Imputações', order: 25, permission: 'person.read',
+  Component: ({ item, canCreate }) => <ChargesBlock key={`q-${item.cnj}`} cnj={item.cnj} canEdit={canCreate} />,
 });
 registerProcessPanel({
   id: 'tarefas', label: 'Tarefas', order: 30, preload: true,

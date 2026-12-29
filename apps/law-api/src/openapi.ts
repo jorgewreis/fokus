@@ -13,7 +13,7 @@ export const LAW_API_VERSION = '1.0.0-piloto';
 /** Etiquetas por prefixo de rota: o primeiro segmento, ou o recurso dentro de `/workspaces/:spaceId/`. */
 const TAGS: Record<string, string> = {
   auth: 'Sessão e autorização', authorization: 'Sessão e autorização',
-  people: 'Pessoas', processes: 'Processos', 'process-sectors': 'Processos', 'sector-move-acts': 'Processos', 'cnj-tables': 'Tabelas do CNJ',
+  people: 'Pessoas', processes: 'Processos', 'process-sectors': 'Processos', 'sector-move-acts': 'Processos', 'penal-provisions': 'Processos', 'penal-watch': 'Processos', 'cnj-tables': 'Tabelas do CNJ',
   'task-catalog': 'Catálogo de tarefas', 'task-types': 'Catálogo de tarefas', 'task-models': 'Catálogo de tarefas', 'hierarchy-rules': 'Catálogo de tarefas',
   'expedition-catalog': 'Expedições', 'expedition-templates': 'Expedições', 'expedition-template-drafts': 'Expedições', 'document-numbers': 'Expedições', 'document-types': 'Expedições', expeditions: 'Expedições', 'standalone-tasks': 'Expedições',
   'control-lists': 'Listas de controle', 'work-items': 'Tarefas', 'work-listing': 'Tarefas', tasks: 'Tarefas', 'ordering-weights': 'Tarefas', 'assignment-candidates': 'Tarefas', allocations: 'Tarefas',

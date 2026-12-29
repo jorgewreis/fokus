@@ -8,14 +8,14 @@ export type ControlReportDocument = {
   preparedAt: Date; timeZone: string; columns: readonly { key: string; label: string }[]; rows: readonly (readonly string[])[];
 };
 
-const MARGIN = 48;
-const FOOTER = 28;
+export const MARGIN = 48;
+export const FOOTER = 28;
 const PADDING = 5;
-const INK = '#1d1b20';
+export const INK = '#1d1b20';
 const SOFT = '#55525c';
-const LINE = '#c9c6cf';
+export const LINE = '#c9c6cf';
 /** Processo e datas não quebram; os textos dividem o que sobra. */
-const FIXED_WIDTH: Record<string, number> = { cnj: 128, entered: 62 };
+const FIXED_WIDTH: Record<string, number> = { cnj: 128, entered: 62, day: 62, days: 40, level: 104 };
 const day = (value: string) => value.split('-').reverse().join('/');
 
 /**
@@ -90,10 +90,10 @@ export function reportFileName({ from, to, version, rectifies }: Pick<ControlRep
   return `${name}-${monthly ? from.slice(0, 7) : `${from}-a-${to}`}-v${version}.pdf`;
 }
 
-type Doc = InstanceType<typeof PDFDocument>;
+export type Doc = InstanceType<typeof PDFDocument>;
 
 /** A tabela é desenhada linha a linha: a do PDFKit corta o fim do texto de algumas células e não avisa. O cabeçalho se repete em cada página. */
-function drawTable(doc: Doc, { columns, rows }: ControlReportDocument, root: PDFKit.PDFStructureElement): void {
+export function drawTable(doc: Doc, { columns, rows }: Pick<ControlReportDocument, 'columns' | 'rows'>, root: PDFKit.PDFStructureElement): void {
   const keys = columns.map((column) => column.key);
   const width = doc.page.width - 2 * MARGIN;
   // Processo e datas têm largura fixa; o resto divide a sobra, com o dobro para réu e vítima. Sem coluna de texto, a última ocupa a sobra.
@@ -172,7 +172,15 @@ export async function renderControlReport(document: ControlReportDocument): Prom
   if (document.rows.length === 0) write('P', 'Nenhum registro no período.', 11, INK, 'Helvetica-Bold');
   else drawTable(doc, document, root);
   root.end();
-  const prepared = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: document.timeZone }).format(document.preparedAt);
+  drawFooters(doc, 'Contém dados pessoais. Uso restrito ao destinatário.', 'Preparada', document);
+  doc.end();
+  return done;
+}
+
+/** Rodapé de todas as páginas: a nota à esquerda e, à direita, quando o arquivo foi preparado e a página. */
+export function drawFooters(doc: Doc, note: string, prepared: 'Preparada' | 'Preparado', { preparedAt, timeZone }: Pick<ControlReportDocument, 'preparedAt' | 'timeZone'>): void {
+  const width = doc.page.width - 2 * MARGIN;
+  const moment = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone }).format(preparedAt);
   const { start, count } = doc.bufferedPageRange();
   for (let index = start; index < start + count; index += 1) {
     doc.switchToPage(index);
@@ -181,10 +189,8 @@ export async function renderControlReport(document: ControlReportDocument): Prom
     const y = doc.page.height - MARGIN;
     doc.markContent('Artifact', { type: 'Pagination' });
     doc.font('Helvetica').fontSize(8).fillColor(SOFT);
-    doc.text('Contém dados pessoais. Uso restrito ao destinatário.', MARGIN, y, { width: width * 0.6, lineBreak: false });
-    doc.text(printable(`Preparada em ${prepared}. Página ${index + 1} de ${count}`), MARGIN, y, { width, align: 'right', lineBreak: false });
+    doc.text(printable(note), MARGIN, y, { width: width * 0.6, lineBreak: false });
+    doc.text(printable(`${prepared} em ${moment}. Página ${index + 1} de ${count}`), MARGIN, y, { width, align: 'right', lineBreak: false });
     doc.endMarkedContent();
   }
-  doc.end();
-  return done;
 }

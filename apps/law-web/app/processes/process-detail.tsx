@@ -1,6 +1,7 @@
 'use client';
 
 import type { LawProcess, LawProcessListItem } from '@fokus/contracts';
+import { useSearchParams } from 'next/navigation';
 import { useCallback, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { useLawSession } from '../session-context';
 import { processPanelsFor, type ProcessPanel } from './process-panel-registry';
@@ -28,7 +29,7 @@ export function ProcessDetailBody({
   const { authorization } = useLawSession();
   const permissions = authorization?.permissions;
   const panels = useMemo(() => processPanelsFor(item, permissions ?? []), [item, permissions]);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(useSearchParams().get('aba'));
   const tab = panels.some((panel) => panel.id === chosen) ? chosen! : panels[0]?.id ?? null;
   const [visited, setVisited] = useState<ReadonlySet<string>>(new Set());
   const [counts, setCounts] = useState<Record<string, number>>({});

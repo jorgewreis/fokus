@@ -25,6 +25,9 @@ import { TaskEscalationService } from './task-escalation.js';
 import { lawFastifyOptions, parseTrustProxy, registerErrorBoundary, registerSecurityHeaders } from './observability.js';
 import { MysqlFixedWindowLimiter, mysqlRateLimitStore, pruneRateLimitBuckets, readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
 import { AccessExpiryNotifier } from './access-expiry.js';
+import { PenalWatcher } from './penal-watch.js';
+import { PrescriptionNotifier } from './prescription-notices.js';
+import { IdleNotifier } from './idle-notices.js';
 import { correctClockOnce } from './clock-correction.js';
 import { correctCourtTimesOnce } from './court-time-correction.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
@@ -227,6 +230,16 @@ jobs.every('notice-immediate', Number(process.env.LAW_NOTICE_INTERVAL_MS ?? 5 * 
 // Avisos de vencimento da lotação (REI-845) antes do resumo diário, para entrarem no e-mail do mesmo dia.
 const accessExpiry = new AccessExpiryNotifier(database);
 jobs.dailyInZones('access-expiry-notices', 6, 30, unitZones, (zone) => accessExpiry.runInZone(zone));
+// Leis penais (28/12/2026): uma leitura por dia no Planalto, antes dos avisos, e uma ao subir se a última já envelheceu.
+const penalWatcher = new PenalWatcher(database);
+jobs.after('penal-law-watch-initial', 2 * 60_000, () => penalWatcher.runIfStale());
+jobs.dailyInZones('penal-law-watch', 8, 10, async () => ['UTC'], () => penalWatcher.run());
+// Prescrição (28/12/2026), também antes do resumo diário.
+const prescriptions = new PrescriptionNotifier(database, new AuthorizationService(database, cpfIdentitySecret));
+jobs.dailyInZones('prescription-notices', 6, 40, unitZones, (zone) => prescriptions.runInZone(zone));
+// Antes do resumo das 7h, para o aviso do dia seguir no e-mail da manhã.
+const idleNotices = new IdleNotifier(database, new AuthorizationService(database, cpfIdentitySecret));
+jobs.dailyInZones('idle-notices', 6, 45, unitZones, (zone) => idleNotices.runInZone(zone));
 jobs.dailyInZones('notice-digest', 7, 0, unitZones, (zone) => noticeDispatcher.runDigest(zone));
 jobs.every('rate-limit-prune', 10 * 60 * 1000, () => pruneRateLimitBuckets(database));
 // Pessoa mestre (REI-842): sinal de documento parcial das linhas antigas, em lotes de 500 a cada 6 horas; sem linhas, não faz nada.

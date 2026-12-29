@@ -18,6 +18,8 @@
 .processes-table button.processes-row { font-family: var(--law-font-mono); font-size: 12.5px; color: var(--law-primary); }
 .processes-table td.processes-date { font-family: var(--law-font-mono); font-size: 12.5px; }
 
+.processes-idle { color: var(--law-ink-soft); font-size: 12.5px; white-space: nowrap; }
+
 .processes-sector { display: grid; gap: 2px; justify-items: start; }
 .processes-sector-note { color: var(--law-muted); font-size: 12px; }
 .processes-tag.processes-sector--other { background: light-dark(#E4DCEF, oklch(0.329 0.024 304.8)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); }
@@ -44,6 +46,9 @@
   .processes-table td.processes-cell-sector, .processes-table .processes-sector { display: contents; }
   .processes-table .processes-sector > .processes-tag { order: 3; }
   .processes-table .processes-sector-note { order: 6; width: 100%; }
+  .processes-table td:is(.processes-cell-idle, .processes-cell-prescription) { order: 3; }
+  .processes-table td:is(.processes-cell-idle, .processes-cell-prescription):not(:has(.double-tag)) { display: none; }
+  .processes-table .double-tag { line-height: 22px; border-radius: var(--law-radius-sm); }
   .processes-table tr:has(input) td:has(.task-menu-trigger) { margin-left: 0; }
   .processes-table .processes-number { display: flex; align-items: center; justify-content: space-between; line-height: 20px; }
   .processes-table button.processes-row { font-size: clamp(13px, 4vw, 15px); }

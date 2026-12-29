@@ -32,6 +32,17 @@ updates:
         dependency-type: "development"
     open-pull-requests-limit: 10
 
+  # Law antigo (apps/law): ficou sem atualização até 28/12/2026 e acumulou alertas de segurança.
+  - package-ecosystem: "composer"
+    directory: "/apps/law"
+    target-branch: "develop"
+    schedule:
+      interval: "weekly"
+    groups:
+      dev-dependencies:
+        dependency-type: "development"
+    open-pull-requests-limit: 5
+
   - package-ecosystem: "github-actions"
     directory: "/"
     target-branch: "develop"
