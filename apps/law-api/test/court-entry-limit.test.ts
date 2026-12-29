@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { isFreshEntry, movementTitles, newestEntries } from '../src/court-consultations.js';
+import { entriesToKeep, isFreshEntry, movementTitles, newestEntries } from '../src/court-consultations.js';
+import { idleOf, movementTreeOf } from '../src/idle-processes.js';
+import { DEFAULT_ALERT_LIMITS } from '@fokus/contracts';
 
 const entry = (date: string | null, title = date ?? 'sem data', at: string | null = null) => ({ date, title, at });
 
@@ -17,6 +19,37 @@ describe('limite de andamentos guardados por consulta (REI-895)', () => {
     expect(isFreshEntry(entry('2026-12-05'), true, consulted)).toBe(true);
     expect(isFreshEntry(entry('2026-06-01'), false, consulted)).toBe(true);
     expect(isFreshEntry(entry('2026-06-01'), true, null)).toBe(true);
+  });
+});
+
+describe('o que os processos parados precisam fica guardado além do limite (revisão do PR 869)', () => {
+  const tree = movementTreeOf([{ code: 3, parentCode: null }, { code: 25, parentCode: null }, { code: 898, parentCode: 25 }, { code: 14974, parentCode: null }, { code: 60, parentCode: null }]);
+  const day = (index: number) => new Date(Date.UTC(2026, 0, 1 + index)).toISOString().slice(0, 10);
+  const clerk = (from: number, count: number) => Array.from({ length: count }, (_, index) => ({ date: day(from + index), title: `Expedição de documento ${from + index}`, code: 60, at: null }));
+  const context = { tree, limits: { ...DEFAULT_ALERT_LIMITS }, today: day(300), zone: 'America/Bahia' };
+
+  it('guarda o último ato do juiz que ficaria de fora, e os dias parados contam dele', () => {
+    const all = [{ date: day(0), title: 'Decisão antiga', code: 3, at: null }, { date: day(5), title: 'Decisão', code: 3, at: null }, ...clerk(10, 200)];
+    const kept = entriesToKeep(all, 200, tree);
+    expect(kept).toHaveLength(201);
+    expect(kept[0]!.title).toBe('Decisão');
+    expect(idleOf({ manualSituation: null, manualAct: null, entries: kept }, context)).toMatchObject({ state: 'counted', since: day(5), basis: 'datajud' });
+    // Só com os mais recentes, a conta partiria do primeiro andamento guardado e sairia menor.
+    expect(idleOf({ manualSituation: null, manualAct: null, entries: newestEntries(all, 200) }, context)).toMatchObject({ since: day(10), basis: 'first_movement' });
+  });
+
+  it('guarda a suspensão que ficaria de fora, e o processo segue pausado', () => {
+    const all = [{ date: day(2), title: 'Suspensão do processo', code: 898, at: null }, ...clerk(10, 205)];
+    const kept = entriesToKeep(all, 200, tree);
+    expect(kept).toHaveLength(201);
+    expect(idleOf({ manualSituation: null, manualAct: null, entries: kept }, context)).toMatchObject({ state: 'paused', pause: 'suspended' });
+  });
+
+  it('não guarda nada além do limite quando os mais recentes já trazem o ato e a pausa, nem abaixo do limite', () => {
+    const recent = [{ date: day(1), title: 'Suspensão do processo', code: 898, at: null }, { date: day(2), title: 'Decisão', code: 3, at: null },
+      ...clerk(10, 198), { date: day(250), title: 'Levantamento da suspensão', code: 14974, at: null }, { date: day(251), title: 'Decisão', code: 3, at: null }];
+    expect(entriesToKeep(recent, 200, tree)).toEqual(newestEntries(recent, 200));
+    expect(entriesToKeep(clerk(0, 3), 200, tree)).toHaveLength(3);
   });
 });
 

@@ -6,6 +6,7 @@ import { isValidCnjNumber, type LawCourtConsultation, type LawCourtConsultationL
 import type { LawSession } from '@fokus/auth';
 import type { LawRole } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { isJudgeAct, loadMovementTree, pauseOf, type MovementTree } from './idle-processes.js';
 import { lawContext } from './permission-gate.js';
 import { formatCnjNumber, ProcessService } from './processes.js';
 import { knownActs, matchingAct, SectorMoveService, type Citation } from './sector-moves.js';
@@ -116,6 +117,24 @@ export function movementTitles(entries: readonly LawCourtEntry[], isNew: (entry:
 export function newestEntries(entries: readonly LawCourtEntry[], max: number): LawCourtEntry[] {
   if (entries.length <= max) return [...entries];
   const kept = new Set(entries.map((_, index) => index).sort((a, b) => moment(entries[b]!).localeCompare(moment(entries[a]!)) || a - b).slice(0, max));
+  return entries.filter((_, index) => kept.has(index));
+}
+
+/**
+ * O que fica guardado: os `max` mais recentes e, quando nenhum deles é ato do juiz ou andamento de pausa (suspensão, arquivamento, recurso
+ * ou a volta deles), o mais recente de cada um que ficaria de fora. Sem isso, o processo com muitos andamentos de cartório pareceria
+ * parado há menos tempo, e o suspenso voltaria a contar (revisão do PR 869, 28/12/2026). São no máximo dois andamentos além do limite.
+ */
+export function entriesToKeep(entries: readonly LawCourtEntry[], max: number, tree: MovementTree): LawCourtEntry[] {
+  if (entries.length <= max) return [...entries];
+  const order = entries.map((_, index) => index).sort((a, b) => moment(entries[b]!).localeCompare(moment(entries[a]!)) || a - b);
+  const kept = new Set(order.slice(0, max));
+  const kinds: Array<(entry: LawCourtEntry) => boolean> = [(entry) => isJudgeAct(entry, tree), (entry) => pauseOf(entry, tree) !== undefined];
+  for (const matches of kinds) {
+    if ([...kept].some((index) => matches(entries[index]!))) continue;
+    const anchor = order.slice(max).find((index) => matches(entries[index]!));
+    if (anchor !== undefined) kept.add(anchor);
+  }
   return entries.filter((_, index) => kept.has(index));
 }
 
@@ -448,6 +467,8 @@ export class CourtConsultationService {
         new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(new Error('timeout')), { once: true })),
       ]);
       const entries = newestEntries(answer.entries, MAX_ENTRIES);
+      // Novidade e movimentação continuam medidas nos mais recentes; o que se guarda leva também as âncoras dos processos parados.
+      const stored = answer.entries.length > MAX_ENTRIES ? entriesToKeep(answer.entries, MAX_ENTRIES, await loadMovementTree(this.pool)) : entries;
       const hash = fingerprint(entries);
       const news = consultationHasNews(row.resultHash, hash, entries.length);
       const scope = { organizationId: row.organizationId, unitId: row.unitId };
@@ -478,7 +499,7 @@ export class CourtConsultationService {
           movement_next_at = ?, movement_claim_token = NULL, movement_error = NULL` : '';
         const [updated] = await connection.execute(`UPDATE law_court_consultations SET status = 'done', claim_token = NULL, attempts = 0,
           consulted_at = ?, result_entries = ?, result_hash = ?, has_news = has_news OR ?, last_error = NULL${movement} ${where}`,
-        [clock(), JSON.stringify(entries), hash, news ? 1 : 0, ...(movementKey ? [JSON.stringify(titles), movementKey, clock()] : []), ...key]);
+        [clock(), JSON.stringify(stored), hash, news ? 1 : 0, ...(movementKey ? [JSON.stringify(titles), movementKey, clock()] : []), ...key]);
         if ((updated as { affectedRows: number }).affectedRows !== 1) { await connection.rollback(); return; }
         await recordAudit(connection, { organizationId: scope.organizationId, unitId: scope.unitId, issuer: current.issuer, subject: current.subject }, { action: 'process.consultation.completed', resourceType: 'process', resourceId: row.processId, data: { source: row.source, entries: entries.length, news, movement: movementKey ? 'pending' : 'none' } });
         if (answer.description) {
