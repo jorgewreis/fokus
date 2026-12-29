@@ -2247,22 +2247,70 @@ export const LAW_MODULE_MANIFEST = Object.freeze([
     key: 'expedicoes', name: 'Gestão de Expedições', shortName: 'Expedições', mark: 'E', webBase: '/expedicoes', readPermission: 'work.read',
     planCodes: Object.freeze(['expedicoes', 'tarefas']), requires: Object.freeze(['processos']),
     apiPrefixes: Object.freeze(['work-items', 'ordering-weights', 'control-lists']), apiNested: Object.freeze([{ under: 'workspaces', segment: '*' }]),
+    stage: 'available', audiences: Object.freeze(['judiciario', 'orgao_publico']),
+    features: Object.freeze([
+      Object.freeze({ key: 'expedicoes.tarefas', name: 'Tarefas, quadro e prazos' }),
+      Object.freeze({ key: 'expedicoes.modelos', name: 'Atos e modelos de expedição' }),
+      Object.freeze({ key: 'expedicoes.numeracao', name: 'Numeração de documentos por setor' }),
+      Object.freeze({ key: 'expedicoes.listas_controle', name: 'Listas de controle com relação em PDF' }),
+    ]),
   }),
   Object.freeze({
     key: 'processos', name: 'Gestão de Processos', shortName: 'Processos', mark: 'P', webBase: '/processos', readPermission: 'process.read',
     planCodes: Object.freeze(['processos']), requires: Object.freeze([]),
     apiPrefixes: Object.freeze(['processes', 'process-sectors', 'sector-move-acts', 'penal-provisions', 'penal-watch']), apiNested: Object.freeze([{ under: 'workspaces', segment: 'sectors' }]),
+    stage: 'available', audiences: Object.freeze(['judiciario', 'orgao_publico']),
+    features: Object.freeze([
+      Object.freeze({ key: 'processos.acervo', name: 'Acervo, setores e ficha do processo' }),
+      Object.freeze({ key: 'processos.datajud', name: 'Andamentos pelo DataJud' }),
+      Object.freeze({ key: 'processos.parados', name: 'Alertas de processos parados' }),
+      Object.freeze({ key: 'processos.prescricao', name: 'Controle de prescrição' }),
+      Object.freeze({ key: 'processos.leis_penais', name: 'Acompanhamento das leis penais' }),
+    ]),
   }),
   Object.freeze({
     key: 'pessoas', name: 'Gestão de Contatos', shortName: 'Pessoas', mark: 'C', webBase: '/pessoas', readPermission: 'person.read',
     planCodes: Object.freeze(['contatos']), requires: Object.freeze([]),
     apiPrefixes: Object.freeze(['people']), apiNested: Object.freeze([{ under: 'processes', segment: 'people' }]),
+    stage: 'available', audiences: Object.freeze(['judiciario', 'orgao_publico']),
+    features: Object.freeze([
+      Object.freeze({ key: 'pessoas.cadastro', name: 'Cadastro de pessoas, telefones e endereços' }),
+      Object.freeze({ key: 'pessoas.vinculos', name: 'Vínculo das pessoas com os processos' }),
+    ]),
   }),
   Object.freeze({
     key: 'pessoas.reus', name: 'Réus', shortName: 'Réus', mark: 'R', webBase: '/pessoas', readPermission: 'person.read', addon: true,
     planCodes: Object.freeze(['pessoas.reus']), requires: Object.freeze(['pessoas']), apiPrefixes: Object.freeze([]), apiNested: Object.freeze([]),
+    stage: 'available', audiences: Object.freeze(['judiciario']),
+    features: Object.freeze([]),
   }),
 ]);
+
+/**
+ * Públicos do Fokus Law (plano de 29/12/2026). É o vocabulário único do catálogo, do cadastro e do site: o plano do
+ * catálogo diz a qual público se destina, e cada módulo diz quais atende. `profile` é o nome da coluna do público na
+ * comparação de planos do site; `segmentDefault` marca o público assumido quando o plano só informa o segmento.
+ * O Law de advocacia ainda vive no portal do Cloud.
+ */
+export const LAW_AUDIENCES = Object.freeze([
+  Object.freeze({ code: 'advocacia', label: 'Advocacia', segment: 'advocacia', profile: 'advocacia', segmentDefault: true }),
+  Object.freeze({ code: 'judiciario', label: 'Judiciário', segment: 'setor_publico', profile: 'judicial', segmentDefault: false }),
+  Object.freeze({ code: 'orgao_publico', label: 'Órgão público', segment: 'setor_publico', profile: 'orgao_publico', segmentDefault: true }),
+]);
+
+/** Módulos que o catálogo já conhece e o Law ainda não entrega. Aparecem como "em breve" e não podem ser publicados em plano. */
+export const LAW_PLANNED_MODULES = Object.freeze([
+  Object.freeze({ key: 'audiencias', name: 'Gestão de Audiências', planCodes: Object.freeze(['audiencias', 'audiencias_externo']),
+    stage: 'soon', audiences: Object.freeze(['judiciario', 'orgao_publico']) }),
+]);
+
+/** O que um código do catálogo do Cloud significa para o Law: módulo entregue, módulo previsto ou código desconhecido. */
+export function lawCatalogCode(code, manifest = LAW_MODULE_MANIFEST, planned = LAW_PLANNED_MODULES) {
+  const entry = manifest.find((item) => item.planCodes.includes(code));
+  if (entry) return { status: entry.stage ?? 'available', key: entry.key, name: entry.name };
+  const later = planned.find((item) => item.planCodes.includes(code));
+  return later ? { status: later.stage, key: later.key, name: later.name } : { status: 'unknown', key: null, name: null };
+}
 
 /** Núcleo da unidade (Gestão do Sistema): sempre contratado, sem código de plano. */
 export const LAW_CORE_MODULE = Object.freeze({
