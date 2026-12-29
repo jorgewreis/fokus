@@ -202,3 +202,33 @@
 .law-hero-single{grid-template-columns:minmax(0,820px)}
 .law-custom-note{max-width:46rem}
 .law-login-actions{display:grid;gap:.35rem;justify-items:start}.law-login-actions .law-submit{text-decoration:none}.law-login-card .law-support-toggle{justify-self:start;--fs-btn-color:var(--law-plum);--fs-btn-bg:transparent;--fs-btn-border-color:rgba(43,23,61,.35);--fs-btn-hover-bg:rgba(255,255,255,.5);border-radius:0;font:600 .8rem var(--law-body);margin-top:.5rem}.law-login-actions+.law-support-access{margin-top:1rem}
+
+/* Beta aberto a três perfis (29/12/2026). */
+.law-beta-steps{display:grid;gap:.9rem;margin:2rem 0 0;padding-left:1.25rem;line-height:1.5}
+.law-beta-steps strong{color:var(--law-plum)}
+.law-beta-profiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7rem;margin:0 0 1.4rem;padding:0;border:0}
+.law-beta-profiles legend{margin:0 0 .5rem;padding:0;color:var(--law-plum);font-size:.9rem;font-weight:600}
+.law-interest-form .law-beta-profiles label{display:flex;align-items:flex-start;gap:.6rem;min-height:3.5rem;padding:.8rem;border:1px solid rgba(38,20,52,.28);border-radius:.6rem;color:var(--law-plum);cursor:pointer}
+.law-interest-form .law-beta-profiles label:has(input:checked){border-color:var(--law-purple);background:#f3eef9;box-shadow:inset 0 0 0 1px var(--law-purple)}
+.law-interest-form .law-beta-profiles label:has(input:focus-visible){outline:3px solid var(--law-purple-light);outline-offset:2px}
+.law-beta-profiles input{flex:0 0 auto;width:1.1rem;height:1.1rem;margin:.15rem 0 0;accent-color:var(--law-purple)}
+.law-interest-form .law-beta-profiles label span{display:grid;gap:.15rem;font-size:1em;opacity:1}
+.law-beta-profiles small{color:#5d5263;font-size:.78rem;font-weight:400;line-height:1.35}
+.law-interest-form label b{font-weight:600}
+.law-beta-modules [hidden]{display:none}
+.law-beta-public-note{margin:1.2rem 0 0;padding:.9rem 1rem;border-left:4px solid var(--law-purple);background:#f3eef9;color:var(--law-plum);font-size:.88rem;line-height:1.5}
+.law-beta-public-note[hidden]{display:none}
+.law-interest-section{scroll-margin-top:5rem}
+.law-proof-sentence a{color:#fff;text-decoration:underline;text-underline-offset:.2em}
+.law-process-segment ul+.law-process-segment-status{margin:1.2rem 0 0}
+.law-process-segment .law-process-segment-status+ul{margin-top:.5rem}
+.law-section-light .law-process-segment{min-height:0}
+@media(max-width:640px){.law-beta-profiles{grid-template-columns:1fr}}
+
+/* Leitura: contraste dos botões em link, dos consentimentos e do módulo planejado. */
+.law-page a.fs-btn-primary,.law-page a.fs-btn-primary:hover,.law-page a.fs-btn-primary:focus-visible{color:#fff}
+.law-section-plum .law-module-status-planned{color:#cbb9e2}
+.law-interest-form textarea.fs-form-control{min-height:7.5rem;padding-block:.7rem}
+.law-interest-form .law-interest-consent .fs-check-label,.law-interest-form .law-interest-consent .fs-check-label span{color:#4a3d52;font-size:.86rem;opacity:1}
+.law-interest-form .law-interest-consent .fs-check-input{border-color:#7a6b84}
+.law-interest-form .fs-form-control::placeholder{color:#75687d;opacity:1}

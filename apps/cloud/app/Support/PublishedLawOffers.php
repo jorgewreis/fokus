@@ -11,6 +11,12 @@ final class PublishedLawOffers
 {
     private const PLACEHOLDER = '<div id="lp-offers" class="lp-offers" aria-live="polite"><p class="lp-state">Consultando as ofertas publicadas…</p></div>';
 
+    private const MODULE_NAMES = [
+        'contatos' => 'Gestão de Contatos',
+        'processos' => 'Gestão de Processos',
+        'expedicoes' => 'Gestão de Expedições <small>em piloto, com ativação assistida</small>',
+    ];
+
     public function inject(string $html): string
     {
         if (! str_contains($html, self::PLACEHOLDER)) {
@@ -29,13 +35,19 @@ final class PublishedLawOffers
 
         return str_replace(
             self::PLACEHOLDER,
-            '<div id="lp-offers" class="lp-offers" aria-live="polite">'.$this->cards($catalog['plans'] ?? []).'</div>',
+            '<div id="lp-offers" class="lp-offers" aria-live="polite">'.$this->cards($catalog['plans'] ?? [], self::hasStandaloneModules($catalog['modules'] ?? [])).'</div>',
             $html,
         );
     }
 
+    /** @param array<int, array<string, mixed>> $modules */
+    public static function hasStandaloneModules(array $modules): bool
+    {
+        return collect($modules)->contains(fn (array $module): bool => (bool) ($module['available_standalone'] ?? false));
+    }
+
     /** @param array<int, array<string, mixed>> $plans */
-    public function cards(array $plans): string
+    public function cards(array $plans, bool $standalone = true): string
     {
         $cards = '';
         $ordered = $plans;
@@ -73,17 +85,28 @@ final class PublishedLawOffers
                 default => $segment !== '' ? $segment : 'FOKUS LAW',
             };
             $description = trim((string) ($plan['description'] ?? ''));
-            if ($description === '') {
-                $description = 'Composição de módulos para sua operação.';
+            $modules = array_map('strval', $plan['module_codes'] ?? []);
+            $names = [];
+            foreach (self::MODULE_NAMES as $code => $name) {
+                if (collect($modules)->contains(fn (string $module): bool => str_contains($module, '-'.$code.'-'))) {
+                    $names[] = '<li>'.$name.'</li>';
+                }
             }
+            $included = $names === [] ? '' : '<ul class="lp-offer-modules">'.implode('', $names).'</ul>';
             $cards .= '<article class="lp-offer'.($featured ? ' lp-offer-featured' : '').'">'
                 .($featured ? '<span class="lp-recommended-badge">Recomendado</span>' : '')
                 .'<p class="lp-segment-tag lp-segment-tag--'.$segmentClass.'">'.$this->escape($segmentLabel).'</p>'
                 .'<h3>'.$this->escape((string) ($plan['name'] ?? '')).'</h3>'
-                .'<p>'.$this->escape($description).'</p>'
+                .($description === '' ? '' : '<p>'.$this->escape($description).'</p>')
+                .$included
                 .'<strong>'.self::formatMoney($plan['monthly_amount'] ?? 0).' <small>/ mês</small></strong>'
                 .'<button class="fs-btn fs-btn-primary law-submit" type="button" data-choose-plan="'.$this->escape((string) ($plan['code'] ?? '')).'">'.($segment === 'setor_publico' ? 'Assinar' : 'Configurar plano').'</button>'
                 .'</article>';
+        }
+
+        // Sem módulo avulso à venda, o cartão levaria a uma cotação que o servidor recusa.
+        if (! $standalone) {
+            return $cards;
         }
 
         return '<article class="lp-offer lp-standalone"><p class="law-eyebrow law-eyebrow-sage">SEM PLANO-BASE</p><h3>Módulos avulsos</h3><p>Escolha só os módulos disponíveis que você vai usar. Sem plano, cada módulo é cobrado pelo preço cheio do catálogo.</p><button class="fs-btn fs-btn-primary law-submit" type="button" data-choose-custom>Escolher módulos</button></article>'.$cards;

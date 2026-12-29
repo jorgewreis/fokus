@@ -32,6 +32,24 @@ class PlatformAdmin extends Authenticatable
         return $this->role()->whereHas('permissions', fn ($query) => $query->where('code', $permission))->exists();
     }
 
+    /**
+     * Quem recebe os avisos de interesse e de candidatura ao beta.
+     *
+     * @return array<int, string>
+     */
+    public static function productInterestRecipients(): array
+    {
+        return self::query()
+            ->where('status', 'ativo')
+            ->whereNull('deactivated_at')
+            ->whereHas('role.permissions', fn ($query) => $query->where('code', 'platform.product_interests.manage'))
+            ->pluck('email')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     public function isAvailableForLogin(): bool
     {
         return $this->status === 'ativo' && ! $this->manual_blocked_at && ! $this->deactivated_at && (! $this->locked_until || $this->locked_until->isPast());

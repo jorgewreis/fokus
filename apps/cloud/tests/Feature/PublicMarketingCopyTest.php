@@ -18,8 +18,8 @@ class PublicMarketingCopyTest extends TestCase
 
         $this->get('https://www.fokuscloud.com.br/produtos/fokus-law')->assertOk();
         $law = file_get_contents(public_path('marketing/products/fokus-law.html'));
-        $this->assertStringContainsString('Seus contatos e processos, no mesmo lugar.', $law);
-        $this->assertStringContainsString('Fokus Law organiza contatos e processos de escritórios de advocacia e unidades do poder público, com controle de acesso e histórico auditável.', $law);
+        $this->assertStringContainsString('Contatos, processos e expedições no mesmo lugar.', $law);
+        $this->assertStringContainsString('Contatos, processos e expedições em um sistema modular para advocacia, unidades judiciais e órgãos públicos. Participe do beta com seis meses gratuitos.', $law);
         $this->assertStringContainsString('Integração com o Datajud.', $law);
         $this->assertStringContainsString('Arquivamento de processos.', $law);
         $this->assertStringContainsString('Fokus Law sob medida', $law);
@@ -28,7 +28,10 @@ class PublicMarketingCopyTest extends TestCase
 
         $plans = $this->get('https://www.fokuscloud.com.br/produtos/fokus-law/planos')->assertOk();
         $plans->assertSee('Escolha o plano para a sua operação.', false);
-        $plans->assertSee('Módulos avulsos', false);
+        $plans->assertSee('Participar do beta gratuito', false);
+        $plans->assertSee('<span>Em piloto</span> Expedições, para unidades judiciais', false);
+        $plans->assertDontSee('Ilhéus', false);
+        $plans->assertDontSee('Módulos avulsos', false);
         $plans->assertDontSee('Assinatura Personalizada', false);
         $plans->assertDontSee('Conecte processos, pessoas, prazos e atividades', false);
         $cards = app(PublishedLawOffers::class)->cards([
@@ -36,6 +39,12 @@ class PublicMarketingCopyTest extends TestCase
             ['code' => 'publico-geral', 'name' => 'Poder Público Geral Essencial', 'segment' => 'setor_publico', 'monthly_amount' => 6.99],
         ]);
         $this->assertStringContainsString('Módulos avulsos', $cards);
+        $plansOnly = app(PublishedLawOffers::class)->cards([
+            ['code' => 'judicial-essencial', 'name' => 'Judicial Essencial', 'segment' => 'setor_publico', 'monthly_amount' => 39.9, 'module_codes' => ['fokus-law-contatos-judiciario', 'fokus-law-processos-judiciario', 'fokus-law-expedicoes-judiciario']],
+        ], PublishedLawOffers::hasStandaloneModules([['code' => 'fokus-law-contatos-judiciario', 'available_standalone' => false]]));
+        $this->assertStringNotContainsString('Módulos avulsos', $plansOnly);
+        $this->assertStringContainsString('Gestão de Expedições <small>em piloto, com ativação assistida</small>', $plansOnly);
+        $this->assertTrue(PublishedLawOffers::hasStandaloneModules([['available_standalone' => true]]));
         $this->assertStringContainsString('>Assinar<', $cards);
         $this->assertStringContainsString('>Configurar plano<', $cards);
         $this->assertStringNotContainsString('Assinatura Personalizada', $cards);
