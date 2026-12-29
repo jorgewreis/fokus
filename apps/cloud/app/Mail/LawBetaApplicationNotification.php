@@ -13,9 +13,7 @@ final class LawBetaApplicationNotification extends Mailable
 {
     use Queueable, SerializesModels;
 
-    public function __construct(public LawBetaApplication $application)
-    {
-    }
+    public function __construct(public LawBetaApplication $application) {}
 
     public function envelope(): Envelope
     {
