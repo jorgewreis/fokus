@@ -88,6 +88,24 @@ class CatalogReviewTest extends TestCase
         $this->assertContains(['field' => 'modules', 'added' => [], 'removed' => ['Gestão de Contatos para Varas']], $fields);
     }
 
+    public function test_a_change_of_plan_audience_is_listed_and_invalidates_the_previous_review(): void
+    {
+        $plan = $this->plan('law-gestao-expedientes');
+        // A versão publicada é anterior ao campo e não traz o público de nenhum plano.
+        $publication = DB::table('catalog_publications')->where('product_id', $this->law)->orderByDesc('version')->first();
+        $snapshot = json_decode($publication->snapshot, true);
+        $snapshot['plans'] = array_map(fn (array $item): array => array_diff_key($item, ['audience' => true]), $snapshot['plans']);
+        DB::table('catalog_publications')->where('id', $publication->id)->update(['snapshot' => json_encode($snapshot)]);
+        $reviewed = $this->review()->assertOk()->assertJsonPath('changes', [])->json('fingerprint');
+        DB::table('plans')->where('id', $plan->id)->update(['audience' => 'judiciario']);
+
+        $review = $this->review()->assertOk();
+        $fields = collect($review->json('changes'))->firstWhere('id', $plan->id)['fields'];
+        $this->assertSame([['field' => 'audience', 'from' => 'orgao_publico', 'to' => 'judiciario']], $fields);
+        $this->assertNotSame($reviewed, $review->json('fingerprint'));
+        $this->postJson("/api/backoffice/catalog/{$this->law}/publish", ['fingerprint' => $reviewed])->assertConflict();
+    }
+
     public function test_items_that_enter_or_leave_the_next_version_are_listed(): void
     {
         [$plan, $module] = [$this->plan('law-gestao-audiencias'), $this->module('audiencias-externo')];

@@ -186,13 +186,47 @@ describe('tipos de vínculo iguais no Cloud e no Law (REI-845, Decisão 3)', () 
 });
 
 describe('módulos que o catálogo do Cloud libera no Law', () => {
-  it('a lista do Cloud é a mesma do manifesto de módulos', async () => {
+  it('o manifesto do Cloud é o gerado a partir do manifesto de módulos', async () => {
     const { readFile } = await import('node:fs/promises');
-    const { LAW_MODULE_MANIFEST } = await import('@fokus/contracts');
+    const { execFileSync } = await import('node:child_process');
+    const { fileURLToPath } = await import('node:url');
     const php = await readFile(new URL('../../cloud/app/Support/LawModuleManifest.php', import.meta.url), 'utf8');
-    const cloud = [...php.matchAll(/'([a-z_.]+)' => \['name' => '([^']+)', 'requires' => \[([^\]]*)\]\]/g)]
-      .map((match) => ({ code: match[1], name: match[2], requires: [...match[3]!.matchAll(/'([a-z_.]+)'/g)].map((item) => item[1]) }));
-    const planCode = (key: string) => LAW_MODULE_MANIFEST.find((entry) => entry.key === key)!.planCodes[0];
-    expect(cloud).toEqual(LAW_MODULE_MANIFEST.flatMap((entry) => entry.planCodes.map((code) => ({ code, name: entry.name, requires: entry.requires.map(planCode) }))));
+    const generator = fileURLToPath(new URL('../../../scripts/contracts/law-module-manifest-php.mjs', import.meta.url));
+    // Diferença aqui: rode `node scripts/contracts/law-module-manifest-php.mjs` e inclua o arquivo gerado no commit.
+    expect(php).toBe(execFileSync(process.execPath, [generator, '--print'], { encoding: 'utf8' }));
+  });
+
+  it('cada código do catálogo aponta para um módulo, e cada módulo diz a quem atende', async () => {
+    const { LAW_AUDIENCES, LAW_MODULE_MANIFEST, LAW_PLANNED_MODULES, lawCatalogCode } = await import('@fokus/contracts');
+    const audiences = LAW_AUDIENCES.map((audience) => audience.code);
+    for (const entry of LAW_MODULE_MANIFEST) {
+      expect(entry.audiences?.length, entry.key).toBeGreaterThan(0);
+      expect(entry.audiences!.filter((code) => !audiences.includes(code)), entry.key).toEqual([]);
+      expect(new Set(entry.features!.map((feature) => feature.key)).size, entry.key).toBe(entry.features!.length);
+      expect(entry.features!.filter((feature) => !feature.key.startsWith(`${entry.key}.`)), entry.key).toEqual([]);
+    }
+    // Um segmento do catálogo tem exatamente um público assumido quando o plano não diz qual é.
+    for (const segment of new Set(LAW_AUDIENCES.map((audience) => audience.segment))) {
+      expect(LAW_AUDIENCES.filter((audience) => audience.segment === segment && audience.segmentDefault), segment).toHaveLength(1);
+    }
+    const delivered = LAW_MODULE_MANIFEST.flatMap((entry) => entry.planCodes);
+    expect(LAW_PLANNED_MODULES.flatMap((entry) => entry.planCodes).filter((code) => delivered.includes(code))).toEqual([]);
+    expect(lawCatalogCode('tarefas')).toEqual({ status: 'available', key: 'expedicoes', name: 'Gestão de Expedições' });
+    expect(lawCatalogCode('contatos')).toMatchObject({ status: 'available', key: 'pessoas' });
+    expect(lawCatalogCode('audiencias_externo')).toEqual({ status: 'soon', key: 'audiencias', name: 'Gestão de Audiências' });
+    expect(lawCatalogCode('inexistente')).toEqual({ status: 'unknown', key: null, name: null });
+  });
+
+  it('o site põe cada plano na coluna do público dele, sem ler o nome do plano', async () => {
+    const { readFile } = await import('node:fs/promises');
+    const { LAW_AUDIENCES } = await import('@fokus/contracts');
+    const script = await readFile(new URL('../../cloud/public/marketing/products/fokus-law-offers.js', import.meta.url), 'utf8');
+    const profileOf = script.match(/const profileOf = \(plan\) => (.+);\n/)?.[1] ?? '';
+    expect(profileOf).not.toMatch(/name|module_codes|test\(/);
+    const resolve = new Function('plan', `return ${profileOf};`) as (plan: { audience?: string | null }) => string | null;
+    for (const audience of LAW_AUDIENCES) expect(resolve({ audience: audience.code }), audience.code).toBe(audience.profile);
+    expect(resolve({ audience: null })).toBeNull();
+    const pages = await Promise.all(['fokus-law.html', 'fokus-law-planos.html'].map((file) => readFile(new URL(`../../cloud/public/marketing/products/${file}`, import.meta.url), 'utf8')));
+    for (const page of pages) for (const audience of LAW_AUDIENCES) expect(page).toContain(`data-law-offer="${audience.profile}"`);
   });
 });

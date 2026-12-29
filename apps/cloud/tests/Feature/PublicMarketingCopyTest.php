@@ -43,7 +43,7 @@ class PublicMarketingCopyTest extends TestCase
         $filled = app(PublishedLawOffers::class)->fill($law, [
             ['code' => 'advocacia-profissional', 'name' => 'Advocacia Profissional', 'segment' => 'advocacia', 'monthly_amount' => 89.9],
             ['code' => 'advocacia-essencial', 'name' => 'Advocacia <Essencial>', 'segment' => 'advocacia', 'monthly_amount' => 49.9],
-            ['code' => 'judicial-essencial', 'name' => 'Essencial', 'segment' => 'setor_publico', 'monthly_amount' => 39.9, 'module_codes' => ['fokus-law-contatos-judiciario']],
+            ['code' => 'judicial-essencial', 'name' => 'Essencial', 'segment' => 'setor_publico', 'audience' => 'judiciario', 'monthly_amount' => 39.9, 'module_codes' => ['fokus-law-contatos-judiciario']],
         ]);
         $this->assertStringContainsString("<strong>R$\u{00A0}49,90</strong><small>a partir de, por mês</small>", $filled);
         $this->assertStringContainsString("<strong>R$\u{00A0}39,90</strong><small>por mês</small>", $filled);

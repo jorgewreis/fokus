@@ -167,8 +167,8 @@ class CatalogAdminTest extends TestCase
     public function test_law_offer_cards_mirror_the_published_catalog_script(): void
     {
         $html = app(PublishedLawOffers::class)->fill((string) file_get_contents(public_path('marketing/products/fokus-law-planos.html')), [
-            ['code' => 'fokus-law-public-essencial', 'name' => 'Fokus Law - Poder Público - Essencial', 'segment' => 'setor_publico', 'monthly_amount' => 6.99],
-            ['code' => 'fokus-law-judicial-essencial', 'name' => 'Fokus Law - Judicial - Essencial', 'segment' => 'setor_publico', 'monthly_amount' => 9.99],
+            ['code' => 'fokus-law-public-essencial', 'name' => 'Fokus Law - Poder Público - Essencial', 'segment' => 'setor_publico', 'audience' => 'orgao_publico', 'monthly_amount' => 6.99],
+            ['code' => 'fokus-law-judicial-essencial', 'name' => 'Fokus Law - Judicial - Essencial', 'segment' => 'setor_publico', 'audience' => 'judiciario', 'monthly_amount' => 9.99],
             ['code' => 'fokus-law-advocacia-essencial', 'name' => 'Fokus Law - Advocacia - Essencial', 'segment' => 'advocacia', 'monthly_amount' => 49.9],
         ]);
 
@@ -185,6 +185,88 @@ class CatalogAdminTest extends TestCase
             ['fokus-law-advocacia-essencial', 'fokus-law-judicial-essencial', 'fokus-law-public-essencial'],
             $matches[1],
         );
+    }
+
+    public function test_law_offer_column_follows_the_plan_audience_and_not_its_name(): void
+    {
+        $page = (string) file_get_contents(public_path('marketing/products/fokus-law-planos.html'));
+        // O nome diz "Judicial", mas o público gravado é órgão público: vale o público.
+        $html = app(PublishedLawOffers::class)->fill($page, [
+            ['code' => 'plano-a', 'name' => 'Fokus Law - Apoio Judicial', 'segment' => 'setor_publico', 'audience' => 'orgao_publico', 'monthly_amount' => 19.9],
+            ['code' => 'plano-b', 'name' => 'Fokus Law - Cartório Criminal', 'segment' => 'setor_publico', 'audience' => 'judiciario', 'monthly_amount' => 29.9],
+        ]);
+        $this->assertStringContainsString("data-law-offer=\"orgao_publico\"><strong>R$\u{00A0}19,90</strong>", $html);
+        $this->assertStringContainsString("data-law-offer=\"judicial\"><strong>R$\u{00A0}29,90</strong>", $html);
+
+        // Sem público (catálogo publicado antes do campo), vale o assumido para o segmento.
+        $legacy = app(PublishedLawOffers::class)->fill($page, [
+            ['code' => 'plano-c', 'name' => 'Fokus Law - Judicial', 'segment' => 'setor_publico', 'monthly_amount' => 39.9],
+            ['code' => 'plano-d', 'name' => 'Fokus Law - Escritório', 'segment' => 'advocacia', 'monthly_amount' => 49.9],
+        ]);
+        $this->assertStringContainsString("data-law-offer=\"orgao_publico\"><strong>R$\u{00A0}39,90</strong>", $legacy);
+        $this->assertStringContainsString("data-law-offer=\"advocacia\"><strong>R$\u{00A0}49,90</strong>", $legacy);
+        $this->assertStringContainsString('data-law-offer="judicial"><p class="lw-offer-wait">Sem plano publicado no momento.</p>', $legacy);
+    }
+
+    public function test_law_plan_audience_is_set_on_the_plan_and_reaches_the_public_catalog(): void
+    {
+        $admin = $this->admin();
+        $plan = DB::table('plans')->where('code', 'law-audiencias-setor-publico')->first();
+
+        $this->actingAs($admin, 'platform')->getJson('/api/backoffice/catalog')->assertOk()
+            ->assertJsonPath('options.audiences.law.0.code', 'advocacia')
+            ->assertJsonPath('options.audiences.law.1.code', 'judiciario')
+            ->assertJsonPath('options.audiences.law.1.segment', 'setor_publico')
+            ->assertJsonPath('options.audiences.lead', []);
+
+        // Sem público gravado, vale o assumido para o segmento do plano.
+        $before = collect($this->getJson('/api/catalog/law')->assertOk()->json('plans'))->keyBy('code');
+        $this->assertSame('orgao_publico', $before[$plan->code]['audience']);
+        $this->assertSame('advocacia', $before['law-advocacia']['audience']);
+
+        $this->postJson("/api/backoffice/catalog/plans/{$plan->id}/pause")->assertOk();
+        // O público precisa existir e pertencer ao segmento do plano.
+        $this->patchJson("/api/backoffice/catalog/plans/{$plan->id}", ['audience' => 'inexistente'])->assertUnprocessable();
+        $this->patchJson("/api/backoffice/catalog/plans/{$plan->id}", ['audience' => 'advocacia'])->assertUnprocessable();
+        // Segmento vazio não troca o segmento gravado; o público continua conferido contra ele.
+        $this->patchJson("/api/backoffice/catalog/plans/{$plan->id}", ['segment' => null, 'audience' => 'advocacia'])->assertUnprocessable();
+        $this->assertDatabaseHas('plans', ['id' => $plan->id, 'audience' => null, 'segment' => 'setor_publico']);
+        $this->patchJson("/api/backoffice/catalog/plans/{$plan->id}", ['audience' => 'judiciario'])->assertOk();
+        $this->assertDatabaseHas('plans', ['id' => $plan->id, 'audience' => 'judiciario']);
+        // O campo pode voltar a ficar vazio, e o plano retorna ao público assumido para o segmento.
+        $this->patchJson("/api/backoffice/catalog/plans/{$plan->id}", ['audience' => null])->assertOk();
+        $this->assertDatabaseHas('plans', ['id' => $plan->id, 'audience' => null]);
+        $this->patchJson("/api/backoffice/catalog/plans/{$plan->id}", ['audience' => 'judiciario'])->assertOk();
+
+        $this->postJson("/api/backoffice/catalog/plans/{$plan->id}/activate")->assertOk();
+        $this->postJson("/api/backoffice/catalog/plans/{$plan->id}/publish")->assertOk();
+        $this->postJson("/api/backoffice/catalog/{$plan->product_id}/publish")->assertOk();
+        $after = collect($this->getJson('/api/catalog/law')->assertOk()->json('plans'))->keyBy('code');
+        $this->assertSame('judiciario', $after[$plan->code]['audience']);
+        $this->assertSame($before[$plan->code]['monthly_amount'], $after[$plan->code]['monthly_amount']);
+
+        // Só o Fokus Law tem público.
+        $this->postJson('/api/backoffice/catalog/plans', [
+            'product_id' => DB::table('products')->where('code', 'lead')->value('id'),
+            'code' => 'lead-com-publico', 'name' => 'Com público', 'audience' => 'judiciario',
+        ])->assertUnprocessable();
+    }
+
+    public function test_publication_made_before_the_audience_field_takes_it_from_the_plan_record(): void
+    {
+        $plan = DB::table('plans')->where('code', 'law-audiencias-setor-publico')->first();
+        $publication = DB::table('catalog_publications')->where('product_id', $plan->product_id)->latest('version')->first();
+        $snapshot = json_decode($publication->snapshot, true);
+        $snapshot['plans'] = array_map(fn (array $item): array => array_diff_key($item, ['audience' => true]), $snapshot['plans']);
+        DB::table('catalog_publications')->where('id', $publication->id)->update(['snapshot' => json_encode($snapshot)]);
+        // O banco pode normalizar o JSON ao gravar: a comparação parte do que ficou gravado.
+        $frozen = DB::table('catalog_publications')->where('id', $publication->id)->value('snapshot');
+        DB::table('plans')->where('id', $plan->id)->update(['audience' => 'judiciario']);
+
+        $plans = collect($this->getJson('/api/catalog/law')->assertOk()->json('plans'))->keyBy('code');
+        $this->assertSame('judiciario', $plans[$plan->code]['audience']);
+        $this->assertSame('advocacia', $plans['law-advocacia']['audience']);
+        $this->assertSame($frozen, DB::table('catalog_publications')->where('id', $publication->id)->value('snapshot'));
     }
 
     public function test_public_lead_catalog_exposes_published_plans_and_modules_for_the_marketing_page(): void

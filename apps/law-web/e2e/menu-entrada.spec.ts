@@ -64,6 +64,10 @@ test('only fades in, for up to 150 ms, when less motion is asked', async ({ page
 test('opens and closes a module little by little, without moving the page', async ({ page }) => {
   await open(page, 'light', 'no-preference');
   await expect(page.locator('html')).not.toHaveAttribute('data-nav-enter');
+  // O motor de animação chega depois da página (LazyMotion): clicar antes abre o módulo de uma vez, sem altura no meio.
+  // Era a falha intermitente do Safari no CI, onde esse pedaço demora mais a carregar.
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'ready');
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
   const nav = page.getByRole('navigation', { name: 'Navegação principal' });
   const processes = nav.getByRole('button', { name: 'Processos' });
   const place = async () => { const { x, y, width } = (await page.locator('#main-content').boundingBox())!; return { x, y, width }; };

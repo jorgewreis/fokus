@@ -5,10 +5,8 @@
   if (!cells.length || !window.FokusApi) return;
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[char]));
   const money = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(value || 0));
-  const profileOf = (plan) => {
-    if (plan.segment === 'advocacia') return 'advocacia';
-    return /judici/i.test([plan.name, plan.base_name, ...(plan.module_codes || [])].join(' ')) ? 'judicial' : 'orgao_publico';
-  };
+  // A coluna é a do público do plano, que o catálogo entrega em `audience`. Só o judiciário tem coluna com outro nome.
+  const profileOf = (plan) => ({ judiciario: 'judicial' }[plan.audience] || plan.audience || null);
   let cycle = new URLSearchParams(location.search).get('ciclo') === 'anual' ? 'annual' : 'monthly';
   let plans = null;
   const more = document.querySelector('[data-law-more]');

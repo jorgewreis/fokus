@@ -241,11 +241,12 @@ if ($mode === 'fresh-noop') {
         '2026_12_25_000001_create_law_notices',
         '2026_12_26_000001_add_contact_data_to_law_units',
         '2026_12_29_000001_create_law_suggestions',
+        '2026_12_29_000002_add_audience_to_plans',
     ];
     $expectedLedgerNames = array_merge(array_column($oldLedger, 'migration'), $expectedNewMigrations);
     sort($expectedLedgerNames, SORT_STRING);
     $actualLedgerNames = DB::table('migrations')->orderBy('migration')->pluck('migration')->all();
-    originRequire(count($oldLedger) === 79 && count($expectedLedgerNames) === 110 && $actualLedgerNames === $expectedLedgerNames, 'exact 79 original plus thirty-one named candidate migrations');
+    originRequire(count($oldLedger) === 79 && count($expectedLedgerNames) === 111 && $actualLedgerNames === $expectedLedgerNames, 'exact 79 original plus thirty-two named candidate migrations');
     $snapshot = ['metadata' => originMetadata(), 'ledger' => DB::table('migrations')->orderBy('id')->get()->toJson(), 'payments' => DB::table('payments')->orderBy('id')->get()->toJson(), 'changes' => DB::table('subscription_changes')->orderBy('id')->get()->toJson()];
     if ($mode === 'verify-up') {
         $save('origin-upgraded', $snapshot);

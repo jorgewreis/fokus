@@ -67,6 +67,16 @@ O nome completo exibido no catalogo segue o formato `Sistema - Plano`. Exemplos:
 
 Os codigos tecnicos devem ser slugs estaveis, independentes do texto exibido. Exemplos: `law-advocacia`, `lead-one-essencial` e `lead-team-premium`.
 
+### Publico do plano (Fokus Law)
+
+Todo plano do Fokus Law tem um publico: `advocacia`, `judiciario` ou `orgao_publico`. O publico e escolhido no cadastro do plano (campo Publico, coluna `plans.audience`) e precisa pertencer ao segmento do plano. Sem publico gravado, vale o assumido para o segmento: `advocacia` para o segmento advocacia e `orgao_publico` para o setor publico.
+
+O publico decide a coluna em que o plano aparece na comparacao de planos do site (`App\Support\PublishedLawOffers` e `fokus-law-offers.js`). O nome do plano e os codigos das funcionalidades nao decidem mais nada: um plano chamado "Judicial" com publico `orgao_publico` aparece na coluna de orgao publico.
+
+A lista de publicos, os modulos do Law, os recursos de cada modulo e os modulos previstos ficam em `packages/contracts` (`LAW_AUDIENCES`, `LAW_MODULE_MANIFEST` e `LAW_PLANNED_MODULES`). O Cloud le a copia `app/Support/LawModuleManifest.php`, que e gerada por `node scripts/contracts/law-module-manifest-php.mjs` e nao deve ser editada a mao; um teste da law-api reprova quando a copia fica diferente da fonte.
+
+A revisao de publicacao do catalogo lista a troca de publico entre as alteracoes do plano, e uma revisao feita antes da troca nao serve para publicar.
+
 ## Funcionalidades
 
 Cada funcionalidade deve possuir codigo, nome, descricao tecnica, conteudo comercial, sistema vinculado, preco mensal, status, ordem de exibicao e datas de criacao e alteracao.

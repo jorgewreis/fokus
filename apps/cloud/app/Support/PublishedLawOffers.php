@@ -10,8 +10,6 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 /** Entrega, já no HTML, os preços mensais da comparação de planos. O ciclo anual fica em fokus-law-offers.js. */
 final class PublishedLawOffers
 {
-    private const PROFILES = ['advocacia', 'judicial', 'orgao_publico'];
-
     public function inject(string $html): string
     {
         if (! str_contains($html, 'data-law-offer=')) {
@@ -31,7 +29,7 @@ final class PublishedLawOffers
     public function fill(string $html, array $plans): string
     {
         $others = '';
-        foreach (self::PROFILES as $profile) {
+        foreach (array_column(LawModuleManifest::AUDIENCES, 'profile') as $profile) {
             $options = collect($plans)
                 ->filter(fn (array $plan): bool => self::profileOf($plan) === $profile)
                 ->sortBy(fn (array $plan): float => (float) ($plan['monthly_amount'] ?? 0))
@@ -75,15 +73,20 @@ final class PublishedLawOffers
         return '<a class="lw-btn lw-btn-line lw-btn-small" href="/produtos/fokus-law/planos?plano='.rawurlencode($code).'#composicao" data-choose-plan="'.$this->escape($code).'">Assinar<span class="lw-sr"> '.$this->escape((string) ($plan['name'] ?? '')).'</span></a>';
     }
 
-    /** @param array<string, mixed> $plan */
-    private static function profileOf(array $plan): string
+    /**
+     * Coluna da comparação em que o plano aparece: a do público gravado no plano. Sem público (catálogo publicado antes
+     * do campo), vale o público assumido para o segmento.
+     *
+     * @param  array<string, mixed>  $plan
+     */
+    private static function profileOf(array $plan): ?string
     {
-        if (($plan['segment'] ?? '') === 'advocacia') {
-            return 'advocacia';
-        }
-        $names = implode(' ', array_map('strval', [$plan['name'] ?? '', $plan['base_name'] ?? '', ...($plan['module_codes'] ?? [])]));
+        $audience = LawModuleManifest::audienceOf(
+            is_string($plan['audience'] ?? null) ? $plan['audience'] : null,
+            is_string($plan['segment'] ?? null) ? $plan['segment'] : null,
+        );
 
-        return preg_match('/judici/iu', $names) === 1 ? 'judicial' : 'orgao_publico';
+        return $audience === null ? null : LawModuleManifest::AUDIENCES[$audience]['profile'];
     }
 
     public static function formatMoney(mixed $value): string

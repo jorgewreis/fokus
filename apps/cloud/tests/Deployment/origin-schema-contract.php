@@ -73,6 +73,7 @@ function originAllowedColumns(): array
         ['law_unit_memberships', 'suspended_at', 'timestamp', 'YES'],
         ['law_unit_memberships', 'suspended_reason', 'varchar(40)', 'YES'],
         ['law_unit_memberships', 'expiry_escalated_on', 'date', 'YES'],
+        ['plans', 'audience', 'varchar(32)', 'YES'],
     ];
     $tables = [
         'law_unit_bond_policies' => [

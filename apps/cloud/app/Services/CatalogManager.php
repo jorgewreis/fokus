@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\CatalogDiff;
+use App\Support\LawModuleManifest;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -62,9 +63,16 @@ class CatalogManager
             }
         }
 
+        $lawAudiences = collect(LawModuleManifest::AUDIENCES)->map(fn (array $audience, string $code): array => ['code' => $code, 'label' => $audience['label'], 'segment' => $audience['segment']])->values()->all();
+        $audiences = [];
+        foreach ($products as $product) {
+            $audiences[$product->code] = $this->catalogProductCode($product->code) === 'law' ? $lawAudiences : [];
+        }
+
         return [
             'products' => $products->map(fn (object $product): array => ['id' => $product->id, 'code' => $product->code, 'name' => $product->name])->values()->all(),
             'segments' => $segments,
+            'audiences' => $audiences,
             'contexts' => $contexts,
             'families' => $families,
             'capabilities' => $capabilities,
@@ -87,6 +95,7 @@ class CatalogManager
                 'plan.commercial_content',
                 'plan.monthly_amount',
                 'plan.segment',
+                'plan.audience',
                 'plan.status',
                 'plan.publication_state',
                 'plan.published_version',
@@ -108,6 +117,7 @@ class CatalogManager
                 'plan.commercial_content',
                 'plan.monthly_amount as configured_monthly_amount',
                 'plan.segment',
+                'plan.audience',
                 'plan.status',
                 'plan.publication_state',
                 'plan.published_version',
@@ -181,6 +191,7 @@ class CatalogManager
                 'technical_description' => $plan->technical_description,
                 'commercial_content' => $plan->commercial_content,
                 'segment' => $plan->segment,
+                'audience' => $this->planAudience($plan->product_code, $plan->audience, $plan->segment),
                 'status' => $plan->status,
                 'publication_state' => $plan->publication_state,
                 'display_order' => (int) $plan->display_order,
@@ -385,6 +396,7 @@ class CatalogManager
 
     public function createPlan(array $data): string
     {
+        $this->assertPlanAudience($data, null);
         $id = PrefixedUlid::make('PLN');
         DB::table('plans')->insert($this->planWritePayload($data, [
             'id' => $id,
@@ -407,6 +419,7 @@ class CatalogManager
         abort_unless($current, 404, 'Plano não encontrado.');
         abort_unless(in_array($current->status, ['pausado', 'inativo'], true), 422, 'Pause o plano antes de editá-lo.');
         unset($data['status'], $data['publication_state']);
+        $this->assertPlanAudience($data, $current);
         DB::transaction(function () use ($planId, $data, $current): void {
             DB::table('plans')->where('id', $planId)->update($this->planWritePayload($data, ['updated_at' => now()]));
             if (array_key_exists('module_ids', $data)) {
@@ -514,6 +527,12 @@ class CatalogManager
             $snapshot['plans'] = array_values(array_filter($snapshot['plans'] ?? [],
                 fn (array $plan): bool => ($plan['code'] ?? '') !== 'law-audiencias-advocacia'
                     && array_intersect($plan['module_codes'] ?? [], $retired) === []));
+            // Publicações anteriores ao campo não trazem o público do plano: ele vem do cadastro, sem mudar preço nem composição.
+            $audiences = DB::table('plans')->where('product_id', $product->id)->pluck('audience', 'id');
+            $snapshot['plans'] = array_map(fn (array $plan): array => [
+                ...$plan,
+                'audience' => LawModuleManifest::audienceOf($plan['audience'] ?? ($audiences[$plan['id'] ?? ''] ?? null), $plan['segment'] ?? null),
+            ], $snapshot['plans']);
         }
 
         return [
@@ -814,6 +833,7 @@ class CatalogManager
                 'release_version' => $plan['release_version'],
                 'base_name' => $plan['base_name'],
                 'segment' => $plan['segment'],
+                'audience' => $plan['audience'],
                 'featured' => (bool) $plan['featured'],
                 'display_order' => (int) $plan['display_order'],
                 'monthly_amount' => (float) $plan['monthly_amount'],
@@ -1226,7 +1246,30 @@ class CatalogManager
                 'display_order' => isset($data['display_order']) ? (int) $data['display_order'] : null,
                 'featured' => array_key_exists('featured', $data) ? (bool) $data['featured'] : null,
             ], fn ($value): bool => $value !== null),
+            // O público pode ser esvaziado: sem ele, vale o assumido para o segmento.
+            ...(array_key_exists('audience', $data) ? ['audience' => $data['audience']] : []),
         ];
+    }
+
+    /** Público do plano do Fokus Law: o gravado ou, na falta, o assumido para o segmento. Outros produtos não têm público. */
+    private function planAudience(string $productCode, ?string $audience, ?string $segment): ?string
+    {
+        return $this->catalogProductCode($productCode) === 'law' ? LawModuleManifest::audienceOf($audience, $segment) : null;
+    }
+
+    /** O público só existe no Fokus Law e precisa pertencer ao segmento do plano. */
+    private function assertPlanAudience(array $data, ?object $current): void
+    {
+        $audience = $data['audience'] ?? null;
+        if ($audience === null) {
+            return;
+        }
+        $productCode = (string) DB::table('products')->where('id', $data['product_id'] ?? $current?->product_id)->value('code');
+        $entry = LawModuleManifest::AUDIENCES[$audience] ?? null;
+        abort_unless($this->catalogProductCode($productCode) === 'law' && $entry !== null, 422, 'Público inválido para este produto.');
+        // Segmento vazio no pedido não é gravado: o plano mantém o que já tem, e é contra ele que o público é conferido.
+        $segment = ($data['segment'] ?? null) ?: $current?->segment;
+        abort_if($segment !== null && $segment !== '' && $entry['segment'] !== $segment, 422, 'O público escolhido não pertence ao segmento do plano.');
     }
 
     private function planMonthlyAmount(object $plan): float
