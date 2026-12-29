@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@fastify/cors": "^11.4.3",
-    "@fastify/rate-limit": "^11.3.0",
+    "@fastify/rate-limit": "^11.3.1",
     "@fastify/swagger": "^9.10.0",
     "@fokus/auth": "*",
     "@fokus/contracts": "*",
@@ -33,7 +33,7 @@
     "@types/nodemailer": "^8.0.2",
     "@types/pdfkit": "^0.17.7",
     "@types/qrcode": "^1.5.6",
-    "openapi-types": "^13.0.1",
+    "openapi-types": "^13.1.1",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   }

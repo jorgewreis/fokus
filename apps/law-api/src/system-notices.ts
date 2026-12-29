@@ -30,6 +30,20 @@ export function backgroundSession(member: NoticeRecipient & { organizationId: st
     mfaMethods: [], tenant: { organizationId: member.organizationId, unitId: member.unitId } };
 }
 
+/** Membros ativos da unidade que atendem ao critério agora, com perfis, substituições e ajustes já considerados. */
+export async function membersAbleTo(db: Queryable, authorization: Pick<AuthorizationService, 'resolve'>, unit: { organizationId: string; unitId: string },
+  able: (snapshot: AuthorizationSnapshot) => boolean): Promise<NoticeRecipient[]> {
+  const [members] = await db.execute<Array<RowDataPacket & NoticeRecipient>>(`SELECT r.issuer, r.subject FROM law_user_unit_roles AS r
+    JOIN law_user_unit_assignments AS a ON a.issuer = r.issuer AND a.subject = r.subject AND a.organization_id = r.organization_id AND a.unit_id = r.unit_id AND a.status = 'active'
+    WHERE r.organization_id = ? AND r.unit_id = ? AND r.status = 'active'`, [unit.organizationId, unit.unitId]);
+  const found: NoticeRecipient[] = [];
+  for (const { issuer, subject } of members) {
+    const snapshot = await authorization.resolve(backgroundSession({ issuer, subject, ...unit }));
+    if (snapshot?.moduleEnabled && able(snapshot)) found.push({ issuer, subject });
+  }
+  return found;
+}
+
 type NoticeRow = RowDataPacket & {
   id: string; type: LawSystemNoticeType; title: string; link: string | null; processId: string | null; createdAt: Date | string; readAt: Date | string | null;
 };

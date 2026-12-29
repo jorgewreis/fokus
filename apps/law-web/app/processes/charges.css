@@ -1,0 +1,46 @@
+/* Aba Imputações: um bloco por réu e um cartão por crime. Carrega com a aba, fora do CSS inicial da ficha. */
+.pd-charges { display: grid; gap: 10px; }
+.pd-charges + .pd-charges { padding-top: 14px; border-top: 1px solid var(--pd-line); }
+.pd-charges h3 { margin: 0; font-size: 14px; }
+.pd-charges ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.pd-charge { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-card); font-size: 13px; }
+.pd-charge p { margin: 0; }
+.pd-charge__head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 12px; }
+.pd-charge__head > div, .pd-charge-picked > div { display: grid; flex: 1 1 200px; min-width: 0; }
+.pd-charge__head > div > span, .pd-charge-picked > div > span { color: var(--law-ink-soft); font-size: 12.5px; }
+.pd-charge__head .double-tag { flex: none; }
+.pd-charge__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.pd-charge__foot > .pd-help { flex: 1 1 180px; }
+.process-scope .pd-charge-warn { margin: 0; padding: 6px 10px; border: 1px solid var(--law-warn-line); border-radius: var(--law-radius-sm); background: var(--law-warn-bg); color: var(--law-warn-ink); font-size: 12.5px; }
+.pd-charge summary, .pd-charge-form summary { cursor: pointer; color: var(--law-primary); font-size: 13px; font-weight: 600; }
+.pd-charge dl { display: grid; gap: 4px; margin: 6px 0 0; }
+.pd-charge dl > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 8px; }
+.pd-charge dt { color: var(--law-ink-soft); }
+.pd-charge dd { margin: 0; }
+.pd-charge-suspensions li { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; }
+.process-scope .pd-modal--wide { width: min(680px, calc(100% - 32px)); }
+.pd-charge-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.pd-charge-form legend { margin-bottom: 6px; padding: 0; font-size: 13px; font-weight: 600; }
+.pd-charge-form details > :not(summary) { margin-top: 10px; }
+.pd-charge-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; align-items: end; }
+.process-scope .pd-modal-form .pd-charge-grid label.pd-check { white-space: normal; }
+.pd-charge-penalty { display: grid; grid-template-columns: repeat(3, minmax(0, 96px)); gap: 12px; }
+.pd-charge-form input, .pd-charge-form select { width: 100%; min-width: 0; }
+.pd-charge-form .pd-check input { width: auto; }
+.pd-charge-picked { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); font-size: 13px; }
+.pd-charge-picked > p { flex: 1 1 100%; }
+.process-scope .pd-charge-results { max-height: 220px; overflow-y: auto; }
+.pd-charge-form > .pd-link { justify-self: start; }
+@media (max-width: 479px) {
+  .pd-charge-grid { grid-template-columns: minmax(0, 1fr); }
+  .pd-charge dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+/* Formulário longo: os botões ficam à vista enquanto ele rola. */
+.process-scope .pd-charge-form > .pd-modal-actions { position: sticky; bottom: -18px; margin: 0 -20px -18px; padding: 10px 20px 14px; border-top: 1px solid var(--pd-line); background: var(--law-surface); }
+
+/* Dados para a Guia: lista de conferência para o servidor lançar no sistema do tribunal. */
+.pd-guide .pd-help { margin-top: 6px; }
+.pd-guide dl > div { grid-template-columns: 170px minmax(0, 1fr); }
+.pd-guide__missing { color: var(--law-warn-ink); font-weight: 600; }
+.pd-guide__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+@media (max-width: 520px) { .pd-guide dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; } }

@@ -9,6 +9,7 @@ import {
   type WorkItemConfidentialityLevel,
 } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
+import dynamic from 'next/dynamic';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { fetchLaw, getLawQueryClient, lawQuery, lawQueryKey } from '../../lib/law-query';
@@ -16,6 +17,10 @@ import { legalPriorityLabels, lockedPriorityReasons, manualLegalPriorities } fro
 import { parseSecrecyLevel, plainDate, secrecyLabel, secrecyLevels, sourceNames } from './labels';
 import { cnjOrigin } from './cnj-origin';
 import { codeLabel, type NamedCode } from './metadata-model';
+
+// Chega depois da ficha, com os próprios estilos: não pesa no CSS inicial da página do processo.
+const PrescriptionRow = dynamic(() => import('./prescription-row').then((row) => row.PrescriptionRow), { ssr: false });
+const IdleRow = dynamic(() => import('./idle-row').then((row) => row.IdleRow), { ssr: false });
 
 type Field = 'level' | 'situation' | 'class' | 'subjects' | 'priorities';
 type ManualSituation = NonNullable<LawProcessListItem['situation']>;
@@ -364,6 +369,8 @@ export function ProcessSheet({
         {(['class', 'subjects', 'level', 'priorities'] as const).map(row)}
         {readOnly('Setor ativo', item.sector?.name ?? <span className="pd-empty">Não informado</span>)}
         {row('situation')}
+        <PrescriptionRow item={item} />
+        <IdleRow item={item} canEdit={editable && editing === null} pencil={<PencilIcon />} />
       </dl>
     </section>
   );

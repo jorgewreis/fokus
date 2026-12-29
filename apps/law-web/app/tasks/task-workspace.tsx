@@ -207,6 +207,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
   const initialQ = params.get('q')?.trim() ?? '';
   const wantsNewExpedition = params.get('nova') === 'expedicao';
   const [newHandled, setNewHandled] = useState(false);
+  const [prefilledCnj, setPrefilledCnj] = useState('');
   const [filters, setFilters] = useState<TaskFilters>(() => ({ ...emptyFilters, q: initialQ, ...entryFilters(params) }));
   const [search, setSearch] = useState(initialQ);
   const [page, setPage] = useState(1);
@@ -269,8 +270,10 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
     // Em todos os espaços não há onde criar: `?nova=expedicao` espera a escolha de um espaço.
     if (!wantsNewExpedition || newHandled || !canCreate || (canAssign && !creationCandidates)) return;
     setNewHandled(true);
+    // `&processo=CNJ` (28/12/2026): a ficha do processo parado abre o cadastro já com o número.
+    setPrefilledCnj(params.get('processo') ?? '');
     setCreating('expedition');
-  }, [wantsNewExpedition, newHandled, canCreate, canAssign, creationCandidates]);
+  }, [wantsNewExpedition, newHandled, canCreate, canAssign, creationCandidates, params]);
 
   useEffect(() => {
     if (running || search === filters.q) return;
@@ -393,8 +396,8 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
           onCreated={created} onClose={() => setCreating(null)} />
       )}
       {creating === 'expedition' && canCreate && (
-        <NewExpeditionPanel key="new-expedition" spaceId={spaceId} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')}
-          onCreated={created} onClose={() => setCreating(null)} />
+        <NewExpeditionPanel key="new-expedition" spaceId={spaceId} members={canAssign ? creationCandidates : null} canReadProcess={allowed('process.read')} initialCnj={prefilledCnj}
+          onCreated={created} onClose={() => { setPrefilledCnj(''); setCreating(null); }} />
       )}
     </AnimatePresence>
   );

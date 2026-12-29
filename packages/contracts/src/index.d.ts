@@ -284,6 +284,156 @@ export interface LawProcessPreview {
   subjects: Array<{ code: number; name: string }>;
 }
 
+/** Prazos dos alertas processuais, em dias, que a chefia ou a magistrada define. */
+export type LawAlertLimitCode = 'idle_attention' | 'idle_near' | 'idle_over' | 'idle_official' | 'prescription_last' | 'prescription_high' | 'prescription_medium';
+export type LawAlertLimits = Record<LawAlertLimitCode, number>;
+export declare const LAW_ALERT_LIMITS: readonly { code: LawAlertLimitCode; group: 'idle' | 'prescription'; label: string; description: string; defaultDays: number }[];
+export declare const LAW_ALERT_LIMIT_MAX_DAYS: number;
+export declare function areLawAlertLimitsOrdered(limits: LawAlertLimits): boolean;
+export interface LawAlertLimitsView { limits: LawAlertLimits; canManage: boolean }
+export declare const lawAlertLimitsInputSchema: Record<string, unknown>;
+export declare const lawAlertLimitsSchema: Record<string, unknown>;
+
+/** Ato do juiz registrado à mão, para o processo que a fonte externa não informa. */
+export type LawJudicialActKind = 'order' | 'decision' | 'judgment';
+export interface LawJudicialActInput { act: { on: string; kind: LawJudicialActKind } | null }
+export declare const LAW_JUDICIAL_ACT_KINDS: readonly LawJudicialActKind[];
+export declare const LAW_JUDICIAL_ACT_LABELS: Readonly<Record<LawJudicialActKind, string>>;
+export declare const lawJudicialActInputSchema: Record<string, unknown>;
+
+/** Processos parados: dias desde o último despacho, decisão ou sentença. */
+export type LawIdleLevel = 'attention' | 'near' | 'over' | 'official';
+export type LawIdleFilter = LawIdleLevel | 'paused' | 'unknown';
+export declare const LAW_IDLE_LEVELS: readonly LawIdleLevel[];
+export declare const LAW_IDLE_FILTERS: readonly LawIdleFilter[];
+export interface LawProcessIdle {
+  state: 'counted' | 'paused' | 'unknown';
+  days: number | null;
+  since: string | null;
+  act: string | null;
+  basis: 'datajud' | 'manual' | 'first_movement' | null;
+  level: LawIdleLevel | null;
+  mark: number | null;
+  pause: 'suspended' | 'archived' | 'appeal' | null;
+  /** Último andamento de qualquer tipo no DataJud, e há quantos dias. */
+  movementOn: string | null;
+  movementDays: number | null;
+}
+export type LawIdlePause = 'suspended' | 'appeal' | 'archived';
+export declare const LAW_IDLE_PAUSES: readonly LawIdlePause[];
+export declare const LAW_IDLE_PAUSE_LABELS: Record<LawIdlePause, string>;
+export declare const lawProcessIdleSchema: Record<string, unknown>;
+
+/** Imputações do réu e prescrição. */
+export type LawPenaltyKind = 'reclusion' | 'detention' | 'simple_prison' | 'other';
+export type LawHeinousness = 'none' | 'heinous' | 'equivalent';
+export type LawChargeStage = 'citation' | 'defense' | 'instruction' | 'arguments' | 'concluded';
+export type LawChargeTermReason = 'attempt' | 'permanent' | 'discovered' | 'victim_adult';
+export type LawChargeIncrease = '1/6' | '1/3' | '1/2' | '2/3' | '1/1' | '2/1';
+export type LawChargeDecrease = '1/6' | '1/3' | '1/2' | '2/3';
+export type LawSentenceKind = 'conviction' | 'acquittal' | 'other';
+export type LawSentenceRegime = 'closed' | 'semi_open' | 'open';
+export type LawChargeCloseReason = 'acquitted' | 'extinguished' | 'dismissed' | 'mistake';
+export type LawChargeSuspensionReason = 'absent_defendant' | 'conditional_suspension' | 'non_prosecution' | 'prejudicial' | 'abroad' | 'appeals' | 'other';
+export type LawPrescriptionState = 'running' | 'suspended' | 'expired' | 'incomplete' | 'imprescriptible' | 'closed';
+export type LawPrescriptionRisk = 'low' | 'medium' | 'high';
+export type LawPrescriptionFilter = 'expired' | 'high' | 'medium' | 'low' | 'suspended' | 'incomplete';
+export type LawPrescriptionMissing = 'fact_date' | 'penalty' | 'received_date' | 'applied_penalty';
+export declare const LAW_PENALTY_KINDS: readonly LawPenaltyKind[];
+export declare const LAW_PENALTY_KIND_LABELS: Readonly<Record<LawPenaltyKind, string>>;
+export declare const LAW_HEINOUSNESS: readonly LawHeinousness[];
+export declare const LAW_HEINOUSNESS_LABELS: Readonly<Record<LawHeinousness, string>>;
+export declare const LAW_CHARGE_STAGES: readonly LawChargeStage[];
+export declare const LAW_CHARGE_STAGE_LABELS: Readonly<Record<LawChargeStage, string>>;
+export declare const LAW_CHARGE_TERM_REASONS: readonly LawChargeTermReason[];
+export declare const LAW_CHARGE_TERM_REASON_LABELS: Readonly<Record<LawChargeTermReason, string>>;
+export declare const LAW_CHARGE_INCREASES: readonly LawChargeIncrease[];
+export declare const LAW_CHARGE_INCREASE_LABELS: Readonly<Record<LawChargeIncrease, string>>;
+export declare const LAW_CHARGE_DECREASES: readonly LawChargeDecrease[];
+export declare const LAW_SENTENCE_KINDS: readonly LawSentenceKind[];
+export declare const LAW_SENTENCE_KIND_LABELS: Readonly<Record<LawSentenceKind, string>>;
+export declare const LAW_SENTENCE_REGIMES: readonly LawSentenceRegime[];
+export declare const LAW_SENTENCE_REGIME_LABELS: Readonly<Record<LawSentenceRegime, string>>;
+export declare const LAW_CHARGE_CLOSE_REASONS: readonly LawChargeCloseReason[];
+export declare const LAW_CHARGE_CLOSE_REASON_LABELS: Readonly<Record<LawChargeCloseReason, string>>;
+export declare const LAW_CHARGE_SUSPENSION_REASONS: readonly LawChargeSuspensionReason[];
+export declare const LAW_CHARGE_SUSPENSION_REASON_LABELS: Readonly<Record<LawChargeSuspensionReason, string>>;
+export declare const LAW_PRESCRIPTION_STATES: readonly LawPrescriptionState[];
+export declare const LAW_PRESCRIPTION_RISKS: readonly LawPrescriptionRisk[];
+export declare const LAW_PRESCRIPTION_RISK_LABELS: Readonly<Record<LawPrescriptionRisk, string>>;
+export declare const LAW_PRESCRIPTION_FILTERS: readonly LawPrescriptionFilter[];
+export declare const LAW_PRESCRIPTION_MISSING: readonly LawPrescriptionMissing[];
+export declare const LAW_PENALTY_MAX_DAYS: number;
+export declare function lawPenaltyDays(parts: { years?: number; months?: number; days?: number }): number;
+export declare function lawPenaltyParts(total: number): { years: number; months: number; days: number };
+export declare function lawPenaltyText(total: number): string;
+export interface LawPenalProvision {
+  code: string; law: string; lawReference: string; device: string; name: string; sourceUrl: string; checkedOn: string; note: string | null; fixedTermYears: number | null;
+  versions: { from: string; minDays: number; maxDays: number; kind: LawPenaltyKind; by: string }[];
+  heinous: { from: string; level: 'heinous' | 'equivalent' } | null;
+}
+export interface LawPenalProvisionList {
+  laws: { code: string; name: string; reference: string }[]; provisions: LawPenalProvision[]; custom: { crime: string; device: string; maxDays: number }[];
+}
+export type LawPenalChangeKind = 'penalty' | 'text' | 'rule' | 'new';
+export declare const LAW_PENAL_CHANGE_KINDS: readonly LawPenalChangeKind[];
+export declare const LAW_PENAL_CHANGE_KIND_LABELS: Readonly<Record<LawPenalChangeKind, string>>;
+export interface LawPenalChangeProvision { code: string; name: string; device: string; currentMinDays: number | null; currentMaxDays: number | null; minDays: number | null; maxDays: number | null; read: boolean }
+export interface LawPenalChange {
+  id: string; law: string; url: string; article: string; kind: LawPenalChangeKind; before: string | null; after: string | null; detectedAt: string; decision: 'applied' | 'dismissed' | null; provisions: LawPenalChangeProvision[];
+}
+export interface LawPenalWatch { canDecide: boolean; sources: { code: string; name: string; url: string; checkedAt: string | null; attemptedAt: string | null; failure: string | null; failing: boolean }[]; changes: LawPenalChange[] }
+export interface LawPenalDecision { decision: 'applied' | 'dismissed'; effectiveOn: string | null; by: string | null; versions: { code: string; name: string; minDays: number; maxDays: number }[] }
+export declare const lawPenalWatchSchema: Record<string, unknown>;
+export declare const lawPenalWatchCheckSchema: Record<string, unknown>;
+export declare const lawPenalDecisionSchema: Record<string, unknown>;
+export interface LawChargeInput {
+  provisionCode: string | null; crime: string | null; device: string | null; manualMaxDays: number | null;
+  factOn: string | null; termOn: string | null; termReason: LawChargeTermReason | null;
+  attempted: boolean; increase: LawChargeIncrease | null; decrease: LawChargeDecrease | null;
+  heinous: LawHeinousness | null; sexualViolenceAgainstWoman: boolean; imprescriptible: boolean;
+  receivedOn: string | null; pronouncedOn: string | null; pronouncementConfirmedOn: string | null;
+  stage: LawChargeStage | null; expectedSentenceOn: string | null;
+  sentenceKind: LawSentenceKind | null; sentenceOn: string | null; sentencePublishedOn: string | null; appealDecisionOn: string | null;
+  appliedDays: number | null; regime: LawSentenceRegime | null;
+  fineOnly: boolean; fineDays: number | null; fineNumerator: number | null; fineDenominator: number | null;
+  finalForProsecutionOn: string | null; finalOn: string | null; closeReason: LawChargeCloseReason | null;
+}
+export declare const LAW_CHARGE_FIELDS: readonly (keyof LawChargeInput)[];
+export interface LawChargeUpdate { version: string; charge: LawChargeInput }
+export interface LawChargeReview { fingerprint: string }
+export interface LawChargeCreate { personId: string; charge: LawChargeInput }
+export interface LawChargeSuspensionInput { startedOn: string; endedOn: string | null; reason: LawChargeSuspensionReason }
+export interface LawChargeSuspensionCreate { personId: string; suspension: LawChargeSuspensionInput }
+export interface LawPrescription {
+  state: LawPrescriptionState; limitOn: string | null; risk: LawPrescriptionRisk | null; reasons: string[]; missing: LawPrescriptionMissing[]; warnings: string[];
+  suspendedOn: string | null; remainingDays: number | null; steps: { label: string; value: string }[];
+}
+/** A imputação em pior situação no processo, sem nome de réu. */
+export interface LawProcessPrescription {
+  state: LawPrescriptionState; limitOn: string | null; risk: LawPrescriptionRisk | null; suspendedOn: string | null; crime: string; charges: number;
+}
+export interface LawChargeFine { amountCents: number | null; wageCents: number | null; wageFrom: string | null; wageBy: string | null; missing: ('fact_date' | 'fraction' | 'wage')[] }
+export interface LawCharge extends LawChargeInput {
+  id: string; title: string; reference: string; heinousSuggested: LawHeinousness; review: 'none' | 'current' | 'stale'; reviewedOn: string | null; version: string; fingerprint: string; prescription: LawPrescription; fine: LawChargeFine | null;
+}
+export interface LawProcessCharges {
+  defendants: { personId: string; fullName: string; hasBirthDate: boolean; charges: LawCharge[]; suspensions: (LawChargeSuspensionInput & { id: string })[] }[];
+}
+export declare const lawPenalProvisionSchema: Record<string, unknown>;
+export declare const lawPenalProvisionListSchema: Record<string, unknown>;
+export declare const lawChargeInputSchema: Record<string, unknown>;
+export declare const lawChargeCreateSchema: Record<string, unknown>;
+export declare const lawChargeUpdateSchema: Record<string, unknown>;
+export declare const lawChargeReviewSchema: Record<string, unknown>;
+export declare const lawChargeSuspensionInputSchema: Record<string, unknown>;
+export declare const lawChargeSuspensionCreateSchema: Record<string, unknown>;
+export declare const lawPrescriptionSchema: Record<string, unknown>;
+export declare const lawProcessPrescriptionSchema: Record<string, unknown>;
+export declare const lawChargeFineSchema: Record<string, unknown>;
+export declare const lawChargeSchema: Record<string, unknown>;
+export declare const lawProcessChargesSchema: Record<string, unknown>;
+
 export interface LawProcessListItem {
   id: string;
   cnj: string;
@@ -298,6 +448,10 @@ export interface LawProcessListItem {
   situationEditable: boolean;
   /** Setor em que o processo está agora (REI-683). Sem movimentação registrada, o processo está no Cartório (since e origin nulos). */
   sector?: { id: string; name: string; since: string | null; origin: 'manual' | 'model' | 'datajud' | null; act: string | null } | null;
+  /** Tempo sem ato do juiz; ausente quando o servidor ainda não o calcula. */
+  idle?: LawProcessIdle;
+  /** Prescrição da imputação em pior situação; nula quando nada é acompanhado. */
+  prescription?: LawProcessPrescription | null;
   subjects: string[];
   createdAt: string;
 }
@@ -331,6 +485,11 @@ export interface LawProcessSummary {
   situations: LawProcessSummaryCount[];
   /** As classes mais frequentes (até 50), da maior para a menor. */
   classes: LawProcessSummaryCount[];
+  /** Processos parados por faixa; `attention`, `over` e `official` são cumulativos. */
+  idle?: Record<LawIdleFilter, number>;
+  /** Os pausados, pelo motivo. */
+  idlePauses?: Record<LawIdlePause, number>;
+  prescription?: Record<LawPrescriptionFilter, number>;
   generatedAt: string;
 }
 
@@ -954,7 +1113,7 @@ export declare function isLawCentralLayout(value: unknown): value is LawCentralL
 
 export type LawHomeCardId =
   | 'exp.mine' | 'exp.overdue' | 'exp.dueToday' | 'exp.pendingConfirmation' | 'exp.deadlines' | 'exp.pendencies' | 'exp.expeditions'
-  | 'proc.total' | 'proc.withNews' | 'proc.noSituation' | 'proc.restricted' | 'proc.situations'
+  | 'proc.total' | 'proc.withNews' | 'proc.noSituation' | 'proc.restricted' | 'proc.idle' | 'proc.prescription' | 'proc.situations'
   | 'proc.active' | 'exp.dueSoon' | 'proc.hearings' | 'exp.signatures'
   | 'proc.movements' | 'exp.nextDeadlines' | 'proc.agenda'
   | 'pes.total' | 'pes.natural' | 'pes.legal' | 'pes.recent'
@@ -1685,7 +1844,7 @@ export type LawPermissionId =
   | 'process.read' | 'process.create' | 'person.read' | 'person.manage' | 'profiles.read' | 'profiles.manage'
   | 'unit.policies.manage' | 'substitutes.manage' | 'process.inclusions.manage' | 'audit.read' | 'agenda.manage'
   | 'absences.manage' | 'subscription.read' | 'members.invite' | 'process.catalog.manage' | 'person.delete'
-  | 'person.document.reveal' | 'person.merge' | 'work.control_report.approve';
+  | 'person.document.reveal' | 'person.merge' | 'work.control_report.approve' | 'process.alerts.manage' | 'process.prescription.review';
 export type LawPermissionGroupId = 'work' | 'governance' | 'agenda';
 export interface LawPermissionCatalogEntry { id: LawPermissionId; label: string; group: LawPermissionGroupId | null }
 export declare const LAW_PERMISSION_CATALOG: readonly LawPermissionCatalogEntry[];
@@ -1750,7 +1909,7 @@ export type LawBondType = 'effective' | 'commissioned' | 'intern' | 'resident' |
 export declare const LAW_BOND_TYPES: readonly LawBondType[];
 export declare const LAW_TEMPORARY_BOND_TYPES: readonly LawBondType[];
 export declare const LAW_BOND_TYPE_LABELS: Readonly<Record<LawBondType, string>>;
-export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'control_report' | 'access_lifecycle' | 'test';
+export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'control_report' | 'access_lifecycle' | 'test' | 'prescription' | 'idle_process';
 export type LawNoticePreferenceType = LawSystemNoticeType | 'tasks';
 export type LawNoticeChannel = 'email' | 'telegram' | 'whatsapp';
 export type LawNoticeFrequency = 'immediate' | 'digest' | 'off';

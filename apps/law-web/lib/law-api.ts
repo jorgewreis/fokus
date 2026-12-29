@@ -85,7 +85,9 @@ export const lawApiBaseUrl = process.env.NEXT_PUBLIC_LAW_API_BASE_URL ?? '';
 export class LawApiError extends Error {
   constructor(readonly status: number, readonly code: string, readonly detail?: string,
     /** Pessoas de mesmo nome, no aviso person_name_duplicate (REI-705). */
-    readonly matches?: ReadonlyArray<{ id: string; fullName: string }>) {
+    readonly matches?: ReadonlyArray<{ id: string; fullName: string }>,
+    /** Campos recusados, para a mensagem dizer onde corrigir. */
+    readonly fields?: readonly string[]) {
     super(`Law API respondeu ${status} (${code}).`);
     this.name = 'LawApiError';
   }
@@ -134,9 +136,10 @@ async function call(path: string, init: RequestInit): Promise<Response> {
     throw new LawApiError(0, 'api_unreachable');
   }
   if (response.ok) return response;
-  const body = await response.json().catch(() => null) as { error?: unknown; reason?: unknown; matches?: unknown } | null;
+  const body = await response.json().catch(() => null) as { error?: unknown; reason?: unknown; matches?: unknown; fields?: unknown } | null;
   throw new LawApiError(response.status, typeof body?.error === 'string' ? body.error : 'request_failed', typeof body?.reason === 'string' ? body.reason : undefined,
-    Array.isArray(body?.matches) ? body.matches as Array<{ id: string; fullName: string }> : undefined);
+    Array.isArray(body?.matches) ? body.matches as Array<{ id: string; fullName: string }> : undefined,
+    Array.isArray(body?.fields) ? body.fields.filter((field): field is string => typeof field === 'string') : undefined);
 }
 
 /** A 401 on any call means the session ended: go back to the login. */

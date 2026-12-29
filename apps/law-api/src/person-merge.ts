@@ -20,6 +20,10 @@ import { applyPersonBirthDateRules, canReadPersonData, PersonDocumentProtector, 
  * veta só a unificação automática: aqui é sempre uma pessoa com person.merge quem escolhe a que fica e dá o motivo.
  */
 
+/** Registros da pessoa em um processo, que a acompanham na unificação e no desfazer dela. */
+const OWNED_TABLES = ['law_person_custodies', 'law_control_list_records', 'law_process_charges', 'law_process_charge_suspensions'] as const;
+type OwnedTable = (typeof OWNED_TABLES)[number];
+
 export type PersonMergeRefusal = 'same_person' | 'nature' | 'documents' | 'process_role' | 'list_full' | 'custody';
 /** A unificação não cabe sem decisão humana: documentos diferentes, papéis diferentes no mesmo processo, lista cheia. */
 export class PersonMergeConflictError extends Error {
@@ -105,6 +109,9 @@ type Snapshot = {
   custodies?: string[];
   /** Registros das listas de controle que passaram para a que fica. */
   controlRecords?: string[];
+  /** Imputações e suspensões do prazo que passaram para a que fica. */
+  charges?: string[];
+  chargeSuspensions?: string[];
   survivorParent: { from: string | null; to: string | null } | null;
   /** Nível de sigilo da que fica antes/depois, se a absorvida for mais restrita. */
   survivorConfidentiality: { from: number; to: number } | null;
@@ -347,8 +354,8 @@ export class PersonMergeService {
       }
       if (snapshot.children.length) moved.subordinates = snapshot.children.length;
 
-      // Prisões e listas de controle: tudo passa para a que fica. Duas ativas no mesmo processo pedem decisão humana.
-      const move = async (table: 'law_person_custodies' | 'law_control_list_records', id: 'custody_id' | 'record_id') => {
+      // Prisões, listas de controle e imputações: tudo passa para a que fica. Duas ativas no mesmo processo pedem decisão humana.
+      const move = async (table: OwnedTable, id: string) => {
         const [owned] = await connection.execute<RowDataPacket[]>(`SELECT ${id} AS id FROM ${table} WHERE organization_id = ? AND unit_id = ? AND person_id = ? FOR UPDATE`, of(absorbedId));
         if (!owned.length) return [];
         try {
@@ -361,6 +368,9 @@ export class PersonMergeService {
       };
       snapshot.custodies = await move('law_person_custodies', 'custody_id');
       snapshot.controlRecords = await move('law_control_list_records', 'record_id');
+      snapshot.charges = await move('law_process_charges', 'charge_id');
+      snapshot.chargeSuspensions = await move('law_process_charge_suspensions', 'suspension_id');
+      if (snapshot.charges.length) moved.charges = snapshot.charges.length;
       if (snapshot.custodies.length) moved.custodies = snapshot.custodies.length;
       if (snapshot.controlRecords.length) moved.controlRecords = snapshot.controlRecords.length;
 
@@ -451,13 +461,14 @@ export class PersonMergeService {
 
       // Prisões e registros de listas de controle que passaram voltam. Os criados depois acompanham o vínculo com o processo: se ele volta,
       // voltam com ele, ou a prisão ficaria ativa sem réu vinculado para encerrá-la. Os demais ficam com a que ficou.
-      for (const [table, column, ids] of [['law_person_custodies', 'custody_id', snapshot.custodies], ['law_control_list_records', 'record_id', snapshot.controlRecords]] as const) {
+      for (const [table, column, ids] of [['law_person_custodies', 'custody_id', snapshot.custodies], ['law_control_list_records', 'record_id', snapshot.controlRecords],
+        ['law_process_charges', 'charge_id', snapshot.charges], ['law_process_charge_suspensions', 'suspension_id', snapshot.chargeSuspensions]] as const) {
         for (const id of ids ?? []) {
           await connection.execute(`UPDATE ${table} SET person_id = ? WHERE organization_id = ? AND unit_id = ? AND ${column} = ? AND person_id = ?`,
             [absorbedId, ...tenant, id, survivorId]);
         }
       }
-      for (const table of ['law_person_custodies', 'law_control_list_records'] as const) {
+      for (const table of OWNED_TABLES) {
         for (const processId of snapshot.movedProcesses) {
           await connection.execute(`UPDATE ${table} SET person_id = ? WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND process_id = ?
               AND created_at >= (SELECT merged_at FROM law_person_merges WHERE organization_id = ? AND unit_id = ? AND merge_id = ?)`,
