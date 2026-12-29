@@ -92,6 +92,22 @@ TABLE law_audit_events_archive ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   INDEX law_audit_events_archive_retention (retention_category, retain_until)
   INDEX law_audit_events_archive_unit_time (organization_id, unit_id, occurred_at)
 
+TABLE law_beta_checkins ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN issuer varchar(255) COLLATE ascii_bin NOT NULL
+  COLUMN subject varchar(255) COLLATE utf8mb4_bin NOT NULL
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN checked_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (issuer, subject, organization_id, unit_id)
+  FOREIGN KEY law_beta_checkins_member_fk (issuer, subject, organization_id, unit_id) REFERENCES law_user_unit_assignments (issuer, subject, organization_id, unit_id) ON UPDATE NO ACTION ON DELETE CASCADE
+
+TABLE law_beta_units ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN starts_on date NOT NULL
+  COLUMN ends_on date NOT NULL
+  PRIMARY KEY (organization_id, unit_id)
+
 TABLE law_central_daily_person_snapshots ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL

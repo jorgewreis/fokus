@@ -277,7 +277,7 @@ export function landingPath(permissions: readonly string[]): string {
 export type Crumb = { label: string; href?: string };
 
 /** Rotas fora dos módulos que também têm nome na trilha. */
-const LOOSE_PAGES: Readonly<Record<string, string>> = { '/minhas-sessoes': 'Minhas sessões' };
+const LOOSE_PAGES: Readonly<Record<string, string>> = { '/minhas-sessoes': 'Minhas sessões', '/sugestoes': 'Sugestões' };
 
 /**
  * Trilha da barra superior (REI-891), tirada do mesmo menu que o perfil vê: Início, módulo e página. O último item é a

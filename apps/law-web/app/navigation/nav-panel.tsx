@@ -9,6 +9,7 @@ import { NavBrand } from './nav-brand';
 import { NavModule } from './nav-item';
 import { saveRail } from './nav-rail';
 import { useNavEntry } from './nav-entry';
+import { NavSuggestions } from './nav-suggestions';
 import { useNavLight } from './use-nav-light';
 import { NavUserCard, type NavIdentity } from './nav-user-card';
 
@@ -83,10 +84,13 @@ export function NavPanel({ pathname, modules, identity, initialRail = false, onN
         <div className="law-navigation__footer">
           {footer.map((module, index) => draw(module, modules.length - footer.length + index))}
           {identity && (
-            <button type="button" className="law-navigation__exit" disabled={identity.leaving} data-tip={rail ? 'Sair' : undefined} onClick={identity.logout}>
-              <span className="law-navigation__mark" aria-hidden="true"><Icon name="log-out" size={22} /></span>
-              <span className="law-navigation__label">Sair</span>
-            </button>
+            <div className="law-navigation__last">
+              <NavSuggestions pathname={pathname} rail={rail} onNavigate={onNavigate} />
+              <button type="button" className="law-navigation__exit" disabled={identity.leaving} data-tip={rail ? 'Sair' : undefined} onClick={identity.logout}>
+                <span className="law-navigation__mark" aria-hidden="true"><Icon name="log-out" size={22} /></span>
+                <span className="law-navigation__label">Sair</span>
+              </button>
+            </div>
           )}
           {!onNavigate && (
             <button type="button" className="law-navigation__orb" aria-label={rail ? 'Expandir menu' : 'Recolher menu'} aria-expanded={!rail} aria-controls={id} onClick={toggleRail}>

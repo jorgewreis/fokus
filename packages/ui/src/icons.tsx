@@ -54,6 +54,8 @@ import panelLeftCloseSvg from 'fokus-styles/icons/panel-left-close.js';
 import panelLeftOpenSvg from 'fokus-styles/icons/panel-left-open.js';
 import moonSvg from 'fokus-styles/icons/moon.js';
 import sunSvg from 'fokus-styles/icons/sun.js';
+import lightbulbSvg from 'fokus-styles/icons/lightbulb.js';
+import thumbsUpSvg from 'fokus-styles/icons/thumbs-up.js';
 
 const SVG = {
   'calendar': calendarSvg,
@@ -105,6 +107,8 @@ const SVG = {
   'panel-left-open': panelLeftOpenSvg,
   'moon': moonSvg,
   'sun': sunSvg,
+  'lightbulb': lightbulbSvg,
+  'thumbs-up': thumbsUpSvg,
 } as const;
 
 export type IconName = keyof typeof SVG;

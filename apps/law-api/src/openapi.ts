@@ -21,7 +21,7 @@ const TAGS: Record<string, string> = {
   compliance: 'Cumprimento', consultations: 'Consultas aos tribunais', 'movement-links': 'Movimentações',
   audit: 'Auditoria', analytics: 'Painéis', central: 'Painéis', 'space-configuration': 'Espaço de trabalho', workspaces: 'Espaço de trabalho',
   agenda: 'Agenda', sectors: 'Setores', unit: 'Unidade', me: 'Preferências', home: 'Início', health: 'Saúde', internal: 'Ingestões do Cloud',
-  'expedition-list': 'Expedições', 'signature-settings': 'Assinaturas', members: 'Tarefas',
+  suggestions: 'Sugestões', 'expedition-list': 'Expedições', 'signature-settings': 'Assinaturas', members: 'Tarefas',
 };
 
 /** Rota sem módulo conhecido: aparece no documento para ser etiquetada, nunca escondida. */

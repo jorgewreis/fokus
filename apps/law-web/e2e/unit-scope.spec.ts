@@ -90,7 +90,10 @@ test('the task list offers every space and writes to the space of each task', as
 
   // Tarefas de dois espaços não vão juntas para a ação em lote.
   await page.getByRole('checkbox', { name: 'Selecionar Mandado do cível' }).check({ force: true });
-  await page.getByRole('checkbox', { name: 'Selecionar Ofício do criminal' }).check({ force: true });
+  // A barra de ações fica presa à base da janela e pode cobrir a linha: ela vai ao meio da tela antes do clique.
+  const other = page.getByRole('checkbox', { name: 'Selecionar Ofício do criminal' });
+  await other.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await other.check({ force: true });
   await expect(page.getByText('As ações em lote valem para um espaço por vez: escolha tarefas de um só espaço.')).toBeVisible();
   await expect(bar).toHaveCount(0);
 });

@@ -9,6 +9,7 @@ O Law abre as páginas **Convidar pessoa** e **Cadastrar pessoa** em Sistema > U
 | Consumidor / produtor | law-api / Fokus Cloud (`apps/cloud`) |
 | Versão | v1, sem prefixo de versão; mudança incompatível cria rota nova e mantém a antiga por uma publicação |
 | Rotas | `POST /api/internal/law/people/registrations` (cadastrar) e `POST /api/internal/law/people/invitations` (convidar) |
+| Rotas das sugestões | `POST /api/internal/law/suggestions/` com `list`, `create`, `vote`, `checkin` (opinião do beta) e `sync`. As quatro primeiras levam `organization_id`, `unit_id` e `actor_subject`; o Cloud confere se a unidade e a conta estão ativas. `sync`, sem pessoa, é buscada a cada 5 minutos e traz as mudanças dos últimos 3 dias, com quem avisar, e as unidades em período beta |
 | Autenticação | HMAC-SHA256 com `LAW_SERVICE_SECRET` (mínimo 32 bytes), distinto de `LAW_UNIT_PROJECTION_SECRET` |
 | Cabeçalhos | `x-fokus-timestamp` (ms; tolerância de 5 min), `x-fokus-nonce` (16 a 64 caracteres, uso único por 10 min), `x-fokus-signature` |
 | Texto assinado | `timestamp \n nonce \n MÉTODO \n caminho \n sha256(corpo)`; o caminho e o corpo entram na assinatura, então a mensagem não vale em outra rota nem alterada. A query string não entra na assinatura, por isso o Cloud recusa (401) qualquer chamada com parâmetro na URL (REI-791, I7) |

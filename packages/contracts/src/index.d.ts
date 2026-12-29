@@ -1909,7 +1909,7 @@ export type LawBondType = 'effective' | 'commissioned' | 'intern' | 'resident' |
 export declare const LAW_BOND_TYPES: readonly LawBondType[];
 export declare const LAW_TEMPORARY_BOND_TYPES: readonly LawBondType[];
 export declare const LAW_BOND_TYPE_LABELS: Readonly<Record<LawBondType, string>>;
-export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'control_report' | 'access_lifecycle' | 'test' | 'prescription' | 'idle_process';
+export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'control_report' | 'access_lifecycle' | 'test' | 'prescription' | 'idle_process' | 'suggestion' | 'beta_reminder';
 export type LawNoticePreferenceType = LawSystemNoticeType | 'tasks';
 export type LawNoticeChannel = 'email' | 'telegram' | 'whatsapp';
 export type LawNoticeFrequency = 'immediate' | 'digest' | 'off';
@@ -1936,7 +1936,48 @@ export interface LawNoticeBell {
   tasksUnread: number | null;
   /** Avisos do Fokus Cloud no período marcado, para a faixa do topo. */
   platform: LawPlatformNotice[];
+  /** Período beta da unidade em curso, para o destaque do menu; nulo ou ausente quando não há. */
+  beta?: LawBetaPeriod | null;
 }
+/** Período beta da unidade, em dias civis AAAA-MM-DD, e quantos dias faltam (0 no último). */
+export interface LawBetaPeriod { startsOn: string; endsOn: string; daysLeft: number }
+export type LawSuggestionKind = 'problema' | 'melhoria' | 'funcionalidade';
+export type LawSuggestionModule = 'inicio' | 'expedicoes' | 'processos' | 'pessoas' | 'sistema' | 'geral' | 'novo';
+export type LawSuggestionStatus = 'recebida' | 'em_analise' | 'planejada' | 'em_desenvolvimento' | 'concluida' | 'rejeitada' | 'repetida';
+export type LawBetaRating = 'ajudando' | 'pode_melhorar' | 'atrapalhando';
+export declare const LAW_SUGGESTION_KINDS: readonly LawSuggestionKind[];
+export declare const LAW_SUGGESTION_KIND_LABELS: Readonly<Record<LawSuggestionKind, string>>;
+export declare const LAW_SUGGESTION_MODULES: readonly LawSuggestionModule[];
+export declare const LAW_SUGGESTION_MODULE_LABELS: Readonly<Record<LawSuggestionModule, string>>;
+export declare const LAW_SUGGESTION_STATUSES: readonly LawSuggestionStatus[];
+export declare const LAW_BETA_RATINGS: readonly LawBetaRating[];
+export declare function lawSuggestionStatusLabel(status: LawSuggestionStatus, kind: LawSuggestionKind): string;
+export declare function lawSensitiveText(text: string): 'número de processo' | 'CPF' | null;
+export interface LawSuggestion {
+  id: number;
+  /** Código para conversar sobre ela, como SG-0012. */
+  code: string;
+  kind: LawSuggestionKind;
+  module: LawSuggestionModule;
+  status: LawSuggestionStatus;
+  title: string;
+  text: string;
+  /** O que o próprio autor escreveu, quando a equipe publicou outro texto; nulo para os demais. */
+  original: { title: string; text: string } | null;
+  reply: string | null;
+  mine: boolean;
+  /** Visível a todas as unidades; falso, só o autor vê. */
+  published: boolean;
+  /** Pessoas que precisam, contado o autor. */
+  votes: number;
+  /** Quem pergunta marcou "também preciso". */
+  wanted: boolean;
+  /** Código da sugestão principal, quando esta foi unida a outra. */
+  mergedInto: string | null;
+  createdAt: string;
+  statusAt: string;
+}
+export interface LawSuggestionPage { items: LawSuggestion[]; total: number; page: number; lastPage: number }
 /** Aviso escrito pela equipe do Fokus Cloud: manutenção, instabilidade ou comunicado. */
 export type LawPlatformNoticeKind = 'manutencao' | 'instabilidade' | 'comunicado';
 export declare const LAW_PLATFORM_NOTICE_KINDS: readonly LawPlatformNoticeKind[];
