@@ -1,5 +1,5 @@
--- Competências da unidade (Jorge, 29/12/2026). Uma tabela nova, sem mudar nenhuma existente. A gestão importa e remove complementos;
--- a remoção guarda a linha, porque o que a unidade já expediu continua como nasceu. Os códigos são os de LAW_COMPETENCES, no contrato.
+-- Competências da unidade (Jorge, 29/12/2026). Uma tabela nova, sem mudar nenhuma existente. A gestão importa e remove complementos,
+-- e a remoção guarda a linha, porque o que a unidade já expediu continua como nasceu. Os códigos são os de LAW_COMPETENCES, no contrato.
 CREATE TABLE IF NOT EXISTS law_unit_competences (
   organization_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   unit_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
