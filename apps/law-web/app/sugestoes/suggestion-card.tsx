@@ -10,10 +10,12 @@ export function SuggestionCard({ item, busy, onVote }: { item: LawSuggestion; bu
   return (
     <li className="sg-card">
       <div className="sg-card__top">
-        <span className="sg-card__kind" data-kind={item.kind}>{LAW_SUGGESTION_KIND_LABELS[item.kind]}</span>
-        <span>{LAW_SUGGESTION_MODULE_LABELS[item.module]}</span>
-        <span>{item.code}</span>
-        {item.mine && !item.published && item.status !== 'repetida' && <span>Só você vê</span>}
+        <div className="sg-card__meta">
+          <span className="sg-card__kind" data-kind={item.kind}>{LAW_SUGGESTION_KIND_LABELS[item.kind]}</span>
+          <span>{LAW_SUGGESTION_MODULE_LABELS[item.module]}</span>
+          <span>{item.code}</span>
+          {item.mine && !item.published && item.status !== 'repetida' && <span>Só você vê</span>}
+        </div>
         <strong className="sg-status" data-tone={statusTone(item.status)}>{status}</strong>
       </div>
       <h2>{item.title}</h2>
