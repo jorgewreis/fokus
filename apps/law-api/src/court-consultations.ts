@@ -128,10 +128,12 @@ export function newestEntries(entries: readonly LawCourtEntry[], max: number): L
 export function entriesToKeep(entries: readonly LawCourtEntry[], max: number, tree: MovementTree): LawCourtEntry[] {
   if (entries.length <= max) return [...entries];
   const order = entries.map((_, index) => index).sort((a, b) => moment(entries[b]!).localeCompare(moment(entries[a]!)) || a - b);
-  const kept = new Set(order.slice(0, max));
+  const newest = order.slice(0, max);
+  const kept = new Set(newest);
   const kinds: Array<(entry: LawCourtEntry) => boolean> = [(entry) => isJudgeAct(entry, tree), (entry) => pauseOf(entry, tree) !== undefined];
+  // Cada âncora é escolhida olhando só os mais recentes: a suspensão guardada como ato do juiz não dispensa o levantamento posterior a ela.
   for (const matches of kinds) {
-    if ([...kept].some((index) => matches(entries[index]!))) continue;
+    if (newest.some((index) => matches(entries[index]!))) continue;
     const anchor = order.slice(max).find((index) => matches(entries[index]!));
     if (anchor !== undefined) kept.add(anchor);
   }

@@ -45,6 +45,15 @@ describe('o que os processos parados precisam fica guardado além do limite (rev
     expect(idleOf({ manualSituation: null, manualAct: null, entries: kept }, context)).toMatchObject({ state: 'paused', pause: 'suspended' });
   });
 
+  it('a suspensão que também é ato do juiz não dispensa o levantamento posterior, e o processo volta a contar', () => {
+    const judged = movementTreeOf([{ code: 3, parentCode: null }, { code: 25, parentCode: 3 }, { code: 898, parentCode: 25 }, { code: 14974, parentCode: null }, { code: 60, parentCode: null }]);
+    const all = [{ date: day(1), title: 'Suspensão do processo', code: 898, at: null }, { date: day(4), title: 'Levantamento da suspensão', code: 14974, at: null }, ...clerk(10, 200)];
+    const kept = entriesToKeep(all, 200, judged);
+    expect(kept.slice(0, 2).map((item) => item.code)).toEqual([898, 14974]);
+    expect(kept).toHaveLength(202);
+    expect(idleOf({ manualSituation: null, manualAct: null, entries: kept }, { ...context, tree: judged })).toMatchObject({ state: 'counted', since: day(1), basis: 'datajud', pause: null });
+  });
+
   it('não guarda nada além do limite quando os mais recentes já trazem o ato e a pausa, nem abaixo do limite', () => {
     const recent = [{ date: day(1), title: 'Suspensão do processo', code: 898, at: null }, { date: day(2), title: 'Decisão', code: 3, at: null },
       ...clerk(10, 198), { date: day(250), title: 'Levantamento da suspensão', code: 14974, at: null }, { date: day(251), title: 'Decisão', code: 3, at: null }];
