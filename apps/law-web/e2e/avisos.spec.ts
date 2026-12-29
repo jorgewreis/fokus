@@ -41,11 +41,21 @@ test('marks as read only what stayed on screen for two seconds, and removes a no
       const { ids } = body as { ids: string[] }; notices = notices.filter((notice) => !ids.includes(notice.id)); return { status: 204 };
     } });
   const read = () => calls.filter((call) => call.key === 'POST /notices/read').flatMap((call) => (call.body as { ids: string[] }).ids);
+  const tabHidden = (hidden: boolean) => page.evaluate((value) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => value });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, hidden);
   await page.goto('/expedicoes/tarefas');
   await page.getByRole('button', { name: 'Avisos, 14 novos' }).click();
   const panel = page.getByRole('region', { name: 'Central de avisos' });
   await expect(panel.getByText('Aviso sintético 0', { exact: true })).toBeVisible();
   await page.waitForTimeout(1_000);
+  expect(read()).toEqual([]);
+  // A aba escondida zera a contagem: ao voltar, são mais 2 segundos inteiros.
+  await tabHidden(true);
+  await page.waitForTimeout(500);
+  await tabHidden(false);
+  await page.waitForTimeout(1_200);
   expect(read()).toEqual([]);
   await expect.poll(() => read().includes('n0')).toBe(true);
   expect(read()).not.toContain('n13');

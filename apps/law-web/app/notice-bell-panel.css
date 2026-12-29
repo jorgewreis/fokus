@@ -3,7 +3,7 @@
 .notice-bell__body { display: grid; gap: 8px; font-size: 13px; }
 .notice-bell__list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 /* Cada aviso é um cartão: o texto à esquerda e a remoção à direita, com 44px de toque. */
-.notice-bell__item { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: start; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); transition: background-color .3s, border-color .3s; }
+.notice-bell__item { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: start; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); transition: background-color var(--law-motion-duration-base), border-color var(--law-motion-duration-base); }
 .notice-bell__text { display: grid; gap: 4px; padding: 11px 0 11px 12px; line-height: 1.45; }
 .notice-bell__item.is-unread { border-color: color-mix(in oklab, var(--law-primary) 45%, var(--law-border)); background: var(--law-primary-pale); font-weight: 600; }
 .notice-bell__item a { color: inherit; text-decoration: none; }
