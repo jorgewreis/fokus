@@ -155,6 +155,23 @@ class LawSuggestionTest extends TestCase
         $this->getJson(self::URL."/{$main}")->assertJsonPath('suggestion.votes', 2);
     }
 
+    public function test_separating_a_suggestion_from_a_chain_takes_only_its_own_people(): void
+    {
+        $caio = $this->person('Caio Sintético', '52998224725');
+        $main = $this->publish();
+        $middle = $this->suggest(['actor_subject' => $this->bia, 'unit_id' => 'vara-9'])->json('suggestion.id');
+        $first = $this->suggest(['actor_subject' => $caio])->json('suggestion.id');
+        $this->postJson(self::URL."/{$first}/merge", ['into' => (string) $middle])->assertOk();
+        $this->postJson(self::URL."/{$middle}/merge", ['into' => (string) $main])->assertOk();
+        $this->getJson(self::URL."/{$main}")->assertJsonPath('suggestion.votes', 3);
+        $this->getJson(self::URL."/{$first}")->assertJsonPath('suggestion.merged_into', 'SG-0001');
+
+        $this->decide($first, ['status' => 'em_analise'])->assertOk();
+        $this->getJson(self::URL."/{$main}")->assertJsonPath('suggestion.votes', 2);
+        $this->decide($middle, ['status' => 'em_analise'])->assertOk()->assertJsonPath('suggestion.votes', 1);
+        $this->getJson(self::URL."/{$main}")->assertJsonPath('suggestion.votes', 1);
+    }
+
     public function test_a_suggestion_unpublished_during_a_vote_never_shows_the_original(): void
     {
         $id = $this->publish();

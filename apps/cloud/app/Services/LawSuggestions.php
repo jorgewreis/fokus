@@ -190,8 +190,9 @@ final class LawSuggestions
             abort_unless($from && $into, 404, 'Sugestão não encontrada.');
             abort_if($into->status === self::REPEATED, 409, self::code($target).' também é repetida. Una à sugestão principal.');
             abort_if($from->status === self::REPEATED, 409, 'Esta sugestão já foi unida a outra.');
-            $this->carryVotes($from, $into);
-            // As que já tinham sido unidas a esta seguem para a mesma sugestão principal.
+            // As que já estavam unidas a esta seguem para a principal com os próprios votos: separá-las depois retira só os delas.
+            DB::table('law_suggestion_votes')->where('suggestion_id', $id)->whereNotNull('merged_from_id')->delete();
+            DB::table('law_suggestions')->where('merged_into_id', $id)->get()->prepend($from)->each(fn (object $each) => $this->carryVotes($each, $into));
             DB::table('law_suggestions')->where('merged_into_id', $id)->update(['merged_into_id' => $target]);
             DB::table('law_suggestions')->where('id', $id)->update(['status' => self::REPEATED, 'merged_into_id' => $target, 'published_at' => null, 'concluded_at' => null, 'status_at' => now(),
                 'revision' => $from->revision + 1, 'notified_from' => now(), 'handled_by_platform_admin_id' => $actor->id]);
