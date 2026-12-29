@@ -118,6 +118,7 @@ Manuais de aceitação descrevem pré-condições, perfil e permissões, massa s
 - **Situação na unidade** (`unit-competences.ts`): `law_unit_competences` guarda `active` ou `removed`; a remoção não apaga a linha. `GET /unit/competences`, com `process.read`, devolve o catálogo inteiro. A migração 110 deu `criminal` a toda unidade que já existia.
 - **Importar e remover** (`unit.competences.manage`, só administração, chefia e magistrada, sem delegação): `GET /unit/competences/:code/impact` é a prévia; `POST .../import` e `.../remove` gravam sob `lockOrganizationUnit`, com auditoria, e repetir não grava. Competência `soon` recusa a importação (409 `competence_unavailable`).
 - **Remover só muda a oferta ao trabalho novo.** Lista, expedição, documento e imputação existentes não são tocados. `prescription` diz à tela `offered`, `kept` (há imputação antiga) ou `none`; o servidor recusa imputação em processo que não tem nenhuma (409 `competence_not_active`).
+- **Sigilo e concorrência.** `prescription` conta só os processos que a pessoa pode ver, e a prévia de quem não lê todos os graus é igual com ou sem imputação. A imputação nova pega `law_units ... FOR SHARE` antes de ler a competência, para esperar a remoção em andamento.
 - **A tela é permissiva.** `useUnitCompetences` sem resposta mostra tudo: esconder um prazo por falha de leitura seria pior que mostrar algo a mais.
 - **Unidade nova começa sem competência**; quem a cria no banco avisa a gestão para importar. Teste que cria imputação importa `criminal` antes.
 

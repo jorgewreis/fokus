@@ -115,8 +115,13 @@ describe('competências da unidade', () => {
       lists: ['Réus presos'], offeredLists: ['Réus presos', 'Monitoramento eletrônico', 'Medidas protetivas'] });
     expect(lead.writes()).toEqual([]);
     await lead.app.close();
-    const administrator = await build(['process.read', 'unit.competences.manage'], { charged: 4, role: 'administrator' });
-    expect((await administrator.app.inject({ method: 'GET', url })).json()).toMatchObject({ prescription: 'kept', chargedProcesses: null });
+    // A mesma resposta com e sem imputação, e sem consultar: nem a existência dela aparece para quem não lê todos os graus.
+    for (const charged of [4, 0]) {
+      const administrator = await build(['process.read', 'unit.competences.manage'], { charged, role: 'administrator' });
+      expect((await administrator.app.inject({ method: 'GET', url })).json()).toMatchObject({ prescription: 'kept', chargedProcesses: null });
+      expect(administrator.calls.some((call) => call.sql.includes('law_process_charges'))).toBe(false);
+      await administrator.app.close();
+    }
   });
 
   it('exige as permissões, que a administração, a chefia e a magistrada têm', async () => {

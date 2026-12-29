@@ -1,10 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
-import type { Pool, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, lawCompetenceImpactSchema, lawCompetenceOffers, lawUnitCompetencesSchema,
   type LawCompetenceCode, type LawCompetenceImpact, type LawCompetenceUse, type LawRoleCode, type LawUnitCompetence, type LawUnitCompetencesView } from '@fokus/contracts';
 import { recordAudit } from './audit-log.js';
-import { hasLawPermission, readsEveryGrade } from './authorization.js';
+import { hasLawPermission, processVisibilitySql, readsEveryGrade } from './authorization.js';
 import { registerDomainErrors } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { lockOrganizationUnit } from './production-policy-lock.js';
@@ -39,26 +39,33 @@ export const activeCompetences = (competences: readonly LawUnitCompetence[]): La
 
 const offersPrescription = (active: readonly LawCompetenceCode[]): boolean => lawCompetenceOffers('features', PRESCRIPTION, active);
 
-async function chargedProcesses(db: Queryable, tenant: Tenant): Promise<number> {
-  const [rows] = await db.execute<Array<RowDataPacket & { total: number }>>(`SELECT COUNT(DISTINCT process_id) AS total FROM law_process_charges
-    WHERE organization_id = ? AND unit_id = ?`, [tenant.organizationId, tenant.unitId]);
+/** Só os processos que a pessoa pode ver: a existência de imputação em processo sigiloso também é informação. */
+async function chargedProcesses(db: Queryable, session: LawSession, role: LawRoleCode): Promise<number> {
+  const visibility = processVisibilitySql('p', session, role);
+  const [rows] = await db.execute<Array<RowDataPacket & { total: number }>>(`SELECT COUNT(DISTINCT c.process_id) AS total FROM law_process_charges AS c
+    JOIN law_processes AS p ON p.organization_id = c.organization_id AND p.unit_id = c.unit_id AND p.process_id = c.process_id
+    WHERE c.organization_id = ? AND c.unit_id = ? AND ${visibility.sql}`, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values]);
   return Number(rows[0]?.total ?? 0);
 }
 
 const prescriptionUse = (offered: boolean, charged: number): LawCompetenceUse => (offered ? 'offered' : charged > 0 ? 'kept' : 'none');
 
-/** A prescrição pode receber imputação nova neste processo? Quem já tem imputação continua, mesmo sem a competência. */
-export async function acceptsNewCharge(db: Queryable, tenant: Tenant, processId: string): Promise<boolean> {
+/**
+ * O processo pode receber imputação nova? Quem já tem imputação continua, mesmo sem a competência. Roda dentro da transação que grava: a trava
+ * compartilhada da unidade espera a importação ou a remoção em andamento (`lockOrganizationUnit`), e a leitura seguinte vê o resultado dela.
+ */
+export async function acceptsNewCharge(db: PoolConnection, tenant: Tenant, processId: string): Promise<boolean> {
+  await db.execute('SELECT 1 FROM law_units WHERE organization_id = ? AND unit_id = ? FOR SHARE', [tenant.organizationId, tenant.unitId]);
   if (offersPrescription(activeCompetences(await readUnitCompetences(db, tenant)))) return true;
   const [rows] = await db.execute<RowDataPacket[]>('SELECT 1 FROM law_process_charges WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1',
     [tenant.organizationId, tenant.unitId, processId]);
   return rows.length > 0;
 }
 
-async function view(db: Queryable, tenant: Tenant, canManage: boolean): Promise<LawUnitCompetencesView> {
-  const competences = await readUnitCompetences(db, tenant);
+async function view(db: Queryable, session: LawSession, role: LawRoleCode, canManage: boolean): Promise<LawUnitCompetencesView> {
+  const competences = await readUnitCompetences(db, session.tenant);
   const offered = offersPrescription(activeCompetences(competences));
-  return { competences, canManage, prescription: prescriptionUse(offered, offered ? 0 : await chargedProcesses(db, tenant)) };
+  return { competences, canManage, prescription: prescriptionUse(offered, offered ? 0 : await chargedProcesses(db, session, role)) };
 }
 
 const nextActive = (competences: readonly LawUnitCompetence[], code: LawCompetenceCode, action: LawCompetenceImpact['action']): LawCompetenceCode[] => {
@@ -66,15 +73,17 @@ const nextActive = (competences: readonly LawUnitCompetence[], code: LawCompeten
   return action === 'import' ? [...others, code] : others;
 };
 
-export async function competenceImpact(db: Queryable, tenant: Tenant, role: LawRoleCode, code: LawCompetenceCode, action: LawCompetenceImpact['action']): Promise<LawCompetenceImpact> {
+export async function competenceImpact(db: Queryable, session: LawSession, role: LawRoleCode, code: LawCompetenceCode, action: LawCompetenceImpact['action']): Promise<LawCompetenceImpact> {
+  const { tenant } = session;
   const competences = await readUnitCompetences(db, tenant);
   const [before, after] = [activeCompetences(competences), nextActive(competences, code, action)];
-  const charged = await chargedProcesses(db, tenant);
+  // Quem não lê todos os graus recebe a frase condicional, haja imputação ou não: nem a existência dela é revelada.
+  const charged = readsEveryGrade(role) ? await chargedProcesses(db, session, role) : null;
   const [lists] = await db.execute<Array<RowDataPacket & { name: string }>>(`SELECT name FROM law_control_lists
     WHERE organization_id = ? AND unit_id = ? AND archived_at IS NULL ORDER BY name`, [tenant.organizationId, tenant.unitId]);
   const offers = (active: readonly LawCompetenceCode[], key: string) => lawCompetenceOffers('controlLists', key, active);
   return {
-    code, action, prescription: prescriptionUse(offersPrescription(after), charged), chargedProcesses: readsEveryGrade(role) ? charged : null,
+    code, action, prescription: prescriptionUse(offersPrescription(after), charged ?? 1), chargedProcesses: charged,
     lists: lists.map((list) => list.name),
     offeredLists: LAW_CONTROL_LIST_TEMPLATES.filter((item) => offers(before, item.key) !== offers(after, item.key)).map((item) => item.name),
   };
@@ -113,20 +122,20 @@ export function registerUnitCompetenceRoutes(app: FastifyInstance, pool: Pool): 
 
   app.get('/unit/competences', { schema: { response }, config: { permission: 'process.read' } }, async (request) => {
     const { session, authorization } = lawContext(request);
-    return view(pool, session.tenant, hasLawPermission(authorization, 'unit.competences.manage'));
+    return view(pool, session, authorization.role, hasLawPermission(authorization, 'unit.competences.manage'));
   });
   app.get<{ Params: Params; Querystring: { action: LawCompetenceImpact['action'] } }>('/unit/competences/:code/impact', {
     schema: { params, response: { 200: lawCompetenceImpactSchema },
       querystring: { type: 'object', additionalProperties: false, required: ['action'], properties: { action: { type: 'string', enum: ['import', 'remove'] } } } }, config: manage,
   }, async (request) => {
     const { session, authorization } = lawContext(request);
-    return competenceImpact(pool, session.tenant, authorization.role, request.params.code, request.query.action);
+    return competenceImpact(pool, session, authorization.role, request.params.code, request.query.action);
   });
   for (const action of ['import', 'remove'] as const) {
     app.post<{ Params: Params }>(`/unit/competences/:code/${action}`, { schema: { params, response }, config: manage }, async (request) => {
-      const { session } = lawContext(request);
+      const { session, authorization } = lawContext(request);
       await changeCompetence(pool, session, request.params.code, action);
-      return view(pool, session.tenant, true);
+      return view(pool, session, authorization.role, true);
     });
   }
 }

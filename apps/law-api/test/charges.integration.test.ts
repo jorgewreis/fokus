@@ -10,6 +10,7 @@ import { PeopleService, PersonHasLinksError } from '../src/people.js';
 import { PersonMergeService } from '../src/person-merge.js';
 import { addCivilMonths } from '../src/prescription.js';
 import { PrescriptionNotifier } from '../src/prescription-notices.js';
+import { lockOrganizationUnit } from '../src/production-policy-lock.js';
 import { ProcessPeopleService, ProcessPersonChargedError } from '../src/process-people.js';
 import { ProcessListService, ProcessService } from '../src/processes.js';
 import { unitToday } from '../src/unit-calendar.js';
@@ -183,13 +184,25 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
 
   it('remover a competência preserva o que há: quem tem imputação segue, e só o processo sem imputação deixa de receber', async () => {
     const before = (await of(b, 'Ana Fictícia'))!.charges;
-    expect(await competenceImpact(pool, tenant, 'lead', 'criminal', 'remove')).toMatchObject({ prescription: 'kept', chargedProcesses: 3 });
+    expect(await competenceImpact(pool, lead, 'lead', 'criminal', 'remove')).toMatchObject({ prescription: 'kept', chargedProcesses: 3 });
     await changeCompetence(pool, lead, 'criminal', 'remove');
     expect((await of(b, 'Ana Fictícia'))!.charges).toEqual(before);
     expect(await listed('high')).toEqual([hidden]);
     await charges.create(lead, ids[b]!, { personId: ids['Ana Fictícia']!, charge: theft(500) });
     await links.link(lead, ids[free]!, { personId: ids['Ana Fictícia']!, role: 'defendant', provisionalId: 'RG fictício 1' } as never);
     await expect(charges.create(lead, ids[free]!, { personId: ids['Ana Fictícia']!, charge: theft(500) })).rejects.toBeInstanceOf(ChargeCompetenceError);
+    await changeCompetence(pool, lead, 'criminal', 'import');
+    // Remoção em andamento: a imputação espera a trava da unidade e, confirmada a remoção, é recusada.
+    const removal = await pool.getConnection();
+    try {
+      await removal.beginTransaction();
+      await lockOrganizationUnit(removal, tenant.organizationId, tenant.unitId);
+      await removal.execute("UPDATE law_unit_competences SET status = 'removed' WHERE organization_id = ? AND unit_id = ?", [tenant.organizationId, tenant.unitId]);
+      const waiting = charges.create(lead, ids[free]!, { personId: ids['Ana Fictícia']!, charge: theft(500) }).then(() => 'gravou', (error: unknown) => error);
+      await new Promise((resolve) => { setTimeout(resolve, 300); });
+      await removal.commit();
+      expect(await waiting).toBeInstanceOf(ChargeCompetenceError);
+    } finally { removal.release(); }
     await changeCompetence(pool, lead, 'criminal', 'import');
     await charges.create(lead, ids[free]!, { personId: ids['Ana Fictícia']!, charge: theft(500) });
     expect((await of(free, 'Ana Fictícia'))!.charges).toHaveLength(1);
