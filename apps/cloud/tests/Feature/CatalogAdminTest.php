@@ -164,7 +164,7 @@ class CatalogAdminTest extends TestCase
         }
     }
 
-    public function test_law_comparison_puts_each_published_plan_in_its_profile_column(): void
+    public function test_law_offer_cards_mirror_the_published_catalog_script(): void
     {
         $html = app(PublishedLawOffers::class)->fill((string) file_get_contents(public_path('marketing/products/fokus-law-planos.html')), [
             ['code' => 'fokus-law-public-essencial', 'name' => 'Fokus Law - Poder Público - Essencial', 'segment' => 'setor_publico', 'monthly_amount' => 6.99],
@@ -176,6 +176,10 @@ class CatalogAdminTest extends TestCase
         $this->assertStringContainsString("data-law-offer=\"judicial\"><strong>R$\u{00A0}9,99</strong><small>por mês</small>", $html);
         $this->assertStringContainsString("data-law-offer=\"orgao_publico\"><strong>R$\u{00A0}6,99</strong><small>por mês</small>", $html);
         $this->assertStringNotContainsString('Outros planos', $html);
+        $this->assertStringNotContainsString('Premium', $html);
+        $this->assertStringNotContainsString('Avançado', $html);
+        $this->assertStringNotContainsString('Consultando o preço', $html);
+        $this->assertSame(3, substr_count($html, '#composicao" data-choose-plan='));
         preg_match_all('/data-choose-plan="([^"]*)"/', $html, $matches);
         $this->assertSame(
             ['fokus-law-advocacia-essencial', 'fokus-law-judicial-essencial', 'fokus-law-public-essencial'],
