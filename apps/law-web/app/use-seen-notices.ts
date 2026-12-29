@@ -13,6 +13,8 @@ export function useSeenNotices(list: RefObject<HTMLElement | null>, notices: rea
   const current = useRef({ notices, onSeen });
   useEffect(() => { current.current = { notices, onSeen }; });
   const sent = useRef(new Set<string>());
+  // A lista pode mudar durante o envio; a nova tentativa usa sempre a observação em vigor.
+  const retry = useRef<(id: string) => void>(() => undefined);
   const key = notices.map((notice) => notice.id).join(' ');
 
   useEffect(() => {
@@ -38,8 +40,9 @@ export function useSeenNotices(list: RefObject<HTMLElement | null>, notices: rea
       batch = undefined;
       ids.forEach((id) => sent.current.add(id));
       if (await current.current.onSeen(ids)) return;
-      ids.forEach((id) => { sent.current.delete(id); arm(id, NOTICE_RETRY_MS); });
+      ids.forEach((id) => { sent.current.delete(id); retry.current(id); });
     };
+    retry.current = (id) => arm(id, NOTICE_RETRY_MS);
     const observer = new IntersectionObserver((entries) => {
       for (const { target, isIntersecting, intersectionRatio } of entries) {
         const id = (target as HTMLElement).dataset.noticeId!;
