@@ -159,6 +159,18 @@ a.law-navigation__module { color: var(--nav-soft); text-decoration: none; }
 .law-navigation__footer .law-navigation__panel { max-height: 34dvh; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--nav-line) transparent; }
 .law-navigation__footer .law-navigation__chevron { rotate: 180deg; }
 
+/* Sugestões: só o ícone, ao lado do Sair. Na gaveta do celular e no período beta, a linha inteira com o nome. */
+.law-navigation__last { display: flex; flex-wrap: wrap-reverse; gap: 4px; }
+.law-navigation__last .law-navigation__exit { flex: 1; width: auto; }
+.law-navigation__module.law-navigation__suggest { order: 1; width: 46px; padding-inline: 10px; }
+.law-navigation__suggest[aria-current] { color: var(--nav-accent); }
+.law-navigation__module.law-navigation__suggest[data-named] { flex: 1 0 100%; width: 100%; padding-inline: 15px; }
+.law-navigation__suggest[data-beta] { border: 1px solid var(--neon); color: var(--nav-ink); background: color-mix(in srgb, var(--neon) 14%, transparent); }
+.law-navigation__suggest[data-beta] .law-navigation__mark { color: var(--nav-accent); }
+.law-navigation__suggest small { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; }
+.law-navigation[data-rail] .law-navigation__last { flex-direction: column; flex-wrap: nowrap; }
+.law-navigation[data-rail] .law-navigation__module.law-navigation__suggest { order: 0; flex: none; width: 100%; padding-inline: 11px; }
+
 /* Textos que somem no trilho: encolhem com o painel e continuam no nome acessível. A marca tem folga para o contorno do foco,
    sem overflow-clip-margin, que o Safari não tem. */
 .law-navigation__brand > div { margin-inline: -4px; padding-inline: 4px; }

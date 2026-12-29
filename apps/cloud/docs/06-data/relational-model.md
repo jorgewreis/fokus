@@ -129,6 +129,10 @@ Todas as entidades abaixo possuem `company_id NOT NULL`:
 | `law_unit_memberships` | LWM | Perfil e acesso do usuario em uma unidade juridica. |
 | `law_unit_deliveries` | LDV | Resultado de cada envio do Cloud ao Fokus Law, por unidade; retido por 30 dias, salvo o ultimo de cada tipo. |
 | `law_notices` | LNT | Avisos da equipe na faixa do topo do Fokus Law, com destino, periodo, autoria e entrega. |
+| `law_suggestions` | inteiro (SG) | Sugestoes, problemas e pedidos de quem usa o Law, com texto original, texto publico, situacao e resposta. |
+| `law_suggestion_votes` | composta | Quem mais precisa de cada sugestao. |
+| `law_beta_participants` | inteiro | Empresas no beta do Law, com periodo. |
+| `law_beta_checkins` | inteiro | Opinioes dos participantes do beta. |
 | `law_cases` | LCS | Gestao de Processos do Fokus Law, incluindo cartas recebidas como classe de processo. |
 | `law_contacts` | LCO | Gestao de Contatos do Fokus Law: pessoas, advogados, instituicoes, orgaos, partes e destinatarios reutilizaveis. |
 | `law_contact_addresses` | LDR | Enderecos vinculados a contatos. |
@@ -181,6 +185,9 @@ company_units ──< law_units
 company_memberships ──< law_unit_memberships >── law_units
 law_units ──< law_unit_deliveries
 companies ──< law_notices
+companies ──< law_suggestions ──< law_suggestion_votes
+companies ──< law_beta_participants
+companies ──< law_beta_checkins
 law_units ──< law_cases
 law_units ──< law_contacts
 law_contacts ──< law_contact_addresses

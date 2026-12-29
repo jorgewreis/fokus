@@ -91,6 +91,7 @@ function fakeDatabase(options: { contacts?: Contact[]; processes?: Array<{ proce
     if (text.includes('FROM law_units')) return [[{ organizationId: ORG, unitId: UNIT, timeZone: options.zone ?? 'America/Bahia' }], undefined];
     if (text.startsWith('SELECT issuer, subject FROM law_user_unit_assignments')) return [[ana, bia], undefined];
     if (text.includes('FROM law_work_spaces')) return [[], undefined];
+    if (text.includes('FROM law_beta_units')) return [[], undefined];
     throw new Error(`consulta inesperada: ${text.slice(0, 120)}`);
   };
   return { pool: { execute } as unknown as Pool, notices, preferences, deliveries };

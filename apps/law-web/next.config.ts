@@ -72,6 +72,8 @@ const legacyRoutes: ReadonlyArray<readonly [string, string]> = [
 const fokusStylesRoot = dirname(createRequire(import.meta.url).resolve('fokus-styles/package.json'));
 
 const nextConfig: NextConfig = {
+  // A versão em uso acompanha o problema informado em Sugestões. Fora da publicação, fica vazia.
+  env: { NEXT_PUBLIC_LAW_RELEASE: (process.env.LAW_RELEASE_SHA ?? '').slice(0, 12) },
   transpilePackages: ['@fokus/ui'],
   sassOptions: { loadPaths: [fokusStylesRoot] },
   // Build autocontido para publicar só o artefato no servidor, sem npm install lá.

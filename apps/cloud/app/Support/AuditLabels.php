@@ -27,6 +27,8 @@ final class AuditLabels
         'backoffice.support_ticket_opened' => 'Chamado aberto', 'backoffice.support_ticket_resolved' => 'Chamado resolvido', 'backoffice.support_ticket_reopened' => 'Chamado reaberto', 'backoffice.support_ticket_law_entry' => 'Entrada no Law por um chamado',
         'backoffice.support_access_started' => 'Acesso de suporte iniciado', 'backoffice.support_access_ended' => 'Acesso de suporte encerrado',
         'backoffice.law_notice_published' => 'Aviso publicado no Law', 'backoffice.law_notice_ended' => 'Aviso do Law encerrado', 'backoffice.law_notices_viewed' => 'Avisos do Law consultados',
+        'backoffice.law_suggestion_decided' => 'Sugestão do Law avaliada', 'backoffice.law_suggestion_merged' => 'Sugestões do Law unidas', 'backoffice.law_suggestions_viewed' => 'Sugestões do Law consultadas',
+        'backoffice.law_beta_started' => 'Empresa incluída no beta do Law', 'backoffice.law_beta_ended' => 'Participação no beta do Law encerrada',
         // Empresas e unidades
         'backoffice.company_created' => 'Empresa cadastrada', 'backoffice.company_updated' => 'Cadastro da empresa alterado', 'backoffice.company_status_changed' => 'Situação da empresa alterada', 'backoffice.company_deleted' => 'Empresa excluída',
         'backoffice.company_idempotency_revoked' => 'Cadastro repetido de empresa liberado', 'backoffice.law_unit_linked' => 'Unidade ligada ao Law', 'backoffice.law_unit_resent' => 'Dados da unidade reenviados ao Law', 'backoffice.law_units_resent' => 'Dados de todas as unidades reenviados ao Law',
