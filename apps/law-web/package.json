@@ -41,7 +41,7 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.2.0",
-    "sass": "^2.1.0",
+    "sass": "^2.3.0",
     "typescript": "^7.1.2"
   }
 }
