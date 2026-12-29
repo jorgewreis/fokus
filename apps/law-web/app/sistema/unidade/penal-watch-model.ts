@@ -1,4 +1,4 @@
-import { lawPenaltyText, type LawPenalChange, type LawPenalChangeProvision, type LawPenalDecision } from '@fokus/contracts';
+import { lawPenaltyText, type LawPenalChange, type LawPenalChangeProvision, type LawPenalDecision, type LawPenalWatch } from '@fokus/contracts';
 
 /** Mudanças na lei penal (28/12/2026): regras da tela, sem React, para os testes. */
 export type VersionDraft = { code: string; name: string; device: string; include: boolean; minDays: number | null; maxDays: number | null };
@@ -24,4 +24,24 @@ export function decisionOf(drafts: readonly VersionDraft[], effectiveOn: string,
   const wrong = chosen.find((item) => !item.name.trim() || item.maxDays === null || (item.minDays ?? 0) > item.maxDays);
   if (wrong) return { problem: `Confira ${wrong.device}: ${wrong.name.trim() ? 'a pena máxima é obrigatória e não pode ser menor que a mínima' : 'dê um nome ao crime'}.` };
   return { body: { decision: 'applied', effectiveOn, by: by.trim(), versions: chosen.map((item) => ({ code: item.code, name: item.name.trim(), minDays: item.minDays ?? 0, maxDays: item.maxDays! })) } };
+}
+
+type Source = LawPenalWatch['sources'][number];
+/** A última tentativa falhou: a leitura boa, se houve, é anterior a ela. */
+export const sourceFailed = (source: Source): boolean => source.failure !== null && source.attemptedAt !== null && (source.checkedAt === null || source.checkedAt < source.attemptedAt);
+
+/** Quantas leis já foram tentadas depois do pedido, e quantas dessas falharam. */
+export function checkProgress(sources: readonly Source[], requestedAt: string): { done: number; failed: number; total: number } {
+  const tried = sources.filter((source) => source.attemptedAt !== null && source.attemptedAt >= requestedAt);
+  return { done: tried.length, failed: tried.filter(sourceFailed).length, total: sources.length };
+}
+
+/** Andamento da verificação pedida: em curso até todas as leis terem sido tentadas ou o tempo de espera acabar (`now` é a hora da última leitura da tela). */
+export function checkState(sources: readonly Source[], check: { requestedAt: string; until: number }, now: number): { running: boolean; text: string } {
+  const { done, failed, total } = checkProgress(sources, check.requestedAt);
+  if (done < total) {
+    return now < check.until ? { running: true, text: `Lendo as leis no Planalto, uma a uma: ${done} de ${total}.` }
+      : { running: false, text: `A leitura não terminou a tempo: ${done} de ${total} leis conferidas. Veja a lista daqui a pouco.` };
+  }
+  return { running: false, text: failed === 0 ? `Leitura concluída: as ${total} leis foram lidas no Planalto.` : `Leitura concluída com falha em ${failed === 1 ? '1 lei' : `${failed} leis`} de ${total}. O motivo está na lista.` };
 }

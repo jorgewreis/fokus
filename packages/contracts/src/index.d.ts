@@ -382,9 +382,10 @@ export interface LawPenalChangeProvision { code: string; name: string; device: s
 export interface LawPenalChange {
   id: string; law: string; url: string; article: string; kind: LawPenalChangeKind; before: string | null; after: string | null; detectedAt: string; decision: 'applied' | 'dismissed' | null; provisions: LawPenalChangeProvision[];
 }
-export interface LawPenalWatch { canDecide: boolean; sources: { code: string; name: string; url: string; checkedAt: string | null; failing: boolean }[]; changes: LawPenalChange[] }
+export interface LawPenalWatch { canDecide: boolean; sources: { code: string; name: string; url: string; checkedAt: string | null; attemptedAt: string | null; failure: string | null; failing: boolean }[]; changes: LawPenalChange[] }
 export interface LawPenalDecision { decision: 'applied' | 'dismissed'; effectiveOn: string | null; by: string | null; versions: { code: string; name: string; minDays: number; maxDays: number }[] }
 export declare const lawPenalWatchSchema: Record<string, unknown>;
+export declare const lawPenalWatchCheckSchema: Record<string, unknown>;
 export declare const lawPenalDecisionSchema: Record<string, unknown>;
 export interface LawChargeInput {
   provisionCode: string | null; crime: string | null; device: string | null; manualMaxDays: number | null;

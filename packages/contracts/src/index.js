@@ -429,8 +429,10 @@ export const lawPenalWatchSchema = {
   type: 'object', additionalProperties: false, required: ['canDecide', 'sources', 'changes'],
   properties: {
     canDecide: { type: 'boolean' },
-    sources: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['code', 'name', 'url', 'checkedAt', 'failing'],
-      properties: { code: chargeText(20), name: chargeText(80), url: { type: 'string', maxLength: 200 }, checkedAt: orNull({ type: 'string', format: 'date-time' }), failing: { type: 'boolean' } } } },
+    sources: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['code', 'name', 'url', 'checkedAt', 'attemptedAt', 'failure', 'failing'],
+      properties: { code: chargeText(20), name: chargeText(80), url: { type: 'string', maxLength: 200 }, checkedAt: orNull({ type: 'string', format: 'date-time' }),
+        /** Última tentativa, com ou sem sucesso, e o motivo da falha dela. `failing`: sem leitura boa há mais de três dias. */
+        attemptedAt: orNull({ type: 'string', format: 'date-time' }), failure: orNull({ type: 'string', maxLength: 160 }), failing: { type: 'boolean' } } } },
     changes: { type: 'array', maxItems: 100, items: { type: 'object', additionalProperties: false,
       required: ['id', 'law', 'url', 'article', 'kind', 'before', 'after', 'detectedAt', 'decision', 'provisions'],
       properties: {
@@ -442,6 +444,8 @@ export const lawPenalWatchSchema = {
       } } },
   },
 };
+/** Resposta ao pedido de leitura: a hora do pedido, para a tela saber quais tentativas são posteriores a ele. */
+export const lawPenalWatchCheckSchema = { type: 'object', additionalProperties: false, required: ['requestedAt'], properties: { requestedAt: { type: 'string', format: 'date-time' } } };
 export const lawPenalDecisionSchema = {
   type: 'object', additionalProperties: false, required: ['decision', 'effectiveOn', 'by', 'versions'],
   properties: {

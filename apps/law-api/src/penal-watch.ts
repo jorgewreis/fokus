@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { LawSession } from '@fokus/auth';
-import { lawPenalDecisionSchema, lawPenalWatchSchema, type LawPenalChange, type LawPenalChangeKind, type LawPenalDecision, type LawPenaltyKind, type LawPenalWatch } from '@fokus/contracts';
+import { lawPenalDecisionSchema, lawPenalWatchCheckSchema, lawPenalWatchSchema, type LawPenalChange, type LawPenalChangeKind, type LawPenalDecision, type LawPenaltyKind, type LawPenalWatch } from '@fokus/contracts';
 import { recordAudit } from './audit-log.js';
 import { hasLawPermission } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
@@ -75,22 +75,53 @@ export function detectChanges(code: SourceCode, text: LawText, previous: Snapsho
 }
 
 export type PageFetch = (url: string, init: { signal: AbortSignal; headers: Record<string, string> }) => Promise<Response>;
-const TIMEOUT_MS = 60_000;
+const TIMEOUT_MS = 30_000;
 const MAX_BYTES = 12 * 1024 * 1024;
 const TEXT_MAX = 16_000;
+const RETRY_DELAY_MS = 3_000;
+/** Entre duas leituras pedidas pela tela: evita insistir na fonte. */
+const MANUAL_GAP_MS = 5 * 60_000;
+const LOCK = 'fokus-law-penal-watch';
 class PageError extends Error {}
+/** Resposta que pode ser passageira: vale uma segunda tentativa. */
+class TransientPageError extends PageError {}
+
+/** O motivo da falha em palavras de cartório, para a tela. Nunca traz endereço interno nem a mensagem crua do erro. */
+export function failureReason(error: unknown): string {
+  if (error instanceof PageError) return error.message;
+  const failure = error as { name?: string; code?: string; cause?: { code?: string; name?: string } } | null;
+  const code = failure?.cause?.code ?? failure?.code ?? '';
+  if (failure?.name === 'TimeoutError' || failure?.name === 'AbortError' || /TIMEOUT/.test(code)) return 'o Planalto não respondeu a tempo';
+  if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS/.test(code)) return 'o certificado do site do Planalto não pôde ser verificado';
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'o endereço do Planalto não foi encontrado';
+  if (['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', 'EPIPE', 'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT'].includes(code)) return 'a conexão com o Planalto foi recusada ou interrompida';
+  return 'fonte inacessível';
+}
 
 type SourceRow = RowDataPacket & { code: SourceCode; checkedAt: Date | null; attemptedAt: Date; failure: string | null; articles: Snapshot | string | null };
+export class PenalWatchRecentError extends Error {}
 
 export class PenalWatcher {
-  constructor(private readonly pool: Pool, private readonly transport: PageFetch = (url, init) => fetch(url, init)) {}
+  constructor(private readonly pool: Pool, private readonly transport: PageFetch = (url, init) => fetch(url, init), private readonly retryDelayMs = RETRY_DELAY_MS) {}
 
-  /** Uma lei por vez, para não pesar na fonte. A falha de uma não impede a leitura das outras. Devolve quantas mudanças novas achou. */
+  /**
+   * Uma lei por vez, para não pesar na fonte. A falha de uma não impede a leitura das outras. Devolve quantas mudanças novas achou.
+   * Só uma leitura roda por vez, em todo o sistema: a rotina diária e o pedido da tela não se atropelam. Com outra em curso, devolve zero.
+   */
   async run(): Promise<number> {
+    const guard = await this.pool.getConnection();
+    try {
+      const [locks] = await guard.query<Array<RowDataPacket & { got: number | null }>>('SELECT GET_LOCK(?, 0) AS got', [LOCK]);
+      if (Number(locks[0]?.got) !== 1) return 0;
+      try { return await this.readAll(); } finally { await guard.query('SELECT RELEASE_LOCK(?)', [LOCK]); }
+    } finally { guard.release(); }
+  }
+
+  private async readAll(): Promise<number> {
     let found = 0; const failures: string[] = [];
     for (const code of CODES) {
       try { found += await this.check(code); } catch (error) {
-        const reason = error instanceof PageError ? error.message : 'fonte inacessível';
+        const reason = failureReason(error);
         failures.push(`${code}: ${reason}`);
         await this.pool.execute(`INSERT INTO law_penal_sources (source_code, attempted_at, failure) VALUES (?, CURRENT_TIMESTAMP(3), ?)
           ON DUPLICATE KEY UPDATE attempted_at = VALUES(attempted_at), failure = VALUES(failure)`, [code, reason.slice(0, 160)]);
@@ -98,6 +129,15 @@ export class PenalWatcher {
     }
     if (failures.length) throw new Error(`Leitura das leis penais com falha: ${failures.join('; ')}`);
     return found;
+  }
+
+  /** Leitura pedida pela tela: recusa se a última tentativa é recente e devolve a hora do pedido, pelo relógio do banco. A leitura segue em segundo plano. */
+  async request(onFailure: (error: unknown) => void): Promise<string> {
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { last: Date | null; now: Date }>>('SELECT MAX(attempted_at) AS last, CURRENT_TIMESTAMP(3) AS now FROM law_penal_sources');
+    const { last, now } = rows[0]!;
+    if (last && new Date(now).getTime() - new Date(last).getTime() < MANUAL_GAP_MS) throw new PenalWatchRecentError();
+    void this.run().catch(onFailure);
+    return new Date(now).toISOString();
   }
 
   /** Ao subir o servidor: só lê se a última tentativa tem mais de vinte horas, para publicação seguida não repetir a leitura. */
@@ -137,9 +177,21 @@ export class PenalWatcher {
     } finally { connection.release(); }
   }
 
+  /** Falha de rede, tempo esgotado e resposta 5xx ou 429 ganham uma segunda tentativa, depois de uma pausa. Recusa (403, 404) não. */
   private async page(url: string): Promise<string> {
-    const response = await this.transport(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: 'text/html', 'user-agent': 'FokusLaw/1.0 (acompanhamento de leis penais)' } });
-    if (!response.ok) throw new PageError(`a fonte respondeu ${response.status}`);
+    try { return await this.fetchOnce(url); } catch (error) {
+      if (error instanceof PageError && !(error instanceof TransientPageError)) throw error;
+      await new Promise((resolve) => { setTimeout(resolve, this.retryDelayMs); });
+      return this.fetchOnce(url);
+    }
+  }
+
+  private async fetchOnce(url: string): Promise<string> {
+    const response = await this.transport(url, { signal: AbortSignal.timeout(TIMEOUT_MS),
+      headers: { accept: 'text/html,application/xhtml+xml', 'accept-language': 'pt-BR,pt;q=0.9', 'user-agent': 'Mozilla/5.0 (compatible; FokusLaw/1.0; acompanhamento de leis penais)' } });
+    if (response.status >= 500 || response.status === 429) throw new TransientPageError(`o Planalto respondeu com erro (${response.status})`);
+    if (response.status === 403) throw new PageError('o Planalto recusou o acesso deste servidor (403)');
+    if (!response.ok) throw new PageError(`o Planalto respondeu ${response.status}`);
     if (Number(response.headers.get('content-length') ?? 0) > MAX_BYTES) throw new PageError('página grande demais');
     const bytes = new Uint8Array(await response.arrayBuffer());
     if (bytes.length > MAX_BYTES) throw new PageError('página grande demais');
@@ -179,15 +231,16 @@ export class PenalChangeService {
 
   async read(tenant: { organizationId: string; unitId: string }, now = Date.now()): Promise<Omit<LawPenalWatch, 'canDecide'>> {
     const [[sources], [changes], catalog] = await Promise.all([
-      this.pool.execute<SourceRow[]>('SELECT source_code AS code, checked_at AS checkedAt, attempted_at AS attemptedAt FROM law_penal_sources'),
+      this.pool.execute<SourceRow[]>('SELECT source_code AS code, checked_at AS checkedAt, attempted_at AS attemptedAt, failure FROM law_penal_sources'),
       this.pool.execute<ChangeRow[]>(`${CHANGES} ORDER BY d.decision IS NOT NULL, c.detected_at DESC, c.change_id`, [tenant.organizationId, tenant.unitId]),
       unitCatalog(this.pool, tenant),
     ]);
     const byCode = new Map(sources.map((row) => [row.code, row]));
     return {
       sources: CODES.map((code) => {
-        const checkedAt = byCode.get(code)?.checkedAt ?? null;
-        return { code, name: PENAL_SOURCES[code].name, url: PENAL_SOURCES[code].url, checkedAt: checkedAt ? new Date(checkedAt).toISOString() : null, failing: byCode.has(code) && (!checkedAt || now - new Date(checkedAt).getTime() > FAILING_DAYS * 86_400_000) };
+        const checkedAt = byCode.get(code)?.checkedAt ?? null; const attemptedAt = byCode.get(code)?.attemptedAt ?? null;
+        return { code, name: PENAL_SOURCES[code].name, url: PENAL_SOURCES[code].url, checkedAt: checkedAt ? new Date(checkedAt).toISOString() : null,
+          attemptedAt: attemptedAt ? new Date(attemptedAt).toISOString() : null, failure: byCode.get(code)?.failure ?? null, failing: byCode.has(code) && (!checkedAt || now - new Date(checkedAt).getTime() > FAILING_DAYS * 86_400_000) };
       }),
       changes: changes.filter((row) => row.code in PENAL_SOURCES).map((row) => ({ row, provisions: proposalsOf(row, catalog) })).filter(({ row, provisions }) => row.decision !== null || !alreadyKnown(row, provisions))
         // O corte vem depois do filtro: proposta que perdeu o sentido não pode esconder uma que ainda espera decisão.
@@ -243,9 +296,9 @@ export class PenalChangeService {
   }
 }
 
-const watchErrors: readonly DomainErrorMapping[] = [[PenalChangeNotFoundError, 404, 'penal_change_not_found'], [PenalDecisionError, 422, 'invalid_penal_decision']];
+const watchErrors: readonly DomainErrorMapping[] = [[PenalChangeNotFoundError, 404, 'penal_change_not_found'], [PenalDecisionError, 422, 'invalid_penal_decision'], [PenalWatchRecentError, 429, 'penal_watch_recent']];
 
-export function registerPenalWatchRoutes(app: FastifyInstance, pool: Pool, todayOf: (session: LawSession) => Promise<string>, service = new PenalChangeService(pool)): void {
+export function registerPenalWatchRoutes(app: FastifyInstance, pool: Pool, todayOf: (session: LawSession) => Promise<string>, service = new PenalChangeService(pool), watcher = new PenalWatcher(pool)): void {
   registerDomainErrors(app, watchErrors);
   const response = { 200: lawPenalWatchSchema };
   app.get('/penal-watch', { schema: { response }, config: { permission: 'process.read' } }, async (request) => {
@@ -259,5 +312,12 @@ export function registerPenalWatchRoutes(app: FastifyInstance, pool: Pool, today
     const { session } = lawContext(request);
     await service.decide(session, request.params.changeId, request.body, await todayOf(session));
     return { ...await service.read(session.tenant), canDecide: true };
+  });
+  // "Verificar agora": a leitura segue em segundo plano, e a tela acompanha pela hora da tentativa de cada lei.
+  app.post('/penal-watch/check', { schema: { response: { 202: lawPenalWatchCheckSchema } }, config: { permission: ['process.read', 'process.alerts.manage'] } }, async (request, reply) => {
+    const { session } = lawContext(request);
+    const requestedAt = await watcher.request((error) => request.log.warn({ reason: error instanceof Error ? error.message : 'unknown' }, 'Leitura das leis penais pedida pela tela terminou com falha'));
+    await recordAudit(pool, session, { action: 'unit.policy.penal_watch_requested', resourceType: 'unit_policy', resourceId: 'penal_watch' });
+    return reply.code(202).send({ requestedAt });
   });
 }
