@@ -118,7 +118,9 @@ jobs:
 
           echo "--- Banco e configuração (leitura) ---"
           test -d "$current/api" && test -f "$base/shared/api.env" || { echo "Sem release ativa ou sem api.env; nada lido."; exit 1; }
-          cd "$current/api" && node --env-file="$base/shared/api.env" --input-type=module <<'NODE'
+          # A falha do banco sai em palavras, sem a mensagem do driver (que traz conta e endereço), e reprova o diagnóstico no fim.
+          db_failed=0
+          cd "$current/api" && node --env-file="$base/shared/api.env" --input-type=module <<'NODE' || db_failed=1
           import { createConnection } from 'mysql2/promise';
           const env = process.env;
           const set = (name) => `${name} ${env[name] ? 'definida' : 'ausente'}`;
@@ -126,8 +128,9 @@ jobs:
           console.log(`Envio de mensagens: modo ${env.LAW_MESSAGING_MODE ?? 'off'}; autorização do tribunal ${env.LAW_MESSAGING_COURT_AUTHORIZATION === 'confirmed' ? 'confirmada' : 'não confirmada'}`);
           console.log(`E-mail: ${['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASSWORD', 'SMTP_FROM'].map(set).join('; ')}`);
           const host = env.LAW_DATABASE_HOST?.trim() ?? '';
+          const stop = (step, error) => { console.log(`FALHA ao ${step}: ${error?.code ?? error?.name ?? 'erro desconhecido'}`); process.exit(1); };
           const db = await createConnection({ host, port: Number(env.LAW_DATABASE_PORT ?? 3306), database: env.LAW_DATABASE_NAME?.trim(), user: env.LAW_DATABASE_USER?.trim(),
-            password: env.LAW_DATABASE_PASSWORD, allowPublicKeyRetrieval: ['127.0.0.1', '::1', 'localhost'].includes(host.toLowerCase()), charset: 'utf8mb4', connectTimeout: 5_000, timezone: 'Z' });
+            password: env.LAW_DATABASE_PASSWORD, allowPublicKeyRetrieval: ['127.0.0.1', '::1', 'localhost'].includes(host.toLowerCase()), charset: 'utf8mb4', connectTimeout: 5_000, timezone: 'Z' }).catch((error) => stop('abrir o banco', error));
           try {
             await db.query("SET time_zone = '+00:00'");
             const [sources] = await db.query('SELECT source_code AS code, attempted_at AS attempted, checked_at AS checked, failure FROM law_penal_sources ORDER BY source_code');
@@ -144,10 +147,13 @@ jobs:
             const [failures] = await db.query(`SELECT channel, failure_code AS code, COUNT(*) AS total FROM law_message_deliveries
               WHERE status = 'failed' AND created_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY GROUP BY channel, failure_code ORDER BY total DESC LIMIT 10`);
             for (const row of failures) console.log(`  falha ${row.channel} ${row.code ?? 'sem código'}: ${row.total}`);
+          } catch (error) {
+            stop('ler o banco', error);
           } finally {
-            await db.end();
+            await db.end().catch(() => undefined);
           }
           NODE
+          [ "$db_failed" -eq 0 ] || { echo "RESULTADO: a leitura do banco falhou; o restante acima vale."; exit 1; }
           echo "=== FIM ==="
           DIAGNOSE
 
