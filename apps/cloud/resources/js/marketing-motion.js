@@ -185,41 +185,6 @@ function bootStyles() {
     reveal('.showcase-information h2, .showcase-information h3', { stagger: 0.08, y: 18 });
 }
 
-function bootLaw() {
-    const timeline = gsap.timeline({ defaults: { ease: 'power3.out' } });
-    const eyebrow = document.querySelector('.law-hero .law-eyebrow');
-    const lede = document.querySelector('.law-hero-lede');
-    const offer = document.querySelector('.law-hero-offer-card');
-    if (eyebrow) timeline.from(eyebrow, { y: 12, opacity: 0, duration: 0.4 }, 0);
-    revealWords(document.getElementById('law-title'), 0.05, timeline);
-    if (lede) timeline.from(lede, { y: 16, opacity: 0, duration: 0.5 }, 0.2);
-    if (offer) timeline.from(offer, { y: 16, opacity: 0, duration: 0.45 }, 0.28);
-    reveal('.law-audience-card', { trigger: '.law-audience-grid', stagger: 0.1 });
-    reveal('.law-contact-copy > *', { trigger: '.law-contact-section', stagger: 0.06 });
-    const scene = document.querySelector('.law-contact-visual');
-    if (scene) {
-        gsap.to(scene.querySelector('.law-contact-number'), {
-            y: -16, ease: 'none', scrollTrigger: { trigger: scene, start: 'top bottom', end: 'bottom top', scrub: true },
-        });
-        gsap.to(scene.querySelector('.law-contact-stamp'), {
-            y: 10, ease: 'none', scrollTrigger: { trigger: scene, start: 'top bottom', end: 'bottom top', scrub: true },
-        });
-    }
-    reveal('.law-process-section .law-section-intro, .law-process-judicial', { trigger: '.law-process-section', stagger: 0.08 });
-    reveal('.law-module-card', { trigger: '.law-module-grid', stagger: 0.06 });
-    reveal('.law-plan-showcase', { trigger: '.law-plans-section' });
-    reveal('#custom-title', { trigger: '#sob-medida', y: 20 });
-    reveal('#interest-title', { trigger: '#interesse', y: 20 });
-    reveal('.law-final-cta > *', { trigger: '.law-final-cta', stagger: 0.08 });
-}
-
-function bootLawPlans() {
-    revealWords(document.querySelector('.lp-hero h1'));
-    reveal('.lp-hero-copy > p, .lp-module-status, .lp-hero-link', { trigger: '.lp-hero', stagger: 0.06, y: 16 });
-    reveal('.lp-section-head', { y: 18 });
-    watchOffers(document.getElementById('lp-offers'), '.lp-offer');
-}
-
 function bootLawCustom() {
     const hero = document.querySelector('.law-hero');
     if (hero) liftBackground(hero);
@@ -261,8 +226,6 @@ const pages = {
     home: bootHome,
     portfolio: bootPortfolio,
     styles: bootStyles,
-    law: bootLaw,
-    'law-plans': bootLawPlans,
     'law-custom': bootLawCustom,
     lead: bootLead,
     'lead-plans': bootLeadPlans,

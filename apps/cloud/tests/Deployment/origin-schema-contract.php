@@ -132,6 +132,18 @@ function originAllowedColumns(): array
             'starts_at' => ['datetime', 'NO'], 'ends_at' => ['datetime', 'NO'], 'ended_at' => ['datetime', 'YES'], 'created_by_platform_admin_id' => ['char(30)', 'NO'],
             'ended_by_platform_admin_id' => ['char(30)', 'YES'], 'created_at' => ['datetime', 'NO'], 'delivered_hash' => ['char(64)', 'YES'], 'delivered_at' => ['datetime', 'YES'],
         ],
+        'law_suggestions' => [
+            'id' => ['bigint unsigned', 'NO'], 'request_id' => ['char(36)', 'NO'], 'company_id' => ['char(30)', 'NO'], 'law_organization_id' => ['varchar(64)', 'NO'], 'law_unit_id' => ['varchar(64)', 'NO'], 'author_subject' => ['char(30)', 'NO'], 'kind' => ['varchar(16)', 'NO'], 'module' => ['varchar(24)', 'NO'], 'original_title' => ['varchar(120)', 'NO'], 'original_text' => ['varchar(2000)', 'NO'], 'page_path' => ['varchar(200)', 'YES'], 'app_version' => ['varchar(64)', 'YES'], 'status' => ['varchar(20)', 'NO'], 'public_title' => ['varchar(120)', 'YES'], 'public_text' => ['varchar(1000)', 'YES'], 'published_at' => ['datetime', 'YES'], 'reply' => ['varchar(1000)', 'YES'], 'tracker_url' => ['varchar(300)', 'YES'], 'merged_into_id' => ['bigint unsigned', 'YES'], 'revision' => ['int unsigned', 'NO'], 'notified_from' => ['datetime', 'YES'], 'status_at' => ['datetime', 'NO'], 'concluded_at' => ['datetime', 'YES'], 'handled_by_platform_admin_id' => ['char(30)', 'YES'], 'created_at' => ['datetime', 'NO'],
+        ],
+        'law_suggestion_votes' => [
+            'suggestion_id' => ['bigint unsigned', 'NO'], 'voter_subject' => ['char(30)', 'NO'], 'law_organization_id' => ['varchar(64)', 'NO'], 'law_unit_id' => ['varchar(64)', 'NO'], 'merged_from_id' => ['bigint unsigned', 'YES'], 'created_at' => ['datetime', 'NO'],
+        ],
+        'law_beta_participants' => [
+            'id' => ['bigint unsigned', 'NO'], 'company_id' => ['char(30)', 'NO'], 'starts_on' => ['date', 'NO'], 'ends_on' => ['date', 'NO'], 'ended_at' => ['datetime', 'YES'], 'created_by_platform_admin_id' => ['char(30)', 'NO'], 'ended_by_platform_admin_id' => ['char(30)', 'YES'], 'created_at' => ['datetime', 'NO'],
+        ],
+        'law_beta_checkins' => [
+            'id' => ['bigint unsigned', 'NO'], 'request_id' => ['char(36)', 'NO'], 'company_id' => ['char(30)', 'NO'], 'law_organization_id' => ['varchar(64)', 'NO'], 'law_unit_id' => ['varchar(64)', 'NO'], 'author_subject' => ['char(30)', 'NO'], 'rating' => ['varchar(16)', 'NO'], 'comment' => ['varchar(1000)', 'YES'], 'created_at' => ['datetime', 'NO'],
+        ],
         'platform_health_signals' => [
             'code' => ['varchar(80)', 'NO'], 'last_run_at' => ['timestamp', 'YES'], 'last_success_at' => ['timestamp', 'YES'],
             'last_failure_at' => ['timestamp', 'YES'], 'expected_by' => ['timestamp', 'YES'],
@@ -298,7 +310,7 @@ function originAssertSchemaDelta(array $before, array $after, bool $reversed = f
         return ['scope' => 'Exact origin metadata contract requires MySQL; SQLite exercises functional compatibility only'];
     }
     $rei60 = originRei60Schema();
-    $newTables = $reversed ? [] : ['company_idempotency_requests', 'interest_product_index', 'interest_product_index_state', 'law_access_review_items', 'law_access_reviews', 'law_beta_applications', 'law_case_publication_reviews', 'law_contact_import_batches', 'law_notices', 'law_task_events', 'law_tasks', 'law_unit_bond_policies', 'law_unit_deliveries', 'oidc_authorization_codes', 'oidc_mfa_recovery_requests', 'oidc_recovery_codes', 'platform_admin_sessions', 'platform_health_failures', 'platform_health_signals', 'platform_mfa_reset_tokens', 'platform_session_authorities', 'support_tickets', 'usage_ingestion_credentials', 'voucher_code_batches', 'voucher_codes'];
+    $newTables = $reversed ? [] : ['company_idempotency_requests', 'interest_product_index', 'interest_product_index_state', 'law_access_review_items', 'law_access_reviews', 'law_beta_applications', 'law_beta_checkins', 'law_beta_participants', 'law_case_publication_reviews', 'law_contact_import_batches', 'law_notices', 'law_suggestion_votes', 'law_suggestions', 'law_task_events', 'law_tasks', 'law_unit_bond_policies', 'law_unit_deliveries', 'oidc_authorization_codes', 'oidc_mfa_recovery_requests', 'oidc_recovery_codes', 'platform_admin_sessions', 'platform_health_failures', 'platform_health_signals', 'platform_mfa_reset_tokens', 'platform_session_authorities', 'support_tickets', 'usage_ingestion_credentials', 'voucher_code_batches', 'voucher_codes'];
     $added = [];
     foreach ($after['columns'] as $row) {
         if (! in_array($row, $before['columns'], true)) {

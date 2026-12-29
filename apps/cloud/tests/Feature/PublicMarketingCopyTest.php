@@ -18,27 +18,39 @@ class PublicMarketingCopyTest extends TestCase
 
         $this->get('https://www.fokuscloud.com.br/produtos/fokus-law')->assertOk();
         $law = file_get_contents(public_path('marketing/products/fokus-law.html'));
-        $this->assertStringContainsString('Seus contatos e processos, no mesmo lugar.', $law);
-        $this->assertStringContainsString('Fokus Law organiza contatos e processos de escritórios de advocacia e unidades do poder público, com controle de acesso e histórico auditável.', $law);
-        $this->assertStringContainsString('Integração com o Datajud.', $law);
-        $this->assertStringContainsString('Arquivamento de processos.', $law);
+        $this->assertStringContainsString('Controle interno para quem responde pelo processo', $law);
+        $this->assertStringContainsString('Contatos, processos e expedições em um sistema modular para advocacia, unidades judiciais e órgãos públicos. Participe do beta com seis meses gratuitos.', $law);
+        $this->assertStringContainsString('Integração com o DataJud', $law);
+        $this->assertStringContainsString('Arquivamento de processos', $law);
         $this->assertStringContainsString('Fokus Law sob medida', $law);
         $this->assertStringNotContainsString('78%', $law);
         $this->assertStringNotContainsString('Pesquisa, indicadores', $law);
 
         $plans = $this->get('https://www.fokuscloud.com.br/produtos/fokus-law/planos')->assertOk();
-        $plans->assertSee('Escolha o plano para a sua operação.', false);
-        $plans->assertSee('Módulos avulsos', false);
+        $plans->assertSee('Controle interno para quem responde pelo processo', false);
+        $plans->assertSee('Testar no beta', false);
+        $plans->assertSee('<span class="lw-pilot">Em piloto</span>', false);
+        foreach ([$law, (string) $plans->getContent()] as $page) {
+            $this->assertStringNotContainsString('autorização de quem responde por eles', $page);
+            foreach (['advocacia', 'judicial', 'orgao_publico'] as $profile) {
+                $this->assertStringContainsString('data-law-offer="'.$profile.'"', $page);
+            }
+        }
+        $plans->assertDontSee('Ilhéus', false);
+        $plans->assertDontSee('Módulos avulsos', false);
         $plans->assertDontSee('Assinatura Personalizada', false);
         $plans->assertDontSee('Conecte processos, pessoas, prazos e atividades', false);
-        $cards = app(PublishedLawOffers::class)->cards([
-            ['code' => 'advocacia-essencial', 'name' => 'Advocacia Essencial', 'segment' => 'advocacia', 'monthly_amount' => 49.9],
-            ['code' => 'publico-geral', 'name' => 'Poder Público Geral Essencial', 'segment' => 'setor_publico', 'monthly_amount' => 6.99],
+        $filled = app(PublishedLawOffers::class)->fill($law, [
+            ['code' => 'advocacia-profissional', 'name' => 'Advocacia Profissional', 'segment' => 'advocacia', 'monthly_amount' => 89.9],
+            ['code' => 'advocacia-essencial', 'name' => 'Advocacia <Essencial>', 'segment' => 'advocacia', 'monthly_amount' => 49.9],
+            ['code' => 'judicial-essencial', 'name' => 'Essencial', 'segment' => 'setor_publico', 'monthly_amount' => 39.9, 'module_codes' => ['fokus-law-contatos-judiciario']],
         ]);
-        $this->assertStringContainsString('Módulos avulsos', $cards);
-        $this->assertStringContainsString('>Assinar<', $cards);
-        $this->assertStringContainsString('>Configurar plano<', $cards);
-        $this->assertStringNotContainsString('Assinatura Personalizada', $cards);
+        $this->assertStringContainsString("<strong>R$\u{00A0}49,90</strong><small>a partir de, por mês</small>", $filled);
+        $this->assertStringContainsString("<strong>R$\u{00A0}39,90</strong><small>por mês</small>", $filled);
+        $this->assertStringContainsString('href="/produtos/fokus-law/planos?plano=judicial-essencial#composicao"', $filled);
+        $this->assertStringContainsString('Advocacia &lt;Essencial&gt;', $filled);
+        $this->assertStringContainsString('Sem plano publicado no momento.', $filled);
+        $this->assertStringNotContainsString('Consultando o preço', $filled);
 
         $this->get('https://www.fokuscloud.com.br/produtos/fokus-lead')->assertOk();
         $lead = file_get_contents(public_path('marketing/products/fokus-lead.html'));

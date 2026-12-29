@@ -203,18 +203,19 @@ $serveBackofficeShell = function () {
 };
 Route::get('/backoffice/index.html', $serveBackofficeShell);
 Route::get('/backoffice/{page?}', $serveBackofficeShell)
-    ->where('page', 'painel|empresas|empresa|cobranca|reembolsos|conciliacao|produtos|modulos|modules|planos|catalogo|publicacoes|visao-geral-catalogo|assinaturas|vouchers|pagamentos|billing|seguranca|usuarios|interesses|product-interests|componentes|saude|auditoria|atividade-recente|controle-de-acessos|sessoes-ativas|suporte|administradores|papeis|sessoes|eventos-do-sistema|avisos-no-law|relatorios-de-auditoria');
+    ->where('page', 'painel|empresas|empresa|cobranca|reembolsos|conciliacao|produtos|modulos|modules|planos|catalogo|publicacoes|visao-geral-catalogo|assinaturas|vouchers|pagamentos|billing|seguranca|usuarios|interesses|product-interests|componentes|saude|auditoria|atividade-recente|controle-de-acessos|sessoes-ativas|suporte|administradores|papeis|sessoes|eventos-do-sistema|avisos-no-law|sugestoes-do-law|beta-do-law|relatorios-de-auditoria');
 Route::get('/produtos', fn () => response()->file(public_path('marketing/products/index.html')));
 Route::get('/produtos/fokus-styles', fn () => response()->file(public_path('marketing/products/fokus-styles.html')));
-Route::get('/produtos/fokus-law', fn () => response()->file(public_path('marketing/products/fokus-law.html')));
-Route::get('/produtos/fokus-law/planos', function () {
-    $html = file_get_contents(public_path('marketing/products/fokus-law-planos.html'));
-    abort_unless(is_string($html), 500);
+foreach (['/produtos/fokus-law' => 'fokus-law', '/produtos/fokus-law/planos' => 'fokus-law-planos'] as $path => $page) {
+    Route::get($path, function () use ($page) {
+        $html = file_get_contents(public_path("marketing/products/{$page}.html"));
+        abort_unless(is_string($html), 500);
 
-    return response(app(PublishedLawOffers::class)->inject($html), 200, [
-        'Content-Type' => 'text/html; charset=UTF-8',
-    ]);
-});
+        return response(app(PublishedLawOffers::class)->inject($html), 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+        ]);
+    });
+}
 Route::get('/produtos/fokus-law/sob-medida', fn () => response()->file(public_path('marketing/products/fokus-law-sob-medida.html')));
 Route::get('/contratar/fokus-law', fn () => response()->file(public_path('auth/contratar-fokus-law.html')));
 Route::get('/produtos/fokus-lead', fn () => response()->file(public_path('marketing/products/fokus-lead.html')));

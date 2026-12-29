@@ -33,6 +33,8 @@ import { correctCourtTimesOnce } from './court-time-correction.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
 import { deleteExpiredInternalNonces } from './internal-request-nonce.js';
 import { deleteEndedPlatformNotices } from './platform-notices.js';
+import { BetaReminder } from './law-beta.js';
+import { SuggestionSync } from './suggestions.js';
 import { MysqlLawSessionStore } from './mysql-session-store.js';
 import { createMysqlTenantScopedRepository, MysqlLawProfileStore, MysqlTenantContextResolver } from './tenancy.js';
 import { registerAuditContext } from './audit-log.js';
@@ -240,6 +242,14 @@ jobs.dailyInZones('prescription-notices', 6, 40, unitZones, (zone) => prescripti
 // Antes do resumo das 7h, para o aviso do dia seguir no e-mail da manhã.
 const idleNotices = new IdleNotifier(database, new AuthorizationService(database, cpfIdentitySecret));
 jobs.dailyInZones('idle-notices', 6, 45, unitZones, (zone) => idleNotices.runInZone(zone));
+// Lembrete quinzenal do período beta, antes do resumo do dia.
+const betaReminder = new BetaReminder(database);
+jobs.dailyInZones('beta-reminders', 6, 50, unitZones, (zone) => betaReminder.runInZone(zone));
+// Andamento das sugestões e unidades no beta: o Law busca no Cloud, que guarda as duas coisas.
+if (cloudService && oidcIssuer) {
+  const suggestionSync = new SuggestionSync(database, cloudService, oidcIssuer);
+  jobs.every('suggestion-sync', 5 * 60 * 1000, () => suggestionSync.run(), 10_000);
+}
 jobs.dailyInZones('notice-digest', 7, 0, unitZones, (zone) => noticeDispatcher.runDigest(zone));
 jobs.every('rate-limit-prune', 10 * 60 * 1000, () => pruneRateLimitBuckets(database));
 // Pessoa mestre (REI-842): sinal de documento parcial das linhas antigas, em lotes de 500 a cada 6 horas; sem linhas, não faz nada.

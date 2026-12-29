@@ -6,7 +6,7 @@
  * portalled overlays and release listeners before the next page is mounted.
  */
 (() => {
-    const ASSET_VERSION = "20261227-organizacao";
+    const ASSET_VERSION = "20261229-sugestoes";
     const ICON_BASE = "/backoffice/assets/icons/";
     const ICON_VERSION = "20260915-sidebar-icons-v2";
 
@@ -53,6 +53,8 @@
         { id: "company-record", route: "empresa", label: "Ficha da empresa", group: "clientes", parent: "companies", icon: "Small-Office-Tall-Building--Streamline-Ultimate.png", module: "/backoffice/assets/js/company-record-page.js", permission: "platform.companies.view", navigation: false, navigationExclusion: "Mostra uma empresa: abre pelo nome dela na lista de Empresas." },
         { id: "users", route: "usuarios", label: "Usuários", group: "clientes", icon: "Single-Man-Actions-Text--Streamline-Ultimate.png", module: "/backoffice/assets/js/users-page.js", permission: "platform.users.view", commands: [{ id: "novo-usuario", label: "Novo usuário", trigger: "#user-invite", keywords: "convidar pessoa conta", role: "superadministrador", permission: "platform.security.manage" }] },
         { id: "product-interests", route: "interesses", aliases: ["product-interests"], label: "Interessados", group: "clientes", icon: "Programming-User-Chat--Streamline-Ultimate.png", permission: "platform.product_interests.manage" },
+        { id: "law-suggestions", route: "sugestoes-do-law", label: "Sugestões do Law", group: "clientes", icon: "Common-File-Quill--Streamline-Ultimate.png", fragment: "suggestions", module: "/backoffice/assets/js/suggestions-page.js", permission: "platform.suggestions.manage", keywords: "feedback problema melhoria funcionalidade pedido triagem" },
+        { id: "law-beta", route: "beta-do-law", label: "Beta do Law", group: "clientes", icon: "Like-Ribbon-1--Streamline-Ultimate-Regular.png", fragment: "suggestions", module: "/backoffice/assets/js/suggestions-page.js", permission: "platform.suggestions.manage", keywords: "teste participante opinião gratuito", commands: [{ id: "incluir-no-beta", label: "Incluir empresa no beta do Law", trigger: "#beta-add", keywords: "participante teste novo" }] },
         { id: "billing-queue", route: "cobranca", label: "Fila de trabalho", group: "cobranca", icon: "Common-File-Edit--Streamline-Ultimate.png", module: "/backoffice/assets/js/billing-queue-page.js", permission: "platform.payments.view", keywords: "atraso inadimplente pendente vencido" },
         { id: "subscriptions", route: "assinaturas", label: "Assinaturas", group: "cobranca", icon: "Seo-Search--Streamline-Ultimate.png", module: "/backoffice/assets/js/subscriptions-page.js", permission: "platform.subscriptions.manage", commands: [{ id: "nova-assinatura", label: "Nova assinatura", trigger: "#subscription-create-open", keywords: "criar contrato checkout" }] },
         { id: "pagamentos", route: "pagamentos", aliases: ["billing"], label: "Pagamentos", group: "cobranca", icon: "Accounting-Coins--Streamline-Ultimate.png", module: "/backoffice/assets/js/payments-page.js", permission: "platform.payments.view" },

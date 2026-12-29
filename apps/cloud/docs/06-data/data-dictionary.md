@@ -45,6 +45,14 @@ Este arquivo deve descrever tabelas, colunas, tipos, obrigatoriedade e significa
 | law_notices | company_id | char(30) | Não | Empresa que vê o aviso; nulo vale para todas. |
 | law_notices | ends_at | datetime | Sim | Até quando o Law mostra o aviso. Encerrar antes grava aqui a hora do encerramento e preenche `ended_at`. |
 | law_notices | delivered_hash | char(64) | Não | Conteúdo que o Law confirmou por último. Diferente do atual, o envio é repetido. |
+| law_suggestions | request_id | char(36) | Sim | Identificador gerado pelo Law em cada envio; repetir o pedido não duplica a sugestão. |
+| law_suggestions | original_text | varchar(2000) | Sim | O que o autor escreveu. Só ele e a equipe leem. |
+| law_suggestions | public_text | varchar(1000) | Não | Texto da equipe, mostrado a todas as unidades quando `published_at` está preenchido. |
+| law_suggestions | status | varchar(20) | Sim | `recebida`, `em_analise`, `planejada`, `em_desenvolvimento`, `concluida`, `rejeitada` ou `repetida` (unida a `merged_into_id`). |
+| law_suggestions | revision | int | Sim | Sobe a cada mudança que o autor precisa saber; o Law avisa uma vez por revisão. |
+| law_suggestion_votes | voter_subject | char(30) | Sim | Quem marcou "também preciso". Uma linha por pessoa em cada sugestão; o autor não entra. |
+| law_beta_participants | ends_on | date | Sim | Último dia do período de teste. Encerrar antes preenche `ended_at`. |
+| law_beta_checkins | rating | varchar(16) | Sim | Opinião do participante: `ajudando`, `pode_melhorar` ou `atrapalhando`. |
 | platform_admin_sessions | session_hash | string | Sim | SHA-256 do id da sessão; o id em si nunca é guardado nem exposto. |
 | platform_admin_sessions | last_seen_at | timestamp | Sim | Última atividade, anotada no máximo uma vez por minuto. Sem atividade pelo tempo de vida da sessão, ela deixa de constar como aberta. |
 | platform_admin_sessions | end_reason | enum | Não | Como terminou: `saida` (a própria pessoa saiu), `encerrada` (outro administrador a encerrou, em `ended_by_platform_admin_id`) ou `revogada` (bloqueio, desativação, troca de papel, de e-mail ou do autenticador). |

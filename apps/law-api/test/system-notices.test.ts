@@ -10,7 +10,7 @@ import { NoticeDispatcher, NoticeService, noticeDigest, noticeMessage } from '..
 // REI-840: central de avisos. Um banco em memória responde só às consultas deste módulo.
 type Notice = {
   id: string; organizationId: string; unitId: string; issuer: string; subject: string; type: string; dedupeKey: string;
-  title: string; link: string | null; processId: string | null; createdAt: Date; readAt: Date | null;
+  title: string; link: string | null; processId: string | null; createdAt: Date; readAt: Date | null; dismissedAt?: Date;
 };
 type Contact = { issuer: string; subject: string; channel: MessageChannel; address: string };
 
@@ -44,12 +44,19 @@ function fakeDatabase(options: { contacts?: Contact[]; processes?: Array<{ proce
     if (text.startsWith('SELECT notice_id AS id')) {
       const [, , issuer, subject] = params as string[];
       return [notices.filter((notice) => notice.issuer === issuer && notice.subject === subject
-        && (!text.includes('read_at IS NULL') || !notice.readAt)).map(view), undefined];
+        && (!text.includes('read_at IS NULL') || !notice.readAt) && (!text.includes('dismissed_at IS NULL') || !notice.dismissedAt)).map(view), undefined];
     }
     if (text.startsWith('UPDATE law_system_notices SET read_at')) {
       const [, , issuer, subject, ...ids] = params as string[];
       for (const notice of notices) {
         if (notice.issuer === issuer && notice.subject === subject && (!ids.length || ids.includes(notice.id))) notice.readAt = new Date();
+      }
+      return [{ affectedRows: 1 }, undefined];
+    }
+    if (text.startsWith('UPDATE law_system_notices SET dismissed_at')) {
+      const [, , issuer, subject, ...ids] = params as string[];
+      for (const notice of notices) {
+        if (notice.issuer === issuer && notice.subject === subject && ids.includes(notice.id)) { notice.dismissedAt = new Date(); notice.readAt ??= new Date(); }
       }
       return [{ affectedRows: 1 }, undefined];
     }
@@ -84,6 +91,7 @@ function fakeDatabase(options: { contacts?: Contact[]; processes?: Array<{ proce
     if (text.includes('FROM law_units')) return [[{ organizationId: ORG, unitId: UNIT, timeZone: options.zone ?? 'America/Bahia' }], undefined];
     if (text.startsWith('SELECT issuer, subject FROM law_user_unit_assignments')) return [[ana, bia], undefined];
     if (text.includes('FROM law_work_spaces')) return [[], undefined];
+    if (text.includes('FROM law_beta_units')) return [[], undefined];
     throw new Error(`consulta inesperada: ${text.slice(0, 120)}`);
   };
   return { pool: { execute } as unknown as Pool, notices, preferences, deliveries };
@@ -183,6 +191,25 @@ describe('central de avisos (REI-840)', () => {
     expect(bell.notices.map((notice) => notice.type)).toEqual(['permission_changed']);
     await service.markRead(sessionOf(ana), null);
     expect((await service.bell(sessionOf(ana))).unread).toBe(0);
+  });
+
+  it('aviso removido sai só do sino de quem removeu, não vai mais para os canais e não volta', async () => {
+    const db = fakeDatabase({ contacts: [{ ...ana, channel: 'telegram', address: '@ana' }, { ...bia, channel: 'telegram', address: '@bia' }] });
+    const authorization = authorizationFor({ ana: snapshot('server', []), bia: snapshot('server', []) });
+    const event = { type: 'permission_changed' as const, organizationId: ORG, unitId: UNIT, recipients: [ana, bia], title: 'Seus perfis mudaram.', dedupeKey: 'perm1' };
+    await emit(db.pool, event);
+    const service = new NoticeService(db.pool, authorization);
+    const [fromAna] = (await service.bell(sessionOf(ana))).notices;
+    // O aviso de outra pessoa não é removido, mesmo com o identificador certo.
+    await service.dismiss(sessionOf(bia), [fromAna!.id]);
+    expect((await service.bell(sessionOf(ana))).notices).toHaveLength(1);
+    await service.dismiss(sessionOf(ana), [fromAna!.id]);
+    expect(await service.bell(sessionOf(ana))).toMatchObject({ unread: 0, notices: [] });
+    expect((await service.bell(sessionOf(bia))).notices).toHaveLength(1);
+    expect(await emit(db.pool, event)).toBe(0);
+    const telegram = recordingAdapter('telegram');
+    await new NoticeDispatcher(db.pool, authorization, { telegram: telegram.adapter }).runImmediate();
+    expect(telegram.sent.map((message) => message.to)).toEqual(['@bia']);
   });
 
   it('entrega o aviso do Cloud para a faixa, sem contar como não lido', async () => {

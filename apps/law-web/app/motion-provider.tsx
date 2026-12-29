@@ -3,7 +3,13 @@
 import { LazyMotion, MotionConfig } from 'motion/react';
 import type { ReactNode } from 'react';
 
-const loadFeatures = () => import('./motion-features').then((features) => features.default);
+/** Marca posta no <html> quando o motor de animação termina de carregar. Antes disso, `m.*` aparece pronto, sem animar. */
+export const MOTION_READY_ATTRIBUTE = 'data-motion';
+
+const loadFeatures = () => import('./motion-features').then((features) => {
+  document.documentElement.setAttribute(MOTION_READY_ATTRIBUTE, 'ready');
+  return features.default;
+});
 
 /**
  * Motion for the whole app. `strict` makes a stray `motion.*` (which would pull the whole engine into the first
