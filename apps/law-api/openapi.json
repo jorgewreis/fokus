@@ -123,6 +123,7 @@
                         "process.create",
                         "process.catalog.manage",
                         "process.alerts.manage",
+                        "process.prescription.review",
                         "person.delete",
                         "person.document.reveal",
                         "person.merge",
@@ -307,7 +308,7 @@
                 "properties": {
                   "overrides": {
                     "type": "array",
-                    "maxItems": 26,
+                    "maxItems": 27,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -330,6 +331,7 @@
                             "process.create",
                             "process.catalog.manage",
                             "process.alerts.manage",
+                            "process.prescription.review",
                             "person.delete",
                             "person.document.reveal",
                             "person.merge",
@@ -480,6 +482,7 @@
                         "process.create",
                         "process.catalog.manage",
                         "process.alerts.manage",
+                        "process.prescription.review",
                         "person.delete",
                         "person.document.reveal",
                         "person.merge",
@@ -32520,7 +32523,7 @@
                 "properties": {
                   "preferences": {
                     "type": "array",
-                    "maxItems": 30,
+                    "maxItems": 33,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -32542,6 +32545,7 @@
                             "access_lifecycle",
                             "test",
                             "prescription",
+                            "idle_process",
                             "tasks"
                           ]
                         },
@@ -34326,7 +34330,9 @@
                               "basis",
                               "level",
                               "mark",
-                              "pause"
+                              "pause",
+                              "movementOn",
+                              "movementDays"
                             ],
                             "properties": {
                               "state": {
@@ -34401,6 +34407,20 @@
                                   "appeal",
                                   null
                                 ]
+                              },
+                              "movementOn": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "format": "date"
+                              },
+                              "movementDays": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 0
                               }
                             }
                           },
@@ -34916,6 +34936,29 @@
                           "minimum": 0
                         },
                         "unknown": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "idlePauses": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "suspended",
+                        "appeal",
+                        "archived"
+                      ],
+                      "properties": {
+                        "suspended": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "appeal": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "archived": {
                           "type": "integer",
                           "minimum": 0
                         }
@@ -35982,6 +36025,18 @@
             "name": "cnj",
             "required": true
           }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/processes/idle-report": {
+      "get": {
+        "tags": [
+          "Processos"
         ],
         "responses": {
           "200": {
@@ -45882,6 +45937,8 @@
                           "name",
                           "url",
                           "checkedAt",
+                          "attemptedAt",
+                          "failure",
                           "failing"
                         ],
                         "properties": {
@@ -45906,6 +45963,28 @@
                               {
                                 "type": "string",
                                 "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "attemptedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "failure": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 160
                               },
                               {
                                 "type": "null"
@@ -46234,6 +46313,8 @@
                           "name",
                           "url",
                           "checkedAt",
+                          "attemptedAt",
+                          "failure",
                           "failing"
                         ],
                         "properties": {
@@ -46258,6 +46339,28 @@
                               {
                                 "type": "string",
                                 "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "attemptedAt": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "failure": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 160
                               },
                               {
                                 "type": "null"
@@ -46445,6 +46548,35 @@
                           }
                         }
                       }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/penal-watch/check": {
+      "post": {
+        "tags": [
+          "Processos"
+        ],
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "requestedAt"
+                  ],
+                  "properties": {
+                    "requestedAt": {
+                      "type": "string",
+                      "format": "date-time"
                     }
                   }
                 }

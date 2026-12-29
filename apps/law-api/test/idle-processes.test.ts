@@ -5,7 +5,9 @@ import type { Pool } from 'mysql2/promise';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DEFAULT_ALERT_LIMITS, registerAlertLimitRoutes } from '../src/alert-limits.js';
 import type { AuthorizationSnapshot } from '../src/authorization.js';
-import { countIdle, idleLevel, idleOf, matchesIdle, movementTreeOf, registerJudicialActRoute, type IdleEntry, type IdleSource } from '../src/idle-processes.js';
+import { weekOf, idleSummaryTitle } from '../src/idle-notices.js';
+import { countIdle, countPauses, idleLevel, idleOf, matchesIdle, movementTreeOf, registerJudicialActRoute, type IdleEntry, type IdleSource } from '../src/idle-processes.js';
+import { idleLevelText, idleReportSummary, registerIdleReportRoute, renderIdleReport } from '../src/idle-report.js';
 import { ProcessListService, summarizeProcesses } from '../src/processes.js';
 import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.js';
 
@@ -25,7 +27,7 @@ const idle = (entries: IdleEntry[], more: Partial<IdleSource> = {}) => idleOf({ 
 describe('processos parados: último ato do juiz', () => {
   it('conta do último despacho, decisão ou sentença, reconhecidos pelo código do CNJ, e ignora atos da secretaria', () => {
     expect(idle([entry(5, 'Petição', 85), entry(10, 'Conclusão', 51), entry(72, 'Mero expediente', 11010), entry(200, 'Procedência', 219)]))
-      .toEqual({ state: 'counted', days: 72, since: daysAgo(72), act: 'Mero expediente', basis: 'datajud', level: 'attention', mark: 60, pause: null });
+      .toEqual({ state: 'counted', days: 72, since: daysAgo(72), act: 'Mero expediente', basis: 'datajud', level: 'attention', mark: 60, pause: null, movementOn: daysAgo(5), movementDays: 5 });
   });
   it('sem código, usa o título, e não confunde a peça da secretaria que cita o ato', () => {
     expect(idle([entry(3, 'Conclusos para despacho'), entry(4, 'Juntada de decisão'), entry(5, 'Publicada a sentença'), entry(65, 'Proferida decisão')])).toMatchObject({ days: 65, level: 'attention' });
@@ -34,7 +36,7 @@ describe('processos parados: último ato do juiz', () => {
     expect(idle([entry(20, 'Petição', 85), entry(130, 'Distribuição')])).toMatchObject({ days: 130, basis: 'first_movement', act: null, level: 'official' });
   });
   it('sem informação alguma, o estado é desconhecido, nunca em dia', () => {
-    expect(idle([])).toEqual({ state: 'unknown', days: null, since: null, act: null, basis: null, level: null, mark: null, pause: null });
+    expect(idle([])).toEqual({ state: 'unknown', days: null, since: null, act: null, basis: null, level: null, mark: null, pause: null, movementOn: null, movementDays: null });
     expect(idle([{ date: null, title: 'Despacho' }]).state).toBe('unknown');
   });
   it('o ato registrado pela unidade vale quando é o mais recente', () => {
@@ -81,6 +83,37 @@ describe('processos parados: faixas', () => {
     const items = [idle([entry(70, 'Decisão', 3)]), idle([entry(95, 'Decisão', 3)]), idle([entry(105, 'Decisão', 3)]), idle([entry(130, 'Decisão', 3)]), idle([]), idle([entry(1, 'Arquivamento')])];
     expect(countIdle(items)).toEqual({ attention: 4, near: 1, over: 2, official: 1, paused: 1, unknown: 1 });
     expect(matchesIdle(items[2]!, 'near')).toBe(false);
+  });
+  it('os pausados são contados pelo motivo, e o último andamento vale mesmo sem ato do juiz', () => {
+    const items = [idle([entry(1, 'Arquivamento')]), idle([entry(5, 'Remetidos os autos em grau de recurso ao Tribunal')]), idle([entry(95, 'Decisão', 3)], { manualSituation: 'Suspenso' }), idle([entry(95, 'Decisão', 3)])];
+    expect(countPauses(items)).toEqual({ suspended: 1, appeal: 1, archived: 1 });
+    expect(idle([entry(3, 'Petição', 85), entry(130, 'Distribuição')])).toMatchObject({ days: 130, movementOn: daysAgo(3), movementDays: 3 });
+    expect(idle([], { manualAct: { on: daysAgo(70), kind: 'order' } })).toMatchObject({ days: 70, movementOn: null, movementDays: null });
+  });
+});
+
+describe('processos parados: avisos e relatório', () => {
+  const counts = { attention: 12, near: 3, over: 2, official: 1, paused: 4, unknown: 5 };
+  it('o resumo da semana diz as contagens e omite a faixa vazia', () => {
+    expect(idleSummaryTitle(counts, DEFAULT_ALERT_LIMITS)).toBe('Processos sem ato do juiz: 12 há mais de 60 dias, 3 perto de 100, 2 há mais de 100 e 1 há mais de 120. Veja a relação.');
+    expect(idleSummaryTitle({ ...counts, attention: 1, near: 0, over: 0, official: 0 }, DEFAULT_ALERT_LIMITS)).toBe('Processos sem ato do juiz: 1 há mais de 60 dias. Veja a relação.');
+  });
+  it('a semana começa na segunda-feira', () => {
+    expect(['2026-12-28', '2026-12-30', '2027-01-03', '2027-01-04'].map(weekOf)).toEqual(['2026-12-28', '2026-12-28', '2026-12-28', '2027-01-04']);
+  });
+  it('o relatório diz as contagens, o que ficou fora e a faixa de cada processo', async () => {
+    const pauses = { suspended: 2, appeal: 1, archived: 1 };
+    expect(idleReportSummary({ counts, limits: DEFAULT_ALERT_LIMITS, pauses })).toEqual([
+      'Mais de 60 dias: 12. Perto de 100 dias: 3. Mais de 100 dias: 2. Mais de 120 dias: 1.',
+      'Cada contagem de "mais de" inclui as faixas seguintes. Fora da contagem, por estarem pausados, suspensos: 2; em grau de recurso: 1; arquivados: 1. Sem informação de andamento: 5.',
+    ]);
+    expect([95, 105, 130, 10].map((days) => idleLevelText(idle([entry(days, 'Decisão', 3)])))).toEqual(['Perto de 100 dias', 'Mais de 100 dias', 'Mais de 120 dias', '—']);
+    const rows = Array.from({ length: 80 }, (_, index) => ({ cnj: `000${String(index).padStart(4, '0')}-00.2026.8.05.0001`, className: 'Ação Penal - Procedimento Ordinário', sector: { id: 's', name: 'Gabinete' }, idle: idle([entry(70 + index, 'Decisão', 3)]) }));
+    const pdf = await renderIdleReport({ unitName: 'Unidade Sintética', letterhead: ['Tribunal Fictício', 'Vara Sintética'], today, limits: DEFAULT_ALERT_LIMITS, counts, pauses, rows: rows as never, truncated: false, preparedAt: new Date('2026-12-28T15:00:00Z'), timeZone: 'America/Bahia' });
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pdf.toString('latin1').match(/\/Type \/Page\b/g)!.length).toBeGreaterThan(2);
+    const empty = await renderIdleReport({ unitName: 'Unidade Sintética', letterhead: [], today, limits: DEFAULT_ALERT_LIMITS, counts: { ...counts, attention: 0 }, pauses, rows: [], truncated: false, preparedAt: new Date(), timeZone: 'America/Bahia' });
+    expect(empty.subarray(0, 5).toString()).toBe('%PDF-');
   });
 });
 
@@ -166,6 +199,28 @@ describe('rotas', () => {
     expect(writes(db.calls)).toEqual([]);
     expect(await put('existe', { on: '2026-12-01', kind: 'order' })).toBe(204);
     expect(writes(db.calls).map((call) => call.sql.match(/law_\w+/)![0])).toEqual(['law_process_judicial_acts', 'law_audit_events']);
+  });
+  it('o relatório em PDF exige leitura de processos, usa a fila do próprio perfil e fica na auditoria sem dados de processo', async () => {
+    const asked: unknown[] = [];
+    const lists = { summary: async () => ({ idle: { attention: 1, near: 0, over: 1, official: 0, paused: 0, unknown: 0 }, idlePauses: { suspended: 0, appeal: 0, archived: 0 } }),
+      list: async (_session: unknown, role: string, options: object) => { asked.push({ role, ...options }); return { processes: [{ cnj: '0000001-00.2026.8.05.0001', className: null, sector: null, idle: idle([entry(105, 'Decisão', 3)]) }], total: 1, page: 1, pageSize: 2000 }; } };
+    const report = async (permissions: AuthorizationSnapshot['permissions']) => {
+      app = buildRouteTestApp({ session, authorization: syntheticAuthorization(permissions, { role: 'lead', roles: ['lead'], moduleEnabled: true }) });
+      const db = fakePool((sql) => (sql.includes('FROM law_units AS u') ? [{ name: 'Unidade Sintética', court: null, division: null, comarca: null, address: null, contact: null, email: null }] : undefined));
+      registerIdleReportRoute(app, db.pool, lists as never);
+      await app.ready();
+      return { db, response: await app.inject({ method: 'GET', url: '/processes/idle-report' }) };
+    };
+    expect((await report(['work.read'])).response.statusCode).toBe(403);
+    await app.close();
+    const { db, response } = await report(['process.read']);
+    expect(response.statusCode).toBe(200);
+    expect(response.headers['content-type']).toBe('application/pdf'); expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.headers['content-disposition']).toMatch(/^inline; filename="processos-parados-\d{4}-\d{2}-\d{2}\.pdf"$/);
+    expect(response.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(asked).toEqual([{ role: 'lead', idle: 'attention', limit: 2000 }]);
+    const audit = db.calls.find((call) => call.sql.includes('INTO law_audit_events'))!;
+    expect(audit.values[5]).toBe('process.idle_report.exported'); expect(String(audit.values[8])).not.toContain('0000001');
   });
   it('quem não cadastra processo não registra o ato', async () => {
     await build(['process.read']);

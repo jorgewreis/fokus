@@ -4,7 +4,7 @@ import { SectorMoveService } from './sector-moves.js';
 import { readAlertLimits } from './alert-limits.js';
 import { unitPrescriptions } from './charge-records.js';
 import { comparePrescriptions, countPrescriptions, prescriptionGroup } from './prescription.js';
-import { countIdle, idleOf, loadMovementTree, matchesIdle, type IdleContext, type IdleEntry } from './idle-processes.js';
+import { countIdle, countPauses, idleOf, loadMovementTree, matchesIdle, type IdleContext, type IdleEntry } from './idle-processes.js';
 import {
   isValidCnjNumber,
   isLawProcessRegistration,
@@ -503,6 +503,15 @@ export async function idlesOf(pool: Pool, tenant: { organizationId: string; unit
   return new Map(rows.map((row) => [row.processId, processIdle(row, context)]));
 }
 
+/** O tempo parado de todos os processos da unidade, para os avisos. Não filtra sigilo: quem lê é a rotina, e o aviso de processo só chega a quem o lê. */
+export async function unitIdles(pool: Pool, tenant: { organizationId: string; unitId: string }, now = new Date()): Promise<{ context: IdleContext; items: Array<{ processId: string; cnj: string; idle: LawProcessIdle }> }> {
+  const [[rows], context] = await Promise.all([pool.execute<Array<RowDataPacket & { processId: string; cnjDigits: string; manualSituation: string | null; datajudEntries: unknown } & JudicialActColumns>>(`
+    SELECT p.process_id AS processId, p.cnj_digits AS cnjDigits, p.manual_situation AS manualSituation, (SELECT c.result_entries FROM law_court_consultations c WHERE c.organization_id = p.organization_id
+      AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud' AND c.status = 'done') AS datajudEntries, ${JUDICIAL_ACT_SQL}
+    FROM law_processes p ${JUDICIAL_ACT_JOIN} WHERE p.organization_id = ? AND p.unit_id = ?`, [tenant.organizationId, tenant.unitId]), idleContext(pool, tenant, now)]);
+  return { context, items: rows.map((row) => ({ processId: row.processId, cnj: formatCnjNumber(row.cnjDigits), idle: processIdle(row, context) })) };
+}
+
 /** Linha mínima do painel: o que basta para contar, sem os dados de cada processo. */
 export type SummaryRow = {
   processId?: string;
@@ -565,7 +574,7 @@ export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filte
     recent,
     situations: ranked(situations),
     classes: ranked(classes),
-    ...(idle ? { idle: countIdle(idles) } : {}),
+    ...(idle ? { idle: countIdle(idles), idlePauses: countPauses(idles) } : {}),
     ...(prescriptions ? { prescription: countPrescriptions(tracked) } : {}),
     generatedAt: now.toISOString(),
   };

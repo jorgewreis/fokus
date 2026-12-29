@@ -315,7 +315,13 @@ export interface LawProcessIdle {
   level: LawIdleLevel | null;
   mark: number | null;
   pause: 'suspended' | 'archived' | 'appeal' | null;
+  /** Último andamento de qualquer tipo no DataJud, e há quantos dias. */
+  movementOn: string | null;
+  movementDays: number | null;
 }
+export type LawIdlePause = 'suspended' | 'appeal' | 'archived';
+export declare const LAW_IDLE_PAUSES: readonly LawIdlePause[];
+export declare const LAW_IDLE_PAUSE_LABELS: Record<LawIdlePause, string>;
 export declare const lawProcessIdleSchema: Record<string, unknown>;
 
 /** Imputações do réu e prescrição. */
@@ -376,9 +382,10 @@ export interface LawPenalChangeProvision { code: string; name: string; device: s
 export interface LawPenalChange {
   id: string; law: string; url: string; article: string; kind: LawPenalChangeKind; before: string | null; after: string | null; detectedAt: string; decision: 'applied' | 'dismissed' | null; provisions: LawPenalChangeProvision[];
 }
-export interface LawPenalWatch { canDecide: boolean; sources: { code: string; name: string; url: string; checkedAt: string | null; failing: boolean }[]; changes: LawPenalChange[] }
+export interface LawPenalWatch { canDecide: boolean; sources: { code: string; name: string; url: string; checkedAt: string | null; attemptedAt: string | null; failure: string | null; failing: boolean }[]; changes: LawPenalChange[] }
 export interface LawPenalDecision { decision: 'applied' | 'dismissed'; effectiveOn: string | null; by: string | null; versions: { code: string; name: string; minDays: number; maxDays: number }[] }
 export declare const lawPenalWatchSchema: Record<string, unknown>;
+export declare const lawPenalWatchCheckSchema: Record<string, unknown>;
 export declare const lawPenalDecisionSchema: Record<string, unknown>;
 export interface LawChargeInput {
   provisionCode: string | null; crime: string | null; device: string | null; manualMaxDays: number | null;
@@ -480,6 +487,8 @@ export interface LawProcessSummary {
   classes: LawProcessSummaryCount[];
   /** Processos parados por faixa; `attention`, `over` e `official` são cumulativos. */
   idle?: Record<LawIdleFilter, number>;
+  /** Os pausados, pelo motivo. */
+  idlePauses?: Record<LawIdlePause, number>;
   prescription?: Record<LawPrescriptionFilter, number>;
   generatedAt: string;
 }
@@ -1835,7 +1844,7 @@ export type LawPermissionId =
   | 'process.read' | 'process.create' | 'person.read' | 'person.manage' | 'profiles.read' | 'profiles.manage'
   | 'unit.policies.manage' | 'substitutes.manage' | 'process.inclusions.manage' | 'audit.read' | 'agenda.manage'
   | 'absences.manage' | 'subscription.read' | 'members.invite' | 'process.catalog.manage' | 'person.delete'
-  | 'person.document.reveal' | 'person.merge' | 'work.control_report.approve' | 'process.alerts.manage';
+  | 'person.document.reveal' | 'person.merge' | 'work.control_report.approve' | 'process.alerts.manage' | 'process.prescription.review';
 export type LawPermissionGroupId = 'work' | 'governance' | 'agenda';
 export interface LawPermissionCatalogEntry { id: LawPermissionId; label: string; group: LawPermissionGroupId | null }
 export declare const LAW_PERMISSION_CATALOG: readonly LawPermissionCatalogEntry[];
@@ -1900,7 +1909,7 @@ export type LawBondType = 'effective' | 'commissioned' | 'intern' | 'resident' |
 export declare const LAW_BOND_TYPES: readonly LawBondType[];
 export declare const LAW_TEMPORARY_BOND_TYPES: readonly LawBondType[];
 export declare const LAW_BOND_TYPE_LABELS: Readonly<Record<LawBondType, string>>;
-export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'control_report' | 'access_lifecycle' | 'test' | 'prescription';
+export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'control_report' | 'access_lifecycle' | 'test' | 'prescription' | 'idle_process';
 export type LawNoticePreferenceType = LawSystemNoticeType | 'tasks';
 export type LawNoticeChannel = 'email' | 'telegram' | 'whatsapp';
 export type LawNoticeFrequency = 'immediate' | 'digest' | 'off';

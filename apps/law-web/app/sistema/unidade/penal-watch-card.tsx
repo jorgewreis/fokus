@@ -8,18 +8,25 @@ import { formatCourtDate, formatCourtMoment, todayInCourt } from '../../../lib/d
 import { LawApiError, lawSend } from '../../../lib/law-api';
 import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey } from '../../../lib/law-query';
 import { PenaltyField } from '../../processes/penalty-field';
-import { decisionOf, draftOf, lawCitedIn, rangeText } from './penal-watch-model';
+import { checkState, decisionOf, draftOf, lawCitedIn, rangeText, sourceFailed } from './penal-watch-model';
 import './penal-watch.css';
 
 const PATH = '/penal-watch';
+const CHECK_EVERY_MS = 4_000;
+const CHECK_FOR_MS = 3 * 60_000;
 const dismissed: LawPenalDecision = { decision: 'dismissed', effectiveOn: null, by: null, versions: [] };
 
 /** Leis penais acompanhadas (28/12/2026): o sistema lê o Planalto todo dia e propõe a pena nova; nada muda sem a confirmação daqui. */
 export function PenalWatchCard() {
-  const query = useQuery(lawQuery<LawPenalWatch>(PATH));
+  // Depois de "Verificar agora", a tela relê a cada 4 s até todas as leis terem sido tentadas, ou por 3 minutos.
+  const [check, setCheck] = useState<{ requestedAt: string; until: number } | null>(null);
+  const query = useQuery({ ...lawQuery<LawPenalWatch>(PATH),
+    // A hora da última tentativa de leitura da tela, com ou sem sucesso: se a consulta passar a falhar, a espera também termina.
+    refetchInterval: (current) => (check && current.state.data && checkState(current.state.data.sources, check, Math.max(current.state.dataUpdatedAt, current.state.errorUpdatedAt)).running ? CHECK_EVERY_MS : false) });
   const [notice, setNotice] = useState('');
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
+  const [checkError, setCheckError] = useState('');
   const data = query.data;
 
   async function decide(change: LawPenalChange, body: LawPenalDecision) {
@@ -36,7 +43,21 @@ export function PenalWatchCard() {
     } finally { setSaving(false); }
   }
 
+  async function verify() {
+    if (checking?.running) return;
+    setNotice(''); setCheckError('');
+    try {
+      const { requestedAt } = await (await lawSend('POST', `${PATH}/check`)).json() as { requestedAt: string };
+      setCheck({ requestedAt, until: Date.now() + CHECK_FOR_MS });
+      void query.refetch();
+    } catch (failure) {
+      setCheckError(failure instanceof LawApiError && failure.code === 'penal_watch_recent' ? 'As leis foram lidas há menos de cinco minutos. Aguarde um pouco para pedir de novo.' : 'Não foi possível pedir a leitura agora.');
+    }
+  }
+  const checking = check && data ? checkState(data.sources, check, Math.max(query.dataUpdatedAt, query.errorUpdatedAt)) : null;
+
   const pending = data?.changes.filter((change) => change.decision === null) ?? [];
+  const failed = data?.sources.filter(sourceFailed) ?? [];
   const decided = data?.changes.filter((change) => change.decision !== null) ?? [];
   const failing = data?.sources.filter((source) => source.failing) ?? [];
   return (
@@ -56,9 +77,19 @@ export function PenalWatchCard() {
             ))}</ul>
           </details>
         )}
-        <details className="un-law"><summary>Última leitura de cada lei</summary>
-          <ul>{data.sources.map((source) => <li key={source.code}><a href={source.url} target="_blank" rel="noreferrer">{source.name}</a>: {source.checkedAt ? formatCourtMoment(source.checkedAt) : 'ainda não lida'}</li>)}</ul>
+        <details className="un-law" open={failed.length > 0 || checking !== null}><summary>Última leitura de cada lei{failed.length > 0 && ` (${failed.length === 1 ? '1 com falha' : `${failed.length} com falha`})`}</summary>
+          <ul>{data.sources.map((source) => (
+            <li key={source.code}><a href={source.url} target="_blank" rel="noreferrer">{source.name}</a>: {source.checkedAt ? `lida em ${formatCourtMoment(source.checkedAt)}` : 'ainda não lida'}
+              {sourceFailed(source) && <span className="un-law-fail">. A tentativa de {formatCourtMoment(source.attemptedAt!)} falhou: {source.failure}</span>}</li>
+          ))}</ul>
         </details>
+        {data.canDecide && (
+          <div className="un-law-check">
+            <button type="button" className="fs-btn act-retry act-sm" disabled={checking?.running ?? false} onClick={() => void verify()}>{checking?.running ? 'Verificando…' : 'Verificar agora'}</button>
+            <span role="status">{checking?.text ?? ''}{checking?.running && query.isError && ' A tela não está conseguindo acompanhar; a leitura segue no servidor.'}</span>
+            {checkError && <span className="panel-error" role="alert">{checkError}</span>}
+          </div>
+        )}
       </>}
     </section>
   );

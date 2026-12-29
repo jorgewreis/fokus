@@ -276,8 +276,8 @@ export function registerChargeRoutes(app: FastifyInstance, pool: Pool, find: Fin
     const { status, body } = await run(request, request.params.cnj, (session, id) => service.update(session, id, request.params.chargeId, request.body));
     return reply.code(status).send(body);
   });
-  // Quem confere é quem responde pelos prazos: chefia e magistrada.
-  app.post<{ Params: { cnj: string; chargeId: string }; Body: LawChargeReview }>(`${charges}/:chargeId/review`, { schema: { params: paramsOf('chargeId'), body: lawChargeReviewSchema, response }, config: { permission: ['process.read', 'person.read', 'process.alerts.manage'] } }, async (request, reply) => {
+  // Quem confere é definido no perfil (Jorge, 28/12/2026): por padrão a magistrada, e o perfil do gabinete que receber a permissão.
+  app.post<{ Params: { cnj: string; chargeId: string }; Body: LawChargeReview }>(`${charges}/:chargeId/review`, { schema: { params: paramsOf('chargeId'), body: lawChargeReviewSchema, response }, config: { permission: ['process.read', 'person.read', 'process.prescription.review'] } }, async (request, reply) => {
     const { status, body } = await run(request, request.params.cnj, (session, id) => service.review(session, id, request.params.chargeId, request.body.fingerprint));
     return reply.code(status).send(body);
   });

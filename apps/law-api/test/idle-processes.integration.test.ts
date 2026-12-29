@@ -3,10 +3,12 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { changeAlertLimits, DEFAULT_ALERT_LIMITS, readAlertLimits } from '../src/alert-limits.js';
 import { createLawDatabase } from '../src/database.js';
+import { AuthorizationService } from '../src/authorization.js';
+import { IdleNotifier } from '../src/idle-notices.js';
 import { JudicialActDateError, loadMovementTree, recordJudicialAct } from '../src/idle-processes.js';
 import { ProcessListService, ProcessService } from '../src/processes.js';
 import { unitToday } from '../src/unit-calendar.js';
-import { addCivilDays } from '../src/unit-time-zone.js';
+import { addCivilDays, unitTimeZones } from '../src/unit-time-zone.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
 if (enabled && (process.env.LAW_DATABASE_HOST !== '127.0.0.1'
@@ -86,5 +88,33 @@ integration('processos parados e prazos dos alertas', { timeout: 60_000 }, () =>
     expect(await readAlertLimits(pool, tenant)).toEqual(DEFAULT_ALERT_LIMITS);
     const [rows] = await pool.execute<RowDataPacket[]>('SELECT 1 FROM law_unit_alert_limits');
     expect(rows).toHaveLength(0);
+  });
+
+  it('o resumo separa os pausados pelo motivo e traz o último andamento de cada processo', async () => {
+    expect((await lists.summary(lead, 'lead')).idlePauses).toMatchObject({ suspended: 1 });
+    const item = (await lists.list(lead, 'lead', { limit: 50, idle: 'over' })).processes.find((process) => process.cnj === old)!;
+    expect(item.idle).toMatchObject({ days: 130, movementOn: addCivilDays(today, -3), movementDays: 3 });
+  });
+
+  it('avisa quem define os prazos quando o processo passa do limite, e manda o resumo uma vez por semana', async () => {
+    // `old` passou de 120 há dez dias e `secret`, de 100 há cinco: fora da janela. Só o que acabou de passar gera aviso próprio.
+    const crossed = syntheticCnj('9800105');
+    ids[crossed] = (await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: crossed, confidentialityLevel: 0 })).process.id;
+    await consulted(crossed, [{ date: addCivilDays(today, -102), code: 3, title: 'Decisão' }]);
+    await recordJudicialAct(pool, lead, ids[secret]!, { on: addCivilDays(today, -121), kind: 'decision' });
+    const notifier = new IdleNotifier(pool, new AuthorizationService(pool, 'sem-cpf-neste-teste')); const zone = await unitTimeZones(pool).zoneOf(tenant);
+    expect(await notifier.runInZone(zone)).toBeGreaterThanOrEqual(3);
+    expect(await notifier.runInZone(zone)).toBe(0);
+    const [rows] = await pool.execute<Array<RowDataPacket & { title: string; processId: string | null; subject: string; link: string }>>("SELECT title, process_id AS processId, recipient_subject AS subject, link FROM law_system_notices WHERE notice_type = 'idle_process'");
+    expect(rows.map((row) => row.subject)).not.toContain('server-synthetic');
+    expect(new Set(rows.map((row) => row.processId))).toEqual(new Set([ids[crossed], ids[secret], null]));
+    const mine = rows.filter((row) => row.subject === 'lead-synthetic');
+    expect(mine.find((row) => row.processId === ids[crossed])).toMatchObject({ title: 'Um processo passou de 100 dias sem despacho, decisão ou sentença.', link: `/processos/${crossed}` });
+    expect(mine.find((row) => row.processId === ids[secret])!.title).toBe('Um processo passou de 120 dias sem despacho, decisão ou sentença.');
+    const summary = mine.find((row) => row.processId === null)!;
+    expect(summary.title).toMatch(/^Processos sem ato do juiz: \d+ há mais de 60 dias, 1 perto de 100, \d+ há mais de 100 e 2 há mais de 120\. Veja a relação\.$/);
+    expect(summary.link).toBe('/processos/acervo?parado=attention');
+    // Na semana seguinte, o resumo sai de novo; o aviso do processo, não.
+    expect(await notifier.runInZone(zone, new Date(Date.now() + 7 * 86_400_000))).toBeGreaterThanOrEqual(1);
   });
 });

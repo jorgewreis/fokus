@@ -324,7 +324,7 @@ export const LAW_IDLE_LEVELS = Object.freeze(['attention', 'near', 'over', 'offi
 /** Filtro do Acervo. `attention`, `over` e `official` somam as faixas mais graves; `near` é só a faixa perto do limite. */
 export const LAW_IDLE_FILTERS = Object.freeze([...LAW_IDLE_LEVELS, 'paused', 'unknown']);
 export const lawProcessIdleSchema = {
-  type: 'object', additionalProperties: false, required: ['state', 'days', 'since', 'act', 'basis', 'level', 'mark', 'pause'],
+  type: 'object', additionalProperties: false, required: ['state', 'days', 'since', 'act', 'basis', 'level', 'mark', 'pause', 'movementOn', 'movementDays'],
   properties: {
     /** `paused`: suspenso, arquivado ou em recurso. `unknown`: não há andamento nem ato registrado. */
     state: { type: 'string', enum: ['counted', 'paused', 'unknown'] },
@@ -337,8 +337,14 @@ export const lawProcessIdleSchema = {
     /** Prazo, em dias, a que o alerta se refere. */
     mark: { type: ['integer', 'null'], minimum: 1 },
     pause: { type: ['string', 'null'], enum: ['suspended', 'archived', 'appeal', null] },
+    /** Último andamento de qualquer tipo no DataJud, e há quantos dias: mostra se o processo anda mesmo sem ato do juiz. */
+    movementOn: { type: ['string', 'null'], format: 'date' },
+    movementDays: { type: ['integer', 'null'], minimum: 0 },
   },
 };
+/** Motivos da pausa, na ordem em que aparecem. */
+export const LAW_IDLE_PAUSES = Object.freeze(['suspended', 'appeal', 'archived']);
+export const LAW_IDLE_PAUSE_LABELS = Object.freeze({ suspended: 'Suspensos', appeal: 'Em grau de recurso', archived: 'Arquivados' });
 
 /**
  * Imputações do réu e prescrição (Jorge, 28/12/2026). Cada réu responde por cada crime em separado (Código Penal, art. 119): o registro
@@ -423,8 +429,10 @@ export const lawPenalWatchSchema = {
   type: 'object', additionalProperties: false, required: ['canDecide', 'sources', 'changes'],
   properties: {
     canDecide: { type: 'boolean' },
-    sources: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['code', 'name', 'url', 'checkedAt', 'failing'],
-      properties: { code: chargeText(20), name: chargeText(80), url: { type: 'string', maxLength: 200 }, checkedAt: orNull({ type: 'string', format: 'date-time' }), failing: { type: 'boolean' } } } },
+    sources: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['code', 'name', 'url', 'checkedAt', 'attemptedAt', 'failure', 'failing'],
+      properties: { code: chargeText(20), name: chargeText(80), url: { type: 'string', maxLength: 200 }, checkedAt: orNull({ type: 'string', format: 'date-time' }),
+        /** Última tentativa, com ou sem sucesso, e o motivo da falha dela. `failing`: sem leitura boa há mais de três dias. */
+        attemptedAt: orNull({ type: 'string', format: 'date-time' }), failure: orNull({ type: 'string', maxLength: 160 }), failing: { type: 'boolean' } } } },
     changes: { type: 'array', maxItems: 100, items: { type: 'object', additionalProperties: false,
       required: ['id', 'law', 'url', 'article', 'kind', 'before', 'after', 'detectedAt', 'decision', 'provisions'],
       properties: {
@@ -436,6 +444,8 @@ export const lawPenalWatchSchema = {
       } } },
   },
 };
+/** Resposta ao pedido de leitura: a hora do pedido, para a tela saber quais tentativas são posteriores a ele. */
+export const lawPenalWatchCheckSchema = { type: 'object', additionalProperties: false, required: ['requestedAt'], properties: { requestedAt: { type: 'string', format: 'date-time' } } };
 export const lawPenalDecisionSchema = {
   type: 'object', additionalProperties: false, required: ['decision', 'effectiveOn', 'by', 'versions'],
   properties: {
@@ -610,6 +620,9 @@ export const lawProcessSummarySchema = {
     /** Processos parados: `attention`, `over` e `official` são cumulativos, como no filtro do Acervo. */
     idle: { type: 'object', additionalProperties: false, required: LAW_IDLE_FILTERS,
       properties: Object.fromEntries(LAW_IDLE_FILTERS.map((level) => [level, { type: 'integer', minimum: 0 }])) },
+    /** Os pausados, pelo motivo. */
+    idlePauses: { type: 'object', additionalProperties: false, required: LAW_IDLE_PAUSES,
+      properties: Object.fromEntries(LAW_IDLE_PAUSES.map((pause) => [pause, { type: 'integer', minimum: 0 }])) },
     /** Prescrição: cada processo conta uma vez, pela imputação em pior situação. */
     prescription: { type: 'object', additionalProperties: false, required: LAW_PRESCRIPTION_FILTERS,
       properties: Object.fromEntries(LAW_PRESCRIPTION_FILTERS.map((level) => [level, { type: 'integer', minimum: 0 }])) },
@@ -2310,6 +2323,7 @@ export const LAW_PERMISSION_CATALOG = Object.freeze([
   { id: 'process.create', label: 'Criar processos', group: 'work' },
   { id: 'process.catalog.manage', label: 'Gerenciar setores dos processos', group: 'work' },
   { id: 'process.alerts.manage', label: 'Definir os prazos dos alertas de processos', group: 'work' },
+  { id: 'process.prescription.review', label: 'Conferir a conta de prescrição', group: 'work' },
   { id: 'person.delete', label: 'Excluir contatos sem vínculo com processo', group: 'work' },
   { id: 'person.document.reveal', label: 'Revelar o documento inteiro de contatos', group: 'work' },
   { id: 'person.merge', label: 'Unificar contatos duplicados', group: 'work' },
@@ -2350,7 +2364,7 @@ export const LAW_ROLE_CATALOG = Object.freeze([
     defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
       'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage',
       'audit.read', 'agenda.manage', 'absences.manage', 'process.catalog.manage', 'person.delete', 'person.document.reveal', 'person.merge',
-      'work.control_report.approve', 'process.alerts.manage']) }),
+      'work.control_report.approve', 'process.alerts.manage', 'process.prescription.review']) }),
   Object.freeze({ code: 'lead', label: 'Chefia', cloudRoles: Object.freeze(['chief_clerk']),
     defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
       'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage',
@@ -2426,14 +2440,14 @@ export function lawProfileMayHold(baseRole, permission) {
  * Central de avisos (REI-840). Avisos do sistema vêm de eventos de domínio (`emit` na API); `tasks` reúne os avisos de
  * tarefas, que já existiam e são calculados a partir do trabalho. O sino do shell lê os dois.
  */
-export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'control_report', 'access_lifecycle', 'test', 'prescription']);
+export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'control_report', 'access_lifecycle', 'test', 'prescription', 'idle_process']);
 export const LAW_NOTICE_PREFERENCE_TYPES = Object.freeze([...LAW_SYSTEM_NOTICE_TYPES, 'tasks']);
 export const LAW_PLATFORM_NOTICE_KINDS = Object.freeze(['manutencao', 'instabilidade', 'comunicado']);
 export const LAW_NOTICE_CHANNELS = Object.freeze(['email', 'telegram', 'whatsapp']);
 export const LAW_NOTICE_FREQUENCIES = Object.freeze(['immediate', 'digest', 'off']);
 export const LAW_NOTICE_TYPE_LABELS = Object.freeze({
   invite: 'Convites para a unidade', permission_changed: 'Mudanças nos seus perfis e permissões', deadline_adjusted: 'Prazos ajustados pelo calendário',
-  calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal', control_report: 'Relações à espera de conferência', prescription: 'Risco de prescrição e mudanças na lei penal',
+  calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal', control_report: 'Relações à espera de conferência', prescription: 'Risco de prescrição e mudanças na lei penal', idle_process: 'Processos parados',
   access_lifecycle: 'Validade do acesso e sessões', test: 'Aviso de teste', tasks: 'Avisos de tarefas',
 });
 /** Padrão sem preferência gravada: e-mail em resumo, mensageiros na hora. Tarefas só vão no envio diário (sem `immediate`). */

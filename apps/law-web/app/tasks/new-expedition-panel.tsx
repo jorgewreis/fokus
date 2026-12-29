@@ -150,13 +150,15 @@ export type NewExpeditionPanelProps = {
   /** Null when the user cannot name assignees. */
   members: readonly AssignmentCandidate[] | null;
   canReadProcess: boolean;
+  /** Processo já preenchido, para quem chega da ficha do processo. */
+  initialCnj?: string;
   onCreated: () => void;
   onClose: () => void;
 };
 
 const noTaskModels: LawTaskModel[] = [];
 
-export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose }: NewExpeditionPanelProps) {
+export function NewExpeditionPanel({ spaceId, canReadProcess, initialCnj = '', onCreated, onClose }: NewExpeditionPanelProps) {
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const dialog = useRef<HTMLDialogElement>(null);
   const confirm = useConfirm();
@@ -164,7 +166,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, onCreated, onClose
   const cnjInput = useRef<HTMLInputElement>(null);
   const errorSummary = useRef<HTMLDivElement>(null);
   const [fields, setFields] = useState<Fields>(() => ({
-    cnj: '', origin: '', movement: '', courtId: '', priority: 'medium', templateId: '', lines: [], included: [], answers: [],
+    cnj: initialCnj.slice(0, 25), origin: '', movement: '', courtId: '', priority: 'medium', templateId: '', lines: [], included: [], answers: [],
   }));
   const [errors, setErrors] = useState<Errors>({});
   const [dirty, setDirty] = useState(false);

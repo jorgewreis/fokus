@@ -6,7 +6,9 @@ import { todayInCourt } from '../../lib/dates';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { invalidateLaw } from '../../lib/law-query';
 import { DoubleTag } from './double-tag';
-import { idleOrigin, idleTag, idleText } from './idle-model';
+import Link from 'next/link';
+import { useLawSession } from '../session-context';
+import { idleOrigin, idleTag, idleText, movementText } from './idle-model';
 
 const failures: Record<string, string> = {
   invalid_judicial_act_date: 'A data do ato não pode ser futura.',
@@ -23,9 +25,11 @@ export function IdleRow({ item, canEdit, pencil }: { item: LawProcessListItem; c
   const [error, setError] = useState<string | null>(null);
   const [on, setOn] = useState('');
   const [kind, setKind] = useState<LawJudicialActKind>('order');
+  const canExpedite = useLawSession().authorization?.permissions.includes('work.create') ?? false;
   const idle = item.idle;
   if (!idle) return null;
   const tag = idleTag(idle);
+  const movement = movementText(idle);
 
   async function send(act: { on: string; kind: LawJudicialActKind } | null) {
     if (saving) return;
@@ -64,7 +68,8 @@ export function IdleRow({ item, canEdit, pencil }: { item: LawProcessListItem; c
           <>
             <span className="pd-value">
               {tag ? <DoubleTag tone={tag.tone} fact={tag.fact} mark={tag.mark} /> : idle.state === 'unknown' ? <span className="pd-empty">{idleText(idle)}</span> : idleText(idle)}
-              <span className="pd-help" style={{ display: 'block' }}>{idleOrigin(idle)}</span>
+              <span className="pd-help" style={{ display: 'block' }}>{idleOrigin(idle)}{movement && ` ${movement}`}</span>
+              {tag && canExpedite && <Link className="pd-link" href={`/expedicoes/tarefas?nova=expedicao&processo=${encodeURIComponent(item.cnj)}`}>Abrir expedição para este processo</Link>}
             </span>
             {canEdit && (
               <button type="button" className="pd-pencil" aria-label="Registrar o último ato do juiz" onClick={() => {

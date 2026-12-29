@@ -1,4 +1,4 @@
-import type { LawIdleFilter, LawIdleLevel, LawProcessIdle } from '@fokus/contracts';
+import { LAW_IDLE_PAUSE_LABELS, LAW_IDLE_PAUSES, type LawIdleFilter, type LawIdleLevel, type LawIdlePause, type LawProcessIdle } from '@fokus/contracts';
 import { formatCivilDay } from '../../lib/dates';
 import type { DoubleTagTone } from './double-tag';
 
@@ -25,6 +25,18 @@ export function idleOrigin(idle: LawProcessIdle): string {
   const since = formatCivilDay(idle.since);
   if (idle.basis === 'first_movement') return `Nenhum despacho, decisão ou sentença nos andamentos do DataJud. Contado do andamento mais antigo, de ${since}.`;
   return `${idle.act} em ${since}, ${idle.basis === 'manual' ? 'registrado pela unidade' : 'pelo DataJud'}.`;
+}
+
+/** O segundo relógio: qualquer andamento. Nulo sem andamento do DataJud ou quando ele é o próprio ato do juiz. */
+export function movementText(idle: LawProcessIdle): string | null {
+  if (!idle.movementOn || idle.movementDays == null || idle.movementOn === idle.since) return null;
+  return `Último andamento em ${formatCivilDay(idle.movementOn)}, ${idle.movementDays === 0 ? 'hoje' : `há ${days(idle.movementDays)}`}.`;
+}
+
+/** Os pausados pelo motivo, em uma frase curta. */
+export function pauseBreakdown(pauses: Record<LawIdlePause, number> | undefined): string {
+  if (!pauses) return 'suspensos, arquivados ou em recurso';
+  return LAW_IDLE_PAUSES.map((pause) => `${LAW_IDLE_PAUSE_LABELS[pause].toLowerCase()}: ${pauses[pause]}`).join('; ');
 }
 
 /** Nome de cada filtro, com os prazos em uso na unidade. */

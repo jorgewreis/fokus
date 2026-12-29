@@ -19,3 +19,7 @@
 .un-law input:not([type='checkbox']) { box-sizing: border-box; width: 100%; min-width: 0; height: var(--law-control-h); padding: 0 10px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: inherit; font: inherit; }
 .un-law-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
 .un-law .pd-charge-penalty { display: grid; grid-template-columns: repeat(3, minmax(0, 96px)); gap: 12px; margin-top: 4px; }
+/* Verificação pedida pela tela e falha da última tentativa de cada lei. */
+.un-law-fail { color: var(--law-warn-ink); }
+.un-law-check { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; font-size: 12.5px; color: var(--law-ink-soft); }
+.un-law-check .panel-error { margin: 0; }
