@@ -6,19 +6,16 @@
   const status = find('[data-law-beta-status]');
   const button = find('button[type="submit"]');
   const profiles = {
-    advocacia: { organization: 'Escritório', contacts: 'Clientes, empresas e vínculos profissionais.', processes: 'Processos do escritório, com DataJud e DJEN.' },
-    judicial: { organization: 'Unidade judicial e comarca', contacts: 'Partes, advogados e o papel de cada um.', processes: 'Acervo, sigilo, réus presos e processos parados.', expeditions: true, publicNote: true },
-    orgao_publico: { organization: 'Órgão e unidade', contacts: 'Órgãos, departamentos, pessoas e empresas.', processes: 'Processos administrativos com campos próprios.', publicNote: true }
+    advocacia: { organization: 'Escritório', modules: 'Contatos e Processos.' },
+    judicial: { organization: 'Unidade judicial e comarca', modules: 'Contatos, Processos e Expedições.' },
+    orgao_publico: { organization: 'Órgão e unidade', modules: 'Contatos e Processos administrativos.' }
   };
 
   const applyProfile = () => {
     const profile = profiles[form.elements.profile.value];
     if (!profile) return;
     find('[data-law-beta-organization]').textContent = profile.organization;
-    find('[data-law-beta-contacts]').textContent = profile.contacts;
-    find('[data-law-beta-processes]').textContent = profile.processes;
-    find('[data-law-beta-expeditions]').hidden = !profile.expeditions;
-    find('[data-law-beta-public-note]').hidden = !profile.publicNote;
+    find('[data-law-beta-modules]').textContent = profile.modules;
   };
   const choose = (code) => {
     if (!Object.hasOwn(profiles, code)) return;
