@@ -53,6 +53,7 @@ import { registerUnitDirectoryRoute } from './unit-directory.js';
 import { registerPlatformNoticeRoute } from './platform-notices.js';
 import { registerSuggestionRoutes } from './suggestions.js';
 import { registerAlertLimitRoutes } from './alert-limits.js';
+import { registerUnitCompetenceRoutes } from './unit-competences.js';
 import { registerPenalWatchRoutes } from './penal-watch.js';
 import { unitToday } from './unit-calendar.js';
 import { registerUnitPolicyRoutes } from './unit-policies.js';
@@ -143,6 +144,7 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   registerUnitPolicyRoutes(app, database);
   registerSuggestionRoutes(app, database, deps.cloudService);
   registerAlertLimitRoutes(app, database);
+  registerUnitCompetenceRoutes(app, database);
   registerPenalWatchRoutes(app, database, (session) => unitToday(database, session.tenant));
   registerUnitInvitationRoutes(app, new UnitInvitationService(database, (session) => app.authorizationService.resolve(session), deps.cloudService));
   registerUnitAuditRoutes(app, database);
