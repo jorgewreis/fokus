@@ -28,6 +28,13 @@ A Agenda é a fonte única de dias úteis da unidade: os prazos das tarefas, a e
 ## Unidade
 Mostra os dados da unidade (enviados pelo portal do Fokus Cloud) e as três políticas: "Permitir trocar o responsável da tarefa", "Exigir confirmação ao trocar o responsável" e "Substituto pode distribuir tarefas". Quem tem a permissão de gerir políticas liga e desliga; cada mudança vai para a Auditoria. O botão "Gerenciar no portal" abre o Cloud, onde os dados são editados. Endereço, cidade, contato e nome público aparecem como "não informado" até o Cloud passar a guardá-los.
 
+### Competências da unidade
+Os módulos são os mesmos para todas as varas; cada competência acrescenta o que é próprio dela. Hoje só **Vara Criminal** está pronta: ela traz a aba Imputações, o controle de prescrição, as leis penais acompanhadas e os modelos de lista Réus presos, Monitoramento eletrônico e Medidas protetivas. As demais aparecem como **Em preparação**.
+
+A administração, a chefia e a magistrada (permissão **Importar e remover competências**, que não pode ser dada a outro perfil) importam e removem quando quiserem. Antes de confirmar, a tela mostra o que muda e o que fica. A quantidade de processos aparece só para quem lê todos os graus de sigilo. Cada mudança vai para a Auditoria.
+
+**Remover não apaga nem arquiva nada.** Expedições, documentos, numeração, histórico e listas da unidade continuam como estão. O processo que já tem imputação segue com a prescrição acompanhada e pode receber outras; o que não tem deixa de receber. Importar de novo devolve tudo. A unidade nova começa sem competência e usa só o que é comum a todas até importar a sua.
+
 ## Assinatura
 Mostra o plano, a situação, a validade e os módulos contratados, em consulta. Só o administrador vê esta tela. Há aviso quando faltam 30 dias ou menos. A contratação e a troca de plano são feitas no portal ("Gerenciar no portal").
 

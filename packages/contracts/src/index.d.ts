@@ -1844,7 +1844,8 @@ export type LawPermissionId =
   | 'process.read' | 'process.create' | 'person.read' | 'person.manage' | 'profiles.read' | 'profiles.manage'
   | 'unit.policies.manage' | 'substitutes.manage' | 'process.inclusions.manage' | 'audit.read' | 'agenda.manage'
   | 'absences.manage' | 'subscription.read' | 'members.invite' | 'process.catalog.manage' | 'person.delete'
-  | 'person.document.reveal' | 'person.merge' | 'work.control_report.approve' | 'process.alerts.manage' | 'process.prescription.review';
+  | 'person.document.reveal' | 'person.merge' | 'work.control_report.approve' | 'process.alerts.manage' | 'process.prescription.review'
+  | 'unit.competences.manage';
 export type LawPermissionGroupId = 'work' | 'governance' | 'agenda';
 export interface LawPermissionCatalogEntry { id: LawPermissionId; label: string; group: LawPermissionGroupId | null }
 export declare const LAW_PERMISSION_CATALOG: readonly LawPermissionCatalogEntry[];
@@ -1893,7 +1894,20 @@ export declare function lawCompetenceOffers(kind: 'features' | 'controlLists' | 
 export type LawUnitCompetenceStatus = 'active' | 'removed' | 'never';
 export declare const LAW_UNIT_COMPETENCE_STATUSES: readonly LawUnitCompetenceStatus[];
 export interface LawUnitCompetence { code: LawCompetenceCode; label: string; stage: LawModuleStage; status: LawUnitCompetenceStatus; since: string | null }
+export type LawCompetenceUse = 'offered' | 'kept' | 'none';
+export declare const LAW_COMPETENCE_USES: readonly LawCompetenceUse[];
+export interface LawUnitCompetencesView { competences: LawUnitCompetence[]; canManage: boolean; prescription: LawCompetenceUse }
 export declare const lawUnitCompetencesSchema: Record<string, unknown>;
+export interface LawCompetenceImpact {
+  code: LawCompetenceCode; action: 'import' | 'remove';
+  /** Como a prescrição ficará depois da mudança. */
+  prescription: LawCompetenceUse;
+  /** Processos com imputação registrada; nulo para quem não lê todos os graus de sigilo. */
+  chargedProcesses: number | null;
+  /** Listas da unidade que continuam em uso, e os modelos de lista que passam a ser oferecidos ou deixam de ser. */
+  lists: string[]; offeredLists: string[];
+}
+export declare const lawCompetenceImpactSchema: Record<string, unknown>;
 export declare function lawCatalogCode(code: string, manifest?: readonly LawModuleManifestEntry<string>[], planned?: readonly LawPlannedModule[]):
   { status: LawModuleStage; key: string; name: string } | { status: 'unknown'; key: null; name: null };
 export declare const LAW_MODULE_MANIFEST: readonly LawModuleManifestEntry[];

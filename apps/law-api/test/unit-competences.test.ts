@@ -1,5 +1,5 @@
 import type { LawSession } from '@fokus/auth';
-import { LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, LAW_DEADLINE_RULES, LAW_LEGAL_PRIORITY_CODES, LAW_MODULE_MANIFEST, LAW_PROCESS_PERSON_ROLES, lawCompetenceOffers } from '@fokus/contracts';
+import { LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, LAW_DEADLINE_RULES, LAW_LEGAL_PRIORITY_CODES, LAW_MODULE_MANIFEST, LAW_PROCESS_PERSON_ROLES, LAW_ROLE_CATALOG, lawCompetenceOffers, lawProfileMayHold, type LawRoleCode } from '@fokus/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'mysql2/promise';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -47,30 +47,90 @@ describe('catálogo de competências', () => {
 describe('competências da unidade', () => {
   let app: FastifyInstance | undefined;
   afterEach(async () => { await app?.close(); app = undefined; });
-  const build = async (permissions: AuthorizationSnapshot['permissions']) => {
-    app = buildRouteTestApp({ session, authorization: syntheticAuthorization(permissions, { role: 'lead', roles: ['lead'], moduleEnabled: true }) });
-    const calls: unknown[][] = [];
-    const pool = { execute: async (_sql: string, values: unknown[]) => { calls.push(values); return [rows, []]; } } as unknown as Pool;
+  const build = async (permissions: AuthorizationSnapshot['permissions'], { stored = rows as object[], charged = 0, role = 'lead' as LawRoleCode } = {}) => {
+    app = buildRouteTestApp({ session, authorization: syntheticAuthorization(permissions, { role, roles: [role], moduleEnabled: true }) });
+    const calls: Array<{ sql: string; values: unknown[] }> = [];
+    const execute = async (sql: string, values: unknown[] = []) => {
+      calls.push({ sql, values });
+      if (/^\s*(INSERT|UPDATE|DELETE)/.test(sql)) return [{ affectedRows: 1 }, []];
+      if (sql.includes('FROM law_unit_competences')) return [stored, []];
+      if (sql.includes('FROM law_process_charges')) return [[{ total: charged }], []];
+      if (sql.includes('FROM law_control_lists')) return [[{ name: 'Réus presos' }], []];
+      return [[{ 1: 1 }], []];
+    };
+    const nothing = async () => undefined;
+    const pool = { execute, getConnection: async () => ({ execute, query: execute, beginTransaction: nothing, commit: nothing, rollback: nothing, release: () => undefined }) } as unknown as Pool;
     registerUnitCompetenceRoutes(app, pool);
     await app.ready();
-    return { app, calls, pool };
+    return { app, calls, pool, writes: () => calls.filter((call) => /^\s*(INSERT|UPDATE|DELETE)/.test(call.sql)) };
   };
 
   it('devolve o catálogo inteiro com a situação de cada competência na unidade', async () => {
     const { app, calls, pool } = await build(['process.read']);
     const response = await app.inject({ method: 'GET', url: '/unit/competences' });
     expect(response.statusCode).toBe(200);
-    const { competences } = response.json();
+    const { competences, canManage, prescription } = response.json();
+    expect([canManage, prescription]).toEqual([false, 'offered']);
     expect(competences.map((entry: { code: string }) => entry.code)).toEqual(LAW_COMPETENCES.map((entry) => entry.code));
     expect(competences[0]).toEqual({ code: 'criminal', label: 'Vara Criminal', stage: 'available', status: 'active', since: since.toISOString() });
     expect(competences[1]).toMatchObject({ code: 'juizado_criminal', status: 'removed' });
     expect(competences[2]).toMatchObject({ status: 'never', since: null });
-    expect(calls[0]).toEqual(['org', 'unit']);
+    expect(calls[0]!.values).toEqual(['org', 'unit']);
     expect(activeCompetences(await readUnitCompetences(pool, session.tenant))).toEqual(['criminal']);
   });
 
-  it('exige a consulta a processos', async () => {
-    const { app } = await build(['work.read']);
-    expect((await app.inject({ method: 'GET', url: '/unit/competences' })).statusCode).toBe(403);
+  it('sem competência com prescrição, diz se há imputação que continua acompanhada', async () => {
+    const use = async (charged: number) => (await (await build(['process.read'], { stored: [], charged })).app.inject({ method: 'GET', url: '/unit/competences' })).json().prescription;
+    expect(await use(3)).toBe('kept');
+    await app!.close();
+    expect(await use(0)).toBe('none');
+  });
+
+  it('remove com auditoria, e repetir o pedido não grava nada', async () => {
+    const { app, writes } = await build(['process.read', 'unit.competences.manage']);
+    expect((await app.inject({ method: 'POST', url: '/unit/competences/criminal/remove' })).statusCode).toBe(200);
+    expect(writes()[0]!.values).toEqual(['org', 'unit', 'criminal', 'removed']);
+    const audit = writes().find((call) => call.sql.includes('INTO law_audit_events'))!;
+    expect(audit.values[5]).toBe('unit.policy.competence_removed');
+    // Nenhuma lista, expedição ou imputação é tocada.
+    expect(writes()).toHaveLength(2);
+    expect((await app.inject({ method: 'POST', url: '/unit/competences/criminal/import' })).statusCode).toBe(200);
+    expect(writes()).toHaveLength(2);
+  });
+
+  it('não importa competência em preparação, mas deixa remover a que a unidade já tem', async () => {
+    const { app, writes } = await build(['process.read', 'unit.competences.manage'], { stored: [{ code: 'civel', status: 'active', since }] });
+    const refused = await app.inject({ method: 'POST', url: '/unit/competences/juizado_criminal/import' });
+    expect([refused.statusCode, refused.json().error]).toEqual([409, 'competence_unavailable']);
+    expect(writes()).toEqual([]);
+    expect((await app.inject({ method: 'POST', url: '/unit/competences/civel/remove' })).statusCode).toBe(200);
+    expect(writes()).toHaveLength(2);
+    expect((await app.inject({ method: 'POST', url: '/unit/competences/inexistente/import' })).statusCode).toBe(400);
+  });
+
+  it('a prévia conta o que fica, sem número para quem não lê todos os graus de sigilo', async () => {
+    const url = '/unit/competences/criminal/impact?action=remove';
+    const lead = await build(['process.read', 'unit.competences.manage'], { charged: 4 });
+    expect((await lead.app.inject({ method: 'GET', url })).json()).toEqual({ code: 'criminal', action: 'remove', prescription: 'kept', chargedProcesses: 4,
+      lists: ['Réus presos'], offeredLists: ['Réus presos', 'Monitoramento eletrônico', 'Medidas protetivas'] });
+    expect(lead.writes()).toEqual([]);
+    await lead.app.close();
+    // A mesma resposta com e sem imputação, e sem consultar: nem a existência dela aparece para quem não lê todos os graus.
+    for (const charged of [4, 0]) {
+      const administrator = await build(['process.read', 'unit.competences.manage'], { charged, role: 'administrator' });
+      expect((await administrator.app.inject({ method: 'GET', url })).json()).toMatchObject({ prescription: 'kept', chargedProcesses: null });
+      expect(administrator.calls.some((call) => call.sql.includes('law_process_charges'))).toBe(false);
+      await administrator.app.close();
+    }
+  });
+
+  it('exige as permissões, que a administração, a chefia e a magistrada têm', async () => {
+    const { app, writes } = await build(['process.read']);
+    for (const [method, url] of [['GET', '/unit/competences/criminal/impact?action=remove'], ['POST', '/unit/competences/criminal/remove']] as const) expect((await app.inject({ method, url })).statusCode, url).toBe(403);
+    expect(writes()).toEqual([]);
+    await app.close();
+    expect((await (await build(['work.read'])).app.inject({ method: 'GET', url: '/unit/competences' })).statusCode).toBe(403);
+    expect(LAW_ROLE_CATALOG.filter((entry) => entry.defaultPermissions.includes('unit.competences.manage')).map((entry) => entry.code)).toEqual(['administrator', 'judge', 'lead']);
+    expect(lawProfileMayHold('server', 'unit.competences.manage')).toBe(false);
   });
 });

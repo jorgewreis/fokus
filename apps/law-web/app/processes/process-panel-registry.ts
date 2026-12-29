@@ -1,4 +1,4 @@
-import type { LawProcess, LawProcessListItem } from '@fokus/contracts';
+import type { LawCompetenceUse, LawProcess, LawProcessListItem } from '@fokus/contracts';
 import type { ComponentType } from 'react';
 
 /**
@@ -27,6 +27,8 @@ export type ProcessPanel = {
   permission?: string | null;
   /** Grau de sigilo mínimo do processo para a aba aparecer (por exemplo, inclusões só a partir do grau 2). */
   minConfidentiality?: number;
+  /** Aba da prescrição: some na unidade que não usa competência com esse controle nem tem imputação registrada. */
+  prescription?: boolean;
   /** A aba carrega ao abrir a ficha, para o contador aparecer antes do clique. */
   preload?: boolean;
   Component: ComponentType<ProcessPanelProps>;
@@ -42,8 +44,9 @@ export function registerProcessPanel(panel: ProcessPanel): () => void {
 }
 
 /** Painéis que esta pessoa vê neste processo, na ordem das abas. */
-export function processPanelsFor(item: Pick<LawProcessListItem, 'confidentialityLevel'>, permissions: readonly string[]): ProcessPanel[] {
+export function processPanelsFor(item: Pick<LawProcessListItem, 'confidentialityLevel'>, permissions: readonly string[], prescription?: LawCompetenceUse): ProcessPanel[] {
   return [...registry.values()]
+    .filter((panel) => !panel.prescription || prescription !== 'none')
     .filter((panel) => !panel.permission || permissions.includes(panel.permission))
     .filter((panel) => item.confidentialityLevel >= (panel.minConfidentiality ?? 0))
     .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));

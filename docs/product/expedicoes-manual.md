@@ -29,6 +29,8 @@ Cada mudança fica no histórico e na Auditoria, com quem a fez.
 ## Listas de controle
 O que a unidade continua acompanhando depois que a expedição termina. Cada unidade cria as suas, e cada lista mostra os registros ativos, os que têm revisão vencida e os que estão a vencer, com busca por nome ou processo.
 
+Os modelos oferecidos na criação de uma lista dependem das competências da unidade (manual de Gestão do Sistema, Unidade). Remover a competência não arquiva a lista que já existe.
+
 **Réus presos** se preenche sozinha com as prisões registradas na ficha dos processos (manual de Processos, aba Pessoas). Há uma linha por pessoa, com a situação dela em cada processo: preso ou solto. A revisão é contada somente na prisão preventiva por processo da unidade, a partir da última decisão. Prisão por processo que o perfil não pode abrir aparece apenas como **Preso por processo restrito**.
 
 Nas **demais listas**, o registro é incluído pelo número do processo e por uma pessoa já vinculada a ele, com data-base e motivo. A mesma pessoa não tem dois registros ativos na mesma lista e no mesmo processo. O registro encerrado exige motivo e data, sai dos ativos, continua em **Encerrados** e não volta a ser alterado. Inclusão, alteração e encerramento ficam no histórico do registro e na Auditoria. Registro de processo restrito não aparece para quem não pode abrir o processo.

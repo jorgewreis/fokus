@@ -232,3 +232,19 @@ for (const theme of ['light', 'dark'] as const) {
     await expect.poll(async () => (await worstContrast(page, block(page), '.pd-charges')).filter(({ ratio }) => ratio < 4.5)).toEqual([]);
   });
 }
+
+// Competências (29/12/2026): sem a competência criminal, só o processo que já tem imputação mostra a prescrição.
+const use = (prescription: 'kept' | 'none'): Replies => ({ 'GET /unit/competences': { status: 200, body: { competences: [], canManage: false, prescription } } });
+test('sem a competência, quem tem imputação segue com ela, e quem não tem não recebe a oferta', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockApi(page, { ...replies(), ...use('kept') });
+  await page.goto(`/processos/${cnj(1)}?aba=imputacoes`);
+  await expect(page.getByRole('tabpanel').getByText('Furto simples').first()).toBeVisible();
+  await mockApi(page, { ...replies(), ...use('kept'), [`GET ${path(1)}/charges`]: { status: 200, body: { defendants: [defendant({ charges: [] })] } } });
+  await page.goto(`/processos/${cnj(1)}?aba=imputacoes`);
+  await expect(page.getByText('não usa mais uma competência com controle de prescrição')).toBeVisible();
+  await mockApi(page, { ...replies(), ...use('none') });
+  await page.goto(`/processos/${cnj(1)}`);
+  await expect(page.getByRole('tab', { name: /Pessoas/ })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Imputações/ })).toHaveCount(0);
+});

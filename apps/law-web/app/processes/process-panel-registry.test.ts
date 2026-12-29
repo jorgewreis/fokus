@@ -24,6 +24,11 @@ describe('registro de painéis da ficha do processo', () => {
       removeModule();
       removeSecret();
     }
+    const removePrescription = registerProcessPanel({ id: 'imputacoes-teste', label: 'Imputações', order: 25, prescription: true, Component: Empty });
+    try {
+      // Sem resposta sobre as competências, a aba aparece; só some quando a unidade não usa a prescrição.
+      expect(([undefined, 'offered', 'kept', 'none'] as const).map((use) => processPanelsFor({ confidentialityLevel: 0 }, [], use).length)).toEqual([1, 1, 1, 0]);
+    } finally { removePrescription(); }
     expect(() => registerProcessPanel({ id: 'Inválido!', label: 'x', order: 1, Component: Empty })).toThrow();
   });
 

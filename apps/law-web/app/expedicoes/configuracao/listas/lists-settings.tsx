@@ -1,12 +1,13 @@
 'use client';
 
-import { LAW_CONTROL_LIST_FIELD_TYPES, LAW_CONTROL_LIST_FIELD_TYPE_LABELS, LAW_CONTROL_LIST_MAX_FIELDS, LAW_CONTROL_REPORT_EMAIL_PATTERN, LAW_CONTROL_LIST_TEMPLATES, type LawControlList, type LawControlListFieldType,
+import { LAW_CONTROL_LIST_FIELD_TYPES, LAW_CONTROL_LIST_FIELD_TYPE_LABELS, LAW_CONTROL_LIST_MAX_FIELDS, LAW_CONTROL_REPORT_EMAIL_PATTERN, LAW_CONTROL_LIST_TEMPLATES, lawCompetenceOffers, type LawControlList, type LawControlListFieldType,
   type LawControlListInput } from '@fokus/contracts';
 import { Button, EmptyState, LoadingState, PageShell, StateCard, useConfirm } from '@fokus/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
 import { lawSend } from '../../../../lib/law-api';
 import { invalidateLaw, lawQuery } from '../../../../lib/law-query';
+import { useUnitCompetences } from '../../../../lib/unit-competences';
 import { useLawSession } from '../../../session-context';
 import { ReportFields, type ReportDraft } from './report-fields';
 import { ReviewSectorField } from './review-sector-field';
@@ -41,6 +42,7 @@ function Board() {
   const [notice, setNotice] = useState('');
   const [problem, setProblem] = useState('');
   const query = useQuery({ ...lawQuery<{ lists: LawControlList[] }>('/control-lists?archived=true'), staleTime: 0 });
+  const competences = useUnitCompetences()?.competences.filter((item) => item.status === 'active').map((item) => item.code);
   if (!query.data) {
     return query.isError ? <StateCard tone="alert" title="Não foi possível carregar as listas"><p>Nenhuma informação foi alterada.</p><Button action="retry" onClick={() => void query.refetch()}>Tentar de novo</Button></StateCard>
       : <LoadingState variant="lines" label="Carregando as listas…" count={4} />;
@@ -69,7 +71,7 @@ function Board() {
       <section className="cl-start" aria-labelledby="cl-start-title">
         <h2 id="cl-start-title">Criar lista</h2>
         <div>
-          {LAW_CONTROL_LIST_TEMPLATES.filter((item) => !(item.source === 'custody' && hasCustody)).map(({ key, ...draft }) => (
+          {LAW_CONTROL_LIST_TEMPLATES.filter((item) => !(item.source === 'custody' && hasCustody) && (!competences || lawCompetenceOffers('controlLists', item.key, competences))).map(({ key, ...draft }) => (
             <button key={key} type="button" onClick={() => open({ list: null, draft })}><strong>{draft.name}</strong><span>{draft.description}</span></button>
           ))}
           <button type="button" onClick={() => open({ list: null, draft: blank })}><strong>Em branco</strong><span>Defina nome, colunas e revisão.</span></button>
