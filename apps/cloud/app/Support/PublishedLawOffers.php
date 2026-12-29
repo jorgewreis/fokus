@@ -10,7 +10,6 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 /** Entrega, já no HTML, os preços mensais da comparação de planos. O ciclo anual fica em fokus-law-offers.js. */
 final class PublishedLawOffers
 {
-
     public function inject(string $html): string
     {
         if (! str_contains($html, 'data-law-offer=')) {

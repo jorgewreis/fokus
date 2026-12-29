@@ -1267,7 +1267,8 @@ class CatalogManager
         $productCode = (string) DB::table('products')->where('id', $data['product_id'] ?? $current?->product_id)->value('code');
         $entry = LawModuleManifest::AUDIENCES[$audience] ?? null;
         abort_unless($this->catalogProductCode($productCode) === 'law' && $entry !== null, 422, 'Público inválido para este produto.');
-        $segment = array_key_exists('segment', $data) ? $data['segment'] : $current?->segment;
+        // Segmento vazio no pedido não é gravado: o plano mantém o que já tem, e é contra ele que o público é conferido.
+        $segment = ($data['segment'] ?? null) ?: $current?->segment;
         abort_if($segment !== null && $segment !== '' && $entry['segment'] !== $segment, 422, 'O público escolhido não pertence ao segmento do plano.');
     }
 

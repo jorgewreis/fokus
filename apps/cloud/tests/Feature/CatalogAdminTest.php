@@ -228,7 +228,9 @@ class CatalogAdminTest extends TestCase
         // O público precisa existir e pertencer ao segmento do plano.
         $this->patchJson("/api/backoffice/catalog/plans/{$plan->id}", ['audience' => 'inexistente'])->assertUnprocessable();
         $this->patchJson("/api/backoffice/catalog/plans/{$plan->id}", ['audience' => 'advocacia'])->assertUnprocessable();
-        $this->assertDatabaseHas('plans', ['id' => $plan->id, 'audience' => null]);
+        // Segmento vazio não troca o segmento gravado; o público continua conferido contra ele.
+        $this->patchJson("/api/backoffice/catalog/plans/{$plan->id}", ['segment' => null, 'audience' => 'advocacia'])->assertUnprocessable();
+        $this->assertDatabaseHas('plans', ['id' => $plan->id, 'audience' => null, 'segment' => 'setor_publico']);
         $this->patchJson("/api/backoffice/catalog/plans/{$plan->id}", ['audience' => 'judiciario'])->assertOk();
         $this->assertDatabaseHas('plans', ['id' => $plan->id, 'audience' => 'judiciario']);
         // O campo pode voltar a ficar vazio, e o plano retorna ao público assumido para o segmento.
