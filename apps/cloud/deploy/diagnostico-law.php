@@ -58,9 +58,8 @@ try {
     // Canal contrário, usado pelo Law em "Editar unidade" e nos convites. O pedido assinado leva uma unidade que não existe:
     // o Cloud confere a assinatura e responde 404 sem gravar nada além do identificador de uso único.
     echo "Pedidos do Law ao Cloud, feitos deste servidor:\n";
-    $path = '/api/internal/law/units/profile';
-    $body = (string) json_encode(['actor_subject' => 'diagnostico', 'organization_id' => 'diagnostico-inexistente', 'unit_id' => 'diagnostico-inexistente', 'city' => 'x']);
-    $channel = function (bool $signed) use ($oidc, $law, $path, $body): string {
+    $channel = function (bool $signed, string $path = '/api/internal/law/units/profile', array $fields = ['city' => 'x']) use ($oidc, $law): string {
+        $body = (string) json_encode(['actor_subject' => 'diagnostico', 'organization_id' => 'diagnostico-inexistente', 'unit_id' => 'diagnostico-inexistente', ...$fields]);
         $timestamp = (string) (int) round(microtime(true) * 1000);
         $nonce = bin2hex(random_bytes(12));
         $signature = VerifyLawServiceSignature::signature($signed ? (string) $law['service_secret'] : 'sem-senha', $timestamp, $nonce, 'POST', $path, $body);
@@ -78,6 +77,7 @@ try {
     };
     echo '   com a senha do Cloud: '.$channel(true)." (esperado 404)\n";
     echo '   com senha errada: '.$channel(false)." (esperado 401)\n";
+    echo '   lista de sugestões: '.$channel(true, '/api/internal/law/suggestions/list', ['view' => 'todas'])." (esperado 404; 419 é rota fora das exceções de CSRF)\n";
     // Só a resposta dos serviços públicos do CNJ, sem número de processo. O DataJud sem chave responde 401 quando está no ar.
     echo "Serviços do CNJ, vistos deste servidor:\n";
     echo '   DataJud, pedido sem chave: '.$status('GET', rtrim((string) config('services.datajud.base_url'), '/').'/api_publica_tjba/_search')." (401 ou 403: está no ar)\n";

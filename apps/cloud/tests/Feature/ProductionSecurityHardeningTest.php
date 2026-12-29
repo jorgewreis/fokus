@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Middleware\ExpireIdleDatabaseSession;
 use App\Http\Middleware\RequireApiCsrfToken;
+use App\Http\Middleware\VerifyLawServiceSignature;
 use App\Models\User;
 use App\Services\MercadoPagoClient;
 use App\Services\PrefixedUlid;
@@ -109,8 +110,11 @@ class ProductionSecurityHardeningTest extends TestCase
         app()->instance('env', 'local');
         Config::set('services.law_api.service_secret', str_repeat('s', 40));
 
-        foreach (['people/registrations', 'people/invitations', 'units/profile', 'datajud/search'] as $path) {
-            $this->postJson('/api/internal/law/'.$path, [])->assertUnauthorized();
+        // Lidas das próprias rotas: uma lista escrita à mão deixou as sugestões de fora e o Law recebeu 419 em produção.
+        $paths = collect(app('router')->getRoutes()->getRoutes())->filter(fn ($route): bool => in_array(VerifyLawServiceSignature::class, $route->gatherMiddleware(), true))->map->uri();
+        $this->assertGreaterThanOrEqual(9, $paths->count());
+        foreach ($paths as $path) {
+            $this->assertSame(401, $this->postJson('/'.$path, [])->status(), $path);
         }
     }
 

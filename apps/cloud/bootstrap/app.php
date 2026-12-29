@@ -36,7 +36,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // The API shares Laravel's encrypted, HttpOnly session cookie. Webhooks
         // are authenticated by their provider signature, not by a browser CSRF token.
         // As chamadas de serviço do Law também: a assinatura HMAC é conferida em VerifyLawServiceSignature.
-        $middleware->validateCsrfTokens(except: ['api/webhooks/mercado-pago', 'api/integrations/usage', 'api/oauth/token', 'api/internal/law/people/*', 'api/internal/law/units/profile', 'api/internal/law/datajud/search']);
+        $middleware->validateCsrfTokens(except: ['api/webhooks/mercado-pago', 'api/integrations/usage', 'api/oauth/token', 'api/internal/law/people/*', 'api/internal/law/units/profile', 'api/internal/law/datajud/search', 'api/internal/law/suggestions/*']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->render(fn (AuthenticationException $exception, Request $request) => $request->is('api/*') ? response()->json(['message' => 'Unauthenticated.'], 401) : null
