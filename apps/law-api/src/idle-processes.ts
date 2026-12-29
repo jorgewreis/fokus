@@ -53,7 +53,7 @@ const plain = (value: string): string => value.normalize('NFD').replace(/[\u0300
 /** Atos de secretaria que citam o ato do juiz sem serem um: "Conclusos para despacho", "Juntada de decisão", "Publicada a sentença". */
 const CLERK_TITLE = /^(ato ordinatorio|audiencia|certidao|certific|conclus|decorrid|disponibiliza|distribui|entrega|expedi|expedid|intima|juntad|mandado|petica|publica|recebid|recebimento|remess|remetid|transit|vista)/;
 
-function isJudgeAct(entry: IdleEntry, tree: MovementTree): boolean {
+export function isJudgeAct(entry: IdleEntry, tree: MovementTree): boolean {
   if (entry.code && tree.judge.has(entry.code)) return true;
   // Código conhecido fora da árvore do juiz não é ato dele; sem código ou sem a tabela, resta o título.
   if (entry.code && tree.all.has(entry.code)) return false;
@@ -62,7 +62,7 @@ function isJudgeAct(entry: IdleEntry, tree: MovementTree): boolean {
 }
 
 /** O andamento abre ou encerra uma pausa. `undefined`: não diz nada sobre isso. */
-function pauseOf(entry: IdleEntry, tree: MovementTree): LawProcessIdle['pause'] | undefined {
+export function pauseOf(entry: IdleEntry, tree: MovementTree): LawProcessIdle['pause'] | undefined {
   if (entry.code && tree.lifting.has(entry.code)) return null;
   if (entry.code && tree.suspension.has(entry.code)) return 'suspended';
   const title = plain(entry.title);
