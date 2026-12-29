@@ -1553,6 +1553,7 @@ TABLE law_system_notices ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN process_id varchar(64) COLLATE ascii_bin NULL DEFAULT NULL
   COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
   COLUMN read_at timestamp(3) NULL DEFAULT NULL
+  COLUMN dismissed_at timestamp(3) NULL DEFAULT NULL
   PRIMARY KEY (notice_id)
   INDEX law_system_notices_created (created_at)
   UNIQUE law_system_notices_once (organization_id, unit_id, recipient_issuer, recipient_subject, dedupe_key)

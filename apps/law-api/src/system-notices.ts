@@ -97,7 +97,7 @@ export class NoticeService {
     const authorization = await this.authorization.resolve(session);
     const [rows] = await this.pool.execute<NoticeRow[]>(`SELECT notice_id AS id, notice_type AS type, title, link, process_id AS processId,
         created_at AS createdAt, read_at AS readAt FROM law_system_notices
-      WHERE organization_id = ? AND unit_id = ? AND recipient_issuer = ? AND recipient_subject = ?
+      WHERE organization_id = ? AND unit_id = ? AND recipient_issuer = ? AND recipient_subject = ? AND dismissed_at IS NULL
       ORDER BY created_at DESC, notice_id DESC LIMIT 50`, [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject]);
     const notices = (await readableNotices(this.pool, session, authorization, rows)).map(toNotice);
     let tasksUnread: number | null = null;
@@ -116,6 +116,14 @@ export class NoticeService {
     await this.pool.execute(`UPDATE law_system_notices SET read_at = CURRENT_TIMESTAMP(3)
       WHERE organization_id = ? AND unit_id = ? AND recipient_issuer = ? AND recipient_subject = ? AND read_at IS NULL${filter}`,
     [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, ...(ids ?? [])]);
+  }
+
+  /** Tira o aviso do sino da própria pessoa e o dá por lido. A linha fica, para o mesmo aviso não voltar. */
+  async dismiss(session: LawSession, ids: readonly string[]): Promise<void> {
+    await this.pool.execute(`UPDATE law_system_notices SET dismissed_at = CURRENT_TIMESTAMP(3), read_at = COALESCE(read_at, CURRENT_TIMESTAMP(3))
+      WHERE organization_id = ? AND unit_id = ? AND recipient_issuer = ? AND recipient_subject = ? AND dismissed_at IS NULL
+        AND notice_id IN (${ids.map(() => '?').join(', ')})`,
+    [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, ...ids]);
   }
 
   async preferences(session: LawSession): Promise<LawNoticePreference[]> {
@@ -274,6 +282,15 @@ export function registerNoticeRoutes(app: FastifyInstance, pool: Pool, messaging
     config: { permission: 'session' },
   }, async (request, reply) => {
     await service.markRead(lawSessionOf(request), request.body.ids ?? null);
+    return reply.code(204).send();
+  });
+  app.post<{ Body: { ids: string[] } }>('/notices/dismiss', {
+    schema: { body: { type: 'object', additionalProperties: false, required: ['ids'], properties: {
+      ids: { type: 'array', minItems: 1, maxItems: 100, items: { type: 'string', minLength: 36, maxLength: 36 } },
+    } } },
+    config: { permission: 'session' },
+  }, async (request, reply) => {
+    await service.dismiss(lawSessionOf(request), request.body.ids);
     return reply.code(204).send();
   });
   app.post('/notices/test', { config: { permission: 'session' } }, async (request, reply) => {
