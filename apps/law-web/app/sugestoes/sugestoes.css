@@ -11,10 +11,12 @@
 .sg-card { display: grid; gap: 10px; padding: 16px 18px; border: 1px solid var(--law-border); border-radius: var(--law-radius-card); background: var(--law-surface); }
 .sg-card :is(h2, p) { margin: 0; overflow-wrap: anywhere; }
 .sg-card h2 { font-size: 17px; font-weight: 600; line-height: 1.35; }
-.sg-card__top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--law-ink-soft); font-size: 13px; }
+.sg-card__top { display: flex; align-items: flex-start; gap: 12px; color: var(--law-ink-soft); font-size: 13px; }
+/* No celular só estes dados quebram a linha: a situação fica sempre no topo, à direita. */
+.sg-card__meta { display: flex; flex: 1; flex-wrap: wrap; gap: 4px 12px; min-width: 0; padding-block: 4px; }
 .sg-card__kind { color: var(--law-primary); font-weight: 600; }
 .sg-card__kind[data-kind='problema'] { color: var(--law-err-ink); }
-.sg-status { margin-inline-start: auto; padding: 3px 9px; border: 1px solid var(--sg-line); border-radius: 999px; color: var(--sg-ink); background: var(--sg-bg); font-weight: 600; }
+.sg-status { flex: none; padding: 3px 9px; border: 1px solid var(--sg-line); border-radius: 999px; color: var(--sg-ink); background: var(--sg-bg); font-weight: 600; }
 .sg-status[data-tone='ok'] { --sg-ink: var(--law-ok-ink); --sg-bg: var(--law-ok-bg); --sg-line: var(--law-ok-line); }
 .sg-status[data-tone='warn'] { --sg-ink: var(--law-warn-ink); --sg-bg: var(--law-warn-bg); --sg-line: var(--law-warn-line); }
 .sg-status[data-tone='err'] { --sg-ink: var(--law-err-ink); --sg-bg: var(--law-err-bg); --sg-line: var(--law-err-line); }

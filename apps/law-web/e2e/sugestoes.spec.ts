@@ -42,6 +42,18 @@ test('mostra o andamento, a resposta e quem mais precisa', async ({ page }) => {
   await expect.poll(() => calls.filter((call) => call.key === 'GET /suggestions').at(-1)?.query).toContain('view=minhas&kind=problema');
 });
 
+test('a situação fica no topo do cartão, ao lado do tipo, também no celular', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page, { ...replies, 'GET /suggestions': { status: 200, body: pageOf([suggestion(1, 'Módulo de Audiências', { kind: 'funcionalidade', module: 'novo', status: 'em_analise', mine: true }), ...items.slice(0, 1)]) } });
+  await page.goto('/sugestoes');
+  for (const [title, kind, status] of [['Módulo de Audiências', 'Nova funcionalidade', 'Em análise'], ['Pauta por semana', 'Melhoria', 'Em desenvolvimento']] as const) {
+    const card = page.getByRole('listitem').filter({ hasText: title });
+    const [type, label, whole] = await Promise.all([card.getByText(kind, { exact: true }).boundingBox(), card.getByText(status, { exact: true }).boundingBox(), card.boundingBox()]);
+    expect(Math.abs((type!.y + type!.height / 2) - (label!.y + label!.height / 2))).toBeLessThan(4);
+    expect(whole!.x + whole!.width - label!.x - label!.width).toBeLessThan(24);
+  }
+});
+
 test('envia um problema com a tela de onde a pessoa veio, sem perder o texto na falha', async ({ page }) => {
   let down = true;
   const calls = await mockApi(page, { ...replies, 'POST /suggestions': () => (down ? { status: 502, body: { error: 'cloud_unavailable' } } : { status: 201, body: suggestion(5, 'Nova', { mine: true }) }) });
