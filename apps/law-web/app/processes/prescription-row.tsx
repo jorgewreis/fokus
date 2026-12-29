@@ -1,12 +1,15 @@
 'use client';
 
 import type { LawProcessListItem } from '@fokus/contracts';
+import { useUnitCompetences } from '../../lib/unit-competences';
 import { DoubleTag } from './double-tag';
 import { prescriptionTag, prescriptionTip } from './prescription-model';
 
 /** Linha "Prescrição" da ficha: a pior situação entre as imputações. O detalhe fica na aba Imputações. */
 export function PrescriptionRow({ item }: { item: LawProcessListItem }) {
-  if (item.prescription === undefined) return null;
+  const use = useUnitCompetences()?.prescription;
+  // Sem a competência, só o processo que já tem imputação mostra a linha.
+  if (item.prescription === undefined || (item.prescription === null && (use === 'none' || use === 'kept'))) return null;
   const tag = prescriptionTag(item.prescription);
   return (
     <div className="pd-row">

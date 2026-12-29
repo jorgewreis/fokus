@@ -6,6 +6,7 @@ import type { LawAlertLimitsView, LawIdleFilter, LawPrescriptionFilter, LawProce
 import { useQuery } from '@tanstack/react-query';
 import { lawApiBaseUrl } from '../../lib/law-api';
 import { lawQuery } from '../../lib/law-query';
+import { useUnitCompetences } from '../../lib/unit-competences';
 import Link from 'next/link';
 import { useState } from 'react';
 import { KpiTile, buttonClassName } from '@fokus/ui';
@@ -19,6 +20,7 @@ import './processes-overview.css';
 
 export function ProcessesOverview({ summary }: { summary: LawProcessSummary }) {
   const overview = overviewOf(summary);
+  const prescription = useUnitCompetences()?.prescription;
   const kpis: Array<{ kind: ProcessKpiKind; title: string; value: number; unit: string; alert?: boolean }> = [
     { kind: 'total', title: 'Processos cadastrados', value: overview.total, unit: overview.recent > 0 ? `+${overview.recent} no mês` : 'na unidade' },
     { kind: 'withNews', title: 'Com novidade', value: overview.withNews, unit: 'não vistos', alert: overview.withNews > 0 },
@@ -40,7 +42,7 @@ export function ProcessesOverview({ summary }: { summary: LawProcessSummary }) {
         ))}
       </div>
       <p className="analytics__insight processes-insight" role="status">{insightOf(overview)}</p>
-      {summary.prescription && <PrescriptionCard counts={summary.prescription} index={4} />}
+      {summary.prescription && prescription !== 'none' && <PrescriptionCard counts={summary.prescription} index={4} />}
       {summary.idle && <IdleCard counts={summary.idle} pauses={summary.idlePauses} total={overview.total} index={4} />}
       <div className="processes-charts">
         <SituationBars slices={overview.situations} total={overview.total} index={4} />

@@ -2340,9 +2340,14 @@ export function lawCompetenceOffers(kind, item, active, competences = LAW_COMPET
 }
 
 export const LAW_UNIT_COMPETENCE_STATUSES = Object.freeze(['active', 'removed', 'never']);
+/**
+ * Como a prescrição está na unidade: `offered`, uma competência em uso a traz; `kept`, a competência saiu, mas há imputação registrada, que
+ * continua acompanhada; `none`, a unidade não a usa.
+ */
+export const LAW_COMPETENCE_USES = Object.freeze(['offered', 'kept', 'none']);
 export const lawUnitCompetencesSchema = {
-  type: 'object', additionalProperties: false, required: ['competences'],
-  properties: { competences: { type: 'array', items: {
+  type: 'object', additionalProperties: false, required: ['competences', 'canManage', 'prescription'],
+  properties: { canManage: { type: 'boolean' }, prescription: { type: 'string', enum: LAW_COMPETENCE_USES }, competences: { type: 'array', items: {
     type: 'object', additionalProperties: false, required: ['code', 'label', 'stage', 'status', 'since'],
     properties: {
       code: { type: 'string', enum: LAW_COMPETENCES.map((entry) => entry.code) }, label: { type: 'string' },
@@ -2350,6 +2355,16 @@ export const lawUnitCompetencesSchema = {
       since: { anyOf: [{ type: 'string', format: 'date-time' }, { type: 'null' }] },
     },
   } } },
+};
+
+/** O que a importação ou a remoção alcança, mostrado antes da confirmação. A contagem só vai a quem lê todos os graus de sigilo. */
+export const lawCompetenceImpactSchema = {
+  type: 'object', additionalProperties: false, required: ['code', 'action', 'prescription', 'chargedProcesses', 'lists', 'offeredLists'],
+  properties: {
+    code: { type: 'string', enum: LAW_COMPETENCES.map((entry) => entry.code) }, action: { type: 'string', enum: ['import', 'remove'] },
+    prescription: { type: 'string', enum: LAW_COMPETENCE_USES }, chargedProcesses: { anyOf: [{ type: 'integer', minimum: 0 }, { type: 'null' }] },
+    lists: { type: 'array', items: { type: 'string' } }, offeredLists: { type: 'array', items: { type: 'string' } },
+  },
 };
 
 /** Módulos que o catálogo já conhece e o Law ainda não entrega. Aparecem como "em breve" e não podem ser publicados em plano. */
@@ -2435,6 +2450,7 @@ export const LAW_PERMISSION_CATALOG = Object.freeze([
   { id: 'profiles.read', label: 'Consultar perfis da unidade', group: 'governance' },
   { id: 'profiles.manage', label: 'Gerenciar perfis e permissões', group: 'governance' },
   { id: 'unit.policies.manage', label: 'Gerenciar políticas da unidade', group: 'governance' },
+  { id: 'unit.competences.manage', label: 'Importar e remover competências da unidade', group: 'governance' },
   { id: 'subscription.read', label: 'Consultar a assinatura da unidade', group: 'governance' },
   { id: 'members.invite', label: 'Convidar e cadastrar pessoas', group: 'governance' },
   { id: 'substitutes.manage', label: 'Gerenciar substituições', group: 'governance' },
@@ -2461,17 +2477,17 @@ export const LAW_ROLE_CATALOG = Object.freeze([
   Object.freeze({ code: 'administrator', label: 'Administrador', cloudRoles: Object.freeze(['unit_admin']),
     defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
       'process.read', 'process.create', 'person.read', 'person.manage', 'profiles.read', 'profiles.manage', 'unit.policies.manage',
-      'substitutes.manage', 'audit.read', 'agenda.manage', 'subscription.read', 'members.invite', 'process.catalog.manage']) }),
+      'substitutes.manage', 'audit.read', 'agenda.manage', 'subscription.read', 'members.invite', 'process.catalog.manage', 'unit.competences.manage']) }),
   Object.freeze({ code: 'judge', label: 'Magistrada', cloudRoles: Object.freeze([]), lawOnly: true,
     defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
       'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage',
       'audit.read', 'agenda.manage', 'absences.manage', 'process.catalog.manage', 'person.delete', 'person.document.reveal', 'person.merge',
-      'work.control_report.approve', 'process.alerts.manage', 'process.prescription.review']) }),
+      'work.control_report.approve', 'process.alerts.manage', 'process.prescription.review', 'unit.competences.manage']) }),
   Object.freeze({ code: 'lead', label: 'Chefia', cloudRoles: Object.freeze(['chief_clerk']),
     defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'work.assign', 'work.confirm_assignment', 'work.catalog.manage',
       'process.read', 'process.create', 'person.read', 'person.manage', 'process.inclusions.manage', 'profiles.read', 'substitutes.manage',
       'audit.read', 'agenda.manage', 'absences.manage', 'members.invite', 'process.catalog.manage', 'person.delete', 'person.document.reveal',
-      'person.merge', 'work.control_report.approve', 'process.alerts.manage']) }),
+      'person.merge', 'work.control_report.approve', 'process.alerts.manage', 'unit.competences.manage']) }),
   Object.freeze({ code: 'server', label: 'Servidor', cloudRoles: Object.freeze(['operator']),
     defaultPermissions: Object.freeze(['work.read', 'work.create', 'work.update', 'process.read', 'process.create', 'person.read', 'person.manage']) }),
 ]);
@@ -2521,6 +2537,7 @@ export const LAW_PERMISSION_LOCKS = Object.freeze({
   'members.invite': Object.freeze({ roles: Object.freeze(['administrator', 'lead']), match: 'any', nonDelegable: true }),
   'profiles.manage': Object.freeze({ roles: Object.freeze(['administrator']), match: 'any', nonDelegable: true, alwaysFor: Object.freeze(['administrator']) }),
   'unit.policies.manage': Object.freeze({ roles: Object.freeze(['administrator']), match: 'any', nonDelegable: true }),
+  'unit.competences.manage': Object.freeze({ roles: Object.freeze(['administrator', 'judge', 'lead']), match: 'any', nonDelegable: true }),
   'subscription.read': Object.freeze({ roles: Object.freeze(['administrator']), match: 'any', nonDelegable: true }),
 });
 

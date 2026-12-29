@@ -3,7 +3,7 @@ import type { LawChargeInput } from '@fokus/contracts';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuthorizationService } from '../src/authorization.js';
-import { ChargeChangedError, ChargeDataError, ChargeDefendantNotFoundError, ChargeNotFoundError, ChargeReviewIncompleteError, ChargeService, ChargeSuspensionNotFoundError } from '../src/charges.js';
+import { ChargeChangedError, ChargeCompetenceError, ChargeDataError, ChargeDefendantNotFoundError, ChargeNotFoundError, ChargeReviewIncompleteError, ChargeService, ChargeSuspensionNotFoundError } from '../src/charges.js';
 import { createLawDatabase } from '../src/database.js';
 import { recordJudicialAct } from '../src/idle-processes.js';
 import { PeopleService, PersonHasLinksError } from '../src/people.js';
@@ -14,6 +14,7 @@ import { ProcessPeopleService, ProcessPersonChargedError } from '../src/process-
 import { ProcessListService, ProcessService } from '../src/processes.js';
 import { unitToday } from '../src/unit-calendar.js';
 import { addCivilDays, unitTimeZones } from '../src/unit-time-zone.js';
+import { changeCompetence, competenceImpact, readUnitCompetences } from '../src/unit-competences.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
 if (enabled && (process.env.LAW_DATABASE_HOST !== '127.0.0.1'
@@ -63,6 +64,16 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
     for (const [cnj, name] of [[a, 'Ana Fictícia'], [a, 'Bruno Fictício'], [b, 'Ana Fictícia'], [hidden, 'Caio Fictício']] as const) await links.link(lead, ids[cnj]!, { personId: ids[name]!, role: 'defendant', provisionalId: 'Teste' });
   });
   afterAll(async () => pool?.end());
+
+  it('unidade sem a competência não recebe imputação; importar libera, e repetir não grava de novo', async () => {
+    const attempt = () => charges.create(lead, ids[a]!, { personId: ids['Ana Fictícia']!, charge: theft(700) });
+    await expect(attempt()).rejects.toBeInstanceOf(ChargeCompetenceError);
+    // Dois pedidos ao mesmo tempo: a trava da unidade deixa um só gravar e auditar.
+    await Promise.all([changeCompetence(pool, lead, 'criminal', 'import'), changeCompetence(pool, lead, 'criminal', 'import')]);
+    const [events] = await pool.execute<RowDataPacket[]>("SELECT 1 FROM law_audit_events WHERE action_code = 'unit.policy.competence_imported' AND unit_id = ?", [tenant.unitId]);
+    expect(events).toHaveLength(1);
+    expect((await readUnitCompetences(pool, other.tenant)).every((entry) => entry.status === 'never')).toBe(true);
+  });
 
   it('calcula por réu e crime, e a lista mostra a pior situação sem nome de ninguém', async () => {
     await charges.create(lead, ids[a]!, { personId: ids['Ana Fictícia']!, charge: theft(700) });
@@ -168,5 +179,19 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
     await links.unlink(lead, ids[a]!, ids['Bruno Fictício']!);
     await expect(people.remove(lead, ids['Bruno Fictício']!)).rejects.toBeInstanceOf(PersonHasLinksError);
     expect((await of(a, 'Bruno Fictício'))!.charges[0]!.prescription.state).toBe('closed');
+  });
+
+  it('remover a competência preserva o que há: quem tem imputação segue, e só o processo sem imputação deixa de receber', async () => {
+    const before = (await of(b, 'Ana Fictícia'))!.charges;
+    expect(await competenceImpact(pool, tenant, 'lead', 'criminal', 'remove')).toMatchObject({ prescription: 'kept', chargedProcesses: 3 });
+    await changeCompetence(pool, lead, 'criminal', 'remove');
+    expect((await of(b, 'Ana Fictícia'))!.charges).toEqual(before);
+    expect(await listed('high')).toEqual([hidden]);
+    await charges.create(lead, ids[b]!, { personId: ids['Ana Fictícia']!, charge: theft(500) });
+    await links.link(lead, ids[free]!, { personId: ids['Ana Fictícia']!, role: 'defendant', provisionalId: 'RG fictício 1' } as never);
+    await expect(charges.create(lead, ids[free]!, { personId: ids['Ana Fictícia']!, charge: theft(500) })).rejects.toBeInstanceOf(ChargeCompetenceError);
+    await changeCompetence(pool, lead, 'criminal', 'import');
+    await charges.create(lead, ids[free]!, { personId: ids['Ana Fictícia']!, charge: theft(500) });
+    expect((await of(free, 'Ana Fictícia'))!.charges).toHaveLength(1);
   });
 });

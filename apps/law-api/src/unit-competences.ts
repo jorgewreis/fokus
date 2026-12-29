@@ -1,18 +1,32 @@
 import type { FastifyInstance } from 'fastify';
+import type { LawSession } from '@fokus/auth';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
-import { LAW_COMPETENCES, lawUnitCompetencesSchema, type LawCompetenceCode, type LawUnitCompetence } from '@fokus/contracts';
+import { LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, lawCompetenceImpactSchema, lawCompetenceOffers, lawUnitCompetencesSchema,
+  type LawCompetenceCode, type LawCompetenceImpact, type LawCompetenceUse, type LawRoleCode, type LawUnitCompetence, type LawUnitCompetencesView } from '@fokus/contracts';
+import { recordAudit } from './audit-log.js';
+import { hasLawPermission, readsEveryGrade } from './authorization.js';
+import { registerDomainErrors } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
+import { lockOrganizationUnit } from './production-policy-lock.js';
 
 /**
- * Competências da unidade (Jorge, 29/12/2026): os complementos que a gestão importou. O catálogo é o do contrato, e a unidade grava só
- * a situação de cada um. Código gravado que o contrato não conhece é ignorado, para a versão anterior conviver com a nova.
+ * Competências da unidade (Jorge, 29/12/2026): complementos que a administração, a chefia ou a magistrada importa e remove. O catálogo é o do
+ * contrato, e a unidade grava só a situação de cada um. Código gravado que o contrato não conhece é ignorado, para a versão anterior conviver
+ * com a nova.
+ *
+ * Remover só muda o que é oferecido ao trabalho novo. Expedições, documentos, listas, imputações e histórico ficam como estão: a lista de
+ * réus presos, por exemplo, conta a revisão da prisão preventiva, e desligá-la sozinha faria o prazo passar sem aviso.
  */
 type CompetenceRow = RowDataPacket & { code: string; status: 'active' | 'removed'; since: Date };
 type Tenant = { organizationId: string; unitId: string };
+type Queryable = Pick<Pool, 'execute'>;
+const PRESCRIPTION = 'processos.prescricao';
 
-export async function readUnitCompetences(db: Pick<Pool, 'execute'>, tenant: Tenant): Promise<LawUnitCompetence[]> {
+export class CompetenceUnavailableError extends Error {}
+
+export async function readUnitCompetences(db: Queryable, tenant: Tenant, lock = false): Promise<LawUnitCompetence[]> {
   const [rows] = await db.execute<CompetenceRow[]>(`SELECT competence_code AS code, status, status_since AS since FROM law_unit_competences
-    WHERE organization_id = ? AND unit_id = ?`, [tenant.organizationId, tenant.unitId]);
+    WHERE organization_id = ? AND unit_id = ?${lock ? ' FOR UPDATE' : ''}`, [tenant.organizationId, tenant.unitId]);
   const stored = new Map(rows.map((row) => [row.code, row]));
   return LAW_COMPETENCES.map(({ code, label, stage }) => {
     const row = stored.get(code);
@@ -23,7 +37,96 @@ export async function readUnitCompetences(db: Pick<Pool, 'execute'>, tenant: Ten
 export const activeCompetences = (competences: readonly LawUnitCompetence[]): LawCompetenceCode[] =>
   competences.filter((entry) => entry.status === 'active').map((entry) => entry.code);
 
+const offersPrescription = (active: readonly LawCompetenceCode[]): boolean => lawCompetenceOffers('features', PRESCRIPTION, active);
+
+async function chargedProcesses(db: Queryable, tenant: Tenant): Promise<number> {
+  const [rows] = await db.execute<Array<RowDataPacket & { total: number }>>(`SELECT COUNT(DISTINCT process_id) AS total FROM law_process_charges
+    WHERE organization_id = ? AND unit_id = ?`, [tenant.organizationId, tenant.unitId]);
+  return Number(rows[0]?.total ?? 0);
+}
+
+const prescriptionUse = (offered: boolean, charged: number): LawCompetenceUse => (offered ? 'offered' : charged > 0 ? 'kept' : 'none');
+
+/** A prescrição pode receber imputação nova neste processo? Quem já tem imputação continua, mesmo sem a competência. */
+export async function acceptsNewCharge(db: Queryable, tenant: Tenant, processId: string): Promise<boolean> {
+  if (offersPrescription(activeCompetences(await readUnitCompetences(db, tenant)))) return true;
+  const [rows] = await db.execute<RowDataPacket[]>('SELECT 1 FROM law_process_charges WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1',
+    [tenant.organizationId, tenant.unitId, processId]);
+  return rows.length > 0;
+}
+
+async function view(db: Queryable, tenant: Tenant, canManage: boolean): Promise<LawUnitCompetencesView> {
+  const competences = await readUnitCompetences(db, tenant);
+  const offered = offersPrescription(activeCompetences(competences));
+  return { competences, canManage, prescription: prescriptionUse(offered, offered ? 0 : await chargedProcesses(db, tenant)) };
+}
+
+const nextActive = (competences: readonly LawUnitCompetence[], code: LawCompetenceCode, action: LawCompetenceImpact['action']): LawCompetenceCode[] => {
+  const others = activeCompetences(competences).filter((item) => item !== code);
+  return action === 'import' ? [...others, code] : others;
+};
+
+export async function competenceImpact(db: Queryable, tenant: Tenant, role: LawRoleCode, code: LawCompetenceCode, action: LawCompetenceImpact['action']): Promise<LawCompetenceImpact> {
+  const competences = await readUnitCompetences(db, tenant);
+  const [before, after] = [activeCompetences(competences), nextActive(competences, code, action)];
+  const charged = await chargedProcesses(db, tenant);
+  const [lists] = await db.execute<Array<RowDataPacket & { name: string }>>(`SELECT name FROM law_control_lists
+    WHERE organization_id = ? AND unit_id = ? AND archived_at IS NULL ORDER BY name`, [tenant.organizationId, tenant.unitId]);
+  const offers = (active: readonly LawCompetenceCode[], key: string) => lawCompetenceOffers('controlLists', key, active);
+  return {
+    code, action, prescription: prescriptionUse(offersPrescription(after), charged), chargedProcesses: readsEveryGrade(role) ? charged : null,
+    lists: lists.map((list) => list.name),
+    offeredLists: LAW_CONTROL_LIST_TEMPLATES.filter((item) => offers(before, item.key) !== offers(after, item.key)).map((item) => item.name),
+  };
+}
+
+/** Grava a situação e a auditoria. Repetir o pedido não muda nem audita nada. */
+export async function changeCompetence(pool: Pool, session: LawSession, code: LawCompetenceCode, action: LawCompetenceImpact['action']): Promise<void> {
+  const { organizationId, unitId } = session.tenant;
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await lockOrganizationUnit(connection, organizationId, unitId);
+    const current = (await readUnitCompetences(connection, session.tenant, true)).find((entry) => entry.code === code)!;
+    // A competência em preparação não entra; se a unidade já a tem, ainda pode sair.
+    if (action === 'import' && current.stage === 'soon') throw new CompetenceUnavailableError();
+    const changes = action === 'import' ? current.status !== 'active' : current.status === 'active';
+    if (changes) {
+      await connection.execute(`INSERT INTO law_unit_competences (organization_id, unit_id, competence_code, status) VALUES (?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE status = VALUES(status), status_since = CURRENT_TIMESTAMP(3)`, [organizationId, unitId, code, action === 'import' ? 'active' : 'removed']);
+      await recordAudit(connection, session, { action: action === 'import' ? 'unit.policy.competence_imported' : 'unit.policy.competence_removed',
+        resourceType: 'unit_policy', resourceId: `competence:${code}`, data: { competence: code, name: current.label } });
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+}
+
 export function registerUnitCompetenceRoutes(app: FastifyInstance, pool: Pool): void {
-  app.get('/unit/competences', { schema: { response: { 200: lawUnitCompetencesSchema } }, config: { permission: 'process.read' } },
-    async (request) => ({ competences: await readUnitCompetences(pool, lawContext(request).session.tenant) }));
+  registerDomainErrors(app, [[CompetenceUnavailableError, 409, 'competence_unavailable']]);
+  const response = { 200: lawUnitCompetencesSchema };
+  const params = { type: 'object', additionalProperties: false, required: ['code'], properties: { code: { type: 'string', enum: LAW_COMPETENCES.map((entry) => entry.code) } } } as const;
+  const manage = { permission: ['process.read', 'unit.competences.manage'] } as const;
+  type Params = { code: LawCompetenceCode };
+
+  app.get('/unit/competences', { schema: { response }, config: { permission: 'process.read' } }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return view(pool, session.tenant, hasLawPermission(authorization, 'unit.competences.manage'));
+  });
+  app.get<{ Params: Params; Querystring: { action: LawCompetenceImpact['action'] } }>('/unit/competences/:code/impact', {
+    schema: { params, response: { 200: lawCompetenceImpactSchema },
+      querystring: { type: 'object', additionalProperties: false, required: ['action'], properties: { action: { type: 'string', enum: ['import', 'remove'] } } } }, config: manage,
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return competenceImpact(pool, session.tenant, authorization.role, request.params.code, request.query.action);
+  });
+  for (const action of ['import', 'remove'] as const) {
+    app.post<{ Params: Params }>(`/unit/competences/:code/${action}`, { schema: { params, response }, config: manage }, async (request) => {
+      const { session } = lawContext(request);
+      await changeCompetence(pool, session, request.params.code, action);
+      return view(pool, session.tenant, true);
+    });
+  }
 }

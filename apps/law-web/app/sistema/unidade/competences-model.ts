@@ -1,0 +1,32 @@
+import type { LawCompetenceImpact, LawUnitCompetence } from '@fokus/contracts';
+import { formatCourtDate } from '../../../lib/dates';
+
+const joined = (names: readonly string[]) => new Intl.ListFormat('pt-BR', { type: 'conjunction' }).format(names);
+
+export function competenceState(item: LawUnitCompetence): string {
+  if (item.status === 'active') return item.since ? `Em uso desde ${formatCourtDate(item.since)}` : 'Em uso';
+  if (item.stage === 'soon') return 'Em preparação';
+  return item.status === 'removed' && item.since ? `Removida em ${formatCourtDate(item.since)}` : 'Não importada';
+}
+
+/** O que muda e o que não muda, em frases curtas, para quem vai confirmar. */
+export function impactLines(impact: LawCompetenceImpact): string[] {
+  const offered = joined(impact.offeredLists);
+  if (impact.action === 'import') {
+    return [
+      impact.prescription === 'offered' ? 'A aba Imputações e o controle de prescrição passam a valer para todos os processos.' : '',
+      offered ? `Modelos de lista que voltam a ser oferecidos: ${offered}.` : '',
+      'Nada do que a unidade já tem é alterado.',
+    ].filter(Boolean);
+  }
+  const kept = impact.chargedProcesses === null ? 'Processo que já tem imputação registrada continua acompanhado'
+    : impact.chargedProcesses === 1 ? 'O único processo com imputação registrada continua acompanhado'
+      : `Os ${impact.chargedProcesses.toLocaleString('pt-BR')} processos com imputação registrada continuam acompanhados`;
+  return [
+    impact.prescription === 'kept' ? `${kept}, com os avisos de prescrição. Os demais deixam de receber imputação.`
+      : impact.prescription === 'none' ? 'A aba Imputações e o controle de prescrição deixam de aparecer. Nenhum processo tem imputação registrada.' : '',
+    offered ? `Modelos de lista que deixam de ser oferecidos: ${offered}.` : '',
+    impact.lists.length > 0 ? `As listas da unidade continuam em uso, com registros e revisões: ${joined(impact.lists)}. A chefia arquiva a que não quiser mais.` : '',
+    'Documentos, expedições, numeração e histórico ficam como estão. A competência pode ser importada de novo a qualquer momento.',
+  ].filter(Boolean);
+}
