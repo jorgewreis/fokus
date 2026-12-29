@@ -75,7 +75,8 @@ final class CatalogDiff
                 'name' => $plan['base_name'] ?? $plan['name'],
                 'monthly_amount' => (float) ($plan['monthly_amount'] ?? 0),
                 'segment' => $plan['segment'] ?? null,
-                'audience' => $plan['audience'] ?? null,
+                // Versão publicada antes do campo vale pelo público assumido para o segmento: sem isso, a troca não apareceria.
+                'audience' => LawModuleManifest::audienceOf($plan['audience'] ?? null, $plan['segment'] ?? null),
                 'featured' => $plan['featured'] ?? null,
                 'modules' => $sorted($plan['module_codes'] ?? []),
                 'personalizations' => isset($plan['personalization_defaults']) ? self::withoutIds($plan['personalization_defaults']) : null,

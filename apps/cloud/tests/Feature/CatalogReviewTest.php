@@ -91,9 +91,12 @@ class CatalogReviewTest extends TestCase
     public function test_a_change_of_plan_audience_is_listed_and_invalidates_the_previous_review(): void
     {
         $plan = $this->plan('law-gestao-expedientes');
-        // A versao publicada precisa ter o campo: a revisao so compara o que as duas versoes registraram.
-        $this->actingAs($this->admin, 'platform')->postJson("/api/backoffice/catalog/{$this->law}/publish", ['reason' => 'Publica o campo.'])->assertOk();
-        $reviewed = $this->review()->assertOk()->json('fingerprint');
+        // A versão publicada é anterior ao campo e não traz o público de nenhum plano.
+        $publication = DB::table('catalog_publications')->where('product_id', $this->law)->orderByDesc('version')->first();
+        $snapshot = json_decode($publication->snapshot, true);
+        $snapshot['plans'] = array_map(fn (array $item): array => array_diff_key($item, ['audience' => true]), $snapshot['plans']);
+        DB::table('catalog_publications')->where('id', $publication->id)->update(['snapshot' => json_encode($snapshot)]);
+        $reviewed = $this->review()->assertOk()->assertJsonPath('changes', [])->json('fingerprint');
         DB::table('plans')->where('id', $plan->id)->update(['audience' => 'judiciario']);
 
         $review = $this->review()->assertOk();
