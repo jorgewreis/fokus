@@ -127,6 +127,9 @@ describe('contagem', () => {
     const upheld = { sentenceKind: 'conviction', sentenceOn: '2018-01-10', sentencePublishedOn: '2018-01-10', finalForProsecutionOn: '2018-02-01', appliedDays: years(1), receivedOn: '2015-06-01', factOn: '2015-01-01' } as const;
     expect(run(upheld, { today: '2024-01-01' }).state).toBe('expired'); expect(run({ ...upheld, appealDecisionOn: '2021-01-10' }, { today: '2024-01-01' })).toMatchObject({ state: 'running', limitOn: '2025-01-09' });
   });
+  it('crime permanente sem a data do fato diz que ela falta', () => {
+    expect(run({ factOn: null, termOn: '2016-06-01', termReason: 'permanent' })).toMatchObject({ state: 'incomplete', missing: ['fact_date'] });
+  });
   it('crime permanente segue a lei da cessação (Súmula 711)', () => {
     const kept = { provisionCode: 'cp-148', factOn: '2009-06-01', termOn: '2011-06-01', receivedOn: '2015-08-01', sentenceKind: 'conviction', sentenceOn: '2016-06-01', sentencePublishedOn: '2016-06-01', finalForProsecutionOn: '2016-07-01', appliedDays: years(1) } as const;
     expect(run({ ...kept, termReason: 'permanent' }, { today: '2016-08-01' })).toMatchObject({ state: 'running', limitOn: '2020-05-31' });
