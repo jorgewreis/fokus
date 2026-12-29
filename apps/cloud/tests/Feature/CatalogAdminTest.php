@@ -258,14 +258,15 @@ class CatalogAdminTest extends TestCase
         $publication = DB::table('catalog_publications')->where('product_id', $plan->product_id)->latest('version')->first();
         $snapshot = json_decode($publication->snapshot, true);
         $snapshot['plans'] = array_map(fn (array $item): array => array_diff_key($item, ['audience' => true]), $snapshot['plans']);
-        $stored = json_encode($snapshot);
-        DB::table('catalog_publications')->where('id', $publication->id)->update(['snapshot' => $stored]);
+        DB::table('catalog_publications')->where('id', $publication->id)->update(['snapshot' => json_encode($snapshot)]);
+        // O banco pode normalizar o JSON ao gravar: a comparação parte do que ficou gravado.
+        $frozen = DB::table('catalog_publications')->where('id', $publication->id)->value('snapshot');
         DB::table('plans')->where('id', $plan->id)->update(['audience' => 'judiciario']);
 
         $plans = collect($this->getJson('/api/catalog/law')->assertOk()->json('plans'))->keyBy('code');
         $this->assertSame('judiciario', $plans[$plan->code]['audience']);
         $this->assertSame('advocacia', $plans['law-advocacia']['audience']);
-        $this->assertSame($stored, DB::table('catalog_publications')->where('id', $publication->id)->value('snapshot'));
+        $this->assertSame($frozen, DB::table('catalog_publications')->where('id', $publication->id)->value('snapshot'));
     }
 
     public function test_public_lead_catalog_exposes_published_plans_and_modules_for_the_marketing_page(): void
