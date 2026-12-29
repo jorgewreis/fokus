@@ -52,6 +52,14 @@ test('a situação fica no topo do cartão, ao lado do tipo, também no celular'
     expect(Math.abs((type!.y + type!.height / 2) - (label!.y + label!.height / 2))).toBeLessThan(4);
     expect(whole!.x + whole!.width - label!.x - label!.width).toBeLessThan(24);
   }
+  // Com zoom ou em tela muito estreita, a etiqueta mais longa desce em vez de cobrir o tipo.
+  await mockApi(page, { ...replies, 'GET /suggestions': { status: 200, body: pageOf([suggestion(1, 'Módulo de Audiências', { kind: 'funcionalidade', module: 'novo' })]) } });
+  for (const width of [280, 320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/sugestoes');
+    const [type, label] = await Promise.all([page.locator('.sg-card__kind').evaluate((node) => { const range = document.createRange(); range.selectNodeContents(node); const { right, bottom } = range.getBoundingClientRect(); return { right, bottom }; }), page.locator('.sg-status').boundingBox()]);
+    expect(type.right <= label!.x || type.bottom <= label!.y, `${width}px`).toBe(true);
+  }
 });
 
 test('envia um problema com a tela de onde a pessoa veio, sem perder o texto na falha', async ({ page }) => {
