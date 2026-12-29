@@ -136,6 +136,7 @@ Rotas isentas, cada uma autenticada por outro meio:
 | `POST /api/internal/law/people/registrations` e `/invitations` | Assinatura HMAC do law-api (`VerifyLawServiceSignature`), sem sessao. |
 | `POST /api/internal/law/units/profile` | A mesma assinatura HMAC do law-api, sem sessao. |
 | `POST /api/internal/law/datajud/search` | A mesma assinatura HMAC do law-api, sem sessao; devolve so o registro publico do CNJ. |
+| `POST /api/internal/law/suggestions/list`, `/create`, `/vote`, `/checkin` e `/sync` | A mesma assinatura HMAC do law-api, sem sessao; o autor e a unidade sao conferidos no Cloud. |
 | `POST /api/webhooks/mercado-pago` | Assinatura `x-signature` do Mercado Pago, com limite de taxa. |
 | `POST /api/integrations/usage` | Credencial da origem nos cabecalhos `X-Fokus-Usage-Key` e `X-Fokus-Usage-Secret`, presa a um produto e, quando definido, a uma empresa; com limite de taxa (REI-176). |
 
