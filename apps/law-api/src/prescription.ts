@@ -192,7 +192,8 @@ export function prescriptionOf(charge: ChargeFacts, context: PrescriptionContext
   const penalty = abstractPenalty(charge, context.find);
   const { steps, warnings } = penalty;
   const law = governingDate(charge);
-  const missing: LawPrescriptionMissing[] = [...(law ? [] : ['fact_date' as const]), ...(penalty.days === null && penalty.fixedMonths === null ? ['penalty' as const] : [])];
+  // A data do fato é pedida mesmo quando a cessação (crime permanente) já dá a lei aplicável: sem ela a conta não começa.
+  const missing: LawPrescriptionMissing[] = [...(charge.factOn && law ? [] : ['fact_date' as const]), ...(penalty.days === null && penalty.fixedMonths === null ? ['penalty' as const] : [])];
   if (!charge.factOn || !law || missing.length > 0) return { ...blank, state: 'incomplete', missing, warnings, steps };
 
   const reduction = ageReduction(charge, context);
