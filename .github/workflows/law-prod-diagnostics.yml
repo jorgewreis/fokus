@@ -1,0 +1,181 @@
+name: Fokus Law — diagnóstico de produção (só leitura)
+
+# Manual. Responde, sem entrar no sistema, o que a publicação não prova: a versão ativa, se este servidor alcança o
+# Planalto, quando cada lei penal foi lida pela última vez e se o envio de e-mail está ligado e entregando.
+# Só lê: não publica, não migra, não reinicia e não grava no banco. Não mostra segredo nem dado pessoal: das variáveis sai
+# apenas "definida" ou "ausente", e das entregas, apenas contagens. Usa os mesmos segredos e o mesmo caminho de SSH da
+# publicação (environment law-prod; ver law-deploy.yml). A conexão é cópia dos passos de lá: mudou lá, mude aqui.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: law-prod-diagnostics
+  cancel-in-progress: false
+
+jobs:
+  diagnose:
+    name: Diagnóstico só leitura
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: law-prod
+    env:
+      ENVIRONMENT: law-prod
+      SSH_HOST: ${{ secrets.LAW_SSH_HOST }}
+      SSH_USER: ${{ secrets.LAW_SSH_USER }}
+      BASE: ${{ secrets.LAW_PATH }}
+      VIA_WIREGUARD: ${{ vars.LAW_DEPLOY_VIA_WIREGUARD == 'true' }}
+      SSH_OPTS: -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4
+    steps:
+      - name: Conferir entradas
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main || { echo "Acione este workflow pela main." >&2; exit 1; }
+          test -n "$SSH_HOST" && test -n "$SSH_USER" && test -n "$BASE" || { echo "Faltam segredos LAW_SSH_HOST, LAW_SSH_USER ou LAW_PATH no environment $ENVIRONMENT." >&2; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.VIA_WIREGUARD == 'true'
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: |
+            apps/cloud/deploy/wireguard_ci.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Isolar helper WireGuard em RUNNER_TEMP
+        if: env.VIA_WIREGUARD == 'true'
+        env:
+          WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
+        run: |
+          set -euo pipefail
+          src="$GITHUB_WORKSPACE/apps/cloud/deploy/wireguard_ci.py"
+          test -f "$src"
+          install -m 0500 "$src" "$WG_HELPER"
+          rm -rf "$GITHUB_WORKSPACE/apps" "$GITHUB_WORKSPACE/.git"
+          test -f "$WG_HELPER"
+
+      - name: Alcançar o servidor pelo WireGuard
+        if: env.VIA_WIREGUARD == 'true'
+        env:
+          WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
+          WG_CLIENT_PRIVATE_KEY: ${{ secrets.WG_CLIENT_PRIVATE_KEY }}
+          DEPLOY_HOST: ${{ secrets.LAW_SSH_HOST }}
+          DEPLOY_WG_HOST: ${{ secrets.DEPLOY_WG_HOST }}
+          DEPLOY_WG_ADDRESS: ${{ secrets.DEPLOY_WG_ADDRESS }}
+          DEPLOY_WG_PEER_PUBLIC_KEY: ${{ secrets.DEPLOY_WG_PEER_PUBLIC_KEY }}
+          DEPLOY_WG_ENDPOINT: ${{ secrets.DEPLOY_WG_ENDPOINT }}
+        run: |
+          set -euo pipefail
+          test -f "$WG_HELPER"
+          python3 "$WG_HELPER" up
+
+      - name: Preparar SSH
+        env:
+          WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
+          KEY_B64: ${{ secrets.LAW_SSH_KEY_B64 }}
+          KNOWN_HOSTS: ${{ secrets.LAW_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$KEY_B64" && test -n "$KNOWN_HOSTS" || { echo "Faltam LAW_SSH_KEY_B64 ou LAW_SSH_KNOWN_HOSTS no environment $ENVIRONMENT." >&2; exit 1; }
+          install -d -m 700 ~/.ssh
+          printf '%s' "$KEY_B64" | base64 -d > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          if [ "$VIA_WIREGUARD" = true ]; then
+            test -n "$DEPLOY_HOST" && test -n "$DEPLOY_HOST_PUBLIC" && test -f "$WG_HELPER"
+            python3 "$WG_HELPER" remap-known-hosts
+            echo "SSH_HOST=$DEPLOY_HOST" >> "$GITHUB_ENV"
+          fi
+
+      - name: Diagnosticar
+        run: |
+          set -euo pipefail
+          ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" bash -s -- "$BASE" <<'DIAGNOSE' | tee "$RUNNER_TEMP/diagnostico.txt"
+          set -uo pipefail
+          base="$1"
+          echo "=== Fokus Law: diagnóstico de produção (só leitura) ==="
+          current="$(readlink -f "$base/current" 2>/dev/null || true)"
+          echo "Versão ativa: ${current##*/}"
+          api_port=3401; web_port=3400
+          if [ -f "$base/shared/deploy.env" ]; then
+            v="$(sed -n 's/^LAW_API_PORT=//p' "$base/shared/deploy.env" | tail -1)"; [ -n "$v" ] && api_port="$v"
+            v="$(sed -n 's/^LAW_WEB_PORT=//p' "$base/shared/deploy.env" | tail -1)"; [ -n "$v" ] && web_port="$v"
+          fi
+          # 000 é o que o curl devolve quando não houve resposta nenhuma.
+          status() { local code; code="$(curl -s -m "$1" -o /dev/null -w '%{http_code}' "${@:2}" 2>/dev/null)" || true; [ -n "$code" ] && [ "$code" != 000 ] && echo "$code" || echo 'sem resposta'; }
+          echo "API neste servidor: $(status 10 "http://127.0.0.1:$api_port/health/ready")"
+          echo "Interface neste servidor: $(status 10 "http://127.0.0.1:$web_port/signed-out")"
+
+          echo "--- Planalto, a partir deste servidor ---"
+          for path in decreto-lei/del2848compilado.htm _ato2004-2006/2006/lei/l11340.htm; do
+            answer="$(curl -s -m 30 -o /dev/null -H 'accept-language: pt-BR,pt;q=0.9' \
+              -A 'Mozilla/5.0 (compatible; FokusLaw/1.0; acompanhamento de leis penais)' \
+              -w '%{http_code} em %{time_total} s, %{size_download} bytes' "https://www.planalto.gov.br/ccivil_03/$path" 2>/dev/null)" && failed=0 || failed=$?
+            case "$answer" in ''|000*) echo "$path: sem resposta (curl $failed)";; *) echo "$path: $answer";; esac
+          done
+
+          echo "--- Banco e configuração (leitura) ---"
+          test -d "$current/api" && test -f "$base/shared/api.env" || { echo "Sem release ativa ou sem api.env; nada lido."; exit 1; }
+          # A falha do banco sai em palavras, sem a mensagem do driver (que traz conta e endereço), e reprova o diagnóstico no fim.
+          db_failed=0
+          cd "$current/api" && node --env-file="$base/shared/api.env" --input-type=module <<'NODE' || db_failed=1
+          import { createConnection } from 'mysql2/promise';
+          const env = process.env;
+          const set = (name) => `${name} ${env[name] ? 'definida' : 'ausente'}`;
+          const when = (value) => (value ? new Date(value).toLocaleString('pt-BR', { timeZone: 'America/Bahia', dateStyle: 'short', timeStyle: 'short' }) : 'nunca');
+          console.log(`Envio de mensagens: modo ${env.LAW_MESSAGING_MODE ?? 'off'}; autorização do tribunal ${env.LAW_MESSAGING_COURT_AUTHORIZATION === 'confirmed' ? 'confirmada' : 'não confirmada'}`);
+          console.log(`E-mail: ${['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASSWORD', 'SMTP_FROM'].map(set).join('; ')}`);
+          const host = env.LAW_DATABASE_HOST?.trim() ?? '';
+          const stop = (step, error) => { console.log(`FALHA ao ${step}: ${error?.code ?? error?.name ?? 'erro desconhecido'}`); process.exit(1); };
+          const db = await createConnection({ host, port: Number(env.LAW_DATABASE_PORT ?? 3306), database: env.LAW_DATABASE_NAME?.trim(), user: env.LAW_DATABASE_USER?.trim(),
+            password: env.LAW_DATABASE_PASSWORD, allowPublicKeyRetrieval: ['127.0.0.1', '::1', 'localhost'].includes(host.toLowerCase()), charset: 'utf8mb4', connectTimeout: 5_000, timezone: 'Z' }).catch((error) => stop('abrir o banco', error));
+          try {
+            await db.query("SET time_zone = '+00:00'");
+            const [sources] = await db.query('SELECT source_code AS code, attempted_at AS attempted, checked_at AS checked, failure FROM law_penal_sources ORDER BY source_code');
+            console.log(`Leis penais lidas no Planalto: ${sources.filter((row) => row.checked && !row.failure).length} de ${sources.length} sem falha na última tentativa`);
+            for (const row of sources) console.log(`  ${row.code}: tentativa ${when(row.attempted)}; leitura ${when(row.checked)}${row.failure ? `; falha: ${row.failure}` : ''}`);
+            if (!sources.length) console.log('  nenhuma tentativa registrada ainda');
+            const [[changes]] = await db.query('SELECT COUNT(*) AS total FROM law_penal_changes');
+            console.log(`Mudanças de lei registradas: ${changes.total}`);
+            const [deliveries] = await db.query(`SELECT channel, status, COUNT(*) AS total, MAX(COALESCE(finished_at, created_at)) AS latest FROM law_message_deliveries
+              WHERE created_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY GROUP BY channel, status ORDER BY channel, status`);
+            console.log('Entregas de mensagem nos últimos 30 dias:');
+            for (const row of deliveries) console.log(`  ${row.channel} ${row.status}: ${row.total} (a mais recente em ${when(row.latest)})`);
+            if (!deliveries.length) console.log('  nenhuma');
+            const [failures] = await db.query(`SELECT channel, failure_code AS code, COUNT(*) AS total FROM law_message_deliveries
+              WHERE status = 'failed' AND created_at >= UTC_TIMESTAMP() - INTERVAL 30 DAY GROUP BY channel, failure_code ORDER BY total DESC LIMIT 10`);
+            for (const row of failures) console.log(`  falha ${row.channel} ${row.code ?? 'sem código'}: ${row.total}`);
+          } catch (error) {
+            stop('ler o banco', error);
+          } finally {
+            await db.end().catch(() => undefined);
+          }
+          NODE
+          [ "$db_failed" -eq 0 ] || { echo "RESULTADO: a leitura do banco falhou; o restante acima vale."; exit 1; }
+          echo "=== FIM ==="
+          DIAGNOSE
+
+      - name: Resumo
+        if: always()
+        run: |
+          {
+            echo '### Fokus Law: diagnóstico de produção'
+            echo '```'
+            cat "$RUNNER_TEMP/diagnostico.txt" 2>/dev/null || echo 'sem saída'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Limpar chave
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
+
+      - name: Encerrar WireGuard
+        if: always() && env.VIA_WIREGUARD == 'true'
+        env:
+          WG_HELPER: ${{ runner.temp }}/trusted-wireguard-ci.py
+        run: |
+          if [ -f "$WG_HELPER" ]; then
+            python3 "$WG_HELPER" down
+          fi
