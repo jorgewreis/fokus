@@ -81,43 +81,6 @@
     }).catch(() => {});
   }
 
-  const interestForm = document.querySelector('[data-law-interest-form]');
-  if (interestForm && window.FokusApi) {
-    const interestStatus = interestForm.querySelector('[data-law-interest-status]');
-    const interestButton = interestForm.querySelector('button[type="submit"]');
-    interestForm.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (!interestForm.reportValidity()) return;
-      const data = new FormData(interestForm);
-      interestStatus.textContent = 'Enviando suas informações…';
-      interestButton.disabled = true;
-      const payload = {
-        name: String(data.get('name') || '').trim(),
-        email: String(data.get('email') || '').trim(),
-        organization: String(data.get('organization') || '').trim() || undefined,
-        feedback: [
-          String(data.get('main_difficulties') || '').trim(),
-          String(data.get('beta_feedback') || '').trim()
-        ].filter(Boolean).join('\n\n'),
-        privacy_accepted: Boolean(data.get('privacy_accepted')),
-        beta_terms_accepted: Boolean(data.get('beta_acknowledged')),
-        privacy_version: '2.0',
-        beta_program_version: '1.0',
-        source_url: location.href,
-        website: String(data.get('website') || '')
-      };
-      try {
-        await window.FokusApi.request('/law/beta-applications', { method: 'POST', body: payload });
-        interestStatus.textContent = 'Recebemos seu interesse. A equipe avaliará sua candidatura e apresentará as condições antes de qualquer ativação.';
-        interestForm.reset();
-      } catch (error) {
-        interestStatus.textContent = error.message || 'Não foi possível registrar seu interesse agora. Tente novamente em instantes.';
-      } finally {
-        interestButton.disabled = false;
-      }
-    });
-  }
-
   const livePlans = document.querySelector('[data-law-live-plans]');
   const grid = document.querySelector('[data-law-live-plan-grid]');
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[character]));

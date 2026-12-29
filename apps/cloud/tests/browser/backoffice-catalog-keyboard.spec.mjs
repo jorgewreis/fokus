@@ -351,7 +351,7 @@ for (const [name, viewport] of [['desktop', { width: 1440, height: 900 }], ['mob
             await page.keyboard.press('Tab');
             order.push(await focusedId(page));
         }
-        expect(order).toEqual(['interest-filters-toggle', 'interest-profile-filter', 'interest-status-filter', 'interest-filter-submit']);
+        expect(order).toEqual(['interest-filters-toggle', 'interest-origin-filter', 'interest-profile-filter', 'interest-status-filter', 'interest-filter-submit']);
 
         // Status Contatado (3ª opção) e Aplicar: a consulta vai ao servidor com o filtro.
         await page.locator('#interest-status-filter').focus();

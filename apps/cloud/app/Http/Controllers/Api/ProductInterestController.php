@@ -85,15 +85,7 @@ class ProductInterestController extends Controller
             return $interest;
         }, 5);
 
-        $adminRecipients = PlatformAdmin::query()
-            ->where('status', 'ativo')
-            ->whereNull('deactivated_at')
-            ->whereHas('role.permissions', fn ($query) => $query->where('code', 'platform.product_interests.manage'))
-            ->pluck('email')
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        $adminRecipients = PlatformAdmin::productInterestRecipients();
 
         abort_if(empty($adminRecipients), 503, 'Seu interesse foi registrado, mas não foi possível encaminhá-lo à equipe neste momento.');
 

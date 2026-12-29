@@ -39,6 +39,14 @@
   const segmentNames = { advocacia: 'ADVOCACIA', setor_publico: 'SETOR PÚBLICO' };
   const segmentClass = (segment) => segment === 'advocacia' ? 'advocacia' : segment === 'setor_publico' ? 'setor-publico' : 'default';
 
+  // Os mesmos nomes de App\Support\PublishedLawOffers, que desenha os cartões antes do JavaScript.
+  const moduleNames = [['contatos', 'Gestão de Contatos'], ['processos', 'Gestão de Processos'], ['expedicoes', 'Gestão de Expedições <small>em piloto, com ativação assistida</small>']];
+  const includedModules = (plan) => {
+    const names = moduleNames.filter(([code]) => (plan.module_codes || []).some((module) => String(module).includes(`-${code}-`)));
+    return names.length ? `<ul class="lp-offer-modules">${names.map(([, name]) => `<li>${name}</li>`).join('')}</ul>` : '';
+  };
+  const hasStandalone = () => (state.catalog?.modules || []).some((module) => module.available_standalone);
+
   const renderOffers = () => {
     const plans = state.catalog?.plans || [];
     const planRank = (plan) => {
@@ -52,21 +60,23 @@
     const orderedPlans = [...plans].sort((left, right) => planRank(left) - planRank(right) || Number(left.display_order || 0) - Number(right.display_order || 0));
     const cards = orderedPlans.map((plan) => {
       const action = plan.segment === 'setor_publico' ? 'Assinar' : 'Configurar plano';
-      return `<article class="lp-offer${plan.featured ? ' lp-offer-featured' : ''}">${plan.featured ? '<span class="lp-recommended-badge">Recomendado</span>' : ''}<p class="lp-segment-tag lp-segment-tag--${segmentClass(plan.segment)}">${esc(segmentNames[plan.segment] || plan.segment || 'FOKUS LAW')}</p><h3>${esc(plan.name)}</h3><p>${esc(plan.description || 'Composição de módulos para sua operação.')}</p><strong>${money(state.cycle === 'annual' ? plan.annual_amount : plan.monthly_amount)} <small>/ ${state.cycle === 'annual' ? 'ano' : 'mês'}</small></strong><button class="fs-btn fs-btn-primary law-submit" type="button" data-choose-plan="${esc(plan.code)}">${action}</button></article>`;
+      return `<article class="lp-offer${plan.featured ? ' lp-offer-featured' : ''}">${plan.featured ? '<span class="lp-recommended-badge">Recomendado</span>' : ''}<p class="lp-segment-tag lp-segment-tag--${segmentClass(plan.segment)}">${esc(segmentNames[plan.segment] || plan.segment || 'FOKUS LAW')}</p><h3>${esc(plan.name)}</h3>${plan.description ? `<p>${esc(plan.description)}</p>` : ''}${includedModules(plan)}<strong>${money(state.cycle === 'annual' ? plan.annual_amount : plan.monthly_amount)} <small>/ ${state.cycle === 'annual' ? 'ano' : 'mês'}</small></strong><button class="fs-btn fs-btn-primary law-submit" type="button" data-choose-plan="${esc(plan.code)}">${action}</button></article>`;
     });
-    cards.unshift('<article class="lp-offer lp-standalone"><p class="law-eyebrow law-eyebrow-sage">SEM PLANO-BASE</p><h3>Módulos avulsos</h3><p>Escolha só os módulos disponíveis que você vai usar. Sem plano, cada módulo é cobrado pelo preço cheio do catálogo.</p><button class="fs-btn fs-btn-primary law-submit" type="button" data-choose-custom>Escolher módulos</button></article>');
+    // Sem módulo avulso à venda, o cartão levaria a uma cotação que o servidor recusa.
+    if (hasStandalone()) cards.unshift('<article class="lp-offer lp-standalone"><p class="law-eyebrow law-eyebrow-sage">SEM PLANO-BASE</p><h3>Módulos avulsos</h3><p>Escolha só os módulos disponíveis que você vai usar. Sem plano, cada módulo é cobrado pelo preço cheio do catálogo.</p><button class="fs-btn fs-btn-primary law-submit" type="button" data-choose-custom>Escolher módulos</button></article>');
     offersNode.innerHTML = cards.length ? cards.join('') : '<p class="lp-state">Não há planos ou módulos avulsos disponíveis no catálogo publicado.</p>';
   };
 
   const renderBuilder = () => {
     const planSelect = $('#lp-plan');
     const plans = state.catalog.plans || [];
-    planSelect.innerHTML = '<option value="">Módulos avulsos · escolha os módulos</option>' + plans.map((plan) => `<option value="${esc(plan.code)}">${esc(plan.name)}</option>`).join('');
+    const standalone = hasStandalone();
+    planSelect.innerHTML = `<option value="">${standalone ? 'Módulos avulsos · escolha os módulos' : 'Selecione um plano'}</option>` + plans.map((plan) => `<option value="${esc(plan.code)}">${esc(plan.name)}</option>`).join('');
     planSelect.value = state.plan;
     const required = new Set(planCodes());
     const selected = expandedSelection();
     const autoSelected = new Set([...selected].filter((code) => !required.has(code) && !state.selected.has(code)));
-    const avail = (state.catalog.modules || []).filter((module) => !state.plan || required.has(module.code) || module.available_standalone || selected.has(module.code));
+    const avail = (state.catalog.modules || []).filter((module) => (!state.plan && standalone) || required.has(module.code) || module.available_standalone || selected.has(module.code));
     $('#lp-modules').innerHTML = avail.length ? avail.map((module) => {
       const isRequired = required.has(module.code);
       const isAutoSelected = autoSelected.has(module.code);
@@ -86,7 +96,7 @@
         : isAutoSelected ? 'Selecionado automaticamente como dependência necessária'
           : blockedReason;
       return `<label class="lp-module-choice fs-check${locked && blockedReason ? ' is-unavailable' : ''}"><input class="fs-check-input" type="checkbox" value="${esc(module.code)}" ${checked ? 'checked' : ''} ${locked ? 'disabled' : ''}><span class="fs-check-label"><strong>${esc(module.name)}${isRequired ? ' · incluído' : isAutoSelected ? ' · dependência necessária' : ''}</strong><small>${esc(module.description || '')}${!isRequired ? `${module.description ? ' · ' : ''}${money(module.monthly_amount)}/mês por módulo` : ''}${note ? ` · ${esc(note)}` : ''}</small></span></label>`;
-    }).join('') : '<p class="lp-standalone-unavailable">Este plano não possui módulos adicionais liberados para contratação.</p>';
+    }).join('') : `<p class="lp-standalone-unavailable">${state.plan ? 'Este plano não possui módulos adicionais liberados para contratação.' : 'Escolha um plano para ver os módulos incluídos e as capacidades.'}</p>`;
     const feedback = document.createElement('p');
     feedback.className = 'lp-selection-feedback';
     feedback.setAttribute('role', 'status');
@@ -135,7 +145,7 @@
       const title = $('#lp-summary-title');
       const status = $('#lp-summary-status');
       const buy = $('#lp-buy');
-      if (!codes.length) { title.textContent = 'Módulos avulsos'; $('#lp-total').textContent = '—'; buy.textContent = 'Continuar para contratação'; buy.setAttribute('aria-disabled', 'true'); state.quote = null; return; }
+      if (!codes.length) { title.textContent = hasStandalone() ? 'Módulos avulsos' : 'Nenhum plano selecionado'; $('#lp-total').textContent = '—'; buy.textContent = 'Continuar para contratação'; buy.setAttribute('aria-disabled', 'true'); state.quote = null; return; }
       const overLimit = [...document.querySelectorAll('.lp-personalization select')].find((select) => select.value === 'over_limit');
       if (overLimit) {
         const module = moduleByCode(overLimit.dataset.module);

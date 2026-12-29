@@ -2,7 +2,7 @@
     <header class="fs-page-layout backoffice-list-header">
         <div class="fs-page-header-display">
             <h1 id="interests-page-title">Interessados</h1>
-            <p>Diagnósticos recebidos para os produtos da plataforma.</p>
+            <p>Diagnósticos recebidos para os produtos da plataforma e candidaturas ao beta do Fokus Law.</p>
         </div>
     </header>
 
@@ -19,6 +19,7 @@
             <button class="fs-btn backoffice-filters-toggle" id="interest-filters-toggle" type="button" data-filters-toggle aria-expanded="false" aria-controls="interest-filters"><span>Filtros</span><span class="backoffice-filters-toggle__count" data-filters-count aria-hidden="true" hidden></span></button>
             <button class="fs-btn backoffice-btn-ghost" id="interest-filter-clear" type="button" hidden>Limpar filtros</button>
             <div class="backoffice-list-filters" id="interest-filters" hidden>
+                <label class="fs-form-label backoffice-list-field" for="interest-origin-filter"><span>Cadastro</span><select class="fs-form-select" id="interest-origin-filter" name="origin"><option value="">Interesse em produtos</option><option value="beta">Beta do Fokus Law</option></select></label>
                 <label class="fs-form-label backoffice-list-field" for="interest-profile-filter"><span>Perfil</span><input class="fs-form-control" id="interest-profile-filter" name="profile" placeholder="Ex.: Advocacia" /></label>
                 <label class="fs-form-label backoffice-list-field" for="interest-status-filter"><span>Status</span><select class="fs-form-select" id="interest-status-filter" name="status"><option value="">Todos</option><option value="novo">Novo</option><option value="contatado">Contatado</option><option value="qualificado">Qualificado</option><option value="arquivado">Arquivado</option></select></label>
                 <button class="fs-btn fs-btn-outline-primary" id="interest-filter-submit" type="submit">Aplicar</button>
@@ -75,4 +76,4 @@
         <div id="interest-detail-content" class="backoffice-list-panel__body"></div>
     </section>
 </main>
-<script src="/backoffice/assets/js/product-interests-page.js?v=20261227-organizacao"></script>
+<script src="/backoffice/assets/js/product-interests-page.js?v=20261229-beta-law"></script>
