@@ -1866,7 +1866,22 @@ export interface LawModuleManifestEntry<K extends string = LawModuleKey> {
   apiPrefixes: readonly string[];
   apiNested: readonly LawApiNestedRule[];
   addon?: boolean;
+  /** Situação do módulo no Law. Ausente vale `available`. */
+  stage?: LawModuleStage;
+  /** Públicos que o módulo atende. */
+  audiences?: readonly LawAudienceCode[];
+  /** Recursos do módulo, como aparecem na oferta e nos direitos de uso. */
+  features?: readonly LawModuleFeature[];
 }
+export type LawModuleStage = 'available' | 'beta' | 'soon';
+export type LawAudienceCode = 'advocacia' | 'judiciario' | 'orgao_publico';
+export interface LawModuleFeature { key: string; name: string }
+export interface LawAudience { code: LawAudienceCode; label: string; segment: 'advocacia' | 'setor_publico'; profile: 'advocacia' | 'judicial' | 'orgao_publico'; segmentDefault: boolean }
+export interface LawPlannedModule { key: string; name: string; planCodes: readonly string[]; stage: LawModuleStage; audiences: readonly LawAudienceCode[] }
+export declare const LAW_AUDIENCES: readonly LawAudience[];
+export declare const LAW_PLANNED_MODULES: readonly LawPlannedModule[];
+export declare function lawCatalogCode(code: string, manifest?: readonly LawModuleManifestEntry<string>[], planned?: readonly LawPlannedModule[]):
+  { status: LawModuleStage; key: string; name: string } | { status: 'unknown'; key: null; name: null };
 export declare const LAW_MODULE_MANIFEST: readonly LawModuleManifestEntry[];
 export declare const LAW_CORE_MODULE: { key: 'sistema'; name: string; shortName: 'Sistema'; mark: string; webBase: string; readPermission: LawPermissionId };
 export declare const LAW_CORE_API_PREFIXES: readonly string[];
