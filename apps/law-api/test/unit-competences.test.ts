@@ -122,7 +122,7 @@ describe('competência sugerida pela classe', () => {
 describe('competências da unidade', () => {
   let app: FastifyInstance | undefined;
   afterEach(async () => { await app?.close(); app = undefined; });
-  const build = async (permissions: AuthorizationSnapshot['permissions'], { stored = rows as object[], charged = 0, templates = [] as object[], drafts = [] as object[], role = 'lead' as LawRoleCode } = {}) => {
+  const build = async (permissions: AuthorizationSnapshot['permissions'], { stored = rows as object[], charged = 0, templates = [] as object[], drafts = [] as object[], role = 'lead' as LawRoleCode, spaces = [{ id: 'space-1' }] as object[] } = {}) => {
     app = buildRouteTestApp({ session, authorization: syntheticAuthorization(permissions, { role, roles: [role], moduleEnabled: true }) });
     const calls: Array<{ sql: string; values: unknown[] }> = [];
     const execute = async (sql: string, values: unknown[] = []) => {
@@ -130,7 +130,7 @@ describe('competências da unidade', () => {
       if (/^\s*(INSERT|UPDATE|DELETE)/.test(sql)) return [{ affectedRows: 1 }, []];
       if (sql.includes('FROM law_unit_competences')) return [stored, []];
       if (sql.includes('FROM law_process_charges')) return [[{ total: charged }], []];
-      if (sql.includes('FROM law_work_spaces')) return [[{ id: 'space-1' }], []];
+      if (sql.includes('FROM law_work_spaces')) return [spaces, []];
       if (sql.includes('FROM law_expedition_template_drafts')) return [drafts, []];
       if (sql.includes('FROM law_expedition_templates')) return [templates, []];
       if (sql.includes('FROM law_control_lists')) return [[{ name: 'Réus presos' }], []];
@@ -205,6 +205,9 @@ describe('competências da unidade', () => {
     for (const table of ['law_expedition_templates', 'law_expedition_template_drafts']) expect(covered.calls.find((call) => call.sql.includes(`FROM ${table} WHERE`))!.values).toEqual(['org', 'unit', 'space-1']);
     expect(names).not.toEqual(expect.arrayContaining(['Publicação de edital']));
     await covered.app.close();
+    const closed = await build(['process.read', 'unit.competences.manage'], { stored: [], spaces: [] });
+    expect((await closed.app.inject({ method: 'GET', url: '/unit/competences/criminal/impact?action=import' })).json().suggestedTemplates).toEqual([]);
+    await closed.app.close();
     // A mesma resposta com e sem imputação, e sem consultar: nem a existência dela aparece para quem não lê todos os graus.
     for (const charged of [4, 0]) {
       const administrator = await build(['process.read', 'unit.competences.manage'], { charged, role: 'administrator' });
