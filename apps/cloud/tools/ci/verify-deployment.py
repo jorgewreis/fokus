@@ -17,15 +17,16 @@ MAX_BODY = 4096
 # A legacy text/html 404 can exceed MAX_BODY. Bootstrap probe-current classifies
 # that page from status and content-type and reads only this prefix.
 UNSEALED_HTML_PREFIX = 512
-REQUEST_TIMEOUT = 5
-DEADLINE_SECONDS = 60
+# Must stay above the 8s the site allows itself in ReleaseIdentity.php. The
+# deadline must end before the two-minute step does.
+REQUEST_TIMEOUT = 10
+DEADLINE_SECONDS = 100
 SAMPLE_INTERVAL = 2
 # One logical request may repeat a transport failure this many times. The
 # budget stays inside DEADLINE_SECONDS: timed-out tries on every sample would
-# pass 60s and fail closed on the deadline. The first read of a sealed release
-# after hours idle comes from disk and takes over the 4s the site allows; each
-# try leaves more of it in memory. Three tries were almost not enough on
-# 29/12/2026 (two retries), hence five. A dead origin costs at most 29s here.
+# pass it and fail closed. The VPS has one CPU: on 29/12/2026 a DEV publication
+# ran at the same time and three 5s tries were not enough to read the release.
+# A silent origin costs at most 54s here; a refused connection fails at once.
 TRANSPORT_ATTEMPTS = 5
 TRANSPORT_BACKOFF_SECONDS = 1
 # Release identity can answer 503 when the verify lock is busy or a snapshot

@@ -30,7 +30,7 @@ VERIFIER_COMMIT = 'a8cc9729181471c9f46ccb15d51383e1aceb61ab'
 # release_http_not_ok include the numeric status and never the body. Only
 # probe-current may accept an explicit unsealed text/html 404, including a
 # legacy page larger than MAX_BODY, classified from status and content-type.
-VERIFIER_BLOB = '7769ce94bcf30058c8c058954df542609fdb6e32'
+VERIFIER_BLOB = 'b538d09057d2f6b8107c21ccfaabaeb281dd6b46'
 NONCE = 'a' * 48
 PROBE_PATHS = ('/_deployment/release', '/_deployment/release/', '//_deployment/release', '///_deployment/release///')
 
