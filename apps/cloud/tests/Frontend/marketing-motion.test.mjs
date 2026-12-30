@@ -8,6 +8,9 @@ const pages = [
     ['public/marketing/products/index.html', 'portfolio'],
     ['public/marketing/products/fokus-styles.html', 'styles'],
     ['public/marketing/products/fokus-law.html', 'law'],
+    ['public/marketing/products/fokus-law-contatos.html', 'law'],
+    ['public/marketing/products/fokus-law-processos.html', 'law'],
+    ['public/marketing/products/fokus-law-expedicoes.html', 'law'],
     ['public/marketing/products/fokus-law-planos.html', 'law-plans'],
     ['public/marketing/products/fokus-law-sob-medida.html', 'law-custom'],
     ['public/marketing/products/fokus-lead.html', 'lead'],
@@ -16,7 +19,7 @@ const pages = [
     ['public/marketing/terms.html', 'legal'],
 ];
 
-test('as dez páginas públicas carregam o movimento da mesma origem', async () => {
+test('as treze páginas públicas carregam o movimento da mesma origem', async () => {
     for (const [file] of pages) {
         const html = await readFile(new URL(`../../${file}`, import.meta.url), 'utf8');
         assert.match(html, /\/marketing\/motion\.css/);

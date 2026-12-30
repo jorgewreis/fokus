@@ -257,3 +257,39 @@
 }
 @media(min-width:40.01rem){.law-page .lw-try-mobile{display:none}}
 @media(prefers-reduced-motion:reduce){.law-page .lw-btn{transition:none}}
+
+/* Módulos: faixas alternadas na página principal e nas páginas de cada módulo */
+.lw-rows{display:grid;gap:3.75rem;margin-top:2.5rem}
+.lw-row{display:grid;grid-template-columns:minmax(0,21rem) minmax(0,1fr);align-items:center;gap:3.5rem}
+.lw-row:nth-child(even){grid-template-columns:minmax(0,1fr) minmax(0,21rem)}
+.lw-row:nth-child(even)>div:first-child{order:2}
+.law-page .lw-row h3{font-size:1.55rem}
+.lw-row p{margin-top:.7rem;color:var(--lw-soft)}
+.lw-row .lw-lines li{padding-block:.65rem}
+.law-page .lw-row .lw-link{margin-top:.4rem;color:var(--lw-violet)}
+.lw-row .lw-frame{box-shadow:0 14px 40px rgba(29,11,51,.1)}
+.lw-hero-module{min-height:36rem}
+.law-page .lw-hero-module .lw-hero-shot img{width:max(58rem,calc(100% + 5rem))}
+.law-page .lw-hero-copy .lw-trail{margin:0 0 1rem;color:var(--lw-lilac);font-size:1rem}
+.lw-trail a{display:inline-flex;min-height:2.75rem;align-items:center}
+.lw-nav nav a[aria-current=page]{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.45em}
+.lw-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,20rem);align-items:start;gap:4rem}
+.lw-split .lw-table{margin-top:1.2rem}
+.lw-split .lw-profile{font-size:1.05rem}
+.lw-cta{display:flex;align-items:center;justify-content:space-between;gap:2rem 3rem;padding:3rem var(--lw-pad)}
+.lw-cta p{margin-top:.4rem;color:#e6dcf5}
+.lw-cta-links{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1.8rem}
+.law-page .lw-cta-links p{display:flex;flex-wrap:wrap;align-items:center;gap:0 .9rem;margin:0}
+@media(max-width:75rem){.lw-row,.lw-row:nth-child(even){gap:2.25rem}}
+@media(max-width:60rem){
+    .lw-hero-module{min-height:0}
+    .law-page .lw-hero-module .lw-hero-shot img{width:max(46rem,100%)}
+    .lw-rows{gap:3rem}
+    .lw-row,.lw-row:nth-child(even),.lw-split{grid-template-columns:minmax(0,1fr);gap:1.25rem}
+    .lw-row:nth-child(even)>div:first-child{order:0}
+    .lw-split{gap:2.5rem}
+    .lw-cta{align-items:flex-start;flex-direction:column}
+    /* A imagem da abertura já é a da primeira faixa neste tamanho. */
+    .lw-hero-module~.lw-section .lw-row:first-child .lw-frame{display:none}
+}
+@media(max-width:40rem){.lw-split .lw-profile{font-size:clamp(.75rem,3.6vw,.95rem)}}
