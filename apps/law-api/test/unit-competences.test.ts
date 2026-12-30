@@ -1,5 +1,5 @@
 import type { LawSession } from '@fokus/auth';
-import { LAW_CLASS_COMPETENCES, LAW_COMPETENCE_CODES, LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, LAW_DEADLINE_RULES, LAW_LEGAL_PRIORITY_CODES, LAW_MODULE_MANIFEST, LAW_PROCESS_PERSON_ROLES, LAW_ROLE_CATALOG, LAW_TEMPLATE_SUGGESTIONS, lawSuggestionCovered, lawTemplateSuggestions, lawCompetenceForClass, lawCompetenceOffers, lawProfileMayHold, lawRoleLabel, lawRoleLabelsForClass, type LawRoleCode } from '@fokus/contracts';
+import { LAW_CLASS_COMPETENCES, LAW_COMPETENCE_CODES, LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, LAW_DEADLINE_RULES, LAW_LEGAL_PRIORITY_CODES, LAW_MATTER_ROLES, LAW_MODULE_MANIFEST, LAW_PROCESS_PERSON_ROLES, LAW_ROLE_CATALOG, LAW_TEMPLATE_SUGGESTIONS, lawSuggestionCovered, lawTemplateSuggestions, lawCompetenceForClass, lawCompetenceOffers, lawProfileMayHold, lawRoleLabel, lawRoleLabelsForClass, lawControlReportColumnLabels, lawProcessMatter, type LawCompetenceCode, type LawRoleCode } from '@fokus/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'mysql2/promise';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -55,9 +55,10 @@ describe('catálogo de competências', () => {
     expect(lawCompetenceOffers('controlLists', 'custody', ['juizado_criminal'])).toBe(false);
     expect(lawCompetenceOffers('features', 'processos.parados', [])).toBe(true);
     expect(lawCompetenceOffers('legalPriorities', 'elderly', [])).toBe(true);
-    // A unidade criminal de hoje continua com tudo o que tem.
+    // A unidade criminal de hoje continua com tudo o que tem; a lista de acordos é só do Juizado Cível.
+    expect(['criminal', 'juizado_civel'].map((code) => lawCompetenceOffers('controlLists', 'agreements', [code as LawCompetenceCode]))).toEqual([false, true]);
     for (const kind of ['features', 'controlLists', 'legalPriorities'] as const) {
-      for (const item of LAW_COMPETENCES.flatMap((entry) => [...entry[kind]])) expect(lawCompetenceOffers(kind, item, ['criminal']), item).toBe(true);
+      for (const item of LAW_COMPETENCES.filter((entry) => entry.code !== 'juizado_civel').flatMap((entry) => [...entry[kind]])) expect(lawCompetenceOffers(kind, item, ['criminal']), item).toBe(true);
     }
   });
 });
@@ -77,7 +78,27 @@ describe('nome do papel pela classe', () => {
     expect(names([386, 385, 268])).toEqual(['Apenado', 'Vítima']);
     expect(names([283, 281, 268])).toEqual(['Réu', 'Vítima']);
     expect(names([])).toEqual(['Réu', 'Vítima']);
+    const civil = (chain: number[], competence: 'juizado_civel' | null = null) => { const labels = lawRoleLabelsForClass(chain, competence); return [labels.claimant, labels.defendant, labels.defense_lawyer]; };
+    expect(civil([7, 2])).toEqual(['Autor', 'Réu', 'Advogado']);
+    expect(civil([], 'juizado_civel')).toEqual(['Autor', 'Réu', 'Advogado']);
+    expect(civil([156, 155, 2])).toEqual(['Exequente', 'Executado', 'Advogado']);
+    expect(civil([12154, 2])).toEqual(['Exequente', 'Executado', 'Advogado']);
     expect(Object.keys(lawRoleLabelsForClass([280])).sort()).toEqual([...LAW_PROCESS_PERSON_ROLES].sort());
+  });
+});
+
+describe('matéria do processo', () => {
+  it('a classe decide; sem ela, a competência; sem as duas, criminal', () => {
+    expect([lawProcessMatter([283, 281, 268], 'juizado_civel'), lawProcessMatter([7, 2], 'criminal'), lawProcessMatter([], 'juizado_civel'), lawProcessMatter([], 'infancia'), lawProcessMatter([], null)])
+      .toEqual(['criminal', 'civil', 'civil', 'criminal', 'criminal']);
+  });
+  it('não há vítima no cível nem autor no criminal', () => {
+    expect(LAW_MATTER_ROLES.criminal).toEqual(LAW_PROCESS_PERSON_ROLES.filter((role) => role !== 'claimant'));
+    expect(LAW_PROCESS_PERSON_ROLES.filter((role) => !LAW_MATTER_ROLES.civil.includes(role))).toEqual(['victim', 'private_prosecutor']);
+  });
+  it('a relação troca o nome da coluna só na unidade toda cível', () => {
+    const column = (...active: LawCompetenceCode[]) => lawControlReportColumnLabels(active).victim.split(':')[0];
+    expect([column(), column('criminal'), column('juizado_criminal', 'juizado_civel'), column('juizado_civel')]).toEqual(['Vítima', 'Vítima', 'Vítima', 'Autor']);
   });
 });
 

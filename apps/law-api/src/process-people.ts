@@ -1,11 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import {
+  LAW_MATTER_ROLES,
   LAW_PROCESS_PERSON_ROLES,
   lawProcessPeopleSchema,
   lawProcessPersonLinkSchema,
   lawProcessPersonSchema,
   type LawProcessDefendant,
+  type LawProcessMatter,
   type LawProcessPeople,
   type LawProcessPerson,
   type LawProcessPersonLink,
@@ -20,7 +22,7 @@ import { recordAudit } from './audit-log.js';
 import { detainedByProcess, detainedPeople, lockPerson, reconcileCustodyPriorities, registerCustodyRoutes } from './custodies.js';
 import { hasOpenCharge } from './charge-records.js';
 import { registerChargeRoutes } from './charges.js';
-import { roleLabelsOf } from './process-class.js';
+import { processMatter, roleLabelsOf } from './process-class.js';
 import { retryingDeadlock } from './deadlock-retry.js';
 import { unitToday } from './unit-calendar.js';
 
@@ -34,6 +36,8 @@ export class ProcessPersonAlreadyLinkedError extends Error {}
 /** A pessoa não tem CPF nem CNPJ no cadastro e o vínculo não traz identificação provisória. */
 export class ProcessPersonFiscalDocumentRequiredError extends Error {}
 export class ProcessPersonLinkNotFoundError extends Error {}
+/** O papel não existe na matéria do processo: não há vítima no cível, nem autor no criminal. */
+export class ProcessRoleNotOfferedError extends Error {}
 /** Réu pessoa física precisa ser maior de 18 anos (REI-705): menor de idade. */
 export class ProcessDefendantUnderageError extends Error {}
 /** O réu está preso por este processo: antes de sair ou mudar de papel, a prisão precisa ser encerrada (Jorge, 26/12/2026). */
@@ -62,6 +66,13 @@ export function comparableName(name: string): string {
 export function formerDefendantsNotLinked(former: readonly LawProcessDefendant[], people: readonly LawProcessPerson[]): LawProcessDefendant[] {
   const linked = new Set(people.filter((person) => person.role === 'defendant').map((person) => comparableName(person.fullName)));
   return former.filter((defendant) => !linked.has(comparableName(defendant.fullName)));
+}
+
+/** A matéria do processo, se ela oferece o papel pedido. */
+async function offeredMatter(db: Pick<Pool, 'execute'>, tenant: { organizationId: string; unitId: string }, processId: string, role: LawProcessPersonRole): Promise<LawProcessMatter> {
+  const matter = await processMatter(db, tenant, processId);
+  if (!LAW_MATTER_ROLES[matter].includes(role)) throw new ProcessRoleNotOfferedError();
+  return matter;
 }
 
 export class ProcessPeopleService {
@@ -106,6 +117,7 @@ export class ProcessPeopleService {
     let minorVictim = false;
     try {
       await connection.beginTransaction();
+      const matter = await offeredMatter(connection, session.tenant, processId, input.role);
       // A linha da pessoa fica travada até o fim: a data de nascimento não muda entre a conferência da idade e o vínculo.
       const [people] = await connection.execute<RowDataPacket[]>(`
         SELECT p.person_id AS personId, p.person_nature AS nature, TIMESTAMPDIFF(YEAR, p.birth_date, ?) AS age,
@@ -118,7 +130,7 @@ export class ProcessPeopleService {
       if (!hasTaxId && !provisionalId) throw new ProcessPersonFiscalDocumentRequiredError();
       provisional = !hasTaxId;
       const age = people[0].age === null || people[0].age === undefined ? null : Number(people[0].age);
-      if (input.role === 'defendant' && people[0].nature === 'natural') {
+      if (matter === 'criminal' && input.role === 'defendant' && people[0].nature === 'natural') {
         // Sem data de nascimento no cadastro não há como conferir a idade: o vínculo é liberado.
         if (age !== null && age < LAW_ADULT_AGE) throw new ProcessDefendantUnderageError();
       }
@@ -172,8 +184,10 @@ export class ProcessPeopleService {
       [await unitToday(connection, session.tenant), ...scope, processId, personId]);
       if (!links[0]) throw new ProcessPersonLinkNotFoundError();
       previous = links[0].role as LawProcessPersonRole;
+      // O papel repetido passa, ainda que a matéria não o ofereça mais; a regra de idade usa sempre a matéria do processo.
+      const matter = previous === role ? await processMatter(connection, session.tenant, processId) : await offeredMatter(connection, session.tenant, processId, role);
       const age = links[0].age === null || links[0].age === undefined ? null : Number(links[0].age);
-      if (role === 'defendant' && links[0].nature === 'natural' && age !== null && age < LAW_ADULT_AGE) {
+      if (matter === 'criminal' && role === 'defendant' && links[0].nature === 'natural' && age !== null && age < LAW_ADULT_AGE) {
         throw new ProcessDefendantUnderageError();
       }
       minorVictim = role === 'victim' && links[0].nature === 'natural' && age !== null && age < LAW_ADULT_AGE;
@@ -297,6 +311,7 @@ export const processPeopleErrors: readonly DomainErrorMapping[] = [
   [ProcessPersonFiscalDocumentRequiredError, 422, 'fiscal_document_required'],
   [ProcessDefendantUnderageError, 422, 'defendant_underage'],
   [ProcessPersonLinkNotFoundError, 404, 'link_not_found'],
+  [ProcessRoleNotOfferedError, 422, 'role_not_offered'],
   [ProcessPersonInCustodyError, 409, 'person_in_custody'],
   [ProcessPersonChargedError, 409, 'person_charged'],
   [ProcessIndictmentNotAllowedError, 409, 'indictment_not_allowed'],
@@ -322,7 +337,10 @@ export function registerProcessPeopleRoutes(app: FastifyInstance, pool: Pool, fi
     if (!isValidCnj(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
     const process = await find(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    const result: LawProcessPeople = { ...(await service.list(session, process.id)), defendantsEnabled: await defendantsEnabled(session),
+    const [listed, matter] = [await service.list(session, process.id), await processMatter(pool, session.tenant, process.id)];
+    const result: LawProcessPeople = { ...listed, roles: LAW_MATTER_ROLES[matter],
+      // Situação prisional e adicional Réus são do processo criminal. A prisão já registrada aqui continua à vista, para poder ser encerrada.
+      ...(matter === 'civil' ? { people: listed.people.map((person) => ({ ...person, custodySituation: person.custodySituation === 'detained' ? 'detained' as const : null })), defendantsEnabled: true } : { defendantsEnabled: await defendantsEnabled(session) }),
       roleLabels: (await roleLabelsOf(pool, session.tenant, [process.id])).get(process.id) };
     return result;
   });
@@ -335,7 +353,7 @@ export function registerProcessPeopleRoutes(app: FastifyInstance, pool: Pool, fi
     if (!isValidCnj(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
     const process = await find(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    if (request.body.role === 'defendant' && !await defendantsEnabled(session)) {
+    if (request.body.role === 'defendant' && !await defendantsEnabled(session) && await processMatter(pool, session.tenant, process.id) === 'criminal') {
       return reply.code(403).send({ error: 'module_not_in_plan', module: 'pessoas.reus' });
     }
     return reply.code(201).send(await service.link(session, process.id, request.body));
@@ -353,7 +371,7 @@ export function registerProcessPeopleRoutes(app: FastifyInstance, pool: Pool, fi
     if (!isValidCnj(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
     const process = await find(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    if (request.body.role === 'defendant' && !await defendantsEnabled(session)) {
+    if (request.body.role === 'defendant' && !await defendantsEnabled(session) && await processMatter(pool, session.tenant, process.id) === 'criminal') {
       return reply.code(403).send({ error: 'module_not_in_plan', module: 'pessoas.reus' });
     }
     return service.changeRole(session, process.id, request.params.personId, request.body.role);

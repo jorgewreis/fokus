@@ -1,6 +1,6 @@
 'use client';
 
-import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, lawRoleLabel, type LawPersonListItem, type LawProcessPeople, type LawProcessPerson, type LawProcessPersonRole, type LawRoleLabels } from '@fokus/contracts';
+import { LAW_MATTER_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, lawRoleLabel, type LawPersonListItem, type LawProcessPeople, type LawProcessPerson, type LawProcessPersonRole, type LawRoleLabels } from '@fokus/contracts';
 import { DataTable, Dialog } from '@fokus/ui';
 import Link from 'next/link';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -28,6 +28,7 @@ const failures: Record<string, string> = {
   link_not_found: 'Esta pessoa não está mais vinculada ao processo. A lista foi atualizada.',
   module_not_in_plan: 'O adicional Réus não está ativo na assinatura da unidade.',
   permission_denied: 'Seu perfil não permite alterar as pessoas do processo.',
+  role_not_offered: 'Este papel não existe na classe do processo. Atualize a página e escolha outro.',
 };
 const failureText = (failure: unknown, fallback: string) => (failure instanceof LawApiError ? failures[failure.code] ?? fallback : fallback);
 
@@ -37,6 +38,9 @@ const WITHOUT_DOCUMENT = 'Sem documento';
 const identityOf = (person: LawProcessPerson) => (person.hasTaxId
   ? (person.nature === 'legal' ? 'CNPJ cadastrado' : 'CPF cadastrado')
   : WITHOUT_DOCUMENT);
+
+/** A situação prisional é do réu em processo criminal: no cível, o servidor não a informa. */
+const custodyShown = (person: Pick<LawProcessPerson, 'role' | 'custodySituation'>) => person.role === 'defendant' && person.custodySituation !== null;
 
 /** Situação do réu neste processo e, se diferente, o status da pessoa. */
 export const custodyText = (person: Pick<LawProcessPerson, 'detained' | 'custodySituation'>) => (person.custodySituation === 'detained' ? 'Preso'
@@ -88,7 +92,7 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
   useEffect(() => { if (count !== undefined) onCount?.(count); }, [count, onCount]);
 
   const defendantsEnabled = view.status === 'ready' ? view.data.defendantsEnabled : true;
-  const roles = LAW_PROCESS_PERSON_ROLES.filter((item) => item !== 'defendant' || defendantsEnabled);
+  const roles = ((view.status === 'ready' && view.data.roles) || LAW_MATTER_ROLES.criminal).filter((item) => item !== 'defendant' || defendantsEnabled);
   const people = view.status === 'ready' ? view.data.people : [];
   // O nome do papel vem da classe do processo: indiciado, flagranteado, requerido, réu.
   const labels: Readonly<LawRoleLabels> = (view.status === 'ready' && view.data.roleLabels) || LAW_PROCESS_PERSON_ROLE_LABELS;
@@ -107,11 +111,11 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
         )}
       </div>
       {people.length > 0 && (
-        <DataTable className="pd-table" rows={people} getRowId={(person) => person.personId} hidden={[...(canLink ? [] : ['actions']), ...(people.some((person) => person.role === 'defendant') ? [] : ['custody'])]}
+        <DataTable className="pd-table" rows={people} getRowId={(person) => person.personId} hidden={[...(canLink ? [] : ['actions']), ...(people.some((person) => custodyShown(person)) ? [] : ['custody'])]}
           columns={[
             { id: 'person', header: 'Pessoa', className: 'pd-name', cell: (person) => person.fullName },
             { id: 'role', header: 'Papel', className: 'pd-role', cell: (person) => lawRoleLabel(labels, person.role, Boolean(person.indictedOn)) },
-            { id: 'custody', header: 'Situação', className: 'pd-custody', cell: (person) => (person.role !== 'defendant' ? null : (
+            { id: 'custody', header: 'Situação', className: 'pd-custody', cell: (person) => (!custodyShown(person) ? null : (
               <button type="button" className="pd-custody__open" data-detained={person.detained || undefined} aria-label={`Situação prisional de ${person.fullName}: ${custodyText(person)}`}
                 onClick={() => { setError(null); setCustodyOf(person.personId); }}>{custodyText(person)}</button>
             )) },
@@ -168,7 +172,7 @@ function LinkPersonDialog({ path, roles, labels, canRegister, onClose, onLinked 
 }) {
   const [search, setSearch] = useState('');
   const [person, setPerson] = useState<LawPersonListItem | null>(null);
-  const [role, setRole] = useState<LawProcessPersonRole>('victim');
+  const [role, setRole] = useState<LawProcessPersonRole>(roles.includes('victim') ? 'victim' : roles[0]!);
   const [withoutDocument, setWithoutDocument] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);

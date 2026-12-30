@@ -756,7 +756,7 @@ export const lawProcessDefendantSchema = {
 /** Papéis de uma pessoa em um processo (REI-707). Lista fixa decidida pelo Jorge em 11/12/2026. */
 export const LAW_PROCESS_PERSON_ROLES = Object.freeze([
   'defendant', 'victim', 'defense_witness', 'prosecution_witness', 'public_defender',
-  'defense_lawyer', 'prosecutor', 'private_prosecutor', 'interested_third_party',
+  'defense_lawyer', 'prosecutor', 'private_prosecutor', 'interested_third_party', 'claimant',
 ]);
 
 export const LAW_PROCESS_PERSON_ROLE_LABELS = Object.freeze({
@@ -769,6 +769,7 @@ export const LAW_PROCESS_PERSON_ROLE_LABELS = Object.freeze({
   prosecutor: 'Promotor de justiça',
   private_prosecutor: 'Assistente de acusação',
   interested_third_party: 'Terceiro interessado',
+  claimant: 'Autor',
 });
 
 /**
@@ -777,6 +778,8 @@ export const LAW_PROCESS_PERSON_ROLE_LABELS = Object.freeze({
  * tabela do CNJ, e o que ela não cita fica com o nome de `LAW_PROCESS_PERSON_ROLE_LABELS`. `indicted` é o nome de quem está na posição de réu e
  * tem o indiciamento registrado; só a classe que o traz permite registrá-lo.
  */
+const CIVIL_ROLE_LABELS = Object.freeze({ claimant: 'Autor', defendant: 'Réu', defense_lawyer: 'Advogado', prosecution_witness: 'Testemunha do autor', defense_witness: 'Testemunha do réu' });
+const ENFORCEMENT_ROLE_LABELS = Object.freeze({ claimant: 'Exequente', defendant: 'Executado', defense_lawyer: 'Advogado', prosecution_witness: 'Testemunha do exequente', defense_witness: 'Testemunha do executado' });
 export const LAW_CLASS_ROLE_LABELS = Object.freeze({
   277: Object.freeze({ defendant: 'Investigado' }), // Procedimentos investigatórios
   279: Object.freeze({ defendant: 'Investigado', indicted: 'Indiciado' }), // Inquérito policial: indiciado só depois do ato do delegado (Lei 12.830/2013, art. 2º, § 6º)
@@ -788,12 +791,32 @@ export const LAW_CLASS_ROLE_LABELS = Object.freeze({
   304: Object.freeze({ defendant: 'Requerente' }), // Liberdade provisória e relaxamento de prisão
   307: Object.freeze({ defendant: 'Paciente' }), // Habeas corpus
   385: Object.freeze({ defendant: 'Apenado' }), // Execução criminal
+  2: CIVIL_ROLE_LABELS, // Processo cível e do trabalho
+  155: ENFORCEMENT_ROLE_LABELS, // Cumprimento de sentença ou decisão
+  12154: ENFORCEMENT_ROLE_LABELS, // Execução de título extrajudicial
+  1116: ENFORCEMENT_ROLE_LABELS, // Execução fiscal
+});
+
+/**
+ * Matéria do processo: diz quais papéis ele oferece e se cabem nele a situação prisional e o adicional Réus. Vale a raiz da classe na tabela do
+ * CNJ (2, cível; 268, criminal); sem ela, a competência do processo; sem as duas, criminal, como sempre foi.
+ */
+const CIVIL_COMPETENCES = Object.freeze(['juizado_civel', 'civel', 'familia', 'fazenda_publica', 'juizado_fazenda']);
+export function lawProcessMatter(chain, competence) {
+  if (chain.includes(268)) return 'criminal';
+  return chain.includes(2) || CIVIL_COMPETENCES.includes(competence) ? 'civil' : 'criminal';
+}
+/** Papéis para vínculo novo, na ordem da tela. O vínculo que já existe com outro papel continua como está. */
+export const LAW_MATTER_ROLES = Object.freeze({
+  criminal: Object.freeze(LAW_PROCESS_PERSON_ROLES.filter((role) => role !== 'claimant')),
+  civil: Object.freeze(['claimant', 'defendant', 'defense_lawyer', 'public_defender', 'prosecution_witness', 'defense_witness', 'prosecutor', 'interested_third_party']),
 });
 
 /** Os nomes de todos os papéis no processo. `chain` é a classe seguida das superiores; vazia, valem os nomes comuns. */
-export function lawRoleLabelsForClass(chain) {
+export function lawRoleLabelsForClass(chain, competence = null) {
   const code = chain.find((entry) => entry in LAW_CLASS_ROLE_LABELS);
-  return { ...LAW_PROCESS_PERSON_ROLE_LABELS, ...(code === undefined ? {} : LAW_CLASS_ROLE_LABELS[code]) };
+  const common = lawProcessMatter(chain, competence) === 'civil' ? CIVIL_ROLE_LABELS : {};
+  return { ...LAW_PROCESS_PERSON_ROLE_LABELS, ...common, ...(code === undefined ? {} : LAW_CLASS_ROLE_LABELS[code]) };
 }
 
 /** O nome da pessoa neste processo: o do papel ou, com o indiciamento registrado e a classe que o admite, o de indiciado. */
@@ -841,6 +864,8 @@ export const lawProcessPeopleSchema = {
     /** O adicional Réus está habilitado na unidade: sem ele, o papel Réu não é oferecido para novos vínculos. */
     defendantsEnabled: { type: 'boolean' },
     /** Nome de cada papel neste processo, pela classe; ausente na resposta de uma versão anterior. */
+    /** Papéis oferecidos a vínculo novo, na ordem da tela. */
+    roles: { type: 'array', items: { type: 'string', enum: LAW_PROCESS_PERSON_ROLES } },
     roleLabels: { type: 'object', additionalProperties: false, properties: Object.fromEntries([...LAW_PROCESS_PERSON_ROLES, 'indicted'].map((role) => [role, { type: 'string' }])) },
   },
 };
@@ -2376,7 +2401,7 @@ export const LAW_COMPETENCES = Object.freeze([
     stage: 'available', features: Object.freeze(['processos.prescricao', 'processos.leis_penais']),
     controlLists: Object.freeze(['settlement', 'suspension']),
   }),
-  competence('juizado_civel', 'Juizado Especial Cível', 'CPC_219', 'Lei 9.099/1995, art. 12-A'),
+  competence('juizado_civel', 'Juizado Especial Cível', 'CPC_219', 'Lei 9.099/1995, art. 12-A', { stage: 'available', controlLists: Object.freeze(['agreements']) }),
   competence('civel', 'Vara Cível', 'CPC_219', 'CPC, art. 219'),
   competence('familia', 'Família', 'CPC_219', 'CPC, art. 219'),
   competence('fazenda_publica', 'Fazenda Pública', 'CPC_219', 'CPC, arts. 183 e 219', { doubleTermForPublicEntity: true }),
@@ -2403,7 +2428,7 @@ export const LAW_CLASS_COMPETENCES = Object.freeze({
   278: Object.freeze(['juizado_criminal', 'criminal']), // Termo circunstanciado
   10944: Object.freeze(['juizado_criminal', 'criminal']), // Ação penal, procedimento sumaríssimo
   547: Object.freeze(['infancia']), // Juizados da Infância e da Juventude
-  2: Object.freeze(['civel']), // Processo cível e do trabalho
+  2: Object.freeze(['civel', 'juizado_civel']), // Processo cível e do trabalho; o cumprimento de sentença do Juizado não tem classe própria
   436: Object.freeze(['juizado_civel']), // Procedimento do Juizado Especial Cível
   14695: Object.freeze(['juizado_fazenda']), // Procedimento do Juizado Especial da Fazenda Pública
   1116: Object.freeze(['fazenda_publica', 'civel']), // Execução fiscal
@@ -2504,6 +2529,22 @@ export const LAW_TEMPLATE_SUGGESTIONS = Object.freeze([
   suggested(['criminal'], 'criminal_carta_recebida', 'Carta precatória recebida',
     'Se o oficial certificar que o réu se oculta para não ser citado, a carta é devolvida imediatamente (CPP, art. 355, § 2º). Marque o mandado que a carta pede.',
     [['Expedir mandado de citação', 5, OPTIONAL], ['Expedir mandado de intimação', 5, OPTIONAL], ['Aguardar cumprimento pelo oficial de justiça', 30], ['Devolver carta precatória', 2], ['Juntar termo de envio', 2]], { covers: ['Carta Recebida'] }),
+  suggested(['juizado_civel'], 'jec_citacao', 'Citação e audiência de conciliação',
+    'A sessão de conciliação é marcada para 15 dias depois do registro do pedido (Lei 9.099/1995, art. 16). A citação é por correspondência ou, quando necessário, por oficial de justiça, sem mandado; não há citação por edital (art. 18).',
+    [['Agendar ato', 1], ['Expedir carta de citação', 2, answered(1, 1)], ['Encaminhar citação ao oficial de justiça', 2, answered(1, 2)], ['Aguardar retorno', 10], ['Juntar e certificar', 2]],
+    { questions: [['Como será a citação?', ['Correspondência', 'Oficial de justiça']]] }),
+  suggested(['juizado_civel'], 'jec_acordo', 'Homologação e acompanhamento de acordo',
+    'O acordo homologado vale como título executivo (Lei 9.099/1995, art. 22, § 1º), e não cabe recurso da sentença que o homologa (art. 41). Ajuste a espera à última parcela.',
+    [['Fazer conclusão', 2], ['Intimar da sentença', 5], ['Incluir na lista de controle', 2], ['Aguardar cumprimento', 60], ['Certificar cumprimento', 5], ['Arquivar', 2]]),
+  suggested(['juizado_civel'], 'jec_recurso', 'Recurso à turma recursal',
+    'O recurso é de 10 dias da ciência da sentença, o preparo é feito nas 48 horas seguintes à interposição, e a resposta é de 10 dias (Lei 9.099/1995, art. 42). No recurso, as partes precisam de advogado (art. 41, § 2º).',
+    [['Certificar tempestividade e preparo', 3], ['Intimar recorrido', 2], ['Aguardar resposta ao recurso', 10], ['Juntar e certificar', 2], ['Enviar autos à turma recursal', 2]]),
+  suggested(['juizado_civel'], 'jec_penhora', 'Cumprimento de sentença e penhora',
+    'A execução da sentença começa a pedido, sem nova citação, e o cálculo é feito por servidor (Lei 9.099/1995, art. 52, II e IV). Na execução de título extrajudicial, a penhora é seguida de audiência de conciliação (art. 53, § 1º).',
+    [['Atualizar cálculo', 5], ['Pesquisar bens', 5], ['Expedir mandado de penhora e avaliação', 5], ['Aguardar cumprimento pelo oficial de justiça', 20], ['Intimar da penhora', 3], ['Juntar e certificar', 2]]),
+  suggested(['juizado_civel'], 'jec_sem_bens', 'Extinção por falta de devedor ou de bens',
+    'Sem o devedor ou sem bens penhoráveis, o processo é extinto de imediato, com devolução dos documentos ao autor (Lei 9.099/1995, art. 53, § 4º). A certidão de crédito é prática das unidades, não exigência da lei.',
+    [['Certificar diligências', 2], ['Fazer conclusão', 2], ['Intimar da sentença', 5], ['Devolver documentos ao autor', 5], ['Expedir certidão de crédito', 5, OPTIONAL], ['Arquivar', 2]]),
 ]);
 export const lawTemplateSuggestions = (active) => LAW_TEMPLATE_SUGGESTIONS.filter((item) => item.competences.some((code) => active.includes(code)));
 const plainName = (name) => name.trim().toLocaleLowerCase('pt-BR');
@@ -3007,10 +3048,18 @@ export const LAW_CONTROL_LIST_TEMPLATES = Object.freeze([
     fields: Object.freeze([Object.freeze({ label: 'Fim do período de prova', type: 'date', options: Object.freeze([]) }), Object.freeze({ label: 'Condições', type: 'text', options: Object.freeze([]) })]),
     closeReasons: Object.freeze(['Fim do período sem revogação', 'Revogação da suspensão']),
   }),
+  Object.freeze({
+    key: 'agreements', name: 'Acordos em cumprimento', description: 'Acordos homologados com parcela a vencer (Lei 9.099/1995, art. 22, § 1º).', source: 'manual', reviewDays: 30, alertDays: 5,
+    fields: Object.freeze([Object.freeze({ label: 'Última parcela', type: 'date', options: Object.freeze([]) }), Object.freeze({ label: 'Forma de pagamento', type: 'text', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Cumprimento', 'Descumprimento']),
+  }),
 ]);
 /** Colunas fixas que a relação em PDF pode trazer. As próprias da lista entram pelo id. */
 export const LAW_CONTROL_REPORT_COLUMNS = Object.freeze(['cnj', 'person', 'accused', 'victim', 'entered', 'reason', 'closing']);
 export const LAW_CONTROL_REPORT_COLUMN_LABELS = Object.freeze({ cnj: 'Processo', person: 'Pessoa', accused: 'Réu: nome, CPF, telefone e endereço', victim: 'Vítima: nome, CPF, telefone e endereço', entered: 'Data-base', reason: 'Motivo da inclusão', closing: 'Encerramento' });
+/** Na unidade só com competências cíveis, a coluna de quem pede traz o autor. Nas demais, o nome não muda. */
+export const lawControlReportColumnLabels = (active) => (active.length > 0 && active.every((code) => CIVIL_COMPETENCES.includes(code))
+  ? { ...LAW_CONTROL_REPORT_COLUMN_LABELS, victim: 'Autor: nome, CPF, telefone e endereço' } : LAW_CONTROL_REPORT_COLUMN_LABELS);
 export const LAW_CONTROL_REPORT_STATUS_LABELS = Object.freeze({ pending: 'Aguarda conferência', returned: 'Devolvida', replaced: 'Substituída', approved: 'Aprovada' });
 export const LAW_CONTROL_REPORT_DELIVERY_LABELS = Object.freeze({ queued: 'Envio em andamento', sending: 'Envio em andamento', sent: 'Enviada', failed: 'Não enviada', unknown: 'Envio não confirmado' });
 /** Meses de guarda do PDF aprovado, contados do envio ou, sem envio, da aprovação (Jorge, 27/12/2026). */

@@ -63,7 +63,7 @@ function Board({ canManage }: { canManage: boolean }) {
             <PanelHeading text="Pessoas por papel nos processos" />
             <p className="panel-note">Os totais incluem os processos que seu perfil pode consultar. Cada pessoa tem um só papel por processo. Réu soma também indiciado, flagranteado, requerido e os demais nomes que a classe dá a essa posição.</p>
             <ul className="people-roles">
-              {LAW_PROCESS_PERSON_ROLES.map((role) => (
+              {LAW_PROCESS_PERSON_ROLES.filter((role) => role !== 'claimant' || summary.byRole?.claimant).map((role) => (
                 <li key={role}><span>{LAW_PROCESS_PERSON_ROLE_LABELS[role]}</span><strong>{summary.byRole?.[role] ?? 0}</strong></li>
               ))}
             </ul>
