@@ -216,6 +216,9 @@ foreach (['/produtos/fokus-law' => 'fokus-law', '/produtos/fokus-law/planos' => 
         ]);
     });
 }
+foreach (['contatos', 'processos', 'expedicoes'] as $module) {
+    Route::get("/produtos/fokus-law/{$module}", fn () => response()->file(public_path("marketing/products/fokus-law-{$module}.html")));
+}
 Route::get('/produtos/fokus-law/sob-medida', fn () => response()->file(public_path('marketing/products/fokus-law-sob-medida.html')));
 Route::get('/contratar/fokus-law', fn () => response()->file(public_path('auth/contratar-fokus-law.html')));
 Route::get('/produtos/fokus-lead', fn () => response()->file(public_path('marketing/products/fokus-lead.html')));
