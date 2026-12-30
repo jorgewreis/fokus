@@ -1920,8 +1920,11 @@ export interface LawCompetence {
 export declare const LAW_COMPETENCES: readonly LawCompetence[];
 export declare function lawCompetenceOffers(kind: 'features' | 'controlLists' | 'legalPriorities', item: string,
   active: readonly LawCompetenceCode[], competences?: readonly LawCompetence[]): boolean;
+/** Etapa do rito, que agrupa as sugestões na tela Modelos, na ordem do objeto. */
+export type LawTemplateStage = 'urgent' | 'start' | 'hearing' | 'jury' | 'decision' | 'enforcement' | 'incident';
+export declare const LAW_TEMPLATE_STAGES: Readonly<Record<LawTemplateStage, string>>;
 export interface LawTemplateSuggestion {
-  key: string; competences: readonly LawCompetenceCode[]; name: string;
+  key: string; stage: LawTemplateStage; competences: readonly LawCompetenceCode[]; name: string;
   /** O que conferir na lei antes de publicar. */
   note: string; tasks: readonly LawExpeditionTemplateTaskInput[]; questions: readonly LawTemplateQuestion[];
   /** Outros nomes com que a unidade já pode ter este modelo. */
@@ -2233,7 +2236,7 @@ export declare const lawControlReportApprovalSchema: Record<string, unknown>;
 export declare const lawControlReportReturnSchema: Record<string, unknown>;
 export declare const lawControlReportSchema: Record<string, unknown>;
 export declare const lawControlReportsSchema: Record<string, unknown>;
-export interface LawControlListTemplate extends LawControlListInput { key: 'custody' | 'monitoring' | 'protective' | 'settlement' | 'suspension' | 'agreements' | 'jury' | 'benefits' | 'serving' }
+export interface LawControlListTemplate extends LawControlListInput { key: 'custody' | 'monitoring' | 'protective' | 'settlement' | 'suspension' | 'agreements' | 'attendance' | 'absent' | 'stayed' | 'unsecured' | 'jury' | 'benefits' | 'serving' }
 export interface LawControlList {
   id: string; name: string; description: string | null; source: LawControlListSource; reviewDays: number | null; alertDays: number | null;
   /** Setor que recebe as expedições de revisão. Nulo: a lista só destaca o que vence. */
