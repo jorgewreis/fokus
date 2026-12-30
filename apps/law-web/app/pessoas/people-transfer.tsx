@@ -1,6 +1,6 @@
 'use client';
 
-import type { LawPeopleExport, LawPeopleExportInput, LawPeopleImportPreview, LawPeopleImportResult, LawPersonNature } from '@fokus/contracts';
+import { lawTaxIdQuery, type LawPeopleExport, type LawPeopleExportInput, type LawPeopleImportPreview, type LawPeopleImportResult, type LawPersonNature } from '@fokus/contracts';
 import { Button, Checkbox, Dialog } from '@fokus/ui';
 import { useRef, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
@@ -114,13 +114,14 @@ export function ExportDialog({ query, nature, onClose }: { query: string; nature
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<LawPeopleExport | null>(null);
-  const scope = [nature === 'natural' ? 'pessoas físicas' : nature === 'legal' ? 'pessoas jurídicas' : 'contatos', query ? `com “${query}” no nome` : ''].filter(Boolean).join(' ');
+  const taxId = lawTaxIdQuery(query);
+  const scope = [nature === 'natural' ? 'pessoas físicas' : nature === 'legal' ? 'pessoas jurídicas' : 'contatos', taxId ? 'com o CPF ou CNPJ buscado' : query ? `com “${query}” no nome` : ''].filter(Boolean).join(' ');
 
   async function run() {
     setBusy(true);
     setProblem(null);
     try {
-      const input: LawPeopleExportInput = { documents, ...(nature ? { nature } : {}), ...(query ? { query } : {}) };
+      const input: LawPeopleExportInput = { documents, ...(nature ? { nature } : {}), ...(taxId ? { taxId } : query ? { query } : {}) };
       const result = await (await lawSend('POST', '/people/export', input)).json() as LawPeopleExport;
       download(result.content, `contatos-${todayInCourt()}.csv`);
       setDone(result);

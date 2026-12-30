@@ -863,6 +863,13 @@ test('exports what the list shows, with whole documents only when asked, to who 
   expect((await file).suggestedFilename()).toMatch(/^contatos-\d{4}-\d{2}-\d{2}\.csv$/);
   await expect(dialog.getByText('1 contato com sigilo ficou de fora.')).toBeVisible();
   expect(calls.find((call) => call.key === 'POST /people/export')?.body).toEqual({ documents: true, query: 'sint' });
+  await dialog.getByRole('button', { name: 'Fechar' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Buscar por nome, CPF ou CNPJ' }).fill('529.982.247-25');
+  await page.getByRole('button', { name: 'Exportar', exact: true }).click();
+  await expect(dialog).toContainText('só contatos com o CPF ou CNPJ buscado');
+  await dialog.getByRole('button', { name: 'Exportar CSV' }).click();
+  await expect.poll(() => calls.filter((call) => call.key === 'POST /people/export').at(-1)?.body).toEqual({ documents: false, taxId: CPF });
 });
 
 test('hides import and export from who may only read', async ({ page }) => {

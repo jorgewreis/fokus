@@ -3010,6 +3010,8 @@ export const lawPeopleExportInputSchema = {
     documents: { type: 'boolean' },
     nature: { type: 'string', enum: LAW_PERSON_NATURES },
     query: { type: 'string', maxLength: 255 },
+    /** A lista filtrada por um CPF ou CNPJ exporta só essa pessoa. */
+    taxId: { type: 'string', pattern: '^([0-9]{11}|[0-9]{14})$' },
   },
 };
 export const lawPeopleExportSchema = {

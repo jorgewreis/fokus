@@ -279,6 +279,10 @@ export class PeopleTransferService {
     if (input.nature) { conditions.push('person_nature = ?'); values.push(input.nature); }
     const query = input.query?.trim();
     if (query) { conditions.push('(full_name LIKE ? OR trade_name LIKE ?)'); values.push(likeContains(query), likeContains(query)); }
+    if (input.taxId) {
+      conditions.push('person_id = (SELECT person_id FROM law_person_documents WHERE organization_id = ? AND unit_id = ? AND tax_id_hmac = ?)');
+      values.push(...tenant, this.protector.taxIdHmac(input.taxId.length === 11 ? 'cpf' : 'cnpj', input.taxId));
+    }
     type PersonRow = RowDataPacket & { id: string; nature: LawPersonNature; fullName: string; tradeName: string | null; birthDate: string | null; birthplace: string | null; level: number };
     const [found] = await this.pool.execute<PersonRow[]>(`SELECT person_id AS id, person_nature AS nature, full_name AS fullName, trade_name AS tradeName,
         DATE_FORMAT(birth_date, '%d/%m/%Y') AS birthDate, birthplace, confidentiality_level AS level
@@ -297,7 +301,8 @@ export class PeopleTransferService {
           address?.city, address?.state].map(cell).join(';'));
       }
     }
-    const withheld = found.length - people.length;
+    // Na busca por documento, dizer que alguém ficou de fora confirmaria de quem é o número.
+    const withheld = input.taxId ? 0 : found.length - people.length;
     const audit = await recordAudit(this.pool, session, { action: 'person.exported', resourceType: 'person_file', resourceId: randomUUID(),
       data: { exported: people.length, documents: input.documents, withheld } });
     if (audit.affectedRows !== 1) throw new Error('People export audit event was not recorded.');

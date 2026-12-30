@@ -84,6 +84,8 @@ integration('contact search by CPF, import, export and duplicate review in isola
     const full = await post<LawPeopleExport>('lead', '/people/export', { documents: true, query: 'Importada', nature: 'natural' });
     expect(full.body.content).toContain('"Física";"Importada Sintética";"";"52998224725";""');
     expect(full.body.content).toContain('"73999990000"');
+    // Filtrada por CPF, a lista exporta só essa pessoa.
+    expect((await post<LawPeopleExport>('lead', '/people/export', { documents: false, taxId: CPF })).body.exported).toBe(1);
     // O arquivo exportado volta inteiro: todos são reconhecidos pelo CPF.
     const back = await post<LawPeopleImportPreview>('lead', '/people/import/preview', { content: full.body.content });
     expect(back.body).toMatchObject({ counts: { ready: 0, same_name: 0, existing: 1, invalid: 0 }, ignoredColumns: [] });
@@ -92,7 +94,7 @@ integration('contact search by CPF, import, export and duplicate review in isola
     expect((await post<{ people: unknown[] }>('server', '/people/search', { taxId: '39053344705' })).body.people).toEqual([]);
     expect((await post<{ people: Array<{ id: string }> }>('lead', '/people/search', { taxId: '39053344705' })).body.people.map((person) => person.id)).toEqual([restricted.id]);
     const [audit] = await pool.execute<RowDataPacket[]>("SELECT event_data AS data FROM law_audit_events WHERE action_code = 'person.exported' ORDER BY occurred_at");
-    expect(audit.map((row) => row.data)).toEqual([{ exported: 2, documents: false, withheld: 0 }, { exported: 1, documents: true, withheld: 0 }]);
+    expect(audit.map((row) => row.data)).toEqual([{ exported: 2, documents: false, withheld: 0 }, { exported: 1, documents: true, withheld: 0 }, { exported: 1, documents: false, withheld: 0 }]);
   });
 
   it('reviews the pairs of the unit: strongest first, dismissed ones aside, gone after the merge', async () => {

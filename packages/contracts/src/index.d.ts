@@ -2173,7 +2173,7 @@ export interface LawPeopleImportRow {
 export interface LawPeopleImportPreview { rows: LawPeopleImportRow[]; counts: Record<LawPeopleImportStatus, number>; ignoredColumns: string[] }
 /** `left`: linhas que não entraram, com o motivo de cada uma. */
 export interface LawPeopleImportResult { created: number; left: LawPeopleImportRow[] }
-export interface LawPeopleExportInput { documents: boolean; nature?: LawPersonNature; query?: string }
+export interface LawPeopleExportInput { documents: boolean; nature?: LawPersonNature; query?: string; taxId?: string }
 export interface LawPeopleExport { content: string; exported: number; withheld: number }
 export declare const lawPeopleImportInputSchema: Record<string, unknown>;
 export declare const lawPeopleImportPreviewSchema: Record<string, unknown>;

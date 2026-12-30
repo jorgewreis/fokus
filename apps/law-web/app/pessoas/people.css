@@ -36,6 +36,7 @@
 .people-form__list { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .people-form__list-item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 6px 10px; border: 1px solid var(--task-line, var(--law-border)); border-radius: var(--law-radius-sm); background: var(--law-surface); color: var(--law-ink); font-size: 13px; }
 .people-form__list-text { flex: 1 1 150px; min-width: 0; overflow-wrap: anywhere; }
+.people-form__list-text .fs-btn { margin: 4px 0 0 8px; }
 .people-form__list-text span { color: var(--law-ink-soft); }
 .people-form__list-text .people-form__badge { color: var(--law-primary); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 .people-form__list-actions { display: inline-flex; flex: none; gap: 6px; margin-left: auto; }

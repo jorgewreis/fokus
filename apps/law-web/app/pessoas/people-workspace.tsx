@@ -215,7 +215,7 @@ function People({ canManage, canDelete, canExport }: { canManage: boolean; canDe
             onCancel={close} onSaved={done} onDeleted={deleted} onNavigate={setTarget} />
         )}
         {transfer === 'import' && <ImportDialog key="import" onClose={() => setTransfer(null)} onImported={reload} />}
-        {transfer === 'export' && <ExportDialog key="export" query={lawTaxIdQuery(query) ? '' : query.trim()} nature={nature} onClose={() => setTransfer(null)} />}
+        {transfer === 'export' && <ExportDialog key="export" query={query.trim()} nature={nature} onClose={() => setTransfer(null)} />}
       </AnimatePresence>
     </>
   );

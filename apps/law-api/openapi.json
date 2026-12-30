@@ -21114,6 +21114,10 @@
                   "query": {
                     "type": "string",
                     "maxLength": 255
+                  },
+                  "taxId": {
+                    "type": "string",
+                    "pattern": "^([0-9]{11}|[0-9]{14})$"
                   }
                 }
               }
