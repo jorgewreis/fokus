@@ -139,8 +139,9 @@ def describe(item, labels):
     return f'{clock(item.start)} {end}: {medium(item.line)}, {labels.account(item.user)}, {labels.source(item.origin, item.start)}'
 
 
-# O programa executado precisa ser o do reinício; citar a palavra num argumento não basta para atribuí-lo a alguém.
-REBOOT = re.compile(r'(?:\S*/)?(?:(?:reboot|poweroff|halt)(?=\s|$)|shutdown(?=\s|$)(?!.*\s-c(?:\s|$))'
+# O programa executado precisa ser o do reinício; citar a palavra num argumento, consultar ou
+# cancelar não basta para atribuí-lo a alguém.
+REBOOT = re.compile(r'(?!.*\s(?:-c|-k|-w|--show|--help|--wtmp-only|--dry-run)(?:\s|$))(?:\S*/)?(?:(?:reboot|poweroff|halt)(?=\s|$)|shutdown(?=\s|$)'
                     r'|systemctl(?:\s+-\S+)*\s+(?:reboot|poweroff|halt|kexec)(?=\s|$)|(?:tel)?init\s+[06](?=\s|$))')
 ACCEPTED = re.compile(r'^Accepted \S+ for (\S+) from (\S+) port \d+')
 
