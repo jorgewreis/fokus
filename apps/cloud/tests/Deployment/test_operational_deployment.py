@@ -445,7 +445,7 @@ class VerificationTests(unittest.TestCase):
             self.run_probe(fetch, clock=lambda: 0)
         self.assertEqual(VERIFY.TRANSPORT_ATTEMPTS, len(self.calls))
         self.assertTrue(all(url.endswith('/up') for url, _ in self.calls))
-        self.assertEqual(['transport_retry=1 target=health', 'transport_retry=2 target=health'], self.outputs)
+        self.assertEqual(['transport_retry=%d target=health' % n for n in range(1, VERIFY.TRANSPORT_ATTEMPTS)], self.outputs)
 
     def test_http_status_content_and_redirect_errors_are_never_retried(self):
         def recording(fetch):
@@ -525,10 +525,8 @@ class VerificationTests(unittest.TestCase):
         release_calls = [url for url, _ in self.calls if '?deploy_probe=' in url]
         self.assertEqual(VERIFY.TRANSPORT_ATTEMPTS, len(release_calls))
         self.assertEqual(len(release_calls), len(set(release_calls)))
-        self.assertEqual([VERIFY.TRANSPORT_BACKOFF_SECONDS, VERIFY.TRANSPORT_BACKOFF_SECONDS], sleeps)
-        self.assertEqual(['application_health=ok',
-                          'transport_retry=1 target=release',
-                          'transport_retry=2 target=release'], self.outputs)
+        self.assertEqual([VERIFY.TRANSPORT_BACKOFF_SECONDS] * (VERIFY.TRANSPORT_ATTEMPTS - 1), sleeps)
+        self.assertEqual(['application_health=ok', *('transport_retry=%d target=release' % n for n in range(1, VERIFY.TRANSPORT_ATTEMPTS))], self.outputs)
         self.assertNotIn('SECRET', '\n'.join(self.outputs))
 
     def test_non_retryable_release_status_fails_fast_with_status(self):

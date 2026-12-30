@@ -24,13 +24,13 @@ VERIFIER_COMMIT = 'a8cc9729181471c9f46ccb15d51383e1aceb61ab'
 # Reviewed transport retries, first-release bootstrap, and release HTTP
 # 502/503/504 retries. Candidate verification is otherwise unchanged. Each /up
 # and release fetch may repeat transport_or_tls_error, and a release fetch may
-# also repeat HTTP 502/503/504, up to three times inside the deadline; a
+# also repeat HTTP 502/503/504, up to five times inside the deadline (three until 29/12/2026); a
 # release retry mints a new nonce. Other HTTP status, content-type, size,
 # contract, redirect and release mismatch are not retried. Failure reasons for
 # release_http_not_ok include the numeric status and never the body. Only
 # probe-current may accept an explicit unsealed text/html 404, including a
 # legacy page larger than MAX_BODY, classified from status and content-type.
-VERIFIER_BLOB = '5d3304ed7aff6d33ce6ea74057d1e0f5fac922df'
+VERIFIER_BLOB = 'b538d09057d2f6b8107c21ccfaabaeb281dd6b46'
 NONCE = 'a' * 48
 PROBE_PATHS = ('/_deployment/release', '/_deployment/release/', '//_deployment/release', '///_deployment/release///')
 

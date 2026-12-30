@@ -8,8 +8,8 @@ Gateway. As portas 80/443 seguem abertas. O MySQL escuta só em `127.0.0.1`
 (`zz-fokus-bind.cnf`); 3306/33060 permanecem fechadas para fora — isso não deve
 ser revertido.
 
-Os runners do GitHub Actions **não** estão no allowlist de SSH. Por isso
-`ssh … port 22: Connection timed out` na publicação, enquanto um acesso a partir
+Os runners do GitHub Actions **não** estão no allowlist de SSH. Era o motivo de
+`ssh … port 22: Connection timed out` na publicação em 16/12/2026 (o de 29/12 é outro: veja a última seção), enquanto um acesso a partir
 do IP allowlist ou do túnel WireGuard continua válido.
 
 O deploy da Vara (`website-tjba-ios1vcrime-2026`) já usa esse caminho: peer
@@ -110,3 +110,22 @@ problema é peer/secret/UDP 51820 — não a allowlist de TCP 22.
 Só a publicação do Cloud (`cloud-deploy.yml`) usa o túnel de produção. O backup diário e os diagnósticos manuais
 continuam por SSH direto: todos compartilhariam a mesma chave e o mesmo endereço do peer, e dois runners ao mesmo tempo
 derrubam a conexão um do outro. Antes de fechar a porta 22 pública, crie um peer próprio para esses workflows e adapte-os.
+
+## Máquina do GitHub que não alcança o servidor (29/12/2026)
+
+Entre 25 e 29/12/2026, 14 tentativas de publicação, cópia ou diagnóstico pararam em `Connection timed out`, com e sem
+túnel. Medição com 100 máquinas do GitHub, sem credencial, testando as portas do servidor:
+
+| Origem da máquina | Máquinas | Sem alcançar nenhuma porta (22, 80, 443, 8443) |
+| --- | --- | --- |
+| Microsoft (Azure) | 76 | 0 |
+| Amazon (faixas 3.41, 3.42 e 18.233) | 24 | 9 |
+
+Nas que falham, a rota para logo depois de `200.25.51.14`, roteador de operadora na entrada do Brasil; nas que
+funcionam, passa por ele e segue até a VPS. O tráfego se perde **antes do servidor**: não é o UFW, o firewall da
+Hostinger, o SSH nem carga. O túnel WireGuard sofre o mesmo, porque parte da mesma máquina. Dentro de uma máquina a
+falha não passa com a espera; em outra, em geral, não existe.
+
+Por isso o `retomar-servidor.yml` repete o trabalho em outra máquina, até cinco no total, quando a falha foi na etapa de
+conexão e nenhuma versão mais nova entrou na ramificação. Se todas falharem, ele termina com erro: aí a suspeita passa a
+ser o próprio servidor. A correção na origem depende da Hostinger ou da operadora.
