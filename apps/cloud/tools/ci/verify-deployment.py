@@ -21,12 +21,12 @@ REQUEST_TIMEOUT = 5
 DEADLINE_SECONDS = 60
 SAMPLE_INTERVAL = 2
 # One logical request may repeat a transport failure this many times. The
-# budget stays inside DEADLINE_SECONDS: three timed-out tries on every sample
-# would pass 60s and fail closed on the deadline. A single stall, which is
-# what the gate saw, costs one 5s timeout plus this backoff and still fits.
-# Raising either limit would make a dead origin occupy the two-minute step
-# for longer before the same fail-closed result.
-TRANSPORT_ATTEMPTS = 3
+# budget stays inside DEADLINE_SECONDS: timed-out tries on every sample would
+# pass 60s and fail closed on the deadline. The first read of a sealed release
+# after hours idle comes from disk and takes over the 4s the site allows; each
+# try leaves more of it in memory. Three tries were almost not enough on
+# 29/12/2026 (two retries), hence five. A dead origin costs at most 29s here.
+TRANSPORT_ATTEMPTS = 5
 TRANSPORT_BACKOFF_SECONDS = 1
 # Release identity can answer 503 when the verify lock is busy or a snapshot
 # check fails closed. 502/504 are treated the same: a front proxy can surface
