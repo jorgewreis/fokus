@@ -1,5 +1,5 @@
 import type { LawSession } from '@fokus/auth';
-import { lawControlEntryPreviewSchema, lawProcessControlRecordsSchema, type LawControlEntry, type LawControlEntryPreview, type LawProcessControlRecords, type LawProcessPersonRole } from '@fokus/contracts';
+import { lawControlEntryPreviewSchema, lawRoleLabel, lawProcessControlRecordsSchema, type LawControlEntry, type LawControlEntryPreview, type LawProcessControlRecords, type LawProcessPersonRole } from '@fokus/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { recordAudit } from './audit-log.js';
@@ -9,6 +9,7 @@ import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js'
 import { lawContext } from './permission-gate.js';
 import { formatCnjNumber } from './processes.js';
 import { unitToday } from './unit-calendar.js';
+import { roleLabelsOf } from './process-class.js';
 
 /**
  * Entrada na lista de controle pela expedição (Jorge, 26/12/2026). O modelo da tarefa aponta a lista, e quem conclui diz as pessoas e a
@@ -88,12 +89,13 @@ export class ControlEntryService {
     const { fields, reviewDays } = await new ControlListService(this.pool).configuration(session, target.listId);
     const base = { list: { id: target.listId, name: target.listName, reviewDays, fields }, entered: target.entered, today, cnj: formatCnjNumber(process.cnj) };
     if (!allowed) return { ...base, people: null };
-    const [people] = await this.pool.execute<Array<RowDataPacket & { personId: string; fullName: string; role: LawProcessPersonRole; active: number }>>(`SELECT l.person_id AS personId, pe.full_name AS fullName, l.role_code AS role,
+    const [people] = await this.pool.execute<Array<RowDataPacket & { personId: string; fullName: string; role: LawProcessPersonRole; indicted: number; active: number }>>(`SELECT l.person_id AS personId, l.indicted_on IS NOT NULL AS indicted, pe.full_name AS fullName, l.role_code AS role,
         EXISTS (SELECT 1 FROM law_control_list_records AS r WHERE r.organization_id = l.organization_id AND r.unit_id = l.unit_id AND r.list_id = ? AND r.process_id = l.process_id
           AND r.person_id = l.person_id AND r.closed_on IS NULL) AS active
       FROM law_process_people AS l JOIN law_people AS pe ON pe.organization_id = l.organization_id AND pe.unit_id = l.unit_id AND pe.person_id = l.person_id
       WHERE l.organization_id = ? AND l.unit_id = ? AND l.process_id = ? ORDER BY pe.full_name, l.person_id`, [target.listId, ...scope, process.processId]);
-    return { ...base, people: people.map(({ personId, fullName, role: code, active }) => ({ personId, fullName, role: code, active: Boolean(Number(active)) })) };
+    const labels = (await roleLabelsOf(this.pool, session.tenant, [process.processId])).get(process.processId);
+    return { ...base, people: people.map(({ personId, fullName, role: code, indicted, active }) => ({ personId, fullName, role: code, roleLabel: labels && lawRoleLabel(labels, code, Boolean(Number(indicted))), active: Boolean(Number(active)) })) };
   }
 
   /** Registros do processo em todas as listas da unidade, os ativos primeiro. Quem chama já conferiu o sigilo do processo. */

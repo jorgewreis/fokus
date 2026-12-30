@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import { LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, lawCompetenceImpactSchema, lawCompetenceOffers, lawUnitCompetencesSchema,
+import { LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, lawCompetenceImpactSchema, lawCompetenceOffers, lawProcessOffers, lawTemplateSuggestions, lawUnitCompetencesSchema,
   type LawCompetenceCode, type LawCompetenceImpact, type LawCompetenceUse, type LawRoleCode, type LawUnitCompetence, type LawUnitCompetencesView } from '@fokus/contracts';
 import { recordAudit } from './audit-log.js';
 import { hasLawPermission, processVisibilitySql, readsEveryGrade } from './authorization.js';
@@ -56,7 +56,10 @@ const prescriptionUse = (offered: boolean, charged: number): LawCompetenceUse =>
  */
 export async function acceptsNewCharge(db: PoolConnection, tenant: Tenant, processId: string): Promise<boolean> {
   await db.execute('SELECT 1 FROM law_units WHERE organization_id = ? AND unit_id = ? FOR SHARE', [tenant.organizationId, tenant.unitId]);
-  if (offersPrescription(activeCompetences(await readUnitCompetences(db, tenant)))) return true;
+  const active = activeCompetences(await readUnitCompetences(db, tenant));
+  const [processes] = await db.execute<Array<RowDataPacket & { competence: LawCompetenceCode | null }>>(
+    'SELECT competence_code AS competence FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ?', [tenant.organizationId, tenant.unitId, processId]);
+  if (lawProcessOffers('features', PRESCRIPTION, processes[0]?.competence, active)) return true;
   const [rows] = await db.execute<RowDataPacket[]>('SELECT 1 FROM law_process_charges WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1',
     [tenant.organizationId, tenant.unitId, processId]);
   return rows.length > 0;
@@ -73,6 +76,11 @@ const nextActive = (competences: readonly LawUnitCompetence[], code: LawCompeten
   return action === 'import' ? [...others, code] : others;
 };
 
+const onlyIn = (these: readonly LawCompetenceCode[], those: readonly LawCompetenceCode[]): string[] => {
+  const others = new Set(lawTemplateSuggestions(those).map((item) => item.key));
+  return lawTemplateSuggestions(these).filter((item) => !others.has(item.key)).map((item) => item.name);
+};
+
 export async function competenceImpact(db: Queryable, session: LawSession, role: LawRoleCode, code: LawCompetenceCode, action: LawCompetenceImpact['action']): Promise<LawCompetenceImpact> {
   const { tenant } = session;
   const competences = await readUnitCompetences(db, tenant);
@@ -86,6 +94,8 @@ export async function competenceImpact(db: Queryable, session: LawSession, role:
     code, action, prescription: prescriptionUse(offersPrescription(after), charged ?? 1), chargedProcesses: charged,
     lists: lists.map((list) => list.name),
     offeredLists: LAW_CONTROL_LIST_TEMPLATES.filter((item) => offers(before, item.key) !== offers(after, item.key)).map((item) => item.name),
+    // As que só esta mudança traz ou tira: a sugestão de duas competências continua enquanto uma delas estiver em uso.
+    suggestedTemplates: onlyIn(...(action === 'import' ? [after, before] as const : [before, after] as const)),
   };
 }
 
@@ -96,13 +106,18 @@ export async function changeCompetence(pool: Pool, session: LawSession, code: La
   try {
     await connection.beginTransaction();
     await lockOrganizationUnit(connection, organizationId, unitId);
-    const current = (await readUnitCompetences(connection, session.tenant, true)).find((entry) => entry.code === code)!;
+    const competences = await readUnitCompetences(connection, session.tenant, true);
+    const current = competences.find((entry) => entry.code === code)!;
     // A competência em preparação não entra; se a unidade já a tem, ainda pode sair.
     if (action === 'import' && current.stage === 'soon') throw new CompetenceUnavailableError();
     const changes = action === 'import' ? current.status !== 'active' : current.status === 'active';
     if (changes) {
       await connection.execute(`INSERT INTO law_unit_competences (organization_id, unit_id, competence_code, status) VALUES (?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE status = VALUES(status), status_since = CURRENT_TIMESTAMP(3)`, [organizationId, unitId, code, action === 'import' ? 'active' : 'removed']);
+      // A primeira competência da unidade vale para os processos cadastrados sem nenhuma. Os que já têm uma não mudam.
+      if (action === 'import' && activeCompetences(competences).length === 0) {
+        await connection.execute('UPDATE law_processes SET competence_code = ? WHERE organization_id = ? AND unit_id = ? AND competence_code IS NULL', [code, organizationId, unitId]);
+      }
       await recordAudit(connection, session, { action: action === 'import' ? 'unit.policy.competence_imported' : 'unit.policy.competence_removed',
         resourceType: 'unit_policy', resourceId: `competence:${code}`, data: { competence: code, name: current.label } });
     }

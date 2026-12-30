@@ -34,6 +34,18 @@ O card tem as abas **Dados**, **Pessoas** e **Tarefas**, que carregam ao abrir (
 - **Inclusões de sigilo:** em processo restrito, quem gerencia concede e revoga o acesso de pessoas específicas. Sem a permissão, o bloco não é nem solicitado ao servidor.
 - **Consultas externas:** mostram a fonte (por exemplo, DataJud), a data da consulta, o selo **Novidade** quando há movimentação nova, e a **política de reconsulta** (próxima janela, fila aguardando o worker, ou desligada por sigilo ≥ 1 / situação arquivada), alinhada a Sistema › Integrações. A hora dos andamentos do DataJud é a do tribunal, lida no fuso da unidade; o andamento que a fonte envia sem hora mostra só o dia.
 
+### Nome das partes
+O papel no processo diz a posição da pessoa, e a **classe** diz como ela é chamada. Quem está na posição de réu aparece como **Investigado** no inquérito policial, **Flagranteado** no auto de prisão em flagrante, **Autor do fato** no termo circunstanciado, **Investigado** também nos demais procedimentos investigatórios, **Representado** no pedido de prisão, **Requerente** na liberdade provisória e no relaxamento, **Paciente** no habeas corpus e **Apenado** na execução. Na medida protetiva, as partes são **Requerido** e **Requerente**.
+
+No inquérito, a pessoa passa a **Indiciado** quando a unidade registra o indiciamento: no menu da linha, em Pessoas, **Registrar indiciamento**, com a data do ato do delegado. O registro pode ser corrigido ou retirado e fica na Auditoria.
+
+Quando a classe muda, por exemplo de inquérito para ação penal, o nome muda sozinho, sem refazer o vínculo. Processo sem o número da classe usa Réu e Vítima. Os totais do painel de Contatos, que misturam processos, também.
+
+### Competência
+Com uma só competência em uso, todo processo a recebe e nada aparece na ficha. Com mais de uma, a linha **Competência** mostra a do processo. O sistema a sugere pela classe do CNJ; quando a classe não diz, aparece **A definir**, e a unidade escolhe. Mudar a classe depois não troca a competência já definida. Quem edita o cadastro pode corrigi-la, e a mudança fica no histórico.
+
+A competência decide se o processo recebe imputação nova e quais prioridades legais podem ser marcadas. Trocá-la não altera expedições, pessoas, imputações nem prioridades que o processo já tem.
+
 ### Imputações
 Faz parte da competência **Vara Criminal** (manual de Gestão do Sistema, Unidade). Sem ela, só o processo que já tem imputação mostra a prescrição, e a aba some quando a unidade não tem nenhuma.
 

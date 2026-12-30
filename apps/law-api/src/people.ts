@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes, ra
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import {
+  lawRoleLabel,
   LAW_PERSON_DOCUMENT_TYPES,
   LAW_PERSON_NATURES,
   isLawPersonDataOfNature,
@@ -59,6 +60,7 @@ import { recordAudit } from './audit-log.js';
 import { registerPersonMergeRoutes } from './person-merge.js';
 import { likeContains } from './sql-like.js';
 import { unitToday } from './unit-calendar.js';
+import { roleLabelsOf } from './process-class.js';
 
 export { likeContains };
 
@@ -84,7 +86,7 @@ type AddressRow = RowDataPacket & ProvenanceColumns & {
 type PhoneRow = RowDataPacket & ProvenanceColumns & { phoneNumber: string; label: string | null; category: LawPhoneCategory | null; isPrimary: number | boolean };
 type WhatsappRow = RowDataPacket & ProvenanceColumns & { phoneNumber: string; label: string | null; isPrimary: number | boolean };
 type LinkedProcessRow = RowDataPacket & {
-  cnjDigits: string; role: LawProcessPersonRole; className: string | null; confidentialityLevel: number; linkedAt: Date | string;
+  processId: string; cnjDigits: string; role: LawProcessPersonRole; indicted: number; className: string | null; confidentialityLevel: number; linkedAt: Date | string;
 };
 type DuplicateRow = RowDataPacket & { personId: string; fullName: string };
 type EmailRow = RowDataPacket & ProvenanceColumns & { email: string };
@@ -638,15 +640,17 @@ export class PeopleService {
     if (!people[0]) throw new PersonNotFoundError();
     const visibility = processVisibilitySql('p', session, role);
     const [rows] = await this.pool.execute<LinkedProcessRow[]>(`
-      SELECT p.cnj_digits AS cnjDigits, l.role_code AS role, p.class_name AS className,
+      SELECT p.process_id AS processId, p.cnj_digits AS cnjDigits, l.role_code AS role, l.indicted_on IS NOT NULL AS indicted, p.class_name AS className,
         p.confidentiality_level AS confidentialityLevel, l.created_at AS linkedAt
       FROM law_process_people l
       JOIN law_processes p ON p.organization_id = l.organization_id AND p.unit_id = l.unit_id AND p.process_id = l.process_id
       WHERE l.organization_id = ? AND l.unit_id = ? AND l.person_id = ? AND ${visibility.sql}
       ORDER BY l.created_at DESC, p.cnj_digits`, [...key, ...visibility.values]);
+    const labels = await roleLabelsOf(this.pool, session.tenant, rows.map((row) => row.processId));
+    const labelOf = (row: LinkedProcessRow) => { const names = labels.get(row.processId); return names && lawRoleLabel(names, row.role, Boolean(Number(row.indicted))); };
     return {
       processes: rows.map((row) => ({
-        cnj: formatCnjNumber(row.cnjDigits), role: row.role, className: row.className,
+        cnj: formatCnjNumber(row.cnjDigits), role: row.role, roleLabel: labelOf(row), className: row.className,
         confidentialityLevel: Number(row.confidentialityLevel), linkedAt: toIso(row.linkedAt),
       })),
     };

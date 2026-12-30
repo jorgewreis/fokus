@@ -8,6 +8,7 @@ describe('previsão de conclusão antes de criar', () => {
   it('sem resposta não arrisca uma data', () => {
     expect(forecastText({ days: 10 }, undefined, false)).toEqual({ date: null, text: 'Calculando a conclusão prevista…' });
     expect(forecastText({ days: 10, rule: 'CPC_219' }, undefined, true)).toEqual({ date: null, text: 'Prazo de 10 dias úteis, pela agenda da unidade' });
+    expect(forecastText({ days: 10, rule: 'COMPETENCE' }, undefined, true).text).toBe('Prazo de 10 dias, pela competência do processo e pela agenda da unidade');
     expect(forecastText({ days: 1 }, undefined, true).text).toBe('Prazo de 1 dia corrido, pela agenda da unidade');
   });
 });

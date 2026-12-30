@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { competenceState, impactLines } from './competences-model';
 
 const item = (more: Partial<LawUnitCompetence>): LawUnitCompetence => ({ code: 'criminal', label: 'Vara Criminal', stage: 'available', status: 'active', since: '2026-12-29T21:00:00.000Z', ...more });
-const impact = (more: Partial<LawCompetenceImpact>): LawCompetenceImpact => ({ code: 'criminal', action: 'remove', prescription: 'none', chargedProcesses: 0, lists: [], offeredLists: [], ...more });
+const impact = (more: Partial<LawCompetenceImpact>): LawCompetenceImpact => ({ code: 'criminal', action: 'remove', prescription: 'none', chargedProcesses: 0, lists: [], offeredLists: [], suggestedTemplates: [], ...more });
 
 describe('competências da unidade na tela', () => {
   it('diz a situação de cada uma', () => {
@@ -26,7 +26,12 @@ describe('competências da unidade na tela', () => {
 
   it('a importação diz o que passa a valer', () => {
     expect(impactLines(impact({ action: 'import', prescription: 'offered', offeredLists: ['Réus presos'] }))).toEqual([
-      'A aba Imputações e o controle de prescrição passam a valer para todos os processos.', 'Modelos de lista que voltam a ser oferecidos: Réus presos.', 'Nada do que a unidade já tem é alterado.',
+      'A aba Imputações e o controle de prescrição passam a valer para todos os processos.', 'Modelos de lista que passam a ser oferecidos: Réus presos.', 'Nada do que a unidade já tem é alterado.',
     ]);
+    // A segunda competência criminal não anuncia como novidade a prescrição que a unidade já tinha.
+    expect(impactLines(impact({ action: 'import', prescription: 'offered', suggestedTemplates: ['Um', 'Dois'] }), false, true)).toEqual([
+      'Modelos de expedição sugeridos, em Modelos: Um e Dois. Cada um só vale depois de conferido e publicado.', 'Nada do que a unidade já tem é alterado.',
+    ]);
+    expect(impactLines(impact({ suggestedTemplates: ['Um'] })).join(' ')).toContain('Os modelos já publicados continuam em uso');
   });
 });

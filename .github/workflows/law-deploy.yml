@@ -280,13 +280,13 @@ jobs:
             echo "SSH_HOST=$DEPLOY_HOST" >> "$GITHUB_ENV"
           fi
 
-      # O SSH do servidor já ficou fora do alcance do runner por alguns minutos (13/12/2026: "Connection timed out" na
-      # porta 22, e o run seguinte passou sem mudança nenhuma). Antes de enviar ou ativar, espera o servidor voltar com
-      # tentativas espaçadas (~4 min no total), e só então falha, com uma mensagem que aponta onde olhar.
+      # Parte das máquinas do GitHub não alcança a VPS e não se recupera: os pacotes somem na rede da operadora, antes do
+      # servidor (medição de 29/12/2026 em apps/cloud/docs/09-operations/deploy-wireguard.md). Insistir aqui só cobre um
+      # soluço curto; quem troca de máquina é o retomar-servidor.yml, que depende do nome desta etapa.
       - name: Conferir acesso SSH
         run: |
           set -uo pipefail
-          for wait in 0 15 30 45 60 90; do
+          for wait in 0 10 20; do
             sleep "$wait"
             if ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" true; then echo "SSH ok."; exit 0; fi
             echo "::warning::Sem resposta do SSH do servidor; nova tentativa."
@@ -294,8 +294,8 @@ jobs:
           if [ "$VIA_WIREGUARD" = true ]; then
             echo "Túnel WireGuard: confira se o peer do CI está no servidor, se UDP 51820 responde e se WG_CLIENT_PRIVATE_KEY está no environment $ENVIRONMENT." >&2
           fi
-          echo "O servidor não aceitou SSH depois de 6 tentativas (~4 min). Confira se a VPS está no ar e se o firewall" \
-            "libera a porta 22 para os IPs do GitHub Actions; depois rode o workflow de novo. Nada foi publicado." >&2
+          echo "Esta máquina não alcançou o servidor em 3 tentativas. Nada foi publicado. O workflow de retomada tenta em" \
+            "outra máquina; se nenhuma alcançar, confira se a VPS está no ar." >&2
           exit 1
 
       - name: Enviar release

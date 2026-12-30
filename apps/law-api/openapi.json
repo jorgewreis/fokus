@@ -20271,6 +20271,9 @@
                               "interested_third_party"
                             ]
                           },
+                          "roleLabel": {
+                            "type": "string"
+                          },
                           "className": {
                             "anyOf": [
                               {
@@ -21394,6 +21397,10 @@
                   "draftId": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "suggestion": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_]{3,60}$"
                   }
                 }
               }
@@ -21612,6 +21619,10 @@
                   "draftId": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "suggestion": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_]{3,60}$"
                   }
                 }
               }
@@ -21684,6 +21695,7 @@
                         "deadlineRule": {
                           "type": "string",
                           "enum": [
+                            "COMPETENCE",
                             "CPP_798",
                             "CPC_219"
                           ]
@@ -21738,12 +21750,23 @@
             "schema": {
               "type": "string",
               "enum": [
+                "COMPETENCE",
                 "CPP_798",
                 "CPC_219"
               ]
             },
             "in": "query",
             "name": "rule",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 20,
+              "maxLength": 25
+            },
+            "in": "query",
+            "name": "cnj",
             "required": false
           },
           {
@@ -23666,6 +23689,10 @@
                       "act": {
                         "type": "string",
                         "maxLength": 120
+                      },
+                      "suggestion": {
+                        "type": "string",
+                        "maxLength": 60
                       },
                       "minimumPriority": {
                         "type": "string",
@@ -29140,6 +29167,7 @@
                   "deadlineRule": {
                     "type": "string",
                     "enum": [
+                      "COMPETENCE",
                       "CPP_798",
                       "CPC_219"
                     ]
@@ -29376,6 +29404,7 @@
                   "deadlineRule": {
                     "type": "string",
                     "enum": [
+                      "COMPETENCE",
                       "CPP_798",
                       "CPC_219"
                     ]
@@ -33717,6 +33746,19 @@
                         "detained_elsewhere"
                       ]
                     }
+                  },
+                  "competence": {
+                    "type": "string",
+                    "enum": [
+                      "criminal",
+                      "juizado_criminal",
+                      "juizado_civel",
+                      "civel",
+                      "familia",
+                      "fazenda_publica",
+                      "juizado_fazenda",
+                      "infancia"
+                    ]
                   }
                 }
               }
@@ -33754,6 +33796,26 @@
                         "createdAt"
                       ],
                       "properties": {
+                        "competence": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "criminal",
+                                "juizado_criminal",
+                                "juizado_civel",
+                                "civel",
+                                "familia",
+                                "fazenda_publica",
+                                "juizado_fazenda",
+                                "infancia"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "organizationId": {
                           "type": "string",
                           "minLength": 1,
@@ -33922,6 +33984,26 @@
                         "createdAt"
                       ],
                       "properties": {
+                        "competence": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "criminal",
+                                "juizado_criminal",
+                                "juizado_civel",
+                                "civel",
+                                "familia",
+                                "fazenda_publica",
+                                "juizado_fazenda",
+                                "infancia"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "organizationId": {
                           "type": "string",
                           "minLength": 1,
@@ -34248,6 +34330,26 @@
                           "createdAt"
                         ],
                         "properties": {
+                          "competence": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "criminal",
+                                  "juizado_criminal",
+                                  "juizado_civel",
+                                  "civel",
+                                  "familia",
+                                  "fazenda_publica",
+                                  "juizado_fazenda",
+                                  "infancia"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "id": {
                             "type": "string",
                             "minLength": 1,
@@ -35294,6 +35396,19 @@
                         "detained_elsewhere"
                       ]
                     }
+                  },
+                  "competence": {
+                    "type": "string",
+                    "enum": [
+                      "criminal",
+                      "juizado_criminal",
+                      "juizado_civel",
+                      "civel",
+                      "familia",
+                      "fazenda_publica",
+                      "juizado_fazenda",
+                      "infancia"
+                    ]
                   }
                 }
               }
@@ -35335,6 +35450,26 @@
                     "createdAt"
                   ],
                   "properties": {
+                    "competence": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "criminal",
+                            "juizado_criminal",
+                            "juizado_civel",
+                            "civel",
+                            "familia",
+                            "fazenda_publica",
+                            "juizado_fazenda",
+                            "infancia"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "organizationId": {
                       "type": "string",
                       "minLength": 1,
@@ -35506,6 +35641,26 @@
                     "createdAt"
                   ],
                   "properties": {
+                    "competence": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "criminal",
+                            "juizado_criminal",
+                            "juizado_civel",
+                            "civel",
+                            "familia",
+                            "fazenda_publica",
+                            "juizado_fazenda",
+                            "infancia"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "organizationId": {
                       "type": "string",
                       "minLength": 1,
@@ -36235,6 +36390,9 @@
                                         "type": "string"
                                       },
                                       "role": {
+                                        "type": "string"
+                                      },
+                                      "roleLabel": {
                                         "type": "string"
                                       },
                                       "active": {
@@ -44178,6 +44336,17 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "indictedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         }
                       }
@@ -44237,6 +44406,42 @@
                     },
                     "defendantsEnabled": {
                       "type": "boolean"
+                    },
+                    "roleLabels": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "defendant": {
+                          "type": "string"
+                        },
+                        "victim": {
+                          "type": "string"
+                        },
+                        "defense_witness": {
+                          "type": "string"
+                        },
+                        "prosecution_witness": {
+                          "type": "string"
+                        },
+                        "public_defender": {
+                          "type": "string"
+                        },
+                        "defense_lawyer": {
+                          "type": "string"
+                        },
+                        "prosecutor": {
+                          "type": "string"
+                        },
+                        "private_prosecutor": {
+                          "type": "string"
+                        },
+                        "interested_third_party": {
+                          "type": "string"
+                        },
+                        "indicted": {
+                          "type": "string"
+                        }
+                      }
                     }
                   }
                 }
@@ -44393,6 +44598,17 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "indictedOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -44543,6 +44759,17 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "indictedOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -44580,6 +44807,164 @@
         "responses": {
           "200": {
             "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/people/{personId}/indictment": {
+      "put": {
+        "tags": [
+          "Pessoas"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "indictedOn"
+                ],
+                "properties": {
+                  "indictedOn": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "personId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "personId",
+                    "fullName",
+                    "nature",
+                    "role",
+                    "hasTaxId",
+                    "provisionalId",
+                    "createdAt"
+                  ],
+                  "properties": {
+                    "personId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "fullName": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    },
+                    "nature": {
+                      "type": "string",
+                      "enum": [
+                        "natural",
+                        "legal"
+                      ]
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "defendant",
+                        "victim",
+                        "defense_witness",
+                        "prosecution_witness",
+                        "public_defender",
+                        "defense_lawyer",
+                        "prosecutor",
+                        "private_prosecutor",
+                        "interested_third_party"
+                      ]
+                    },
+                    "hasTaxId": {
+                      "type": "boolean"
+                    },
+                    "provisionalId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "detained": {
+                      "type": "boolean"
+                    },
+                    "custodySituation": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "detained",
+                            "released"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "indictedOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
@@ -46331,7 +46716,8 @@
                     "prescription",
                     "chargedProcesses",
                     "lists",
-                    "offeredLists"
+                    "offeredLists",
+                    "suggestedTemplates"
                   ],
                   "properties": {
                     "code": {
@@ -46380,6 +46766,12 @@
                       }
                     },
                     "offeredLists": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "suggestedTemplates": {
                       "type": "array",
                       "items": {
                         "type": "string"

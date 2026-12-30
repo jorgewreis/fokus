@@ -1,13 +1,13 @@
 'use client';
 
 import { LAW_CHARGE_CLOSE_REASON_LABELS, LAW_CHARGE_SUSPENSION_REASON_LABELS, LAW_CHARGE_SUSPENSION_REASONS, LAW_HEINOUSNESS_LABELS, LAW_SENTENCE_KIND_LABELS, LAW_SENTENCE_REGIME_LABELS, lawPenaltyText,
-  type LawCharge, type LawChargeSuspensionInput, type LawChargeSuspensionReason, type LawProcessCharges } from '@fokus/contracts';
+  type LawCharge, type LawChargeSuspensionInput, type LawChargeSuspensionReason, type LawProcessCharges, type LawProcessListItem } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { formatCivilDay, todayInCourt } from '../../lib/dates';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey } from '../../lib/law-query';
-import { useUnitCompetences } from '../../lib/unit-competences';
+import { processPrescription, useUnitCompetences } from '../../lib/unit-competences';
 import { useLawSession } from '../session-context';
 import { ChargeDialog } from './charge-dialog';
 import { DoubleTag } from './double-tag';
@@ -36,13 +36,13 @@ const failureText = (failure: unknown): string => {
  * Aba Imputações (Jorge, 28/12/2026): por réu e crime, os dados da denúncia e da sentença, com a prescrição e a multa calculadas. Os mesmos
  * dados servem à Guia. O sistema mostra a conta e avisa: quem declara a prescrição é a magistrada.
  */
-export function ChargesBlock({ cnj, canEdit }: { cnj: string; canEdit: boolean }) {
-  const base = `/processes/${encodeURIComponent(cnj)}`;
+export function ChargesBlock({ item, canEdit }: { item: LawProcessListItem; canEdit: boolean }) {
+  const base = `/processes/${encodeURIComponent(item.cnj)}`;
   const path = `${base}/charges`;
   const { authorization } = useLawSession();
   const canReview = authorization?.permissions.includes('process.prescription.review') ?? false;
   const query = useQuery({ ...lawQuery<LawProcessCharges>(path), staleTime: 0 });
-  const use = useUnitCompetences()?.prescription;
+  const use = processPrescription(useUnitCompetences(), item);
   const [open, setOpen] = useState<Open | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -69,7 +69,7 @@ export function ChargesBlock({ cnj, canEdit }: { cnj: string; canEdit: boolean }
   // Competência removida: o processo com imputação continua como estava, e o que não tem deixa de receber.
   const closed = (use === 'kept' || use === 'none') && !defendants.some((person) => person.charges.length > 0);
   if (closed) return <p className="pd-help">Esta unidade não usa mais uma competência com controle de prescrição. Quem já tem imputação registrada continua acompanhado.</p>;
-  if (defendants.length === 0) return <p className="pd-help">Nenhum réu vinculado. Vincule o réu na aba Pessoas para registrar a imputação e acompanhar a prescrição.</p>;
+  if (defendants.length === 0) return <p className="pd-help">Ninguém vinculado como réu, indiciado ou equivalente. Vincule a pessoa na aba Pessoas para registrar a imputação e acompanhar a prescrição.</p>;
   return (
     <>
       {error && !open && <p className="pd-error" role="alert">{error}</p>}
@@ -79,7 +79,7 @@ export function ChargesBlock({ cnj, canEdit }: { cnj: string; canEdit: boolean }
           {!person.hasBirthDate && person.charges.length > 0 && <p className="pd-charge-warn">Sem data de nascimento no cadastro: o prazo pode cair pela metade se o réu tinha menos de 21 anos no fato ou se já tem 70.</p>}
           {person.charges.length === 0 && <p className="pd-help">Nenhuma imputação registrada.</p>}
           {person.charges.length > 0 && <ul>{person.charges.map((charge) => (
-            <ChargeItem key={charge.id} cnj={cnj} fullName={person.fullName} charge={charge} canEdit={canEdit} canReview={canReview} saving={saving} onEdit={() => show({ kind: 'charge', person, charge })}
+            <ChargeItem key={charge.id} cnj={item.cnj} fullName={person.fullName} charge={charge} canEdit={canEdit} canReview={canReview} saving={saving} onEdit={() => show({ kind: 'charge', person, charge })}
               onReview={() => void send('POST', `${path}/${charge.id}/review`, { fingerprint: charge.fingerprint })} />
           ))}</ul>}
           {person.suspensions.length > 0 && (
@@ -186,8 +186,8 @@ function SuspensionDialog({ fullName, item, saving, error, onClose, onSubmit, on
           <label>Início<input type="date" required max={todayInCourt()} value={startedOn} onChange={(event) => setStartedOn(event.target.value)} /></label>
           <label>Volta a correr em (opcional)<input type="date" min={startedOn || undefined} value={endedOn} onChange={(event) => setEndedOn(event.target.value)} /></label>
         </div>
-        <p className="pd-help">{reason === 'absent_defendant' ? 'Vale para todas as imputações deste réu no processo. Sem data de fim, o prazo volta a correr depois do tempo do art. 109 (Súmula 415 do STJ).' : 'Vale para todas as imputações deste réu no processo. Sem data de fim, o prazo fica suspenso até ela ser informada.'}</p>
-        {removing && <p className="pd-charge-warn" role="alert">Apagar a suspensão refaz a conta de todas as imputações deste réu. O registro fica na auditoria.</p>}
+        <p className="pd-help">{reason === 'absent_defendant' ? 'Vale para todas as imputações desta pessoa no processo. Sem data de fim, o prazo volta a correr depois do tempo do art. 109 (Súmula 415 do STJ).' : 'Vale para todas as imputações desta pessoa no processo. Sem data de fim, o prazo fica suspenso até ela ser informada.'}</p>
+        {removing && <p className="pd-charge-warn" role="alert">Apagar a suspensão refaz a conta de todas as imputações desta pessoa. O registro fica na auditoria.</p>}
         {error && <p className="pd-error" role="alert">{error}</p>}
         <div className="pd-modal-actions">
           {item && (removing ? <button type="button" className="fs-btn act-delete" disabled={saving} onClick={onDelete}>Confirmar e apagar</button>

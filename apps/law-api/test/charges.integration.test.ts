@@ -11,10 +11,12 @@ import { PersonMergeService } from '../src/person-merge.js';
 import { addCivilMonths } from '../src/prescription.js';
 import { PrescriptionNotifier } from '../src/prescription-notices.js';
 import { lockOrganizationUnit } from '../src/production-policy-lock.js';
-import { ProcessPeopleService, ProcessPersonChargedError } from '../src/process-people.js';
+import { roleLabelsOf } from '../src/process-class.js';
+import { ProcessIndictmentDateError, ProcessIndictmentNotAllowedError, ProcessPeopleService, ProcessPersonChargedError, ProcessPersonLinkNotFoundError } from '../src/process-people.js';
 import { ProcessListService, ProcessService } from '../src/processes.js';
 import { unitToday } from '../src/unit-calendar.js';
 import { addCivilDays, unitTimeZones } from '../src/unit-time-zone.js';
+import { CnjTableService } from '../src/cnj-tables.js';
 import { changeCompetence, competenceImpact, readUnitCompetences } from '../src/unit-competences.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
@@ -68,6 +70,7 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
 
   it('unidade sem a competência não recebe imputação; importar libera, e repetir não grava de novo', async () => {
     const attempt = () => charges.create(lead, ids[a]!, { personId: ids['Ana Fictícia']!, charge: theft(700) });
+    await changeCompetence(pool, lead, 'criminal', 'remove');
     await expect(attempt()).rejects.toBeInstanceOf(ChargeCompetenceError);
     // Dois pedidos ao mesmo tempo: a trava da unidade deixa um só gravar e auditar.
     await Promise.all([changeCompetence(pool, lead, 'criminal', 'import'), changeCompetence(pool, lead, 'criminal', 'import')]);
@@ -206,5 +209,74 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
     await changeCompetence(pool, lead, 'criminal', 'import');
     await charges.create(lead, ids[free]!, { personId: ids['Ana Fictícia']!, charge: theft(500) });
     expect((await of(free, 'Ana Fictícia'))!.charges).toHaveLength(1);
+  });
+
+  // Competência do processo (29/12/2026).
+  it('a competência é do processo: a classe sugere, a primeira importada vale para os sem nenhuma, e a prescrição segue a do processo', async () => {
+    const processes = new ProcessService(pool);
+    const code = "INSERT INTO law_cnj_table_items (kind, code, name, parent_code) VALUES ('class', 268, 'Processo criminal', NULL), ('class', 281, 'Procedimento comum', 268), ('class', 283, 'Ordinário', 281), ('class', 2, 'Processo cível', NULL) ON DUPLICATE KEY UPDATE name = VALUES(name)";
+    await pool.execute(code);
+    await changeCompetence(pool, lead, 'criminal', 'remove');
+    const create = async (sequence: string, more: object = {}) => (await processes.createOrReuse(lead, 'lead', { cnj: syntheticCnj(sequence), confidentialityLevel: 0, ...more })).process;
+    const orphan = await create('9900310');
+    expect(orphan.competence).toBeNull();
+    await changeCompetence(pool, lead, 'criminal', 'import');
+    expect((await processes.findByCnj(lead, 'lead', orphan.cnj))!.competence).toBe('criminal');
+    // A segunda ainda não pode ser importada pela tela: entra direto no banco fictício.
+    await pool.execute("INSERT INTO law_unit_competences (organization_id, unit_id, competence_code) VALUES (?, ?, 'civel')", [tenant.organizationId, tenant.unitId]);
+    expect((await create('9900311', { classCode: 283, className: 'Ordinário' })).competence).toBe('criminal');
+    const civil = await create('9900312', { classCode: 2, className: 'Processo cível' });
+    expect(civil.competence).toBe('civel');
+    // O cadastro novo pergunta antes: a tela só oferece as prioridades da competência que a classe dará.
+    expect(await new CnjTableService(pool, null).competenceOf(tenant, 283)).toBe('criminal');
+    const unknown = await create('9900313');
+    expect(unknown.competence).toBeNull();
+    expect((await lists.list(lead, 'lead', { limit: 50, query: civil.cnj })).processes[0]!.competence).toBe('civel');
+    await links.link(lead, civil.id, { personId: ids['Ana Fictícia']!, role: 'defendant', provisionalId: 'RG fictício 1' } as never);
+    const attempt = () => charges.create(lead, civil.id, { personId: ids['Ana Fictícia']!, charge: theft(500) });
+    await expect(attempt()).rejects.toBeInstanceOf(ChargeCompetenceError);
+    expect((await processes.update(lead, 'lead', civil.cnj, { competence: 'criminal' })).competence).toBe('criminal');
+    await attempt();
+    await processes.update(lead, 'lead', civil.cnj, { competence: 'civel' });
+    expect((await charges.read(lead, civil.id)).defendants[0]!.charges).toHaveLength(1);
+  });
+
+  // Nome do papel pela classe (Jorge, 29/12/2026).
+  it('no inquérito é investigado, vira indiciado com o ato do delegado e réu quando a classe muda, sem refazer o vínculo', async () => {
+    await pool.execute("INSERT INTO law_cnj_table_items (kind, code, name, parent_code) VALUES ('class', 277, 'Procedimentos investigatórios', 268), ('class', 279, 'Inquérito policial', 277) ON DUPLICATE KEY UPDATE name = VALUES(name)");
+    const processes = new ProcessService(pool);
+    const inquiry = (await processes.createOrReuse(lead, 'lead', { cnj: syntheticCnj('9900320'), confidentialityLevel: 0, classCode: 279, className: 'Inquérito policial' })).process;
+    await links.link(lead, inquiry.id, { personId: ids['Ana Fictícia']!, role: 'defendant', provisionalId: 'RG fictício 1' } as never);
+    const shown = async () => (await people.processesOf(lead, 'lead', ids['Ana Fictícia']!)).processes.find((item) => item.cnj === inquiry.cnj);
+    expect(await shown()).toMatchObject({ role: 'defendant', roleLabel: 'Investigado' });
+    const indict = (personId: string, on: string | null, processId = inquiry.id) => links.setIndictment(lead, processId, personId, on);
+    await expect(indict(ids['Ana Fictícia']!, addCivilDays(today, 1))).rejects.toBeInstanceOf(ProcessIndictmentDateError);
+    // Na ação penal, quem está na posição de réu não recebe indiciamento.
+    await expect(indict(ids['Ana Fictícia']!, today, ids[free]!)).rejects.toBeInstanceOf(ProcessIndictmentNotAllowedError);
+    await expect(indict('inexistente', today)).rejects.toBeInstanceOf(ProcessPersonLinkNotFoundError);
+    expect((await indict(ids['Ana Fictícia']!, today)).indictedOn).toBe(today);
+    await indict(ids['Ana Fictícia']!, today);
+    const [audited] = await pool.execute<RowDataPacket[]>("SELECT 1 FROM law_audit_events WHERE action_code = 'process.person.indictment_changed' AND resource_id = ?", [inquiry.id]);
+    expect(audited).toHaveLength(1);
+    expect(await shown()).toMatchObject({ role: 'defendant', roleLabel: 'Indiciado' });
+    // Unificação: quem fica herda o indiciamento no mesmo processo, e desfazer o devolve a quem o tinha.
+    const twin = (await people.create(lead, { nature: 'natural', fullName: 'Ana Repetida' } as never)).id;
+    await links.link(lead, inquiry.id, { personId: twin, role: 'defendant', provisionalId: 'RG fictício 9' } as never);
+    const merges = new PersonMergeService(pool, secret);
+    const merge = await merges.merge(lead, twin, { absorbedId: ids['Ana Fictícia']!, reason: 'Cadastro repetido' });
+    const indictedOf = async () => Object.fromEntries((await links.list(lead, inquiry.id)).people.map((person) => [person.personId, person.indictedOn]));
+    expect(await indictedOf()).toEqual({ [twin]: today });
+    await merges.undo(lead, merge.id);
+    expect(await indictedOf()).toEqual({ [twin]: null, [ids['Ana Fictícia']!]: today });
+    // A data corrigida depois da unificação não se perde ao desfazer.
+    const again = await merges.merge(lead, twin, { absorbedId: ids['Ana Fictícia']!, reason: 'Cadastro repetido' });
+    await indict(twin, addCivilDays(today, -3));
+    await merges.undo(lead, again.id);
+    expect(await indictedOf()).toEqual({ [twin]: addCivilDays(today, -3), [ids['Ana Fictícia']!]: today });
+    await links.unlink(lead, inquiry.id, twin);
+    await processes.update(lead, 'lead', inquiry.cnj, { classCode: 283, className: 'Ordinário' });
+    expect(await shown()).toMatchObject({ role: 'defendant', roleLabel: 'Réu' });
+    const labels = await roleLabelsOf(pool, tenant, [inquiry.id, ids[a]!, inquiry.id]);
+    expect([labels.size, labels.get(ids[a]!)!.defendant]).toEqual([2, 'Réu']);
   });
 });

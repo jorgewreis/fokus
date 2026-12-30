@@ -1,7 +1,7 @@
 import { createHash, randomInt } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { LawSession } from '@fokus/auth';
-import type { LawExpeditionTemplate } from '@fokus/contracts';
+import { lawProcessOffers, type LawExpeditionTemplate } from '@fokus/contracts';
 import { AuthorizationService, primaryRole, type LawRole } from './authorization.js';
 import { CourtConsultationService, type CourtSource } from './court-consultations.js';
 import { ExpeditionTemplateNotFoundError } from './expedition-errors.js';
@@ -13,6 +13,7 @@ import {
   type InitialLoadReport, type InitialLoadSector, type PreparedInput, type SkipReason, type SkippedRecord, type VerificationCount,
   type VerificationSample, type WarningCode, warningLine,
 } from './initial-load-input.js';
+import { ProcessPriorityCompetenceError, unitActiveCompetences } from './process-competence.js';
 import { InvalidCnjError, ProcessNotFoundError, ProcessService } from './processes.js';
 import { lockOrganizationUnit } from './production-policy-lock.js';
 import { activeSectorNamesOf, MULTI_SECTOR_ROLES, sectorsBlockingProfileChange } from './profile-sectors.js';
@@ -183,6 +184,9 @@ class InitialLoad {
       WHERE o.organization_id = ? AND u.unit_id = ? LIMIT 1`, this.scope);
     if (!unit) throw new InitialLoadUnitError('A organização ou a unidade do arquivo não existe no banco. A carga não cria unidade: rode antes o provisionamento.');
     if (unit.organizationStatus !== 'active' || unit.unitStatus !== 'active') throw new InitialLoadUnitError('A organização ou a unidade está suspensa.');
+    const active = await unitActiveCompetences(this.pool, this.input);
+    const missing = this.input.processes.some((process) => process.legalPriorities?.some((code) => !lawProcessOffers('legalPriorities', code, null, active)));
+    if (missing) throw new InitialLoadUnitError('O arquivo traz prioridade própria de competência que a unidade não usa. Importe a competência em Sistema, Unidade, e rode de novo.');
     if (!Number(unit.entitled)) this.warnings.push('O módulo fokus_law não está ativo para a organização: ninguém entra até a assinatura ser ativada.');
   }
 
@@ -605,6 +609,7 @@ class InitialLoad {
           if (error instanceof InvalidCnjError) { this.skip('processes', item.ref, 'invalid_cnj'); continue; }
           if (error instanceof ProcessNotFoundError) { this.skip('processes', item.ref, 'process_unreadable'); continue; }
           if (error instanceof TypeError) { this.skip('processes', item.ref, 'invalid_process'); continue; }
+          if (error instanceof ProcessPriorityCompetenceError) { this.skip('processes', item.ref, 'priority_not_offered'); continue; }
           throw error;
         }
       }

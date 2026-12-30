@@ -3,7 +3,7 @@
  * nomes já resolvidos, e devolve a frase, o assunto e, quando há, o antes e o depois. O motivo e a observação de um
  * afastamento nunca entram aqui: a auditoria só guarda quem se afasta e o período, e este módulo só lê esses campos.
  */
-import { LAW_CONFIDENTIALITY_LABELS, LAW_JUDICIAL_ACT_LABELS } from '@fokus/contracts';
+import { LAW_COMPETENCES, LAW_CONFIDENTIALITY_LABELS, LAW_JUDICIAL_ACT_LABELS } from '@fokus/contracts';
 export const AUDIT_TOPICS = ['access', 'profiles', 'substitutes', 'agenda', 'absences', 'policies', 'processes', 'people', 'expeditions', 'work',
   'messages', 'reports', 'initial_load'] as const;
 export type AuditTopic = (typeof AUDIT_TOPICS)[number];
@@ -86,7 +86,7 @@ const FIELDS: Record<string, string> = {
   publicName: 'Nome público', court: 'Tribunal', comarca: 'Comarca', division: 'Vara ou serventia', cnjOrganCode: 'Código do órgão no CNJ', address: 'Endereço', city: 'Cidade',
   contact: 'Contato institucional', email: 'E-mail institucional',
   dueAt: 'Prazo', title: 'Título', name: 'Nome', status: 'Situação', situation: 'Situação', description: 'Descrição', assigneeSubject: 'Responsável',
-  confidentialityLevel: 'Grau de sigilo', className: 'Classe', priority: 'Prioridade', stage: 'Etapa', sector: 'Setor', sectorId: 'Setor', active: 'Ativo',
+  confidentialityLevel: 'Grau de sigilo', className: 'Classe', competence: 'Competência', indictedOn: 'Indiciamento', priority: 'Prioridade', stage: 'Etapa', sector: 'Setor', sectorId: 'Setor', active: 'Ativo',
   origin: 'Origem', actedOn: 'Data do ato', kind: 'Tipo do ato',
   idle_attention: 'Primeiro alerta (dias)', idle_near: 'Perto do limite (dias)', idle_over: 'Limite da unidade (dias)', idle_official: 'Prazo do CNJ (dias)',
   prescription_last: 'Último aviso de prescrição (dias)', prescription_high: 'Prescrição em risco alto (dias)', prescription_medium: 'Prescrição em risco médio (dias)',
@@ -119,6 +119,7 @@ function fieldValue(field: string, value: unknown): string {
   }
   if (field === 'origin' && typeof value === 'string' && ORIGIN_LABELS[value]) return ORIGIN_LABELS[value]!;
   if (field === 'kind' && typeof value === 'string' && value in LAW_JUDICIAL_ACT_LABELS) return LAW_JUDICIAL_ACT_LABELS[value as keyof typeof LAW_JUDICIAL_ACT_LABELS];
+  if (field === 'competence') return LAW_COMPETENCES.find((entry) => entry.code === value)?.label ?? readable(value);
   return readable(value);
 }
 
@@ -143,6 +144,7 @@ const PHRASES: Record<string, string> = {
   'process.person.linked': 'vinculou uma pessoa a um processo',
   'process.person.unlinked': 'desvinculou uma pessoa de um processo',
   'process.person.role_changed': 'mudou a participação de uma pessoa em um processo',
+  'process.person.indictment_changed': 'alterou o indiciamento de uma pessoa em um processo',
   'process.reused': 'usou um processo já cadastrado',
   'process.charge.created': 'registrou uma imputação em um processo',
   'process.charge.updated': 'alterou uma imputação de um processo',

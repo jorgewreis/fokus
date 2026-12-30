@@ -8,6 +8,7 @@ import type { LawRole } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { isJudgeAct, loadMovementTree, pauseOf, type MovementTree } from './idle-processes.js';
 import { lawContext } from './permission-gate.js';
+import { competenceForClass, knownCompetence, unitActiveCompetences } from './process-competence.js';
 import { formatCnjNumber, ProcessService } from './processes.js';
 import { knownActs, matchingAct, SectorMoveService, type Citation } from './sector-moves.js';
 import { DEFAULT_UNIT_TIME_ZONE, safeTimeZone, unitTimeZones } from './unit-time-zone.js';
@@ -175,8 +176,8 @@ const MAX_SUBJECTS = 50;
 async function fillMissingDetails(connection: PoolConnection, scope: { organizationId: string; unitId: string }, processId: string,
   description: CourtDescription, requester: { issuer: string; subject: string }, source: LawCourtSourceCode): Promise<void> {
   const ids = [scope.organizationId, scope.unitId, processId];
-  const [rows] = await connection.execute<Array<RowDataPacket & { className: string | null; classCode: number | null; subjects: number }>>(`
-    SELECT class_name AS className, class_code AS classCode, (SELECT COUNT(*) FROM law_process_subjects AS s
+  const [rows] = await connection.execute<Array<RowDataPacket & { className: string | null; classCode: number | null; competence: string | null; subjects: number }>>(`
+    SELECT class_name AS className, class_code AS classCode, competence_code AS competence, (SELECT COUNT(*) FROM law_process_subjects AS s
         WHERE s.organization_id = p.organization_id AND s.unit_id = p.unit_id AND s.process_id = p.process_id) AS subjects
     FROM law_processes AS p WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND confidentiality_level = 0 FOR UPDATE`, ids);
   const stored = rows[0];
@@ -185,9 +186,12 @@ async function fillMissingDetails(connection: PoolConnection, scope: { organizat
   const changed: string[] = [];
   const found = description.class;
   if (found && !stored.className && stored.classCode === null) {
-    await connection.execute('UPDATE law_processes SET class_name = ?, class_code = ? WHERE organization_id = ? AND unit_id = ? AND process_id = ?',
-      [nameOf(found), found.code, ...ids]);
+    // A classe que chega depois do cadastro sugere a competência que ainda faltava. A já definida não muda.
+    const competence = knownCompetence(stored.competence) ?? await competenceForClass(connection, await unitActiveCompetences(connection, scope), found.code);
+    await connection.execute('UPDATE law_processes SET class_name = ?, class_code = ?, competence_code = ? WHERE organization_id = ? AND unit_id = ? AND process_id = ?',
+      [nameOf(found), found.code, competence, ...ids]);
     changed.push('className');
+    if (competence !== knownCompetence(stored.competence)) changed.push('competence');
   }
   // Assuntos com o mesmo nome valem uma vez só, como no cadastro.
   const subjects = description.subjects.filter((item, index, all) => all.findIndex((other) => nameOf(other) === nameOf(item)) === index).slice(0, MAX_SUBJECTS);

@@ -157,6 +157,7 @@ export const lawExpeditionTemplateRegistrationSchema = {
     minimumPriority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
     overdueDaysPerLevel: { type: 'integer', minimum: 1, maximum: 90 },
     draftId: { type: 'string', format: 'uuid' },
+    suggestion: { type: 'string', pattern: '^[a-z0-9_]{3,60}$' },
   },
 };
 
@@ -167,6 +168,7 @@ export const lawExpeditionTemplateSchema = {
     id: { type: 'string', minLength: 1, maxLength: 36 },
     name: { type: 'string', minLength: 1, maxLength: 160 },
     status: { type: 'string', enum: ['active', 'archived'] },
+    suggestion: { type: 'string', maxLength: 60 },
     currentVersion: { type: 'integer', minimum: 1 },
     versions: { type: 'array', items: { type: 'object', additionalProperties: false,
       required: ['number', 'publishedAt', 'tasks'], properties: {
@@ -202,6 +204,9 @@ export const lawStandaloneTaskRegistrationSchema = {
 
 const canonicalCnjPattern = '^\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}$';
 
+/** Códigos de `LAW_COMPETENCES`, aqui em cima porque os esquemas do processo já os usam. */
+export const LAW_COMPETENCE_CODES = Object.freeze(['criminal', 'juizado_criminal', 'juizado_civel', 'civel', 'familia', 'fazenda_publica', 'juizado_fazenda', 'infancia']);
+
 export const lawProcessRegistrationSchema = {
   type: 'object',
   additionalProperties: false,
@@ -225,6 +230,8 @@ export const lawProcessRegistrationSchema = {
       type: 'array', maxItems: LAW_LEGAL_PRIORITY_CODES.length, uniqueItems: true,
       items: { type: 'string', enum: LAW_LEGAL_PRIORITY_CODES },
     },
+    /** Competência do processo. Ausente, o servidor decide: a única da unidade ou a sugerida pela classe. */
+    competence: { type: 'string', enum: LAW_COMPETENCE_CODES },
   },
 };
 
@@ -240,6 +247,7 @@ export const lawProcessUpdateSchema = {
     classCode: lawProcessRegistrationSchema.properties.classCode,
     subjectCodes: lawProcessRegistrationSchema.properties.subjectCodes,
     legalPriorities: lawProcessRegistrationSchema.properties.legalPriorities,
+    competence: lawProcessRegistrationSchema.properties.competence,
   },
 };
 
@@ -249,6 +257,8 @@ export const lawProcessSchema = {
   required: ['organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
     'classCode', 'subjectCodes', 'legalPriorities', 'createdAt'],
   properties: {
+    /** Nula enquanto ninguém a definiu; ausente na resposta de uma versão anterior. */
+    competence: { anyOf: [{ type: 'string', enum: LAW_COMPETENCE_CODES }, { type: 'null' }] },
     organizationId: { type: 'string', minLength: 1, maxLength: 64 },
     unitId: { type: 'string', minLength: 1, maxLength: 64 },
     id: { type: 'string', minLength: 1, maxLength: 64 },
@@ -558,6 +568,8 @@ export const lawProcessListItemSchema = {
   type: 'object', additionalProperties: false,
   required: ['id', 'cnj', 'className', 'confidentialityLevel', 'lastConsultedAt', 'lastConsultedSource', 'hasNews', 'situation', 'situationEditable', 'subjects', 'createdAt'],
   properties: {
+    /** Competência do processo; nula enquanto não definida. */
+    competence: { anyOf: [{ type: 'string', enum: LAW_COMPETENCE_CODES }, { type: 'null' }] },
     id: { type: 'string', minLength: 1, maxLength: 64 },
     cnj: { type: 'string', pattern: canonicalCnjPattern },
     situation: { anyOf: [{ type: 'null' }, {
@@ -759,6 +771,36 @@ export const LAW_PROCESS_PERSON_ROLE_LABELS = Object.freeze({
   interested_third_party: 'Terceiro interessado',
 });
 
+/**
+ * Nome do papel conforme a classe do processo (Jorge, 29/12/2026). O papel gravado diz a posição da pessoa e não muda; a classe diz como ela é
+ * chamada: o indiciado do inquérito vira réu quando a classe passa a ação penal. Vale a classe mais próxima, subindo pelas superiores na
+ * tabela do CNJ, e o que ela não cita fica com o nome de `LAW_PROCESS_PERSON_ROLE_LABELS`. `indicted` é o nome de quem está na posição de réu e
+ * tem o indiciamento registrado; só a classe que o traz permite registrá-lo.
+ */
+export const LAW_CLASS_ROLE_LABELS = Object.freeze({
+  277: Object.freeze({ defendant: 'Investigado' }), // Procedimentos investigatórios
+  279: Object.freeze({ defendant: 'Investigado', indicted: 'Indiciado' }), // Inquérito policial: indiciado só depois do ato do delegado (Lei 12.830/2013, art. 2º, § 6º)
+  280: Object.freeze({ defendant: 'Flagranteado' }), // Auto de prisão em flagrante
+  278: Object.freeze({ defendant: 'Autor do fato' }), // Termo circunstanciado
+  312: Object.freeze({ defendant: 'Representado' }), // Pedido de prisão, preventiva ou temporária
+  1268: Object.freeze({ defendant: 'Requerido', victim: 'Requerente' }), // Medidas protetivas de urgência, Lei Maria da Penha
+  10967: Object.freeze({ defendant: 'Requerido', victim: 'Requerente' }), // Medidas protetivas, Estatuto do Idoso
+  304: Object.freeze({ defendant: 'Requerente' }), // Liberdade provisória e relaxamento de prisão
+  307: Object.freeze({ defendant: 'Paciente' }), // Habeas corpus
+  385: Object.freeze({ defendant: 'Apenado' }), // Execução criminal
+});
+
+/** Os nomes de todos os papéis no processo. `chain` é a classe seguida das superiores; vazia, valem os nomes comuns. */
+export function lawRoleLabelsForClass(chain) {
+  const code = chain.find((entry) => entry in LAW_CLASS_ROLE_LABELS);
+  return { ...LAW_PROCESS_PERSON_ROLE_LABELS, ...(code === undefined ? {} : LAW_CLASS_ROLE_LABELS[code]) };
+}
+
+/** O nome da pessoa neste processo: o do papel ou, com o indiciamento registrado e a classe que o admite, o de indiciado. */
+export function lawRoleLabel(labels, role, indicted) {
+  return role === 'defendant' && indicted && labels.indicted ? labels.indicted : labels[role];
+}
+
 /** Vínculo de uma pessoa do cadastro com o processo. Uma pessoa tem um só papel por processo. */
 export const lawProcessPersonLinkSchema = {
   type: 'object', additionalProperties: false, required: ['personId', 'role'],
@@ -785,6 +827,8 @@ export const lawProcessPersonSchema = {
     detained: { type: 'boolean' },
     /** Situação do réu neste processo; nula para os demais papéis. */
     custodySituation: { anyOf: [{ type: 'string', enum: ['detained', 'released'] }, { type: 'null' }] },
+    /** Dia do indiciamento, quando registrado; ausente na resposta de uma versão anterior. */
+    indictedOn: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }] },
   },
 };
 
@@ -796,6 +840,8 @@ export const lawProcessPeopleSchema = {
     formerDefendants: { type: 'array', items: lawProcessDefendantSchema },
     /** O adicional Réus está habilitado na unidade: sem ele, o papel Réu não é oferecido para novos vínculos. */
     defendantsEnabled: { type: 'boolean' },
+    /** Nome de cada papel neste processo, pela classe; ausente na resposta de uma versão anterior. */
+    roleLabels: { type: 'object', additionalProperties: false, properties: Object.fromEntries([...LAW_PROCESS_PERSON_ROLES, 'indicted'].map((role) => [role, { type: 'string' }])) },
   },
 };
 
@@ -1144,11 +1190,14 @@ const isProcessLegalPriority = (value) => isRecord(value)
   && LAW_LEGAL_PRIORITY_CODES.includes(value.code)
   && Number.isInteger(value.weight) && value.weight >= 0 && value.weight <= 65535;
 
+const isOptionalCompetence = (value) => value === undefined || LAW_COMPETENCE_CODES.includes(value);
+
 export function isLawProcessRegistration(value) {
   return isRecord(value)
     && Object.keys(value).every((key) => [
-      'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes',
+      'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes', 'competence',
     ].includes(key))
+    && isOptionalCompetence(value.competence)
     && (value.classCode === undefined || value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
     && (value.subjectCodes === undefined || Array.isArray(value.subjectCodes) && value.subjectCodes.length <= LAW_PROCESS_MAX_SUBJECTS
       && new Set(value.subjectCodes).size === value.subjectCodes.length
@@ -1164,13 +1213,14 @@ export function isLawProcessRegistration(value) {
 }
 
 const processUpdateKeys = [
-  'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes',
+  'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes', 'competence',
 ];
 
 export function isLawProcessUpdate(value) {
   return isRecord(value)
     && Object.keys(value).length >= 1
     && Object.keys(value).every((key) => processUpdateKeys.includes(key))
+    && isOptionalCompetence(value.competence)
     && (value.classCode === undefined || value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
     && (value.subjectCodes === undefined || Array.isArray(value.subjectCodes) && value.subjectCodes.length <= LAW_PROCESS_MAX_SUBJECTS
       && new Set(value.subjectCodes).size === value.subjectCodes.length
@@ -1187,8 +1237,9 @@ export function isLawProcess(value) {
   return isRecord(value)
     && Object.keys(value).every((key) => [
       'organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
-      'classCode', 'subjectCodes', 'legalPriorities', 'lockedLegalPriorities', 'createdAt',
+      'classCode', 'subjectCodes', 'legalPriorities', 'lockedLegalPriorities', 'createdAt', 'competence',
     ].includes(key))
+    && (value.competence === null || isOptionalCompetence(value.competence))
     && (value.lockedLegalPriorities === undefined || isLegalPriorityCodes(value.lockedLegalPriorities))
     && (value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
     && Array.isArray(value.subjectCodes) && value.subjectCodes.length === value.subjects.length
@@ -1964,6 +2015,8 @@ export const lawPersonProcessSchema = {
   properties: {
     cnj: { type: 'string', minLength: 1, maxLength: 25 },
     role: { type: 'string', enum: LAW_PROCESS_PERSON_ROLES },
+    /** Nome do papel pela classe do processo. */
+    roleLabel: { type: 'string' },
     className: optionalText(255),
     confidentialityLevel: { type: 'integer', minimum: 0, maximum: 5 },
     linkedAt: { type: 'string', format: 'date-time' },
@@ -2300,7 +2353,7 @@ export const LAW_AUDIENCES = Object.freeze([
 
 /**
  * Competências da unidade judiciária (Jorge, 29/12/2026). O módulo é um só; a gestão da unidade importa e remove complementos, e cada
- * um diz o que traz: recursos, listas de controle, papéis e prioridades. O que nenhuma competência cita é do modelo genérico e vale
+ * um diz o que traz: recursos, listas de controle e prioridades. O nome das partes não é da competência, e sim da classe (`LAW_CLASS_ROLE_LABELS`). O que nenhuma competência cita é do modelo genérico e vale
  * para toda unidade. A competência não faz parte do plano nem muda o preço.
  *
  * - `stage`: só a `available` pode ser importada; as outras aparecem como "em preparação" até o conteúdo ficar pronto.
@@ -2310,17 +2363,18 @@ export const LAW_AUDIENCES = Object.freeze([
  */
 const competence = (code, label, deadlineRule, deadlineBasis, extra = {}) => Object.freeze({
   code, label, deadlineRule, deadlineBasis, stage: 'soon', doubleTermForPublicEntity: false,
-  features: Object.freeze([]), controlLists: Object.freeze([]), processRoles: Object.freeze([]), legalPriorities: Object.freeze([]), ...extra,
+  features: Object.freeze([]), controlLists: Object.freeze([]), legalPriorities: Object.freeze([]), ...extra,
 });
-const CRIMINAL_ROLES = Object.freeze(['defendant', 'victim', 'defense_witness', 'prosecution_witness', 'public_defender', 'defense_lawyer', 'prosecutor', 'private_prosecutor']);
 export const LAW_COMPETENCES = Object.freeze([
   competence('criminal', 'Vara Criminal', 'CPP_798', 'CPP, art. 798', {
     stage: 'available', features: Object.freeze(['processos.prescricao', 'processos.leis_penais']),
-    controlLists: Object.freeze(['custody', 'monitoring', 'protective']), processRoles: CRIMINAL_ROLES,
+    controlLists: Object.freeze(['custody', 'monitoring', 'protective', 'settlement', 'suspension']),
     legalPriorities: Object.freeze(['detained_defendant', 'domestic_violence', 'detained_elsewhere']),
   }),
+  // Transação e suspensão condicional também existem fora do Juizado (Lei 9.099/1995, arts. 60, parágrafo único, e 89): a vara criminal recebe as duas listas.
   competence('juizado_criminal', 'Juizado Especial Criminal', 'CPP_798', 'CPP, art. 798, pelo art. 92 da Lei 9.099/1995', {
-    features: Object.freeze(['processos.prescricao', 'processos.leis_penais']), processRoles: CRIMINAL_ROLES,
+    stage: 'available', features: Object.freeze(['processos.prescricao', 'processos.leis_penais']),
+    controlLists: Object.freeze(['settlement', 'suspension']),
   }),
   competence('juizado_civel', 'Juizado Especial Cível', 'CPC_219', 'Lei 9.099/1995, art. 12-A'),
   competence('civel', 'Vara Cível', 'CPC_219', 'CPC, art. 219'),
@@ -2331,13 +2385,90 @@ export const LAW_COMPETENCES = Object.freeze([
 ]);
 
 /**
- * Um item (recurso, lista, papel ou prioridade) está à disposição da unidade? Está quando nenhuma competência o cita, por ser do
+ * Um item (recurso, lista ou prioridade) está à disposição da unidade? Está quando nenhuma competência o cita, por ser do
  * modelo genérico, ou quando ao menos uma das que a unidade usa o traz.
  */
 export function lawCompetenceOffers(kind, item, active, competences = LAW_COMPETENCES) {
   const owners = competences.filter((entry) => entry[kind].includes(item));
   return owners.length === 0 || owners.some((entry) => active.includes(entry.code));
 }
+
+/**
+ * Competência sugerida pela classe do processo, na tabela unificada do CNJ. Vale o código mais próximo da classe, subindo pelas classes
+ * superiores, e cada um traz as competências em ordem de preferência. Códigos conferidos em 29/12/2026 nas tabelas publicadas pelo TJDFT e
+ * pelo TJMG. É sugestão: a unidade pode corrigir no processo.
+ */
+export const LAW_CLASS_COMPETENCES = Object.freeze({
+  268: Object.freeze(['criminal']), // Processo criminal
+  278: Object.freeze(['juizado_criminal', 'criminal']), // Termo circunstanciado
+  10944: Object.freeze(['juizado_criminal', 'criminal']), // Ação penal, procedimento sumaríssimo
+  547: Object.freeze(['infancia']), // Juizados da Infância e da Juventude
+  2: Object.freeze(['civel']), // Processo cível e do trabalho
+  436: Object.freeze(['juizado_civel']), // Procedimento do Juizado Especial Cível
+  14695: Object.freeze(['juizado_fazenda']), // Procedimento do Juizado Especial da Fazenda Pública
+  1116: Object.freeze(['fazenda_publica', 'civel']), // Execução fiscal
+  1118: Object.freeze(['fazenda_publica', 'civel']), // Embargos à execução fiscal
+  12078: Object.freeze(['fazenda_publica', 'juizado_fazenda', 'civel']), // Cumprimento de sentença contra a Fazenda Pública
+  12079: Object.freeze(['fazenda_publica', 'juizado_fazenda', 'civel']), // Execução de título extrajudicial contra a Fazenda Pública
+  58: Object.freeze(['familia', 'civel']), // Interdição
+  61: Object.freeze(['familia', 'civel']), // Tutela e curatela, nomeação
+  1122: Object.freeze(['familia', 'civel']), // Tutela e curatela, remoção e dispensa
+  60: Object.freeze(['familia', 'civel']), // Separação consensual
+  141: Object.freeze(['familia', 'civel']), // Separação litigiosa
+  87: Object.freeze(['familia', 'civel']), // Conversão de separação em divórcio
+  98: Object.freeze(['familia', 'civel']), // Divórcio consensual
+  99: Object.freeze(['familia', 'civel']), // Divórcio litigioso
+  69: Object.freeze(['familia', 'civel']), // Alimentos, Lei 5.478/1968
+  1112: Object.freeze(['familia', 'civel']), // Execução de alimentos
+  123: Object.freeze(['familia', 'civel']), // Averiguação de paternidade
+});
+
+/**
+ * `chain` é a classe seguida das superiores. Com uma só competência em uso, é ela, qualquer que seja a classe. Com mais de uma, a
+ * preferida da classe entre as que a unidade usa; nula quando a classe não diz.
+ */
+export function lawCompetenceForClass(chain, active) {
+  if (active.length <= 1) return active[0] ?? null;
+  const code = chain.find((entry) => entry in LAW_CLASS_COMPETENCES);
+  return (code === undefined ? undefined : LAW_CLASS_COMPETENCES[code].find((entry) => active.includes(entry))) ?? null;
+}
+
+/** O mesmo que `lawCompetenceOffers`, para um processo: vale a competência dele; sem ela, as da unidade. */
+export function lawProcessOffers(kind, item, competence, active) {
+  return lawCompetenceOffers(kind, item, competence ? active.filter((entry) => entry === competence) : active);
+}
+
+/**
+ * Regra de contagem do processo. Sem competência definida, vale a regra comum às competências da unidade; se elas divergem, a de
+ * dias corridos, que vence antes.
+ */
+export function lawCompetenceDeadlineRule(competence, active) {
+  const rules = new Set(LAW_COMPETENCES.filter((entry) => (competence ? entry.code === competence : active.includes(entry.code))).map((entry) => entry.deadlineRule));
+  return rules.size === 1 ? [...rules][0] : 'CPP_798';
+}
+
+/**
+ * Modelos de expedição que cada competência sugere. São ponto de partida: só valem depois que a administração, a chefia ou a magistrada os
+ * confere e publica. As tarefas são as do modelo genérico, com o mesmo nome em todos, para a unidade cadastrar cada uma só uma vez. Os prazos
+ * internos são sugestão; os da lei estão em `note`, conferidos no texto do Planalto em 29/12/2026.
+ */
+const suggested = (competences, key, name, note, tasks) => Object.freeze({ key, competences: Object.freeze(competences), name, note,
+  tasks: Object.freeze(tasks.map(([title, dueInDays]) => Object.freeze({ title, dueInDays }))) });
+export const LAW_TEMPLATE_SUGGESTIONS = Object.freeze([
+  suggested(['juizado_criminal'], 'jecrim_audiencia_preliminar', 'Intimação para audiência preliminar',
+    'A intimação do autor do fato diz que ele deve comparecer com advogado e que, na falta, será designado defensor público (Lei 9.099/1995, art. 68).',
+    [['Agendar ato', 3], ['Preparar documento', 5], ['Conferir documento', 2], ['Assinar documento', 2], ['Enviar documento', 2], ['Aguardar retorno', 15], ['Juntar e certificar', 2]]),
+  suggested(['juizado_criminal'], 'jecrim_transacao', 'Acompanhamento de transação penal',
+    'Começa depois da decisão que aplica a pena restritiva ou a multa (Lei 9.099/1995, art. 76, § 4º). Ajuste a espera ao prazo do acordo.',
+    [['Incluir na lista de controle', 2], ['Aguardar cumprimento', 90], ['Certificar cumprimento', 5], ['Abrir vista ao Ministério Público', 5], ['Fazer conclusão', 2]]),
+  suggested(['juizado_criminal'], 'jecrim_suspensao', 'Acompanhamento de suspensão condicional do processo',
+    'O período de prova vai de 2 a 4 anos, com comparecimento mensal entre as condições (Lei 9.099/1995, art. 89). A espera sugerida é a do período mínimo.',
+    [['Incluir na lista de controle', 2], ['Aguardar fim do período de prova', 730], ['Certificar cumprimento', 5], ['Abrir vista ao Ministério Público', 5], ['Fazer conclusão', 2]]),
+  suggested(['juizado_criminal'], 'jecrim_extincao', 'Extinção da punibilidade por cumprimento',
+    'Começa depois da sentença. A apelação é de 10 dias, contados da ciência (Lei 9.099/1995, art. 82, § 1º).',
+    [['Intimar da sentença', 5], ['Aguardar prazo de apelação', 10], ['Certificar trânsito em julgado', 2], ['Comunicar aos órgãos de identificação', 5], ['Arquivar', 2]]),
+]);
+export const lawTemplateSuggestions = (active) => LAW_TEMPLATE_SUGGESTIONS.filter((item) => item.competences.some((code) => active.includes(code)));
 
 export const LAW_UNIT_COMPETENCE_STATUSES = Object.freeze(['active', 'removed', 'never']);
 /**
@@ -2359,11 +2490,11 @@ export const lawUnitCompetencesSchema = {
 
 /** O que a importação ou a remoção alcança, mostrado antes da confirmação. A contagem só vai a quem lê todos os graus de sigilo. */
 export const lawCompetenceImpactSchema = {
-  type: 'object', additionalProperties: false, required: ['code', 'action', 'prescription', 'chargedProcesses', 'lists', 'offeredLists'],
+  type: 'object', additionalProperties: false, required: ['code', 'action', 'prescription', 'chargedProcesses', 'lists', 'offeredLists', 'suggestedTemplates'],
   properties: {
     code: { type: 'string', enum: LAW_COMPETENCES.map((entry) => entry.code) }, action: { type: 'string', enum: ['import', 'remove'] },
     prescription: { type: 'string', enum: LAW_COMPETENCE_USES }, chargedProcesses: { anyOf: [{ type: 'integer', minimum: 0 }, { type: 'null' }] },
-    lists: { type: 'array', items: { type: 'string' } }, offeredLists: { type: 'array', items: { type: 'string' } },
+    lists: { type: 'array', items: { type: 'string' } }, offeredLists: { type: 'array', items: { type: 'string' } }, suggestedTemplates: { type: 'array', items: { type: 'string' } },
   },
 };
 
@@ -2630,6 +2761,9 @@ export const LAW_BOND_TYPE_LABELS = Object.freeze({
  */
 export const LAW_DEADLINE_RULES = Object.freeze(['CPP_798', 'CPC_219']);
 export const LAW_DEADLINE_RULE_LABELS = Object.freeze({ CPP_798: 'Dias corridos (CPP, art. 798)', CPC_219: 'Dias úteis (CPC, art. 219)' });
+/** O modelo de tarefa escolhe uma regra ou deixa que a competência do processo a decida, na criação da tarefa (Jorge, 29/12/2026). */
+export const LAW_TASK_DEADLINE_RULES = Object.freeze(['COMPETENCE', ...LAW_DEADLINE_RULES]);
+export const LAW_TASK_DEADLINE_RULE_LABELS = Object.freeze({ COMPETENCE: 'Conforme a competência do processo', ...LAW_DEADLINE_RULE_LABELS });
 /**
  * Política de suspensão (REI-841): o evento da Agenda diz se suspende os prazos. Sem valor gravado, suspende quem fecha o
  * expediente inteiro; meio expediente não suspende. É dado do evento, nunca exceção no código.
@@ -2820,6 +2954,16 @@ export const LAW_CONTROL_LIST_TEMPLATES = Object.freeze([
     fields: Object.freeze([Object.freeze({ label: 'Data do envio ao Cejusc', type: 'date', options: Object.freeze([]) })]),
     closeReasons: Object.freeze(['Revogação da medida', 'Término da medida']),
   }),
+  Object.freeze({
+    key: 'settlement', name: 'Transações penais em cumprimento', description: 'Acordos homologados que ainda não terminaram (Lei 9.099/1995, art. 76).', source: 'manual', reviewDays: 90, alertDays: 15,
+    fields: Object.freeze([Object.freeze({ label: 'Pena aplicada', type: 'option', options: Object.freeze(['Restritiva de direitos', 'Multa']) }), Object.freeze({ label: 'Cumprir até', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Cumprimento', 'Descumprimento']),
+  }),
+  Object.freeze({
+    key: 'suspension', name: 'Suspensões condicionais do processo', description: 'Períodos de prova em curso, com comparecimento mensal (Lei 9.099/1995, art. 89).', source: 'manual', reviewDays: 30, alertDays: 5,
+    fields: Object.freeze([Object.freeze({ label: 'Fim do período de prova', type: 'date', options: Object.freeze([]) }), Object.freeze({ label: 'Condições', type: 'text', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Fim do período sem revogação', 'Revogação da suspensão']),
+  }),
 ]);
 /** Colunas fixas que a relação em PDF pode trazer. As próprias da lista entram pelo id. */
 export const LAW_CONTROL_REPORT_COLUMNS = Object.freeze(['cnj', 'person', 'accused', 'victim', 'entered', 'reason', 'closing']);
@@ -2957,7 +3101,7 @@ export const lawControlEntryPreviewSchema = { type: 'object', additionalProperti
       id: { type: 'string' }, name: { type: 'string' }, reviewDays: lawControlListSchema.properties.reviewDays, fields: lawControlListSchema.properties.fields } },
     entered: { type: 'boolean' }, today: civilDateSchema, cnj: { type: 'string' },
     people: nullableOf({ type: 'array', items: { type: 'object', additionalProperties: false, required: ['personId', 'fullName', 'role', 'active'], properties: {
-      personId: { type: 'string' }, fullName: { type: 'string' }, role: { type: 'string' }, active: { type: 'boolean' } } } }),
+      personId: { type: 'string' }, fullName: { type: 'string' }, role: { type: 'string' }, roleLabel: { type: 'string' }, active: { type: 'boolean' } } } }),
   } }) } };
 export const lawProcessControlRecordsSchema = { type: 'object', additionalProperties: false, required: ['today', 'records'], properties: { today: civilDateSchema, records: { type: 'array', items: {
   type: 'object', additionalProperties: false, required: ['id', 'listId', 'list', 'archived', 'personName', 'baseOn', 'nextReviewOn', 'closedOn', 'closeReason'], properties: {

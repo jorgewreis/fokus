@@ -3,7 +3,7 @@ import type { Pool } from 'mysql2/promise';
 import { describe, expect, it, vi } from 'vitest';
 import { ControlListInvalidError, normalizedReport } from '../src/control-lists.js';
 import { cellsOf, ControlReportForbiddenError, ControlReportRoutine, ControlReportService, isMonthly, previousMonth, type SourceRow } from '../src/control-reports.js';
-import { partyText, type Party } from '../src/control-report-parties.js';
+import { partyNames, partyText, type Party } from '../src/control-report-parties.js';
 import { ControlReportLayoutError, printable, renderControlReport, reportTitle, tableRows, wrapped } from '../src/control-report-pdf.js';
 
 const base = { unitName: 'Vara Sintética', letterhead: ['Tribunal Sintético', 'Vara Sintética da comarca de Exemplo'], listName: 'Medidas', recipient: 'Cejusc', from: '2026-11-01', to: '2026-11-30', monthly: true, version: 1, rectifies: null, preparedAt: new Date('2026-12-27T13:00:00Z'), timeZone: 'America/Bahia',
@@ -85,5 +85,21 @@ describe('regras da relação', () => {
       () => service.approve(session, 'server', 'l', 'r', 'h'), () => service.returnBack(session, 'server', 'l', 'r', 'x'), () => service.send(session, 'server', 'l', 'r', 'h')]) await expect(attempt()).rejects.toBeInstanceOf(ControlReportForbiddenError);
     expect(execute).not.toHaveBeenCalled();
     expect(await new ControlReportRoutine(pool, { resolve: vi.fn() }).run()).toBe(0);
+  });
+
+  it('a relação chama as partes pelo nome que a classe do processo dá', () => {
+    const party = (name: string) => ({ id: name, name, taxId: null, phone: null, address: null, level: 0 });
+    const row = (labels?: object, indicted = false) => ({ cnjDigits: '0'.repeat(20), person: 'Ana', entered: '2026-12-01', reason: '', fieldValues: '{}', closedOn: null, closeReason: null,
+      parties: { accused: [{ ...party('Beto'), indicted }], victim: [party('Ana')] }, labels }) as unknown as SourceRow;
+    const columns = [{ key: 'accused', label: 'Réu' }, { key: 'victim', label: 'Vítima' }];
+    const [protective, common] = cellsOf([row({ defendant: 'Requerido', victim: 'Requerente' }), row()], columns, '2026-12-31');
+    const inquiry = { defendant: 'Investigado', victim: 'Vítima', indicted: 'Indiciado' };
+    expect(cellsOf([row(inquiry), row(inquiry, true)], columns, '2026-12-31').map((cells) => cells[0]!.split(':')[0])).toEqual(['Investigado', 'Indiciado']);
+    // O resumo que denuncia a relação desatualizada muda com o indiciamento, mas não na classe que não o mostra.
+    const names = (labels: object | undefined, indicted: boolean) => cellsOf([row(labels, indicted)], columns, '2026-12-31', partyNames)[0]![0];
+    expect(names(inquiry, true)).not.toBe(names(inquiry, false));
+    expect(names(undefined, true)).toBe(names(undefined, false));
+    expect(protective!.map((cell) => cell.split('\n')[0])).toEqual([expect.stringContaining('Requerido: Beto'), expect.stringContaining('Requerente: Ana')]);
+    expect(common!.map((cell) => cell.split('\n')[0])).toEqual([expect.stringContaining('Réu: Beto'), expect.stringContaining('Vítima: Ana')]);
   });
 });

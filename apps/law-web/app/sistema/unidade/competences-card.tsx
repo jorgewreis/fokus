@@ -74,7 +74,7 @@ export function CompetencesCard() {
       <AnimatePresence>{review && (
         <Dialog placement="center" className="confirm-dialog law-panel" aria-labelledby="un-competence-review" onDismiss={close} canDismiss={() => !busy}>
           <h2 id="un-competence-review">{removing ? 'Remover' : 'Importar'} {review.item.label}?</h2>
-          {impactLines(review.impact).map((line) => <p key={line}>{line}</p>)}
+          {impactLines(review.impact, !view?.competences.some((item) => item.status === 'active'), view?.prescription === 'offered').map((line) => <p key={line}>{line}</p>)}
           {error && <p className="panel-error" role="alert">{error}</p>}
           <div className="confirm-dialog__actions">
             <Button action="cancel" autoFocus isDisabled={busy} onClick={close}>Cancelar</Button>

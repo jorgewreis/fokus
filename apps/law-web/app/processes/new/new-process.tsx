@@ -1,15 +1,16 @@
 'use client';
 
 import { Button, LoadingState, PageShell, StateCard } from '@fokus/ui';
-import { isValidCnjNumber, type LawLegalPriorityCode, type LawProcess, type LawProcessPreview } from '@fokus/contracts';
+import { isValidCnjNumber, type LawCompetenceCode, type LawLegalPriorityCode, type LawProcess, type LawProcessPreview } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { LawApiError, lawSend } from '../../../lib/law-api';
 import { fetchLaw, lawQuery } from '../../../lib/law-query';
+import { activeCompetences, useUnitCompetences } from '../../../lib/unit-competences';
 import { useLawSession } from '../../session-context';
-import { legalPriorityLabels, manualLegalPriorities, toggleLegalPriority } from '../legal-priorities';
+import { legalPriorityLabels, offeredLegalPriorities, toggleLegalPriority } from '../legal-priorities';
 import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel, secrecyLevels } from '../labels';
 import {
   PREVIEW_BLOCKED_NOTE,
@@ -24,6 +25,7 @@ import './new-process.css';
 const failures: Record<string, string> = {
   invalid_cnj: 'Número CNJ inválido: o dígito verificador não confere.',
   permission_denied: 'Seu perfil não permite cadastrar processos.',
+  priority_not_offered: 'Uma das prioridades marcadas não se aplica à competência deste processo, sugerida pela classe. Desmarque-a para salvar.',
 };
 
 export function NewProcess() {
@@ -59,6 +61,7 @@ async function resolveCode(kind: 'class' | 'subject', code: number): Promise<Nam
 const label = (item: Named): string => (item.name ? `${item.name} (${item.code})` : `Código ${item.code} (nome ainda não disponível na tabela do CNJ)`);
 
 function Form() {
+  const unit = useUnitCompetences();
   const router = useRouter();
   const [cnj, setCnj] = useState('');
   const [level, setLevel] = useState(0);
@@ -92,6 +95,11 @@ function Form() {
   const fromSource = outcome.kind === 'filled' && preview.status === 'ready' ? preview.data : null;
   const classValue: Named | null = fromSource ? fromSource.class : manualClass;
   const subjectValues: Named[] = fromSource ? fromSource.subjects : manualSubjects;
+  // Com mais de uma competência na unidade, a classe diz qual será a do processo, e só as prioridades dela são oferecidas.
+  const active = activeCompetences(unit);
+  const ofClass = useQuery({ ...lawQuery<{ competence?: LawCompetenceCode | null }>(`/cnj-tables/class/${classValue?.code ?? 0}`), enabled: Boolean(classValue) && (active?.length ?? 0) > 1, retry: false });
+  const offered = offeredLegalPriorities(classValue ? ofClass.data?.competence : null, active);
+  const chosen = priorities.filter((code) => offered.includes(code));
   const manualOpen = valid && outcome.kind !== 'consulting' && !fromSource;
 
   const setClass = async () => {
@@ -117,7 +125,7 @@ function Form() {
       const codes = {
         ...(classValue ? { classCode: classValue.code } : {}),
         ...(subjectValues.length > 0 ? { subjectCodes: subjectValues.map((item) => item.code) } : {}),
-        ...(priorities.length > 0 ? { legalPriorities: priorities } : {}),
+        ...(chosen.length > 0 ? { legalPriorities: chosen } : {}),
       };
       const response = await lawSend('POST', '/processes', { cnj: typed, confidentialityLevel: level, ...codes });
       const body = await response.json() as CreatedBody;
@@ -225,12 +233,12 @@ function Form() {
         <legend>Prioridades legais</legend>
         <p className="processes-help">Marque as que se aplicam ao processo. Elas entram na ordenação da fila.</p>
         <ul className="processes-priority-list">
-          {manualLegalPriorities.map((code) => (
+          {offered.map((code) => (
             <li key={code}>
               <label>
                 <input
                   type="checkbox"
-                  checked={priorities.includes(code)}
+                  checked={chosen.includes(code)}
                   onChange={(event) => setPriorities((current) => toggleLegalPriority(current, code, event.target.checked))}
                 />
                 {legalPriorityLabels[code]}

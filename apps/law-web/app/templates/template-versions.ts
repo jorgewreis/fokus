@@ -1,4 +1,4 @@
-import { templateCondition, templateQuestion, templateSteps, type LawDeadlineRule, type LawExpeditionConditionInput, type LawTemplateQuestion, type LawTemplateQuestionInput } from '@fokus/contracts';
+import { templateCondition, templateQuestion, templateSteps, type LawTaskDeadlineRule, type LawExpeditionConditionInput, type LawTemplateQuestion, type LawTemplateQuestionInput } from '@fokus/contracts';
 
 /** Regras de um modelo de expedição, espelhando o contrato da API (título até 500, prazo de 1 a 3650 dias). */
 export const MAX_TEMPLATE_NAME = 160;
@@ -11,7 +11,7 @@ export const ENTRY_NAMES: Record<TaskEntry, string> = { always: 'Sempre', option
 /** `question` é o índice (de 0) da pergunta do modelo; `option`, a opção dela (de 1); `join` liga a condição à anterior e falta na primeira. */
 export type DraftCondition = { question: number; option: number; join?: 'and' | 'or' };
 export const MAX_CONDITIONS = 6;
-export type DraftTask = { title: string; dueInDays: number; taskModelId?: string; deadlineRule?: LawDeadlineRule; entry?: TaskEntry; conditions?: readonly DraftCondition[]; startsWithPrevious?: boolean };
+export type DraftTask = { title: string; dueInDays: number; taskModelId?: string; deadlineRule?: LawTaskDeadlineRule; entry?: TaskEntry; conditions?: readonly DraftCondition[]; startsWithPrevious?: boolean };
 export const MAX_QUESTIONS = 20;
 export const MAX_QUESTION_TEXT = 200;
 export const MAX_OPTIONS = 10;
@@ -23,9 +23,13 @@ export type TaskChange =
   | { kind: 'changed'; title: string; from: number; to: number }
   | { kind: 'unchanged'; title: string; to: number };
 
-/** "3 dias úteis" ou "3 dias corridos", pela contagem do modelo de tarefa; sem modelo, só "3 dias". */
-export function daysLabel(days: number, rule?: LawDeadlineRule): string {
+/** Como os dias são contados. Sem regra, ou com a de sempre, dias corridos. */
+export const countingLabel = (rule?: LawTaskDeadlineRule): string => (rule === 'CPC_219' ? 'dias úteis' : rule === 'COMPETENCE' ? 'dias contados pela competência do processo' : 'dias corridos');
+
+/** "3 dias úteis", "3 dias corridos" ou "3 dias, pela competência do processo", conforme o modelo de tarefa; sem modelo, só "3 dias". */
+export function daysLabel(days: number, rule?: LawTaskDeadlineRule): string {
   const one = days === 1;
+  if (rule === 'COMPETENCE') return `${days} ${one ? 'dia' : 'dias'}, pela competência do processo`;
   const kind = rule === 'CPC_219' ? (one ? ' útil' : ' úteis') : rule ? (one ? ' corrido' : ' corridos') : '';
   return `${days} ${one ? 'dia' : 'dias'}${kind}`;
 }
@@ -74,7 +78,7 @@ export function validateDraft(name: string, tasks: readonly DraftTask[], questio
 }
 
 /** Cópia editável das tarefas de uma versão publicada; a versão original não é alterada. */
-export function draftFromVersion(tasks: readonly { title: string; dueInDays: number; taskModelId?: string; deadlineRule?: LawDeadlineRule; entry?: TaskEntry; question?: number;
+export function draftFromVersion(tasks: readonly { title: string; dueInDays: number; taskModelId?: string; deadlineRule?: LawTaskDeadlineRule; entry?: TaskEntry; question?: number;
   conditions?: readonly LawExpeditionConditionInput[]; startsWithPrevious?: boolean }[]): DraftTask[] {
   // A API conta as perguntas a partir de 1; o rascunho, a partir de 0. Versões antigas têm só a pergunta única, com resposta sim.
   return tasks.map((task) => {

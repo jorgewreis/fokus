@@ -666,6 +666,7 @@ TABLE law_expedition_templates ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN current_version_number int unsigned NOT NULL
   COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
   COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
+  COLUMN suggestion_key varchar(60) COLLATE ascii_bin NULL DEFAULT NULL
   PRIMARY KEY (organization_id, unit_id, space_id, template_id)
   INDEX law_expedition_templates_status (organization_id, unit_id, space_id, status, name)
   FOREIGN KEY law_expedition_templates_space_fk (organization_id, unit_id, space_id) REFERENCES law_work_spaces (organization_id, unit_id, space_id) ON UPDATE NO ACTION ON DELETE RESTRICT
@@ -1169,6 +1170,7 @@ TABLE law_process_people ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN person_id char(36) COLLATE ascii_bin NOT NULL
   COLUMN role_code varchar(32) COLLATE ascii_bin NOT NULL
   COLUMN provisional_id varchar(80) COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
+  COLUMN indicted_on date NULL DEFAULT NULL
   COLUMN created_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
   COLUMN created_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
   COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
@@ -1179,7 +1181,7 @@ TABLE law_process_people ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_process_people_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id) REFERENCES law_user_unit_assignments (issuer, subject, organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   FOREIGN KEY law_process_people_person_fk (organization_id, unit_id, person_id) REFERENCES law_people (organization_id, unit_id, person_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   FOREIGN KEY law_process_people_process_fk (organization_id, unit_id, process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
-  CHECK law_process_people_role_ck (`role_code` in (_utf8mb4\'defendant\',_utf8mb4\'victim\',_utf8mb4\'defense_witness\',_utf8mb4\'prosecution_witness\',_utf8mb4\'public_defender\',_utf8mb4\'defense_lawyer\',_utf8mb4\'prosecutor\',_utf8mb4\'private_prosecutor\',_utf8mb4\'interested_third_party\'))
+  CHECK law_process_people_role_ck (`role_code` in (_ascii\'defendant\',_ascii\'victim\',_ascii\'defense_witness\',_ascii\'prosecution_witness\',_ascii\'public_defender\',_ascii\'defense_lawyer\',_ascii\'prosecutor\',_ascii\'private_prosecutor\',_ascii\'interested_third_party\'))
 
 TABLE law_process_sector_moves ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN event_id char(36) COLLATE ascii_bin NOT NULL
@@ -1235,6 +1237,7 @@ TABLE law_processes ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN confidentiality_level tinyint unsigned NOT NULL
   COLUMN class_name varchar(255) COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
   COLUMN class_code int unsigned NULL DEFAULT NULL
+  COLUMN competence_code varchar(40) COLLATE ascii_bin NULL DEFAULT criminal
   COLUMN manual_situation varchar(120) COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
   COLUMN created_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
   COLUMN created_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
@@ -1668,7 +1671,7 @@ TABLE law_task_model_versions ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_task_model_versions_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id) REFERENCES law_user_unit_assignments (issuer, subject, organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   FOREIGN KEY law_task_model_versions_model_fk (organization_id, unit_id, space_id, model_id) REFERENCES law_task_models (organization_id, unit_id, space_id, model_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_task_model_versions_days_ck (`maximum_days` between 1 and 3650)
-  CHECK law_task_model_versions_deadline_rule_ck (`deadline_rule` in (_ascii\'CPP_798\',_ascii\'CPC_219\'))
+  CHECK law_task_model_versions_deadline_rule_ck (`deadline_rule` in (_utf8mb4\'CPP_798\',_utf8mb4\'CPC_219\',_utf8mb4\'COMPETENCE\'))
   CHECK law_task_model_versions_escalation_ck (`overdue_days_per_level` between 1 and 90)
   CHECK law_task_model_versions_points_ck (`points` between 1 and 5)
 

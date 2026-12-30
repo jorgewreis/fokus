@@ -1,9 +1,10 @@
 import type { LawSession } from '@fokus/auth';
-import { LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, LAW_DEADLINE_RULES, LAW_LEGAL_PRIORITY_CODES, LAW_MODULE_MANIFEST, LAW_PROCESS_PERSON_ROLES, LAW_ROLE_CATALOG, lawCompetenceOffers, lawProfileMayHold, type LawRoleCode } from '@fokus/contracts';
+import { LAW_CLASS_COMPETENCES, LAW_COMPETENCE_CODES, LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, LAW_DEADLINE_RULES, LAW_LEGAL_PRIORITY_CODES, LAW_MODULE_MANIFEST, LAW_PROCESS_PERSON_ROLES, LAW_ROLE_CATALOG, LAW_TEMPLATE_SUGGESTIONS, lawTemplateSuggestions, lawCompetenceForClass, lawCompetenceOffers, lawProfileMayHold, lawRoleLabel, lawRoleLabelsForClass, type LawRoleCode } from '@fokus/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'mysql2/promise';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AuthorizationSnapshot } from '../src/authorization.js';
+import { validateExpeditionTemplateInput } from '../src/expeditions.js';
 import { activeCompetences, readUnitCompetences, registerUnitCompetenceRoutes } from '../src/unit-competences.js';
 import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.js';
 
@@ -13,17 +14,27 @@ const since = new Date('2026-12-29T21:00:00.000Z');
 const rows = [{ code: 'criminal', status: 'active', since }, { code: 'juizado_criminal', status: 'removed', since }, { code: 'codigo_futuro', status: 'active', since }];
 
 describe('catálogo de competências', () => {
-  it('só cita recurso, lista, papel e prioridade que existem', () => {
+  it('só cita recurso, lista e prioridade que existem', () => {
     const known = {
       features: LAW_MODULE_MANIFEST.flatMap((entry) => (entry.features ?? []).map((feature) => feature.key)), controlLists: LAW_CONTROL_LIST_TEMPLATES.map((entry) => entry.key),
-      processRoles: LAW_PROCESS_PERSON_ROLES, legalPriorities: LAW_LEGAL_PRIORITY_CODES,
-    } as Record<'features' | 'controlLists' | 'processRoles' | 'legalPriorities', readonly string[]>;
+      legalPriorities: LAW_LEGAL_PRIORITY_CODES,
+    } as Record<'features' | 'controlLists' | 'legalPriorities', readonly string[]>;
     for (const entry of LAW_COMPETENCES) {
-      for (const kind of ['features', 'controlLists', 'processRoles', 'legalPriorities'] as const) expect(entry[kind].filter((item) => !known[kind].includes(item)), `${entry.code} ${kind}`).toEqual([]);
+      for (const kind of ['features', 'controlLists', 'legalPriorities'] as const) expect(entry[kind].filter((item) => !known[kind].includes(item)), `${entry.code} ${kind}`).toEqual([]);
       expect(LAW_DEADLINE_RULES, entry.code).toContain(entry.deadlineRule);
       expect(entry.deadlineBasis, entry.code).not.toBe('');
     }
     expect(new Set(LAW_COMPETENCES.map((entry) => entry.code)).size).toBe(LAW_COMPETENCES.length);
+  });
+
+  it('toda competência importável, fora a criminal, traz sugestões de expedição que a API aceita', () => {
+    for (const entry of LAW_COMPETENCES.filter((item) => item.stage === 'available' && item.code !== 'criminal')) expect(lawTemplateSuggestions([entry.code]).length, entry.code).toBeGreaterThan(0);
+    expect(lawTemplateSuggestions(['criminal'])).toEqual([]);
+    expect(new Set(LAW_TEMPLATE_SUGGESTIONS.map((item) => item.key)).size).toBe(LAW_TEMPLATE_SUGGESTIONS.length);
+    for (const { key, name, tasks } of LAW_TEMPLATE_SUGGESTIONS) {
+      expect(key).toMatch(/^[a-z0-9_]{3,60}$/);
+      expect(() => validateExpeditionTemplateInput({ name, tasks, suggestion: key })).not.toThrow();
+    }
   });
 
   it('o prazo do Juizado Especial Criminal corre em dias corridos, e o do cível em dias úteis', () => {
@@ -36,11 +47,47 @@ describe('catálogo de competências', () => {
     expect(lawCompetenceOffers('features', 'processos.prescricao', ['civel', 'juizado_criminal'])).toBe(true);
     expect(lawCompetenceOffers('controlLists', 'custody', ['juizado_criminal'])).toBe(false);
     expect(lawCompetenceOffers('features', 'processos.parados', [])).toBe(true);
-    expect(lawCompetenceOffers('processRoles', 'interested_third_party', [])).toBe(true);
+    expect(lawCompetenceOffers('legalPriorities', 'elderly', [])).toBe(true);
     // A unidade criminal de hoje continua com tudo o que tem.
-    for (const kind of ['features', 'controlLists', 'processRoles', 'legalPriorities'] as const) {
+    for (const kind of ['features', 'controlLists', 'legalPriorities'] as const) {
       for (const item of LAW_COMPETENCES.flatMap((entry) => [...entry[kind]])) expect(lawCompetenceOffers(kind, item, ['criminal']), item).toBe(true);
     }
+  });
+});
+
+describe('nome do papel pela classe', () => {
+  const names = (chain: number[]) => { const labels = lawRoleLabelsForClass(chain); return [labels.defendant, labels.victim]; };
+  it('cada classe chama a parte pelo nome dela, e sem classe conhecida valem os nomes comuns', () => {
+    expect(names([279, 277, 268])).toEqual(['Investigado', 'Vítima']);
+    const inquiry = lawRoleLabelsForClass([279, 277, 268]);
+    expect([lawRoleLabel(inquiry, 'defendant', true), lawRoleLabel(inquiry, 'defendant', false), lawRoleLabel(inquiry, 'victim', true)]).toEqual(['Indiciado', 'Investigado', 'Vítima']);
+    // O indiciamento registrado não aparece na ação penal: ali a pessoa é ré.
+    expect(lawRoleLabel(lawRoleLabelsForClass([283, 281, 268]), 'defendant', true)).toBe('Réu');
+    expect(names([280, 277, 268])).toEqual(['Flagranteado', 'Vítima']);
+    expect(names([278, 277, 268])).toEqual(['Autor do fato', 'Vítima']);
+    expect(names([1733, 277, 268])).toEqual(['Investigado', 'Vítima']);
+    expect(names([1268, 308, 268])).toEqual(['Requerido', 'Requerente']);
+    expect(names([386, 385, 268])).toEqual(['Apenado', 'Vítima']);
+    expect(names([283, 281, 268])).toEqual(['Réu', 'Vítima']);
+    expect(names([])).toEqual(['Réu', 'Vítima']);
+    expect(Object.keys(lawRoleLabelsForClass([280])).sort()).toEqual([...LAW_PROCESS_PERSON_ROLES].sort());
+  });
+});
+
+describe('competência sugerida pela classe', () => {
+  it('o catálogo e a lista de códigos são os mesmos, e toda sugestão existe', () => {
+    expect(LAW_COMPETENCES.map((entry) => entry.code)).toEqual([...LAW_COMPETENCE_CODES]);
+    for (const codes of Object.values(LAW_CLASS_COMPETENCES)) for (const code of codes) expect(LAW_COMPETENCE_CODES).toContain(code);
+  });
+
+  it('uma só competência dispensa a classe; com mais de uma, vale a classe mais próxima', () => {
+    expect(lawCompetenceForClass([2], ['criminal'])).toBe('criminal');
+    expect(lawCompetenceForClass([10944, 281, 268], ['criminal', 'juizado_criminal'])).toBe('juizado_criminal');
+    expect(lawCompetenceForClass([283, 281, 268], ['criminal', 'juizado_criminal'])).toBe('criminal');
+    expect(lawCompetenceForClass([99, 62, 2], ['civel', 'familia'])).toBe('familia');
+    expect(lawCompetenceForClass([99, 62, 2], ['civel', 'criminal'])).toBe('civel');
+    expect(lawCompetenceForClass([5], ['civel', 'criminal'])).toBeNull();
+    expect(lawCompetenceForClass([268], [])).toBeNull();
   });
 });
 
@@ -100,7 +147,7 @@ describe('competências da unidade', () => {
 
   it('não importa competência em preparação, mas deixa remover a que a unidade já tem', async () => {
     const { app, writes } = await build(['process.read', 'unit.competences.manage'], { stored: [{ code: 'civel', status: 'active', since }] });
-    const refused = await app.inject({ method: 'POST', url: '/unit/competences/juizado_criminal/import' });
+    const refused = await app.inject({ method: 'POST', url: '/unit/competences/familia/import' });
     expect([refused.statusCode, refused.json().error]).toEqual([409, 'competence_unavailable']);
     expect(writes()).toEqual([]);
     expect((await app.inject({ method: 'POST', url: '/unit/competences/civel/remove' })).statusCode).toBe(200);
@@ -112,8 +159,10 @@ describe('competências da unidade', () => {
     const url = '/unit/competences/criminal/impact?action=remove';
     const lead = await build(['process.read', 'unit.competences.manage'], { charged: 4 });
     expect((await lead.app.inject({ method: 'GET', url })).json()).toEqual({ code: 'criminal', action: 'remove', prescription: 'kept', chargedProcesses: 4,
-      lists: ['Réus presos'], offeredLists: ['Réus presos', 'Monitoramento eletrônico', 'Medidas protetivas'] });
+      lists: ['Réus presos'], offeredLists: ['Réus presos', 'Monitoramento eletrônico', 'Medidas protetivas', 'Transações penais em cumprimento', 'Suspensões condicionais do processo'], suggestedTemplates: [] });
     expect(lead.writes()).toEqual([]);
+    const second = (await lead.app.inject({ method: 'GET', url: '/unit/competences/juizado_criminal/impact?action=import' })).json();
+    expect([second.prescription, second.offeredLists, second.suggestedTemplates.length]).toEqual(['offered', [], 4]);
     await lead.app.close();
     // A mesma resposta com e sem imputação, e sem consultar: nem a existência dela aparece para quem não lê todos os graus.
     for (const charged of [4, 0]) {

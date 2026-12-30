@@ -57,7 +57,7 @@ const draftParams = { type: 'object', additionalProperties: false, required: ['s
 const text = (maxLength: number) => ({ type: 'string', maxLength });
 const contentSchema = {
   type: 'object', additionalProperties: false, required: ['name', 'tasks', 'questions'], properties: {
-    name: text(160), act: text(120),
+    name: text(160), act: text(120), suggestion: text(60),
     minimumPriority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] }, overdueDaysPerLevel: { type: 'integer', minimum: 1, maximum: 90 },
     tasks: { type: 'array', maxItems: 100, items: { type: 'object', additionalProperties: false, required: ['title', 'dueInDays'], properties: {
       title: text(500), dueInDays: { type: 'integer', minimum: 0, maximum: 3650 }, taskModelId: { type: 'string', format: 'uuid' },

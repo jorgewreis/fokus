@@ -1,5 +1,5 @@
 import type { Pool, PoolConnection } from 'mysql2/promise';
-import { LAW_DEADLINE_RULES, type LawDeadlineRule } from '@fokus/contracts';
+import { LAW_DEADLINE_RULES, LAW_TASK_DEADLINE_RULES, type LawDeadlineRule, type LawTaskDeadlineRule } from '@fokus/contracts';
 import type { UnitCalendar } from './agenda.js';
 import { addCivilDays } from './unit-time-zone.js';
 import { calendarDayOf, countDeadline, loadUnitCalendar, type UnitScope } from './unit-calendar.js';
@@ -19,6 +19,15 @@ export type DeadlineRule = LawDeadlineRule;
 export const DEADLINE_RULES = LAW_DEADLINE_RULES;
 export const DEFAULT_DEADLINE_RULE: DeadlineRule = 'CPP_798';
 export const isDeadlineRule = (value: unknown): value is DeadlineRule => typeof value === 'string' && (LAW_DEADLINE_RULES as readonly string[]).includes(value);
+/** O que o modelo de tarefa guarda: uma das regras do motor ou `COMPETENCE`, que o processo resolve na criação da tarefa. */
+export type TaskDeadlineRule = LawTaskDeadlineRule;
+export const isTaskDeadlineRule = (value: unknown): value is TaskDeadlineRule => typeof value === 'string' && (LAW_TASK_DEADLINE_RULES as readonly string[]).includes(value);
+/** A regra concreta de uma tarefa, com a do processo já conhecida. */
+export function concreteRule(rule: TaskDeadlineRule, ofProcess: DeadlineRule): DeadlineRule;
+export function concreteRule(rule: TaskDeadlineRule | undefined, ofProcess: DeadlineRule): DeadlineRule | undefined;
+export function concreteRule(rule: TaskDeadlineRule | undefined, ofProcess: DeadlineRule): DeadlineRule | undefined {
+  return rule === 'COMPETENCE' ? ofProcess : rule;
+}
 
 /** Dias além do prazo em que se procura o vencimento: cobre um recesso de um ano inteiro. */
 const LOOKAHEAD_DAYS = 400;

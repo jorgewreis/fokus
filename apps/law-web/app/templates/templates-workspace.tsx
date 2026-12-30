@@ -1,11 +1,12 @@
 'use client';
 
 import { Button, EmptyState, Icon, LoadingState, PageShell, StateCard, useConfirm } from '@fokus/ui';
-import type { LawExpeditionTemplate, LawExpeditionTemplateDraft, LawTaskModel } from '@fokus/contracts';
+import { LAW_COMPETENCES, lawTemplateSuggestions, type LawExpeditionTemplate, type LawExpeditionTemplateDraft, type LawTaskModel, type LawTemplateSuggestion } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useCallback, useState } from 'react';
 import { lawSend } from '../../lib/law-api';
 import { invalidateLaw, lawQuery, useWorkspaces } from '../../lib/law-query';
+import { activeCompetences, useUnitCompetences } from '../../lib/unit-competences';
 import { FloatingMenu } from '../floating-menu';
 import { useLawSession } from '../session-context';
 import { useActs } from '../tasks/act-catalog';
@@ -19,7 +20,7 @@ import './templates-workspace.css';
 import './template-builder.css';
 
 type Tab = 'expeditions' | 'tasks';
-type Open = { kind: 'list' } | { kind: 'build'; template: LawExpeditionTemplate | null; draft: LawExpeditionTemplateDraft | null }
+type Open = { kind: 'list' } | { kind: 'build'; template: LawExpeditionTemplate | null; draft: LawExpeditionTemplateDraft | null; suggestion?: LawTemplateSuggestion }
   | { kind: 'detail'; templateId: string; asking: 'archive' | 'delete' | null };
 
 export function TemplatesWorkspace() {
@@ -54,7 +55,7 @@ function Models() {
   const drafts = draftsQuery.data;
 
   if (open.kind === 'build') {
-    return <TemplateBuilder spaceId={spaceId} base={open.template} draft={open.draft} taskModels={taskModels ?? null}
+    return <TemplateBuilder spaceId={spaceId} base={open.template} draft={open.draft} suggestion={open.suggestion ?? null} taskModels={taskModels ?? null}
       onClose={(message) => { setNotice(message ?? ''); setOpen({ kind: 'list' }); reload(); }} />;
   }
   const shown = open.kind === 'detail' ? templates?.find((template) => template.id === open.templateId) : undefined;
@@ -91,6 +92,7 @@ function Models() {
           <EmptyState illustration="workspace" title="Nenhum espaço de trabalho ativo"><p>A unidade ainda não tem um espaço de Gestão de Expedições ativo.</p></EmptyState>
         ) : !templates || !drafts ? <LoadingState variant="cards" label="Carregando modelos…" /> : (
           <TemplateCards spaceId={spaceId} templates={templates} drafts={drafts} taskModels={taskModels ?? []} notice={notice} onEdit={edit}
+            onSuggestion={(suggestion) => { setNotice(''); setOpen({ kind: 'build', template: null, draft: null, suggestion }); }}
             onOpenDraft={(draft) => setOpen({ kind: 'build', template: null, draft })} onDetail={(templateId, asking) => { setNotice(''); setOpen({ kind: 'detail', templateId, asking }); }}
             onDiscarded={(message) => { setNotice(message); void invalidateLaw(draftsPath(spaceId)); }} />
         )}
@@ -99,13 +101,14 @@ function Models() {
   );
 }
 
-function TemplateCards({ spaceId, templates, drafts, taskModels, notice, onEdit, onOpenDraft, onDetail, onDiscarded }: {
+function TemplateCards({ spaceId, templates, drafts, taskModels, notice, onEdit, onSuggestion, onOpenDraft, onDetail, onDiscarded }: {
   spaceId: string; templates: readonly LawExpeditionTemplate[]; drafts: readonly LawExpeditionTemplateDraft[]; taskModels: readonly LawTaskModel[]; notice: string;
-  onEdit: (template: LawExpeditionTemplate) => void; onOpenDraft: (draft: LawExpeditionTemplateDraft) => void;
+  onEdit: (template: LawExpeditionTemplate) => void; onSuggestion: (suggestion: LawTemplateSuggestion) => void; onOpenDraft: (draft: LawExpeditionTemplateDraft) => void;
   onDetail: (templateId: string, asking: 'archive' | 'delete' | null) => void; onDiscarded: (message: string) => void;
 }) {
   const confirm = useConfirm();
   const acts = useActs().data?.acts ?? [];
+  const competences = useUnitCompetences(Boolean(useLawSession().authorization?.permissions.includes('process.read')));
   const [problem, setProblem] = useState('');
   const pointsOf = (task: Pick<DraftTask, 'title' | 'taskModelId'>) => {
     const model = taskModels.find((item) => (task.taskModelId ? item.id === task.taskModelId : item.name === task.title));
@@ -121,6 +124,9 @@ function TemplateCards({ spaceId, templates, drafts, taskModels, notice, onEdit,
     try { await lawSend('DELETE', `${draftsPath(spaceId)}/${encodeURIComponent(draft.id)}`); onDiscarded('Rascunho descartado.'); } catch (error) { setProblem(messageFor(error)); }
   }
   const news = drafts.filter((draft) => !draft.templateId);
+  // A sugestão some quando vira rascunho ou modelo da unidade, ainda que arquivado depois. Sem saber as competências, nada é sugerido.
+  const used = new Set([...drafts.map((draft) => draft.content.suggestion), ...templates.map((template) => template.suggestion)]);
+  const suggestions = lawTemplateSuggestions(activeCompetences(competences) ?? []).filter((item) => !used.has(item.key));
   const ordered = [...templates].sort((one, other) => Number(one.status === 'archived') - Number(other.status === 'archived'));
   return (
     <>
@@ -169,6 +175,25 @@ function TemplateCards({ spaceId, templates, drafts, taskModels, notice, onEdit,
           );
         })}
       </ul>
+      {suggestions.length > 0 && (
+        <section className="template-suggestions" aria-labelledby="template-suggestions-title">
+          <h2 id="template-suggestions-title">Sugeridos pelas competências da unidade</h2>
+          <p>São pontos de partida. Cada um só vale depois de conferido e publicado.</p>
+          <ul className="template-cards" aria-label="Modelos sugeridos">
+            {suggestions.map((item) => (
+              <li key={item.key} className="template-card">
+                <div className="template-card__top">
+                  <h3>{item.name}</h3>
+                  <span className="template-tag">Sugestão</span>
+                  <Button action="open" small aria-label={`Conferir ${item.name}`} onClick={() => onSuggestion(item)}>Conferir</Button>
+                </div>
+                <p className="template-card__summary">{LAW_COMPETENCES.filter((entry) => item.competences.includes(entry.code)).map((entry) => entry.label).join(', ')} · {plural(item.tasks.length, 'tarefa', 'tarefas')}</p>
+                <Chain tasks={item.tasks} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

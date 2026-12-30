@@ -43,7 +43,7 @@ registerProcessPanel({
 const ChargesBlock = dynamic(() => import('./charges-block').then((block) => block.ChargesBlock), { ssr: false });
 registerProcessPanel({
   id: 'imputacoes', label: 'Imputações', order: 25, permission: 'person.read', prescription: true,
-  Component: ({ item, canCreate }) => <ChargesBlock key={`q-${item.cnj}`} cnj={item.cnj} canEdit={canCreate} />,
+  Component: ({ item, canCreate }) => <ChargesBlock key={`q-${item.cnj}`} item={item} canEdit={canCreate} />,
 });
 registerProcessPanel({
   id: 'tarefas', label: 'Tarefas', order: 30, preload: true,

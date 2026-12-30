@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, LoadingState } from '@fokus/ui';
-import { LAW_DEADLINE_RULE_LABELS, LAW_DEADLINE_RULES, type LawDeadlineRule, type LawTaskModel, type LawUnitMember, type LawWorkSpaceSummary } from '@fokus/contracts';
+import { LAW_TASK_DEADLINE_RULE_LABELS, LAW_TASK_DEADLINE_RULES, type LawTaskDeadlineRule, type LawTaskModel, type LawUnitMember, type LawWorkSpaceSummary } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
@@ -137,8 +137,8 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
         </label>
         <label>Prazo em dias<input inputMode="numeric" value={draft.maximumDays} onChange={(event) => set({ maximumDays: event.target.value })} /></label>
         <label>Contagem do prazo
-          <select value={draft.deadlineRule ?? 'CPP_798'} onChange={(event) => set({ deadlineRule: event.target.value as LawDeadlineRule })}>
-            {LAW_DEADLINE_RULES.map((rule) => <option key={rule} value={rule}>{LAW_DEADLINE_RULE_LABELS[rule]}</option>)}
+          <select value={draft.deadlineRule ?? 'CPP_798'} onChange={(event) => set({ deadlineRule: event.target.value as LawTaskDeadlineRule })}>
+            {LAW_TASK_DEADLINE_RULES.map((rule) => <option key={rule} value={rule}>{LAW_TASK_DEADLINE_RULE_LABELS[rule]}</option>)}
           </select>
         </label>
       </div>

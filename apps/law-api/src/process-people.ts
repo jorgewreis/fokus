@@ -20,6 +20,7 @@ import { recordAudit } from './audit-log.js';
 import { detainedByProcess, detainedPeople, lockPerson, reconcileCustodyPriorities, registerCustodyRoutes } from './custodies.js';
 import { hasOpenCharge } from './charge-records.js';
 import { registerChargeRoutes } from './charges.js';
+import { roleLabelsOf } from './process-class.js';
 import { retryingDeadlock } from './deadlock-retry.js';
 import { unitToday } from './unit-calendar.js';
 
@@ -39,10 +40,13 @@ export class ProcessDefendantUnderageError extends Error {}
 export class ProcessPersonInCustodyError extends Error {}
 /** O réu tem imputação em aberto: antes de sair ou mudar de papel, ela precisa ser encerrada (Jorge, 28/12/2026). */
 export class ProcessPersonChargedError extends Error {}
+/** Indiciamento só cabe a quem está na posição de réu, em classe que o admite, e não pode ser de dia futuro. */
+export class ProcessIndictmentNotAllowedError extends Error {}
+export class ProcessIndictmentDateError extends Error {}
 
 type LinkRow = RowDataPacket & {
   personId: string; fullName: string; nature: 'natural' | 'legal'; role: LawProcessPersonRole;
-  provisionalId: string | null; hasTaxId: number | boolean; detainedHere: number; createdAt: Date | string;
+  provisionalId: string | null; indictedOn: string | null; hasTaxId: number | boolean; detainedHere: number; createdAt: Date | string;
 };
 type FormerRow = RowDataPacket & { defendantId: string; fullName: string; cpfLast4: string | null; alternativeId: string | null; createdAt: Date | string };
 
@@ -67,6 +71,7 @@ export class ProcessPeopleService {
     const scope = [session.tenant.organizationId, session.tenant.unitId, processId];
     const [rows] = await this.pool.execute<LinkRow[]>(`
       SELECT l.person_id AS personId, p.full_name AS fullName, p.person_nature AS nature, l.role_code AS role, l.provisional_id AS provisionalId,
+        DATE_FORMAT(l.indicted_on, '%Y-%m-%d') AS indictedOn,
         EXISTS (SELECT 1 FROM law_person_documents d WHERE d.organization_id = l.organization_id AND d.unit_id = l.unit_id
           AND d.person_id = l.person_id AND d.document_type IN ('cpf', 'cnpj')) AS hasTaxId, l.created_at AS createdAt,
         EXISTS (SELECT 1 FROM law_person_custodies c WHERE c.organization_id = l.organization_id AND c.unit_id = l.unit_id
@@ -78,7 +83,7 @@ export class ProcessPeopleService {
     const people = rows.map((row): LawProcessPerson => ({
       personId: row.personId, fullName: row.fullName, nature: row.nature, role: row.role, hasTaxId: Boolean(row.hasTaxId),
       provisionalId: row.provisionalId, createdAt: iso(row.createdAt), detained: detained.has(row.personId),
-      custodySituation: row.role === 'defendant' ? (Number(row.detainedHere) ? 'detained' : 'released') : null,
+      custodySituation: row.role === 'defendant' ? (Number(row.detainedHere) ? 'detained' : 'released') : null, indictedOn: row.indictedOn ?? null,
     }));
     const [former] = await this.pool.execute<FormerRow[]>(`
       SELECT defendant_id AS defendantId, full_name AS fullName, cpf_last4 AS cpfLast4, alternative_id AS alternativeId, created_at AS createdAt
@@ -175,7 +180,8 @@ export class ProcessPeopleService {
       if (previous !== role) {
         if (previous === 'defendant' && await detainedByProcess(connection, session.tenant, processId, personId)) throw new ProcessPersonInCustodyError();
         if (previous === 'defendant' && await hasOpenCharge(connection, session.tenant, processId, personId)) throw new ProcessPersonChargedError();
-        await connection.execute(`UPDATE law_process_people SET role_code = ?
+        // O indiciamento é da posição de réu: ao mudar de papel, sai junto.
+        await connection.execute(`UPDATE law_process_people SET role_code = ?, indicted_on = NULL
           WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?`, [role, ...scope, processId, personId]);
         if (minorVictim) {
           await connection.execute(`INSERT IGNORE INTO law_process_legal_priorities (organization_id, unit_id, process_id, priority_code)
@@ -197,6 +203,38 @@ export class ProcessPeopleService {
     const found = (await this.list(session, processId)).people.find((person) => person.personId === personId);
     if (!found) throw new ProcessPersonLinkNotFoundError();
     return found;
+  }
+
+  /** Registra, corrige ou retira o indiciamento. A data fica na auditoria, com o antes e o depois. */
+  setIndictment(session: LawSession, processId: string, personId: string, indictedOn: string | null): Promise<LawProcessPerson> {
+    return retryingDeadlock(async () => {
+      const scope = [session.tenant.organizationId, session.tenant.unitId, processId, personId];
+      const connection = await this.pool.getConnection();
+      try {
+        await connection.beginTransaction();
+        const [links] = await connection.execute<Array<RowDataPacket & { role: LawProcessPersonRole; indictedOn: string | null }>>(`SELECT role_code AS role, DATE_FORMAT(indicted_on, '%Y-%m-%d') AS indictedOn
+          FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ? FOR UPDATE`, scope);
+        const link = links[0];
+        if (!link) throw new ProcessPersonLinkNotFoundError();
+        if (indictedOn !== null) {
+          const labels = (await roleLabelsOf(connection, session.tenant, [processId])).get(processId);
+          if (link.role !== 'defendant' || !labels?.indicted) throw new ProcessIndictmentNotAllowedError();
+          if (indictedOn > await unitToday(connection, session.tenant)) throw new ProcessIndictmentDateError();
+        }
+        if (link.indictedOn !== indictedOn) {
+          await connection.execute('UPDATE law_process_people SET indicted_on = ? WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?', [indictedOn, ...scope]);
+          await recordAudit(connection, session, { action: 'process.person.indictment_changed', resourceType: 'process', resourceId: processId, data: { personId },
+            before: { indictedOn: link.indictedOn }, after: { indictedOn } });
+        }
+        await connection.commit();
+      } catch (error) {
+        await connection.rollback();
+        throw error;
+      } finally { connection.release(); }
+      const found = (await this.list(session, processId)).people.find((person) => person.personId === personId);
+      if (!found) throw new ProcessPersonLinkNotFoundError();
+      return found;
+    });
   }
 
   unlink(session: LawSession, processId: string, personId: string): Promise<void> {
@@ -261,6 +299,8 @@ export const processPeopleErrors: readonly DomainErrorMapping[] = [
   [ProcessPersonLinkNotFoundError, 404, 'link_not_found'],
   [ProcessPersonInCustodyError, 409, 'person_in_custody'],
   [ProcessPersonChargedError, 409, 'person_charged'],
+  [ProcessIndictmentNotAllowedError, 409, 'indictment_not_allowed'],
+  [ProcessIndictmentDateError, 422, 'indictment_in_future'],
 ];
 
 const personParams = { type: 'object', additionalProperties: false, required: ['cnj', 'personId'], properties: {
@@ -282,7 +322,8 @@ export function registerProcessPeopleRoutes(app: FastifyInstance, pool: Pool, fi
     if (!isValidCnj(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
     const process = await find(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    const result: LawProcessPeople = { ...(await service.list(session, process.id)), defendantsEnabled: await defendantsEnabled(session) };
+    const result: LawProcessPeople = { ...(await service.list(session, process.id)), defendantsEnabled: await defendantsEnabled(session),
+      roleLabels: (await roleLabelsOf(pool, session.tenant, [process.id])).get(process.id) };
     return result;
   });
 
@@ -316,6 +357,21 @@ export function registerProcessPeopleRoutes(app: FastifyInstance, pool: Pool, fi
       return reply.code(403).send({ error: 'module_not_in_plan', module: 'pessoas.reus' });
     }
     return service.changeRole(session, process.id, request.params.personId, request.body.role);
+  });
+
+  app.put<{ Params: { cnj: string; personId: string }; Body: { indictedOn: string | null } }>('/processes/:cnj/people/:personId/indictment', {
+    schema: {
+      params: personParams,
+      body: { type: 'object', additionalProperties: false, required: ['indictedOn'], properties: { indictedOn: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }] } } },
+      response: { 200: lawProcessPersonSchema },
+    },
+    config: { permission: ['process.create', 'person.read'] },
+  }, async (request, reply) => {
+    const { session, authorization } = lawContext(request);
+    if (!isValidCnj(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
+    const process = await find(session, authorization.role, request.params.cnj);
+    if (!process) return reply.code(404).send({ error: 'process_not_found' });
+    return service.setIndictment(session, process.id, request.params.personId, request.body.indictedOn);
   });
 
   app.delete<{ Params: { cnj: string; personId: string } }>('/processes/:cnj/people/:personId', {
