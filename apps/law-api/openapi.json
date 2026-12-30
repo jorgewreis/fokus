@@ -33756,6 +33756,8 @@
                     "type": "string",
                     "enum": [
                       "criminal",
+                      "juri",
+                      "execucao_penal",
                       "juizado_criminal",
                       "juizado_civel",
                       "civel",
@@ -33807,6 +33809,8 @@
                               "type": "string",
                               "enum": [
                                 "criminal",
+                                "juri",
+                                "execucao_penal",
                                 "juizado_criminal",
                                 "juizado_civel",
                                 "civel",
@@ -33995,6 +33999,8 @@
                               "type": "string",
                               "enum": [
                                 "criminal",
+                                "juri",
+                                "execucao_penal",
                                 "juizado_criminal",
                                 "juizado_civel",
                                 "civel",
@@ -34341,6 +34347,8 @@
                                 "type": "string",
                                 "enum": [
                                   "criminal",
+                                  "juri",
+                                  "execucao_penal",
                                   "juizado_criminal",
                                   "juizado_civel",
                                   "civel",
@@ -35406,6 +35414,8 @@
                     "type": "string",
                     "enum": [
                       "criminal",
+                      "juri",
+                      "execucao_penal",
                       "juizado_criminal",
                       "juizado_civel",
                       "civel",
@@ -35461,6 +35471,8 @@
                           "type": "string",
                           "enum": [
                             "criminal",
+                            "juri",
+                            "execucao_penal",
                             "juizado_criminal",
                             "juizado_civel",
                             "civel",
@@ -35652,6 +35664,8 @@
                           "type": "string",
                           "enum": [
                             "criminal",
+                            "juri",
+                            "execucao_penal",
                             "juizado_criminal",
                             "juizado_civel",
                             "civel",
@@ -46647,6 +46661,8 @@
                             "type": "string",
                             "enum": [
                               "criminal",
+                              "juri",
+                              "execucao_penal",
                               "juizado_criminal",
                               "juizado_civel",
                               "civel",
@@ -46720,6 +46736,8 @@
               "type": "string",
               "enum": [
                 "criminal",
+                "juri",
+                "execucao_penal",
                 "juizado_criminal",
                 "juizado_civel",
                 "civel",
@@ -46756,6 +46774,8 @@
                       "type": "string",
                       "enum": [
                         "criminal",
+                        "juri",
+                        "execucao_penal",
                         "juizado_criminal",
                         "juizado_civel",
                         "civel",
@@ -46828,6 +46848,8 @@
               "type": "string",
               "enum": [
                 "criminal",
+                "juri",
+                "execucao_penal",
                 "juizado_criminal",
                 "juizado_civel",
                 "civel",
@@ -46884,6 +46906,8 @@
                             "type": "string",
                             "enum": [
                               "criminal",
+                              "juri",
+                              "execucao_penal",
                               "juizado_criminal",
                               "juizado_civel",
                               "civel",
@@ -46945,6 +46969,8 @@
               "type": "string",
               "enum": [
                 "criminal",
+                "juri",
+                "execucao_penal",
                 "juizado_criminal",
                 "juizado_civel",
                 "civel",
@@ -47001,6 +47027,8 @@
                             "type": "string",
                             "enum": [
                               "criminal",
+                              "juri",
+                              "execucao_penal",
                               "juizado_criminal",
                               "juizado_civel",
                               "civel",

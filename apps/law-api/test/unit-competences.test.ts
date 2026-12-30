@@ -55,10 +55,15 @@ describe('catálogo de competências', () => {
     expect(lawCompetenceOffers('controlLists', 'custody', ['juizado_criminal'])).toBe(false);
     expect(lawCompetenceOffers('features', 'processos.parados', [])).toBe(true);
     expect(lawCompetenceOffers('legalPriorities', 'elderly', [])).toBe(true);
-    // A unidade criminal de hoje continua com tudo o que tem; a lista de acordos é só do Juizado Cível.
-    expect(['criminal', 'juizado_civel'].map((code) => lawCompetenceOffers('controlLists', 'agreements', [code as LawCompetenceCode]))).toEqual([false, true]);
-    for (const kind of ['features', 'controlLists', 'legalPriorities'] as const) {
-      for (const item of LAW_COMPETENCES.filter((entry) => entry.code !== 'juizado_civel').flatMap((entry) => [...entry[kind]])) expect(lawCompetenceOffers(kind, item, ['criminal']), item).toBe(true);
+    const lists = (...active: LawCompetenceCode[]) => LAW_CONTROL_LIST_TEMPLATES.map((item) => item.key).filter((key) => lawCompetenceOffers('controlLists', key, active));
+    expect(lists('juizado_civel')).toEqual(['agreements']);
+    expect(lists('juri')).toEqual(['custody', 'monitoring', 'jury']);
+    expect(lists('execucao_penal')).toEqual(['monitoring', 'benefits', 'serving']);
+    expect(lists('juri', 'execucao_penal')).toEqual(['custody', 'monitoring', 'jury', 'benefits', 'serving']);
+    // A unidade criminal de hoje continua com tudo o que tem, e nada mais.
+    expect(lists('criminal')).toEqual(['custody', 'monitoring', 'protective', 'settlement', 'suspension']);
+    for (const kind of ['features', 'legalPriorities'] as const) {
+      for (const item of LAW_COMPETENCES.flatMap((entry) => [...entry[kind]])) expect(lawCompetenceOffers(kind, item, ['criminal']), item).toBe(true);
     }
   });
 });
@@ -78,6 +83,7 @@ describe('nome do papel pela classe', () => {
     expect(names([386, 385, 268])).toEqual(['Apenado', 'Vítima']);
     expect(names([283, 281, 268])).toEqual(['Réu', 'Vítima']);
     expect(names([])).toEqual(['Réu', 'Vítima']);
+    expect(lawRoleLabelsForClass([], 'execucao_penal').defendant).toBe('Apenado');
     const civil = (chain: number[], competence: 'juizado_civel' | null = null) => { const labels = lawRoleLabelsForClass(chain, competence); return [labels.claimant, labels.defendant, labels.defense_lawyer]; };
     expect(civil([7, 2])).toEqual(['Autor', 'Réu', 'Advogado']);
     expect(civil([], 'juizado_civel')).toEqual(['Autor', 'Réu', 'Advogado']);
@@ -116,6 +122,11 @@ describe('competência sugerida pela classe', () => {
     expect(lawCompetenceForClass([99, 62, 2], ['civel', 'criminal'])).toBe('civel');
     expect(lawCompetenceForClass([5], ['civel', 'criminal'])).toBeNull();
     expect(lawCompetenceForClass([268], [])).toBeNull();
+    const varas: LawCompetenceCode[] = ['criminal', 'juri', 'execucao_penal'];
+    expect([[282, 281, 268], [283, 281, 268], [386, 385, 268]].map((chain) => lawCompetenceForClass(chain, varas))).toEqual(['juri', 'criminal', 'execucao_penal']);
+    // Sem vara criminal importada, o inquérito é do Júri; só com a criminal, tudo continua dela.
+    expect(lawCompetenceForClass([279, 277, 268], ['juri', 'execucao_penal'])).toBe('juri');
+    expect([[282, 281, 268], [386, 385, 268]].map((chain) => lawCompetenceForClass(chain, ['criminal', 'juizado_criminal']))).toEqual(['criminal', 'criminal']);
   });
 });
 
@@ -151,8 +162,9 @@ describe('competências da unidade', () => {
     expect([canManage, prescription]).toEqual([false, 'offered']);
     expect(competences.map((entry: { code: string }) => entry.code)).toEqual(LAW_COMPETENCES.map((entry) => entry.code));
     expect(competences[0]).toEqual({ code: 'criminal', label: 'Vara Criminal', stage: 'available', status: 'active', since: since.toISOString() });
-    expect(competences[1]).toMatchObject({ code: 'juizado_criminal', status: 'removed' });
-    expect(competences[2]).toMatchObject({ status: 'never', since: null });
+    const of = (code: string) => competences.find((entry: { code: string }) => entry.code === code);
+    expect(of('juizado_criminal')).toMatchObject({ status: 'removed' });
+    expect(of('civel')).toMatchObject({ status: 'never', since: null });
     expect(calls[0]!.values).toEqual(['org', 'unit']);
     expect(activeCompetences(await readUnitCompetences(pool, session.tenant))).toEqual(['criminal']);
   });

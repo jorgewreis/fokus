@@ -1911,7 +1911,7 @@ export interface LawPlannedModule { key: string; name: string; planCodes: readon
 export declare const LAW_AUDIENCES: readonly LawAudience[];
 export declare const LAW_PLANNED_MODULES: readonly LawPlannedModule[];
 /** Competências da unidade judiciária: complementos que a gestão importa e remove. */
-export type LawCompetenceCode = 'criminal' | 'juizado_criminal' | 'juizado_civel' | 'civel' | 'familia' | 'fazenda_publica' | 'juizado_fazenda' | 'infancia';
+export type LawCompetenceCode = 'criminal' | 'juri' | 'execucao_penal' | 'juizado_criminal' | 'juizado_civel' | 'civel' | 'familia' | 'fazenda_publica' | 'juizado_fazenda' | 'infancia';
 export interface LawCompetence {
   code: LawCompetenceCode; label: string; stage: LawModuleStage; deadlineRule: LawDeadlineRule; deadlineBasis: string; doubleTermForPublicEntity: boolean;
   features: readonly string[]; controlLists: readonly LawControlListTemplate['key'][];
@@ -2233,7 +2233,7 @@ export declare const lawControlReportApprovalSchema: Record<string, unknown>;
 export declare const lawControlReportReturnSchema: Record<string, unknown>;
 export declare const lawControlReportSchema: Record<string, unknown>;
 export declare const lawControlReportsSchema: Record<string, unknown>;
-export interface LawControlListTemplate extends LawControlListInput { key: 'custody' | 'monitoring' | 'protective' | 'settlement' | 'suspension' | 'agreements' }
+export interface LawControlListTemplate extends LawControlListInput { key: 'custody' | 'monitoring' | 'protective' | 'settlement' | 'suspension' | 'agreements' | 'jury' | 'benefits' | 'serving' }
 export interface LawControlList {
   id: string; name: string; description: string | null; source: LawControlListSource; reviewDays: number | null; alertDays: number | null;
   /** Setor que recebe as expedições de revisão. Nulo: a lista só destaca o que vence. */
