@@ -285,3 +285,25 @@ test('opens a suggestion of the unit competences, registers a missing task from 
   expect(calls.find((call) => call.key === 'POST /workspaces/space/expedition-templates')?.body).toMatchObject({ name: 'Acompanhamento de transação penal', suggestion: 'jecrim_transacao', tasks: [{ title: 'Incluir na lista de controle' }] });
   await expect(suggestions).toHaveCount(3);
 });
+
+test('suggests to a criminal court only what it does not have yet, with the questions that choose the tasks', async ({ page }) => {
+  const own = (name: string, index: number) => ({ ...template, id: `6f1c0f7e-6a1e-4d55-9d7b-2a3b4c5d6e${String(index).padStart(2, '0')}`, name });
+  const calls = await mockApi(page, { ...builder,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage', 'process.read'] } },
+    'GET /unit/competences': { status: 200, body: { canManage: true, prescription: 'offered', competences: [{ code: 'criminal', label: 'Vara Criminal', stage: 'available', status: 'active', since: null }] } },
+    'GET /workspaces/space/expedition-templates': { status: 200, body: ['Carta Expedida', 'Baixa Cedep', 'audiência de custódia'].map(own) } });
+  await page.route('**/expedition-template-drafts/*', (route) => route.fulfill({ status: 204 }));
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/templates');
+  const suggestions = page.getByRole('list', { name: 'Modelos sugeridos' }).locator(':scope > li');
+  await expect(suggestions.getByRole('heading')).toHaveText(['Concessão de medidas protetivas', 'Publicação de edital', 'Intimação da sentença', 'Comunicação da condenação', 'Carta precatória recebida']);
+  await expect(suggestions.first().locator('.template-chain__together span')).toHaveCount(5);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await page.getByRole('button', { name: 'Conferir Publicação de edital' }).click();
+  await expect(page.getByText('art. 392, § 1º')).toBeVisible();
+  await expect(page.getByLabel('Texto da pergunta 2')).toHaveValue('Qual é o prazo do edital?');
+  await expect(page.getByRole('article', { name: 'Aguardar decurso do prazo de 90 dias' })).toContainText('90 dias');
+  await page.getByLabel('Nome', { exact: true }).fill('Edital da vara');
+  await expect.poll(() => (calls.findLast((call) => call.key.endsWith('/forecast'))?.body as { tasks: unknown[] } | undefined)?.tasks.length).toBe(7);
+  if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/edital.png`, fullPage: true }); }
+});

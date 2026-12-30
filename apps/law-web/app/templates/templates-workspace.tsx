@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, EmptyState, Icon, LoadingState, PageShell, StateCard, useConfirm } from '@fokus/ui';
-import { LAW_COMPETENCES, lawTemplateSuggestions, type LawExpeditionTemplate, type LawExpeditionTemplateDraft, type LawTaskModel, type LawTemplateSuggestion } from '@fokus/contracts';
+import { LAW_COMPETENCES, lawSuggestionCovered, lawTemplateSuggestions, type LawExpeditionTemplate, type LawExpeditionTemplateDraft, type LawTaskModel, type LawTemplateSuggestion } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useCallback, useState } from 'react';
 import { lawSend } from '../../lib/law-api';
@@ -124,9 +124,10 @@ function TemplateCards({ spaceId, templates, drafts, taskModels, notice, onEdit,
     try { await lawSend('DELETE', `${draftsPath(spaceId)}/${encodeURIComponent(draft.id)}`); onDiscarded('Rascunho descartado.'); } catch (error) { setProblem(messageFor(error)); }
   }
   const news = drafts.filter((draft) => !draft.templateId);
-  // A sugestão some quando vira rascunho ou modelo da unidade, ainda que arquivado depois. Sem saber as competências, nada é sugerido.
+  // A sugestão some quando vira rascunho ou modelo da unidade, ainda que arquivado depois, e quando a unidade já tinha o mesmo modelo antes dela.
+  // Sem saber as competências, nada é sugerido.
   const used = new Set([...drafts.map((draft) => draft.content.suggestion), ...templates.map((template) => template.suggestion)]);
-  const suggestions = lawTemplateSuggestions(activeCompetences(competences) ?? []).filter((item) => !used.has(item.key));
+  const suggestions = lawTemplateSuggestions(activeCompetences(competences) ?? []).filter((item) => !used.has(item.key) && !lawSuggestionCovered(item, templates.map((template) => template.name)));
   const ordered = [...templates].sort((one, other) => Number(one.status === 'archived') - Number(other.status === 'archived'));
   return (
     <>

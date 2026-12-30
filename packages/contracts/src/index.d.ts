@@ -1918,9 +1918,12 @@ export declare function lawCompetenceOffers(kind: 'features' | 'controlLists' | 
 export interface LawTemplateSuggestion {
   key: string; competences: readonly LawCompetenceCode[]; name: string;
   /** O que conferir na lei antes de publicar. */
-  note: string; tasks: readonly { title: string; dueInDays: number }[];
+  note: string; tasks: readonly LawExpeditionTemplateTaskInput[]; questions: readonly LawTemplateQuestion[];
+  /** Outros nomes com que a unidade já pode ter este modelo. */
+  covers: readonly string[];
 }
 export declare const LAW_TEMPLATE_SUGGESTIONS: readonly LawTemplateSuggestion[];
+export declare function lawSuggestionCovered(suggestion: LawTemplateSuggestion, names: readonly string[]): boolean;
 export declare function lawTemplateSuggestions(active: readonly LawCompetenceCode[]): LawTemplateSuggestion[];
 export declare const LAW_COMPETENCE_CODES: readonly LawCompetenceCode[];
 export declare const LAW_CLASS_COMPETENCES: Readonly<Record<number, readonly LawCompetenceCode[]>>;
