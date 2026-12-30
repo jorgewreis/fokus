@@ -914,6 +914,20 @@ TABLE law_person_documents ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   CHECK law_person_documents_tax_id_ck ((`document_type` in (_ascii\'cpf\',_ascii\'cnpj\')) = (`tax_id_hmac` is not null))
   CHECK law_person_documents_type_ck (`document_type` in (_ascii\'cpf\',_ascii\'cnpj\',_ascii\'rg\',_ascii\'cnh\',_ascii\'passport\',_ascii\'oab\',_ascii\'other\'))
 
+TABLE law_person_duplicate_dismissals ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN first_person_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN second_person_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN dismissed_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
+  COLUMN dismissed_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
+  COLUMN dismissed_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, first_person_id, second_person_id)
+  INDEX law_person_duplicate_dismissals_second (organization_id, unit_id, second_person_id)
+  FOREIGN KEY law_person_duplicate_dismissals_first_fk (organization_id, unit_id, first_person_id) REFERENCES law_people (organization_id, unit_id, person_id) ON UPDATE NO ACTION ON DELETE CASCADE
+  FOREIGN KEY law_person_duplicate_dismissals_second_fk (organization_id, unit_id, second_person_id) REFERENCES law_people (organization_id, unit_id, person_id) ON UPDATE NO ACTION ON DELETE CASCADE
+  CHECK law_person_duplicate_dismissals_order_ck (`first_person_id` < `second_person_id`)
+
 TABLE law_person_emails ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL

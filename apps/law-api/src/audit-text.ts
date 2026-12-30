@@ -162,6 +162,8 @@ const PHRASES: Record<string, string> = {
   'process.sector.moved': 'mudou o setor de um processo',
   'person.document.revealed': 'viu o documento completo de uma pessoa',
   'person.merged': 'unificou dois cadastros de uma pessoa',
+  'person.duplicate.dismissed': 'marcou dois contatos parecidos como pessoas diferentes',
+  'person.duplicate.restored': 'devolveu dois contatos parecidos à revisão de duplicados',
   'person.merge.undone': 'desfez a unificação de dois cadastros de uma pessoa',
   'work.expedition.created': 'criou uma expedição',
   'work.expedition.started': 'iniciou uma expedição',
@@ -218,6 +220,8 @@ function genericAudit(action: string, resourceType: string, data: Record<string,
   return { topic, text: `${who} ${verb} ${object}.`, changes: changesOf(data) };
 }
 
+const contactCount = (count: unknown) => (Number(count) === 1 ? '1 contato' : `${(Number(count) || 0).toLocaleString('pt-BR')} contatos`);
+
 export function describeAudit(action: string, resourceId: string, data: Record<string, unknown>, names: AuditNames, resourceType = ''): AuditText | null {
   const who = names.actor;
   const target = names.affected ?? resourceId;
@@ -226,6 +230,10 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
       return { topic: 'access', text: `${who} entrou na unidade com o perfil ${profileName(data.role)}, pelo aceite do convite no portal.`, changes: [] };
     case 'authorization.member.invited':
       return { topic: 'access', text: `${who} convidou ${data.emailMasked ?? 'uma pessoa'} para a unidade com o perfil ${profileName(data.role)}.`, changes: [] };
+    case 'person.imported':
+      return { topic: 'people', text: `${who} importou ${contactCount(data.created)} de uma planilha.`, changes: [] };
+    case 'person.exported':
+      return { topic: 'people', text: `${who} exportou ${contactCount(data.exported)} para uma planilha${data.documents === true ? ', com CPF e CNPJ' : ''}.`, changes: [] };
     case 'process.custody.created':
       return { topic: 'processes', text: `${who} registrou a prisão de um réu em um processo.`, changes: [] };
     case 'process.custody.updated':

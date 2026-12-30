@@ -15,6 +15,7 @@ import {
   lawPersonRegistrationSchema,
   lawPersonListItemSchema,
   lawPeopleListPageSchema,
+  lawPeopleTaxIdSearchSchema,
   LAW_PEOPLE_CURSOR_MAX_LENGTH,
   lawPersonUpdateSchema,
   lawOrganStructureSchema,
@@ -58,6 +59,7 @@ import { detainedPeople } from './custodies.js';
 import { formatCnjNumber } from './processes.js';
 import { recordAudit } from './audit-log.js';
 import { registerPersonMergeRoutes } from './person-merge.js';
+import { registerPeopleTransferRoutes } from './people-transfer.js';
 import { likeContains } from './sql-like.js';
 import { unitToday } from './unit-calendar.js';
 import { processMatter, roleLabelsOf } from './process-class.js';
@@ -142,7 +144,8 @@ const CONTACT_TABLES: Record<PersonContactKind, string> = {
 };
 
 /** `excludeSubtreeOf` (REI-799): deixa de fora a pessoa e todos os seus subordinados, para a busca do campo Órgão superior. */
-export type PeopleListFilter = { query?: string; nature?: LawPersonNature; limit?: number; cursor?: string; excludeSubtreeOf?: string };
+/** `taxId`: CPF ou CNPJ inteiro, só com os dígitos; acha no máximo uma pessoa. */
+export type PeopleListFilter = { query?: string; taxId?: string; nature?: LawPersonNature; limit?: number; cursor?: string; excludeSubtreeOf?: string };
 export type PeopleListPage = { people: LawPersonListItem[]; nextCursor: string | null };
 
 /**
@@ -301,6 +304,13 @@ export class PeopleService {
     if (query) {
       conditions.push('(full_name LIKE ? OR trade_name LIKE ?)');
       values.push(likeContains(query), likeContains(query));
+    }
+    if (filter.taxId) {
+      // Compara pelo HMAC, sem abrir documento. Pessoa com sigilo acima do perfil não aparece: o número confirmaria de quem é.
+      conditions.push(`person_id = (SELECT person_id FROM law_person_documents WHERE organization_id = ? AND unit_id = ? AND tax_id_hmac = ?)`,
+        "(? IN ('judge', 'lead') OR confidentiality_level = 0 OR (confidentiality_level = 1 AND ? = 'server'))");
+      values.push(session.tenant.organizationId, session.tenant.unitId,
+        this.protector.taxIdHmac(filter.taxId.length === 11 ? 'cpf' : 'cnpj', filter.taxId), role, role);
     }
     if (filter.nature) {
       conditions.push('person_nature = ?');
@@ -937,6 +947,13 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     { query: request.query.q, nature: request.query.nature, limit: request.query.limit, cursor: request.query.cursor,
       excludeSubtreeOf: request.query.excludeSubtreeOf }, lawContext(request).authorization.role));
 
+  // Busca pelo CPF ou CNPJ inteiro (Jorge, 30/12/2026), no corpo: o número não fica no endereço nem nos registros do servidor.
+  app.post<{ Body: { taxId: string; nature?: LawPersonNature } }>('/people/search', {
+    schema: { body: lawPeopleTaxIdSearchSchema, response: { 200: lawPeopleListPageSchema, 403: errorResponse } },
+    config: { permission: 'person.read' },
+  }, async (request) => people.listPage(lawContext(request).session, { taxId: request.body.taxId, nature: request.body.nature },
+    lawContext(request).authorization.role));
+
   app.get<{ Params: { id: string } }>('/people/:id', {
     schema: { params: personIdParams, response: { 200: personResponse, 403: errorResponse, 404: errorResponse } },
     config: { permission: 'person.read', errors: invalidPerson },
@@ -999,6 +1016,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
   }
 
   registerPersonMergeRoutes(app, pool, secret);
+  registerPeopleTransferRoutes(app, pool, secret);
 
   // Árvore de órgãos (REI-799). Os processos de cada órgão só entram na contagem para quem lê processos, com o sigilo aplicado.
   app.get<{ Params: { id: string } }>('/people/:id/structure', {

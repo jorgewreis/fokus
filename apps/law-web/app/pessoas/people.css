@@ -114,8 +114,16 @@
 .people-master__provenance, .people-master__reason { color: var(--law-ink-soft); font-size: 12px; }
 .people-master__provenance--verified { color: var(--law-ink); }
 .people-master__merge { display: grid; gap: 8px; margin-top: 8px; }
-.people-master__merge textarea { width: 100%; }
+.people-master__merge textarea { box-sizing: border-box; width: 100%; padding: 8px 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-ink); font: inherit; }
 /* Vínculos do órgão: a quantidade e o botão na mesma linha; a lista aberta rola dentro da própria área. */
 .people-form__count { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
 .people-form__count strong { font-weight: 600; }
 .people-form__full { max-height: 320px; overflow: auto; }
+/* Revisão de duplicados: as duas fichas lado a lado; no celular, uma sobre a outra. */
+.people-pairs { display: grid; gap: 12px; margin: 0 0 12px; padding: 0; list-style: none; }
+.people-pairs > li { display: grid; gap: 10px; padding: 14px 16px; }
+.people-pairs :is(p, dl, dd) { margin: 0; }
+.people-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 12px; }
+.people-pair > section { display: grid; gap: 8px; padding: 12px; }
+.people-pair dl > div { display: flex; justify-content: space-between; gap: 12px; }
+.people-pair dt { color: var(--law-ink-soft); }
