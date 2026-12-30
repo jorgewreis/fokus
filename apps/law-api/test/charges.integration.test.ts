@@ -4,7 +4,7 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuthorizationService } from '../src/authorization.js';
 import { ChargeChangedError, ChargeCompetenceError, ChargeDataError, ChargeDefendantNotFoundError, ChargeNotFoundError, ChargeReviewIncompleteError, ChargeService, ChargeSuspensionNotFoundError } from '../src/charges.js';
-import { partiesOf } from '../src/control-report-parties.js';
+import { partiesOf, partyNames } from '../src/control-report-parties.js';
 import { CustodyCivilProcessError, CustodyService } from '../src/custodies.js';
 import { createLawDatabase } from '../src/database.js';
 import { recordJudicialAct } from '../src/idle-processes.js';
@@ -304,6 +304,14 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
     await expect(new CustodyService(pool).create(lead, civil.id, minor, { origin: 'process', type: 'preventive', startedOn: today } as never)).rejects.toBeInstanceOf(CustodyCivilProcessError);
     const [parties] = await partiesOf(pool, [tenant.organizationId, tenant.unitId], [{ processId: civil.id, personId: claimant }], secret, false);
     expect([parties!.accused.map((item) => item.name), parties!.victim.map((item) => [item.name, item.claimant])]).toEqual([['Enzo Fictício'], [['Dora Fictícia', true]]]);
+    // Repetir o papel do réu menor não esbarra na regra de idade do crime.
+    await links.changeRole(lead, civil.id, minor, 'defendant');
+    // Vítima de antes de o processo ser cível: não vira autora na relação, a menos que o registro seja dela.
+    await pool.execute("INSERT INTO law_process_people (organization_id, unit_id, process_id, person_id, role_code, provisional_id, created_by_issuer, created_by_subject) SELECT organization_id, unit_id, ?, ?, 'victim', 'Sem documento', created_by_issuer, created_by_subject FROM law_process_people WHERE process_id = ? LIMIT 1",
+      [civil.id, ids['Caio Fictício']!, civil.id]);
+    const rows = await partiesOf(pool, [tenant.organizationId, tenant.unitId], [claimant, minor, ids['Caio Fictício']!].map((personId) => ({ processId: civil.id, personId })), secret, false);
+    expect(rows.map((row) => row.victim.map((item) => [item.name, item.claimant ?? false]))).toEqual([[['Dora Fictícia', true]], [['Dora Fictícia', true]], [['Caio Fictício', false]]]);
+    expect(partyNames(rows[0]!.victim)).toContain('Dora Fictícia autor');
     expect((await roleLabelsOf(pool, tenant, [civil.id])).get(civil.id)).toMatchObject({ claimant: 'Autor', defense_lawyer: 'Advogado' });
     // Quem está preso em processo criminal e é réu aqui não marca este processo como de réu preso.
     const held = (await people.create(lead, { nature: 'natural', fullName: 'Fábio Fictício', birthDate: '1985-05-05' } as never)).id;
