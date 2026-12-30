@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, EmptyState, Icon, LoadingState, PageShell, StateCard, useConfirm } from '@fokus/ui';
-import { LAW_COMPETENCES, lawSuggestionCovered, lawTemplateSuggestions, type LawExpeditionTemplate, type LawExpeditionTemplateDraft, type LawTaskModel, type LawTemplateSuggestion } from '@fokus/contracts';
+import { LAW_COMPETENCES, LAW_TEMPLATE_STAGES, lawSuggestionCovered, lawTemplateSuggestions, type LawExpeditionTemplate, type LawExpeditionTemplateDraft, type LawTaskModel, type LawTemplateSuggestion } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useCallback, useState } from 'react';
 import { lawSend } from '../../lib/law-api';
@@ -101,6 +101,9 @@ function Models() {
   );
 }
 
+/** Até esta quantidade, as etapas já aparecem abertas. */
+const OPEN_SUGGESTIONS = 8;
+
 function TemplateCards({ spaceId, templates, drafts, taskModels, notice, onEdit, onSuggestion, onOpenDraft, onDetail, onDiscarded }: {
   spaceId: string; templates: readonly LawExpeditionTemplate[]; drafts: readonly LawExpeditionTemplateDraft[]; taskModels: readonly LawTaskModel[]; notice: string;
   onEdit: (template: LawExpeditionTemplate) => void; onSuggestion: (suggestion: LawTemplateSuggestion) => void; onOpenDraft: (draft: LawExpeditionTemplateDraft) => void;
@@ -179,20 +182,24 @@ function TemplateCards({ spaceId, templates, drafts, taskModels, notice, onEdit,
       {suggestions.length > 0 && (
         <section className="template-suggestions" aria-labelledby="template-suggestions-title">
           <h2 id="template-suggestions-title">Sugeridos pelas competências da unidade</h2>
-          <p>São pontos de partida. Cada um só vale depois de conferido e publicado.</p>
-          <ul className="template-cards" aria-label="Modelos sugeridos">
-            {suggestions.map((item) => (
-              <li key={item.key} className="template-card">
-                <div className="template-card__top">
-                  <h3>{item.name}</h3>
-                  <span className="template-tag">Sugestão</span>
-                  <Button action="open" small aria-label={`Conferir ${item.name}`} onClick={() => onSuggestion(item)}>Conferir</Button>
-                </div>
-                <p className="template-card__summary">{LAW_COMPETENCES.filter((entry) => item.competences.includes(entry.code)).map((entry) => entry.label).join(', ')} · {plural(item.tasks.length, 'tarefa', 'tarefas')}</p>
-                <Chain tasks={item.tasks} />
-              </li>
-            ))}
-          </ul>
+          <p>São pontos de partida, na ordem do rito. Cada um só vale depois de conferido e publicado.</p>
+          {Object.entries(LAW_TEMPLATE_STAGES).map(([stage, title]) => ({ stage, title, items: suggestions.filter((item) => item.stage === stage) })).filter(({ items }) => items.length > 0).map(({ stage, title, items }) => (
+            <details key={stage} className="template-stage" open={suggestions.length <= OPEN_SUGGESTIONS}>
+              <summary><h3>{title}</h3><span className="template-tag">{plural(items.length, 'sugestão', 'sugestões')}</span></summary>
+              <ul className="template-cards" aria-label={`Modelos sugeridos: ${title}`}>
+                {items.map((item) => (
+                  <li key={item.key} className="template-card">
+                    <div className="template-card__top">
+                      <h4>{item.name}</h4>
+                      <Button action="open" small aria-label={`Conferir ${item.name}`} onClick={() => onSuggestion(item)}>Conferir</Button>
+                    </div>
+                    <p className="template-card__summary">{LAW_COMPETENCES.filter((entry) => item.competences.includes(entry.code)).map((entry) => entry.label).join(', ')} · {plural(item.tasks.length, 'tarefa', 'tarefas')}</p>
+                    <Chain tasks={item.tasks} />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
         </section>
       )}
     </>

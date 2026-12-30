@@ -2,3 +2,13 @@
 .task-table--comfortable th, .task-table--comfortable td { padding: 0 12px; }
 .task-table--comfortable thead th { height: 36px; }
 .task-table--comfortable tbody td { height: 48px; }
+
+/* Sugestões por etapa do rito: a vara criminal recebe mais de vinte, e a lista inteira aberta esconderia o resto da tela no celular. */
+.template-stage { margin-top: 10px; }
+.template-stage > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-sm); cursor: pointer; }
+.template-stage > summary h3 { flex: 1 1 auto; margin: 0; font-size: 15px; font-weight: 600; }
+.template-stage > summary::-webkit-details-marker { display: none; }
+.template-stage > summary::before { content: "›"; transition: transform var(--law-motion-duration-fast) ease; }
+.template-stage[open] > summary::before { transform: rotate(90deg); }
+.template-stage[open] > summary { margin-bottom: 10px; }
+@media (prefers-reduced-motion: reduce) { .template-stage > summary::before { transition: none; } }

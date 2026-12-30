@@ -9,10 +9,14 @@ export function competenceState(item: LawUnitCompetence): string {
   return item.status === 'removed' && item.since ? `Removida em ${formatCourtDate(item.since)}` : 'Não importada';
 }
 
+const SHOWN_SUGGESTIONS = 5;
+
 /** O que muda e o que não muda, em frases curtas, para quem vai confirmar. */
 export function impactLines(impact: LawCompetenceImpact, first = false, prescribing = false): string[] {
   const offered = joined(impact.offeredLists);
-  const suggested = joined(impact.suggestedTemplates);
+  // A vara criminal traz mais de vinte: a janela cita os primeiros, e a tela Modelos mostra todos, por etapa.
+  const names = impact.suggestedTemplates;
+  const suggested = names.length > SHOWN_SUGGESTIONS + 1 ? `${names.slice(0, SHOWN_SUGGESTIONS).join(', ')} e mais ${names.length - SHOWN_SUGGESTIONS}` : joined(names);
   if (impact.action === 'import') {
     return [
       impact.prescription === 'offered' && !prescribing ? 'A aba Imputações e o controle de prescrição passam a valer para todos os processos.' : '',
