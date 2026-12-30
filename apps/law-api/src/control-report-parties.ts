@@ -15,9 +15,9 @@ const address = (row: AddressRow) => [[row.street, row.number, row.complement, r
 export const PARTY_BREAK = '\n\n';
 /** O que falta no cadastro aparece como não informado, para a chefia notar na conferência. */
 export const partyText = (people: readonly Party[], role: string, indicted?: string): string => (people.length ? people.map((person) => [`${person.indicted && indicted ? indicted : role}: ${person.name}`, person.taxId ?? 'CPF não informado', person.phone ? `Telefone ${person.phone}` : 'Telefone não informado', person.address ?? 'Endereço não informado'].join('\n')).join(PARTY_BREAK) : 'Não vinculado ao processo');
-/** Quem são as pessoas, sem documento nem contatos, e quem já foi indiciada no inquérito, porque muda o nome mostrado. Só entra no resumo da relação, nunca no arquivo. */
+/** Quem são as pessoas, sem documento nem contatos, e quem já foi indiciada no inquérito ou é autora, porque muda o nome mostrado. Só entra no resumo da relação, nunca no arquivo. */
 export const partyNames = (people: readonly Party[], _role?: string, indicted?: string): string =>
-  people.map((person) => `${person.id} ${person.name}${person.indicted && indicted ? ` ${indicted}` : ''}`).join('\n');
+  people.map((person) => `${person.id} ${person.name}${person.indicted && indicted ? ` ${indicted}` : ''}${person.claimant ? ' autor' : ''}`).join('\n');
 
 /**
  * Réu e vítima de cada registro, na ordem dos registros. Se a pessoa do registro é ré ou vítima do processo, só ela entra naquela coluna: a relação não leva
@@ -41,12 +41,17 @@ export async function partiesOf(db: Pool | PoolConnection, scope: readonly [stri
   const byProcess = new Map<string, Link[]>();
   for (const link of links) byProcess.set(link.processId, [...(byProcess.get(link.processId) ?? []), link]);
   const chosen = records.map((record) => {
-    const of = (role: Link['role']) => {
-      const all = (byProcess.get(record.processId) ?? []).filter((link) => link.role === role);
+    const links = byProcess.get(record.processId) ?? [];
+    const of = (...roles: Link['role'][]) => {
+      const all = links.filter((link) => roles.includes(link.role));
       const own = all.filter((link) => link.personId === record.personId);
       return own.length ? own : all;
     };
-    return { accused: of('defendant'), victim: [...of('victim'), ...of('claimant')] };
+    // A coluna de quem pede leva um papel só: a pessoa do registro, seja qual for o dela, ou o autor, ou a vítima. Vínculo antigo de vítima em
+    // processo que passou a cível não aparece como autor.
+    const asking = links.some((link) => link.role !== 'defendant' && link.personId === record.personId) ? of('victim', 'claimant')
+      : links.some((link) => link.role === 'claimant') ? of('claimant') : of('victim');
+    return { accused: of('defendant'), victim: asking };
   });
   const people = [...new Set(chosen.flatMap((item) => [...item.accused, ...item.victim]).map((link) => link.personId))];
   const first = <T extends { personId: string }>(rows: readonly T[]) => { const map = new Map<string, T>(); for (const row of rows) if (!map.has(row.personId)) map.set(row.personId, row); return map; };
