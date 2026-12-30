@@ -9,7 +9,7 @@ import { calendarDayOf, countDeadline, loadUnitCalendar, type UnitScope } from '
  * (ADR-0004). O dia em que "o prazo corre" segue a política de suspensão de cada evento da Agenda; o fuso é o da unidade.
  *
  * - CPP_798: dias corridos a partir do início; o vencimento que cai em dia sem prazo passa ao próximo dia em que corre
- *   (CPP, art. 798, § 3º). É a regra de sempre do sistema e o padrão.
+ *   (CPP, art. 798, § 3º). O recesso registrado na Agenda suspende a contagem (art. 798-A); feriado, não. É a regra de sempre do sistema e o padrão.
  * - CPC_219: só os dias em que o prazo corre entram na conta (CPC, art. 219), sem o dia do começo (art. 224). O vencimento
  *   em dia de expediente reduzido passa ao próximo dia de expediente normal (art. 224, § 1º).
  *
@@ -47,7 +47,9 @@ export async function deadlineCalendar(db: Queryable, scope: UnitScope, start: D
 export class DeadlineEngine {
   constructor(private readonly db: Queryable) {}
 
-  async count(scope: UnitScope, start: Date, days: number, rule: DeadlineRule = DEFAULT_DEADLINE_RULE): Promise<Date> {
-    return countDeadline(await deadlineCalendar(this.db, scope, start, days), start, days, rule);
+  /** `runsInRecess`: o processo corre no recesso (`processRunsInRecess`). */
+  async count(scope: UnitScope, start: Date, days: number, rule: DeadlineRule = DEFAULT_DEADLINE_RULE, runsInRecess = false): Promise<Date> {
+    const calendar = await deadlineCalendar(this.db, scope, start, days);
+    return countDeadline(runsInRecess ? calendar.withoutRecess() : calendar, start, days, rule);
   }
 }

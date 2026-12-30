@@ -188,6 +188,28 @@ test('loads the national holidays of the year for review, with the recess unchec
   expect(posts.map((call) => (call.body as { description: string }).description)).not.toContain('Recesso forense');
 });
 
+test('loads the recess and the days with office hours and suspended deadlines, and says what each one does', async ({ page }) => {
+  const calls = await mockApi(page, replies(manager));
+  await page.goto('/sistema/agenda');
+  await page.getByRole('button', { name: 'Carregar feriados nacionais' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Carregar feriados nacionais' });
+  await dialog.getByRole('checkbox', { name: /Recesso forense/ }).check();
+  await dialog.getByRole('checkbox', { name: /Prazos suspensos, com expediente.*com expediente/ }).check();
+  await dialog.getByRole('button', { name: /^Salvar \d+ feriados$/ }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'feriados salvos e auditados' })).toBeVisible();
+  const recesses = calls.filter((call) => call.key === 'POST /agenda/events').map((call) => call.body as { kind: string }).filter((body) => body.kind === 'recess');
+  expect(recesses).toEqual([
+    { startsOn: '2026-12-20', endsOn: '2027-01-06', kind: 'recess', description: 'Recesso forense', coverage: 'full' },
+    { startsOn: '2027-01-07', endsOn: '2027-01-20', kind: 'recess', description: 'Prazos suspensos, com expediente', coverage: 'half', suspendsDeadlines: true },
+  ]);
+
+  await page.getByRole('button', { name: 'Novo evento' }).click();
+  const form = page.getByRole('dialog', { name: 'Novo evento' });
+  await expect(form.getByText('só o Recesso interrompe a contagem')).toBeVisible();
+  await form.getByLabel('Tipo').selectOption('recess');
+  await expect(form.getByText('interrompe a contagem, também em dias corridos')).toBeVisible();
+});
+
 const pending = { id: 'r1', subject: 'maria', displayName: 'Maria Sintética', startsOn: '2026-12-21', endsOn: '2026-12-23', kind: 'vacation', reason: 'Motivo do pedido', note: null, status: 'pending', absenceId: null, createdAt: '2026-12-10T12:00:00.000Z' };
 
 test('lets a reader request their own absence and follow the answer', async ({ page }) => {

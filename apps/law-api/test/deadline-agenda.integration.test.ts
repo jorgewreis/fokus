@@ -2,8 +2,11 @@ import type { LawSession } from '@fokus/auth';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AgendaService } from '../src/agenda.js';
+import { CustodyService } from '../src/custodies.js';
 import { createLawDatabase } from '../src/database.js';
 import { ExpeditionService } from '../src/expeditions.js';
+import { PeopleService } from '../src/people.js';
+import { ProcessPeopleService } from '../src/process-people.js';
 import { ProcessService } from '../src/processes.js';
 import { TaskModelService } from '../src/task-models.js';
 import { CALENDAR_SUBJECT, DeadlineAdjuster, calendarDayOf } from '../src/unit-calendar.js';
@@ -73,5 +76,43 @@ integration('the agenda moves the deadlines of the open tasks', { timeout: 30_00
     // A previsão mostrada antes de criar é a data que a criação grava, com o recesso e a regra de cada modelo.
     const forecast = async (dueInDays: number, deadlineRule?: 'CPP_798' | 'CPC_219') => calendarDayOf((await expeditions.forecast(lead, 'lead', new Date(), [{ dueInDays, deadlineRule }])).dues[0]!);
     expect({ Corridos: await forecast(6, 'CPP_798'), 'Úteis': await forecast(5, 'CPC_219'), 'Sem modelo': await forecast(6) }).toEqual(created);
+  });
+
+  it('suspends the running days in the recess, except in the process whose deadline runs through it', async () => {
+    const processes = new ProcessService(pool); const people = new PeopleService(pool, 'segredo-sintetico-de-teste-com-32-bytes');
+    const links = new ProcessPeopleService(pool); const custodies = new CustodyService(pool);
+    const other = syntheticCnj('9700302');
+    const process = (await processes.createOrReuse(lead, 'lead', { cnj: other, confidentialityLevel: 0 })).process;
+    const model = (await models.list(lead, space)).find((item) => item.name === 'Corridos')!;
+    const task = await expeditions.createStandaloneTask(lead, 'lead', space, { processCnj: other, taskModelId: model.id });
+    const due = async () => calendarDayOf(new Date((await pool.execute<RowDataPacket[]>('SELECT due_at AS dueAt FROM law_work_items WHERE work_item_id = ?', [task.id]))[0][0]!.dueAt));
+    const forecast = async () => calendarDayOf((await expeditions.forecast(lead, 'lead', new Date(), [{ dueInDays: 6, deadlineRule: 'CPP_798' }], other)).dues[0]!);
+    // Recesso de hoje a 20 dias: os seis dias começam depois dele.
+    const suspended = await due();
+    expect(suspended >= day(26)).toBe(true);
+    expect(await forecast()).toBe(suspended);
+    const running = async () => { const at = await due(); expect(at < day(20)).toBe(true); expect(at >= day(6)).toBe(true); expect(await forecast()).toBe(at); };
+
+    expect(await processes.update(lead, 'lead', other, { deadlinesRunInRecess: true })).toMatchObject({ deadlinesRunInRecess: true });
+    await running();
+    expect(await processes.update(lead, 'lead', other, { deadlinesRunInRecess: false })).toMatchObject({ deadlinesRunInRecess: false });
+    expect(await due()).toBe(suspended);
+    await processes.update(lead, 'lead', other, { legalPriorities: ['domestic_violence'] });
+    await running();
+    await processes.update(lead, 'lead', other, { legalPriorities: ['elderly'] });
+    expect(await due()).toBe(suspended);
+
+    // A prisão registrada na aba Pessoas basta, e a soltura volta a suspender.
+    const person = await people.create(lead, { fullName: 'Preso Sintético do Recesso', documents: [{ type: 'cpf', number: '11144477735' }] });
+    await links.link(lead, process.id, { personId: person.id, role: 'defendant' });
+    expect(await due()).toBe(suspended);
+    await custodies.create(lead, process.id, person.id, { origin: 'process', type: 'preventive', startedOn: day(0) });
+    const active = (await custodies.read(lead, 'lead', process.id, person.id)).custodies.find((item) => !item.endedOn)!;
+    await running();
+    await custodies.end(lead, process.id, person.id, active.id, { endedOn: day(0), reason: 'release' });
+    expect(await due()).toBe(suspended);
+    const [audits] = await pool.execute<RowDataPacket[]>(`SELECT DISTINCT JSON_UNQUOTE(JSON_EXTRACT(event_data, '$.reason')) AS reason FROM law_audit_events
+      WHERE resource_id = ? AND actor_subject = ?`, [task.id, CALENDAR_SUBJECT]);
+    expect(audits).toEqual([{ reason: 'process_recess' }]);
   });
 });

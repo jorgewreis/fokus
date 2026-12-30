@@ -7,13 +7,13 @@ import { lawQuery } from '../../lib/law-query';
 import { daysLabel } from '../templates/template-versions';
 import { useNow } from './use-now';
 
-/** `cnj` só importa na contagem conforme a competência: é a do processo que decide. */
+/** O processo decide a contagem conforme a competência e se o prazo corre no recesso. */
 export type DueTerm = { days: number; rule?: LawTaskDeadlineRule; cnj?: string };
 /** `rule` é a regra que o servidor aplicou. */
 export type DueForecast = { date: string | null; text: string; rule?: LawDeadlineRule };
 
 const DEFAULT_RULE = 'CPP_798';
-const keyOf = ({ days, rule, cnj }: DueTerm) => `days=${days}&rule=${rule ?? DEFAULT_RULE}${rule === 'COMPETENCE' && cnj && isValidCnjNumber(cnj.trim()) ? `&cnj=${encodeURIComponent(cnj.trim())}` : ''}`;
+const keyOf = ({ days, rule, cnj }: DueTerm) => `days=${days}&rule=${rule ?? DEFAULT_RULE}${cnj && isValidCnjNumber(cnj.trim()) ? `&cnj=${encodeURIComponent(cnj.trim())}` : ''}`;
 
 /** O que a tela diz de uma previsão. Sem a resposta do servidor, só a quantidade de dias: nunca uma data que a Agenda desmentiria. */
 export function forecastText(term: DueTerm, dueAt: string | undefined, failed: boolean): DueForecast {

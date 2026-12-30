@@ -58,6 +58,34 @@ describe('contagem de prazos: tabela das duas regras (REI-841)', () => {
     expect(countDeadline(calendar, at10(start), days, rule).toISOString()).toBe(at10(due).toISOString());
   });
 
+  describe('recesso registrado como Recesso (CPP, art. 798-A)', () => {
+    const recess = new UnitCalendar([...lawNationalHolidays(2026), full('2026-12-08')], 'America/Bahia');
+    const suspended: Array<[string, 'CPP_798' | 'CPC_219', string, number, string, string]> = [
+      // regra, início, dias, vencimento, vencimento de quem corre no recesso
+      ['conta quatro dias antes e seis depois', 'CPP_798', '2026-12-15', 10, '2027-01-26', '2026-12-28'],
+      ['começa dentro do recesso', 'CPP_798', '2026-12-28', 5, '2027-01-25', '2027-01-04'],
+      ['atravessa e termina no fim de semana', 'CPP_798', '2026-12-17', 5, '2027-01-25', '2026-12-22'],
+      ['termina no sábado, véspera do recesso', 'CPP_798', '2026-12-16', 3, '2027-01-21', '2026-12-21'],
+      ['feriado no meio não interrompe', 'CPP_798', '2026-12-04', 10, '2026-12-14', '2026-12-14'],
+      ['dias úteis', 'CPC_219', '2026-12-15', 10, '2027-01-29', '2026-12-30'],
+    ];
+    it.each(suspended)('%s (%s)', (_label, rule, start, days, due, running) => {
+      expect(countDeadline(recess, at10(start), days, rule).toISOString()).toBe(at10(due).toISOString());
+      expect(countDeadline(recess.withoutRecess(), at10(start), days, rule).toISOString()).toBe(at10(running).toISOString());
+    });
+
+    it('com expediente de 7 a 20 de janeiro, o dia é útil e o prazo não corre', () => {
+      expect([recess.isBusinessDay('2027-01-11'), recess.isDeadlineDay('2027-01-11'), recess.isReducedDay('2027-01-11')]).toEqual([true, false, false]);
+      expect([recess.isBusinessDay('2027-01-05'), recess.isRecessDay('2026-12-08')]).toEqual([false, false]);
+    });
+
+    it('recesso em que os prazos correm não suspende nada', () => {
+      const running = new UnitCalendar([{ ...full('2026-12-20', '2027-01-06', false), kind: 'recess' }], 'America/Bahia');
+      expect(countDeadline(running, at10('2026-12-15'), 10).toISOString()).toBe(at10('2026-12-25').toISOString());
+      expect(running.withoutRecess()).toBe(running);
+    });
+  });
+
   it('o CPP, art. 798, continua igual ao ajuste de sempre (dias corridos + próximo dia útil)', () => {
     const start = at10('2026-12-15');
     expect(countDeadline(calendar, start, 10, 'CPP_798').toISOString()).toBe(at10('2027-01-21').toISOString());
