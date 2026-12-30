@@ -1,5 +1,5 @@
 import type { LawSession } from '@fokus/auth';
-import { LAW_CLASS_COMPETENCES, LAW_COMPETENCE_CODES, LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, LAW_DEADLINE_RULES, LAW_LEGAL_PRIORITY_CODES, LAW_MODULE_MANIFEST, LAW_PROCESS_PERSON_ROLES, LAW_ROLE_CATALOG, LAW_TEMPLATE_SUGGESTIONS, lawTemplateSuggestions, lawCompetenceForClass, lawCompetenceOffers, lawProfileMayHold, lawRoleLabel, lawRoleLabelsForClass, type LawRoleCode } from '@fokus/contracts';
+import { LAW_CLASS_COMPETENCES, LAW_COMPETENCE_CODES, LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, LAW_DEADLINE_RULES, LAW_LEGAL_PRIORITY_CODES, LAW_MODULE_MANIFEST, LAW_PROCESS_PERSON_ROLES, LAW_ROLE_CATALOG, LAW_TEMPLATE_SUGGESTIONS, lawSuggestionCovered, lawTemplateSuggestions, lawCompetenceForClass, lawCompetenceOffers, lawProfileMayHold, lawRoleLabel, lawRoleLabelsForClass, type LawRoleCode } from '@fokus/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'mysql2/promise';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -27,14 +27,21 @@ describe('catálogo de competências', () => {
     expect(new Set(LAW_COMPETENCES.map((entry) => entry.code)).size).toBe(LAW_COMPETENCES.length);
   });
 
-  it('toda competência importável, fora a criminal, traz sugestões de expedição que a API aceita', () => {
-    for (const entry of LAW_COMPETENCES.filter((item) => item.stage === 'available' && item.code !== 'criminal')) expect(lawTemplateSuggestions([entry.code]).length, entry.code).toBeGreaterThan(0);
-    expect(lawTemplateSuggestions(['criminal'])).toEqual([]);
+  it('toda competência importável traz sugestões de expedição que a API aceita', () => {
+    for (const entry of LAW_COMPETENCES.filter((item) => item.stage === 'available')) expect(lawTemplateSuggestions([entry.code]).length, entry.code).toBeGreaterThan(0);
     expect(new Set(LAW_TEMPLATE_SUGGESTIONS.map((item) => item.key)).size).toBe(LAW_TEMPLATE_SUGGESTIONS.length);
-    for (const { key, name, tasks } of LAW_TEMPLATE_SUGGESTIONS) {
+    for (const { key, name, tasks, questions } of LAW_TEMPLATE_SUGGESTIONS) {
       expect(key).toMatch(/^[a-z0-9_]{3,60}$/);
-      expect(() => validateExpeditionTemplateInput({ name, tasks, suggestion: key })).not.toThrow();
+      expect(() => validateExpeditionTemplateInput({ name, tasks, questions, suggestion: key })).not.toThrow();
     }
+  });
+
+  it('a vara que já tem o modelo, com o nome dela, não recebe a sugestão', () => {
+    const [edital] = LAW_TEMPLATE_SUGGESTIONS.filter((item) => item.key === 'criminal_edital');
+    expect([['Publicar Edital '], ['PUBLICAÇÃO DE EDITAL'], ['Edital'], []].map((names) => lawSuggestionCovered(edital!, names))).toEqual([true, true, false, false]);
+    // Os oito modelos da 1ª Vara cobrem todas as da vara criminal: nada é oferecido em dobro a quem as inspirou.
+    const own = ['Audiência de Custódia', 'Baixa Cedep', 'Carta Expedida', 'Carta Recebida', 'Concessão de Medidas Protetivas', 'Condenação TRE', 'Intimação Sentença', 'Publicar Edital'];
+    expect(lawTemplateSuggestions(['criminal']).filter((item) => !lawSuggestionCovered(item, own))).toEqual([]);
   });
 
   it('o prazo do Juizado Especial Criminal corre em dias corridos, e o do cível em dias úteis', () => {
@@ -94,7 +101,7 @@ describe('competência sugerida pela classe', () => {
 describe('competências da unidade', () => {
   let app: FastifyInstance | undefined;
   afterEach(async () => { await app?.close(); app = undefined; });
-  const build = async (permissions: AuthorizationSnapshot['permissions'], { stored = rows as object[], charged = 0, role = 'lead' as LawRoleCode } = {}) => {
+  const build = async (permissions: AuthorizationSnapshot['permissions'], { stored = rows as object[], charged = 0, templates = [] as object[], drafts = [] as object[], role = 'lead' as LawRoleCode, spaces = [{ id: 'space-1' }] as object[] } = {}) => {
     app = buildRouteTestApp({ session, authorization: syntheticAuthorization(permissions, { role, roles: [role], moduleEnabled: true }) });
     const calls: Array<{ sql: string; values: unknown[] }> = [];
     const execute = async (sql: string, values: unknown[] = []) => {
@@ -102,6 +109,9 @@ describe('competências da unidade', () => {
       if (/^\s*(INSERT|UPDATE|DELETE)/.test(sql)) return [{ affectedRows: 1 }, []];
       if (sql.includes('FROM law_unit_competences')) return [stored, []];
       if (sql.includes('FROM law_process_charges')) return [[{ total: charged }], []];
+      if (sql.includes('FROM law_work_spaces')) return [spaces, []];
+      if (sql.includes('FROM law_expedition_template_drafts')) return [drafts, []];
+      if (sql.includes('FROM law_expedition_templates')) return [templates, []];
       if (sql.includes('FROM law_control_lists')) return [[{ name: 'Réus presos' }], []];
       return [[{ 1: 1 }], []];
     };
@@ -159,11 +169,24 @@ describe('competências da unidade', () => {
     const url = '/unit/competences/criminal/impact?action=remove';
     const lead = await build(['process.read', 'unit.competences.manage'], { charged: 4 });
     expect((await lead.app.inject({ method: 'GET', url })).json()).toEqual({ code: 'criminal', action: 'remove', prescription: 'kept', chargedProcesses: 4,
-      lists: ['Réus presos'], offeredLists: ['Réus presos', 'Monitoramento eletrônico', 'Medidas protetivas', 'Transações penais em cumprimento', 'Suspensões condicionais do processo'], suggestedTemplates: [] });
+      lists: ['Réus presos'], offeredLists: ['Réus presos', 'Monitoramento eletrônico', 'Medidas protetivas', 'Transações penais em cumprimento', 'Suspensões condicionais do processo'],
+      suggestedTemplates: lawTemplateSuggestions(['criminal']).map((item) => item.name) });
     expect(lead.writes()).toEqual([]);
     const second = (await lead.app.inject({ method: 'GET', url: '/unit/competences/juizado_criminal/impact?action=import' })).json();
     expect([second.prescription, second.offeredLists, second.suggestedTemplates.length]).toEqual(['offered', [], 4]);
     await lead.app.close();
+    // A prévia promete só o que a tela Modelos vai mostrar: nem o modelo que a unidade já tem, nem a sugestão já usada.
+    const covered = await build(['process.read', 'unit.competences.manage'], { stored: [], templates: [{ name: 'Publicar Edital', suggestion: null }, { name: 'Custódia nossa', suggestion: 'criminal_custodia' }],
+      drafts: [{ suggestion: 'criminal_baixa' }, { suggestion: null }] });
+    const names = (await covered.app.inject({ method: 'GET', url: '/unit/competences/criminal/impact?action=import' })).json().suggestedTemplates;
+    expect(names).toHaveLength(5);
+    // Só o espaço que a tela Modelos abre: o modelo de outro não tira a sugestão de lá.
+    for (const table of ['law_expedition_templates', 'law_expedition_template_drafts']) expect(covered.calls.find((call) => call.sql.includes(`FROM ${table} WHERE`))!.values).toEqual(['org', 'unit', 'space-1']);
+    expect(names).not.toEqual(expect.arrayContaining(['Publicação de edital']));
+    await covered.app.close();
+    const closed = await build(['process.read', 'unit.competences.manage'], { stored: [], spaces: [] });
+    expect((await closed.app.inject({ method: 'GET', url: '/unit/competences/criminal/impact?action=import' })).json().suggestedTemplates).toEqual([]);
+    await closed.app.close();
     // A mesma resposta com e sem imputação, e sem consultar: nem a existência dela aparece para quem não lê todos os graus.
     for (const charged of [4, 0]) {
       const administrator = await build(['process.read', 'unit.competences.manage'], { charged, role: 'administrator' });

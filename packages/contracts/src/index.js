@@ -2449,11 +2449,19 @@ export function lawCompetenceDeadlineRule(competence, active) {
 
 /**
  * Modelos de expedição que cada competência sugere. São ponto de partida: só valem depois que a administração, a chefia ou a magistrada os
- * confere e publica. As tarefas são as do modelo genérico, com o mesmo nome em todos, para a unidade cadastrar cada uma só uma vez. Os prazos
- * internos são sugestão; os da lei estão em `note`, conferidos no texto do Planalto em 29/12/2026.
+ * confere e publica. A tarefa é citada pelo nome, sempre o mesmo, para a unidade cadastrar cada uma só uma vez. Os prazos internos são
+ * sugestão; os da lei estão em `note`, conferidos nos textos do Planalto em 29 e 30/12/2026.
+ *
+ * A tarefa é `[nome, dias, extra]`; em `extra`, `entry` e `conditions` são os do modelo de expedição, com perguntas e opções contadas a partir
+ * de 1. `covers` traz outros nomes com que uma unidade já pode ter o mesmo modelo: com um deles, a sugestão não aparece.
  */
-const suggested = (competences, key, name, note, tasks) => Object.freeze({ key, competences: Object.freeze(competences), name, note,
-  tasks: Object.freeze(tasks.map(([title, dueInDays]) => Object.freeze({ title, dueInDays }))) });
+const suggested = (competences, key, name, note, tasks, { questions = [], covers = [] } = {}) => Object.freeze({ key, competences: Object.freeze(competences), name, note,
+  tasks: Object.freeze(tasks.map(([title, dueInDays, extra = {}]) => Object.freeze({ title, dueInDays, ...extra }))),
+  questions: Object.freeze(questions.map(([text, options]) => Object.freeze({ text, options: Object.freeze(options) }))), covers: Object.freeze(covers) });
+const OPTIONAL = Object.freeze({ entry: 'optional' });
+/** Na mesma vez da anterior: quem tem prazo em horas não espera uma tarefa que não depende dela. */
+const TOGETHER = Object.freeze({ startsWithPrevious: true });
+const answered = (question, option) => Object.freeze({ entry: 'conditional', conditions: Object.freeze([Object.freeze({ question, option })]) });
 export const LAW_TEMPLATE_SUGGESTIONS = Object.freeze([
   suggested(['juizado_criminal'], 'jecrim_audiencia_preliminar', 'Intimação para audiência preliminar',
     'A intimação do autor do fato diz que ele deve comparecer com advogado e que, na falta, será designado defensor público (Lei 9.099/1995, art. 68).',
@@ -2467,8 +2475,43 @@ export const LAW_TEMPLATE_SUGGESTIONS = Object.freeze([
   suggested(['juizado_criminal'], 'jecrim_extincao', 'Extinção da punibilidade por cumprimento',
     'Começa depois da sentença. A apelação é de 10 dias, contados da ciência (Lei 9.099/1995, art. 82, § 1º).',
     [['Intimar da sentença', 5], ['Aguardar prazo de apelação', 10], ['Certificar trânsito em julgado', 2], ['Comunicar aos órgãos de identificação', 5], ['Arquivar', 2]]),
+  // Vara criminal: a estrutura vem dos modelos em uso na 1ª Vara Crime de Ilhéus, enviada por Jorge em 30/12/2026, sem os nomes de órgãos da Bahia.
+  suggested(['criminal'], 'criminal_custodia', 'Audiência de custódia',
+    'A audiência é feita em até 24 horas da prisão (CPP, art. 310). O sistema conta no mínimo 1 dia por tarefa: as que preparam a audiência precisam terminar antes disso, e as três primeiras são feitas ao mesmo tempo.',
+    [['Expedir certidão de antecedentes criminais', 1], ['Criar evento de auto de prisão em flagrante', 1, TOGETHER], ['Criar evento de audiência de custódia', 1, TOGETHER], ['Enviar documentos por e-mail', 1], ['Juntar termo de envio', 1]]),
+  suggested(['criminal'], 'criminal_protetivas', 'Concessão de medidas protetivas',
+    'O registro no banco de dados do CNJ é imediato, e a força policial pode ser requisitada a qualquer momento (Lei 11.340/2006, arts. 38-A e 22, § 3º). Pela urgência, mandados e ofícios são feitos ao mesmo tempo. Repita o ofício para cada órgão que recebe a decisão.',
+    [['Expedir mandado de medida protetiva de urgência', 1], ['Expedir mandado de intimação', 1, TOGETHER], ['Expedir ofício encaminhando decisão', 1, TOGETHER],
+      ['Expedir ofício solicitando efetivo policial', 1, { ...OPTIONAL, ...TOGETHER }], ['Expedir mandado de monitoramento eletrônico', 1, { ...OPTIONAL, ...TOGETHER }], ['Enviar informações à central de monitoração eletrônica', 1, OPTIONAL], ['Enviar decisão ao Cejusc', 2], ['Juntar termo de envio', 2],
+      ['Certificar cumprimento da medida protetiva', 5], ['Certificar cumprimento do monitoramento eletrônico', 5, OPTIONAL]]),
+  suggested(['criminal'], 'criminal_edital', 'Publicação de edital',
+    'O edital de citação tem prazo de 15 dias (CPP, art. 361). O de intimação da sentença, de 90 dias se a pena privativa de liberdade for de 1 ano ou mais, e de 60 dias nos outros casos (art. 392, § 1º).',
+    [['Expedir edital de citação', 5, answered(1, 1)], ['Expedir edital de intimação', 5, answered(1, 2)], ['Expedir edital de notificação', 5, answered(1, 3)],
+      ['Aguardar decurso do prazo de 15 dias', 15, answered(2, 1)], ['Aguardar decurso do prazo de 60 dias', 60, answered(2, 2)], ['Aguardar decurso do prazo de 90 dias', 90, answered(2, 3)], ['Certificar decurso do prazo', 2]],
+    { questions: [['Qual é o edital?', ['Citação', 'Intimação', 'Notificação']], ['Qual é o prazo do edital?', ['15 dias', '60 dias', '90 dias']]], covers: ['Publicar Edital'] }),
+  suggested(['criminal'], 'criminal_sentenca', 'Intimação da sentença',
+    'Marque a segunda intimação para a vítima, que deve ser comunicada da sentença (CPP, art. 201, § 2º). O réu e a defesa são intimados conforme o art. 392.',
+    [['Expedir mandado de intimação', 5], ['Expedir mandado de intimação', 5, OPTIONAL]], { covers: ['Intimação Sentença'] }),
+  suggested(['criminal'], 'criminal_condenacao', 'Comunicação da condenação',
+    'Começa depois do trânsito em julgado: a condenação suspende os direitos políticos enquanto durarem seus efeitos (Constituição, art. 15, III), e a comunicação à Justiça Eleitoral é feita pelo Infodip.',
+    [['Cadastrar condenação no Infodip', 5], ['Juntar termo de envio', 2], ['Expedir ofício informando condenação ao órgão de identificação', 5]], { covers: ['Condenação TRE'] }),
+  suggested(['criminal'], 'criminal_baixa', 'Baixa no órgão de identificação',
+    'Pede ao órgão estadual a baixa do registro, conforme a decisão que encerrou o processo ou a restrição. A lei não fixa prazo para o envio.',
+    [['Expedir ofício solicitando baixa ao órgão de identificação', 5], ['Enviar ofício por e-mail', 2], ['Juntar termo de envio', 2]], { covers: ['Baixa Cedep'] }),
+  suggested(['criminal'], 'criminal_carta_expedida', 'Carta precatória expedida',
+    'A precatória para ouvir testemunha tem prazo razoável, fixado pelo juiz, e não suspende a instrução (CPP, art. 222). Ajuste a espera ao prazo da carta.',
+    [['Expedir carta precatória', 5], ['Enviar carta precatória', 2], ['Juntar termo de envio', 2], ['Aguardar cumprimento pelo juízo deprecado', 60], ['Juntar carta precatória devolvida', 2]], { covers: ['Carta Expedida'] }),
+  suggested(['criminal'], 'criminal_carta_recebida', 'Carta precatória recebida',
+    'Se o oficial certificar que o réu se oculta para não ser citado, a carta é devolvida imediatamente (CPP, art. 355, § 2º). Marque o mandado que a carta pede.',
+    [['Expedir mandado de citação', 5, OPTIONAL], ['Expedir mandado de intimação', 5, OPTIONAL], ['Aguardar cumprimento pelo oficial de justiça', 30], ['Devolver carta precatória', 2], ['Juntar termo de envio', 2]], { covers: ['Carta Recebida'] }),
 ]);
 export const lawTemplateSuggestions = (active) => LAW_TEMPLATE_SUGGESTIONS.filter((item) => item.competences.some((code) => active.includes(code)));
+const plainName = (name) => name.trim().toLocaleLowerCase('pt-BR');
+/** A unidade já tem este modelo, com o nome da sugestão ou com outro conhecido? */
+export const lawSuggestionCovered = (suggestion, names) => {
+  const known = new Set([suggestion.name, ...suggestion.covers].map(plainName));
+  return names.some((name) => known.has(plainName(name)));
+};
 
 export const LAW_UNIT_COMPETENCE_STATUSES = Object.freeze(['active', 'removed', 'never']);
 /**
