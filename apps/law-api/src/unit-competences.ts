@@ -87,7 +87,8 @@ async function suggestionsOnlyIn(db: Queryable, tenant: Tenant, these: readonly 
   const scope = [tenant.organizationId, tenant.unitId];
   const [spaces] = await db.execute<Array<RowDataPacket & { id: string }>>(
     "SELECT space_id AS id FROM law_work_spaces WHERE organization_id = ? AND unit_id = ? AND status = 'active' ORDER BY name, space_id LIMIT 1", scope);
-  if (!spaces[0]) return own.map((item) => item.name);
+  // Sem espaço ativo, a tela Modelos não mostra sugestão alguma.
+  if (!spaces[0]) return [];
   scope.push(spaces[0].id);
   const [templates] = await db.execute<Array<RowDataPacket & { name: string; suggestion: string | null }>>(
     'SELECT name, suggestion_key AS suggestion FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ?', scope);
