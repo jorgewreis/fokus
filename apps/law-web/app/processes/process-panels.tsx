@@ -42,7 +42,7 @@ registerProcessPanel({
 // Com os próprios estilos, só para quem abre a aba.
 const ChargesBlock = dynamic(() => import('./charges-block').then((block) => block.ChargesBlock), { ssr: false });
 registerProcessPanel({
-  id: 'imputacoes', label: 'Imputações', order: 25, permission: 'person.read',
+  id: 'imputacoes', label: 'Imputações', order: 25, permission: 'person.read', prescription: true,
   Component: ({ item, canCreate }) => <ChargesBlock key={`q-${item.cnj}`} cnj={item.cnj} canEdit={canCreate} />,
 });
 registerProcessPanel({

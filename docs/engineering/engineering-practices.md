@@ -112,6 +112,16 @@ Manuais de aceitação descrevem pré-condições, perfil e permissões, massa s
 - **Recálculo.** Quando a Agenda muda (criar, alterar ou excluir evento) e todo dia às 00:05 do fuso da unidade, o `DeadlineAdjuster` reconta pela regra as tarefas abertas com origem e leva ao próximo dia em que o prazo corre as demais. Cada mudança é auditada como `work.task.updated`, com `reason: unit_calendar`, e avisa o responsável (`deadline_adjusted`). A mudança da Agenda também avisa os administradores (`calendar_changed`).
 - **Feriados nacionais.** O catálogo (`lawNationalHolidays`, fixos e móveis pela Páscoa) mora no contrato. A API o serve em `GET /agenda/holiday-catalog?year=AAAA` e a tela da Agenda usa o mesmo código. A importação para a unidade continua com revisão humana: o recesso e os pontos facultativos dependem do regimento do tribunal.
 
+## Competências da unidade
+
+- **Um módulo, vários complementos.** `LAW_COMPETENCES`, no contrato, diz o que cada competência traz (recursos, listas, papéis, prioridades e contagem de prazo). O que nenhuma cita é do modelo genérico. `lawCompetenceOffers` responde se um item está à disposição da unidade.
+- **Situação na unidade** (`unit-competences.ts`): `law_unit_competences` guarda `active` ou `removed`; a remoção não apaga a linha. `GET /unit/competences`, com `process.read`, devolve o catálogo inteiro. A migração 110 deu `criminal` a toda unidade que já existia.
+- **Importar e remover** (`unit.competences.manage`, só administração, chefia e magistrada, sem delegação): `GET /unit/competences/:code/impact` é a prévia; `POST .../import` e `.../remove` gravam sob `lockOrganizationUnit`, com auditoria, e repetir não grava. Competência `soon` recusa a importação (409 `competence_unavailable`).
+- **Remover só muda a oferta ao trabalho novo.** Lista, expedição, documento e imputação existentes não são tocados. `prescription` diz à tela `offered`, `kept` (há imputação antiga) ou `none`; o servidor recusa imputação em processo que não tem nenhuma (409 `competence_not_active`).
+- **Sigilo e concorrência.** `prescription` conta só os processos que a pessoa pode ver, e a prévia de quem não lê todos os graus é igual com ou sem imputação. A imputação nova pega `law_units ... FOR SHARE` antes de ler a competência, para esperar a remoção em andamento.
+- **A tela é permissiva.** `useUnitCompetences` sem resposta mostra tudo: esconder um prazo por falha de leitura seria pior que mostrar algo a mais.
+- **Unidade nova começa sem competência**; quem a cria no banco avisa a gestão para importar. Teste que cria imputação importa `criminal` antes.
+
 ## Alertas de processos
 
 - **Prazos** (`alert-limits.ts`): o catálogo e os padrões são `LAW_ALERT_LIMITS`, no contrato; a unidade grava em `law_unit_alert_limits` só o que difere do padrão. `GET/PUT /unit/alert-limits`, com `process.alerts.manage` (travada em Chefia e Magistrada). Prazo novo entra no catálogo, sem migração.

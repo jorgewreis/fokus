@@ -155,6 +155,8 @@ const PHRASES: Record<string, string> = {
   'unit.policy.penal_change_decided': 'decidiu sobre uma mudança em lei penal',
   'unit.policy.penal_watch_requested': 'pediu a leitura das leis penais no Planalto',
   'unit.policy.alert_limits_changed': 'alterou os prazos dos alertas de processos',
+  'unit.policy.competence_imported': 'importou uma competência para a unidade',
+  'unit.policy.competence_removed': 'removeu uma competência da unidade',
   'process.sector.moved': 'mudou o setor de um processo',
   'person.document.revealed': 'viu o documento completo de uma pessoa',
   'person.merged': 'unificou dois cadastros de uma pessoa',

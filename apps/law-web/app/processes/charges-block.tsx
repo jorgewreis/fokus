@@ -7,6 +7,7 @@ import { useState, type FormEvent } from 'react';
 import { formatCivilDay, todayInCourt } from '../../lib/dates';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey } from '../../lib/law-query';
+import { useUnitCompetences } from '../../lib/unit-competences';
 import { useLawSession } from '../session-context';
 import { ChargeDialog } from './charge-dialog';
 import { DoubleTag } from './double-tag';
@@ -21,6 +22,7 @@ type Open = { kind: 'charge'; person: Defendant; charge: LawCharge | null } | { 
 const failures: Record<string, string> = {
   defendant_not_found: 'Esta pessoa não é mais ré neste processo. Atualize a página.', charge_not_found: 'Esta imputação não existe mais. Atualize a página.',
   suspension_not_found: 'Esta suspensão não existe mais. Atualize a página.', charge_changed: 'Outra pessoa alterou esta imputação enquanto a tela estava aberta. Feche, confira o que mudou e refaça a sua alteração.',
+  competence_not_active: 'A unidade não usa mais uma competência com controle de prescrição. Atualize a página.',
   prescription_incomplete: 'Falta dado para fechar a conta: complete a imputação antes de conferir.',
   permission_denied: 'Seu perfil não permite esta alteração.',
 };
@@ -40,6 +42,7 @@ export function ChargesBlock({ cnj, canEdit }: { cnj: string; canEdit: boolean }
   const { authorization } = useLawSession();
   const canReview = authorization?.permissions.includes('process.prescription.review') ?? false;
   const query = useQuery({ ...lawQuery<LawProcessCharges>(path), staleTime: 0 });
+  const use = useUnitCompetences()?.prescription;
   const [open, setOpen] = useState<Open | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +66,9 @@ export function ChargesBlock({ cnj, canEdit }: { cnj: string; canEdit: boolean }
 
   if (!query.data) return <p className="pd-help" role={query.isError ? 'alert' : 'status'}>{query.isError ? 'Não foi possível carregar as imputações.' : 'Carregando as imputações…'}</p>;
   const { defendants } = query.data;
+  // Competência removida: o processo com imputação continua como estava, e o que não tem deixa de receber.
+  const closed = (use === 'kept' || use === 'none') && !defendants.some((person) => person.charges.length > 0);
+  if (closed) return <p className="pd-help">Esta unidade não usa mais uma competência com controle de prescrição. Quem já tem imputação registrada continua acompanhado.</p>;
   if (defendants.length === 0) return <p className="pd-help">Nenhum réu vinculado. Vincule o réu na aba Pessoas para registrar a imputação e acompanhar a prescrição.</p>;
   return (
     <>

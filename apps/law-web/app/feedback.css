@@ -14,4 +14,5 @@
 .confirm-dialog::backdrop { background: light-dark(#09132359, oklch(0.1 0.02 259.4 / 0.524)); }
 .confirm-dialog h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
 .confirm-dialog p { margin: 0; color: var(--law-ink-soft); font-size: 13px; line-height: 1.5; }
+.confirm-dialog p + p { margin-top: 10px; }
 .confirm-dialog__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }

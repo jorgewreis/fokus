@@ -133,6 +133,7 @@
                         "profiles.read",
                         "profiles.manage",
                         "unit.policies.manage",
+                        "unit.competences.manage",
                         "subscription.read",
                         "members.invite",
                         "substitutes.manage",
@@ -308,7 +309,7 @@
                 "properties": {
                   "overrides": {
                     "type": "array",
-                    "maxItems": 27,
+                    "maxItems": 28,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -341,6 +342,7 @@
                             "profiles.read",
                             "profiles.manage",
                             "unit.policies.manage",
+                            "unit.competences.manage",
                             "subscription.read",
                             "members.invite",
                             "substitutes.manage",
@@ -492,6 +494,7 @@
                         "profiles.read",
                         "profiles.manage",
                         "unit.policies.manage",
+                        "unit.competences.manage",
                         "subscription.read",
                         "members.invite",
                         "substitutes.manage",
@@ -46171,6 +46174,450 @@
                     },
                     "canManage": {
                       "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unit/competences": {
+      "get": {
+        "tags": [
+          "Unidade"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "competences",
+                    "canManage",
+                    "prescription"
+                  ],
+                  "properties": {
+                    "canManage": {
+                      "type": "boolean"
+                    },
+                    "prescription": {
+                      "type": "string",
+                      "enum": [
+                        "offered",
+                        "kept",
+                        "none"
+                      ]
+                    },
+                    "competences": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "code",
+                          "label",
+                          "stage",
+                          "status",
+                          "since"
+                        ],
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "criminal",
+                              "juizado_criminal",
+                              "juizado_civel",
+                              "civel",
+                              "familia",
+                              "fazenda_publica",
+                              "juizado_fazenda",
+                              "infancia"
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "stage": {
+                            "type": "string",
+                            "enum": [
+                              "available",
+                              "beta",
+                              "soon"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "active",
+                              "removed",
+                              "never"
+                            ]
+                          },
+                          "since": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unit/competences/{code}/impact": {
+      "get": {
+        "tags": [
+          "Unidade"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "import",
+                "remove"
+              ]
+            },
+            "in": "query",
+            "name": "action",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "criminal",
+                "juizado_criminal",
+                "juizado_civel",
+                "civel",
+                "familia",
+                "fazenda_publica",
+                "juizado_fazenda",
+                "infancia"
+              ]
+            },
+            "in": "path",
+            "name": "code",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "action",
+                    "prescription",
+                    "chargedProcesses",
+                    "lists",
+                    "offeredLists"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "criminal",
+                        "juizado_criminal",
+                        "juizado_civel",
+                        "civel",
+                        "familia",
+                        "fazenda_publica",
+                        "juizado_fazenda",
+                        "infancia"
+                      ]
+                    },
+                    "action": {
+                      "type": "string",
+                      "enum": [
+                        "import",
+                        "remove"
+                      ]
+                    },
+                    "prescription": {
+                      "type": "string",
+                      "enum": [
+                        "offered",
+                        "kept",
+                        "none"
+                      ]
+                    },
+                    "chargedProcesses": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "lists": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "offeredLists": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unit/competences/{code}/import": {
+      "post": {
+        "tags": [
+          "Unidade"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "criminal",
+                "juizado_criminal",
+                "juizado_civel",
+                "civel",
+                "familia",
+                "fazenda_publica",
+                "juizado_fazenda",
+                "infancia"
+              ]
+            },
+            "in": "path",
+            "name": "code",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "competences",
+                    "canManage",
+                    "prescription"
+                  ],
+                  "properties": {
+                    "canManage": {
+                      "type": "boolean"
+                    },
+                    "prescription": {
+                      "type": "string",
+                      "enum": [
+                        "offered",
+                        "kept",
+                        "none"
+                      ]
+                    },
+                    "competences": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "code",
+                          "label",
+                          "stage",
+                          "status",
+                          "since"
+                        ],
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "criminal",
+                              "juizado_criminal",
+                              "juizado_civel",
+                              "civel",
+                              "familia",
+                              "fazenda_publica",
+                              "juizado_fazenda",
+                              "infancia"
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "stage": {
+                            "type": "string",
+                            "enum": [
+                              "available",
+                              "beta",
+                              "soon"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "active",
+                              "removed",
+                              "never"
+                            ]
+                          },
+                          "since": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unit/competences/{code}/remove": {
+      "post": {
+        "tags": [
+          "Unidade"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "criminal",
+                "juizado_criminal",
+                "juizado_civel",
+                "civel",
+                "familia",
+                "fazenda_publica",
+                "juizado_fazenda",
+                "infancia"
+              ]
+            },
+            "in": "path",
+            "name": "code",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "competences",
+                    "canManage",
+                    "prescription"
+                  ],
+                  "properties": {
+                    "canManage": {
+                      "type": "boolean"
+                    },
+                    "prescription": {
+                      "type": "string",
+                      "enum": [
+                        "offered",
+                        "kept",
+                        "none"
+                      ]
+                    },
+                    "competences": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "code",
+                          "label",
+                          "stage",
+                          "status",
+                          "since"
+                        ],
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "criminal",
+                              "juizado_criminal",
+                              "juizado_civel",
+                              "civel",
+                              "familia",
+                              "fazenda_publica",
+                              "juizado_fazenda",
+                              "infancia"
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "stage": {
+                            "type": "string",
+                            "enum": [
+                              "available",
+                              "beta",
+                              "soon"
+                            ]
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "active",
+                              "removed",
+                              "never"
+                            ]
+                          },
+                          "since": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
                     }
                   }
                 }

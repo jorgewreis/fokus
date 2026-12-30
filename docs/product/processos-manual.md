@@ -35,6 +35,8 @@ O card tem as abas **Dados**, **Pessoas** e **Tarefas**, que carregam ao abrir (
 - **Consultas externas:** mostram a fonte (por exemplo, DataJud), a data da consulta, o selo **Novidade** quando há movimentação nova, e a **política de reconsulta** (próxima janela, fila aguardando o worker, ou desligada por sigilo ≥ 1 / situação arquivada), alinhada a Sistema › Integrações. A hora dos andamentos do DataJud é a do tribunal, lida no fuso da unidade; o andamento que a fonte envia sem hora mostra só o dia.
 
 ### Imputações
+Faz parte da competência **Vara Criminal** (manual de Gestão do Sistema, Unidade). Sem ela, só o processo que já tem imputação mostra a prescrição, e a aba some quando a unidade não tem nenhuma.
+
 Aparece para quem lê Pessoas (`person.read`). Cada réu tem uma lista própria, e cada crime é um registro, porque a prescrição corre em separado para cada um (Código Penal, art. 119).
 
 - **Crime:** a busca aceita nome, artigo ou número da lei ("roubo", "157", "11.343"), ou a lei inteira, dispositivo a dispositivo. A pena é a da data do fato; a lei posterior só entra quando a pena máxima é menor. O que não está no catálogo é digitado, com a pena máxima, e volta como sugestão nas próximas buscas.

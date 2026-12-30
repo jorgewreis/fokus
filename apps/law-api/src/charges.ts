@@ -17,6 +17,7 @@ import { lawContext } from './permission-gate.js';
 import { idlesOf } from './processes.js';
 import { likeContains } from './sql-like.js';
 import { unitToday } from './unit-calendar.js';
+import { acceptsNewCharge } from './unit-competences.js';
 
 /** Imputações do réu, com a denúncia, a sentença e a prescrição (Jorge, 28/12/2026). */
 export class ChargeDefendantNotFoundError extends Error {}
@@ -27,6 +28,8 @@ export class ChargeDataError extends Error { constructor(readonly fields: readon
 export class ChargeReviewIncompleteError extends Error {}
 /** Outra pessoa gravou depois que a tela foi lida: gravar por cima apagaria o que ela registrou. */
 export class ChargeChangedError extends Error {}
+/** A unidade não usa competência com prescrição, e o processo ainda não tem imputação. */
+export class ChargeCompetenceError extends Error {}
 
 const clean = (value: string | null) => value?.trim().replace(/\s+/g, ' ') || null;
 
@@ -99,6 +102,7 @@ export class ChargeService {
 
   async create(session: LawSession, processId: string, { personId, charge: input }: LawChargeCreate): Promise<void> {
     await this.change(session, processId, async (connection, today) => {
+      if (!await acceptsNewCharge(connection, session.tenant, processId)) throw new ChargeCompetenceError();
       await this.defendant(connection, session, processId, personId);
       const { find } = await unitCatalog(connection, session.tenant);
       const charge = checkedCharge(input, today, find);
@@ -235,7 +239,7 @@ export class ChargeService {
 
 const chargeErrors: readonly DomainErrorMapping[] = [
   [ChargeDefendantNotFoundError, 404, 'defendant_not_found'], [ChargeNotFoundError, 404, 'charge_not_found'], [ChargeSuspensionNotFoundError, 404, 'suspension_not_found'],
-  [ChargeChangedError, 409, 'charge_changed'], [ChargeReviewIncompleteError, 409, 'prescription_incomplete'],
+  [ChargeChangedError, 409, 'charge_changed'], [ChargeReviewIncompleteError, 409, 'prescription_incomplete'], [ChargeCompetenceError, 409, 'competence_not_active'],
   [ChargeDataError, (error) => ({ statusCode: 422, body: { error: 'invalid_charge', fields: [...(error as ChargeDataError).fields] } })],
 ];
 
