@@ -208,23 +208,27 @@ export class PeopleTransferService {
     this.protector = new PersonDocumentProtector(secret);
   }
 
-  /** O que aconteceria com cada linha, sem gravar nada. */
-  async preview(session: LawSession, content: string, today: string): Promise<LawPeopleImportPreview> {
+  /**
+   * O que aconteceria com cada linha, sem gravar nada. O CPF ou CNPJ de quem tem sigilo acima do perfil não é apontado aqui: a conferência
+   * não deixa registro e serviria para sondar documentos. A importação, auditada, recusa a linha, como o cadastro à mão.
+   */
+  async preview(session: LawSession, role: LawRole, content: string, today: string): Promise<LawPeopleImportPreview> {
     const { people, ignoredColumns } = readPeopleFile(content, today);
-    const rows = (await this.classify(session, people)).map((entry) => entry.row);
+    const rows = (await this.classify(session, role, people)).map((entry) => entry.row);
     const counts = Object.fromEntries(LAW_PEOPLE_IMPORT_STATUSES.map((status) => [status, rows.filter((row) => row.status === status).length]));
     return { rows, counts: counts as LawPeopleImportPreview['counts'], ignoredColumns };
   }
 
-  private async classify(session: LawSession, people: readonly ParsedPerson[]): Promise<Array<{ person: ParsedPerson; row: LawPeopleImportRow }>> {
+  private async classify(session: LawSession, role: LawRole, people: readonly ParsedPerson[]): Promise<Array<{ person: ParsedPerson; row: LawPeopleImportRow }>> {
     const tenant = [session.tenant.organizationId, session.tenant.unitId];
     const hmacOf = (document: TaxId) => this.protector.taxIdHmac(document.type, document.number);
     const hmacs = [...new Set(people.flatMap((person) => taxIdsOf(person).map(hmacOf)))];
     const registered = new Set<string>();
     if (hmacs.length) {
-      const [rows] = await this.pool.execute<Array<RowDataPacket & { hmac: string }>>(`SELECT tax_id_hmac AS hmac FROM law_person_documents
-        WHERE organization_id = ? AND unit_id = ? AND tax_id_hmac IN (${hmacs.map(() => '?').join(', ')})`, [...tenant, ...hmacs]);
-      for (const row of rows) registered.add(row.hmac);
+      const [rows] = await this.pool.execute<Array<RowDataPacket & { hmac: string; level: number }>>(`SELECT d.tax_id_hmac AS hmac, p.confidentiality_level AS level
+        FROM law_person_documents d JOIN law_people p ON p.organization_id = d.organization_id AND p.unit_id = d.unit_id AND p.person_id = d.person_id
+        WHERE d.organization_id = ? AND d.unit_id = ? AND d.tax_id_hmac IN (${hmacs.map(() => '?').join(', ')})`, [...tenant, ...hmacs]);
+      for (const row of rows) if (canReadPersonData(Number(row.level), role)) registered.add(row.hmac);
     }
     // Os nomes vão ao banco e voltam comparados por ele: a collation ignora acento e caixa, como no cadastro.
     const named = people.filter((person) => person.problems.length === 0);
@@ -257,7 +261,7 @@ export class PeopleTransferService {
     const confirmed = new Set(input.confirmedLines ?? []);
     const left: LawPeopleImportRow[] = [];
     let created = 0;
-    const entries = await this.classify(session, readPeopleFile(input.content, today).people);
+    const entries = await this.classify(session, role, readPeopleFile(input.content, today).people);
     for (const { person, row } of entries) {
       if (row.status !== 'ready' && !(row.status === 'same_name' && confirmed.has(row.line))) { left.push(row); continue; }
       try {
@@ -365,8 +369,8 @@ export function registerPeopleTransferRoutes(app: FastifyInstance, pool: Pool, s
     bodyLimit: IMPORT_BODY_LIMIT_BYTES,
     config: { permission: 'person.manage' },
   }, async (request) => {
-    const { session } = lawContext(request);
-    return transfer.preview(session, request.body.content, await today(session));
+    const { session, authorization } = lawContext(request);
+    return transfer.preview(session, authorization.role, request.body.content, await today(session));
   });
 
   app.post<{ Body: LawPeopleImportInput }>('/people/import', {
