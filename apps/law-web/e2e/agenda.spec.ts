@@ -45,12 +45,12 @@ test('lets a reader consult the month without the type or the reason of an absen
   expect(calls.filter((call) => !call.key.startsWith('GET '))).toEqual([]);
 });
 
-test('tells a reader when the deadlines run on a closed day, and when they stop on a working one', async ({ page }) => {
+test('tells a reader when a closed day does not suspend the deadlines, and when a working one does', async ({ page }) => {
   await mockApi(page, replies(reader, { events: [{ ...holiday, suspendsDeadlines: false },
     { ...holiday, id: 'e2', kind: 'recess', startsOn: '2026-12-15', endsOn: '2026-12-15', description: 'Suspensão sintética', coverage: 'half', suspendsDeadlines: true }] }));
   await page.goto('/sistema/agenda');
-  await page.getByRole('button', { name: 'Feriado sintético (os prazos correm)' }).click();
-  await expect(page.getByRole('dialog', { name: 'Feriado sintético' })).toContainText('sem expediente, mas os prazos correm');
+  await page.getByRole('button', { name: 'Feriado sintético (não suspende prazos)' }).click();
+  await expect(page.getByRole('dialog', { name: 'Feriado sintético' })).toContainText('sem expediente, mas não suspende os prazos');
   await page.getByRole('button', { name: 'Fechar' }).click();
   await page.getByRole('button', { name: 'Suspensão sintética (com expediente)' }).click();
   await expect(page.getByRole('dialog', { name: 'Suspensão sintética' })).toContainText('com expediente, prazos suspensos');
