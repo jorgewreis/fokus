@@ -22,7 +22,7 @@ if journalctl -b -1 -n 1 --no-pager >/dev/null 2>&1; then
   journalctl -b -1 --no-pager -o short-iso -n 4000 2>/dev/null | grep -iE 'systemd-logind.*(reboot|power)|Reached target.*(Reboot|Shutdown)|systemd-shutdown|The system will reboot|unattended' | sed -E 's/([0-9]{1,3}\.){3}[0-9]{1,3}/x.x.x.x/g' | cut -c1-200 | tail -8
 else echo '  registro do sistema sem acesso para esta conta'; fi
 section 'Atualizações dos últimos dias'
-grep -hE '^(Start-Date|Commandline|Upgrade|Install)' /var/log/apt/history.log 2>/dev/null | cut -c1-260 | tail -16 || true
+grep -hE '^(Start-Date|Upgrade|Install)' /var/log/apt/history.log 2>/dev/null | cut -c1-260 | tail -16 || true
 section 'Memória, carga e disco'
 free -m | sed 's/^/  /'
 echo "  carga: $(cut -d' ' -f1-3 /proc/loadavg), $(nproc) processador(es)"
@@ -33,8 +33,8 @@ section 'Maiores programas em memória'
 ps -eo rss=,comm= --sort=-rss | awk '{ m[$2] += $1; n[$2]++ } END { for (k in m) printf "  %6d MB  %s (%d)\n", m[k] / 1024, k, n[k] }' | sort -rn | head -14
 section 'Serviços'
 for unit in nginx mysql php8.5-fpm redis-server cron wg-quick@wg0 ufw; do printf '  %-14s %s, no arranque: %s\n' "$unit" "$(systemctl is-active "$unit" 2>/dev/null)" "$(systemctl is-enabled "$unit" 2>/dev/null)"; done
-systemctl list-units --type=service --state=active --no-legend --plain 2>/dev/null | awk '$1 ~ /pm2/ { print "  " $1 " " $3 }'
-systemctl --failed --no-legend --plain 2>/dev/null | awk '{ print "  com falha: " $1 }'
+systemctl list-units --all --type=service --no-legend --plain 2>/dev/null | awk '$1 ~ /pm2/ { total++; if ($4 == "running" || $4 == "exited") up++ } END { printf "  pm2: %d de %d no ar\n", up, total }'
+systemctl --failed --no-legend --plain 2>/dev/null | awk '{ n++ } END { printf "  serviços com falha: %d\n", n }'
 section 'Leitura dos arquivos da versão'
 release="$(readlink -f "$base/current")"
 if [ -d "$release" ]; then
