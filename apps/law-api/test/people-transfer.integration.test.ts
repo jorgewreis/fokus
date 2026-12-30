@@ -15,7 +15,7 @@ if (enabled && (process.env.LAW_DATABASE_HOST !== '127.0.0.1'
   throw new Error('People transfer integration requires the isolated official MySQL runner.');
 }
 const integration = enabled ? describe : describe.skip;
-const SECRET = 'synthetic-person-secret-with-at-least-32-bytes';
+const SECRET = 'synthetic-person-key-'.padEnd(48, 'x');
 const CPF = '52998224725';
 const OTHER_CPF = '11144477735';
 const CNPJ = '11222333000181';
