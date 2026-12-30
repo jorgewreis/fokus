@@ -1933,7 +1933,7 @@ const personDataProperties = {
 export const LAW_PERSON_LABEL_MAX_LENGTH = 60;
 export const LAW_PROFESSION_SUGGESTIONS = Object.freeze(['Advogado(a)', 'Defensor(a) público(a)', 'Médico(a)', 'Perito(a)', 'Policial civil', 'Policial militar',
   'Promotor(a) de justiça', 'Servidor(a) público(a)']);
-const personLabelsSchema = { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: { type: 'string', minLength: 1, maxLength: LAW_PERSON_LABEL_MAX_LENGTH, pattern: '\\S' } };
+const personLabelsSchema = { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: { type: 'string', minLength: 1, maxLength: LAW_PERSON_LABEL_MAX_LENGTH, pattern: '^[^|]*[^|\\s][^|]*$' } };
 const personLabelProperties = { professions: personLabelsSchema, tags: personLabelsSchema };
 export const lawPersonLabelsSchema = {
   type: 'object', additionalProperties: false, required: ['professions', 'tags'],
@@ -2256,7 +2256,8 @@ function whatsappsPrimaryValid(channels) {
   return !Array.isArray(channels) || channels.filter((channel) => channel.primary === true).length <= 1;
 }
 
-const isLawPersonLabel = (value) => nonEmptyString(value, LAW_PERSON_LABEL_MAX_LENGTH);
+/** A barra vertical separa os nomes na planilha, então não cabe em um deles. */
+const isLawPersonLabel = (value) => nonEmptyString(value, LAW_PERSON_LABEL_MAX_LENGTH) && !value.includes('|');
 
 function personDataValid(value) {
   return (absent(value.birthDate) || isLawBirthDate(value.birthDate))

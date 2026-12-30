@@ -886,11 +886,12 @@ test('sets profession and tags on the record, with the names the unit already us
   await dialog.getByRole('button', { name: 'Remover Policial militar' }).click();
   await dialog.getByLabel('Adicionar em Profissão').fill('Perito(a)');
   await dialog.getByLabel('Adicionar em Profissão').press('Enter');
+  await dialog.getByLabel('Adicionar em Etiquetas').fill('Plantão, Balcão | ');
   await dialog.getByLabel('Adicionar em Etiquetas').fill('pericia');
   await shot(page, 'etiquetas-ficha');
   // O que ficou digitado entra ao sair do campo, sem se perder.
   await dialog.getByRole('button', { name: 'Salvar' }).click();
-  await expect.poll(() => calls.find((call) => call.key === 'PATCH /people/p1')?.body).toMatchObject({ professions: ['Perito(a)'], tags: ['Plantão', 'Perícia'] });
+  await expect.poll(() => calls.find((call) => call.key === 'PATCH /people/p1')?.body).toMatchObject({ professions: ['Perito(a)'], tags: ['Plantão', 'Balcão', 'Perícia'] });
 });
 
 test('filters the list by profession and tag, also in the search by CPF and in the export', async ({ page }) => {

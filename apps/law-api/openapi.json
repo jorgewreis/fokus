@@ -1325,7 +1325,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 60,
-                              "pattern": "\\S"
+                              "pattern": "^[^|]*[^|\\s][^|]*$"
                             }
                           },
                           "tags": {
@@ -1335,7 +1335,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 60,
-                              "pattern": "\\S"
+                              "pattern": "^[^|]*[^|\\s][^|]*$"
                             }
                           },
                           "document": {
@@ -2062,7 +2062,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 60,
-                      "pattern": "\\S"
+                      "pattern": "^[^|]*[^|\\s][^|]*$"
                     }
                   },
                   "tags": {
@@ -2072,7 +2072,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 60,
-                      "pattern": "\\S"
+                      "pattern": "^[^|]*[^|\\s][^|]*$"
                     }
                   },
                   "confirmDuplicateName": {
@@ -2743,7 +2743,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -2753,7 +2753,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -3144,7 +3144,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 60,
-                              "pattern": "\\S"
+                              "pattern": "^[^|]*[^|\\s][^|]*$"
                             }
                           },
                           "tags": {
@@ -3154,7 +3154,7 @@
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 60,
-                              "pattern": "\\S"
+                              "pattern": "^[^|]*[^|\\s][^|]*$"
                             }
                           },
                           "document": {
@@ -3934,7 +3934,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -3944,7 +3944,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -4657,7 +4657,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 60,
-                      "pattern": "\\S"
+                      "pattern": "^[^|]*[^|\\s][^|]*$"
                     }
                   },
                   "tags": {
@@ -4667,7 +4667,7 @@
                       "type": "string",
                       "minLength": 1,
                       "maxLength": 60,
-                      "pattern": "\\S"
+                      "pattern": "^[^|]*[^|\\s][^|]*$"
                     }
                   },
                   "confirmDuplicateName": {
@@ -5350,7 +5350,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -5360,7 +5360,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -6576,7 +6576,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -6586,7 +6586,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -7596,7 +7596,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -7606,7 +7606,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -8446,7 +8446,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -8456,7 +8456,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -9298,7 +9298,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -9308,7 +9308,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -10250,7 +10250,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -10260,7 +10260,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -11212,7 +11212,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -11222,7 +11222,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -12062,7 +12062,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -12072,7 +12072,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -12914,7 +12914,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -12924,7 +12924,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -13852,7 +13852,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -13862,7 +13862,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -14800,7 +14800,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -14810,7 +14810,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -15650,7 +15650,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -15660,7 +15660,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -16502,7 +16502,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -16512,7 +16512,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -17426,7 +17426,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -17436,7 +17436,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -18360,7 +18360,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -18370,7 +18370,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -19210,7 +19210,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -19220,7 +19220,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {
@@ -20062,7 +20062,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "tags": {
@@ -20072,7 +20072,7 @@
                             "type": "string",
                             "minLength": 1,
                             "maxLength": 60,
-                            "pattern": "\\S"
+                            "pattern": "^[^|]*[^|\\s][^|]*$"
                           }
                         },
                         "restricted": {

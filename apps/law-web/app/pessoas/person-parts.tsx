@@ -186,7 +186,11 @@ export function LabelField({ label, hint, chosen, known, editable, onChange }: {
   const [text, setText] = useState('');
   const id = useId();
   const full = chosen.length >= LAW_PERSON_LIST_MAX;
-  const add = (typed: string) => { setText(''); onChange(withLabel(chosen, typed, known)); };
+  // Vírgula e barra separam: colar "Plantão, Perícia" adiciona as duas.
+  const add = (typed: string) => {
+    setText('');
+    onChange(typed.split(/[,|]/).reduce<string[]>((names, name) => withLabel(names, name, known), [...chosen]).slice(0, LAW_PERSON_LIST_MAX));
+  };
   return (
     <Section title={label} empty={editable ? undefined : 'Não informado.'} count={chosen.length}>
       {chosen.length > 0 && (
@@ -201,7 +205,7 @@ export function LabelField({ label, hint, chosen, known, editable, onChange }: {
       {editable && !full && (
         <label>Adicionar
           <input type="text" list={id} value={text} maxLength={LAW_PERSON_LABEL_MAX_LENGTH} placeholder={hint} aria-label={`Adicionar em ${label}`}
-            onChange={(event) => { if (event.target.value.endsWith(',')) add(event.target.value.slice(0, -1)); else setText(event.target.value); }}
+            onChange={(event) => { if (/[,|]/.test(event.target.value)) add(event.target.value); else setText(event.target.value); }}
             onKeyDown={(event) => { if (event.key === 'Enter' && text.trim()) { event.preventDefault(); add(text); } }}
             onBlur={() => { if (text.trim()) add(text); }} />
           <datalist id={id}>{known.filter((name) => !chosen.includes(name)).map((name) => <option key={name} value={name} />)}</datalist>

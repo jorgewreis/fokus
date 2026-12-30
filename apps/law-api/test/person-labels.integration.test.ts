@@ -65,6 +65,7 @@ integration('profession and tags of a contact in isolated MySQL (Jorge, 30/12/20
     const send = (payload: Record<string, unknown>) => call('lead', 'POST', '/people', payload);
     expect((await send({ nature: 'legal', fullName: 'Empresa Com Profissão', professions: ['Médico(a)'] })).status).toBe(422);
     expect((await send({ fullName: 'Etiqueta Vazia', tags: [' '] })).status).toBe(400);
+    expect((await send({ fullName: 'Etiqueta Com Barra', tags: ['a | b'] })).status).toBe(400);
     expect((await send({ fullName: 'Etiqueta Longa', tags: ['x'.repeat(61)] })).status).toBe(400);
     expect((await send({ fullName: 'Muitas Etiquetas', tags: Array.from({ length: 11 }, (_, index) => `e${index}`) })).status).toBe(400);
     const company = await people.create(lead, { nature: 'legal', fullName: 'Empresa Editada Sintética' });
