@@ -95,6 +95,11 @@ integration('contact search by CPF, import, export and duplicate review in isola
     // Quem não lê o grau não confirma de quem é o CPF nem a recebe no arquivo.
     expect((await post<{ people: unknown[] }>('server', '/people/search', { taxId: '39053344705' })).body.people).toEqual([]);
     expect((await post<{ people: Array<{ id: string }> }>('lead', '/people/search', { taxId: '39053344705' })).body.people.map((person) => person.id)).toEqual([restricted.id]);
+    // Nem a conferência da planilha: o número só é recusado na importação, que fica na auditoria.
+    const probe = { content: 'Nome;CPF\nSondagem Sintética;39053344705\n' };
+    expect((await post<LawPeopleImportPreview>('server', '/people/import/preview', probe)).body.rows).toMatchObject([{ status: 'ready', problems: [] }]);
+    expect((await post<LawPeopleImportPreview>('lead', '/people/import/preview', probe)).body.rows).toMatchObject([{ status: 'existing' }]);
+    expect((await post<LawPeopleImportResult>('server', '/people/import', probe)).body).toMatchObject({ created: 0, left: [{ status: 'existing' }] });
     const [audit] = await pool.execute<RowDataPacket[]>("SELECT event_data AS data FROM law_audit_events WHERE action_code = 'person.exported' ORDER BY occurred_at");
     expect(audit.map((row) => row.data)).toEqual([{ exported: 2, documents: false, withheld: 0 }, { exported: 1, documents: true, withheld: 0 }, { exported: 1, documents: false, withheld: 0 }]);
   });

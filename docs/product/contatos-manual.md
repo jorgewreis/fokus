@@ -13,6 +13,7 @@ Quem cadastra contatos (`person.manage`) envia uma planilha salva em CSV, com um
 - **pronta:** entra no cadastro;
 - **nome repetido:** só entra se alguém marcar **Cadastrar mesmo assim**;
 - **já está no cadastro**, pelo CPF ou CNPJ: fica de fora, e o cadastro existente não muda;
+- **sigilo acima do perfil:** a conferência não avisa que o CPF ou CNPJ já está no cadastro; a linha é recusada na importação, que fica na Auditoria;
 - **com erro** (CPF inválido, endereço incompleto…): fica de fora até a correção na planilha.
 
 Endereços e contatos importados levam a procedência "Importação de planilha". Cada cadastro fica na Auditoria, e a importação também, com as quantidades.
