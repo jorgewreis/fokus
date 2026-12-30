@@ -26,6 +26,7 @@ const UNREACHABLE = /ssh: connect to host \S+ port \S+: (?:Connection timed out|
 export function decide({ run, failed, branchHead }) {
   const rule = WATCHED[run.name];
   if (!rule) return { retry: false, reason: 'fluxo não acompanhado' };
+  if (run.event === 'pull_request' || run.head_repository?.full_name !== run.repository?.full_name) return { retry: false, reason: 'execução de PR' };
   if (run.conclusion !== 'failure' || !failed.length) return { retry: false, reason: `terminou como ${run.conclusion}` };
   const allowed = [...rule.steps, ...rule.follows ?? []];
   const elsewhere = failed.find((job) => !job.steps.some((step) => rule.steps.includes(step)) || job.steps.some((step) => !allowed.includes(step)));

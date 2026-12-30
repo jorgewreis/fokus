@@ -16,19 +16,26 @@ on:
       - 'Cloud · Encrypted production backup and isolated restore'
       - 'Cloud · Read-only production server diagnostics'
       - 'Fokus Law — diagnóstico de produção (só leitura)'
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Número de uma execução que falhou por não alcançar o servidor (valem as mesmas conferências)
+        type: string
+        required: true
 
 permissions: {}
 
 concurrency:
-  group: retomar-servidor-${{ github.event.workflow_run.id }}
+  group: retomar-servidor-${{ github.event.workflow_run.id || inputs.run_id }}
   cancel-in-progress: false
 
 jobs:
   retomar:
     if: >-
-      github.event.workflow_run.conclusion == 'failure'
+      github.event_name == 'workflow_dispatch'
+      || (github.event.workflow_run.conclusion == 'failure'
       && github.event.workflow_run.event != 'pull_request'
-      && github.event.workflow_run.head_repository.full_name == github.repository
+      && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 120
     permissions:
@@ -47,5 +54,5 @@ jobs:
       - name: Conferir a causa e trocar de máquina
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
         run: node scripts/ci/retry-unreachable.mjs

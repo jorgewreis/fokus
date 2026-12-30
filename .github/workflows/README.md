@@ -58,5 +58,5 @@ Para habilitar o primeiro deploy Cloud DEV, configure no environment `cloud-dev`
 | Arquivo | Quando roda | Para quê |
 |---|---|---|
 | `governance-check.yml` | PR para a `develop` ou a `main` e manual | Confere os documentos obrigatórios de governança |
-| `retomar-servidor.yml` | Depois de publicação, cópia ou diagnóstico que falha | Se a máquina do GitHub não alcançou o servidor, repete o trabalho em outra; não age em nenhuma outra falha |
+| `retomar-servidor.yml` | Depois de publicação, cópia ou diagnóstico que falha, e manual | Se a máquina do GitHub não alcançou o servidor, repete o trabalho em outra; não age em nenhuma outra falha |
 | `pr-gate.yml` | Todo PR para a `develop` ou a `main` | Check `all-checks`, exigido pelo ruleset: espera os demais checks do commit e falha se algum falhar |

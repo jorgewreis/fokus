@@ -16,6 +16,8 @@ test('retoma só quando a máquina não alcançou o servidor, antes de qualquer 
   assert.equal(decide({ run: run(), failed: [job({ log: 'Permission denied (publickey).' })], branchHead: 'aaa' }).retry, false);
   assert.equal(decide({ run: run({ conclusion: 'cancelled' }), failed: [], branchHead: 'aaa' }).retry, false);
   assert.equal(decide({ run: run({ name: 'Security' }), failed: [job()], branchHead: 'aaa' }).retry, false);
+  assert.equal(decide({ run: run({ event: 'pull_request' }), failed: [job()], branchHead: 'aaa' }).retry, false);
+  assert.equal(decide({ run: run({ head_repository: { full_name: 'x/fokus' }, repository: { full_name: 'o/fokus' } }), failed: [job()], branchHead: 'aaa' }).retry, false);
 });
 
 test('no Cloud, o relatório final que falha junto não impede a retomada, e sozinho não a provoca', () => {
