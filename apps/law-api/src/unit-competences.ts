@@ -76,16 +76,23 @@ const nextActive = (competences: readonly LawUnitCompetence[], code: LawCompeten
   return action === 'import' ? [...others, code] : others;
 };
 
-/** As sugestões que só a primeira lista traz, sem as que a tela Modelos já não mostraria: as usadas e as que a unidade cobre com um modelo dela. */
+/**
+ * As sugestões que só a primeira lista traz, sem as que a tela Modelos já não mostraria: as usadas e as que a unidade cobre com um modelo dela.
+ * Vale o espaço que essa tela abre, o primeiro ativo na ordem de `listWorkspaces`.
+ */
 async function suggestionsOnlyIn(db: Queryable, tenant: Tenant, these: readonly LawCompetenceCode[], those: readonly LawCompetenceCode[]): Promise<string[]> {
   const others = new Set(lawTemplateSuggestions(those).map((item) => item.key));
   const own = lawTemplateSuggestions(these).filter((item) => !others.has(item.key));
   if (!own.length) return [];
   const scope = [tenant.organizationId, tenant.unitId];
+  const [spaces] = await db.execute<Array<RowDataPacket & { id: string }>>(
+    "SELECT space_id AS id FROM law_work_spaces WHERE organization_id = ? AND unit_id = ? AND status = 'active' ORDER BY name, space_id LIMIT 1", scope);
+  if (!spaces[0]) return own.map((item) => item.name);
+  scope.push(spaces[0].id);
   const [templates] = await db.execute<Array<RowDataPacket & { name: string; suggestion: string | null }>>(
-    'SELECT name, suggestion_key AS suggestion FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ?', scope);
+    'SELECT name, suggestion_key AS suggestion FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ?', scope);
   const [drafts] = await db.execute<Array<RowDataPacket & { suggestion: string | null }>>(
-    "SELECT JSON_UNQUOTE(JSON_EXTRACT(content, '$.suggestion')) AS suggestion FROM law_expedition_template_drafts WHERE organization_id = ? AND unit_id = ?", scope);
+    "SELECT JSON_UNQUOTE(JSON_EXTRACT(content, '$.suggestion')) AS suggestion FROM law_expedition_template_drafts WHERE organization_id = ? AND unit_id = ? AND space_id = ?", scope);
   const used = new Set([...templates, ...drafts].map((row) => row.suggestion));
   const names = templates.map((row) => row.name);
   return own.filter((item) => !used.has(item.key) && !lawSuggestionCovered(item, names)).map((item) => item.name);

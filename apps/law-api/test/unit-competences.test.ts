@@ -109,6 +109,7 @@ describe('competências da unidade', () => {
       if (/^\s*(INSERT|UPDATE|DELETE)/.test(sql)) return [{ affectedRows: 1 }, []];
       if (sql.includes('FROM law_unit_competences')) return [stored, []];
       if (sql.includes('FROM law_process_charges')) return [[{ total: charged }], []];
+      if (sql.includes('FROM law_work_spaces')) return [[{ id: 'space-1' }], []];
       if (sql.includes('FROM law_expedition_template_drafts')) return [drafts, []];
       if (sql.includes('FROM law_expedition_templates')) return [templates, []];
       if (sql.includes('FROM law_control_lists')) return [[{ name: 'Réus presos' }], []];
@@ -179,6 +180,8 @@ describe('competências da unidade', () => {
       drafts: [{ suggestion: 'criminal_baixa' }, { suggestion: null }] });
     const names = (await covered.app.inject({ method: 'GET', url: '/unit/competences/criminal/impact?action=import' })).json().suggestedTemplates;
     expect(names).toHaveLength(5);
+    // Só o espaço que a tela Modelos abre: o modelo de outro não tira a sugestão de lá.
+    for (const table of ['law_expedition_templates', 'law_expedition_template_drafts']) expect(covered.calls.find((call) => call.sql.includes(`FROM ${table} WHERE`))!.values).toEqual(['org', 'unit', 'space-1']);
     expect(names).not.toEqual(expect.arrayContaining(['Publicação de edital']));
     await covered.app.close();
     // A mesma resposta com e sem imputação, e sem consultar: nem a existência dela aparece para quem não lê todos os graus.
