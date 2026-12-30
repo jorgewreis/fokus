@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { isValidCnjNumber, type LawCourtConsultation, type LawCourtConsultationList, type LawCourtEntry,
+import { isValidCnjNumber, LAW_RECESS_CLASS_CODE, type LawCourtConsultation, type LawCourtConsultationList, type LawCourtEntry,
   type LawCourtSourceCode } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import type { LawRole } from './authorization.js';
@@ -10,6 +10,7 @@ import { isJudgeAct, loadMovementTree, pauseOf, type MovementTree } from './idle
 import { lawContext } from './permission-gate.js';
 import { competenceForClass, knownCompetence, unitActiveCompetences } from './process-competence.js';
 import { formatCnjNumber, ProcessService } from './processes.js';
+import { recountProcessDeadlines } from './unit-calendar.js';
 import { knownActs, matchingAct, SectorMoveService, type Citation } from './sector-moves.js';
 import { DEFAULT_UNIT_TIME_ZONE, safeTimeZone, unitTimeZones } from './unit-time-zone.js';
 import { recordAudit } from './audit-log.js';
@@ -513,6 +514,8 @@ export class CourtConsultationService {
         }
         await connection.commit();
       } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
+      // A classe das medidas protetivas faz o prazo correr no recesso (CPP, art. 798-A, II): as tarefas já abertas são recontadas.
+      if (answer.description?.class?.code === LAW_RECESS_CLASS_CODE) await recountProcessDeadlines(this.pool, { organizationId: row.organizationId, unitId: row.unitId }, [row.processId]);
       // A movimentação já está gravada como pendente: se esta tentativa falhar no meio, a fila a retoma quando a reserva vencer.
       if (movementKey) await this.applyMovement(clock, [row.source], [row.organizationId, row.unitId, row.processId]).catch(() => undefined);
     } catch (error) {

@@ -2,6 +2,7 @@ import type { LawSession } from '@fokus/auth';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AgendaService } from '../src/agenda.js';
+import { CourtConsultationService, type CourtSource } from '../src/court-consultations.js';
 import { CustodyService } from '../src/custodies.js';
 import { createLawDatabase } from '../src/database.js';
 import { ExpeditionService } from '../src/expeditions.js';
@@ -111,6 +112,12 @@ integration('the agenda moves the deadlines of the open tasks', { timeout: 30_00
     await running();
     await custodies.end(lead, process.id, person.id, active.id, { endedOn: day(0), reason: 'release' });
     expect(await due()).toBe(suspended);
+    // A classe das medidas protetivas que chega pela consulta também reconta as tarefas abertas.
+    const source: CourtSource = { code: 'datajud', consult: async () => [], read: async () => ({ entries: [{ date: '2026-12-01', title: 'Juntada' }],
+      description: { class: { code: 1268, name: 'Medidas protetivas de urgência' }, subjects: [] } }) };
+    const consultations = new CourtConsultationService(pool, [source], { maxAttempts: 1, retryBaseMs: 1 });
+    await consultations.request(lead, 'lead', other); await consultations.runDue(20, new Date(Date.now() + 1000));
+    await running();
     const [audits] = await pool.execute<RowDataPacket[]>(`SELECT DISTINCT JSON_UNQUOTE(JSON_EXTRACT(event_data, '$.reason')) AS reason FROM law_audit_events
       WHERE resource_id = ? AND actor_subject = ?`, [task.id, CALENDAR_SUBJECT]);
     expect(audits).toEqual([{ reason: 'process_recess' }]);
