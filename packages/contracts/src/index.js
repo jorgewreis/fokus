@@ -2434,6 +2434,15 @@ export function lawProcessOffers(kind, item, competence, active) {
   return lawCompetenceOffers(kind, item, competence ? active.filter((entry) => entry === competence) : active);
 }
 
+/**
+ * Regra de contagem do processo. Sem competência definida, vale a regra comum às competências da unidade; se elas divergem, a de
+ * dias corridos, que vence antes.
+ */
+export function lawCompetenceDeadlineRule(competence, active) {
+  const rules = new Set(LAW_COMPETENCES.filter((entry) => (competence ? entry.code === competence : active.includes(entry.code))).map((entry) => entry.deadlineRule));
+  return rules.size === 1 ? [...rules][0] : 'CPP_798';
+}
+
 export const LAW_UNIT_COMPETENCE_STATUSES = Object.freeze(['active', 'removed', 'never']);
 /**
  * Como a prescrição está na unidade: `offered`, uma competência em uso a traz; `kept`, a competência saiu, mas há imputação registrada, que
@@ -2725,6 +2734,9 @@ export const LAW_BOND_TYPE_LABELS = Object.freeze({
  */
 export const LAW_DEADLINE_RULES = Object.freeze(['CPP_798', 'CPC_219']);
 export const LAW_DEADLINE_RULE_LABELS = Object.freeze({ CPP_798: 'Dias corridos (CPP, art. 798)', CPC_219: 'Dias úteis (CPC, art. 219)' });
+/** O modelo de tarefa escolhe uma regra ou deixa que a competência do processo a decida, na criação da tarefa (Jorge, 29/12/2026). */
+export const LAW_TASK_DEADLINE_RULES = Object.freeze(['COMPETENCE', ...LAW_DEADLINE_RULES]);
+export const LAW_TASK_DEADLINE_RULE_LABELS = Object.freeze({ COMPETENCE: 'Conforme a competência do processo', ...LAW_DEADLINE_RULE_LABELS });
 /**
  * Política de suspensão (REI-841): o evento da Agenda diz se suspende os prazos. Sem valor gravado, suspende quem fecha o
  * expediente inteiro; meio expediente não suspende. É dado do evento, nunca exceção no código.

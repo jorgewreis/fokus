@@ -21687,6 +21687,7 @@
                         "deadlineRule": {
                           "type": "string",
                           "enum": [
+                            "COMPETENCE",
                             "CPP_798",
                             "CPC_219"
                           ]
@@ -21741,12 +21742,23 @@
             "schema": {
               "type": "string",
               "enum": [
+                "COMPETENCE",
                 "CPP_798",
                 "CPC_219"
               ]
             },
             "in": "query",
             "name": "rule",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 20,
+              "maxLength": 25
+            },
+            "in": "query",
+            "name": "cnj",
             "required": false
           },
           {
@@ -29143,6 +29155,7 @@
                   "deadlineRule": {
                     "type": "string",
                     "enum": [
+                      "COMPETENCE",
                       "CPP_798",
                       "CPC_219"
                     ]
@@ -29379,6 +29392,7 @@
                   "deadlineRule": {
                     "type": "string",
                     "enum": [
+                      "COMPETENCE",
                       "CPP_798",
                       "CPC_219"
                     ]

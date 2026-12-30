@@ -21,7 +21,7 @@ describe('validateModelDraft', () => {
 
 describe('quem faz a tarefa', () => {
   it('manda o setor sem regras, e a pessoa como a única regra', () => {
-    expect(inputFromDraft(valid())).toEqual({ name: 'Minutar o documento', points: 3, minimumPriority: 'medium', maximumDays: 10, overdueDaysPerLevel: 5, isSignature: false, sectorId: 's-cartorio', rules: [] });
+    expect(inputFromDraft(valid())).toEqual({ name: 'Minutar o documento', points: 3, minimumPriority: 'medium', deadlineRule: 'COMPETENCE', maximumDays: 10, overdueDaysPerLevel: 5, isSignature: false, sectorId: 's-cartorio', rules: [] });
     expect(inputFromDraft({ ...valid(), isSignature: true, performer: { kind: 'person', id: 'judge' } })).toMatchObject({ isSignature: true, rules: [{ criterion: 'user', assigneeSubject: 'judge' }] });
   });
   it('lê do modelo gravado, e reconhece o que ainda usa as regras antigas', () => {
@@ -41,7 +41,8 @@ describe('quem faz a tarefa', () => {
 describe('regra de contagem do prazo no modelo (REI-841)', () => {
   it('vai ao corpo só quando escolhida e volta do modelo gravado', () => {
     expect(inputFromDraft({ ...emptyDraft(), name: 'Contestar', deadlineRule: 'CPC_219' })).toMatchObject({ deadlineRule: 'CPC_219' });
-    expect(inputFromDraft({ ...emptyDraft(), name: 'Contestar' })).not.toHaveProperty('deadlineRule');
+    expect(inputFromDraft({ ...emptyDraft(), name: 'Contestar' })).toHaveProperty('deadlineRule', 'COMPETENCE');
+    expect(inputFromDraft(draftFromVersion('Contestar', { ...version, deadlineRule: 'CPP_798' }))).not.toHaveProperty('deadlineRule');
     expect(draftFromVersion('Contestar', version).deadlineRule).toBe('CPC_219');
     expect(draftFromVersion('Contestar', { ...version, deadlineRule: 'CPP_798' }).deadlineRule).toBeUndefined();
   });

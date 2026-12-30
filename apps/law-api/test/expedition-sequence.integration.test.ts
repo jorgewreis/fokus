@@ -229,8 +229,9 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     await drafts.discard(lead, space, second);
     expect(await drafts.list(lead, space)).toEqual([]);
 
-    const dues = await expeditions.forecast(lead, new Date('2027-03-01T15:00:00Z'), [{ dueInDays: 2, deadlineRule: 'CPC_219' }, { dueInDays: 1, deadlineRule: 'CPC_219' },
+    const { dues, rules } = await expeditions.forecast(lead, 'lead', new Date('2027-03-01T15:00:00Z'), [{ dueInDays: 2, deadlineRule: 'CPC_219' }, { dueInDays: 1, deadlineRule: 'CPC_219' },
       { dueInDays: 1, deadlineRule: 'CPC_219', startsWithPrevious: true }, { dueInDays: 5, deadlineRule: 'CPC_219' }]);
     expect(dues.map((due) => due.toISOString().slice(0, 10))).toEqual(['2027-03-03', '2027-03-04', '2027-03-04', '2027-03-11']);
+    expect(rules).toEqual(['CPC_219', 'CPC_219', 'CPC_219', 'CPC_219']);
   });
 });

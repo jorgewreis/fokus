@@ -1,4 +1,4 @@
-import type { LawDeadlineRule, LawTaskModelInput, LawTaskModelRule, LawTaskModelVersion, LawTaskPriority } from '@fokus/contracts';
+import type { LawTaskDeadlineRule, LawTaskModelInput, LawTaskModelRule, LawTaskModelVersion, LawTaskPriority } from '@fokus/contracts';
 
 export const PRIORITY_NAMES: Record<LawTaskPriority, string> = {
   low: 'Baixa', medium: 'Média', high: 'Alta', urgent: 'Urgente', critical: 'Crítica',
@@ -12,15 +12,15 @@ export const noPerformer: Performer = { kind: 'sector', id: '' };
 export interface ModelDraft {
   name: string; points: string; minimumPriority: LawTaskPriority; maximumDays: string; overdueDaysPerLevel: string;
   performer: Performer; isSignature: boolean;
-  /** Como o prazo máximo é contado (REI-841). Ausente vale dias corridos (CPP_798). */
-  deadlineRule?: LawDeadlineRule;
+  /** Como o prazo máximo é contado (REI-841). Ausente vale dias corridos (CPP_798); o modelo novo nasce com a contagem da competência do processo. */
+  deadlineRule?: LawTaskDeadlineRule;
   /** Tipo de documento que a tarefa numera ao ser concluída. */
   numberTypeId?: string;
   /** Lista de controle que a conclusão alimenta. */
   controlListId?: string;
 }
 
-export const emptyDraft = (): ModelDraft => ({ name: '', points: '1', minimumPriority: 'low', maximumDays: '10', overdueDaysPerLevel: '5', performer: noPerformer, isSignature: false });
+export const emptyDraft = (): ModelDraft => ({ name: '', points: '1', minimumPriority: 'low', maximumDays: '10', overdueDaysPerLevel: '5', performer: noPerformer, isSignature: false, deadlineRule: 'COMPETENCE' });
 
 /** Quem o modelo gravado aponta. Nulo: ele ainda usa as regras de alocação antigas, ou nenhuma. */
 export function performerOf(version: Pick<LawTaskModelVersion, 'sectorId' | 'rules'>): Performer | null {

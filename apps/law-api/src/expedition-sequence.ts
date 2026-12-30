@@ -1,7 +1,7 @@
 import { evaluateTemplateConditions, templateAnswer, templateCondition, templateSteps, type LawAllocationCreationMode, type LawExpedition, type LawExpeditionConditionInput, type LawExpeditionTemplate, type LawTemplateAnswer,
   type LawTemplateQuestion, YES_NO_OPTIONS } from '@fokus/contracts';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import type { DeadlineRule } from './deadline-engine.js';
+import { concreteRule, type DeadlineRule } from './deadline-engine.js';
 
 /**
  * Sequência da expedição (Jorge, 23/12/2026): a tarefa é a etapa. Só o primeiro passo nasce com a expedição; os outros ficam no plano
@@ -10,7 +10,9 @@ import type { DeadlineRule } from './deadline-engine.js';
 type Database = Pick<Pool, 'execute'> | Pick<PoolConnection, 'execute'>;
 export type ExpeditionScope = readonly [organizationId: string, unitId: string, spaceId: string, expeditionId: string];
 type TemplateVersion = LawExpeditionTemplate['versions'][number];
-export type PlannedTask = TemplateVersion['tasks'][number] & { step: number; allocation?: LawAllocationCreationMode };
+/** Tarefa do modelo com a contagem já resolvida para o processo: o plano e a tarefa guardam sempre a regra concreta. */
+export type ResolvedTask = Omit<TemplateVersion['tasks'][number], 'deadlineRule'> & { deadlineRule?: DeadlineRule };
+export type PlannedTask = ResolvedTask & { step: number; allocation?: LawAllocationCreationMode };
 export interface PlanRow { position: number; step: number; title: string; dueInDays: number; deadlineRule: DeadlineRule | null; taskModelId: string | null;
   /** Como quem criou a expedição pediu que a tarefa fosse distribuída; nulo segue o modelo. */
   allocation: LawAllocationCreationMode | null; taskId: string | null }
@@ -30,8 +32,12 @@ export function chosenOptions(questions: readonly LawTemplateQuestion[], answers
   });
 }
 
+/** As tarefas da versão com a contagem do processo no lugar de `COMPETENCE`. */
+export const resolvedTasks = (tasks: TemplateVersion['tasks'], ofProcess: DeadlineRule): ResolvedTask[] =>
+  tasks.map(({ deadlineRule, ...task }) => ({ ...task, ...(deadlineRule ? { deadlineRule: concreteRule(deadlineRule, ofProcess) } : {}) }));
+
 /** As tarefas que entram, com o passo de cada uma no modelo. O passo não é renumerado quando uma tarefa fica de fora. */
-export function plannedTasks(tasks: TemplateVersion['tasks'], answers: readonly (number | null)[], included: ReadonlySet<number>): PlannedTask[] {
+export function plannedTasks(tasks: readonly ResolvedTask[], answers: readonly (number | null)[], included: ReadonlySet<number>): PlannedTask[] {
   const steps = templateSteps(tasks);
   return tasks.map((task, index) => ({ ...task, step: steps[index]! })).filter((task) => {
     const entry = task.entry ?? 'always';
