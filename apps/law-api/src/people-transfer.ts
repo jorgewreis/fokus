@@ -170,8 +170,9 @@ function readPerson(line: number, of: (field: Field) => string, today: string): 
     else addresses.push({ street: of('street'), number: of('number') || null, complement: of('complement') || null, district: of('district') || null,
       city: of('city'), state: state as LawPersonAddress['state'], postalCode: postalCode ? postalCode.padStart(8, '0') : null, provenance });
   }
-  const professions = cleanLabels(items(of('professions')));
-  const tags = cleanLabels(items(of('tags')));
+  // Só a barra vertical separa os nomes: um deles pode ter ponto e vírgula ou barra.
+  const professions = cleanLabels(of('professions').split('|'));
+  const tags = cleanLabels(of('tags').split('|'));
   if (nature === 'natural' ? Boolean(tradeName || of('cnpj')) : Boolean(of('birthplace') || of('cpf') || professions.length)) problems.add('nature_fields');
   if ([phones, whatsapps, emails, professions, tags].some((list) => list.length > LAW_PERSON_LIST_MAX)) problems.add('too_long');
   const registration: LawPersonRegistration = {
