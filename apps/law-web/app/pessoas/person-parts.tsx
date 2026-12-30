@@ -2,10 +2,11 @@
 
 /** Hooks e peças de apresentação da ficha de contato, separados do formulário (REI-777). */
 import { Button } from '@fokus/ui';
-import { LAW_ORGAN_PATH_SEPARATOR, type LawPerson, type LawPersonDetail, type LawPersonDocumentType, type LawPersonListItem, type LawPersonProcesses } from '@fokus/contracts';
+import { LAW_ORGAN_PATH_SEPARATOR, type LawPerson, type LawPersonDetail, type LawPersonDocumentType, type LawPersonProcesses } from '@fokus/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { lawQuery } from '../../lib/law-query';
+import { peopleQuery } from '../../lib/people-search';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
 
 /** Só os dígitos de um telefone formatado, mantendo o "+" do número estrangeiro. */
@@ -41,7 +42,7 @@ export function useCompanies(enabled: boolean, query: string, person: LawPersonD
   const search = new URLSearchParams({ nature: 'legal' });
   if (text) search.set('q', text);
   // Enquanto a nova busca não chega, a lista anterior continua na tela.
-  const companies = useQuery({ ...lawQuery<{ people: LawPerson[] }>(`/people?${search.toString()}`), enabled, placeholderData: keepPreviousData });
+  const companies = useQuery({ ...peopleQuery(search), enabled, placeholderData: keepPreviousData });
   const [names, setNames] = useState<ReadonlyMap<string, string>>(
     () => new Map((person?.companies ?? []).map((company) => [company.companyId, company.companyName])),
   );
@@ -76,7 +77,7 @@ export function useParentOptions(enabled: boolean, query: string, personId: stri
   const search = new URLSearchParams({ nature: 'legal' });
   if (text) search.set('q', text);
   if (personId) search.set('excludeSubtreeOf', personId);
-  const found = useQuery({ ...lawQuery<{ people: LawPersonListItem[] }>(`/people?${search.toString()}`), enabled, placeholderData: keepPreviousData });
+  const found = useQuery({ ...peopleQuery(search), enabled, placeholderData: keepPreviousData });
   const options = new Map((found.isError ? [] : found.data?.people ?? []).map((entry): [string, string] => [entry.id,
     [...(entry.parentPath ? [entry.parentPath] : []), organLabel(entry)].join(LAW_ORGAN_PATH_SEPARATOR)]));
   if (selected && !options.has(selected.id)) options.set(selected.id, selected.label);

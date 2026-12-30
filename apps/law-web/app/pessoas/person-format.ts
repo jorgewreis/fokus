@@ -1,4 +1,4 @@
-import type { LawPersonDocumentType } from '@fokus/contracts';
+import { isLawCnpj, lawCnpjText, type LawPersonDocumentType } from '@fokus/contracts';
 
 /** Nomes dos documentos no formulário e na ficha da pessoa (REI-701). */
 export const documentLabels: Record<LawPersonDocumentType, string> = {
@@ -33,25 +33,15 @@ export function formatCpf(value: string): string {
     .replace(/^(\d{3})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3-$4');
 }
 
-/** Dígitos verificadores do CNPJ numérico, a mesma regra que a API confere. */
-export function isCnpjValid(value: string): boolean {
-  const digits = digitsOf(value);
-  if (!/^\d{14}$/.test(digits) || /^(\d)\1{13}$/.test(digits)) return false;
-  const check = (length: number) => {
-    const weights = length === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-    const rest = weights.reduce((total, weight, index) => total + weight * Number(digits[index]), 0) % 11;
-    return rest < 2 ? 0 : 11 - rest;
-  };
-  return check(12) === Number(digits[12]) && check(13) === Number(digits[13]);
-}
+/** Verificadores do CNPJ, numérico ou alfanumérico, a mesma regra que a API confere. */
+export const isCnpjValid = (value: string): boolean => isLawCnpj(lawCnpjText(value));
 
 export function formatCnpj(value: string): string {
-  const digits = digitsOf(value).slice(0, 14);
-  return digits
-    .replace(/^(\d{2})(\d)/, '$1.$2')
-    .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
-    .replace(/^(\d{2})\.(\d{3})\.(\d{3})(\d)/, '$1.$2.$3/$4')
-    .replace(/^(\d{2})\.(\d{3})\.(\d{3})\/(\d{4})(\d)/, '$1.$2.$3/$4-$5');
+  return lawCnpjText(value).slice(0, 14)
+    .replace(/^(\w{2})(\w)/, '$1.$2')
+    .replace(/^(\w{2})\.(\w{3})(\w)/, '$1.$2.$3')
+    .replace(/^(\w{2})\.(\w{3})\.(\w{3})(\w)/, '$1.$2.$3/$4')
+    .replace(/^(\w{2})\.(\w{3})\.(\w{3})\/(\w{4})(\w)/, '$1.$2.$3/$4-$5');
 }
 
 /** CPF e CNPJ ganham máscara; os demais documentos ficam como digitados. */

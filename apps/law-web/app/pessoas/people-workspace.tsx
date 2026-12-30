@@ -1,16 +1,17 @@
 'use client';
 
 import { AnimatePresence } from 'motion/react';
-import { isLawPeopleListPage, type LawPeopleSummary, type LawPersonDetail, type LawPersonListItem, type LawPersonNature } from '@fokus/contracts';
+import { lawTaxIdQuery, type LawPeopleSummary, type LawPersonDetail, type LawPersonListItem, type LawPersonNature } from '@fokus/contracts';
 import { Button, DataTable, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useSoughtText } from '../sought-text';
+import { useHandedSearch, useSoughtText } from '../sought-text';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { lawGet } from '../../lib/law-api';
+import { readPeoplePage } from '../../lib/people-search';
 import { invalidateLaw, lawQuery, lawQueryKey } from '../../lib/law-query';
 import { shortDate } from '../processes/labels';
 import { useLawSession } from '../session-context';
+import { ExportDialog, ImportDialog } from './people-transfer';
 import { PersonDialog, type PersonDialogTarget } from './person-dialog';
 import { natureText } from './person-form-model';
 import { ageOn, calendarDate } from './person-format';
@@ -27,10 +28,12 @@ export function PeopleWorkspace() {
   const canManage = Boolean(allowed && authorization?.permissions.includes('person.manage'));
   // A API só concede person.delete a perfis com acesso a todos os graus de sigilo (REI-820).
   const canDelete = Boolean(canManage && authorization?.permissions.includes('person.delete'));
+  // O arquivo reúne contatos de muita gente: fica com quem já pode ver o documento inteiro.
+  const canExport = Boolean(allowed && authorization?.permissions.includes('person.document.reveal'));
   return (
     <PageShell className="tasks processes people phone-list">
       {!allowed && <ContactsHeading />}
-      {allowed ? <People canManage={canManage} canDelete={canDelete} /> : (
+      {allowed ? <People canManage={canManage} canDelete={canDelete} canExport={canExport} /> : (
         <StateCard title="Sem permissão para ver as pessoas">
           <p>Seu perfil não permite consultar o contatos. Fale com a chefia.</p>
         </StateCard>
@@ -56,7 +59,7 @@ const natures: ReadonlyArray<{ value: LawPersonNature | ''; label: string; total
 ];
 const dash = <span className="off-phone">—</span>;
 
-function People({ canManage, canDelete }: { canManage: boolean; canDelete: boolean }) {
+function People({ canManage, canDelete, canExport }: { canManage: boolean; canDelete: boolean; canExport: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -67,6 +70,8 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
   const [term, setTerm] = useState(sought ?? '');
   const [target, setTarget] = useState<PersonDialogTarget | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  const [transfer, setTransfer] = useState<'import' | 'export' | null>(null);
+  useHandedSearch(setQuery);
 
   // "Nova pessoa" no menu lateral abre o cadastro (?nova=pessoa).
   const wantsNew = params.get('nova') === 'pessoa';
@@ -77,20 +82,20 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  const listPath = (cursor: string | null) => {
+  const listSearch = (cursor: string | null) => {
     // Sem `limit`: a página padrão da API (200) é a que a tela quer; o cursor pede a seguinte com os mesmos filtros.
     const search = new URLSearchParams();
     if (term.trim()) search.set('q', term.trim());
     if (nature) search.set('nature', nature);
     if (cursor) search.set('cursor', cursor);
-    return `/people?${search.toString()}`;
+    return search;
   };
 
   // Páginas por cursor, acrescentadas à lista já mostrada; os filtros são os mesmos da primeira página.
   // Ao mudar a busca ou o filtro, a lista anterior fica na tela até chegar a nova (keepPreviousData), como antes.
   const pages = useInfiniteQuery({
-    queryKey: [...lawQueryKey(listPath(null)), 'pages'],
-    queryFn: ({ pageParam, signal }) => lawGet(listPath(pageParam), isLawPeopleListPage, { signal }),
+    queryKey: [...lawQueryKey(`/people?${listSearch(null).toString()}`), 'pages'],
+    queryFn: ({ pageParam, signal }) => readPeoplePage(listSearch(pageParam), signal),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.nextCursor,
     placeholderData: keepPreviousData,
@@ -125,6 +130,7 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
 
   const today = todayInCourt();
   const filtering = Boolean(query.trim() || nature);
+  const partialTaxId = /^[\d\s.\-/]{3,}$/.test(query.trim()) && !lawTaxIdQuery(query);
   const total = summary && `${summary.total.toLocaleString('pt-BR')} ${summary.total === 1 ? 'pessoa' : 'pessoas'}`;
   return (
     <>
@@ -133,7 +139,7 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
       <section className="tasks-panel processes-panel law-glass" aria-label="Lista de pessoas">
         <div className="processes-toolbar">
           <div className="people-toolbar__search">
-            <input type="search" placeholder="Buscar por nome" aria-label="Buscar por nome" value={query}
+            <input type="search" placeholder="Buscar por nome ou CPF" aria-label="Buscar por nome, CPF ou CNPJ" value={query}
               onChange={(event) => setQuery(event.target.value)} />
             {/* Um filtro só, com três opções: no celular fica à vista, a um toque, sem o painel do Acervo. */}
             <div className="people-natures on-phone" role="group" aria-label="Mostrar">
@@ -150,9 +156,11 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
             </select>
             {total && <span className="panel-note off-phone">{total} na unidade</span>}
           </div>
-          {canManage && (
+          {(canManage || canExport) && (
             <div className="processes-actions-group">
-              <Button action="create" onClick={() => setTarget({ mode: 'create' })}>Cadastrar pessoa</Button>
+              {canExport && <Button action="export" onClick={() => setTransfer('export')}>Exportar</Button>}
+              {canManage && <Button action="add" onClick={() => setTransfer('import')}>Importar</Button>}
+              {canManage && <Button action="create" onClick={() => setTarget({ mode: 'create' })}>Cadastrar pessoa</Button>}
             </div>
           )}
         </div>
@@ -167,7 +175,7 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
           <EmptyState illustration={filtering ? 'search' : 'people'} title={filtering ? 'Nenhuma pessoa encontrada' : 'Nenhuma pessoa cadastrada'}
             action={filtering ? <Button action="clear" onClick={() => { setQuery(''); setNature(''); }}>Limpar filtros</Button> : undefined}>
             <p>{filtering
-              ? 'Confira a grafia do nome ou mude o filtro de natureza.'
+              ? (partialTaxId ? 'Para buscar pelo CPF ou CNPJ, digite o número completo.' : lawTaxIdQuery(query) ? 'Nenhum contato que você pode consultar tem este CPF ou CNPJ.' : 'Confira a grafia do nome ou mude o filtro de natureza.')
               : 'Cadastre as pessoas com documentos, endereços e contatos para vinculá-las depois aos processos.'}</p>
           </EmptyState>
         )}
@@ -206,6 +214,8 @@ function People({ canManage, canDelete }: { canManage: boolean; canDelete: boole
           <PersonDialog key="person-dialog" target={shown} canManage={canManage} canDelete={canDelete}
             onCancel={close} onSaved={done} onDeleted={deleted} onNavigate={setTarget} />
         )}
+        {transfer === 'import' && <ImportDialog key="import" onClose={() => setTransfer(null)} onImported={reload} />}
+        {transfer === 'export' && <ExportDialog key="export" query={query.trim()} nature={nature} onClose={() => setTransfer(null)} />}
       </AnimatePresence>
     </>
   );

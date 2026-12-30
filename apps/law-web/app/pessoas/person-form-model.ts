@@ -3,6 +3,7 @@ import {
   LAW_PERSON_DOCUMENT_TYPES_BY_NATURE,
   isLawBirthDate,
   isLawPersonEmail,
+  lawCnpjText,
   lawPhoneCategoryOf,
   type LawPhoneCategory,
   type LawPersonDetail,
@@ -156,7 +157,7 @@ const optional = (value: string): string | null => clean(value) || null;
 const isBlank = (row: Record<string, unknown>, ignore: string[] = []) =>
   Object.entries(row).every(([key, value]) => ignore.includes(key) || PROVENANCE_FIELDS.includes(key) || typeof value !== 'string' || clean(value) === '');
 const numberOf = (document: DocumentDraft) =>
-  (document.type === 'cpf' || document.type === 'cnpj' ? digitsOf(document.number) : clean(document.number));
+  (document.type === 'cpf' ? digitsOf(document.number) : document.type === 'cnpj' ? lawCnpjText(document.number) : clean(document.number));
 
 type Problems = Record<string, string>;
 

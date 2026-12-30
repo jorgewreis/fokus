@@ -1,12 +1,39 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const REPEATED = 'fokus-law:busca-repetida';
 
 /** A busca geral leva à tela em que a pessoa já está, com o mesmo texto: o endereço não muda, então a tela é avisada. */
 export function announceRepeatedSearch(href: string) {
   if (`${window.location.pathname}${window.location.search}` === href) window.dispatchEvent(new Event(REPEATED));
+}
+
+const HANDED = 'fokus-law:busca-entregue';
+let handed: string | null = null;
+
+/** Texto que não pode ir ao endereço, como um CPF: passa pela memória da página até a lista que o recebe. */
+export function handSearch(text: string) {
+  handed = text;
+  window.dispatchEvent(new Event(HANDED));
+}
+
+function takeHanded(): string | null {
+  const text = handed;
+  handed = null;
+  return text;
+}
+
+/** A lista recebe o texto entregue ao abrir ou com a tela já aberta. */
+export function useHandedSearch(receive: (text: string) => void) {
+  const latest = useRef(receive);
+  useEffect(() => { latest.current = receive; });
+  useEffect(() => {
+    const read = () => { const text = takeHanded(); if (text) latest.current(text); };
+    read();
+    window.addEventListener(HANDED, read);
+    return () => window.removeEventListener(HANDED, read);
+  }, []);
 }
 
 /**

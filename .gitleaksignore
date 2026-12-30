@@ -7,3 +7,7 @@
 # projeções contra um MySQL descartável da CI. Não é segredo e foi trocado pelo valor sintético já usado nos
 # outros testes de integração. Exceção exata: só este commit, arquivo, regra e linha.
 fad23b1b3b7bc2e5be07e37042204871970913b2:apps/law-api/test/access-lifecycle.integration.test.ts:generic-api-key:21
+
+# Chave sintética do teste de integração da planilha de contatos (30/12/2026), só para um MySQL descartável. Não é segredo e foi
+# trocada pela forma já usada em organ-hierarchy.integration.test.ts. Exceção exata: só este commit, arquivo, regra e linha.
+9ca05e17dcaf9b7b5713c1c8174de03a7e5458b7:apps/law-api/test/people-transfer.integration.test.ts:generic-api-key:18

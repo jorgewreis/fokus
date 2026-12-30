@@ -89,6 +89,7 @@ const moduleScreens: Readonly<Record<string, ModuleScreens>> = {
     items: [
       { href: '/pessoas', label: 'Painel', permission: 'person.read', exact: true },
       { href: '/pessoas/lista', label: 'Contatos', permission: 'person.read' },
+      { href: '/pessoas/duplicados', label: 'Duplicados', permission: 'person.merge' },
     ],
     settings: [],
     action: { href: '/pessoas/lista?nova=pessoa', label: 'Nova pessoa', permission: 'person.manage' },

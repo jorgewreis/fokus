@@ -6,7 +6,7 @@ export type Party = { id: string; name: string; taxId: string | null; phone: str
 export type RecordParties = { accused: Party[]; victim: Party[] };
 
 const BATCH = 1000;
-const taxId = (digits: string) => (digits.length === 11 ? digits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, 'CPF $1.$2.$3-$4') : digits.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, 'CNPJ $1.$2.$3/$4-$5'));
+const taxId = (digits: string) => (digits.length === 11 ? digits.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, 'CPF $1.$2.$3-$4') : digits.replace(/^(\w{2})(\w{3})(\w{3})(\w{4})(\d{2})$/, 'CNPJ $1.$2.$3/$4-$5'));
 const phone = (value: string) => value.replace(/^(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3');
 type AddressRow = RowDataPacket & { personId: string; street: string; number: string | null; complement: string | null; district: string | null; city: string; state: string; postalCode: string | null };
 const address = (row: AddressRow) => [[row.street, row.number, row.complement, row.district].filter(Boolean).join(', '), `${row.city}/${row.state}`, row.postalCode ? `CEP ${row.postalCode.replace(/^(\d{5})(\d{3})$/, '$1-$2')}` : null].filter(Boolean).join(', ');

@@ -22,6 +22,8 @@ describe('formatos do cadastro de pessoas (REI-701)', () => {
     expect(isCnpjValid('00000000000000')).toBe(false);
     expect(formatCnpj('112223')).toBe('11.222.3');
     expect(formatCnpj('1122233300018199')).toBe('11.222.333/0001-81');
+    expect(formatCnpj('12abc34501de35')).toBe('12.ABC.345/01DE-35');
+    expect(isCnpjValid('12.ABC.345/01DE-35')).toBe(true);
   });
 
   it('formata telefone, CEP e datas sem fuso', () => {
