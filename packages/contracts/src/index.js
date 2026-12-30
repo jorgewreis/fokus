@@ -772,11 +772,12 @@ export const LAW_PROCESS_PERSON_ROLE_LABELS = Object.freeze({
 /**
  * Nome do papel conforme a classe do processo (Jorge, 29/12/2026). O papel gravado diz a posição da pessoa e não muda; a classe diz como ela é
  * chamada: o indiciado do inquérito vira réu quando a classe passa a ação penal. Vale a classe mais próxima, subindo pelas superiores na
- * tabela do CNJ, e o que ela não cita fica com o nome de `LAW_PROCESS_PERSON_ROLE_LABELS`.
+ * tabela do CNJ, e o que ela não cita fica com o nome de `LAW_PROCESS_PERSON_ROLE_LABELS`. `indicted` é o nome de quem está na posição de réu e
+ * tem o indiciamento registrado; só a classe que o traz permite registrá-lo.
  */
 export const LAW_CLASS_ROLE_LABELS = Object.freeze({
   277: Object.freeze({ defendant: 'Investigado' }), // Procedimentos investigatórios
-  279: Object.freeze({ defendant: 'Indiciado' }), // Inquérito policial
+  279: Object.freeze({ defendant: 'Investigado', indicted: 'Indiciado' }), // Inquérito policial: indiciado só depois do ato do delegado (Lei 12.830/2013, art. 2º, § 6º)
   280: Object.freeze({ defendant: 'Flagranteado' }), // Auto de prisão em flagrante
   278: Object.freeze({ defendant: 'Autor do fato' }), // Termo circunstanciado
   312: Object.freeze({ defendant: 'Representado' }), // Pedido de prisão, preventiva ou temporária
@@ -791,6 +792,11 @@ export const LAW_CLASS_ROLE_LABELS = Object.freeze({
 export function lawRoleLabelsForClass(chain) {
   const code = chain.find((entry) => entry in LAW_CLASS_ROLE_LABELS);
   return { ...LAW_PROCESS_PERSON_ROLE_LABELS, ...(code === undefined ? {} : LAW_CLASS_ROLE_LABELS[code]) };
+}
+
+/** O nome da pessoa neste processo: o do papel ou, com o indiciamento registrado e a classe que o admite, o de indiciado. */
+export function lawRoleLabel(labels, role, indicted) {
+  return role === 'defendant' && indicted && labels.indicted ? labels.indicted : labels[role];
 }
 
 /** Vínculo de uma pessoa do cadastro com o processo. Uma pessoa tem um só papel por processo. */
@@ -819,6 +825,8 @@ export const lawProcessPersonSchema = {
     detained: { type: 'boolean' },
     /** Situação do réu neste processo; nula para os demais papéis. */
     custodySituation: { anyOf: [{ type: 'string', enum: ['detained', 'released'] }, { type: 'null' }] },
+    /** Dia do indiciamento, quando registrado; ausente na resposta de uma versão anterior. */
+    indictedOn: { anyOf: [{ type: 'string', format: 'date' }, { type: 'null' }] },
   },
 };
 
@@ -831,7 +839,7 @@ export const lawProcessPeopleSchema = {
     /** O adicional Réus está habilitado na unidade: sem ele, o papel Réu não é oferecido para novos vínculos. */
     defendantsEnabled: { type: 'boolean' },
     /** Nome de cada papel neste processo, pela classe; ausente na resposta de uma versão anterior. */
-    roleLabels: { type: 'object', additionalProperties: false, properties: Object.fromEntries(LAW_PROCESS_PERSON_ROLES.map((role) => [role, { type: 'string' }])) },
+    roleLabels: { type: 'object', additionalProperties: false, properties: Object.fromEntries([...LAW_PROCESS_PERSON_ROLES, 'indicted'].map((role) => [role, { type: 'string' }])) },
   },
 };
 

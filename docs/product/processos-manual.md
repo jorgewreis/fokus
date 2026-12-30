@@ -35,7 +35,9 @@ O card tem as abas **Dados**, **Pessoas** e **Tarefas**, que carregam ao abrir (
 - **Consultas externas:** mostram a fonte (por exemplo, DataJud), a data da consulta, o selo **Novidade** quando há movimentação nova, e a **política de reconsulta** (próxima janela, fila aguardando o worker, ou desligada por sigilo ≥ 1 / situação arquivada), alinhada a Sistema › Integrações. A hora dos andamentos do DataJud é a do tribunal, lida no fuso da unidade; o andamento que a fonte envia sem hora mostra só o dia.
 
 ### Nome das partes
-O papel no processo diz a posição da pessoa, e a **classe** diz como ela é chamada. Quem está na posição de réu aparece como **Indiciado** no inquérito policial, **Flagranteado** no auto de prisão em flagrante, **Autor do fato** no termo circunstanciado, **Investigado** nos demais procedimentos investigatórios, **Representado** no pedido de prisão, **Requerente** na liberdade provisória e no relaxamento, **Paciente** no habeas corpus e **Apenado** na execução. Na medida protetiva, as partes são **Requerido** e **Requerente**.
+O papel no processo diz a posição da pessoa, e a **classe** diz como ela é chamada. Quem está na posição de réu aparece como **Investigado** no inquérito policial, **Flagranteado** no auto de prisão em flagrante, **Autor do fato** no termo circunstanciado, **Investigado** também nos demais procedimentos investigatórios, **Representado** no pedido de prisão, **Requerente** na liberdade provisória e no relaxamento, **Paciente** no habeas corpus e **Apenado** na execução. Na medida protetiva, as partes são **Requerido** e **Requerente**.
+
+No inquérito, a pessoa passa a **Indiciado** quando a unidade registra o indiciamento: no menu da linha, em Pessoas, **Registrar indiciamento**, com a data do ato do delegado. O registro pode ser corrigido ou retirado e fica na Auditoria.
 
 Quando a classe muda, por exemplo de inquérito para ação penal, o nome muda sozinho, sem refazer o vínculo. Processo sem o número da classe usa Réu e Vítima. Os totais do painel de Contatos, que misturam processos, também.
 

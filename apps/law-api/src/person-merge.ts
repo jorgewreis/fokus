@@ -102,6 +102,8 @@ type Snapshot = {
   /** O que entrou na que fica: chaves por lista, processos, vínculos e subordinados repostos. */
   appended: Record<ListTable, string[]>;
   movedProcesses: string[];
+  /** Processos em que as duas já estavam e a que ficou herdou o indiciamento: ao desfazer, ele sai dela. */
+  indictedProcesses?: string[];
   movedMemberCompanies: string[];
   movedCompanyMembers: string[];
   children: string[];
@@ -296,10 +298,15 @@ export class PersonMergeService {
         WHERE organization_id = ? AND unit_id = ? AND person_id = ? FOR UPDATE`, of(absorbedId));
       snapshot.processLinks = links.map(encodeRow);
       for (const link of links) {
-        const [same] = await connection.execute<RowDataPacket[]>(`SELECT role_code AS role FROM law_process_people
+        const [same] = await connection.execute<RowDataPacket[]>(`SELECT role_code AS role, indicted_on AS indictedOn FROM law_process_people
           WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ? FOR UPDATE`, [...tenant, link.process_id, survivorId]);
         if (same[0]) {
           if (same[0].role !== link.role_code) throw new PersonMergeConflictError('process_role');
+          if (link.indicted_on && !same[0].indictedOn) {
+            await connection.execute('UPDATE law_process_people SET indicted_on = ? WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?',
+              [link.indicted_on, ...tenant, link.process_id, survivorId]);
+            (snapshot.indictedProcesses ??= []).push(String(link.process_id));
+          }
           await connection.execute(`DELETE FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?`,
             [...tenant, link.process_id, absorbedId]);
         } else {
@@ -448,7 +455,10 @@ export class PersonMergeService {
       await insertRow(connection, 'law_people', person);
       for (const table of LIST_TABLES) for (const row of snapshot.lists[table]) await insertRow(connection, table, decodeRow(row));
 
-      // 3. Processos: o vínculo que passou volta; o que era repetido é recriado.
+      // 3. Processos: o vínculo que passou volta; o que era repetido é recriado, e o indiciamento herdado sai da que ficou.
+      for (const processId of snapshot.indictedProcesses ?? []) {
+        await connection.execute('UPDATE law_process_people SET indicted_on = NULL WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?', [...tenant, processId, survivorId]);
+      }
       for (const encoded of snapshot.processLinks) {
         const link = decodeRow(encoded);
         if (snapshot.movedProcesses.includes(String(link.process_id))) {

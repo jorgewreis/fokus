@@ -1275,3 +1275,43 @@ test('the class names the parties, and a new class renames them without touching
   await expect(people.getByRole('row', { name: /Fulano/ })).toContainText('Réu');
   await expect(people.getByRole('row', { name: /Beltrana/ })).toContainText('Vítima');
 });
+
+// Indiciamento (29/12/2026): no inquérito a pessoa é investigada até a unidade registrar o ato do delegado.
+test('in a police inquiry the person is Investigado until the indictment is recorded, and it can be withdrawn', async ({ page }) => {
+  let indictedOn: string | null = null;
+  const person = (personId: string, fullName: string, role: string) => ({ personId, fullName, nature: 'natural', role, hasTaxId: true, provisionalId: null, createdAt: '2026-12-09T12:00:00.000Z', detained: false,
+    custodySituation: role === 'defendant' ? 'released' : null, indictedOn: role === 'defendant' ? indictedOn : null });
+  const calls = await mockApi(page, {
+    ...both, ...detailReads,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'process.create', 'person.read'] } },
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/people`]: () => ({ status: 200, body: { formerDefendants: [], defendantsEnabled: true, roleLabels: { defendant: 'Investigado', victim: 'Vítima', indicted: 'Indiciado' },
+      people: [person('pe1', 'Fulano Fictício', 'defendant'), person('pe2', 'Beltrana Fictícia', 'victim')] } }),
+    [`PUT /processes/${cnj}/people/pe1/indictment`]: () => { indictedOn = indictedOn ? null : '2026-12-10'; return { status: 200, body: person('pe1', 'Fulano Fictício', 'defendant') }; },
+  });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await detail.getByRole('tab', { name: /Pessoas/ }).click();
+  const people = detail.getByRole('region', { name: 'Pessoas do processo' });
+  const row = people.getByRole('row', { name: /Fulano/ });
+  await expect(row).toContainText('Investigado');
+  await people.getByRole('button', { name: 'Ações de Beltrana Fictícia' }).click();
+  await expect(page.getByRole('menuitem', { name: /indiciamento/ })).toHaveCount(0);
+  await people.getByRole('button', { name: 'Ações de Beltrana Fictícia' }).click();
+  await people.getByRole('button', { name: 'Ações de Fulano Fictício' }).click();
+  await page.getByRole('menuitem', { name: 'Registrar indiciamento' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Registrar indiciamento' });
+  await dialog.getByLabel('Data do indiciamento').fill('2026-12-10');
+  if (process.env.SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/indiciamento.png` }); }
+  await dialog.getByRole('button', { name: 'Salvar' }).click();
+  await expect(row).toContainText('Indiciado');
+  expect(calls.find((call) => call.key.startsWith('PUT'))?.body).toEqual({ indictedOn: '2026-12-10' });
+  await people.getByRole('button', { name: 'Ações de Fulano Fictício' }).click();
+  await page.getByRole('menuitem', { name: 'Alterar indiciamento' }).click();
+  await page.getByRole('dialog', { name: 'Alterar indiciamento' }).getByRole('button', { name: 'Retirar indiciamento' }).click();
+  await expect(row).toContainText('Investigado');
+  expect(calls.filter((call) => call.key.startsWith('PUT')).at(-1)?.body).toEqual({ indictedOn: null });
+});
