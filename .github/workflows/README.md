@@ -1,6 +1,6 @@
 # Workflows do GitHub Actions
 
-Índice dos 28 workflows do monorepo, por produto. O GitHub só lê os arquivos `.yml`; este arquivo é documentação.
+Índice dos workflows do monorepo, por produto. O GitHub só lê os arquivos `.yml`; este arquivo é documentação.
 Revisado em 19/12/2026 (REI-884): nenhum workflow está órfão. Cada um tem gatilho próprio e roda só quando o seu produto muda, exceto o `pr-gate.yml`, que roda em todo PR.
 
 ## Fokus Law (piloto da 1ª Vara Crime: `apps/law-api`, `apps/law-web`)
@@ -58,4 +58,5 @@ Para habilitar o primeiro deploy Cloud DEV, configure no environment `cloud-dev`
 | Arquivo | Quando roda | Para quê |
 |---|---|---|
 | `governance-check.yml` | PR para a `develop` ou a `main` e manual | Confere os documentos obrigatórios de governança |
+| `retomar-servidor.yml` | Depois de publicação, cópia ou diagnóstico que falha | Se a máquina do GitHub não alcançou o servidor, repete o trabalho em outra; não age em nenhuma outra falha |
 | `pr-gate.yml` | Todo PR para a `develop` ou a `main` | Check `all-checks`, exigido pelo ruleset: espera os demais checks do commit e falha se algum falhar |
