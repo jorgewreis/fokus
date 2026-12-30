@@ -2809,8 +2809,12 @@ export const LAW_TASK_DEADLINE_RULE_LABELS = Object.freeze({ COMPETENCE: 'Confor
  */
 export const LAW_RECESS_PRIORITY_CODES = Object.freeze(['detained_defendant', 'domestic_violence']);
 export const LAW_RECESS_CLASS_CODE = 1268;
+/** A exceção é do CPP: na competência de dias úteis, o recesso suspende todos os prazos (CPC, art. 220). Sem competência, vale a do crime. */
+export const lawRecessHasExceptions = (competence) => !competence
+  || LAW_COMPETENCES.find((entry) => entry.code === competence)?.deadlineRule !== 'CPC_219';
 /** Por que o prazo do processo corre no recesso, ou nulo quando ele fica suspenso. */
-export function lawRecessReason({ legalPriorities, classCode, deadlinesRunInRecess }) {
+export function lawRecessReason({ legalPriorities, classCode, deadlinesRunInRecess, competence }) {
+  if (!lawRecessHasExceptions(competence)) return null;
   if (legalPriorities.includes('detained_defendant')) return 'detained';
   if (legalPriorities.includes('domestic_violence') || classCode === LAW_RECESS_CLASS_CODE) return 'domestic_violence';
   return deadlinesRunInRecess ? 'court_order' : null;

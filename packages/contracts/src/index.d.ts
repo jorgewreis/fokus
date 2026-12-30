@@ -2100,7 +2100,10 @@ export type LawRecessReason = 'detained' | 'domestic_violence' | 'court_order';
 export declare const LAW_RECESS_PRIORITY_CODES: readonly LawLegalPriorityCode[];
 export declare const LAW_RECESS_CLASS_CODE: number;
 /** Por que o prazo do processo corre no recesso, ou nulo quando ele fica suspenso. */
-export declare function lawRecessReason(process: { legalPriorities: readonly LawLegalPriorityCode[]; classCode: number | null; deadlinesRunInRecess?: boolean }): LawRecessReason | null;
+export declare function lawRecessReason(process: { legalPriorities: readonly LawLegalPriorityCode[]; classCode: number | null; deadlinesRunInRecess?: boolean;
+  competence?: LawCompetenceCode | null }): LawRecessReason | null;
+/** Se a competência tem processos em que o prazo corre no recesso: a exceção é do CPP. */
+export declare function lawRecessHasExceptions(competence: LawCompetenceCode | null | undefined): boolean;
 export declare function lawEventSuspendsDeadlines(event: { coverage: 'full' | 'half'; suspendsDeadlines?: boolean | null }): boolean;
 export type LawHolidayKind = 'national_holiday' | 'state_holiday' | 'municipal_holiday' | 'optional_point' | 'recess' | 'no_office_day';
 export interface LawSuggestedHoliday {

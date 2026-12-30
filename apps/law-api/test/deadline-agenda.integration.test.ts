@@ -118,6 +118,11 @@ integration('the agenda moves the deadlines of the open tasks', { timeout: 30_00
     const consultations = new CourtConsultationService(pool, [source], { maxAttempts: 1, retryBaseMs: 1 });
     await consultations.request(lead, 'lead', other); await consultations.runDue(20, new Date(Date.now() + 1000));
     await running();
+    // Corrigido para competência de dias úteis, o processo perde a exceção, que é do CPP.
+    await pool.execute(`INSERT INTO law_unit_competences (organization_id, unit_id, competence_code) VALUES (?, ?, 'civel')`, [tenant.organizationId, tenant.unitId]);
+    await processes.update(lead, 'lead', other, { competence: 'civel' });
+    expect(await due()).toBe(suspended);
+    await pool.execute("DELETE FROM law_unit_competences WHERE organization_id = ? AND unit_id = ? AND competence_code = 'civel'", [tenant.organizationId, tenant.unitId]);
     const [audits] = await pool.execute<RowDataPacket[]>(`SELECT DISTINCT JSON_UNQUOTE(JSON_EXTRACT(event_data, '$.reason')) AS reason FROM law_audit_events
       WHERE resource_id = ? AND actor_subject = ?`, [task.id, CALENDAR_SUBJECT]);
     expect(audits).toEqual([{ reason: 'process_recess' }]);

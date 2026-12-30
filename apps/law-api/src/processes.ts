@@ -291,7 +291,8 @@ export class ProcessService {
   async update(session: LawSession, role: LawRole, value: string, input: LawProcessUpdate): Promise<LawProcess> {
     const process = await retryingDeadlock(() => this.updateOnce(session, role, value, input));
     // Prioridade, classe e decisão do juiz mudam se o prazo corre no recesso (CPP, art. 798-A): as tarefas abertas são recontadas.
-    if (input.deadlinesRunInRecess !== undefined || input.legalPriorities !== undefined || input.classCode !== undefined || input.className !== undefined) {
+    if (input.deadlinesRunInRecess !== undefined || input.legalPriorities !== undefined || input.classCode !== undefined || input.className !== undefined
+      || input.competence !== undefined) {
       await recountProcessDeadlines(this.pool, session.tenant, [process.id]);
     }
     return process;

@@ -3,7 +3,7 @@ import { UnitCalendar, addDays, type CalendarEvent } from './agenda.js';
 import { DEFAULT_UNIT_TIME_ZONE, activeUnitsIn, addCivilDays, safeTimeZone, zonedDay, zonedDayStart } from './unit-time-zone.js';
 import { recordAudit, type AuditActor } from './audit-log.js';
 import { emit } from './domain-events.js';
-import { LAW_RECESS_CLASS_CODE, LAW_RECESS_PRIORITY_CODES, type LawDeadlineRule } from '@fokus/contracts';
+import { LAW_COMPETENCES, LAW_RECESS_CLASS_CODE, LAW_RECESS_PRIORITY_CODES, lawRecessHasExceptions, type LawDeadlineRule } from '@fokus/contracts';
 
 /**
  * Prazos e Agenda (REI-717). Os prazos continuam em dias corridos; o vencimento que cai em dia sem expediente da unidade
@@ -184,11 +184,13 @@ export async function systemActor(connection: Queryable, unit: UnitScope, subjec
 
 /**
  * Processo em que o prazo corre no recesso (CPP, art. 798-A, I a III): réu preso nele, violência doméstica (a prioridade ou a classe 1268,
- * medidas protetivas da Lei Maria da Penha) ou decisão do juiz, marcada na ficha. Preso só em outro processo não conta. `p` é `law_processes`.
+ * medidas protetivas da Lei Maria da Penha) ou decisão do juiz, marcada na ficha. Preso só em outro processo não conta, e a exceção não alcança a
+ * competência de dias úteis (CPC, art. 220). `p` é `law_processes`.
  */
-export const runsInRecessSql = (p: string): string => `COALESCE(${p}.runs_in_recess, FALSE) OR COALESCE(${p}.class_code, 0) = ${LAW_RECESS_CLASS_CODE}
+const suspendedCompetences = LAW_COMPETENCES.filter((entry) => !lawRecessHasExceptions(entry.code)).map((entry) => `'${entry.code}'`).join(', ');
+export const runsInRecessSql = (p: string): string => `COALESCE(${p}.competence_code, '') NOT IN (${suspendedCompetences}) AND (COALESCE(${p}.runs_in_recess, FALSE) OR COALESCE(${p}.class_code, 0) = ${LAW_RECESS_CLASS_CODE}
           OR EXISTS (SELECT 1 FROM law_process_legal_priorities AS lp WHERE lp.organization_id = ${p}.organization_id AND lp.unit_id = ${p}.unit_id
-            AND lp.process_id = ${p}.process_id AND lp.priority_code IN (${LAW_RECESS_PRIORITY_CODES.map((code) => `'${code}'`).join(', ')}))`;
+            AND lp.process_id = ${p}.process_id AND lp.priority_code IN (${LAW_RECESS_PRIORITY_CODES.map((code) => `'${code}'`).join(', ')})))`;
 
 /** Se o prazo do processo corre no recesso. Sem processo, não. */
 export async function processRunsInRecess(db: Queryable, scope: UnitScope, processId: string | null): Promise<boolean> {

@@ -4,7 +4,7 @@ import { tipProps } from '../hint-layer';
 import {
   LAW_COMPETENCES,
   LAW_PROCESS_UNIT_SITUATIONS,
-  lawCompetenceDeadlineRule,
+  lawRecessHasExceptions,
   lawRecessReason,
   type LawCompetenceCode,
   type LawLegalPriorityCode,
@@ -134,8 +134,7 @@ export function ProcessSheet({
     && (activeCodes.length > 1 || (storedCompetence === null ? activeCodes.length > 0 : !activeCodes.includes(storedCompetence)));
 
   // O recesso só suspende com exceções no processo criminal (CPP, art. 798-A); no cível, não há o que marcar.
-  const criminalCount = storedCompetence ? lawCompetenceDeadlineRule(storedCompetence, []) === 'CPP_798' : true;
-  const showsRecess = process?.deadlinesRunInRecess !== undefined && (criminalCount || process.deadlinesRunInRecess);
+  const showsRecess = process?.deadlinesRunInRecess !== undefined && lawRecessHasExceptions(storedCompetence);
   const recess = process ? lawRecessReason({ ...process, legalPriorities: storedPriorities }) : null;
 
   function open(field: Field) {
