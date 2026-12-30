@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { LawSession } from '@fokus/auth';
-import { LAW_CONTROL_REPORT_COLUMN_LABELS, lawControlReportApprovalSchema, lawControlReportInputSchema, lawControlReportReturnSchema, lawControlReportSchema, lawControlReportSendSchema, lawControlReportsSchema,
-  type LawControlListField, type LawControlListValues, type LawControlReport, type LawControlReportColumn, type LawControlReportConfig, type LawRoleLabels } from '@fokus/contracts';
+import { lawControlReportColumnLabels, lawControlReportApprovalSchema, lawControlReportInputSchema, lawControlReportReturnSchema, lawControlReportSchema, lawControlReportSendSchema, lawControlReportsSchema,
+  type LawControlListField, type LawControlListValues, type LawControlReport, type LawControlReportColumn, type LawCompetenceCode, type LawControlReportConfig, type LawRoleLabels } from '@fokus/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { recordAudit } from './audit-log.js';
@@ -20,6 +20,7 @@ import { membersAbleTo } from './system-notices.js';
 import { calendarDayOf, systemActor } from './unit-calendar.js';
 import { addCivilDays, civilDaysBetween, unitTimeZones } from './unit-time-zone.js';
 import { roleLabelsOf } from './process-class.js';
+import { activeCompetences, readUnitCompetences } from './unit-competences.js';
 
 /**
  * Relação em PDF das listas de controle e conferência da chefia (Jorge, 27/12/2026). Cada versão guarda o arquivo como foi conferido. Se um
@@ -62,7 +63,7 @@ export type SourceRow = RowDataPacket & { processId: string; personId: string; p
 type ReportRow = RowDataPacket & { id: string; from: string; to: string; version: number; rectifies: number | null; status: LawControlReport['status']; listName: string; recipient: string; columns: unknown;
   records: number; restricted: number; contentHash: string; pdfHash: string; hasPdf: number; preparedBy: string | null; preparedAt: Date; decidedBy: string | null; decidedAt: Date | null; returnReason: string | null; newest: number;
   email: string | null; coreHash: string | null; delivery: NonNullable<LawControlReport['delivery']>['status'] | null; deliveryCode: string | null; sentAt: Date | null; expiredAt: Date | null };
-type List = { name: string; report: LawControlReportConfig | null; fields: LawControlListField[]; archived: boolean; letterhead: Letterhead };
+type List = { name: string; report: LawControlReportConfig | null; fields: LawControlListField[]; archived: boolean; letterhead: Letterhead; competences: LawCompetenceCode[] };
 
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 const monthEnd = (day: string) => { const [year, month] = day.split('-').map(Number); return new Date(Date.UTC(year!, month!, 0)).toISOString().slice(0, 10); };
@@ -73,14 +74,14 @@ export const previousMonth = (today: string): { from: string; to: string } => {
   return { from: `${to.slice(0, 7)}-01`, to };
 };
 
-const columnsOf = (list: List): Column[] => list.report!.columns.map((key) => ({ key, label: LAW_CONTROL_REPORT_COLUMN_LABELS[key as LawControlReportColumn] ?? list.fields.find((field) => field.id === key)?.label ?? key }));
+const columnsOf = (list: List): Column[] => list.report!.columns.map((key) => ({ key, label: lawControlReportColumnLabels(list.competences)[key as LawControlReportColumn] ?? list.fields.find((field) => field.id === key)?.label ?? key }));
 const inPeriod = (rows: readonly SourceRow[], from: string, to: string) => rows.filter((row) => row.entered >= from && row.entered <= to);
 /** O texto de cada célula. O encerramento só conta até o fim do período: a revogação posterior não altera a relação já aprovada. */
 export function cellsOf(rows: readonly SourceRow[], columns: readonly Column[], to: string, party: (people: readonly Party[], role: string, indicted?: string) => string = partyText): string[][] {
   return rows.map((row) => {
     const values = json<LawControlListValues>(row.fieldValues);
     const fixed: Record<LawControlReportColumn, string> = {
-      cnj: formatCnjNumber(row.cnjDigits), person: row.person, accused: party(row.parties?.accused ?? [], row.labels?.defendant ?? 'Réu', row.labels?.indicted), victim: party(row.parties?.victim ?? [], row.labels?.victim ?? 'Vítima'), entered: shown(row.entered)!, reason: row.reason,
+      cnj: formatCnjNumber(row.cnjDigits), person: row.person, accused: party(row.parties?.accused ?? [], row.labels?.defendant ?? 'Réu', row.labels?.indicted), victim: party(row.parties?.victim ?? [], (row.parties?.victim.some((person) => person.claimant) ? row.labels?.claimant : row.labels?.victim) ?? 'Vítima'), entered: shown(row.entered)!, reason: row.reason,
       closing: row.closedOn && row.closedOn <= to ? `${shown(row.closedOn)}: ${row.closeReason}` : '',
     };
     return columns.map(({ key }) => fixed[key as LawControlReportColumn] ?? shown(values[key]) ?? '');
@@ -294,7 +295,8 @@ export class ControlReportService {
     const [rows] = await db.execute<ListRow[]>(`SELECT name, report_config AS report, columns_config AS fields, archived_at IS NOT NULL AS archived FROM law_control_lists
       WHERE organization_id = ? AND unit_id = ? AND list_id = ? AND source = 'manual'${lock ? ' FOR UPDATE' : ''}`, [...this.scope(session), listId]);
     if (!rows[0]) throw new ControlListNotFoundError();
-    return { name: rows[0].name, report: json<LawControlReportConfig | null>(rows[0].report), fields: json<LawControlListField[]>(rows[0].fields), archived: Number(rows[0].archived) === 1, letterhead: await readLetterhead(db, session.tenant) };
+    return { name: rows[0].name, report: json<LawControlReportConfig | null>(rows[0].report), fields: json<LawControlListField[]>(rows[0].fields), archived: Number(rows[0].archived) === 1, letterhead: await readLetterhead(db, session.tenant),
+      competences: activeCompetences(await readUnitCompetences(db, session.tenant)) };
   }
 
   private allow(role: LawRole): void { if (!readsEveryGrade(role)) throw new ControlReportForbiddenError(); }

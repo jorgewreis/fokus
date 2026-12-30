@@ -35,7 +35,7 @@ function withModelTerms(task: DraftTask, models: readonly LawTaskModel[]): Draft
 }
 
 function initialDraft(base: LawExpeditionTemplate | null, saved: LawExpeditionTemplateDraft | null, suggestion: LawTemplateSuggestion | null, act: string, models: readonly LawTaskModel[]): Draft {
-  const content: LawExpeditionTemplateDraftContent | undefined = saved?.content ?? (suggestion ? { name: suggestion.name, tasks: suggestion.tasks, questions: [], suggestion: suggestion.key } : undefined);
+  const content: LawExpeditionTemplateDraftContent | undefined = saved?.content ?? (suggestion ? { name: suggestion.name, tasks: suggestion.tasks, questions: suggestion.questions, suggestion: suggestion.key } : undefined);
   const version = base?.versions.find((item) => item.number === base.currentVersion);
   return {
     name: content?.name ?? base?.name ?? '', act: content ? content.act ?? '' : act,

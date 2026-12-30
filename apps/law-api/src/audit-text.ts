@@ -86,7 +86,7 @@ const FIELDS: Record<string, string> = {
   publicName: 'Nome público', court: 'Tribunal', comarca: 'Comarca', division: 'Vara ou serventia', cnjOrganCode: 'Código do órgão no CNJ', address: 'Endereço', city: 'Cidade',
   contact: 'Contato institucional', email: 'E-mail institucional',
   dueAt: 'Prazo', title: 'Título', name: 'Nome', status: 'Situação', situation: 'Situação', description: 'Descrição', assigneeSubject: 'Responsável',
-  confidentialityLevel: 'Grau de sigilo', className: 'Classe', competence: 'Competência', indictedOn: 'Indiciamento', priority: 'Prioridade', stage: 'Etapa', sector: 'Setor', sectorId: 'Setor', active: 'Ativo',
+  confidentialityLevel: 'Grau de sigilo', className: 'Classe', competence: 'Competência', deadlinesRunInRecess: 'Prazos no recesso por decisão do juiz', indictedOn: 'Indiciamento', priority: 'Prioridade', stage: 'Etapa', sector: 'Setor', sectorId: 'Setor', active: 'Ativo',
   origin: 'Origem', actedOn: 'Data do ato', kind: 'Tipo do ato',
   idle_attention: 'Primeiro alerta (dias)', idle_near: 'Perto do limite (dias)', idle_over: 'Limite da unidade (dias)', idle_official: 'Prazo do CNJ (dias)',
   prescription_last: 'Último aviso de prescrição (dias)', prescription_high: 'Prescrição em risco alto (dias)', prescription_medium: 'Prescrição em risco médio (dias)',

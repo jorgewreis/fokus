@@ -60,7 +60,7 @@ import { recordAudit } from './audit-log.js';
 import { registerPersonMergeRoutes } from './person-merge.js';
 import { likeContains } from './sql-like.js';
 import { unitToday } from './unit-calendar.js';
-import { roleLabelsOf } from './process-class.js';
+import { processMatter, roleLabelsOf } from './process-class.js';
 
 export { likeContains };
 
@@ -837,9 +837,10 @@ export async function applyPersonBirthDateRules(connection: PoolConnection, sess
     `SELECT 1 AS minor FROM law_people ${byPerson} AND person_nature = 'natural' AND birth_date IS NOT NULL AND TIMESTAMPDIFF(YEAR, birth_date, ?) < 18`,
     [...key, await unitToday(connection, session.tenant)]);
   if (rows.length === 0) return;
-  const [defendant] = await connection.execute<RowDataPacket[]>(
-    "SELECT 1 FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND role_code = 'defendant' LIMIT 1", key);
-  if (defendant.length > 0) throw new PersonDefendantUnderageError();
+  const [defendant] = await connection.execute<Array<RowDataPacket & { processId: string }>>(
+    "SELECT process_id AS processId FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND role_code = 'defendant'", key);
+  // No cível, a menoridade não impede a posição de réu.
+  for (const { processId } of defendant) if (await processMatter(connection, session.tenant, processId) === 'criminal') throw new PersonDefendantUnderageError();
   await connection.execute(`INSERT IGNORE INTO law_process_legal_priorities (organization_id, unit_id, process_id, priority_code)
     SELECT organization_id, unit_id, process_id, 'child_or_adolescent' FROM law_process_people
     WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND role_code = 'victim'`, key);

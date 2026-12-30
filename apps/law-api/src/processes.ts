@@ -36,7 +36,7 @@ import { retryingDeadlock } from './deadlock-retry.js';
 import { assertOfferedPriorities, competenceForClass, knownCompetence, ProcessCompetenceError, unitActiveCompetences } from './process-competence.js';
 import { recordAudit } from './audit-log.js';
 import { likeContains } from './sql-like.js';
-import { unitToday } from './unit-calendar.js';
+import { recountProcessDeadlines, unitToday } from './unit-calendar.js';
 import { unitTimeZones, zonedDay } from './unit-time-zone.js';
 
 type ProcessRow = RowDataPacket & {
@@ -47,6 +47,7 @@ type ProcessRow = RowDataPacket & {
   className: string | null;
   classCode: number | null;
   competence?: string | null;
+  runsInRecess?: number | boolean | null;
   createdAt: Date | string;
   createdByIssuer: string;
   createdBySubject: string;
@@ -170,6 +171,7 @@ function mapProcess(session: LawSession, row: ProcessRow, details: ProcessDetail
     legalPriorities: details.legalPriorities,
     ...(details.locked.length > 0 ? { lockedLegalPriorities: details.locked } : {}),
     competence: knownCompetence(row.competence),
+    deadlinesRunInRecess: Boolean(Number(row.runsInRecess ?? 0)),
     createdAt,
   };
 }
@@ -214,7 +216,7 @@ export class ProcessService {
       ]);
       const [rows] = await connection.execute<ProcessRow[]>(`
         SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
-          confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, competence_code AS competence, created_at AS createdAt,
+          confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, competence_code AS competence, runs_in_recess AS runsInRecess, created_at AS createdAt,
           created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject,
           EXISTS (SELECT 1 FROM law_process_inclusions i WHERE i.organization_id = law_processes.organization_id
             AND i.unit_id = law_processes.unit_id AND i.process_id = law_processes.process_id
@@ -269,7 +271,7 @@ export class ProcessService {
     const cnjDigits = canonicalCnjDigits(value);
     const [rows] = await this.pool.execute<ProcessRow[]>(`
       SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
-        confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, competence_code AS competence, created_at AS createdAt,
+        confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, competence_code AS competence, runs_in_recess AS runsInRecess, created_at AS createdAt,
         created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject,
         EXISTS (SELECT 1 FROM law_process_inclusions i WHERE i.organization_id = law_processes.organization_id
           AND i.unit_id = law_processes.unit_id AND i.process_id = law_processes.process_id
@@ -286,8 +288,14 @@ export class ProcessService {
   }
 
   /** Corrige sigilo, classe, assuntos e prioridades após o cadastro. Reuso do POST continua sem sobrescrever. */
-  update(session: LawSession, role: LawRole, value: string, input: LawProcessUpdate): Promise<LawProcess> {
-    return retryingDeadlock(() => this.updateOnce(session, role, value, input));
+  async update(session: LawSession, role: LawRole, value: string, input: LawProcessUpdate): Promise<LawProcess> {
+    const process = await retryingDeadlock(() => this.updateOnce(session, role, value, input));
+    // Prioridade, classe e decisão do juiz mudam se o prazo corre no recesso (CPP, art. 798-A): as tarefas abertas são recontadas.
+    if (input.deadlinesRunInRecess !== undefined || input.legalPriorities !== undefined || input.classCode !== undefined || input.className !== undefined
+      || input.competence !== undefined) {
+      await recountProcessDeadlines(this.pool, session.tenant, [process.id]);
+    }
+    return process;
   }
 
   private async updateOnce(session: LawSession, role: LawRole, value: string, input: LawProcessUpdate): Promise<LawProcess> {
@@ -298,7 +306,7 @@ export class ProcessService {
       await connection.beginTransaction();
       const [rows] = await connection.execute<ProcessRow[]>(`
         SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
-          confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, competence_code AS competence, created_at AS createdAt,
+          confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, competence_code AS competence, runs_in_recess AS runsInRecess, created_at AS createdAt,
           created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject,
           EXISTS (SELECT 1 FROM law_process_inclusions i WHERE i.organization_id = law_processes.organization_id
             AND i.unit_id = law_processes.unit_id AND i.process_id = law_processes.process_id
@@ -335,7 +343,10 @@ export class ProcessService {
         assertOfferedPriorities(input.legalPriorities.filter((code) => !stored.includes(code) && !automatic(code)), nextCompetence, active);
       }
       const changed: string[] = [];
+      const currentRuns = Boolean(Number(row.runsInRecess ?? 0));
+      const nextRuns = input.deadlinesRunInRecess ?? currentRuns;
       if (nextCompetence !== currentCompetence) changed.push('competence');
+      if (nextRuns !== currentRuns) changed.push('deadlinesRunInRecess');
       if (input.confidentialityLevel !== undefined && input.confidentialityLevel !== previousLevel) {
         changed.push('confidentialityLevel');
       }
@@ -348,15 +359,16 @@ export class ProcessService {
         return mapProcess(session, row, details);
       }
 
-      if (input.confidentialityLevel !== undefined || input.className !== undefined || nextClassCode !== currentClassCode || nextCompetence !== currentCompetence) {
+      if (input.confidentialityLevel !== undefined || input.className !== undefined || nextClassCode !== currentClassCode || nextCompetence !== currentCompetence || nextRuns !== currentRuns) {
         await connection.execute(`
-          UPDATE law_processes SET confidentiality_level = ?, class_name = ?, class_code = ?, competence_code = ?
+          UPDATE law_processes SET confidentiality_level = ?, class_name = ?, class_code = ?, competence_code = ?, runs_in_recess = ?
           WHERE organization_id = ? AND unit_id = ? AND process_id = ?
-        `, [nextLevel, nextClass, nextClassCode, nextCompetence, session.tenant.organizationId, session.tenant.unitId, row.processId]);
+        `, [nextLevel, nextClass, nextClassCode, nextCompetence, nextRuns, session.tenant.organizationId, session.tenant.unitId, row.processId]);
         row.confidentialityLevel = nextLevel;
         row.className = nextClass;
         row.classCode = nextClassCode;
         row.competence = nextCompetence;
+        row.runsInRecess = nextRuns;
       }
       if (input.subjects !== undefined) await replaceSubjects(connection, session, row.processId, input.subjects, input.subjectCodes);
       if (input.legalPriorities !== undefined) {
@@ -417,6 +429,10 @@ export class ProcessService {
       if (changed.includes('competence')) {
         before.competence = currentCompetence;
         after.competence = nextCompetence;
+      }
+      if (changed.includes('deadlinesRunInRecess')) {
+        before.deadlinesRunInRecess = currentRuns;
+        after.deadlinesRunInRecess = nextRuns;
       }
       const audit = await recordAudit(connection, session, {
         action: 'process.updated', resourceType: 'process', resourceId: row.processId,

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
-import { LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, lawCompetenceImpactSchema, lawCompetenceOffers, lawProcessOffers, lawTemplateSuggestions, lawUnitCompetencesSchema,
+import { LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, lawCompetenceImpactSchema, lawCompetenceOffers, lawProcessOffers, lawSuggestionCovered, lawTemplateSuggestions, lawUnitCompetencesSchema,
   type LawCompetenceCode, type LawCompetenceImpact, type LawCompetenceUse, type LawRoleCode, type LawUnitCompetence, type LawUnitCompetencesView } from '@fokus/contracts';
 import { recordAudit } from './audit-log.js';
 import { hasLawPermission, processVisibilitySql, readsEveryGrade } from './authorization.js';
@@ -76,10 +76,28 @@ const nextActive = (competences: readonly LawUnitCompetence[], code: LawCompeten
   return action === 'import' ? [...others, code] : others;
 };
 
-const onlyIn = (these: readonly LawCompetenceCode[], those: readonly LawCompetenceCode[]): string[] => {
+/**
+ * As sugestões que só a primeira lista traz, sem as que a tela Modelos já não mostraria: as usadas e as que a unidade cobre com um modelo dela.
+ * Vale o espaço que essa tela abre, o primeiro ativo na ordem de `listWorkspaces`.
+ */
+async function suggestionsOnlyIn(db: Queryable, tenant: Tenant, these: readonly LawCompetenceCode[], those: readonly LawCompetenceCode[]): Promise<string[]> {
   const others = new Set(lawTemplateSuggestions(those).map((item) => item.key));
-  return lawTemplateSuggestions(these).filter((item) => !others.has(item.key)).map((item) => item.name);
-};
+  const own = lawTemplateSuggestions(these).filter((item) => !others.has(item.key));
+  if (!own.length) return [];
+  const scope = [tenant.organizationId, tenant.unitId];
+  const [spaces] = await db.execute<Array<RowDataPacket & { id: string }>>(
+    "SELECT space_id AS id FROM law_work_spaces WHERE organization_id = ? AND unit_id = ? AND status = 'active' ORDER BY name, space_id LIMIT 1", scope);
+  // Sem espaço ativo, a tela Modelos não mostra sugestão alguma.
+  if (!spaces[0]) return [];
+  scope.push(spaces[0].id);
+  const [templates] = await db.execute<Array<RowDataPacket & { name: string; suggestion: string | null }>>(
+    'SELECT name, suggestion_key AS suggestion FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ?', scope);
+  const [drafts] = await db.execute<Array<RowDataPacket & { suggestion: string | null }>>(
+    "SELECT JSON_UNQUOTE(JSON_EXTRACT(content, '$.suggestion')) AS suggestion FROM law_expedition_template_drafts WHERE organization_id = ? AND unit_id = ? AND space_id = ?", scope);
+  const used = new Set([...templates, ...drafts].map((row) => row.suggestion));
+  const names = templates.map((row) => row.name);
+  return own.filter((item) => !used.has(item.key) && !lawSuggestionCovered(item, names)).map((item) => item.name);
+}
 
 export async function competenceImpact(db: Queryable, session: LawSession, role: LawRoleCode, code: LawCompetenceCode, action: LawCompetenceImpact['action']): Promise<LawCompetenceImpact> {
   const { tenant } = session;
@@ -95,7 +113,7 @@ export async function competenceImpact(db: Queryable, session: LawSession, role:
     lists: lists.map((list) => list.name),
     offeredLists: LAW_CONTROL_LIST_TEMPLATES.filter((item) => offers(before, item.key) !== offers(after, item.key)).map((item) => item.name),
     // As que só esta mudança traz ou tira: a sugestão de duas competências continua enquanto uma delas estiver em uso.
-    suggestedTemplates: onlyIn(...(action === 'import' ? [after, before] as const : [before, after] as const)),
+    suggestedTemplates: await suggestionsOnlyIn(db, tenant, ...(action === 'import' ? [after, before] as const : [before, after] as const)),
   };
 }
 

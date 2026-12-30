@@ -1,3 +1,4 @@
+import { processMatter } from './process-class.js';
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
@@ -11,7 +12,7 @@ import { retryingDeadlock } from './deadlock-retry.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { formatCnjNumber } from './processes.js';
-import { unitToday } from './unit-calendar.js';
+import { recountProcessDeadlines, unitToday } from './unit-calendar.js';
 
 /**
  * Situação prisional do réu (Jorge, 26/12/2026). São dois níveis: o status "réu preso" é da pessoa e existe enquanto houver ao menos uma
@@ -20,6 +21,8 @@ import { unitToday } from './unit-calendar.js';
  */
 export class CustodyLinkNotFoundError extends Error {}
 export class CustodyNotFoundError extends Error {}
+/** Prisão nova só em processo criminal. A já registrada continua podendo ser encerrada. */
+export class CustodyCivilProcessError extends Error {}
 export class CustodyAlreadyActiveError extends Error {}
 export class CustodyDateError extends Error {}
 export class CustodyExternalDataError extends Error {}
@@ -53,7 +56,8 @@ export async function reconcileCustodyPriorities(connection: PoolConnection, ses
   for (const processId of [...new Set(processIds)].sort()) {
     const key = [organizationId, unitId, processId];
     await connection.execute('SELECT process_id FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? FOR UPDATE', key);
-    const due = await custodyPriorities(connection, session.tenant, processId, true);
+    // A prioridade de réu preso é do processo criminal: no cível, o réu que está preso em outro processo não a marca.
+    const due = await processMatter(connection, session.tenant, processId) === 'civil' ? [] : await custodyPriorities(connection, session.tenant, processId, true);
     for (const code of CUSTODY_PRIORITIES) {
       const applies = due.includes(code);
       const [result] = await connection.execute(applies
@@ -69,7 +73,7 @@ export async function reconcileCustodyPriorities(connection: PoolConnection, ses
 }
 
 /** Processos em que a pessoa é ré: os que mudam quando ela é presa ou solta. */
-export async function defendantProcesses(connection: PoolConnection, tenant: CustodyTenant, personId: string): Promise<string[]> {
+export async function defendantProcesses(connection: Pool | PoolConnection, tenant: CustodyTenant, personId: string): Promise<string[]> {
   const [rows] = await connection.execute<Array<RowDataPacket & { processId: string }>>(`SELECT process_id AS processId FROM law_process_people
     WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND role_code = 'defendant' FOR SHARE`, [tenant.organizationId, tenant.unitId, personId]);
   return rows.map((row) => row.processId);
@@ -142,6 +146,7 @@ export class CustodyService {
     if (external ? !court : Boolean(court || clean(input.externalProcess))) throw new CustodyExternalDataError();
     const reviewBaseOn = input.reviewBaseOn ?? input.startedOn;
     await this.change(session, processId, personId, async (connection, today) => {
+      if (await processMatter(connection, session.tenant, processId) === 'civil') throw new CustodyCivilProcessError();
       this.assertDates(today, input.startedOn, reviewBaseOn);
       const id = randomUUID();
       try {
@@ -250,12 +255,15 @@ export class CustodyService {
         connection.release();
       }
     });
+    // A prisão faz o prazo correr no recesso; a soltura volta a suspendê-lo (CPP, art. 798-A, I).
+    await recountProcessDeadlines(this.pool, session.tenant, await defendantProcesses(this.pool, session.tenant, personId).catch(() => []));
   }
 }
 
 export const custodyErrors: readonly DomainErrorMapping[] = [
   [CustodyLinkNotFoundError, 404, 'defendant_not_found'],
   [CustodyNotFoundError, 404, 'custody_not_found'],
+  [CustodyCivilProcessError, 422, 'custody_not_offered'],
   [CustodyAlreadyActiveError, 409, 'custody_already_active'],
   [CustodyDateError, 422, 'invalid_custody_date'],
   [CustodyExternalDataError, 422, 'invalid_custody_origin'],

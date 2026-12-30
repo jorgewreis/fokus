@@ -23,13 +23,34 @@ Fica em Sistema > Setores, para quem tem a permissão de gerir o catálogo de pr
 ## Agenda
 Reúne os feriados, os dias sem expediente e a escala de afastamentos. Todos consultam. A chefia cadastra eventos e afastamentos. O motivo e a observação de um afastamento só aparecem para quem tem a permissão específica (magistrada e chefia); os demais veem apenas o nome e o período. O botão "Carregar feriados nacionais" lança os feriados nacionais do ano para conferência. Feriados estaduais, municipais e o recesso forense são lançados à mão pela chefia.
 
+**Os prazos só ficam suspensos nos dias registrados na Agenda.** O sistema não aplica sozinho a suspensão de 20 de dezembro a 20 de janeiro (CPC, art. 220; CPP, art. 798-A). Em "Carregar feriados nacionais", marque os dois períodos, depois de conferir o regimento: **Recesso forense**, de 20 de dezembro a 6 de janeiro, sem expediente; e **Prazos suspensos, com expediente**, de 7 a 20 de janeiro. Eles entram mesmo se o recesso já tiver começado.
+
+Com o recesso registrado, a contagem para nele e continua depois, em dias úteis e em dias corridos. Um prazo criminal de 10 dias que começa em 15 de dezembro conta quatro dias antes e seis depois, e vence em 26 de janeiro. Feriado comum não interrompe o prazo em dias corridos: só leva o vencimento ao dia seguinte.
+
+**Alguns prazos correm no recesso** (CPP, art. 798-A): os do processo com **réu preso**, com a prioridade **Violência doméstica** ou de medidas protetivas da Lei Maria da Penha, e os do processo em que o juiz declarou a urgência, marcado na ficha em **Prazos no recesso**. Preso só em outro processo não conta. Quando a prisão, a prioridade ou a marca muda, as tarefas abertas do processo são recontadas.
+
+Ao salvar um evento, são recontadas as tarefas abertas cujo prazo foi contado em dias. O prazo marcado à mão não é recontado: na tarefa avulsa, fica como está; na tarefa de expedição, só passa ao dia seguinte em que o prazo corre.
+
 A Agenda é a fonte única de dias úteis da unidade: os prazos das tarefas, a escalada de prioridade e as substituições leem dela.
 
 ## Unidade
 Mostra os dados da unidade (enviados pelo portal do Fokus Cloud) e as três políticas: "Permitir trocar o responsável da tarefa", "Exigir confirmação ao trocar o responsável" e "Substituto pode distribuir tarefas". Quem tem a permissão de gerir políticas liga e desliga; cada mudança vai para a Auditoria. O botão "Gerenciar no portal" abre o Cloud, onde os dados são editados. Endereço, cidade, contato e nome público aparecem como "não informado" até o Cloud passar a guardá-los.
 
 ### Competências da unidade
-Os módulos são os mesmos para todas as varas; cada competência acrescenta o que é próprio dela. Hoje estão prontas **Vara Criminal** e **Juizado Especial Criminal**. A primeira traz a aba Imputações, o controle de prescrição, as leis penais acompanhadas e os modelos de lista Réus presos, Monitoramento eletrônico, Medidas protetivas, Transações penais em cumprimento e Suspensões condicionais do processo. A segunda traz os mesmos controles, as duas últimas listas e quatro modelos de expedição sugeridos: audiência preliminar, transação penal, suspensão condicional do processo e extinção da punibilidade. As demais aparecem como **Em preparação**.
+Os módulos são os mesmos para todas as varas; cada competência acrescenta o que é próprio dela. A vara que acumula funções importa mais de uma. Hoje estão prontas:
+
+| Competência | Prazos | O que acrescenta | Listas de controle |
+| --- | --- | --- | --- |
+| **Vara Criminal** | Dias corridos | Imputações, prescrição e leis penais | Réus presos, Monitoramento eletrônico, Medidas protetivas, Transações penais, Suspensões condicionais, Comparecimento periódico, Suspensos por citação em edital |
+| **Tribunal do Júri** | Dias corridos | Imputações, prescrição e leis penais | Réus presos, Monitoramento eletrônico, Comparecimento periódico, Suspensos por citação em edital, Pronunciados à espera do plenário |
+| **Execução Penal** | Dias corridos | A parte é chamada de Apenado | Monitoramento eletrônico, Benefícios da execução a vencer, Penas em meio aberto |
+| **Juizado Especial Criminal** | Dias corridos | Imputações, prescrição e leis penais | Transações penais, Suspensões condicionais |
+| **Juizado Especial Cível** | Dias úteis | Autor e Réu, sem situação prisional | Acordos em cumprimento |
+| **Vara Cível** | Dias úteis | Autor e Réu, sem situação prisional | Processos suspensos, Execuções sem devedor ou bens |
+
+Cada uma sugere também **modelos de expedição**, na tela Modelos, agrupados pela etapa do rito: prisão e urgência, citação, audiência, Júri, sentença e recursos, cumprimento, incidentes e cartas. A nota de cada sugestão diz os prazos da lei; os dias das tarefas internas são proposta, que a unidade ajusta. Se a unidade já tem um modelo com o mesmo nome, a sugestão não aparece.
+
+O sistema **não calcula benefício da execução nem a prescrição da pena aplicada**: as datas vêm do cálculo da pena, feito no sistema oficial, e a revisão mensal da lista lembra a unidade de conferi-las. Também não dobra sozinho o prazo da Fazenda, do Ministério Público e da Defensoria no processo cível. As demais competências aparecem como **Em preparação**.
 
 A administração, a chefia e a magistrada (permissão **Importar e remover competências**, que não pode ser dada a outro perfil) importam e removem quando quiserem. Antes de confirmar, a tela mostra o que muda e o que fica. A quantidade de processos aparece só para quem lê todos os graus de sigilo. Cada mudança vai para a Auditoria.
 

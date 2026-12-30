@@ -4,15 +4,17 @@ import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AuthorizationService } from '../src/authorization.js';
 import { ChargeChangedError, ChargeCompetenceError, ChargeDataError, ChargeDefendantNotFoundError, ChargeNotFoundError, ChargeReviewIncompleteError, ChargeService, ChargeSuspensionNotFoundError } from '../src/charges.js';
+import { partiesOf, partyNames } from '../src/control-report-parties.js';
+import { CustodyCivilProcessError, CustodyService } from '../src/custodies.js';
 import { createLawDatabase } from '../src/database.js';
 import { recordJudicialAct } from '../src/idle-processes.js';
-import { PeopleService, PersonHasLinksError } from '../src/people.js';
+import { applyPersonBirthDateRules, PeopleService, PersonHasLinksError } from '../src/people.js';
 import { PersonMergeService } from '../src/person-merge.js';
 import { addCivilMonths } from '../src/prescription.js';
 import { PrescriptionNotifier } from '../src/prescription-notices.js';
 import { lockOrganizationUnit } from '../src/production-policy-lock.js';
-import { roleLabelsOf } from '../src/process-class.js';
-import { ProcessIndictmentDateError, ProcessIndictmentNotAllowedError, ProcessPeopleService, ProcessPersonChargedError, ProcessPersonLinkNotFoundError } from '../src/process-people.js';
+import { processMatter, roleLabelsOf } from '../src/process-class.js';
+import { ProcessIndictmentDateError, ProcessIndictmentNotAllowedError, ProcessPeopleService, ProcessPersonChargedError, ProcessPersonLinkNotFoundError, ProcessRoleNotOfferedError } from '../src/process-people.js';
 import { ProcessListService, ProcessService } from '../src/processes.js';
 import { unitToday } from '../src/unit-calendar.js';
 import { addCivilDays, unitTimeZones } from '../src/unit-time-zone.js';
@@ -55,6 +57,11 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
   const update = async (cnj: string, name: string, id: string, charge: LawChargeInput) => charges.update(lead, ids[cnj]!, id, { version: (await of(cnj, name))!.charges.find((item) => item.id === id)!.version, charge });
   const listed = async (prescription: 'expired' | 'high' | 'medium' | 'low' | 'suspended' | 'incomplete', session = lead, role: 'lead' | 'server' = 'lead') =>
     (await lists.list(session, role, { limit: 50, prescription })).processes.map((item) => item.cnj);
+
+  const applyBirthDate = async (personId: string) => {
+    const connection = await pool.getConnection();
+    try { await applyPersonBirthDateRules(connection, lead, personId); } finally { connection.release(); }
+  };
 
   beforeAll(async () => {
     pool = createLawDatabase({ host: process.env.LAW_DATABASE_HOST!, port: Number(process.env.LAW_DATABASE_PORT),
@@ -171,7 +178,7 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
 
   it('com imputação em aberto, o réu não sai do processo nem do cadastro; a unificação a leva e a devolve', async () => {
     await expect(links.unlink(lead, ids[a]!, ids['Bruno Fictício']!)).rejects.toBeInstanceOf(ProcessPersonChargedError);
-    await expect(links.changeRole(lead, ids[a]!, ids['Bruno Fictício']!, 'witness')).rejects.toBeInstanceOf(ProcessPersonChargedError);
+    await expect(links.changeRole(lead, ids[a]!, ids['Bruno Fictício']!, 'interested_third_party')).rejects.toBeInstanceOf(ProcessPersonChargedError);
     const merges = new PersonMergeService(pool, secret);
     ids['Bruno Repetido'] = (await people.create(lead, { nature: 'natural', fullName: 'Bruno Repetido' } as never)).id;
     const merge = await merges.merge(lead, ids['Bruno Repetido']!, { absorbedId: ids['Bruno Fictício']!, reason: 'Cadastro repetido' });
@@ -278,5 +285,41 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
     expect(await shown()).toMatchObject({ role: 'defendant', roleLabel: 'Réu' });
     const labels = await roleLabelsOf(pool, tenant, [inquiry.id, ids[a]!, inquiry.id]);
     expect([labels.size, labels.get(ids[a]!)!.defendant]).toEqual([2, 'Réu']);
+  });
+
+  it('processo cível: autor no lugar da vítima, réu menor aceito, sem prisão nem prioridade de réu preso', async () => {
+    const processes = new ProcessService(pool);
+    const civil = (await processes.createOrReuse(lead, 'lead', { cnj: syntheticCnj('9900341'), confidentialityLevel: 0 })).process;
+    await pool.execute("UPDATE law_processes SET competence_code = 'juizado_civel' WHERE organization_id = ? AND unit_id = ? AND process_id = ?", [tenant.organizationId, tenant.unitId, civil.id]);
+    expect(await processMatter(pool, tenant, civil.id)).toBe('civil');
+    const claimant = (await people.create(lead, { nature: 'natural', fullName: 'Dora Fictícia', birthDate: '1970-01-01' } as never)).id;
+    const minor = (await people.create(lead, { nature: 'natural', fullName: 'Enzo Fictício', birthDate: addCivilDays(today, -4000) } as never)).id;
+    const as = (personId: string, role: string) => links.link(lead, civil.id, { personId, role, provisionalId: 'Sem documento' } as never);
+    await expect(as(claimant, 'victim')).rejects.toBeInstanceOf(ProcessRoleNotOfferedError);
+    await expect(links.link(lead, ids[free]!, { personId: claimant, role: 'claimant', provisionalId: 'Sem documento' } as never)).rejects.toBeInstanceOf(ProcessRoleNotOfferedError);
+    await as(claimant, 'claimant'); await as(minor, 'defendant');
+    await expect(links.changeRole(lead, civil.id, claimant, 'private_prosecutor')).rejects.toBeInstanceOf(ProcessRoleNotOfferedError);
+    // Salvar a ficha do réu menor também não é recusado; no criminal, continua sendo.
+    await applyBirthDate(minor);
+    await expect(new CustodyService(pool).create(lead, civil.id, minor, { origin: 'process', type: 'preventive', startedOn: today } as never)).rejects.toBeInstanceOf(CustodyCivilProcessError);
+    const [parties] = await partiesOf(pool, [tenant.organizationId, tenant.unitId], [{ processId: civil.id, personId: claimant }], secret, false);
+    expect([parties!.accused.map((item) => item.name), parties!.victim.map((item) => [item.name, item.claimant])]).toEqual([['Enzo Fictício'], [['Dora Fictícia', true]]]);
+    // Repetir o papel do réu menor não esbarra na regra de idade do crime.
+    await links.changeRole(lead, civil.id, minor, 'defendant');
+    // Vítima de antes de o processo ser cível: não vira autora na relação, a menos que o registro seja dela.
+    await pool.execute("INSERT INTO law_process_people (organization_id, unit_id, process_id, person_id, role_code, provisional_id, created_by_issuer, created_by_subject) SELECT organization_id, unit_id, ?, ?, 'victim', 'Sem documento', created_by_issuer, created_by_subject FROM law_process_people WHERE process_id = ? LIMIT 1",
+      [civil.id, ids['Caio Fictício']!, civil.id]);
+    const rows = await partiesOf(pool, [tenant.organizationId, tenant.unitId], [claimant, minor, ids['Caio Fictício']!].map((personId) => ({ processId: civil.id, personId })), secret, false);
+    expect(rows.map((row) => row.victim.map((item) => [item.name, item.claimant ?? false]))).toEqual([[['Dora Fictícia', true]], [['Dora Fictícia', true]], [['Caio Fictício', false]]]);
+    expect(partyNames(rows[0]!.victim)).toContain('Dora Fictícia autor');
+    expect((await roleLabelsOf(pool, tenant, [civil.id])).get(civil.id)).toMatchObject({ claimant: 'Autor', defense_lawyer: 'Advogado' });
+    // Quem está preso em processo criminal e é réu aqui não marca este processo como de réu preso.
+    const held = (await people.create(lead, { nature: 'natural', fullName: 'Fábio Fictício', birthDate: '1985-05-05' } as never)).id;
+    await as(held, 'defendant');
+    await links.link(lead, ids[free]!, { personId: held, role: 'defendant', provisionalId: 'Sem documento' } as never);
+    await new CustodyService(pool).create(lead, ids[free]!, held, { origin: 'process', type: 'preventive', startedOn: today } as never);
+    const [marks] = await pool.execute<RowDataPacket[]>('SELECT process_id AS id FROM law_process_legal_priorities WHERE organization_id = ? AND unit_id = ? AND process_id IN (?, ?) AND from_custody = TRUE',
+      [tenant.organizationId, tenant.unitId, civil.id, ids[free]!]);
+    expect(marks.map((row) => row.id)).toEqual([ids[free]]);
   });
 });

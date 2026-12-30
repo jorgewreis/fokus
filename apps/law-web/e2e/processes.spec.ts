@@ -306,6 +306,40 @@ test('links a person without CPF marking Sem documento, with nothing to justify,
     .toEqual({ personId: 'pe1', role: 'prosecutor', provisionalId: 'Sem documento' });
 });
 
+test('processo cível: oferece autor em lugar de vítima e não mostra a situação prisional', async ({ page }) => {
+  const roles = ['claimant', 'defendant', 'defense_lawyer', 'public_defender', 'prosecution_witness', 'defense_witness', 'prosecutor', 'interested_third_party'];
+  const roleLabels = { defendant: 'Executado', victim: 'Vítima', defense_witness: 'Testemunha do executado', prosecution_witness: 'Testemunha do exequente', public_defender: 'Defensor público',
+    defense_lawyer: 'Advogado', prosecutor: 'Promotor de justiça', private_prosecutor: 'Assistente de acusação', interested_third_party: 'Terceiro interessado', claimant: 'Exequente' };
+  const linked = { personId: 'pe0', fullName: 'Executado Sintético', nature: 'natural', role: 'defendant', hasTaxId: true, provisionalId: null, createdAt: '2026-12-03T12:00:00.000Z', detained: true, custodySituation: null };
+  const calls = await mockApi(page, {
+    ...both,
+    ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/people`]: { status: 200, body: { people: [linked], formerDefendants: [], defendantsEnabled: true, roles, roleLabels } },
+    'GET /people': { status: 200, body: { people: [personRow] } },
+    [`POST /processes/${cnj}/people`]: { status: 201, body: { ...linked, personId: 'pe1', role: 'claimant' } },
+  });
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await detail.getByRole('tab', { name: /Pessoas/ }).click();
+  const people = detail.getByRole('region', { name: 'Pessoas do processo' });
+  await expect(people).toContainText('Executado Sintético');
+  await expect(people.getByRole('button', { name: /Situação prisional/ })).toHaveCount(0);
+  await people.getByRole('button', { name: 'Vincular pessoa' }).click();
+  const dialog = people.getByRole('dialog', { name: 'Vincular pessoa' });
+  const role = dialog.getByLabel('Papel no processo');
+  await expect(role).toHaveValue('claimant');
+  await expect(role.getByRole('option')).toHaveText(roles.map((item) => roleLabels[item as keyof typeof roleLabels]));
+  await dialog.getByLabel('Buscar pessoa no cadastro').fill('Sintética');
+  await dialog.getByRole('button', { name: /Vítima Sintética/ }).click();
+  await shot(page, 'vincular-civel');
+  await dialog.getByRole('button', { name: 'Vincular pessoa' }).click();
+  await expect.poll(() => calls.find((call) => call.key === `POST /processes/${cnj}/people`)?.body).toMatchObject({ personId: 'pe1', role: 'claimant' });
+});
+
 test('changes the role of a linked person and removes a person from the row menu', async ({ page }) => {
   const linked = { personId: 'pe0', fullName: 'Testemunha Sintética', nature: 'natural', role: 'defense_witness', hasTaxId: true, provisionalId: null, createdAt: '2026-12-03T12:00:00.000Z' };
   const calls = await mockApi(page, {
@@ -766,6 +800,29 @@ test('corrects secrecy, class, subjects and legal priorities from the process de
   await priorities.getByRole('button', { name: 'Remover prioridade Réu preso' }).click();
   await priorities.getByRole('button', { name: 'Salvar' }).click();
   await expect.poll(() => patches().at(-1)).toEqual({ legalPriorities: ['elderly'] });
+});
+
+test('says whether the deadlines run through the recess and lets the court order be marked', async ({ page }) => {
+  let stored: object = { ...processDetail(items[0]!), competence: 'criminal', deadlinesRunInRecess: false };
+  const calls = await mockApi(page, {
+    ...both,
+    ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}`]: () => ({ status: 200, body: stored }),
+    [`PATCH /processes/${cnj}`]: () => { stored = { ...stored, deadlinesRunInRecess: true }; return { status: 200, body: stored }; },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await expect(detail.getByText('Ficam suspensos')).toBeVisible();
+  await detail.getByRole('button', { name: 'Editar prazos no recesso' }).click();
+  await detail.getByRole('checkbox', { name: 'Correm por decisão do juiz' }).check();
+  await detail.getByRole('button', { name: 'Salvar' }).click();
+  await expect.poll(() => calls.find((call) => call.key === `PATCH /processes/${cnj}`)?.body).toEqual({ deadlinesRunInRecess: true });
+  await expect(detail.getByRole('button', { name: 'Editar prazos no recesso' })).toBeVisible();
+  await expect(detail.getByText('Correm por decisão do juiz')).toBeVisible();
 });
 
 test('a minor victim locks the child and adolescent priority in the cadastro form', async ({ page }) => {

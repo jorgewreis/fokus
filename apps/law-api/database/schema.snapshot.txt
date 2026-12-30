@@ -1181,7 +1181,7 @@ TABLE law_process_people ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_process_people_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id) REFERENCES law_user_unit_assignments (issuer, subject, organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   FOREIGN KEY law_process_people_person_fk (organization_id, unit_id, person_id) REFERENCES law_people (organization_id, unit_id, person_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   FOREIGN KEY law_process_people_process_fk (organization_id, unit_id, process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
-  CHECK law_process_people_role_ck (`role_code` in (_ascii\'defendant\',_ascii\'victim\',_ascii\'defense_witness\',_ascii\'prosecution_witness\',_ascii\'public_defender\',_ascii\'defense_lawyer\',_ascii\'prosecutor\',_ascii\'private_prosecutor\',_ascii\'interested_third_party\'))
+  CHECK law_process_people_role_ck (`role_code` in (_utf8mb4\'defendant\',_utf8mb4\'victim\',_utf8mb4\'defense_witness\',_utf8mb4\'prosecution_witness\',_utf8mb4\'public_defender\',_utf8mb4\'defense_lawyer\',_utf8mb4\'prosecutor\',_utf8mb4\'private_prosecutor\',_utf8mb4\'interested_third_party\',_utf8mb4\'claimant\'))
 
 TABLE law_process_sector_moves ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN event_id char(36) COLLATE ascii_bin NOT NULL
@@ -1242,6 +1242,7 @@ TABLE law_processes ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN created_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
   COLUMN created_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
   COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  COLUMN runs_in_recess tinyint(1) NOT NULL DEFAULT 0
   PRIMARY KEY (organization_id, unit_id, process_id)
   UNIQUE law_processes_cnj (organization_id, unit_id, cnj_digits)
   INDEX law_processes_confidentiality (organization_id, unit_id, confidentiality_level, process_id)

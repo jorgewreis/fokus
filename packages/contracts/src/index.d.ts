@@ -255,6 +255,8 @@ export interface LawProcess {
   lockedLegalPriorities?: LawLegalPriorityCode[];
   /** Nula enquanto ninguém a definiu; ausente na resposta de uma versão anterior. */
   competence?: LawCompetenceCode | null;
+  /** O juiz decidiu que o prazo corre no recesso. Ausente na resposta de uma versão anterior. */
+  deadlinesRunInRecess?: boolean;
   createdAt: string;
 }
 
@@ -281,6 +283,7 @@ export interface LawProcessUpdate {
   subjectCodes?: number[];
   legalPriorities?: LawLegalPriorityCode[];
   competence?: LawCompetenceCode;
+  deadlinesRunInRecess?: boolean;
 }
 
 /** Consulta prévia ao digitar o número: classe e assuntos com código, para preencher e bloquear o cadastro. */
@@ -837,10 +840,13 @@ export declare const LAW_PROCESS_PERSON_ROLE_LABELS: Readonly<Record<LawProcessP
 /** Nome de cada papel; `indicted` só existe na classe em que cabe registrar o indiciamento. */
 export type LawRoleLabels = Record<LawProcessPersonRole, string> & { indicted?: string };
 export declare const LAW_CLASS_ROLE_LABELS: Readonly<Record<number, Readonly<Partial<LawRoleLabels>>>>;
-export declare function lawRoleLabelsForClass(chain: readonly number[]): LawRoleLabels;
+export declare function lawRoleLabelsForClass(chain: readonly number[], competence?: LawCompetenceCode | null): LawRoleLabels;
 export declare function lawRoleLabel(labels: Readonly<LawRoleLabels>, role: LawProcessPersonRole, indicted: boolean): string;
 export type LawProcessPersonRole = 'defendant' | 'victim' | 'defense_witness' | 'prosecution_witness' | 'public_defender'
-  | 'defense_lawyer' | 'prosecutor' | 'private_prosecutor' | 'interested_third_party';
+  | 'defense_lawyer' | 'prosecutor' | 'private_prosecutor' | 'interested_third_party' | 'claimant';
+export type LawProcessMatter = 'criminal' | 'civil';
+export declare function lawProcessMatter(chain: readonly number[], competence: LawCompetenceCode | null): LawProcessMatter;
+export declare const LAW_MATTER_ROLES: Readonly<Record<LawProcessMatter, readonly LawProcessPersonRole[]>>;
 export interface LawProcessPersonLink { personId: string; role: LawProcessPersonRole; provisionalId?: string | null }
 export interface LawProcessPerson {
   personId: string;
@@ -865,6 +871,8 @@ export interface LawProcessPeople {
   defendantsEnabled: boolean;
   /** Nome de cada papel neste processo, pela classe; ausente na resposta de uma versão anterior. */
   roleLabels?: LawRoleLabels;
+  /** Papéis oferecidos a vínculo novo; ausente na resposta de uma versão anterior. */
+  roles?: readonly LawProcessPersonRole[];
 }
 export declare const lawProcessPersonLinkSchema: Record<string, unknown>;
 export declare const lawProcessPersonSchema: Record<string, unknown>;
@@ -1906,7 +1914,7 @@ export interface LawPlannedModule { key: string; name: string; planCodes: readon
 export declare const LAW_AUDIENCES: readonly LawAudience[];
 export declare const LAW_PLANNED_MODULES: readonly LawPlannedModule[];
 /** Competências da unidade judiciária: complementos que a gestão importa e remove. */
-export type LawCompetenceCode = 'criminal' | 'juizado_criminal' | 'juizado_civel' | 'civel' | 'familia' | 'fazenda_publica' | 'juizado_fazenda' | 'infancia';
+export type LawCompetenceCode = 'criminal' | 'juri' | 'execucao_penal' | 'juizado_criminal' | 'juizado_civel' | 'civel' | 'familia' | 'fazenda_publica' | 'juizado_fazenda' | 'infancia';
 export interface LawCompetence {
   code: LawCompetenceCode; label: string; stage: LawModuleStage; deadlineRule: LawDeadlineRule; deadlineBasis: string; doubleTermForPublicEntity: boolean;
   features: readonly string[]; controlLists: readonly LawControlListTemplate['key'][];
@@ -1915,12 +1923,18 @@ export interface LawCompetence {
 export declare const LAW_COMPETENCES: readonly LawCompetence[];
 export declare function lawCompetenceOffers(kind: 'features' | 'controlLists' | 'legalPriorities', item: string,
   active: readonly LawCompetenceCode[], competences?: readonly LawCompetence[]): boolean;
+/** Etapa do rito, que agrupa as sugestões na tela Modelos, na ordem do objeto. */
+export type LawTemplateStage = 'urgent' | 'start' | 'hearing' | 'jury' | 'decision' | 'enforcement' | 'incident';
+export declare const LAW_TEMPLATE_STAGES: Readonly<Record<LawTemplateStage, string>>;
 export interface LawTemplateSuggestion {
-  key: string; competences: readonly LawCompetenceCode[]; name: string;
+  key: string; stage: LawTemplateStage; competences: readonly LawCompetenceCode[]; name: string;
   /** O que conferir na lei antes de publicar. */
-  note: string; tasks: readonly { title: string; dueInDays: number }[];
+  note: string; tasks: readonly LawExpeditionTemplateTaskInput[]; questions: readonly LawTemplateQuestion[];
+  /** Outros nomes com que a unidade já pode ter este modelo. */
+  covers: readonly string[];
 }
 export declare const LAW_TEMPLATE_SUGGESTIONS: readonly LawTemplateSuggestion[];
+export declare function lawSuggestionCovered(suggestion: LawTemplateSuggestion, names: readonly string[]): boolean;
 export declare function lawTemplateSuggestions(active: readonly LawCompetenceCode[]): LawTemplateSuggestion[];
 export declare const LAW_COMPETENCE_CODES: readonly LawCompetenceCode[];
 export declare const LAW_CLASS_COMPETENCES: Readonly<Record<number, readonly LawCompetenceCode[]>>;
@@ -2082,6 +2096,14 @@ export declare const LAW_DEADLINE_RULE_LABELS: Readonly<Record<LawDeadlineRule, 
 export type LawTaskDeadlineRule = LawDeadlineRule | 'COMPETENCE';
 export declare const LAW_TASK_DEADLINE_RULES: readonly LawTaskDeadlineRule[];
 export declare const LAW_TASK_DEADLINE_RULE_LABELS: Readonly<Record<LawTaskDeadlineRule, string>>;
+export type LawRecessReason = 'detained' | 'domestic_violence' | 'court_order';
+export declare const LAW_RECESS_PRIORITY_CODES: readonly LawLegalPriorityCode[];
+export declare const LAW_RECESS_CLASS_CODE: number;
+/** Por que o prazo do processo corre no recesso, ou nulo quando ele fica suspenso. */
+export declare function lawRecessReason(process: { legalPriorities: readonly LawLegalPriorityCode[]; classCode: number | null; deadlinesRunInRecess?: boolean;
+  competence?: LawCompetenceCode | null }): LawRecessReason | null;
+/** Se a competência tem processos em que o prazo corre no recesso: a exceção é do CPP. */
+export declare function lawRecessHasExceptions(competence: LawCompetenceCode | null | undefined): boolean;
 export declare function lawEventSuspendsDeadlines(event: { coverage: 'full' | 'half'; suspendsDeadlines?: boolean | null }): boolean;
 export type LawHolidayKind = 'national_holiday' | 'state_holiday' | 'municipal_holiday' | 'optional_point' | 'recess' | 'no_office_day';
 export interface LawSuggestedHoliday {
@@ -2090,6 +2112,8 @@ export interface LawSuggestedHoliday {
   kind: LawHolidayKind;
   description: string;
   coverage: 'full' | 'half';
+  /** Só no evento que foge do padrão da abrangência. */
+  suspendsDeadlines?: boolean;
   /** Começa desmarcado: depende do regimento do tribunal e muda os prazos. */
   optional?: boolean;
 }
@@ -2218,13 +2242,14 @@ export declare const LAW_CONTROL_REPORT_EMAIL_PATTERN: string;
 export declare const lawControlReportSendSchema: Record<string, unknown>;
 export declare const LAW_CONTROL_REPORT_COLUMNS: readonly LawControlReportColumn[];
 export declare const LAW_CONTROL_REPORT_COLUMN_LABELS: Readonly<Record<LawControlReportColumn, string>>;
+export declare const lawControlReportColumnLabels: (active: readonly LawCompetenceCode[]) => Readonly<Record<LawControlReportColumn, string>>;
 export declare const LAW_CONTROL_REPORT_STATUS_LABELS: Readonly<Record<LawControlReport['status'], string>>;
 export declare const lawControlReportInputSchema: Record<string, unknown>;
 export declare const lawControlReportApprovalSchema: Record<string, unknown>;
 export declare const lawControlReportReturnSchema: Record<string, unknown>;
 export declare const lawControlReportSchema: Record<string, unknown>;
 export declare const lawControlReportsSchema: Record<string, unknown>;
-export interface LawControlListTemplate extends LawControlListInput { key: 'custody' | 'monitoring' | 'protective' | 'settlement' | 'suspension' }
+export interface LawControlListTemplate extends LawControlListInput { key: 'custody' | 'monitoring' | 'protective' | 'settlement' | 'suspension' | 'agreements' | 'attendance' | 'absent' | 'stayed' | 'unsecured' | 'jury' | 'benefits' | 'serving' }
 export interface LawControlList {
   id: string; name: string; description: string | null; source: LawControlListSource; reviewDays: number | null; alertDays: number | null;
   /** Setor que recebe as expedições de revisão. Nulo: a lista só destaca o que vence. */

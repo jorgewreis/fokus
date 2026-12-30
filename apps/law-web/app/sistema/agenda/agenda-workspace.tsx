@@ -313,7 +313,7 @@ export function AgendaWorkspace() {
                   <span className="ag-day" aria-hidden="true">{Number(iso.slice(8, 10))}</span>
                   <span className="visually-hidden">{dayLabel(iso)}</span>
                   {dayEvents.map((event) => <button key={event.id} type="button" className={`ag-chip ag-chip--${event.kind}`}
-                    onClick={() => setPanel({ type: 'event', event })}>{event.description}{event.coverage === 'half' ? ' (meio expediente)' : ''}</button>)}
+                    onClick={() => setPanel({ type: 'event', event })}>{event.description}{coverageNote(event)}</button>)}
                   {dayAbsences.slice(0, view === 'week' ? dayAbsences.length : 2).map((absence) => <button key={absence.id} type="button" className="ag-chip ag-chip--absence"
                     onClick={() => setPanel({ type: 'absence', absence })}>{absence.displayName ?? absence.subject}</button>)}
                   {view !== 'week' && dayAbsences.length > 2 && <span className="ag-more">+{dayAbsences.length - 2} afastados</span>}
@@ -325,7 +325,7 @@ export function AgendaWorkspace() {
               {visibleEvents.length + visibleAbsences.length === 0 ? <p className="ag-empty">Nada na agenda neste mês.</p> : (
                 <DataTable className="permissions-table" getRowId={(row) => row.key}
                   rows={[...visibleEvents.map((event) => ({ key: `e-${event.id}`, from: event.startsOn, to: event.endsOn,
-                    label: event.description + (event.coverage === 'half' ? ' (meio expediente)' : ''), type: eventKindLabels[event.kind], open: () => setPanel({ type: 'event', event }) })),
+                    label: event.description + (coverageNote(event)), type: eventKindLabels[event.kind], open: () => setPanel({ type: 'event', event }) })),
                   ...visibleAbsences.map((absence) => ({ key: `a-${absence.id}`, from: absence.startsOn, to: absence.endsOn,
                     label: absence.displayName ?? absence.subject, type: absence.kind ? absenceKindLabels[absence.kind] : 'Afastamento', open: () => setPanel({ type: 'absence', absence }) }))]
                     .sort((left, right) => left.from.localeCompare(right.from) || left.label.localeCompare(right.label, 'pt-BR'))}
@@ -448,6 +448,9 @@ function Drawer({ title, subtitle, onClose, children }: { title: string; subtitl
   </Dialog>;
 }
 
+/** O que acompanha o nome do evento que não fecha a unidade. */
+const coverageNote = (event: Pick<CalendarEvent, 'coverage' | 'suspendsDeadlines'>) => (event.coverage === 'full' ? '' : event.suspendsDeadlines ? ' (com expediente)' : ' (meio expediente)');
+
 function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
   event: CalendarEvent | null; canManage: boolean; saving: boolean; onClose: () => void;
   onSave: (input: Omit<CalendarEvent, 'id'>) => void; onDelete?: () => void;
@@ -460,7 +463,7 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
 
   if (!canManage && event) {
     return <Drawer title={event.description} subtitle={eventKindLabels[event.kind]} onClose={onClose}>
-      <p>{periodLabel(event.startsOn, event.endsOn)} · {event.coverage === 'half' ? 'meio expediente' : 'sem expediente'}</p>
+      <p>{periodLabel(event.startsOn, event.endsOn)} · {event.coverage === 'full' ? 'sem expediente' : event.suspendsDeadlines ? 'com expediente, prazos suspensos' : 'meio expediente'}</p>
     </Drawer>;
   }
 
@@ -480,13 +483,16 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
       <PeriodFields {...fields} />
       <Field className="permissions-field" label="Abrangência">{(control) => <select {...control} value={coverage} onChange={(changed) => setCoverage(changed.target.value as Coverage)}>
           <option value="full">Expediente integral (sem expediente)</option>
-          <option value="half">Meio expediente (continua dia útil)</option>
+          <option value="half">Com expediente, inteiro ou reduzido (continua dia útil)</option>
         </select>}</Field>
       <Field className="permissions-field" label="Prazos">{(control) => <select {...control} value={suspension} onChange={(changed) => setSuspension(changed.target.value as Suspension)}>
           <option value="default">{coverage === 'full' ? 'Padrão: suspende os prazos' : 'Padrão: os prazos correm'}</option>
           <option value="yes">Suspende os prazos</option>
           <option value="no">Os prazos correm</option>
         </select>}</Field>
+      <p className="ag-hint">{kind === 'recess'
+        ? 'O recesso que suspende os prazos interrompe a contagem, também em dias corridos. Com réu preso, na Lei Maria da Penha ou por decisão do juiz, os prazos correm.'
+        : 'Nos prazos em dias corridos, só o Recesso interrompe a contagem; nos demais tipos, o vencimento passa ao dia seguinte.'}</p>
       <div className="permissions-form-actions">
         {onDelete && <button type="button" className="fs-btn act-delete" disabled={saving} onClick={onDelete}>Excluir</button>}
         <button type="button" className="fs-btn act-cancel" onClick={onClose}>Cancelar</button>
@@ -599,14 +605,14 @@ function HolidaysPanel({ year, existing, saving, onClose, onSave }: {
         <label>
           <input type="checkbox" checked={isOn(item)} disabled={taken(item)} onChange={() => toggle(item)} />
           <span><strong>{item.description}</strong> · {periodLabel(item.startsOn, item.endsOn)}
-            <small>{eventKindLabels[item.kind]}{item.coverage === 'half' ? ' · meio expediente' : ''}{taken(item) ? ' · já cadastrado' : ''}{item.optional ? ' · confira o regimento do tribunal' : ''}</small></span>
+            <small>{eventKindLabels[item.kind]}{item.coverage === 'full' ? '' : item.suspendsDeadlines ? ' · com expediente' : ' · meio expediente'}{taken(item) ? ' · já cadastrado' : ''}{item.optional ? ' · confira o regimento do tribunal' : ''}</small></span>
         </label>
       </li>)}
     </ul>
     <div className="permissions-form-actions">
       <button type="button" className="fs-btn act-cancel" onClick={onClose}>Cancelar</button>
       <button type="button" className="fs-btn act-confirm" disabled={saving || chosen.length === 0}
-        onClick={() => onSave(chosen.map(({ startsOn, endsOn, kind, description, coverage }) => ({ startsOn, endsOn, kind, description, coverage })))}>
+        onClick={() => onSave(chosen.map(({ startsOn, endsOn, kind, description, coverage, suspendsDeadlines }) => ({ startsOn, endsOn, kind, description, coverage, ...(suspendsDeadlines === undefined ? {} : { suspendsDeadlines }) })))}>
         {saving ? 'Salvando…' : `Salvar ${chosen.length} ${chosen.length === 1 ? 'feriado' : 'feriados'}`}</button>
     </div>
   </Drawer>;

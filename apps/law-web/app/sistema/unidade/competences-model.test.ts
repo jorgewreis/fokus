@@ -32,6 +32,7 @@ describe('competências da unidade na tela', () => {
     expect(impactLines(impact({ action: 'import', prescription: 'offered', suggestedTemplates: ['Um', 'Dois'] }), false, true)).toEqual([
       'Modelos de expedição sugeridos, em Modelos: Um e Dois. Cada um só vale depois de conferido e publicado.', 'Nada do que a unidade já tem é alterado.',
     ]);
+    expect(impactLines(impact({ action: 'import', suggestedTemplates: ['A', 'B', 'C', 'D', 'E', 'F', 'G'] }))[0]).toContain('em Modelos: A, B, C, D, E e mais 2. Cada um');
     expect(impactLines(impact({ suggestedTemplates: ['Um'] })).join(' ')).toContain('Os modelos já publicados continuam em uso');
   });
 });

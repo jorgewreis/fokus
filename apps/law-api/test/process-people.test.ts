@@ -6,9 +6,9 @@ const former = (id: string, fullName: string) => ({ id, fullName, cpfLast4: null
 const linked = (fullName: string, role: 'defendant' | 'victim') => ({ personId: fullName, fullName, nature: 'natural' as const, role, hasTaxId: true, provisionalId: null, createdAt: '2026-12-01T00:00:00.000Z' });
 
 describe('pessoas do processo (REI-707)', () => {
-  it('tem os nove papéis decididos', () => {
-    expect(LAW_PROCESS_PERSON_ROLES).toHaveLength(9);
-    expect(new Set(LAW_PROCESS_PERSON_ROLES).size).toBe(9);
+  it('tem os nove papéis decididos e o de autor, do processo cível', () => {
+    expect(LAW_PROCESS_PERSON_ROLES).toHaveLength(10);
+    expect(new Set(LAW_PROCESS_PERSON_ROLES).size).toBe(10);
   });
   it('compara nomes sem acento, caixa nem espaços repetidos', () => {
     expect(comparableName('  JOSÉ   da  Silva ')).toBe('jose da silva');

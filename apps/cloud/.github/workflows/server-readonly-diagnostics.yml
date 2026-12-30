@@ -6,9 +6,9 @@ name: Read-only production server diagnostics
   workflow_dispatch:
     inputs:
       escopo:
-        description: 'versao: integridade da versão selada; login: por que um acesso foi recusado, sem dados pessoais; law: o que falta na ligação com o Fokus Law; servidor: reinícios, memória, disco e serviços; completo: servidor web, PHP e permissões'
+        description: 'versao: integridade da versão selada; login: por que um acesso foi recusado, sem dados pessoais; law: o que falta na ligação com o Fokus Law; servidor: reinícios, memória, disco e serviços; acessos: quem estava conectado perto de cada reinício, sem nomes nem endereços; completo: servidor web, PHP e permissões'
         type: choice
-        options: [versao, login, law, servidor, completo]
+        options: [versao, login, law, servidor, acessos, completo]
         default: versao
 
 permissions:
@@ -83,7 +83,7 @@ jobs:
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ConnectionAttempts=1 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "cd '$DEPLOY_PATH/current' && LOG_CHANNEL=stderr php -- '$DEPLOY_PATH/current'" < deploy/diagnostico-law.php
 
       - name: Check sealed release integrity
-        if: inputs.escopo != 'login' && inputs.escopo != 'law' && inputs.escopo != 'servidor'
+        if: inputs.escopo != 'login' && inputs.escopo != 'law' && inputs.escopo != 'servidor' && inputs.escopo != 'acessos'
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
@@ -107,6 +107,16 @@ jobs:
           [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9_./-]+$ ]]
           [[ "$DEPLOY_PATH" != *..* ]]
           ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ConnectionAttempts=1 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- '$DEPLOY_PATH'" < deploy/diagnostico-servidor.sh
+
+      - name: Check who was connected before each restart
+        if: inputs.escopo == 'acessos'
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          set -euo pipefail
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ConnectionAttempts=1 -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "python3 -I -" < deploy/diagnostico-acessos.py
 
       - name: Collect read-only diagnostics
         if: ${{ !cancelled() && steps.ssh.outcome == 'success' && inputs.escopo == 'completo' }}

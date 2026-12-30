@@ -39,7 +39,7 @@ promoção desfaz a alteração. Mude a fonte e rode a promoção.
 | `cloud-build-beta-package.yml` | Manual, na `main` | Monta o pacote beta retido de um SHA exato da `main` |
 | `cloud-verify-publication-gate.yml` | Manual, na `main` | Confere o portão de publicação sem fazer deploy |
 | `cloud-production-security-inspect.yml` | Manual, environment `production` | Inspeção de segurança somente leitura da produção |
-| `cloud-server-readonly-diagnostics.yml` | Manual, environment `production` | Diagnóstico somente leitura do servidor |
+| `cloud-server-readonly-diagnostics.yml` | Manual, environment `production` | Diagnóstico somente leitura do servidor; o escopo `acessos` mostra quem estava conectado perto de cada reinício, sem nomes nem endereços |
 | `cloud-internal-access-recovery.yml` | Manual, só pela `develop`, environment `production` | Altera produção: libera o superadministrador bloqueado por senha errada e envia link de nova senha ao e-mail dele |
 | `cloud-datajud-diagnostics.yml` | Manual, environment `production` | Diagnóstico do acesso ao Datajud, sem alterar registros |
 

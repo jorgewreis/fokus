@@ -35,7 +35,9 @@ O card tem as abas **Dados**, **Pessoas** e **Tarefas**, que carregam ao abrir (
 - **Consultas externas:** mostram a fonte (por exemplo, DataJud), a data da consulta, o selo **Novidade** quando há movimentação nova, e a **política de reconsulta** (próxima janela, fila aguardando o worker, ou desligada por sigilo ≥ 1 / situação arquivada), alinhada a Sistema › Integrações. A hora dos andamentos do DataJud é a do tribunal, lida no fuso da unidade; o andamento que a fonte envia sem hora mostra só o dia.
 
 ### Nome das partes
-O papel no processo diz a posição da pessoa, e a **classe** diz como ela é chamada. Quem está na posição de réu aparece como **Investigado** no inquérito policial, **Flagranteado** no auto de prisão em flagrante, **Autor do fato** no termo circunstanciado, **Investigado** também nos demais procedimentos investigatórios, **Representado** no pedido de prisão, **Requerente** na liberdade provisória e no relaxamento, **Paciente** no habeas corpus e **Apenado** na execução. Na medida protetiva, as partes são **Requerido** e **Requerente**.
+O papel no processo diz a posição da pessoa, e a **classe** diz como ela é chamada. Quem está na posição de réu aparece como **Investigado** no inquérito policial, **Flagranteado** no auto de prisão em flagrante, **Autor do fato** no termo circunstanciado, **Investigado** também nos demais procedimentos investigatórios, **Representado** no pedido de prisão, **Requerente** na liberdade provisória e no relaxamento, **Paciente** no habeas corpus e **Apenado** na execução. Na medida protetiva, as partes são **Requerido** e **Requerente**; no processo por calúnia, injúria ou difamação, **Querelado** e **Querelante**.
+
+No **processo cível**, quem pede é o **Autor** e quem responde é o **Réu**; no cumprimento de sentença e na execução, **Exequente** e **Executado**; nos embargos, **Embargante** e **Embargado**; na interdição, **Requerente** e **Interditando**. O defensor particular aparece como **Advogado**, e as testemunhas, como do autor ou do réu. O processo é cível pela classe; sem ela, pela competência.
 
 No inquérito, a pessoa passa a **Indiciado** quando a unidade registra o indiciamento: no menu da linha, em Pessoas, **Registrar indiciamento**, com a data do ato do delegado. O registro pode ser corrigido ou retirado e fica na Auditoria.
 
@@ -47,7 +49,7 @@ Com uma só competência em uso, todo processo a recebe e nada aparece na ficha.
 A competência decide se o processo recebe imputação nova e quais prioridades legais podem ser marcadas. Trocá-la não altera expedições, pessoas, imputações nem prioridades que o processo já tem.
 
 ### Imputações
-Faz parte da competência **Vara Criminal** (manual de Gestão do Sistema, Unidade). Sem ela, só o processo que já tem imputação mostra a prescrição, e a aba some quando a unidade não tem nenhuma.
+Faz parte das competências **Vara Criminal**, **Tribunal do Júri** e **Juizado Especial Criminal** (manual de Gestão do Sistema, Unidade). Sem ela, só o processo que já tem imputação mostra a prescrição, e a aba some quando a unidade não tem nenhuma.
 
 Aparece para quem lê Pessoas (`person.read`). Cada réu tem uma lista própria, e cada crime é um registro, porque a prescrição corre em separado para cada um (Código Penal, art. 119).
 
@@ -65,13 +67,14 @@ Em **Última leitura de cada lei**, cada lei mostra quando foi lida e, se a últ
 O que o sistema não calcula: a prescrição da execução, o acréscimo da continuidade delitiva e do concurso de crimes, e as causas que dependem de decisão. Réu com imputação em aberto não pode ser desvinculado: encerre-a antes, com o motivo.
 
 ### Pessoas
-Lista as pessoas do cadastro ligadas ao processo, cada uma com **um papel por processo**: Réu, Vítima, Testemunha da defesa, Testemunha da acusação, Defensor público, Defensor, Promotor de justiça, Assistente de acusação e Terceiro interessado. O papel pertence ao vínculo com o processo, não à pessoa: a mesma pessoa pode ter papéis diferentes em processos diferentes.
+Lista as pessoas do cadastro ligadas ao processo, cada uma com **um papel por processo**: Réu, Vítima, Testemunha da defesa, Testemunha da acusação, Defensor público, Defensor, Promotor de justiça, Assistente de acusação e Terceiro interessado. O processo cível oferece **Autor** e não oferece Vítima nem Assistente de acusação; o vínculo feito antes com outro papel continua como está. O papel pertence ao vínculo com o processo, não à pessoa: a mesma pessoa pode ter papéis diferentes em processos diferentes.
 
 - **Vincular pessoa:** busca no cadastro por nome ou razão social. Cada resultado mostra a natureza, o documento principal **mascarado** (por exemplo, `CPF ***.***.*47-25`), a cidade e, na pessoa física, a data de nascimento, para distinguir homônimos. O número completo do documento nunca chega ao navegador. Depois de escolher a pessoa, define-se o papel e vincula-se.
 - **CPF obrigatório para vincular**, com uma exceção: quem não tem CPF nem CNPJ no cadastro pode ser vinculado com a opção **Sem documento** marcada, sem justificativa. A linha da pessoa mostra então "Sem documento".
-- **Réu** só aparece como papel quando a unidade tem o adicional Réus (módulo de Pessoas para varas criminais). Sem o adicional, o papel fica oculto. Réus de antes do adicional ficam numa lista própria, **Réus do cadastro anterior**, sem unificação automática com o cadastro de pessoas.
+- **Réu**, no processo criminal, só aparece como papel quando a unidade tem o adicional Réus (módulo de Pessoas para varas criminais). Sem o adicional, o papel fica oculto. O processo cível sempre o oferece, aceita réu menor de idade e não registra prisão nova. Réus de antes do adicional ficam numa lista própria, **Réus do cadastro anterior**, sem unificação automática com o cadastro de pessoas.
 - **Alterar papel** e **desvincular** ficam no menu de cada linha. Ambos vão para a Auditoria, sem dados pessoais.
 - **Situação** aparece na linha do réu e abre a **Situação prisional**. São dois níveis: o status **Réu preso** é da pessoa e existe enquanto houver ao menos uma prisão ativa; em cada processo ela está **presa** ou **solta**. Ali se registra a prisão por este processo (tipo, data, última decisão e unidade prisional), a prisão por outra Vara e o fim de cada uma, com data e motivo. A de outra Vara guarda a data da última conferência, porque o Law não recebe notícia da soltura. A prisão por outro processo da unidade só se altera por ele; se o perfil não pode abrir esse processo, a tela diz apenas que há prisão ativa.
+- **Prazos no recesso**, na aba Dados do processo criminal: diz se os prazos ficam suspensos ou correm no recesso registrado na Agenda, e por quê. Réu preso e Lei Maria da Penha aparecem sozinhos; a decisão do juiz que declara a urgência (CPP, art. 798-A, III) é marcada ali.
 - **Prioridades automáticas:** réu preso por este processo marca **Réu preso**; réu solto nele e preso por outro marca **Preso em outro processo**. O sistema põe, bloqueia e retira as duas. A marca de réu preso feita à mão antes desta regra permanece, com o aviso de identificar quem está preso, e passa a ser do sistema quando a prisão é registrada.
 - Enquanto o réu estiver preso por este processo, não é possível mudar o papel dele nem removê-lo.
 - Quem não pode cadastrar pessoas vê a mensagem "Ninguém com esse nome" sem o atalho para cadastrar.

@@ -1,7 +1,8 @@
-import { lawRoleLabelsForClass, type LawRoleLabels } from '@fokus/contracts';
+import { LAW_COMPETENCE_CODES, lawProcessMatter, lawRoleLabelsForClass, type LawCompetenceCode, type LawProcessMatter, type LawRoleLabels } from '@fokus/contracts';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 
 type Queryable = Pick<Pool, 'execute'>;
+const known = (value: string | null | undefined): LawCompetenceCode | null => (LAW_COMPETENCE_CODES as readonly unknown[]).includes(value) ? value as LawCompetenceCode : null;
 
 /** A classe e as superiores, da cópia local da tabela do CNJ. O limite de níveis evita laço em dado corrompido. */
 export async function classChain(db: Queryable, classCode: number | null | undefined): Promise<number[]> {
@@ -16,18 +17,27 @@ export async function classChain(db: Queryable, classCode: number | null | undef
 
 /** Nome dos papéis por processo, pela classe de cada um. Cada classe é lida uma vez, ainda que se repita na lista. */
 export async function roleLabelsOf(db: Queryable, tenant: { organizationId: string; unitId: string }, processIds: readonly string[]): Promise<Map<string, LawRoleLabels>> {
-  const byClass = new Map<number | null, LawRoleLabels>();
+  const byClass = new Map<string, LawRoleLabels>();
   const labels = new Map<string, LawRoleLabels>();
   const ids = [...new Set(processIds)];
   for (let start = 0; start < ids.length; start += 1000) {
     const batch = ids.slice(start, start + 1000);
-    const [rows] = await db.execute<Array<RowDataPacket & { processId: string; classCode: number | null }>>(`SELECT process_id AS processId, class_code AS classCode FROM law_processes
+    const [rows] = await db.execute<Array<RowDataPacket & { processId: string; classCode: number | null; competence: string | null }>>(`SELECT process_id AS processId, class_code AS classCode, competence_code AS competence FROM law_processes
       WHERE organization_id = ? AND unit_id = ? AND process_id IN (${batch.map(() => '?').join(', ')})`, [tenant.organizationId, tenant.unitId, ...batch]);
-    for (const { processId, classCode } of rows) {
+    for (const { processId, classCode, competence } of rows) {
       const code = classCode === null ? null : Number(classCode);
-      if (!byClass.has(code)) byClass.set(code, lawRoleLabelsForClass(await classChain(db, code)));
-      labels.set(processId, byClass.get(code)!);
+      const key = `${code} ${competence}`;
+      if (!byClass.has(key)) byClass.set(key, lawRoleLabelsForClass(await classChain(db, code), known(competence)));
+      labels.set(processId, byClass.get(key)!);
     }
   }
   return labels;
+}
+
+/** Matéria do processo, pela classe e, sem ela, pela competência. */
+export async function processMatter(db: Queryable, tenant: { organizationId: string; unitId: string }, processId: string): Promise<LawProcessMatter> {
+  const [rows] = await db.execute<Array<RowDataPacket & { classCode: number | null; competence: string | null }>>(
+    'SELECT class_code AS classCode, competence_code AS competence FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ?', [tenant.organizationId, tenant.unitId, processId]);
+  const row = rows[0];
+  return lawProcessMatter(await classChain(db, row?.classCode === null || row?.classCode === undefined ? null : Number(row.classCode)), known(row?.competence));
 }

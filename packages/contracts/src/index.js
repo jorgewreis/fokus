@@ -205,7 +205,7 @@ export const lawStandaloneTaskRegistrationSchema = {
 const canonicalCnjPattern = '^\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}$';
 
 /** Códigos de `LAW_COMPETENCES`, aqui em cima porque os esquemas do processo já os usam. */
-export const LAW_COMPETENCE_CODES = Object.freeze(['criminal', 'juizado_criminal', 'juizado_civel', 'civel', 'familia', 'fazenda_publica', 'juizado_fazenda', 'infancia']);
+export const LAW_COMPETENCE_CODES = Object.freeze(['criminal', 'juri', 'execucao_penal', 'juizado_criminal', 'juizado_civel', 'civel', 'familia', 'fazenda_publica', 'juizado_fazenda', 'infancia']);
 
 export const lawProcessRegistrationSchema = {
   type: 'object',
@@ -248,6 +248,8 @@ export const lawProcessUpdateSchema = {
     subjectCodes: lawProcessRegistrationSchema.properties.subjectCodes,
     legalPriorities: lawProcessRegistrationSchema.properties.legalPriorities,
     competence: lawProcessRegistrationSchema.properties.competence,
+    /** O juiz decidiu que o prazo corre no recesso (CPP, art. 798-A, III). */
+    deadlinesRunInRecess: { type: 'boolean' },
   },
 };
 
@@ -259,6 +261,8 @@ export const lawProcessSchema = {
   properties: {
     /** Nula enquanto ninguém a definiu; ausente na resposta de uma versão anterior. */
     competence: { anyOf: [{ type: 'string', enum: LAW_COMPETENCE_CODES }, { type: 'null' }] },
+    /** Só a decisão do juiz; réu preso e Maria da Penha correm no recesso pela prioridade ou pela classe. Ausente numa versão anterior. */
+    deadlinesRunInRecess: { type: 'boolean' },
     organizationId: { type: 'string', minLength: 1, maxLength: 64 },
     unitId: { type: 'string', minLength: 1, maxLength: 64 },
     id: { type: 'string', minLength: 1, maxLength: 64 },
@@ -756,7 +760,7 @@ export const lawProcessDefendantSchema = {
 /** Papéis de uma pessoa em um processo (REI-707). Lista fixa decidida pelo Jorge em 11/12/2026. */
 export const LAW_PROCESS_PERSON_ROLES = Object.freeze([
   'defendant', 'victim', 'defense_witness', 'prosecution_witness', 'public_defender',
-  'defense_lawyer', 'prosecutor', 'private_prosecutor', 'interested_third_party',
+  'defense_lawyer', 'prosecutor', 'private_prosecutor', 'interested_third_party', 'claimant',
 ]);
 
 export const LAW_PROCESS_PERSON_ROLE_LABELS = Object.freeze({
@@ -769,6 +773,7 @@ export const LAW_PROCESS_PERSON_ROLE_LABELS = Object.freeze({
   prosecutor: 'Promotor de justiça',
   private_prosecutor: 'Assistente de acusação',
   interested_third_party: 'Terceiro interessado',
+  claimant: 'Autor',
 });
 
 /**
@@ -777,6 +782,9 @@ export const LAW_PROCESS_PERSON_ROLE_LABELS = Object.freeze({
  * tabela do CNJ, e o que ela não cita fica com o nome de `LAW_PROCESS_PERSON_ROLE_LABELS`. `indicted` é o nome de quem está na posição de réu e
  * tem o indiciamento registrado; só a classe que o traz permite registrá-lo.
  */
+const CIVIL_ROLE_LABELS = Object.freeze({ claimant: 'Autor', defendant: 'Réu', defense_lawyer: 'Advogado', prosecution_witness: 'Testemunha do autor', defense_witness: 'Testemunha do réu' });
+const ENFORCEMENT_ROLE_LABELS = Object.freeze({ claimant: 'Exequente', defendant: 'Executado', defense_lawyer: 'Advogado', prosecution_witness: 'Testemunha do exequente', defense_witness: 'Testemunha do executado' });
+const OPPOSITION_ROLE_LABELS = Object.freeze({ claimant: 'Embargante', defendant: 'Embargado', defense_lawyer: 'Advogado', prosecution_witness: 'Testemunha do embargante', defense_witness: 'Testemunha do embargado' });
 export const LAW_CLASS_ROLE_LABELS = Object.freeze({
   277: Object.freeze({ defendant: 'Investigado' }), // Procedimentos investigatórios
   279: Object.freeze({ defendant: 'Investigado', indicted: 'Indiciado' }), // Inquérito policial: indiciado só depois do ato do delegado (Lei 12.830/2013, art. 2º, § 6º)
@@ -788,12 +796,40 @@ export const LAW_CLASS_ROLE_LABELS = Object.freeze({
   304: Object.freeze({ defendant: 'Requerente' }), // Liberdade provisória e relaxamento de prisão
   307: Object.freeze({ defendant: 'Paciente' }), // Habeas corpus
   385: Object.freeze({ defendant: 'Apenado' }), // Execução criminal
+  2: CIVIL_ROLE_LABELS, // Processo cível e do trabalho
+  155: ENFORCEMENT_ROLE_LABELS, // Cumprimento de sentença ou decisão
+  12154: ENFORCEMENT_ROLE_LABELS, // Execução de título extrajudicial
+  1116: ENFORCEMENT_ROLE_LABELS, // Execução fiscal
+  1112: ENFORCEMENT_ROLE_LABELS, // Execução de alimentos
+  12078: ENFORCEMENT_ROLE_LABELS, // Cumprimento de sentença contra a Fazenda Pública
+  12079: ENFORCEMENT_ROLE_LABELS, // Execução de título extrajudicial contra a Fazenda Pública
+  172: OPPOSITION_ROLE_LABELS, // Embargos à execução
+  1118: OPPOSITION_ROLE_LABELS, // Embargos à execução fiscal
+  37: OPPOSITION_ROLE_LABELS, // Embargos de terceiro
+  58: Object.freeze({ claimant: 'Requerente', defendant: 'Interditando' }), // Interdição (CPC, arts. 747 a 755)
+  288: Object.freeze({ defendant: 'Querelado', victim: 'Querelante' }), // Calúnia, injúria e difamação (CPP, arts. 519 a 523)
+});
+
+/**
+ * Matéria do processo: diz quais papéis ele oferece e se cabem nele a situação prisional e o adicional Réus. Vale a raiz da classe na tabela do
+ * CNJ (2, cível; 268, criminal); sem ela, a competência do processo; sem as duas, criminal, como sempre foi.
+ */
+const CIVIL_COMPETENCES = Object.freeze(['juizado_civel', 'civel', 'familia', 'fazenda_publica', 'juizado_fazenda']);
+export function lawProcessMatter(chain, competence) {
+  if (chain.includes(268)) return 'criminal';
+  return chain.includes(2) || CIVIL_COMPETENCES.includes(competence) ? 'civil' : 'criminal';
+}
+/** Papéis para vínculo novo, na ordem da tela. O vínculo que já existe com outro papel continua como está. */
+export const LAW_MATTER_ROLES = Object.freeze({
+  criminal: Object.freeze(LAW_PROCESS_PERSON_ROLES.filter((role) => role !== 'claimant')),
+  civil: Object.freeze(['claimant', 'defendant', 'defense_lawyer', 'public_defender', 'prosecution_witness', 'defense_witness', 'prosecutor', 'interested_third_party']),
 });
 
 /** Os nomes de todos os papéis no processo. `chain` é a classe seguida das superiores; vazia, valem os nomes comuns. */
-export function lawRoleLabelsForClass(chain) {
-  const code = chain.find((entry) => entry in LAW_CLASS_ROLE_LABELS);
-  return { ...LAW_PROCESS_PERSON_ROLE_LABELS, ...(code === undefined ? {} : LAW_CLASS_ROLE_LABELS[code]) };
+export function lawRoleLabelsForClass(chain, competence = null) {
+  const code = chain.find((entry) => entry in LAW_CLASS_ROLE_LABELS) ?? (chain.length === 0 && competence === 'execucao_penal' ? 385 : undefined);
+  const common = lawProcessMatter(chain, competence) === 'civil' ? CIVIL_ROLE_LABELS : {};
+  return { ...LAW_PROCESS_PERSON_ROLE_LABELS, ...common, ...(code === undefined ? {} : LAW_CLASS_ROLE_LABELS[code]) };
 }
 
 /** O nome da pessoa neste processo: o do papel ou, com o indiciamento registrado e a classe que o admite, o de indiciado. */
@@ -841,6 +877,8 @@ export const lawProcessPeopleSchema = {
     /** O adicional Réus está habilitado na unidade: sem ele, o papel Réu não é oferecido para novos vínculos. */
     defendantsEnabled: { type: 'boolean' },
     /** Nome de cada papel neste processo, pela classe; ausente na resposta de uma versão anterior. */
+    /** Papéis oferecidos a vínculo novo, na ordem da tela. */
+    roles: { type: 'array', items: { type: 'string', enum: LAW_PROCESS_PERSON_ROLES } },
     roleLabels: { type: 'object', additionalProperties: false, properties: Object.fromEntries([...LAW_PROCESS_PERSON_ROLES, 'indicted'].map((role) => [role, { type: 'string' }])) },
   },
 };
@@ -1213,7 +1251,7 @@ export function isLawProcessRegistration(value) {
 }
 
 const processUpdateKeys = [
-  'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes', 'competence',
+  'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes', 'competence', 'deadlinesRunInRecess',
 ];
 
 export function isLawProcessUpdate(value) {
@@ -1221,6 +1259,7 @@ export function isLawProcessUpdate(value) {
     && Object.keys(value).length >= 1
     && Object.keys(value).every((key) => processUpdateKeys.includes(key))
     && isOptionalCompetence(value.competence)
+    && (value.deadlinesRunInRecess === undefined || typeof value.deadlinesRunInRecess === 'boolean')
     && (value.classCode === undefined || value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
     && (value.subjectCodes === undefined || Array.isArray(value.subjectCodes) && value.subjectCodes.length <= LAW_PROCESS_MAX_SUBJECTS
       && new Set(value.subjectCodes).size === value.subjectCodes.length
@@ -1237,8 +1276,9 @@ export function isLawProcess(value) {
   return isRecord(value)
     && Object.keys(value).every((key) => [
       'organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
-      'classCode', 'subjectCodes', 'legalPriorities', 'lockedLegalPriorities', 'createdAt', 'competence',
+      'classCode', 'subjectCodes', 'legalPriorities', 'lockedLegalPriorities', 'createdAt', 'competence', 'deadlinesRunInRecess',
     ].includes(key))
+    && (value.deadlinesRunInRecess === undefined || typeof value.deadlinesRunInRecess === 'boolean')
     && (value.competence === null || isOptionalCompetence(value.competence))
     && (value.lockedLegalPriorities === undefined || isLegalPriorityCodes(value.lockedLegalPriorities))
     && (value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
@@ -2368,16 +2408,26 @@ const competence = (code, label, deadlineRule, deadlineBasis, extra = {}) => Obj
 export const LAW_COMPETENCES = Object.freeze([
   competence('criminal', 'Vara Criminal', 'CPP_798', 'CPP, art. 798', {
     stage: 'available', features: Object.freeze(['processos.prescricao', 'processos.leis_penais']),
-    controlLists: Object.freeze(['custody', 'monitoring', 'protective', 'settlement', 'suspension']),
+    controlLists: Object.freeze(['custody', 'monitoring', 'protective', 'settlement', 'suspension', 'attendance', 'absent']),
     legalPriorities: Object.freeze(['detained_defendant', 'domestic_violence', 'detained_elsewhere']),
+  }),
+  competence('juri', 'Tribunal do Júri', 'CPP_798', 'CPP, art. 798', {
+    stage: 'available', features: Object.freeze(['processos.prescricao', 'processos.leis_penais']),
+    controlLists: Object.freeze(['custody', 'monitoring', 'attendance', 'absent', 'jury']),
+    legalPriorities: Object.freeze(['detained_defendant', 'domestic_violence', 'detained_elsewhere']),
+  }),
+  // Sem o controle de prescrição, que é o da ação penal: a prescrição da pena já aplicada segue outra conta, que o sistema não faz.
+  competence('execucao_penal', 'Execução Penal', 'CPP_798', 'CPP, art. 798, pelo art. 2º da Lei 7.210/1984', {
+    stage: 'available', controlLists: Object.freeze(['monitoring', 'benefits', 'serving']),
+    legalPriorities: Object.freeze(['detained_defendant', 'detained_elsewhere']),
   }),
   // Transação e suspensão condicional também existem fora do Juizado (Lei 9.099/1995, arts. 60, parágrafo único, e 89): a vara criminal recebe as duas listas.
   competence('juizado_criminal', 'Juizado Especial Criminal', 'CPP_798', 'CPP, art. 798, pelo art. 92 da Lei 9.099/1995', {
     stage: 'available', features: Object.freeze(['processos.prescricao', 'processos.leis_penais']),
     controlLists: Object.freeze(['settlement', 'suspension']),
   }),
-  competence('juizado_civel', 'Juizado Especial Cível', 'CPC_219', 'Lei 9.099/1995, art. 12-A'),
-  competence('civel', 'Vara Cível', 'CPC_219', 'CPC, art. 219'),
+  competence('juizado_civel', 'Juizado Especial Cível', 'CPC_219', 'Lei 9.099/1995, art. 12-A', { stage: 'available', controlLists: Object.freeze(['agreements']) }),
+  competence('civel', 'Vara Cível', 'CPC_219', 'CPC, art. 219', { stage: 'available', controlLists: Object.freeze(['stayed', 'unsecured']) }),
   competence('familia', 'Família', 'CPC_219', 'CPC, art. 219'),
   competence('fazenda_publica', 'Fazenda Pública', 'CPC_219', 'CPC, arts. 183 e 219', { doubleTermForPublicEntity: true }),
   competence('juizado_fazenda', 'Juizado Especial da Fazenda Pública', 'CPC_219', 'Lei 12.153/2009, arts. 7º e 27, e Lei 9.099/1995, art. 12-A'),
@@ -2399,11 +2449,14 @@ export function lawCompetenceOffers(kind, item, active, competences = LAW_COMPET
  * pelo TJMG. É sugestão: a unidade pode corrigir no processo.
  */
 export const LAW_CLASS_COMPETENCES = Object.freeze({
-  268: Object.freeze(['criminal']), // Processo criminal
+  268: Object.freeze(['criminal', 'juri']), // Processo criminal
+  282: Object.freeze(['juri', 'criminal']), // Ação penal de competência do Júri
+  385: Object.freeze(['execucao_penal', 'criminal']), // Execução criminal
+  12727: Object.freeze(['execucao_penal', 'criminal']), // Execução de pena de multa
   278: Object.freeze(['juizado_criminal', 'criminal']), // Termo circunstanciado
   10944: Object.freeze(['juizado_criminal', 'criminal']), // Ação penal, procedimento sumaríssimo
   547: Object.freeze(['infancia']), // Juizados da Infância e da Juventude
-  2: Object.freeze(['civel']), // Processo cível e do trabalho
+  2: Object.freeze(['civel', 'juizado_civel']), // Processo cível e do trabalho; o cumprimento de sentença do Juizado não tem classe própria
   436: Object.freeze(['juizado_civel']), // Procedimento do Juizado Especial Cível
   14695: Object.freeze(['juizado_fazenda']), // Procedimento do Juizado Especial da Fazenda Pública
   1116: Object.freeze(['fazenda_publica', 'civel']), // Execução fiscal
@@ -2447,28 +2500,14 @@ export function lawCompetenceDeadlineRule(competence, active) {
   return rules.size === 1 ? [...rules][0] : 'CPP_798';
 }
 
-/**
- * Modelos de expedição que cada competência sugere. São ponto de partida: só valem depois que a administração, a chefia ou a magistrada os
- * confere e publica. As tarefas são as do modelo genérico, com o mesmo nome em todos, para a unidade cadastrar cada uma só uma vez. Os prazos
- * internos são sugestão; os da lei estão em `note`, conferidos no texto do Planalto em 29/12/2026.
- */
-const suggested = (competences, key, name, note, tasks) => Object.freeze({ key, competences: Object.freeze(competences), name, note,
-  tasks: Object.freeze(tasks.map(([title, dueInDays]) => Object.freeze({ title, dueInDays }))) });
-export const LAW_TEMPLATE_SUGGESTIONS = Object.freeze([
-  suggested(['juizado_criminal'], 'jecrim_audiencia_preliminar', 'Intimação para audiência preliminar',
-    'A intimação do autor do fato diz que ele deve comparecer com advogado e que, na falta, será designado defensor público (Lei 9.099/1995, art. 68).',
-    [['Agendar ato', 3], ['Preparar documento', 5], ['Conferir documento', 2], ['Assinar documento', 2], ['Enviar documento', 2], ['Aguardar retorno', 15], ['Juntar e certificar', 2]]),
-  suggested(['juizado_criminal'], 'jecrim_transacao', 'Acompanhamento de transação penal',
-    'Começa depois da decisão que aplica a pena restritiva ou a multa (Lei 9.099/1995, art. 76, § 4º). Ajuste a espera ao prazo do acordo.',
-    [['Incluir na lista de controle', 2], ['Aguardar cumprimento', 90], ['Certificar cumprimento', 5], ['Abrir vista ao Ministério Público', 5], ['Fazer conclusão', 2]]),
-  suggested(['juizado_criminal'], 'jecrim_suspensao', 'Acompanhamento de suspensão condicional do processo',
-    'O período de prova vai de 2 a 4 anos, com comparecimento mensal entre as condições (Lei 9.099/1995, art. 89). A espera sugerida é a do período mínimo.',
-    [['Incluir na lista de controle', 2], ['Aguardar fim do período de prova', 730], ['Certificar cumprimento', 5], ['Abrir vista ao Ministério Público', 5], ['Fazer conclusão', 2]]),
-  suggested(['juizado_criminal'], 'jecrim_extincao', 'Extinção da punibilidade por cumprimento',
-    'Começa depois da sentença. A apelação é de 10 dias, contados da ciência (Lei 9.099/1995, art. 82, § 1º).',
-    [['Intimar da sentença', 5], ['Aguardar prazo de apelação', 10], ['Certificar trânsito em julgado', 2], ['Comunicar aos órgãos de identificação', 5], ['Arquivar', 2]]),
-]);
-export const lawTemplateSuggestions = (active) => LAW_TEMPLATE_SUGGESTIONS.filter((item) => item.competences.some((code) => active.includes(code)));
+/** Modelos sugeridos por competência, em arquivo próprio: `template-suggestions.js`. */
+export { LAW_TEMPLATE_STAGES, LAW_TEMPLATE_SUGGESTIONS, lawTemplateSuggestions } from './template-suggestions.js';
+const plainName = (name) => name.trim().toLocaleLowerCase('pt-BR');
+/** A unidade já tem este modelo, com o nome da sugestão ou com outro conhecido? */
+export const lawSuggestionCovered = (suggestion, names) => {
+  const known = new Set([suggestion.name, ...suggestion.covers].map(plainName));
+  return names.some((name) => known.has(plainName(name)));
+};
 
 export const LAW_UNIT_COMPETENCE_STATUSES = Object.freeze(['active', 'removed', 'never']);
 /**
@@ -2765,6 +2804,22 @@ export const LAW_DEADLINE_RULE_LABELS = Object.freeze({ CPP_798: 'Dias corridos 
 export const LAW_TASK_DEADLINE_RULES = Object.freeze(['COMPETENCE', ...LAW_DEADLINE_RULES]);
 export const LAW_TASK_DEADLINE_RULE_LABELS = Object.freeze({ COMPETENCE: 'Conforme a competência do processo', ...LAW_DEADLINE_RULE_LABELS });
 /**
+ * O recesso registrado na Agenda suspende também os dias corridos, salvo no processo que corre nele (CPP, art. 798-A): réu preso, Lei Maria da
+ * Penha (prioridade ou classe 1268, medidas protetivas de urgência) ou decisão do juiz (`deadlinesRunInRecess`).
+ */
+export const LAW_RECESS_PRIORITY_CODES = Object.freeze(['detained_defendant', 'domestic_violence']);
+export const LAW_RECESS_CLASS_CODE = 1268;
+/** A exceção é do CPP: na competência de dias úteis, o recesso suspende todos os prazos (CPC, art. 220). Sem competência, vale a do crime. */
+export const lawRecessHasExceptions = (competence) => !competence
+  || LAW_COMPETENCES.find((entry) => entry.code === competence)?.deadlineRule !== 'CPC_219';
+/** Por que o prazo do processo corre no recesso, ou nulo quando ele fica suspenso. */
+export function lawRecessReason({ legalPriorities, classCode, deadlinesRunInRecess, competence }) {
+  if (!lawRecessHasExceptions(competence)) return null;
+  if (legalPriorities.includes('detained_defendant')) return 'detained';
+  if (legalPriorities.includes('domestic_violence') || classCode === LAW_RECESS_CLASS_CODE) return 'domestic_violence';
+  return deadlinesRunInRecess ? 'court_order' : null;
+}
+/**
  * Política de suspensão (REI-841): o evento da Agenda diz se suspende os prazos. Sem valor gravado, suspende quem fecha o
  * expediente inteiro; meio expediente não suspende. É dado do evento, nunca exceção no código.
  */
@@ -2818,6 +2873,8 @@ export function lawNationalHolidays(year) {
     one(`${year}-11-20`, 'Dia da Consciência Negra'),
     one(`${year}-12-25`, 'Natal'),
     { startsOn: `${year}-12-20`, endsOn: `${year + 1}-01-06`, kind: 'recess', description: 'Recesso forense', coverage: 'full', optional: true },
+    // Volta o expediente, mas os prazos seguem suspensos até 20 de janeiro (CPC, art. 220; CPP, art. 798-A).
+    { startsOn: `${year + 1}-01-07`, endsOn: `${year + 1}-01-20`, kind: 'recess', description: 'Prazos suspensos, com expediente', coverage: 'half', suspendsDeadlines: true, optional: true },
   ];
   return list.sort((left, right) => left.startsOn.localeCompare(right.startsOn));
 }
@@ -2964,10 +3021,53 @@ export const LAW_CONTROL_LIST_TEMPLATES = Object.freeze([
     fields: Object.freeze([Object.freeze({ label: 'Fim do período de prova', type: 'date', options: Object.freeze([]) }), Object.freeze({ label: 'Condições', type: 'text', options: Object.freeze([]) })]),
     closeReasons: Object.freeze(['Fim do período sem revogação', 'Revogação da suspensão']),
   }),
+  Object.freeze({
+    key: 'attendance', name: 'Comparecimento periódico em juízo', description: 'Quem informa e justifica atividades no prazo fixado pelo juiz (CPP, art. 319, I).', source: 'manual', reviewDays: 30, alertDays: 5,
+    fields: Object.freeze([Object.freeze({ label: 'Periodicidade', type: 'option', options: Object.freeze(['Mensal', 'Bimestral', 'Trimestral', 'Outra']) }), Object.freeze({ label: 'Próximo comparecimento', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Revogação da medida', 'Término da medida', 'Conversão em prisão']),
+  }),
+  Object.freeze({
+    key: 'absent', name: 'Suspensos por citação em edital', description: 'Processo e prescrição suspensos porque o citado por edital não apareceu nem constituiu advogado (CPP, art. 366). A revisão lembra de procurar o réu.', source: 'manual', reviewDays: 180, alertDays: 15,
+    fields: Object.freeze([Object.freeze({ label: 'Suspenso desde', type: 'date', options: Object.freeze([]) }), Object.freeze({ label: 'Última busca de endereço', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Comparecimento do réu', 'Citação pessoal', 'Extinção da punibilidade']),
+  }),
+  Object.freeze({
+    key: 'stayed', name: 'Processos suspensos', description: 'Suspensão de até 6 meses por acordo das partes, ou de até 1 ano à espera de outra causa ou prova (CPC, art. 313, § 4º).', source: 'manual', reviewDays: 30, alertDays: 5,
+    fields: Object.freeze([Object.freeze({ label: 'Motivo', type: 'option', options: Object.freeze(['Acordo das partes', 'Espera de outra causa ou prova', 'Morte ou incapacidade', 'Outro']) }), Object.freeze({ label: 'Fim da suspensão', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Retomada do processo', 'Extinção do processo']),
+  }),
+  Object.freeze({
+    key: 'unsecured', name: 'Execuções sem devedor ou bens', description: 'Suspensas por 1 ano; depois, arquivadas, com a prescrição em curso (CPC, art. 921).', source: 'manual', reviewDays: 180, alertDays: 15,
+    fields: Object.freeze([Object.freeze({ label: 'Ciência da primeira tentativa frustrada', type: 'date', options: Object.freeze([]) }), Object.freeze({ label: 'Fim da suspensão de 1 ano', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Devedor ou bens encontrados', 'Pagamento', 'Prescrição intercorrente']),
+  }),
+  Object.freeze({
+    key: 'agreements', name: 'Acordos em cumprimento', description: 'Acordos homologados com parcela a vencer (Lei 9.099/1995, art. 22, § 1º).', source: 'manual', reviewDays: 30, alertDays: 5,
+    fields: Object.freeze([Object.freeze({ label: 'Última parcela', type: 'date', options: Object.freeze([]) }), Object.freeze({ label: 'Forma de pagamento', type: 'text', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Cumprimento', 'Descumprimento']),
+  }),
+  Object.freeze({
+    key: 'jury', name: 'Pronunciados à espera do plenário', description: 'Réus pronunciados sem julgamento. Passados 6 meses da preclusão da pronúncia, o excesso de serviço permite pedir o desaforamento (CPP, art. 428).', source: 'manual', reviewDays: 30, alertDays: 5,
+    fields: Object.freeze([Object.freeze({ label: 'Preclusão da pronúncia', type: 'date', options: Object.freeze([]) }), Object.freeze({ label: 'Sessão designada', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Julgamento em plenário', 'Desaforamento', 'Extinção da punibilidade']),
+  }),
+  Object.freeze({
+    key: 'benefits', name: 'Benefícios da execução a vencer', description: 'Datas que a unidade copia do cálculo da pena, conferidas na revisão mensal. O sistema não calcula benefício.', source: 'manual', reviewDays: 30, alertDays: 5,
+    fields: Object.freeze([Object.freeze({ label: 'Benefício', type: 'option', options: Object.freeze(['Progressão de regime', 'Livramento condicional', 'Saída temporária', 'Término da pena']) }), Object.freeze({ label: 'Data prevista', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Concessão', 'Indeferimento', 'Mudança no cálculo da pena']),
+  }),
+  Object.freeze({
+    key: 'serving', name: 'Penas em meio aberto', description: 'Regime aberto, livramento, suspensão da pena e penas restritivas em fiscalização, com relatório mensal na prestação de serviços (Lei 7.210/1984, art. 150).', source: 'manual', reviewDays: 30, alertDays: 5,
+    fields: Object.freeze([Object.freeze({ label: 'Modalidade', type: 'option', options: Object.freeze(['Regime aberto', 'Livramento condicional', 'Suspensão condicional da pena', 'Prestação de serviços à comunidade', 'Outra pena restritiva']) }), Object.freeze({ label: 'Término previsto', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Cumprimento', 'Revogação ou conversão']),
+  }),
 ]);
 /** Colunas fixas que a relação em PDF pode trazer. As próprias da lista entram pelo id. */
 export const LAW_CONTROL_REPORT_COLUMNS = Object.freeze(['cnj', 'person', 'accused', 'victim', 'entered', 'reason', 'closing']);
 export const LAW_CONTROL_REPORT_COLUMN_LABELS = Object.freeze({ cnj: 'Processo', person: 'Pessoa', accused: 'Réu: nome, CPF, telefone e endereço', victim: 'Vítima: nome, CPF, telefone e endereço', entered: 'Data-base', reason: 'Motivo da inclusão', closing: 'Encerramento' });
+/** Na unidade só com competências cíveis, a coluna de quem pede traz o autor. Nas demais, o nome não muda. */
+export const lawControlReportColumnLabels = (active) => (active.length > 0 && active.every((code) => CIVIL_COMPETENCES.includes(code))
+  ? { ...LAW_CONTROL_REPORT_COLUMN_LABELS, victim: 'Autor: nome, CPF, telefone e endereço' } : LAW_CONTROL_REPORT_COLUMN_LABELS);
 export const LAW_CONTROL_REPORT_STATUS_LABELS = Object.freeze({ pending: 'Aguarda conferência', returned: 'Devolvida', replaced: 'Substituída', approved: 'Aprovada' });
 export const LAW_CONTROL_REPORT_DELIVERY_LABELS = Object.freeze({ queued: 'Envio em andamento', sending: 'Envio em andamento', sent: 'Enviada', failed: 'Não enviada', unknown: 'Envio não confirmado' });
 /** Meses de guarda do PDF aprovado, contados do envio ou, sem envio, da aprovação (Jorge, 27/12/2026). */

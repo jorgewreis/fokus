@@ -4,10 +4,13 @@ import { tipProps } from '../hint-layer';
 import {
   LAW_COMPETENCES,
   LAW_PROCESS_UNIT_SITUATIONS,
+  lawRecessHasExceptions,
+  lawRecessReason,
   type LawCompetenceCode,
   type LawLegalPriorityCode,
   type LawProcess,
   type LawProcessListItem,
+  type LawRecessReason,
   type WorkItemConfidentialityLevel,
 } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
@@ -25,12 +28,15 @@ import { codeLabel, type NamedCode } from './metadata-model';
 const PrescriptionRow = dynamic(() => import('./prescription-row').then((row) => row.PrescriptionRow), { ssr: false });
 const IdleRow = dynamic(() => import('./idle-row').then((row) => row.IdleRow), { ssr: false });
 
-type Field = 'level' | 'situation' | 'class' | 'subjects' | 'priorities' | 'competence';
+type Field = 'level' | 'situation' | 'class' | 'subjects' | 'priorities' | 'competence' | 'recess';
 type ManualSituation = NonNullable<LawProcessListItem['situation']>;
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; process: LawProcess };
 
 const fieldNames: Record<Field, string> = {
-  level: 'Sigilo', situation: 'Situação', class: 'Classe', subjects: 'Assuntos', priorities: 'Prioridades', competence: 'Competência',
+  level: 'Sigilo', situation: 'Situação', class: 'Classe', subjects: 'Assuntos', priorities: 'Prioridades', competence: 'Competência', recess: 'Prazos no recesso',
+};
+const recessTexts: Record<LawRecessReason, string> = {
+  detained: 'Correm: há réu preso', domestic_violence: 'Correm: Lei Maria da Penha', court_order: 'Correm por decisão do juiz',
 };
 const CODE = /^\d{1,10}$/;
 const units = LAW_PROCESS_UNIT_SITUATIONS as readonly string[];
@@ -100,6 +106,7 @@ export function ProcessSheet({
   const [priorities, setPriorities] = useState<LawLegalPriorityCode[]>([]);
   const [priorityChoice, setPriorityChoice] = useState('');
   const [competence, setCompetence] = useState('');
+  const [runsInRecess, setRunsInRecess] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
@@ -126,6 +133,10 @@ export function ProcessSheet({
   const showsCompetence = activeCodes !== undefined && storedCompetence !== undefined
     && (activeCodes.length > 1 || (storedCompetence === null ? activeCodes.length > 0 : !activeCodes.includes(storedCompetence)));
 
+  // O recesso só suspende com exceções no processo criminal (CPP, art. 798-A); no cível, não há o que marcar.
+  const showsRecess = process?.deadlinesRunInRecess !== undefined && lawRecessHasExceptions(storedCompetence);
+  const recess = process ? lawRecessReason({ ...process, legalPriorities: storedPriorities }) : null;
+
   function open(field: Field) {
     setError(null);
     setEditing(field);
@@ -137,6 +148,7 @@ export function ProcessSheet({
     if (field === 'class') { setClassInput(''); setClassValue(null); setClearClass(false); }
     if (field === 'subjects') { setSubjects(storedSubjects); setSubjectInput(''); }
     if (field === 'competence') setCompetence(storedCompetence ?? '');
+    if (field === 'recess') setRunsInRecess(process?.deadlinesRunInRecess ?? false);
     if (field === 'priorities') { setPriorities([...new Set([...storedPriorities, ...locked])]); setPriorityChoice(''); }
   }
   const cancel = () => { setEditing(null); setError(null); };
@@ -167,6 +179,7 @@ export function ProcessSheet({
       }
       if (editing === 'priorities') await patch({ legalPriorities: [...new Set([...priorities, ...locked])] });
       if (editing === 'competence') await patch({ competence });
+      if (editing === 'recess') await patch({ deadlinesRunInRecess: runsInRecess });
       if (editing === 'situation') {
         const text = situation.trim();
         await lawSend('PUT', `/processes/${encodeURIComponent(item.cnj)}/situation`, { text, origin: 'manual' });
@@ -224,6 +237,7 @@ export function ProcessSheet({
     ) : <span className="pd-empty">Sem situação</span>,
     class: classText ?? <span className="pd-empty">Não informada</span>,
     competence: storedCompetence ? competenceLabel(storedCompetence) : <span className="pd-empty">A definir</span>,
+    recess: recess === null ? 'Ficam suspensos' : recessTexts[recess],
     subjects: storedSubjects.length > 0 ? storedSubjects.map((entry) => entry.name).join(' · ') : <span className="pd-empty">Nenhum</span>,
     priorities: view.status === 'loading' ? <span className="pd-empty">Carregando…</span>
       : view.status === 'failed' ? <span className="pd-empty">Não foi possível carregar</span>
@@ -282,6 +296,12 @@ export function ProcessSheet({
             {activeCodes?.map((code) => <option key={code} value={code}>{competenceLabel(code)}</option>)}
           </select>
           <p className="pd-help">Trocar a competência não altera as expedições, as pessoas nem as imputações que o processo já tem.</p>
+        </>
+      ),
+      recess: (
+        <>
+          <label className="pd-line"><input type="checkbox" checked={runsInRecess} onChange={(event) => setRunsInRecess(event.target.checked)} /> Correm por decisão do juiz</label>
+          <p className="pd-help">Marque se o juiz declarou a medida urgente (CPP, art. 798-A, III). Com réu preso ou na Lei Maria da Penha, os prazos já correm no recesso, sem esta marca.</p>
         </>
       ),
       subjects: (
@@ -399,6 +419,7 @@ export function ProcessSheet({
         {row('class')}
         {showsCompetence && row('competence')}
         {(['subjects', 'level', 'priorities'] as const).map(row)}
+        {showsRecess && row('recess')}
         {readOnly('Setor ativo', item.sector?.name ?? <span className="pd-empty">Não informado</span>)}
         {row('situation')}
         <PrescriptionRow item={item} />
