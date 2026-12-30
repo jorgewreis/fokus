@@ -2,7 +2,7 @@ import type { LawSession } from '@fokus/auth';
 import type { Pool } from 'mysql2/promise';
 import { describe, expect, it } from 'vitest';
 import { authorizationErrors } from '../src/authorization-routes.js';
-import { ChannelError, type ChannelAdapter, type OutgoingMessage } from '../src/channels.js';
+import { ChannelError, readMessagingConfig, type ChannelAdapter, type OutgoingMessage } from '../src/channels.js';
 import { registerDomainErrors } from '../src/http-errors.js';
 import { contactCodeMessage, NoticeContactService, registerNoticeContactRoutes } from '../src/notice-contact.js';
 import { FixedWindowLimiter } from '../src/rate-limit.js';
@@ -135,5 +135,13 @@ describe('e-mail dos avisos, confirmado por código', () => {
     const box = setup();
     for (const address of ['sem-arroba', 'a@b', 'a@example.test, b@example.test', 'Ana <ana@example.test>', 'a@example.test\nBcc: b@example.test']) expect((await ask(box, address)).status, address).toBe(400);
     for (const code of ['12345', 'abcdef', '1234567']) expect((await answer(box, code)).status, code).toBe(400);
+  });
+
+  it('no modo simulado o canal conta como indisponível, porque o código não chegaria', async () => {
+    const app = buildRouteTestApp({});
+    const pool = { execute: async () => [[], undefined] } as unknown as Pool;
+    registerNoticeContactRoutes(app, pool, 'x', readMessagingConfig({ LAW_MESSAGING_MODE: 'simulated' }));
+    expect((await app.inject({ method: 'GET', url: '/me/notice-contact' })).json()).toMatchObject({ available: false });
+    expect((await app.inject({ method: 'POST', url: '/me/notice-contact', payload: { address: 'ana@example.test' } })).statusCode).toBe(409);
   });
 });

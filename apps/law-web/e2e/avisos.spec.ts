@@ -150,14 +150,14 @@ test('registers the notice e-mail with the code sent to it, even after the page 
   await expect(page.getByText('Escolha como receber cada aviso fora do sistema.')).toBeVisible();
   await expect(page.getByText('E-mail: não há contato seu cadastrado.')).toBeVisible();
   const card = page.getByRole('region', { name: 'Seu e-mail para os avisos' });
-  await card.getByLabel('E-mail').fill(' Ana@Example.test');
+  await card.getByRole('textbox', { name: 'E-mail' }).fill(' Ana@Example.test');
   await card.getByRole('button', { name: 'Enviar código' }).click();
   await expect(card.getByRole('status')).toContainText('Código enviado para ana@example.test');
   expect(calls.find((call) => call.key === 'POST /me/notice-contact')?.body).toEqual({ address: 'ana@example.test' });
 
   await page.reload();
   await expect(card.getByText('ana@example.test')).toBeVisible();
-  const code = card.getByLabel('Código');
+  const code = card.getByRole('textbox', { name: 'Código' });
   await expect(code).toHaveAttribute('autocomplete', 'one-time-code');
   await code.fill('000000');
   await card.getByRole('button', { name: 'Confirmar' }).click();
@@ -170,7 +170,7 @@ test('registers the notice e-mail with the code sent to it, even after the page 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
   await card.getByRole('button', { name: 'Retirar' }).click();
-  await expect(card.getByLabel('E-mail')).toBeVisible();
+  await expect(card.getByRole('textbox', { name: 'E-mail' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Convites para a unidade por E-mail: Sem contato' })).toBeDisabled();
 });
 
@@ -181,10 +181,10 @@ test('offers a new code when the previous one expired, with the address kept', a
     'POST /me/notice-contact/verify': () => { pending = null; return { status: 409, body: { error: 'contact_code_expired' } }; } });
   await page.goto('/sistema/notificacoes');
   const card = page.getByRole('region', { name: 'Seu e-mail para os avisos' });
-  await card.getByLabel('Código').fill('123456');
+  await card.getByRole('textbox', { name: 'Código' }).fill('123456');
   await card.getByRole('button', { name: 'Confirmar' }).click();
   await expect(card.getByRole('alert')).toContainText('Peça outro');
-  await expect(card.getByLabel('E-mail')).toHaveValue('ana@example.test');
+  await expect(card.getByRole('textbox', { name: 'E-mail' })).toHaveValue('ana@example.test');
 });
 
 test('keeps the bell panel inside the phone screen', async ({ page }) => {

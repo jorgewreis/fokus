@@ -165,7 +165,8 @@ export async function deleteExpiredContactCodes(pool: Pick<Pool, 'execute'>, now
 }
 
 export function registerNoticeContactRoutes(app: FastifyInstance, pool: Pool, secret: string, messaging: Pick<MessagingConfig, 'adapters'> = readMessagingConfig(process.env),
-  service = new NoticeContactService(pool, { secret, email: messaging.adapters.email,
+  // No modo simulado o código não chegaria a ninguém: para esta tela, o canal não existe.
+  service = new NoticeContactService(pool, { secret, email: messaging.adapters.email?.simulated ? undefined : messaging.adapters.email,
     perMember: new MysqlFixedWindowLimiter(pool, 'notice-contact-member', CONTACT_CODE_LIMIT), perAddress: new MysqlFixedWindowLimiter(pool, 'notice-contact-address', CONTACT_CODE_LIMIT) })): void {
   const response = { 200: lawNoticeContactSchema };
   app.get('/me/notice-contact', { schema: { response }, config: { permission: 'session' } }, async (request) => service.view(lawSessionOf(request)));
