@@ -10,12 +10,14 @@ export function competenceState(item: LawUnitCompetence): string {
 }
 
 /** O que muda e o que não muda, em frases curtas, para quem vai confirmar. */
-export function impactLines(impact: LawCompetenceImpact, first = false): string[] {
+export function impactLines(impact: LawCompetenceImpact, first = false, prescribing = false): string[] {
   const offered = joined(impact.offeredLists);
+  const suggested = joined(impact.suggestedTemplates);
   if (impact.action === 'import') {
     return [
-      impact.prescription === 'offered' ? 'A aba Imputações e o controle de prescrição passam a valer para todos os processos.' : '',
-      offered ? `Modelos de lista que voltam a ser oferecidos: ${offered}.` : '',
+      impact.prescription === 'offered' && !prescribing ? 'A aba Imputações e o controle de prescrição passam a valer para todos os processos.' : '',
+      offered ? `Modelos de lista que passam a ser oferecidos: ${offered}.` : '',
+      suggested ? `Modelos de expedição sugeridos, em Modelos: ${suggested}. Cada um só vale depois de conferido e publicado.` : '',
       first ? 'Os processos sem competência definida passam a ter esta.' : '',
       first ? 'Nada mais do que a unidade já tem é alterado.' : 'Nada do que a unidade já tem é alterado.',
     ].filter(Boolean);
@@ -27,6 +29,7 @@ export function impactLines(impact: LawCompetenceImpact, first = false): string[
     impact.prescription === 'kept' ? `${kept}, com os avisos de prescrição. Os demais deixam de receber imputação.`
       : impact.prescription === 'none' ? 'A aba Imputações e o controle de prescrição deixam de aparecer. Nenhum processo tem imputação registrada.' : '',
     offered ? `Modelos de lista que deixam de ser oferecidos: ${offered}.` : '',
+    suggested ? 'As sugestões de modelo de expedição desta competência deixam de aparecer. Os modelos já publicados continuam em uso, até a chefia arquivá-los.' : '',
     impact.lists.length > 0 ? `As listas da unidade continuam em uso, com registros e revisões: ${joined(impact.lists)}. A chefia arquiva a que não quiser mais.` : '',
     'Documentos, expedições, numeração e histórico ficam como estão. A competência pode ser importada de novo a qualquer momento.',
   ].filter(Boolean);

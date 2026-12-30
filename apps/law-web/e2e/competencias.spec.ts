@@ -6,7 +6,7 @@ import { authorization, mockApi, signedIn, type Replies } from './support';
 const competence = (code: string, label: string, stage: string, status: string, since: string | null = null) => ({ code, label, stage, status, since });
 const view = (status: 'active' | 'removed', prescription: 'offered' | 'kept' | 'none', canManage = true) => ({ canManage, prescription, competences: [
   competence('criminal', 'Vara Criminal', 'available', status, '2026-12-29T15:00:00.000Z'), competence('juizado_criminal', 'Juizado Especial Criminal', 'soon', 'never'), competence('civel', 'Vara Cível', 'soon', 'never')] });
-const removal = { code: 'criminal', action: 'remove', prescription: 'kept', chargedProcesses: 3, lists: ['Bens apreendidos', 'Réus presos'], offeredLists: ['Réus presos', 'Monitoramento eletrônico', 'Medidas protetivas'] };
+const removal = { code: 'criminal', action: 'remove', prescription: 'kept', chargedProcesses: 3, lists: ['Bens apreendidos', 'Réus presos'], offeredLists: ['Réus presos', 'Monitoramento eletrônico', 'Medidas protetivas'], suggestedTemplates: [] };
 const replies = (body: object, more: Replies = {}): Replies => ({
   ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read'] } },
   'GET /unit/summary': { status: 200, body: { synced: false, syncedAt: null, portalUrl: null } }, 'GET /unit/policies': { status: 200, body: { policies: [], canManage: false } },
@@ -85,3 +85,13 @@ for (const theme of ['light', 'dark'] as const) {
     if (process.env.SHOTS) { await removeButton(page).click(); await page.waitForTimeout(600); await page.screenshot({ path: `${process.env.SHOTS}/competencias-${theme}.png` }); }
   });
 }
+
+test('importar o Juizado Criminal ao lado da vara diz o que ele traz, sem repetir o que a unidade já tem', async ({ page }) => {
+  const both = { ...view('active', 'offered'), competences: view('active', 'offered').competences.map((item) => (item.code === 'juizado_criminal' ? { ...item, stage: 'available' } : item)) };
+  await open(page, replies(both, { 'GET /unit/competences/juizado_criminal/impact': { status: 200, body: { code: 'juizado_criminal', action: 'import', prescription: 'offered', chargedProcesses: 3, lists: [], offeredLists: [],
+    suggestedTemplates: ['Intimação para audiência preliminar', 'Acompanhamento de transação penal'] } } }), 360);
+  await card(page).getByRole('button', { name: 'Importar Juizado Especial Criminal' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Importar Juizado Especial Criminal?' });
+  await expect(dialog).toContainText('Intimação para audiência preliminar e Acompanhamento de transação penal. Cada um só vale depois de conferido e publicado.');
+  await expect(dialog).not.toContainText('prescrição');
+});

@@ -157,6 +157,7 @@ export const lawExpeditionTemplateRegistrationSchema = {
     minimumPriority: { type: 'string', enum: ['low', 'medium', 'high', 'urgent', 'critical'] },
     overdueDaysPerLevel: { type: 'integer', minimum: 1, maximum: 90 },
     draftId: { type: 'string', format: 'uuid' },
+    suggestion: { type: 'string', pattern: '^[a-z0-9_]{3,60}$' },
   },
 };
 
@@ -167,6 +168,7 @@ export const lawExpeditionTemplateSchema = {
     id: { type: 'string', minLength: 1, maxLength: 36 },
     name: { type: 'string', minLength: 1, maxLength: 160 },
     status: { type: 'string', enum: ['active', 'archived'] },
+    suggestion: { type: 'string', maxLength: 60 },
     currentVersion: { type: 'integer', minimum: 1 },
     versions: { type: 'array', items: { type: 'object', additionalProperties: false,
       required: ['number', 'publishedAt', 'tasks'], properties: {
@@ -2366,11 +2368,13 @@ const competence = (code, label, deadlineRule, deadlineBasis, extra = {}) => Obj
 export const LAW_COMPETENCES = Object.freeze([
   competence('criminal', 'Vara Criminal', 'CPP_798', 'CPP, art. 798', {
     stage: 'available', features: Object.freeze(['processos.prescricao', 'processos.leis_penais']),
-    controlLists: Object.freeze(['custody', 'monitoring', 'protective']),
+    controlLists: Object.freeze(['custody', 'monitoring', 'protective', 'settlement', 'suspension']),
     legalPriorities: Object.freeze(['detained_defendant', 'domestic_violence', 'detained_elsewhere']),
   }),
+  // Transação e suspensão condicional também existem fora do Juizado (Lei 9.099/1995, arts. 60, parágrafo único, e 89): a vara criminal recebe as duas listas.
   competence('juizado_criminal', 'Juizado Especial Criminal', 'CPP_798', 'CPP, art. 798, pelo art. 92 da Lei 9.099/1995', {
-    features: Object.freeze(['processos.prescricao', 'processos.leis_penais']),
+    stage: 'available', features: Object.freeze(['processos.prescricao', 'processos.leis_penais']),
+    controlLists: Object.freeze(['settlement', 'suspension']),
   }),
   competence('juizado_civel', 'Juizado Especial Cível', 'CPC_219', 'Lei 9.099/1995, art. 12-A'),
   competence('civel', 'Vara Cível', 'CPC_219', 'CPC, art. 219'),
@@ -2443,6 +2447,29 @@ export function lawCompetenceDeadlineRule(competence, active) {
   return rules.size === 1 ? [...rules][0] : 'CPP_798';
 }
 
+/**
+ * Modelos de expedição que cada competência sugere. São ponto de partida: só valem depois que a administração, a chefia ou a magistrada os
+ * confere e publica. As tarefas são as do modelo genérico, com o mesmo nome em todos, para a unidade cadastrar cada uma só uma vez. Os prazos
+ * internos são sugestão; os da lei estão em `note`, conferidos no texto do Planalto em 29/12/2026.
+ */
+const suggested = (competences, key, name, note, tasks) => Object.freeze({ key, competences: Object.freeze(competences), name, note,
+  tasks: Object.freeze(tasks.map(([title, dueInDays]) => Object.freeze({ title, dueInDays }))) });
+export const LAW_TEMPLATE_SUGGESTIONS = Object.freeze([
+  suggested(['juizado_criminal'], 'jecrim_audiencia_preliminar', 'Intimação para audiência preliminar',
+    'A intimação do autor do fato diz que ele deve comparecer com advogado e que, na falta, será designado defensor público (Lei 9.099/1995, art. 68).',
+    [['Agendar ato', 3], ['Preparar documento', 5], ['Conferir documento', 2], ['Assinar documento', 2], ['Enviar documento', 2], ['Aguardar retorno', 15], ['Juntar e certificar', 2]]),
+  suggested(['juizado_criminal'], 'jecrim_transacao', 'Acompanhamento de transação penal',
+    'Começa depois da decisão que aplica a pena restritiva ou a multa (Lei 9.099/1995, art. 76, § 4º). Ajuste a espera ao prazo do acordo.',
+    [['Incluir na lista de controle', 2], ['Aguardar cumprimento', 90], ['Certificar cumprimento', 5], ['Abrir vista ao Ministério Público', 5], ['Fazer conclusão', 2]]),
+  suggested(['juizado_criminal'], 'jecrim_suspensao', 'Acompanhamento de suspensão condicional do processo',
+    'O período de prova vai de 2 a 4 anos, com comparecimento mensal entre as condições (Lei 9.099/1995, art. 89). A espera sugerida é a do período mínimo.',
+    [['Incluir na lista de controle', 2], ['Aguardar fim do período de prova', 730], ['Certificar cumprimento', 5], ['Abrir vista ao Ministério Público', 5], ['Fazer conclusão', 2]]),
+  suggested(['juizado_criminal'], 'jecrim_extincao', 'Extinção da punibilidade por cumprimento',
+    'Começa depois da sentença. A apelação é de 10 dias, contados da ciência (Lei 9.099/1995, art. 82, § 1º).',
+    [['Intimar da sentença', 5], ['Aguardar prazo de apelação', 10], ['Certificar trânsito em julgado', 2], ['Comunicar aos órgãos de identificação', 5], ['Arquivar', 2]]),
+]);
+export const lawTemplateSuggestions = (active) => LAW_TEMPLATE_SUGGESTIONS.filter((item) => item.competences.some((code) => active.includes(code)));
+
 export const LAW_UNIT_COMPETENCE_STATUSES = Object.freeze(['active', 'removed', 'never']);
 /**
  * Como a prescrição está na unidade: `offered`, uma competência em uso a traz; `kept`, a competência saiu, mas há imputação registrada, que
@@ -2463,11 +2490,11 @@ export const lawUnitCompetencesSchema = {
 
 /** O que a importação ou a remoção alcança, mostrado antes da confirmação. A contagem só vai a quem lê todos os graus de sigilo. */
 export const lawCompetenceImpactSchema = {
-  type: 'object', additionalProperties: false, required: ['code', 'action', 'prescription', 'chargedProcesses', 'lists', 'offeredLists'],
+  type: 'object', additionalProperties: false, required: ['code', 'action', 'prescription', 'chargedProcesses', 'lists', 'offeredLists', 'suggestedTemplates'],
   properties: {
     code: { type: 'string', enum: LAW_COMPETENCES.map((entry) => entry.code) }, action: { type: 'string', enum: ['import', 'remove'] },
     prescription: { type: 'string', enum: LAW_COMPETENCE_USES }, chargedProcesses: { anyOf: [{ type: 'integer', minimum: 0 }, { type: 'null' }] },
-    lists: { type: 'array', items: { type: 'string' } }, offeredLists: { type: 'array', items: { type: 'string' } },
+    lists: { type: 'array', items: { type: 'string' } }, offeredLists: { type: 'array', items: { type: 'string' } }, suggestedTemplates: { type: 'array', items: { type: 'string' } },
   },
 };
 
@@ -2926,6 +2953,16 @@ export const LAW_CONTROL_LIST_TEMPLATES = Object.freeze([
     key: 'protective', name: 'Medidas protetivas', description: 'Medidas protetivas expedidas pela unidade.', source: 'manual', reviewDays: null, alertDays: null,
     fields: Object.freeze([Object.freeze({ label: 'Data do envio ao Cejusc', type: 'date', options: Object.freeze([]) })]),
     closeReasons: Object.freeze(['Revogação da medida', 'Término da medida']),
+  }),
+  Object.freeze({
+    key: 'settlement', name: 'Transações penais em cumprimento', description: 'Acordos homologados que ainda não terminaram (Lei 9.099/1995, art. 76).', source: 'manual', reviewDays: 90, alertDays: 15,
+    fields: Object.freeze([Object.freeze({ label: 'Pena aplicada', type: 'option', options: Object.freeze(['Restritiva de direitos', 'Multa']) }), Object.freeze({ label: 'Cumprir até', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Cumprimento', 'Descumprimento']),
+  }),
+  Object.freeze({
+    key: 'suspension', name: 'Suspensões condicionais do processo', description: 'Períodos de prova em curso, com comparecimento mensal (Lei 9.099/1995, art. 89).', source: 'manual', reviewDays: 30, alertDays: 5,
+    fields: Object.freeze([Object.freeze({ label: 'Fim do período de prova', type: 'date', options: Object.freeze([]) }), Object.freeze({ label: 'Condições', type: 'text', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Fim do período sem revogação', 'Revogação da suspensão']),
   }),
 ]);
 /** Colunas fixas que a relação em PDF pode trazer. As próprias da lista entram pelo id. */

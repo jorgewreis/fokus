@@ -9,7 +9,10 @@
 .template-card, .builder-card { min-width: 0; padding: 16px; border: 1.5px solid color-mix(in srgb, var(--neon) 55%, transparent); border-radius: var(--law-radius-card); background: linear-gradient(165deg, var(--glass-a), var(--glass-b)); }
 .template-card[data-archived] { border-style: dashed; }
 .template-card__top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.template-card__top h2 { flex: 1 1 160px; margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.template-card__top :is(h2, h3) { flex: 1 1 160px; margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.template-suggestions { margin-top: 24px; }
+.template-suggestions > h2 { margin: 0; font-size: 18px; }
+.template-suggestions > p { margin: 4px 0 12px; color: var(--law-ink-soft); }
 .template-card__summary { margin: 4px 0 0; color: var(--law-ink-soft); font-size: 13px; }
 .template-card__more { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--law-radius-sm); color: var(--law-ink-soft); background: none; cursor: pointer; }
 .template-card__more:hover { background: var(--law-primary-pale); }

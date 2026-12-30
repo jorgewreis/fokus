@@ -167,18 +167,25 @@ export interface LawExpeditionTemplateVersionInput extends LawExpeditionTemplate
   /** Nome novo do modelo; ausente, o nome fica. */
   name?: string;
 }
-export interface LawExpeditionTemplateRegistration extends LawExpeditionTemplateVersionInput { name: string }
+export interface LawExpeditionTemplateRegistration extends LawExpeditionTemplateVersionInput {
+  name: string;
+  /** Chave da sugestão de que o modelo partiu, em `LAW_TEMPLATE_SUGGESTIONS`. */
+  suggestion?: string;
+}
 /** Modelo em rascunho: nada é conferido além do tamanho, e nenhuma expedição nasce dele. */
 export interface LawExpeditionTemplateDraftContent extends LawExpeditionTemplatePriority {
   name: string; tasks: readonly LawExpeditionTemplateTaskInput[]; questions: readonly LawTemplateQuestion[];
   /** Ato que passa a sugerir o modelo quando ele for publicado. */
   act?: string;
+  /** Sugestão de que o rascunho partiu. */
+  suggestion?: string;
 }
 export interface LawExpeditionTemplateDraft { id: string; templateId: string | null; content: LawExpeditionTemplateDraftContent; updatedAt: string }
 export interface LawExpeditionTemplate {
   id: string;
   name: string;
   status: 'active' | 'archived';
+  suggestion?: string;
   currentVersion: number;
   versions: readonly {
     number: number;
@@ -1908,6 +1915,13 @@ export interface LawCompetence {
 export declare const LAW_COMPETENCES: readonly LawCompetence[];
 export declare function lawCompetenceOffers(kind: 'features' | 'controlLists' | 'legalPriorities', item: string,
   active: readonly LawCompetenceCode[], competences?: readonly LawCompetence[]): boolean;
+export interface LawTemplateSuggestion {
+  key: string; competences: readonly LawCompetenceCode[]; name: string;
+  /** O que conferir na lei antes de publicar. */
+  note: string; tasks: readonly { title: string; dueInDays: number }[];
+}
+export declare const LAW_TEMPLATE_SUGGESTIONS: readonly LawTemplateSuggestion[];
+export declare function lawTemplateSuggestions(active: readonly LawCompetenceCode[]): LawTemplateSuggestion[];
 export declare const LAW_COMPETENCE_CODES: readonly LawCompetenceCode[];
 export declare const LAW_CLASS_COMPETENCES: Readonly<Record<number, readonly LawCompetenceCode[]>>;
 export declare function lawCompetenceForClass(chain: readonly number[], active: readonly LawCompetenceCode[]): LawCompetenceCode | null;
@@ -1929,6 +1943,8 @@ export interface LawCompetenceImpact {
   chargedProcesses: number | null;
   /** Listas da unidade que continuam em uso, e os modelos de lista que passam a ser oferecidos ou deixam de ser. */
   lists: string[]; offeredLists: string[];
+  /** Modelos de expedição que passam a ser sugeridos ou deixam de ser. */
+  suggestedTemplates: string[];
 }
 export declare const lawCompetenceImpactSchema: Record<string, unknown>;
 export declare function lawCatalogCode(code: string, manifest?: readonly LawModuleManifestEntry<string>[], planned?: readonly LawPlannedModule[]):
@@ -2208,7 +2224,7 @@ export declare const lawControlReportApprovalSchema: Record<string, unknown>;
 export declare const lawControlReportReturnSchema: Record<string, unknown>;
 export declare const lawControlReportSchema: Record<string, unknown>;
 export declare const lawControlReportsSchema: Record<string, unknown>;
-export interface LawControlListTemplate extends LawControlListInput { key: 'custody' | 'monitoring' | 'protective' }
+export interface LawControlListTemplate extends LawControlListInput { key: 'custody' | 'monitoring' | 'protective' | 'settlement' | 'suspension' }
 export interface LawControlList {
   id: string; name: string; description: string | null; source: LawControlListSource; reviewDays: number | null; alertDays: number | null;
   /** Setor que recebe as expedições de revisão. Nulo: a lista só destaca o que vence. */

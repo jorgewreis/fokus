@@ -244,3 +244,44 @@ test('shows when each task of the published version enters and how its deadline 
   await expect(rows.nth(2)).toContainText('2 dias corridos');
   await expect(rows.nth(2)).toContainText('Se “O réu está preso?” for “Não”');
 });
+
+// Sugestões das competências (29/12/2026): ponto de partida que só vale depois de conferido e publicado.
+test('opens a suggestion of the unit competences, registers a missing task from it and publishes with its origin', async ({ page }) => {
+  const suggestions = page.getByRole('list', { name: 'Modelos sugeridos' }).locator(':scope > li');
+  let models: object[] = [];
+  let templates: object[] = [];
+  const views = { canManage: true, prescription: 'offered', competences: [{ code: 'juizado_criminal', label: 'Juizado Especial Criminal', stage: 'available', status: 'active', since: null }] };
+  const calls = await mockApi(page, { ...builder,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'work.catalog.manage', 'process.read'] } },
+    'GET /unit/competences': { status: 200, body: views },
+    'GET /workspaces/space/expedition-templates': () => ({ status: 200, body: templates }),
+    'GET /workspaces/space/task-models': () => ({ status: 200, body: models }),
+    'POST /workspaces/space/task-models': (_url, body) => { const { name } = body as { name: string }; const created = { ...ouvirModel, id: `model-${models.length}`, name }; models = [...models, created]; return { status: 201, body: created }; },
+    'POST /workspaces/space/expedition-templates': (_url, body) => { const { name, suggestion } = body as { name: string; suggestion: string }; templates = [{ ...template, name, suggestion, currentVersion: 1 }]; return { status: 201, body: templates[0]! }; } });
+  await page.route('**/expedition-template-drafts/*', (route) => route.fulfill({ status: 204 }));
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/templates');
+  await expect(suggestions).toHaveCount(4);
+  await expect(suggestions.nth(1)).toContainText('Juizado Especial Criminal · 5 tarefas');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  if (process.env.SHOTS) { await suggestions.first().scrollIntoViewIfNeeded(); await page.waitForTimeout(400); await page.screenshot({ path: `${process.env.SHOTS}/sugestoes.png` }); }
+  await page.getByRole('button', { name: 'Conferir Acompanhamento de transação penal' }).click();
+  await expect(page.getByText('art. 76, § 4º')).toBeVisible();
+  // Nada é gravado só por abrir, e a tarefa fora do cadastro impede a publicação.
+  await page.getByRole('button', { name: 'Publicar', exact: true }).click();
+  await expect(page.locator('.tasks-alert')).toContainText('Há tarefa fora do cadastro');
+  expect(calls.filter((call) => /^(POST|PUT)/.test(call.key) && !call.key.endsWith('/forecast'))).toEqual([]);
+  for (const name of ['Aguardar cumprimento', 'Certificar cumprimento', 'Abrir vista ao Ministério Público', 'Fazer conclusão']) await page.getByRole('button', { name: `Remover ${name}` }).click();
+  await page.getByRole('button', { name: 'Editar Incluir na lista de controle' }).click();
+  await page.getByRole('combobox', { name: 'Tarefa', exact: true }).selectOption('Nova tarefa…');
+  const form = page.getByRole('group', { name: 'Nova tarefa' });
+  await expect(form.getByLabel('Nome da tarefa')).toHaveValue('Incluir na lista de controle');
+  await expect(form.getByLabel('Prazo em dias')).toHaveValue('2');
+  await form.getByRole('combobox', { name: 'Setor' }).selectOption({ label: 'Cartório' });
+  await form.getByRole('button', { name: 'Criar tarefa' }).click();
+  await expect(form).toHaveCount(0);
+  await page.getByRole('button', { name: 'Publicar', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'publicado, versão 1' })).toBeVisible();
+  expect(calls.find((call) => call.key === 'POST /workspaces/space/expedition-templates')?.body).toMatchObject({ name: 'Acompanhamento de transação penal', suggestion: 'jecrim_transacao', tasks: [{ title: 'Incluir na lista de controle' }] });
+  await expect(suggestions).toHaveCount(3);
+});

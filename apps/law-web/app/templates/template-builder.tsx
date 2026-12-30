@@ -1,8 +1,8 @@
 'use client';
 
 import { Button, Icon, useConfirm } from '@fokus/ui';
-import { LAW_TASK_DEADLINE_RULE_LABELS, LAW_TASK_DEADLINE_RULES, YES_NO_OPTIONS, type LawDeadlineRule, type LawTaskDeadlineRule, type LawExpeditionTemplate, type LawExpeditionTemplateDraft, type LawExpeditionTemplateDraftContent,
-  type LawTaskModel, type LawTaskPriority, type LawTemplateQuestion } from '@fokus/contracts';
+import { LAW_TASK_DEADLINE_RULE_LABELS, LAW_TASK_DEADLINE_RULES, LAW_TEMPLATE_SUGGESTIONS, YES_NO_OPTIONS, type LawDeadlineRule, type LawTaskDeadlineRule, type LawExpeditionTemplate, type LawExpeditionTemplateDraft, type LawExpeditionTemplateDraftContent,
+  type LawTaskModel, type LawTaskPriority, type LawTemplateQuestion, type LawTemplateSuggestion } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { courtDay, daysBetween, formatCourtDate } from '../../lib/dates';
@@ -20,12 +20,12 @@ import { daysLabel, draftFromVersion, ENTRY_NAMES, entryText, firstUnjoined, MAX
   withFirstAlone, withoutOption, withoutQuestion, type DraftCondition, type DraftTask, type TaskEntry } from './template-versions';
 import './template-builder.css';
 
-type Draft = { name: string; act: string; minimumPriority: LawTaskPriority; overdueDaysPerLevel: number; tasks: DraftTask[]; questions: LawTemplateQuestion[] };
+type Draft = { name: string; act: string; minimumPriority: LawTaskPriority; overdueDaysPerLevel: number; tasks: DraftTask[]; questions: LawTemplateQuestion[]; suggestion?: string };
 const OVERDUE_CHOICES = [1, 2, 3, 5, 7, 10, 15, 30];
 const NEW_TASK = 'new';
 
 const contentOf = (draft: Draft): LawExpeditionTemplateDraftContent => ({ name: draft.name, ...(draft.act ? { act: draft.act } : {}), minimumPriority: draft.minimumPriority,
-  overdueDaysPerLevel: draft.overdueDaysPerLevel, tasks: tasksPayload(draft.tasks), questions: draft.questions });
+  overdueDaysPerLevel: draft.overdueDaysPerLevel, tasks: tasksPayload(draft.tasks), questions: draft.questions, ...(draft.suggestion ? { suggestion: draft.suggestion } : {}) });
 
 /** Prazo e contagem são os que o modelo de tarefa tem agora; o rascunho guarda só qual é ele. */
 function withModelTerms(task: DraftTask, models: readonly LawTaskModel[]): DraftTask {
@@ -34,19 +34,20 @@ function withModelTerms(task: DraftTask, models: readonly LawTaskModel[]): Draft
   return current ? { ...task, dueInDays: current.maximumDays, deadlineRule: current.deadlineRule } : task;
 }
 
-function initialDraft(base: LawExpeditionTemplate | null, saved: LawExpeditionTemplateDraft | null, act: string, models: readonly LawTaskModel[]): Draft {
-  const content = saved?.content;
+function initialDraft(base: LawExpeditionTemplate | null, saved: LawExpeditionTemplateDraft | null, suggestion: LawTemplateSuggestion | null, act: string, models: readonly LawTaskModel[]): Draft {
+  const content: LawExpeditionTemplateDraftContent | undefined = saved?.content ?? (suggestion ? { name: suggestion.name, tasks: suggestion.tasks, questions: [], suggestion: suggestion.key } : undefined);
   const version = base?.versions.find((item) => item.number === base.currentVersion);
   return {
     name: content?.name ?? base?.name ?? '', act: content ? content.act ?? '' : act,
     minimumPriority: (content ?? version)?.minimumPriority ?? 'low', overdueDaysPerLevel: (content ?? version)?.overdueDaysPerLevel ?? 5,
     tasks: draftFromVersion((content ?? version)?.tasks ?? []).map((task) => withModelTerms(task, models)), questions: [...((content ?? version)?.questions ?? [])],
+    ...(content?.suggestion ? { suggestion: content.suggestion } : {}),
   };
 }
 
 /** Monta um modelo de expedição: tarefas em sequência, perguntas e a previsão de datas. Grava o rascunho sozinho; só vale depois de publicado. */
 export function TemplateBuilder(props: {
-  spaceId: string; base: LawExpeditionTemplate | null; draft: LawExpeditionTemplateDraft | null; taskModels: readonly LawTaskModel[] | null; onClose: (message?: string) => void;
+  spaceId: string; base: LawExpeditionTemplate | null; draft: LawExpeditionTemplateDraft | null; suggestion?: LawTemplateSuggestion | null; taskModels: readonly LawTaskModel[] | null; onClose: (message?: string) => void;
 }) {
   const acts = useActs();
   // O ato que sugere o modelo faz parte do ponto de partida: o formulário espera por ele.
@@ -54,13 +55,13 @@ export function TemplateBuilder(props: {
   return <Builder {...props} taskModels={props.taskModels} suggestedBy={acts.data?.acts.find((item) => item.templateId === props.base?.id && props.base)?.act ?? ''} />;
 }
 
-function Builder({ spaceId, base, draft: saved, taskModels, suggestedBy, onClose }: {
-  spaceId: string; base: LawExpeditionTemplate | null; draft: LawExpeditionTemplateDraft | null; taskModels: readonly LawTaskModel[]; suggestedBy: string; onClose: (message?: string) => void;
+function Builder({ spaceId, base, draft: saved, suggestion = null, taskModels, suggestedBy, onClose }: {
+  spaceId: string; base: LawExpeditionTemplate | null; draft: LawExpeditionTemplateDraft | null; suggestion?: LawTemplateSuggestion | null; taskModels: readonly LawTaskModel[]; suggestedBy: string; onClose: (message?: string) => void;
 }) {
   const confirm = useConfirm();
   const acts = useActs().data?.acts ?? [];
   const [draftId] = useState(() => saved?.id ?? crypto.randomUUID());
-  const [draft, setDraft] = useState<Draft>(() => initialDraft(base, saved, suggestedBy, taskModels));
+  const [draft, setDraft] = useState<Draft>(() => initialDraft(base, saved, suggestion, suggestedBy, taskModels));
   const [editing, setEditing] = useState<number | null>(null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
@@ -126,7 +127,7 @@ function Builder({ spaceId, base, draft: saved, taskModels, suggestedBy, onClose
       stored.current = content;
       await queue.current;
       const body = { name: draft.name.trim(), tasks: tasksPayload(draft.tasks), questions: draft.questions.map((question) => ({ text: question.text.trim(), options: question.options.map((option) => option.trim()) })),
-        minimumPriority: draft.minimumPriority, overdueDaysPerLevel: draft.overdueDaysPerLevel, draftId };
+        minimumPriority: draft.minimumPriority, overdueDaysPerLevel: draft.overdueDaysPerLevel, draftId, ...(!base && draft.suggestion ? { suggestion: draft.suggestion } : {}) };
       const response = await lawSend('POST', base ? `${templatesPath(spaceId)}/${encodeURIComponent(base.id)}/versions` : templatesPath(spaceId), body);
       const published = await response.json() as LawExpeditionTemplate;
       void invalidateLaw(templatesPath(spaceId));
@@ -143,6 +144,7 @@ function Builder({ spaceId, base, draft: saved, taskModels, suggestedBy, onClose
   }
 
   const steps = stepsOf(draft.tasks);
+  const note = LAW_TEMPLATE_SUGGESTIONS.find((item) => item.key === draft.suggestion)?.note;
   return (
     <div className="builder">
       <header className="tasks-heading templates-heading">
@@ -158,6 +160,7 @@ function Builder({ spaceId, base, draft: saved, taskModels, suggestedBy, onClose
         </span>
       </header>
       {problem && <p className="tasks-alert" role="alert">{problem}</p>}
+      {note && <p className="panel-note">{note} Confira as tarefas e os prazos antes de publicar. A tarefa marcada como fora do cadastro precisa ser criada ou trocada por uma da unidade.</p>}
 
       <section className="builder-card builder-basics" aria-label="Dados do modelo">
         <label>Nome<input value={draft.name} maxLength={160} onChange={(event) => change({ name: event.target.value })} /></label>
@@ -266,7 +269,7 @@ function TaskCard({ index, task, total, models, known, version, questions, withN
               {models.map((model) => <option key={model.id} value={model.id}>{model.name}</option>)}
             </select>
           </label>
-          {creating && <NewTask spaceId={spaceId} onCancel={() => setCreating(false)} onCreated={(model) => { setCreating(false); choose(model); }} />}
+          {creating && <NewTask spaceId={spaceId} from={known ? null : task} onCancel={() => setCreating(false)} onCreated={(model) => { setCreating(false); choose(model); }} />}
           <fieldset className="builder-choice">
             <legend>Quando entra</legend>
             {(Object.keys(ENTRY_NAMES) as TaskEntry[]).map((value) => (
@@ -312,8 +315,9 @@ function Conditions({ conditions, questions, onChange }: { conditions: readonly 
   );
 }
 
-function NewTask({ spaceId, onCancel, onCreated }: { spaceId: string; onCancel: () => void; onCreated: (model: LawTaskModel) => void }) {
-  const [fields, setFields] = useState({ name: '', days: '5', rule: 'COMPETENCE' as LawTaskDeadlineRule, points: 1, numberTypeId: undefined as string | undefined, controlListId: undefined as string | undefined, performer: noPerformer, isSignature: false });
+/** `from` é a tarefa que o modelo já traz e a unidade ainda não cadastrou: o nome e o prazo dela são o ponto de partida. */
+function NewTask({ spaceId, from, onCancel, onCreated }: { spaceId: string; from: DraftTask | null; onCancel: () => void; onCreated: (model: LawTaskModel) => void }) {
+  const [fields, setFields] = useState({ name: from?.title ?? '', days: from?.title ? String(from.dueInDays) : '5', rule: 'COMPETENCE' as LawTaskDeadlineRule, points: 1, numberTypeId: undefined as string | undefined, controlListId: undefined as string | undefined, performer: noPerformer, isSignature: false });
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
   const path = `/workspaces/${encodeURIComponent(spaceId)}/task-models`;

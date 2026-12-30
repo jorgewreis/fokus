@@ -666,6 +666,7 @@ TABLE law_expedition_templates ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN current_version_number int unsigned NOT NULL
   COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
   COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
+  COLUMN suggestion_key varchar(60) COLLATE ascii_bin NULL DEFAULT NULL
   PRIMARY KEY (organization_id, unit_id, space_id, template_id)
   INDEX law_expedition_templates_status (organization_id, unit_id, space_id, status, name)
   FOREIGN KEY law_expedition_templates_space_fk (organization_id, unit_id, space_id) REFERENCES law_work_spaces (organization_id, unit_id, space_id) ON UPDATE NO ACTION ON DELETE RESTRICT
