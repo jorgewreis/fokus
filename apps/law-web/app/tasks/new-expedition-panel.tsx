@@ -9,7 +9,7 @@ import {
   templateSteps,
   type ExpeditionPriority,
   type LawExpeditionFromTemplate,
-  type LawDeadlineRule,
+  type LawTaskDeadlineRule,
   type LawExpeditionTemplate,
   type LawExpeditionCondition,
   type LawTemplateQuestion,
@@ -34,7 +34,7 @@ import { MOVEMENT_OPTION, movementLabel, movementsNote, movementWhen } from './o
 import './new-expedition-panel.css';
 
 /** Somente leitura: prazo, pontuação, prioridade mínima e regra vêm do modelo; a criação não altera nada disso. */
-type Line = { title: string; days: string; taskModelId?: string; deadlineRule?: LawDeadlineRule; position: number; entry: 'always' | 'optional' | 'conditional'; question?: number;
+type Line = { title: string; days: string; taskModelId?: string; deadlineRule?: LawTaskDeadlineRule; position: number; entry: 'always' | 'optional' | 'conditional'; question?: number;
   conditions?: readonly LawExpeditionCondition[]; step: number };
 
 /** Condições da linha: as do modelo ou, nas versões antigas, a pergunta única com resposta sim. */
@@ -108,7 +108,7 @@ function withTemplate(templates: readonly LawExpeditionTemplate[], templateId: s
 
 /** A task of an expedition takes at least one day, as in the template. */
 const taskDays = (value: string): number | null => parseDays(value) || null;
-const termOf = (line: Line): DueTerm | null => { const days = taskDays(line.days); return days ? { days, rule: line.deadlineRule } : null; };
+const termOf = (line: Line, cnj: string): DueTerm | null => { const days = taskDays(line.days); return days ? { days, rule: line.deadlineRule, cnj } : null; };
 
 function validateDocumentStep(fields: Fields): Errors {
   const errors: Errors = {};
@@ -205,7 +205,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, initialCnj = '', o
   const activeLines = fields.lines.filter((line) => enters(line, fields.included, fields.answers));
   const firstStep = Math.min(...activeLines.map((line) => line.step));
   // Só o primeiro passo começa agora; a data vem do servidor, que conhece a Agenda da unidade.
-  const forecast = useDueForecasts(spaceId, reviewing ? fields.lines.filter((line) => line.step <= firstStep).flatMap((line) => termOf(line) ?? []) : []);
+  const forecast = useDueForecasts(spaceId, reviewing ? fields.lines.filter((line) => line.step <= firstStep).flatMap((line) => termOf(line, fields.cnj) ?? []) : []);
 
   async function requestClose() {
     if (saving) return;
@@ -426,7 +426,7 @@ export function NewExpeditionPanel({ spaceId, canReadProcess, initialCnj = '', o
             <ul className="panel-task-list" aria-label="Tarefas da sequência">
               {fields.lines.filter((line) => line.entry === 'optional' || enters(line, fields.included, fields.answers)).map((line) => {
                 const days = taskDays(line.days);
-                const term = termOf(line);
+                const term = termOf(line, fields.cnj);
                 const model = modelOf(taskModels, line);
                 const current = model?.versions.find((item) => item.number === model.currentVersion);
                 const stages = stagesOfModel(model);

@@ -1670,7 +1670,7 @@ TABLE law_task_model_versions ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_task_model_versions_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id) REFERENCES law_user_unit_assignments (issuer, subject, organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   FOREIGN KEY law_task_model_versions_model_fk (organization_id, unit_id, space_id, model_id) REFERENCES law_task_models (organization_id, unit_id, space_id, model_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_task_model_versions_days_ck (`maximum_days` between 1 and 3650)
-  CHECK law_task_model_versions_deadline_rule_ck (`deadline_rule` in (_ascii\'CPP_798\',_ascii\'CPC_219\'))
+  CHECK law_task_model_versions_deadline_rule_ck (`deadline_rule` in (_utf8mb4\'CPP_798\',_utf8mb4\'CPC_219\',_utf8mb4\'COMPETENCE\'))
   CHECK law_task_model_versions_escalation_ck (`overdue_days_per_level` between 1 and 90)
   CHECK law_task_model_versions_points_ck (`points` between 1 and 5)
 

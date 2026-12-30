@@ -10,7 +10,8 @@ import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js'
 import { lawContext } from './permission-gate.js';
 import { effectiveTransitions, stageFlowProblem, STAGE_NATURES, type StageFlowInput, type StageNature } from './task-stage-flow.js';
 import { recordAudit } from './audit-log.js';
-import { DEADLINE_RULES, DEFAULT_DEADLINE_RULE, isDeadlineRule, type DeadlineRule } from './deadline-engine.js';
+import { LAW_TASK_DEADLINE_RULES } from '@fokus/contracts';
+import { DEFAULT_DEADLINE_RULE, isTaskDeadlineRule, type TaskDeadlineRule } from './deadline-engine.js';
 
 /**
  * Modelo de tarefa (REI-662). Pontuação, prioridade mínima, prazo máximo e regras de alocação pertencem ao modelo e
@@ -50,8 +51,8 @@ export interface TaskModelInput {
   points: number;
   minimumPriority: TaskPriority;
   maximumDays: number;
-  /** Como o prazo máximo é contado (REI-841): dias corridos (CPP_798, padrão) ou úteis (CPC_219). */
-  deadlineRule?: DeadlineRule;
+  /** Como o prazo máximo é contado (REI-841): dias corridos (CPP_798, padrão), úteis (CPC_219) ou conforme a competência do processo. */
+  deadlineRule?: TaskDeadlineRule;
   /** Dias de atraso para a prioridade subir um nível. Padrão 5. */
   overdueDaysPerLevel?: number;
   /** Tipo de documento que a tarefa numera ao ser concluída. */
@@ -74,7 +75,7 @@ export interface TaskModelVersion {
   points: number;
   minimumPriority: TaskPriority;
   maximumDays: number;
-  deadlineRule: DeadlineRule;
+  deadlineRule: TaskDeadlineRule;
   overdueDaysPerLevel: number;
   numberTypeId: string | null;
   sectorId: string | null;
@@ -109,7 +110,7 @@ export function validateTaskModel(input: TaskModelInput): void {
   if (!Number.isInteger(input.points) || input.points < 1 || input.points > 5) bad('points');
   if (!TASK_PRIORITIES.includes(input.minimumPriority)) bad('minimumPriority');
   if (!Number.isInteger(input.maximumDays) || input.maximumDays < 1 || input.maximumDays > 3650) bad('maximumDays');
-  if (input.deadlineRule !== undefined && !isDeadlineRule(input.deadlineRule)) bad('deadlineRule');
+  if (input.deadlineRule !== undefined && !isTaskDeadlineRule(input.deadlineRule)) bad('deadlineRule');
   const escalation = input.overdueDaysPerLevel ?? 5;
   if (!Number.isInteger(escalation) || escalation < 1 || escalation > 90) bad('overdueDaysPerLevel');
   if (input.rules.length > 20 || (input.sectorId && input.rules.length)) bad('rules');
@@ -239,7 +240,7 @@ export class TaskModelService {
       versions: versions.filter((version) => version.modelId === model.id).map((version) => ({
         number: Number(version.number), publishedAt: iso(version.publishedAt), points: Number(version.points),
         minimumPriority: version.minimumPriority, maximumDays: Number(version.maximumDays),
-        deadlineRule: isDeadlineRule(version.deadlineRule) ? version.deadlineRule : DEFAULT_DEADLINE_RULE,
+        deadlineRule: isTaskDeadlineRule(version.deadlineRule) ? version.deadlineRule : DEFAULT_DEADLINE_RULE,
         overdueDaysPerLevel: Number(version.overdueDaysPerLevel), numberTypeId: version.numberTypeId ?? null, sectorId: version.sectorId ?? null, isSignature: Boolean(version.isSignature), controlListId: version.controlListId ?? null,
         stages: (() => {
           const own = stages.filter((stage) => stage.modelId === model.id && Number(stage.version) === Number(version.number));
@@ -482,7 +483,7 @@ const bodySchema = {
     points: { type: 'integer', minimum: 1, maximum: 5 },
     minimumPriority: { type: 'string', enum: [...TASK_PRIORITIES] },
     maximumDays: { type: 'integer', minimum: 1, maximum: 3650 },
-    deadlineRule: { type: 'string', enum: [...DEADLINE_RULES] },
+    deadlineRule: { type: 'string', enum: [...LAW_TASK_DEADLINE_RULES] },
     overdueDaysPerLevel: { type: 'integer', minimum: 1, maximum: 90 },
     numberTypeId: { anyOf: [{ type: 'string', format: 'uuid' }, { type: 'null' }] },
     sectorId: { anyOf: [{ type: 'string', format: 'uuid' }, { type: 'null' }] },

@@ -202,3 +202,18 @@ test('asks in the page itself before discarding edits, starting on the safe answ
   await expect(question).toHaveCount(0);
   await expect(panel).toHaveCount(0);
 });
+
+test('asks the forecast with the process when the competence decides the count, and says which count was used', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-09T15:00:00.000Z'));
+  const byCompetence = { ...model, versions: [{ ...model.versions[0], deadlineRule: 'COMPETENCE' }] };
+  const calls = await mockApi(page, { ...withPermissions(), 'GET /workspaces/space/task-models': { status: 200, body: [byCompetence] },
+    'GET /workspaces/space/deadline-forecast': (url) => ({ status: 200, body: url.searchParams.has('cnj') ? { dueAt: '2026-12-18T15:00:00.000Z', rule: 'CPC_219' } : { dueAt: '2026-12-16T15:00:00.000Z', rule: 'CPP_798' } }) });
+  const panel = await open(page);
+  await panel.getByLabel('Modelo de tarefa').selectOption('model-1');
+  await expect(panel.getByText('Conclusão prevista para 16/12/2026', { exact: true })).toBeVisible();
+  await panel.getByLabel('Número do processo (CNJ)').fill(cnj);
+  await expect(panel.getByText('Conclusão prevista para 18/12/2026', { exact: true })).toBeVisible();
+  expect(calls.findLast((call) => call.key === 'GET /workspaces/space/deadline-forecast')?.query).toBe(`?days=7&rule=COMPETENCE&cnj=${cnj}`);
+  await panel.getByRole('button', { name: 'Criar', exact: true }).click();
+  await expect(panel.locator('.new-task-review')).toContainText('em dias úteis, pela competência do processo');
+});

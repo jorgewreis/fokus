@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Icon, useConfirm } from '@fokus/ui';
-import { LAW_DEADLINE_RULE_LABELS, LAW_DEADLINE_RULES, YES_NO_OPTIONS, type LawDeadlineRule, type LawExpeditionTemplate, type LawExpeditionTemplateDraft, type LawExpeditionTemplateDraftContent,
+import { LAW_TASK_DEADLINE_RULE_LABELS, LAW_TASK_DEADLINE_RULES, YES_NO_OPTIONS, type LawDeadlineRule, type LawTaskDeadlineRule, type LawExpeditionTemplate, type LawExpeditionTemplateDraft, type LawExpeditionTemplateDraftContent,
   type LawTaskModel, type LawTaskPriority, type LawTemplateQuestion } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -313,7 +313,7 @@ function Conditions({ conditions, questions, onChange }: { conditions: readonly 
 }
 
 function NewTask({ spaceId, onCancel, onCreated }: { spaceId: string; onCancel: () => void; onCreated: (model: LawTaskModel) => void }) {
-  const [fields, setFields] = useState({ name: '', days: '5', rule: LAW_DEADLINE_RULES.includes('CPC_219') ? 'CPC_219' as LawDeadlineRule : LAW_DEADLINE_RULES[0]!, points: 1, numberTypeId: undefined as string | undefined, controlListId: undefined as string | undefined, performer: noPerformer, isSignature: false });
+  const [fields, setFields] = useState({ name: '', days: '5', rule: 'COMPETENCE' as LawTaskDeadlineRule, points: 1, numberTypeId: undefined as string | undefined, controlListId: undefined as string | undefined, performer: noPerformer, isSignature: false });
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
   const path = `/workspaces/${encodeURIComponent(spaceId)}/task-models`;
@@ -335,8 +335,8 @@ function NewTask({ spaceId, onCancel, onCreated }: { spaceId: string; onCancel: 
       <label>Nome da tarefa<input value={fields.name} maxLength={160} autoFocus onChange={(event) => setFields({ ...fields, name: event.target.value })} /></label>
       <div className="builder-new__row">
         <label>Prazo em dias<input value={fields.days} inputMode="numeric" maxLength={4} onChange={(event) => setFields({ ...fields, days: event.target.value.replace(/\D/g, '') })} /></label>
-        <label>Contagem<select value={fields.rule} onChange={(event) => setFields({ ...fields, rule: event.target.value as LawDeadlineRule })}>
-          {LAW_DEADLINE_RULES.map((rule) => <option key={rule} value={rule}>{LAW_DEADLINE_RULE_LABELS[rule]}</option>)}</select></label>
+        <label>Contagem<select value={fields.rule} onChange={(event) => setFields({ ...fields, rule: event.target.value as LawTaskDeadlineRule })}>
+          {LAW_TASK_DEADLINE_RULES.map((rule) => <option key={rule} value={rule}>{LAW_TASK_DEADLINE_RULE_LABELS[rule]}</option>)}</select></label>
       </div>
       <fieldset className="builder-choice"><legend>Pontos</legend>
         {[1, 2, 3, 4, 5].map((points) => <label key={points}><input type="radio" name="new-task-points" checked={fields.points === points} onChange={() => setFields({ ...fields, points })} /><span>{points}</span></label>)}
@@ -379,9 +379,10 @@ function Forecast({ spaceId, tasks, pointsOf, doerOf, questions }: { spaceId: st
   const wanted = useDebouncedValue(JSON.stringify(tasksPayload(chosen).map((task, index) => ({ dueInDays: Math.max(1, task.dueInDays), ...(chosen[index]!.deadlineRule ? { deadlineRule: chosen[index]!.deadlineRule } : {}),
     ...(task.startsWithPrevious ? { startsWithPrevious: true } : {}) }))), 300);
   const forecast = useQuery({ queryKey: ['template-forecast', spaceId, wanted], enabled: wanted !== '[]', staleTime: 60_000,
-    queryFn: async () => (await lawSend('POST', `${templatesPath(spaceId)}/forecast`, { tasks: JSON.parse(wanted) })).json() as Promise<{ start: string; dues: string[] }> }).data;
+    queryFn: async () => (await lawSend('POST', `${templatesPath(spaceId)}/forecast`, { tasks: JSON.parse(wanted) })).json() as Promise<{ start: string; dues: string[]; rules?: LawDeadlineRule[] }> }).data;
   const dues = forecast && forecast.dues.length === chosen.length ? forecast.dues : null;
-  const working = chosen.every((task) => task.deadlineRule === 'CPC_219');
+  // Na contagem pela competência, o servidor responde com a regra que usou: aqui ainda não há processo, e valem as competências da unidade.
+  const working = chosen.every((task, index) => (dues && forecast?.rules?.[index] || task.deadlineRule) === 'CPC_219');
   // Só dias úteis: o total é a soma do maior prazo de cada passo. Com dias corridos no meio, vale o intervalo no calendário.
   const total = working ? stepsOf(chosen).reduce((sum, group) => sum + Math.max(...group.tasks.map(({ task }) => task.dueInDays)), 0)
     : dues ? Math.max(...dues.map((due) => daysBetween(courtDay(forecast!.start), courtDay(due)))) : null;
@@ -390,7 +391,7 @@ function Forecast({ spaceId, tasks, pointsOf, doerOf, questions }: { spaceId: st
       <h2>Como vai ficar</h2>
       {chosen.length === 0 ? <p className="panel-note">As datas aparecem aqui quando houver tarefas.</p> : (
         <>
-          <p className="panel-note">Se criada hoje e cada tarefa usar todo o prazo.</p>
+          <p className="panel-note">Se criada hoje e cada tarefa usar todo o prazo.{chosen.some((task) => task.deadlineRule === 'COMPETENCE') && ' A contagem definitiva depende da competência do processo.'}</p>
           <dl>
             <div><dd>{total ?? '…'}</dd><dt>{working ? 'dias úteis' : 'dias corridos'}</dt></div>
             <div><dd>{chosen.length}</dd><dt>{chosen.length === 1 ? 'tarefa' : 'tarefas'}</dt></div>

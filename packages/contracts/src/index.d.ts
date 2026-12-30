@@ -106,7 +106,7 @@ export interface LawTaskModelInput {
   controlListId?: string | null;
   name: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
   /** Como o prazo máximo é contado (REI-841). Padrão CPP_798. */
-  deadlineRule?: LawDeadlineRule;
+  deadlineRule?: LawTaskDeadlineRule;
   overdueDaysPerLevel?: number; rules: readonly LawTaskModelRule[]; stages?: readonly LawTaskModelStage[];
 }
 export type LawTaskModelStageNotify = 'assignee' | 'lead' | 'both' | 'nobody';
@@ -118,7 +118,7 @@ export interface LawTaskModelStage {
 }
 export interface LawTaskModelVersion {
   number: number; publishedAt: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
-  deadlineRule: LawDeadlineRule; numberTypeId?: string | null; sectorId?: string | null; isSignature?: boolean; controlListId?: string | null;
+  deadlineRule: LawTaskDeadlineRule; numberTypeId?: string | null; sectorId?: string | null; isSignature?: boolean; controlListId?: string | null;
   overdueDaysPerLevel: number; rules: readonly (LawTaskModelRule & { position: number })[];
   stages: readonly (LawTaskModelStage & { position: number; nature: LawTaskModelStageNature; transitions: readonly number[] })[];
 }
@@ -184,7 +184,7 @@ export interface LawExpeditionTemplate {
     number: number;
     publishedAt: string;
     /** Na versão atual, nome, prazo e contagem são os que o modelo de tarefa tem agora. */
-    tasks: readonly (Omit<LawExpeditionTemplateTaskInput, 'conditions'> & { position: number; deadlineRule?: LawDeadlineRule; conditions?: readonly LawExpeditionCondition[] })[];
+    tasks: readonly (Omit<LawExpeditionTemplateTaskInput, 'conditions'> & { position: number; deadlineRule?: LawTaskDeadlineRule; conditions?: readonly LawExpeditionCondition[] })[];
     questions?: readonly LawTemplateQuestion[];
     minimumPriority?: LawTaskPriority;
     overdueDaysPerLevel?: number;
@@ -1911,6 +1911,7 @@ export declare function lawCompetenceOffers(kind: 'features' | 'controlLists' | 
 export declare const LAW_COMPETENCE_CODES: readonly LawCompetenceCode[];
 export declare const LAW_CLASS_COMPETENCES: Readonly<Record<number, readonly LawCompetenceCode[]>>;
 export declare function lawCompetenceForClass(chain: readonly number[], active: readonly LawCompetenceCode[]): LawCompetenceCode | null;
+export declare function lawCompetenceDeadlineRule(competence: LawCompetenceCode | null, active: readonly LawCompetenceCode[]): LawDeadlineRule;
 export declare function lawProcessOffers(kind: 'features' | 'controlLists' | 'legalPriorities', item: string,
   competence: LawCompetenceCode | null | undefined, active: readonly LawCompetenceCode[]): boolean;
 export type LawUnitCompetenceStatus = 'active' | 'removed' | 'never';
@@ -2061,6 +2062,10 @@ export interface LawNoticePreference {
 export type LawDeadlineRule = 'CPP_798' | 'CPC_219';
 export declare const LAW_DEADLINE_RULES: readonly LawDeadlineRule[];
 export declare const LAW_DEADLINE_RULE_LABELS: Readonly<Record<LawDeadlineRule, string>>;
+/** A regra que o modelo de tarefa guarda. A tarefa criada guarda sempre a concreta, `LawDeadlineRule`. */
+export type LawTaskDeadlineRule = LawDeadlineRule | 'COMPETENCE';
+export declare const LAW_TASK_DEADLINE_RULES: readonly LawTaskDeadlineRule[];
+export declare const LAW_TASK_DEADLINE_RULE_LABELS: Readonly<Record<LawTaskDeadlineRule, string>>;
 export declare function lawEventSuspendsDeadlines(event: { coverage: 'full' | 'half'; suspendsDeadlines?: boolean | null }): boolean;
 export type LawHolidayKind = 'national_holiday' | 'state_holiday' | 'municipal_holiday' | 'optional_point' | 'recess' | 'no_office_day';
 export interface LawSuggestedHoliday {

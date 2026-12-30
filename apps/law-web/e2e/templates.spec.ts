@@ -122,6 +122,9 @@ test('creates a task without leaving the template, and drops the conditions of a
   const form = page.getByRole('group', { name: 'Nova tarefa' });
   await form.getByLabel('Nome da tarefa').fill('Protocolar');
   await form.getByLabel('Prazo em dias').fill('4');
+  // O modelo novo deixa a contagem para a competência do processo; quem cria pode fixar uma das duas.
+  await expect(form.getByLabel('Contagem').locator('option')).toHaveText(['Conforme a competência do processo', 'Dias corridos (CPP, art. 798)', 'Dias úteis (CPC, art. 219)']);
+  await expect(form.getByLabel('Contagem')).toHaveValue('COMPETENCE');
   await form.getByRole('button', { name: 'Criar tarefa' }).click();
   await expect(form.getByRole('alert')).toContainText('Escolha o setor que faz a tarefa.');
   await form.getByRole('combobox', { name: 'Setor' }).selectOption({ label: 'Cartório' });
@@ -129,7 +132,7 @@ test('creates a task without leaving the template, and drops the conditions of a
   await form.getByRole('button', { name: 'Criar tarefa' }).click();
   const card = page.getByRole('article', { name: 'Protocolar' });
   await expect(card).toContainText('2 pontos');
-  expect(calls.find((call) => call.key === 'POST /workspaces/space/task-models')?.body).toMatchObject({ name: 'Protocolar', maximumDays: 4, points: 1, sectorId: 's-cartorio', rules: [], numberTypeId: 'type-oficio' });
+  expect(calls.find((call) => call.key === 'POST /workspaces/space/task-models')?.body).toMatchObject({ name: 'Protocolar', maximumDays: 4, deadlineRule: 'COMPETENCE', points: 1, sectorId: 's-cartorio', rules: [], numberTypeId: 'type-oficio' });
 
   await page.getByRole('button', { name: 'Adicionar pergunta' }).click();
   await page.getByLabel('Texto da pergunta 1').fill('Preso?');

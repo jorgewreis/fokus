@@ -1,6 +1,7 @@
 import type { LawLegalPriorityCode, LawCompetenceCode } from '@fokus/contracts';
-import { LAW_COMPETENCE_CODES, lawCompetenceForClass, lawProcessOffers } from '@fokus/contracts';
-import type { Pool } from 'mysql2/promise';
+import { LAW_COMPETENCE_CODES, lawCompetenceDeadlineRule, lawCompetenceForClass, lawProcessOffers } from '@fokus/contracts';
+import type { Pool, RowDataPacket } from 'mysql2/promise';
+import type { DeadlineRule } from './deadline-engine.js';
 import { classChain } from './process-class.js';
 import { activeCompetences, readUnitCompetences } from './unit-competences.js';
 
@@ -31,4 +32,12 @@ export async function competenceForClass(db: Queryable, active: readonly LawComp
 /** Prioridade nova precisa ser do modelo genérico ou da competência do processo. */
 export function assertOfferedPriorities(codes: readonly LawLegalPriorityCode[], competence: LawCompetenceCode | null, active: readonly LawCompetenceCode[]): void {
   if (codes.some((code) => !lawProcessOffers('legalPriorities', code, competence, active))) throw new ProcessPriorityCompetenceError();
+}
+
+/** A regra de contagem do processo. Sem processo, ou com ele ainda sem competência, decide o conjunto das competências da unidade. */
+export async function processDeadlineRule(db: Queryable, tenant: Tenant, processId: string | null): Promise<DeadlineRule> {
+  const [rows] = processId ? await db.execute<Array<RowDataPacket & { competence: string | null }>>(`SELECT competence_code AS competence FROM law_processes
+    WHERE organization_id = ? AND unit_id = ? AND process_id = ? LIMIT 1`, [tenant.organizationId, tenant.unitId, processId]) : [[]];
+  const competence = knownCompetence(rows[0]?.competence);
+  return lawCompetenceDeadlineRule(competence, competence ? [] : await unitActiveCompetences(db, tenant));
 }
