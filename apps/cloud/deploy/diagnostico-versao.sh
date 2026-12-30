@@ -57,8 +57,8 @@ for root in sorted(roots):
             print('   ' + path)
         if paths:
             causes.append('%s: %d arquivo(s) %s' % (release[:9], len(paths), label))
-    print('Tempo da conferência: %.1f s (limite de 4 s; 2 s até a versão 47034e64f) para %d arquivos' % (seconds, len(sealed['files'])))
-    if seconds > 2:
+    print('Tempo da conferência: %.1f s (limite de 8 s; 4 s até 29/12/2026) para %d arquivos' % (seconds, len(sealed['files'])))
+    if seconds > 6:
         causes.append('%s: conferência lenta, %.1f s' % (release[:9], seconds))
     if not os.access(root + '/.release/verify.lock', os.R_OK):
         causes.append(release[:9] + ': falta o arquivo de trava ou não dá para ler')
