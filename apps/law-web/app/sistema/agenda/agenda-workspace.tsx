@@ -448,8 +448,8 @@ function Drawer({ title, subtitle, onClose, children }: { title: string; subtitl
   </Dialog>;
 }
 
-/** O que acompanha o nome do evento que não fecha a unidade. */
-const coverageNote = (event: Pick<CalendarEvent, 'coverage' | 'suspendsDeadlines'>) => (event.coverage === 'full' ? '' : event.suspendsDeadlines ? ' (com expediente)' : ' (meio expediente)');
+/** O que acompanha o nome do evento que foge do comum: fechar a unidade e suspender os prazos. */
+const coverageNote = (event: Pick<CalendarEvent, 'coverage' | 'suspendsDeadlines'>) => (event.coverage === 'full' ? (event.suspendsDeadlines === false ? ' (os prazos correm)' : '') : event.suspendsDeadlines ? ' (com expediente)' : ' (meio expediente)');
 
 function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
   event: CalendarEvent | null; canManage: boolean; saving: boolean; onClose: () => void;
@@ -463,7 +463,7 @@ function EventPanel({ event, canManage, saving, onClose, onSave, onDelete }: {
 
   if (!canManage && event) {
     return <Drawer title={event.description} subtitle={eventKindLabels[event.kind]} onClose={onClose}>
-      <p>{periodLabel(event.startsOn, event.endsOn)} · {event.coverage === 'full' ? 'sem expediente' : event.suspendsDeadlines ? 'com expediente, prazos suspensos' : 'meio expediente'}</p>
+      <p>{periodLabel(event.startsOn, event.endsOn)} · {event.coverage === 'full' ? (event.suspendsDeadlines === false ? 'sem expediente, mas os prazos correm' : 'sem expediente') : event.suspendsDeadlines ? 'com expediente, prazos suspensos' : 'meio expediente'}</p>
     </Drawer>;
   }
 
