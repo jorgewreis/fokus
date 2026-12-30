@@ -2,12 +2,13 @@
 
 /** Hooks e peças de apresentação da ficha de contato, separados do formulário (REI-777). */
 import { Button } from '@fokus/ui';
-import { LAW_ORGAN_PATH_SEPARATOR, type LawPerson, type LawPersonDetail, type LawPersonDocumentType, type LawPersonProcesses } from '@fokus/contracts';
+import { LAW_ORGAN_PATH_SEPARATOR, LAW_PERSON_LABEL_MAX_LENGTH, LAW_PERSON_LIST_MAX, type LawPerson, type LawPersonDetail, type LawPersonDocumentType, type LawPersonProcesses } from '@fokus/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { lawQuery } from '../../lib/law-query';
 import { peopleQuery } from '../../lib/people-search';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
+import { withLabel } from './person-form-model';
 
 /** Só os dígitos de um telefone formatado, mantendo o "+" do número estrangeiro. */
 export const phoneDigitsOf = (value: string) => `${value.trim().startsWith('+') ? '+' : ''}${value.replace(/\D/g, '')}`;
@@ -172,6 +173,46 @@ export function EntryBox({ label, addLabel, updateLabel, editing, error, full, o
         <Button action="cancel" onClick={onCancel}>{editing ? 'Cancelar edição' : 'Cancelar'}</Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * Profissão ou etiquetas: escolher entre as já usadas ou digitar uma nova. Enter, vírgula ou sair do campo adiciona; o que está sendo
+ * digitado nunca se perde ao salvar.
+ */
+export function LabelField({ label, hint, chosen, known, editable, onChange }: {
+  label: string; hint: string; chosen: readonly string[]; known: readonly string[]; editable: boolean; onChange: (names: string[]) => void;
+}) {
+  const [text, setText] = useState('');
+  const id = useId();
+  const full = chosen.length >= LAW_PERSON_LIST_MAX;
+  // Vírgula e barra separam: colar "Plantão, Perícia" adiciona as duas.
+  const add = (typed: string) => {
+    setText('');
+    onChange(typed.split(/[,|]/).reduce<string[]>((names, name) => withLabel(names, name, known), [...chosen]).slice(0, LAW_PERSON_LIST_MAX));
+  };
+  return (
+    <Section title={label} empty={editable ? undefined : 'Não informado.'} count={chosen.length}>
+      {chosen.length > 0 && (
+        <ul className="people-labels" aria-label={`${label}: escolhidas`}>
+          {chosen.map((name) => (
+            <li key={name}>{name}
+              {editable && <button type="button" aria-label={`Remover ${name}`} onClick={() => onChange(chosen.filter((other) => other !== name))}>×</button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {editable && !full && (
+        <label>Adicionar
+          <input type="text" list={id} value={text} maxLength={LAW_PERSON_LABEL_MAX_LENGTH} placeholder={hint} aria-label={`Adicionar em ${label}`}
+            onChange={(event) => { if (/[,|]/.test(event.target.value)) add(event.target.value); else setText(event.target.value); }}
+            onKeyDown={(event) => { if (event.key === 'Enter' && text.trim()) { event.preventDefault(); add(text); } }}
+            onBlur={() => { if (text.trim()) add(text); }} />
+          <datalist id={id}>{known.filter((name) => !chosen.includes(name)).map((name) => <option key={name} value={name} />)}</datalist>
+        </label>
+      )}
+      {full && editable && <p className="panel-note">Limite de {LAW_PERSON_LIST_MAX} atingido. Remova uma para adicionar outra.</p>}
+    </Section>
   );
 }
 

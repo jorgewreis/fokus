@@ -854,6 +854,8 @@ test('exports what the list shows, with whole documents only when asked, to who 
   const calls = await mockApi(page, { ...exporter, ...reads, 'POST /people/export': { status: 200, body: { content: 'Nome\r\n', exported: 3, withheld: 1 } } });
   await page.goto('/pessoas/lista');
   await page.getByRole('searchbox', { name: 'Buscar por nome, CPF ou CNPJ' }).fill('sint');
+  // Enquanto a lista da busca nova não chega, não se exporta a que está na tela.
+  await expect(page.getByRole('button', { name: 'Exportar' })).toBeDisabled();
   await page.getByRole('button', { name: 'Exportar' }).click();
   const dialog = page.getByRole('dialog', { name: 'Exportar contatos' });
   await dialog.getByRole('checkbox', { name: 'Incluir CPF e CNPJ completos' }).check();
@@ -870,6 +872,47 @@ test('exports what the list shows, with whole documents only when asked, to who 
   await expect(dialog).toContainText('só contatos com o CPF ou CNPJ buscado');
   await dialog.getByRole('button', { name: 'Exportar CSV' }).click();
   await expect.poll(() => calls.filter((call) => call.key === 'POST /people/export').at(-1)?.body).toEqual({ documents: false, taxId: CPF });
+});
+
+test('sets profession and tags on the record, with the names the unit already uses', async ({ page }) => {
+  const calls = await mockApi(page, { ...manager, ...reads,
+    'GET /people/labels': { status: 200, body: { professions: ['Policial militar'], tags: ['Plantão', 'Perícia'] } },
+    'GET /people/p1': { status: 200, body: { person: { ...anaDetail, professions: ['Policial militar'], tags: ['Plantão'] } } },
+    'PATCH /people/p1': { status: 200, body: { person: anaDetail } } });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('button', { name: 'Ana Sintética' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('list', { name: 'Profissão: escolhidas' })).toContainText('Policial militar');
+  await dialog.getByRole('button', { name: 'Remover Policial militar' }).click();
+  await dialog.getByLabel('Adicionar em Profissão').fill('Perito(a)');
+  await dialog.getByLabel('Adicionar em Profissão').press('Enter');
+  await dialog.getByLabel('Adicionar em Etiquetas').fill('Plantão, Balcão | ');
+  await dialog.getByLabel('Adicionar em Etiquetas').fill('pericia');
+  await shot(page, 'etiquetas-ficha');
+  // O que ficou digitado entra ao sair do campo, sem se perder.
+  await dialog.getByRole('button', { name: 'Salvar' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'PATCH /people/p1')?.body).toMatchObject({ professions: ['Perito(a)'], tags: ['Plantão', 'Balcão', 'Perícia'] });
+});
+
+test('filters the list by profession and tag, also in the search by CPF and in the export', async ({ page }) => {
+  const calls = await mockApi(page, { ...exporter, ...reads,
+    'GET /people': { status: 200, body: { people: [{ ...people[0], professions: ['Policial militar'], tags: ['Plantão'] }, people[1]], nextCursor: null } },
+    'POST /people/search': { status: 200, body: { people: [], nextCursor: null } },
+    'GET /people/labels': { status: 200, body: { professions: ['Policial militar'], tags: ['Plantão'] } },
+    'POST /people/export': { status: 200, body: { content: 'Nome\r\n', exported: 1, withheld: 0 } } });
+  await page.goto('/pessoas/lista');
+  await expect(page.getByRole('row', { name: /Ana Sintética/ })).toContainText('Policial militar');
+  await page.getByLabel('Profissão', { exact: true }).selectOption('Policial militar');
+  await page.getByLabel('Etiqueta', { exact: true }).selectOption('Plantão');
+  await shot(page, 'etiquetas-lista');
+  await expect.poll(() => new URLSearchParams(calls.filter((call) => call.key === 'GET /people').at(-1)?.query).toString()).toContain('profession=Policial+militar&tag=Plant');
+  await page.getByRole('searchbox', { name: 'Buscar por nome, CPF ou CNPJ' }).fill(CPF);
+  await expect.poll(() => calls.find((call) => call.key === 'POST /people/search')?.body).toEqual({ taxId: CPF, profession: 'Policial militar', tag: 'Plantão' });
+  await page.getByRole('button', { name: 'Exportar', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Exportar contatos' });
+  await expect(dialog).toContainText('com a etiqueta “Plantão”');
+  await dialog.getByRole('button', { name: 'Exportar CSV' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'POST /people/export')?.body).toEqual({ documents: false, taxId: CPF, profession: 'Policial militar', tag: 'Plantão' });
 });
 
 test('hides import and export from who may only read', async ({ page }) => {

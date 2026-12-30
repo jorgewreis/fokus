@@ -8,8 +8,10 @@ import {
   LAW_PERSON_LIST_MAX,
   LAW_PERSON_NATURES,
   LAW_PROCESS_PERSON_ROLE_LABELS,
+  LAW_PROFESSION_SUGGESTIONS,
   type LawPersonDetail,
   type LawPersonDocumentType,
+  type LawPersonLabels,
 } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
@@ -23,7 +25,7 @@ import {
   type Draft, type EntryList, type Entries,
 } from './person-form-model';
 
-import { phoneDigitsOf, usePersonProcesses, placeholders, COMPANY_LIMIT, useCompanies, companyChoices, useParentOptions, organLabel, CountedList, Section, EntryBox, EntryItems, EntryItem } from './person-parts';
+import { phoneDigitsOf, usePersonProcesses, placeholders, COMPANY_LIMIT, useCompanies, companyChoices, useParentOptions, organLabel, CountedList, LabelField, Section, EntryBox, EntryItems, EntryItem } from './person-parts';
 import { OrganStructurePanel } from './organ-tree';
 import { DuplicatesNotice, MergeHistory, ProvenanceFields, ProvenanceTag, RevealDocuments } from './person-master';
 import { canSetConfidentiality } from './person-master-model';
@@ -155,6 +157,8 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
   };
   const [entryError, setEntryError] = useState<Partial<Record<EntryList, string>>>({});
   const shown = tried ? problems : {};
+  // Nomes já usados na unidade: complemento, a ficha funciona sem eles.
+  const labels = useQuery({ ...lawQuery<LawPersonLabels>('/people/labels'), enabled: editable });
   const legal = draft.nature === 'legal';
   const text = natureText[draft.nature];
   const [companyQuery, setCompanyQuery] = useState('');
@@ -474,6 +478,12 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
             </p>
           </Section>
         )}
+
+        {!legal && (
+          <LabelField label="Profissão" hint="Ex.: Policial militar" chosen={draft.professions} editable={editable}
+            known={[...new Set([...(labels.data?.professions ?? []), ...LAW_PROFESSION_SUGGESTIONS])]} onChange={(names) => set('professions', names)} />
+        )}
+        <LabelField label="Etiquetas" hint="Ex.: Atende só à tarde" chosen={draft.tags} known={labels.data?.tags ?? []} editable={editable} onChange={(names) => set('tags', names)} />
 
         <Section title="Documentos" empty="Nenhum documento informado." count={draft.documents.length}
           onAdd={editable ? () => openEntry('documents') : undefined} addLabel="Novo documento" adding={showing('documents')} addId={plusId('documents')}>

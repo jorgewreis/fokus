@@ -16,6 +16,7 @@ import { maskDocument } from './document-mask.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { canReadPersonData, likeContains, PeopleService, PersonDocumentProtector, PersonNameDuplicateError, PersonTaxIdTakenError } from './people.js';
+import { cleanLabels, personLabelSql, readPersonLabels } from './person-labels.js';
 import { unitToday } from './unit-calendar.js';
 
 /**
@@ -33,7 +34,7 @@ const transferErrors: readonly DomainErrorMapping[] = [
   [PeopleExportTooLargeError, 422, 'export_too_large'],
 ];
 
-type Field = 'nature' | 'fullName' | 'legalName' | 'tradeName' | 'cpf' | 'cnpj' | 'birthDate' | 'birthplace' | 'phones' | 'whatsapps' | 'emails'
+type Field = 'nature' | 'fullName' | 'legalName' | 'tradeName' | 'cpf' | 'cnpj' | 'birthDate' | 'birthplace' | 'professions' | 'tags' | 'phones' | 'whatsapps' | 'emails'
   | 'postalCode' | 'street' | 'number' | 'complement' | 'district' | 'city' | 'state';
 
 const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -44,6 +45,7 @@ const HEADERS: Record<Field, readonly string[]> = {
   legalName: ['razao social', 'legal name'],
   tradeName: ['nome fantasia', 'fantasia'], cpf: ['cpf'], cnpj: ['cnpj'],
   birthDate: ['nascimento', 'data de nascimento'], birthplace: ['naturalidade'],
+  professions: ['profissao', 'profissoes', 'ocupacao'], tags: ['etiquetas', 'etiqueta', 'tags', 'tag'],
   phones: ['telefones', 'telefone', 'celular', 'phone'], whatsapps: ['whatsapp', 'whatsapps'], emails: ['e mails', 'e mail', 'email', 'emails'],
   postalCode: ['cep'], street: ['logradouro', 'endereco', 'rua'], number: ['numero', 'n'], complement: ['complemento'], district: ['bairro'],
   city: ['cidade', 'municipio'], state: ['uf', 'estado'],
@@ -168,11 +170,15 @@ function readPerson(line: number, of: (field: Field) => string, today: string): 
     else addresses.push({ street: of('street'), number: of('number') || null, complement: of('complement') || null, district: of('district') || null,
       city: of('city'), state: state as LawPersonAddress['state'], postalCode: postalCode ? postalCode.padStart(8, '0') : null, provenance });
   }
-  if (nature === 'natural' ? Boolean(tradeName || of('cnpj')) : Boolean(of('birthplace') || of('cpf'))) problems.add('nature_fields');
-  if ([phones, whatsapps, emails].some((list) => list.length > LAW_PERSON_LIST_MAX)) problems.add('too_long');
+  // Só a barra vertical separa os nomes: um deles pode ter ponto e vírgula ou barra.
+  const professions = cleanLabels(of('professions').split('|'));
+  const tags = cleanLabels(of('tags').split('|'));
+  if (nature === 'natural' ? Boolean(tradeName || of('cnpj')) : Boolean(of('birthplace') || of('cpf') || professions.length)) problems.add('nature_fields');
+  if ([phones, whatsapps, emails, professions, tags].some((list) => list.length > LAW_PERSON_LIST_MAX)) problems.add('too_long');
   const registration: LawPersonRegistration = {
     nature, fullName, ...(tradeName ? { tradeName } : {}), ...(birthDate ? { birthDate } : {}),
-    ...(of('birthplace') ? { birthplace: of('birthplace') } : {}), documents, phones, whatsapps, emails, addresses,
+    ...(of('birthplace') ? { birthplace: of('birthplace') } : {}), ...(professions.length ? { professions } : {}), ...(tags.length ? { tags } : {}),
+    documents, phones, whatsapps, emails, addresses,
   };
   if (problems.size === 0 && !isLawPersonRegistration(registration)) problems.add('too_long');
   return { line, registration, problems: [...problems] };
@@ -284,6 +290,10 @@ export class PeopleTransferService {
       conditions.push('person_id = (SELECT person_id FROM law_person_documents WHERE organization_id = ? AND unit_id = ? AND tax_id_hmac = ?)');
       values.push(...tenant, this.protector.taxIdHmac(input.taxId.length === 11 ? 'cpf' : 'cnpj', input.taxId));
     }
+    for (const label of [...(input.profession ? [personLabelSql('profession', input.profession)] : []), ...(input.tag ? [personLabelSql('tag', input.tag)] : [])]) {
+      conditions.push(label.sql);
+      values.push(...label.values);
+    }
     type PersonRow = RowDataPacket & { id: string; nature: LawPersonNature; fullName: string; tradeName: string | null; birthDate: string | null; birthplace: string | null; level: number };
     const [found] = await this.pool.execute<PersonRow[]>(`SELECT person_id AS id, person_nature AS nature, full_name AS fullName, trade_name AS tradeName,
         DATE_FORMAT(birth_date, '%d/%m/%Y') AS birthDate, birthplace, confidentiality_level AS level
@@ -293,17 +303,19 @@ export class PeopleTransferService {
     const lines = [LAW_PEOPLE_TRANSFER_COLUMNS.map(cell).join(';')];
     for (let start = 0; start < people.length; start += 500) {
       const batch = people.slice(start, start + 500);
+      const labels = await readPersonLabels(this.pool, session.tenant, batch.map((person) => person.id));
       const lists = await this.listsOf(tenant, batch.map((person) => person.id), input.documents);
       for (const person of batch) {
         const address = lists.addresses.get(person.id);
         const join = (map: Map<string, string[]>) => (map.get(person.id) ?? []).join(' | ');
         lines.push([person.nature === 'legal' ? 'Jurídica' : 'Física', person.fullName, person.tradeName, join(lists.cpf), join(lists.cnpj), person.birthDate, person.birthplace,
+          labels.get(person.id)?.professions.join(' | '), labels.get(person.id)?.tags.join(' | '),
           join(lists.phones), join(lists.whatsapps), join(lists.emails), address?.postalCode, address?.street, address?.number, address?.complement, address?.district,
           address?.city, address?.state].map(cell).join(';'));
       }
     }
-    // Na busca por documento, dizer que alguém ficou de fora confirmaria de quem é o número.
-    const withheld = input.taxId ? 0 : found.length - people.length;
+    // Na busca por documento ou etiqueta, dizer que alguém ficou de fora confirmaria um dado que o perfil não lê.
+    const withheld = input.taxId || input.profession || input.tag ? 0 : found.length - people.length;
     const audit = await recordAudit(this.pool, session, { action: 'person.exported', resourceType: 'person_file', resourceId: randomUUID(),
       data: { exported: people.length, documents: input.documents, withheld } });
     if (audit.affectedRows !== 1) throw new Error('People export audit event was not recorded.');

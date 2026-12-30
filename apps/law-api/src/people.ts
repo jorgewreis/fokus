@@ -16,6 +16,8 @@ import {
   lawPersonRegistrationSchema,
   lawPersonListItemSchema,
   lawPeopleListPageSchema,
+  lawPersonLabelsSchema,
+  LAW_PERSON_LABEL_MAX_LENGTH,
   lawPeopleTaxIdSearchSchema,
   LAW_PEOPLE_CURSOR_MAX_LENGTH,
   lawPersonUpdateSchema,
@@ -30,6 +32,7 @@ import {
   type LawOrganStructure,
   type LawPeopleSummary,
   type LawPerson,
+  type LawPersonLabels,
   type LawPersonListItem,
   type LawPersonAddress,
   type LawPersonDetail,
@@ -60,6 +63,7 @@ import { detainedPeople } from './custodies.js';
 import { formatCnjNumber } from './processes.js';
 import { recordAudit } from './audit-log.js';
 import { registerPersonMergeRoutes } from './person-merge.js';
+import { personLabelSql, readPersonLabels, unitPersonLabels, writePersonLabels } from './person-labels.js';
 import { registerPeopleTransferRoutes } from './people-transfer.js';
 import { likeContains } from './sql-like.js';
 import { unitToday } from './unit-calendar.js';
@@ -146,7 +150,7 @@ const CONTACT_TABLES: Record<PersonContactKind, string> = {
 
 /** `excludeSubtreeOf` (REI-799): deixa de fora a pessoa e todos os seus subordinados, para a busca do campo Órgão superior. */
 /** `taxId`: CPF ou CNPJ inteiro, só com os dígitos; acha no máximo uma pessoa. */
-export type PeopleListFilter = { query?: string; taxId?: string; nature?: LawPersonNature; limit?: number; cursor?: string; excludeSubtreeOf?: string };
+export type PeopleListFilter = { query?: string; taxId?: string; profession?: string; tag?: string; nature?: LawPersonNature; limit?: number; cursor?: string; excludeSubtreeOf?: string };
 export type PeopleListPage = { people: LawPersonListItem[]; nextCursor: string | null };
 
 /**
@@ -305,6 +309,11 @@ export class PeopleService {
       conditions.push('person_nature = ?');
       values.push(filter.nature);
     }
+    for (const label of [...(filter.profession ? [personLabelSql('profession', filter.profession)] : []), ...(filter.tag ? [personLabelSql('tag', filter.tag)] : [])]) {
+      // Quem não lê o grau da pessoa não vê as etiquetas dela, nem por filtro.
+      conditions.push(label.sql, "(? IN ('judge', 'lead') OR confidentiality_level = 0 OR (confidentiality_level = 1 AND ? = 'server'))");
+      values.push(...label.values, role, role);
+    }
     if (filter.excludeSubtreeOf) {
       const excluded = excludeSubtreeSql(session, filter.excludeSubtreeOf);
       conditions.push(excluded.sql);
@@ -322,13 +331,15 @@ export class PeopleService {
     `, values);
     const page = rows.slice(0, limit).map((row) => mapPerson(session, row));
     // Pessoa com sigilo acima do perfil (REI-842): o nome aparece, o documento mascarado e a cidade não.
-    const hints = await this.listHints(session, page.filter((person) => canReadPersonData(person.confidentialityLevel ?? 0, role)).map((person) => person.id));
+    const readable = page.filter((person) => canReadPersonData(person.confidentialityLevel ?? 0, role)).map((person) => person.id);
+    const hints = await this.listHints(session, readable);
+    const labels = await readPersonLabels(this.pool, session.tenant, readable);
     const paths = await organPaths(this.pool, session, page.flatMap((person) => (person.parentId ? [person.parentId] : [])));
     const last = page.at(-1);
     const detained = await detainedPeople(this.pool, session.tenant, page.map((person) => person.id));
     return {
       people: page.map((person) => ({
-        ...person, detained: detained.has(person.id), document: hints.documents.get(person.id) ?? null, city: hints.cities.get(person.id) ?? null,
+        ...person, ...(labels.get(person.id) ?? { professions: [], tags: [] }), detained: detained.has(person.id), document: hints.documents.get(person.id) ?? null, city: hints.cities.get(person.id) ?? null,
         parentPath: person.parentId ? paths.get(person.parentId) ?? null : null,
       })),
       nextCursor: rows.length > limit && last ? encodePeopleCursor(last) : null,
@@ -363,6 +374,11 @@ export class PeopleService {
       FROM law_person_addresses WHERE organization_id = ? AND unit_id = ? AND person_id IN (${marks}) ORDER BY position, person_id`, key);
     for (const row of addressRows) if (!cities.has(row.personId)) cities.set(row.personId, row.city);
     return { documents, cities };
+  }
+
+  /** Profissões e etiquetas em uso na unidade. */
+  async labels(session: LawSession, role: LawRole = 'server'): Promise<LawPersonLabels> {
+    return unitPersonLabels(this.pool, session.tenant, role);
   }
 
   /** Contagens do painel sobre todo o cadastro da unidade, sem o limite da lista (REI-701). */
@@ -719,6 +735,8 @@ export class PeopleService {
         await withProvenance('law_person_emails', 'email', input.emails, (email) => email.address.toLowerCase(), (row) => String(row.email).toLowerCase(),
           (email) => [email.address]));
     }
+    if (input.professions) await writePersonLabels(connection, session.tenant, personId, 'profession', input.professions);
+    if (input.tags) await writePersonLabels(connection, session.tenant, personId, 'tag', input.tags);
     if (input.companies) {
       await this.assertCompanies(connection, session, personId, input.companies);
       await replace('law_person_affiliations', ['company_id', 'role'],
@@ -777,8 +795,10 @@ export class PeopleService {
     const parentId = people[0].parentId ?? null;
     const parentLabel = parentId ? (await organPaths(connection, session, [parentId])).get(parentId) : undefined;
     const visible = <T>(rows: T[]): T[] => (restricted ? [] : rows);
+    const labels = restricted ? undefined : (await readPersonLabels(connection, session.tenant, [personId])).get(personId);
     return {
       ...mapPerson(session, people[0]), detained: (await detainedPeople(connection, session.tenant, [personId])).has(personId),
+      professions: labels?.professions ?? [], tags: labels?.tags ?? [],
       ...(restricted ? { restricted: true } : {}),
       parent: parentId && parentLabel ? { id: parentId, label: parentLabel } : null,
       // O número só sai mascarado (REI-842): o inteiro, só pela revelação auditada.
@@ -913,7 +933,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
   });
 
   // Lista paginada por cursor (etapa 3 do plano de 12/12): `limit` até 200 (o padrão), `cursor` o que a página anterior devolveu em `nextCursor`.
-  app.get<{ Querystring: { q?: string; nature?: LawPersonNature; limit?: number; cursor?: string; excludeSubtreeOf?: string } }>('/people', {
+  app.get<{ Querystring: { q?: string; nature?: LawPersonNature; limit?: number; cursor?: string; excludeSubtreeOf?: string; profession?: string; tag?: string } }>('/people', {
     schema: {
       querystring: {
         type: 'object', additionalProperties: false,
@@ -922,6 +942,7 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
           limit: { type: 'integer', minimum: 1, maximum: LAW_PEOPLE_LIST_LIMIT, default: LAW_PEOPLE_LIST_LIMIT },
           cursor: { type: 'string', minLength: 1, maxLength: LAW_PEOPLE_CURSOR_MAX_LENGTH },
           excludeSubtreeOf: { type: 'string', minLength: 1, maxLength: 36 },
+          profession: { type: 'string', minLength: 1, maxLength: LAW_PERSON_LABEL_MAX_LENGTH }, tag: { type: 'string', minLength: 1, maxLength: LAW_PERSON_LABEL_MAX_LENGTH },
         },
       },
       response: {
@@ -934,14 +955,18 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
     config: { permission: 'person.read' },
   }, async (request) => people.listPage(lawContext(request).session,
     { query: request.query.q, nature: request.query.nature, limit: request.query.limit, cursor: request.query.cursor,
-      excludeSubtreeOf: request.query.excludeSubtreeOf }, lawContext(request).authorization.role));
+      excludeSubtreeOf: request.query.excludeSubtreeOf, profession: request.query.profession, tag: request.query.tag }, lawContext(request).authorization.role));
+
+  app.get('/people/labels', {
+    schema: { response: { 200: lawPersonLabelsSchema, 403: errorResponse } },
+    config: { permission: 'person.read' },
+  }, async (request) => people.labels(lawContext(request).session, lawContext(request).authorization.role));
 
   // Busca pelo CPF ou CNPJ inteiro (Jorge, 30/12/2026), no corpo: o número não fica no endereço nem nos registros do servidor.
-  app.post<{ Body: { taxId: string; nature?: LawPersonNature; excludeSubtreeOf?: string } }>('/people/search', {
+  app.post<{ Body: { taxId: string; nature?: LawPersonNature; excludeSubtreeOf?: string; profession?: string; tag?: string } }>('/people/search', {
     schema: { body: lawPeopleTaxIdSearchSchema, response: { 200: lawPeopleListPageSchema, 403: errorResponse } },
     config: { permission: 'person.read' },
-  }, async (request) => people.listPage(lawContext(request).session, { taxId: request.body.taxId, nature: request.body.nature, excludeSubtreeOf: request.body.excludeSubtreeOf },
-    lawContext(request).authorization.role));
+  }, async (request) => people.listPage(lawContext(request).session, request.body, lawContext(request).authorization.role));
 
   app.get<{ Params: { id: string } }>('/people/:id', {
     schema: { params: personIdParams, response: { 200: personResponse, 403: errorResponse, 404: errorResponse } },

@@ -1740,7 +1740,7 @@ export interface LawPersonMaskedDocument {
   masked: string;
 }
 /** Linha da lista e da busca de pessoas: distingue homônimos pelo documento mascarado e pela cidade (REI-771). */
-export interface LawPersonListItem extends LawPerson {
+export interface LawPersonListItem extends LawPerson, Partial<LawPersonLabels> {
   document: LawPersonMaskedDocument | null;
   city: string | null;
   /** Caminho abreviado dos órgãos acima ("Polícia Civil › DPM"); nulo ou ausente sem órgão superior (REI-799). */
@@ -1755,7 +1755,7 @@ export interface LawPeopleListPage {
 }
 export declare const LAW_PEOPLE_CURSOR_MAX_LENGTH: 512;
 export declare const lawPeopleListPageSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
-export interface LawPersonDetail extends LawPerson {
+export interface LawPersonDetail extends LawPerson, Partial<LawPersonLabels> {
   documents: LawPersonDocument[];
   addresses: LawPersonAddress[];
   phones: LawPersonPhone[];
@@ -1770,7 +1770,15 @@ export interface LawPersonDetail extends LawPerson {
   /** Sigilo acima do que o perfil lê: documentos e contatos vêm vazios (REI-842). */
   restricted?: boolean;
 }
+/** Profissões e etiquetas de um contato, ou as em uso na unidade. */
+export interface LawPersonLabels { professions: string[]; tags: string[] }
+export declare const LAW_PERSON_LABEL_MAX_LENGTH: 60;
+export declare const LAW_PROFESSION_SUGGESTIONS: readonly string[];
+export declare const lawPersonLabelsSchema: Record<string, unknown>;
 export interface LawPersonRegistration {
+  /** Só da pessoa física. */
+  professions?: string[];
+  tags?: string[];
   /** Sem natureza, a pessoa é física. */
   nature?: LawPersonNature;
   fullName: string;
@@ -2175,7 +2183,7 @@ export interface LawPeopleImportRow {
 export interface LawPeopleImportPreview { rows: LawPeopleImportRow[]; counts: Record<LawPeopleImportStatus, number>; ignoredColumns: string[] }
 /** `left`: linhas que não entraram, com o motivo de cada uma. */
 export interface LawPeopleImportResult { created: number; left: LawPeopleImportRow[] }
-export interface LawPeopleExportInput { documents: boolean; nature?: LawPersonNature; query?: string; taxId?: string }
+export interface LawPeopleExportInput { documents: boolean; nature?: LawPersonNature; query?: string; taxId?: string; profession?: string; tag?: string }
 export interface LawPeopleExport { content: string; exported: number; withheld: number }
 export declare const lawPeopleImportInputSchema: Record<string, unknown>;
 export declare const lawPeopleImportPreviewSchema: Record<string, unknown>;

@@ -1929,6 +1929,16 @@ const personDataProperties = {
    */
   confidentialityLevel: { type: 'integer', minimum: 0, maximum: 5 },
 };
+/** Profissão e etiquetas (Jorge, 30/12/2026): nomes livres, sugeridos a partir dos já usados na unidade. A profissão é só da pessoa física. */
+export const LAW_PERSON_LABEL_MAX_LENGTH = 60;
+export const LAW_PROFESSION_SUGGESTIONS = Object.freeze(['Advogado(a)', 'Defensor(a) público(a)', 'Médico(a)', 'Perito(a)', 'Policial civil', 'Policial militar',
+  'Promotor(a) de justiça', 'Servidor(a) público(a)']);
+const personLabelsSchema = { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: { type: 'string', minLength: 1, maxLength: LAW_PERSON_LABEL_MAX_LENGTH, pattern: '^[^|]*[^|\\s][^|]*$' } };
+const personLabelProperties = { professions: personLabelsSchema, tags: personLabelsSchema };
+export const lawPersonLabelsSchema = {
+  type: 'object', additionalProperties: false, required: ['professions', 'tags'],
+  properties: { professions: { type: 'array', items: { type: 'string' } }, tags: { type: 'array', items: { type: 'string' } } },
+};
 const personListProperties = {
   documents: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonDocumentSchema },
   addresses: { type: 'array', maxItems: LAW_PERSON_LIST_MAX, items: lawPersonAddressSchema },
@@ -1947,7 +1957,7 @@ export const lawPersonRegistrationSchema = {
   type: 'object',
   additionalProperties: false,
   required: ['fullName'],
-  properties: { nature: { type: 'string', enum: LAW_PERSON_NATURES }, ...personDataProperties, ...personListProperties,
+  properties: { nature: { type: 'string', enum: LAW_PERSON_NATURES }, ...personDataProperties, ...personListProperties, ...personLabelProperties,
     confirmDuplicateName: { type: 'boolean' } },
 };
 
@@ -1956,7 +1966,7 @@ export const lawPersonUpdateSchema = {
   type: 'object',
   additionalProperties: false,
   minProperties: 1,
-  properties: { ...personDataProperties, ...personListProperties, confirmDuplicateName: { type: 'boolean' } },
+  properties: { ...personDataProperties, ...personListProperties, ...personLabelProperties, confirmDuplicateName: { type: 'boolean' } },
 };
 
 const personRecordProperties = {
@@ -1994,6 +2004,7 @@ export const lawPersonListItemSchema = {
   required: [...lawPersonSchema.required, 'document', 'city', 'parentPath'],
   properties: {
     ...personRecordProperties,
+    ...personLabelProperties,
     document: { anyOf: [lawPersonMaskedDocumentSchema, { type: 'null' }] },
     city: optionalText(120),
     /** Caminho abreviado dos órgãos acima, do mais alto ao imediato ("Polícia Civil › DPM"); nulo sem órgão superior. */
@@ -2031,6 +2042,7 @@ export const lawPersonDetailSchema = {
   properties: {
     ...personRecordProperties,
     ...personListProperties,
+    ...personLabelProperties,
     /** Órgão superior com o caminho completo até ele, para o campo da ficha mostrar o nome sem nova consulta. */
     /** A pessoa tem sigilo acima do que o perfil lê: documentos e contatos vêm vazios (REI-842). */
     restricted: { type: 'boolean' },
@@ -2244,6 +2256,9 @@ function whatsappsPrimaryValid(channels) {
   return !Array.isArray(channels) || channels.filter((channel) => channel.primary === true).length <= 1;
 }
 
+/** A barra vertical separa os nomes na planilha, então não cabe em um deles. */
+const isLawPersonLabel = (value) => nonEmptyString(value, LAW_PERSON_LABEL_MAX_LENGTH) && !value.includes('|');
+
 function personDataValid(value) {
   return (absent(value.birthDate) || isLawBirthDate(value.birthDate))
     && optionalString(value.tradeName, 255)
@@ -2257,6 +2272,8 @@ function personDataValid(value) {
     && (value.confirmDuplicateName === undefined || typeof value.confirmDuplicateName === 'boolean')
     && listOf(value.emails, isLawPersonEmail)
     && listOf(value.companies, isLawPersonCompanyLink)
+    && listOf(value.professions, isLawPersonLabel)
+    && listOf(value.tags, isLawPersonLabel)
     && (absent(value.parentId) || nonEmptyString(value.parentId, 64))
     && (value.confidentialityLevel === undefined || (Number.isInteger(value.confidentialityLevel)
       && value.confidentialityLevel >= 0 && value.confidentialityLevel <= 5));
@@ -2271,7 +2288,7 @@ export function isLawPersonDataOfNature(value, nature) {
   const documentsOk = value.documents === undefined
     || value.documents.every((document) => LAW_PERSON_DOCUMENT_TYPES_BY_NATURE[nature].includes(document.type));
   return documentsOk && (nature === 'legal'
-    ? absent(value.birthplace) && emptyList(value.companies)
+    ? absent(value.birthplace) && emptyList(value.companies) && emptyList(value.professions)
     : absent(value.tradeName));
 }
 
@@ -2337,8 +2354,9 @@ export function isLawOrganStructure(value) {
 
 export function isLawPersonListItem(value) {
   if (!isRecord(value) || !('document' in value) || !('city' in value)) return false;
-  const { document, city, parentPath, ...person } = value;
+  const { document, city, parentPath, professions, tags, ...person } = value;
   return isLawPerson(person)
+    && [professions, tags].every((names) => names === undefined || (Array.isArray(names) && names.every(isLawPersonLabel)))
     && (city === null || nonEmptyString(city, 120))
     && (absent(parentPath) || nonEmptyString(parentPath, 400))
     && (document === null || (isRecord(document) && onlyKeys(document, ['type', 'masked'])
@@ -2964,7 +2982,8 @@ export const lawPeopleTaxIdSearchSchema = {
   type: 'object', additionalProperties: false, required: ['taxId'],
   properties: { taxId: { type: 'string', pattern: '^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$' }, nature: { type: 'string', enum: LAW_PERSON_NATURES },
     /** Deixa de fora este órgão e os seus subordinados, na busca do campo Órgão superior. */
-    excludeSubtreeOf: { type: 'string', minLength: 1, maxLength: 36 } },
+    excludeSubtreeOf: { type: 'string', minLength: 1, maxLength: 36 },
+    profession: { type: 'string', minLength: 1, maxLength: LAW_PERSON_LABEL_MAX_LENGTH }, tag: { type: 'string', minLength: 1, maxLength: LAW_PERSON_LABEL_MAX_LENGTH } },
 };
 /** O CPF ou o CNPJ, se o texto for só um deles (com ou sem pontuação); senão, nulo. Com letras, só vale com os verificadores certos: pode ser um nome. */
 export function lawTaxIdQuery(text) {
@@ -2983,7 +3002,7 @@ export const LAW_PEOPLE_IMPORT_MAX_ROWS = 500;
 export const LAW_PEOPLE_IMPORT_MAX_CHARS = 700_000;
 export const LAW_PEOPLE_EXPORT_MAX = 5000;
 export const LAW_PEOPLE_TRANSFER_COLUMNS = Object.freeze(['Natureza', 'Nome', 'Nome fantasia', 'CPF', 'CNPJ', 'Nascimento', 'Naturalidade',
-  'Telefones', 'WhatsApp', 'E-mails', 'CEP', 'Logradouro', 'Número', 'Complemento', 'Bairro', 'Cidade', 'UF']);
+  'Profissão', 'Etiquetas', 'Telefones', 'WhatsApp', 'E-mails', 'CEP', 'Logradouro', 'Número', 'Complemento', 'Bairro', 'Cidade', 'UF']);
 /** `ready`: entra; `same_name`: entra só se confirmada; `existing`: o CPF ou CNPJ já está no cadastro ou se repete no arquivo; `invalid`: precisa de correção. */
 export const LAW_PEOPLE_IMPORT_STATUSES = Object.freeze(['ready', 'same_name', 'existing', 'invalid']);
 export const LAW_PEOPLE_IMPORT_PROBLEMS = Object.freeze({
@@ -3035,6 +3054,7 @@ export const lawPeopleExportInputSchema = {
     query: { type: 'string', maxLength: 255 },
     /** A lista filtrada por um CPF ou CNPJ exporta só essa pessoa. */
     taxId: { type: 'string', pattern: '^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$' },
+    profession: { type: 'string', minLength: 1, maxLength: LAW_PERSON_LABEL_MAX_LENGTH }, tag: { type: 'string', minLength: 1, maxLength: LAW_PERSON_LABEL_MAX_LENGTH },
   },
 };
 export const lawPeopleExportSchema = {

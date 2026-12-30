@@ -55,6 +55,9 @@ export type Draft = {
   whatsapps: WhatsappDraft[];
   emails: EmailDraft[];
   companies: CompanyDraft[];
+  /** Profissão, só da pessoa física, e etiquetas (Jorge, 30/12/2026). */
+  professions: string[];
+  tags: string[];
 };
 export type DraftList = 'documents' | 'addresses' | 'phones' | 'whatsapps' | 'emails' | 'companies';
 
@@ -104,7 +107,7 @@ export function draftOf(person: LawPersonDetail | null): Draft {
   if (!person) {
     return {
       nature: 'natural', fullName: '', tradeName: '', birthDate: '', birthState: '', birthCity: '', parentId: '', confidentialityLevel: 0,
-      documents: [], addresses: [], phones: [], whatsapps: [], emails: [], companies: [],
+      documents: [], addresses: [], phones: [], whatsapps: [], emails: [], companies: [], professions: [], tags: [],
     };
   }
   return {
@@ -132,6 +135,8 @@ export function draftOf(person: LawPersonDetail | null): Draft {
       ...provenanceDraftOf(channel.provenance) })),
     emails: person.emails.map((email) => ({ address: email.address, ...provenanceDraftOf(email.provenance) })),
     companies: person.companies.map((company) => ({ companyId: company.companyId, role: company.role ?? '' })),
+    professions: person.professions ?? [],
+    tags: person.tags ?? [],
   };
 }
 
@@ -149,6 +154,7 @@ export function withNature(draft: Draft, nature: LawPersonNature): Draft {
     parentId: nature === 'legal' ? draft.parentId : '',
     documents: draft.documents.filter((document) => allowed.includes(document.type)),
     companies: nature === 'natural' ? draft.companies : [],
+    professions: nature === 'natural' ? draft.professions : [],
   };
 }
 
@@ -284,9 +290,20 @@ export function toRegistration(draft: Draft, today: string, creating = true, con
     whatsapps: whatsapps.map(({ channel }) => ({ number: phoneDigits(channel.number), label: optional(channel.label), primary: channel.primary, ...provenanceBody(channel) })),
     ...(confirmDuplicateName ? { confirmDuplicateName: true } : {}),
     emails: emails.map(({ email }) => ({ address: clean(email.address), ...provenanceBody(email) })),
+    // No cadastro, só vão se houver; na edição vão sempre, para a retirada valer.
+    ...(!legal && (draft.professions.length || !creating) ? { professions: draft.professions } : {}),
+    ...(draft.tags.length || !creating ? { tags: draft.tags } : {}),
     ...(legal ? {} : { companies: companies.map(({ company }) => ({ companyId: company.companyId, role: optional(company.role) })) }),
   };
   return { problems, body };
+}
+
+/** Junta um nome digitado aos já escolhidos: sem repetir (acento e caixa não distinguem) e com a grafia já usada na unidade. */
+export function withLabel(chosen: readonly string[], typed: string, known: readonly string[]): string[] {
+  const key = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const text = clean(typed);
+  if (!text || chosen.some((name) => key(name) === key(text))) return [...chosen];
+  return [...chosen, known.find((name) => key(name) === key(text)) ?? text];
 }
 
 /** Itens que a ficha cadastra por um mini formulário sempre visível (REI-741): o formulário vale um item por vez. */
