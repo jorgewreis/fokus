@@ -227,7 +227,7 @@ test('opens the detail with consultations and the people of the process, and lin
       formerDefendants: [{ id: 'd1', fullName: 'Réu Sintético Um', cpfLast4: '4725', alternativeId: null, createdAt: '2026-12-03T12:00:00.000Z' }],
       defendantsEnabled: true,
     } },
-    'GET /people': { status: 200, body: { people: [personRow, homonymRow] } },
+    'GET /people': { status: 200, body: { people: [personRow, homonymRow], nextCursor: null } },
     [`POST /processes/${cnj}/people`]: { status: 201, body: {
       personId: 'pe1', fullName: 'Vítima Sintética', nature: 'natural', role: 'victim', hasTaxId: true, provisionalId: null, createdAt: '2026-12-07T12:00:00.000Z',
     } },
@@ -281,7 +281,7 @@ test('links a person without CPF marking Sem documento, with nothing to justify,
     'GET /processes': { status: 200, body: { processes: items } },
     [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
     [`GET /processes/${cnj}/people`]: { status: 200, body: { people: [], formerDefendants: [], defendantsEnabled: false } },
-    'GET /people': { status: 200, body: { people: [personRow] } },
+    'GET /people': { status: 200, body: { people: [personRow], nextCursor: null } },
     [`POST /processes/${cnj}/people`]: { status: 201, body: {
       personId: 'pe1', fullName: 'Vítima Sintética', nature: 'natural', role: 'prosecutor', hasTaxId: false, provisionalId: 'Sem documento', createdAt: '2026-12-09T12:00:00.000Z',
     } },
@@ -317,7 +317,7 @@ test('processo cível: oferece autor em lugar de vítima e não mostra a situaç
     'GET /processes': { status: 200, body: { processes: items } },
     [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
     [`GET /processes/${cnj}/people`]: { status: 200, body: { people: [linked], formerDefendants: [], defendantsEnabled: true, roles, roleLabels } },
-    'GET /people': { status: 200, body: { people: [personRow] } },
+    'GET /people': { status: 200, body: { people: [personRow], nextCursor: null } },
     [`POST /processes/${cnj}/people`]: { status: 201, body: { ...linked, personId: 'pe1', role: 'claimant' } },
   });
   await page.setViewportSize({ width: 360, height: 780 });
@@ -1228,7 +1228,7 @@ test('the non-modal process card and its modal keep separate keyboard behavior (
     'GET /processes': { status: 200, body: { processes: items } },
     [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: false, consultations: [] } },
     [`GET /processes/${cnj}/people`]: { status: 200, body: { people: [], formerDefendants: [], defendantsEnabled: false } },
-    'GET /people': { status: 200, body: { people: [] } },
+    'GET /people': { status: 200, body: { people: [], nextCursor: null } },
   });
   await page.goto('/processes');
   const row = page.getByRole('button', { name: cnj, exact: true });

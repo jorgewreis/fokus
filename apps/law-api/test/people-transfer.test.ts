@@ -55,6 +55,8 @@ describe('contact import file (Jorge, 30/12/2026)', () => {
 
   it('tells a whole CPF or CNPJ from a name', () => {
     expect(['529.982.247-25', '52998224725', ' 11.222.333/0001-81 '].map(lawTaxIdQuery)).toEqual(['52998224725', '52998224725', '11222333000181']);
+    // CNPJ alfanumérico (Receita Federal, 27/07/2026): com letras, só vale com os verificadores certos.
+    expect(['12.ABC.345/01DE-35', '12abc34501de35', '12.ABC.345/01DE-36', 'SUPERMERCADO24'].map(lawTaxIdQuery)).toEqual(['12ABC34501DE35', '12ABC34501DE35', null, null]);
     expect(['529.982', 'Ana 52998224725', '123 Milhas', ''].map(lawTaxIdQuery)).toEqual([null, null, null, null]);
   });
 

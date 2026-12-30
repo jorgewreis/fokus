@@ -8,13 +8,14 @@ import {
   lawPeopleImportPreviewSchema, lawPeopleImportResultSchema, lawPhoneCategoryOf,
   type LawPeopleExport, type LawPeopleExportInput, type LawPeopleImportInput, type LawPeopleImportPreview, type LawPeopleImportProblem,
   type LawPeopleImportResult, type LawPeopleImportRow, type LawPersonAddress, type LawPersonNature, type LawPersonRegistration,
+  isLawCnpj, lawCnpjText,
 } from '@fokus/contracts';
 import { recordAudit } from './audit-log.js';
 import type { LawRole } from './authorization.js';
 import { maskDocument } from './document-mask.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
-import { canReadPersonData, isValidCnpj, likeContains, PeopleService, PersonDocumentProtector, PersonNameDuplicateError, PersonTaxIdTakenError } from './people.js';
+import { canReadPersonData, likeContains, PeopleService, PersonDocumentProtector, PersonNameDuplicateError, PersonTaxIdTakenError } from './people.js';
 import { unitToday } from './unit-calendar.js';
 
 /**
@@ -127,11 +128,11 @@ function readPerson(line: number, of: (field: Field) => string, today: string): 
   const taxId = (type: 'cpf' | 'cnpj', length: number, valid: (value: string) => boolean) => {
     const given = of(type);
     if (!given) return [];
-    const number = digits(given).padStart(length, '0');
-    if (/[^\d\s.\-/]/.test(given) || !valid(number)) { problems.add(type); return []; }
+    const number = lawCnpjText(given).padStart(length, '0');
+    if (/[^0-9A-Za-z\s.\-/]/.test(given) || !valid(number)) { problems.add(type); return []; }
     return [{ type, number }];
   };
-  const documents = [...taxId('cpf', 11, isValidCpf), ...taxId('cnpj', 14, isValidCnpj)];
+  const documents = [...taxId('cpf', 11, isValidCpf), ...taxId('cnpj', 14, isLawCnpj)];
   const givenNature = of('nature');
   let nature: LawPersonNature = of('cnpj') && !of('cpf') ? 'legal' : 'natural';
   if (givenNature) {

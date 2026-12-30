@@ -492,7 +492,7 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
                 </label>
                 <label>Número
                   <input type="text" value={entries.documents.number} maxLength={40}
-                    inputMode={entries.documents.type === 'cpf' || entries.documents.type === 'cnpj' ? 'numeric' : undefined}
+                    inputMode={entries.documents.type === 'cpf' ? 'numeric' : undefined}
                     placeholder={placeholders[entries.documents.type]}
                     onFocus={(event) => { if (entries.documents.masked) event.target.select(); }}
                     onChange={(event) => setEntry('documents', { number: formatDocumentNumber(entries.documents.type, event.target.value), masked: false })} />

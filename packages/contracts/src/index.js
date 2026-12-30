@@ -2138,6 +2138,25 @@ const listOf = (value, check) => value === undefined
 const onlyKeys = (value, keys) => Object.keys(value).every((key) => keys.includes(key));
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Os 14 caracteres do CNPJ: desde 27/07/2026, os 12 primeiros podem ter letras; os dois verificadores são sempre números. */
+const CNPJ_PATTERN = /^[0-9A-Z]{12}[0-9]{2}$/;
+
+/** O CNPJ sem pontuação e com as letras em maiúsculas, como é gravado e comparado. */
+export function lawCnpjText(text) {
+  return String(text).toUpperCase().replace(/[^0-9A-Z]/g, '');
+}
+
+/** Dígitos verificadores do CNPJ, numérico ou alfanumérico: cada letra vale o seu código ASCII menos 48 (Receita Federal). */
+export function isLawCnpj(value) {
+  if (typeof value !== 'string' || !CNPJ_PATTERN.test(value) || /^(\d)\1{13}$/.test(value)) return false;
+  const digit = (length) => {
+    const weights = [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2].slice(13 - length);
+    const rest = weights.reduce((total, weight, index) => total + weight * (value.charCodeAt(index) - 48), 0) % 11;
+    return rest < 2 ? 0 : 11 - rest;
+  };
+  return digit(12) === Number(value[12]) && digit(13) === Number(value[13]);
+}
+
 export function isLawPersonDocument(value) {
   if (!(isRecord(value) && onlyKeys(value, ['type', 'number', 'issuer', 'masked'])
     && LAW_PERSON_DOCUMENT_TYPES.includes(value.type)
@@ -2147,7 +2166,7 @@ export function isLawPersonDocument(value) {
   // Mascarado: o número é a máscara que a ficha mostrou, e a API mantém o gravado.
   if (value.masked === true) return value.number.includes('*');
   return (value.type !== 'cpf' || /^[0-9]{11}$/.test(value.number))
-    && (value.type !== 'cnpj' || /^[0-9]{14}$/.test(value.number));
+    && (value.type !== 'cnpj' || CNPJ_PATTERN.test(value.number));
 }
 
 /** Origem do contato (REI-842); data de informação no formato AAAA-MM-DD, conferência como instante. */
@@ -2943,13 +2962,15 @@ export const lawPersonDuplicatePairInputSchema = {
 /** Busca pelo CPF ou CNPJ inteiro (Jorge, 30/12/2026): vai no corpo, para o número não ficar no endereço nem nos registros do servidor. */
 export const lawPeopleTaxIdSearchSchema = {
   type: 'object', additionalProperties: false, required: ['taxId'],
-  properties: { taxId: { type: 'string', pattern: '^([0-9]{11}|[0-9]{14})$' }, nature: { type: 'string', enum: LAW_PERSON_NATURES },
+  properties: { taxId: { type: 'string', pattern: '^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$' }, nature: { type: 'string', enum: LAW_PERSON_NATURES },
     /** Deixa de fora este órgão e os seus subordinados, na busca do campo Órgão superior. */
     excludeSubtreeOf: { type: 'string', minLength: 1, maxLength: 36 } },
 };
-/** Os dígitos do CPF ou do CNPJ, se o texto for só um deles (com ou sem pontuação); senão, nulo. */
+/** O CPF ou o CNPJ, se o texto for só um deles (com ou sem pontuação); senão, nulo. Com letras, só vale com os verificadores certos: pode ser um nome. */
 export function lawTaxIdQuery(text) {
-  if (typeof text !== 'string' || !/^[\d\s.\-/]+$/.test(text)) return null;
+  if (typeof text !== 'string') return null;
+  if (/^[0-9A-Z.\-/]+$/i.test(text.trim()) && isLawCnpj(lawCnpjText(text))) return lawCnpjText(text);
+  if (!/^[\d\s.\-/]+$/.test(text)) return null;
   const digits = text.replace(/\D/g, '');
   return digits.length === 11 || digits.length === 14 ? digits : null;
 }
@@ -3013,7 +3034,7 @@ export const lawPeopleExportInputSchema = {
     nature: { type: 'string', enum: LAW_PERSON_NATURES },
     query: { type: 'string', maxLength: 255 },
     /** A lista filtrada por um CPF ou CNPJ exporta só essa pessoa. */
-    taxId: { type: 'string', pattern: '^([0-9]{11}|[0-9]{14})$' },
+    taxId: { type: 'string', pattern: '^([0-9]{11}|[0-9A-Z]{12}[0-9]{2})$' },
   },
 };
 export const lawPeopleExportSchema = {

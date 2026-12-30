@@ -2155,6 +2155,8 @@ export declare const lawPersonDuplicatePairsSchema: Record<string, unknown>;
 export declare const lawPersonDuplicatePairInputSchema: Record<string, unknown>;
 export declare const lawPeopleTaxIdSearchSchema: Record<string, unknown>;
 /** Os dígitos do CPF ou do CNPJ, se o texto for só um deles; senão, nulo. */
+export declare function lawCnpjText(text: string): string;
+export declare function isLawCnpj(value: unknown): boolean;
 export declare function lawTaxIdQuery(text: string): string | null;
 
 export declare const LAW_PEOPLE_IMPORT_MAX_ROWS: 500;

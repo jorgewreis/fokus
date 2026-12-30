@@ -7,6 +7,7 @@ import {
   LAW_PERSON_NATURES,
   isLawPersonDataOfNature,
   isLawPersonRegistration,
+  isLawCnpj,
   isLawPersonUpdate,
   lawPhoneCategoryOf,
   lawPersonProcessesSchema,
@@ -169,18 +170,6 @@ export function decodePeopleCursor(cursor: string): { fullName: string; id: stri
   return { fullName: parsed[0], id: parsed[1] };
 }
 
-/** Dígitos verificadores do CNPJ numérico (14 dígitos). */
-export function isValidCnpj(value: string): boolean {
-  if (!/^[0-9]{14}$/.test(value) || /^(\d)\1{13}$/.test(value)) return false;
-  const digit = (length: number) => {
-    const weights = length === 12 ? [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2] : [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
-    const sum = weights.reduce((total, weight, index) => total + weight * Number(value[index]), 0);
-    const rest = sum % 11;
-    return rest < 2 ? 0 : 11 - rest;
-  };
-  return digit(12) === Number(value[12]) && digit(13) === Number(value[13]);
-}
-
 /**
  * Proteção dos números de documento (REI-701). O número fica cifrado com AES-256-GCM; a chave é derivada do segredo
  * de identidade da API, com um contexto próprio, para não reaproveitar a chave de outro uso. O CPF também gera um HMAC,
@@ -259,7 +248,7 @@ function documentsValid(documents: readonly LawPersonDocument[] | undefined): bo
   const cpfs = documents.filter((document) => document.type === 'cpf');
   const cnpjs = documents.filter((document) => document.type === 'cnpj');
   return cpfs.length <= 1 && cpfs.every((document) => isValidCpf(document.number))
-    && cnpjs.length <= 1 && cnpjs.every((document) => isValidCnpj(document.number));
+    && cnpjs.length <= 1 && cnpjs.every((document) => isLawCnpj(document.number));
 }
 
 /** Um vínculo por pessoa jurídica. */
