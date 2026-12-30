@@ -1,6 +1,6 @@
 'use client';
 
-import { LAW_CONTROL_LIST_FIELD_TYPES, LAW_CONTROL_LIST_FIELD_TYPE_LABELS, LAW_CONTROL_LIST_MAX_FIELDS, LAW_CONTROL_REPORT_EMAIL_PATTERN, LAW_CONTROL_LIST_TEMPLATES, lawCompetenceOffers, type LawControlList, type LawControlListFieldType,
+import { LAW_CONTROL_LIST_FIELD_TYPES, LAW_CONTROL_LIST_FIELD_TYPE_LABELS, LAW_CONTROL_LIST_MAX_FIELDS, LAW_CONTROL_REPORT_EMAIL_PATTERN, LAW_CONTROL_LIST_TEMPLATES, lawCompetenceOffers, type LawCompetenceCode, type LawControlList, type LawControlListFieldType,
   type LawControlListInput } from '@fokus/contracts';
 import { Button, EmptyState, LoadingState, PageShell, StateCard, useConfirm } from '@fokus/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -61,7 +61,7 @@ function Board() {
     } catch (error) { setProblem(controlListFailure(error)); }
   }
   if (editing) {
-    return <ListForm key={editing.list?.id ?? editing.draft.name} {...editing} onCancel={() => setEditing(null)}
+    return <ListForm key={editing.list?.id ?? editing.draft.name} {...editing} competences={competences ?? []} onCancel={() => setEditing(null)}
       onSaved={(name) => { setNotice(`${name}: lista salva.`); setEditing(null); }} />;
   }
   return (
@@ -99,7 +99,7 @@ function Board() {
 type FieldDraft = { key: number; id?: string; label: string; type: LawControlListFieldType; options: string };
 const lines = (value: string) => value.split('\n').map((item) => item.trim()).filter(Boolean);
 
-function ListForm({ list, draft, onCancel, onSaved }: Editing & { onCancel: () => void; onSaved: (name: string) => void }) {
+function ListForm({ list, draft, competences, onCancel, onSaved }: Editing & { competences: readonly LawCompetenceCode[]; onCancel: () => void; onSaved: (name: string) => void }) {
   const custody = draft.source === 'custody';
   const nextKey = useRef(draft.fields.length);
   const [name, setName] = useState(draft.name);
@@ -160,7 +160,7 @@ function ListForm({ list, draft, onCancel, onSaved }: Editing & { onCancel: () =
           <Button action="add" small isDisabled={fields.length >= LAW_CONTROL_LIST_MAX_FIELDS} onClick={() => { nextKey.current += 1; const key = nextKey.current; setFields((current) => [...current, { key, label: '', type: 'text', options: '' }]); }}>Adicionar coluna</Button>
         </fieldset>
         <label>Motivos de encerramento, um por linha<textarea required rows={3} value={reasons} onChange={(event) => setReasons(event.target.value)} /></label>
-        <ReportFields value={report} fields={fields.filter((field): field is FieldDraft & { id: string } => Boolean(field.id))} onChange={setReport} />
+        <ReportFields value={report} competences={competences} fields={fields.filter((field): field is FieldDraft & { id: string } => Boolean(field.id))} onChange={setReport} />
       </>}
       {problem && <p className="panel-error" role="alert">{problem}</p>}
       <div className="cl-actions"><Button action="cancel" isDisabled={saving} onClick={onCancel}>Cancelar</Button><Button action="confirm" type="submit" isDisabled={saving}>Salvar lista</Button></div>

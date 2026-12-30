@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'mysql2/promise';
-import { LAW_PROCESS_PERSON_ROLE_LABELS, type LawProcessPerson } from '@fokus/contracts';
+import { LAW_MATTER_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawProcessPerson } from '@fokus/contracts';
 import type { AuthorizationSnapshot } from '../src/authorization.js';
 import type { ModuleAccessService } from '../src/module-access.js';
 import {
@@ -42,7 +42,7 @@ describe('rotas de pessoas do processo', () => {
     const listed = await app.inject(`/processes/${cnj}/people`);
     expect(listed.statusCode).toBe(200);
     expect(listed.headers['cache-control']).toBe('no-store');
-    expect(listed.json()).toEqual({ people: [person], formerDefendants: [], defendantsEnabled: true,
+    expect(listed.json()).toEqual({ people: [person], formerDefendants: [], defendantsEnabled: true, roles: LAW_MATTER_ROLES.criminal,
       roleLabels: { ...LAW_PROCESS_PERSON_ROLE_LABELS, defendant: 'Requerido', victim: 'Requerente' } });
     expect((await app.inject('/processes/123/people')).json()).toEqual({ error: 'invalid_cnj' });
     const linked = await app.inject({ method: 'POST', url: `/processes/${cnj}/people`, payload: { personId: 'person-1', role: 'victim' } });

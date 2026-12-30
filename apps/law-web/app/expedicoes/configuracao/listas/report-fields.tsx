@@ -1,15 +1,16 @@
 'use client';
 
-import { LAW_CONTROL_REPORT_COLUMNS, LAW_CONTROL_REPORT_COLUMN_LABELS, LAW_CONTROL_REPORT_KEEP_MONTHS } from '@fokus/contracts';
+import { LAW_CONTROL_REPORT_COLUMNS, LAW_CONTROL_REPORT_KEEP_MONTHS, lawControlReportColumnLabels, type LawCompetenceCode } from '@fokus/contracts';
 import { isCourtEmail } from '../../listas/control-lists-model';
 
 export type ReportDraft = { enabled: boolean; recipient: string; email: string; day: string; columns: string[] };
 const DAYS = Array.from({ length: 28 }, (_, index) => String(index + 1));
 
 /** Relação em PDF: a quem se destina, quando é preparada e o que ela mostra. Só sai no arquivo o que estiver marcado aqui. */
-export function ReportFields({ value, fields, onChange }: { value: ReportDraft; fields: readonly { id: string; label: string }[]; onChange: (next: ReportDraft) => void }) {
+export function ReportFields({ value, competences, fields, onChange }: { value: ReportDraft; competences: readonly LawCompetenceCode[]; fields: readonly { id: string; label: string }[]; onChange: (next: ReportDraft) => void }) {
   const set = (patch: Partial<ReportDraft>) => onChange({ ...value, ...patch });
-  const columns = [...LAW_CONTROL_REPORT_COLUMNS.map((id) => ({ id: id as string, label: LAW_CONTROL_REPORT_COLUMN_LABELS[id] })), ...fields];
+  const labels = lawControlReportColumnLabels(competences);
+  const columns = [...LAW_CONTROL_REPORT_COLUMNS.map((id) => ({ id: id as string, label: labels[id] })), ...fields];
   return (
     <fieldset>
       <legend>Relação em PDF</legend>

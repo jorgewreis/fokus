@@ -837,10 +837,13 @@ export declare const LAW_PROCESS_PERSON_ROLE_LABELS: Readonly<Record<LawProcessP
 /** Nome de cada papel; `indicted` só existe na classe em que cabe registrar o indiciamento. */
 export type LawRoleLabels = Record<LawProcessPersonRole, string> & { indicted?: string };
 export declare const LAW_CLASS_ROLE_LABELS: Readonly<Record<number, Readonly<Partial<LawRoleLabels>>>>;
-export declare function lawRoleLabelsForClass(chain: readonly number[]): LawRoleLabels;
+export declare function lawRoleLabelsForClass(chain: readonly number[], competence?: LawCompetenceCode | null): LawRoleLabels;
 export declare function lawRoleLabel(labels: Readonly<LawRoleLabels>, role: LawProcessPersonRole, indicted: boolean): string;
 export type LawProcessPersonRole = 'defendant' | 'victim' | 'defense_witness' | 'prosecution_witness' | 'public_defender'
-  | 'defense_lawyer' | 'prosecutor' | 'private_prosecutor' | 'interested_third_party';
+  | 'defense_lawyer' | 'prosecutor' | 'private_prosecutor' | 'interested_third_party' | 'claimant';
+export type LawProcessMatter = 'criminal' | 'civil';
+export declare function lawProcessMatter(chain: readonly number[], competence: LawCompetenceCode | null): LawProcessMatter;
+export declare const LAW_MATTER_ROLES: Readonly<Record<LawProcessMatter, readonly LawProcessPersonRole[]>>;
 export interface LawProcessPersonLink { personId: string; role: LawProcessPersonRole; provisionalId?: string | null }
 export interface LawProcessPerson {
   personId: string;
@@ -865,6 +868,8 @@ export interface LawProcessPeople {
   defendantsEnabled: boolean;
   /** Nome de cada papel neste processo, pela classe; ausente na resposta de uma versão anterior. */
   roleLabels?: LawRoleLabels;
+  /** Papéis oferecidos a vínculo novo; ausente na resposta de uma versão anterior. */
+  roles?: readonly LawProcessPersonRole[];
 }
 export declare const lawProcessPersonLinkSchema: Record<string, unknown>;
 export declare const lawProcessPersonSchema: Record<string, unknown>;
@@ -2221,13 +2226,14 @@ export declare const LAW_CONTROL_REPORT_EMAIL_PATTERN: string;
 export declare const lawControlReportSendSchema: Record<string, unknown>;
 export declare const LAW_CONTROL_REPORT_COLUMNS: readonly LawControlReportColumn[];
 export declare const LAW_CONTROL_REPORT_COLUMN_LABELS: Readonly<Record<LawControlReportColumn, string>>;
+export declare const lawControlReportColumnLabels: (active: readonly LawCompetenceCode[]) => Readonly<Record<LawControlReportColumn, string>>;
 export declare const LAW_CONTROL_REPORT_STATUS_LABELS: Readonly<Record<LawControlReport['status'], string>>;
 export declare const lawControlReportInputSchema: Record<string, unknown>;
 export declare const lawControlReportApprovalSchema: Record<string, unknown>;
 export declare const lawControlReportReturnSchema: Record<string, unknown>;
 export declare const lawControlReportSchema: Record<string, unknown>;
 export declare const lawControlReportsSchema: Record<string, unknown>;
-export interface LawControlListTemplate extends LawControlListInput { key: 'custody' | 'monitoring' | 'protective' | 'settlement' | 'suspension' }
+export interface LawControlListTemplate extends LawControlListInput { key: 'custody' | 'monitoring' | 'protective' | 'settlement' | 'suspension' | 'agreements' }
 export interface LawControlList {
   id: string; name: string; description: string | null; source: LawControlListSource; reviewDays: number | null; alertDays: number | null;
   /** Setor que recebe as expedições de revisão. Nulo: a lista só destaca o que vence. */

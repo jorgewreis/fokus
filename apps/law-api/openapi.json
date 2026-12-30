@@ -1075,6 +1075,10 @@
                         "interested_third_party": {
                           "type": "integer",
                           "minimum": 0
+                        },
+                        "claimant": {
+                          "type": "integer",
+                          "minimum": 0
                         }
                       }
                     },
@@ -20268,7 +20272,8 @@
                               "defense_lawyer",
                               "prosecutor",
                               "private_prosecutor",
-                              "interested_third_party"
+                              "interested_third_party",
+                              "claimant"
                             ]
                           },
                           "roleLabel": {
@@ -44298,7 +44303,8 @@
                               "defense_lawyer",
                               "prosecutor",
                               "private_prosecutor",
-                              "interested_third_party"
+                              "interested_third_party",
+                              "claimant"
                             ]
                           },
                           "hasTaxId": {
@@ -44407,6 +44413,24 @@
                     "defendantsEnabled": {
                       "type": "boolean"
                     },
+                    "roles": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "defendant",
+                          "victim",
+                          "defense_witness",
+                          "prosecution_witness",
+                          "public_defender",
+                          "defense_lawyer",
+                          "prosecutor",
+                          "private_prosecutor",
+                          "interested_third_party",
+                          "claimant"
+                        ]
+                      }
+                    },
                     "roleLabels": {
                       "type": "object",
                       "additionalProperties": false,
@@ -44436,6 +44460,9 @@
                           "type": "string"
                         },
                         "interested_third_party": {
+                          "type": "string"
+                        },
+                        "claimant": {
                           "type": "string"
                         },
                         "indicted": {
@@ -44482,7 +44509,8 @@
                       "defense_lawyer",
                       "prosecutor",
                       "private_prosecutor",
-                      "interested_third_party"
+                      "interested_third_party",
+                      "claimant"
                     ]
                   },
                   "provisionalId": {
@@ -44560,7 +44588,8 @@
                         "defense_lawyer",
                         "prosecutor",
                         "private_prosecutor",
-                        "interested_third_party"
+                        "interested_third_party",
+                        "claimant"
                       ]
                     },
                     "hasTaxId": {
@@ -44645,7 +44674,8 @@
                       "defense_lawyer",
                       "prosecutor",
                       "private_prosecutor",
-                      "interested_third_party"
+                      "interested_third_party",
+                      "claimant"
                     ]
                   }
                 }
@@ -44721,7 +44751,8 @@
                         "defense_lawyer",
                         "prosecutor",
                         "private_prosecutor",
-                        "interested_third_party"
+                        "interested_third_party",
+                        "claimant"
                       ]
                     },
                     "hasTaxId": {
@@ -44911,7 +44942,8 @@
                         "defense_lawyer",
                         "prosecutor",
                         "private_prosecutor",
-                        "interested_third_party"
+                        "interested_third_party",
+                        "claimant"
                       ]
                     },
                     "hasTaxId": {

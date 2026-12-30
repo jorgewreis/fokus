@@ -1,3 +1,4 @@
+import { processMatter } from './process-class.js';
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
@@ -20,6 +21,8 @@ import { unitToday } from './unit-calendar.js';
  */
 export class CustodyLinkNotFoundError extends Error {}
 export class CustodyNotFoundError extends Error {}
+/** Prisão nova só em processo criminal. A já registrada continua podendo ser encerrada. */
+export class CustodyCivilProcessError extends Error {}
 export class CustodyAlreadyActiveError extends Error {}
 export class CustodyDateError extends Error {}
 export class CustodyExternalDataError extends Error {}
@@ -53,7 +56,8 @@ export async function reconcileCustodyPriorities(connection: PoolConnection, ses
   for (const processId of [...new Set(processIds)].sort()) {
     const key = [organizationId, unitId, processId];
     await connection.execute('SELECT process_id FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? FOR UPDATE', key);
-    const due = await custodyPriorities(connection, session.tenant, processId, true);
+    // A prioridade de réu preso é do processo criminal: no cível, o réu que está preso em outro processo não a marca.
+    const due = await processMatter(connection, session.tenant, processId) === 'civil' ? [] : await custodyPriorities(connection, session.tenant, processId, true);
     for (const code of CUSTODY_PRIORITIES) {
       const applies = due.includes(code);
       const [result] = await connection.execute(applies
@@ -142,6 +146,7 @@ export class CustodyService {
     if (external ? !court : Boolean(court || clean(input.externalProcess))) throw new CustodyExternalDataError();
     const reviewBaseOn = input.reviewBaseOn ?? input.startedOn;
     await this.change(session, processId, personId, async (connection, today) => {
+      if (await processMatter(connection, session.tenant, processId) === 'civil') throw new CustodyCivilProcessError();
       this.assertDates(today, input.startedOn, reviewBaseOn);
       const id = randomUUID();
       try {
@@ -256,6 +261,7 @@ export class CustodyService {
 export const custodyErrors: readonly DomainErrorMapping[] = [
   [CustodyLinkNotFoundError, 404, 'defendant_not_found'],
   [CustodyNotFoundError, 404, 'custody_not_found'],
+  [CustodyCivilProcessError, 422, 'custody_not_offered'],
   [CustodyAlreadyActiveError, 409, 'custody_already_active'],
   [CustodyDateError, 422, 'invalid_custody_date'],
   [CustodyExternalDataError, 422, 'invalid_custody_origin'],
