@@ -69,7 +69,7 @@ export function ChargesBlock({ item, canEdit }: { item: LawProcessListItem; canE
   // Competência removida: o processo com imputação continua como estava, e o que não tem deixa de receber.
   const closed = (use === 'kept' || use === 'none') && !defendants.some((person) => person.charges.length > 0);
   if (closed) return <p className="pd-help">Esta unidade não usa mais uma competência com controle de prescrição. Quem já tem imputação registrada continua acompanhado.</p>;
-  if (defendants.length === 0) return <p className="pd-help">Nenhum réu vinculado. Vincule o réu na aba Pessoas para registrar a imputação e acompanhar a prescrição.</p>;
+  if (defendants.length === 0) return <p className="pd-help">Ninguém vinculado como réu, indiciado ou equivalente. Vincule a pessoa na aba Pessoas para registrar a imputação e acompanhar a prescrição.</p>;
   return (
     <>
       {error && !open && <p className="pd-error" role="alert">{error}</p>}
@@ -186,8 +186,8 @@ function SuspensionDialog({ fullName, item, saving, error, onClose, onSubmit, on
           <label>Início<input type="date" required max={todayInCourt()} value={startedOn} onChange={(event) => setStartedOn(event.target.value)} /></label>
           <label>Volta a correr em (opcional)<input type="date" min={startedOn || undefined} value={endedOn} onChange={(event) => setEndedOn(event.target.value)} /></label>
         </div>
-        <p className="pd-help">{reason === 'absent_defendant' ? 'Vale para todas as imputações deste réu no processo. Sem data de fim, o prazo volta a correr depois do tempo do art. 109 (Súmula 415 do STJ).' : 'Vale para todas as imputações deste réu no processo. Sem data de fim, o prazo fica suspenso até ela ser informada.'}</p>
-        {removing && <p className="pd-charge-warn" role="alert">Apagar a suspensão refaz a conta de todas as imputações deste réu. O registro fica na auditoria.</p>}
+        <p className="pd-help">{reason === 'absent_defendant' ? 'Vale para todas as imputações desta pessoa no processo. Sem data de fim, o prazo volta a correr depois do tempo do art. 109 (Súmula 415 do STJ).' : 'Vale para todas as imputações desta pessoa no processo. Sem data de fim, o prazo fica suspenso até ela ser informada.'}</p>
+        {removing && <p className="pd-charge-warn" role="alert">Apagar a suspensão refaz a conta de todas as imputações desta pessoa. O registro fica na auditoria.</p>}
         {error && <p className="pd-error" role="alert">{error}</p>}
         <div className="pd-modal-actions">
           {item && (removing ? <button type="button" className="fs-btn act-delete" disabled={saving} onClick={onDelete}>Confirmar e apagar</button>

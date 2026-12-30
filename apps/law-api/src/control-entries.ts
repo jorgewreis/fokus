@@ -9,6 +9,7 @@ import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js'
 import { lawContext } from './permission-gate.js';
 import { formatCnjNumber } from './processes.js';
 import { unitToday } from './unit-calendar.js';
+import { roleLabelsOf } from './process-class.js';
 
 /**
  * Entrada na lista de controle pela expedição (Jorge, 26/12/2026). O modelo da tarefa aponta a lista, e quem conclui diz as pessoas e a
@@ -93,7 +94,8 @@ export class ControlEntryService {
           AND r.person_id = l.person_id AND r.closed_on IS NULL) AS active
       FROM law_process_people AS l JOIN law_people AS pe ON pe.organization_id = l.organization_id AND pe.unit_id = l.unit_id AND pe.person_id = l.person_id
       WHERE l.organization_id = ? AND l.unit_id = ? AND l.process_id = ? ORDER BY pe.full_name, l.person_id`, [target.listId, ...scope, process.processId]);
-    return { ...base, people: people.map(({ personId, fullName, role: code, active }) => ({ personId, fullName, role: code, active: Boolean(Number(active)) })) };
+    const labels = (await roleLabelsOf(this.pool, session.tenant, [process.processId])).get(process.processId);
+    return { ...base, people: people.map(({ personId, fullName, role: code, active }) => ({ personId, fullName, role: code, roleLabel: labels?.[code], active: Boolean(Number(active)) })) };
   }
 
   /** Registros do processo em todas as listas da unidade, os ativos primeiro. Quem chama já conferiu o sigilo do processo. */

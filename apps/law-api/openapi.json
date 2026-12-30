@@ -20271,6 +20271,9 @@
                               "interested_third_party"
                             ]
                           },
+                          "roleLabel": {
+                            "type": "string"
+                          },
                           "className": {
                             "anyOf": [
                               {
@@ -36363,6 +36366,9 @@
                                       "role": {
                                         "type": "string"
                                       },
+                                      "roleLabel": {
+                                        "type": "string"
+                                      },
                                       "active": {
                                         "type": "boolean"
                                       }
@@ -44363,6 +44369,39 @@
                     },
                     "defendantsEnabled": {
                       "type": "boolean"
+                    },
+                    "roleLabels": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "defendant": {
+                          "type": "string"
+                        },
+                        "victim": {
+                          "type": "string"
+                        },
+                        "defense_witness": {
+                          "type": "string"
+                        },
+                        "prosecution_witness": {
+                          "type": "string"
+                        },
+                        "public_defender": {
+                          "type": "string"
+                        },
+                        "defense_lawyer": {
+                          "type": "string"
+                        },
+                        "prosecutor": {
+                          "type": "string"
+                        },
+                        "private_prosecutor": {
+                          "type": "string"
+                        },
+                        "interested_third_party": {
+                          "type": "string"
+                        }
+                      }
                     }
                   }
                 }

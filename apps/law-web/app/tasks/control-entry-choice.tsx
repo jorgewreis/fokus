@@ -53,7 +53,7 @@ export function ControlEntryChoice({ choice }: { choice: ReturnType<typeof useCo
           {choice.people.map((person) => (
             <label key={person.personId}>
               <input type="checkbox" checked={person.active || choice.chosen.includes(person.personId)} disabled={person.active} onChange={() => choice.toggle(person.personId)} />
-              <span>{person.fullName}<small>{LAW_PROCESS_PERSON_ROLE_LABELS[person.role]}{person.active ? ', já está na lista' : ''}</small></span>
+              <span>{person.fullName}<small>{person.roleLabel ?? LAW_PROCESS_PERSON_ROLE_LABELS[person.role]}{person.active ? ', já está na lista' : ''}</small></span>
             </label>
           ))}
         </div>

@@ -827,6 +827,8 @@ export declare const lawProcessHistoryEventSchema: Record<string, unknown>;
 export declare const lawProcessHistorySchema: Record<string, unknown>;
 export declare const LAW_PROCESS_PERSON_ROLES: readonly LawProcessPersonRole[];
 export declare const LAW_PROCESS_PERSON_ROLE_LABELS: Readonly<Record<LawProcessPersonRole, string>>;
+export declare const LAW_CLASS_ROLE_LABELS: Readonly<Record<number, Readonly<Partial<Record<LawProcessPersonRole, string>>>>>;
+export declare function lawRoleLabelsForClass(chain: readonly number[]): Record<LawProcessPersonRole, string>;
 export type LawProcessPersonRole = 'defendant' | 'victim' | 'defense_witness' | 'prosecution_witness' | 'public_defender'
   | 'defense_lawyer' | 'prosecutor' | 'private_prosecutor' | 'interested_third_party';
 export interface LawProcessPersonLink { personId: string; role: LawProcessPersonRole; provisionalId?: string | null }
@@ -849,6 +851,8 @@ export interface LawProcessPeople {
   people: LawProcessPerson[];
   formerDefendants: LawProcessDefendant[];
   defendantsEnabled: boolean;
+  /** Nome de cada papel neste processo, pela classe; ausente na resposta de uma versão anterior. */
+  roleLabels?: Record<LawProcessPersonRole, string>;
 }
 export declare const lawProcessPersonLinkSchema: Record<string, unknown>;
 export declare const lawProcessPersonSchema: Record<string, unknown>;
@@ -1639,6 +1643,8 @@ export interface LawPersonWhatsapp {
 export interface LawPersonProcess {
   cnj: string;
   role: LawProcessPersonRole;
+  /** Nome do papel pela classe do processo. */
+  roleLabel?: string;
   className: string | null;
   confidentialityLevel: number;
   linkedAt: string;
@@ -1892,15 +1898,15 @@ export type LawCompetenceCode = 'criminal' | 'juizado_criminal' | 'juizado_civel
 export interface LawCompetence {
   code: LawCompetenceCode; label: string; stage: LawModuleStage; deadlineRule: LawDeadlineRule; deadlineBasis: string; doubleTermForPublicEntity: boolean;
   features: readonly string[]; controlLists: readonly LawControlListTemplate['key'][];
-  processRoles: readonly LawProcessPersonRole[]; legalPriorities: readonly LawLegalPriorityCode[];
+  legalPriorities: readonly LawLegalPriorityCode[];
 }
 export declare const LAW_COMPETENCES: readonly LawCompetence[];
-export declare function lawCompetenceOffers(kind: 'features' | 'controlLists' | 'processRoles' | 'legalPriorities', item: string,
+export declare function lawCompetenceOffers(kind: 'features' | 'controlLists' | 'legalPriorities', item: string,
   active: readonly LawCompetenceCode[], competences?: readonly LawCompetence[]): boolean;
 export declare const LAW_COMPETENCE_CODES: readonly LawCompetenceCode[];
 export declare const LAW_CLASS_COMPETENCES: Readonly<Record<number, readonly LawCompetenceCode[]>>;
 export declare function lawCompetenceForClass(chain: readonly number[], active: readonly LawCompetenceCode[]): LawCompetenceCode | null;
-export declare function lawProcessOffers(kind: 'features' | 'controlLists' | 'processRoles' | 'legalPriorities', item: string,
+export declare function lawProcessOffers(kind: 'features' | 'controlLists' | 'legalPriorities', item: string,
   competence: LawCompetenceCode | null | undefined, active: readonly LawCompetenceCode[]): boolean;
 export type LawUnitCompetenceStatus = 'active' | 'removed' | 'never';
 export declare const LAW_UNIT_COMPETENCE_STATUSES: readonly LawUnitCompetenceStatus[];
@@ -2227,7 +2233,7 @@ export interface LawControlEntryPreview {
   /** A tarefa já incluiu antes de ser reaberta: concluir de novo não pergunta nada. */
   entered: boolean; today: string; cnj: string;
   /** Pessoas do processo; `active` já está na lista. Nulo quando o perfil não pode consultar pessoas. */
-  people: { personId: string; fullName: string; role: LawProcessPersonRole; active: boolean }[] | null;
+  people: { personId: string; fullName: string; role: LawProcessPersonRole; roleLabel?: string; active: boolean }[] | null;
 }
 export interface LawProcessControlRecords {
   today: string;

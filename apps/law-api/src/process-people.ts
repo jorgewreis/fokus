@@ -20,6 +20,7 @@ import { recordAudit } from './audit-log.js';
 import { detainedByProcess, detainedPeople, lockPerson, reconcileCustodyPriorities, registerCustodyRoutes } from './custodies.js';
 import { hasOpenCharge } from './charge-records.js';
 import { registerChargeRoutes } from './charges.js';
+import { roleLabelsOf } from './process-class.js';
 import { retryingDeadlock } from './deadlock-retry.js';
 import { unitToday } from './unit-calendar.js';
 
@@ -282,7 +283,8 @@ export function registerProcessPeopleRoutes(app: FastifyInstance, pool: Pool, fi
     if (!isValidCnj(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
     const process = await find(session, authorization.role, request.params.cnj);
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
-    const result: LawProcessPeople = { ...(await service.list(session, process.id)), defendantsEnabled: await defendantsEnabled(session) };
+    const result: LawProcessPeople = { ...(await service.list(session, process.id)), defendantsEnabled: await defendantsEnabled(session),
+      roleLabels: (await roleLabelsOf(pool, session.tenant, [process.id])).get(process.id) };
     return result;
   });
 

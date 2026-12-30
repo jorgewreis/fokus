@@ -1241,3 +1241,37 @@ test('shows on the phone the name above and role, custody and document on the li
   expect(await page.locator('.pd-people').evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
   await shot(page, 'pessoas-processo-pc');
 });
+
+// Nome do papel pela classe (29/12/2026): na medida protetiva, requerido e requerente; ao mudar a classe, o nome muda.
+test('the class names the parties, and a new class renames them without touching the link', async ({ page }) => {
+  let defendant = 'Requerido';
+  const person = (personId: string, fullName: string, role: string) => ({ personId, fullName, nature: 'natural', role, hasTaxId: true, provisionalId: null, createdAt: '2026-12-09T12:00:00.000Z', detained: false, custodySituation: role === 'defendant' ? 'released' : null });
+  await mockApi(page, {
+    ...both, ...detailReads,
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'process.create', 'person.read'] } },
+    'GET /processes': { status: 200, body: { processes: items } },
+    'GET /cnj-tables/class/283': { status: 200, body: { code: 283, name: 'Ação penal fictícia' } },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/people`]: () => ({ status: 200, body: { formerDefendants: [], defendantsEnabled: true, roleLabels: { defendant, victim: defendant === 'Réu' ? 'Vítima' : 'Requerente', prosecutor: 'Promotor de justiça' },
+      people: [person('pe1', 'Fulano Fictício', 'defendant'), person('pe2', 'Beltrana Fictícia', 'victim')] } }),
+    [`PATCH /processes/${cnj}`]: () => { defendant = 'Réu'; return { status: 200, body: { id: 'p1', cnj, className: 'Ação penal fictícia', classCode: 283, confidentialityLevel: 0, legalPriorities: [], subjects: [], subjectCodes: [] } }; },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await detail.getByRole('tab', { name: /Pessoas/ }).click();
+  const people = detail.getByRole('region', { name: 'Pessoas do processo' });
+  await expect(people.getByRole('row', { name: /Fulano/ })).toContainText('Requerido');
+  await expect(people.getByRole('row', { name: /Beltrana/ })).toContainText('Requerente');
+  await people.getByRole('button', { name: 'Vincular pessoa' }).click();
+  await expect(people.getByLabel('Papel no processo').getByRole('option', { name: 'Requerido' })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await detail.getByRole('tab', { name: 'Dados' }).click();
+  await detail.getByRole('button', { name: 'Editar classe' }).click();
+  await detail.getByLabel('Número da classe na tabela do CNJ').fill('283');
+  await detail.getByRole('button', { name: 'Usar número' }).click();
+  await detail.getByRole('button', { name: 'Salvar' }).click();
+  await detail.getByRole('tab', { name: /Pessoas/ }).click();
+  await expect(people.getByRole('row', { name: /Fulano/ })).toContainText('Réu');
+  await expect(people.getByRole('row', { name: /Beltrana/ })).toContainText('Vítima');
+});

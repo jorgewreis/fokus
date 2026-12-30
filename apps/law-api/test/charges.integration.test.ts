@@ -11,6 +11,7 @@ import { PersonMergeService } from '../src/person-merge.js';
 import { addCivilMonths } from '../src/prescription.js';
 import { PrescriptionNotifier } from '../src/prescription-notices.js';
 import { lockOrganizationUnit } from '../src/production-policy-lock.js';
+import { roleLabelsOf } from '../src/process-class.js';
 import { ProcessPeopleService, ProcessPersonChargedError } from '../src/process-people.js';
 import { ProcessListService, ProcessService } from '../src/processes.js';
 import { unitToday } from '../src/unit-calendar.js';
@@ -235,5 +236,19 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
     await attempt();
     await processes.update(lead, 'lead', civil.cnj, { competence: 'civel' });
     expect((await charges.read(lead, civil.id)).defendants[0]!.charges).toHaveLength(1);
+  });
+
+  // Nome do papel pela classe (Jorge, 29/12/2026).
+  it('quem é indiciado no inquérito vira réu quando a classe muda, sem mexer no vínculo', async () => {
+    await pool.execute("INSERT INTO law_cnj_table_items (kind, code, name, parent_code) VALUES ('class', 277, 'Procedimentos investigatórios', 268), ('class', 279, 'Inquérito policial', 277) ON DUPLICATE KEY UPDATE name = VALUES(name)");
+    const processes = new ProcessService(pool);
+    const inquiry = (await processes.createOrReuse(lead, 'lead', { cnj: syntheticCnj('9900320'), confidentialityLevel: 0, classCode: 279, className: 'Inquérito policial' })).process;
+    await links.link(lead, inquiry.id, { personId: ids['Ana Fictícia']!, role: 'defendant', provisionalId: 'RG fictício 1' } as never);
+    const shown = async () => (await people.processesOf(lead, 'lead', ids['Ana Fictícia']!)).processes.find((item) => item.cnj === inquiry.cnj);
+    expect(await shown()).toMatchObject({ role: 'defendant', roleLabel: 'Indiciado' });
+    await processes.update(lead, 'lead', inquiry.cnj, { classCode: 283, className: 'Ordinário' });
+    expect(await shown()).toMatchObject({ role: 'defendant', roleLabel: 'Réu' });
+    const labels = await roleLabelsOf(pool, tenant, [inquiry.id, ids[a]!, inquiry.id]);
+    expect([labels.size, labels.get(ids[a]!)!.defendant]).toEqual([2, 'Réu']);
   });
 });
