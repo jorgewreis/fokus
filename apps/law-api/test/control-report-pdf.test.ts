@@ -86,4 +86,14 @@ describe('regras da relação', () => {
     expect(execute).not.toHaveBeenCalled();
     expect(await new ControlReportRoutine(pool, { resolve: vi.fn() }).run()).toBe(0);
   });
+
+  it('a relação chama as partes pelo nome que a classe do processo dá', () => {
+    const party = (name: string) => ({ id: name, name, taxId: null, phone: null, address: null, level: 0 });
+    const row = (labels?: object) => ({ cnjDigits: '0'.repeat(20), person: 'Ana', entered: '2026-12-01', reason: '', fieldValues: '{}', closedOn: null, closeReason: null,
+      parties: { accused: [party('Beto')], victim: [party('Ana')] }, labels }) as unknown as SourceRow;
+    const columns = [{ key: 'accused', label: 'Réu' }, { key: 'victim', label: 'Vítima' }];
+    const [protective, common] = cellsOf([row({ defendant: 'Requerido', victim: 'Requerente' }), row()], columns, '2026-12-31');
+    expect(protective!.map((cell) => cell.split('\n')[0])).toEqual([expect.stringContaining('Requerido: Beto'), expect.stringContaining('Requerente: Ana')]);
+    expect(common!.map((cell) => cell.split('\n')[0])).toEqual([expect.stringContaining('Réu: Beto'), expect.stringContaining('Vítima: Ana')]);
+  });
 });

@@ -348,7 +348,7 @@ function PersonForm({ title, person, parentPreset, editable: canEdit, canDelete,
     <DataTable className="task-table people-table" rows={processes.data.processes} getRowId={(process) => `${process.cnj}-${process.role}`}
       columns={[
         { id: 'cnj', header: 'Processo', className: 'processes-date', cell: (process) => process.cnj },
-        { id: 'role', header: 'Papel', cell: (process) => LAW_PROCESS_PERSON_ROLE_LABELS[process.role] },
+        { id: 'role', header: 'Papel', cell: (process) => process.roleLabel ?? LAW_PROCESS_PERSON_ROLE_LABELS[process.role] },
         { id: 'class', header: 'Classe', cell: (process) => process.className ?? '—' },
       ]} />
   );

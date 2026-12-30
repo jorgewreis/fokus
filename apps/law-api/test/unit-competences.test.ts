@@ -1,5 +1,5 @@
 import type { LawSession } from '@fokus/auth';
-import { LAW_CLASS_COMPETENCES, LAW_COMPETENCE_CODES, LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, LAW_DEADLINE_RULES, LAW_LEGAL_PRIORITY_CODES, LAW_MODULE_MANIFEST, LAW_PROCESS_PERSON_ROLES, LAW_ROLE_CATALOG, lawCompetenceForClass, lawCompetenceOffers, lawProfileMayHold, type LawRoleCode } from '@fokus/contracts';
+import { LAW_CLASS_COMPETENCES, LAW_COMPETENCE_CODES, LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, LAW_DEADLINE_RULES, LAW_LEGAL_PRIORITY_CODES, LAW_MODULE_MANIFEST, LAW_PROCESS_PERSON_ROLES, LAW_ROLE_CATALOG, lawCompetenceForClass, lawCompetenceOffers, lawProfileMayHold, lawRoleLabelsForClass, type LawRoleCode } from '@fokus/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'mysql2/promise';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -13,13 +13,13 @@ const since = new Date('2026-12-29T21:00:00.000Z');
 const rows = [{ code: 'criminal', status: 'active', since }, { code: 'juizado_criminal', status: 'removed', since }, { code: 'codigo_futuro', status: 'active', since }];
 
 describe('catálogo de competências', () => {
-  it('só cita recurso, lista, papel e prioridade que existem', () => {
+  it('só cita recurso, lista e prioridade que existem', () => {
     const known = {
       features: LAW_MODULE_MANIFEST.flatMap((entry) => (entry.features ?? []).map((feature) => feature.key)), controlLists: LAW_CONTROL_LIST_TEMPLATES.map((entry) => entry.key),
-      processRoles: LAW_PROCESS_PERSON_ROLES, legalPriorities: LAW_LEGAL_PRIORITY_CODES,
-    } as Record<'features' | 'controlLists' | 'processRoles' | 'legalPriorities', readonly string[]>;
+      legalPriorities: LAW_LEGAL_PRIORITY_CODES,
+    } as Record<'features' | 'controlLists' | 'legalPriorities', readonly string[]>;
     for (const entry of LAW_COMPETENCES) {
-      for (const kind of ['features', 'controlLists', 'processRoles', 'legalPriorities'] as const) expect(entry[kind].filter((item) => !known[kind].includes(item)), `${entry.code} ${kind}`).toEqual([]);
+      for (const kind of ['features', 'controlLists', 'legalPriorities'] as const) expect(entry[kind].filter((item) => !known[kind].includes(item)), `${entry.code} ${kind}`).toEqual([]);
       expect(LAW_DEADLINE_RULES, entry.code).toContain(entry.deadlineRule);
       expect(entry.deadlineBasis, entry.code).not.toBe('');
     }
@@ -36,11 +36,26 @@ describe('catálogo de competências', () => {
     expect(lawCompetenceOffers('features', 'processos.prescricao', ['civel', 'juizado_criminal'])).toBe(true);
     expect(lawCompetenceOffers('controlLists', 'custody', ['juizado_criminal'])).toBe(false);
     expect(lawCompetenceOffers('features', 'processos.parados', [])).toBe(true);
-    expect(lawCompetenceOffers('processRoles', 'interested_third_party', [])).toBe(true);
+    expect(lawCompetenceOffers('legalPriorities', 'elderly', [])).toBe(true);
     // A unidade criminal de hoje continua com tudo o que tem.
-    for (const kind of ['features', 'controlLists', 'processRoles', 'legalPriorities'] as const) {
+    for (const kind of ['features', 'controlLists', 'legalPriorities'] as const) {
       for (const item of LAW_COMPETENCES.flatMap((entry) => [...entry[kind]])) expect(lawCompetenceOffers(kind, item, ['criminal']), item).toBe(true);
     }
+  });
+});
+
+describe('nome do papel pela classe', () => {
+  const names = (chain: number[]) => { const labels = lawRoleLabelsForClass(chain); return [labels.defendant, labels.victim]; };
+  it('cada classe chama a parte pelo nome dela, e sem classe conhecida valem os nomes comuns', () => {
+    expect(names([279, 277, 268])).toEqual(['Indiciado', 'Vítima']);
+    expect(names([280, 277, 268])).toEqual(['Flagranteado', 'Vítima']);
+    expect(names([278, 277, 268])).toEqual(['Autor do fato', 'Vítima']);
+    expect(names([1733, 277, 268])).toEqual(['Investigado', 'Vítima']);
+    expect(names([1268, 308, 268])).toEqual(['Requerido', 'Requerente']);
+    expect(names([386, 385, 268])).toEqual(['Apenado', 'Vítima']);
+    expect(names([283, 281, 268])).toEqual(['Réu', 'Vítima']);
+    expect(names([])).toEqual(['Réu', 'Vítima']);
+    expect(Object.keys(lawRoleLabelsForClass([279])).sort()).toEqual([...LAW_PROCESS_PERSON_ROLES].sort());
   });
 });
 

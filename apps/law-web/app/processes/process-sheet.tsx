@@ -14,7 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
-import { fetchLaw, getLawQueryClient, lawQuery, lawQueryKey } from '../../lib/law-query';
+import { fetchLaw, getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey } from '../../lib/law-query';
 import { activeCompetences, useUnitCompetences } from '../../lib/unit-competences';
 import { legalPriorityLabels, lockedPriorityReasons, offeredLegalPriorities } from './legal-priorities';
 import { parseSecrecyLevel, plainDate, secrecyLabel, secrecyLevels, sourceNames } from './labels';
@@ -159,6 +159,8 @@ export function ProcessSheet({
       if (editing === 'class') {
         if (clearClass) await patch({ classCode: null });
         else if (classValue) await patch({ classCode: classValue.code });
+        // A classe dá nome aos papéis: a aba Pessoas é relida.
+        void invalidateLaw(`${processPath}/people`);
       }
       if (editing === 'subjects') {
         await patch({ subjectCodes: subjects.flatMap((entry) => (entry.code === null ? [] : [entry.code])) });

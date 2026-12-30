@@ -19,6 +19,7 @@ import { formatCnjNumber } from './processes.js';
 import { membersAbleTo } from './system-notices.js';
 import { calendarDayOf, systemActor } from './unit-calendar.js';
 import { addCivilDays, civilDaysBetween, unitTimeZones } from './unit-time-zone.js';
+import { roleLabelsOf, type RoleLabels } from './process-class.js';
 
 /**
  * Relação em PDF das listas de controle e conferência da chefia (Jorge, 27/12/2026). Cada versão guarda o arquivo como foi conferido. Se um
@@ -57,7 +58,7 @@ const REMIND_EVERY_DAYS = 7;
 type Queryable = Pool | PoolConnection;
 type Column = { key: string; label: string };
 type ListRow = RowDataPacket & { name: string; report: unknown; fields: unknown; archived: number };
-export type SourceRow = RowDataPacket & { processId: string; personId: string; parties?: RecordParties; cnjDigits: string; person: string; entered: string; reason: string; fieldValues: unknown; closedOn: string | null; closeReason: string | null; level: number };
+export type SourceRow = RowDataPacket & { processId: string; personId: string; parties?: RecordParties; labels?: RoleLabels; cnjDigits: string; person: string; entered: string; reason: string; fieldValues: unknown; closedOn: string | null; closeReason: string | null; level: number };
 type ReportRow = RowDataPacket & { id: string; from: string; to: string; version: number; rectifies: number | null; status: LawControlReport['status']; listName: string; recipient: string; columns: unknown;
   records: number; restricted: number; contentHash: string; pdfHash: string; hasPdf: number; preparedBy: string | null; preparedAt: Date; decidedBy: string | null; decidedAt: Date | null; returnReason: string | null; newest: number;
   email: string | null; coreHash: string | null; delivery: NonNullable<LawControlReport['delivery']>['status'] | null; deliveryCode: string | null; sentAt: Date | null; expiredAt: Date | null };
@@ -79,7 +80,7 @@ export function cellsOf(rows: readonly SourceRow[], columns: readonly Column[], 
   return rows.map((row) => {
     const values = json<LawControlListValues>(row.fieldValues);
     const fixed: Record<LawControlReportColumn, string> = {
-      cnj: formatCnjNumber(row.cnjDigits), person: row.person, accused: party(row.parties?.accused ?? [], 'Réu'), victim: party(row.parties?.victim ?? [], 'Vítima'), entered: shown(row.entered)!, reason: row.reason,
+      cnj: formatCnjNumber(row.cnjDigits), person: row.person, accused: party(row.parties?.accused ?? [], row.labels?.defendant ?? 'Réu'), victim: party(row.parties?.victim ?? [], row.labels?.victim ?? 'Vítima'), entered: shown(row.entered)!, reason: row.reason,
       closing: row.closedOn && row.closedOn <= to ? `${shown(row.closedOn)}: ${row.closeReason}` : '',
     };
     return columns.map(({ key }) => fixed[key as LawControlReportColumn] ?? shown(values[key]) ?? '');
@@ -283,7 +284,8 @@ export class ControlReportService {
     if (showsParties(columns) && rows.length) {
       if (!this.options.secret) throw new Error('Control report parties require the document secret.');
       const parties = await partiesOf(db, this.scope(session), rows, this.options.secret, lock);
-      rows.forEach((row, index) => { row.parties = parties[index]!; });
+      const labels = await roleLabelsOf(db, session.tenant, rows.map((row) => row.processId));
+      rows.forEach((row, index) => { row.parties = parties[index]!; row.labels = labels.get(row.processId); });
     }
     return rows;
   }

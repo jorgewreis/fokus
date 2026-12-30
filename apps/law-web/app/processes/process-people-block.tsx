@@ -18,10 +18,10 @@ type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; da
 const failures: Record<string, string> = {
   person_already_linked: 'Esta pessoa já está vinculada a este processo. Cada pessoa tem um só papel por processo.',
   fiscal_document_required: 'Esta pessoa não tem CPF nem CNPJ no cadastro. Marcamos “Sem documento”: toque em Vincular pessoa para confirmar.',
-  defendant_underage: 'Réu precisa ser maior de 18 anos. Esta pessoa é menor de idade pela data de nascimento do cadastro.',
+  defendant_underage: 'Este papel exige maior de 18 anos. Esta pessoa é menor de idade pela data de nascimento do cadastro.',
   person_not_found: 'A pessoa não existe mais no cadastro. Atualize a busca.',
-  person_charged: 'Este réu tem imputação em aberto. Encerre-a na aba Imputações antes de mudar o papel ou removê-lo.',
-  person_in_custody: 'Este réu está preso por este processo. Registre o fim da prisão antes de mudar o papel ou removê-lo.',
+  person_charged: 'Esta pessoa tem imputação em aberto. Encerre-a na aba Imputações antes de mudar o papel ou removê-la.',
+  person_in_custody: 'Esta pessoa está presa por este processo. Registre o fim da prisão antes de mudar o papel ou removê-la.',
   link_not_found: 'Esta pessoa não está mais vinculada ao processo. A lista foi atualizada.',
   module_not_in_plan: 'O adicional Réus não está ativo na assinatura da unidade.',
   permission_denied: 'Seu perfil não permite alterar as pessoas do processo.',
@@ -86,6 +86,8 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
   const defendantsEnabled = view.status === 'ready' ? view.data.defendantsEnabled : true;
   const roles = LAW_PROCESS_PERSON_ROLES.filter((item) => item !== 'defendant' || defendantsEnabled);
   const people = view.status === 'ready' ? view.data.people : [];
+  // O nome do papel vem da classe do processo: indiciado, flagranteado, requerido, réu.
+  const labels = (view.status === 'ready' && view.data.roleLabels) || LAW_PROCESS_PERSON_ROLE_LABELS;
 
   const unlink = async (person: LawProcessPerson) => {
     setError(null);
@@ -104,7 +106,7 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
         <DataTable className="pd-table" rows={people} getRowId={(person) => person.personId} hidden={[...(canLink ? [] : ['actions']), ...(people.some((person) => person.role === 'defendant') ? [] : ['custody'])]}
           columns={[
             { id: 'person', header: 'Pessoa', className: 'pd-name', cell: (person) => person.fullName },
-            { id: 'role', header: 'Papel', className: 'pd-role', cell: (person) => LAW_PROCESS_PERSON_ROLE_LABELS[person.role] },
+            { id: 'role', header: 'Papel', className: 'pd-role', cell: (person) => labels[person.role] },
             { id: 'custody', header: 'Situação', className: 'pd-custody', cell: (person) => (person.role !== 'defendant' ? null : (
               <button type="button" className="pd-custody__open" data-detained={person.detained || undefined} aria-label={`Situação prisional de ${person.fullName}: ${custodyText(person)}`}
                 onClick={() => { setError(null); setCustodyOf(person.personId); }}>{custodyText(person)}</button>
@@ -136,20 +138,21 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
       )}
       {custodyOf && <CustodyDialog path={`${path}/${encodeURIComponent(custodyOf)}/custodies`} canEdit={canLink} onClose={() => setCustodyOf(null)} onChanged={load} />}
       {linking && (
-        <LinkPersonDialog path={path} roles={roles} canRegister={canRegister}
+        <LinkPersonDialog path={path} roles={roles} labels={labels} canRegister={canRegister}
           onClose={() => setLinking(false)} onLinked={async () => { setLinking(false); await load(); }} />
       )}
       {changing && (
-        <ChangeRoleDialog path={path} person={changing} roles={roles}
+        <ChangeRoleDialog path={path} person={changing} roles={roles} labels={labels}
           onClose={() => setChanging(null)} onChanged={async () => { setChanging(null); await load(); }} />
       )}
     </section>
   );
 }
 
-function LinkPersonDialog({ path, roles, canRegister, onClose, onLinked }: {
+function LinkPersonDialog({ path, roles, labels, canRegister, onClose, onLinked }: {
   path: string;
   roles: LawProcessPersonRole[];
+  labels: Readonly<Record<LawProcessPersonRole, string>>;
   canRegister: boolean;
   onClose: () => void;
   onLinked: () => Promise<void>;
@@ -210,7 +213,7 @@ function LinkPersonDialog({ path, roles, canRegister, onClose, onLinked }: {
         <div className="pd-modal-row">
           <label>Papel no processo
             <select value={role} onChange={(event) => setRole(event.target.value as LawProcessPersonRole)}>
-              {roles.map((item) => <option key={item} value={item}>{LAW_PROCESS_PERSON_ROLE_LABELS[item]}</option>)}
+              {roles.map((item) => <option key={item} value={item}>{labels[item]}</option>)}
             </select>
           </label>
           <label className="pd-check">
@@ -229,10 +232,11 @@ function LinkPersonDialog({ path, roles, canRegister, onClose, onLinked }: {
   );
 }
 
-function ChangeRoleDialog({ path, person, roles, onClose, onChanged }: {
+function ChangeRoleDialog({ path, person, roles, labels, onClose, onChanged }: {
   path: string;
   person: LawProcessPerson;
   roles: LawProcessPersonRole[];
+  labels: Readonly<Record<LawProcessPersonRole, string>>;
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
@@ -261,7 +265,7 @@ function ChangeRoleDialog({ path, person, roles, onClose, onChanged }: {
         <p className="pd-current">{person.fullName}</p>
         <label>Papel no processo
           <select autoFocus value={role} onChange={(event) => setRole(event.target.value as LawProcessPersonRole)}>
-            {options.map((item) => <option key={item} value={item}>{LAW_PROCESS_PERSON_ROLE_LABELS[item]}</option>)}
+            {options.map((item) => <option key={item} value={item}>{labels[item]}</option>)}
           </select>
         </label>
         {error && <p className="pd-error" role="alert">{error}</p>}

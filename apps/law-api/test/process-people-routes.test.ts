@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'mysql2/promise';
-import type { LawProcessPerson } from '@fokus/contracts';
+import { LAW_PROCESS_PERSON_ROLE_LABELS, type LawProcessPerson } from '@fokus/contracts';
 import type { AuthorizationSnapshot } from '../src/authorization.js';
 import type { ModuleAccessService } from '../src/module-access.js';
 import {
@@ -22,7 +22,9 @@ describe('rotas de pessoas do processo', () => {
   function build(permissions: AuthorizationSnapshot['permissions'], allowed = true) {
     app = buildRouteTestApp({ authorization: syntheticAuthorization(permissions) });
     const modules = { decide: vi.fn().mockResolvedValue({ allowed, module: 'pessoas.reus' }) } as unknown as ModuleAccessService;
-    registerProcessPeopleRoutes(app, { query: vi.fn(), execute: vi.fn() } as unknown as Pool, async () => ({ id: 'proc-1' }), (value) => value === cnj, modules);
+    // Medida protetiva: a classe do processo e a cadeia dela na tabela do CNJ dão nome às partes.
+    const execute = vi.fn(async (sql: string) => [sql.includes('law_cnj_table_items') ? [{ code: 1268 }, { code: 308 }, { code: 268 }] : [{ processId: 'proc-1', classCode: 1268 }], []]);
+    registerProcessPeopleRoutes(app, { query: vi.fn(), execute } as unknown as Pool, async () => ({ id: 'proc-1' }), (value) => value === cnj, modules);
   }
 
   it('exige as duas permissões de leitura e recusa com 403 quem tem só uma', async () => {
@@ -40,7 +42,8 @@ describe('rotas de pessoas do processo', () => {
     const listed = await app.inject(`/processes/${cnj}/people`);
     expect(listed.statusCode).toBe(200);
     expect(listed.headers['cache-control']).toBe('no-store');
-    expect(listed.json()).toEqual({ people: [person], formerDefendants: [], defendantsEnabled: true });
+    expect(listed.json()).toEqual({ people: [person], formerDefendants: [], defendantsEnabled: true,
+      roleLabels: { ...LAW_PROCESS_PERSON_ROLE_LABELS, defendant: 'Requerido', victim: 'Requerente' } });
     expect((await app.inject('/processes/123/people')).json()).toEqual({ error: 'invalid_cnj' });
     const linked = await app.inject({ method: 'POST', url: `/processes/${cnj}/people`, payload: { personId: 'person-1', role: 'victim' } });
     expect(linked.statusCode).toBe(201);
