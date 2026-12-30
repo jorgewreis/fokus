@@ -7,10 +7,11 @@ import { LAW_NOTICE_CHANNELS, LAW_NOTICE_TYPE_LABELS, type LawMessageChannelStat
 import { lawSend } from '../../../lib/law-api';
 import { lawQuery, lawQueryKey } from '../../../lib/law-query';
 import { BELL_PATH, CHANNEL_LABELS, FREQUENCY_LABELS, nextFrequency, NOTICE_GROUPS } from '../../notice-bell-model';
+import { EmailContactCard } from './email-contact-card';
+import { CHANNELS_PATH } from './paths';
 import './notificacoes.css';
 
 const PREFERENCES_PATH = '/me/notice-preferences';
-const CHANNELS_PATH = '/me/notice-channels';
 
 /** Por que um canal ainda não recebe avisos. Os estados `ready` e `failed` não bloqueiam. */
 const BLOCKED: Readonly<Partial<Record<LawMessageChannelState['state'], { cell: string; why: string }>>> = {
@@ -66,7 +67,7 @@ export function NotificacoesWorkspace() {
 
   return (
     <PageShell>
-      <PageHeading title="Notificações" description={channels.data && blocked.length === LAW_NOTICE_CHANNELS.length ? 'Seus avisos aparecem no sino, no topo da tela. O envio para fora do sistema ainda não está disponível.'
+      <PageHeading title="Notificações" description={channels.data?.every((channel) => channel.state === 'not_configured') ? 'Seus avisos aparecem no sino, no topo da tela. O envio para fora do sistema ainda não está disponível.'
         : 'Escolha como receber cada aviso fora do sistema. Toque em uma opção para trocar.'} />
       {(preferences.isPending || channels.isPending) && <LoadingState variant="lines" label="Carregando as preferências…" count={7} />}
       {((preferences.isError && !preferences.data) || (channels.isError && !channels.data)) && (
@@ -74,6 +75,7 @@ export function NotificacoesWorkspace() {
       )}
       {preferences.data && channels.data && (
         <>
+          <EmailContactCard />
           <table className="notice-grid law-glass">
             <caption className="visually-hidden">Como receber cada tipo de aviso fora do sistema</caption>
             <thead><tr><th scope="col">Aviso</th>{LAW_NOTICE_CHANNELS.map((channel) => <th key={channel} scope="col">{blockOf(channel) && <Icon name="lock" size={13} />} {CHANNEL_LABELS[channel]}</th>)}</tr></thead>

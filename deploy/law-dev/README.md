@@ -83,11 +83,13 @@ LAW_TRUST_PROXY=loopback           # o nginx está na mesma máquina; sem isso t
 
 ### Avisos por e-mail (SMTP)
 
-Remetente: `suporte@fokuscloud.com.br`. Use o mesmo servidor, a mesma porta e a mesma conta que o Cloud usa para enviar e-mail (os valores estão no ambiente do Cloud). Passos no DEV, como o usuário do site:
+Na produção, como root, `bash deploy/law-dev/email-producao.sh conferir` e depois `ligar`. O comando lê a conta de e-mail que o Fokus Cloud de produção já usa (Jorge, 30/12/2026), entra nela para testar, sem mandar mensagem, grava as linhas abaixo no `shared/api.env` do Law, reinicia só a API e espera ela atender; se não atender, a configuração anterior volta sozinha. Nenhuma senha é digitada nem mostrada. A linha `LAW_MESSAGING_COURT_AUTHORIZATION` é uma declaração de quem roda o comando: ele pede a palavra "autorizado" e não a grava sem ela. `desligar` volta o envio para `off`. Se a senha da conta mudar no Cloud, rode `ligar` de novo.
+
+No DEV, os passos são à mão. Remetente: `suporte@fokuscloud.com.br`. Use o mesmo servidor, a mesma porta e a mesma conta que o Cloud usa para enviar e-mail (os valores estão no ambiente do Cloud). Passos no DEV, como o usuário do site:
 
 1. Acrescente ao `shared/api.env` as linhas `LAW_MESSAGING_MODE`, `LAW_MESSAGING_COURT_AUTHORIZATION`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM` (modelo acima) e confira `chmod 600`.
 2. Reinicie a API: `pm2 restart fokus-law-api-<sufixo> --update-env` (ou publique de novo).
-3. Cadastre e verifique, em `law_message_contacts`, o contato de e-mail de teste `suporte@fokuscloud.com.br` do usuário de teste (`channel='email'`, `enabled`, `verified_at` preenchido).
+3. Entre no Law com o usuário de teste e cadastre o e-mail de teste em Sistema, Notificações: o código de confirmação chega a esse endereço, e já comprova o envio.
 4. Com um prazo próximo e um escalonamento (prioridade elevada ou etapa acima do tempo) entre os avisos não lidos do usuário, acione `POST /workspaces/:spaceId/notifications/dispatch`. A resposta traz `sent`/`failed`; o e-mail de resumo chega ao destino de teste.
 5. Se `failed` for maior que zero, o motivo está em `law_message_deliveries.failure_code` (e na tela de canais): `smtp_auth`, `smtp_connection`, `smtp_timeout`, `smtp_tls` etc. A tabela de códigos está em `apps/law-api/MENSAGERIA.md`. A entrega pode ser repetida até cinco vezes.
 

@@ -2096,6 +2096,20 @@ export interface LawNoticePreference {
   frequency: LawNoticeFrequency;
 }
 
+/** E-mail em que a própria pessoa recebe os avisos do Law, confirmado por código. */
+export declare const LAW_NOTICE_CONTACT_CODE_MINUTES: number;
+export interface LawNoticeContact {
+  /** O servidor envia e-mail. */
+  available: boolean;
+  /** Endereço confirmado, mascarado. */
+  email: string | null;
+  /** Endereço à espera do código, inteiro, para quem o digitou conferir. */
+  pending: { address: string; expiresAt: string; resendAt: string } | null;
+}
+export declare const lawNoticeContactInputSchema: Record<string, unknown>;
+export declare const lawNoticeContactCodeSchema: Record<string, unknown>;
+export declare const lawNoticeContactSchema: Record<string, unknown>;
+
 /** Motor de prazos (REI-841). */
 export type LawDeadlineRule = 'CPP_798' | 'CPC_219';
 export declare const LAW_DEADLINE_RULES: readonly LawDeadlineRule[];

@@ -2786,6 +2786,19 @@ export function lawNoticeFrequencyAllowed(type, frequency) {
   return LAW_NOTICE_FREQUENCIES.includes(frequency) && !(type === 'tasks' && frequency === 'immediate');
 }
 
+/** Validade do código que confirma o e-mail dos avisos (Jorge, 30/12/2026). */
+export const LAW_NOTICE_CONTACT_CODE_MINUTES = 15;
+export const lawNoticeContactInputSchema = { type: 'object', additionalProperties: false, required: ['address'], properties: { address: { type: 'string', maxLength: 254, pattern: '^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\\.)+[A-Za-z]{2,24}$' } } };
+export const lawNoticeContactCodeSchema = { type: 'object', additionalProperties: false, required: ['code'], properties: { code: { type: 'string', pattern: '^\\d{6}$' } } };
+export const lawNoticeContactSchema = {
+  type: 'object', additionalProperties: false, required: ['available', 'email', 'pending'],
+  properties: {
+    available: { type: 'boolean' }, email: { type: ['string', 'null'] },
+    pending: { type: ['object', 'null'], additionalProperties: false, required: ['address', 'expiresAt', 'resendAt'], properties: {
+      address: { type: 'string' }, expiresAt: { type: 'string', format: 'date-time' }, resendAt: { type: 'string', format: 'date-time' } } },
+  },
+};
+
 /**
  * Sugestões, problemas e pedidos enviados pelo Law e respondidos no backoffice do Fokus Cloud (Jorge, 29/12/2026). Os códigos são os do
  * Cloud (LawSuggestions.php). O que o autor escreveu só ele e a equipe leem; os demais veem o texto público.

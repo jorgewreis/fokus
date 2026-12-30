@@ -7,6 +7,7 @@ const replies: Replies = {
   'GET /notices': { status: 200, body: { unread: 1, tasksUnread: 2, notices: [{ id: 'n1', type: 'test', title: 'Aviso sintético', link: null, read: false, createdAt: '2026-12-21T12:00:00.000Z' }] } },
   'GET /me/notice-preferences': { status: 200, body: [] },
   'GET /me/notice-channels': { status: 200, body: ['email', 'telegram', 'whatsapp'].map((channel) => ({ channel, state: 'ready', recipient: null, lastFailure: null })) },
+  'GET /me/notice-contact': { status: 200, body: { available: false, email: null, pending: null } },
   'POST /notices/read': { status: 204 },
 };
 
@@ -122,6 +123,68 @@ test('blocks the channels that do not send yet, and says why', async ({ page }) 
   await expect(page.getByText('Telegram: não há contato seu cadastrado.')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Convites para a unidade por E-mail: Desligado/ })).toBeEnabled();
   expect(calls.some((call) => call.key.startsWith('PUT'))).toBe(false);
+});
+
+// Jorge, 30/12/2026: cada pessoa cadastra o próprio e-mail, que só vale depois do código enviado a ele.
+test('registers the notice e-mail with the code sent to it, even after the page reloads', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let contact: { available: boolean; email: string | null; pending: { address: string; expiresAt: string; resendAt: string } | null } = { available: true, email: null, pending: null };
+  const calls = await mockApi(page, { ...replies,
+    'GET /me/notice-channels': () => ({ status: 200, body: [
+      { channel: 'email', state: contact.email ? 'ready' : 'no_contact', recipient: contact.email, lastFailure: null },
+      ...['telegram', 'whatsapp'].map((channel) => ({ channel, state: 'not_configured', recipient: null, lastFailure: null })),
+    ] }),
+    'GET /me/notice-contact': () => ({ status: 200, body: contact }),
+    'POST /me/notice-contact': (_url, body) => {
+      contact = { ...contact, pending: { address: (body as { address: string }).address, expiresAt: '2026-12-31T12:15:00.000Z', resendAt: '2026-12-31T12:01:00.000Z' } };
+      return { status: 200, body: contact };
+    },
+    'POST /me/notice-contact/verify': (_url, body) => {
+      if ((body as { code: string }).code !== '123456') return { status: 422, body: { error: 'contact_code_invalid' } };
+      contact = { available: true, email: 'a***@example.test', pending: null };
+      return { status: 200, body: contact };
+    },
+    'DELETE /me/notice-contact': () => { contact = { available: true, email: null, pending: null }; return { status: 200, body: contact }; } });
+  await page.goto('/sistema/notificacoes');
+  // Só falta o contato: a tela não diz mais que o envio não existe.
+  await expect(page.getByText('Escolha como receber cada aviso fora do sistema.')).toBeVisible();
+  await expect(page.getByText('E-mail: não há contato seu cadastrado.')).toBeVisible();
+  const card = page.getByRole('region', { name: 'Seu e-mail para os avisos' });
+  await card.getByLabel('E-mail').fill(' Ana@Example.test');
+  await card.getByRole('button', { name: 'Enviar código' }).click();
+  await expect(card.getByRole('status')).toContainText('Código enviado para ana@example.test');
+  expect(calls.find((call) => call.key === 'POST /me/notice-contact')?.body).toEqual({ address: 'ana@example.test' });
+
+  await page.reload();
+  await expect(card.getByText('ana@example.test')).toBeVisible();
+  const code = card.getByLabel('Código');
+  await expect(code).toHaveAttribute('autocomplete', 'one-time-code');
+  await code.fill('000000');
+  await card.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(card.getByRole('alert')).toContainText('Este código não confere');
+  await expect(code).toHaveValue('000000');
+  await code.fill('123 456');
+  await card.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(card.getByText('a***@example.test')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Convites para a unidade por E-mail: Desligado/ })).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await card.getByRole('button', { name: 'Retirar' }).click();
+  await expect(card.getByLabel('E-mail')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Convites para a unidade por E-mail: Sem contato' })).toBeDisabled();
+});
+
+test('offers a new code when the previous one expired, with the address kept', async ({ page }) => {
+  let pending: { address: string; expiresAt: string; resendAt: string } | null = { address: 'ana@example.test', expiresAt: '2026-12-31T12:15:00.000Z', resendAt: '2026-12-31T12:01:00.000Z' };
+  await mockApi(page, { ...replies,
+    'GET /me/notice-contact': () => ({ status: 200, body: { available: true, email: null, pending } }),
+    'POST /me/notice-contact/verify': () => { pending = null; return { status: 409, body: { error: 'contact_code_expired' } }; } });
+  await page.goto('/sistema/notificacoes');
+  const card = page.getByRole('region', { name: 'Seu e-mail para os avisos' });
+  await card.getByLabel('Código').fill('123456');
+  await card.getByRole('button', { name: 'Confirmar' }).click();
+  await expect(card.getByRole('alert')).toContainText('Peça outro');
+  await expect(card.getByLabel('E-mail')).toHaveValue('ana@example.test');
 });
 
 test('keeps the bell panel inside the phone screen', async ({ page }) => {
