@@ -49,7 +49,7 @@ Com uma só competência em uso, todo processo a recebe e nada aparece na ficha.
 A competência decide se o processo recebe imputação nova e quais prioridades legais podem ser marcadas. Trocá-la não altera expedições, pessoas, imputações nem prioridades que o processo já tem.
 
 ### Imputações
-Faz parte da competência **Vara Criminal** (manual de Gestão do Sistema, Unidade). Sem ela, só o processo que já tem imputação mostra a prescrição, e a aba some quando a unidade não tem nenhuma.
+Faz parte das competências **Vara Criminal**, **Tribunal do Júri** e **Juizado Especial Criminal** (manual de Gestão do Sistema, Unidade). Sem ela, só o processo que já tem imputação mostra a prescrição, e a aba some quando a unidade não tem nenhuma.
 
 Aparece para quem lê Pessoas (`person.read`). Cada réu tem uma lista própria, e cada crime é um registro, porque a prescrição corre em separado para cada um (Código Penal, art. 119).
 

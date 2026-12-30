@@ -205,7 +205,7 @@ export const lawStandaloneTaskRegistrationSchema = {
 const canonicalCnjPattern = '^\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}$';
 
 /** Códigos de `LAW_COMPETENCES`, aqui em cima porque os esquemas do processo já os usam. */
-export const LAW_COMPETENCE_CODES = Object.freeze(['criminal', 'juizado_criminal', 'juizado_civel', 'civel', 'familia', 'fazenda_publica', 'juizado_fazenda', 'infancia']);
+export const LAW_COMPETENCE_CODES = Object.freeze(['criminal', 'juri', 'execucao_penal', 'juizado_criminal', 'juizado_civel', 'civel', 'familia', 'fazenda_publica', 'juizado_fazenda', 'infancia']);
 
 export const lawProcessRegistrationSchema = {
   type: 'object',
@@ -814,7 +814,7 @@ export const LAW_MATTER_ROLES = Object.freeze({
 
 /** Os nomes de todos os papéis no processo. `chain` é a classe seguida das superiores; vazia, valem os nomes comuns. */
 export function lawRoleLabelsForClass(chain, competence = null) {
-  const code = chain.find((entry) => entry in LAW_CLASS_ROLE_LABELS);
+  const code = chain.find((entry) => entry in LAW_CLASS_ROLE_LABELS) ?? (chain.length === 0 && competence === 'execucao_penal' ? 385 : undefined);
   const common = lawProcessMatter(chain, competence) === 'civil' ? CIVIL_ROLE_LABELS : {};
   return { ...LAW_PROCESS_PERSON_ROLE_LABELS, ...common, ...(code === undefined ? {} : LAW_CLASS_ROLE_LABELS[code]) };
 }
@@ -2396,6 +2396,16 @@ export const LAW_COMPETENCES = Object.freeze([
     controlLists: Object.freeze(['custody', 'monitoring', 'protective', 'settlement', 'suspension']),
     legalPriorities: Object.freeze(['detained_defendant', 'domestic_violence', 'detained_elsewhere']),
   }),
+  competence('juri', 'Tribunal do Júri', 'CPP_798', 'CPP, art. 798', {
+    stage: 'available', features: Object.freeze(['processos.prescricao', 'processos.leis_penais']),
+    controlLists: Object.freeze(['custody', 'monitoring', 'jury']),
+    legalPriorities: Object.freeze(['detained_defendant', 'domestic_violence', 'detained_elsewhere']),
+  }),
+  // Sem o controle de prescrição, que é o da ação penal: a prescrição da pena já aplicada segue outra conta, que o sistema não faz.
+  competence('execucao_penal', 'Execução Penal', 'CPP_798', 'CPP, art. 798, pelo art. 2º da Lei 7.210/1984', {
+    stage: 'available', controlLists: Object.freeze(['monitoring', 'benefits', 'serving']),
+    legalPriorities: Object.freeze(['detained_defendant', 'detained_elsewhere']),
+  }),
   // Transação e suspensão condicional também existem fora do Juizado (Lei 9.099/1995, arts. 60, parágrafo único, e 89): a vara criminal recebe as duas listas.
   competence('juizado_criminal', 'Juizado Especial Criminal', 'CPP_798', 'CPP, art. 798, pelo art. 92 da Lei 9.099/1995', {
     stage: 'available', features: Object.freeze(['processos.prescricao', 'processos.leis_penais']),
@@ -2424,7 +2434,10 @@ export function lawCompetenceOffers(kind, item, active, competences = LAW_COMPET
  * pelo TJMG. É sugestão: a unidade pode corrigir no processo.
  */
 export const LAW_CLASS_COMPETENCES = Object.freeze({
-  268: Object.freeze(['criminal']), // Processo criminal
+  268: Object.freeze(['criminal', 'juri']), // Processo criminal
+  282: Object.freeze(['juri', 'criminal']), // Ação penal de competência do Júri
+  385: Object.freeze(['execucao_penal', 'criminal']), // Execução criminal
+  12727: Object.freeze(['execucao_penal', 'criminal']), // Execução de pena de multa
   278: Object.freeze(['juizado_criminal', 'criminal']), // Termo circunstanciado
   10944: Object.freeze(['juizado_criminal', 'criminal']), // Ação penal, procedimento sumaríssimo
   547: Object.freeze(['infancia']), // Juizados da Infância e da Juventude
@@ -2501,7 +2514,7 @@ export const LAW_TEMPLATE_SUGGESTIONS = Object.freeze([
     'Começa depois da sentença. A apelação é de 10 dias, contados da ciência (Lei 9.099/1995, art. 82, § 1º).',
     [['Intimar da sentença', 5], ['Aguardar prazo de apelação', 10], ['Certificar trânsito em julgado', 2], ['Comunicar aos órgãos de identificação', 5], ['Arquivar', 2]]),
   // Vara criminal: a estrutura vem dos modelos em uso na 1ª Vara Crime de Ilhéus, enviada por Jorge em 30/12/2026, sem os nomes de órgãos da Bahia.
-  suggested(['criminal'], 'criminal_custodia', 'Audiência de custódia',
+  suggested(['criminal', 'juri'], 'criminal_custodia', 'Audiência de custódia',
     'A audiência é feita em até 24 horas da prisão (CPP, art. 310). O sistema conta no mínimo 1 dia por tarefa: as que preparam a audiência precisam terminar antes disso, e as três primeiras são feitas ao mesmo tempo.',
     [['Expedir certidão de antecedentes criminais', 1], ['Criar evento de auto de prisão em flagrante', 1, TOGETHER], ['Criar evento de audiência de custódia', 1, TOGETHER], ['Enviar documentos por e-mail', 1], ['Juntar termo de envio', 1]]),
   suggested(['criminal'], 'criminal_protetivas', 'Concessão de medidas protetivas',
@@ -2509,26 +2522,64 @@ export const LAW_TEMPLATE_SUGGESTIONS = Object.freeze([
     [['Expedir mandado de medida protetiva de urgência', 1], ['Expedir mandado de intimação', 1, TOGETHER], ['Expedir ofício encaminhando decisão', 1, TOGETHER],
       ['Expedir ofício solicitando efetivo policial', 1, { ...OPTIONAL, ...TOGETHER }], ['Expedir mandado de monitoramento eletrônico', 1, { ...OPTIONAL, ...TOGETHER }], ['Enviar informações à central de monitoração eletrônica', 1, OPTIONAL], ['Enviar decisão ao Cejusc', 2], ['Juntar termo de envio', 2],
       ['Certificar cumprimento da medida protetiva', 5], ['Certificar cumprimento do monitoramento eletrônico', 5, OPTIONAL]]),
-  suggested(['criminal'], 'criminal_edital', 'Publicação de edital',
+  suggested(['criminal', 'juri'], 'criminal_edital', 'Publicação de edital',
     'O edital de citação tem prazo de 15 dias (CPP, art. 361). O de intimação da sentença, de 90 dias se a pena privativa de liberdade for de 1 ano ou mais, e de 60 dias nos outros casos (art. 392, § 1º).',
     [['Expedir edital de citação', 5, answered(1, 1)], ['Expedir edital de intimação', 5, answered(1, 2)], ['Expedir edital de notificação', 5, answered(1, 3)],
       ['Aguardar decurso do prazo de 15 dias', 15, answered(2, 1)], ['Aguardar decurso do prazo de 60 dias', 60, answered(2, 2)], ['Aguardar decurso do prazo de 90 dias', 90, answered(2, 3)], ['Certificar decurso do prazo', 2]],
     { questions: [['Qual é o edital?', ['Citação', 'Intimação', 'Notificação']], ['Qual é o prazo do edital?', ['15 dias', '60 dias', '90 dias']]], covers: ['Publicar Edital'] }),
-  suggested(['criminal'], 'criminal_sentenca', 'Intimação da sentença',
+  suggested(['criminal', 'juri'], 'criminal_sentenca', 'Intimação da sentença',
     'Marque a segunda intimação para a vítima, que deve ser comunicada da sentença (CPP, art. 201, § 2º). O réu e a defesa são intimados conforme o art. 392.',
     [['Expedir mandado de intimação', 5], ['Expedir mandado de intimação', 5, OPTIONAL]], { covers: ['Intimação Sentença'] }),
-  suggested(['criminal'], 'criminal_condenacao', 'Comunicação da condenação',
+  suggested(['criminal', 'juri'], 'criminal_condenacao', 'Comunicação da condenação',
     'Começa depois do trânsito em julgado: a condenação suspende os direitos políticos enquanto durarem seus efeitos (Constituição, art. 15, III), e a comunicação à Justiça Eleitoral é feita pelo Infodip.',
     [['Cadastrar condenação no Infodip', 5], ['Juntar termo de envio', 2], ['Expedir ofício informando condenação ao órgão de identificação', 5]], { covers: ['Condenação TRE'] }),
-  suggested(['criminal'], 'criminal_baixa', 'Baixa no órgão de identificação',
+  suggested(['criminal', 'juri', 'execucao_penal'], 'criminal_baixa', 'Baixa no órgão de identificação',
     'Pede ao órgão estadual a baixa do registro, conforme a decisão que encerrou o processo ou a restrição. A lei não fixa prazo para o envio.',
     [['Expedir ofício solicitando baixa ao órgão de identificação', 5], ['Enviar ofício por e-mail', 2], ['Juntar termo de envio', 2]], { covers: ['Baixa Cedep'] }),
-  suggested(['criminal'], 'criminal_carta_expedida', 'Carta precatória expedida',
+  suggested(['criminal', 'juri', 'execucao_penal'], 'criminal_carta_expedida', 'Carta precatória expedida',
     'A precatória para ouvir testemunha tem prazo razoável, fixado pelo juiz, e não suspende a instrução (CPP, art. 222). Ajuste a espera ao prazo da carta.',
     [['Expedir carta precatória', 5], ['Enviar carta precatória', 2], ['Juntar termo de envio', 2], ['Aguardar cumprimento pelo juízo deprecado', 60], ['Juntar carta precatória devolvida', 2]], { covers: ['Carta Expedida'] }),
-  suggested(['criminal'], 'criminal_carta_recebida', 'Carta precatória recebida',
+  suggested(['criminal', 'juri', 'execucao_penal'], 'criminal_carta_recebida', 'Carta precatória recebida',
     'Se o oficial certificar que o réu se oculta para não ser citado, a carta é devolvida imediatamente (CPP, art. 355, § 2º). Marque o mandado que a carta pede.',
     [['Expedir mandado de citação', 5, OPTIONAL], ['Expedir mandado de intimação', 5, OPTIONAL], ['Aguardar cumprimento pelo oficial de justiça', 30], ['Devolver carta precatória', 2], ['Juntar termo de envio', 2]], { covers: ['Carta Recebida'] }),
+  suggested(['juri'], 'juri_citacao', 'Citação e resposta à acusação no Júri',
+    'O acusado responde em 10 dias. Sem resposta, o juiz nomeia defensor, que tem outros 10 (CPP, arts. 406 e 408). A acusação é ouvida em 5 dias sobre preliminares e documentos (art. 409).',
+    [['Expedir mandado de citação', 5], ['Aguardar resposta à acusação', 10], ['Intimar defensor nomeado', 2, OPTIONAL], ['Aguardar resposta do defensor nomeado', 10, OPTIONAL], ['Abrir vista ao Ministério Público', 5, OPTIONAL], ['Fazer conclusão', 2]]),
+  suggested(['juri'], 'juri_pronuncia', 'Intimação da pronúncia',
+    'O acusado, o defensor nomeado e o Ministério Público são intimados pessoalmente; o acusado solto que não for encontrado, por edital (CPP, art. 420). O recurso é de 5 dias (arts. 581, IV, e 586).',
+    [['Abrir vista ao Ministério Público', 2], ['Expedir mandado de intimação', 5, TOGETHER], ['Intimar a defesa', 2, TOGETHER], ['Expedir edital de intimação', 5, OPTIONAL], ['Aguardar prazo de recurso', 5], ['Certificar preclusão da pronúncia', 2], ['Incluir na lista de controle', 2]]),
+  suggested(['juri'], 'juri_preparacao', 'Preparação para o plenário',
+    'Acusação e defesa têm 5 dias para indicar até 5 testemunhas, juntar documentos e pedir diligências (CPP, art. 422). O juiz decide, faz o relatório e manda incluir o processo na pauta (art. 423).',
+    [['Intimar acusação e defesa', 2], ['Aguardar rol de testemunhas', 5], ['Fazer conclusão', 2], ['Cumprir diligências deferidas', 15, OPTIONAL], ['Incluir na pauta de julgamento', 5]]),
+  suggested(['juri'], 'juri_sessao', 'Sessão de julgamento do Júri',
+    'O sorteio dos jurados é feito entre o 15º e o 10º dia útil antes da reunião (CPP, art. 433, § 1º), e documento novo só pode ser lido se juntado com 3 dias úteis de antecedência (art. 479). Ajuste os prazos à data da sessão.',
+    [['Intimar Ministério Público, OAB e Defensoria para o sorteio', 5], ['Sortear jurados', 5], ['Convocar jurados', 2], ['Expedir mandados de intimação', 5, TOGETHER], ['Requisitar réu preso', 2, { ...OPTIONAL, ...TOGETHER }], ['Conferir intimações', 5], ['Lavrar ata da sessão', 1]]),
+  suggested(['juri'], 'juri_resultado', 'Providências depois do plenário',
+    'A condenação pelo Júri pode ser executada de imediato, qualquer que seja a pena (STF, Tema 1.068), conforme a decisão do juiz. Na absolvição, o réu é solto, se não estiver preso por outro motivo (CPP, art. 492, II). A apelação é de 5 dias (art. 593).',
+    [['Expedir alvará de soltura', 1, OPTIONAL], ['Expedir mandado de prisão', 1, OPTIONAL], ['Expedir guia de recolhimento', 2, OPTIONAL], ['Aguardar prazo de apelação', 5], ['Certificar trânsito em julgado', 2]]),
+  suggested(['execucao_penal'], 'exec_inicio', 'Início da execução da pena',
+    'A guia traz a denúncia, a sentença, a certidão do trânsito em julgado e a data de término da pena (Lei 7.210/1984, art. 106). Onde a execução tramita no SEEU, o cálculo da pena é feito nele.',
+    [['Conferir guia de recolhimento', 2], ['Pedir complementação da guia', 5, OPTIONAL], ['Cadastrar execução no SEEU', 2, OPTIONAL], ['Conferir outras condenações', 5], ['Fazer conclusão', 2], ['Incluir na lista de controle', 2]]),
+  suggested(['execucao_penal'], 'exec_beneficio', 'Progressão de regime ou livramento condicional',
+    'A progressão pede atestado de boa conduta e exame criminológico, com manifestação do Ministério Público e da defesa (Lei 7.210/1984, art. 112, §§ 1º e 2º); o livramento, também a do Conselho Penitenciário (art. 131). As partes são ouvidas em 3 dias (art. 196).',
+    [['Requisitar atestado de conduta', 5], ['Requisitar exame criminológico', 30, answered(1, 1)], ['Requisitar parecer do Conselho Penitenciário', 15, answered(1, 2)], ['Abrir vista ao Ministério Público', 3], ['Intimar a defesa', 3], ['Fazer conclusão', 2],
+      ['Comunicar decisão ao estabelecimento penal', 1], ['Intimar da decisão', 5], ['Atualizar lista de controle', 2]],
+    { questions: [['Qual é o benefício?', ['Progressão de regime', 'Livramento condicional']]] }),
+  suggested(['execucao_penal'], 'exec_remicao', 'Remição de pena',
+    'Conta-se 1 dia de pena por 3 de trabalho ou por 12 horas de estudo, estas divididas em 3 dias no mínimo (Lei 7.210/1984, art. 126, § 1º). O estabelecimento envia o registro todo mês, e o condenado recebe a relação dos dias remidos (art. 129).',
+    [['Conferir registro de trabalho e estudo', 5], ['Abrir vista ao Ministério Público', 3], ['Intimar a defesa', 3], ['Fazer conclusão', 2], ['Atualizar cálculo de pena', 2], ['Entregar relação dos dias remidos', 5]]),
+  suggested(['execucao_penal'], 'exec_falta', 'Falta grave e regressão de regime',
+    'O condenado é ouvido antes da regressão por crime doloso, falta grave ou descumprimento do regime aberto (Lei 7.210/1984, art. 118, § 2º). A falta grave interrompe o prazo da progressão (art. 112, § 6º).',
+    [['Juntar procedimento disciplinar', 2], ['Agendar ato', 5], ['Requisitar apresentação do preso', 2, OPTIONAL], ['Abrir vista ao Ministério Público', 3], ['Intimar a defesa', 3], ['Fazer conclusão', 2], ['Atualizar cálculo de pena', 2]]),
+  suggested(['execucao_penal'], 'exec_restritiva', 'Fiscalização de pena restritiva de direitos',
+    'A entidade beneficiada envia relatório mensal e comunica a qualquer tempo a ausência ou a falta (Lei 7.210/1984, art. 150). Repita a espera a cada mês, até o fim da pena.',
+    [['Expedir ofício à entidade', 5], ['Intimar condenado', 5], ['Incluir na lista de controle', 2], ['Aguardar relatório mensal', 30], ['Certificar cumprimento', 5]]),
+  suggested(['execucao_penal'], 'exec_multa', 'Execução da pena de multa',
+    'O condenado é citado para pagar ou nomear bens à penhora em 10 dias (Lei 7.210/1984, art. 164). A multa pode ser descontada do salário ou parcelada (arts. 168 e 169).',
+    [['Expedir mandado de citação', 5], ['Aguardar pagamento ou nomeação de bens', 10], ['Certificar decurso do prazo', 2], ['Expedir mandado de penhora', 5, OPTIONAL], ['Fazer conclusão', 2]]),
+  suggested(['execucao_penal'], 'exec_extincao', 'Extinção da pena',
+    'Cumprida ou extinta a pena, o condenado é solto por alvará, se não estiver preso por outro motivo (Lei 7.210/1984, art. 109). Com o fim dos efeitos da condenação, voltam os direitos políticos (Constituição, art. 15, III).',
+    [['Abrir vista ao Ministério Público', 3], ['Fazer conclusão', 2], ['Expedir alvará de soltura', 1, OPTIONAL], ['Intimar da sentença', 5], ['Comunicar à Justiça Eleitoral', 5], ['Comunicar aos órgãos de identificação', 5], ['Arquivar', 2]]),
   suggested(['juizado_civel'], 'jec_citacao', 'Citação e audiência de conciliação',
     'A sessão de conciliação é marcada para 15 dias depois do registro do pedido (Lei 9.099/1995, art. 16). A citação é por correspondência ou, quando necessário, por oficial de justiça, sem mandado; não há citação por edital (art. 18).',
     [['Agendar ato', 1], ['Expedir carta de citação', 2, answered(1, 1)], ['Encaminhar citação ao oficial de justiça', 2, answered(1, 2)], ['Aguardar retorno', 10], ['Juntar e certificar', 2]],
@@ -3052,6 +3103,21 @@ export const LAW_CONTROL_LIST_TEMPLATES = Object.freeze([
     key: 'agreements', name: 'Acordos em cumprimento', description: 'Acordos homologados com parcela a vencer (Lei 9.099/1995, art. 22, § 1º).', source: 'manual', reviewDays: 30, alertDays: 5,
     fields: Object.freeze([Object.freeze({ label: 'Última parcela', type: 'date', options: Object.freeze([]) }), Object.freeze({ label: 'Forma de pagamento', type: 'text', options: Object.freeze([]) })]),
     closeReasons: Object.freeze(['Cumprimento', 'Descumprimento']),
+  }),
+  Object.freeze({
+    key: 'jury', name: 'Pronunciados à espera do plenário', description: 'Réus pronunciados sem julgamento. Passados 6 meses da preclusão da pronúncia, o excesso de serviço permite pedir o desaforamento (CPP, art. 428).', source: 'manual', reviewDays: 30, alertDays: 5,
+    fields: Object.freeze([Object.freeze({ label: 'Preclusão da pronúncia', type: 'date', options: Object.freeze([]) }), Object.freeze({ label: 'Sessão designada', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Julgamento em plenário', 'Desaforamento', 'Extinção da punibilidade']),
+  }),
+  Object.freeze({
+    key: 'benefits', name: 'Benefícios da execução a vencer', description: 'Datas que a unidade copia do cálculo da pena, conferidas na revisão mensal. O sistema não calcula benefício.', source: 'manual', reviewDays: 30, alertDays: 5,
+    fields: Object.freeze([Object.freeze({ label: 'Benefício', type: 'option', options: Object.freeze(['Progressão de regime', 'Livramento condicional', 'Saída temporária', 'Término da pena']) }), Object.freeze({ label: 'Data prevista', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Concessão', 'Indeferimento', 'Mudança no cálculo da pena']),
+  }),
+  Object.freeze({
+    key: 'serving', name: 'Penas em meio aberto', description: 'Regime aberto, livramento, suspensão da pena e penas restritivas em fiscalização, com relatório mensal na prestação de serviços (Lei 7.210/1984, art. 150).', source: 'manual', reviewDays: 30, alertDays: 5,
+    fields: Object.freeze([Object.freeze({ label: 'Modalidade', type: 'option', options: Object.freeze(['Regime aberto', 'Livramento condicional', 'Suspensão condicional da pena', 'Prestação de serviços à comunidade', 'Outra pena restritiva']) }), Object.freeze({ label: 'Término previsto', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Cumprimento', 'Revogação ou conversão']),
   }),
 ]);
 /** Colunas fixas que a relação em PDF pode trazer. As próprias da lista entram pelo id. */
