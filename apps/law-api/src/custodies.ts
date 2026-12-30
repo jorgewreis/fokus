@@ -12,7 +12,7 @@ import { retryingDeadlock } from './deadlock-retry.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { formatCnjNumber } from './processes.js';
-import { unitToday } from './unit-calendar.js';
+import { recountProcessDeadlines, unitToday } from './unit-calendar.js';
 
 /**
  * Situação prisional do réu (Jorge, 26/12/2026). São dois níveis: o status "réu preso" é da pessoa e existe enquanto houver ao menos uma
@@ -73,7 +73,7 @@ export async function reconcileCustodyPriorities(connection: PoolConnection, ses
 }
 
 /** Processos em que a pessoa é ré: os que mudam quando ela é presa ou solta. */
-export async function defendantProcesses(connection: PoolConnection, tenant: CustodyTenant, personId: string): Promise<string[]> {
+export async function defendantProcesses(connection: Pool | PoolConnection, tenant: CustodyTenant, personId: string): Promise<string[]> {
   const [rows] = await connection.execute<Array<RowDataPacket & { processId: string }>>(`SELECT process_id AS processId FROM law_process_people
     WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND role_code = 'defendant' FOR SHARE`, [tenant.organizationId, tenant.unitId, personId]);
   return rows.map((row) => row.processId);
@@ -255,6 +255,8 @@ export class CustodyService {
         connection.release();
       }
     });
+    // A prisão faz o prazo correr no recesso; a soltura volta a suspendê-lo (CPP, art. 798-A, I).
+    await recountProcessDeadlines(this.pool, session.tenant, await defendantProcesses(this.pool, session.tenant, personId).catch(() => []));
   }
 }
 

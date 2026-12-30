@@ -23,7 +23,13 @@ Fica em Sistema > Setores, para quem tem a permissão de gerir o catálogo de pr
 ## Agenda
 Reúne os feriados, os dias sem expediente e a escala de afastamentos. Todos consultam. A chefia cadastra eventos e afastamentos. O motivo e a observação de um afastamento só aparecem para quem tem a permissão específica (magistrada e chefia); os demais veem apenas o nome e o período. O botão "Carregar feriados nacionais" lança os feriados nacionais do ano para conferência. Feriados estaduais, municipais e o recesso forense são lançados à mão pela chefia.
 
-**Os prazos só ficam suspensos nos dias registrados na Agenda.** O sistema não aplica sozinho a suspensão de 20 de dezembro a 20 de janeiro (CPC, art. 220; CPP, art. 798-A). A lista de feriados oferece o recesso até 6 de janeiro, para conferir com o regimento; de 7 a 20 de janeiro, a chefia cadastra outro evento e escolhe "Suspende os prazos". Ao salvar, são recontadas as tarefas abertas cujo prazo foi contado em dias. O prazo marcado à mão não é recontado: na tarefa avulsa, fica como está; na tarefa de expedição, só passa ao dia seguinte em que o prazo corre. Nos prazos em dias úteis, os dias registrados não contam. Nos prazos em dias corridos, o registro só leva o vencimento ao primeiro dia útil depois do período, e vale para toda a unidade, inclusive processos com réu preso: esses prazos devem ser conferidos.
+**Os prazos só ficam suspensos nos dias registrados na Agenda.** O sistema não aplica sozinho a suspensão de 20 de dezembro a 20 de janeiro (CPC, art. 220; CPP, art. 798-A). Em "Carregar feriados nacionais", marque os dois períodos, depois de conferir o regimento: **Recesso forense**, de 20 de dezembro a 6 de janeiro, sem expediente; e **Prazos suspensos, com expediente**, de 7 a 20 de janeiro. Eles entram mesmo se o recesso já tiver começado.
+
+Com o recesso registrado, a contagem para nele e continua depois, em dias úteis e em dias corridos. Um prazo criminal de 10 dias que começa em 15 de dezembro conta quatro dias antes e seis depois, e vence em 26 de janeiro. Feriado comum não interrompe o prazo em dias corridos: só leva o vencimento ao dia seguinte.
+
+**Alguns prazos correm no recesso** (CPP, art. 798-A): os do processo com **réu preso**, com a prioridade **Violência doméstica** ou de medidas protetivas da Lei Maria da Penha, e os do processo em que o juiz declarou a urgência, marcado na ficha em **Prazos no recesso**. Preso só em outro processo não conta. Quando a prisão, a prioridade ou a marca muda, as tarefas abertas do processo são recontadas.
+
+Ao salvar um evento, são recontadas as tarefas abertas cujo prazo foi contado em dias. O prazo marcado à mão não é recontado: na tarefa avulsa, fica como está; na tarefa de expedição, só passa ao dia seguinte em que o prazo corre.
 
 A Agenda é a fonte única de dias úteis da unidade: os prazos das tarefas, a escalada de prioridade e as substituições leem dela.
 

@@ -255,6 +255,8 @@ export interface LawProcess {
   lockedLegalPriorities?: LawLegalPriorityCode[];
   /** Nula enquanto ninguém a definiu; ausente na resposta de uma versão anterior. */
   competence?: LawCompetenceCode | null;
+  /** O juiz decidiu que o prazo corre no recesso. Ausente na resposta de uma versão anterior. */
+  deadlinesRunInRecess?: boolean;
   createdAt: string;
 }
 
@@ -281,6 +283,7 @@ export interface LawProcessUpdate {
   subjectCodes?: number[];
   legalPriorities?: LawLegalPriorityCode[];
   competence?: LawCompetenceCode;
+  deadlinesRunInRecess?: boolean;
 }
 
 /** Consulta prévia ao digitar o número: classe e assuntos com código, para preencher e bloquear o cadastro. */
@@ -2093,6 +2096,14 @@ export declare const LAW_DEADLINE_RULE_LABELS: Readonly<Record<LawDeadlineRule, 
 export type LawTaskDeadlineRule = LawDeadlineRule | 'COMPETENCE';
 export declare const LAW_TASK_DEADLINE_RULES: readonly LawTaskDeadlineRule[];
 export declare const LAW_TASK_DEADLINE_RULE_LABELS: Readonly<Record<LawTaskDeadlineRule, string>>;
+export type LawRecessReason = 'detained' | 'domestic_violence' | 'court_order';
+export declare const LAW_RECESS_PRIORITY_CODES: readonly LawLegalPriorityCode[];
+export declare const LAW_RECESS_CLASS_CODE: number;
+/** Por que o prazo do processo corre no recesso, ou nulo quando ele fica suspenso. */
+export declare function lawRecessReason(process: { legalPriorities: readonly LawLegalPriorityCode[]; classCode: number | null; deadlinesRunInRecess?: boolean;
+  competence?: LawCompetenceCode | null }): LawRecessReason | null;
+/** Se a competência tem processos em que o prazo corre no recesso: a exceção é do CPP. */
+export declare function lawRecessHasExceptions(competence: LawCompetenceCode | null | undefined): boolean;
 export declare function lawEventSuspendsDeadlines(event: { coverage: 'full' | 'half'; suspendsDeadlines?: boolean | null }): boolean;
 export type LawHolidayKind = 'national_holiday' | 'state_holiday' | 'municipal_holiday' | 'optional_point' | 'recess' | 'no_office_day';
 export interface LawSuggestedHoliday {
@@ -2101,6 +2112,8 @@ export interface LawSuggestedHoliday {
   kind: LawHolidayKind;
   description: string;
   coverage: 'full' | 'half';
+  /** Só no evento que foge do padrão da abrangência. */
+  suspendsDeadlines?: boolean;
   /** Começa desmarcado: depende do regimento do tribunal e muda os prazos. */
   optional?: boolean;
 }

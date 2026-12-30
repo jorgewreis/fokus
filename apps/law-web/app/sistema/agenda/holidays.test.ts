@@ -23,8 +23,10 @@ describe('feriados nacionais sugeridos', () => {
     expect(list.map((holiday) => holiday.startsOn)).toEqual([...list.map((holiday) => holiday.startsOn)].sort());
     expect(list.find((holiday) => holiday.description === 'Tiradentes')?.startsOn).toBe('2027-04-21');
     expect(list.find((holiday) => holiday.description === 'Dia da Consciência Negra')?.startsOn).toBe('2027-11-20');
-    const recess = list.find((holiday) => holiday.kind === 'recess');
-    expect(recess).toMatchObject({ startsOn: '2027-12-20', endsOn: '2028-01-06', optional: true });
-    expect(list.filter((holiday) => holiday.optional)).toHaveLength(1);
+    // O recesso fecha a unidade até 6 de janeiro; de 7 a 20 há expediente, com os prazos ainda suspensos.
+    expect(list.filter((holiday) => holiday.optional)).toMatchObject([
+      { kind: 'recess', startsOn: '2027-12-20', endsOn: '2028-01-06', coverage: 'full' },
+      { kind: 'recess', startsOn: '2028-01-07', endsOn: '2028-01-20', coverage: 'half', suspendsDeadlines: true },
+    ]);
   });
 });

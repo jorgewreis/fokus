@@ -802,6 +802,29 @@ test('corrects secrecy, class, subjects and legal priorities from the process de
   await expect.poll(() => patches().at(-1)).toEqual({ legalPriorities: ['elderly'] });
 });
 
+test('says whether the deadlines run through the recess and lets the court order be marked', async ({ page }) => {
+  let stored: object = { ...processDetail(items[0]!), competence: 'criminal', deadlinesRunInRecess: false };
+  const calls = await mockApi(page, {
+    ...both,
+    ...detailReads,
+    'GET /processes': { status: 200, body: { processes: items } },
+    [`GET /processes/${cnj}`]: () => ({ status: 200, body: stored }),
+    [`PATCH /processes/${cnj}`]: () => { stored = { ...stored, deadlinesRunInRecess: true }; return { status: 200, body: stored }; },
+    [`GET /processes/${cnj}/consultations`]: { status: 200, body: { available: true, consultations: [] } },
+    [`GET /processes/${cnj}/defendants`]: { status: 200, body: { defendants: [] } },
+  });
+  await page.goto('/processes');
+  await page.getByRole('button', { name: cnj }).click();
+  const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
+  await expect(detail.getByText('Ficam suspensos')).toBeVisible();
+  await detail.getByRole('button', { name: 'Editar prazos no recesso' }).click();
+  await detail.getByRole('checkbox', { name: 'Correm por decisão do juiz' }).check();
+  await detail.getByRole('button', { name: 'Salvar' }).click();
+  await expect.poll(() => calls.find((call) => call.key === `PATCH /processes/${cnj}`)?.body).toEqual({ deadlinesRunInRecess: true });
+  await expect(detail.getByRole('button', { name: 'Editar prazos no recesso' })).toBeVisible();
+  await expect(detail.getByText('Correm por decisão do juiz')).toBeVisible();
+});
+
 test('a minor victim locks the child and adolescent priority in the cadastro form', async ({ page }) => {
   const locked = { ...processDetail(items[0]!, [{ code: 'child_or_adolescent', weight: 10 }]), lockedLegalPriorities: ['child_or_adolescent'] };
   const calls = await mockApi(page, {

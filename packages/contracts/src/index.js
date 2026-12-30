@@ -248,6 +248,8 @@ export const lawProcessUpdateSchema = {
     subjectCodes: lawProcessRegistrationSchema.properties.subjectCodes,
     legalPriorities: lawProcessRegistrationSchema.properties.legalPriorities,
     competence: lawProcessRegistrationSchema.properties.competence,
+    /** O juiz decidiu que o prazo corre no recesso (CPP, art. 798-A, III). */
+    deadlinesRunInRecess: { type: 'boolean' },
   },
 };
 
@@ -259,6 +261,8 @@ export const lawProcessSchema = {
   properties: {
     /** Nula enquanto ninguém a definiu; ausente na resposta de uma versão anterior. */
     competence: { anyOf: [{ type: 'string', enum: LAW_COMPETENCE_CODES }, { type: 'null' }] },
+    /** Só a decisão do juiz; réu preso e Maria da Penha correm no recesso pela prioridade ou pela classe. Ausente numa versão anterior. */
+    deadlinesRunInRecess: { type: 'boolean' },
     organizationId: { type: 'string', minLength: 1, maxLength: 64 },
     unitId: { type: 'string', minLength: 1, maxLength: 64 },
     id: { type: 'string', minLength: 1, maxLength: 64 },
@@ -1247,7 +1251,7 @@ export function isLawProcessRegistration(value) {
 }
 
 const processUpdateKeys = [
-  'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes', 'competence',
+  'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes', 'competence', 'deadlinesRunInRecess',
 ];
 
 export function isLawProcessUpdate(value) {
@@ -1255,6 +1259,7 @@ export function isLawProcessUpdate(value) {
     && Object.keys(value).length >= 1
     && Object.keys(value).every((key) => processUpdateKeys.includes(key))
     && isOptionalCompetence(value.competence)
+    && (value.deadlinesRunInRecess === undefined || typeof value.deadlinesRunInRecess === 'boolean')
     && (value.classCode === undefined || value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
     && (value.subjectCodes === undefined || Array.isArray(value.subjectCodes) && value.subjectCodes.length <= LAW_PROCESS_MAX_SUBJECTS
       && new Set(value.subjectCodes).size === value.subjectCodes.length
@@ -1271,8 +1276,9 @@ export function isLawProcess(value) {
   return isRecord(value)
     && Object.keys(value).every((key) => [
       'organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
-      'classCode', 'subjectCodes', 'legalPriorities', 'lockedLegalPriorities', 'createdAt', 'competence',
+      'classCode', 'subjectCodes', 'legalPriorities', 'lockedLegalPriorities', 'createdAt', 'competence', 'deadlinesRunInRecess',
     ].includes(key))
+    && (value.deadlinesRunInRecess === undefined || typeof value.deadlinesRunInRecess === 'boolean')
     && (value.competence === null || isOptionalCompetence(value.competence))
     && (value.lockedLegalPriorities === undefined || isLegalPriorityCodes(value.lockedLegalPriorities))
     && (value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
@@ -2798,6 +2804,22 @@ export const LAW_DEADLINE_RULE_LABELS = Object.freeze({ CPP_798: 'Dias corridos 
 export const LAW_TASK_DEADLINE_RULES = Object.freeze(['COMPETENCE', ...LAW_DEADLINE_RULES]);
 export const LAW_TASK_DEADLINE_RULE_LABELS = Object.freeze({ COMPETENCE: 'Conforme a competência do processo', ...LAW_DEADLINE_RULE_LABELS });
 /**
+ * O recesso registrado na Agenda suspende também os dias corridos, salvo no processo que corre nele (CPP, art. 798-A): réu preso, Lei Maria da
+ * Penha (prioridade ou classe 1268, medidas protetivas de urgência) ou decisão do juiz (`deadlinesRunInRecess`).
+ */
+export const LAW_RECESS_PRIORITY_CODES = Object.freeze(['detained_defendant', 'domestic_violence']);
+export const LAW_RECESS_CLASS_CODE = 1268;
+/** A exceção é do CPP: na competência de dias úteis, o recesso suspende todos os prazos (CPC, art. 220). Sem competência, vale a do crime. */
+export const lawRecessHasExceptions = (competence) => !competence
+  || LAW_COMPETENCES.find((entry) => entry.code === competence)?.deadlineRule !== 'CPC_219';
+/** Por que o prazo do processo corre no recesso, ou nulo quando ele fica suspenso. */
+export function lawRecessReason({ legalPriorities, classCode, deadlinesRunInRecess, competence }) {
+  if (!lawRecessHasExceptions(competence)) return null;
+  if (legalPriorities.includes('detained_defendant')) return 'detained';
+  if (legalPriorities.includes('domestic_violence') || classCode === LAW_RECESS_CLASS_CODE) return 'domestic_violence';
+  return deadlinesRunInRecess ? 'court_order' : null;
+}
+/**
  * Política de suspensão (REI-841): o evento da Agenda diz se suspende os prazos. Sem valor gravado, suspende quem fecha o
  * expediente inteiro; meio expediente não suspende. É dado do evento, nunca exceção no código.
  */
@@ -2851,6 +2873,8 @@ export function lawNationalHolidays(year) {
     one(`${year}-11-20`, 'Dia da Consciência Negra'),
     one(`${year}-12-25`, 'Natal'),
     { startsOn: `${year}-12-20`, endsOn: `${year + 1}-01-06`, kind: 'recess', description: 'Recesso forense', coverage: 'full', optional: true },
+    // Volta o expediente, mas os prazos seguem suspensos até 20 de janeiro (CPC, art. 220; CPP, art. 798-A).
+    { startsOn: `${year + 1}-01-07`, endsOn: `${year + 1}-01-20`, kind: 'recess', description: 'Prazos suspensos, com expediente', coverage: 'half', suspendsDeadlines: true, optional: true },
   ];
   return list.sort((left, right) => left.startsOn.localeCompare(right.startsOn));
 }

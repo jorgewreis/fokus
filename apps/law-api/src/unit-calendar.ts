@@ -3,7 +3,7 @@ import { UnitCalendar, addDays, type CalendarEvent } from './agenda.js';
 import { DEFAULT_UNIT_TIME_ZONE, activeUnitsIn, addCivilDays, safeTimeZone, zonedDay, zonedDayStart } from './unit-time-zone.js';
 import { recordAudit, type AuditActor } from './audit-log.js';
 import { emit } from './domain-events.js';
-import type { LawDeadlineRule } from '@fokus/contracts';
+import { LAW_COMPETENCES, LAW_RECESS_CLASS_CODE, LAW_RECESS_PRIORITY_CODES, lawRecessHasExceptions, type LawDeadlineRule } from '@fokus/contracts';
 
 /**
  * Prazos e Agenda (REI-717). Os prazos continuam em dias corridos; o vencimento que cai em dia sem expediente da unidade
@@ -52,12 +52,24 @@ function atSameLocalTime(calendar: UnitCalendar, start: Date, day: string): Date
   return new Date(zonedDayStart(day, calendar.zone).getTime() + sinceStart);
 }
 
-/** Vencimento de um prazo de `days` dias contado de `start`, pela regra dada, no calendário da unidade. */
+/**
+ * Vencimento de um prazo de `days` dias contado de `start`, pela regra dada, no calendário da unidade. O recesso registrado na Agenda suspende
+ * também o prazo em dias corridos (CPP, art. 798-A), salvo no processo que corre nele: para esse, o chamador passa `withoutRecess()`.
+ */
 export function countDeadline(calendar: UnitCalendar, start: Date, days: number, rule: LawDeadlineRule = 'CPP_798'): Date {
   if (!Number.isInteger(days) || days < 0 || days > 3650) throw new RangeError('Invalid deadline days.');
-  if (rule === 'CPP_798') return adjustToBusinessDay(calendar, new Date(start.getTime() + days * DEADLINE_DAY_MS));
   let day = calendarDayOf(start, calendar.zone);
   let counted = 0;
+  if (rule === 'CPP_798') {
+    const plain = new Date(start.getTime() + days * DEADLINE_DAY_MS);
+    if (days === 0 || !calendar.hasRecess(addCivilDays(day, 1), calendarDayOf(plain, calendar.zone))) return adjustToBusinessDay(calendar, plain);
+    for (let guard = 0; counted < days; guard += 1) {
+      if (guard > days + LOOKAHEAD_DAYS * 10) throw new RangeError('Deadline beyond the calendar.');
+      day = addCivilDays(day, 1);
+      if (!calendar.isRecessDay(day)) counted += 1;
+    }
+    return atSameLocalTime(calendar, start, calendar.nextDeadlineDay(day));
+  }
   // Prazo de zero dias vence no próprio dia, se o prazo correr nele; senão no próximo em que corre.
   if (days === 0) return atSameLocalTime(calendar, start, calendar.nextDeadlineDay(day));
   for (let guard = 0; counted < days; guard += 1) {
@@ -89,8 +101,8 @@ export async function unitToday(db: Queryable, scope: UnitScope, now: Date = new
 /** Carrega o calendário da unidade de `from` até `to` (datas AAAA-MM-DD), sem sessão: serve também às rotinas do servidor. */
 export async function loadUnitCalendar(db: Queryable, scope: UnitScope, from: string, to: string): Promise<UnitCalendar> {
   const zone = await unitZoneOf(db, scope);
-  const [rows] = await db.execute<Array<RowDataPacket & Pick<CalendarEvent, 'coverage'> & { startsOn: string; endsOn: string; suspendsDeadlines?: number | boolean | null }>>(
-    `SELECT DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn, DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn, coverage,
+  const [rows] = await db.execute<Array<RowDataPacket & Pick<CalendarEvent, 'coverage' | 'kind'> & { startsOn: string; endsOn: string; suspendsDeadlines?: number | boolean | null }>>(
+    `SELECT DATE_FORMAT(starts_on, '%Y-%m-%d') AS startsOn, DATE_FORMAT(ends_on, '%Y-%m-%d') AS endsOn, coverage, kind,
        suspends_deadlines AS suspendsDeadlines
      FROM law_unit_calendar_events WHERE organization_id = ? AND unit_id = ? AND starts_on <= ? AND ends_on >= ?`,
   [scope.organizationId, scope.unitId, to, from]);
@@ -131,6 +143,8 @@ type OpenTaskRow = RowDataPacket & {
   deadlineRule?: string | null; deadlineStartedAt?: Date | null; deadlineDays?: number | null;
   /** Tarefa de revisão de lista de controle: o vencimento se antecipa, nunca se adia. */
   review?: number;
+  /** Processo em que o prazo corre no recesso. */
+  runsInRecess?: number;
 };
 
 /** O vencimento certo da tarefa no calendário atual: recontado pela regra quando há origem, senão só levado ao dia em que o prazo corre. */
@@ -169,6 +183,32 @@ export async function systemActor(connection: Queryable, unit: UnitScope, subjec
 }
 
 /**
+ * Processo em que o prazo corre no recesso (CPP, art. 798-A, I a III): réu preso nele, violência doméstica (a prioridade ou a classe 1268,
+ * medidas protetivas da Lei Maria da Penha) ou decisão do juiz, marcada na ficha. Preso só em outro processo não conta, e a exceção não alcança a
+ * competência de dias úteis (CPC, art. 220). `p` é `law_processes`.
+ */
+const suspendedCompetences = LAW_COMPETENCES.filter((entry) => !lawRecessHasExceptions(entry.code)).map((entry) => `'${entry.code}'`).join(', ');
+export const runsInRecessSql = (p: string): string => `COALESCE(${p}.competence_code, '') NOT IN (${suspendedCompetences}) AND (COALESCE(${p}.runs_in_recess, FALSE) OR COALESCE(${p}.class_code, 0) = ${LAW_RECESS_CLASS_CODE}
+          OR EXISTS (SELECT 1 FROM law_process_legal_priorities AS lp WHERE lp.organization_id = ${p}.organization_id AND lp.unit_id = ${p}.unit_id
+            AND lp.process_id = ${p}.process_id AND lp.priority_code IN (${LAW_RECESS_PRIORITY_CODES.map((code) => `'${code}'`).join(', ')})))`;
+
+/** Se o prazo do processo corre no recesso. Sem processo, não. */
+export async function processRunsInRecess(db: Queryable, scope: UnitScope, processId: string | null): Promise<boolean> {
+  if (!processId) return false;
+  const [rows] = await db.execute<Array<RowDataPacket & { runs: number }>>(`SELECT (${runsInRecessSql('p')}) AS runs FROM law_processes AS p
+    WHERE p.organization_id = ? AND p.unit_id = ? AND p.process_id = ? LIMIT 1`, [scope.organizationId, scope.unitId, processId]);
+  return Boolean(Number(rows[0]?.runs ?? 0));
+}
+
+/**
+ * Reconta as tarefas abertas dos processos cuja situação mudou, depois da gravação. Uma falha aqui não desfaz a mudança já gravada: a rotina diária
+ * do `DeadlineAdjuster` refaz a conta.
+ */
+export async function recountProcessDeadlines(pool: Pool, scope: UnitScope, processIds: readonly string[]): Promise<void> {
+  await new DeadlineAdjuster(pool).run({ organizationId: scope.organizationId, unitId: scope.unitId }, processIds).catch(() => undefined);
+}
+
+/**
  * Transição (REI-717): leva ao próximo dia útil as tarefas abertas cujo vencimento caiu em dia sem expediente, com registro
  * no histórico de cada uma. Roda quando a chefia cria ou altera um evento da Agenda e, de tempos em tempos, no servidor.
  * Não devolve a data ao apagar um evento: o prazo já informado a quem cumpre não volta atrás sozinho.
@@ -183,20 +223,24 @@ export class DeadlineAdjuster {
     return adjusted;
   }
 
-  async run(scope?: UnitScope): Promise<number> {
+  /** `processIds`: só as tarefas desses processos, quando muda o que os faz correr no recesso (prisão, prioridade, classe, decisão do juiz). */
+  async run(scope?: UnitScope, processIds?: readonly string[]): Promise<number> {
+    if (processIds && !processIds.length) return 0;
     const [rows] = await this.pool.execute<OpenTaskRow[]>(`SELECT wi.organization_id AS organizationId, wi.unit_id AS unitId,
         wi.space_id AS spaceId, wi.work_item_id AS taskId, wi.due_at AS dueAt,
         wi.assignee_issuer AS assigneeIssuer, wi.assignee_subject AS assigneeSubject, COALESCE(parent.process_id, wi.process_id) AS processId,
         wi.deadline_rule AS deadlineRule, wi.deadline_started_at AS deadlineStartedAt, wi.deadline_days AS deadlineDays,
-        EXISTS (SELECT 1 FROM law_control_list_reviews AS rv WHERE rv.organization_id = wi.organization_id AND rv.unit_id = wi.unit_id AND rv.space_id = wi.space_id AND rv.task_id = wi.work_item_id) AS review
+        EXISTS (SELECT 1 FROM law_control_list_reviews AS rv WHERE rv.organization_id = wi.organization_id AND rv.unit_id = wi.unit_id AND rv.space_id = wi.space_id AND rv.task_id = wi.work_item_id) AS review,
+        (${runsInRecessSql('p')}) AS runsInRecess
       FROM law_work_items AS wi
       LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
         AND parent.space_id = wi.space_id AND parent.work_item_id = wi.parent_item_id
+      LEFT JOIN law_processes AS p ON p.organization_id = wi.organization_id AND p.unit_id = wi.unit_id AND p.process_id = COALESCE(parent.process_id, wi.process_id)
       JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id
         AND s.workflow_id = wi.workflow_id AND s.state_id = wi.state_id AND s.is_terminal = FALSE
       WHERE wi.due_at IS NOT NULL AND (wi.parent_item_id IS NOT NULL OR wi.deadline_rule IS NOT NULL)
-        AND (? IS NULL OR (wi.organization_id = ? AND wi.unit_id = ?))`,
-    [scope?.organizationId ?? null, scope?.organizationId ?? null, scope?.unitId ?? null]);
+        AND (? IS NULL OR (wi.organization_id = ? AND wi.unit_id = ?))${processIds ? ` AND p.process_id IN (${processIds.map(() => '?').join(', ')})` : ''}`,
+    [scope?.organizationId ?? null, scope?.organizationId ?? null, scope?.unitId ?? null, ...(processIds ?? [])]);
     const byUnit = new Map<string, OpenTaskRow[]>();
     for (const row of rows) byUnit.set(`${row.organizationId}/${row.unitId}`, [...(byUnit.get(`${row.organizationId}/${row.unitId}`) ?? []), row]);
     let adjusted = 0;
@@ -204,7 +248,9 @@ export class DeadlineAdjuster {
       const unit = { organizationId: tasks[0]!.organizationId, unitId: tasks[0]!.unitId };
       const calendar = await loadCalendarFor(this.pool, unit, tasks.flatMap((task) => [new Date(task.dueAt),
         ...(Number(task.review) ? [new Date(new Date(task.dueAt).getTime() - REVIEW_LOOKBACK_DAYS * DEADLINE_DAY_MS)] : []), ...(task.deadlineStartedAt ? [new Date(task.deadlineStartedAt)] : [])]));
-      const moves = tasks.map((task) => ({ task, to: Number(task.review) ? expectedReviewDue(calendar, new Date(task.dueAt), this.now()) : expectedDue(calendar, task) }))
+      const inRecess = calendar.withoutRecess();
+      const moves = tasks.map((task) => ({ task, to: Number(task.review) ? expectedReviewDue(calendar, new Date(task.dueAt), this.now())
+        : expectedDue(Number(task.runsInRecess) ? inRecess : calendar, task) }))
         .filter(({ task, to }) => to.getTime() !== new Date(task.dueAt).getTime());
       if (!moves.length) continue;
       const connection = await this.pool.getConnection();
@@ -217,14 +263,14 @@ export class DeadlineAdjuster {
           [to, task.organizationId, task.unitId, task.spaceId, task.taskId, task.dueAt]);
           if ((updated as unknown as { affectedRows: number }).affectedRows !== 1) continue;
           await recordAudit(connection, actor, { action: 'work.task.updated', resourceType: 'work_item', resourceId: task.taskId, data: {
-            reason: 'unit_calendar', ...(task.deadlineRule ? { deadlineRule: task.deadlineRule } : {}),
+            reason: processIds ? 'process_recess' : 'unit_calendar', ...(task.deadlineRule ? { deadlineRule: task.deadlineRule } : {}),
             changes: { dueAt: { from: new Date(task.dueAt).toISOString(), to: to.toISOString() } },
           } });
           // Quem responde pela tarefa recebe o aviso (REI-840); o aviso é de processo, então respeita o sigilo de quem lê.
           if (task.assigneeIssuer && task.assigneeSubject) {
             await emit(connection, { type: 'deadline_adjusted', organizationId: task.organizationId, unitId: task.unitId,
               recipients: [{ issuer: task.assigneeIssuer, subject: task.assigneeSubject }], processId: task.processId ?? null,
-              link: '/expedicoes/tarefas', title: `Um prazo de tarefa foi recalculado pela agenda da unidade: vence em ${calendarDayOf(to, calendar.zone).split('-').reverse().join('/')}.`,
+              link: '/expedicoes/tarefas', title: `Um prazo de tarefa foi recalculado ${processIds ? 'pela situação do processo' : 'pela agenda da unidade'}: vence em ${calendarDayOf(to, calendar.zone).split('-').reverse().join('/')}.`,
               dedupeKey: `deadline:${task.taskId}:${to.toISOString()}` });
           }
           adjusted += 1;

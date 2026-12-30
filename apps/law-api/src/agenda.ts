@@ -148,6 +148,10 @@ export function validateAbsence(input: AbsenceInput, guard: PeriodGuard = {}): A
   return { ...input, reason: clean(input.reason, REASON_LIMIT), note: clean(input.note, NOTE_LIMIT) };
 }
 
+/** O que a contagem de prazos lê de um evento. Sem o tipo, ele não é recesso. */
+export type CalendarPeriod = Pick<CalendarEvent, 'startsOn' | 'endsOn' | 'coverage' | 'suspendsDeadlines'> & { kind?: CalendarEventKind };
+const isSuspension = (event: CalendarPeriod): boolean => event.kind === 'recess' && lawEventSuspendsDeadlines(event);
+
 /**
  * Calendário de expediente da unidade. Sábado e domingo não são dias úteis; também não são os dias cobertos por um
  * evento de expediente integral (feriado, ponto facultativo, recesso ou dia sem expediente). Meio expediente continua
@@ -160,12 +164,31 @@ export class UnitCalendar {
   private readonly closed: Array<{ startsOn: string; endsOn: string }>;
   private readonly suspended: Array<{ startsOn: string; endsOn: string }>;
   private readonly reduced: Array<{ startsOn: string; endsOn: string }>;
+  private readonly recess: Array<{ startsOn: string; endsOn: string }>;
+  private readonly events: ReadonlyArray<CalendarPeriod>;
 
   /** `zone`: fuso da unidade (REI-836), com que os instantes de prazo viram dias deste calendário. */
-  constructor(events: ReadonlyArray<Pick<CalendarEvent, 'startsOn' | 'endsOn' | 'coverage' | 'suspendsDeadlines'>>, readonly zone: string = DEFAULT_UNIT_TIME_ZONE) {
+  constructor(events: ReadonlyArray<CalendarPeriod>, readonly zone: string = DEFAULT_UNIT_TIME_ZONE) {
+    this.events = events;
+    this.recess = events.filter(isSuspension).map(({ startsOn, endsOn }) => ({ startsOn, endsOn }));
     this.closed = events.filter((event) => event.coverage === 'full').map(({ startsOn, endsOn }) => ({ startsOn, endsOn }));
     this.suspended = events.filter((event) => lawEventSuspendsDeadlines(event)).map(({ startsOn, endsOn }) => ({ startsOn, endsOn }));
     this.reduced = events.filter((event) => event.coverage === 'half' && !lawEventSuspendsDeadlines(event)).map(({ startsOn, endsOn }) => ({ startsOn, endsOn }));
+  }
+
+  /** Dia de recesso registrado, em que nem o prazo em dias corridos é contado (CPP, art. 798-A). Feriado não é recesso: só adia o vencimento. */
+  isRecessDay(date: string): boolean {
+    return this.recess.some((event) => event.startsOn <= date && date <= event.endsOn);
+  }
+
+  /** Há recesso registrado em algum dia do período, contando os dois extremos. */
+  hasRecess(from: string, to: string): boolean {
+    return this.recess.some((event) => event.startsOn <= to && from <= event.endsOn);
+  }
+
+  /** O calendário de quem corre no recesso (réu preso, Maria da Penha, urgência): feriados e fins de semana continuam valendo. */
+  withoutRecess(): UnitCalendar {
+    return this.recess.length ? new UnitCalendar(this.events.filter((event) => !isSuspension(event)), this.zone) : this;
   }
 
   /** Expediente reduzido que não suspende prazos (meio expediente): o prazo corre, mas o vencimento não fica nele no CPC. */
