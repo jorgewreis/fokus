@@ -16,6 +16,7 @@ import { ProcessIndictmentDateError, ProcessIndictmentNotAllowedError, ProcessPe
 import { ProcessListService, ProcessService } from '../src/processes.js';
 import { unitToday } from '../src/unit-calendar.js';
 import { addCivilDays, unitTimeZones } from '../src/unit-time-zone.js';
+import { CnjTableService } from '../src/cnj-tables.js';
 import { changeCompetence, competenceImpact, readUnitCompetences } from '../src/unit-competences.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
@@ -226,6 +227,8 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
     expect((await create('9900311', { classCode: 283, className: 'Ordinário' })).competence).toBe('criminal');
     const civil = await create('9900312', { classCode: 2, className: 'Processo cível' });
     expect(civil.competence).toBe('civel');
+    // O cadastro novo pergunta antes: a tela só oferece as prioridades da competência que a classe dará.
+    expect(await new CnjTableService(pool, null).competenceOf(tenant, 283)).toBe('criminal');
     const unknown = await create('9900313');
     expect(unknown.competence).toBeNull();
     expect((await lists.list(lead, 'lead', { limit: 50, query: civil.cnj })).processes[0]!.competence).toBe('civel');

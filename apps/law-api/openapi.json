@@ -21397,6 +21397,10 @@
                   "draftId": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "suggestion": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_]{3,60}$"
                   }
                 }
               }
@@ -21615,6 +21619,10 @@
                   "draftId": {
                     "type": "string",
                     "format": "uuid"
+                  },
+                  "suggestion": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_]{3,60}$"
                   }
                 }
               }
@@ -23681,6 +23689,10 @@
                       "act": {
                         "type": "string",
                         "maxLength": 120
+                      },
+                      "suggestion": {
+                        "type": "string",
+                        "maxLength": 60
                       },
                       "minimumPriority": {
                         "type": "string",
@@ -46704,7 +46716,8 @@
                     "prescription",
                     "chargedProcesses",
                     "lists",
-                    "offeredLists"
+                    "offeredLists",
+                    "suggestedTemplates"
                   ],
                   "properties": {
                     "code": {
@@ -46753,6 +46766,12 @@
                       }
                     },
                     "offeredLists": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "suggestedTemplates": {
                       "type": "array",
                       "items": {
                         "type": "string"

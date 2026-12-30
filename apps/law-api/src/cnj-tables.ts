@@ -1,9 +1,10 @@
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import { hasLawPermission } from './authorization.js';
-import { isValidCnjNumber, type LawProcessPreview } from '@fokus/contracts';
+import { isValidCnjNumber, type LawCompetenceCode, type LawProcessPreview } from '@fokus/contracts';
 import type { CourtConsultationService } from './court-consultations.js';
 import { lawContext } from './permission-gate.js';
+import { competenceForClass, unitActiveCompetences } from './process-competence.js';
 
 export type CnjTableKind = 'class' | 'subject' | 'movement';
 export type CnjTableItem = { code: number; name: string; parentCode: number | null; active: boolean; version: string | null };
@@ -80,6 +81,11 @@ export class CnjTableService {
       [kind, code]);
     const row = rows[0];
     return row ? { code: row.code, name: row.name, parentCode: row.parentCode, active: Boolean(row.active), version: row.version } : null;
+  }
+
+  /** A competência que um processo novo desta classe receberia na unidade; nula, a definir. */
+  async competenceOf(tenant: { organizationId: string; unitId: string }, classCode: number): Promise<LawCompetenceCode | null> {
+    return competenceForClass(this.pool, await unitActiveCompetences(this.pool, tenant), classCode);
   }
 
   /** Busca por parte do nome ou pelo código, para quem escolhe códigos no cadastro. Só itens ativos. */
@@ -215,13 +221,14 @@ export function registerCnjTableRoutes(app: FastifyInstance, service: CnjTableSe
       kind: { type: 'string', enum: ['class', 'subject', 'movement'] }, code: { type: 'string', pattern: '^\\d{1,10}$' } } } },
     config: { permission: 'authorized' },
   }, async (request, reply) => {
-    const { authorization } = lawContext(request);
+    const { authorization, session } = lawContext(request);
     if (!(hasLawPermission(authorization, 'process.read') || hasLawPermission(authorization, 'process.create'))) {
       return reply.code(403).send({ error: 'permission_denied' });
     }
     const item = await service.resolve(request.params.kind, Number(request.params.code));
     if (!item) return reply.code(404).send({ error: 'cnj_item_not_found' });
-    return { kind: request.params.kind, code: item.code, name: item.name, active: item.active };
+    return { kind: request.params.kind, code: item.code, name: item.name, active: item.active,
+      ...(request.params.kind === 'class' ? { competence: await service.competenceOf(session.tenant, item.code) } : {}) };
   });
 }
 

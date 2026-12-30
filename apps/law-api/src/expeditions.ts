@@ -424,12 +424,12 @@ export class ExpeditionService {
       await connection.beginTransaction();
       await this.requireActiveSpace(connection, session, spaceId);
       await connection.execute(`INSERT INTO law_expedition_templates
-        (organization_id, unit_id, space_id, template_id, name, current_version_number)
-        VALUES (?, ?, ?, ?, ?, 1)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, input.name]);
+        (organization_id, unit_id, space_id, template_id, name, current_version_number, suggestion_key)
+        VALUES (?, ?, ?, ?, ?, 1, ?)`, [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId, input.name, input.suggestion ?? null]);
       await this.insertTemplateVersion(connection, session, spaceId, templateId, 1, input.tasks, input.questions ?? [], input);
       await this.closeDraft(connection, session, spaceId, input.draftId);
       await this.audit(connection, session, 'work.expedition_template.published', 'expedition_template', templateId,
-        { version: 1, taskCount: input.tasks.length });
+        { version: 1, taskCount: input.tasks.length, ...(input.suggestion ? { suggestion: input.suggestion } : {}) });
       await connection.commit();
     } catch (error) { await connection.rollback(); throw error; }
     finally { connection.release(); }
@@ -481,8 +481,8 @@ export class ExpeditionService {
   async getTemplate(session: LawSession, spaceId: string, templateId: string, known?: readonly TaskModel[], db: Pick<Pool, 'execute'> | Pick<PoolConnection, 'execute'> = this.pool): Promise<LawExpeditionTemplate | null> {
     const models = known ?? await new TaskModelService(this.pool).list(session, spaceId, db);
     const [templates] = await db.execute<Array<RowDataPacket & {
-      id: string; name: string; status: 'active' | 'archived'; currentVersion: number;
-    }>>(`SELECT template_id AS id, name, status, current_version_number AS currentVersion
+      id: string; name: string; status: 'active' | 'archived'; currentVersion: number; suggestion: string | null;
+    }>>(`SELECT template_id AS id, name, status, current_version_number AS currentVersion, suggestion_key AS suggestion
       FROM law_expedition_templates WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND template_id = ? LIMIT 1`,
     [session.tenant.organizationId, session.tenant.unitId, spaceId, templateId]);
     const row = templates[0];
@@ -518,7 +518,7 @@ export class ExpeditionService {
       }), questions, ...(version.minimumPriority ? { minimumPriority: version.minimumPriority } : {}),
       ...(version.overdueDaysPerLevel ? { overdueDaysPerLevel: Number(version.overdueDaysPerLevel) } : {}) });
     }
-    return { id: row.id, name: row.name, status: row.status, currentVersion: Number(row.currentVersion), versions: resultVersions };
+    return { id: row.id, name: row.name, status: row.status, ...(row.suggestion ? { suggestion: row.suggestion } : {}), currentVersion: Number(row.currentVersion), versions: resultVersions };
   }
 
   async archiveOrDeleteTemplate(session: LawSession, spaceId: string, templateId: string, permanent: boolean): Promise<void> {

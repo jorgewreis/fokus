@@ -1315,3 +1315,28 @@ test('in a police inquiry the person is Investigado until the indictment is reco
   await expect(row).toContainText('Investigado');
   expect(calls.filter((call) => call.key.startsWith('PUT')).at(-1)?.body).toEqual({ indictedOn: null });
 });
+
+// Prioridades pela classe no cadastro novo (29/12/2026): em unidade com mais de uma competência, a classe diz qual será a do processo.
+test('offers only the priorities of the competence that the class suggests, and never sends one that left the list', async ({ page }) => {
+  const competence = (code: string) => ({ code, label: code, stage: 'available', status: 'active', since: null });
+  const calls = await mockApi(page, {
+    ...both,
+    'GET /processes': { status: 200, body: { processes: [] } },
+    'GET /unit/competences': { status: 200, body: { canManage: false, prescription: 'offered', competences: [competence('criminal'), competence('juizado_criminal')] } },
+    'GET /processes/preview': { status: 200, body: { available: true, found: false, source: null, class: null, subjects: [] } },
+    'GET /cnj-tables/class/278': { status: 200, body: { kind: 'class', code: 278, name: 'Termo circunstanciado', active: true, competence: 'juizado_criminal' } },
+    'POST /processes': { status: 201, body: { process: { cnj, confidentialityLevel: 0 }, reused: false } },
+    [`POST /processes/${cnj}/consultations`]: { status: 202 },
+  });
+  await page.goto('/processes/new');
+  await page.getByLabel('Número CNJ').fill(cnj);
+  const form = page.getByRole('form', { name: 'Cadastrar processo' });
+  await form.getByLabel('Violência doméstica').check();
+  await form.getByLabel('Idoso').check();
+  await form.getByLabel('Número da classe na tabela do CNJ').fill('278');
+  await form.getByRole('button', { name: 'Usar número' }).click();
+  await expect(form.getByLabel('Violência doméstica')).toHaveCount(0);
+  await expect(form.getByLabel('Idoso')).toBeChecked();
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'POST /processes')?.body).toEqual({ cnj, confidentialityLevel: 0, classCode: 278, legalPriorities: ['elderly'] });
+});
