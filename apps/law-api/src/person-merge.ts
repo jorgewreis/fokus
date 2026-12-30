@@ -456,8 +456,10 @@ export class PersonMergeService {
       for (const table of LIST_TABLES) for (const row of snapshot.lists[table]) await insertRow(connection, table, decodeRow(row));
 
       // 3. Processos: o vínculo que passou volta; o que era repetido é recriado, e o indiciamento herdado sai da que ficou.
-      for (const processId of snapshot.indictedProcesses ?? []) {
-        await connection.execute('UPDATE law_process_people SET indicted_on = NULL WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?', [...tenant, processId, survivorId]);
+      // Só sai a data que ela ainda tem como herdou: a que a unidade corrigiu depois da unificação fica.
+      for (const link of snapshot.processLinks.map((row) => decodeRow(row)).filter((row) => snapshot.indictedProcesses?.includes(String(row.process_id)))) {
+        await connection.execute('UPDATE law_process_people SET indicted_on = NULL WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ? AND indicted_on = ?',
+          [...tenant, link.process_id, survivorId, link.indicted_on]);
       }
       for (const encoded of snapshot.processLinks) {
         const link = decodeRow(encoded);

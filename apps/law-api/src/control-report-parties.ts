@@ -15,8 +15,9 @@ const address = (row: AddressRow) => [[row.street, row.number, row.complement, r
 export const PARTY_BREAK = '\n\n';
 /** O que falta no cadastro aparece como não informado, para a chefia notar na conferência. */
 export const partyText = (people: readonly Party[], role: string, indicted?: string): string => (people.length ? people.map((person) => [`${person.indicted && indicted ? indicted : role}: ${person.name}`, person.taxId ?? 'CPF não informado', person.phone ? `Telefone ${person.phone}` : 'Telefone não informado', person.address ?? 'Endereço não informado'].join('\n')).join(PARTY_BREAK) : 'Não vinculado ao processo');
-/** Quem são as pessoas, sem documento nem contatos. Só entra no resumo da relação, nunca no arquivo. */
-export const partyNames = (people: readonly Party[]): string => people.map((person) => `${person.id} ${person.name}`).join('\n');
+/** Quem são as pessoas, sem documento nem contatos, e quem já foi indiciada no inquérito, porque muda o nome mostrado. Só entra no resumo da relação, nunca no arquivo. */
+export const partyNames = (people: readonly Party[], _role?: string, indicted?: string): string =>
+  people.map((person) => `${person.id} ${person.name}${person.indicted && indicted ? ` ${indicted}` : ''}`).join('\n');
 
 /**
  * Réu e vítima de cada registro, na ordem dos registros. Se a pessoa do registro é ré ou vítima do processo, só ela entra naquela coluna: a relação não leva

@@ -265,6 +265,11 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
     expect(await indictedOf()).toEqual({ [twin]: today });
     await merges.undo(lead, merge.id);
     expect(await indictedOf()).toEqual({ [twin]: null, [ids['Ana Fictícia']!]: today });
+    // A data corrigida depois da unificação não se perde ao desfazer.
+    const again = await merges.merge(lead, twin, { absorbedId: ids['Ana Fictícia']!, reason: 'Cadastro repetido' });
+    await indict(twin, addCivilDays(today, -3));
+    await merges.undo(lead, again.id);
+    expect(await indictedOf()).toEqual({ [twin]: addCivilDays(today, -3), [ids['Ana Fictícia']!]: today });
     await links.unlink(lead, inquiry.id, twin);
     await processes.update(lead, 'lead', inquiry.cnj, { classCode: 283, className: 'Ordinário' });
     expect(await shown()).toMatchObject({ role: 'defendant', roleLabel: 'Réu' });
