@@ -115,6 +115,8 @@ type Snapshot = {
   /** Imputações e suspensões do prazo que passaram para a que fica. */
   charges?: string[];
   chargeSuspensions?: string[];
+  /** Profissões e etiquetas da absorvida, e as que a que fica ganhou; ausente nas unificações anteriores a elas. */
+  labels?: { all: string[]; added: string[] };
   survivorParent: { from: string | null; to: string | null } | null;
   /** Nível de sigilo da que fica antes/depois, se a absorvida for mais restrita. */
   survivorConfidentiality: { from: number; to: number } | null;
@@ -481,6 +483,18 @@ export class PersonMergeService {
       if (snapshot.custodies.length) moved.custodies = snapshot.custodies.length;
       if (snapshot.controlRecords.length) moved.controlRecords = snapshot.controlRecords.length;
 
+      const labelsOf = async (id: string) => (await connection.execute<Array<RowDataPacket & { id: string; kind: string }>>(`SELECT l.label_id AS id, b.kind AS kind
+        FROM law_person_label_links l JOIN law_person_labels b ON b.organization_id = l.organization_id AND b.unit_id = l.unit_id AND b.label_id = l.label_id
+        WHERE l.organization_id = ? AND l.unit_id = ? AND l.person_id = ?`, of(id)))[0];
+      const [ownLabels, theirLabels] = [await labelsOf(survivorId), await labelsOf(absorbedId)];
+      const newLabels = theirLabels.filter((label) => !ownLabels.some((own) => own.id === label.id));
+      for (const kind of ['profession', 'tag']) {
+        if ([...ownLabels, ...newLabels].filter((label) => label.kind === kind).length > LAW_PERSON_LIST_MAX) throw new PersonMergeConflictError('list_full');
+      }
+      snapshot.labels = { all: theirLabels.map((label) => label.id), added: newLabels.map((label) => label.id) };
+      for (const id of snapshot.labels.added) await insertRow(connection, 'law_person_label_links', { organization_id: tenant[0], unit_id: tenant[1], person_id: survivorId, label_id: id });
+      if (snapshot.labels.added.length) moved.labels = snapshot.labels.added.length;
+
       // 5. Sai a absorvida (as listas dela, em cascata) e entram na que fica os itens que ela não tinha.
       await connection.execute(`DELETE FROM law_people WHERE organization_id = ? AND unit_id = ? AND person_id = ?`, of(absorbedId));
       for (const plan of appendPlan) for (const row of plan.rows) await insertRow(connection, plan.table, row);
@@ -554,6 +568,12 @@ export class PersonMergeService {
       }
       await insertRow(connection, 'law_people', person);
       for (const table of LIST_TABLES) for (const row of snapshot.lists[table]) await insertRow(connection, table, decodeRow(row));
+      for (const id of snapshot.labels?.added ?? []) {
+        await connection.execute('DELETE FROM law_person_label_links WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND label_id = ?', [...tenant, survivorId, id]);
+      }
+      for (const id of snapshot.labels?.all ?? []) {
+        await insertRow(connection, 'law_person_label_links', { organization_id: tenant[0], unit_id: tenant[1], person_id: absorbedId, label_id: id }, true);
+      }
 
       // 3. Processos: o vínculo que passou volta; o que era repetido é recriado, e o indiciamento herdado sai da que ficou.
       // Só sai a data que ela ainda tem como herdou: a que a unidade corrigiu depois da unificação fica.

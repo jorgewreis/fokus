@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LawPersonDetail } from '@fokus/contracts';
 import {
-  checkEntry, draftOf, emptyEntries, ensurePrimary, formatPersonName, joinBirthplace, splitBirthplace, toRegistration, withEntry, withNature, withPrimary, type Draft,
+  checkEntry, draftOf, emptyEntries, ensurePrimary, formatPersonName, joinBirthplace, splitBirthplace, toRegistration, withEntry, withLabel, withNature, withPrimary, type Draft,
 } from './person-form-model';
 import {
   ageOn, calendarDate, formatCnpj, formatCpf, formatPhone, formatPostalCode, isCnpjValid, isCpfValid, phoneDigits,
@@ -216,6 +216,20 @@ describe('órgão superior no rascunho (REI-799)', () => {
     expect(toRegistration({ ...legal, parentId: 'dpm' }, '2026-12-10', false).body).toMatchObject({ parentId: 'dpm' });
     // Pessoa física nunca leva órgão superior.
     expect(toRegistration({ ...draftOf(null), fullName: 'Ana', parentId: 'dpm' }, '2026-12-10').body).not.toHaveProperty('parentId');
+  });
+
+  it('leva profissão só da pessoa física e etiquetas de ambas; na edição vão sempre, para a retirada valer', () => {
+    const ana = { ...draftOf(null), fullName: 'Ana', professions: ['Médico(a)'], tags: ['Plantão'] };
+    expect(toRegistration(ana, '2026-12-10').body).toMatchObject({ professions: ['Médico(a)'], tags: ['Plantão'] });
+    const plain = toRegistration({ ...draftOf(null), fullName: 'Ana' }, '2026-12-10').body;
+    expect(['professions' in plain, 'tags' in plain]).toEqual([false, false]);
+    expect(toRegistration({ ...draftOf(null), fullName: 'Ana' }, '2026-12-10', false).body).toMatchObject({ professions: [], tags: [] });
+    expect(toRegistration(legal, '2026-12-10', false).body).not.toHaveProperty('professions');
+    expect(withNature(ana, 'legal')).toMatchObject({ professions: [], tags: ['Plantão'] });
+    // A grafia já usada na unidade vale, e o repetido não entra.
+    expect(withLabel(['Plantão'], ' pericia ', ['Perícia'])).toEqual(['Plantão', 'Perícia']);
+    expect(withLabel(['Plantão'], 'PLANTAO', [])).toEqual(['Plantão']);
+    expect(withLabel([], '  ', [])).toEqual([]);
   });
 
   it('parte do órgão superior da ficha e o descarta ao trocar para pessoa física', () => {

@@ -109,19 +109,19 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
 }
 
 /** Exportação do que a lista mostra. CPF e CNPJ inteiros só vão se a pessoa pedir. */
-export function ExportDialog({ query, nature, onClose }: { query: string; nature: LawPersonNature | ''; onClose: () => void }) {
+export function ExportDialog({ query, nature, profession, tag, onClose }: { query: string; nature: LawPersonNature | ''; profession: string; tag: string; onClose: () => void }) {
   const [documents, setDocuments] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState<LawPeopleExport | null>(null);
   const taxId = lawTaxIdQuery(query);
-  const scope = [nature === 'natural' ? 'pessoas físicas' : nature === 'legal' ? 'pessoas jurídicas' : 'contatos', taxId ? 'com o CPF ou CNPJ buscado' : query ? `com “${query}” no nome` : ''].filter(Boolean).join(' ');
+  const scope = [nature === 'natural' ? 'pessoas físicas' : nature === 'legal' ? 'pessoas jurídicas' : 'contatos', taxId ? 'com o CPF ou CNPJ buscado' : query ? `com “${query}” no nome` : '', profession && `com a profissão “${profession}”`, tag && `com a etiqueta “${tag}”`].filter(Boolean).join(' ');
 
   async function run() {
     setBusy(true);
     setProblem(null);
     try {
-      const input: LawPeopleExportInput = { documents, ...(nature ? { nature } : {}), ...(taxId ? { taxId } : query ? { query } : {}) };
+      const input: LawPeopleExportInput = { documents, ...(nature ? { nature } : {}), ...(taxId ? { taxId } : query ? { query } : {}), ...(profession ? { profession } : {}), ...(tag ? { tag } : {}) };
       const result = await (await lawSend('POST', '/people/export', input)).json() as LawPeopleExport;
       download(result.content, `contatos-${todayInCourt()}.csv`);
       setDone(result);
@@ -136,7 +136,7 @@ export function ExportDialog({ query, nature, onClose }: { query: string; nature
     <Dialog className="task-panel people-dialog law-panel" aria-label="Exportar contatos" onDismiss={onClose} canDismiss={() => !busy}>
       <div className="people-dialog__state">
         <h2>Exportar contatos</h2>
-        <p>O arquivo terá {query || nature ? `só ${scope}` : 'todos os contatos da unidade'}, em CSV, com as mesmas colunas da importação.</p>
+        <p>O arquivo terá {query || nature || profession || tag ? `só ${scope}` : 'todos os contatos da unidade'}, em CSV, com as mesmas colunas da importação.</p>
         <Checkbox label="Incluir CPF e CNPJ completos" isChecked={documents} isDisabled={busy} onChange={(event) => setDocuments(event.target.checked)} />
         <p className="panel-note">O arquivo reúne dados pessoais: guarde-o em local seguro e apague-o depois do uso. A exportação fica registrada na auditoria.</p>
         {problem && <p className="panel-error" role="alert">{problem}</p>}

@@ -25,9 +25,9 @@ describe('contact import file (Jorge, 30/12/2026)', () => {
 
   it('builds the registration from the exported columns', () => {
     const { people, ignoredColumns } = read(`${LAW_PEOPLE_TRANSFER_COLUMNS.join(';')};Observação\n`
-      + 'Física;Ana Sintética;;529.982.247-25;;17/05/1990;Salvador/BA;(73) 99999-0000 | 73 3333-0000;+55 73 99999-0000;ana@exemplo.test;45650-000;Rua Sintética;10;;Centro;Ilhéus;ba;nada\n');
+      + 'Física;Ana Sintética;;529.982.247-25;;17/05/1990;Salvador/BA;Médico(a);Plantão | plantao;(73) 99999-0000 | 73 3333-0000;+55 73 99999-0000;ana@exemplo.test;45650-000;Rua Sintética;10;;Centro;Ilhéus;ba;nada\n');
     expect(ignoredColumns).toEqual(['Observação']);
-    expect(people[0]).toMatchObject({ line: 2, problems: [], registration: { nature: 'natural', fullName: 'Ana Sintética', birthDate: '1990-05-17', birthplace: 'Salvador/BA',
+    expect(people[0]).toMatchObject({ line: 2, problems: [], registration: { nature: 'natural', fullName: 'Ana Sintética', birthDate: '1990-05-17', birthplace: 'Salvador/BA', professions: ['Médico(a)'], tags: ['Plantão'],
       documents: [{ type: 'cpf', number: '52998224725' }], phones: [{ number: '73999990000' }, { number: '7333330000' }], whatsapps: [{ number: '73999990000' }],
       emails: [{ address: 'ana@exemplo.test' }], addresses: [{ street: 'Rua Sintética', number: '10', city: 'Ilhéus', state: 'BA', postalCode: '45650000' }] } });
     expect(people[0]!.registration.phones![0]!.provenance).toEqual({ source: 'other', informedBy: 'Importação de planilha', informedAt: today });

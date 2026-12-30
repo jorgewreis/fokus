@@ -10,8 +10,8 @@ import { lawQueryKey } from './law-query';
 export async function readPeoplePage(search: URLSearchParams, signal?: AbortSignal): Promise<LawPeopleListPage> {
   const taxId = lawTaxIdQuery(search.get('q') ?? '');
   if (!taxId) return lawGet(`/people?${search.toString()}`, isLawPeopleListPage, { signal });
-  const [nature, excludeSubtreeOf] = [search.get('nature'), search.get('excludeSubtreeOf')];
-  const response = await lawSend('POST', '/people/search', { taxId, ...(nature ? { nature } : {}), ...(excludeSubtreeOf ? { excludeSubtreeOf } : {}) });
+  const filters = ['nature', 'excludeSubtreeOf', 'profession', 'tag'].flatMap((key) => (search.get(key) ? [[key, search.get(key)]] : []));
+  const response = await lawSend('POST', '/people/search', { taxId, ...Object.fromEntries(filters) });
   const page: unknown = await response.json();
   if (!isLawPeopleListPage(page)) throw new LawApiError(502, 'unexpected_payload');
   return page;

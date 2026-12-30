@@ -6,10 +6,10 @@ Este manual descreve, em linguagem de cartório, o que cada tela do módulo Gest
 Mostra quantas pessoas estão cadastradas na unidade, quantas são físicas e jurídicas, quantas entraram nos últimos 30 dias e quantas pessoas distintas atuam em cada papel nos processos (réu, vítima, testemunhas, defensores, promotor de justiça, assistente de acusação e terceiro interessado). Quem lê o cadastro (`person.read`) vê o Painel. Não há indicadores além desses.
 
 ## Contatos
-Lista as pessoas da unidade em ordem alfabética, 200 por página, com filtro por natureza e busca por nome, nome fantasia, CPF ou CNPJ. O CPF e o CNPJ precisam estar completos, com ou sem pontuação; o número não vai ao endereço da página. Quem tem sigilo acima do perfil não aparece na busca por documento. Clicar no nome abre a ficha.
+Lista as pessoas da unidade em ordem alfabética, 200 por página, com filtros por natureza, profissão e etiqueta e busca por nome, nome fantasia, CPF ou CNPJ. O CPF e o CNPJ precisam estar completos, com ou sem pontuação; o número não vai ao endereço da página. Quem tem sigilo acima do perfil não aparece na busca por documento. Os filtros de profissão e de etiqueta aparecem quando a unidade já usa alguma. Clicar no nome abre a ficha.
 
 ### Importar
-Quem cadastra contatos (`person.manage`) envia uma planilha salva em CSV, com um contato por linha e até 500 por vez. **Baixar modelo** traz as colunas aceitas; só o nome é obrigatório. Vários telefones, WhatsApp ou e-mails na mesma célula são separados por `|`. Antes de gravar, o sistema confere cada linha:
+Quem cadastra contatos (`person.manage`) envia uma planilha salva em CSV, com um contato por linha e até 500 por vez. **Baixar modelo** traz as colunas aceitas; só o nome é obrigatório. Várias profissões, etiquetas, telefones, WhatsApp ou e-mails na mesma célula são separados por `|`. Antes de gravar, o sistema confere cada linha:
 - **pronta:** entra no cadastro;
 - **nome repetido:** só entra se alguém marcar **Cadastrar mesmo assim**;
 - **já está no cadastro**, pelo CPF ou CNPJ: fica de fora, e o cadastro existente não muda;
@@ -18,7 +18,7 @@ Quem cadastra contatos (`person.manage`) envia uma planilha salva em CSV, com um
 Endereços e contatos importados levam a procedência "Importação de planilha". Cada cadastro fica na Auditoria, e a importação também, com as quantidades.
 
 ### Exportar
-Gera um CSV com o que a lista mostra (nome buscado e natureza), nas mesmas colunas da importação. Exige a permissão de revelar documentos (`person.document.reveal`), por reunir dados de muitas pessoas. CPF e CNPJ completos só entram se forem pedidos. Pessoas com sigilo acima do perfil ficam de fora, com aviso. O arquivo leva até 5.000 contatos e só o primeiro endereço de cada um. Cada exportação fica na Auditoria, com a quantidade e se levou documentos.
+Gera um CSV com o que a lista mostra (busca e filtros), nas mesmas colunas da importação. Exige a permissão de revelar documentos (`person.document.reveal`), por reunir dados de muitas pessoas. CPF e CNPJ completos só entram se forem pedidos. Pessoas com sigilo acima do perfil ficam de fora, com aviso. O arquivo leva até 5.000 contatos e só o primeiro endereço de cada um. Cada exportação fica na Auditoria, com a quantidade e se levou documentos.
 
 ## Duplicados
 Reúne os pares de contatos parecidos da unidade: mesmo nome; mesmo primeiro e último nome com o mesmo nascimento; ou final de CPF ou CNPJ igual com o mesmo primeiro nome ou nascimento. Magistrada e chefia (`person.merge`) comparam as duas fichas e escolhem:
@@ -31,6 +31,8 @@ Nada é unificado sem a decisão de alguém.
 A ficha abre em janela, sem página própria. Quem só lê vê os dados sem edição; quem gerencia o cadastro (`person.manage`) edita.
 - **Natureza:** física ou jurídica, escolhida no cadastro e fixa depois.
 - **Documentos:** CPF, CNPJ, RG, CNH, passaporte, OAB e outro. Os dígitos de CPF e CNPJ são conferidos e só pode haver um de cada por pessoa. O número é guardado cifrado.
+- **Profissão:** só da pessoa física, até 10. O campo sugere as já usadas na unidade e aceita uma nova.
+- **Etiquetas:** até 10 por contato, de texto livre, para agrupar como a unidade quiser. Escrever de novo um nome já usado, sem acento ou em outra caixa, aproveita o existente. Um nome que ninguém mais usa sai das sugestões. Com sigilo acima do perfil, profissão e etiquetas ficam ocultas.
 - **Endereços:** vários por pessoa, sem consulta de CEP.
 - **Telefones:** cada telefone tem categoria (Celular ou Fixo) e um deles é o principal. O DDD precisa existir, e a categoria precisa combinar com o número (celular tem 9 dígitos e começa em 9; fixo tem 8 dígitos). Número estrangeiro é aceito com "+".
 - **Canais WhatsApp:** só registram o número de celular, com no máximo um principal. O sistema não envia mensagens por WhatsApp.
