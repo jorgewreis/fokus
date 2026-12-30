@@ -176,7 +176,8 @@ function People({ canManage, canDelete, canExport }: { canManage: boolean; canDe
           </div>
           {(canManage || canExport) && (
             <div className="processes-actions-group">
-              {canExport && <Button action="export" onClick={() => setTransfer('export')}>Exportar</Button>}
+              {/* O arquivo leva o que a tela mostra: enquanto a lista do filtro novo não chega, espera. */}
+              {canExport && <Button action="export" isDisabled={term !== query || pages.isPlaceholderData} onClick={() => setTransfer('export')}>Exportar</Button>}
               {canManage && <Button action="add" onClick={() => setTransfer('import')}>Importar</Button>}
               {canManage && <Button action="create" onClick={() => setTarget({ mode: 'create' })}>Cadastrar pessoa</Button>}
             </div>

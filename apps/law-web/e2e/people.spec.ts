@@ -854,6 +854,8 @@ test('exports what the list shows, with whole documents only when asked, to who 
   const calls = await mockApi(page, { ...exporter, ...reads, 'POST /people/export': { status: 200, body: { content: 'Nome\r\n', exported: 3, withheld: 1 } } });
   await page.goto('/pessoas/lista');
   await page.getByRole('searchbox', { name: 'Buscar por nome, CPF ou CNPJ' }).fill('sint');
+  // Enquanto a lista da busca nova não chega, não se exporta a que está na tela.
+  await expect(page.getByRole('button', { name: 'Exportar' })).toBeDisabled();
   await page.getByRole('button', { name: 'Exportar' }).click();
   const dialog = page.getByRole('dialog', { name: 'Exportar contatos' });
   await dialog.getByRole('checkbox', { name: 'Incluir CPF e CNPJ completos' }).check();
