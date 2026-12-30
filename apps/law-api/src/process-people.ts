@@ -184,7 +184,8 @@ export class ProcessPeopleService {
       [await unitToday(connection, session.tenant), ...scope, processId, personId]);
       if (!links[0]) throw new ProcessPersonLinkNotFoundError();
       previous = links[0].role as LawProcessPersonRole;
-      const matter = previous === role ? 'criminal' : await offeredMatter(connection, session.tenant, processId, role);
+      // O papel repetido passa, ainda que a matéria não o ofereça mais; a regra de idade usa sempre a matéria do processo.
+      const matter = previous === role ? await processMatter(connection, session.tenant, processId) : await offeredMatter(connection, session.tenant, processId, role);
       const age = links[0].age === null || links[0].age === undefined ? null : Number(links[0].age);
       if (matter === 'criminal' && role === 'defendant' && links[0].nature === 'natural' && age !== null && age < LAW_ADULT_AGE) {
         throw new ProcessDefendantUnderageError();
