@@ -1,5 +1,5 @@
 import type { LawSession } from '@fokus/auth';
-import { LAW_CLASS_COMPETENCES, LAW_COMPETENCE_CODES, LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, LAW_DEADLINE_RULES, LAW_LEGAL_PRIORITY_CODES, LAW_MODULE_MANIFEST, LAW_PROCESS_PERSON_ROLES, LAW_ROLE_CATALOG, lawCompetenceForClass, lawCompetenceOffers, lawProfileMayHold, lawRoleLabelsForClass, type LawRoleCode } from '@fokus/contracts';
+import { LAW_CLASS_COMPETENCES, LAW_COMPETENCE_CODES, LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, LAW_DEADLINE_RULES, LAW_LEGAL_PRIORITY_CODES, LAW_MODULE_MANIFEST, LAW_PROCESS_PERSON_ROLES, LAW_ROLE_CATALOG, lawCompetenceForClass, lawCompetenceOffers, lawProfileMayHold, lawRoleLabel, lawRoleLabelsForClass, type LawRoleCode } from '@fokus/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'mysql2/promise';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -47,7 +47,11 @@ describe('catálogo de competências', () => {
 describe('nome do papel pela classe', () => {
   const names = (chain: number[]) => { const labels = lawRoleLabelsForClass(chain); return [labels.defendant, labels.victim]; };
   it('cada classe chama a parte pelo nome dela, e sem classe conhecida valem os nomes comuns', () => {
-    expect(names([279, 277, 268])).toEqual(['Indiciado', 'Vítima']);
+    expect(names([279, 277, 268])).toEqual(['Investigado', 'Vítima']);
+    const inquiry = lawRoleLabelsForClass([279, 277, 268]);
+    expect([lawRoleLabel(inquiry, 'defendant', true), lawRoleLabel(inquiry, 'defendant', false), lawRoleLabel(inquiry, 'victim', true)]).toEqual(['Indiciado', 'Investigado', 'Vítima']);
+    // O indiciamento registrado não aparece na ação penal: ali a pessoa é ré.
+    expect(lawRoleLabel(lawRoleLabelsForClass([283, 281, 268]), 'defendant', true)).toBe('Réu');
     expect(names([280, 277, 268])).toEqual(['Flagranteado', 'Vítima']);
     expect(names([278, 277, 268])).toEqual(['Autor do fato', 'Vítima']);
     expect(names([1733, 277, 268])).toEqual(['Investigado', 'Vítima']);
@@ -55,7 +59,7 @@ describe('nome do papel pela classe', () => {
     expect(names([386, 385, 268])).toEqual(['Apenado', 'Vítima']);
     expect(names([283, 281, 268])).toEqual(['Réu', 'Vítima']);
     expect(names([])).toEqual(['Réu', 'Vítima']);
-    expect(Object.keys(lawRoleLabelsForClass([279])).sort()).toEqual([...LAW_PROCESS_PERSON_ROLES].sort());
+    expect(Object.keys(lawRoleLabelsForClass([280])).sort()).toEqual([...LAW_PROCESS_PERSON_ROLES].sort());
   });
 });
 

@@ -2,7 +2,7 @@ import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { PersonDocumentProtector } from './people.js';
 
 /** Réu e vítima mostrados na relação (Jorge, 27/12/2026): nome, CPF ou CNPJ, telefone principal e primeiro endereço do cadastro. */
-export type Party = { id: string; name: string; taxId: string | null; phone: string | null; address: string | null; level: number };
+export type Party = { id: string; name: string; taxId: string | null; phone: string | null; address: string | null; level: number; indicted?: boolean };
 export type RecordParties = { accused: Party[]; victim: Party[] };
 
 const BATCH = 1000;
@@ -14,9 +14,10 @@ const address = (row: AddressRow) => [[row.street, row.number, row.complement, r
 /** Separa uma pessoa da outra na célula. O PDF só divide o registro neste ponto. */
 export const PARTY_BREAK = '\n\n';
 /** O que falta no cadastro aparece como não informado, para a chefia notar na conferência. */
-export const partyText = (people: readonly Party[], role: string): string => (people.length ? people.map((person) => [`${role}: ${person.name}`, person.taxId ?? 'CPF não informado', person.phone ? `Telefone ${person.phone}` : 'Telefone não informado', person.address ?? 'Endereço não informado'].join('\n')).join(PARTY_BREAK) : 'Não vinculado ao processo');
-/** Quem são as pessoas, sem documento nem contatos. Só entra no resumo da relação, nunca no arquivo. */
-export const partyNames = (people: readonly Party[]): string => people.map((person) => `${person.id} ${person.name}`).join('\n');
+export const partyText = (people: readonly Party[], role: string, indicted?: string): string => (people.length ? people.map((person) => [`${person.indicted && indicted ? indicted : role}: ${person.name}`, person.taxId ?? 'CPF não informado', person.phone ? `Telefone ${person.phone}` : 'Telefone não informado', person.address ?? 'Endereço não informado'].join('\n')).join(PARTY_BREAK) : 'Não vinculado ao processo');
+/** Quem são as pessoas, sem documento nem contatos, e quem já foi indiciada no inquérito, porque muda o nome mostrado. Só entra no resumo da relação, nunca no arquivo. */
+export const partyNames = (people: readonly Party[], _role?: string, indicted?: string): string =>
+  people.map((person) => `${person.id} ${person.name}${person.indicted && indicted ? ` ${indicted}` : ''}`).join('\n');
 
 /**
  * Réu e vítima de cada registro, na ordem dos registros. Se a pessoa do registro é ré ou vítima do processo, só ela entra naquela coluna: a relação não leva
@@ -33,8 +34,8 @@ export async function partiesOf(db: Pool | PoolConnection, scope: readonly [stri
     }
     return rows;
   };
-  type Link = RowDataPacket & { processId: string; personId: string; role: 'defendant' | 'victim'; name: string; level: number };
-  const links = await inBatches<Link>([...new Set(records.map((record) => record.processId))], (marks) => `SELECT l.process_id AS processId, l.person_id AS personId, l.role_code AS role,
+  type Link = RowDataPacket & { processId: string; personId: string; role: 'defendant' | 'victim'; name: string; level: number; indicted: number };
+  const links = await inBatches<Link>([...new Set(records.map((record) => record.processId))], (marks) => `SELECT l.process_id AS processId, l.person_id AS personId, l.role_code AS role, l.indicted_on IS NOT NULL AS indicted,
       p.full_name AS name, p.confidentiality_level AS level FROM law_process_people AS l JOIN law_people AS p ON p.organization_id = l.organization_id AND p.unit_id = l.unit_id AND p.person_id = l.person_id
     WHERE l.organization_id = ? AND l.unit_id = ? AND l.process_id IN (${marks}) AND l.role_code IN ('defendant', 'victim') ORDER BY p.full_name, l.person_id`);
   const byProcess = new Map<string, Link[]>();
@@ -62,6 +63,6 @@ export async function partiesOf(db: Pool | PoolConnection, scope: readonly [stri
     const document = documentOf.get(id); const contact = phoneOf.get(id); const home = addressOf.get(id);
     return [id, { taxId: document ? taxId(protector.open(Buffer.from(document.cipher)).replace(/\D/g, '')) : null, phone: contact ? phone(contact.number) : null, address: home ? address(home) : null }] as const;
   }));
-  const party = (link: { personId: string; name: string; level: number }): Party => ({ id: link.personId, name: link.name, level: Number(link.level), ...view.get(link.personId)! });
+  const party = (link: Link): Party => ({ id: link.personId, name: link.name, level: Number(link.level), ...(Number(link.indicted) ? { indicted: true } : {}), ...view.get(link.personId)! });
   return chosen.map((item) => ({ accused: item.accused.map(party), victim: item.victim.map(party) }));
 }

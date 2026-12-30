@@ -44310,6 +44310,17 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "indictedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         }
                       }
@@ -44399,6 +44410,9 @@
                           "type": "string"
                         },
                         "interested_third_party": {
+                          "type": "string"
+                        },
+                        "indicted": {
                           "type": "string"
                         }
                       }
@@ -44558,6 +44572,17 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "indictedOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -44708,6 +44733,17 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "indictedOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -44745,6 +44781,164 @@
         "responses": {
           "200": {
             "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/people/{personId}/indictment": {
+      "put": {
+        "tags": [
+          "Pessoas"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "indictedOn"
+                ],
+                "properties": {
+                  "indictedOn": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "personId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "personId",
+                    "fullName",
+                    "nature",
+                    "role",
+                    "hasTaxId",
+                    "provisionalId",
+                    "createdAt"
+                  ],
+                  "properties": {
+                    "personId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "fullName": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    },
+                    "nature": {
+                      "type": "string",
+                      "enum": [
+                        "natural",
+                        "legal"
+                      ]
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "defendant",
+                        "victim",
+                        "defense_witness",
+                        "prosecution_witness",
+                        "public_defender",
+                        "defense_lawyer",
+                        "prosecutor",
+                        "private_prosecutor",
+                        "interested_third_party"
+                      ]
+                    },
+                    "hasTaxId": {
+                      "type": "boolean"
+                    },
+                    "provisionalId": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 80
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "detained": {
+                      "type": "boolean"
+                    },
+                    "custodySituation": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "detained",
+                            "released"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "indictedOn": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

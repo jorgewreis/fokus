@@ -1,6 +1,6 @@
 'use client';
 
-import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, type LawPersonListItem, type LawProcessPeople, type LawProcessPerson, type LawProcessPersonRole } from '@fokus/contracts';
+import { LAW_PROCESS_PERSON_ROLES, LAW_PROCESS_PERSON_ROLE_LABELS, lawRoleLabel, type LawPersonListItem, type LawProcessPeople, type LawProcessPerson, type LawProcessPersonRole, type LawRoleLabels } from '@fokus/contracts';
 import { DataTable, Dialog } from '@fokus/ui';
 import Link from 'next/link';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -8,6 +8,7 @@ import dynamic from 'next/dynamic';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey } from '../../lib/law-query';
+import { todayInCourt } from '../../lib/dates';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { FloatingMenu } from '../floating-menu';
 import { defendantIdentityLabel, searchResultLine } from './labels';
@@ -22,6 +23,8 @@ const failures: Record<string, string> = {
   person_not_found: 'A pessoa não existe mais no cadastro. Atualize a busca.',
   person_charged: 'Esta pessoa tem imputação em aberto. Encerre-a na aba Imputações antes de mudar o papel ou removê-la.',
   person_in_custody: 'Esta pessoa está presa por este processo. Registre o fim da prisão antes de mudar o papel ou removê-la.',
+  indictment_not_allowed: 'O indiciamento só cabe no inquérito policial, para quem está na posição de investigado. Atualize a página.',
+  indictment_in_future: 'A data do indiciamento não pode ser depois de hoje.',
   link_not_found: 'Esta pessoa não está mais vinculada ao processo. A lista foi atualizada.',
   module_not_in_plan: 'O adicional Réus não está ativo na assinatura da unidade.',
   permission_denied: 'Seu perfil não permite alterar as pessoas do processo.',
@@ -70,6 +73,7 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
   const [error, setError] = useState<string | null>(null);
   const [linking, setLinking] = useState(false);
   const [changing, setChanging] = useState<LawProcessPerson | null>(null);
+  const [indicting, setIndicting] = useState<LawProcessPerson | null>(null);
   const [custodyOf, setCustodyOf] = useState<string | null>(null);
 
   const query = useQuery(lawQuery<LawProcessPeople>(path));
@@ -87,7 +91,7 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
   const roles = LAW_PROCESS_PERSON_ROLES.filter((item) => item !== 'defendant' || defendantsEnabled);
   const people = view.status === 'ready' ? view.data.people : [];
   // O nome do papel vem da classe do processo: indiciado, flagranteado, requerido, réu.
-  const labels = (view.status === 'ready' && view.data.roleLabels) || LAW_PROCESS_PERSON_ROLE_LABELS;
+  const labels: Readonly<LawRoleLabels> = (view.status === 'ready' && view.data.roleLabels) || LAW_PROCESS_PERSON_ROLE_LABELS;
 
   const unlink = async (person: LawProcessPerson) => {
     setError(null);
@@ -106,7 +110,7 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
         <DataTable className="pd-table" rows={people} getRowId={(person) => person.personId} hidden={[...(canLink ? [] : ['actions']), ...(people.some((person) => person.role === 'defendant') ? [] : ['custody'])]}
           columns={[
             { id: 'person', header: 'Pessoa', className: 'pd-name', cell: (person) => person.fullName },
-            { id: 'role', header: 'Papel', className: 'pd-role', cell: (person) => labels[person.role] },
+            { id: 'role', header: 'Papel', className: 'pd-role', cell: (person) => lawRoleLabel(labels, person.role, Boolean(person.indictedOn)) },
             { id: 'custody', header: 'Situação', className: 'pd-custody', cell: (person) => (person.role !== 'defendant' ? null : (
               <button type="button" className="pd-custody__open" data-detained={person.detained || undefined} aria-label={`Situação prisional de ${person.fullName}: ${custodyText(person)}`}
                 onClick={() => { setError(null); setCustodyOf(person.personId); }}>{custodyText(person)}</button>
@@ -118,6 +122,7 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
                 {({ close }) => (
                   <ul>
                     <li><button type="button" role="menuitem" onClick={() => { close(); setError(null); setChanging(person); }}>Alterar papel</button></li>
+                    {labels.indicted && person.role === 'defendant' && <li><button type="button" role="menuitem" onClick={() => { close(); setError(null); setIndicting(person); }}>{person.indictedOn ? 'Alterar indiciamento' : 'Registrar indiciamento'}</button></li>}
                     <li><button type="button" role="menuitem" className="pd-danger" onClick={() => { close(); void unlink(person); }}>Remover do processo</button></li>
                   </ul>
                 )}
@@ -141,6 +146,10 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
         <LinkPersonDialog path={path} roles={roles} labels={labels} canRegister={canRegister}
           onClose={() => setLinking(false)} onLinked={async () => { setLinking(false); await load(); }} />
       )}
+      {indicting && (
+        <IndictmentDialog path={path} person={indicting}
+          onClose={() => setIndicting(null)} onChanged={async () => { setIndicting(null); await load(); }} />
+      )}
       {changing && (
         <ChangeRoleDialog path={path} person={changing} roles={roles} labels={labels}
           onClose={() => setChanging(null)} onChanged={async () => { setChanging(null); await load(); }} />
@@ -152,7 +161,7 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
 function LinkPersonDialog({ path, roles, labels, canRegister, onClose, onLinked }: {
   path: string;
   roles: LawProcessPersonRole[];
-  labels: Readonly<Record<LawProcessPersonRole, string>>;
+  labels: Readonly<LawRoleLabels>;
   canRegister: boolean;
   onClose: () => void;
   onLinked: () => Promise<void>;
@@ -236,7 +245,7 @@ function ChangeRoleDialog({ path, person, roles, labels, onClose, onChanged }: {
   path: string;
   person: LawProcessPerson;
   roles: LawProcessPersonRole[];
-  labels: Readonly<Record<LawProcessPersonRole, string>>;
+  labels: Readonly<LawRoleLabels>;
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
@@ -272,6 +281,45 @@ function ChangeRoleDialog({ path, person, roles, labels, onClose, onChanged }: {
         <div className="pd-modal-actions">
           <button type="button" className="fs-btn act-cancel" onClick={onClose}>Cancelar</button>
           <button type="submit" className="fs-btn act-confirm" disabled={saving}>Salvar</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** Indiciamento (Jorge, 29/12/2026): no inquérito a pessoa é investigada até a unidade registrar o ato do delegado, com a data dele. */
+function IndictmentDialog({ path, person, onClose, onChanged }: { path: string; person: LawProcessPerson; onClose: () => void; onChanged: () => Promise<void> }) {
+  const today = todayInCourt();
+  const [date, setDate] = useState(person.indictedOn ?? today);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const save = async (indictedOn: string | null) => {
+    if (saving) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await lawSend('PUT', `${path}/${encodeURIComponent(person.personId)}/indictment`, { indictedOn });
+      await onChanged();
+    } catch (failure) {
+      setError(failureText(failure, 'Não foi possível salvar o indiciamento.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const title = person.indictedOn ? 'Alterar indiciamento' : 'Registrar indiciamento';
+  return (
+    <Modal title={title} onClose={onClose}>
+      <form className="pd-modal-form" aria-label={title} onSubmit={(event) => { event.preventDefault(); void save(date); }}>
+        <p className="pd-current">{person.fullName}</p>
+        <label>Data do indiciamento
+          <input type="date" required autoFocus max={today} value={date} onChange={(event) => setDate(event.target.value)} />
+        </label>
+        <p className="pd-help">Use a data do ato do delegado. Até o registro, a pessoa aparece como Investigado.</p>
+        {error && <p className="pd-error" role="alert">{error}</p>}
+        <div className="pd-modal-actions">
+          {person.indictedOn && <button type="button" className="fs-btn act-clear" disabled={saving} onClick={() => void save(null)}>Retirar indiciamento</button>}
+          <button type="button" className="fs-btn act-cancel" onClick={onClose}>Cancelar</button>
+          <button type="submit" className="fs-btn act-confirm" disabled={saving || !date}>Salvar</button>
         </div>
       </form>
     </Modal>

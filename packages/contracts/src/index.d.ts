@@ -827,8 +827,11 @@ export declare const lawProcessHistoryEventSchema: Record<string, unknown>;
 export declare const lawProcessHistorySchema: Record<string, unknown>;
 export declare const LAW_PROCESS_PERSON_ROLES: readonly LawProcessPersonRole[];
 export declare const LAW_PROCESS_PERSON_ROLE_LABELS: Readonly<Record<LawProcessPersonRole, string>>;
-export declare const LAW_CLASS_ROLE_LABELS: Readonly<Record<number, Readonly<Partial<Record<LawProcessPersonRole, string>>>>>;
-export declare function lawRoleLabelsForClass(chain: readonly number[]): Record<LawProcessPersonRole, string>;
+/** Nome de cada papel; `indicted` só existe na classe em que cabe registrar o indiciamento. */
+export type LawRoleLabels = Record<LawProcessPersonRole, string> & { indicted?: string };
+export declare const LAW_CLASS_ROLE_LABELS: Readonly<Record<number, Readonly<Partial<LawRoleLabels>>>>;
+export declare function lawRoleLabelsForClass(chain: readonly number[]): LawRoleLabels;
+export declare function lawRoleLabel(labels: Readonly<LawRoleLabels>, role: LawProcessPersonRole, indicted: boolean): string;
 export type LawProcessPersonRole = 'defendant' | 'victim' | 'defense_witness' | 'prosecution_witness' | 'public_defender'
   | 'defense_lawyer' | 'prosecutor' | 'private_prosecutor' | 'interested_third_party';
 export interface LawProcessPersonLink { personId: string; role: LawProcessPersonRole; provisionalId?: string | null }
@@ -846,13 +849,15 @@ export interface LawProcessPerson {
   detained?: boolean;
   /** Situação do réu neste processo; nula para os demais papéis. */
   custodySituation?: LawCustodySituation | null;
+  /** Dia do indiciamento, quando registrado; ausente na resposta de uma versão anterior. */
+  indictedOn?: string | null;
 }
 export interface LawProcessPeople {
   people: LawProcessPerson[];
   formerDefendants: LawProcessDefendant[];
   defendantsEnabled: boolean;
   /** Nome de cada papel neste processo, pela classe; ausente na resposta de uma versão anterior. */
-  roleLabels?: Record<LawProcessPersonRole, string>;
+  roleLabels?: LawRoleLabels;
 }
 export declare const lawProcessPersonLinkSchema: Record<string, unknown>;
 export declare const lawProcessPersonSchema: Record<string, unknown>;

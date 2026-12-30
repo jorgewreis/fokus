@@ -1,8 +1,7 @@
-import { lawRoleLabelsForClass, type LawProcessPersonRole } from '@fokus/contracts';
+import { lawRoleLabelsForClass, type LawRoleLabels } from '@fokus/contracts';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 
 type Queryable = Pick<Pool, 'execute'>;
-export type RoleLabels = Record<LawProcessPersonRole, string>;
 
 /** A classe e as superiores, da cópia local da tabela do CNJ. O limite de níveis evita laço em dado corrompido. */
 export async function classChain(db: Queryable, classCode: number | null | undefined): Promise<number[]> {
@@ -16,9 +15,9 @@ export async function classChain(db: Queryable, classCode: number | null | undef
 }
 
 /** Nome dos papéis por processo, pela classe de cada um. Cada classe é lida uma vez, ainda que se repita na lista. */
-export async function roleLabelsOf(db: Queryable, tenant: { organizationId: string; unitId: string }, processIds: readonly string[]): Promise<Map<string, RoleLabels>> {
-  const byClass = new Map<number | null, RoleLabels>();
-  const labels = new Map<string, RoleLabels>();
+export async function roleLabelsOf(db: Queryable, tenant: { organizationId: string; unitId: string }, processIds: readonly string[]): Promise<Map<string, LawRoleLabels>> {
+  const byClass = new Map<number | null, LawRoleLabels>();
+  const labels = new Map<string, LawRoleLabels>();
   const ids = [...new Set(processIds)];
   for (let start = 0; start < ids.length; start += 1000) {
     const batch = ids.slice(start, start + 1000);
