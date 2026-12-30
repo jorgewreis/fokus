@@ -248,3 +248,40 @@ test('sem a competência, quem tem imputação segue com ela, e quem não tem n�
   await expect(page.getByRole('tab', { name: /Pessoas/ })).toBeVisible();
   await expect(page.getByRole('tab', { name: /Imputações/ })).toHaveCount(0);
 });
+
+// Competência do processo (29/12/2026): só aparece quando a unidade usa mais de uma.
+test('com duas competências, a ficha mostra a do processo e a unidade a corrige; a prescrição e as prioridades seguem a escolha', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const entry = (code: string, label: string) => ({ code, label, stage: 'available', status: 'active', since: null });
+  const unit = (competences: object[]) => ({ 'GET /unit/competences': { status: 200, body: { competences, canManage: false, prescription: 'offered' } } });
+  let competence: string | null = null;
+  const body = () => ({ id: 'p7', cnj: cnj(7), className: null, confidentialityLevel: 0, legalPriorities: [], subjects: [], subjectCodes: [], competence });
+  const answers: Replies = { ...replies(), ...unit([entry('criminal', 'Vara Criminal'), entry('civel', 'Vara Cível')]),
+    'GET /processes': () => ({ status: 200, body: { processes: [{ ...items[6], competence }], total: 1, page: 1, pageSize: 50 } }),
+    [`GET ${path(7)}`]: () => ({ status: 200, body: body() }), [`GET ${path(7)}/charges`]: { status: 200, body: { defendants: [] } },
+    [`PATCH ${path(7)}`]: () => { competence = 'civel'; return { status: 200, body: body() }; } };
+  const calls = await mockApi(page, answers);
+  await page.goto(`/processos/${cnj(7)}`);
+  const row = page.locator('.pd-row', { hasText: 'Competência' });
+  await expect(row).toContainText('A definir');
+  await expect(page.getByRole('tab', { name: /Imputações/ })).toBeVisible();
+  await row.getByRole('button', { name: 'Editar competência' }).click();
+  await expect(row.getByRole('button', { name: 'Salvar' })).toBeDisabled();
+  await row.getByLabel('Competência do processo').selectOption('civel');
+  await expect(row).toContainText('não altera as expedições');
+  await row.getByRole('button', { name: 'Salvar' }).click();
+  await expect(row).toContainText('Vara Cível');
+  expect(calls.find((call) => call.key.startsWith('PATCH'))?.body).toEqual({ competence: 'civel' });
+  await page.reload();
+  await expect(row).toContainText('Vara Cível');
+  await expect(page.getByRole('tab', { name: /Imputações/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Editar prioridades' }).click();
+  const options = await page.getByLabel('Prioridade legal').locator('option').allTextContents();
+  expect(options).toContain('Idoso');
+  expect(options).not.toContain('Violência doméstica');
+  competence = 'criminal';
+  await mockApi(page, { ...answers, ...unit([entry('criminal', 'Vara Criminal')]) });
+  await page.reload();
+  await expect(page.locator('.pd-row', { hasText: 'Classe' })).toBeVisible();
+  await expect(row).toHaveCount(0);
+});

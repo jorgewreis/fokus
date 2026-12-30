@@ -33717,6 +33717,19 @@
                         "detained_elsewhere"
                       ]
                     }
+                  },
+                  "competence": {
+                    "type": "string",
+                    "enum": [
+                      "criminal",
+                      "juizado_criminal",
+                      "juizado_civel",
+                      "civel",
+                      "familia",
+                      "fazenda_publica",
+                      "juizado_fazenda",
+                      "infancia"
+                    ]
                   }
                 }
               }
@@ -33754,6 +33767,26 @@
                         "createdAt"
                       ],
                       "properties": {
+                        "competence": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "criminal",
+                                "juizado_criminal",
+                                "juizado_civel",
+                                "civel",
+                                "familia",
+                                "fazenda_publica",
+                                "juizado_fazenda",
+                                "infancia"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "organizationId": {
                           "type": "string",
                           "minLength": 1,
@@ -33922,6 +33955,26 @@
                         "createdAt"
                       ],
                       "properties": {
+                        "competence": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "criminal",
+                                "juizado_criminal",
+                                "juizado_civel",
+                                "civel",
+                                "familia",
+                                "fazenda_publica",
+                                "juizado_fazenda",
+                                "infancia"
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "organizationId": {
                           "type": "string",
                           "minLength": 1,
@@ -34248,6 +34301,26 @@
                           "createdAt"
                         ],
                         "properties": {
+                          "competence": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "criminal",
+                                  "juizado_criminal",
+                                  "juizado_civel",
+                                  "civel",
+                                  "familia",
+                                  "fazenda_publica",
+                                  "juizado_fazenda",
+                                  "infancia"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "id": {
                             "type": "string",
                             "minLength": 1,
@@ -35294,6 +35367,19 @@
                         "detained_elsewhere"
                       ]
                     }
+                  },
+                  "competence": {
+                    "type": "string",
+                    "enum": [
+                      "criminal",
+                      "juizado_criminal",
+                      "juizado_civel",
+                      "civel",
+                      "familia",
+                      "fazenda_publica",
+                      "juizado_fazenda",
+                      "infancia"
+                    ]
                   }
                 }
               }
@@ -35335,6 +35421,26 @@
                     "createdAt"
                   ],
                   "properties": {
+                    "competence": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "criminal",
+                            "juizado_criminal",
+                            "juizado_civel",
+                            "civel",
+                            "familia",
+                            "fazenda_publica",
+                            "juizado_fazenda",
+                            "infancia"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "organizationId": {
                       "type": "string",
                       "minLength": 1,
@@ -35506,6 +35612,26 @@
                     "createdAt"
                   ],
                   "properties": {
+                    "competence": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "criminal",
+                            "juizado_criminal",
+                            "juizado_civel",
+                            "civel",
+                            "familia",
+                            "fazenda_publica",
+                            "juizado_fazenda",
+                            "infancia"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "organizationId": {
                       "type": "string",
                       "minLength": 1,

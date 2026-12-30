@@ -493,6 +493,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
               className: process.className,
               subjects: process.subjects,
               confidentialityLevel: process.confidentialityLevel,
+              competence: process.competence,
             }));
             reload();
           }}

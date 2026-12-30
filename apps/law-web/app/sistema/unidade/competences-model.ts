@@ -10,13 +10,14 @@ export function competenceState(item: LawUnitCompetence): string {
 }
 
 /** O que muda e o que não muda, em frases curtas, para quem vai confirmar. */
-export function impactLines(impact: LawCompetenceImpact): string[] {
+export function impactLines(impact: LawCompetenceImpact, first = false): string[] {
   const offered = joined(impact.offeredLists);
   if (impact.action === 'import') {
     return [
       impact.prescription === 'offered' ? 'A aba Imputações e o controle de prescrição passam a valer para todos os processos.' : '',
       offered ? `Modelos de lista que voltam a ser oferecidos: ${offered}.` : '',
-      'Nada do que a unidade já tem é alterado.',
+      first ? 'Os processos sem competência definida passam a ter esta.' : '',
+      first ? 'Nada mais do que a unidade já tem é alterado.' : 'Nada do que a unidade já tem é alterado.',
     ].filter(Boolean);
   }
   const kept = impact.chargedProcesses === null ? 'Processo que já tem imputação registrada continua acompanhado'

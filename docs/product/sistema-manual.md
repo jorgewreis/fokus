@@ -33,7 +33,7 @@ Os módulos são os mesmos para todas as varas; cada competência acrescenta o q
 
 A administração, a chefia e a magistrada (permissão **Importar e remover competências**, que não pode ser dada a outro perfil) importam e removem quando quiserem. Antes de confirmar, a tela mostra o que muda e o que fica. A quantidade de processos aparece só para quem lê todos os graus de sigilo. Cada mudança vai para a Auditoria.
 
-**Remover não apaga nem arquiva nada.** Expedições, documentos, numeração, histórico e listas da unidade continuam como estão. O processo que já tem imputação segue com a prescrição acompanhada e pode receber outras; o que não tem deixa de receber. Importar de novo devolve tudo. A unidade nova começa sem competência e usa só o que é comum a todas até importar a sua.
+**Remover não apaga nem arquiva nada.** Expedições, documentos, numeração, histórico e listas da unidade continuam como estão. O processo que já tem imputação segue com a prescrição acompanhada e pode receber outras; o que não tem deixa de receber. Importar de novo devolve tudo. A unidade nova começa sem competência e usa só o que é comum a todas até importar a sua; a primeira importada passa a valer para os processos já cadastrados sem nenhuma.
 
 ## Assinatura
 Mostra o plano, a situação, a validade e os módulos contratados, em consulta. Só o administrador vê esta tela. Há aviso quando faltam 30 dias ou menos. A contratação e a troca de plano são feitas no portal ("Gerenciar no portal").

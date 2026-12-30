@@ -4,7 +4,7 @@ import type { LawProcess, LawProcessListItem } from '@fokus/contracts';
 import { useSearchParams } from 'next/navigation';
 import { useCallback, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { useLawSession } from '../session-context';
-import { useUnitCompetences } from '../../lib/unit-competences';
+import { processPrescription, useUnitCompetences } from '../../lib/unit-competences';
 import { processPanelsFor, type ProcessPanel } from './process-panel-registry';
 // Os painéis do núcleo se registram ao importar; os de outros módulos, nos próprios arquivos.
 import './process-panels';
@@ -29,7 +29,7 @@ export function ProcessDetailBody({
   const base = useId();
   const { authorization } = useLawSession();
   const permissions = authorization?.permissions;
-  const prescription = useUnitCompetences(permissions?.includes('process.read'))?.prescription;
+  const prescription = processPrescription(useUnitCompetences(permissions?.includes('process.read')), item);
   const panels = useMemo(() => processPanelsFor(item, permissions ?? [], prescription), [item, permissions, prescription]);
   const [chosen, setChosen] = useState<string | null>(useSearchParams().get('aba'));
   const tab = panels.some((panel) => panel.id === chosen) ? chosen! : panels[0]?.id ?? null;

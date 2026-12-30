@@ -202,6 +202,9 @@ export const lawStandaloneTaskRegistrationSchema = {
 
 const canonicalCnjPattern = '^\\d{7}-\\d{2}\\.\\d{4}\\.\\d\\.\\d{2}\\.\\d{4}$';
 
+/** Códigos de `LAW_COMPETENCES`, aqui em cima porque os esquemas do processo já os usam. */
+export const LAW_COMPETENCE_CODES = Object.freeze(['criminal', 'juizado_criminal', 'juizado_civel', 'civel', 'familia', 'fazenda_publica', 'juizado_fazenda', 'infancia']);
+
 export const lawProcessRegistrationSchema = {
   type: 'object',
   additionalProperties: false,
@@ -225,6 +228,8 @@ export const lawProcessRegistrationSchema = {
       type: 'array', maxItems: LAW_LEGAL_PRIORITY_CODES.length, uniqueItems: true,
       items: { type: 'string', enum: LAW_LEGAL_PRIORITY_CODES },
     },
+    /** Competência do processo. Ausente, o servidor decide: a única da unidade ou a sugerida pela classe. */
+    competence: { type: 'string', enum: LAW_COMPETENCE_CODES },
   },
 };
 
@@ -240,6 +245,7 @@ export const lawProcessUpdateSchema = {
     classCode: lawProcessRegistrationSchema.properties.classCode,
     subjectCodes: lawProcessRegistrationSchema.properties.subjectCodes,
     legalPriorities: lawProcessRegistrationSchema.properties.legalPriorities,
+    competence: lawProcessRegistrationSchema.properties.competence,
   },
 };
 
@@ -249,6 +255,8 @@ export const lawProcessSchema = {
   required: ['organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
     'classCode', 'subjectCodes', 'legalPriorities', 'createdAt'],
   properties: {
+    /** Nula enquanto ninguém a definiu; ausente na resposta de uma versão anterior. */
+    competence: { anyOf: [{ type: 'string', enum: LAW_COMPETENCE_CODES }, { type: 'null' }] },
     organizationId: { type: 'string', minLength: 1, maxLength: 64 },
     unitId: { type: 'string', minLength: 1, maxLength: 64 },
     id: { type: 'string', minLength: 1, maxLength: 64 },
@@ -558,6 +566,8 @@ export const lawProcessListItemSchema = {
   type: 'object', additionalProperties: false,
   required: ['id', 'cnj', 'className', 'confidentialityLevel', 'lastConsultedAt', 'lastConsultedSource', 'hasNews', 'situation', 'situationEditable', 'subjects', 'createdAt'],
   properties: {
+    /** Competência do processo; nula enquanto não definida. */
+    competence: { anyOf: [{ type: 'string', enum: LAW_COMPETENCE_CODES }, { type: 'null' }] },
     id: { type: 'string', minLength: 1, maxLength: 64 },
     cnj: { type: 'string', pattern: canonicalCnjPattern },
     situation: { anyOf: [{ type: 'null' }, {
@@ -1144,11 +1154,14 @@ const isProcessLegalPriority = (value) => isRecord(value)
   && LAW_LEGAL_PRIORITY_CODES.includes(value.code)
   && Number.isInteger(value.weight) && value.weight >= 0 && value.weight <= 65535;
 
+const isOptionalCompetence = (value) => value === undefined || LAW_COMPETENCE_CODES.includes(value);
+
 export function isLawProcessRegistration(value) {
   return isRecord(value)
     && Object.keys(value).every((key) => [
-      'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes',
+      'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes', 'competence',
     ].includes(key))
+    && isOptionalCompetence(value.competence)
     && (value.classCode === undefined || value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
     && (value.subjectCodes === undefined || Array.isArray(value.subjectCodes) && value.subjectCodes.length <= LAW_PROCESS_MAX_SUBJECTS
       && new Set(value.subjectCodes).size === value.subjectCodes.length
@@ -1164,13 +1177,14 @@ export function isLawProcessRegistration(value) {
 }
 
 const processUpdateKeys = [
-  'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes',
+  'confidentialityLevel', 'className', 'subjects', 'legalPriorities', 'classCode', 'subjectCodes', 'competence',
 ];
 
 export function isLawProcessUpdate(value) {
   return isRecord(value)
     && Object.keys(value).length >= 1
     && Object.keys(value).every((key) => processUpdateKeys.includes(key))
+    && isOptionalCompetence(value.competence)
     && (value.classCode === undefined || value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
     && (value.subjectCodes === undefined || Array.isArray(value.subjectCodes) && value.subjectCodes.length <= LAW_PROCESS_MAX_SUBJECTS
       && new Set(value.subjectCodes).size === value.subjectCodes.length
@@ -1187,8 +1201,9 @@ export function isLawProcess(value) {
   return isRecord(value)
     && Object.keys(value).every((key) => [
       'organizationId', 'unitId', 'id', 'cnj', 'defendantName', 'confidentialityLevel', 'className', 'subjects',
-      'classCode', 'subjectCodes', 'legalPriorities', 'lockedLegalPriorities', 'createdAt',
+      'classCode', 'subjectCodes', 'legalPriorities', 'lockedLegalPriorities', 'createdAt', 'competence',
     ].includes(key))
+    && (value.competence === null || isOptionalCompetence(value.competence))
     && (value.lockedLegalPriorities === undefined || isLegalPriorityCodes(value.lockedLegalPriorities))
     && (value.classCode === null || Number.isSafeInteger(value.classCode) && value.classCode >= 0)
     && Array.isArray(value.subjectCodes) && value.subjectCodes.length === value.subjects.length
@@ -2337,6 +2352,51 @@ export const LAW_COMPETENCES = Object.freeze([
 export function lawCompetenceOffers(kind, item, active, competences = LAW_COMPETENCES) {
   const owners = competences.filter((entry) => entry[kind].includes(item));
   return owners.length === 0 || owners.some((entry) => active.includes(entry.code));
+}
+
+/**
+ * Competência sugerida pela classe do processo, na tabela unificada do CNJ. Vale o código mais próximo da classe, subindo pelas classes
+ * superiores, e cada um traz as competências em ordem de preferência. Códigos conferidos em 29/12/2026 nas tabelas publicadas pelo TJDFT e
+ * pelo TJMG. É sugestão: a unidade pode corrigir no processo.
+ */
+export const LAW_CLASS_COMPETENCES = Object.freeze({
+  268: Object.freeze(['criminal']), // Processo criminal
+  278: Object.freeze(['juizado_criminal', 'criminal']), // Termo circunstanciado
+  10944: Object.freeze(['juizado_criminal', 'criminal']), // Ação penal, procedimento sumaríssimo
+  547: Object.freeze(['infancia']), // Juizados da Infância e da Juventude
+  2: Object.freeze(['civel']), // Processo cível e do trabalho
+  436: Object.freeze(['juizado_civel']), // Procedimento do Juizado Especial Cível
+  14695: Object.freeze(['juizado_fazenda']), // Procedimento do Juizado Especial da Fazenda Pública
+  1116: Object.freeze(['fazenda_publica', 'civel']), // Execução fiscal
+  1118: Object.freeze(['fazenda_publica', 'civel']), // Embargos à execução fiscal
+  12078: Object.freeze(['fazenda_publica', 'juizado_fazenda', 'civel']), // Cumprimento de sentença contra a Fazenda Pública
+  12079: Object.freeze(['fazenda_publica', 'juizado_fazenda', 'civel']), // Execução de título extrajudicial contra a Fazenda Pública
+  58: Object.freeze(['familia', 'civel']), // Interdição
+  61: Object.freeze(['familia', 'civel']), // Tutela e curatela, nomeação
+  1122: Object.freeze(['familia', 'civel']), // Tutela e curatela, remoção e dispensa
+  60: Object.freeze(['familia', 'civel']), // Separação consensual
+  141: Object.freeze(['familia', 'civel']), // Separação litigiosa
+  87: Object.freeze(['familia', 'civel']), // Conversão de separação em divórcio
+  98: Object.freeze(['familia', 'civel']), // Divórcio consensual
+  99: Object.freeze(['familia', 'civel']), // Divórcio litigioso
+  69: Object.freeze(['familia', 'civel']), // Alimentos, Lei 5.478/1968
+  1112: Object.freeze(['familia', 'civel']), // Execução de alimentos
+  123: Object.freeze(['familia', 'civel']), // Averiguação de paternidade
+});
+
+/**
+ * `chain` é a classe seguida das superiores. Com uma só competência em uso, é ela, qualquer que seja a classe. Com mais de uma, a
+ * preferida da classe entre as que a unidade usa; nula quando a classe não diz.
+ */
+export function lawCompetenceForClass(chain, active) {
+  if (active.length <= 1) return active[0] ?? null;
+  const code = chain.find((entry) => entry in LAW_CLASS_COMPETENCES);
+  return (code === undefined ? undefined : LAW_CLASS_COMPETENCES[code].find((entry) => active.includes(entry))) ?? null;
+}
+
+/** O mesmo que `lawCompetenceOffers`, para um processo: vale a competência dele; sem ela, as da unidade. */
+export function lawProcessOffers(kind, item, competence, active) {
+  return lawCompetenceOffers(kind, item, competence ? active.filter((entry) => entry === competence) : active);
 }
 
 export const LAW_UNIT_COMPETENCE_STATUSES = Object.freeze(['active', 'removed', 'never']);

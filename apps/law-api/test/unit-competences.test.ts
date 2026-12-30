@@ -1,5 +1,5 @@
 import type { LawSession } from '@fokus/auth';
-import { LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, LAW_DEADLINE_RULES, LAW_LEGAL_PRIORITY_CODES, LAW_MODULE_MANIFEST, LAW_PROCESS_PERSON_ROLES, LAW_ROLE_CATALOG, lawCompetenceOffers, lawProfileMayHold, type LawRoleCode } from '@fokus/contracts';
+import { LAW_CLASS_COMPETENCES, LAW_COMPETENCE_CODES, LAW_COMPETENCES, LAW_CONTROL_LIST_TEMPLATES, LAW_DEADLINE_RULES, LAW_LEGAL_PRIORITY_CODES, LAW_MODULE_MANIFEST, LAW_PROCESS_PERSON_ROLES, LAW_ROLE_CATALOG, lawCompetenceForClass, lawCompetenceOffers, lawProfileMayHold, type LawRoleCode } from '@fokus/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool } from 'mysql2/promise';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -41,6 +41,23 @@ describe('catálogo de competências', () => {
     for (const kind of ['features', 'controlLists', 'processRoles', 'legalPriorities'] as const) {
       for (const item of LAW_COMPETENCES.flatMap((entry) => [...entry[kind]])) expect(lawCompetenceOffers(kind, item, ['criminal']), item).toBe(true);
     }
+  });
+});
+
+describe('competência sugerida pela classe', () => {
+  it('o catálogo e a lista de códigos são os mesmos, e toda sugestão existe', () => {
+    expect(LAW_COMPETENCES.map((entry) => entry.code)).toEqual([...LAW_COMPETENCE_CODES]);
+    for (const codes of Object.values(LAW_CLASS_COMPETENCES)) for (const code of codes) expect(LAW_COMPETENCE_CODES).toContain(code);
+  });
+
+  it('uma só competência dispensa a classe; com mais de uma, vale a classe mais próxima', () => {
+    expect(lawCompetenceForClass([2], ['criminal'])).toBe('criminal');
+    expect(lawCompetenceForClass([10944, 281, 268], ['criminal', 'juizado_criminal'])).toBe('juizado_criminal');
+    expect(lawCompetenceForClass([283, 281, 268], ['criminal', 'juizado_criminal'])).toBe('criminal');
+    expect(lawCompetenceForClass([99, 62, 2], ['civel', 'familia'])).toBe('familia');
+    expect(lawCompetenceForClass([99, 62, 2], ['civel', 'criminal'])).toBe('civel');
+    expect(lawCompetenceForClass([5], ['civel', 'criminal'])).toBeNull();
+    expect(lawCompetenceForClass([268], [])).toBeNull();
   });
 });
 

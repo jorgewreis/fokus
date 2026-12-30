@@ -246,6 +246,8 @@ export interface LawProcess {
   legalPriorities: LawProcessLegalPriority[];
   /** Prioridades impostas pelo cadastro (vítima menor de 18 anos): aparecem marcadas e não podem ser removidas. */
   lockedLegalPriorities?: LawLegalPriorityCode[];
+  /** Nula enquanto ninguém a definiu; ausente na resposta de uma versão anterior. */
+  competence?: LawCompetenceCode | null;
   createdAt: string;
 }
 
@@ -260,6 +262,7 @@ export interface LawProcessRegistration {
   /** Assuntos pelo número da tabela unificada do CNJ. */
   subjectCodes?: number[];
   legalPriorities?: LawLegalPriorityCode[];
+  competence?: LawCompetenceCode;
 }
 
 /** Correção pós-cadastro dos metadados permitidos (REI-665). Pelo menos um campo. */
@@ -270,6 +273,7 @@ export interface LawProcessUpdate {
   classCode?: number | null;
   subjectCodes?: number[];
   legalPriorities?: LawLegalPriorityCode[];
+  competence?: LawCompetenceCode;
 }
 
 /** Consulta prévia ao digitar o número: classe e assuntos com código, para preencher e bloquear o cadastro. */
@@ -452,6 +456,8 @@ export interface LawProcessListItem {
   idle?: LawProcessIdle;
   /** Prescrição da imputação em pior situação; nula quando nada é acompanhado. */
   prescription?: LawProcessPrescription | null;
+  /** Competência do processo; nula enquanto não definida, ausente em resposta de versão anterior. */
+  competence?: LawCompetenceCode | null;
   subjects: string[];
   createdAt: string;
 }
@@ -1891,6 +1897,11 @@ export interface LawCompetence {
 export declare const LAW_COMPETENCES: readonly LawCompetence[];
 export declare function lawCompetenceOffers(kind: 'features' | 'controlLists' | 'processRoles' | 'legalPriorities', item: string,
   active: readonly LawCompetenceCode[], competences?: readonly LawCompetence[]): boolean;
+export declare const LAW_COMPETENCE_CODES: readonly LawCompetenceCode[];
+export declare const LAW_CLASS_COMPETENCES: Readonly<Record<number, readonly LawCompetenceCode[]>>;
+export declare function lawCompetenceForClass(chain: readonly number[], active: readonly LawCompetenceCode[]): LawCompetenceCode | null;
+export declare function lawProcessOffers(kind: 'features' | 'controlLists' | 'processRoles' | 'legalPriorities', item: string,
+  competence: LawCompetenceCode | null | undefined, active: readonly LawCompetenceCode[]): boolean;
 export type LawUnitCompetenceStatus = 'active' | 'removed' | 'never';
 export declare const LAW_UNIT_COMPETENCE_STATUSES: readonly LawUnitCompetenceStatus[];
 export interface LawUnitCompetence { code: LawCompetenceCode; label: string; stage: LawModuleStage; status: LawUnitCompetenceStatus; since: string | null }

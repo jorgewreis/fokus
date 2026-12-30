@@ -1,13 +1,13 @@
 'use client';
 
 import { LAW_CHARGE_CLOSE_REASON_LABELS, LAW_CHARGE_SUSPENSION_REASON_LABELS, LAW_CHARGE_SUSPENSION_REASONS, LAW_HEINOUSNESS_LABELS, LAW_SENTENCE_KIND_LABELS, LAW_SENTENCE_REGIME_LABELS, lawPenaltyText,
-  type LawCharge, type LawChargeSuspensionInput, type LawChargeSuspensionReason, type LawProcessCharges } from '@fokus/contracts';
+  type LawCharge, type LawChargeSuspensionInput, type LawChargeSuspensionReason, type LawProcessCharges, type LawProcessListItem } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { formatCivilDay, todayInCourt } from '../../lib/dates';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey } from '../../lib/law-query';
-import { useUnitCompetences } from '../../lib/unit-competences';
+import { processPrescription, useUnitCompetences } from '../../lib/unit-competences';
 import { useLawSession } from '../session-context';
 import { ChargeDialog } from './charge-dialog';
 import { DoubleTag } from './double-tag';
@@ -36,13 +36,13 @@ const failureText = (failure: unknown): string => {
  * Aba Imputações (Jorge, 28/12/2026): por réu e crime, os dados da denúncia e da sentença, com a prescrição e a multa calculadas. Os mesmos
  * dados servem à Guia. O sistema mostra a conta e avisa: quem declara a prescrição é a magistrada.
  */
-export function ChargesBlock({ cnj, canEdit }: { cnj: string; canEdit: boolean }) {
-  const base = `/processes/${encodeURIComponent(cnj)}`;
+export function ChargesBlock({ item, canEdit }: { item: LawProcessListItem; canEdit: boolean }) {
+  const base = `/processes/${encodeURIComponent(item.cnj)}`;
   const path = `${base}/charges`;
   const { authorization } = useLawSession();
   const canReview = authorization?.permissions.includes('process.prescription.review') ?? false;
   const query = useQuery({ ...lawQuery<LawProcessCharges>(path), staleTime: 0 });
-  const use = useUnitCompetences()?.prescription;
+  const use = processPrescription(useUnitCompetences(), item);
   const [open, setOpen] = useState<Open | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +79,7 @@ export function ChargesBlock({ cnj, canEdit }: { cnj: string; canEdit: boolean }
           {!person.hasBirthDate && person.charges.length > 0 && <p className="pd-charge-warn">Sem data de nascimento no cadastro: o prazo pode cair pela metade se o réu tinha menos de 21 anos no fato ou se já tem 70.</p>}
           {person.charges.length === 0 && <p className="pd-help">Nenhuma imputação registrada.</p>}
           {person.charges.length > 0 && <ul>{person.charges.map((charge) => (
-            <ChargeItem key={charge.id} cnj={cnj} fullName={person.fullName} charge={charge} canEdit={canEdit} canReview={canReview} saving={saving} onEdit={() => show({ kind: 'charge', person, charge })}
+            <ChargeItem key={charge.id} cnj={item.cnj} fullName={person.fullName} charge={charge} canEdit={canEdit} canReview={canReview} saving={saving} onEdit={() => show({ kind: 'charge', person, charge })}
               onReview={() => void send('POST', `${path}/${charge.id}/review`, { fingerprint: charge.fingerprint })} />
           ))}</ul>}
           {person.suspensions.length > 0 && (
