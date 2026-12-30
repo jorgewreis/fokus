@@ -69,6 +69,8 @@ integration('contact search by CPF, import, export and duplicate review in isola
     expect(byCpf.body.people.map((person) => person.fullName)).toEqual(['Importada Sintética']);
     expect(JSON.stringify(byCpf.body)).not.toContain(CPF);
     expect((await post<{ people: Array<{ fullName: string }> }>('server', '/people/search', { taxId: CNPJ, nature: 'legal' })).body.people.map((person) => person.fullName)).toEqual(['Empresa Importada Ltda']);
+    const [company] = (await people.list(lead, { taxId: CNPJ }));
+    expect((await post<{ people: unknown[] }>('server', '/people/search', { taxId: CNPJ, nature: 'legal', excludeSubtreeOf: company!.id })).body.people).toEqual([]);
     expect((await post<{ people: unknown[] }>('server', '/people/search', { taxId: CPF }, sessionFor('server-synthetic', 'other-unit'))).body.people).toEqual([]);
     expect((await post('server', '/people/search', { taxId: '5299822' })).status).toBe(400);
     const [audit] = await pool.execute<RowDataPacket[]>("SELECT event_data AS data FROM law_audit_events WHERE action_code = 'person.imported'");

@@ -2943,7 +2943,9 @@ export const lawPersonDuplicatePairInputSchema = {
 /** Busca pelo CPF ou CNPJ inteiro (Jorge, 30/12/2026): vai no corpo, para o número não ficar no endereço nem nos registros do servidor. */
 export const lawPeopleTaxIdSearchSchema = {
   type: 'object', additionalProperties: false, required: ['taxId'],
-  properties: { taxId: { type: 'string', pattern: '^([0-9]{11}|[0-9]{14})$' }, nature: { type: 'string', enum: LAW_PERSON_NATURES } },
+  properties: { taxId: { type: 'string', pattern: '^([0-9]{11}|[0-9]{14})$' }, nature: { type: 'string', enum: LAW_PERSON_NATURES },
+    /** Deixa de fora este órgão e os seus subordinados, na busca do campo Órgão superior. */
+    excludeSubtreeOf: { type: 'string', minLength: 1, maxLength: 36 } },
 };
 /** Os dígitos do CPF ou do CNPJ, se o texto for só um deles (com ou sem pontuação); senão, nulo. */
 export function lawTaxIdQuery(text) {

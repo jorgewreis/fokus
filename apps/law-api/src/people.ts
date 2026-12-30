@@ -948,10 +948,10 @@ export function registerPeopleRoutes(app: FastifyInstance, pool: Pool, secret: s
       excludeSubtreeOf: request.query.excludeSubtreeOf }, lawContext(request).authorization.role));
 
   // Busca pelo CPF ou CNPJ inteiro (Jorge, 30/12/2026), no corpo: o número não fica no endereço nem nos registros do servidor.
-  app.post<{ Body: { taxId: string; nature?: LawPersonNature } }>('/people/search', {
+  app.post<{ Body: { taxId: string; nature?: LawPersonNature; excludeSubtreeOf?: string } }>('/people/search', {
     schema: { body: lawPeopleTaxIdSearchSchema, response: { 200: lawPeopleListPageSchema, 403: errorResponse } },
     config: { permission: 'person.read' },
-  }, async (request) => people.listPage(lawContext(request).session, { taxId: request.body.taxId, nature: request.body.nature },
+  }, async (request) => people.listPage(lawContext(request).session, { taxId: request.body.taxId, nature: request.body.nature, excludeSubtreeOf: request.body.excludeSubtreeOf },
     lawContext(request).authorization.role));
 
   app.get<{ Params: { id: string } }>('/people/:id', {
