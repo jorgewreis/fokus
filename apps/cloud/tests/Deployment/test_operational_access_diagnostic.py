@@ -89,8 +89,14 @@ class AccessDiagnosticTest(unittest.TestCase):
 
     def test_common_commands_are_not_a_reboot_request(self):
         labels = acessos.Labels('conta-site', [])
-        for command in ('/usr/bin/systemctl reload nginx', '/usr/bin/apt update', '/usr/sbin/nginx -t'):
+        for command in ('/usr/bin/systemctl reload nginx', '/usr/bin/apt update', '/usr/sbin/nginx -t', '/usr/bin/grep reboot /var/log/syslog',
+                        '/usr/bin/cat /var/run/reboot-required', '/usr/sbin/shutdown -c', '/usr/bin/systemctl status reboot.target'):
             self.assertIsNone(acessos.request(acessos.Entry(T, 'sudo', f'  a : USER=root ; COMMAND={command}'), labels))
+
+    def test_every_way_to_restart_is_a_request(self):
+        labels = acessos.Labels('conta-site', [])
+        for command in ('/usr/sbin/reboot', '/sbin/shutdown -r now', '/usr/bin/systemctl reboot', '/usr/bin/systemctl --force reboot', '/sbin/init 6'):
+            self.assertIsNotNone(acessos.request(acessos.Entry(T, 'sudo', f'  a : USER=root ; COMMAND={command}'), labels), command)
 
     def test_says_when_records_are_not_readable(self):
         self.assertIn('Registro do sistema: sem acesso', self.run_report([record(2, T, '~', 'reboot')]))

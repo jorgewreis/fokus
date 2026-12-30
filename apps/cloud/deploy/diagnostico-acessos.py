@@ -139,7 +139,9 @@ def describe(item, labels):
     return f'{clock(item.start)} {end}: {medium(item.line)}, {labels.account(item.user)}, {labels.source(item.origin, item.start)}'
 
 
-REBOOT = re.compile(r'\b(reboot|shutdown|poweroff|halt|kexec|init\s+[06])\b')
+# O programa executado precisa ser o do reinício; citar a palavra num argumento não basta para atribuí-lo a alguém.
+REBOOT = re.compile(r'(?:\S*/)?(?:(?:reboot|poweroff|halt)(?=\s|$)|shutdown(?=\s|$)(?!.*\s-c(?:\s|$))'
+                    r'|systemctl(?:\s+-\S+)*\s+(?:reboot|poweroff|halt|kexec)(?=\s|$)|(?:tel)?init\s+[06](?=\s|$))')
 ACCEPTED = re.compile(r'^Accepted \S+ for (\S+) from (\S+) port \d+')
 
 
@@ -148,7 +150,7 @@ def request(entry, labels):
     message = entry.message
     if entry.source == 'sudo':
         found = re.match(r'\s*(\S+) : .*?COMMAND=(.*)', message)
-        return f'comando de reinício com sudo, por {labels.account(found[1])}' if found and REBOOT.search(found[2]) else None
+        return f'comando de reinício com sudo, por {labels.account(found[1])}' if found and REBOOT.match(found[2]) else None
     if entry.source == 'qemu-ga':
         return 'pedido do painel da hospedagem' if 'guest-shutdown' in message else None
     if entry.source == 'systemd-logind':
