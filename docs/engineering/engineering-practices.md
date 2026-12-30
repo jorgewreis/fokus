@@ -120,7 +120,8 @@ Manuais de aceitação descrevem pré-condições, perfil e permissões, massa s
 - **Remover só muda a oferta ao trabalho novo.** Lista, expedição, documento e imputação existentes não são tocados. `prescription` diz à tela `offered`, `kept` (há imputação antiga) ou `none`; o servidor recusa imputação em processo que não tem nenhuma (409 `competence_not_active`).
 - **Sigilo e concorrência.** `prescription` conta só os processos que a pessoa pode ver, e a prévia de quem não lê todos os graus é igual com ou sem imputação. A imputação nova pega `law_units ... FOR SHARE` antes de ler a competência, para esperar a remoção em andamento.
 - **A tela é permissiva.** `useUnitCompetences` sem resposta mostra tudo: esconder um prazo por falha de leitura seria pior que mostrar algo a mais.
-- **Unidade nova começa sem competência**; quem a cria no banco avisa a gestão para importar. Teste que cria imputação importa `criminal` antes.
+- **Competência do processo** (`process-competence.ts`, coluna `law_processes.competence_code`): com uma em uso, é ela; com mais de uma, `lawCompetenceForClass` sugere pela classe do CNJ e pelas superiores; nula é "a definir". A definida não muda com a classe nem com a importação, e só a primeira competência importada preenche as nulas. Todo `INSERT` em `law_processes` informa o valor, porque o padrão da coluna (`criminal`) existe só para os processos anteriores à migração 111. Regra por processo usa `lawProcessOffers`, no servidor e na tela.
+- **Unidade nova começa sem competência**; quem a cria no banco avisa a gestão para importar. A base fictícia dos testes já traz `criminal`.
 
 ## Alertas de processos
 

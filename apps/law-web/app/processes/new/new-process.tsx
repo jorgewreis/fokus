@@ -8,8 +8,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { LawApiError, lawSend } from '../../../lib/law-api';
 import { fetchLaw, lawQuery } from '../../../lib/law-query';
+import { activeCompetences, useUnitCompetences } from '../../../lib/unit-competences';
 import { useLawSession } from '../../session-context';
-import { legalPriorityLabels, manualLegalPriorities, toggleLegalPriority } from '../legal-priorities';
+import { legalPriorityLabels, offeredLegalPriorities, toggleLegalPriority } from '../legal-priorities';
 import { COURT_CONSULTATION_RESTRICTED_NOTE, parseSecrecyLevel, secrecyLabel, secrecyLevels } from '../labels';
 import {
   PREVIEW_BLOCKED_NOTE,
@@ -24,6 +25,7 @@ import './new-process.css';
 const failures: Record<string, string> = {
   invalid_cnj: 'Número CNJ inválido: o dígito verificador não confere.',
   permission_denied: 'Seu perfil não permite cadastrar processos.',
+  priority_not_offered: 'Uma das prioridades marcadas não se aplica à competência deste processo, sugerida pela classe. Desmarque-a para salvar.',
 };
 
 export function NewProcess() {
@@ -59,6 +61,7 @@ async function resolveCode(kind: 'class' | 'subject', code: number): Promise<Nam
 const label = (item: Named): string => (item.name ? `${item.name} (${item.code})` : `Código ${item.code} (nome ainda não disponível na tabela do CNJ)`);
 
 function Form() {
+  const unit = useUnitCompetences();
   const router = useRouter();
   const [cnj, setCnj] = useState('');
   const [level, setLevel] = useState(0);
@@ -225,7 +228,7 @@ function Form() {
         <legend>Prioridades legais</legend>
         <p className="processes-help">Marque as que se aplicam ao processo. Elas entram na ordenação da fila.</p>
         <ul className="processes-priority-list">
-          {manualLegalPriorities.map((code) => (
+          {offeredLegalPriorities(null, activeCompetences(unit)).map((code) => (
             <li key={code}>
               <label>
                 <input

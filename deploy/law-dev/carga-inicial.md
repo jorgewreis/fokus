@@ -8,7 +8,7 @@ Decisões do Jorge que valem aqui: o primeiro uso real cobre todo o Cartório e 
 
 ## 1. O que o script faz, em ordem
 
-1. Confere a organização e a unidade. Se não existirem ou estiverem suspensas, para sem gravar nada. Ele não cria unidade: isso é do `provision-member.sh` (seção 8 do README).
+1. Confere a organização e a unidade. Se não existirem ou estiverem suspensas, para sem gravar nada. Para também se o arquivo trouxer prioridade de uma competência que a unidade não usa: a gestão a importa antes, em Sistema, Unidade. Ele não cria unidade: isso é do `provision-member.sh` (seção 8 do README).
 2. Cria a lotação técnica `system/initial-load`, suspensa e sem papel. Ela só existe para assinar a auditoria (a chave estrangeira de `law_audit_events` exige ator lotado). Não entra no sistema, não aparece em Membros e não lê nada.
 3. Pessoas: lotação ativa e perfis na unidade.
 4. Espaços de trabalho e o catálogo de tarefas padrão de cada um (o mesmo do `POST /workspaces/<id>/task-catalog/initialize`).

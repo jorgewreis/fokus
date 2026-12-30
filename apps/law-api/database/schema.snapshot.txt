@@ -1235,6 +1235,7 @@ TABLE law_processes ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN confidentiality_level tinyint unsigned NOT NULL
   COLUMN class_name varchar(255) COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
   COLUMN class_code int unsigned NULL DEFAULT NULL
+  COLUMN competence_code varchar(40) COLLATE ascii_bin NULL DEFAULT criminal
   COLUMN manual_situation varchar(120) COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
   COLUMN created_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
   COLUMN created_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL

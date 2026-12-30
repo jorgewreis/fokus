@@ -84,6 +84,7 @@ integration('initial load in isolated MySQL (REI-693)', { timeout: 180_000 }, ()
       database: process.env.LAW_DATABASE_NAME!, user: process.env.LAW_DATABASE_USER!, password: process.env.LAW_DATABASE_PASSWORD! });
     await pool.execute(`INSERT INTO law_organizations (organization_id, display_name) VALUES (?, 'Organização sintética da carga')`, [organizationId]);
     await pool.execute(`INSERT INTO law_units (organization_id, unit_id, display_name) VALUES (?, ?, 'Vara sintética da carga')`, [organizationId, unitId]);
+    await pool.execute("INSERT INTO law_unit_competences (organization_id, unit_id, competence_code) VALUES (?, ?, 'criminal')", [organizationId, unitId]);
     await pool.execute(`INSERT INTO law_module_entitlements (organization_id, module_code, status) VALUES (?, 'fokus_law', 'active')`, [organizationId]);
     workDir = await mkdtemp(join(tmpdir(), 'rei693-'));
   }, 60_000);
@@ -95,6 +96,11 @@ integration('initial load in isolated MySQL (REI-693)', { timeout: 180_000 }, ()
   it('refuses a unit that does not exist and writes nothing', async () => {
     const before = await snapshot();
     await expect(run(pool, { ...syntheticInput(), unitId: 'unidade-inexistente' }, { dryRun: false, sampleSize: 5 })).rejects.toBeInstanceOf(unitError);
+    // Prioridade criminal em unidade sem a competência: para antes de gravar qualquer coisa.
+    const status = (value: string) => pool.execute('UPDATE law_unit_competences SET status = ? WHERE organization_id = ?', [value, organizationId]);
+    await status('removed');
+    await expect(run(pool, syntheticInput(), { dryRun: false, sampleSize: 5 })).rejects.toThrow('Importe a competência');
+    await status('active');
     expect(await snapshot()).toBe(before);
   });
 

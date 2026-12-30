@@ -271,6 +271,7 @@ export const SKIP_REASONS = {
   ambiguous_in_unit: 'há mais de um ativo com esse nome na unidade',
   invalid_cnj: 'número CNJ inválido (formato ou dígito verificador)',
   invalid_process: 'cadastro do processo fora das regras (classe, assuntos, prioridades legais)',
+  priority_not_offered: 'prioridade legal que não se aplica à competência do processo',
   sectors_missing: 'a unidade não tem um setor ativo com esse nome no espaço do setor inicial',
   process_unreadable: 'o processo já existe e não pôde ser lido pela carga',
   confidential_not_queued: 'processo com sigilo: cadastrado, mas não vai à consulta externa (DataJud)',

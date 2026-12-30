@@ -57,4 +57,4 @@ COMMIT;
 SQL
 [ "$(found)" = 4 ] || die "a criação não foi confirmada."
 echo "RESULTADO: unidade criada, ainda sem pessoas."
-echo "Falta: no Cloud Admin, na ficha da empresa, ligar a unidade ao Law."
+echo "Falta: no Cloud Admin, na ficha da empresa, ligar a unidade ao Law; e, no Law, a gestão importar a competência em Sistema, Unidade."

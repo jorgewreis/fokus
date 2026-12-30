@@ -3,6 +3,7 @@ import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql
 import {
   isLawProcess, isLawProcessRegistration, isLawProcessUpdate, isValidCnjNumber, LAW_AUTOMATIC_LEGAL_PRIORITY_CODES, LAW_LEGAL_PRIORITY_CODES,
 } from '@fokus/contracts';
+import { ProcessCompetenceError, ProcessPriorityCompetenceError } from '../src/process-competence.js';
 import { formatCnjNumber, ProcessNotFoundError, ProcessService } from '../src/processes.js';
 import type { LawSession } from '@fokus/auth';
 
@@ -20,7 +21,7 @@ const sessionFor = (unitId: string, subject = 'synthetic-server'): LawSession =>
   tenant: { organizationId: 'synthetic-org', unitId },
 });
 
-function createFakePool() {
+function createFakePool(active: string[] = ['criminal'], chain: number[] = []) {
   const records = new Map<string, {
     processId: string;
     cnjDigits: string;
@@ -29,6 +30,7 @@ function createFakePool() {
     createdAt: Date;
     className: string | null;
     classCode: number | null;
+    competence: string | null;
   }>();
   const subjects = new Map<string, string[]>();
   const subjectCodes = new Map<string, Array<number | null>>();
@@ -39,6 +41,8 @@ function createFakePool() {
   const audit: Array<{ action: string; resourceId: string; eventData: string }> = [];
 
   const execute = async (sql: string, values: readonly unknown[] = []) => {
+    if (sql.includes('FROM law_unit_competences')) return [active.map((code) => ({ code, status: 'active', since: new Date('2026-12-29T00:00:00.000Z') })), []];
+    if (sql.includes('law_cnj_table_items')) return [chain.map((code) => ({ code })), []];
     if (/^\s*SELECT 1 FROM law_process_inclusions/.test(sql)) {
       const [organizationId, unitId, processId, issuer, subject, role] = values;
       const key = `${organizationId}/${unitId}/${processId}/${issuer}/${subject}`;
@@ -54,25 +58,26 @@ function createFakePool() {
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
     if (sql.includes('INSERT INTO law_processes')) {
-      const [organizationId, unitId, processId, cnjDigits, defendantName, confidentialityLevel, className, classCode, createdByIssuer, createdBySubject] = values;
+      const [organizationId, unitId, processId, cnjDigits, defendantName, confidentialityLevel, className, classCode, competence, createdByIssuer, createdBySubject] = values;
       const key = `${organizationId}/${unitId}/${cnjDigits}`;
       if (records.has(key)) return [{ affectedRows: 0 } as ResultSetHeader, []];
       records.set(key, {
         processId: String(processId), cnjDigits: String(cnjDigits), defendantName: String(defendantName),
         confidentialityLevel: Number(confidentialityLevel), createdAt: new Date('2026-12-03T12:00:00.000Z'),
-        className: className === null ? null : String(className), classCode: classCode === null ? null : Number(classCode),
+        className: className === null ? null : String(className), classCode: classCode === null ? null : Number(classCode), competence: competence as string | null,
         createdByIssuer: String(createdByIssuer), createdBySubject: String(createdBySubject),
       });
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
     if (sql.includes('UPDATE law_processes SET')) {
-      const [confidentialityLevel, className, classCode, organizationId, unitId, processId] = values;
+      const [confidentialityLevel, className, classCode, competence, organizationId, unitId, processId] = values;
       const row = [...records.values()].find((item) => item.processId === String(processId)
         && records.get(`${organizationId}/${unitId}/${item.cnjDigits}`) === item);
       if (!row) return [{ affectedRows: 0 } as ResultSetHeader, []];
       row.confidentialityLevel = Number(confidentialityLevel);
       row.className = className === null ? null : String(className);
       row.classCode = classCode === null ? null : Number(classCode);
+      row.competence = competence as string | null;
       return [{ affectedRows: 1 } as ResultSetHeader, []];
     }
     if (sql.includes('UPDATE law_work_items SET confidentiality_level')) {
@@ -360,5 +365,42 @@ describe('Law process registry', () => {
     await expect(processes.update(sessionFor('unit-a', 'synthetic-admin'), 'administrator', cnj, {
       confidentialityLevel: 0,
     })).rejects.toBeInstanceOf(ProcessNotFoundError);
+  });
+
+  // Competência do processo (29/12/2026).
+  it('com uma competência, o processo a recebe; com duas, a classe sugere e a unidade corrige', async () => {
+    const create = async (active: string[], chain: number[], more: object = {}) => {
+      const fake = createFakePool(active, chain);
+      const service = new ProcessService(fake.pool);
+      const { process } = await service.createOrReuse(sessionFor('unit-a'), 'server', { cnj, confidentialityLevel: 0, classCode: 278, className: 'Classe fictícia', ...more });
+      return { service, process, audit: fake.audit };
+    };
+    expect((await create(['criminal'], [])).process.competence).toBe('criminal');
+    expect((await create([], [])).process.competence).toBeNull();
+    expect((await create(['criminal', 'juizado_criminal'], [278, 277, 268])).process.competence).toBe('juizado_criminal');
+    expect((await create(['criminal', 'civel'], [278, 277, 268])).process.competence).toBe('criminal');
+    expect((await create(['criminal', 'civel'], [436, 1107, 2])).process.competence).toBeNull();
+    const { service, process, audit } = await create(['criminal', 'civel'], [999]);
+    expect(process.competence).toBeNull();
+    const update = (input: object) => service.update(sessionFor('unit-a'), 'server', cnj, input);
+    expect((await update({ competence: 'civel' })).competence).toBe('civel');
+    expect(audit.at(-1)!.eventData).toContain('"competence":{"from":null,"to":"civel"}');
+    // Já definida, a classe nova não a troca; e competência fora de uso não entra.
+    expect((await update({ className: 'Outra classe', classCode: 278 })).competence).toBe('civel');
+    await expect(update({ competence: 'familia' })).rejects.toBeInstanceOf(ProcessCompetenceError);
+    await expect(create(['criminal'], [], { competence: 'civel' })).rejects.toBeInstanceOf(ProcessCompetenceError);
+  });
+
+  it('prioridade própria de outra competência não entra, e a que o processo já tem continua', async () => {
+    const service = new ProcessService(createFakePool(['criminal', 'civel']).pool);
+    const input = { cnj, confidentialityLevel: 0 as const, legalPriorities: ['domestic_violence' as const] };
+    await expect(service.createOrReuse(sessionFor('unit-a'), 'server', { ...input, competence: 'civel' })).rejects.toBeInstanceOf(ProcessPriorityCompetenceError);
+    const second = new ProcessService(createFakePool(['criminal', 'civel']).pool);
+    await second.createOrReuse(sessionFor('unit-a'), 'server', { ...input, competence: 'criminal' });
+    const update = (body: object) => second.update(sessionFor('unit-a'), 'server', cnj, body);
+    await update({ competence: 'civel' });
+    expect((await update({ legalPriorities: ['domestic_violence', 'elderly'] })).legalPriorities.map((item) => item.code).sort()).toEqual(['domestic_violence', 'elderly']);
+    await update({ legalPriorities: ['elderly'] });
+    await expect(update({ legalPriorities: ['elderly', 'domestic_violence'] })).rejects.toBeInstanceOf(ProcessPriorityCompetenceError);
   });
 });

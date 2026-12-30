@@ -22,7 +22,7 @@ const HISTORY_INCLUSION_ACTIONS = [
 
 const HISTORY_ACTIONS = [...HISTORY_METADATA_ACTIONS, ...HISTORY_INCLUSION_ACTIONS] as const;
 
-const HISTORY_UPDATE_FIELDS = new Set(['confidentialityLevel', 'className']);
+const HISTORY_UPDATE_FIELDS = new Set(['confidentialityLevel', 'className', 'competence']);
 
 export type ProcessHistoryOptions = {
   /** Quando falso, omite eventos de inclusão (evita vazar roster a quem só tem process.read). */

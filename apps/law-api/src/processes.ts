@@ -33,6 +33,7 @@ import { isValidCpf, type LawSession } from '@fokus/auth';
 import { canReadProcessInScope, processVisibilitySql, type LawRole } from './authorization.js';
 import { custodyPriorities, reconcileCustodyPriorities } from './custodies.js';
 import { retryingDeadlock } from './deadlock-retry.js';
+import { assertOfferedPriorities, competenceForClass, knownCompetence, ProcessCompetenceError, unitActiveCompetences } from './process-competence.js';
 import { recordAudit } from './audit-log.js';
 import { likeContains } from './sql-like.js';
 import { unitToday } from './unit-calendar.js';
@@ -45,6 +46,7 @@ type ProcessRow = RowDataPacket & {
   confidentialityLevel: number;
   className: string | null;
   classCode: number | null;
+  competence?: string | null;
   createdAt: Date | string;
   createdByIssuer: string;
   createdBySubject: string;
@@ -167,6 +169,7 @@ function mapProcess(session: LawSession, row: ProcessRow, details: ProcessDetail
     subjectCodes: details.subjectCodes,
     legalPriorities: details.legalPriorities,
     ...(details.locked.length > 0 ? { lockedLegalPriorities: details.locked } : {}),
+    competence: knownCompetence(row.competence),
     createdAt,
   };
 }
@@ -196,19 +199,22 @@ export class ProcessService {
     try {
       await connection.beginTransaction();
       const processId = randomUUID();
+      const active = await unitActiveCompetences(connection, session.tenant);
+      if (input.competence && !active.includes(input.competence)) throw new ProcessCompetenceError();
+      const competence = input.competence ?? await competenceForClass(connection, active, input.classCode);
       await connection.execute(`
         INSERT INTO law_processes
-          (organization_id, unit_id, process_id, cnj_digits, defendant_name, confidentiality_level, class_name, class_code,
+          (organization_id, unit_id, process_id, cnj_digits, defendant_name, confidentiality_level, class_name, class_code, competence_code,
            created_by_issuer, created_by_subject)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE process_id = law_processes.process_id
       `, [
         session.tenant.organizationId, session.tenant.unitId, processId, cnjDigits, input.defendantName ?? null,
-        input.confidentialityLevel, input.className ?? null, input.classCode ?? null, session.issuer, session.subject,
+        input.confidentialityLevel, input.className ?? null, input.classCode ?? null, competence, session.issuer, session.subject,
       ]);
       const [rows] = await connection.execute<ProcessRow[]>(`
         SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
-          confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, created_at AS createdAt,
+          confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, competence_code AS competence, created_at AS createdAt,
           created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject,
           EXISTS (SELECT 1 FROM law_process_inclusions i WHERE i.organization_id = law_processes.organization_id
             AND i.unit_id = law_processes.unit_id AND i.process_id = law_processes.process_id
@@ -243,6 +249,7 @@ export class ProcessService {
       // Na reutilização, esconde existência de processo fora do alcance do perfil.
       if (!created && !await canReadProcessInScope(connection, row, session, role)) throw new ProcessNotFoundError();
       if (!created && row.confidentialityLevel >= 2) await recordAudit(connection, session, { action: 'process.content.accessed', resourceType: 'process', resourceId: row.processId, data: { source: 'process.registry_reuse' } });
+      if (created) assertOfferedPriorities(input.legalPriorities ?? [], competence, active);
       if (created) await insertDetails(connection, session, row.processId, input);
       const details = await readDetails(connection, session, row.processId);
 
@@ -262,7 +269,7 @@ export class ProcessService {
     const cnjDigits = canonicalCnjDigits(value);
     const [rows] = await this.pool.execute<ProcessRow[]>(`
       SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
-        confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, created_at AS createdAt,
+        confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, competence_code AS competence, created_at AS createdAt,
         created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject,
         EXISTS (SELECT 1 FROM law_process_inclusions i WHERE i.organization_id = law_processes.organization_id
           AND i.unit_id = law_processes.unit_id AND i.process_id = law_processes.process_id
@@ -291,7 +298,7 @@ export class ProcessService {
       await connection.beginTransaction();
       const [rows] = await connection.execute<ProcessRow[]>(`
         SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
-          confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, created_at AS createdAt,
+          confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, competence_code AS competence, created_at AS createdAt,
           created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject,
           EXISTS (SELECT 1 FROM law_process_inclusions i WHERE i.organization_id = law_processes.organization_id
             AND i.unit_id = law_processes.unit_id AND i.process_id = law_processes.process_id
@@ -318,7 +325,17 @@ export class ProcessService {
       const currentClassCode = row.classCode === null || row.classCode === undefined ? null : Number(row.classCode);
       const nextClassCode = input.classCode !== undefined ? input.classCode
         : input.className !== undefined && input.className !== row.className ? null : currentClassCode;
+      const active = await unitActiveCompetences(connection, session.tenant);
+      const currentCompetence = knownCompetence(row.competence);
+      if (input.competence && input.competence !== currentCompetence && !active.includes(input.competence)) throw new ProcessCompetenceError();
+      // A competência já definida não muda com a classe: só a que falta é sugerida.
+      const nextCompetence = input.competence ?? currentCompetence ?? await competenceForClass(connection, active, nextClassCode);
+      if (input.legalPriorities !== undefined) {
+        const stored = (await readDetails(connection, session, row.processId)).legalPriorities.map((priority) => priority.code);
+        assertOfferedPriorities(input.legalPriorities.filter((code) => !stored.includes(code) && !automatic(code)), nextCompetence, active);
+      }
       const changed: string[] = [];
+      if (nextCompetence !== currentCompetence) changed.push('competence');
       if (input.confidentialityLevel !== undefined && input.confidentialityLevel !== previousLevel) {
         changed.push('confidentialityLevel');
       }
@@ -331,14 +348,15 @@ export class ProcessService {
         return mapProcess(session, row, details);
       }
 
-      if (input.confidentialityLevel !== undefined || input.className !== undefined || nextClassCode !== currentClassCode) {
+      if (input.confidentialityLevel !== undefined || input.className !== undefined || nextClassCode !== currentClassCode || nextCompetence !== currentCompetence) {
         await connection.execute(`
-          UPDATE law_processes SET confidentiality_level = ?, class_name = ?, class_code = ?
+          UPDATE law_processes SET confidentiality_level = ?, class_name = ?, class_code = ?, competence_code = ?
           WHERE organization_id = ? AND unit_id = ? AND process_id = ?
-        `, [nextLevel, nextClass, nextClassCode, session.tenant.organizationId, session.tenant.unitId, row.processId]);
+        `, [nextLevel, nextClass, nextClassCode, nextCompetence, session.tenant.organizationId, session.tenant.unitId, row.processId]);
         row.confidentialityLevel = nextLevel;
         row.className = nextClass;
         row.classCode = nextClassCode;
+        row.competence = nextCompetence;
       }
       if (input.subjects !== undefined) await replaceSubjects(connection, session, row.processId, input.subjects, input.subjectCodes);
       if (input.legalPriorities !== undefined) {
@@ -396,6 +414,10 @@ export class ProcessService {
         before.className = previousClassName;
         after.className = nextClass;
       }
+      if (changed.includes('competence')) {
+        before.competence = currentCompetence;
+        after.competence = nextCompetence;
+      }
       const audit = await recordAudit(connection, session, {
         action: 'process.updated', resourceType: 'process', resourceId: row.processId,
         data: eventData, before: Object.keys(before).length ? before : undefined, after: Object.keys(after).length ? after : undefined,
@@ -421,7 +443,7 @@ const JUDICIAL_ACT_JOIN = `LEFT JOIN law_process_judicial_acts ja ON ja.organiza
 type ListRow = RowDataPacket & {
   processId: string; cnjDigits: string; className: string | null; confidentialityLevel: number; createdAt: Date | string;
   lastConsultedAt: Date | string | null; lastConsultedSource: 'datajud' | 'djen' | null; hasNews: number;
-  manualSituation: string | null; datajudEntries: unknown; subjectNames: unknown;
+  competence: string | null; manualSituation: string | null; datajudEntries: unknown; subjectNames: unknown;
 } & JudicialActColumns;
 
 function parseSubjects(raw: unknown): string[] {
@@ -714,7 +736,7 @@ export class ProcessListService {
     const limitSql = inMemory ? '' : `LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
     const [rows] = await this.pool.execute<ListRow[]>(`
       SELECT p.process_id AS processId, p.cnj_digits AS cnjDigits, p.class_name AS className,
-        p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt, p.manual_situation AS manualSituation,
+        p.confidentiality_level AS confidentialityLevel, p.competence_code AS competence, p.created_at AS createdAt, p.manual_situation AS manualSituation,
         (SELECT JSON_ARRAYAGG(s.subject_name) FROM law_process_subjects s WHERE s.organization_id = p.organization_id
           AND s.unit_id = p.unit_id AND s.process_id = p.process_id) AS subjectNames,
         (SELECT c.result_entries FROM law_court_consultations c WHERE c.organization_id = p.organization_id
@@ -759,6 +781,7 @@ export class ProcessListService {
       sector: sectors.get(row.processId) ?? null,
       idle: idles.get(row.processId)!,
       prescription: prescriptions.get(row.processId) ?? null,
+      competence: knownCompetence(row.competence),
       subjects: parseSubjects(row.subjectNames),
       id: row.processId,
       cnj: formatCnjNumber(row.cnjDigits),

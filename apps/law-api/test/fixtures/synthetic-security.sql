@@ -45,3 +45,7 @@ INSERT INTO law_work_item_types (organization_id, unit_id, space_id, item_type_i
 INSERT INTO law_work_items (organization_id, unit_id, space_id, work_item_id, item_type_id, workflow_id, state_id, title, confidentiality_level, assignee_issuer, assignee_subject) VALUES
   ('synthetic-org', 'synthetic-unit', 'space-synthetic', 'work-synthetic', 'type-synthetic', 'workflow-synthetic', 'state-open', 'Synthetic document review', 3, 'https://cloud.synthetic.test', 'server-synthetic'),
   ('synthetic-org', 'other-unit', 'space-synthetic', 'work-synthetic', 'type-synthetic', 'workflow-synthetic', 'state-open', 'Other-unit synthetic document review', 5, 'https://cloud.synthetic.test', 'server-synthetic');
+
+INSERT INTO law_unit_competences (organization_id, unit_id, competence_code) VALUES
+  ('synthetic-org', 'synthetic-unit', 'criminal'),
+  ('synthetic-org', 'other-unit', 'criminal');

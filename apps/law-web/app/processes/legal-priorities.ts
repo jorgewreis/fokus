@@ -1,4 +1,4 @@
-import { LAW_AUTOMATIC_LEGAL_PRIORITY_CODES, LAW_LEGAL_PRIORITY_CODES, type LawLegalPriorityCode } from '@fokus/contracts';
+import { LAW_AUTOMATIC_LEGAL_PRIORITY_CODES, LAW_LEGAL_PRIORITY_CODES, lawProcessOffers, type LawCompetenceCode, type LawLegalPriorityCode } from '@fokus/contracts';
 
 export { LAW_LEGAL_PRIORITY_CODES };
 
@@ -13,6 +13,10 @@ export const legalPriorityLabels: Record<LawLegalPriorityCode, string> = {
 
 /** As que a pessoa pode marcar à mão. "Preso em outro processo" só o sistema marca, pela situação do réu. */
 export const manualLegalPriorities = LAW_LEGAL_PRIORITY_CODES.filter((code) => !LAW_AUTOMATIC_LEGAL_PRIORITY_CODES.includes(code));
+
+/** As que cabem à competência do processo ou, sem ela, às da unidade. Sem resposta sobre a unidade, todas. */
+export const offeredLegalPriorities = (competence: LawCompetenceCode | null | undefined, active: readonly LawCompetenceCode[] | undefined): LawLegalPriorityCode[] =>
+  manualLegalPriorities.filter((code) => !active || lawProcessOffers('legalPriorities', code, competence, active));
 
 /** Por que a prioridade está bloqueada. */
 export const lockedPriorityReasons: Partial<Record<LawLegalPriorityCode, string>> = {

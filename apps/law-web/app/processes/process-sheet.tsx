@@ -2,7 +2,9 @@
 
 import { tipProps } from '../hint-layer';
 import {
+  LAW_COMPETENCES,
   LAW_PROCESS_UNIT_SITUATIONS,
+  type LawCompetenceCode,
   type LawLegalPriorityCode,
   type LawProcess,
   type LawProcessListItem,
@@ -13,7 +15,8 @@ import dynamic from 'next/dynamic';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { fetchLaw, getLawQueryClient, lawQuery, lawQueryKey } from '../../lib/law-query';
-import { legalPriorityLabels, lockedPriorityReasons, manualLegalPriorities } from './legal-priorities';
+import { activeCompetences, useUnitCompetences } from '../../lib/unit-competences';
+import { legalPriorityLabels, lockedPriorityReasons, offeredLegalPriorities } from './legal-priorities';
 import { parseSecrecyLevel, plainDate, secrecyLabel, secrecyLevels, sourceNames } from './labels';
 import { cnjOrigin } from './cnj-origin';
 import { codeLabel, type NamedCode } from './metadata-model';
@@ -22,12 +25,12 @@ import { codeLabel, type NamedCode } from './metadata-model';
 const PrescriptionRow = dynamic(() => import('./prescription-row').then((row) => row.PrescriptionRow), { ssr: false });
 const IdleRow = dynamic(() => import('./idle-row').then((row) => row.IdleRow), { ssr: false });
 
-type Field = 'level' | 'situation' | 'class' | 'subjects' | 'priorities';
+type Field = 'level' | 'situation' | 'class' | 'subjects' | 'priorities' | 'competence';
 type ManualSituation = NonNullable<LawProcessListItem['situation']>;
 type View = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; process: LawProcess };
 
 const fieldNames: Record<Field, string> = {
-  level: 'Sigilo', situation: 'Situação', class: 'Classe', subjects: 'Assuntos', priorities: 'Prioridades',
+  level: 'Sigilo', situation: 'Situação', class: 'Classe', subjects: 'Assuntos', priorities: 'Prioridades', competence: 'Competência',
 };
 const CODE = /^\d{1,10}$/;
 const units = LAW_PROCESS_UNIT_SITUATIONS as readonly string[];
@@ -47,6 +50,8 @@ function failureText(failure: unknown): string {
     return 'Há prioridade obrigatória neste processo, pela idade da vítima ou pela situação do réu. Atualize a página.';
   }
   if (failure instanceof LawApiError && failure.code === 'priority_automatic') return 'Preso em outro processo só entra pela situação do réu, na aba Pessoas.';
+  if (failure instanceof LawApiError && failure.code === 'competence_not_active') return 'A unidade não usa mais esta competência. Atualize a página e escolha outra.';
+  if (failure instanceof LawApiError && failure.code === 'priority_not_offered') return 'Esta prioridade não se aplica à competência do processo.';
   if (failure instanceof LawApiError && failure.code === 'permission_denied') return 'Seu perfil não permite alterar o cadastro do processo.';
   return 'Não foi possível salvar. Nada foi alterado.';
 }
@@ -94,6 +99,7 @@ export function ProcessSheet({
   const [subjectInput, setSubjectInput] = useState('');
   const [priorities, setPriorities] = useState<LawLegalPriorityCode[]>([]);
   const [priorityChoice, setPriorityChoice] = useState('');
+  const [competence, setCompetence] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
 
@@ -111,6 +117,15 @@ export function ProcessSheet({
   const legacySituation = storedSituation !== '' && !units.includes(storedSituation) ? storedSituation : null;
   const datajudSuggestion = item.situation?.origin === 'datajud' && units.includes(item.situation.text) ? item.situation : null;
 
+  const unit = useUnitCompetences();
+  const activeCodes = activeCompetences(unit);
+  const storedCompetence = process ? process.competence : item.competence;
+  const competenceLabel = (code: LawCompetenceCode) => LAW_COMPETENCES.find((entry) => entry.code === code)?.label ?? code;
+  const offeredPriorities = offeredLegalPriorities(storedCompetence, activeCodes);
+  // Com uma só competência em uso, e sendo ela a do processo, não há o que perguntar nem mostrar.
+  const showsCompetence = activeCodes !== undefined && storedCompetence !== undefined
+    && (activeCodes.length > 1 || (storedCompetence === null ? activeCodes.length > 0 : !activeCodes.includes(storedCompetence)));
+
   function open(field: Field) {
     setError(null);
     setEditing(field);
@@ -121,6 +136,7 @@ export function ProcessSheet({
     }
     if (field === 'class') { setClassInput(''); setClassValue(null); setClearClass(false); }
     if (field === 'subjects') { setSubjects(storedSubjects); setSubjectInput(''); }
+    if (field === 'competence') setCompetence(storedCompetence ?? '');
     if (field === 'priorities') { setPriorities([...new Set([...storedPriorities, ...locked])]); setPriorityChoice(''); }
   }
   const cancel = () => { setEditing(null); setError(null); };
@@ -148,6 +164,7 @@ export function ProcessSheet({
         await patch({ subjectCodes: subjects.flatMap((entry) => (entry.code === null ? [] : [entry.code])) });
       }
       if (editing === 'priorities') await patch({ legalPriorities: [...new Set([...priorities, ...locked])] });
+      if (editing === 'competence') await patch({ competence });
       if (editing === 'situation') {
         const text = situation.trim();
         await lawSend('PUT', `/processes/${encodeURIComponent(item.cnj)}/situation`, { text, origin: 'manual' });
@@ -204,6 +221,7 @@ export function ProcessSheet({
       </span>
     ) : <span className="pd-empty">Sem situação</span>,
     class: classText ?? <span className="pd-empty">Não informada</span>,
+    competence: storedCompetence ? competenceLabel(storedCompetence) : <span className="pd-empty">A definir</span>,
     subjects: storedSubjects.length > 0 ? storedSubjects.map((entry) => entry.name).join(' · ') : <span className="pd-empty">Nenhum</span>,
     priorities: view.status === 'loading' ? <span className="pd-empty">Carregando…</span>
       : view.status === 'failed' ? <span className="pd-empty">Não foi possível carregar</span>
@@ -219,7 +237,7 @@ export function ProcessSheet({
     const actions = (
       <div className="pd-actions">
         <button type="submit" className="fs-btn act-confirm" disabled={saving
-          || (field === 'class' && !clearClass && !classValue)}>Salvar</button>
+          || (field === 'class' && !clearClass && !classValue) || (field === 'competence' && !competence)}>Salvar</button>
         <button type="button" className="fs-btn act-cancel" onClick={cancel}>Cancelar</button>
       </div>
     );
@@ -252,6 +270,16 @@ export function ProcessSheet({
             <button type="button" className="fs-btn act-mark" disabled={!CODE.test(classInput.trim())} onClick={() => void applyClassNumber()}>Usar número</button>
             {classText && <button type="button" className="fs-btn act-clear act-sm pd-link" onClick={() => { setClearClass(true); setClassValue(null); }}>Limpar</button>}
           </div>
+        </>
+      ),
+      competence: (
+        <>
+          <select aria-label="Competência do processo" value={competence} onChange={(event) => setCompetence(event.target.value)}>
+            <option value="" disabled>Escolha a competência</option>
+            {storedCompetence && !activeCodes?.includes(storedCompetence) && <option value={storedCompetence}>{competenceLabel(storedCompetence)} (fora de uso na unidade)</option>}
+            {activeCodes?.map((code) => <option key={code} value={code}>{competenceLabel(code)}</option>)}
+          </select>
+          <p className="pd-help">Trocar a competência não altera as expedições, as pessoas nem as imputações que o processo já tem.</p>
         </>
       ),
       subjects: (
@@ -290,11 +318,11 @@ export function ProcessSheet({
               ))}
             </span>
           )}
-          {manualLegalPriorities.some((code) => !priorities.includes(code)) && (
+          {offeredPriorities.some((code) => !priorities.includes(code)) && (
             <div className="pd-line">
               <select aria-label="Prioridade legal" value={priorityChoice} onChange={(event) => setPriorityChoice(event.target.value)}>
                 <option value="">Escolha a prioridade</option>
-                {manualLegalPriorities.filter((code) => !priorities.includes(code)).map((code) => (
+                {offeredPriorities.filter((code) => !priorities.includes(code)).map((code) => (
                   <option key={code} value={code}>{legalPriorityLabels[code]}</option>
                 ))}
               </select>
@@ -366,7 +394,9 @@ export function ProcessSheet({
       )}
       <dl className="pd-sheet">
         {origin && [readOnly('Segmento', origin.segment), readOnly('Tribunal', origin.court), readOnly('Comarca de origem', origin.origin)]}
-        {(['class', 'subjects', 'level', 'priorities'] as const).map(row)}
+        {row('class')}
+        {showsCompetence && row('competence')}
+        {(['subjects', 'level', 'priorities'] as const).map(row)}
         {readOnly('Setor ativo', item.sector?.name ?? <span className="pd-empty">Não informado</span>)}
         {row('situation')}
         <PrescriptionRow item={item} />

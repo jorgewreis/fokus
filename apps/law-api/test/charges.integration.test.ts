@@ -68,6 +68,7 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
 
   it('unidade sem a competência não recebe imputação; importar libera, e repetir não grava de novo', async () => {
     const attempt = () => charges.create(lead, ids[a]!, { personId: ids['Ana Fictícia']!, charge: theft(700) });
+    await changeCompetence(pool, lead, 'criminal', 'remove');
     await expect(attempt()).rejects.toBeInstanceOf(ChargeCompetenceError);
     // Dois pedidos ao mesmo tempo: a trava da unidade deixa um só gravar e auditar.
     await Promise.all([changeCompetence(pool, lead, 'criminal', 'import'), changeCompetence(pool, lead, 'criminal', 'import')]);
@@ -206,5 +207,33 @@ integration('imputações e prescrição', { timeout: 60_000 }, () => {
     await changeCompetence(pool, lead, 'criminal', 'import');
     await charges.create(lead, ids[free]!, { personId: ids['Ana Fictícia']!, charge: theft(500) });
     expect((await of(free, 'Ana Fictícia'))!.charges).toHaveLength(1);
+  });
+
+  // Competência do processo (29/12/2026).
+  it('a competência é do processo: a classe sugere, a primeira importada vale para os sem nenhuma, e a prescrição segue a do processo', async () => {
+    const processes = new ProcessService(pool);
+    const code = "INSERT INTO law_cnj_table_items (kind, code, name, parent_code) VALUES ('class', 268, 'Processo criminal', NULL), ('class', 281, 'Procedimento comum', 268), ('class', 283, 'Ordinário', 281), ('class', 2, 'Processo cível', NULL) ON DUPLICATE KEY UPDATE name = VALUES(name)";
+    await pool.execute(code);
+    await changeCompetence(pool, lead, 'criminal', 'remove');
+    const create = async (sequence: string, more: object = {}) => (await processes.createOrReuse(lead, 'lead', { cnj: syntheticCnj(sequence), confidentialityLevel: 0, ...more })).process;
+    const orphan = await create('9900310');
+    expect(orphan.competence).toBeNull();
+    await changeCompetence(pool, lead, 'criminal', 'import');
+    expect((await processes.findByCnj(lead, 'lead', orphan.cnj))!.competence).toBe('criminal');
+    // A segunda ainda não pode ser importada pela tela: entra direto no banco fictício.
+    await pool.execute("INSERT INTO law_unit_competences (organization_id, unit_id, competence_code) VALUES (?, ?, 'civel')", [tenant.organizationId, tenant.unitId]);
+    expect((await create('9900311', { classCode: 283, className: 'Ordinário' })).competence).toBe('criminal');
+    const civil = await create('9900312', { classCode: 2, className: 'Processo cível' });
+    expect(civil.competence).toBe('civel');
+    const unknown = await create('9900313');
+    expect(unknown.competence).toBeNull();
+    expect((await lists.list(lead, 'lead', { limit: 50, query: civil.cnj })).processes[0]!.competence).toBe('civel');
+    await links.link(lead, civil.id, { personId: ids['Ana Fictícia']!, role: 'defendant', provisionalId: 'RG fictício 1' } as never);
+    const attempt = () => charges.create(lead, civil.id, { personId: ids['Ana Fictícia']!, charge: theft(500) });
+    await expect(attempt()).rejects.toBeInstanceOf(ChargeCompetenceError);
+    expect((await processes.update(lead, 'lead', civil.cnj, { competence: 'criminal' })).competence).toBe('criminal');
+    await attempt();
+    await processes.update(lead, 'lead', civil.cnj, { competence: 'civel' });
+    expect((await charges.read(lead, civil.id)).defendants[0]!.charges).toHaveLength(1);
   });
 });
