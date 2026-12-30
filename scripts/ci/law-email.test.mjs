@@ -39,7 +39,7 @@ async function mailServer(context, dir, password) {
 }
 
 /** O Cloud, o Law de produção no PM2 e o servidor de e-mail, todos de mentira. */
-async function box(context, { mail = {}, password = PASSWORD, accepts = password, api = 'LAW_DATABASE_NAME=fokus_prod\n', breaks = false } = {}) {
+async function box(context, { mail = {}, password = PASSWORD, accepts = password, api = 'LAW_DATABASE_NAME=fokus_prod\n', breaks = false, hangsUp = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'fokus-email-'));
   context.after(() => rmSync(dir, { recursive: true, force: true }));
   const at = (...parts) => { const path = join(dir, ...parts); mkdirSync(path, { recursive: true }); return path; };
@@ -67,8 +67,11 @@ async function box(context, { mail = {}, password = PASSWORD, accepts = password
   writeFileSync(join(dir, 'pid'), '100');
   fake('pm2', `case "$1" in
   jlist) echo "[{\\"name\\":\\"fokus-law-api-prod\\",\\"pid\\":$(cat '${dir}/pid'),\\"pm2_env\\":{\\"status\\":\\"online\\"}}]" ;;
-  reload) echo "$2" >> '${dir}/reloads'; echo $(( $(cat '${dir}/pid') + 1 )) > '${dir}/pid' ;;
+  reload) echo "$2" >> '${dir}/reloads'; echo $(( $(cat '${dir}/pid') + 1 )) > '${dir}/pid'
+    ${hangsUp ? `[ -f '${dir}/hung' ] || { touch '${dir}/hung'; kill -HUP "$(cat '${dir}/python')"; }` : ':'} ;;
 esac`);
+  // Guarda o número do processo do comando, para o teste derrubar a conexão no meio da mudança.
+  if (hangsUp) fake('python3', `echo $$ > '${dir}/python'; exec "${spawnSync('bash', ['-c', 'command -v python3'], { encoding: 'utf8' }).stdout.trim()}" "$@"`);
   fake('curl', breaks ? `grep -q '^LAW_MESSAGING_MODE=live' '${file}' && printf 503 || printf 200` : 'printf 200');
   const run = async (mode, answer = '') => {
     const child = spawn('script', ['-qec', `bash '${script}' ${mode}`, '/dev/null'], { env: {
@@ -118,6 +121,7 @@ test('turns the Law e-mail on with the account of the Cloud, without sending a m
   const off = await law.run('desligar', 'sim');
   assert.equal(off.status, 0, off.screen);
   assert.equal(lawReads(law.file)[1], 'off');
+  assert.ok(!law.api().includes(PASSWORD), 'desligar apaga a cópia da senha');
   assert.equal(law.reloads().length, 2);
 });
 
@@ -135,14 +139,14 @@ test('the authorization of the court is never declared without the whole word', 
 test('nothing changes when the account is refused, missing or not a plain SMTP account', async (context) => {
   const cases = [
     [{ accepts: 'outra' }, /recusou a conta ou a senha/], [{ mail: { default: 'log' } }, /não envia e-mail do jeito/], [{ mail: { url: 'smtp://x' } }, /não envia e-mail do jeito/],
-    [{ mail: { user: null } }, /incompleta/], [{ password: 'aspas\' e "duplas"' }, /combinação de símbolos/],
+    [{ mail: { user: null } }, /incompleta/], [{ api: 'LAW_DATABASE_NAME=fokus_prod\nTELEGRAM_BOT_TOKEN=x\n' }, /dados de Telegram/], [{ password: 'aspas\' e "duplas"' }, /combinação de símbolos/],
   ];
   for (const [options, reason] of cases) {
     const law = await box(context, options);
     const { status, screen } = await law.run('ligar', 'autorizado');
     assert.equal(status, 1);
     assert.match(screen, reason);
-    assert.equal(law.api(), 'LAW_DATABASE_NAME=fokus_prod\n');
+    assert.equal(law.api(), options.api ?? 'LAW_DATABASE_NAME=fokus_prod\n');
     assert.deepEqual(law.reloads(), []);
   }
 });
@@ -153,6 +157,15 @@ test('the previous settings come back when the Law does not answer with the new 
   assert.equal(status, 1);
   assert.match(screen, /A mudança foi desfeita/);
   assert.match(screen, /de volta, com o Law no ar/);
+  assert.equal(law.api(), 'LAW_DATABASE_NAME=fokus_prod\n');
+  assert.equal(law.reloads().length, 2);
+});
+
+test('losing the connection in the middle of the change brings the previous settings back', async (context) => {
+  const law = await box(context, { hangsUp: true });
+  const { status, screen } = await law.run('ligar', 'autorizado');
+  assert.equal(status, 1);
+  assert.match(screen, /A mudança foi desfeita: o comando foi interrompido/);
   assert.equal(law.api(), 'LAW_DATABASE_NAME=fokus_prod\n');
   assert.equal(law.reloads().length, 2);
 });

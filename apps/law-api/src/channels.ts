@@ -118,7 +118,7 @@ export function createEmailAdapter(transport: (message: { to: string; subject: s
 /** SMTP: servidor, porta, usuário e remetente vêm do ambiente; a senha só do ambiente, nunca do repositório. */
 export function createSmtpTransport(options: { host: string; port: number; user?: string; password?: string }) {
   const transport = nodemailer.createTransport({
-    host: options.host, port: options.port, secure: options.port === 465,
+    host: options.host, port: options.port, secure: options.port === 465, requireTLS: options.port !== 465,
     connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
     auth: options.user ? { user: options.user, pass: options.password ?? '' } : undefined,
   });

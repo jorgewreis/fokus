@@ -14,7 +14,7 @@ const FAILURES: Readonly<Record<string, string>> = {
   contact_code_invalid: 'Este código não confere. Veja o e-mail mais recente e digite de novo.',
   contact_code_expired: 'Este código não vale mais. Peça outro.',
   contact_code_too_soon: 'Espere um minuto antes de pedir outro código.',
-  contact_code_limit: 'Você já pediu muitos códigos hoje. Tente de novo amanhã.',
+  contact_code_limit: 'O limite de códigos de hoje, seu ou deste endereço, acabou. Tente de novo amanhã.',
   contact_code_not_sent: 'O e-mail com o código não saiu. Confira o endereço e tente de novo.',
   channel_unavailable: 'O envio de e-mail do Law está desligado no momento.',
   permission_denied: 'O acesso de suporte não muda o e-mail de ninguém.',

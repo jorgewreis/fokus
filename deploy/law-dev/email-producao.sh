@@ -4,7 +4,7 @@
 # Rodar como root, a partir de uma cópia do repositório:
 #   bash email-producao.sh conferir   só lê: diz o que falta, sem alterar nem reiniciar nada
 #   bash email-producao.sh ligar      confere, pede a confirmação, grava, reinicia a API do Law e confere de novo
-#   bash email-producao.sh desligar   volta o envio para "off" e reinicia a API do Law
+#   bash email-producao.sh desligar   volta o envio para "off", apaga a cópia da senha e reinicia a API do Law
 #
 # A conta, a senha e o remetente vêm da configuração do Fokus Cloud, que só é lida. Nada precisa ser digitado, e nenhuma senha
 # é mostrada: a tela traz só o endereço do remetente. Antes de gravar, o script entra na conta de e-mail e sai, sem mandar
@@ -22,7 +22,7 @@ case "$MODE" in conferir|ligar|desligar) ;; *) echo "Uso: bash $0 conferir|ligar
 command -v python3 >/dev/null || { echo "ERRO: python3 não encontrado." >&2; exit 1; }
 export MODE
 exec python3 - <<'PY'
-import glob, json, os, pwd, re, shutil, smtplib, ssl, stat, subprocess, sys, tempfile, time
+import base64, glob, json, os, pwd, re, shutil, signal, smtplib, ssl, stat, subprocess, sys, tempfile, time
 
 env = os.environ
 MODE = env['MODE']
@@ -84,9 +84,10 @@ def write(path, text):
         with os.fdopen(handle, 'w', encoding='utf-8') as out:
             out.write(text)
             out.flush()
+            # Pelo arquivo já aberto, nunca pelo caminho: a pasta é do usuário do site.
+            os.fchown(out.fileno(), info.st_uid, info.st_gid)
+            os.fchmod(out.fileno(), stat.S_IMODE(info.st_mode))
             os.fsync(out.fileno())
-        os.chown(temporary, info.st_uid, info.st_gid)
-        os.chmod(temporary, stat.S_IMODE(info.st_mode))
         os.replace(temporary, path)
     except BaseException:
         if os.path.exists(temporary):
@@ -193,32 +194,61 @@ if not process() or not ready():
 line('Law no ar', 'sim')
 
 
+SIGNALS = (signal.SIGHUP, signal.SIGTERM, signal.SIGINT)
+
+
+def interrupted(number, frame):
+    raise RuntimeError('o comando foi interrompido')
+
+
+def show(label, value):
+    """Com a conexão caída não há mais tela, e isso não pode parar a restauração."""
+    try:
+        line(label, value)
+    except OSError:
+        pass
+
+
+def undo(text):
+    """Devolve o arquivo anterior, se ninguém mexeu depois, e reinicia. Diz o que conseguiu."""
+    try:
+        if open(API_FILE, encoding='utf-8').read() != text:
+            return 'Outra pessoa mudou o arquivo, e ele ficou como está', False
+        write(API_FILE, original)
+    except OSError:
+        return 'NÃO CONSEGUI DESFAZER A MUDANÇA', False
+    return 'A mudança foi desfeita', reload()
+
+
 def change(values, expected, done):
-    """Grava, reinicia e confere. Qualquer falha devolve o arquivo anterior e reinicia de novo."""
+    """Grava, reinicia e confere. Qualquer falha, até a queda da conexão, devolve o arquivo anterior e reinicia de novo."""
     backup = tempfile.mkdtemp(prefix=time.strftime('.fokus-email-%Y%m%d-%H%M%S-'), dir=BACKUPS)
     shutil.copyfile(API_FILE, backup + '/api.env')
     line('\nCópia do que existia', 'feita')
     text, written = with_values(original, values), False
+    for number in SIGNALS:
+        signal.signal(number, interrupted)
     try:
         if open(API_FILE, encoding='utf-8').read() != original:
             raise RuntimeError('a configuração mudou durante a execução; rode de novo')
-        write(API_FILE, text)
         written = True
+        write(API_FILE, text)
         if not law_reads(expected):
             raise RuntimeError('o Law não leu a configuração como foi gravada')
         if not reload():
             raise RuntimeError('o Law não voltou a atender com a configuração nova')
         line('Law no ar', 'sim')
-    except BaseException as error:  # até o cancelamento pelo teclado desfaz a mudança
+    except BaseException as error:
+        for number in SIGNALS:
+            signal.signal(number, signal.SIG_IGN)
         reason = error if isinstance(error, RuntimeError) else type(error).__name__
-        if not written:
+        if not written or open(API_FILE, encoding='utf-8').read() == original:
             stop('Nada foi alterado: %s.' % reason)
-        same = open(API_FILE, encoding='utf-8').read() == text
-        if same:
-            write(API_FILE, original)
-        back = same and reload()
-        line('Configuração anterior', 'de volta, com o Law no ar' if back else 'CONFIRA O LAW AGORA')
-        stop('%s: %s.' % ('A mudança foi desfeita' if same else 'Outra pessoa mudou o arquivo, e ele ficou como está', reason))
+        outcome, back = undo(text)
+        show('Configuração anterior', 'de volta, com o Law no ar' if back else 'CONFIRA O LAW AGORA')
+        if not back:
+            show('Cópia do que existia', backup)
+        stop('%s: %s.' % (outcome, reason))
     print('\nRESULTADO: ' + done, flush=True)
 
 
@@ -229,7 +259,8 @@ if MODE == 'desligar':
     if ask('Digite sim para desligar o envio de e-mail do Law: ').lower() != 'sim':
         print('\nRESULTADO: cancelado. Nada foi alterado.')
         sys.exit(0)
-    change({'LAW_MESSAGING_MODE': 'off'}, {'LAW_MESSAGING_MODE': 'off'}, 'envio de e-mail do Law desligado.')
+    # A cópia da senha sai junto; "ligar" a lê de novo no Cloud.
+    change({'LAW_MESSAGING_MODE': 'off', 'SMTP_PASSWORD': ''}, {'LAW_MESSAGING_MODE': 'off', 'SMTP_PASSWORD': ''}, 'envio de e-mail do Law desligado.')
     sys.exit(0)
 
 # A conta de e-mail do Fokus Cloud, lida pelo próprio Cloud (o painel pode mudar o que está no arquivo). Fica só na memória.
@@ -255,7 +286,6 @@ _, out = run('sudo', '-u', pwd.getpwuid(os.stat(config).st_uid).pw_name, env.get
              '-d', 'display_errors=0', '-r', code, release)
 found = re.search(r'CONTA=([A-Za-z0-9+/=]+)', out)
 try:
-    import base64
     account = json.loads(base64.b64decode(found[1])) if found else {}
 except ValueError:
     account = {}
@@ -291,6 +321,10 @@ def signs_in():
         return 'não consegui conversar com o servidor de e-mail'
 
 
+# Ligar o modo de envio ligaria também estes canais, que não foram pedidos.
+others = [label for name, label in (('TELEGRAM_BOT_TOKEN', 'Telegram'), ('WHATSAPP_ACCESS_TOKEN', 'WhatsApp')) if now(name)]
+if others and not live:
+    stop('Nada foi alterado. O Law também tem dados de %s, que seriam ligados junto com o e-mail.' % ' e '.join(others))
 failure = signs_in()
 line('Entrada na conta', 'aceita' if not failure else 'recusada')
 if failure:

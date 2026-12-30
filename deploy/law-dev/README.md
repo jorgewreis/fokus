@@ -83,7 +83,7 @@ LAW_TRUST_PROXY=loopback           # o nginx está na mesma máquina; sem isso t
 
 ### Avisos por e-mail (SMTP)
 
-Na produção, como root, `bash deploy/law-dev/email-producao.sh conferir` e depois `ligar`. O comando lê a conta de e-mail que o Fokus Cloud de produção já usa (Jorge, 30/12/2026), entra nela para testar, sem mandar mensagem, grava as linhas abaixo no `shared/api.env` do Law, reinicia só a API e espera ela atender; se não atender, a configuração anterior volta sozinha. Nenhuma senha é digitada nem mostrada. A linha `LAW_MESSAGING_COURT_AUTHORIZATION` é uma declaração de quem roda o comando: ele pede a palavra "autorizado" e não a grava sem ela. `desligar` volta o envio para `off`. Se a senha da conta mudar no Cloud, rode `ligar` de novo.
+Na produção, como root, `bash deploy/law-dev/email-producao.sh conferir` e depois `ligar`. O comando lê a conta de e-mail que o Fokus Cloud de produção já usa (Jorge, 30/12/2026), entra nela para testar, sem mandar mensagem, grava as linhas abaixo no `shared/api.env` do Law, reinicia só a API e espera ela atender; se não atender, a configuração anterior volta sozinha. Nenhuma senha é digitada nem mostrada. A linha `LAW_MESSAGING_COURT_AUTHORIZATION` é uma declaração de quem roda o comando: ele pede a palavra "autorizado" e não a grava sem ela. `desligar` volta o envio para `off` e apaga a cópia da senha. Se a senha da conta mudar no Cloud, rode `ligar` de novo.
 
 No DEV, os passos são à mão. Remetente: `suporte@fokuscloud.com.br`. Use o mesmo servidor, a mesma porta e a mesma conta que o Cloud usa para enviar e-mail (os valores estão no ambiente do Cloud). Passos no DEV, como o usuário do site:
 
