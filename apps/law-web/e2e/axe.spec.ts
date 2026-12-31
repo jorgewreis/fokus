@@ -18,6 +18,9 @@ const replies: Replies = {
   'GET /agenda/events': { status: 200, body: [] },
   'GET /agenda/absences': { status: 200, body: [] },
   'GET /agenda/absent': { status: 200, body: [] },
+  'GET /me/notice-preferences': { status: 200, body: [] },
+  'GET /me/notice-channels': { status: 200, body: ['email', 'telegram', 'whatsapp'].map((channel) => ({ channel, state: channel === 'email' ? 'no_contact' : 'not_configured', recipient: null, lastFailure: null })) },
+  'GET /me/notice-contact': { status: 200, body: { available: true, email: null, pending: { address: 'ana@example.test', expiresAt: '2026-12-31T12:15:00.000Z', resendAt: '2026-12-31T12:01:00.000Z' } } },
 };
 
 const routes = [

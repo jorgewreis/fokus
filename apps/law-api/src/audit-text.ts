@@ -187,6 +187,8 @@ const PHRASES: Record<string, string> = {
   'work.signature.settings_changed': 'alterou a configuração das assinaturas',
   'work.control_list.entry_skipped': 'concluiu uma tarefa sem incluir ninguém na lista de controle',
   'work.control_list.review_opened': 'abriu a revisão de um registro de lista de controle',
+  'message.contact.verified': 'confirmou o e-mail em que recebe os avisos',
+  'message.contact.removed': 'deixou de receber os avisos por e-mail',
   'work.assignment.changed': 'trocou o responsável por uma tarefa',
   'work.assignment.confirmed': 'confirmou o responsável por uma tarefa',
   'work.allocation.manual': 'definiu o responsável por uma tarefa',

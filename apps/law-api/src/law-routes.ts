@@ -32,6 +32,7 @@ import { registerAllocationRoutes } from './allocation.js';
 import { registerSignatureRoutes } from './signatures.js';
 import { registerNotificationRoutes } from './notifications.js';
 import { registerMessageRoutes } from './messages.js';
+import { registerNoticeContactRoutes } from './notice-contact.js';
 import { registerNoticeRoutes } from './system-notices.js';
 import { registerMovementLinkRoutes } from './movement-links.js';
 import { registerExpeditionMovementRoutes } from './expedition-movements.js';
@@ -114,6 +115,7 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   registerNotificationRoutes(app, database);
   registerMessageRoutes(app, database);
   registerNoticeRoutes(app, database);
+  registerNoticeContactRoutes(app, database, cpfIdentitySecret);
   registerCourtConsultationRoutes(app, database, deps.courtService);
   // Minhas sessões e o encerramento pelo administrador (REI-845).
   registerSessionDeviceRoutes(app, new SessionDeviceService(database));

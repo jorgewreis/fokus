@@ -44,11 +44,15 @@ A relação aprovada também sai por este e-mail, com o PDF anexado, quando a li
 
 ## Ativação
 
-1. Definir as variáveis acima no ambiente do servidor, com `LAW_MESSAGING_MODE=live` e `LAW_MESSAGING_COURT_AUTHORIZATION=confirmed`.
-2. Cadastrar e verificar o contato da pessoa em `law_message_contacts` (`verified_at` preenchido).
+1. Definir as variáveis acima no ambiente do servidor, com `LAW_MESSAGING_MODE=live` e `LAW_MESSAGING_COURT_AUTHORIZATION=confirmed`. Na produção, `deploy/law-dev/email-producao.sh ligar` faz isso com a conta de e-mail do Fokus Cloud.
+2. Cada pessoa cadastra o próprio e-mail em Sistema, Notificações, e digita o código recebido nele (seção abaixo). Telegram e WhatsApp ainda dependem de cadastro no banco, em `law_message_contacts`, com `verified_at` preenchido.
 3. Chamar `POST /workspaces/:spaceId/notifications/dispatch` pelo próprio usuário. Sem canal configurado a rota responde 409 com o motivo.
 
 Cada envio gera um evento `message.sent` na auditoria. Falhas ficam como `failed` e podem ser retentadas até cinco vezes.
+
+## Contato de e-mail pela própria pessoa
+
+`GET|POST|DELETE /me/notice-contact`, `POST /me/notice-contact/verify` e `DELETE /me/notice-contact/pending` (`notice-contact.ts`). O endereço só entra em `law_message_contacts` depois do código de seis números enviado a ele; até lá, o contato anterior continua valendo. O código vale 15 minutos e cinco tentativas, com um minuto entre pedidos e no máximo cinco pedidos por dia, por pessoa e por endereço. O banco guarda só o resumo do código (`law_message_contact_codes`), e um job de hora em hora apaga os pedidos vencidos. A auditoria registra `message.contact.verified` e `message.contact.removed`, sem o endereço. A sessão de suporte não muda contato, e sem canal de e-mail a rota responde 409 `channel_unavailable`.
 
 ## Envio automático (REI-840)
 
