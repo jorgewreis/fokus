@@ -1,7 +1,8 @@
 import type { LawSession } from '@fokus/auth';
-import type { LawControlListInput } from '@fokus/contracts';
+import { LAW_CHARGE_FIELDS, type LawChargeInput, type LawControlListInput } from '@fokus/contracts';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ChargeService } from '../src/charges.js';
 import { ControlListArchivedError, ControlListCustodyExistsError, ControlListInvalidError, ControlListNotFoundError, ControlListService, ControlRecordDuplicateError, ControlRecordInvalidError,
   ControlRecordNotFoundError, ControlRecordPersonError, ControlRecordProcessError } from '../src/control-lists.js';
 import { CustodyAlreadyActiveError, CustodyDateError, CustodyExternalDataError, CustodyLinkNotFoundError, CustodyNotFoundError, CustodyService } from '../src/custodies.js';
@@ -135,14 +136,26 @@ integration('réu preso e listas de controle', { timeout: 60_000 }, () => {
     await expect(lists.save(lead, 'lead', { name: 'Presos 2', description: null, source: 'custody', reviewDays: 90, alertDays: 15, fields: [], closeReasons: [] })).rejects.toBeInstanceOf(ControlListCustodyExistsError);
     await defendant(secretProcess, 'Caio Fictício'); await defendant(secretProcess, 'Ana Fictícia');
     for (const name of ['Caio Fictício', 'Ana Fictícia']) await custodies.create(lead, ids[secretProcess]!, ids[name]!, { origin: 'process', type: 'preventive', startedOn: addCivilDays(today, -95) });
+    const flags = ['attempted', 'sexualViolenceAgainstWoman', 'imprescriptible', 'fineOnly'];
+    const blank = Object.fromEntries(LAW_CHARGE_FIELDS.map((field) => [field, flags.includes(field) ? false : null])) as unknown as LawChargeInput;
+    await new ChargeService(pool).create(lead, ids[secretProcess]!, { personId: ids['Ana Fictícia']!, charge: { ...blank, crime: 'Crime Fictício', device: 'Lei Fictícia, art. 1º', manualMaxDays: 1440, factOn: addCivilDays(today, -120) } });
     const all = await lists.detainees(lead, 'lead', list.id, {});
     expect(all.items.map((item) => item.personName)).toEqual(['Ana Fictícia', 'Caio Fictício']);
     expect(all.items[0]!.processes.map((item) => [item.cnj, item.situation])).toEqual([[secretProcess, 'detained'], [a, 'released'], [b, 'released']]);
     expect(all.items[0]!.nextReviewOn).toBe(addCivilDays(today, -5));
+    // Data que ordena a lista, e nenhum id interno na resposta.
+    expect(all.items[0]).toMatchObject({ detainedSince: addCivilDays(today, -95), birthDate: null });
+    expect(all.items[0]!.processes[0]).toMatchObject({ charges: [{ title: 'Crime Fictício', reference: 'Lei Fictícia, art. 1º', appliedDays: null, prescriptionOn: expect.any(String) as string }] });
+    // O crime é do réu a quem foi imputado.
+    expect(all.items[1]!.processes[0]).toMatchObject({ charges: [] });
+    expect(all.items[0]!.processes[0]).not.toHaveProperty('processId');
     expect(all.list.counts).toEqual({ active: 2, overdue: 2, upcoming: 0 });
     const seen = await lists.detainees(server, 'server', list.id, {});
     expect(seen.items).toMatchObject([{ personName: 'Ana Fictícia', restrictedActive: true, nextReviewOn: null }]);
     expect(JSON.stringify(seen)).not.toContain(secretProcess);
+    // Nem o crime, nem a data da prisão, chegam a quem não abre o processo.
+    expect(JSON.stringify(seen)).not.toContain('Crime Fictício');
+    expect(seen.items[0]!.detainedSince).toBeNull();
     expect(seen.list.counts).toEqual({ active: 1, overdue: 0, upcoming: 0 });
     const card = await custodies.read(server, 'server', ids[a]!, ids['Ana Fictícia']!);
     expect(card).toMatchObject({ detained: true, situation: 'released', restrictedActive: true });

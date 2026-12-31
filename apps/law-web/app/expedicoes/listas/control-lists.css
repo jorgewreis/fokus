@@ -35,10 +35,8 @@
 .cl-open { padding: 0; border: 0; color: var(--law-primary); background: none; font: inherit; text-align: start; cursor: pointer; }
 .cl-open:hover { text-decoration: underline; }
 .cl-cnj { font-family: var(--law-font-mono); font-size: 13px; white-space: nowrap; }
-.cl-custodies { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .cl-detail { display: block; color: var(--law-ink-soft); font-size: 12.5px; }
 .cl-tag { display: inline-block; padding: 1px 8px; border-radius: var(--law-radius-sm); color: var(--law-ink-soft); background: var(--law-canvas-deep); font-size: 12px; }
-.cl-tag[data-detained] { color: var(--law-warning); background: var(--law-warning-pale); font-weight: 600; }
 .cl-review[data-tone='overdue'] { color: var(--task-overdue); font-weight: 600; }
 .cl-review[data-tone='upcoming'] { color: var(--law-warning); font-weight: 600; }
 .cl-review[data-tone='none'] { color: var(--law-ink-soft); }

@@ -1,0 +1,26 @@
+.dt-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 12px; margin: 0; padding: 4px 16px 16px; list-style: none; }
+.dt-card { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--law-border); border-radius: var(--law-radius-card); background: var(--law-surface); }
+.dt-card > :not(footer) { margin-inline: 16px; }
+.dt-card header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-top: 12px; }
+.dt-name { min-width: 0; min-height: 28px; padding: 0; border: 0; color: var(--law-primary); background: none; font: inherit; font-size: 16px; font-weight: 600; line-height: 22px; text-align: start; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--law-primary) 40%, transparent); text-underline-offset: 3px; overflow-wrap: anywhere; cursor: pointer; }
+.dt-name:hover { text-decoration-color: currentcolor; }
+.dt-types { display: flex; flex: none; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.dt-tag { padding: 2px 9px; border-radius: var(--law-radius-sm); color: var(--law-warning); background: var(--law-warning-pale); font-size: 12.5px; font-weight: 600; line-height: 20px; white-space: nowrap; }
+.dt-tag[data-type='sentence'] { color: var(--law-primary); background: var(--law-primary-pale); }
+.dt-summary { margin-block: 0 4px; color: var(--law-ink-soft); font-size: 13.5px; }
+.dt-card dl { display: grid; gap: 7px; margin-block: 8px 12px; font-size: 13.5px; line-height: 20px; }
+.dt-card dl + dl { padding-top: 12px; border-top: 1px solid var(--law-border); }
+.dt-charge { display: grid; gap: 7px; }
+.dt-card dl div:not(.dt-charge) { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 10px; }
+.dt-card dt { color: var(--law-ink-soft); }
+.dt-card dd { margin: 0; overflow-wrap: anywhere; }
+.dt-card dd :is(strong, span) { display: block; }
+.dt-card dd strong { font-weight: 600; }
+.dt-card a.dt-missing { color: var(--law-warning); font-weight: 500; }
+.dt-others { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-block: 0 12px; color: var(--law-ink-soft); font-size: 13px; }
+.dt-card footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 48px; margin-top: auto; padding: 8px 16px; border-top: 1px solid var(--law-border); color: var(--law-ink-soft); font-size: 13.5px; }
+.dt-card footer small { display: block; font-size: 12.5px; font-weight: 400; }
+.dt-card footer[data-tone='upcoming'] { color: var(--law-warning); background: var(--law-warning-pale); font-weight: 600; }
+.dt-card footer[data-tone='overdue'] { color: var(--task-overdue); font-weight: 600; }
+.dt-card footer .fs-btn { flex: none; }
+@media (max-width: 799.98px) { .dt-cards { padding-inline: 12px; } .dt-name { min-height: 32px; } }

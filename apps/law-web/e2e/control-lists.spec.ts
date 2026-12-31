@@ -12,12 +12,16 @@ const monitoring = {
 };
 const record = { id: 'r1', cnj, personId: 'pe1', personName: 'Fulano Fictício', baseOn: '2026-09-01', nextReviewOn: '2026-11-30', reason: 'Decisão fictícia', values: { f1: 'Cautelar', f2: null }, closedOn: null, closeReason: null, reviewTaskId: 'draft', reviewBy: '2026-11-27' };
 const pageOf = (list: object, items: unknown[]) => ({ list, total: items.length, page: 1, pageSize: 50, today: '2026-12-26', items });
+const none = { nextReviewOn: null, reviewTaskId: null, reviewBy: null, charges: [] };
+const free = (number: string) => ({ cnj: number, situation: 'released', type: null, startedOn: null, facility: null, ...none });
+const theft = { title: 'Furto qualificado', reference: 'Código Penal, art. 155, § 4º', receivedOn: '2026-10-02', stage: null, expectedSentenceOn: '2027-03-15', sentenceKind: null, sentenceOn: null, appliedDays: null, fineOnly: false, regime: null, prescriptionOn: '2038-10-01' };
+const convicted = { ...theft, title: 'Tráfico de drogas', reference: 'Lei 11.343/2006, art. 33', receivedOn: null, expectedSentenceOn: null, sentenceKind: 'conviction', sentenceOn: '2026-10-20', appliedDays: 2400, regime: 'closed', prescriptionOn: null };
 const detainees = [
-  { personId: 'pe1', personName: 'Fulano Fictício', nextReviewOn: '2026-12-20', restrictedActive: false, external: [], processes: [
-    { cnj, situation: 'detained', type: 'preventive', startedOn: '2026-09-21', facility: 'Unidade Fictícia', nextReviewOn: '2026-12-20', reviewTaskId: 'task-custody', reviewBy: '2026-12-18' },
-    { cnj: other, situation: 'released', type: null, startedOn: null, facility: null, nextReviewOn: null, reviewTaskId: null, reviewBy: null }] },
-  { personId: 'pe2', personName: 'Beltrano Fictício', nextReviewOn: null, restrictedActive: true, external: [{ process: null, court: 'Vara Fictícia', type: 'preventive', checkedOn: '2026-12-10' }], processes: [
-    { cnj: other, situation: 'released', type: null, startedOn: null, facility: null, nextReviewOn: null, reviewTaskId: null, reviewBy: null }] },
+  { personId: 'pe1', personName: 'Fulano Fictício', birthDate: '1988-05-10', detainedSince: '2026-09-21', nextReviewOn: '2026-12-20', restrictedActive: false, external: [], processes: [
+    { cnj, situation: 'detained', type: 'preventive', startedOn: '2026-09-21', facility: 'Unidade Fictícia', nextReviewOn: '2026-12-20', reviewTaskId: 'task-custody', reviewBy: '2026-12-18', charges: [theft] }, free(other)] },
+  { personId: 'pe3', personName: 'Sicrano Fictício', birthDate: null, detainedSince: '2026-10-20', nextReviewOn: null, restrictedActive: false, external: [], processes: [
+    { cnj: other, situation: 'detained', type: 'sentence', startedOn: '2026-10-20', facility: null, ...none, charges: [convicted] }] },
+  { personId: 'pe2', personName: 'Beltrano Fictício', birthDate: null, detainedSince: '2026-12-01', nextReviewOn: null, restrictedActive: true, external: [{ process: null, court: 'Vara Fictícia', type: 'preventive', startedOn: '2026-12-01', facility: null, checkedOn: '2026-12-10' }], processes: [free(other)] },
 ];
 const as = (...permissions: string[]): Replies => ({ ...signedIn, 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, ...permissions] } } });
 const reader = as('process.read', 'person.read');
@@ -34,18 +38,33 @@ const operation: Replies = {
   'GET /sector-move-acts': { status: 200, body: { acts: [{ act: 'Ato Ordinatório', enabled: true, sectorId: null, templateId: null, movements: [] }], sectors: [], entrySectorId: null } },
 };
 
-test('mostra o réu preso com a situação em cada processo e filtra as revisões vencidas', async ({ page }) => {
+test('mostra o réu preso com prisão, crime, pena e revisão, abre a ficha pelo nome e filtra as vencidas', async ({ page }) => {
   const calls = await mockApi(page, operation);
   await page.goto('/expedicoes/listas');
-  const row = page.getByRole('row').filter({ hasText: 'Fulano Fictício' });
-  await expect(row.getByRole('listitem').filter({ hasText: cnj })).toContainText('Preso');
-  await expect(row.getByRole('listitem').filter({ hasText: other })).toContainText('Solto');
-  await expect(row).toContainText('20/12/2026, vencida há');
-  await expect(row).toContainText('Sem expediente nesse dia: decidir até 18/12/2026');
-  await expect(row.getByRole('link', { name: 'Abrir tarefa de revisão' })).toHaveAttribute('href', `/expedicoes/tarefas?espaco=todos&q=${cnj}&abrir=task-custody`);
+  const card = (name: string) => page.getByRole('listitem').filter({ has: page.getByRole('button', { name, exact: true }) });
+  const first = card('Fulano Fictício');
+  await expect(first).toContainText('38 anos · preso há 96 dias');
+  await expect(first).toContainText('Preventiva');
+  await expect(first).toContainText('desde 21/09/2026, Unidade Fictícia');
+  await expect(first).toContainText('Furto qualificado');
+  await expect(first).toContainText('Sentença prevista para 15/03/2027');
+  await expect(first).toContainText('Sem sentença');
+  await expect(first).toContainText('Responde solto em');
+  await expect(first).toContainText('20/12/2026, vencida há');
+  await expect(first).toContainText('Sem expediente nesse dia: decidir até 18/12/2026');
+  await expect(first.getByRole('link', { name: 'Abrir tarefa' })).toHaveAttribute('href', `/expedicoes/tarefas?espaco=todos&q=${cnj}&abrir=task-custody`);
+  await expect(card('Sicrano Fictício')).toContainText('regime fechado');
+  await expect(card('Sicrano Fictício').getByRole('link', { name: 'informar o local' })).toHaveAttribute('href', `/processos/${other}?aba=pessoas`);
   await expect(page.getByRole('button', { name: /^Monitoramento eletrônico/ })).toContainText('1 vencida');
   await expect(page.getByText('O setor Cartório recebe a tarefa de revisão.')).toBeVisible();
-  await expect(page.getByRole('row').filter({ hasText: 'Beltrano Fictício' })).toContainText('Preso por outra Vara');
+  await expect(card('Beltrano Fictício')).toContainText('Vara Fictícia');
+  await expect(card('Beltrano Fictício')).toContainText('Há prisão por processo restrito');
+  // O nome abre a ficha da pessoa, por cima da lista.
+  await first.getByRole('button', { name: 'Fulano Fictício' }).click();
+  await expect(page.getByRole('dialog', { name: 'Ficha da pessoa' })).toBeVisible();
+  expect(calls.some((call) => call.key === 'GET /people/pe1')).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   // A lista de réus presos sai das prisões registradas: não há inclusão à mão.
   await expect(page.getByRole('button', { name: 'Incluir registro' })).toHaveCount(0);
   await page.getByRole('button', { name: /Revisão vencida/ }).click();

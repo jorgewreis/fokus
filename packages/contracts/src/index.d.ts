@@ -2338,10 +2338,14 @@ export interface LawControlListRecord {
   /** Só na listagem: tarefa de revisão em andamento, e o dia de decidir quando a data cai em dia sem expediente. */
   reviewTaskId?: string | null; reviewBy?: string | null;
 }
+/** O que o cartão do réu preso mostra de cada crime em aberto. `prescriptionOn` é o limite calculado, que pede conferência. */
+export type LawDetaineeCharge = Pick<LawCharge, 'title' | 'reference' | 'receivedOn' | 'stage' | 'expectedSentenceOn' | 'sentenceKind' | 'sentenceOn' | 'appliedDays' | 'fineOnly' | 'regime'> & { prescriptionOn: string | null };
 export interface LawControlListDetainee {
-  personId: string; personName: string;
-  processes: { cnj: string; situation: LawCustodySituation; type: LawCustodyType | null; startedOn: string | null; facility: string | null; nextReviewOn: string | null; reviewTaskId: string | null; reviewBy: string | null }[];
-  external: { process: string | null; court: string; type: LawCustodyType; checkedOn: string }[];
+  personId: string; personName: string; birthDate: string | null;
+  /** Início da prisão ativa mais antiga entre as que o perfil conhece; ordena a lista. Nulo: só há prisão por processo restrito. */
+  detainedSince: string | null;
+  processes: { cnj: string; situation: LawCustodySituation; type: LawCustodyType | null; startedOn: string | null; facility: string | null; nextReviewOn: string | null; reviewTaskId: string | null; reviewBy: string | null; charges: LawDetaineeCharge[] }[];
+  external: { process: string | null; court: string; type: LawCustodyType; startedOn: string; facility: string | null; checkedOn: string }[];
   restrictedActive: boolean; nextReviewOn: string | null;
 }
 export interface LawControlListPage<T> { list: LawControlList; total: number; page: number; pageSize: number; today: string; items: T[] }
