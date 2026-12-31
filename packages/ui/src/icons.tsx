@@ -26,6 +26,7 @@ import trendingDownSvg from 'fokus-styles/icons/trending-down.js';
 import xSvg from 'fokus-styles/icons/x.js';
 import squareXSvg from 'fokus-styles/icons/square-x.js';
 import squarePlusSvg from 'fokus-styles/icons/square-plus.js';
+import externalLinkSvg from 'fokus-styles/icons/external-link.js';
 import ellipsisSvg from 'fokus-styles/icons/ellipsis.js';
 import chevronDownSvg from 'fokus-styles/icons/chevron-down.js';
 import arrowUpSvg from 'fokus-styles/icons/arrow-up.js';
@@ -80,6 +81,7 @@ const SVG = {
   'square-x': squareXSvg,
   'square-plus': squarePlusSvg,
   'ellipsis': ellipsisSvg,
+  'external-link': externalLinkSvg,
   'chevron-down': chevronDownSvg,
   'arrow-up': arrowUpSvg,
   'arrow-down': arrowDownSvg,

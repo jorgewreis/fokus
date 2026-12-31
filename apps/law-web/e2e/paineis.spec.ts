@@ -22,7 +22,7 @@ test('lists registered process panels with their required permissions', async ({
   const table = page.getByRole('table');
   await expect(table.getByRole('row').filter({ hasText: 'Dados' })).toContainText('Nenhuma (visível a quem abre a ficha)');
   await expect(table.getByRole('row').filter({ hasText: 'Histórico' })).toContainText('process.read');
-  await expect(table.getByRole('row').filter({ hasText: 'Prazos' })).toContainText('work.read');
+  await expect(table.getByRole('row').filter({ hasText: 'Expedições' })).toContainText('work.read');
   await expect(table.getByRole('row').filter({ hasText: 'Expedições' })).toContainText('work.read');
 });
 

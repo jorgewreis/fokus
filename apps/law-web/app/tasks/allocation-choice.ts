@@ -1,6 +1,6 @@
 import type { LawAllocationCreationMode } from '@fokus/contracts';
 import type { AssignmentCandidate } from './assignment-candidate';
-import { personName } from './format';
+import { shortPersonName } from './format';
 
 /** automatic = regra se houver, senão sorteio; manual = só chefia/admin. */
 export type AllocationChoice = {
@@ -21,7 +21,7 @@ export const allocationLabels: Record<'automatic' | 'manual' | LawAllocationCrea
 export function allocationSummary(choice: AllocationChoice, members: readonly AssignmentCandidate[] | null): string {
   if (choice.mode === 'manual') {
     const member = members?.find((item) => item.subject === choice.assignee);
-    return `${allocationLabels.manual} · ${personName(member ?? { displayName: null })}`;
+    return `${allocationLabels.manual} · ${shortPersonName(member ?? { displayName: null })}`;
   }
   return allocationLabels.automatic;
 }

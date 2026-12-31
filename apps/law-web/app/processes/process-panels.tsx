@@ -4,7 +4,6 @@ import dynamic from 'next/dynamic';
 import { CourtConsultationsBlock } from '../tasks/court-consultations';
 import { InclusionsBlock } from './inclusions-block';
 import { LinkedTasksBlock } from './linked-tasks-block';
-import { ProcessDeadlinesBlock } from './process-deadlines-block';
 import { ProcessHistoryBlock } from './process-history-block';
 import { ProcessPeopleBlock } from './process-people-block';
 import { ProcessSheet } from './process-sheet';
@@ -21,6 +20,14 @@ function DataPanel({ item, canCreate, canManageInclusions, onMetadataSaved, onSi
     <>
       <ProcessSheet key={`m-${item.cnj}`} item={item} canCreate={canCreate} onMetadataSaved={onMetadataSaved} onSituationSaved={onSituationSaved} />
       {item.confidentialityLevel >= 2 && <InclusionsBlock key={`i-${item.id}`} processId={item.id} canManage={canManageInclusions} />}
+    </>
+  );
+}
+
+/** O que os sistemas do tribunal informam (DataJud e DJEN), fora da aba Dados, que é só o cadastro. */
+function CourtPanel({ item }: ProcessPanelProps) {
+  return (
+    <>
       {item.confidentialityLevel >= 1 && <p className="panel-note" role="status">{COURT_CONSULTATION_RESTRICTED_NOTE}</p>}
       <CourtConsultationsBlock
         key={item.cnj}
@@ -33,8 +40,9 @@ function DataPanel({ item, canCreate, canManageInclusions, onMetadataSaved, onSi
 }
 
 registerProcessPanel({ id: 'dados', label: 'Dados', order: 10, preload: true, Component: DataPanel });
+registerProcessPanel({ id: 'andamentos', label: 'Andamentos', order: 15, preload: true, Component: CourtPanel });
 registerProcessPanel({
-  id: 'pessoas', label: 'Pessoas', order: 20, preload: true,
+  id: 'pessoas', label: 'Pessoas', order: 20, preload: true, emptyNote: 'Nenhuma pessoa cadastrada neste processo',
   Component: ({ item, canCreate, canRegisterPeople, onCount }) => (
     <ProcessPeopleBlock key={`d-${item.cnj}`} cnj={item.cnj} canLink={canCreate} canRegister={canRegisterPeople} onCount={onCount} />
   ),
@@ -50,10 +58,6 @@ registerProcessPanel({
   Component: ({ item, onCount }) => <LinkedTasksBlock key={`t-${item.cnj}`} cnj={item.cnj} onCount={onCount} />,
 });
 registerProcessPanel({
-  id: 'historico', label: 'Histórico', order: 40, permission: 'process.read', preload: true,
+  id: 'historico', label: 'Histórico', order: 200, permission: 'process.read', preload: true,
   Component: ({ item, onCount }) => <ProcessHistoryBlock key={`h-${item.cnj}`} cnj={item.cnj} onCount={onCount} />,
-});
-registerProcessPanel({
-  id: 'prazos', label: 'Prazos', order: 50, permission: 'work.read', preload: true,
-  Component: ({ item, onCount }) => <ProcessDeadlinesBlock key={`z-${item.cnj}`} cnj={item.cnj} onCount={onCount} />,
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, LoadingState } from '@fokus/ui';
-import { LAW_TASK_DEADLINE_RULE_LABELS, LAW_TASK_DEADLINE_RULES, type LawTaskDeadlineRule, type LawTaskModel, type LawUnitMember, type LawWorkSpaceSummary } from '@fokus/contracts';
+import { lawShortName, LAW_TASK_DEADLINE_RULE_LABELS, LAW_TASK_DEADLINE_RULES, type LawTaskDeadlineRule, type LawTaskModel, type LawUnitMember, type LawWorkSpaceSummary } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
@@ -95,7 +95,7 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
   const [draft, setDraft] = useState<ModelDraft>(() => (model && version ? draftFromVersion(model.name, version) : emptyDraft()));
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const memberName = (subject: string) => members.find((member) => member.subject === subject)?.displayName ?? subject;
+  const memberName = (subject: string) => lawShortName(members.find((member) => member.subject === subject)?.displayName) || subject;
   const set = (patch: Partial<ModelDraft>) => setDraft((current) => ({ ...current, ...patch }));
   const oldRules = version && !performerOf(version) ? version.rules : [];
   const base = `/workspaces/${encodeURIComponent(spaceId)}/task-models`;

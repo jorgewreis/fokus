@@ -3396,3 +3396,9 @@ export const lawControlListHistorySchema = { type: 'object', additionalPropertie
     id: { type: 'string' }, action: { type: 'string', enum: ['included', 'updated', 'renewed', 'closed'] }, actor: { type: 'string' }, at: { type: 'string', format: 'date-time' },
     changes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'before', 'after'], properties: {
       label: { type: 'string' }, before: nullableOf({ type: 'string' }), after: nullableOf({ type: 'string' }) } } } } } } } };
+
+/** Servidor na tela: nome e último sobrenome, em duas palavras (Jorge, 24 e 31/12/2026). Assinatura e documento seguem com o nome inteiro. */
+export function lawShortName(name) {
+  const words = String(name ?? '').trim().split(/\s+/).filter(Boolean);
+  return words.length > 2 ? `${words[0]} ${words[words.length - 1]}` : words.join(' ');
+}

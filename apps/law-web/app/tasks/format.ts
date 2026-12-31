@@ -1,3 +1,4 @@
+import { lawShortName } from '@fokus/contracts';
 import type {
   ExpeditionPriority,
   LawLegalPriorityCode,
@@ -76,9 +77,7 @@ export const personName = (person: { displayName: string | null }): string => pe
 
 /** Responsável nas tarefas: nome e último sobrenome, em duas palavras (Jorge, 24/12/2026). O nome inteiro fica na dica. */
 export const shortPersonName = (person: { displayName: string | null }): string => {
-  const words = person.displayName?.trim().split(/\s+/).filter(Boolean) ?? [];
-  if (!words.length) return personName({ displayName: null });
-  return words.length > 2 ? `${words[0]} ${words.at(-1)}` : words.join(' ');
+  return lawShortName(person.displayName) || personName({ displayName: null });
 };
 
 export const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;

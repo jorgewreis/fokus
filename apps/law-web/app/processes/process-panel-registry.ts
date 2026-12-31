@@ -29,6 +29,8 @@ export type ProcessPanel = {
   minConfidentiality?: number;
   /** Aba da prescrição: some na unidade que não usa competência com esse controle nem tem imputação registrada. */
   prescription?: boolean;
+  /** Aviso no contador quando a contagem é zero e isso é uma falta no cadastro. */
+  emptyNote?: string;
   /** A aba carrega ao abrir a ficha, para o contador aparecer antes do clique. */
   preload?: boolean;
   Component: ComponentType<ProcessPanelProps>;

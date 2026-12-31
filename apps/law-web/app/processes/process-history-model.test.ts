@@ -10,5 +10,7 @@ describe('textos do histórico do processo (REI-858)', () => {
 
   it('formata antes e depois', () => {
     expect(historyChangeLine({ label: 'Classe', before: 'A', after: 'B' })).toBe('Classe: A → B');
+    expect(historyChangeLine({ label: 'Situação', before: '—', after: 'Suspenso' })).toBe('Situação: Suspenso');
+    expect(historyChangeLine({ label: 'Situação', before: 'Suspenso', after: '—' })).toBe('Situação: Suspenso → sem valor');
   });
 });
