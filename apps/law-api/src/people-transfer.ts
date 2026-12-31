@@ -298,12 +298,13 @@ export class PeopleTransferService {
       conditions.push(label.sql);
       values.push(...label.values);
     }
-    type PersonRow = RowDataPacket & { id: string; nature: LawPersonNature; fullName: string; tradeName: string | null; birthDate: string | null; birthplace: string | null; level: number };
-    const [found] = await this.pool.execute<PersonRow[]>(`SELECT person_id AS id, person_nature AS nature, full_name AS fullName, trade_name AS tradeName,
-        DATE_FORMAT(birth_date, '%d/%m/%Y') AS birthDate, birthplace, confidentiality_level AS level
-      FROM law_people WHERE ${conditions.join(' AND ')} ORDER BY full_name, person_id LIMIT ${LAW_PEOPLE_EXPORT_MAX + 1}`, values);
-    if (found.length > LAW_PEOPLE_EXPORT_MAX) throw new PeopleExportTooLargeError();
-    const people = found.filter((person) => canReadPersonData(Number(person.level), role));
+    type PersonRow = RowDataPacket & { id: string; nature: LawPersonNature; fullName: string; tradeName: string | null; birthDate: string | null; birthplace: string | null };
+    // O limite conta só quem o perfil lê: os demais não vão ao arquivo e não podem impedir a exportação.
+    const readable = "(? IN ('judge', 'lead') OR confidentiality_level = 0 OR (confidentiality_level = 1 AND ? = 'server'))";
+    const [people] = await this.pool.execute<PersonRow[]>(`SELECT person_id AS id, person_nature AS nature, full_name AS fullName, trade_name AS tradeName,
+        DATE_FORMAT(birth_date, '%d/%m/%Y') AS birthDate, birthplace
+      FROM law_people WHERE ${conditions.join(' AND ')} AND ${readable} ORDER BY full_name, person_id LIMIT ${LAW_PEOPLE_EXPORT_MAX + 1}`, [...values, role, role]);
+    if (people.length > LAW_PEOPLE_EXPORT_MAX) throw new PeopleExportTooLargeError();
     const lines = [LAW_PEOPLE_TRANSFER_COLUMNS.map(cell).join(';')];
     for (let start = 0; start < people.length; start += 500) {
       const batch = people.slice(start, start + 500);
@@ -319,7 +320,11 @@ export class PeopleTransferService {
       }
     }
     // Na busca por documento ou etiqueta, dizer que alguém ficou de fora confirmaria um dado que o perfil não lê.
-    const withheld = input.taxId || input.profession || input.tag ? 0 : found.length - people.length;
+    let withheld = 0;
+    if (!input.taxId && !input.profession && !input.tag) {
+      const [[total]] = await this.pool.execute<Array<RowDataPacket & { total: number }>>(`SELECT COUNT(*) AS total FROM law_people WHERE ${conditions.join(' AND ')} AND NOT ${readable}`, [...values, role, role]);
+      withheld = Number(total!.total);
+    }
     const audit = await recordAudit(this.pool, session, { action: 'person.exported', resourceType: 'person_file', resourceId: randomUUID(),
       data: { exported: people.length, documents: input.documents, withheld } });
     if (audit.affectedRows !== 1) throw new Error('People export audit event was not recorded.');
