@@ -1,7 +1,6 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { CourtConsultationsBlock } from '../tasks/court-consultations';
 import { InclusionsBlock } from './inclusions-block';
 import { LinkedTasksBlock } from './linked-tasks-block';
 import { ProcessHistoryBlock } from './process-history-block';
@@ -23,6 +22,9 @@ function DataPanel({ item, canCreate, canManageInclusions, onMetadataSaved, onSi
     </>
   );
 }
+
+// Com os próprios estilos, fora do CSS inicial da página do processo.
+const CourtConsultationsBlock = dynamic(() => import('../tasks/court-consultations').then((block) => block.CourtConsultationsBlock), { ssr: false });
 
 /** O que os sistemas do tribunal informam (DataJud e DJEN), fora da aba Dados, que é só o cadastro. */
 function CourtPanel({ item }: ProcessPanelProps) {
