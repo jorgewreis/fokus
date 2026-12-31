@@ -15,6 +15,7 @@ Revisado em 19/12/2026 (REI-884): nenhum workflow está órfão. Cada um tem gat
 | `law-dev-ops.yml` | Manual | Operações do DEV: conferir o Node, backup, backup externo, ensaio de restauração |
 | `law-prod-diagnostics.yml` | Manual, environment `law-prod` | Diagnóstico somente leitura da produção: versão ativa, alcance do Planalto, última leitura das leis penais e situação do envio de e-mail, sem segredo nem dado pessoal |
 | `law-email-test.yml` | Manual, na `main`, environment `production` | Manda uma mensagem de teste, sem dado processual, pela conta que o Law vai usar, só ao superadministrador da plataforma. Não liga o envio do Law |
+| `law-email-envio.yml` | Manual, na `main`, só pelo dono do repositório; environments `law-prod` e `production` | Liga ou desliga os avisos por e-mail do Law. Para ligar, exige digitar a declaração de que o tribunal autorizou; a conta passa do Cloud ao Law cifrada |
 | `law-ci.yml` | PR e push que tocam `apps/law/` | CI da aplicação Laravel sintética anterior. Fica enquanto `apps/law/` existir (ADR-0002 e `docs/architecture/law-on-demand-repository-reconciliation.md` pedem que ela não seja removida antes da reconciliação) |
 
 ## Fokus Cloud (`apps/cloud`)

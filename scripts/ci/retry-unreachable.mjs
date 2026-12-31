@@ -18,6 +18,7 @@ export const WATCHED = {
   'Cloud · Encrypted production backup and isolated restore': { steps: ['Create encrypted database and private-storage backups'], publishes: false },
   'Cloud · Read-only production server diagnostics': { steps: ['Configure SSH'], publishes: false },
   'Fokus Law — diagnóstico de produção (só leitura)': { steps: ['Diagnosticar'], publishes: false },
+  'Fokus Law — ligar ou desligar os avisos por e-mail': { steps: ['Conferir acesso SSH'], publishes: false },
 };
 export const MAX_ATTEMPTS = 5;
 const UNREACHABLE = /ssh: connect to host \S+ port \S+: (?:Connection timed out|No route to host|Network is unreachable)/;

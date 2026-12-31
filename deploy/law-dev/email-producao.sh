@@ -14,24 +14,37 @@
 #
 # A cópia do que havia antes fica em /root/.fokus-email-<data> (só root). Se o Law não voltar a atender, a configuração
 # anterior volta sozinha.
+#
+# Pelo celular (Jorge, 31/12/2026), sem root e sem terminal: o workflow law-email-envio.yml roda este mesmo arquivo como o
+# usuário do site do Law, que é o dono da configuração. Como esse usuário não lê a do Cloud, a conta chega cifrada:
+#   chave     cria uma chave descartável e uma pasta de passagem; a parte privada nunca sai do Law
+#   receber   abre a conta que o Cloud deixou na pasta (email-conta-cloud.php), liga o envio e apaga a chave e a pasta
+#   parar     o mesmo que "desligar"
+# Quem declara a autorização do tribunal é quem aciona o workflow e digita a palavra; "receber" só roda depois dela.
 set -euo pipefail
 
 MODE="${1:-}"
-case "$MODE" in conferir|ligar|desligar) ;; *) echo "Uso: bash $0 conferir|ligar|desligar" >&2; exit 2 ;; esac
-[ "$(id -u)" -eq 0 ] || { echo "ERRO: rode como root." >&2; exit 1; }
+case "$MODE" in
+  conferir|ligar|desligar) [ "$(id -u)" -eq 0 ] || { echo "ERRO: rode como root." >&2; exit 1; } ;;
+  chave|receber|parar) [ "$(id -u)" -ne 0 ] || { echo "ERRO: este modo é do usuário do site do Law, não do root." >&2; exit 1; } ;;
+  *) echo "Uso: bash $0 conferir|ligar|desligar" >&2; exit 2 ;;
+esac
+export PASSAGE="${2:-}" CHECK="${3:-}" DECLARED="${4:-}"
 command -v python3 >/dev/null || { echo "ERRO: python3 não encontrado." >&2; exit 1; }
 export MODE
 exec python3 - <<'PY'
-import base64, glob, json, os, pwd, re, shutil, signal, smtplib, ssl, stat, subprocess, sys, tempfile, time
+import atexit, base64, glob, hashlib, json, os, pwd, re, shutil, signal, smtplib, ssl, stat, subprocess, sys, tempfile, time
 
 env = os.environ
-MODE = env['MODE']
+BY_PHONE = env['MODE'] in ('chave', 'receber', 'parar')
+MODE = {'receber': 'ligar', 'parar': 'desligar'}.get(env['MODE'], env['MODE'])
 SITE = env.get('CLOUD_SITE', 'fokuscloud.com.br')
 HOMES, PHP_DIR = env.get('HOMES', '/home'), env.get('PHP_DIR', '/etc/php')
 LAW_USER = env.get('SITE_USER', 'law-fokus-prod')
 SHARED = '%s/%s/law-modulo/shared' % (HOMES, LAW_USER)
 API_FILE = SHARED + '/api.env'
-BACKUPS = env.get('BACKUP_PARENT', '/root')
+PASSAGES = env.get('PASSAGE_PARENT', '/tmp')
+BACKUPS = SHARED if BY_PHONE else env.get('BACKUP_PARENT', '/root')
 TLS_PORT = int(env.get('SMTP_TLS_PORT', '465'))  # muda só nos testes
 WAIT = int(env.get('READY_SECONDS', '40'))
 os.umask(0o077)
@@ -124,6 +137,8 @@ def quoted(value):
 
 
 def as_law(command, *args, stdin=None, timeout=60):
+    if BY_PHONE:
+        return run('bash', '-lc', command, '-', *args, stdin=stdin, timeout=timeout)
     return run('sudo', '-u', LAW_USER, '-H', 'bash', '-lc', command, '-', *args, stdin=stdin, timeout=timeout)
 
 
@@ -174,9 +189,69 @@ def reload():
     return code == 0 and ready(WAIT) and process() not in ('', before)
 
 
+def key_file(passage):
+    return '%s/.fokus-email-chave-%s' % (SHARED, passage.rsplit('-', 1)[1])
+
+
+def forget(passage):
+    """Apaga a chave e a pasta de passagem. A pasta é do Law, mesmo com o arquivo escrito pelo Cloud."""
+    for path in (key_file(passage), passage + '/conta'):
+        if os.path.lexists(path):
+            os.unlink(path)
+    if os.path.isdir(passage) and not os.path.islink(passage):
+        shutil.rmtree(passage, ignore_errors=True)
+
+
+def new_passage():
+    """Cria a chave descartável. Só a parte pública e o nome da pasta aparecem."""
+    # Sobras de uma tentativa que parou no meio: sem a chave, a conta cifrada não serve a ninguém.
+    for old in glob.glob(SHARED + '/.fokus-email-chave-*'):
+        forget('%s/fokus-email-%s' % (PASSAGES, old.rsplit('-', 1)[1]))
+    passage = tempfile.mkdtemp(prefix='fokus-email-', dir=PASSAGES)
+    if not re.fullmatch(r'[a-z0-9_]+', passage.rsplit('-', 1)[1]):
+        stop('Nada foi alterado. Não consegui criar a pasta de passagem.')
+    code = ("const { publicKey, privateKey } = require('node:crypto').generateKeyPairSync('rsa', { modulusLength: 4096,"
+            "publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });"
+            "require('node:fs').writeFileSync(process.argv[1], privateKey, { mode: 0o600, flag: 'wx' });"
+            "console.log('PUBLICA=' + Buffer.from(publicKey).toString('base64'));")
+    status, out = as_law('node -e "$1" "$2"', code, key_file(passage))
+    public = re.search(r'PUBLICA=([A-Za-z0-9+/=]+)', out)
+    if status != 0 or not public:
+        forget(passage)
+        stop('Nada foi alterado. Não consegui criar a chave descartável.')
+    # O Cloud só precisa escrever: a pasta não pode ser listada por outro usuário.
+    os.chmod(passage, 0o733)
+    print('PASTA=%s\nCHAVE=%s\nRESULTADO: chave criada. O envio não mudou.' % (passage, public[1]), flush=True)
+
+
+def passed_account():
+    """A conta que o Cloud deixou cifrada. Confere o arquivo e o abre só na memória."""
+    passage = env['PASSAGE']
+    try:
+        with open(os.open(passage + '/conta', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as sent:
+            sealed = sent.read(4096)
+    except OSError:
+        stop('Nada foi alterado. A conta do Fokus Cloud não chegou; recomece pelo botão.')
+    if hashlib.sha256(sealed).hexdigest() != env['CHECK']:
+        stop('Nada foi alterado. A conta recebida não é a que o Fokus Cloud enviou.')
+    code = ("const { constants, privateDecrypt } = require('node:crypto'); const key = require('node:fs').readFileSync(process.argv[1]);"
+            "let text = ''; process.stdin.on('data', (part) => { text += part; }).on('end', () => { console.log('CONTA=' +"
+            "privateDecrypt({ key, padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha1' }, Buffer.from(text, 'base64')).toString('base64')); });")
+    return as_law('node -e "$1" "$2"', code, key_file(passage), stdin=base64.b64encode(sealed).decode())[1]
+
+
 print('=== Fokus Law, e-mail de produção: %s ===' % MODE, flush=True)
 if not os.path.isfile(API_FILE):
     stop('Nada foi alterado. Não encontrei o Law de produção neste servidor.')
+if BY_PHONE and os.stat(API_FILE).st_uid != os.getuid():
+    stop('Nada foi alterado. Este usuário não é o dono da configuração do Law.')
+if MODE == 'chave':
+    new_passage()
+    sys.exit(0)
+if env['MODE'] == 'receber':
+    if not re.fullmatch(re.escape(PASSAGES) + r'/fokus-email-[a-z0-9_]+', env['PASSAGE']):
+        stop('Nada foi alterado. A pasta de passagem não foi informada.')
+    atexit.register(forget, env['PASSAGE'])  # Dê certo ou não, a chave e a conta cifrada não ficam no servidor.
 original = open(API_FILE, encoding='utf-8').read()
 
 
@@ -238,6 +313,8 @@ def change(values, expected, done):
         if not reload():
             raise RuntimeError('o Law não voltou a atender com a configuração nova')
         line('Law no ar', 'sim')
+        if BY_PHONE:  # A cópia antiga fica na pasta do site; com o Law no ar, ela só repetiria segredos.
+            shutil.rmtree(backup, ignore_errors=True)
     except BaseException as error:
         for number in SIGNALS:
             signal.signal(number, signal.SIG_IGN)
@@ -246,6 +323,8 @@ def change(values, expected, done):
             stop('Nada foi alterado: %s.' % reason)
         outcome, back = undo(text)
         show('Configuração anterior', 'de volta, com o Law no ar' if back else 'CONFIRA O LAW AGORA')
+        if back and BY_PHONE:
+            shutil.rmtree(backup, ignore_errors=True)
         if not back:
             show('Cópia do que existia', backup)
         stop('%s: %s.' % (outcome, reason))
@@ -256,34 +335,43 @@ if MODE == 'desligar':
     if not live:
         print('\nRESULTADO: o envio já estava desligado. Nada foi alterado.')
         sys.exit(0)
-    if ask('Digite sim para desligar o envio de e-mail do Law: ').lower() != 'sim':
+    if not BY_PHONE and ask('Digite sim para desligar o envio de e-mail do Law: ').lower() != 'sim':
         print('\nRESULTADO: cancelado. Nada foi alterado.')
         sys.exit(0)
     # A cópia da senha sai junto; "ligar" a lê de novo no Cloud.
     change({'LAW_MESSAGING_MODE': 'off', 'SMTP_PASSWORD': ''}, {'LAW_MESSAGING_MODE': 'off', 'SMTP_PASSWORD': ''}, 'envio de e-mail do Law desligado.')
     sys.exit(0)
 
-# A conta de e-mail do Fokus Cloud, lida pelo próprio Cloud (o painel pode mudar o que está no arquivo). Fica só na memória.
-bases = set()
-for depth in range(0, 7):
-    for link in glob.glob(HOMES + '/*' * depth + '/current'):
-        real = os.path.realpath(link)
-        if os.path.islink(link) and os.path.isfile(real + '/.release/manifest.json') and os.path.isfile(real + '/public/auth/entrar.js'):
-            bases.add(os.path.dirname(os.path.abspath(link)))
-pools = [p for p in glob.glob(PHP_DIR + '/*/fpm/pool.d/*.conf') if os.path.basename(p) in (SITE + '.conf', 'www.' + SITE + '.conf')]
-if len(bases) != 1 or len(pools) != 1:
-    stop('Nada foi alterado. Não reconheci a instalação do Fokus Cloud.')
-base = bases.pop()
-release, config = os.path.realpath(base + '/current'), os.path.realpath(base + '/shared/.env')
-if not os.path.isfile(config) or os.path.realpath(release + '/.env') != config:
-    stop('Nada foi alterado. A configuração do Fokus Cloud não está onde eu esperava.')
-code = ("require $argv[1].'/vendor/autoload.php'; $app = require $argv[1].'/bootstrap/app.php';"
-        "$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); $smtp = config('mail.mailers.smtp');"
-        "echo 'CONTA='.base64_encode(json_encode(['default' => config('mail.default'), 'url' => $smtp['url'] ?? null, 'host' => $smtp['host'] ?? null,"
-        "'port' => $smtp['port'] ?? null, 'user' => $smtp['username'] ?? null, 'password' => $smtp['password'] ?? null, 'from' => config('mail.from.address')]));")
-php = 'php' + pools[0][len(PHP_DIR):].split('/')[1]
-_, out = run('sudo', '-u', pwd.getpwuid(os.stat(config).st_uid).pw_name, env.get('PHP_BIN') or (php if shutil.which(php) else 'php'),
-             '-d', 'display_errors=0', '-r', code, release)
+if BY_PHONE and env['DECLARED'] != 'autorizado':
+    stop('Nada foi alterado. Falta a declaração de que o tribunal autorizou o envio.')
+
+
+def cloud_account():
+    """A conta de e-mail do Fokus Cloud, lida pelo próprio Cloud (o painel pode mudar o que está no arquivo). Fica só na memória."""
+    bases = set()
+    for depth in range(0, 7):
+        for link in glob.glob(HOMES + '/*' * depth + '/current'):
+            real = os.path.realpath(link)
+            if os.path.islink(link) and os.path.isfile(real + '/.release/manifest.json') and os.path.isfile(real + '/public/auth/entrar.js'):
+                bases.add(os.path.dirname(os.path.abspath(link)))
+    pools = [p for p in glob.glob(PHP_DIR + '/*/fpm/pool.d/*.conf') if os.path.basename(p) in (SITE + '.conf', 'www.' + SITE + '.conf')]
+    if len(bases) != 1 or len(pools) != 1:
+        stop('Nada foi alterado. Não reconheci a instalação do Fokus Cloud.')
+    base = bases.pop()
+    release, config = os.path.realpath(base + '/current'), os.path.realpath(base + '/shared/.env')
+    if not os.path.isfile(config) or os.path.realpath(release + '/.env') != config:
+        stop('Nada foi alterado. A configuração do Fokus Cloud não está onde eu esperava.')
+    code = ("require $argv[1].'/vendor/autoload.php'; $app = require $argv[1].'/bootstrap/app.php';"
+            "$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap(); $smtp = config('mail.mailers.smtp');"
+            "echo 'CONTA='.base64_encode(json_encode(['default' => config('mail.default'), 'url' => $smtp['url'] ?? null, 'host' => $smtp['host'] ?? null,"
+            "'port' => $smtp['port'] ?? null, 'user' => $smtp['username'] ?? null, 'password' => $smtp['password'] ?? null, 'from' => config('mail.from.address')]));")
+    php = 'php' + pools[0][len(PHP_DIR):].split('/')[1]
+    _, out = run('sudo', '-u', pwd.getpwuid(os.stat(config).st_uid).pw_name, env.get('PHP_BIN') or (php if shutil.which(php) else 'php'),
+                 '-d', 'display_errors=0', '-r', code, release)
+    return out
+
+
+out = passed_account() if BY_PHONE else cloud_account()
 found = re.search(r'CONTA=([A-Za-z0-9+/=]+)', out)
 try:
     account = json.loads(base64.b64decode(found[1])) if found else {}
@@ -343,11 +431,11 @@ if MODE == 'conferir':
     sys.exit(0)
 
 print('\nO Law vai enviar por esta conta os avisos a quem\ncadastrou o e-mail e as relações aprovadas aos\ndestinatários das listas, como o Cejusc.', flush=True)
-if not authorized:
+if not authorized and not BY_PHONE:
     # A declaração é de quem responde: o comando nunca a grava sem a palavra inteira.
     print('\nIsso exige que o tribunal autorize a transmissão\ndesses dados por e-mail. Ao responder, você declara\nque essa autorização existe.', flush=True)
 answer = 'sim' if authorized else 'autorizado'
-if ask('Digite %s para ligar: ' % answer).lower() != answer:
+if not BY_PHONE and ask('Digite %s para ligar: ' % answer).lower() != answer:
     print('\nRESULTADO: cancelado. Nada foi alterado.')
     sys.exit(0)
 change(values, expected, 'e-mail do Law ligado. Nenhuma mensagem foi enviada por este comando.')

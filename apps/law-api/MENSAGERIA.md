@@ -44,7 +44,7 @@ A relação aprovada também sai por este e-mail, com o PDF anexado, quando a li
 
 ## Ativação
 
-1. Definir as variáveis acima no ambiente do servidor, com `LAW_MESSAGING_MODE=live` e `LAW_MESSAGING_COURT_AUTHORIZATION=confirmed`. Na produção, `deploy/law-dev/email-producao.sh ligar` faz isso com a conta de e-mail do Fokus Cloud.
+1. Definir as variáveis acima no ambiente do servidor, com `LAW_MESSAGING_MODE=live` e `LAW_MESSAGING_COURT_AUTHORIZATION=confirmed`. Na produção, `deploy/law-dev/email-producao.sh ligar`, no servidor, ou o workflow `law-email-envio.yml`, no GitHub, faz isso com a conta de e-mail do Fokus Cloud.
 2. Cada pessoa cadastra o próprio e-mail em Sistema, Notificações, e digita o código recebido nele (seção abaixo). Telegram e WhatsApp ainda dependem de cadastro no banco, em `law_message_contacts`, com `verified_at` preenchido.
 3. Chamar `POST /workspaces/:spaceId/notifications/dispatch` pelo próprio usuário. Sem canal configurado a rota responde 409 com o motivo.
 
