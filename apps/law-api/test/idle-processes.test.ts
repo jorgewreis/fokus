@@ -27,7 +27,7 @@ const idle = (entries: IdleEntry[], more: Partial<IdleSource> = {}) => idleOf({ 
 describe('processos parados: último ato do juiz', () => {
   it('conta do último despacho, decisão ou sentença, reconhecidos pelo código do CNJ, e ignora atos da secretaria', () => {
     expect(idle([entry(5, 'Petição', 85), entry(10, 'Conclusão', 51), entry(72, 'Mero expediente', 11010), entry(200, 'Procedência', 219)]))
-      .toEqual({ state: 'counted', days: 72, since: daysAgo(72), act: 'Mero expediente', basis: 'datajud', level: 'attention', mark: 60, pause: null, movementOn: daysAgo(5), movementDays: 5 });
+      .toEqual({ state: 'counted', days: 72, since: daysAgo(72), act: 'Mero expediente', basis: 'datajud', level: 'attention', mark: 60, next: 100, pause: null, movementOn: daysAgo(5), movementDays: 5 });
   });
   it('sem código, usa o título, e não confunde a peça da secretaria que cita o ato', () => {
     expect(idle([entry(3, 'Conclusos para despacho'), entry(4, 'Juntada de decisão'), entry(5, 'Publicada a sentença'), entry(65, 'Proferida decisão')])).toMatchObject({ days: 65, level: 'attention' });
@@ -76,7 +76,7 @@ describe('processos parados: faixas', () => {
   it('segue os prazos que a unidade definiu', () => {
     const limits: LawAlertLimits = { idle_attention: 30, idle_near: 40, idle_over: 45, idle_official: 90 };
     expect([31, 40, 46, 91].map((days) => idleLevel(days, limits))).toEqual([
-      { level: 'attention', mark: 30 }, { level: 'near', mark: 45 }, { level: 'over', mark: 45 }, { level: 'official', mark: 90 },
+      { level: 'attention', mark: 30, next: 45 }, { level: 'near', mark: 45, next: 45 }, { level: 'over', mark: 45, next: 90 }, { level: 'official', mark: 90, next: null },
     ]);
   });
   it('o filtro e a contagem usam o mesmo critério', () => {

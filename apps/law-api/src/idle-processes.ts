@@ -86,11 +86,11 @@ function dayOf(entry: IdleEntry, zone: string): string | null {
 }
 
 /** Faixa do alerta e o prazo a que ela se refere. "Passar de 60" é a partir do dia 61. */
-export function idleLevel(days: number, limits: LawAlertLimits): Pick<LawProcessIdle, 'level' | 'mark'> {
-  if (days > limits.idle_official) return { level: 'official', mark: limits.idle_official };
-  if (days > limits.idle_over) return { level: 'over', mark: limits.idle_over };
-  if (days >= limits.idle_near) return { level: 'near', mark: limits.idle_over };
-  if (days > limits.idle_attention) return { level: 'attention', mark: limits.idle_attention };
+export function idleLevel(days: number, limits: LawAlertLimits): Pick<LawProcessIdle, 'level' | 'mark' | 'next'> {
+  if (days > limits.idle_official) return { level: 'official', mark: limits.idle_official, next: null };
+  if (days > limits.idle_over) return { level: 'over', mark: limits.idle_over, next: limits.idle_official };
+  if (days >= limits.idle_near) return { level: 'near', mark: limits.idle_over, next: limits.idle_over };
+  if (days > limits.idle_attention) return { level: 'attention', mark: limits.idle_attention, next: limits.idle_over };
   return { level: null, mark: null };
 }
 

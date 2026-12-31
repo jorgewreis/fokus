@@ -350,6 +350,8 @@ export const lawProcessIdleSchema = {
     level: { type: ['string', 'null'], enum: [...LAW_IDLE_LEVELS, null] },
     /** Prazo, em dias, a que o alerta se refere. */
     mark: { type: ['integer', 'null'], minimum: 1 },
+    /** O próximo limite, para a tela dizer quanto falta; nulo depois do último. */
+    next: { type: ['integer', 'null'], minimum: 1 },
     pause: { type: ['string', 'null'], enum: ['suspended', 'archived', 'appeal', null] },
     /** Último andamento de qualquer tipo no DataJud, e há quantos dias: mostra se o processo anda mesmo sem ato do juiz. */
     movementOn: { type: ['string', 'null'], format: 'date' },
