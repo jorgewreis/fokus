@@ -53,6 +53,8 @@ export interface TaskModelInput {
   maximumDays: number;
   /** Como o prazo máximo é contado (REI-841): dias corridos (CPP_798, padrão), úteis (CPC_219) ou conforme a competência do processo. */
   deadlineRule?: TaskDeadlineRule;
+  /** Prazo da defesa: conta em dobro no processo com Defensor público. */
+  defenseTerm?: boolean;
   /** Dias de atraso para a prioridade subir um nível. Padrão 5. */
   overdueDaysPerLevel?: number;
   /** Tipo de documento que a tarefa numera ao ser concluída. */
@@ -76,6 +78,7 @@ export interface TaskModelVersion {
   minimumPriority: TaskPriority;
   maximumDays: number;
   deadlineRule: TaskDeadlineRule;
+  defenseTerm: boolean;
   overdueDaysPerLevel: number;
   numberTypeId: string | null;
   sectorId: string | null;
@@ -204,7 +207,7 @@ export async function resolveModelAssignee(connection: Pool | PoolConnection, se
 type ModelRow = RowDataPacket & { id: string; name: string; status: TaskModel['status']; currentVersion: number };
 type VersionRow = RowDataPacket & {
   modelId: string; number: number; publishedAt: Date | string; points: number; minimumPriority: TaskPriority;
-  maximumDays: number; overdueDaysPerLevel: number; deadlineRule?: string | null; numberTypeId: string | null; sectorId: string | null; isSignature: number; controlListId: string | null;
+  maximumDays: number; overdueDaysPerLevel: number; deadlineRule?: string | null; defenseTerm: number; numberTypeId: string | null; sectorId: string | null; isSignature: number; controlListId: string | null;
 };
 type RuleRow = RowDataPacket & {
   modelId: string; version: number; position: number; criterion: TaskModelRuleInput['criterion'];
@@ -227,7 +230,7 @@ export class TaskModelService {
       FROM law_task_models WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY name`, scope);
     const [versions] = await db.execute<VersionRow[]>(`SELECT model_id AS modelId, version_number AS number, published_at AS publishedAt,
       points, minimum_priority AS minimumPriority, maximum_days AS maximumDays, overdue_days_per_level AS overdueDaysPerLevel,
-      deadline_rule AS deadlineRule, number_type_id AS numberTypeId, performer_sector_id AS sectorId, is_signature AS isSignature, control_list_id AS controlListId
+      deadline_rule AS deadlineRule, defense_term AS defenseTerm, number_type_id AS numberTypeId, performer_sector_id AS sectorId, is_signature AS isSignature, control_list_id AS controlListId
       FROM law_task_model_versions WHERE organization_id = ? AND unit_id = ? AND space_id = ? ORDER BY model_id, version_number`, scope);
     const [rules] = await db.execute<RuleRow[]>(`SELECT model_id AS modelId, version_number AS version, position, criterion,
       assignee_subject AS assigneeSubject, role_code AS role, conditions_json AS conditions
@@ -240,7 +243,7 @@ export class TaskModelService {
       versions: versions.filter((version) => version.modelId === model.id).map((version) => ({
         number: Number(version.number), publishedAt: iso(version.publishedAt), points: Number(version.points),
         minimumPriority: version.minimumPriority, maximumDays: Number(version.maximumDays),
-        deadlineRule: isTaskDeadlineRule(version.deadlineRule) ? version.deadlineRule : DEFAULT_DEADLINE_RULE,
+        deadlineRule: isTaskDeadlineRule(version.deadlineRule) ? version.deadlineRule : DEFAULT_DEADLINE_RULE, defenseTerm: Boolean(Number(version.defenseTerm)),
         overdueDaysPerLevel: Number(version.overdueDaysPerLevel), numberTypeId: version.numberTypeId ?? null, sectorId: version.sectorId ?? null, isSignature: Boolean(version.isSignature), controlListId: version.controlListId ?? null,
         stages: (() => {
           const own = stages.filter((stage) => stage.modelId === model.id && Number(stage.version) === Number(version.number));
@@ -399,9 +402,9 @@ export class TaskModelService {
     if (input.controlListId && !await acceptsEntries(connection, session, input.controlListId)) throw new TaskModelInvalidError('controlListId');
     await connection.execute(`INSERT INTO law_task_model_versions
       (organization_id, unit_id, space_id, model_id, version_number, points, minimum_priority, maximum_days, overdue_days_per_level,
-       created_by_issuer, created_by_subject, deadline_rule, number_type_id, performer_sector_id, is_signature, control_list_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       created_by_issuer, created_by_subject, deadline_rule, number_type_id, performer_sector_id, is_signature, control_list_id, defense_term) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [...scope, input.points, input.minimumPriority, input.maximumDays, input.overdueDaysPerLevel ?? 5, session.issuer, session.subject,
-      input.deadlineRule ?? DEFAULT_DEADLINE_RULE, input.numberTypeId ?? null, input.sectorId ?? null, input.isSignature ?? false, input.controlListId ?? null]);
+      input.deadlineRule ?? DEFAULT_DEADLINE_RULE, input.numberTypeId ?? null, input.sectorId ?? null, input.isSignature ?? false, input.controlListId ?? null, input.defenseTerm ?? false]);
     for (const [index, rule] of input.rules.entries()) {
       if (rule.criterion === 'user') {
         const [people] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_user_unit_assignments
@@ -484,6 +487,7 @@ const bodySchema = {
     minimumPriority: { type: 'string', enum: [...TASK_PRIORITIES] },
     maximumDays: { type: 'integer', minimum: 1, maximum: 3650 },
     deadlineRule: { type: 'string', enum: [...LAW_TASK_DEADLINE_RULES] },
+    defenseTerm: { type: 'boolean' },
     overdueDaysPerLevel: { type: 'integer', minimum: 1, maximum: 90 },
     numberTypeId: { anyOf: [{ type: 'string', format: 'uuid' }, { type: 'null' }] },
     sectorId: { anyOf: [{ type: 'string', format: 'uuid' }, { type: 'null' }] },

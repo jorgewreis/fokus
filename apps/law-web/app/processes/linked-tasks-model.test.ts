@@ -17,5 +17,6 @@ describe('tarefas do processo na ficha', () => {
   it('diz o que a data significa', () => {
     expect([late, today, next, free, done].map(linkedTaskDue)).toEqual([
       'venceu em 10/12/2026, há 2 dias', 'vence hoje, 12/12/2026', 'vence em 22/03/2027, em 81 dias', 'sem prazo', 'prazo era 13/01/2027']);
+    expect(linkedTaskDue({ ...next, doubledTerm: true })).toBe('vence em 22/03/2027 (em dobro), em 81 dias');
   });
 });

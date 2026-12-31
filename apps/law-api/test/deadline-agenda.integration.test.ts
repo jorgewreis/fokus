@@ -11,6 +11,7 @@ import { ProcessPeopleService } from '../src/process-people.js';
 import { ProcessService } from '../src/processes.js';
 import { TaskModelService } from '../src/task-models.js';
 import { CALENDAR_SUBJECT, DeadlineAdjuster, calendarDayOf } from '../src/unit-calendar.js';
+import { WorkListingService } from '../src/work-listing.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
 if (enabled && (process.env.LAW_DATABASE_HOST !== '127.0.0.1'
@@ -126,5 +127,60 @@ integration('the agenda moves the deadlines of the open tasks', { timeout: 30_00
     const [audits] = await pool.execute<RowDataPacket[]>(`SELECT DISTINCT JSON_UNQUOTE(JSON_EXTRACT(event_data, '$.reason')) AS reason FROM law_audit_events
       WHERE resource_id = ? AND actor_subject = ?`, [task.id, CALENDAR_SUBJECT]);
     expect(audits).toEqual([{ reason: 'process_recess' }]);
+  });
+
+  it('counts the defense term twice while a public defender acts in the process, from the same start', async () => {
+    const people = new PeopleService(pool, 'segredo-sintetico-de-teste-com-32-bytes'); const links = new ProcessPeopleService(pool);
+    const { process } = await new ProcessService(pool).createOrReuse(lead, 'lead', { cnj: syntheticCnj('9700094'), defendantName: 'Réu sintético da Defensoria', confidentialityLevel: 0 });
+    const base = { points: 1, minimumPriority: 'low' as const, deadlineRule: 'CPP_798' as const, rules: [{ criterion: 'user' as const, assigneeSubject: 'server-synthetic' }] };
+    const answer = await models.create(lead, space, { ...base, name: 'Aguardar resposta', maximumDays: 40, defenseTerm: true });
+    const warrant = await models.create(lead, space, { ...base, name: 'Expedir mandado', maximumDays: 40 });
+    const make = (taskModelId: string) => expeditions.createStandaloneTask(lead, 'lead', space, { processCnj: process.cnj, taskModelId, allocation: 'self_claim' });
+    const [mine, other] = [await make(answer.id), await make(warrant.id)];
+    const row = async (id: string) => (await pool.execute<RowDataPacket[]>('SELECT due_at AS dueAt, deadline_days AS days, deadline_started_at AS startedAt FROM law_work_items WHERE work_item_id = ?', [id]))[0][0]!;
+    const span = async (id: string) => { const item = await row(id); return Math.round((new Date(item.dueAt).getTime() - new Date(item.startedAt).getTime()) / 86_400_000); };
+    const simple = await span(mine.id); const plain = await span(other.id);
+    expect(plain).toBe(simple);
+    const started = (await row(mine.id)).startedAt;
+
+    const defender = await people.create(lead, { fullName: 'Defensora Sintética', documents: [{ type: 'cpf', number: '52998224725' }] });
+    await links.link(lead, process.id, { personId: defender.id, role: 'public_defender' });
+    const doubled = await span(mine.id);
+    expect(doubled).toBeGreaterThanOrEqual(simple + 38);
+    // O prazo simples segue gravado, o início não muda e a tarefa que não é da defesa fica como estava.
+    expect(await row(mine.id)).toMatchObject({ days: 40, startedAt: started });
+    expect(await span(other.id)).toBe(plain);
+    // A tarefa criada depois e a previsão já saem em dobro; a do mandado, não.
+    expect(await span((await make(answer.id)).id)).toBe(doubled);
+    const forecast = (cnj?: string) => expeditions.forecast(lead, 'lead', new Date(), [{ dueInDays: 40, deadlineRule: 'CPP_798', defenseTerm: true }, { dueInDays: 40, startsWithPrevious: true }], cnj);
+    expect((await forecast(process.cnj)).doubled).toEqual([true, false]);
+    expect((await forecast()).doubled).toEqual([false, false]);
+    const listed = await new WorkListingService(pool).listTasks(lead, 'lead', space, { q: process.cnj });
+    expect(listed.items.find((item) => item.id === mine.id)?.doubledTerm).toBe(true);
+    expect(listed.items.find((item) => item.id === other.id)?.doubledTerm).toBeUndefined();
+
+    // Na expedição, vale para a tarefa que nasce com ela e para a que é liberada depois.
+    const template = await expeditions.createTemplate(lead, space, { name: 'Citação da Defensoria', tasks: [
+      { title: answer.name, dueInDays: 40, taskModelId: answer.id }, { title: warrant.name, dueInDays: 40, taskModelId: warrant.id },
+      { title: answer.name, dueInDays: 40, taskModelId: answer.id }] });
+    const expedition = await expeditions.createFromTemplate(lead, 'lead', space, { processCnj: process.cnj, origin: 'Despacho', priority: 'medium', templateId: template.id });
+    const spans: number[] = [];
+    for (let step = 0; step < 3; step += 1) {
+      const open = (await expeditions.get(lead, 'lead', space, expedition.id))!.tasks.find((task) => task.stage !== 'completed')!;
+      spans.push(await span(open.id));
+      if (step < 2) await expeditions.transitionTask(lead, 'lead', space, open.id, 'completed');
+    }
+    expect(spans).toEqual([doubled, plain, doubled]);
+
+    // Com advogado no lugar do Defensor público, volta o prazo simples; a rotina diária chega à mesma conta.
+    await links.changeRole(lead, process.id, defender.id, 'defense_lawyer');
+    expect(await span(mine.id)).toBe(simple);
+    await links.changeRole(lead, process.id, defender.id, 'public_defender');
+    expect(await new DeadlineAdjuster(pool).run(tenant, [process.id])).toBe(0);
+    await links.unlink(lead, process.id, defender.id);
+    expect(await span(mine.id)).toBe(simple);
+    const [audits] = await pool.execute<RowDataPacket[]>(`SELECT DISTINCT JSON_UNQUOTE(JSON_EXTRACT(event_data, '$.reason')) AS reason FROM law_audit_events
+      WHERE resource_id = ? AND actor_subject = ?`, [mine.id, CALENDAR_SUBJECT]);
+    expect(audits).toEqual([{ reason: 'public_defender' }]);
   });
 });

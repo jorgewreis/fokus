@@ -216,6 +216,7 @@ export function TaskDetailPanel({ spaceId, task, stages, members, canChange, can
       <div id="task-deadline-help" className="panel-deadline" role="status">
         <p className="panel-note">{deadline.nature}</p>
         <p className="panel-note">{deadline.origin}</p>
+        {opened.doubledTerm && <p className="panel-note">Contado em dobro: a Defensoria Pública atua no processo.</p>}
         <p className="panel-note">{deadline.status}</p>
         <p className="panel-note">{deadline.adjustmentNote}</p>
         <p className="panel-note">{deadline.disclaimer}</p>

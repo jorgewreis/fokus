@@ -145,13 +145,15 @@ type OpenTaskRow = RowDataPacket & {
   review?: number;
   /** Processo em que o prazo corre no recesso. */
   runsInRecess?: number;
+  /** Prazo da defesa em processo com Defensor público: conta em dobro. */
+  doubled?: number;
 };
 
 /** O vencimento certo da tarefa no calendário atual: recontado pela regra quando há origem, senão só levado ao dia em que o prazo corre. */
-export function expectedDue(calendar: UnitCalendar, task: Pick<OpenTaskRow, 'dueAt' | 'deadlineRule' | 'deadlineStartedAt' | 'deadlineDays'>): Date {
+export function expectedDue(calendar: UnitCalendar, task: Pick<OpenTaskRow, 'dueAt' | 'deadlineRule' | 'deadlineStartedAt' | 'deadlineDays' | 'doubled'>): Date {
   const rule = task.deadlineRule;
   if ((rule === 'CPP_798' || rule === 'CPC_219') && task.deadlineStartedAt && task.deadlineDays !== null && task.deadlineDays !== undefined) {
-    return countDeadline(calendar, new Date(task.deadlineStartedAt), Number(task.deadlineDays), rule);
+    return countDeadline(calendar, new Date(task.deadlineStartedAt), termDays(Number(task.deadlineDays), Boolean(Number(task.doubled ?? 0))), rule);
   }
   return adjustToBusinessDay(calendar, new Date(task.dueAt));
 }
@@ -201,11 +203,31 @@ export async function processRunsInRecess(db: Queryable, scope: UnitScope, proce
 }
 
 /**
+ * Processo com Defensor público entre as pessoas. A Defensoria tem prazo em dobro para todas as manifestações, no cível e no crime (CPC, art. 186, e
+ * LC 80/1994, arts. 44, I, 89, I, e 128, I). O advogado, inclusive o dativo, não tem. `p` é `law_processes`.
+ */
+export const publicDefenderSql = (p: string): string => `EXISTS (SELECT 1 FROM law_process_people AS pd WHERE pd.organization_id = ${p}.organization_id
+          AND pd.unit_id = ${p}.unit_id AND pd.process_id = ${p}.process_id AND pd.role_code = 'public_defender')`;
+
+export async function processHasPublicDefender(db: Queryable, scope: UnitScope, processId: string | null): Promise<boolean> {
+  if (!processId) return false;
+  const [rows] = await db.execute<RowDataPacket[]>(`SELECT 1 FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND process_id = ?
+    AND role_code = 'public_defender' LIMIT 1`, [scope.organizationId, scope.unitId, processId]);
+  return rows.length > 0;
+}
+
+/** Os dias que o motor conta: o dobro, quando o prazo é da Defensoria. O início da contagem não muda. */
+export const termDays = (days: number, doubled: boolean): number => (doubled ? days * 2 : days);
+
+/** O que muda a conta de um processo: o recesso (prisão, prioridade, classe, decisão do juiz) ou a entrada e a saída da Defensoria. */
+export type RecountReason = 'process_recess' | 'public_defender';
+
+/**
  * Reconta as tarefas abertas dos processos cuja situação mudou, depois da gravação. Uma falha aqui não desfaz a mudança já gravada: a rotina diária
  * do `DeadlineAdjuster` refaz a conta.
  */
-export async function recountProcessDeadlines(pool: Pool, scope: UnitScope, processIds: readonly string[]): Promise<void> {
-  await new DeadlineAdjuster(pool).run({ organizationId: scope.organizationId, unitId: scope.unitId }, processIds).catch(() => undefined);
+export async function recountProcessDeadlines(pool: Pool, scope: UnitScope, processIds: readonly string[], reason: RecountReason = 'process_recess'): Promise<void> {
+  await new DeadlineAdjuster(pool).run({ organizationId: scope.organizationId, unitId: scope.unitId }, processIds, reason).catch(() => undefined);
 }
 
 /**
@@ -223,15 +245,15 @@ export class DeadlineAdjuster {
     return adjusted;
   }
 
-  /** `processIds`: só as tarefas desses processos, quando muda o que os faz correr no recesso (prisão, prioridade, classe, decisão do juiz). */
-  async run(scope?: UnitScope, processIds?: readonly string[]): Promise<number> {
+  /** `processIds`: só as tarefas desses processos, quando muda o que altera a conta deles. */
+  async run(scope?: UnitScope, processIds?: readonly string[], reason: RecountReason = 'process_recess'): Promise<number> {
     if (processIds && !processIds.length) return 0;
     const [rows] = await this.pool.execute<OpenTaskRow[]>(`SELECT wi.organization_id AS organizationId, wi.unit_id AS unitId,
         wi.space_id AS spaceId, wi.work_item_id AS taskId, wi.due_at AS dueAt,
         wi.assignee_issuer AS assigneeIssuer, wi.assignee_subject AS assigneeSubject, COALESCE(parent.process_id, wi.process_id) AS processId,
         wi.deadline_rule AS deadlineRule, wi.deadline_started_at AS deadlineStartedAt, wi.deadline_days AS deadlineDays,
         EXISTS (SELECT 1 FROM law_control_list_reviews AS rv WHERE rv.organization_id = wi.organization_id AND rv.unit_id = wi.unit_id AND rv.space_id = wi.space_id AND rv.task_id = wi.work_item_id) AS review,
-        (${runsInRecessSql('p')}) AS runsInRecess
+        (${runsInRecessSql('p')}) AS runsInRecess, (wi.deadline_defense AND ${publicDefenderSql('p')}) AS doubled
       FROM law_work_items AS wi
       LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
         AND parent.space_id = wi.space_id AND parent.work_item_id = wi.parent_item_id
@@ -263,14 +285,14 @@ export class DeadlineAdjuster {
           [to, task.organizationId, task.unitId, task.spaceId, task.taskId, task.dueAt]);
           if ((updated as unknown as { affectedRows: number }).affectedRows !== 1) continue;
           await recordAudit(connection, actor, { action: 'work.task.updated', resourceType: 'work_item', resourceId: task.taskId, data: {
-            reason: processIds ? 'process_recess' : 'unit_calendar', ...(task.deadlineRule ? { deadlineRule: task.deadlineRule } : {}),
+            reason: processIds ? reason : 'unit_calendar', ...(task.deadlineRule ? { deadlineRule: task.deadlineRule } : {}),
             changes: { dueAt: { from: new Date(task.dueAt).toISOString(), to: to.toISOString() } },
           } });
           // Quem responde pela tarefa recebe o aviso (REI-840); o aviso é de processo, então respeita o sigilo de quem lê.
           if (task.assigneeIssuer && task.assigneeSubject) {
             await emit(connection, { type: 'deadline_adjusted', organizationId: task.organizationId, unitId: task.unitId,
               recipients: [{ issuer: task.assigneeIssuer, subject: task.assigneeSubject }], processId: task.processId ?? null,
-              link: '/expedicoes/tarefas', title: `Um prazo de tarefa foi recalculado ${processIds ? 'pela situação do processo' : 'pela agenda da unidade'}: vence em ${calendarDayOf(to, calendar.zone).split('-').reverse().join('/')}.`,
+              link: '/expedicoes/tarefas', title: `Um prazo de tarefa foi recalculado ${!processIds ? 'pela agenda da unidade' : reason === 'public_defender' ? 'pela atuação da Defensoria Pública' : 'pela situação do processo'}: vence em ${calendarDayOf(to, calendar.zone).split('-').reverse().join('/')}.`,
               dedupeKey: `deadline:${task.taskId}:${to.toISOString()}` });
           }
           adjusted += 1;

@@ -23430,6 +23430,9 @@
                             "CPC_219"
                           ]
                         },
+                        "defenseTerm": {
+                          "type": "boolean"
+                        },
                         "startsWithPrevious": {
                           "type": "boolean"
                         }
@@ -23487,6 +23490,14 @@
             },
             "in": "query",
             "name": "rule",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "defense",
             "required": false
           },
           {
@@ -30902,6 +30913,9 @@
                       "CPC_219"
                     ]
                   },
+                  "defenseTerm": {
+                    "type": "boolean"
+                  },
                   "overdueDaysPerLevel": {
                     "type": "integer",
                     "minimum": 1,
@@ -31138,6 +31152,9 @@
                       "CPP_798",
                       "CPC_219"
                     ]
+                  },
+                  "defenseTerm": {
+                    "type": "boolean"
                   },
                   "overdueDaysPerLevel": {
                     "type": "integer",
