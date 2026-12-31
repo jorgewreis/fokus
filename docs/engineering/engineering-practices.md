@@ -185,7 +185,7 @@ Manuais de aceitação descrevem pré-condições, perfil e permissões, massa s
   minConfidentiality?, preload?, Component }`. O núcleo registra Dados, Pessoas e Tarefas em `process-panels.tsx` (ordens 10, 20 e
   30); um módulo novo registra o seu no próprio arquivo, com ordem a partir de 100, e importa esse arquivo uma vez na interface.
   Registrar de novo pelo mesmo id troca o painel. O registro não tem JSX, para os testes o importarem. `registeredProcessPanels()`
-  devolve todos os painéis sem filtrar (REI-864); Sistema › Painéis da ficha (`/sistema/paineis`, `profiles.read`) lista a aba,
+  devolve todos os painéis sem filtrar (REI-864); a página Painéis da ficha (`/sistema/paineis`, `profiles.read`, fora do menu) lista a aba,
   quem a vê (pelo rótulo da permissão) e o sigilo mínimo para quem administra os perfis.
 - **Página própria.** `/processos/[cnj]` tem capa com classe, assuntos, setor (desde quando e por qual origem), situação, sigilo e
   última consulta, e as abas do registro. `/processos/acervo/[cnj]` redireciona para ela; o card do Acervo tem o link.

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { mockApi, signedIn } from './support';
 
-// REI-864: Sistema › Painéis da ficha lista o registro e a permissão de cada aba.
+// REI-864: Painéis da ficha lista o registro e a permissão de cada aba. Fora do menu desde 31/12/2026; só pelo endereço.
 const reader = {
   role: 'lead' as const,
   moduleEnabled: true,
@@ -18,7 +18,8 @@ test('lists registered process panels with their required permissions', async ({
   await page.goto('/sistema/paineis');
 
   await expect(page.getByRole('heading', { name: 'Painéis da ficha', exact: true })).toBeVisible();
-  await expect(page.getByRole('navigation').getByRole('link', { name: 'Painéis da ficha' })).toBeVisible();
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Perfis' })).toBeVisible();
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Painéis da ficha' })).toHaveCount(0);
   const table = page.getByRole('table');
   await expect(table.getByRole('row').filter({ hasText: 'Dados' })).toContainText('Todos que abrem a ficha');
   await expect(table.getByRole('row').filter({ hasText: 'Histórico' })).toContainText('Quem pode');
