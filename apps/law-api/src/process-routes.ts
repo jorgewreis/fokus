@@ -5,7 +5,9 @@ import { registerControlEntryRoutes } from './control-entries.js';
 import { registerJudicialActRoute } from './idle-processes.js';
 import { registerIdleReportRoute } from './idle-report.js';
 import { registerSectorMoveRoutes } from './sector-moves.js';
-import { registerProcessPeopleRoutes } from './process-people.js';
+import { ModuleAccessService } from './module-access.js';
+import { registerProcessLinkRoutes } from './process-links.js';
+import { defendantsAddon, registerProcessPeopleRoutes } from './process-people.js';
 import { isValidCnjNumber, isLawProcessRegistration, isLawProcessUpdate, LAW_IDLE_LIST_FILTERS, LAW_PRESCRIPTION_FILTERS, LAW_LEGAL_PRIORITY_CODES, lawConsultationHealthSchema, lawProcessDailySeriesSchema, lawProcessDefendantRegistrationSchema, lawProcessDefendantSchema, lawProcessHistorySchema, lawProcessListSchema, lawProcessSummarySchema, LAW_PROCESS_UNIT_SITUATIONS, lawProcessSituationInputSchema, lawProcessRegistrationSchema, lawProcessUpdateSchema, lawProcessSchema, type LawIdleListFilter, type LawPrescriptionFilter, type LawLegalPriorityCode, type LawProcessDefendantRegistration, type LawProcessRegistration, type LawProcessUpdate } from '@fokus/contracts';
 import type { CnjTableService } from './cnj-tables.js';
 import type { CourtConsultationService, CourtQueueStatus } from './court-consultations.js';
@@ -272,6 +274,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
   registerIdleReportRoute(app, pool, lists);
   registerControlEntryRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
   registerProcessPeopleRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
+  registerProcessLinkRoutes(app, pool, processes, isValidCnjNumber, defendantsAddon(new ModuleAccessService(pool)));
 
   app.get<{ Params: { cnj: string } }>('/processes/:cnj', {
     schema: { params: cnjParams, response: { 200: lawProcessSchema } },

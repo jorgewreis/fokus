@@ -303,7 +303,7 @@ export class ControlListService {
   }
 
   /** Inclusão pela conclusão de uma tarefa, na transação dela. Quem já está ativo na lista, pelo mesmo processo, continua com o registro que tem. */
-  async enter(connection: PoolConnection, session: LawSession, listId: string, input: Omit<NewRecord, 'personId'> & { personIds: readonly string[]; origin: NonNullable<NewRecord['origin']> }): Promise<void> {
+  async enter(connection: PoolConnection, session: LawSession, listId: string, input: Omit<NewRecord, 'personId'> & { personIds: readonly string[] }): Promise<void> {
     const list = await this.writable(session, listId, connection);
     // O fuso é lido pela conexão da transação: pedir outra ao pool, com todas em uso, travaria a API.
     if (input.baseOn > calendarDayOf(new Date(), await unitTimeZones(this.pool).zoneOf(session.tenant, connection))) throw new ControlRecordInvalidError();
@@ -313,6 +313,23 @@ export class ControlListService {
         [...this.scope(session), listId, input.processId, personId]);
       if (!active.length) await this.insert(connection, session, list, randomUUID(), { ...input, personId });
     }
+  }
+
+  /** Leva os registros ativos da pessoa para o processo ligado, com a data-base e a revisão que tinham. Nada é encerrado nem refeito.
+   *  O histórico não cita os números: quem abre a lista pode não abrir o processo de onde o registro veio. */
+  async follow(connection: PoolConnection, session: LawSession, personId: string, from: { id: string }, to: { id: string }): Promise<number> {
+    const [rows] = await connection.execute<Array<RowDataPacket & { id: string; listId: string }>>(`SELECT record_id AS id, list_id AS listId FROM law_control_list_records
+      WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ? AND closed_on IS NULL ORDER BY record_id FOR UPDATE`, [...this.scope(session), from.id, personId]);
+    for (const { id, listId } of rows) {
+      try {
+        await connection.execute('UPDATE law_control_list_records SET process_id = ? WHERE organization_id = ? AND unit_id = ? AND record_id = ?', [to.id, ...this.scope(session), id]);
+      } catch (error) {
+        if (dup(error)) throw new ControlRecordDuplicateError();
+        throw error;
+      }
+      await this.log(connection, session, id, 'updated', [{ label: 'Processo', before: null, after: 'Passou para um processo ligado' }], listId);
+    }
+    return rows.length;
   }
 
   async configuration(session: LawSession, listId: string): Promise<Omit<LawControlList, 'counts'>> { return this.list(session, listId, this.pool); }

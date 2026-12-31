@@ -46,6 +46,8 @@ export const CUSTODY_PRIORITIES = ['detained_defendant', 'detained_elsewhere'] a
  * para que duas mudanças simultâneas não deixem a marca errada.
  */
 export async function custodyPriorities(db: Queryable, tenant: CustodyTenant, processId: string, lock = false): Promise<LawLegalPriorityCode[]> {
+  // A prioridade de réu preso é do processo criminal: no cível e no ato infracional, quem está preso em outro processo não a marca.
+  if (await processMatter(db, tenant, processId) !== 'criminal') return [];
   const [rows] = await db.execute<Array<RowDataPacket & { personId: string; here: number }>>(`
     SELECT l.person_id AS personId, COALESCE(c.process_id = l.process_id, 0) AS here
     FROM law_process_people AS l
@@ -64,8 +66,7 @@ export async function reconcileCustodyPriorities(connection: PoolConnection, ses
   for (const processId of [...new Set(processIds)].sort()) {
     const key = [organizationId, unitId, processId];
     await connection.execute('SELECT process_id FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? FOR UPDATE', key);
-    // A prioridade de réu preso é do processo criminal: no cível, o réu que está preso em outro processo não a marca.
-    const due = await processMatter(connection, session.tenant, processId) === 'civil' ? [] : await custodyPriorities(connection, session.tenant, processId, true);
+    const due = await custodyPriorities(connection, session.tenant, processId, true);
     for (const code of CUSTODY_PRIORITIES) {
       const applies = due.includes(code);
       const [result] = await connection.execute(applies
@@ -160,7 +161,7 @@ export class CustodyService {
     if (external ? !court : Boolean(court || clean(input.externalProcess))) throw new CustodyExternalDataError();
     const reviewBaseOn = input.reviewBaseOn ?? input.startedOn;
     await this.change(session, processId, personId, async (connection, today) => {
-      if (await processMatter(connection, session.tenant, processId) === 'civil') throw new CustodyCivilProcessError();
+      if (await processMatter(connection, session.tenant, processId) !== 'criminal') throw new CustodyCivilProcessError();
       this.assertDates(today, input.startedOn, reviewBaseOn);
       const id = randomUUID();
       try {

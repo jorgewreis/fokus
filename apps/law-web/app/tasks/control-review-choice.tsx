@@ -27,6 +27,7 @@ export function ControlReviewChoice({ choice }: { choice: ReturnType<typeof useC
   if (choice.failed) return <p className="panel-error" role="alert">Não foi possível verificar a revisão. Feche e tente de novo.</p>;
   if (!review) return null;
   const custody = review.kind === 'custody';
+  if (review.restricted) return <p className="panel-error" role="alert">Esta revisão passou para um processo que você não pode abrir. Peça à chefia para registrar a decisão e concluir a tarefa.</p>;
   if (!review.allowed) return <p className="panel-error" role="alert">{custody ? 'Seu perfil não altera a situação prisional.' : 'Seu perfil não consulta pessoas.'} Peça à chefia para registrar a decisão e concluir a tarefa.</p>;
   const options = { renewed: custody ? 'Prisão mantida' : 'Medida prorrogada', closed: custody ? 'Prisão encerrada' : 'Medida encerrada' } as const;
   return (

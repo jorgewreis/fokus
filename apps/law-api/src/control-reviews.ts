@@ -56,26 +56,35 @@ export async function pendingControlReviews(db: Database, session: LawSession, t
   return ({ spaceId, id }) => names.get(`${spaceId}/${id}`);
 }
 
-/** Registra a decisão na transação da conclusão. Quem chama tem a tarefa travada e já conferiu o sigilo do processo. */
-export async function decideControlReview(connection: PoolConnection, pool: Pool, session: LawSession, role: LawRole, spaceId: string, taskId: string, answer: ControlReviewAnswer | undefined): Promise<void> {
+/** O perfil abre o processo em que a prisão ou o registro está agora? Pode não ser o da tarefa: um processo ligado o recebeu. */
+async function opens(db: Database, session: LawSession, role: LawRole, processId: string): Promise<boolean> {
+  const visibility = processVisibilitySql('p', session, role);
+  const [rows] = await db.execute<RowDataPacket[]>(`SELECT 1 FROM law_processes AS p WHERE p.organization_id = ? AND p.unit_id = ? AND p.process_id = ? AND ${visibility.sql} LIMIT 1`,
+    [session.tenant.organizationId, session.tenant.unitId, processId, ...visibility.values]);
+  return rows.length > 0;
+}
+
+/** Registra a decisão na transação da conclusão e devolve o processo decidido. Quem chama tem a tarefa travada e já conferiu o sigilo do processo dela. */
+export async function decideControlReview(connection: PoolConnection, pool: Pool, session: LawSession, role: LawRole, spaceId: string, taskId: string, answer: ControlReviewAnswer | undefined): Promise<string | null> {
   const review = await reviewOf(connection, session, spaceId, taskId);
-  if (!review) return;
+  if (!review) return null;
   if (!answer?.decision) throw new ControlReviewRequiredError();
-  if (!answer.allowed[review.custodyId ? 'custody' : 'record']) throw new ControlReviewForbiddenError();
+  if (!answer.allowed[review.custodyId ? 'custody' : 'record'] || !await opens(connection, session, role, review.processId)) throw new ControlReviewForbiddenError();
   const { decision } = answer;
   // O fuso é lido pela conexão da transação: pedir outra ao pool, com todas em uso, travaria a API.
   const today = calendarDayOf(new Date(), await unitTimeZones(pool).zoneOf(session.tenant, connection));
   if (decision.decidedOn > today) throw new ControlRecordInvalidError();
-  if (review.recordId) { await new ControlListService(pool).decide(connection, session, role, review.listId, review.recordId, decision, today, review.baseOn); return; }
+  if (review.recordId) { await new ControlListService(pool).decide(connection, session, role, review.listId, review.recordId, decision, today, review.baseOn); return review.processId; }
   if (decision.outcome === 'closed' && !(LAW_CUSTODY_END_REASONS as readonly string[]).includes(decision.reason)) throw new ControlRecordInvalidError();
   await new CustodyService(pool).decide(connection, session, review.processId, review.personId, review.custodyId!, today, decision.outcome === 'closed'
     ? { endedOn: decision.decidedOn, reason: decision.reason as LawCustodyEndReason } : { reviewBaseOn: decision.decidedOn }, review.baseOn);
+  return review.processId;
 }
 
 export class ControlReviewService {
   constructor(private readonly pool: Pool) {}
 
-  /** O que a tela de concluir pergunta. Nulo: não é revisão, já foi decidida ou o perfil não abre o processo. */
+  /** O que a tela de concluir pergunta. Nulo: não é revisão, já foi decidida ou o perfil não abre a tarefa. */
   async preview(session: LawSession, role: LawRole, spaceId: string, taskId: string, allowed: ControlReviewAnswer['allowed']): Promise<LawControlReviewPreview | null> {
     const review = await reviewOf(this.pool, session, spaceId, taskId);
     if (!review) return null;
@@ -84,8 +93,15 @@ export class ControlReviewService {
     const [found] = await this.pool.execute<Array<RowDataPacket & { cnj: string; fullName: string }>>(`SELECT p.cnj_digits AS cnj, pe.full_name AS fullName FROM law_processes AS p
       JOIN law_people AS pe ON pe.organization_id = p.organization_id AND pe.unit_id = p.unit_id AND pe.person_id = ?
       WHERE p.organization_id = ? AND p.unit_id = ? AND p.process_id = ? AND ${visibility.sql} LIMIT 1`, [review.personId, ...scope, review.processId, ...visibility.values]);
-    if (!found[0]) return null;
     const custody = Boolean(review.custodyId);
+    if (!found[0]) {
+      const [task] = await this.pool.execute<Array<RowDataPacket & { processId: string | null }>>(`SELECT COALESCE(parent.process_id, wi.process_id) AS processId FROM law_work_items AS wi
+        LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id AND parent.space_id = wi.space_id AND parent.work_item_id = wi.parent_item_id
+        WHERE wi.organization_id = ? AND wi.unit_id = ? AND wi.space_id = ? AND wi.work_item_id = ?`, [...scope, spaceId, taskId]);
+      if (!task[0]?.processId || !await opens(this.pool, session, role, task[0].processId)) return null;
+      // A tarefa é visível, mas o que ela revisa passou para um processo que o perfil não abre: diz só isso.
+      return { list: { name: review.listName, reviewDays: null }, kind: custody ? 'custody' : 'record', cnj: '', personName: null, baseOn: review.baseOn, today: await unitToday(this.pool, session.tenant), nextReviewOn: null, reasons: [], allowed: false, restricted: true };
+    }
     const reasons = (typeof review.closeReasons === 'string' ? JSON.parse(review.closeReasons) : review.closeReasons) as string[];
     return {
       list: { name: review.listName, reviewDays: review.reviewDays === null ? null : Number(review.reviewDays) }, kind: custody ? 'custody' : 'record', cnj: formatCnjNumber(found[0].cnj),

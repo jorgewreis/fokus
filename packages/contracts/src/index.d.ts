@@ -364,7 +364,7 @@ export type LawChargeIncrease = '1/6' | '1/3' | '1/2' | '2/3' | '1/1' | '2/1';
 export type LawChargeDecrease = '1/6' | '1/3' | '1/2' | '2/3';
 export type LawSentenceKind = 'conviction' | 'acquittal' | 'other';
 export type LawSentenceRegime = 'closed' | 'semi_open' | 'open';
-export type LawChargeCloseReason = 'acquitted' | 'extinguished' | 'dismissed' | 'mistake';
+export type LawChargeCloseReason = 'acquitted' | 'extinguished' | 'dismissed' | 'other_process' | 'mistake';
 export type LawChargeSuspensionReason = 'absent_defendant' | 'conditional_suspension' | 'non_prosecution' | 'prejudicial' | 'abroad' | 'appeals' | 'other';
 export type LawPrescriptionState = 'running' | 'suspended' | 'expired' | 'incomplete' | 'imprescriptible' | 'closed';
 export type LawPrescriptionRisk = 'low' | 'medium' | 'high';
@@ -2291,6 +2291,49 @@ export declare const LAW_CUSTODY_EVENT_LABELS: Readonly<Record<LawCustodyEventKi
 export declare const LAW_CUSTODY_EVENT_TYPES: Readonly<Partial<Record<LawCustodyDecisionKind, LawCustodyType>>>;
 export declare const LAW_CUSTODY_REVIEW_RESTART: Readonly<Partial<Record<LawCustodyDecisionKind, 'always' | 'yes' | 'no'>>>;
 export declare const lawCustodyDecisionInputSchema: Record<string, unknown>;
+export type LawProcessLinkKind = 'succession' | 'severance' | 'support';
+export type LawProcessLinkRelation = 'origin' | 'severed_from' | 'current' | 'result' | 'severed' | 'sibling' | 'support' | 'supported';
+export type LawSeveranceReason = 'absent' | 'detained' | 'circumstances' | 'other';
+export declare const LAW_PROCESS_LINK_KINDS: readonly LawProcessLinkKind[];
+export declare const LAW_PROCESS_LINK_RELATIONS: readonly LawProcessLinkRelation[];
+export declare const LAW_SEVERANCE_REASONS: readonly LawSeveranceReason[];
+export declare const LAW_SEVERANCE_REASON_LABELS: Readonly<Record<LawSeveranceReason, string>>;
+/** Um processo da família. O que o perfil não pode abrir vem sem número, classe, situação nem pessoas. */
+export interface LawProcessLinkItem {
+  linkId: string | null; relation: LawProcessLinkRelation; cnj: string | null; className: string | null; situation: string | null;
+  people: readonly string[]; reason: LawSeveranceReason | null; since: string | null;
+}
+export interface LawProcessLinkSuggestion { cnj: string; className: string | null; kind: LawProcessLinkKind; common: number }
+export interface LawProcessLinks { items: readonly LawProcessLinkItem[]; suggestions: readonly LawProcessLinkSuggestion[] }
+export interface LawLinkedCustody { type: LawCustodyType; startedOn: string }
+export interface LawProcessImportPerson {
+  personId: string; fullName: string; from: string; to: string; linked: boolean; refusal: 'role' | 'underage' | null;
+  custody: LawLinkedCustody | null; lists: readonly string[]; charges: readonly { id: string; title: string; reference: string; factOn: string | null;
+    /** Já cadastrado no processo que recebe: confirmar só encerra o da origem. */ exists: boolean }[];
+}
+export interface LawProcessImportPreview {
+  cnj: string; className: string | null; situation: string | null; kind: LawProcessLinkKind; kinds: readonly LawProcessLinkKind[]; people: readonly LawProcessImportPerson[];
+  subjects: readonly string[]; priorities: readonly LawLegalPriorityCode[]; secrecy: number | null;
+}
+export interface LawProcessImportInput {
+  cnj: string; kind: 'succession' | 'support'; people: readonly string[]; charges: readonly string[]; archive: boolean; subjects: boolean; priorities: boolean; secrecy: boolean;
+  /** O grau que a conferência mostrou: se mudou, o servidor pede para conferir de novo. */ shownSecrecy: number | null;
+}
+export interface LawProcessSeveranceView {
+  defendants: readonly { personId: string; fullName: string; custody: LawLinkedCustody | null; lists: readonly string[]; charges: number; refusal: LawProcessImportPerson['refusal'] }[];
+  others: readonly { personId: string; fullName: string; role: string; suggested: boolean; refusal: LawProcessImportPerson['refusal'] }[];
+  lists: readonly { id: string; name: string; suggested: boolean }[];
+  today: string;
+}
+export interface LawProcessSeveranceInput {
+  cnj: string; reason: LawSeveranceReason; defendants: readonly string[]; others: readonly string[];
+  suspended: readonly { personId: string; startedOn: string; listId: string | null }[];
+}
+export declare const lawProcessLinksSchema: Record<string, unknown>;
+export declare const lawProcessImportPreviewSchema: Record<string, unknown>;
+export declare const lawProcessImportInputSchema: Record<string, unknown>;
+export declare const lawProcessSeveranceViewSchema: Record<string, unknown>;
+export declare const lawProcessSeveranceInputSchema: Record<string, unknown>;
 export interface LawPersonCustodies {
   personId: string; fullName: string; detained: boolean; situation: LawCustodySituation; custodies: LawCustody[];
   /** Há prisão ativa por processo que o perfil não pode abrir. */
@@ -2400,6 +2443,8 @@ export type LawControlReviewDecision = { outcome: 'renewed'; decidedOn: string }
 export interface LawControlReviewPreview {
   list: { name: string; reviewDays: number | null }; kind: 'record' | 'custody'; cnj: string; personName: string | null;
   baseOn: string; nextReviewOn: string | null; today: string; reasons: { code: string; label: string }[]; allowed: boolean;
+  /** O que a tarefa revisa passou para um processo ligado que o perfil não abre. */
+  restricted?: boolean;
 }
 export declare const lawControlReviewDecisionSchema: Record<string, unknown>;
 export declare const lawControlReviewPreviewSchema: Record<string, unknown>;

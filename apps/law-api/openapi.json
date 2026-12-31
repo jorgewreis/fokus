@@ -29364,6 +29364,9 @@
                             },
                             "allowed": {
                               "type": "boolean"
+                            },
+                            "restricted": {
+                              "type": "boolean"
                             }
                           }
                         },
@@ -42073,6 +42076,7 @@
                                         "acquitted",
                                         "extinguished",
                                         "dismissed",
+                                        "other_process",
                                         "mistake"
                                       ]
                                     },
@@ -42790,6 +42794,7 @@
                               "acquitted",
                               "extinguished",
                               "dismissed",
+                              "other_process",
                               "mistake"
                             ]
                           },
@@ -43261,6 +43266,7 @@
                                         "acquitted",
                                         "extinguished",
                                         "dismissed",
+                                        "other_process",
                                         "mistake"
                                       ]
                                     },
@@ -43980,6 +43986,7 @@
                               "acquitted",
                               "extinguished",
                               "dismissed",
+                              "other_process",
                               "mistake"
                             ]
                           },
@@ -44461,6 +44468,7 @@
                                         "acquitted",
                                         "extinguished",
                                         "dismissed",
+                                        "other_process",
                                         "mistake"
                                       ]
                                     },
@@ -45261,6 +45269,7 @@
                                         "acquitted",
                                         "extinguished",
                                         "dismissed",
+                                        "other_process",
                                         "mistake"
                                       ]
                                     },
@@ -46090,6 +46099,7 @@
                                         "acquitted",
                                         "extinguished",
                                         "dismissed",
+                                        "other_process",
                                         "mistake"
                                       ]
                                     },
@@ -46913,6 +46923,7 @@
                                         "acquitted",
                                         "extinguished",
                                         "dismissed",
+                                        "other_process",
                                         "mistake"
                                       ]
                                     },
@@ -47689,6 +47700,7 @@
                                         "acquitted",
                                         "extinguished",
                                         "dismissed",
+                                        "other_process",
                                         "mistake"
                                       ]
                                     },
@@ -48759,6 +48771,927 @@
                           "type": "null"
                         }
                       ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/links": {
+      "get": {
+        "tags": [
+          "Processos"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "items",
+                    "suggestions"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "linkId",
+                          "relation",
+                          "cnj",
+                          "className",
+                          "situation",
+                          "people",
+                          "reason",
+                          "since"
+                        ],
+                        "properties": {
+                          "linkId": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 64
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "relation": {
+                            "type": "string",
+                            "enum": [
+                              "origin",
+                              "severed_from",
+                              "current",
+                              "result",
+                              "severed",
+                              "sibling",
+                              "support",
+                              "supported"
+                            ]
+                          },
+                          "cnj": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 25
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "className": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "situation": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "people": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "reason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "absent",
+                                  "detained",
+                                  "circumstances",
+                                  "other"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "since": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date-time"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "suggestions": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "cnj",
+                          "className",
+                          "kind",
+                          "common"
+                        ],
+                        "properties": {
+                          "cnj": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 25
+                          },
+                          "className": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "succession",
+                              "severance",
+                              "support"
+                            ]
+                          },
+                          "common": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Processos"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "cnj",
+                  "kind",
+                  "people",
+                  "charges",
+                  "archive",
+                  "subjects",
+                  "priorities",
+                  "secrecy",
+                  "shownSecrecy"
+                ],
+                "properties": {
+                  "shownSecrecy": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "cnj": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 25
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "succession",
+                      "support"
+                    ]
+                  },
+                  "people": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "charges": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "archive": {
+                    "type": "boolean"
+                  },
+                  "subjects": {
+                    "type": "boolean"
+                  },
+                  "priorities": {
+                    "type": "boolean"
+                  },
+                  "secrecy": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/links/preview": {
+      "get": {
+        "tags": [
+          "Processos"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "query",
+            "name": "cnj",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "succession",
+                "support"
+              ]
+            },
+            "in": "query",
+            "name": "kind",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "cnj",
+                    "className",
+                    "situation",
+                    "kind",
+                    "kinds",
+                    "people",
+                    "subjects",
+                    "priorities",
+                    "secrecy"
+                  ],
+                  "properties": {
+                    "cnj": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 25
+                    },
+                    "className": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "situation": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "succession",
+                        "severance",
+                        "support"
+                      ]
+                    },
+                    "kinds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "succession",
+                          "severance",
+                          "support"
+                        ]
+                      }
+                    },
+                    "people": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "personId",
+                          "fullName",
+                          "from",
+                          "to",
+                          "linked",
+                          "refusal",
+                          "custody",
+                          "lists",
+                          "charges"
+                        ],
+                        "properties": {
+                          "personId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "fullName": {
+                            "type": "string"
+                          },
+                          "from": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string"
+                          },
+                          "linked": {
+                            "type": "boolean"
+                          },
+                          "refusal": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "role",
+                                  "underage"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "custody": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "type",
+                                  "startedOn"
+                                ],
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "flagrante",
+                                      "temporary",
+                                      "preventive",
+                                      "sentence",
+                                      "other"
+                                    ]
+                                  },
+                                  "startedOn": {
+                                    "type": "string",
+                                    "format": "date"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lists": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "charges": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "title",
+                                "reference",
+                                "factOn",
+                                "exists"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 64
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "reference": {
+                                  "type": "string"
+                                },
+                                "factOn": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "format": "date"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "exists": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "subjects": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "priorities": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "child_or_adolescent",
+                          "person_with_disability",
+                          "elderly",
+                          "detained_defendant",
+                          "domestic_violence",
+                          "detained_elsewhere"
+                        ]
+                      }
+                    },
+                    "secrecy": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 5
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/links/{linkId}": {
+      "delete": {
+        "tags": [
+          "Processos"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "linkId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/severance": {
+      "get": {
+        "tags": [
+          "Processos"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "defendants",
+                    "others",
+                    "lists",
+                    "today"
+                  ],
+                  "properties": {
+                    "defendants": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "personId",
+                          "fullName",
+                          "custody",
+                          "lists",
+                          "charges",
+                          "refusal"
+                        ],
+                        "properties": {
+                          "personId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "fullName": {
+                            "type": "string"
+                          },
+                          "custody": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "type",
+                                  "startedOn"
+                                ],
+                                "properties": {
+                                  "type": {
+                                    "type": "string",
+                                    "enum": [
+                                      "flagrante",
+                                      "temporary",
+                                      "preventive",
+                                      "sentence",
+                                      "other"
+                                    ]
+                                  },
+                                  "startedOn": {
+                                    "type": "string",
+                                    "format": "date"
+                                  }
+                                }
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "lists": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "charges": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "refusal": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "role",
+                                  "underage"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "others": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "personId",
+                          "fullName",
+                          "role",
+                          "suggested",
+                          "refusal"
+                        ],
+                        "properties": {
+                          "personId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "fullName": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "suggested": {
+                            "type": "boolean"
+                          },
+                          "refusal": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "role",
+                                  "underage"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "lists": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "name",
+                          "suggested"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 64
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "suggested": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "today": {
+                      "type": "string",
+                      "format": "date"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Processos"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "cnj",
+                  "reason",
+                  "defendants",
+                  "others",
+                  "suspended"
+                ],
+                "properties": {
+                  "cnj": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 25
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "absent",
+                      "detained",
+                      "circumstances",
+                      "other"
+                    ]
+                  },
+                  "defendants": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "minItems": 1
+                  },
+                  "others": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "suspended": {
+                    "type": "array",
+                    "maxItems": 200,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "personId",
+                        "startedOn",
+                        "listId"
+                      ],
+                      "properties": {
+                        "personId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        "startedOn": {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        "listId": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 64
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "cnj"
+                  ],
+                  "properties": {
+                    "cnj": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 25
                     }
                   }
                 }

@@ -309,6 +309,10 @@ export class ProcessPeopleService {
 type FindProcess = (session: LawSession, role: LawRole, cnj: string) => Promise<{ id: string } | null>;
 const cnjParams = { type: 'object', additionalProperties: false, required: ['cnj'], properties: { cnj: { type: 'string', minLength: 1, maxLength: 25 } } } as const;
 
+/** Se a unidade pode vincular réu no processo criminal: o adicional Réus está no plano, ou ainda não é exigido. */
+export const defendantsAddon = (modules: ModuleAccessService) => async (session: LawSession): Promise<boolean> =>
+  !reusAddonRequired() || (await modules.decide(session.tenant, 'pessoas.reus')).allowed;
+
 /** O adicional Réus só é exigido quando a unidade o ativa por LAW_REUS_ADDON_REQUIRED=1, até o Cloud passar a vendê-lo. */
 export function reusAddonRequired(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.LAW_REUS_ADDON_REQUIRED === '1';
@@ -337,7 +341,7 @@ export function registerProcessPeopleRoutes(app: FastifyInstance, pool: Pool, fi
   registerDomainErrors(app, processPeopleErrors);
   registerCustodyRoutes(app, pool, find, isValidCnj);
   registerChargeRoutes(app, pool, find, isValidCnj);
-  const defendantsEnabled = async (current: LawSession) => !reusAddonRequired() || (await modules.decide(current.tenant, 'pessoas.reus')).allowed;
+  const defendantsEnabled = defendantsAddon(modules);
 
   app.get<{ Params: { cnj: string } }>('/processes/:cnj/people', {
     schema: { params: cnjParams, response: { 200: lawProcessPeopleSchema } },

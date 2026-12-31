@@ -5,6 +5,7 @@ import { isValidCnjNumber, type LawCompetenceCode, type LawLegalPriorityCode, ty
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
+import dynamic from 'next/dynamic';
 import { useState, type FormEvent } from 'react';
 import { LawApiError, lawSend } from '../../../lib/law-api';
 import { fetchLaw, lawQuery } from '../../../lib/law-query';
@@ -21,6 +22,9 @@ import {
   previewOutcome,
 } from './new-process-preview-model';
 import './new-process.css';
+
+// Busca do processo de origem: chega só para quem a abre.
+const ProcessPicker = dynamic(() => import('../process-picker').then((module) => module.ProcessPicker), { ssr: false });
 
 const failures: Record<string, string> = {
   invalid_cnj: 'Número CNJ inválido: o dígito verificador não confere.',
@@ -62,6 +66,8 @@ const label = (item: Named): string => (item.name ? `${item.name} (${item.code})
 
 function Form() {
   const unit = useUnitCompetences();
+  const { authorization } = useLawSession();
+  const linksProcesses = Boolean(authorization?.permissions.includes('person.read'));
   const router = useRouter();
   const [cnj, setCnj] = useState('');
   const [level, setLevel] = useState(0);
@@ -72,6 +78,8 @@ function Form() {
   const [classInput, setClassInput] = useState('');
   const [subjectInput, setSubjectInput] = useState('');
   const [priorities, setPriorities] = useState<LawLegalPriorityCode[]>([]);
+  const [origin, setOrigin] = useState<string | null>(null);
+  const [searchingOrigin, setSearchingOrigin] = useState(false);
   const typed = cnj.trim();
   const valid = isValidCnjNumber(typed);
   const complete = typed.replace(/\D/g, '').length >= 20;
@@ -145,6 +153,8 @@ function Form() {
       if (allowsConsultationRequest) {
         await lawSend('POST', `/processes/${encodeURIComponent(typed)}/consultations`).catch(() => undefined);
       }
+      // Com processo de origem, a ficha abre já na conferência do que dá para trazer dele.
+      if (origin && origin !== body.process.cnj) { router.push(`/processos/${encodeURIComponent(body.process.cnj)}?origem=${encodeURIComponent(origin)}`); return; }
       router.push(`/processos/acervo?cadastrado=${encodeURIComponent(body.process.cnj)}&sigilo=${savedLevel}`);
     } catch (failure) {
       setError(failure instanceof LawApiError ? failures[failure.code] ?? 'Não foi possível salvar o processo.' : 'Não foi possível salvar o processo.');
@@ -247,6 +257,15 @@ function Form() {
           ))}
         </ul>
       </fieldset>
+      {linksProcesses && (
+        <div className="processes-field">Processo de origem
+          <span className="processes-value">{origin ?? 'Não informado'}</span>
+          <span className="processes-help">Flagrante, inquérito ou medida protetiva que já está na unidade. Depois de salvar, você confere as pessoas, a prisão e os crimes que vêm de lá.</span>
+          {searchingOrigin ? <ProcessPicker label="Procurar o processo de origem" except={typed} onPick={(found) => { setOrigin(found); setSearchingOrigin(false); }} />
+            : <span className="processes-code"><Button action="open" onClick={() => setSearchingOrigin(true)}>{origin ? 'Trocar' : 'Procurar'}</Button>
+              {origin && <button type="button" className="fs-btn act-delete act-sm panel-link" onClick={() => setOrigin(null)}>remover</button>}</span>}
+        </div>
+      )}
       {error && <span className="processes-error" role="alert">{error}</span>}
       <div className="processes-actions">
         <button type="submit" className="fs-btn act-confirm" disabled={!valid || saving}>Salvar</button>

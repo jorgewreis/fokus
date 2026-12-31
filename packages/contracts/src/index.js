@@ -408,9 +408,9 @@ export const LAW_SENTENCE_KINDS = Object.freeze(['conviction', 'acquittal', 'oth
 export const LAW_SENTENCE_KIND_LABELS = Object.freeze({ conviction: 'Condenatória', acquittal: 'Absolutória', other: 'Outra' });
 export const LAW_SENTENCE_REGIMES = Object.freeze(['closed', 'semi_open', 'open']);
 export const LAW_SENTENCE_REGIME_LABELS = Object.freeze({ closed: 'Fechado', semi_open: 'Semiaberto', open: 'Aberto' });
-export const LAW_CHARGE_CLOSE_REASONS = Object.freeze(['acquitted', 'extinguished', 'dismissed', 'mistake']);
+export const LAW_CHARGE_CLOSE_REASONS = Object.freeze(['acquitted', 'extinguished', 'dismissed', 'other_process', 'mistake']);
 export const LAW_CHARGE_CLOSE_REASON_LABELS = Object.freeze({
-  acquitted: 'Absolvição definitiva', extinguished: 'Extinção da punibilidade', dismissed: 'Denúncia rejeitada ou processo encerrado', mistake: 'Registro feito por engano',
+  acquitted: 'Absolvição definitiva', extinguished: 'Extinção da punibilidade', dismissed: 'Denúncia rejeitada ou processo encerrado', other_process: 'Segue acompanhada em outro processo', mistake: 'Registro feito por engano',
 });
 export const LAW_CHARGE_SUSPENSION_REASONS = Object.freeze(['absent_defendant', 'conditional_suspension', 'non_prosecution', 'prejudicial', 'abroad', 'appeals', 'other']);
 export const LAW_CHARGE_SUSPENSION_REASON_LABELS = Object.freeze({
@@ -3271,6 +3271,88 @@ export const lawPersonCustodiesSchema = {
   },
 };
 
+/**
+ * Processos ligados (Jorge, 31/12/2026). `succession`: a fase seguinte recebeu outro número (flagrante, inquérito, ação penal), e a anterior é
+ * arquivada e apensada. `severance`: o desmembramento (CPP, art. 80), e os dois seguem. `support`: o processo só empresta dados e continua ativo,
+ * como a medida protetiva, que vale enquanto houver risco (Lei 11.340/2006, art. 19, §§ 5º e 6º).
+ */
+export const LAW_PROCESS_LINK_KINDS = Object.freeze(['succession', 'severance', 'support']);
+/** O que o outro processo é deste: de onde veio, o que saiu dele, o desmembrado, o de mesma origem ou o de apoio. */
+export const LAW_PROCESS_LINK_RELATIONS = Object.freeze(['origin', 'severed_from', 'current', 'result', 'severed', 'sibling', 'support', 'supported']);
+export const LAW_SEVERANCE_REASONS = Object.freeze(['absent', 'detained', 'circumstances', 'other']);
+export const LAW_SEVERANCE_REASON_LABELS = Object.freeze({
+  absent: 'Réu não localizado, suspenso (CPP, art. 366)', detained: 'Réus presos ou grande número de acusados (CPP, art. 80)',
+  circumstances: 'Fatos em tempo ou lugar diferentes (CPP, art. 80)', other: 'Outro motivo relevante (CPP, art. 80)',
+});
+const linkText = (maxLength) => ({ type: 'string', minLength: 1, maxLength });
+const linkIds = (maxItems) => ({ type: 'array', maxItems, uniqueItems: true, items: linkText(64) });
+/** Por que a pessoa não entra no outro processo: o papel não existe nele, ou o réu é menor de 18 anos. */
+const linkRefusal = nullableOf({ type: 'string', enum: ['role', 'underage'] });
+const linkedCustody = nullableOf({ type: 'object', additionalProperties: false, required: ['type', 'startedOn'], properties: { type: { type: 'string', enum: LAW_CUSTODY_TYPES }, startedOn: { type: 'string', format: 'date' } } });
+
+/** A família do processo, na ordem dos fatos. O que o perfil não pode abrir vem sem número, classe, situação nem pessoas. */
+export const lawProcessLinksSchema = {
+  type: 'object', additionalProperties: false, required: ['items', 'suggestions'], properties: {
+    items: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['linkId', 'relation', 'cnj', 'className', 'situation', 'people', 'reason', 'since'], properties: {
+      /** Só na ligação direta com este processo, que pode ser desfeita. */
+      linkId: nullableOf(linkText(64)), relation: { type: 'string', enum: LAW_PROCESS_LINK_RELATIONS }, cnj: nullableOf(linkText(25)),
+      className: nullableOf({ type: 'string' }), situation: nullableOf({ type: 'string' }), people: { type: 'array', items: { type: 'string' } },
+      reason: nullableOf({ type: 'string', enum: LAW_SEVERANCE_REASONS }), since: nullableOf({ type: 'string', format: 'date-time' }),
+    } } },
+    /** Processos de fase anterior, ou de apoio, com as mesmas pessoas. */
+    suggestions: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['cnj', 'className', 'kind', 'common'], properties: {
+      cnj: linkText(25), className: nullableOf({ type: 'string' }), kind: { type: 'string', enum: LAW_PROCESS_LINK_KINDS }, common: { type: 'integer', minimum: 1 },
+    } } },
+  },
+};
+
+/** O que dá para trazer do outro processo, antes de confirmar. */
+export const lawProcessImportPreviewSchema = {
+  type: 'object', additionalProperties: false, required: ['cnj', 'className', 'situation', 'kind', 'kinds', 'people', 'subjects', 'priorities', 'secrecy'], properties: {
+    cnj: linkText(25), className: nullableOf({ type: 'string' }), situation: nullableOf({ type: 'string' }), kind: { type: 'string', enum: LAW_PROCESS_LINK_KINDS },
+    /** Mais de um: a classe não diz qual processo veio antes, e a unidade escolhe. */
+    kinds: { type: 'array', items: { type: 'string', enum: LAW_PROCESS_LINK_KINDS } },
+    people: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['personId', 'fullName', 'from', 'to', 'linked', 'refusal', 'custody', 'lists', 'charges'], properties: {
+      personId: linkText(64), fullName: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, linked: { type: 'boolean' },
+      refusal: linkRefusal,
+      custody: linkedCustody, lists: { type: 'array', items: { type: 'string' } },
+      charges: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'title', 'reference', 'factOn', 'exists'], properties: {
+        id: linkText(64), title: { type: 'string' }, reference: { type: 'string' }, factOn: nullableOf({ type: 'string', format: 'date' }), exists: { type: 'boolean' } } } },
+    } } },
+    subjects: { type: 'array', items: { type: 'string' } }, priorities: { type: 'array', items: { type: 'string', enum: LAW_LEGAL_PRIORITY_CODES } },
+    /** Nulo: o outro processo não é mais sigiloso que este. */
+    secrecy: nullableOf({ type: 'integer', minimum: 1, maximum: 5 }),
+  },
+};
+export const lawProcessImportInputSchema = {
+  type: 'object', additionalProperties: false, required: ['cnj', 'kind', 'people', 'charges', 'archive', 'subjects', 'priorities', 'secrecy', 'shownSecrecy'], properties: {
+    shownSecrecy: nullableOf({ type: 'integer', minimum: 1, maximum: 5 }),
+    cnj: linkText(25), kind: { type: 'string', enum: ['succession', 'support'] }, people: linkIds(200), charges: linkIds(500), archive: { type: 'boolean' }, subjects: { type: 'boolean' }, priorities: { type: 'boolean' }, secrecy: { type: 'boolean' },
+  },
+};
+
+/** O que o desmembramento pode separar. */
+export const lawProcessSeveranceViewSchema = {
+  type: 'object', additionalProperties: false, required: ['defendants', 'others', 'lists', 'today'], properties: {
+    defendants: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['personId', 'fullName', 'custody', 'lists', 'charges', 'refusal'], properties: {
+      personId: linkText(64), fullName: { type: 'string' }, custody: linkedCustody, lists: { type: 'array', items: { type: 'string' } }, charges: { type: 'integer', minimum: 0 }, refusal: linkRefusal } } },
+    /** `suggested`: quem costuma ir para os dois. Advogado e Defensor ficam de fora, porque defendem réus certos. */
+    others: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['personId', 'fullName', 'role', 'suggested', 'refusal'], properties: {
+      personId: linkText(64), fullName: { type: 'string' }, role: { type: 'string' }, suggested: { type: 'boolean' }, refusal: linkRefusal } } },
+    /** Listas de controle da unidade que guardam registros; `suggested` marca a dos suspensos por citação em edital. */
+    lists: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'name', 'suggested'], properties: { id: linkText(64), name: { type: 'string' }, suggested: { type: 'boolean' } } } },
+    today: { type: 'string', format: 'date' },
+  },
+};
+export const lawProcessSeveranceInputSchema = {
+  type: 'object', additionalProperties: false, required: ['cnj', 'reason', 'defendants', 'others', 'suspended'], properties: {
+    cnj: linkText(25), reason: { type: 'string', enum: LAW_SEVERANCE_REASONS }, defendants: { ...linkIds(200), minItems: 1 }, others: linkIds(200),
+    /** Réus com o processo e a prescrição suspensos (CPP, art. 366), de um lado ou do outro, e a lista em que entram. */
+    suspended: { type: 'array', maxItems: 200, items: { type: 'object', additionalProperties: false, required: ['personId', 'startedOn', 'listId'], properties: {
+      personId: linkText(64), startedOn: { type: 'string', format: 'date' }, listId: nullableOf(linkText(64)) } } },
+  },
+};
+
 /** Listas de controle (Jorge, 26/12/2026): a chefia cria as da unidade. "custody" mostra as prisões; "manual" guarda registros. */
 export const LAW_CONTROL_LIST_FIELD_TYPES = Object.freeze(['date', 'text', 'option', 'boolean']);
 export const LAW_CONTROL_LIST_FIELD_TYPE_LABELS = Object.freeze({ date: 'Data', text: 'Texto curto', option: 'Opção', boolean: 'Sim ou não' });
@@ -3486,6 +3568,8 @@ export const lawControlReviewPreviewSchema = { type: 'object', additionalPropert
     list: { type: 'object', additionalProperties: false, required: ['name', 'reviewDays'], properties: { name: { type: 'string' }, reviewDays: nullableOf({ type: 'integer' }) } },
     kind: { type: 'string', enum: ['record', 'custody'] }, cnj: { type: 'string' }, personName: nullableOf({ type: 'string' }), baseOn: civilDateSchema, nextReviewOn: nullableOf(civilDateSchema), today: civilDateSchema,
     reasons: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['code', 'label'], properties: { code: { type: 'string' }, label: { type: 'string' } } } }, allowed: { type: 'boolean' },
+    /** O que a tarefa revisa passou para um processo ligado que o perfil não abre. */
+    restricted: { type: 'boolean' },
   } }) } };
 export const lawControlListRecordSchema = {
   type: 'object', additionalProperties: false,
