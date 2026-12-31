@@ -1,0 +1,214 @@
+name: Fokus Law — ligar ou desligar os avisos por e-mail
+
+# Manual, feito para o celular (Jorge, 31/12/2026). Faz o mesmo que "email-producao.sh ligar" e "desligar", sem terminal.
+# Quem liga declara que o tribunal autorizou transmitir por e-mail os dados dos avisos e das relações das listas: por isso o
+# campo pede a palavra inteira, digitada pela própria pessoa, e só o dono do repositório pode acionar. Nenhum outro
+# workflow, rotina ou assistente deve preencher esse campo.
+#
+# A senha da conta nunca chega aberta ao GitHub: o Law cria uma chave descartável, o Cloud deixa a conta cifrada com ela em
+# uma pasta do próprio servidor, e só o Law a abre. Aqui passam apenas a chave pública, o nome da pasta e um resumo.
+# O registro é público: nele não aparecem senha, conta nem dado da unidade. Nenhuma mensagem é enviada por este fluxo.
+
+on:
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: O que fazer
+        type: choice
+        options: [ligar, desligar]
+        default: ligar
+      declaracao:
+        description: 'Para ligar, digite: autorizado (declara que o tribunal autorizou o envio desses dados por e-mail)'
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: law-email-envio
+  cancel-in-progress: false
+
+jobs:
+  chave:
+    name: Conferir a declaração
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: law-prod
+    env:
+      SSH_HOST: ${{ secrets.LAW_SSH_HOST }}
+      SSH_USER: ${{ secrets.LAW_SSH_USER }}
+      SSH_OPTS: -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4
+    outputs:
+      pasta: ${{ steps.chave.outputs.pasta }}
+      publica: ${{ steps.chave.outputs.publica }}
+    steps:
+      - name: Conferir quem pede e a declaração
+        env:
+          ACAO: ${{ inputs.acao }}
+          DECLARACAO: ${{ inputs.declaracao }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main || { echo "::error::Acione pela main."; exit 1; }
+          # A retomada automática (retomar-servidor.yml) repete o trabalho em nome do GitHub; quem acionou continua o mesmo.
+          case "$GITHUB_TRIGGERING_ACTOR" in "$GITHUB_REPOSITORY_OWNER"|'github-actions[bot]') ;; *) GITHUB_ACTOR='' ;; esac
+          test "$GITHUB_ACTOR" = "$GITHUB_REPOSITORY_OWNER" || { echo "::error::Só o dono do repositório liga ou desliga o envio."; exit 1; }
+          word="$(tr '[:upper:]' '[:lower:]' <<<"$DECLARACAO" | tr -d '[:space:]')"
+          if [ "$ACAO" = ligar ] && [ "$word" != autorizado ]; then
+            echo "::error::Para ligar, digite no campo a palavra autorizado. Nada foi alterado."; exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: |
+            deploy/law-dev
+          persist-credentials: false
+
+      - name: Preparar SSH
+        env:
+          KEY_B64: ${{ secrets.LAW_SSH_KEY_B64 }}
+          KNOWN_HOSTS: ${{ secrets.LAW_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for value in "$SSH_HOST" "$SSH_USER" "$KEY_B64" "$KNOWN_HOSTS"; do test -n "$value"; done
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s' "$KEY_B64" | base64 -d > ~/.ssh/id_ed25519; printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts)
+
+      # O nome desta etapa é o que o retomar-servidor.yml reconhece para trocar de máquina.
+      - name: Conferir acesso SSH
+        run: ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" true
+
+      - name: Criar a chave descartável
+        id: chave
+        if: inputs.acao == 'ligar'
+        run: |
+          set -euo pipefail
+          answer="$(ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" bash -s -- chave < deploy/law-dev/email-producao.sh)" || { grep RESULTADO <<<"$answer"; exit 1; }
+          pasta="$(sed -n 's/^PASTA=//p' <<<"$answer")"; publica="$(sed -n 's/^CHAVE=//p' <<<"$answer")"
+          [[ "$pasta" =~ ^/tmp/fokus-email-[a-z0-9_]+$ ]] && [[ "$publica" =~ ^[A-Za-z0-9+/=]+$ ]]
+          { echo "pasta=$pasta"; echo "publica=$publica"; } >> "$GITHUB_OUTPUT"
+
+      - name: Limpar chave
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
+
+  conta:
+    name: Passar a conta cifrada do Cloud para o Law
+    needs: chave
+    if: inputs.acao == 'ligar'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    outputs:
+      conferencia: ${{ steps.conta.outputs.conferencia }}
+    env:
+      SSH_OPTS: -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: |
+            deploy/law-dev
+          persist-credentials: false
+
+      - name: Preparar SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for value in "$DEPLOY_HOST" "$DEPLOY_PORT" "$DEPLOY_USER" "$DEPLOY_PATH" "$DEPLOY_SSH_KEY" "$DEPLOY_KNOWN_HOSTS"; do test -n "$value"; done
+          [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9_./-]+$ ]]
+          [[ "$DEPLOY_PATH" != *..* ]]
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$(printf '%s' "$DEPLOY_SSH_KEY" | tr -d '\r')" > ~/.ssh/id_ed25519; printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts)
+
+      - name: Conferir acesso SSH
+        run: ssh $SSH_OPTS -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" true
+
+      - name: Deixar a conta cifrada
+        id: conta
+        env:
+          PASTA: ${{ needs.chave.outputs.pasta }}
+          PUBLICA: ${{ needs.chave.outputs.publica }}
+        run: |
+          set -euo pipefail
+          [[ "$PASTA" =~ ^/tmp/fokus-email-[a-z0-9_]+$ ]] && [[ "$PUBLICA" =~ ^[A-Za-z0-9+/=]+$ ]]
+          answer="$(ssh $SSH_OPTS -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "cd '$DEPLOY_PATH/current' && LOG_CHANNEL=null php -d display_errors=0 -- '$DEPLOY_PATH/current' '$PASTA' '$PUBLICA'" < deploy/law-dev/email-conta-cloud.php)" \
+            || { grep RESULTADO <<<"$answer"; exit 1; }
+          conferencia="$(sed -n 's/^CONFERENCIA=//p' <<<"$answer")"
+          [[ "$conferencia" =~ ^[0-9a-f]{64}$ ]]
+          echo "conferencia=$conferencia" >> "$GITHUB_OUTPUT"
+
+      - name: Limpar chave
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
+
+  envio:
+    name: Ligar ou desligar o envio
+    needs: [chave, conta]
+    # No desligar, o trabalho do meio é pulado de propósito; no ligar, os dois anteriores precisam ter dado certo.
+    if: ${{ !cancelled() && needs.chave.result == 'success' && (needs.conta.result == 'success' || (inputs.acao == 'desligar' && needs.conta.result == 'skipped')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A mesma fila da publicação: as duas reiniciam a API do Law.
+    concurrency:
+      group: law-deploy-law-prod
+      cancel-in-progress: false
+    environment: law-prod
+    env:
+      SSH_HOST: ${{ secrets.LAW_SSH_HOST }}
+      SSH_USER: ${{ secrets.LAW_SSH_USER }}
+      SSH_OPTS: -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=15 -o ServerAliveCountMax=4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: |
+            deploy/law-dev
+          persist-credentials: false
+
+      - name: Preparar SSH
+        env:
+          KEY_B64: ${{ secrets.LAW_SSH_KEY_B64 }}
+          KNOWN_HOSTS: ${{ secrets.LAW_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          for value in "$SSH_HOST" "$SSH_USER" "$KEY_B64" "$KNOWN_HOSTS"; do test -n "$value"; done
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s' "$KEY_B64" | base64 -d > ~/.ssh/id_ed25519; printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts)
+
+      # O nome desta etapa é o que o retomar-servidor.yml reconhece para trocar de máquina.
+      - name: Conferir acesso SSH
+        run: ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" true
+
+      - name: Aplicar
+        env:
+          ACAO: ${{ inputs.acao }}
+          PASTA: ${{ needs.chave.outputs.pasta }}
+          CONFERENCIA: ${{ needs.conta.outputs.conferencia }}
+        run: |
+          set -euo pipefail
+          if [ "$ACAO" = ligar ]; then
+            [[ "$PASTA" =~ ^/tmp/fokus-email-[a-z0-9_]+$ ]] && [[ "$CONFERENCIA" =~ ^[0-9a-f]{64}$ ]]
+            # A palavra já foi conferida no primeiro trabalho, que só termina bem com ela.
+            args=(receber "$PASTA" "$CONFERENCIA" autorizado)
+          else
+            args=(parar)
+          fi
+          ssh $SSH_OPTS "$SSH_USER@$SSH_HOST" bash -s -- "${args[@]}" < deploy/law-dev/email-producao.sh | grep -v '^Remetente:' | tee "$RUNNER_TEMP/envio.txt"
+
+      - name: Resumo
+        if: always()
+        run: |
+          { echo '### Avisos por e-mail do Fokus Law'; grep RESULTADO "$RUNNER_TEMP/envio.txt" 2>/dev/null || echo 'Sem resposta do servidor. Nada foi confirmado.'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Limpar chave
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

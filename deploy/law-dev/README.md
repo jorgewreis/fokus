@@ -87,6 +87,8 @@ Na produção, como root, `bash deploy/law-dev/email-producao.sh conferir` e dep
 
 Antes de ligar, o workflow `law-email-test.yml`, acionado pela `main` no GitHub, inclusive pelo celular, manda uma mensagem de teste por essa mesma conta ao superadministrador da plataforma.
 
+Sem terminal (Jorge, 31/12/2026): o workflow `law-email-envio.yml`, acionado pela `main` no GitHub, inclusive pelo celular, liga e desliga o envio com o mesmo arquivo. Para ligar, quem aciona digita "autorizado" no campo, e isso é a mesma declaração: assistente, rotina ou outro workflow não deve preenchê-lo. Só o dono do repositório consegue acionar. O Law cria uma chave descartável, o Cloud deixa a conta cifrada com ela em uma pasta de `/tmp` do servidor (`email-conta-cloud.php`) e só o Law a abre; a senha nunca passa aberta pelo GitHub, e a chave e a pasta são apagadas no fim.
+
 No DEV, os passos são à mão. Remetente: `suporte@fokuscloud.com.br`. Use o mesmo servidor, a mesma porta e a mesma conta que o Cloud usa para enviar e-mail (os valores estão no ambiente do Cloud). Passos no DEV, como o usuário do site:
 
 1. Acrescente ao `shared/api.env` as linhas `LAW_MESSAGING_MODE`, `LAW_MESSAGING_COURT_AUTHORIZATION`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` e `SMTP_FROM` (modelo acima) e confira `chmod 600`.
