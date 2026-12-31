@@ -28210,6 +28210,8 @@
                         "required": [
                           "personId",
                           "personName",
+                          "birthDate",
+                          "detainedSince",
                           "processes",
                           "external",
                           "restrictedActive",
@@ -28221,6 +28223,28 @@
                           },
                           "personName": {
                             "type": "string"
+                          },
+                          "birthDate": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "detainedSince": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "processes": {
                             "type": "array",
@@ -28235,7 +28259,8 @@
                                 "facility",
                                 "nextReviewOn",
                                 "reviewTaskId",
-                                "reviewBy"
+                                "reviewBy",
+                                "charges"
                               ],
                               "properties": {
                                 "cnj": {
@@ -28317,6 +28342,121 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "charges": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "title",
+                                      "reference",
+                                      "receivedOn",
+                                      "stage",
+                                      "expectedSentenceOn",
+                                      "sentenceKind",
+                                      "sentenceOn",
+                                      "appliedDays",
+                                      "fineOnly",
+                                      "regime",
+                                      "prescriptionOn"
+                                    ],
+                                    "properties": {
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "reference": {
+                                        "type": "string"
+                                      },
+                                      "receivedOn": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "stage": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "expectedSentenceOn": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "sentenceKind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "sentenceOn": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "appliedDays": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "fineOnly": {
+                                        "type": "boolean"
+                                      },
+                                      "regime": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "prescriptionOn": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
                                 }
                               }
                             }
@@ -28330,9 +28470,25 @@
                                 "process",
                                 "court",
                                 "type",
+                                "startedOn",
+                                "facility",
                                 "checkedOn"
                               ],
                               "properties": {
+                                "startedOn": {
+                                  "type": "string",
+                                  "format": "date"
+                                },
+                                "facility": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "process": {
                                   "anyOf": [
                                     {
@@ -35738,6 +35894,83 @@
         "responses": {
           "200": {
             "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/acts": {
+      "get": {
+        "tags": [
+          "Processos"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "consultedAt",
+                    "acts"
+                  ],
+                  "properties": {
+                    "consultedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "acts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "key",
+                          "at",
+                          "title",
+                          "act"
+                        ],
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "act": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

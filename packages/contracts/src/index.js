@@ -323,6 +323,14 @@ export const lawAlertLimitsSchema = {
 };
 
 /** Ato do juiz registrado à mão: serve ao processo que não vai à fonte externa e ao que ela ainda não publicou. */
+export const lawProcessActsSchema = Object.freeze({
+  type: 'object', additionalProperties: false, required: ['consultedAt', 'acts'],
+  properties: {
+    consultedAt: { type: ['string', 'null'] },
+    acts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['key', 'at', 'title', 'act'],
+      properties: { key: { type: 'string' }, at: { type: ['string', 'null'] }, title: { type: 'string' }, act: { type: ['string', 'null'] } } } },
+  },
+});
 export const LAW_JUDICIAL_ACT_KINDS = Object.freeze(['order', 'decision', 'judgment']);
 export const LAW_JUDICIAL_ACT_LABELS = Object.freeze({ order: 'Despacho', decision: 'Decisão', judgment: 'Sentença' });
 export const lawJudicialActInputSchema = {
@@ -3355,13 +3363,17 @@ export const lawControlListRecordSchema = {
   },
 };
 export const lawControlListDetaineeSchema = {
-  type: 'object', additionalProperties: false, required: ['personId', 'personName', 'processes', 'external', 'restrictedActive', 'nextReviewOn'],
+  type: 'object', additionalProperties: false, required: ['personId', 'personName', 'birthDate', 'detainedSince', 'processes', 'external', 'restrictedActive', 'nextReviewOn'],
   properties: {
-    personId: { type: 'string' }, personName: { type: 'string' },
-    processes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['cnj', 'situation', 'type', 'startedOn', 'facility', 'nextReviewOn', 'reviewTaskId', 'reviewBy'], properties: {
+    personId: { type: 'string' }, personName: { type: 'string' }, birthDate: nullableOf(civilDateSchema), detainedSince: nullableOf(civilDateSchema),
+    processes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['cnj', 'situation', 'type', 'startedOn', 'facility', 'nextReviewOn', 'reviewTaskId', 'reviewBy', 'charges'], properties: {
       cnj: { type: 'string' }, situation: { type: 'string', enum: ['detained', 'released'] }, type: nullableOf({ type: 'string', enum: LAW_CUSTODY_TYPES }),
-      startedOn: nullableOf(civilDateSchema), facility: nullableOf({ type: 'string' }), nextReviewOn: nullableOf(civilDateSchema), reviewTaskId: nullableOf({ type: 'string' }), reviewBy: nullableOf(civilDateSchema) } } },
-    external: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['process', 'court', 'type', 'checkedOn'], properties: {
+      startedOn: nullableOf(civilDateSchema), facility: nullableOf({ type: 'string' }), nextReviewOn: nullableOf(civilDateSchema), reviewTaskId: nullableOf({ type: 'string' }), reviewBy: nullableOf(civilDateSchema),
+      charges: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'reference', 'receivedOn', 'stage', 'expectedSentenceOn', 'sentenceKind', 'sentenceOn', 'appliedDays', 'fineOnly', 'regime', 'prescriptionOn'], properties: {
+        title: { type: 'string' }, reference: { type: 'string' }, receivedOn: nullableOf(civilDateSchema), stage: nullableOf({ type: 'string' }), expectedSentenceOn: nullableOf(civilDateSchema), sentenceKind: nullableOf({ type: 'string' }),
+        sentenceOn: nullableOf(civilDateSchema), appliedDays: nullableOf({ type: 'integer' }), fineOnly: { type: 'boolean' }, regime: nullableOf({ type: 'string' }), prescriptionOn: nullableOf(civilDateSchema) } } } } } },
+    external: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['process', 'court', 'type', 'startedOn', 'facility', 'checkedOn'], properties: {
+      startedOn: civilDateSchema, facility: nullableOf({ type: 'string' }),
       process: nullableOf({ type: 'string' }), court: { type: 'string' }, type: { type: 'string', enum: LAW_CUSTODY_TYPES }, checkedOn: civilDateSchema } } },
     restrictedActive: { type: 'boolean' }, nextReviewOn: nullableOf(civilDateSchema),
   },

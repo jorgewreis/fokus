@@ -78,6 +78,19 @@ export function chargeView(record: ChargeRecord, suspensions: readonly Suspensio
   } };
 }
 
+/** As imputações em aberto, por processo e réu (`processo:pessoa`), sem o risco, que depende do tempo sem ato do juiz. */
+export async function chargesByDefendant(db: Queryable, tenant: ChargeTenant, context: Omit<ChargeContext, 'idle'>): Promise<Map<string, LawCharge[]>> {
+  const { charges, suspensions } = await loadCharges(db, tenant);
+  const found = new Map<string, LawCharge[]>();
+  if (charges.length === 0) return found;
+  const { find } = await unitCatalog(db, tenant);
+  for (const record of charges) {
+    const key = `${record.processId}:${record.personId}`;
+    found.set(key, [...(found.get(key) ?? []), chargeView(record, suspensions, { ...context, find }).view]);
+  }
+  return found;
+}
+
 /** As imputações em aberto da unidade, por processo. `idles` acrescenta ao risco o tempo sem ato do juiz. */
 export async function unitCharges(db: Queryable, tenant: ChargeTenant, context: Omit<ChargeContext, 'idle'>,
   idles: (processIds: readonly string[]) => Promise<ReadonlyMap<string, Pick<LawProcessIdle, 'level' | 'days'>>>): Promise<Map<string, LawCharge[]>> {

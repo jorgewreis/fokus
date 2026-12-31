@@ -5,6 +5,7 @@ import { DEFAULT_UNIT_TIME_ZONE, addCivilDays, safeTimeZone, unitTimeZones, zone
 import {
   AUDIT_TOPICS, AUDIT_TOPIC_LABELS, AUDIT_TOPIC_PATTERNS, describeAudit, type AuditChange, type AuditTopic,
 } from './audit-text.js';
+import { unitProfileNames } from './unit-profile-names.js';
 
 /**
  * Auditoria do Sistema (REI-722): todos os assuntos da unidade (REI-839), com filtros e exportação em CSV. Cada evento traz
@@ -59,6 +60,7 @@ export async function listUnitAudit(pool: Pool, scope: { organizationId: string;
     FROM law_audit_events WHERE ${where.sql} ORDER BY occurred_at DESC, event_id DESC LIMIT ${Number(limit) + 1}`, where.params);
   const [members] = await pool.execute<Array<RowDataPacket & { subject: string; name: string | null }>>(`SELECT subject, display_name AS name
     FROM law_user_unit_assignments WHERE organization_id = ? AND unit_id = ? ORDER BY display_name, subject`, [scope.organizationId, scope.unitId]);
+  const profiles = await unitProfileNames(pool, scope);
   const names = new Map(members.map((member) => [member.subject, member.name?.trim() || member.subject]));
   const nameOf = (subject: string) => names.get(subject) ?? subject;
 
@@ -67,7 +69,7 @@ export async function listUnitAudit(pool: Pool, scope: { organizationId: string;
     const data = parseData(row.eventData);
     const affectedSubject = (PERSON_RESOURCES as readonly string[]).includes(row.resourceType) ? row.resourceId
       : row.resourceType === 'staff_absence' && typeof data.subject === 'string' ? data.subject : null;
-    const described = describeAudit(row.action, row.resourceId, data, { actor: nameOf(row.actorSubject), affected: affectedSubject ? nameOf(affectedSubject) : null }, row.resourceType);
+    const described = describeAudit(row.action, row.resourceId, data, { actor: nameOf(row.actorSubject), affected: affectedSubject ? nameOf(affectedSubject) : null, profiles }, row.resourceType);
     if (!described || (filters.topic && described.topic !== filters.topic)) continue;
     events.push({
       id: row.id, occurredAt: new Date(row.occurredAt).toISOString(), topic: described.topic, topicLabel: AUDIT_TOPIC_LABELS[described.topic],

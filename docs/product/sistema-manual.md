@@ -17,6 +17,14 @@ Dois botões na tela Usuários, visíveis só para a chefia e o administrador. A
 ## Perfis
 Mostra a matriz de permissões de cada perfil. Somente o administrador altera a matriz. As permissões reservadas (gerir perfis, políticas da unidade, assinatura) só podem ser concedidas ao perfil administrador, e o motivo dos afastamentos só à magistrada e à chefia.
 
+No celular, a matriz mostra um perfil por vez, escolhido nos botões do alto. **Últimas alterações** conta, em português e com o nome da pessoa e do perfil, o que mudou em acessos e perfis; o histórico completo fica em Auditoria.
+
+## Distribuição
+Explica como as tarefas são distribuídas e mostra quantas tarefas abertas cada pessoa tem. A tarefa que o modelo entrega a um setor vai para quem teve menos pontos nos últimos 30 dias; no sorteio, vai para quem tem menos tarefas abertas. Quem está afastado na Agenda fica de fora dos dois.
+
+## Integrações
+Mostra a fila de consultas ao DataJud e ao DJEN e as tabelas do CNJ em uso. Quando uma consulta falha em todas as tentativas, aparece o botão "Tentar de novo".
+
 ## Setores
 Fica em Sistema > Setores, para quem tem a permissão de gerir o catálogo de processos (`process.catalog.manage`, separada da de catálogo de Expedições). Define os setores onde o processo fica (por exemplo, Gabinete e Cartório), os servidores de cada setor (um setor por servidor) o setor inicial dos processos e o setor de destino de cada ato que move o processo. Detalhes de uso em [Processos](processos-manual.md#setores).
 

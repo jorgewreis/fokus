@@ -1,6 +1,6 @@
 'use client';
 
-import type { LawControlList, LawControlListHistory, LawControlListRecord, LawProcessPeople } from '@fokus/contracts';
+import type { LawControlList, LawControlListHistory, LawControlListRecord, LawProcessActs, LawProcessPeople } from '@fokus/contracts';
 import { isValidCnjNumber } from '@fokus/contracts';
 import { Button, Dialog } from '@fokus/ui';
 import { useQuery } from '@tanstack/react-query';
@@ -8,7 +8,9 @@ import { useState, type FormEvent } from 'react';
 import { addDays, formatCivilDay, formatCourtMoment, todayInCourt } from '../../../lib/dates';
 import { lawSend } from '../../../lib/law-api';
 import { lawQuery } from '../../../lib/law-query';
+import { useActs } from '../../tasks/act-catalog';
 import { controlListFailure, fieldText } from './control-lists-model';
+import { actDay, actReason, actsNote, OTHER_REASON, PROCESS_ACT } from './entry-reason-model';
 import { useFieldValues } from './field-inputs';
 
 export type RecordDialogTarget = { mode: 'include' } | { mode: 'open'; record: LawControlListRecord };
@@ -83,25 +85,50 @@ function IncludeForm({ list, onSubmit, ...state }: { list: LawControlList; onSub
   const [cnj, setCnj] = useState('');
   const [personId, setPersonId] = useState('');
   const [baseOn, setBaseOn] = useState(today);
-  const [reason, setReason] = useState('');
+  const [choice, setChoice] = useState('');
+  const [other, setOther] = useState('');
   const { values, inputs } = useFieldValues(list.fields);
   const valid = isValidCnjNumber(cnj.trim());
   const query = useQuery({ ...lawQuery<LawProcessPeople>(`/processes/${encodeURIComponent(cnj.trim())}/people`), enabled: valid });
   const people = valid ? query.data?.people ?? [] : [];
+  // O motivo é um ato: os do processo, vindos do DataJud, ou os cadastrados na unidade.
+  const actsQuery = useQuery({ ...lawQuery<LawProcessActs>(`/processes/${encodeURIComponent(cnj.trim())}/acts`), enabled: valid && query.isSuccess, retry: false });
+  const processActs = valid ? actsQuery.data?.acts ?? [] : [];
+  const unitActs = useActs().data?.acts ?? [];
+  const chosen = processActs.find((item) => PROCESS_ACT + item.key === choice);
+  const reason = chosen ? actReason(chosen) : choice === OTHER_REASON ? other.trim() : choice;
+  const chosenDay = chosen && actDay(chosen);
+  function chooseReason(value: string) {
+    setChoice(value);
+    const act = processActs.find((item) => PROCESS_ACT + item.key === value);
+    const day = act && actDay(act);
+    // A medida conta da decisão que a fixou: a data dela vira a data-base, que continua editável.
+    if (day && day <= today) setBaseOn(day);
+  }
   const person = people.find((item) => item.personId === personId);
   const hint = cnj.trim() === '' ? 'Informe o número para escolher a pessoa.' : !valid ? 'Digite o número completo do processo.'
     : query.isError ? controlListFailure(query.error).replace('Não foi possível salvar. Nada foi alterado.', 'Não foi possível buscar o processo.') : query.isPending ? 'Buscando o processo…' : people.length === 0 ? 'O processo não tem pessoas vinculadas. Vincule a pessoa na ficha dele.' : '';
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (person) onSubmit({ cnj: cnj.trim(), personId, baseOn, reason: reason.trim(), values }, person.fullName);
+    if (person) onSubmit({ cnj: cnj.trim(), personId, baseOn, reason, values }, person.fullName);
   }
   return (
     <form className="cl-form" onSubmit={submit}>
-      <label>Número do processo<input value={cnj} required autoFocus autoComplete="off" inputMode="numeric" maxLength={25} placeholder="0000000-00.0000.0.00.0000" onChange={(event) => { setCnj(event.target.value); setPersonId(''); }} /></label>
+      <label>Número do processo<input value={cnj} required autoFocus autoComplete="off" inputMode="numeric" maxLength={25} placeholder="0000000-00.0000.0.00.0000" onChange={(event) => { setCnj(event.target.value); setPersonId(''); if (chosen) setChoice(''); }} /></label>
       {hint && <p className="panel-note" role="status">{hint}</p>}
       <label>Pessoa<select required disabled={people.length === 0} value={personId} onChange={(event) => setPersonId(event.target.value)}><option value="">Escolha a pessoa</option>{people.map((item) => <option key={item.personId} value={item.personId}>{item.fullName}</option>)}</select></label>
+      <label>Motivo da inclusão
+        <select required value={choice} onChange={(event) => chooseReason(event.target.value)}>
+          <option value="">Escolha o ato</option>
+          {processActs.length > 0 && <optgroup label="Atos deste processo (DataJud)">{processActs.map((item) => <option key={item.key} value={PROCESS_ACT + item.key}>{actReason(item)}</option>)}</optgroup>}
+          {unitActs.length > 0 && <optgroup label="Atos cadastrados">{unitActs.map(({ act }) => <option key={act} value={act}>{act}</option>)}</optgroup>}
+          <option value={OTHER_REASON}>Outro motivo</option>
+        </select>
+      </label>
+      {query.isSuccess && valid && actsNote(actsQuery.data, actsQuery.isError) && <p className="panel-note" role="status">{actsNote(actsQuery.data, actsQuery.isError)}</p>}
+      {choice === OTHER_REASON && <label>Qual motivo<input required autoFocus maxLength={200} value={other} onChange={(event) => setOther(event.target.value)} /></label>}
       <label>Data-base<input type="date" required max={today} value={baseOn} onChange={(event) => setBaseOn(event.target.value)} /></label>
-      <label>Motivo da inclusão<input required maxLength={200} value={reason} placeholder="Ex.: decisão que fixou a medida" onChange={(event) => setReason(event.target.value)} /></label>
+      {chosenDay && chosenDay === baseOn && <p className="panel-note">Preenchida com a data do ato. Altere, se a medida contar de outro dia.</p>}
       {inputs}
       <Actions {...state} label="Incluir registro" />
     </form>

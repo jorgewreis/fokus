@@ -3,12 +3,14 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { LAW_CONTROL_REPORT_COLUMNS, lawControlListRecordRenewSchema, type LawControlReportConfig, LAW_CONTROL_LIST_PAGE_SIZE, lawControlListDetaineesSchema, lawControlListHistorySchema, lawControlListInputSchema, lawControlListRecordCloseSchema, lawControlListRecordInputSchema,
-  lawControlListRecordSchema, lawControlListRecordsSchema, lawControlListRecordUpdateSchema, lawControlListSchema, lawControlListsSchema, type LawControlList, type LawControlListDetainee,
+  lawControlListRecordSchema, lawControlListRecordsSchema, lawControlListRecordUpdateSchema, lawControlListSchema, lawControlListsSchema, type LawControlList, type LawCharge, type LawControlListDetainee, type LawDetaineeCharge,
   type LawControlListField, type LawControlListHistory, type LawControlListInput, type LawControlListPage, type LawControlListRecord, type LawControlListRecordClose, type LawControlListRecordInput,
   type LawControlListRecordUpdate, type LawControlListValues, type LawControlReviewDecision, type LawCustodyType } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { recordAudit } from './audit-log.js';
+import { readAlertLimits } from './alert-limits.js';
 import { processVisibilitySql, type LawRole } from './authorization.js';
+import { chargesByDefendant } from './charge-records.js';
 import { lockPerson } from './custodies.js';
 import { retryingDeadlock } from './deadlock-retry.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
@@ -45,6 +47,10 @@ type ListRow = RowDataPacket & { id: string; name: string; description: string |
 type RecordRow = RowDataPacket & { id: string; listId: string; cnjDigits: string; personId: string; personName: string; baseOn: string; nextReviewOn: string | null; reason: string;
   fieldValues: unknown; closedOn: string | null; closeReason: string | null };
 type Queryable = Pool | PoolConnection;
+/** O processo vai com o id, para achar as imputações; ele não sai na resposta. */
+type DetaineeRow = Omit<LawControlListDetainee, 'processes'> & { processes: (Omit<LawControlListDetainee['processes'][number], 'charges'> & { processId: string })[] };
+const detaineeCharge = ({ title, reference, receivedOn, stage, expectedSentenceOn, sentenceKind, sentenceOn, appliedDays, fineOnly, regime, prescription }: LawCharge): LawDetaineeCharge =>
+  ({ title, reference, receivedOn, stage, expectedSentenceOn, sentenceKind, sentenceOn, appliedDays, fineOnly, regime, prescriptionOn: prescription.limitOn });
 type NewRecord = Pick<LawControlListRecordInput, 'personId' | 'baseOn' | 'reason' | 'values'> & { processId: string; origin?: { spaceId: string; taskId: string } };
 export type ControlListFilter = { status?: 'active' | 'closed'; review?: 'overdue' | 'upcoming'; q?: string; page?: number };
 
@@ -239,7 +245,11 @@ export class ControlListService {
     const items = (await this.allDetainees(session, role, list.reviewDays)).filter((item) => this.inReview(item.nextReviewOn, filter.review, today, list.alertDays)
       && (!query || plain(item.personName).includes(plain(query)) || (digits !== '' && item.processes.some((process) => process.cnj.replace(/\D/g, '').includes(digits)))));
     const page = this.page(filter.page, items.length);
-    return { list, total: items.length, page, pageSize: LAW_CONTROL_LIST_PAGE_SIZE, today, items: items.slice((page - 1) * LAW_CONTROL_LIST_PAGE_SIZE, page * LAW_CONTROL_LIST_PAGE_SIZE) };
+    const shown = items.slice((page - 1) * LAW_CONTROL_LIST_PAGE_SIZE, page * LAW_CONTROL_LIST_PAGE_SIZE);
+    // Crime e pena só dos que aparecem, e só dos processos que o perfil abre: os demais não chegam a `processes`.
+    const charges = shown.length ? await chargesByDefendant(this.pool, session.tenant, { today, limits: await readAlertLimits(this.pool, session.tenant) }) : new Map<string, LawCharge[]>();
+    return { list, total: items.length, page, pageSize: LAW_CONTROL_LIST_PAGE_SIZE, today, items: shown.map((item) => ({ ...item, processes: item.processes.map(({ processId, ...process }) => ({
+      ...process, charges: (charges.get(`${processId}:${item.personId}`) ?? []).map(detaineeCharge) })) })) };
   }
 
   async include(session: LawSession, role: LawRole, listId: string, input: LawControlListRecordInput): Promise<LawControlListRecord> {
@@ -441,11 +451,11 @@ export class ControlListService {
     }));
   }
 
-  private async allDetainees(session: LawSession, role: LawRole, reviewDays: number | null): Promise<LawControlListDetainee[]> {
+  private async allDetainees(session: LawSession, role: LawRole, reviewDays: number | null): Promise<DetaineeRow[]> {
     const visibility = processVisibilitySql('p', session, role);
     // Todo processo que o perfil abre em que a pessoa presa é ré, com a prisão por ele, se houver.
-    const [links] = await this.pool.execute<Array<RowDataPacket & { personId: string; personName: string; cnjDigits: string; custodyId: string | null; type: LawCustodyType | null; startedOn: string | null; reviewBaseOn: string | null; facility: string | null }>>(`
-      SELECT l.person_id AS personId, pe.full_name AS personName, p.cnj_digits AS cnjDigits, c.custody_id AS custodyId, c.custody_type AS type, DATE_FORMAT(c.started_on, '%Y-%m-%d') AS startedOn,
+    const [links] = await this.pool.execute<Array<RowDataPacket & { personId: string; personName: string; birthDate: string | null; processId: string; cnjDigits: string; custodyId: string | null; type: LawCustodyType | null; startedOn: string | null; reviewBaseOn: string | null; facility: string | null }>>(`
+      SELECT l.person_id AS personId, pe.full_name AS personName, DATE_FORMAT(pe.birth_date, '%Y-%m-%d') AS birthDate, p.process_id AS processId, p.cnj_digits AS cnjDigits, c.custody_id AS custodyId, c.custody_type AS type, DATE_FORMAT(c.started_on, '%Y-%m-%d') AS startedOn,
         DATE_FORMAT(c.review_base_on, '%Y-%m-%d') AS reviewBaseOn, c.facility
       FROM law_process_people AS l
       JOIN law_people AS pe ON pe.organization_id = l.organization_id AND pe.unit_id = l.unit_id AND pe.person_id = l.person_id
@@ -455,8 +465,8 @@ export class ControlListService {
         AND EXISTS (SELECT 1 FROM law_person_custodies AS a WHERE a.organization_id = l.organization_id AND a.unit_id = l.unit_id AND a.person_id = l.person_id AND a.ended_on IS NULL)
       ORDER BY pe.full_name, l.person_id, c.custody_id IS NULL, p.cnj_digits`, [...this.scope(session), ...visibility.values]);
     if (links.length === 0) return [];
-    const [others] = await this.pool.execute<Array<RowDataPacket & { personId: string; internal: number; readable: number | null; process: string | null; court: string | null; type: LawCustodyType; checkedOn: string | null }>>(`
-      SELECT c.person_id AS personId, c.process_id IS NOT NULL AS internal, ${visibility.sql} AS readable, c.external_process AS process, c.external_court AS court, c.custody_type AS type,
+    const [others] = await this.pool.execute<Array<RowDataPacket & { personId: string; internal: number; readable: number | null; process: string | null; court: string | null; type: LawCustodyType; startedOn: string; facility: string | null; checkedOn: string | null }>>(`
+      SELECT c.person_id AS personId, c.process_id IS NOT NULL AS internal, ${visibility.sql} AS readable, c.external_process AS process, c.external_court AS court, c.custody_type AS type, DATE_FORMAT(c.started_on, '%Y-%m-%d') AS startedOn, c.facility,
         DATE_FORMAT(c.checked_on, '%Y-%m-%d') AS checkedOn
       FROM law_person_custodies AS c
       LEFT JOIN law_processes AS p ON p.organization_id = c.organization_id AND p.unit_id = c.unit_id AND p.process_id = c.process_id
@@ -464,11 +474,13 @@ export class ControlListService {
     const reviewOf = (row: (typeof links)[number]) => (row.type === 'preventive' && row.reviewBaseOn && reviewDays !== null ? addCivilDays(row.reviewBaseOn, reviewDays) : null);
     const reviews = await this.openReviews(session, 'custody', links.flatMap((row) => (row.custodyId ? [row.custodyId] : [])));
     const reviewBy = await this.reviewDeadlines(session, links.map(reviewOf));
-    const people = new Map<string, LawControlListDetainee>();
+    const people = new Map<string, DetaineeRow>();
+    const since = (person: DetaineeRow, day: string | null) => { if (day && (!person.detainedSince || day < person.detainedSince)) person.detainedSince = day; };
     for (const row of links) {
-      const person = people.get(row.personId) ?? { personId: row.personId, personName: row.personName, processes: [], external: [], restrictedActive: false, nextReviewOn: null };
+      const person = people.get(row.personId) ?? { personId: row.personId, personName: row.personName, birthDate: row.birthDate, detainedSince: null, processes: [], external: [], restrictedActive: false, nextReviewOn: null };
       const nextReviewOn = reviewOf(row);
-      person.processes.push({ cnj: formatCnjNumber(row.cnjDigits), situation: row.type ? 'detained' : 'released', type: row.type, startedOn: row.startedOn, facility: row.facility, nextReviewOn,
+      since(person, row.startedOn);
+      person.processes.push({ processId: row.processId, cnj: formatCnjNumber(row.cnjDigits), situation: row.type ? 'detained' : 'released', type: row.type, startedOn: row.startedOn, facility: row.facility, nextReviewOn,
         reviewTaskId: (row.custodyId && reviews.get(row.custodyId)) || null, reviewBy: reviewBy(nextReviewOn) });
       if (nextReviewOn && (!person.nextReviewOn || nextReviewOn < person.nextReviewOn)) person.nextReviewOn = nextReviewOn;
       people.set(row.personId, person);
@@ -476,10 +488,11 @@ export class ControlListService {
     for (const row of others) {
       const person = people.get(row.personId);
       if (!person) continue;
-      if (!Number(row.internal)) person.external.push({ process: row.process, court: row.court!, type: row.type, checkedOn: row.checkedOn! });
+      if (!Number(row.internal)) { since(person, row.startedOn); person.external.push({ process: row.process, court: row.court!, type: row.type, startedOn: row.startedOn, facility: row.facility, checkedOn: row.checkedOn! }); }
       else if (Number(row.readable) !== 1) person.restrictedActive = true;
     }
-    return [...people.values()].sort((a, b) => (a.nextReviewOn ?? '9999').localeCompare(b.nextReviewOn ?? '9999') || a.personName.localeCompare(b.personName, 'pt-BR'));
+    // Quem está preso há mais tempo vem primeiro (Jorge, 31/12/2026).
+    return [...people.values()].sort((a, b) => (a.detainedSince ?? '9999').localeCompare(b.detainedSince ?? '9999') || a.personName.localeCompare(b.personName, 'pt-BR'));
   }
 
   private async record(session: LawSession, role: LawRole, listId: string, recordId: string): Promise<LawControlListRecord> {

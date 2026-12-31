@@ -231,7 +231,7 @@ export function UsersWorkspace() {
           {inspectedAudit.length === 0
             ? <p className="task-muted">Nenhuma alteração registrada.</p>
             : <ul className="perm4-panel__audit">{inspectedAudit.map((entry, index) => <li key={`${entry.occurredAt}-${index}`}>
-                <strong>{entry.action.replaceAll('.', ' ')}</strong> <span className="task-muted">{dateLabel(entry.occurredAt)} · por {identifier(entry.actorSubject)}</span>
+                <span>{entry.text}</span> <span className="task-muted">{dateLabel(entry.occurredAt)}</span>
               </li>)}</ul>}
         </aside>}
       </section>

@@ -145,7 +145,7 @@ test('shows DataJud/DJEN queue health on the panel with a link for unit admins (
   await page.goto('/processos');
   await expect(page.getByRole('heading', { name: 'Consultas externas' })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'consultas na fila' })).toContainText('2 consultas na fila');
-  await expect(page.getByRole('status').filter({ hasText: 'consultas esgotadas' })).toContainText('3 consultas esgotadas');
+  await expect(page.getByRole('status').filter({ hasText: 'consultas com falha' })).toContainText('3 consultas com falha');
   await expect(page.getByRole('link', { name: 'Abrir Integrações' })).toHaveAttribute('href', '/sistema/integracoes');
 });
 

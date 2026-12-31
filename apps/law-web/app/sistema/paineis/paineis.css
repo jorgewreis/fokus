@@ -1,0 +1,8 @@
+.panels-card h2 { margin: 0 0 4px; font-size: 17px; line-height: 24px; }
+.panels-card > p { margin: 0 0 12px; color: var(--law-ink-soft); font-size: 13px; line-height: 20px; }
+.panels-table :is(th, td) { font-size: 13px; line-height: 19px; }
+.panels-table td:first-child { font-weight: 600; }
+@media (max-width: 540px) {
+  .panels-table.permissions-table { min-width: 0; }
+  .panels-table :is(th, td) { padding: 10px 4px; white-space: normal; }
+}
