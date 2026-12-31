@@ -142,4 +142,29 @@ test.describe('com o dedo', () => {
     await swipeUp();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
   });
+
+  // Relatado por Jorge em 31/12/2026: nas linhas com lápis, o texto ficava no alto e o botão, mais baixo.
+  for (const width of [360, 820]) {
+    test(`nome, valor e lápis ficam na mesma altura em cada linha da ficha, com ${width} px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      const detail = { ...items[0], organizationId: 'org', unitId: 'unit', defendantName: null, legalPriorities: [{ code: 'elderly', weight: 1 }], competence: 'criminal' };
+      await mockApi(page, { ...replies, [`GET /processes/${items[0]!.cnj}`]: { status: 200, body: detail } });
+      await page.goto('/processos/acervo');
+      await page.getByRole('button', { name: items[0]!.cnj, exact: true }).first().tap();
+      const dialog = page.getByRole('dialog', { name: 'Detalhe do processo' });
+      await expect(dialog.getByRole('button', { name: 'Editar classe' })).toBeVisible();
+      const apart = await dialog.locator('.pd-row').evaluateAll((rows) => rows.map((row) => {
+        const middles = [...row.querySelectorAll('dt, .pd-value, .pd-pencil')].map((part) => { const box = part.getBoundingClientRect(); return box.top + box.height / 2; });
+        return Math.max(...middles) - Math.min(...middles);
+      }));
+      expect(apart.length).toBeGreaterThan(5);
+      expect(Math.max(...apart)).toBeLessThanOrEqual(1);
+      await dialog.screenshot({ path: `/tmp/ficha-alinhada-${width}.png` });
+      // Em edição, o nome fica no alto, junto do campo.
+      await dialog.getByRole('button', { name: 'Editar classe' }).tap();
+      const editing = dialog.locator('.pd-row.is-editing');
+      const [name, line] = [await editing.locator('dt').boundingBox(), await editing.boundingBox()];
+      expect(name!.y - line!.y).toBeLessThanOrEqual(2);
+    });
+  }
 });

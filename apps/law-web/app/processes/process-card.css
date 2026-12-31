@@ -49,16 +49,19 @@
 .process-scope .pd-link { all: unset; cursor: pointer; color: var(--law-primary); font-size: 12.5px; text-decoration: underline; }
 /* Ficha da aba Dados: linha fina entre as linhas; lápis só ao passar o mouse (no toque, sempre visível e claro). */
 .process-scope .pd-sheet { margin: 0; }
-.process-scope .pd-row { position: relative; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 0; align-items: start; min-height: 44px; border-bottom: 1px solid var(--pd-line); }
+.process-scope .pd-row { position: relative; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 0; align-items: center; min-height: 44px; border-bottom: 1px solid var(--pd-line); }
 .process-scope .pd-row:last-child { border-bottom: 0; }
-.process-scope .pd-row dt { padding: 12px 0; font-size: 13px; color: var(--law-ink-soft); }
-.process-scope .pd-row dd { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 10px 0; min-width: 0; }
-.process-scope .pd-value { flex: 1 1 auto; min-width: 0; padding-top: 2px; font-size: 13.5px; line-height: 20px; }
+.process-scope .pd-row dt { padding: 10px 8px 10px 0; font-size: 13px; line-height: 20px; color: var(--law-ink-soft); }
+.process-scope .pd-row dd { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 0; min-width: 0; }
+/* Nome, valor e lápis na mesma altura. Em edição, o nome fica no alto, junto do campo. */
+.process-scope .pd-row.is-editing { align-items: start; }
+.process-scope .pd-value { flex: 1 1 auto; min-width: 0; font-size: 13.5px; line-height: 20px; }
 .process-scope .pd-inline { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.process-scope .pd-row.is-editable:hover { background: linear-gradient(to right, transparent, light-dark(#f7f4fb, oklch(0.213 0.028 250)) 8%, light-dark(#f7f4fb, oklch(0.213 0.028 250)) 92%, transparent); }
+@media (hover: hover) { .process-scope .pd-row.is-editable:hover { background: linear-gradient(to right, transparent, light-dark(#f7f4fb, oklch(0.213 0.028 250)) 8%, light-dark(#f7f4fb, oklch(0.213 0.028 250)) 92%, transparent); } }
 .process-scope .pd-pencil { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); background: var(--law-surface); color: var(--law-primary); cursor: pointer; opacity: 0; transition: opacity var(--law-motion-duration-quick); }
-.process-scope .pd-row:hover .pd-pencil, .process-scope .pd-pencil:focus-visible { opacity: 1; }
-@media (hover: none) { .process-scope .pd-pencil { opacity: .55; } }
+@media (hover: hover) { .process-scope .pd-row:hover .pd-pencil { opacity: 1; } }
+.process-scope .pd-pencil:focus-visible { opacity: 1; }
+@media (hover: none) { .process-scope .pd-pencil:not(:focus-visible) { opacity: .55; } }
 .process-scope .pd-edit { flex: 1 1 auto; display: grid; gap: 10px; min-width: 0; padding: 12px; border: 1px dashed light-dark(#d8cde6, oklch(0.354 0.032 305.5)); border-radius: var(--law-radius-md); background: light-dark(#faf8fc, oklch(0.225 0.028 250)); }
 .process-scope .pd-line { display: flex; align-items: center; gap: 8px; }
 .process-scope .pd-line input, .process-scope .pd-line select { flex: 1 1 0; width: 0; }
