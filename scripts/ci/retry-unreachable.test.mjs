@@ -73,6 +73,13 @@ test('lê só os trabalhos que falharam na tentativa atual', async () => {
   assert.equal(asked.length, 2);
 });
 
+test('trabalho recusado pelo environment, sem etapa nem registro, não é retomado nem derruba a conferência', async () => {
+  const fetcher = async (url) => (url.endsWith('/logs') ? new Response('', { status: 404 }) : Response.json({ jobs: [{ id: 1, name: 'chave', conclusion: 'failure', steps: [] }] }));
+  const failed = await githubApi({ repo: 'o/r', token: 't', fetcher }).failedJobs(run());
+  assert.deepEqual(failed, [{ name: 'chave', steps: [], log: '' }]);
+  assert.equal(decide({ run: run(), failed, branchHead: 'aaa' }).retry, false);
+});
+
 test('os fluxos e as etapas acompanhados existem, e o gatilho lista os mesmos fluxos', () => {
   const folder = new URL('../../.github/workflows/', import.meta.url);
   const sources = readdirSync(folder).filter((file) => file.endsWith('.yml')).map((file) => readFileSync(new URL(file, folder), 'utf8'));
