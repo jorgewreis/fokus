@@ -1,5 +1,6 @@
 'use client';
 
+import { lawShortName } from '@fokus/contracts';
 import { Button, LoadingState, PageShell, StateCard } from '@fokus/ui';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -111,7 +112,7 @@ function SectorsBoard() {
                 <button type="button" className={`sectors-item${sector.status === 'archived' ? ' sectors-item--archived' : ''}${sector.health === 'no_responsible' && sector.status === 'active' ? ' sectors-item--bad' : ''}`}
                   aria-current={!creating && current?.id === sector.id ? 'true' : undefined} onClick={() => setSelected(sector.id)}>
                   <span>{sector.name}</span>
-                  <small>{sector.headTitle ? `${sector.headTitle} · ` : ''}{sector.status === 'archived' ? 'arquivado' : sector.responsible ? sector.responsible.displayName ?? sector.responsible.subject : 'sem responsável'} · {sector.inUse} em uso</small>
+                  <small>{sector.headTitle ? `${sector.headTitle} · ` : ''}{sector.status === 'archived' ? 'arquivado' : sector.responsible ? lawShortName(sector.responsible.displayName) || sector.responsible.subject : 'sem responsável'} · {sector.inUse} em uso</small>
                 </button>
               </li>
             ))}
@@ -196,7 +197,7 @@ function SectorEditor({ spaceId, sector, members, elsewhere, onSaved, onArchived
       </div>
       {conflicts.map((entry) => (
         <p key={entry.subject} className="panel-error" role="status">
-          {entry.displayName ?? entry.subject} também atua em {entry.alsoIn?.join(', ')}. Cada servidor atua em um só setor: retire a pessoa de um deles.
+          {lawShortName(entry.displayName) || entry.subject} também atua em {entry.alsoIn?.join(', ')}. Cada servidor atua em um só setor: retire a pessoa de um deles.
         </p>
       ))}
       {body.responsibleSubject && body.responsibleSubject === body.deputySubject && <span className="panel-error">Responsável e suplente devem ser pessoas diferentes.</span>}

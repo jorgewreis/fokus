@@ -1,3 +1,4 @@
+import { lawShortName } from '@fokus/contracts';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
@@ -362,7 +363,7 @@ export class ControlListService {
       SELECT h.event_id AS id, h.action, a.display_name AS actor, h.occurred_at AS at, h.changes FROM law_control_list_history AS h
       LEFT JOIN law_user_unit_assignments AS a ON a.organization_id = h.organization_id AND a.unit_id = h.unit_id AND a.issuer = h.actor_issuer AND a.subject = h.actor_subject
       WHERE h.organization_id = ? AND h.unit_id = ? AND h.record_id = ? ORDER BY h.occurred_at DESC, h.event_id LIMIT 100`, [...this.scope(session), recordId]);
-    return { events: rows.map((row) => ({ id: row.id, action: row.action, actor: row.actor ?? 'Não informado', at: new Date(row.at).toISOString(), changes: json(row.changes) })) };
+    return { events: rows.map((row) => ({ id: row.id, action: row.action, actor: lawShortName(row.actor) || 'Não informado', at: new Date(row.at).toISOString(), changes: json(row.changes) })) };
   }
 
   /** Setor que recebe as revisões. Um setor arquivado depois continua gravado, mas não pode ser escolhido. */

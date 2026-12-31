@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
-import type { LawProcessSectorMove, LawSectorMoveAct, LawSectorMoveActInput } from '@fokus/contracts';
+import { lawShortName, type LawProcessSectorMove, type LawSectorMoveAct, type LawSectorMoveActInput } from '@fokus/contracts';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { hasLawPermission } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
@@ -274,7 +274,7 @@ export class SectorMoveService {
       LEFT JOIN law_user_unit_assignments AS a ON a.organization_id = m.organization_id AND a.unit_id = m.unit_id AND a.issuer = m.moved_by_issuer AND a.subject = m.moved_by_subject
       WHERE m.organization_id = ? AND m.unit_id = ? AND m.process_id = ? ORDER BY m.moved_at DESC, m.event_id LIMIT 50`,
     [scope.organizationId, scope.unitId, processId]);
-    return rows.map((row) => ({ id: row.id, fromSector: row.fromName, toSector: row.toName, origin: row.origin, act: row.act, movedBy: row.by, movedAt: iso(row.at) }));
+    return rows.map((row) => ({ id: row.id, fromSector: row.fromName, toSector: row.toName, origin: row.origin, act: row.act, movedBy: row.by && lawShortName(row.by), movedAt: iso(row.at) }));
   }
 
   /** Movimentação manual para qualquer setor ativo. Mesmo setor não faz nada. */

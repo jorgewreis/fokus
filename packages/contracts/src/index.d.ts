@@ -2382,3 +2382,6 @@ export declare const lawControlListDetaineeSchema: Record<string, unknown>;
 export declare const lawControlListRecordsSchema: Record<string, unknown>;
 export declare const lawControlListDetaineesSchema: Record<string, unknown>;
 export declare const lawControlListHistorySchema: Record<string, unknown>;
+
+/** Nome e último sobrenome do servidor, para as telas. */
+export declare function lawShortName(name: string | null | undefined): string;

@@ -4,7 +4,7 @@ import { AnimatePresence } from 'motion/react';
 import type { AssignmentCandidate } from './assignment-candidate';
 
 import { Button, EmptyState, LoadingState, PageShell, StateCard } from '@fokus/ui';
-import {
+import { lawShortName,
   EXPEDITION_PRIORITIES,
   LAW_ALL_SPACES,
   LAW_TASK_LIST_DEFAULT_PAGE_SIZE,
@@ -169,8 +169,8 @@ function ViewSwap({ children }: { children: ReactNode }) {
   );
 }
 
-function viewFromParam(value: string | null): 'tasks' | 'board' | 'calendar' | 'signatures' {
-  return value === 'quadro' ? 'board' : value === 'calendario' ? 'calendar' : value === 'assinaturas' ? 'signatures' : 'tasks';
+function viewFromParam(value: string | null): 'tasks' | 'board' | 'calendar' | 'expeditions' | 'signatures' {
+  return value === 'expedicoes' ? 'expeditions' : value === 'quadro' ? 'board' : value === 'calendario' ? 'calendar' : value === 'assinaturas' ? 'signatures' : 'tasks';
 }
 
 /** `?de=AAAA-MM-DD&ate=AAAA-MM-DD`: a lista já filtrada pelo prazo, como o indicador do Início a contou. */
@@ -332,7 +332,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
     filters.dueTo && `Prazo até: ${filters.dueTo.split('-').reverse().join('/')}`,
     filters.type && `Tipo: ${catalog?.taskTypes.find((type) => type.code === filters.type)?.name ?? filters.type}`,
     filters.stage && `Etapa: ${stages.find((stage) => stage.code === filters.stage)?.name ?? filters.stage}`,
-    filters.assignee && `Responsável: ${filterMembers?.find((member) => member.subject === filters.assignee)?.displayName ?? 'Selecionado'}`,
+    filters.assignee && `Responsável: ${lawShortName(filterMembers?.find((member) => member.subject === filters.assignee)?.displayName) || 'Selecionado'}`,
     filters.priority && `Prioridade: ${priorityLabels[filters.priority]}`,
   ].filter(Boolean);
   const keyOfGroup = (group: LawTaskListGroup) => groupKey(group.expeditionId, aggregate ? group.spaceId : null);
@@ -440,7 +440,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
         {views}
         {creation}
         <ViewSwap>
-          <ExpeditionList spaceId={spaceId} stages={stages}
+          <ExpeditionList spaceId={spaceId} stages={stages} initialSearch={initialQ}
             canChange={allowed('work.update')} canCancel={canAssign} adding={adding} />
         </ViewSwap>
       </div>

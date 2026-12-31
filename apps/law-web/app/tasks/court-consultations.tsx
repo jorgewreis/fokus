@@ -171,7 +171,6 @@ export function CourtConsultationsBlock({
     const day = days.find((item) => item.key === key);
     if (day) day.entries.push(entry); else days.push({ key, entries: [entry] });
   }
-  const anySuccess = list.consultations.some(succeeded);
   const busy = list.consultations.some((item) => item.status === 'pending' || item.status === 'running');
   const refresh = list.refresh ?? { enabled: false, maxAgeHours: 0, workerIntervalMs: 0 };
   const refreshPolicy = processRefreshText(refresh, list.available, {
@@ -181,7 +180,7 @@ export function CourtConsultationsBlock({
     waitingWorker: busy,
   });
   return (
-    <section className={`panel-process panel-consultations consult${anySuccess ? ' panel-consultations--ok' : ''}`} aria-label="Consultas externas">
+    <section className="panel-process panel-consultations consult" aria-label="Consultas externas">
       <div className="consult__head">
         <h3>Consultas externas</h3>
         {hasNews && <span className="consult__news">Novidade</span>}
@@ -200,7 +199,6 @@ export function CourtConsultationsBlock({
             : 'A consulta externa não está disponível neste ambiente ou para este processo.'}
         </p>
       )}
-      <p className="panel-stamp consult__pad" role="status" data-testid="consultation-refresh-policy">{refreshPolicy}</p>
       {list.consultations.length === 0 && list.available && (
         <p className="panel-note consult__pad">Nenhuma consulta feita ainda. A ausência de consulta não indica que não haja movimentações ou publicações.</p>
       )}
@@ -210,6 +208,7 @@ export function CourtConsultationsBlock({
           {sources.map((item) => ` · ${counted(item)}`).join('')}
         </p>
       )}
+      <p className="panel-stamp consult__pad" role="status" data-testid="consultation-refresh-policy">{refreshPolicy}</p>
       {sources.length > 1 && (
         <div className="consult__filter" role="group" aria-label="Origem dos registros">
           <button type="button" aria-pressed={shownSource === 'all'} onClick={() => { setOnly('all'); setAllEntries(false); }}>Todos · {merged.length}</button>
@@ -226,8 +225,9 @@ export function CourtConsultationsBlock({
             {day.entries.map((entry, index) => (
               <li key={index}>
                 <span className="consult__time">{entry.at ? formatCourtClock(entry.at) : '—'}</span>
-                <span className="consult__title">{entry.title}{entry.code ? <small>código {entry.code}</small> : null}</span>
-                <span className="panel-source-tag" {...tipProps(`Origem: ${sourceNames[entry.source]}`)}>{sourceNames[entry.source]}</span>
+                <span className="consult__title" {...tipProps(`${sourceNames[entry.source]}${entry.code ? `, código ${entry.code}` : ''}`)}>{entry.title}</span>
+                {/* Quase tudo vem do DataJud: só a publicação do DJEN leva a origem na linha. */}
+                {entry.source === 'djen' && <span className="panel-source-tag">{sourceNames.djen}</span>}
                 {entry.source === 'datajud' && (() => {
                   const key = keyOf(entry);
                   const linked = key ? links.links.find((item) => item.movementKey === key) : undefined;

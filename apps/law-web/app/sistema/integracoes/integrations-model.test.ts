@@ -37,10 +37,10 @@ describe('Sistema › Integrações (REI-843)', () => {
     expect(processRefreshText(consultations.refresh, true, { ...base, waitingWorker: true })).toMatch(/aguardando o worker/i);
     expect(processRefreshText(consultations.refresh, true, {
       ...base, lastConsultedAt: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
-    })).toMatch(/Reconsulta periódica devida/i);
+    })).toMatch(/Consulta automática devida/i);
     expect(processRefreshText(consultations.refresh, true, {
       ...base, lastConsultedAt: new Date().toISOString(),
-    })).toMatch(/Próxima reconsulta periódica/i);
+    })).toMatch(/Próxima consulta automática/i);
   });
 
   it('mostra a falha da TPU na tela, com a cópia anterior valendo', () => {

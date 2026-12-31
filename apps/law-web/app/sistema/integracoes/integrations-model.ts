@@ -89,11 +89,11 @@ export function processRefreshText(
   if (process.lastConsultedAt) {
     const nextMs = new Date(process.lastConsultedAt).getTime() + refresh.maxAgeHours * 60 * 60 * 1000;
     if (Number.isFinite(nextMs) && nextMs <= Date.now()) {
-      return `Reconsulta periódica devida: a última resposta tem mais de ${refresh.maxAgeHours} horas.`;
+      return `Consulta automática devida: a última resposta tem mais de ${refresh.maxAgeHours} horas.`;
     }
     if (Number.isFinite(nextMs)) {
       const when = formatInCourt(new Date(nextMs).toISOString(), { dateStyle: 'short', timeStyle: 'short' });
-      return `Próxima reconsulta periódica a partir de ${when} (quando a última resposta passar de ${refresh.maxAgeHours} horas).`;
+      return `Próxima consulta automática a partir de ${when}.`;
     }
   }
   return refreshText(refresh, true);

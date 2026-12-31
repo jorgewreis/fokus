@@ -40,7 +40,7 @@ export function ProcessHistoryBlock({ cnj, onCount }: { cnj: string; onCount?: (
             <li key={event.id}>
               <span className="processes-linked-title">{event.text}</span>
               <span className="processes-linked-meta">
-                {formatCourtMoment(event.occurredAt)} · {event.actor.name}
+                {formatCourtMoment(event.occurredAt)}{event.text.includes(event.actor.name) ? '' : ` · ${event.actor.name}`}
               </span>
               {event.changes.length > 0 && (
                 <span className="processes-linked-meta">

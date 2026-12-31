@@ -30,7 +30,7 @@ async function linkedExpeditions(cnj: string) {
 
 const dueLabel = (value: string | null): string => {
   if (!value) return 'sem próximo prazo';
-  return formatCourtDate(value);
+  return `próximo prazo ${formatCourtDate(value)}`;
 };
 
 /**
@@ -65,7 +65,7 @@ export function LinkedExpeditionsBlock({ cnj, onCount }: { cnj: string; onCount?
               <span className="processes-linked-stage">{row.stage.name}</span>
               <span className="processes-linked-meta">
                 {row.origin} · {dueLabel(row.nextDueAt)}
-                {row.tasks > 0 ? ` · ${row.completed} de ${row.tasks} tarefas` : ''}
+                {row.tasks > 0 ? ` · ${row.completed} de ${row.tasks} tarefas concluídas` : ''}
               </span>
             </li>
           ))}
@@ -73,7 +73,7 @@ export function LinkedExpeditionsBlock({ cnj, onCount }: { cnj: string; onCount?
       )}
       {view.status === 'ready' && view.rows.length > 0 && (
         <p className="panel-note">
-          <Link href={`/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`}>Abrir em Expedições</Link>
+          <Link href={`/expedicoes/tarefas?visao=expedicoes&q=${encodeURIComponent(cnj)}`}>Abrir em Expedições</Link>
         </p>
       )}
     </section>

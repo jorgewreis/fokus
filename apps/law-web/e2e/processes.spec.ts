@@ -239,6 +239,7 @@ test('opens the detail with consultations and the people of the process, and lin
   await expect(detail.getByRole('heading', { name: cnj })).toBeVisible();
   await expect(detail.getByRole('tab', { name: /Pessoas\s*1/ })).toBeVisible();
   await expect(detail.getByRole('region', { name: 'Cadastro' })).toContainText('Idoso');
+  await detail.getByRole('tab', { name: 'Andamentos' }).click();
   const consultations = detail.getByRole('region', { name: 'Consultas externas' });
   await expect(consultations).toContainText('DataJud');
   await expect(consultations.getByText('Novidade')).toBeVisible();
@@ -551,6 +552,7 @@ test('explains DataJud/DJEN restriction for secrecy grade 1 in the process detai
   await page.getByRole('button', { name: secret }).click();
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
   await expect(detail).toContainText('sigilo grau 1 ou superior');
+  await detail.getByRole('tab', { name: 'Andamentos' }).click();
   const consultations = detail.getByRole('region', { name: 'Consultas externas' });
   await expect(consultations).toContainText('DataJud');
   await expect(consultations).toContainText('DJEN');
@@ -944,7 +946,7 @@ test('shows the expeditions linked to the process in the detail (REI-857)', asyn
   await expect(linked).toContainText('Ofício sintético');
   await expect(linked.getByText('Ofício 48/2026', { exact: true })).toBeVisible();
   await expect(linked).not.toContainText('Outra expedição');
-  await expect(linked.getByRole('link', { name: 'Abrir em Expedições' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
+  await expect(linked.getByRole('link', { name: 'Abrir em Expedições' })).toHaveAttribute('href', `/expedicoes/tarefas?visao=expedicoes&q=${encodeURIComponent(cnj)}`);
   const records = detail.getByRole('region', { name: 'Listas de controle do processo' });
   await expect(records).toContainText('revisão vencida em 30/11/2026');
   await expect(records.getByRole('link', { name: 'Monitoramento eletrônico' })).toHaveAttribute('href', '/expedicoes/listas?lista=l1');
@@ -974,13 +976,13 @@ test('shows open managerial deadlines for the process (REI-862)', async ({ page 
   await page.goto('/processes');
   await page.getByRole('button', { name: cnj }).click();
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
-  await expect(detail.getByRole('tab', { name: /Prazos\s*1/ })).toBeVisible();
-  await detail.getByRole('tab', { name: /Prazos/ }).click();
-  const deadlines = detail.getByRole('region', { name: 'Prazos do processo' });
-  await expect(deadlines).toContainText('1 prazo');
-  await expect(deadlines).toContainText('Intimar a defesa');
-  await expect(deadlines).toContainText('Atrasado');
-  await expect(deadlines).not.toContainText('Sem prazo');
+  // Prazos e Tarefas são uma aba só (31/12/2026): cada tarefa diz quando vence, a mais urgente primeiro.
+  await expect(detail.getByRole('tab', { name: /Prazos/ })).toHaveCount(0);
+  await detail.getByRole('tab', { name: /Tarefas\s*2/ }).click();
+  const deadlines = detail.getByRole('region', { name: 'Tarefas vinculadas' });
+  await expect(deadlines.getByRole('listitem').first()).toContainText('Intimar a defesa');
+  await expect(deadlines.getByRole('listitem').first()).toContainText('venceu em 10/12/2026, há 2 dias');
+  await expect(deadlines.getByRole('listitem').nth(1)).toContainText('sem prazo');
   await expect(deadlines).not.toContainText('Outro processo');
   await expect(deadlines.getByRole('link', { name: 'Abrir em Tarefas' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
   await expect(deadlines.getByRole('link', { name: 'Agenda da unidade' })).toHaveAttribute('href', '/sistema/agenda');
@@ -1018,6 +1020,9 @@ test('shows process history of secrecy, situation, class and inclusions (REI-858
   await expect(history).toContainText('Ana alterou o cadastro do processo.');
   await expect(history).toContainText('Grau de sigilo: Público → Sigilo médio');
   await expect(history).toContainText('Ana alterou a situação do processo.');
+  // O nome já está na frase, e o campo que estava vazio mostra só o valor novo.
+  await expect(history).toContainText('Situação: Suspenso');
+  await expect(history).not.toContainText('· Ana');
 });
 
 test('opens the process detail from ?cnj= and keeps the URL in sync', async ({ page }) => {
@@ -1241,8 +1246,9 @@ test('the non-modal process card and its modal keep separate keyboard behavior (
   await expect(detail).toHaveAccessibleDescription(cnj);
   await expect(row).toHaveAttribute('aria-expanded', 'true');
   await expect.poll(() => detail.evaluate((element) => element.contains(document.activeElement))).toBe(true);
-  const close = detail.getByRole('button', { name: 'Fechar', exact: true });
-  await close.focus();
+  // O Fechar fica no alto: a saída pelo teclado é depois do último campo da ficha.
+  await expect(detail.getByRole('button', { name: 'Fechar', exact: true })).toBeVisible();
+  await detail.locator('a[href], button, input, select').filter({ visible: true }).last().focus();
   await page.keyboard.press('Tab');
   await expect.poll(() => detail.evaluate((element) => element.contains(document.activeElement))).toBe(false);
   await anotherRow.focus();

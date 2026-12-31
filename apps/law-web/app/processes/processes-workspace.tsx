@@ -17,7 +17,7 @@ import { useLawSession } from '../session-context';
 import { legalPriorityLabels } from '../tasks/format';
 import { applyPanelPatch, type PanelPatch } from './panel-patch';
 import { PROCESS_SWAP } from './process-swap';
-import { parseSecrecyLevel, secrecyLabel, shortDate } from './labels';
+import { parseSecrecyLevel, secrecyLabel, shortDate, USUAL_SITUATION } from './labels';
 import {
   isSectorOriginFilter,
   SECTOR_MOVE_ORIGINS,
@@ -39,8 +39,6 @@ const columnNames: Record<Column, string> = {
   lastConsulted: 'Última consulta', secrecy: 'Sigilo',
 };
 /** Colunas ligadas por padrão; origem do setor fica no Display (REI-860). */
-/** A situação de quase todo processo. */
-const USUAL_SITUATION: (typeof LAW_PROCESS_UNIT_SITUATIONS)[number] = 'Em andamento';
 const defaultColumns: Column[] = ['sector', 'subjects', 'situation', 'prescription', 'idle', 'secrecy'];
 const allColumns = Object.keys(columnNames) as Column[];
 

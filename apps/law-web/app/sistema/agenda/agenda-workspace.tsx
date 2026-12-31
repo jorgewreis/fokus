@@ -1,5 +1,6 @@
 'use client';
 
+import { lawShortName } from '@fokus/contracts';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey, unitMembersQuery } from '../../../lib/law-query';
 import { useMemo, useState, type FormEvent } from 'react';
@@ -160,7 +161,7 @@ export function AgendaWorkspace() {
   const visibleEvents = useMemo(() => events.filter((event) => kindFilter === 'all' || kindFilter === event.kind), [events, kindFilter]);
   const visibleAbsences = useMemo(() => (kindFilter === 'all' || kindFilter === 'absences' ? absences : [])
     .filter((absence) => personFilter === 'all' || absence.subject === personFilter), [absences, kindFilter, personFilter]);
-  const people = useMemo(() => [...new Map(absences.map((absence) => [absence.subject, absence.displayName ?? absence.subject])).entries()]
+  const people = useMemo(() => [...new Map(absences.map((absence) => [absence.subject, lawShortName(absence.displayName) || absence.subject])).entries()]
     .sort((left, right) => left[1].localeCompare(right[1], 'pt-BR')), [absences]);
 
   async function send(action: () => Promise<unknown>, success: string) {
@@ -195,7 +196,7 @@ export function AgendaWorkspace() {
       const response = await lawSend('POST', `/agenda/absence-requests/${item.id}/${decision}`);
       const result = await response.json() as { absence: { id: string } | null };
       await reload();
-      const name = item.displayName ?? item.subject;
+      const name = lawShortName(item.displayName) || item.subject;
       setNotice(decision === 'approve' ? `Afastamento de ${name} aprovado e registrado na agenda.` : `Pedido de ${name} recusado.`);
       if (result.absence) setPanel({ type: 'follow-up', absenceId: result.absence.id });
     } catch {
@@ -240,14 +241,14 @@ export function AgendaWorkspace() {
           <ul className="ag-requests">
             {requests.map((item) => <li key={item.id}>
               <div>
-                <strong>{canManageAbsences ? item.displayName ?? item.subject : absenceKindLabels[item.kind]}</strong>
+                <strong>{canManageAbsences ? lawShortName(item.displayName) || item.subject : absenceKindLabels[item.kind]}</strong>
                 <span>{periodLabel(item.startsOn, item.endsOn)}{canManageAbsences ? ` · ${absenceKindLabels[item.kind]}` : ''}</span>
                 {canManageAbsences && item.reason && <small>Motivo: {item.reason}</small>}
               </div>
               {canManageAbsences ? (
                 <div className="ag-request-actions">
-                  <button type="button" className="fs-btn act-interrupt" disabled={saving} aria-label={`Recusar o pedido de ${item.displayName ?? item.subject}`} onClick={() => void answerRequest(item, 'reject')}>Recusar</button>
-                  <button type="button" className="fs-btn act-confirm" disabled={saving} aria-label={`Aprovar o pedido de ${item.displayName ?? item.subject}`} onClick={() => void answerRequest(item, 'approve')}>Aprovar</button>
+                  <button type="button" className="fs-btn act-interrupt" disabled={saving} aria-label={`Recusar o pedido de ${lawShortName(item.displayName) || item.subject}`} onClick={() => void answerRequest(item, 'reject')}>Recusar</button>
+                  <button type="button" className="fs-btn act-confirm" disabled={saving} aria-label={`Aprovar o pedido de ${lawShortName(item.displayName) || item.subject}`} onClick={() => void answerRequest(item, 'approve')}>Aprovar</button>
                 </div>
               ) : (
                 <div className="ag-request-actions">
@@ -263,9 +264,9 @@ export function AgendaWorkspace() {
       {loaded && (absentToday.length > 0 || upcoming.length > 0) && (
         <section className="ag-today" aria-label="Aviso de afastamentos">
           {absentToday.length > 0 && <><strong>Afastados hoje</strong>
-            <span>{absentToday.map((absence) => absence.displayName ?? absence.subject).join(', ')}</span></>}
+            <span>{absentToday.map((absence) => lawShortName(absence.displayName) || absence.subject).join(', ')}</span></>}
           {upcoming.length > 0 && <><strong>Próximos {UPCOMING_DAYS} dias</strong>
-            <span>{upcoming.map((absence) => `${absence.displayName ?? absence.subject} (${periodLabel(absence.startsOn, absence.endsOn)})`).join(', ')}</span></>}
+            <span>{upcoming.map((absence) => `${lawShortName(absence.displayName) || absence.subject} (${periodLabel(absence.startsOn, absence.endsOn)})`).join(', ')}</span></>}
         </section>
       )}
 
@@ -315,7 +316,7 @@ export function AgendaWorkspace() {
                   {dayEvents.map((event) => <button key={event.id} type="button" className={`ag-chip ag-chip--${event.kind}`}
                     onClick={() => setPanel({ type: 'event', event })}>{event.description}{coverageNote(event)}</button>)}
                   {dayAbsences.slice(0, view === 'week' ? dayAbsences.length : 2).map((absence) => <button key={absence.id} type="button" className="ag-chip ag-chip--absence"
-                    onClick={() => setPanel({ type: 'absence', absence })}>{absence.displayName ?? absence.subject}</button>)}
+                    onClick={() => setPanel({ type: 'absence', absence })}>{lawShortName(absence.displayName) || absence.subject}</button>)}
                   {view !== 'week' && dayAbsences.length > 2 && <span className="ag-more">+{dayAbsences.length - 2} afastados</span>}
                 </div>;
               })}</div>)}
@@ -327,7 +328,7 @@ export function AgendaWorkspace() {
                   rows={[...visibleEvents.map((event) => ({ key: `e-${event.id}`, from: event.startsOn, to: event.endsOn,
                     label: event.description + (coverageNote(event)), type: eventKindLabels[event.kind], open: () => setPanel({ type: 'event', event }) })),
                   ...visibleAbsences.map((absence) => ({ key: `a-${absence.id}`, from: absence.startsOn, to: absence.endsOn,
-                    label: absence.displayName ?? absence.subject, type: absence.kind ? absenceKindLabels[absence.kind] : 'Afastamento', open: () => setPanel({ type: 'absence', absence }) }))]
+                    label: lawShortName(absence.displayName) || absence.subject, type: absence.kind ? absenceKindLabels[absence.kind] : 'Afastamento', open: () => setPanel({ type: 'absence', absence }) }))]
                     .sort((left, right) => left.from.localeCompare(right.from) || left.label.localeCompare(right.label, 'pt-BR'))}
                   columns={[
                     { id: 'period', header: 'Período', cell: (row) => periodLabel(row.from, row.to) },
@@ -344,7 +345,7 @@ export function AgendaWorkspace() {
           <h2 id="ag-scale-title">Escala de afastamentos</h2>
           <p className="ag-sub">Quem está fora em {monthTitle}.</p>
           <div className="ag-scale" style={{ ['--days' as string]: daysIn(year, month) }}>
-            {[...new Map(visibleAbsences.map((absence) => [absence.subject, absence.displayName ?? absence.subject])).entries()].map(([subject, name]) => <div key={subject} className="ag-scale-row">
+            {[...new Map(visibleAbsences.map((absence) => [absence.subject, lawShortName(absence.displayName) || absence.subject])).entries()].map(([subject, name]) => <div key={subject} className="ag-scale-row">
               <span className="ag-scale-name">{name}</span>
               <div className="ag-scale-track">
                 {visibleAbsences.filter((absence) => absence.subject === subject).map((absence) => {
@@ -412,7 +413,7 @@ function FollowUpPanel({ absenceId, onClose }: { absenceId: string; onClose: () 
     } finally { setBusy(false); }
   }
 
-  const name = data ? data.absence.displayName ?? data.absence.subject : '';
+  const name = data ? lawShortName(data.absence.displayName) || data.absence.subject : '';
   return <Drawer title="Efeitos do afastamento" subtitle={data ? `${name}: ${periodLabel(data.absence.startsOn, data.absence.endsOn)}` : undefined} onClose={onClose}>
     {failed && <p role="alert">Não foi possível carregar o acompanhamento. O afastamento já está salvo.</p>}
     {!data && !failed && <LoadingState variant="lines" label="Carregando o acompanhamento…" />}
@@ -514,7 +515,7 @@ function AbsencePanel({ absence, canManage, members, saving, defaultDate, onClos
 
   // Sem a permissão, só pessoa e período: o tipo e o motivo nem chegam ao navegador.
   if (!canManage && absence) {
-    return <Drawer title={absence.displayName ?? absence.subject} subtitle="Afastado no período" onClose={onClose}>
+    return <Drawer title={lawShortName(absence.displayName) || absence.subject} subtitle="Afastado no período" onClose={onClose}>
       <p>{periodLabel(absence.startsOn, absence.endsOn)}</p>
     </Drawer>;
   }
@@ -527,7 +528,7 @@ function AbsencePanel({ absence, canManage, members, saving, defaultDate, onClos
 
   return <Drawer title={absence ? 'Editar afastamento' : 'Novo afastamento'} subtitle="O tipo, o motivo e a observação só aparecem para quem gerencia afastamentos." onClose={onClose}>
     <form onSubmit={submit} className="ag-form">
-      {absence ? <p><strong>{absence.displayName ?? absence.subject}</strong></p> : (
+      {absence ? <p><strong>{lawShortName(absence.displayName) || absence.subject}</strong></p> : (
         <Field className="permissions-field" label="Pessoa">{(control) => <select {...control} required value={subject} onChange={(changed) => setSubject(changed.target.value)}>
             <option value="">Escolha uma pessoa</option>
             {members.map((member) => <option key={member.subject} value={member.subject}>{member.displayName ?? member.userIdentifier}</option>)}

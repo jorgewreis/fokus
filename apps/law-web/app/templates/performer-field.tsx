@@ -1,5 +1,6 @@
 'use client';
 
+import { lawShortName } from '@fokus/contracts';
 import type { LawSector } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { lawQuery, spaceMembersQuery } from '../../lib/law-query';
@@ -14,7 +15,7 @@ export function usePerformers(spaceId: string) {
   const base = `/workspaces/${encodeURIComponent(spaceId)}`;
   const sectors = useQuery({ ...lawQuery<LawSector[]>(`${base}/sectors`), enabled: Boolean(spaceId) });
   const members = useQuery({ ...spaceMembersQuery(base), enabled: Boolean(spaceId) });
-  const memberName = (subject: string) => members.data?.find((member) => member.subject === subject)?.displayName ?? subject;
+  const memberName = (subject: string) => lawShortName(members.data?.find((member) => member.subject === subject)?.displayName) || subject;
   return {
     sectors: (sectors.data ?? []).filter((sector) => sector.status === 'active'), members: members.data ?? [], memberName, failed: sectors.isError || members.isError,
     nameOf: (performer: Performer) => (performer.kind === 'person' ? memberName(performer.id) : sectors.data?.find((sector) => sector.id === performer.id)?.name ?? 'Setor arquivado'),

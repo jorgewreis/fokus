@@ -4,7 +4,7 @@
  */
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { LawSession } from '@fokus/auth';
-import type { LawProcessHistory, LawProcessHistoryEvent } from '@fokus/contracts';
+import { lawShortName, type LawProcessHistory, type LawProcessHistoryEvent } from '@fokus/contracts';
 import { describeAudit } from './audit-text.js';
 
 /** Eventos de cadastro (sigilo/classe/situação): qualquer quem lê a ficha. */
@@ -120,6 +120,6 @@ export class ProcessHistoryService {
       SELECT subject, display_name AS name FROM law_user_unit_assignments
       WHERE organization_id = ? AND unit_id = ? AND subject IN (${subjects.map(() => '?').join(', ')})
     `, [session.tenant.organizationId, session.tenant.unitId, ...subjects]);
-    return new Map(members.map((member) => [member.subject, member.name?.trim() || member.subject]));
+    return new Map(members.map((member) => [member.subject, lawShortName(member.name) || member.subject]));
   }
 }
