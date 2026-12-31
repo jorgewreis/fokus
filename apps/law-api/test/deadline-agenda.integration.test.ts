@@ -9,7 +9,7 @@ import { ExpeditionService } from '../src/expeditions.js';
 import { PeopleService } from '../src/people.js';
 import { ProcessPeopleService } from '../src/process-people.js';
 import { ProcessService } from '../src/processes.js';
-import { TaskModelService } from '../src/task-models.js';
+import { TaskModelInvalidError, TaskModelService } from '../src/task-models.js';
 import { CALENDAR_SUBJECT, DeadlineAdjuster, calendarDayOf } from '../src/unit-calendar.js';
 import { WorkListingService } from '../src/work-listing.js';
 
@@ -153,10 +153,10 @@ integration('the agenda moves the deadlines of the open tasks', { timeout: 30_00
     // A tarefa criada depois e a previsão já saem em dobro; a do mandado, não.
     expect(await span((await make(answer.id)).id)).toBe(doubled);
     const forecast = (cnj?: string) => expeditions.forecast(lead, 'lead', new Date(), [{ dueInDays: 40, deadlineRule: 'CPP_798', defenseTerm: true }, { dueInDays: 40, startsWithPrevious: true }], cnj);
-    expect((await forecast(process.cnj)).doubled).toEqual([true, false]);
-    expect((await forecast()).doubled).toEqual([false, false]);
+    expect((await forecast(process.cnj)).doubled).toEqual(['public_defender', null]);
+    expect((await forecast()).doubled).toEqual([null, null]);
     const listed = await new WorkListingService(pool).listTasks(lead, 'lead', space, { q: process.cnj });
-    expect(listed.items.find((item) => item.id === mine.id)?.doubledTerm).toBe(true);
+    expect(listed.items.find((item) => item.id === mine.id)?.doubledTerm).toBe('public_defender');
     expect(listed.items.find((item) => item.id === other.id)?.doubledTerm).toBeUndefined();
 
     // Na expedição, vale para a tarefa que nasce com ela e para a que é liberada depois.
@@ -182,5 +182,36 @@ integration('the agenda moves the deadlines of the open tasks', { timeout: 30_00
     const [audits] = await pool.execute<RowDataPacket[]>(`SELECT DISTINCT JSON_UNQUOTE(JSON_EXTRACT(event_data, '$.reason')) AS reason FROM law_audit_events
       WHERE resource_id = ? AND actor_subject = ?`, [mine.id, CALENDAR_SUBJECT]);
     expect(audits).toEqual([{ reason: 'public_defender' }]);
+  });
+
+  it('counts the term of the public entity twice only where the civil procedure code applies', async () => {
+    const processes = new ProcessService(pool);
+    const { process } = await processes.createOrReuse(lead, 'lead', { cnj: syntheticCnj('9700095'), defendantName: 'Município sintético', confidentialityLevel: 0 });
+    const scope = [tenant.organizationId, tenant.unitId];
+    for (const code of ['civel', 'juizado_fazenda', 'infancia']) await pool.execute("INSERT INTO law_unit_competences (organization_id, unit_id, competence_code, status) VALUES (?, ?, ?, 'active')", [...scope, code]);
+    const base = { points: 1, minimumPriority: 'low' as const, deadlineRule: 'CPP_798' as const, rules: [{ criterion: 'user' as const, assigneeSubject: 'server-synthetic' }] };
+    const answer = await models.create(lead, space, { ...base, name: 'Aguardar contestação do ente público', maximumDays: 40, publicTerm: true });
+    expect(answer.versions.at(-1)).toMatchObject({ publicTerm: true, defenseTerm: false });
+    await expect(models.create(lead, space, { ...base, name: 'Prazo de dois', maximumDays: 10, publicTerm: true, defenseTerm: true })).rejects.toBeInstanceOf(TaskModelInvalidError);
+    const task = await expeditions.createStandaloneTask(lead, 'lead', space, { processCnj: process.cnj, taskModelId: answer.id, allocation: 'self_claim' });
+    const span = async () => {
+      const [rows] = await pool.execute<RowDataPacket[]>('SELECT due_at AS dueAt, deadline_started_at AS startedAt FROM law_work_items WHERE work_item_id = ?', [task.id]);
+      return Math.round((new Date(rows[0]!.dueAt).getTime() - new Date(rows[0]!.startedAt).getTime()) / 86_400_000);
+    };
+    const forecast = async () => (await expeditions.forecast(lead, 'lead', new Date(), [{ dueInDays: 40, publicTerm: true }, { dueInDays: 40, defenseTerm: true }], process.cnj)).doubled;
+    // No crime, prazo simples. Ao passar à vara cível, dobra; no Juizado da Fazenda e na infância, volta ao simples.
+    const simple = await span();
+    expect(await forecast()).toEqual([null, null]);
+    await processes.update(lead, 'lead', process.cnj, { competence: 'civel' });
+    expect(await span()).toBeGreaterThanOrEqual(simple + 38);
+    expect(await forecast()).toEqual(['public_entity', null]);
+    const listed = await new WorkListingService(pool).listTasks(lead, 'lead', space, { q: process.cnj });
+    expect(listed.items.find((item) => item.id === task.id)?.doubledTerm).toBe('public_entity');
+    for (const competence of ['juizado_fazenda', 'infancia'] as const) {
+      await processes.update(lead, 'lead', process.cnj, { competence });
+      expect(await forecast(), competence).toEqual([null, null]);
+      expect(await span(), competence).toBe(simple);
+    }
+    await pool.execute("DELETE FROM law_unit_competences WHERE organization_id = ? AND unit_id = ? AND competence_code IN ('civel', 'juizado_fazenda', 'infancia')", scope);
   });
 });

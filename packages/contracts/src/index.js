@@ -2477,7 +2477,7 @@ export const LAW_AUDIENCES = Object.freeze([
  * - `stage`: só a `available` pode ser importada; as outras aparecem como "em preparação" até o conteúdo ficar pronto.
  * - `deadlineRule`: contagem dos prazos processuais. No Juizado Especial Criminal são dias corridos: o art. 12-A da Lei 9.099/1995
  *   está no capítulo dos juizados cíveis, e o art. 92 manda aplicar o Código de Processo Penal.
- * - `doubleTermForPublicEntity`: o ente público tem prazo em dobro (CPC, art. 183).
+ * - `doubleTermForPublicEntity`: o ente público e o Ministério Público têm prazo em dobro (CPC, arts. 180 e 183).
  */
 const competence = (code, label, deadlineRule, deadlineBasis, extra = {}) => Object.freeze({
   code, label, deadlineRule, deadlineBasis, stage: 'soon', doubleTermForPublicEntity: false,
@@ -2505,8 +2505,10 @@ export const LAW_COMPETENCES = Object.freeze([
     controlLists: Object.freeze(['settlement', 'suspension']),
   }),
   competence('juizado_civel', 'Juizado Especial Cível', 'CPC_219', 'Lei 9.099/1995, art. 12-A', { stage: 'available', controlLists: Object.freeze(['agreements']) }),
-  competence('civel', 'Vara Cível', 'CPC_219', 'CPC, art. 219', { stage: 'available', controlLists: Object.freeze(['stayed', 'unsecured']) }),
-  competence('familia', 'Família e Sucessões', 'CPC_219', 'CPC, art. 219', { stage: 'available', controlLists: Object.freeze(['stayed', 'unsecured', 'alimony_arrest', 'guardianship', 'estate']) }),
+  competence('civel', 'Vara Cível', 'CPC_219', 'CPC, art. 219', { stage: 'available', doubleTermForPublicEntity: true, controlLists: Object.freeze(['stayed', 'unsecured']) }),
+  competence('familia', 'Família e Sucessões', 'CPC_219', 'CPC, art. 219', {
+    stage: 'available', doubleTermForPublicEntity: true, controlLists: Object.freeze(['stayed', 'unsecured', 'alimony_arrest', 'guardianship', 'estate']),
+  }),
   competence('fazenda_publica', 'Fazenda Pública', 'CPC_219', 'CPC, arts. 183 e 219', {
     stage: 'available', doubleTermForPublicEntity: true, controlLists: Object.freeze(['stayed', 'tax_stayed', 'payment_orders']),
   }),

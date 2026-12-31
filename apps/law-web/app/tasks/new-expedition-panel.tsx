@@ -34,7 +34,7 @@ import { MOVEMENT_OPTION, movementLabel, movementsNote, movementWhen } from './o
 import './new-expedition-panel.css';
 
 /** Somente leitura: prazo, pontuação, prioridade mínima e regra vêm do modelo; a criação não altera nada disso. */
-type Line = { title: string; days: string; taskModelId?: string; deadlineRule?: LawTaskDeadlineRule; defenseTerm?: boolean; position: number; entry: 'always' | 'optional' | 'conditional'; question?: number;
+type Line = { title: string; days: string; taskModelId?: string; deadlineRule?: LawTaskDeadlineRule; defenseTerm?: boolean; publicTerm?: boolean; position: number; entry: 'always' | 'optional' | 'conditional'; question?: number;
   conditions?: readonly LawExpeditionCondition[]; step: number };
 
 /** Condições da linha: as do modelo ou, nas versões antigas, a pergunta única com resposta sim. */
@@ -92,7 +92,7 @@ const linesOf = (template: LawExpeditionTemplate | undefined): Line[] => {
   return currentTasks(template).map((task, index) => ({
     step: steps[index]!,
     title: task.title, days: String(task.dueInDays), position: task.position, entry: task.entry ?? 'always',
-    ...(task.taskModelId ? { taskModelId: task.taskModelId } : {}), ...(task.deadlineRule ? { deadlineRule: task.deadlineRule } : {}), ...(task.defenseTerm ? { defenseTerm: true } : {}),
+    ...(task.taskModelId ? { taskModelId: task.taskModelId } : {}), ...(task.deadlineRule ? { deadlineRule: task.deadlineRule } : {}), ...(task.defenseTerm ? { defenseTerm: true } : {}), ...(task.publicTerm ? { publicTerm: true } : {}),
     ...(task.question !== undefined ? { question: task.question } : {}),
     ...(task.conditions ? { conditions: task.conditions } : {}),
   }));
@@ -108,7 +108,7 @@ function withTemplate(templates: readonly LawExpeditionTemplate[], templateId: s
 
 /** A task of an expedition takes at least one day, as in the template. */
 const taskDays = (value: string): number | null => parseDays(value) || null;
-const termOf = (line: Line, cnj: string): DueTerm | null => { const days = taskDays(line.days); return days ? { days, rule: line.deadlineRule, defense: line.defenseTerm, cnj } : null; };
+const termOf = (line: Line, cnj: string): DueTerm | null => { const days = taskDays(line.days); return days ? { days, rule: line.deadlineRule, defense: line.defenseTerm, publicTerm: line.publicTerm, cnj } : null; };
 
 function validateDocumentStep(fields: Fields): Errors {
   const errors: Errors = {};

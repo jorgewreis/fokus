@@ -76,7 +76,7 @@ export function NewTaskPanel({ spaceId, canReadProcess, onCreated, onClose }: Ne
   const selectedModel = taskModels.find((model) => model.id === fields.taskModelId);
   const selectedModelVersion = selectedModel?.versions.find((version) => version.number === selectedModel.currentVersion);
   // Feriados, recesso e regra do prazo vêm da Agenda da unidade: a data é contada pelo servidor, como na criação (REI-717, REI-841).
-  const term = selectedModelVersion && { days: selectedModelVersion.maximumDays, rule: selectedModelVersion.deadlineRule, defense: selectedModelVersion.defenseTerm, cnj: fields.cnj };
+  const term = selectedModelVersion && { days: selectedModelVersion.maximumDays, rule: selectedModelVersion.deadlineRule, defense: selectedModelVersion.defenseTerm, publicTerm: selectedModelVersion.publicTerm, cnj: fields.cnj };
   const forecast = useDueForecasts(spaceId, term ? [term] : []);
   const summary = listedErrors(errors);
 
@@ -202,7 +202,7 @@ export function NewTaskPanel({ spaceId, canReadProcess, onCreated, onClose }: Ne
               <dt>Processo</dt><dd>{fields.cnj.trim()}</dd>
               <dt>Nome da tarefa</dt><dd>Código automático - {selectedModel?.name}</dd>
               <dt>Conclusão prevista</dt><dd>{due?.date ?? due?.text}</dd>
-              <dt>Origem do prazo</dt><dd>Criação desta tarefa, em {countingLabel(due?.rule ?? selectedModelVersion?.deadlineRule)}{selectedModelVersion?.deadlineRule === 'COMPETENCE' && due?.rule ? ', pela competência do processo' : ''}{due?.doubled ? `, ${DOUBLED_TERM}` : ''}</dd>
+              <dt>Origem do prazo</dt><dd>Criação desta tarefa, em {countingLabel(due?.rule ?? selectedModelVersion?.deadlineRule)}{selectedModelVersion?.deadlineRule === 'COMPETENCE' && due?.rule ? ', pela competência do processo' : ''}{due?.doubled ? `, ${DOUBLED_TERM[due.doubled]}` : ''}</dd>
             </dl>
             <p className="panel-note">{DEADLINE_DISCLAIMER}</p>
           </section>
