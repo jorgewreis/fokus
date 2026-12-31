@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { changeAlertLimits, DEFAULT_ALERT_LIMITS, readAlertLimits } from '../src/alert-limits.js';
 import { createLawDatabase } from '../src/database.js';
 import { AuthorizationService } from '../src/authorization.js';
+import { ExpeditionService } from '../src/expeditions.js';
 import { IdleNotifier } from '../src/idle-notices.js';
 import { JudicialActDateError, loadMovementTree, recordJudicialAct } from '../src/idle-processes.js';
 import { ProcessListService, ProcessService } from '../src/processes.js';
@@ -96,6 +97,34 @@ integration('processos parados e prazos dos alertas', { timeout: 60_000 }, () =>
     expect(item.idle).toMatchObject({ days: 130, movementOn: addCivilDays(today, -3), movementDays: 3 });
   });
 
+  it('o parado diz se há expedição em espera, só a quem lê expedições, e o esquecido fica à parte', async () => {
+    const space = 'idle-expeditions-space'; const expeditions = new ExpeditionService(pool);
+    await pool.execute("INSERT INTO law_work_spaces (organization_id, unit_id, space_id, code, name, status) VALUES (?, ?, ?, 'idle-expeditions', 'Idle expeditions', 'active')", [tenant.organizationId, tenant.unitId, space]);
+    await expeditions.initializeCatalog(lead, space);
+    const { id: templateId } = await expeditions.createTemplate(lead, space, { name: 'Carta precatória', tasks: [{ title: 'Cobrar a devolução', dueInDays: 2 }] });
+    const open = () => expeditions.createFromTemplate(lead, 'lead', space, { processCnj: old, origin: 'Despacho', priority: 'medium', templateId });
+    const [first, second] = [await open(), await open()];
+    const age = (id: string, count: number) => pool.execute('UPDATE law_work_items SET created_at = CURRENT_TIMESTAMP(3) - INTERVAL ? DAY WHERE space_id = ? AND work_item_id = ?', [count, space, id]);
+    await age(first.id, 40); await age(second.id, 10);
+    await pool.execute('UPDATE law_work_items SET due_at = CURRENT_TIMESTAMP(3) - INTERVAL 5 DAY WHERE space_id = ? AND parent_item_id = ?', [space, first.id]);
+    const of = async (cnj: string, options: object = { readsExpeditions: true }) => (await lists.list(lead, 'lead', { limit: 50, idle: 'attention', ...options })).processes.find((item) => item.cnj === cnj)!.idle!;
+    expect((await of(old)).expedition).toMatchObject({ days: 40, since: addCivilDays(today, -40), overdue: true, others: 1 });
+    expect((await of(near)).expedition).toBeNull();
+    expect(await of(old, {})).not.toHaveProperty('expedition');
+    const forgotten = async () => (await lists.list(lead, 'lead', { limit: 50, idle: 'forgotten', readsExpeditions: true })).processes.map((item) => item.cnj);
+    expect(await forgotten()).toContain(near);
+    expect(await forgotten()).not.toContain(old);
+    expect((await lists.summary(lead, 'lead', new Date(), {}, true)).idleExpeditions).toBe(1);
+    expect(await lists.summary(lead, 'lead')).not.toHaveProperty('idleExpeditions');
+    // Concluída a mais antiga, vale a outra; sem nenhuma aberta, o processo volta a ser esquecido.
+    const close = (id: string) => pool.execute(`UPDATE law_work_items AS wi JOIN law_workflow_states AS s ON s.organization_id = wi.organization_id AND s.unit_id = wi.unit_id AND s.space_id = wi.space_id AND s.workflow_id = wi.workflow_id AND s.code = 'completed'
+      SET wi.state_id = s.state_id WHERE wi.space_id = ? AND wi.work_item_id = ?`, [space, id]);
+    await close(first.id);
+    expect((await of(old)).expedition).toMatchObject({ days: 10, overdue: false, others: 0 });
+    await close(second.id);
+    expect(await forgotten()).toContain(old);
+  });
+
   it('avisa quem define os prazos quando o processo passa do limite, e manda o resumo uma vez por semana', async () => {
     // `old` passou de 120 há dez dias e `secret`, de 100 há cinco: fora da janela. Só o que acabou de passar gera aviso próprio.
     const crossed = syntheticCnj('9800105');
@@ -109,10 +138,10 @@ integration('processos parados e prazos dos alertas', { timeout: 60_000 }, () =>
     expect(rows.map((row) => row.subject)).not.toContain('server-synthetic');
     expect(new Set(rows.map((row) => row.processId))).toEqual(new Set([ids[crossed], ids[secret], null]));
     const mine = rows.filter((row) => row.subject === 'lead-synthetic');
-    expect(mine.find((row) => row.processId === ids[crossed])).toMatchObject({ title: 'Um processo passou de 100 dias sem despacho, decisão ou sentença.', link: `/processos/${crossed}` });
-    expect(mine.find((row) => row.processId === ids[secret])!.title).toBe('Um processo passou de 120 dias sem despacho, decisão ou sentença.');
+    expect(mine.find((row) => row.processId === ids[crossed])).toMatchObject({ title: 'Um processo passou de 100 dias sem despacho, decisão ou sentença. Não há expedição em espera.', link: `/processos/${crossed}` });
+    expect(mine.find((row) => row.processId === ids[secret])!.title).toBe('Um processo passou de 120 dias sem despacho, decisão ou sentença. Não há expedição em espera.');
     const summary = mine.find((row) => row.processId === null)!;
-    expect(summary.title).toMatch(/^Processos sem ato do juiz: \d+ há mais de 60 dias, 1 perto de 100, \d+ há mais de 100 e 2 há mais de 120\. Veja a relação\.$/);
+    expect(summary.title).toMatch(/^Processos sem ato do juiz: \d+ há mais de 60 dias, 1 perto de 100, \d+ há mais de 100 e 2 há mais de 120\. Nenhum tem expedição em espera\.$/);
     expect(summary.link).toBe('/processos/acervo?parado=attention');
     // Na semana seguinte, o resumo sai de novo; o aviso do processo, não.
     expect(await notifier.runInZone(zone, new Date(Date.now() + 7 * 86_400_000))).toBeGreaterThanOrEqual(1);

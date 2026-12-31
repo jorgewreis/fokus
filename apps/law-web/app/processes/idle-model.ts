@@ -1,4 +1,4 @@
-import { LAW_IDLE_PAUSE_LABELS, LAW_IDLE_PAUSES, type LawIdleFilter, type LawIdleLevel, type LawIdlePause, type LawProcessIdle } from '@fokus/contracts';
+import { LAW_IDLE_PAUSE_LABELS, LAW_IDLE_PAUSES, type LawIdleListFilter, type LawIdleLevel, type LawIdlePause, type LawProcessIdle } from '@fokus/contracts';
 import { formatCivilDay } from '../../lib/dates';
 import type { DoubleTagTone } from './double-tag';
 
@@ -41,6 +41,20 @@ export function movementText(idle: LawProcessIdle): string | null {
   return `Último andamento em ${formatCivilDay(idle.movementOn)}, ${idle.movementDays === 0 ? 'hoje' : `há ${days(idle.movementDays)}`}.`;
 }
 
+/**
+ * A expedição em espera do processo parado (Jorge, 31/12/2026): `short` vai sob a etiqueta da lista, que só a mostra quando
+ * há; `full`, na ficha, com o nome dela. Nulo quando o processo não está em alerta ou o perfil não lê expedições.
+ */
+export function waitingText(idle: LawProcessIdle | null | undefined): { short: string; full: string; none: boolean } | null {
+  if (!idle?.level || idle.expedition === undefined) return null;
+  if (idle.expedition === null) return { short: 'Sem expedição em espera', full: 'Nenhuma expedição em espera neste processo.', none: true };
+  const { title, since, days: waited, overdue, others } = idle.expedition;
+  return {
+    short: `Expedição em espera ${waited === 0 ? 'desde hoje' : `há ${days(waited)}`}`, none: false,
+    full: `Expedição em espera: ${title}, aberta em ${formatCivilDay(since)}${overdue ? ', com prazo vencido' : ''}${others === 0 ? '' : others === 1 ? ', e mais 1' : `, e mais ${others}`}.`,
+  };
+}
+
 /** Os pausados pelo motivo, em uma frase curta. */
 export function pauseBreakdown(pauses: Record<LawIdlePause, number> | undefined): string {
   if (!pauses) return 'suspensos, arquivados ou em recurso';
@@ -48,7 +62,7 @@ export function pauseBreakdown(pauses: Record<LawIdlePause, number> | undefined)
 }
 
 /** Nome de cada filtro, com os prazos em uso na unidade. */
-export function idleFilterLabels(limits: { idle_attention: number; idle_over: number; idle_official: number } | undefined): Record<LawIdleFilter, string> {
+export function idleFilterLabels(limits: { idle_attention: number; idle_over: number; idle_official: number } | undefined): Record<LawIdleListFilter, string> {
   const more = (value: number | undefined, fallback: string) => (value === undefined ? fallback : `Mais de ${value} dias`);
   return {
     attention: more(limits?.idle_attention, 'Acima do primeiro alerta'),
@@ -57,5 +71,6 @@ export function idleFilterLabels(limits: { idle_attention: number; idle_over: nu
     official: more(limits?.idle_official, 'Acima do prazo do CNJ'),
     paused: 'Pausados',
     unknown: 'Sem informação',
+    forgotten: 'Sem expedição em espera',
   };
 }

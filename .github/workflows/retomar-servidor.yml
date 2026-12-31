@@ -43,8 +43,10 @@ jobs:
       contents: read
       actions: write
     steps:
+      # Acionado à mão, o GitHub deixa escolher a ramificação; sem fixar aqui, rodaria com permissão de escrita o código de qualquer uma.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: develop
           sparse-checkout: |
             scripts/ci/retry-unreachable.mjs
           sparse-checkout-cone-mode: false

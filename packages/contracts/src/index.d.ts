@@ -325,6 +325,10 @@ export type LawIdleLevel = 'attention' | 'near' | 'over' | 'official';
 export type LawIdleFilter = LawIdleLevel | 'paused' | 'unknown';
 export declare const LAW_IDLE_LEVELS: readonly LawIdleLevel[];
 export declare const LAW_IDLE_FILTERS: readonly LawIdleFilter[];
+export type LawIdleListFilter = LawIdleFilter | 'forgotten';
+export declare const LAW_IDLE_LIST_FILTERS: readonly LawIdleListFilter[];
+/** A expedição aberta há mais tempo no processo parado. */
+export interface LawIdleExpedition { title: string; since: string; days: number; overdue: boolean; others: number }
 export interface LawProcessIdle {
   state: 'counted' | 'paused' | 'unknown';
   days: number | null;
@@ -339,6 +343,8 @@ export interface LawProcessIdle {
   /** Último andamento de qualquer tipo no DataJud, e há quantos dias. */
   movementOn: string | null;
   movementDays: number | null;
+  /** Nulo quando não há; ausente para quem não lê expedições. */
+  expedition?: LawIdleExpedition | null;
 }
 export type LawIdlePause = 'suspended' | 'appeal' | 'archived';
 export declare const LAW_IDLE_PAUSES: readonly LawIdlePause[];
@@ -512,6 +518,8 @@ export interface LawProcessSummary {
   idle?: Record<LawIdleFilter, number>;
   /** Os pausados, pelo motivo. */
   idlePauses?: Record<LawIdlePause, number>;
+  /** Dos parados acima do primeiro alerta, quantos têm expedição em espera. */
+  idleExpeditions?: number;
   prescription?: Record<LawPrescriptionFilter, number>;
   generatedAt: string;
 }

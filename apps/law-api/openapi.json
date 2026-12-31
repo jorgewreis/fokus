@@ -36640,7 +36640,8 @@
                 "over",
                 "official",
                 "paused",
-                "unknown"
+                "unknown",
+                "forgotten"
               ]
             },
             "in": "query",
@@ -36966,6 +36967,45 @@
                                   "null"
                                 ],
                                 "minimum": 0
+                              },
+                              "expedition": {
+                                "anyOf": [
+                                  {
+                                    "type": "null"
+                                  },
+                                  {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "title",
+                                      "since",
+                                      "days",
+                                      "overdue",
+                                      "others"
+                                    ],
+                                    "properties": {
+                                      "title": {
+                                        "type": "string",
+                                        "maxLength": 500
+                                      },
+                                      "since": {
+                                        "type": "string",
+                                        "format": "date"
+                                      },
+                                      "days": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      },
+                                      "overdue": {
+                                        "type": "boolean"
+                                      },
+                                      "others": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      }
+                                    }
+                                  }
+                                ]
                               }
                             }
                           },
@@ -37508,6 +37548,10 @@
                           "minimum": 0
                         }
                       }
+                    },
+                    "idleExpeditions": {
+                      "type": "integer",
+                      "minimum": 0
                     },
                     "prescription": {
                       "type": "object",
