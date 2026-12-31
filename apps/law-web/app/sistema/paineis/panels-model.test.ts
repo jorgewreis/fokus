@@ -7,11 +7,11 @@ import {
 
 describe('linhas dos painéis da ficha (REI-864)', () => {
   it('nomeia permissão ausente e grau mínimo', () => {
-    expect(panelPermissionLabel(undefined)).toBe('Nenhuma (visível a quem abre a ficha)');
-    expect(panelPermissionLabel(null)).toBe('Nenhuma (visível a quem abre a ficha)');
-    expect(panelPermissionLabel('work.read')).toBe('work.read');
+    expect(panelPermissionLabel(undefined)).toBe('Todos que abrem a ficha');
+    expect(panelPermissionLabel(null)).toBe('Todos que abrem a ficha');
+    expect(panelPermissionLabel('work.read')).toMatch(/^Quem pode /);
     expect(panelConfidentialityLabel(undefined)).toBe('Qualquer grau');
-    expect(panelConfidentialityLabel(2)).toBe('Grau 2+');
+    expect(panelConfidentialityLabel(2)).toBe('A partir do grau 2');
   });
 
   it('monta as linhas na ordem do registro', () => {
@@ -21,12 +21,12 @@ describe('linhas dos painéis da ficha (REI-864)', () => {
       { id: 'prazos', label: 'Prazos', order: 50, permission: 'work.read', Component: Empty },
     ])).toEqual([
       {
-        id: 'dados', label: 'Dados', order: 10,
-        permission: 'Nenhuma (visível a quem abre a ficha)', minConfidentiality: 'Qualquer grau',
+        id: 'dados', label: 'Dados',
+        permission: 'Todos que abrem a ficha', minConfidentiality: 'Qualquer grau',
       },
       {
-        id: 'prazos', label: 'Prazos', order: 50,
-        permission: 'work.read', minConfidentiality: 'Qualquer grau',
+        id: 'prazos', label: 'Prazos',
+        permission: panelPermissionLabel('work.read'), minConfidentiality: 'Qualquer grau',
       },
     ]);
   });

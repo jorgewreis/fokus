@@ -1,3 +1,18 @@
+.int-card { padding: 20px; }
+.int-card + .int-card { margin-top: 16px; }
+.int-card h2 { margin: 0; color: var(--law-ink); font-size: 17px; line-height: 24px; }
 .int-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
-.int-sub { margin: 6px 0; color: var(--law-ink-soft); font-size: 13px; }
-.int-tpu { display: grid; gap: 10px; margin: 0; padding-left: 18px; }
+.int-sub { margin: 6px 0; color: var(--law-ink-soft); font-size: 13px; line-height: 20px; }
+.int-scroll { overflow-x: auto; }
+.int-table { width: 100%; margin: 12px 0; border-collapse: collapse; font-size: 13.5px; }
+.int-table th, .int-table td { padding: 10px 8px; border-bottom: 1px solid var(--law-border); text-align: left; }
+.int-table th { color: var(--law-ink-soft); font-size: 12px; font-weight: 600; vertical-align: bottom; }
+/* Números à direita, para comparar as fontes de cima a baixo. */
+.int-table--queue :is(th, td):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.int-table--queue :is(th, td):first-child { padding-left: 0; }
+.int-table--queue :is(th, td):last-child { padding-right: 0; }
+.int-table--queue td:first-child { font-weight: 600; }
+.int-tpu { display: grid; margin: 8px 0 0; padding: 0; list-style: none; }
+.int-tpu li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; padding: 12px 0; border-top: 1px solid var(--law-border); font-size: 14px; }
+.int-tpu li p { grid-column: 1 / -1; margin: 2px 0 0; }
+.int-tpu__count { font-variant-numeric: tabular-nums; }

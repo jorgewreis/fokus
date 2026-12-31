@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distributionPeopleLabel, distributionPreviewInsight } from './distribution-model';
+import { distributionPeopleLabel, distributionPreviewInsight, productionPoints } from './distribution-model';
 
 const person = {
   subject: 'bruno', displayName: 'Bruno', enabled: true, absent: false,
@@ -24,6 +24,12 @@ describe('textos da prévia de distribuição (REI-854)', () => {
       suggestedSubject: null,
       draw: { seed: 'abc', pendingLimit: 8, considered: [], tied: [], subject: null },
     }, [])).toContain('Nenhuma pessoa elegível');
+  });
+
+  it('mostra a produção em pontos', () => {
+    expect(productionPoints(125)).toBe('12,5 pontos');
+    expect(productionPoints(10)).toBe('1 ponto');
+    expect(productionPoints(0)).toBe('0 pontos');
   });
 
   it('marca afastados no rótulo', () => {

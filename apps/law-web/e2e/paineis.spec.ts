@@ -20,10 +20,11 @@ test('lists registered process panels with their required permissions', async ({
   await expect(page.getByRole('heading', { name: 'Painéis da ficha', exact: true })).toBeVisible();
   await expect(page.getByRole('navigation').getByRole('link', { name: 'Painéis da ficha' })).toBeVisible();
   const table = page.getByRole('table');
-  await expect(table.getByRole('row').filter({ hasText: 'Dados' })).toContainText('Nenhuma (visível a quem abre a ficha)');
-  await expect(table.getByRole('row').filter({ hasText: 'Histórico' })).toContainText('process.read');
-  await expect(table.getByRole('row').filter({ hasText: 'Expedições' })).toContainText('work.read');
-  await expect(table.getByRole('row').filter({ hasText: 'Expedições' })).toContainText('work.read');
+  await expect(table.getByRole('row').filter({ hasText: 'Dados' })).toContainText('Todos que abrem a ficha');
+  await expect(table.getByRole('row').filter({ hasText: 'Histórico' })).toContainText('Quem pode');
+  await expect(table.getByRole('row').filter({ hasText: 'Expedições' })).toContainText('Quem pode');
+  // Código de permissão, identificador e ordem são do sistema, não de quem administra a vara.
+  await expect(table).not.toContainText(/work\.read|process\.read|Identificador|Ordem/);
 });
 
 test('hides the panels screen without profiles.read', async ({ page }) => {

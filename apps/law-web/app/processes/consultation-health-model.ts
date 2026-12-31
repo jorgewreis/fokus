@@ -7,7 +7,7 @@ export function consultationHealthInsight(health: LawConsultationHealth): string
   const parts: string[] = [];
   if (health.pending > 0) parts.push(`${plural(health.pending, 'consulta na fila', 'consultas na fila')}`);
   if (health.running > 0) parts.push(`${plural(health.running, 'em execução', 'em execução')}`);
-  if (health.failed > 0) parts.push(`${plural(health.failed, 'consulta esgotada', 'consultas esgotadas')}`);
-  if (parts.length === 0) return 'A fila do DataJud e do DJEN está em dia: nada pendente nem esgotado.';
+  if (health.failed > 0) parts.push(`${plural(health.failed, 'consulta com falha', 'consultas com falha')}`);
+  if (parts.length === 0) return 'A fila do DataJud e do DJEN está em dia: nada pendente nem com falha.';
   return `${parts.join('; ')}.`;
 }

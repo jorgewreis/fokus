@@ -12,3 +12,7 @@
 .sistema-distribuicao .distribution-outcome { border-left: 3px solid var(--law-accent); background: light-dark(#f8f6fc, oklch(0.262 0.028 250 / 0.5)); padding: 12px 14px; border-radius: 0 var(--law-radius-md) var(--law-radius-md) 0; }
 .sistema-distribuicao .distribution-outcome strong { display: block; margin-bottom: 4px; }
 .sistema-distribuicao .distribution-outcome p { margin: 0; color: var(--law-ink-soft); font-size: 13px; }
+.sistema-distribuicao .distribution-load { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 10px 0; border-bottom: 1px solid var(--law-border); font-size: 14px; }
+.sistema-distribuicao .distribution-load:last-child { border-bottom: 0; }
+.sistema-distribuicao .distribution-load span { color: var(--law-ink-soft); }
+.sistema-distribuicao .route-state { width: auto; max-width: none; margin: 0 0 16px; }

@@ -8,6 +8,7 @@ import { processPanelRows } from './panels-model';
 import '../../processes/process-panels';
 import '../../expedicoes/process-expeditions-panel';
 import '../sistema.css';
+import './paineis.css';
 
 /**
  * Sistema › Painéis da ficha (REI-864): lista os painéis registrados e a permissão
@@ -19,7 +20,7 @@ export function PanelsWorkspace() {
   const heading = (
     <PageHeading
       title="Painéis da ficha"
-      description="Painéis registrados na ficha do processo e a permissão exigida para cada aba aparecer."
+      description="Quais abas a ficha do processo tem e quem vê cada uma."
     />
   );
 
@@ -39,22 +40,17 @@ export function PanelsWorkspace() {
   return (
     <PageShell className="permissions-page perm-page">
       {heading}
-      <section className="perm-card" aria-labelledby="panels-title">
-        <h2 id="panels-title">Painéis registrados</h2>
-        <p className="permissions-live-notice" role="note">
-          A lista é o registro da interface, não um filtro do seu perfil: painéis com permissão
-          que você não tem também aparecem aqui.
-        </p>
+      <section className="perm-card panels-card" aria-labelledby="panels-title">
+        <h2 id="panels-title">Abas da ficha do processo</h2>
+        <p className="task-muted">A lista não depende do seu perfil: mostra também as abas que você não vê. Para mudar quem vê, altere as permissões em Perfis.</p>
         <DataTable
-          className="permissions-table" scroll={{ className: 'permissions-table-scroll', label: 'Painéis registrados; role para ver as colunas' }}
+          className="permissions-table panels-table"
           rows={rows}
           getRowId={(row) => row.id}
           columns={[
-            { id: 'label', header: 'Painel', cell: (row) => row.label },
-            { id: 'id', header: 'Identificador', cell: (row) => row.id },
-            { id: 'order', header: 'Ordem', cell: (row) => row.order },
-            { id: 'permission', header: 'Permissão', cell: (row) => row.permission },
-            { id: 'sigilo', header: 'Sigilo mínimo', cell: (row) => row.minConfidentiality },
+            { id: 'label', header: 'Aba', cell: (row) => row.label },
+            { id: 'permission', header: 'Quem vê', cell: (row) => row.permission },
+            { id: 'sigilo', header: 'Sigilo do processo', cell: (row) => row.minConfidentiality },
           ]}
         />
       </section>

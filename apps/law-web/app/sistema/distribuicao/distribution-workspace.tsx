@@ -7,7 +7,8 @@ import { useState } from 'react';
 import { lawSend } from '../../../lib/law-api';
 import { invalidateLaw, lawQuery, lawQueryKey } from '../../../lib/law-query';
 import { useLawSession } from '../../session-context';
-import { distributionPeopleLabel, distributionPreviewInsight } from './distribution-model';
+import { plural } from '../../tasks/format';
+import { distributionPeopleLabel, distributionPreviewInsight, productionPoints } from './distribution-model';
 import './distribuicao.css';
 
 /**
@@ -104,14 +105,14 @@ function Board() {
 
   return (
     <PageShell className="tasks sistema-distribuicao">
-      <PageHeading title="Distribuição" description="Defina quem pode receber tarefas e confira como a produção e as pendências influenciam a próxima indicação." />
+      <PageHeading title="Distribuição" description={status.active ? 'Defina quem pode receber tarefas e simule a próxima indicação.' : 'Quantas tarefas cada pessoa tem hoje.'} />
       {!status.active ? (
-        <StateCard title="Política de produção inativa">
-          <p>A prévia com membros reais exige uma política ativa e a data a partir da qual a produção conta. Ative a política na API (`POST /unit/production/policy` e `…/activate`) antes de simular.</p>
+        <StateCard title="O sorteio por produção ainda não está em uso">
+          <p>Hoje, o sorteio de uma tarefa considera quantas tarefas abertas cada pessoa tem e deixa de fora quem está afastado na Agenda. A escolha pela produção de cada um está em preparação.</p>
         </StateCard>
       ) : (
         <p className="distribution-note" role="note">
-          Política ativa. Limite de pendências: {status.pendingLimit}. A prévia não atribui tarefas.
+          Sorteio por produção ligado. Limite de tarefas abertas por pessoa: {status.pendingLimit}. A simulação não atribui tarefas.
         </p>
       )}
 
@@ -119,6 +120,17 @@ function Board() {
         <EmptyState title="Nenhum servidor na unidade">
           <p>Cadastre pessoas com perfil de servidor para habilitá-las na distribuição.</p>
         </EmptyState>
+      ) : !status.active ? (
+        <section className="distribution-panel" aria-labelledby="distribution-people-title">
+          <header>
+            <h2 id="distribution-people-title">Tarefas abertas por pessoa</h2>
+          </header>
+          <ul className="distribution-people">
+            {status.people.map((person) => (
+              <li key={person.subject} className="distribution-load"><strong>{distributionPeopleLabel(person)}</strong><span>{plural(person.pendingTasks, 'tarefa aberta', 'tarefas abertas')}</span></li>
+            ))}
+          </ul>
+        </section>
       ) : (
         <section className="distribution-panel" aria-labelledby="distribution-people-title">
           <header>
@@ -138,9 +150,9 @@ function Board() {
                   <span>
                     <strong>{distributionPeopleLabel(person)}</strong>
                     <small>
-                      Produção: {person.productionUnits} décimos · {person.pendingTasks} pendências
+                      {productionPoints(person.productionUnits)} de produção · {plural(person.pendingTasks, 'tarefa aberta', 'tarefas abertas')}
                       {person.elapsedSinceLastDraw === null
-                        ? ' · sem sorteio desde a implantação'
+                        ? ' · nunca sorteado'
                         : ` · último sorteio há ${person.elapsedSinceLastDraw} dia${person.elapsedSinceLastDraw === 1 ? '' : 's'}`}
                     </small>
                   </span>
@@ -152,7 +164,7 @@ function Board() {
             <button
               type="button"
               className="fs-btn act-confirm"
-              disabled={saveEligibility.isPending || !status.active}
+              disabled={saveEligibility.isPending}
               onClick={() => saveEligibility.mutate([...picked])}
             >
               Salvar habilitados
@@ -160,7 +172,7 @@ function Board() {
             <button
               type="button"
               className="fs-btn act-advance"
-              disabled={runPreview.isPending || !status.active || picked.size === 0}
+              disabled={runPreview.isPending || picked.size === 0}
               onClick={() => runPreview.mutate({ key: statusKey, subjects: [...picked], picked })}
             >
               Simular distribuição

@@ -145,7 +145,7 @@ test('shows DataJud/DJEN queue health on the panel with a link for unit admins (
   await page.goto('/processos');
   await expect(page.getByRole('heading', { name: 'Consultas externas' })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'consultas na fila' })).toContainText('2 consultas na fila');
-  await expect(page.getByRole('status').filter({ hasText: 'consultas esgotadas' })).toContainText('3 consultas esgotadas');
+  await expect(page.getByRole('status').filter({ hasText: 'consultas com falha' })).toContainText('3 consultas com falha');
   await expect(page.getByRole('link', { name: 'Abrir Integrações' })).toHaveAttribute('href', '/sistema/integracoes');
 });
 
@@ -1248,9 +1248,12 @@ test('the non-modal process card and its modal keep separate keyboard behavior (
   await expect.poll(() => detail.evaluate((element) => element.contains(document.activeElement))).toBe(true);
   // O Fechar fica no alto: a saída pelo teclado é depois do último campo da ficha.
   await expect(detail.getByRole('button', { name: 'Fechar', exact: true })).toBeVisible();
-  await detail.locator('a[href], button, input, select').filter({ visible: true }).last().focus();
-  await page.keyboard.press('Tab');
-  await expect.poll(() => detail.evaluate((element) => element.contains(document.activeElement))).toBe(false);
+  // A ficha ainda pode estar recebendo blocos: o último campo é procurado de novo até o Tab sair dela.
+  await expect(async () => {
+    await detail.locator('a[href], button, input, select').filter({ visible: true }).last().focus();
+    await page.keyboard.press('Tab');
+    expect(await detail.evaluate((element) => element.contains(document.activeElement))).toBe(false);
+  }).toPass({ timeout: 10_000 });
   await anotherRow.focus();
   await anotherRow.press('Enter');
   await expect(detail).toHaveAccessibleDescription(cnj2);

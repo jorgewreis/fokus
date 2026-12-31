@@ -36,12 +36,24 @@
 /* Últimas alterações */
 .perm-events__list { display: grid; margin: 0; padding: 0; list-style: none; }
 .perm-events__list li {
-  display: grid; grid-template-columns: 140px 220px minmax(0, 1fr); gap: 12px; align-items: baseline;
+  display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px; align-items: baseline;
   padding: 8px 0; border-top: 1px solid light-dark(#EEEBF2, oklch(0.306 0.028 250)); font-size: 13px;
 }
 .perm-events__list time { color: var(--law-ink-soft); font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; }
-.perm-events__list span { color: var(--law-ink-soft); }
+.perm-events__list span { color: var(--law-ink); }
 
 @media (max-width: 720px) {
-  .perm-events__list li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .perm-events__list li { grid-template-columns: minmax(0, 1fr); gap: 2px; font-size: 14px; line-height: 20px; }
+  /* No celular vê-se um perfil por vez, escolhido nos botões do alto: três colunas de pontos não diziam de quem eram ao rolar. */
+  .perm-matrix__table tbody tr { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-bottom: 1px solid light-dark(#EEEBF2, oklch(0.306 0.028 250)); }
+  .perm-matrix__table tbody th { flex: 1; padding: 6px 0; border: 0; }
+  .perm-matrix__table tbody th[scope='row'] { font-size: 14px; line-height: 20px; }
+  .perm-matrix__table tbody td { display: none; padding: 0; border: 0; }
+  .perm-matrix__table tbody td.is-active { display: block; }
+  .perm-matrix__table thead tr { display: flex; flex-wrap: wrap; gap: 4px; }
+  .perm-matrix__table thead th { padding: 0; border: 0; }
+  .perm-matrix__table thead th:first-child { display: none; }
+  .perm-matrix__profile { min-height: 40px; padding: 4px 12px; font-size: 13px; }
+  .perm-dot { width: 22px; height: 22px; margin: 4px; }
+  .perm-card__footer p { font-size: 13px; }
 }

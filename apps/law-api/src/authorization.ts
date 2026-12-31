@@ -3,9 +3,11 @@ import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql
 import type { LawSession } from '@fokus/auth';
 import { createCpfIdentityHash, isValidCpf } from '@fokus/auth';
 import {
-  LAW_PERMISSION_IDS, LAW_PERMISSION_LOCKS, LAW_ROLE_CATALOG, LAW_ROLE_CODES, lawPermissionLockAllows, lawProfileMayHold,
+  LAW_PERMISSION_IDS, LAW_PERMISSION_LOCKS, LAW_ROLE_CATALOG, LAW_ROLE_CODES, lawPermissionLockAllows, lawProfileMayHold, lawShortName,
   type LawPermissionId, type LawSystemSummary,
 } from '@fokus/contracts';
+import { describeAudit } from './audit-text.js';
+import { unitProfileNames } from './unit-profile-names.js';
 import { hasOtherActiveAdministrator, isActiveAdministrator } from './unit-administrators.js';
 import { lockOrganizationUnit } from './production-policy-lock.js';
 import { AuthorizationDeniedError, UnitPolicyDeniedError, InvalidAssignmentError, WorkItemNotFoundError, WorkItemClosedError, ProcessInclusionTargetNotFoundError, InvalidRoleProfileError, RoleProfileNotFoundError, UnitMemberNotFoundError, ActiveProfileUnavailableError, LastAdministratorError, InvalidMemberCpfError, MemberCpfAlreadyLinkedError, InvalidSectorPermissionsError, SectorScopeNotFoundError } from './authorization-errors.js';
@@ -644,7 +646,7 @@ export class AuthorizationService {
   }
 
   async listProfileAudit(session: LawSession): Promise<Array<{
-    occurredAt: string; action: string; resourceId: string; actorSubject: string; eventData: Readonly<Record<string, unknown>>;
+    occurredAt: string; action: string; resourceId: string; actorSubject: string; text: string; eventData: Readonly<Record<string, unknown>>;
   }>> {
     const actor = await this.resolve(session);
     if (!actor || !hasLawPermission(actor, 'profiles.read')) throw new AuthorizationDeniedError();
@@ -656,17 +658,24 @@ export class AuthorizationService {
         AND (action_code LIKE 'authorization.profile.%' OR action_code LIKE 'authorization.member.%')
       ORDER BY occurred_at DESC LIMIT 20`, [session.tenant.organizationId, session.tenant.unitId,
       ]);
+    const [people] = await this.pool.execute<Array<RowDataPacket & { subject: string; name: string | null }>>(
+      'SELECT subject, display_name AS name FROM law_user_unit_assignments WHERE organization_id = ? AND unit_id = ?', [session.tenant.organizationId, session.tenant.unitId]);
+    const nameOf = (subject: string) => lawShortName(people.find((person) => person.subject === subject)?.name) || 'pessoa sem cadastro na unidade';
+    const profiles = await unitProfileNames(this.pool, session.tenant);
     return rows.map((row) => {
       let eventData: unknown = row.eventData;
       if (typeof eventData === 'string') {
         try { eventData = JSON.parse(eventData); } catch { eventData = {}; }
       }
+      const data = eventData && typeof eventData === 'object' && !Array.isArray(eventData) ? eventData as Record<string, unknown> : {};
+      const names = { actor: nameOf(row.actorSubject), affected: nameOf(row.resourceId), profiles };
       return {
         occurredAt: row.occurredAt instanceof Date ? row.occurredAt.toISOString() : new Date(row.occurredAt).toISOString(),
         action: row.action,
         resourceId: row.resourceId,
         actorSubject: row.actorSubject,
-        eventData: eventData && typeof eventData === 'object' && !Array.isArray(eventData) ? eventData as Record<string, unknown> : {},
+        text: describeAudit(row.action, row.resourceId, data, names)?.text ?? 'Alteração de acesso registrada.',
+        eventData: data,
       };
     });
   }

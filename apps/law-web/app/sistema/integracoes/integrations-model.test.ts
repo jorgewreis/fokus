@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LawIntegrationStatus } from '@fokus/contracts';
-import { consultationHealthOf, processRefreshText, queueRows, refreshText, situationBlocksRefresh, totalFailed, tpuState } from './integrations-model';
+import { consultationHealthOf, processRefreshText, queueRows, refreshText, situationBlocksRefresh, totalFailed, tpuState, versionDay } from './integrations-model';
 
 const consultations: LawIntegrationStatus['consultations'] = {
   available: true, sources: ['datajud', 'djen'],
@@ -10,7 +10,7 @@ const consultations: LawIntegrationStatus['consultations'] = {
 };
 
 describe('Sistema › Integrações (REI-843)', () => {
-  it('monta a fila por fonte e soma as esgotadas', () => {
+  it('monta a fila por fonte e soma as que falharam', () => {
     expect(queueRows(consultations)).toEqual([
       { source: 'datajud', name: 'DataJud', pending: 0, running: 0, done: 40, failed: 2 },
       { source: 'djen', name: 'DJEN', pending: 3, running: 0, done: 0, failed: 0 },
@@ -46,10 +46,11 @@ describe('Sistema › Integrações (REI-843)', () => {
   it('mostra a falha da TPU na tela, com a cópia anterior valendo', () => {
     const failed = tpuState({ kind: 'class', active: 10, removed: 0, lastSuccessAt: '2026-11-16T03:00:00.000Z',
       lastRun: { status: 'failed', startedAt: '2026-12-16T03:00:00.000Z', finishedAt: null, items: null, deactivated: null, version: null, error: 'tabela do CNJ: HTTP 503' } });
+    expect(versionDay('2026-04-09 14:49:21')).toBe('09/04/2026');
     expect(failed).toEqual({ tone: 'error', text: 'A última sincronização falhou: tabela do CNJ: HTTP 503. A cópia anterior continua valendo.' });
     expect(tpuState({ kind: 'subject', active: 0, removed: 0, lastSuccessAt: null, lastRun: null }).tone).toBe('note');
     expect(tpuState({ kind: 'subject', active: 9, removed: 1, lastSuccessAt: null,
       lastRun: { status: 'ok', startedAt: '2026-12-16T03:00:00.000Z', finishedAt: '2026-12-16T03:00:05.000Z', items: 9, deactivated: 1, version: '2026-11-01', error: null } }).text)
-      .toBe('9 itens · versão 2026-11-01 · 1 desativado por saírem da fonte');
+      .toBe('9 itens ao todo · versão do CNJ de 01/11/2026 · 1 desativado por saírem da fonte');
   });
 });

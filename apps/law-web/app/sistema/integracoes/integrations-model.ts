@@ -6,7 +6,7 @@ import { formatInCourt } from '../../../lib/dates';
 export const SOURCE_NAMES: Record<string, string> = { datajud: 'DataJud', djen: 'DJEN' };
 export const TPU_NAMES: Record<string, string> = { class: 'Classes', subject: 'Assuntos', movement: 'Movimentos' };
 export const FAILURE_NAMES: Record<string, string> = {
-  rate_limited: 'Limite de uso da fonte (HTTP 429)', timeout: 'Tempo esgotado', upstream_error: 'Fonte indisponível',
+  rate_limited: 'Limite de uso da fonte', timeout: 'Tempo esgotado', upstream_error: 'Fonte indisponível',
   invalid_response: 'Resposta em formato inesperado', network: 'Fonte inalcançável',
 };
 type QueueState = 'pending' | 'running' | 'done' | 'failed';
@@ -99,14 +99,17 @@ export function processRefreshText(
   return refreshText(refresh, true);
 }
 
+/** O CNJ identifica a versão pela data em que a publicou ("2026-04-09 14:49:21"); a hora não interessa à unidade. */
+export const versionDay = (version: string): string => version.replace(/^(\d{4})-(\d{2})-(\d{2}).*$/, '$3/$2/$1');
+
 /** Situação de uma tabela da TPU: o erro da última execução aparece mesmo com uma cópia anterior em uso. */
 export function tpuState(table: LawIntegrationStatus['tpu']['tables'][number]): { tone: 'ok' | 'error' | 'note'; text: string } {
   const run = table.lastRun;
   if (!run) return { tone: 'note', text: 'Ainda não sincronizada.' };
   if (run.status === 'failed') return { tone: 'error', text: `A última sincronização falhou: ${run.error ?? 'causa não informada'}. A cópia anterior continua valendo.` };
   if (run.status === 'running') return { tone: 'note', text: 'Sincronização em andamento.' };
-  const parts = [`${run.items ?? 0} itens`];
-  if (run.version) parts.push(`versão ${run.version}`);
+  const parts = [`${(run.items ?? 0).toLocaleString('pt-BR')} itens ao todo`];
+  if (run.version) parts.push(`versão do CNJ de ${versionDay(run.version)}`);
   if (run.deactivated) parts.push(`${run.deactivated} desativado${run.deactivated === 1 ? '' : 's'} por saírem da fonte`);
   return { tone: 'ok', text: parts.join(' · ') };
 }
