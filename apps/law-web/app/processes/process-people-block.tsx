@@ -9,6 +9,7 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { getLawQueryClient, invalidateLaw, lawQuery, lawQueryKey } from '../../lib/law-query';
 import { todayInCourt } from '../../lib/dates';
+import { peopleQuery } from '../../lib/people-search';
 import { useDebouncedValue } from '../../lib/use-debounced-value';
 import { FloatingMenu } from '../floating-menu';
 import { defendantIdentityLabel, searchResultLine } from './labels';
@@ -179,7 +180,7 @@ function LinkPersonDialog({ path, roles, labels, canRegister, onClose, onLinked 
 
   const term = useDebouncedValue(search.trim(), 250);
   // Enquanto a nova busca não chega, os resultados anteriores ficam na lista.
-  const people = useQuery({ ...lawQuery<{ people: LawPersonListItem[] }>(`/people?q=${encodeURIComponent(term)}`), enabled: term.length >= 2, placeholderData: keepPreviousData });
+  const people = useQuery({ ...peopleQuery(new URLSearchParams({ q: term })), enabled: term.length >= 2, placeholderData: keepPreviousData });
   const found = people.isError ? [] : people.data?.people ?? [];
 
   const searching = search.trim().length >= 2 && person === null;
@@ -205,7 +206,7 @@ function LinkPersonDialog({ path, roles, labels, canRegister, onClose, onLinked 
     <Modal title="Vincular pessoa" onClose={onClose}>
       <form className="pd-modal-form" aria-label="Vincular pessoa" onSubmit={(event) => void submit(event)}>
         <label>Buscar pessoa no cadastro
-          <input type="search" autoFocus value={person ? person.fullName : search} placeholder="Nome ou razão social"
+          <input type="search" autoFocus value={person ? person.fullName : search} placeholder="Nome, razão social, CPF ou CNPJ"
             onChange={(event) => { setSearch(event.target.value); setPerson(null); setError(null); }} />
         </label>
         {results.length > 0 && (
@@ -221,7 +222,7 @@ function LinkPersonDialog({ path, roles, labels, canRegister, onClose, onLinked 
           </ul>
         )}
         {searching && results.length === 0 && (
-          <p className="pd-help">Ninguém com esse nome no cadastro.{canRegister && <> <Link href="/pessoas/lista?nova=pessoa">Cadastrar pessoa</Link></>}</p>
+          <p className="pd-help">Ninguém com esse nome ou documento no cadastro.{canRegister && <> <Link href="/pessoas/lista?nova=pessoa">Cadastrar pessoa</Link></>}</p>
         )}
         <div className="pd-modal-row">
           <label>Papel no processo

@@ -1,9 +1,9 @@
 import Fastify from 'fastify';
 import { describe, expect, it } from 'vitest';
 import type { LawSession } from '@fokus/auth';
-import { isLawBirthDate, isLawPeopleListPage, isLawPerson, isLawPersonListItem, isLawPersonRegistration, isLawPersonUpdate, lawPersonListItemSchema } from '@fokus/contracts';
+import { isLawCnpj, isLawBirthDate, isLawPeopleListPage, isLawPerson, isLawPersonListItem, isLawPersonRegistration, isLawPersonUpdate, lawPersonListItemSchema } from '@fokus/contracts';
 import {
-  decodePeopleCursor, InvalidPeopleCursorError, isValidCnpj, likeContains, PeopleService, PersonCompanyInvalidError, PersonDocumentProtector, PersonHasLinksError,
+  decodePeopleCursor, InvalidPeopleCursorError, likeContains, PeopleService, PersonCompanyInvalidError, PersonDocumentProtector, PersonHasLinksError,
   PersonConfidentialityForbiddenError, PersonNameDuplicateError, PersonNotFoundError, PersonRestrictedError, PersonTaxIdTakenError,
   registerPeopleRoutes, summarizePeople,
 } from '../src/people.js';
@@ -241,10 +241,12 @@ describe('contrato do cadastro de pessoas', () => {
   });
 
   it('confere os dígitos do CNPJ', () => {
-    expect(isValidCnpj(CNPJ)).toBe(true);
-    expect(isValidCnpj('11222333000182')).toBe(false);
-    expect(isValidCnpj('00000000000000')).toBe(false);
-    expect(isValidCnpj('1122233300018')).toBe(false);
+    expect(isLawCnpj(CNPJ)).toBe(true);
+    expect(isLawCnpj('11222333000182')).toBe(false);
+    expect(isLawCnpj('00000000000000')).toBe(false);
+    expect(isLawCnpj('1122233300018')).toBe(false);
+    expect(isLawCnpj('12ABC34501DE35')).toBe(true);
+    expect(isLawCnpj('12abc34501de35')).toBe(false);
   });
 });
 

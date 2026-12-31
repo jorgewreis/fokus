@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
+import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import type { LawSession } from '@fokus/auth';
 import {
-  LAW_PERSON_LIST_MAX, lawPersonDuplicatesSchema, lawPersonMergeInputSchema, lawPersonMergeSchema, lawPersonMergesSchema,
-  type LawPersonDocumentType, type LawPersonDuplicate, type LawPersonDuplicateReason, type LawPersonMerge, type LawPersonMergeInput,
+  LAW_PERSON_DUPLICATE_PAIRS_LIMIT, LAW_PERSON_LIST_MAX, lawPersonDuplicatePairInputSchema, lawPersonDuplicatePairsSchema, lawPersonDuplicatesSchema, lawPersonMergeInputSchema, lawPersonMergeSchema, lawPersonMergesSchema,
+  type LawDuplicatePerson, type LawPersonDocumentType, type LawPersonDuplicate, type LawPersonDuplicatePairs, type LawPersonDuplicateReason,
+  type LawPersonNature, type LawPersonMerge, type LawPersonMergeInput,
 } from '@fokus/contracts';
 import { recordAudit } from './audit-log.js';
 import type { LawRole } from './authorization.js';
@@ -114,6 +115,8 @@ type Snapshot = {
   /** Imputações e suspensões do prazo que passaram para a que fica. */
   charges?: string[];
   chargeSuspensions?: string[];
+  /** Profissões e etiquetas da absorvida, e as que a que fica ganhou; ausente nas unificações anteriores a elas. */
+  labels?: { all: string[]; added: string[] };
   survivorParent: { from: string | null; to: string | null } | null;
   /** Nível de sigilo da que fica antes/depois, se a absorvida for mais restrita. */
   survivorConfidentiality: { from: number; to: number } | null;
@@ -184,12 +187,111 @@ export class PersonMergeService {
       if (Number(row.nameBirth)) add(row, 'name_birth_date');
     }
     for (const row of byHint) add(row, 'document_hint');
+    // Pares que alguém já conferiu como pessoas diferentes não voltam a aparecer na ficha.
+    const [dismissed] = await this.pool.execute<Array<RowDataPacket & { first: string; second: string }>>(`
+      SELECT first_person_id AS first, second_person_id AS second FROM law_person_duplicate_dismissals
+      WHERE organization_id = ? AND unit_id = ? AND (first_person_id = ? OR second_person_id = ?)`, [...tenant, personId, personId]);
+    for (const pair of dismissed) found.delete(pair.first === personId ? pair.second : pair.first);
     const visible = [...found.values()].filter((entry) => canReadPersonData(Number(entry.level ?? 0), role)).slice(0, 10);
     const documents = await this.mainDocuments(session, visible.map((entry) => entry.id));
     return visible.map((entry) => ({
       id: entry.id, fullName: entry.fullName, birthDate: calendarDate(entry.birthDate), document: documents.get(entry.id) ?? null,
       reasons: [...entry.reasons],
     }));
+  }
+
+  /**
+   * Revisão de toda a unidade (Jorge, 30/12/2026): os mesmos sinais da ficha, par a par. Os sinais mais fortes vêm primeiro; o par
+   * marcado como pessoas diferentes fica de fora, ou é o único que aparece com `dismissed`.
+   */
+  async pairs(session: LawSession, role: LawRole, dismissed = false): Promise<LawPersonDuplicatePairs> {
+    const tenant = [session.tenant.organizationId, session.tenant.unitId];
+    const readable = (alias: string) => `(? IN ('judge', 'lead') OR ${alias}.confidentiality_level = 0 OR (${alias}.confidentiality_level = 1 AND ? = 'server'))`;
+    const found = `
+      SELECT a.person_id AS first, b.person_id AS second, 'same_name' AS reason FROM law_people a
+      JOIN law_people b ON b.organization_id = a.organization_id AND b.unit_id = a.unit_id AND b.person_nature = a.person_nature
+        AND b.full_name = a.full_name AND b.person_id > a.person_id
+      WHERE a.organization_id = ? AND a.unit_id = ? AND ${readable('a')} AND ${readable('b')}
+      UNION ALL
+      SELECT a.person_id, b.person_id, 'name_birth_date' FROM law_people a
+      JOIN law_people b ON b.organization_id = a.organization_id AND b.unit_id = a.unit_id AND b.person_nature = a.person_nature
+        AND b.birth_date = a.birth_date AND SUBSTRING_INDEX(b.full_name, ' ', 1) = SUBSTRING_INDEX(a.full_name, ' ', 1)
+        AND SUBSTRING_INDEX(b.full_name, ' ', -1) = SUBSTRING_INDEX(a.full_name, ' ', -1) AND b.person_id > a.person_id
+      WHERE a.organization_id = ? AND a.unit_id = ? AND ${readable('a')} AND ${readable('b')}
+      UNION ALL
+      SELECT a.person_id, b.person_id, 'document_hint' FROM law_person_documents mine
+      JOIN law_person_documents other ON other.organization_id = mine.organization_id AND other.unit_id = mine.unit_id
+        AND other.document_type = mine.document_type AND other.number_hint = mine.number_hint AND other.person_id > mine.person_id
+      JOIN law_people a ON a.organization_id = mine.organization_id AND a.unit_id = mine.unit_id AND a.person_id = mine.person_id
+      JOIN law_people b ON b.organization_id = other.organization_id AND b.unit_id = other.unit_id AND b.person_id = other.person_id
+        AND b.person_nature = a.person_nature AND (SUBSTRING_INDEX(b.full_name, ' ', 1) = SUBSTRING_INDEX(a.full_name, ' ', 1) OR b.birth_date = a.birth_date)
+      WHERE mine.organization_id = ? AND mine.unit_id = ? AND mine.number_hint IS NOT NULL AND ${readable('a')} AND ${readable('b')}`;
+    const scope = [...tenant, role, role, role, role];
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { first: string; second: string; reasons: string }>>(`
+      SELECT found.first, found.second, GROUP_CONCAT(DISTINCT found.reason ORDER BY found.reason) AS reasons
+      FROM (${found}) found
+      LEFT JOIN law_person_duplicate_dismissals d ON d.organization_id = ? AND d.unit_id = ? AND d.first_person_id = found.first AND d.second_person_id = found.second
+      JOIN law_people named ON named.organization_id = ? AND named.unit_id = ? AND named.person_id = found.first
+      WHERE d.first_person_id IS ${dismissed ? 'NOT ' : ''}NULL
+      GROUP BY found.first, found.second, named.full_name
+      ORDER BY COUNT(DISTINCT found.reason) DESC, named.full_name, found.first, found.second
+      LIMIT ${LAW_PERSON_DUPLICATE_PAIRS_LIMIT + 1}`, [...scope, ...scope, ...scope, ...tenant, ...tenant]);
+    const shown = rows.slice(0, LAW_PERSON_DUPLICATE_PAIRS_LIMIT);
+    const people = await this.pairPeople(session, [...new Set(shown.flatMap((row) => [row.first, row.second]))]);
+    const [[count]] = await this.pool.execute<Array<RowDataPacket & { total: number }>>(
+      'SELECT COUNT(*) AS total FROM law_person_duplicate_dismissals WHERE organization_id = ? AND unit_id = ?', tenant);
+    return {
+      pairs: shown.flatMap((row) => {
+        const [first, second] = [people.get(row.first), people.get(row.second)];
+        return first && second ? [{ people: [first, second] as [LawDuplicatePerson, LawDuplicatePerson], reasons: row.reasons.split(',') as LawPersonDuplicateReason[] }] : [];
+      }),
+      more: rows.length > LAW_PERSON_DUPLICATE_PAIRS_LIMIT, dismissed: Number(count?.total ?? 0),
+    };
+  }
+
+  private async pairPeople(session: LawSession, ids: readonly string[]): Promise<Map<string, LawDuplicatePerson>> {
+    if (!ids.length) return new Map();
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { id: string; fullName: string; nature: LawPersonNature; birthDate: Date | string | null;
+      createdAt: Date; city: string | null; processes: number }>>(`
+      SELECT p.person_id AS id, p.full_name AS fullName, p.person_nature AS nature, p.birth_date AS birthDate, p.created_at AS createdAt,
+        (SELECT a.city FROM law_person_addresses a WHERE a.organization_id = p.organization_id AND a.unit_id = p.unit_id AND a.person_id = p.person_id
+          ORDER BY a.position LIMIT 1) AS city,
+        (SELECT COUNT(*) FROM law_process_people l WHERE l.organization_id = p.organization_id AND l.unit_id = p.unit_id AND l.person_id = p.person_id) AS processes
+      FROM law_people p WHERE p.organization_id = ? AND p.unit_id = ? AND p.person_id IN (${ids.map(() => '?').join(', ')})`,
+    [session.tenant.organizationId, session.tenant.unitId, ...ids]);
+    const documents = await this.mainDocuments(session, ids);
+    return new Map(rows.map((row) => [row.id, { id: row.id, fullName: row.fullName, nature: row.nature, birthDate: calendarDate(row.birthDate), city: row.city,
+      processes: Number(row.processes), document: documents.get(row.id) ?? null, createdAt: new Date(row.createdAt).toISOString() }]));
+  }
+
+  /** Marca o par como pessoas diferentes, ou desfaz a marca. Repetir não muda nada nem repete a auditoria. */
+  async setDifferent(session: LawSession, personIds: readonly string[], different: boolean): Promise<void> {
+    const [first, second] = [...personIds].sort((a, b) => (a < b ? -1 : 1));
+    if (!first || !second || first === second) throw new TypeError('Duplicate pair is invalid.');
+    const tenant = [session.tenant.organizationId, session.tenant.unitId];
+    const connection = await this.pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [found] = await connection.execute<RowDataPacket[]>(`SELECT person_id FROM law_people
+        WHERE organization_id = ? AND unit_id = ? AND person_id IN (?, ?) ORDER BY person_id FOR SHARE`, [...tenant, first, second]);
+      if (found.length !== 2) throw new PersonNotFoundError();
+      const [result] = different
+        ? await connection.execute<ResultSetHeader>(`INSERT IGNORE INTO law_person_duplicate_dismissals
+          (organization_id, unit_id, first_person_id, second_person_id, dismissed_by_issuer, dismissed_by_subject) VALUES (?, ?, ?, ?, ?, ?)`,
+        [...tenant, first, second, session.issuer, session.subject])
+        : await connection.execute<ResultSetHeader>(`DELETE FROM law_person_duplicate_dismissals
+          WHERE organization_id = ? AND unit_id = ? AND first_person_id = ? AND second_person_id = ?`, [...tenant, first, second]);
+      if (result.affectedRows > 0) {
+        await recordAudit(connection, session, { action: different ? 'person.duplicate.dismissed' : 'person.duplicate.restored', resourceType: 'person', resourceId: first,
+          data: { otherPersonId: second } });
+      }
+      await connection.commit();
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
   }
 
   private async mainDocuments(session: LawSession, ids: readonly string[]) {
@@ -381,6 +483,18 @@ export class PersonMergeService {
       if (snapshot.custodies.length) moved.custodies = snapshot.custodies.length;
       if (snapshot.controlRecords.length) moved.controlRecords = snapshot.controlRecords.length;
 
+      const labelsOf = async (id: string) => (await connection.execute<Array<RowDataPacket & { id: string; kind: string }>>(`SELECT l.label_id AS id, b.kind AS kind
+        FROM law_person_label_links l JOIN law_person_labels b ON b.organization_id = l.organization_id AND b.unit_id = l.unit_id AND b.label_id = l.label_id
+        WHERE l.organization_id = ? AND l.unit_id = ? AND l.person_id = ?`, of(id)))[0];
+      const [ownLabels, theirLabels] = [await labelsOf(survivorId), await labelsOf(absorbedId)];
+      const newLabels = theirLabels.filter((label) => !ownLabels.some((own) => own.id === label.id));
+      for (const kind of ['profession', 'tag']) {
+        if ([...ownLabels, ...newLabels].filter((label) => label.kind === kind).length > LAW_PERSON_LIST_MAX) throw new PersonMergeConflictError('list_full');
+      }
+      snapshot.labels = { all: theirLabels.map((label) => label.id), added: newLabels.map((label) => label.id) };
+      for (const id of snapshot.labels.added) await insertRow(connection, 'law_person_label_links', { organization_id: tenant[0], unit_id: tenant[1], person_id: survivorId, label_id: id });
+      if (snapshot.labels.added.length) moved.labels = snapshot.labels.added.length;
+
       // 5. Sai a absorvida (as listas dela, em cascata) e entram na que fica os itens que ela não tinha.
       await connection.execute(`DELETE FROM law_people WHERE organization_id = ? AND unit_id = ? AND person_id = ?`, of(absorbedId));
       for (const plan of appendPlan) for (const row of plan.rows) await insertRow(connection, plan.table, row);
@@ -454,6 +568,12 @@ export class PersonMergeService {
       }
       await insertRow(connection, 'law_people', person);
       for (const table of LIST_TABLES) for (const row of snapshot.lists[table]) await insertRow(connection, table, decodeRow(row));
+      for (const id of snapshot.labels?.added ?? []) {
+        await connection.execute('DELETE FROM law_person_label_links WHERE organization_id = ? AND unit_id = ? AND person_id = ? AND label_id = ?', [...tenant, survivorId, id]);
+      }
+      for (const id of snapshot.labels?.all ?? []) {
+        await insertRow(connection, 'law_person_label_links', { organization_id: tenant[0], unit_id: tenant[1], person_id: absorbedId, label_id: id }, true);
+      }
 
       // 3. Processos: o vínculo que passou volta; o que era repetido é recriado, e o indiciamento herdado sai da que ficou.
       // Só sai a data que ela ainda tem como herdou: a que a unidade corrigiu depois da unificação fica.
@@ -589,6 +709,26 @@ export function registerPersonMergeRoutes(app: FastifyInstance, pool: Pool, secr
     const { session, authorization } = lawContext(request);
     return { duplicates: await merges.duplicates(session, request.params.id, authorization.role) };
   });
+
+  // Revisão de duplicados da unidade: fica com quem pode unificar, que lê todos os graus.
+  app.get<{ Querystring: { dismissed?: boolean } }>('/people/duplicates', {
+    schema: { querystring: { type: 'object', additionalProperties: false, properties: { dismissed: { type: 'boolean' } } },
+      response: { 200: lawPersonDuplicatePairsSchema, 403: errorResponse } },
+    config: { permission: 'person.merge' },
+  }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return merges.pairs(session, authorization.role, request.query.dismissed);
+  });
+
+  for (const [action, different] of [['dismiss', true], ['restore', false]] as const) {
+    app.post<{ Body: { personIds: string[] } }>(`/people/duplicates/${action}`, {
+      schema: { body: lawPersonDuplicatePairInputSchema, response: { 403: errorResponse, 404: errorResponse, 422: errorResponse } },
+      config: { permission: 'person.merge', errors: invalid },
+    }, async (request, reply) => {
+      await merges.setDifferent(lawContext(request).session, request.body.personIds, different);
+      return reply.code(204).send();
+    });
+  }
 
   app.get<{ Params: { id: string } }>('/people/:id/merges', {
     schema: { params: idParams, response: { 200: lawPersonMergesSchema, 403: errorResponse } },

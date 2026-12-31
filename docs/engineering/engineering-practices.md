@@ -153,6 +153,10 @@ Manuais de aceitação descrevem pré-condições, perfil e permissões, massa s
   - o mesmo final de CPF ou CNPJ junto com o mesmo primeiro nome ou a mesma data.
 
   O final do documento é comparado por `number_hint`, um HMAC da máscara. A rotina `person-document-hints` preenche, a cada 6 horas e em lotes de 500, as linhas gravadas antes da migração 083.
+- **Profissão e etiquetas.** `law_person_labels` guarda o nome, único por unidade e tipo (`profession`, `tag`), e `law_person_label_links` o liga ao contato (`person-labels.ts`). Não há cadastro à parte: o nome nasce ao ser usado. Lista, filtros, sugestões (`GET /people/labels`) e exportação só mostram o que o perfil lê; a unificação leva as que faltavam e o desfazer as devolve.
+- **Revisão da unidade.** `GET /people/duplicates` (só `person.merge`) traz os mesmos sinais, par a par, até 50. `law_person_duplicate_dismissals` guarda o par conferido como pessoas diferentes, com o menor id primeiro; ele sai também do aviso da ficha.
+- **CPF e CNPJ na busca vão no corpo.** `POST /people/search` compara pelo `tax_id_hmac`. No front, `lib/people-search.ts` escolhe a rota; nunca montar endereço com documento. Quem não lê o grau da pessoa não a recebe, porque o resultado confirmaria de quem é o número.
+- **Planilha de contatos** (`people-transfer.ts`): importação e exportação usam as mesmas colunas (`LAW_PEOPLE_TRANSFER_COLUMNS`). A importação cadastra por `PeopleService.create`, linha a linha, e nunca altera quem existe. Coluna nova entra nos dois sentidos e no manual.
 - **Unificação manual e reversível.** `POST /people/:id/merge` exige `person.merge` (Cloud: `law.contacts.merge`; só juiz e chefe, sem delegação) e um motivo. A ficha da rota fica. A absorvida passa para ela, numa transação:
   - documentos e contatos que a que fica não tem;
   - processos;

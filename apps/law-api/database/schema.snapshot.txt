@@ -914,6 +914,20 @@ TABLE law_person_documents ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   CHECK law_person_documents_tax_id_ck ((`document_type` in (_ascii\'cpf\',_ascii\'cnpj\')) = (`tax_id_hmac` is not null))
   CHECK law_person_documents_type_ck (`document_type` in (_ascii\'cpf\',_ascii\'cnpj\',_ascii\'rg\',_ascii\'cnh\',_ascii\'passport\',_ascii\'oab\',_ascii\'other\'))
 
+TABLE law_person_duplicate_dismissals ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN first_person_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN second_person_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN dismissed_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
+  COLUMN dismissed_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
+  COLUMN dismissed_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, first_person_id, second_person_id)
+  INDEX law_person_duplicate_dismissals_second (organization_id, unit_id, second_person_id)
+  FOREIGN KEY law_person_duplicate_dismissals_first_fk (organization_id, unit_id, first_person_id) REFERENCES law_people (organization_id, unit_id, person_id) ON UPDATE NO ACTION ON DELETE CASCADE
+  FOREIGN KEY law_person_duplicate_dismissals_second_fk (organization_id, unit_id, second_person_id) REFERENCES law_people (organization_id, unit_id, person_id) ON UPDATE NO ACTION ON DELETE CASCADE
+  CHECK law_person_duplicate_dismissals_order_ck (`first_person_id` < `second_person_id`)
+
 TABLE law_person_emails ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
@@ -927,6 +941,28 @@ TABLE law_person_emails ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   PRIMARY KEY (organization_id, unit_id, person_id, position)
   FOREIGN KEY law_person_emails_person_fk (organization_id, unit_id, person_id) REFERENCES law_people (organization_id, unit_id, person_id) ON UPDATE NO ACTION ON DELETE CASCADE
   CHECK law_person_emails_source_ck ((`source` is null) or (`source` in (_utf8mb4\'person\',_utf8mb4\'case_file\',_utf8mb4\'police\',_utf8mb4\'court_system\',_utf8mb4\'third_party\',_utf8mb4\'other\')))
+
+TABLE law_person_label_links ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN person_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN label_id char(36) COLLATE ascii_bin NOT NULL
+  PRIMARY KEY (organization_id, unit_id, person_id, label_id)
+  INDEX law_person_label_links_label (organization_id, unit_id, label_id, person_id)
+  FOREIGN KEY law_person_label_links_label_fk (organization_id, unit_id, label_id) REFERENCES law_person_labels (organization_id, unit_id, label_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  FOREIGN KEY law_person_label_links_person_fk (organization_id, unit_id, person_id) REFERENCES law_people (organization_id, unit_id, person_id) ON UPDATE NO ACTION ON DELETE CASCADE
+
+TABLE law_person_labels ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN label_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN kind varchar(16) COLLATE ascii_bin NOT NULL
+  COLUMN name varchar(60) COLLATE utf8mb4_0900_ai_ci NOT NULL
+  COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, label_id)
+  UNIQUE law_person_labels_name (organization_id, unit_id, kind, name)
+  FOREIGN KEY law_person_labels_unit_fk (organization_id, unit_id) REFERENCES law_units (organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  CHECK law_person_labels_kind_ck (`kind` in (_utf8mb4\'profession\',_utf8mb4\'tag\'))
 
 TABLE law_person_merges ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL

@@ -32,6 +32,30 @@
     "type": "SoftwareApplication"
   },
   {
+    "file": "marketing/products/fokus-law-contatos.html",
+    "url": "https://www.fokuscloud.com.br/produtos/fokus-law/contatos",
+    "site": "Fokus Cloud",
+    "title": "Contatos no Fokus Law | Pessoas, empresas e órgãos",
+    "description": "Cadastro de partes, advogados, empresas e órgãos, com busca por nome ou CPF, revisão de duplicados e importação por planilha.",
+    "type": "WebPage"
+  },
+  {
+    "file": "marketing/products/fokus-law-processos.html",
+    "url": "https://www.fokuscloud.com.br/produtos/fokus-law/processos",
+    "site": "Fokus Cloud",
+    "title": "Processos no Fokus Law | Acervo, prazos e processos parados",
+    "description": "Acervo por setor e situação, consulta ao DataJud, alerta de processos parados e conta da prescrição para conferência.",
+    "type": "WebPage"
+  },
+  {
+    "file": "marketing/products/fokus-law-expedicoes.html",
+    "url": "https://www.fokuscloud.com.br/produtos/fokus-law/expedicoes",
+    "site": "Fokus Cloud",
+    "title": "Expedições no Fokus Law | Da decisão ao cumprimento",
+    "description": "Cada determinação vira tarefas em sequência, com responsável e prazo contado pela agenda da unidade judicial. Em piloto.",
+    "type": "WebPage"
+  },
+  {
     "file": "marketing/products/fokus-law-planos.html",
     "url": "https://www.fokuscloud.com.br/produtos/fokus-law/planos",
     "site": "Fokus Cloud",

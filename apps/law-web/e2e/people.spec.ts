@@ -804,3 +804,153 @@ test('shows only how many people and processes an organ has, and the full list o
   await dialog.getByRole('button', { name: 'Salvar alterações' }).click();
   await expect.poll(() => (calls.find((call) => call.key === 'PATCH /people/c1')?.body as { birthDate?: string } | undefined)?.birthDate).toBe('2001-03-01');
 });
+
+const exporter = withAccess(['person.read', 'person.manage', 'person.document.reveal', 'person.merge', 'process.read']);
+
+test('finds a contact by CPF without putting the number in any address (Jorge, 30/12/2026)', async ({ page }) => {
+  const calls = await mockApi(page, { ...manager, ...reads, 'POST /people/search': { status: 200, body: { people: [people[0]], nextCursor: null } } });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('searchbox', { name: 'Buscar por nome, CPF ou CNPJ' }).fill('529.982.247');
+  await page.getByRole('searchbox', { name: 'Buscar por nome, CPF ou CNPJ' }).fill('529.982.247-25');
+  await expect(page.getByRole('button', { name: 'Bruno Sintético' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ana Sintética' })).toBeVisible();
+  expect(calls.find((call) => call.key === 'POST /people/search')?.body).toEqual({ taxId: CPF });
+  expect(calls.some((call) => call.query.includes('529') && call.query.includes('25'))).toBe(false);
+
+  // A busca geral entrega o CPF à lista pela memória da página.
+  await page.goto('/pessoas');
+  await expect(page.getByRole('button', { name: /Buscar processo, parte ou ato/ })).toBeVisible();
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox').fill(CPF);
+  await page.getByText('nos contatos').click();
+  await expect(page).toHaveURL(/\/pessoas\/lista$/);
+  await expect(page.getByRole('searchbox', { name: 'Buscar por nome, CPF ou CNPJ' })).toHaveValue(CPF);
+});
+
+test('imports a spreadsheet only after the line by line check', async ({ page }) => {
+  const line = (number: number, fullName: string, status: string, problems: string[] = []) => ({ line: number, fullName, nature: 'natural', document: null, status, problems });
+  const left = [line(4, 'Outra Grafia', 'existing', ['tax_id_registered']), line(5, 'Errada Sintética', 'invalid', ['cpf', 'phone'])];
+  const calls = await mockApi(page, { ...exporter, ...reads,
+    'POST /people/import/preview': { status: 200, body: { rows: [line(2, 'Nova Sintética', 'ready'), line(3, 'Ana Sintética', 'same_name'), ...left], counts: { ready: 1, same_name: 1, existing: 1, invalid: 1 }, ignoredColumns: ['Observação'] } },
+    'POST /people/import': { status: 200, body: { created: 2, left } } });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('button', { name: 'Importar' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Importar contatos' });
+  await dialog.getByLabel('Planilha em CSV').setInputFiles({ name: 'planilha.xlsx', mimeType: 'application/zip', buffer: Buffer.from([0x50, 0x4b, 3, 4]) });
+  await expect(dialog.getByRole('alert')).toContainText('Salvar como');
+  await dialog.getByLabel('Planilha em CSV').setInputFiles({ name: 'contatos.csv', mimeType: 'text/csv', buffer: Buffer.from('Nome;Observa\xe7\xe3o\nNova', 'latin1') });
+  await expect(dialog.getByText('1 contato pronto para cadastrar.')).toBeVisible();
+  await expect(dialog.getByText('CPF inválido; telefone inválido')).toBeVisible();
+  await expect(dialog.getByText('Colunas não usadas: Observação')).toBeVisible();
+  await dialog.getByRole('checkbox', { name: 'Cadastrar mesmo assim' }).check();
+  await shot(page, 'importar');
+  await dialog.getByRole('button', { name: 'Importar 2 contatos' }).click();
+  await expect(dialog.getByText('2 contatos cadastrados.')).toBeVisible();
+  await expect(dialog.getByText('já está no cadastro')).toBeVisible();
+  expect(calls.find((call) => call.key === 'POST /people/import')?.body).toEqual({ content: 'Nome;Observação\nNova', confirmedLines: [3] });
+});
+
+test('exports what the list shows, with whole documents only when asked, to who may reveal them', async ({ page }) => {
+  const calls = await mockApi(page, { ...exporter, ...reads, 'POST /people/export': { status: 200, body: { content: 'Nome\r\n', exported: 3, withheld: 1 } } });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('searchbox', { name: 'Buscar por nome, CPF ou CNPJ' }).fill('sint');
+  // Enquanto a lista da busca nova não chega, não se exporta a que está na tela.
+  await expect(page.getByRole('button', { name: 'Exportar' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Exportar' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Exportar contatos' });
+  await dialog.getByRole('checkbox', { name: 'Incluir CPF e CNPJ completos' }).check();
+  await shot(page, 'exportar');
+  const file = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Exportar CSV' }).click();
+  expect((await file).suggestedFilename()).toMatch(/^contatos-\d{4}-\d{2}-\d{2}\.csv$/);
+  await expect(dialog.getByText('1 contato com sigilo ficou de fora.')).toBeVisible();
+  expect(calls.find((call) => call.key === 'POST /people/export')?.body).toEqual({ documents: true, query: 'sint' });
+  await dialog.getByRole('button', { name: 'Fechar' }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole('searchbox', { name: 'Buscar por nome, CPF ou CNPJ' }).fill('529.982.247-25');
+  await page.getByRole('button', { name: 'Exportar', exact: true }).click();
+  await expect(dialog).toContainText('só contatos com o CPF ou CNPJ buscado');
+  await dialog.getByRole('button', { name: 'Exportar CSV' }).click();
+  await expect.poll(() => calls.filter((call) => call.key === 'POST /people/export').at(-1)?.body).toEqual({ documents: false, taxId: CPF });
+});
+
+test('sets profession and tags on the record, with the names the unit already uses', async ({ page }) => {
+  const calls = await mockApi(page, { ...manager, ...reads,
+    'GET /people/labels': { status: 200, body: { professions: ['Policial militar'], tags: ['Plantão', 'Perícia'] } },
+    'GET /people/p1': { status: 200, body: { person: { ...anaDetail, professions: ['Policial militar'], tags: ['Plantão'] } } },
+    'PATCH /people/p1': { status: 200, body: { person: anaDetail } } });
+  await page.goto('/pessoas/lista');
+  await page.getByRole('button', { name: 'Ana Sintética' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('list', { name: 'Profissão: escolhidas' })).toContainText('Policial militar');
+  await dialog.getByRole('button', { name: 'Remover Policial militar' }).click();
+  await dialog.getByLabel('Adicionar em Profissão').fill('Perito(a)');
+  await dialog.getByLabel('Adicionar em Profissão').press('Enter');
+  await dialog.getByLabel('Adicionar em Etiquetas').fill('Plantão, Balcão | ');
+  await dialog.getByLabel('Adicionar em Etiquetas').fill('pericia');
+  await shot(page, 'etiquetas-ficha');
+  // O que ficou digitado entra ao sair do campo, sem se perder.
+  await dialog.getByRole('button', { name: 'Salvar' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'PATCH /people/p1')?.body).toMatchObject({ professions: ['Perito(a)'], tags: ['Plantão', 'Balcão', 'Perícia'] });
+});
+
+test('filters the list by profession and tag, also in the search by CPF and in the export', async ({ page }) => {
+  const calls = await mockApi(page, { ...exporter, ...reads,
+    'GET /people': { status: 200, body: { people: [{ ...people[0], professions: ['Policial militar'], tags: ['Plantão'] }, people[1]], nextCursor: null } },
+    'POST /people/search': { status: 200, body: { people: [], nextCursor: null } },
+    'GET /people/labels': { status: 200, body: { professions: ['Policial militar'], tags: ['Plantão'] } },
+    'POST /people/export': { status: 200, body: { content: 'Nome\r\n', exported: 1, withheld: 0 } } });
+  await page.goto('/pessoas/lista');
+  await expect(page.getByRole('row', { name: /Ana Sintética/ })).toContainText('Policial militar');
+  await page.getByLabel('Profissão', { exact: true }).selectOption('Policial militar');
+  await page.getByLabel('Etiqueta', { exact: true }).selectOption('Plantão');
+  await shot(page, 'etiquetas-lista');
+  await expect.poll(() => new URLSearchParams(calls.filter((call) => call.key === 'GET /people').at(-1)?.query).toString()).toContain('profession=Policial+militar&tag=Plant');
+  await page.getByRole('searchbox', { name: 'Buscar por nome, CPF ou CNPJ' }).fill(CPF);
+  await expect.poll(() => calls.find((call) => call.key === 'POST /people/search')?.body).toEqual({ taxId: CPF, profession: 'Policial militar', tag: 'Plantão' });
+  await page.getByRole('button', { name: 'Exportar', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Exportar contatos' });
+  await expect(dialog).toContainText('com a etiqueta “Plantão”');
+  await dialog.getByRole('button', { name: 'Exportar CSV' }).click();
+  await expect.poll(() => calls.find((call) => call.key === 'POST /people/export')?.body).toEqual({ documents: false, taxId: CPF, profession: 'Policial militar', tag: 'Plantão' });
+});
+
+test('hides import and export from who may only read', async ({ page }) => {
+  await mockApi(page, { ...reader, ...reads });
+  await page.goto('/pessoas/lista');
+  await expect(page.getByRole('button', { name: 'Ana Sintética' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Importar' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Exportar' })).toHaveCount(0);
+  await page.goto('/pessoas/duplicados');
+  await expect(page.getByText('A revisão cabe à chefia e à magistrada.')).toBeVisible();
+});
+
+test('reviews the similar contacts of the unit: merge with a reason or mark as different people', async ({ page }) => {
+  const side = (id: string, fullName: string, extra: Record<string, unknown>) => ({ id, fullName, nature: 'natural', birthDate: '1990-05-17', document: null, city: null, processes: 0, createdAt: '2026-12-01T12:00:00.000Z', ...extra });
+  const pair = { people: [side('p1', 'Ana Sintética', { document: { type: 'cpf', masked: '***.982.247-**' }, city: 'Ilhéus', processes: 3 }), side('p9', 'ANA SINTETICA', { createdAt: '2026-12-20T12:00:00.000Z' })], reasons: ['same_name', 'name_birth_date'] };
+  const homonyms = { people: [side('p2', 'Bruno Sintético', {}), side('p8', 'Bruno Sintético', { birthDate: '1961-01-02' })], reasons: ['same_name'] };
+  let pairs = [pair, homonyms];
+  let aside = 0;
+  const calls = await mockApi(page, { ...exporter, ...reads,
+    'GET /people/duplicates': (url) => ({ status: 200, body: { pairs: url.searchParams.get('dismissed') ? [homonyms] : pairs, more: false, dismissed: aside } }),
+    'POST /people/duplicates/dismiss': () => { pairs = pairs.filter((entry) => entry !== homonyms); aside = 1; return { status: 204 }; },
+    'POST /people/duplicates/restore': { status: 204 },
+    'POST /people/p1/merge': () => { pairs = pairs.filter((entry) => entry !== pair); return { status: 201, body: {} }; } });
+  await page.goto('/pessoas/duplicados');
+  const list = page.getByRole('list', { name: 'Pares de contatos parecidos' });
+  await expect(list.getByRole('button', { name: 'Não são a mesma pessoa' })).toHaveCount(2);
+  await list.getByRole('button', { name: 'Unificar nesta' }).first().click();
+  await list.getByRole('button', { name: 'Confirmar unificação' }).click();
+  await expect(list.getByText('Explique em ao menos 5 caracteres')).toBeVisible();
+  await list.getByLabel('Motivo').fill('Mesmo CPF nos autos fictícios');
+  await shot(page, 'duplicados');
+  await list.getByRole('button', { name: 'Confirmar unificação' }).click();
+  await expect(page.getByText('Ana Sintética: contatos unificados.')).toBeVisible();
+  expect(calls.find((call) => call.key === 'POST /people/p1/merge')?.body).toEqual({ absorbedId: 'p9', reason: 'Mesmo CPF nos autos fictícios' });
+  await list.getByRole('button', { name: 'Não são a mesma pessoa' }).click();
+  await expect(page.getByText('Par marcado como pessoas diferentes.')).toBeVisible();
+  expect(calls.find((call) => call.key === 'POST /people/duplicates/dismiss')?.body).toEqual({ personIds: ['p2', 'p8'] });
+  await page.getByRole('button', { name: 'Ver o par marcado como pessoas diferentes' }).click();
+  await page.getByRole('button', { name: 'Voltar à revisão' }).first().click();
+  await expect(page.getByText('O par voltou à revisão.')).toBeVisible();
+});

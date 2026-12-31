@@ -1740,7 +1740,7 @@ export interface LawPersonMaskedDocument {
   masked: string;
 }
 /** Linha da lista e da busca de pessoas: distingue homônimos pelo documento mascarado e pela cidade (REI-771). */
-export interface LawPersonListItem extends LawPerson {
+export interface LawPersonListItem extends LawPerson, Partial<LawPersonLabels> {
   document: LawPersonMaskedDocument | null;
   city: string | null;
   /** Caminho abreviado dos órgãos acima ("Polícia Civil › DPM"); nulo ou ausente sem órgão superior (REI-799). */
@@ -1755,7 +1755,7 @@ export interface LawPeopleListPage {
 }
 export declare const LAW_PEOPLE_CURSOR_MAX_LENGTH: 512;
 export declare const lawPeopleListPageSchema: { type: 'object'; additionalProperties: false; required: readonly string[]; properties: Record<string, unknown> };
-export interface LawPersonDetail extends LawPerson {
+export interface LawPersonDetail extends LawPerson, Partial<LawPersonLabels> {
   documents: LawPersonDocument[];
   addresses: LawPersonAddress[];
   phones: LawPersonPhone[];
@@ -1770,7 +1770,15 @@ export interface LawPersonDetail extends LawPerson {
   /** Sigilo acima do que o perfil lê: documentos e contatos vêm vazios (REI-842). */
   restricted?: boolean;
 }
+/** Profissões e etiquetas de um contato, ou as em uso na unidade. */
+export interface LawPersonLabels { professions: string[]; tags: string[] }
+export declare const LAW_PERSON_LABEL_MAX_LENGTH: 60;
+export declare const LAW_PROFESSION_SUGGESTIONS: readonly string[];
+export declare const lawPersonLabelsSchema: Record<string, unknown>;
 export interface LawPersonRegistration {
+  /** Só da pessoa física. */
+  professions?: string[];
+  tags?: string[];
   /** Sem natureza, a pessoa é física. */
   nature?: LawPersonNature;
   fullName: string;
@@ -2143,6 +2151,46 @@ export interface LawPersonMerge {
   undoneAt: string | null;
   moved: Record<string, number>;
 }
+export declare const LAW_PERSON_DUPLICATE_PAIRS_LIMIT: 50;
+/** Contato de um par na revisão de duplicados: o bastante para distinguir homônimos, com o documento mascarado. */
+export interface LawDuplicatePerson {
+  id: string; fullName: string; nature: LawPersonNature; birthDate: string | null; document: LawPersonMaskedDocument | null;
+  city: string | null; processes: number; createdAt: string;
+}
+export interface LawPersonDuplicatePair { people: [LawDuplicatePerson, LawDuplicatePerson]; reasons: LawPersonDuplicateReason[] }
+export interface LawPersonDuplicatePairs { pairs: LawPersonDuplicatePair[]; more: boolean; dismissed: number }
+export declare const lawPersonDuplicatePairsSchema: Record<string, unknown>;
+export declare const lawPersonDuplicatePairInputSchema: Record<string, unknown>;
+export declare const lawPeopleTaxIdSearchSchema: Record<string, unknown>;
+/** Os dígitos do CPF ou do CNPJ, se o texto for só um deles; senão, nulo. */
+export declare function lawCnpjText(text: string): string;
+export declare function isLawCnpj(value: unknown): boolean;
+export declare function lawTaxIdQuery(text: string): string | null;
+
+export declare const LAW_PEOPLE_IMPORT_MAX_ROWS: 500;
+export declare const LAW_PEOPLE_IMPORT_MAX_CHARS: 700_000;
+export declare const LAW_PEOPLE_EXPORT_MAX: 5000;
+export declare const LAW_PEOPLE_TRANSFER_COLUMNS: readonly string[];
+export type LawPeopleImportStatus = 'ready' | 'same_name' | 'existing' | 'invalid';
+export type LawPeopleImportProblem = 'name' | 'nature' | 'cpf' | 'cnpj' | 'birth_date' | 'phone' | 'whatsapp' | 'email' | 'address' | 'postal_code'
+  | 'nature_fields' | 'too_long' | 'tax_id_registered' | 'tax_id_repeated' | 'not_saved';
+export declare const LAW_PEOPLE_IMPORT_STATUSES: readonly LawPeopleImportStatus[];
+export declare const LAW_PEOPLE_IMPORT_PROBLEMS: Readonly<Record<LawPeopleImportProblem, string>>;
+export interface LawPeopleImportInput { content: string; confirmedLines?: number[] }
+export interface LawPeopleImportRow {
+  line: number; fullName: string; nature: LawPersonNature; document: LawPersonMaskedDocument | null; status: LawPeopleImportStatus; problems: LawPeopleImportProblem[];
+}
+export interface LawPeopleImportPreview { rows: LawPeopleImportRow[]; counts: Record<LawPeopleImportStatus, number>; ignoredColumns: string[] }
+/** `left`: linhas que não entraram, com o motivo de cada uma. */
+export interface LawPeopleImportResult { created: number; left: LawPeopleImportRow[] }
+export interface LawPeopleExportInput { documents: boolean; nature?: LawPersonNature; query?: string; taxId?: string; profession?: string; tag?: string }
+export interface LawPeopleExport { content: string; exported: number; withheld: number }
+export declare const lawPeopleImportInputSchema: Record<string, unknown>;
+export declare const lawPeopleImportPreviewSchema: Record<string, unknown>;
+export declare const lawPeopleImportResultSchema: Record<string, unknown>;
+export declare const lawPeopleExportInputSchema: Record<string, unknown>;
+export declare const lawPeopleExportSchema: Record<string, unknown>;
+
 export declare const lawPersonDuplicatesSchema: Record<string, unknown>;
 export declare const lawPersonMergeInputSchema: Record<string, unknown>;
 export declare const lawPersonMergeSchema: Record<string, unknown>;

@@ -83,5 +83,8 @@ describe('addresses and free search', () => {
     expect(places(['process.read'])).toEqual(['/processos/acervo?q=ana%20%26%20cia']);
     expect(places(['process.read', 'person.read'], new Map([['pessoas', 'fora do plano']]))).toEqual(['/processos/acervo?q=ana%20%26%20cia']);
     expect(places(['process.read'], undefined, 'a')).toEqual([]);
+    // CPF não vai ao endereço: só a tela de contatos, sem o texto.
+    expect(places(['work.read', 'process.read', 'person.read'], undefined, '529.982.247-25')).toEqual(['/pessoas/lista']);
+    expect(places(['work.read', 'process.read'], undefined, '52998224725')).toEqual([]);
   });
 });

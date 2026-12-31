@@ -26,6 +26,18 @@ class PublicMarketingCopyTest extends TestCase
         $this->assertStringNotContainsString('78%', $law);
         $this->assertStringNotContainsString('Pesquisa, indicadores', $law);
 
+        // Cada módulo tem a sua página, e a principal traz o resumo com o link (Jorge, 30/12/2026).
+        foreach (['contatos', 'processos', 'expedicoes'] as $module) {
+            $this->assertStringContainsString('href="/produtos/fokus-law/'.$module.'"', $law);
+            $this->get('https://www.fokuscloud.com.br/produtos/fokus-law/'.$module)->assertOk();
+            $page = file_get_contents(public_path("marketing/products/fokus-law-{$module}.html"));
+            $this->assertStringContainsString('O que não faz', $page);
+            $this->assertStringContainsString('com dados fictícios', $page);
+            $this->assertStringContainsString('href="/produtos/fokus-law#beta"', $page);
+            $this->assertStringNotContainsString('Ilhéus', $page);
+            $this->get('https://www.fokuscloud.com.br/sitemap.xml')->assertSee('https://www.fokuscloud.com.br/produtos/fokus-law/'.$module, false);
+        }
+
         $plans = $this->get('https://www.fokuscloud.com.br/produtos/fokus-law/planos')->assertOk();
         $plans->assertSee('Controle interno para quem responde pelo processo', false);
         $plans->assertSee('Testar no beta', false);

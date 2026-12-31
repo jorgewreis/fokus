@@ -7,6 +7,7 @@ describe('maskDocument', () => {
   });
   it('shows the last four digits of a CNPJ, keeping the layout', () => {
     expect(maskDocument('cnpj', '11222333000181')).toBe('**.***.***/**01-81');
+    expect(maskDocument('cnpj', '12ABC34501DE35')).toBe('**.***.***/**DE-35');
   });
   it('hides all but the last two characters of the other documents', () => {
     expect(maskDocument('rg', '1234567-89')).toBe('***89');

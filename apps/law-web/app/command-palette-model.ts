@@ -2,7 +2,7 @@
  * Paleta de comandos (Etapa 4i): o que ela oferece, sem React, para testar direto. Os comandos vêm dos mesmos módulos
  * que o trilho mostra (`visibleModules`), então a paleta nunca leva a uma tela que o menu esconde do perfil.
  */
-import { isValidCnjNumber } from '@fokus/contracts';
+import { isValidCnjNumber, lawTaxIdQuery } from '@fokus/contracts';
 import type { LawModule } from './modules';
 
 export type PaletteLink = {
@@ -70,7 +70,8 @@ export function matchesCommand(value: string, search: string, keywords: readonly
   return plain(search).split(/\s+/).every((word) => text.includes(word)) ? 1 : 0;
 }
 
-export type FreeSearch = { href: string; place: string; where: string };
+/** `handed`: o texto não vai no endereço; quem abre a tela o entrega pela memória da página. */
+export type FreeSearch = { href: string; place: string; where: string; handed?: true };
 
 /**
  * Onde procurar o texto digitado: só nas telas que o menu do perfil abre. A paleta leva à tela, e é a API dela que
@@ -80,6 +81,8 @@ export function freeSearches(text: string, permissions: readonly string[], modul
   const term = text.trim();
   if (term.length < 2 || term.length > 100) return [];
   const open = new Set(modules.filter((module) => !module.locked).flatMap((module) => module.items.map((item) => item.href)));
+  // CPF ou CNPJ: só nos contatos, e fora do endereço, que fica nos registros do servidor.
+  if (lawTaxIdQuery(term)) return open.has('/pessoas/lista') ? [{ href: '/pessoas/lista', place: 'nos contatos', where: 'CPF ou CNPJ', handed: true }] : [];
   const q = `?q=${encodeURIComponent(term)}`;
   return [
     ...(open.has('/processos/acervo') ? [{ href: `/processos/acervo${q}`, place: 'nos processos', where: 'Acervo' }] : []),
