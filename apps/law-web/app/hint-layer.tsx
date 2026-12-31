@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { showsHints } from './hint-input';
 import './hint-layer.css';
 
 type Shown = { text: string; top: number; bottom: number; left: number; right: number; beside?: number };
@@ -22,8 +23,11 @@ export function HintLayer() {
   const target = useRef<Element | null>(null);
 
   useEffect(() => {
+    // No toque não há o que apontar: a janela que abre leva o foco ao primeiro botão, e a dica dele cobria o conteúdo.
+    let hints = showsHints(null, !window.matchMedia('(hover: none)').matches);
+    const input = (event: Event) => { hints = showsHints(event, hints); };
     const show = (element: Element | null) => {
-      if (!element) return;
+      if (!element || !hints) return;
       const text = element.getAttribute('data-tip');
       if (!text) return;
       target.current = element;
@@ -47,6 +51,9 @@ export function HintLayer() {
       setShown((current) => current && { ...current, top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right });
       return undefined;
     };
+    document.addEventListener('pointerdown', input, true);
+    document.addEventListener('pointermove', input, true);
+    document.addEventListener('keydown', input, true);
     document.addEventListener('mouseover', over);
     document.addEventListener('mouseout', out);
     // Depois do foco que o próprio clique dá: quem acionou o controle já não precisa da dica.
@@ -57,6 +64,9 @@ export function HintLayer() {
     window.addEventListener('scroll', move, true);
     window.addEventListener('resize', move);
     return () => {
+      document.removeEventListener('pointerdown', input, true);
+      document.removeEventListener('pointermove', input, true);
+      document.removeEventListener('keydown', input, true);
       document.removeEventListener('mouseover', over);
       document.removeEventListener('mouseout', out);
       document.removeEventListener('click', hide);

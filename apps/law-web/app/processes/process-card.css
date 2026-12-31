@@ -10,8 +10,10 @@
 .process-scope .consult .consult__head { padding-top: 0; }
 .process-scope .panel-consultations ul { margin: 0; padding: 0; list-style: none; }
 .process-scope .panel-consultations .panel-note { font-size: 11px; line-height: 14px; }
+/* A altura é em % porque a janela é fixa: vale a área livre da tela. Em `vh`, o celular conta também o que a barra do navegador cobre, e o fim da
+   ficha ficava atrás dela, sem rolagem que chegasse lá. */
 /* <dialog> não modal (Dialog do @fokus/ui com modal={false}): a lista atrás continua clicável para trocar de processo. */
-.processes-detail { position: fixed; inset: 72px 16px auto auto; margin: 0; padding: 0; color: inherit; z-index: 20; display: flex; flex-direction: column; width: 480px; max-width: calc(100vw - 32px); max-height: calc(100vh - 88px); overflow: clip; background: var(--law-surface); border: 1.5px solid var(--neon); border-radius: var(--law-radius-xl); box-shadow: 0 0 24px -4px var(--halo), 0 16px 40px light-dark(rgb(30 26 38 / .18), rgb(0 0 0 / .45)); outline: none; }
+.processes-detail { position: fixed; inset: 72px 16px auto auto; margin: 0; padding: 0; color: inherit; z-index: 20; display: flex; flex-direction: column; width: 480px; max-width: calc(100vw - 32px); max-height: calc(100% - 88px); overflow: clip; background: var(--law-surface); border: 1.5px solid var(--neon); border-radius: var(--law-radius-xl); box-shadow: 0 0 24px -4px var(--halo), 0 16px 40px light-dark(rgb(30 26 38 / .18), rgb(0 0 0 / .45)); outline: none; }
 @supports not (view-transition-name: none) {
   .processes-detail { animation: pd-enter var(--law-motion-duration-fast) var(--law-motion-ease-out) backwards; }
 }
@@ -29,7 +31,7 @@
 .process-scope .pd-tabs [role='tab']:focus-visible { outline: 2px solid var(--law-primary); outline-offset: -2px; }
 .process-scope .pd-counter { display: inline-flex; align-items: center; min-width: 18px; height: 18px; padding: 0 6px; border-radius: var(--law-radius-sm); background: var(--law-primary-pale); font-size: 11.5px; font-weight: 500; white-space: nowrap; justify-content: center; }
 .process-scope .pd-counter[data-missing] { background: var(--law-warn-bg); color: var(--law-warn-ink); }
-.process-scope .pd-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.process-scope .pd-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .process-scope .pd-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px 20px 16px; }
 .process-scope .pd-panel[hidden] { display: none; }
 .process-scope .fs-btn { border-radius: var(--law-radius-md); white-space: nowrap; }
@@ -80,7 +82,7 @@
 .process-scope .pd-former li { display: flex; justify-content: space-between; gap: 8px; }
 /* Janelas sobre o card (Vincular pessoa, Alterar papel). */
 .process-scope .pd-modal::backdrop { background: light-dark(rgb(43 21 68 / .32), oklch(0.1 0.02 302.2 / 0.48)); }
-.process-scope .pd-modal { box-sizing: border-box; width: min(440px, calc(100% - 32px)); max-width: calc(100% - 32px); max-height: calc(100vh - 32px); border: 0; color: inherit; overflow: auto; padding: 18px 20px; background: var(--law-surface); border-radius: var(--law-radius-xl); box-shadow: 0 16px 40px light-dark(rgb(30 26 38 / .24), oklch(0.12 0.024 299.8 / 0.528)); animation: mp-in var(--law-motion-duration-quick) ease-out both; }
+.process-scope .pd-modal { box-sizing: border-box; width: min(440px, calc(100% - 32px)); max-width: calc(100% - 32px); max-height: calc(100% - 32px); overscroll-behavior: contain; border: 0; color: inherit; overflow: auto; padding: 18px 20px; background: var(--law-surface); border-radius: var(--law-radius-xl); box-shadow: 0 16px 40px light-dark(rgb(30 26 38 / .24), oklch(0.12 0.024 299.8 / 0.528)); animation: mp-in var(--law-motion-duration-quick) ease-out both; }
 .process-scope .pd-modal h3 { margin: 0 0 12px; font-size: 15px; }
 .process-scope .pd-modal-form { display: grid; gap: 10px; }
 .process-scope .pd-modal-form label { display: grid; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--law-ink-soft); }
@@ -106,7 +108,7 @@
 .process-scope .processes-linked-meta { display: block; line-height: 18px; }
 .process-scope .processes-linked-meta:is([data-due='overdue'], [data-due='today']) { color: var(--law-err-ink); font-weight: 600; }
 @media (max-width: 720px) {
-  .processes-detail { top: 8px; right: 8px; left: 8px; width: auto; max-width: none; max-height: calc(100vh - 16px); }
+  .processes-detail { top: 8px; right: 8px; left: 8px; width: auto; max-width: none; max-height: calc(100% - 16px); }
   .process-scope .pd-row { grid-template-columns: 96px minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { .processes-detail, .process-scope .pd-modal { animation: none; } }

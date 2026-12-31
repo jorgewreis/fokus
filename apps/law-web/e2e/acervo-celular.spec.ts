@@ -108,3 +108,38 @@ for (const theme of ['light', 'dark']) {
     await expect.poll(() => poor('.acervo-filters')).toEqual([]);
   });
 }
+
+test.describe('com o dedo', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 560 } });
+  // Relatado no iPhone em 31/12/2026: a ficha não rolava até o fim, a página de trás andava no lugar dela, e a dica do primeiro botão cobria as abas.
+  test('a ficha do processo rola até o fim, a página de trás fica parada e nenhuma dica cobre as abas', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await mockApi(page, { ...replies, 'GET /processes': { status: 200, body: { processes: Array.from({ length: 12 }, (_, index) => item(index + 1)) } } });
+    await page.goto('/processos/acervo');
+    await page.getByRole('button', { name: items[0]!.cnj, exact: true }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Detalhe do processo' });
+    await expect(dialog.getByText('Prazos no recesso').or(dialog.getByText('Situação', { exact: true })).first()).toBeAttached();
+    const box = (await dialog.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(560);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    const before = await page.evaluate(() => window.scrollY);
+    const client = await page.context().newCDPSession(page);
+    const swipeUp = async () => {
+      const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) => client.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 195, y }] });
+      await touch('touchStart', 450);
+      for (let y = 430; y >= 150; y -= 20) await touch('touchMove', y);
+      await touch('touchEnd');
+    };
+    // O segundo gesto encontra a ficha já no fim: é nele que a página de trás andava.
+    await swipeUp();
+    const scroll = dialog.locator('.pd-scroll');
+    await expect.poll(() => scroll.evaluate((element) => Math.round(element.scrollHeight - element.clientHeight - element.scrollTop))).toBeLessThanOrEqual(1);
+    await swipeUp();
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+    // Fechada a ficha, a lista volta a rolar.
+    await dialog.getByRole('button', { name: 'Fechar' }).tap();
+    await expect(dialog).toHaveCount(0);
+    await swipeUp();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before);
+  });
+});
