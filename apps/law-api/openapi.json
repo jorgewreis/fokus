@@ -35742,6 +35742,83 @@
         }
       }
     },
+    "/processes/{cnj}/acts": {
+      "get": {
+        "tags": [
+          "Processos"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "consultedAt",
+                    "acts"
+                  ],
+                  "properties": {
+                    "consultedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "acts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "key",
+                          "at",
+                          "title",
+                          "act"
+                        ],
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "act": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/processes": {
       "post": {
         "tags": [

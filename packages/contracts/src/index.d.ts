@@ -69,6 +69,9 @@ export interface LawExpeditionMovementInput { key: string; courtId?: string }
 export interface LawActMovement { key: string; code: number; at: string | null; title: string; act: string; expeditions: number }
 /** `consultedAt` nulo: o DataJud ainda não respondeu para este processo. */
 export interface LawActMovements { consultedAt: string | null; movements: LawActMovement[] }
+/** Despachos, decisões e sentenças do processo no DataJud, e as movimentações que citam um ato da unidade (`act`). */
+export interface LawProcessActs { consultedAt: string | null; acts: Array<{ key: string; at: string | null; title: string; act: string | null }> }
+export declare const lawProcessActsSchema: Record<string, unknown>;
 
 /** Expedição aberta em versão anterior do modelo, com as tarefas que tem hoje (REI-677). */
 export interface LawOpenTemplateExpedition {

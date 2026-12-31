@@ -323,6 +323,14 @@ export const lawAlertLimitsSchema = {
 };
 
 /** Ato do juiz registrado à mão: serve ao processo que não vai à fonte externa e ao que ela ainda não publicou. */
+export const lawProcessActsSchema = Object.freeze({
+  type: 'object', additionalProperties: false, required: ['consultedAt', 'acts'],
+  properties: {
+    consultedAt: { type: ['string', 'null'] },
+    acts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['key', 'at', 'title', 'act'],
+      properties: { key: { type: 'string' }, at: { type: ['string', 'null'] }, title: { type: 'string' }, act: { type: ['string', 'null'] } } } },
+  },
+});
 export const LAW_JUDICIAL_ACT_KINDS = Object.freeze(['order', 'decision', 'judgment']);
 export const LAW_JUDICIAL_ACT_LABELS = Object.freeze({ order: 'Despacho', decision: 'Decisão', judgment: 'Sentença' });
 export const lawJudicialActInputSchema = {

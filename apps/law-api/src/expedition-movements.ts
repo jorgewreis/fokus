@@ -1,10 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import type { LawSession } from '@fokus/auth';
-import { isValidCnjNumber, type LawActMovement, type LawActMovements, type LawCourtEntry, type LawExpeditionMovement, type LawExpeditionMovementInput } from '@fokus/contracts';
+import { isValidCnjNumber, lawProcessActsSchema, type LawActMovement, type LawActMovements, type LawCourtEntry, type LawProcessActs, type LawExpeditionMovement, type LawExpeditionMovementInput } from '@fokus/contracts';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type { LawRole } from './authorization.js';
 import { moment } from './court-consultations.js';
 import { registerDomainErrors } from './http-errors.js';
+import { isJudgeAct, loadMovementTree, type MovementTree } from './idle-processes.js';
 import { MovementProcessNotFoundError, movementKey } from './movement-links.js';
 import { lawContext } from './permission-gate.js';
 import { ProcessService } from './processes.js';
@@ -43,12 +44,33 @@ export function actMovements(entries: readonly LawCourtEntry[], acts: ReadonlyAr
   return [...byKey.values()];
 }
 
-async function consultedMovements(pool: Pool, scope: UnitScope, processId: string): Promise<{ consultedAt: string | null; movements: Matched[] }> {
+/**
+ * Despachos, decisões e sentenças do processo, e as movimentações que citam um ato da unidade: servem de motivo para incluir
+ * alguém em uma lista de controle. `act` é nulo quando o ato do juiz não corresponde a nenhum dos cadastrados.
+ */
+export function processActs(entries: readonly LawCourtEntry[], acts: ReadonlyArray<{ act: string; codes: readonly number[] }>, tree: MovementTree): LawProcessActs['acts'] {
+  const matched = new Map(actMovements(entries, acts).map((item) => [item.key, item.act]));
+  const found = new Map<string, LawProcessActs['acts'][number]>();
+  for (const entry of [...entries].sort((one, other) => moment(other).localeCompare(moment(one)))) {
+    const at = entry.at ?? entry.date;
+    const key = movementKey(entry) ?? `${at}:${entry.title}`;
+    if (found.has(key) || !(matched.has(key) || isJudgeAct(entry, tree))) continue;
+    found.set(key, { key, at, title: entry.title, act: matched.get(key) ?? null });
+  }
+  return [...found.values()].slice(0, MAX_MOVEMENTS);
+}
+
+async function consultedEntries(pool: Pool, scope: UnitScope, processId: string) {
   const [rows] = await pool.execute<Array<RowDataPacket & { entries: LawCourtEntry[] | null; consultedAt: Date | null }>>(`SELECT result_entries AS entries, consulted_at AS consultedAt
     FROM law_court_consultations WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND source = 'datajud'`, [scope.organizationId, scope.unitId, processId]);
   const entries = rows[0]?.entries ?? [];
   const acts = entries.length ? (await new SectorMoveService(pool).listActs(scope)).map((item) => ({ act: item.act, codes: item.movements.map(({ code }) => code) })) : [];
-  return { consultedAt: rows[0]?.consultedAt?.toISOString() ?? null, movements: actMovements(entries, acts) };
+  return { consultedAt: rows[0]?.consultedAt?.toISOString() ?? null, entries, acts };
+}
+
+async function consultedMovements(pool: Pool, scope: UnitScope, processId: string): Promise<{ consultedAt: string | null; movements: Matched[] }> {
+  const { consultedAt, entries, acts } = await consultedEntries(pool, scope, processId);
+  return { consultedAt, movements: actMovements(entries, acts) };
 }
 
 /** Confere no servidor a movimentação escolhida na tela. O título e a data gravados são os da consulta, nunca os do pedido. */
@@ -82,6 +104,14 @@ export async function dropOriginMovement(connection: PoolConnection, scope: Expe
 export class ExpeditionMovementService {
   constructor(private readonly pool: Pool) {}
 
+  /** Os atos do processo, para o motivo da inclusão em lista de controle. */
+  async actsOf(session: LawSession, role: LawRole, cnj: string): Promise<LawProcessActs> {
+    const process = await new ProcessService(this.pool).findByCnj(session, role, cnj);
+    if (!process) throw new MovementProcessNotFoundError();
+    const { consultedAt, entries, acts } = await consultedEntries(this.pool, session.tenant, process.id);
+    return { consultedAt, acts: entries.length ? processActs(entries, acts, await loadMovementTree(this.pool)) : [] };
+  }
+
   async forProcess(session: LawSession, role: LawRole, cnj: string): Promise<LawActMovements> {
     const process = await new ProcessService(this.pool).findByCnj(session, role, cnj);
     if (!process) throw new MovementProcessNotFoundError();
@@ -106,5 +136,12 @@ export function registerExpeditionMovementRoutes(app: FastifyInstance, pool: Poo
     const { session, authorization } = lawContext(request);
     if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
     return service.forProcess(session, authorization.role, request.params.cnj);
+  });  app.get<{ Params: { cnj: string } }>('/processes/:cnj/acts', {
+    schema: { params: { type: 'object', additionalProperties: false, required: ['cnj'], properties: { cnj: { type: 'string', minLength: 1, maxLength: 25 } } }, response: { 200: lawProcessActsSchema } },
+    config: { permission: 'process.read' },
+  }, async (request, reply) => {
+    const { session, authorization } = lawContext(request);
+    if (!isValidCnjNumber(request.params.cnj)) return reply.code(422).send({ error: 'invalid_cnj' });
+    return service.actsOf(session, authorization.role, request.params.cnj);
   });
 }

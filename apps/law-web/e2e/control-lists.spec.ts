@@ -30,6 +30,8 @@ const operation: Replies = {
   'GET /control-lists/l-monitor/records': (url: URL) => ({ status: 200, body: pageOf(monitoring, url.searchParams.get('status') === 'closed' ? [] : [record]) }),
   'GET /control-lists/l-monitor/records/r1/history': { status: 200, body: { events: [{ id: 'e1', action: 'included', actor: 'Servidora Sintética', at: '2026-09-01T15:00:00.000Z', changes: [] }] } },
   [`GET /processes/${cnj}/people`]: { status: 200, body: people },
+  [`GET /processes/${cnj}/acts`]: { status: 200, body: { consultedAt: '2026-12-26T12:00:00.000Z', acts: [{ key: '12164:a', at: '2026-09-02T12:00:00.000Z', title: 'Concessão de medida fictícia', act: null }] } },
+  'GET /sector-move-acts': { status: 200, body: { acts: [{ act: 'Ato Ordinatório', enabled: true, sectorId: null, templateId: null, movements: [] }], sectors: [], entrySectorId: null } },
 };
 
 test('mostra o réu preso com a situação em cada processo e filtra as revisões vencidas', async ({ page }) => {
@@ -57,8 +59,14 @@ test('inclui pelo número do processo e encerra com motivo', async ({ page }) =>
   const include = page.getByRole('dialog', { name: 'Incluir em Monitoramento eletrônico' });
   await include.getByLabel('Número do processo').fill(cnj);
   await include.getByLabel('Pessoa').selectOption('pe1');
+  // O motivo é um ato do processo ou da unidade; o do processo traz a data-base.
+  const reason = include.getByLabel('Motivo da inclusão');
+  await expect(reason.getByRole('option')).toHaveText(['Escolha o ato', 'Concessão de medida fictícia, de 02/09/2026', 'Ato Ordinatório', 'Outro motivo']);
+  await reason.selectOption({ label: 'Concessão de medida fictícia, de 02/09/2026' });
+  await expect(include.getByLabel('Data-base')).toHaveValue('2026-09-02');
   await include.getByLabel('Data-base').fill('2026-09-01');
-  await include.getByLabel('Motivo da inclusão').fill('Decisão fictícia');
+  await reason.selectOption({ label: 'Outro motivo' });
+  await include.getByLabel('Qual motivo').fill('Decisão fictícia');
   await include.getByLabel('Botão do pânico').selectOption('nao');
   await include.getByRole('button', { name: 'Incluir registro' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'registro incluído' })).toBeVisible();
