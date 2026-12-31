@@ -36627,6 +36627,13 @@
                                 ],
                                 "minimum": 1
                               },
+                              "next": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 1
+                              },
                               "pause": {
                                 "type": [
                                   "string",

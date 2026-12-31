@@ -328,6 +328,8 @@ export interface LawProcessIdle {
   basis: 'datajud' | 'manual' | 'first_movement' | null;
   level: LawIdleLevel | null;
   mark: number | null;
+  /** O próximo limite de dias, para dizer quanto falta; nulo depois do último. */
+  next?: number | null;
   pause: 'suspended' | 'archived' | 'appeal' | null;
   /** Último andamento de qualquer tipo no DataJud, e há quantos dias. */
   movementOn: string | null;

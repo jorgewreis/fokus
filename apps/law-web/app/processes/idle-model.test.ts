@@ -7,11 +7,17 @@ const idle = (more: Partial<LawProcessIdle> = {}): LawProcessIdle => ({
 });
 
 describe('etiqueta do processo parado', () => {
-  it('diz há quantos dias e qual prazo passou ou está perto', () => {
-    expect(idleTag(idle())).toEqual({ tone: 'warn', count: '72 dias', fact: 'Parado há 72 dias', mark: 'passou de 60' });
-    expect(idleTag(idle({ days: 94, level: 'near', mark: 100 }))).toEqual({ tone: 'warn', count: '94 dias', fact: 'Parado há 94 dias', mark: 'perto de 100' });
-    expect(idleTag(idle({ days: 108, level: 'over', mark: 100 }))?.tone).toBe('late');
-    expect(idleTag(idle({ days: 131, level: 'official', mark: 120 }))).toEqual({ tone: 'critical', count: '131 dias', fact: 'Parado há 131 dias', mark: 'passou de 120' });
+  it('diz só há quantos dias, sem repetir o limite que o número já mostra', () => {
+    expect(idleTag(idle({ next: 100 }))).toEqual({ tone: 'warn', count: '72 dias', fact: 'Parado há 72 dias', mark: null });
+    expect(idleTag(idle({ days: 108, level: 'over', mark: 100, next: 120 }))).toMatchObject({ tone: 'late', mark: null });
+    expect(idleTag(idle({ days: 131, level: 'official', mark: 120, next: null }))).toEqual({ tone: 'critical', count: '131 dias', fact: 'Parado há 131 dias', mark: null });
+    // Servidor anterior, que ainda não informa o próximo limite.
+    expect(idleTag(idle({ days: 94, level: 'near', mark: 100 }))?.mark).toBeNull();
+  });
+  it('nos últimos dez dias antes do próximo limite, diz quanto falta', () => {
+    const mark = (count: number, next: number) => idleTag(idle({ days: count, level: 'over', mark: 100, next }))?.mark;
+    expect([109, 110, 112, 119, 120].map((count) => mark(count, 120))).toEqual([null, 'faltam 10 para 120', 'faltam 8 para 120', 'falta 1 para 120', 'hoje chega a 120']);
+    expect(idleTag(idle({ days: 94, level: 'near', mark: 100, next: 100 }))).toMatchObject({ tone: 'warn', mark: 'faltam 6 para 100' });
   });
   it('não aparece dentro do prazo, pausado, sem informação nem com servidor antigo', () => {
     for (const none of [idle({ level: null, mark: null }), idle({ state: 'paused', level: null, mark: null, pause: 'suspended' }), undefined, null]) expect(idleTag(none)).toBeNull();

@@ -6,10 +6,18 @@ const TONES: Record<LawIdleLevel, DoubleTagTone> = { attention: 'warn', near: 'w
 const PAUSES = { suspended: 'suspenso', archived: 'arquivado', appeal: 'em recurso' } as const;
 const days = (count: number) => (count === 1 ? '1 dia' : `${count} dias`);
 
-/** A etiqueta dupla do processo parado; nula quando ele está dentro do prazo, pausado ou sem informação. */
-export function idleTag(idle: LawProcessIdle | null | undefined): { tone: DoubleTagTone; count: string; fact: string; mark: string } | null {
-  if (!idle?.level || idle.days === null || idle.mark === null) return null;
-  return { tone: TONES[idle.level], count: days(idle.days), fact: `Parado há ${days(idle.days)}`, mark: idle.level === 'near' ? `perto de ${idle.mark}` : `passou de ${idle.mark}` };
+/** Quantos dias antes do próximo limite a etiqueta passa a dizer quanto falta. */
+const COUNTDOWN_DAYS = 10;
+
+/**
+ * A etiqueta do processo parado; nula quando ele está dentro do prazo, pausado ou sem informação. O limite que já passou não é dito, porque
+ * o número de dias já o mostra (Jorge, 31/12/2026): a segunda parte só aparece quando o próximo limite está perto, com o que falta.
+ */
+export function idleTag(idle: LawProcessIdle | null | undefined): { tone: DoubleTagTone; count: string; fact: string; mark: string | null } | null {
+  if (!idle?.level || idle.days === null) return null;
+  const left = idle.next == null ? null : idle.next - idle.days;
+  const mark = left === null || left > COUNTDOWN_DAYS ? null : left <= 0 ? `hoje chega a ${idle.next}` : `${left === 1 ? 'falta 1' : `faltam ${left}`} para ${idle.next}`;
+  return { tone: TONES[idle.level], count: days(idle.days), fact: `Parado há ${days(idle.days)}`, mark };
 }
 
 /** Texto curto para quem não recebe a etiqueta. Falta de informação é dita com todas as letras. */
