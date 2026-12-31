@@ -1,6 +1,7 @@
 'use client';
 
 import type { LawControlListDetainee } from '@fokus/contracts';
+import { LAW_CUSTODY_EVENT_LABELS } from '@fokus/contracts';
 import { buttonClassName } from '@fokus/ui';
 import { AnimatePresence } from 'motion/react';
 import dynamic from 'next/dynamic';
@@ -48,7 +49,8 @@ function DetaineeCard({ item, today, alertDays, periodic, onOpen }: { item: LawC
       {held.map((process) => (
         <dl key={process.cnj}>
           <Fact label="Processo"><Link className="cl-cnj" href={processHref(process.cnj)}>{process.cnj}</Link></Fact>
-          <Fact label="Prisão">{held.length > 1 && `${custodyName(process.type!)} `}desde {formatCivilDay(process.startedOn!)}{process.facility ? `, ${process.facility}` : <> · <Link className="dt-missing" href={processHref(process.cnj, 'pessoas')}>informar o local</Link></>}</Fact>
+          <Fact label="Prisão">{process.startType && process.startType !== process.type ? `${custodyName(process.startType)}, ` : held.length > 1 ? `${custodyName(process.type!)}, ` : ''}desde {formatCivilDay(process.startedOn!)}{process.facility ? `, ${process.facility}` : <> · <Link className="dt-missing" href={processHref(process.cnj, 'pessoas')}>informar o local</Link></>}</Fact>
+          {process.lastDecision && <Fact label="Decisão">{LAW_CUSTODY_EVENT_LABELS[process.lastDecision.kind]}, em {formatCivilDay(process.lastDecision.on)}</Fact>}
           {process.charges.length === 0
             ? <Fact label="Crime"><Link className="dt-missing" href={processHref(process.cnj, 'imputacoes')}>Não informado, completar na ficha</Link></Fact>
             : process.charges.map((charge, index) => (

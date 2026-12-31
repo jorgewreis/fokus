@@ -68,6 +68,12 @@ async function consultedEntries(pool: Pool, scope: UnitScope, processId: string)
   return { consultedAt: rows[0]?.consultedAt?.toISOString() ?? null, entries, acts };
 }
 
+/** Um ato do processo, pela chave que a tela recebeu. Nulo quando a última consulta não o traz mais. */
+export async function processActByKey(pool: Pool, scope: UnitScope, processId: string, key: string): Promise<LawProcessActs['acts'][number] | null> {
+  const { entries, acts } = await consultedEntries(pool, scope, processId);
+  return entries.length ? processActs(entries, acts, await loadMovementTree(pool)).find((item) => item.key === key) ?? null : null;
+}
+
 async function consultedMovements(pool: Pool, scope: UnitScope, processId: string): Promise<{ consultedAt: string | null; movements: Matched[] }> {
   const { consultedAt, entries, acts } = await consultedEntries(pool, scope, processId);
   return { consultedAt, movements: actMovements(entries, acts) };

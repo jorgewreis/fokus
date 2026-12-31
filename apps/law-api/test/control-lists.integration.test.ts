@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ChargeService } from '../src/charges.js';
 import { ControlListArchivedError, ControlListCustodyExistsError, ControlListInvalidError, ControlListNotFoundError, ControlListService, ControlRecordDuplicateError, ControlRecordInvalidError,
   ControlRecordNotFoundError, ControlRecordPersonError, ControlRecordProcessError } from '../src/control-lists.js';
-import { CustodyAlreadyActiveError, CustodyDateError, CustodyExternalDataError, CustodyLinkNotFoundError, CustodyNotFoundError, CustodyService } from '../src/custodies.js';
+import { CustodyActUnavailableError, CustodyAlreadyActiveError, CustodyDateError, CustodyDecisionInvalidError, CustodyDecisionRepeatedError, CustodyExternalDataError, CustodyLinkNotFoundError, CustodyNotFoundError, CustodyService } from '../src/custodies.js';
 import { createLawDatabase } from '../src/database.js';
 import { PeopleService, PersonHasLinksError } from '../src/people.js';
 import { PersonMergeService } from '../src/person-merge.js';
@@ -200,6 +200,52 @@ integration('réu preso e listas de controle', { timeout: 60_000 }, () => {
     expect(await lists.lists(other, 'lead')).toEqual([]);
     await expect(lists.detainees(other, 'lead', list!.id, {})).rejects.toBeInstanceOf(ControlListNotFoundError);
     await expect(custodies.read(other, 'lead', ids[a]!, ids['Ana Fictícia']!)).rejects.toBeInstanceOf(CustodyLinkNotFoundError);
+  });
+
+  it('guarda cada decisão da prisão e tira delas o tipo, o local e a revisão', async () => {
+    const day = (offset: number) => addCivilDays(today, offset);
+    ids['Edu Fictício'] = await person('Edu Fictício');
+    await defendant(b, 'Edu Fictício');
+    const edu = ids['Edu Fictício']!; const at = ids[b]!;
+    // Como era antes: só o tipo atual, a data da prisão e a da última decisão.
+    await custodies.create(lead, at, edu, { origin: 'process', type: 'preventive', startedOn: day(-127), reviewBaseOn: day(-38), facility: 'Unidade A' });
+    const read = async (as = lead, role: 'lead' | 'server' = 'lead') => (await custodies.read(as, role, at, edu)).custodies[0]!;
+    const line = async () => (await read()).events.map((event) => [event.kind, event.on, event.type]);
+    const { id } = await read();
+    expect(await line()).toEqual([['start', day(-127), 'preventive'], ['earlier', day(-38), null]]);
+    await custodies.addDecision(lead, at, edu, id, { kind: 'conversion', on: day(-126), fromType: 'flagrante', note: 'Audiência de custódia' });
+    expect(await line()).toEqual([['start', day(-127), 'flagrante'], ['conversion', day(-126), 'preventive'], ['earlier', day(-38), null]]);
+    expect(await read()).toMatchObject({ type: 'preventive', reviewBaseOn: day(-38), facility: 'Unidade A' });
+    await custodies.addDecision(lead, at, edu, id, { kind: 'transfer', on: day(-119), facility: 'Unidade B' });
+    // A decisão do mesmo dia dá nome à data solta, em vez de repeti-la.
+    await custodies.addDecision(lead, at, edu, id, { kind: 'review_kept', on: day(-38) });
+    expect((await line()).map(([kind]) => kind)).toEqual(['start', 'conversion', 'transfer', 'review_kept']);
+    await custodies.addDecision(lead, at, edu, id, { kind: 'release_denied', on: day(-10), restartsReview: false });
+    expect(await read()).toMatchObject({ reviewBaseOn: day(-38), facility: 'Unidade B' });
+    await expect(custodies.addDecision(lead, at, edu, id, { kind: 'release_denied', on: day(-10) })).rejects.toBeInstanceOf(CustodyDecisionRepeatedError);
+    await expect(custodies.addDecision(lead, at, edu, id, { kind: 'transfer', on: day(-5) })).rejects.toBeInstanceOf(CustodyDecisionInvalidError);
+    await expect(custodies.addDecision(lead, at, edu, id, { kind: 'other', on: day(-200) })).rejects.toBeInstanceOf(CustodyDateError);
+    await expect(custodies.addDecision(lead, at, edu, id, { kind: 'other', on: day(1) })).rejects.toBeInstanceOf(CustodyDateError);
+    await expect(custodies.addDecision(lead, at, edu, id, { kind: 'other', on: day(-1), actKey: 'não existe' })).rejects.toBeInstanceOf(CustodyActUnavailableError);
+    // O início não passa à frente do que já foi decidido.
+    await expect(custodies.update(lead, at, edu, id, { startedOn: day(-100) })).rejects.toBeInstanceOf(CustodyDateError);
+    await custodies.update(lead, at, edu, id, { startedOn: day(-128), initialType: 'temporary', facility: 'Unidade C' });
+    expect(await read()).toMatchObject({ type: 'preventive', startedOn: day(-128), facility: 'Unidade C', events: [{ type: 'temporary', facility: 'Unidade A' }, {}, { facility: 'Unidade C' }, {}, {}] });
+    const events = (await read()).events;
+    await expect(custodies.removeDecision(lead, at, edu, id, events[0]!.id!)).rejects.toBeInstanceOf(CustodyDecisionInvalidError);
+    await custodies.removeDecision(lead, at, edu, id, events.find((event) => event.kind === 'review_kept')!.id!);
+    expect(await read()).toMatchObject({ reviewBaseOn: day(-126) });
+    const list = (await lists.lists(lead, 'lead')).find((item) => item.source === 'custody')!;
+    const shown = (await lists.detainees(lead, 'lead', list.id, { q: 'edu' })).items[0]!;
+    expect(shown.processes.find((item) => item.cnj === b)).toMatchObject({ startType: 'temporary', lastDecision: { kind: 'release_denied', on: day(-10) } });
+    // Quem registra assina a linha; as montadas do registro antigo ficam sem autor.
+    const [authors] = await pool.execute<Array<RowDataPacket & { kind: string; author: string | null }>>('SELECT kind, created_by_subject AS author FROM law_person_custody_events WHERE custody_id = ? ORDER BY occurred_on', [id]);
+    expect(authors.map(({ kind, author }) => [kind, author])).toEqual([['start', null], ['conversion', 'lead-synthetic'], ['transfer', 'lead-synthetic'], ['release_denied', 'lead-synthetic']]);
+    const [audited] = await pool.execute<RowDataPacket[]>("SELECT 1 FROM law_audit_events WHERE action_code IN ('process.custody.decision_added', 'process.custody.decision_removed')");
+    expect(audited.length).toBe(5);
+    await custodies.end(lead, at, edu, id, { endedOn: today, reason: 'release' });
+    expect((await read()).events).toHaveLength(4);
+    await expect(custodies.addDecision(lead, at, edu, id, { kind: 'other', on: today })).rejects.toBeInstanceOf(CustodyNotFoundError);
   });
 
   it('leva a prisão na unificação de contatos e a devolve ao desfazer', async () => {

@@ -1,5 +1,5 @@
 import type { LawProcessActs } from '@fokus/contracts';
-import { courtDay, formatCivilDay, type CivilDay } from '../../../lib/dates';
+import { courtDay, formatCivilDay, type CivilDay } from '../../lib/dates';
 
 type ProcessAct = LawProcessActs['acts'][number];
 

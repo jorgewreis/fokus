@@ -10,7 +10,7 @@ import { lawSend } from '../../../lib/law-api';
 import { lawQuery } from '../../../lib/law-query';
 import { useActs } from '../../tasks/act-catalog';
 import { controlListFailure, fieldText } from './control-lists-model';
-import { actDay, actReason, actsNote, OTHER_REASON, PROCESS_ACT } from './entry-reason-model';
+import { actDay, actReason, actsNote, OTHER_REASON, PROCESS_ACT } from '../../processes/process-acts-model';
 import { useFieldValues } from './field-inputs';
 
 export type RecordDialogTarget = { mode: 'include' } | { mode: 'open'; record: LawControlListRecord };

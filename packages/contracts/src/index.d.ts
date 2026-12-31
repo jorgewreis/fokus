@@ -2258,17 +2258,33 @@ export interface LawCustodyInput {
   externalProcess?: string | null; externalCourt?: string | null;
 }
 export interface LawCustodyUpdate {
-  type?: LawCustodyType; startedOn?: string; reviewBaseOn?: string; facility?: string | null; externalProcess?: string | null; externalCourt?: string; checkedOn?: string;
+  type?: LawCustodyType; initialType?: LawCustodyType; startedOn?: string; reviewBaseOn?: string; facility?: string | null; externalProcess?: string | null; externalCourt?: string; checkedOn?: string;
 }
 export interface LawCustodyEnd { endedOn: string; reason: LawCustodyEndReason }
 export interface LawCustody {
   id: string; origin: 'process' | 'other_process' | 'external'; cnj: string | null; type: LawCustodyType; startedOn: string; reviewBaseOn: string;
   facility: string | null; externalProcess: string | null; externalCourt: string | null; checkedOn: string | null; endedOn: string | null; endReason: LawCustodyEndReason | null;
+  events: LawCustodyEvent[];
 }
+export type LawCustodyDecisionKind = 'decree' | 'conversion' | 'temporary_extension' | 'sentence' | 'review_kept' | 'release_denied' | 'kept_judgment' | 'flagrante_approved' | 'transfer' | 'other';
+export type LawCustodyEventKind = 'start' | 'earlier' | LawCustodyDecisionKind;
+/** `id` nulo: linha montada de um registro anterior ao histórico. `act`: título do andamento do DataJud. */
+export interface LawCustodyEvent { id: string | null; kind: LawCustodyEventKind; on: string; type: LawCustodyType | null; facility: string | null; restartsReview: boolean; act: string | null; note: string | null; by: string | null; removable: boolean }
+export interface LawCustodyDecisionInput { kind: LawCustodyDecisionKind; on: string; facility?: string | null; restartsReview?: boolean; actKey?: string | null; note?: string | null;
+  /** Na conversão: o que a prisão era, quando o início ficou registrado já como preventiva. */
+  fromType?: 'flagrante' | 'temporary' }
+export declare const LAW_CUSTODY_DECISION_KINDS: readonly LawCustodyDecisionKind[];
+export declare const LAW_CUSTODY_EVENT_KINDS: readonly LawCustodyEventKind[];
+export declare const LAW_CUSTODY_EVENT_LABELS: Readonly<Record<LawCustodyEventKind, string>>;
+export declare const LAW_CUSTODY_EVENT_TYPES: Readonly<Partial<Record<LawCustodyDecisionKind, LawCustodyType>>>;
+export declare const LAW_CUSTODY_REVIEW_RESTART: Readonly<Partial<Record<LawCustodyDecisionKind, 'always' | 'yes' | 'no'>>>;
+export declare const lawCustodyDecisionInputSchema: Record<string, unknown>;
 export interface LawPersonCustodies {
   personId: string; fullName: string; detained: boolean; situation: LawCustodySituation; custodies: LawCustody[];
   /** Há prisão ativa por processo que o perfil não pode abrir. */
   restrictedActive: boolean;
+  /** Prazo da revisão periódica, da lista de réus presos. */
+  reviewDays: number | null;
 }
 export declare const lawCustodyInputSchema: Record<string, unknown>;
 export declare const lawCustodyUpdateSchema: Record<string, unknown>;
@@ -2344,7 +2360,9 @@ export interface LawControlListDetainee {
   personId: string; personName: string; birthDate: string | null;
   /** Início da prisão ativa mais antiga entre as que o perfil conhece; ordena a lista. Nulo: só há prisão por processo restrito. */
   detainedSince: string | null;
-  processes: { cnj: string; situation: LawCustodySituation; type: LawCustodyType | null; startedOn: string | null; facility: string | null; nextReviewOn: string | null; reviewTaskId: string | null; reviewBy: string | null; charges: LawDetaineeCharge[] }[];
+  processes: { cnj: string; situation: LawCustodySituation; type: LawCustodyType | null; startedOn: string | null; facility: string | null; nextReviewOn: string | null; reviewTaskId: string | null; reviewBy: string | null; charges: LawDetaineeCharge[];
+    /** Tipo no início da prisão e a última decisão depois dele. */
+    startType: LawCustodyType | null; lastDecision: { kind: LawCustodyEventKind; on: string } | null }[];
   external: { process: string | null; court: string; type: LawCustodyType; startedOn: string; facility: string | null; checkedOn: string }[];
   restrictedActive: boolean; nextReviewOn: string | null;
 }

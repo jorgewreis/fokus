@@ -374,8 +374,10 @@ test('changes the role of a linked person and removes a person from the row menu
 
 test('registra a prisão pela ficha do processo e a soltura depois', async ({ page }) => {
   const custody = { id: 'c1', origin: 'process', cnj, type: 'preventive', startedOn: '2026-12-01', reviewBaseOn: '2026-12-01', facility: null, externalProcess: null, externalCourt: null, checkedOn: null, endedOn: null, endReason: null };
+  const event = { id: 'e0', kind: 'start', on: '2026-12-01', type: 'preventive', facility: null, restartsReview: false, act: null, note: null, by: null, removable: false };
+  let events: unknown[] = [event];
   let detained = false;
-  const state = () => ({ personId: 'pe1', fullName: 'Fulano Fictício', detained, situation: detained ? 'detained' : 'released', custodies: detained ? [custody] : [], restrictedActive: false });
+  const state = () => ({ personId: 'pe1', fullName: 'Fulano Fictício', detained, situation: detained ? 'detained' : 'released', custodies: detained ? [{ ...custody, reviewBaseOn: events.length > 1 ? '2026-12-02' : '2026-12-01', events }] : [], restrictedActive: false, reviewDays: 90 });
   const base = `/processes/${cnj}/people/pe1/custodies`;
   const calls = await mockApi(page, {
     ...both,
@@ -385,6 +387,9 @@ test('registra a prisão pela ficha do processo e a soltura depois', async ({ pa
     [`GET /processes/${cnj}/people`]: () => ({ status: 200, body: { formerDefendants: [], defendantsEnabled: true, people: [{ personId: 'pe1', fullName: 'Fulano Fictício', nature: 'natural', role: 'defendant', hasTaxId: false, provisionalId: null, createdAt: '2026-12-03T12:00:00.000Z', detained, custodySituation: detained ? 'detained' : 'released' }] } }),
     [`GET ${base}`]: () => ({ status: 200, body: state() }),
     [`POST ${base}`]: () => { detained = true; return { status: 201, body: state() }; },
+    [`GET /processes/${cnj}/acts`]: { status: 200, body: { consultedAt: '2026-12-05T12:00:00.000Z', acts: [{ key: 'k1', at: '2026-12-02T12:00:00.000Z', title: 'Decisão', act: null }, { key: 'k0', at: '2026-11-01T12:00:00.000Z', title: 'Despacho', act: null }] } },
+    [`POST ${base}/c1/decisions`]: () => { events = [{ ...event, type: 'flagrante' }, { ...event, id: 'e1', kind: 'conversion', on: '2026-12-02', restartsReview: true, act: 'Decisão', note: 'Audiência de custódia', by: 'Ana Lima', removable: true }]; return { status: 200, body: state() }; },
+    [`DELETE ${base}/c1/decisions/e1`]: () => { events = [event]; return { status: 200, body: state() }; },
     [`POST ${base}/c1/end`]: () => { detained = false; return { status: 200, body: state() }; },
   });
   await page.goto('/processes');
@@ -397,7 +402,26 @@ test('registra a prisão pela ficha do processo e a soltura depois', async ({ pa
   await dialog.getByLabel('Data da prisão').fill('2026-12-01');
   await dialog.getByRole('button', { name: 'Salvar' }).click();
   await expect(dialog).toContainText('Preso neste processo');
-  expect(calls.find((call) => call.key === `POST ${base}`)?.body).toEqual({ origin: 'process', type: 'preventive', startedOn: '2026-12-01', reviewBaseOn: null, facility: null });
+  expect(calls.find((call) => call.key === `POST ${base}`)?.body).toEqual({ origin: 'process', type: 'preventive', startedOn: '2026-12-01', facility: null });
+  // A conversão entra como decisão ligada ao ato do processo, que preenche a data, e diz o que a prisão era antes.
+  await dialog.getByRole('button', { name: 'Registrar decisão' }).click();
+  await dialog.getByLabel('O que foi decidido').selectOption({ label: 'Conversão em preventiva' });
+  await expect(dialog.getByLabel('Antes, a prisão era')).toHaveValue('flagrante');
+  // O ato anterior à prisão não é oferecido.
+  await expect(dialog.getByLabel('Ato do processo (opcional)').getByRole('option')).toHaveText(['Sem ligar a um ato', 'Decisão, de 02/12/2026']);
+  await dialog.getByLabel('Ato do processo (opcional)').selectOption({ label: 'Decisão, de 02/12/2026' });
+  await expect(dialog.getByLabel('Data da decisão')).toHaveValue('2026-12-02');
+  await expect(dialog).toContainText('Próxima revisão: 02/03/2027');
+  await shot(page, 'decisao-da-prisao');
+  await dialog.getByRole('button', { name: 'Salvar' }).click();
+  const line = dialog.getByRole('list', { name: 'Histórico da prisão' });
+  await expect(line).toContainText('Conversão em preventiva');
+  await expect(line).toContainText('Registrada por Ana Lima');
+  await expect(line.getByRole('listitem').last()).toContainText('02/03/2027');
+  expect(calls.find((call) => call.key === `POST ${base}/c1/decisions`)?.body).toEqual({ kind: 'conversion', on: '2026-12-02', actKey: 'k1', fromType: 'flagrante' });
+  await dialog.getByRole('button', { name: 'Excluir Conversão em preventiva de 02/12/2026' }).click();
+  await dialog.getByRole('button', { name: 'Excluir decisão' }).click();
+  await expect(line).not.toContainText('Conversão em preventiva');
   await shot(page, 'situacao-prisional');
   await expect(page.locator('.pd-custody__open')).toHaveText('Preso');
   await dialog.getByRole('button', { name: 'Registrar fim da prisão' }).click();

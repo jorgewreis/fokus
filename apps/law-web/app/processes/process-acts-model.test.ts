@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { actDay, actReason, actsNote } from './entry-reason-model';
+import { actDay, actReason, actsNote } from './process-acts-model';
 
 const act = (at: string | null, title = 'Decisão') => ({ key: 'k', at, title, act: null });
 
