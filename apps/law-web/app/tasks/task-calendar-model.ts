@@ -12,7 +12,7 @@ export type CalendarMarking = {
   tone: 'overdue' | 'today' | 'upcoming' | 'closed';
   /** Estado visual do prazo (ícone de calendário). */
   mark: DeadlineState;
-  /** Visible and spoken status: vencida / vence hoje / futuro / encerrada. */
+  /** Visible and spoken status: vencida / vence hoje / a vencer / encerrada. */
   text: string;
   /** Future item inside the local "próximo" window. */
   near: boolean;
@@ -57,7 +57,7 @@ export function calendarMarking(
     return { tone: 'today', mark, text: 'vence hoje', near: false };
   }
   const near = row.daysUntilDue !== null && row.daysUntilDue <= nearDays;
-  return { tone: 'upcoming', mark, text: 'futuro', near };
+  return { tone: 'upcoming', mark, text: 'a vencer', near };
 }
 
 /** Readable day label with weekday and year for assistive tech and the list. */
@@ -65,12 +65,13 @@ export function calendarDayLabel(
   day: string,
   today: string,
   taskCount: number,
-  options: { outside?: boolean } = {},
+  options: { outside?: boolean; off?: string } = {},
 ): CalendarDayLabel {
   const long = formatCivilDay(day, LONG_DAY);
   const parts = [long];
   if (day === today) parts.push('hoje');
   if (options.outside) parts.push('fora do mês');
+  if (options.off) parts.push(options.off);
   parts.push(plural(taskCount, 'tarefa', 'tarefas'));
   return {
     day,
@@ -80,12 +81,11 @@ export function calendarDayLabel(
   };
 }
 
-/** Groups the period chronologically for the list alternative. Empty days are omitted unless selected. */
+/** Groups the period chronologically for the list alternative. Empty days are omitted. */
 export function calendarListSections(
   days: readonly string[],
   byDay: ReadonlyMap<string, readonly LawTaskListRow[]>,
   today: string,
-  selectedDay: string | null,
   anchorMonth: string,
   mode: CalendarMode,
 ): CalendarListSection[] {
@@ -93,7 +93,6 @@ export function calendarListSections(
   for (const day of days) {
     if ((byDay.get(day)?.length ?? 0) > 0) wanted.add(day);
   }
-  if (selectedDay && days.includes(selectedDay)) wanted.add(selectedDay);
   return [...wanted].sort().map((day) => {
     const rows = byDay.get(day) ?? [];
     const outside = mode === 'month' && day.slice(0, 7) !== anchorMonth;
@@ -176,6 +175,25 @@ export function syncSelectionToPeriod(
     return { day: selectedDay, taskId: null };
   }
   return { day: null, taskId: null };
+}
+
+/** Evento da Agenda da unidade, no que o calendário das tarefas usa. */
+export type CalendarOffEvent = { startsOn: string; endsOn: string; description: string; coverage: string; suspendsDeadlines?: boolean | null };
+
+/** Dias em que o prazo não corre ou não há expediente, com o motivo: recesso, feriado, ponto facultativo. Meio expediente com prazo correndo não entra. */
+export function calendarOffDays(events: readonly CalendarOffEvent[], days: readonly string[]): Map<string, string> {
+  const off = new Map<string, string>();
+  for (const event of events) {
+    if (event.coverage !== 'full' && !event.suspendsDeadlines) continue;
+    for (const day of days) if (day >= event.startsOn && day <= event.endsOn && !off.has(day)) off.set(day, event.description);
+  }
+  return off;
+}
+
+/** Uma frase sobre o período, sem zeros nem "(s)". */
+export function calendarSummary({ overdue, today, future }: { overdue: number; today: number; future: number }): string {
+  const parts = [overdue > 0 && plural(overdue, 'vencida', 'vencidas'), today > 0 && (today === 1 ? '1 vence hoje' : `${today} vencem hoje`), future > 0 && `${future} a vencer`].filter(Boolean);
+  return parts.join(' · ');
 }
 
 /** Counts used by the legend for the loaded period. */

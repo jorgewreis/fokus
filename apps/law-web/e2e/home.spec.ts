@@ -136,7 +136,7 @@ test('keeps the light theme even when the saved preference says dark, and offers
   await mockApi(page, { ...signedIn, 'GET /me/view-preferences/tasks': { status: 200, body: { ...preferences, theme: 'dark' } } });
   await page.goto('/tasks');
   await expect(page.locator('html')).toHaveAttribute('data-law-theme', 'light');
-  await page.getByRole('button', { name: 'Display' }).click();
+  await page.getByRole('button', { name: 'Exibir' }).click();
   await expect(page.getByRole('button', { name: /^Tema/ })).toHaveCount(0);
 });
 

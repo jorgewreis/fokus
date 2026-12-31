@@ -8,3 +8,5 @@
 .tool-menu__panel > label:not(.tool-menu__field) { padding: 4px 8px; }
 /* No celular o painel ocupa a largura da barra: preso ao botão, saía pela borda da tela. */
 @media (max-width: 767px) { .tasks-toolbar:has(> .tool-menu) { position: relative; } .tasks-toolbar > .tool-menu { position: static; } .tasks-toolbar > .tool-menu > .tool-menu__panel { left: 12px; right: 12px; } }
+/* Colunas, densidade e largura são da tabela: no celular cada linha é um cartão. */
+@media (max-width: 767px) { .tool-menu.tool-menu--columns { display: none; } }

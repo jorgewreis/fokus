@@ -209,7 +209,7 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding, 
             </select>
           </label>
         </ToolMenu>
-        <ToolMenu label="Display">
+        <ToolMenu label="Exibir" className="tool-menu--columns">
           <label className="tool-menu__field">Ordenar por
             <select value={filters.sort} onChange={(event) => change({ sort: event.target.value })}>
               <option value="">O que pede atenção</option>

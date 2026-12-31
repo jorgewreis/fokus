@@ -63,7 +63,7 @@ test('lists the processes with news, secrecy and the display menu', async ({ pag
   await expect(table).toContainText('Público');
   await shot(page, 'lista');
 
-  await page.getByRole('button', { name: 'Display' }).click();
+  await page.getByRole('button', { name: 'Exibir' }).click();
   await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Assuntos').uncheck();
   await expect(table.getByRole('columnheader', { name: 'Assuntos' })).toHaveCount(0);
   await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Última consulta').check();
@@ -1156,7 +1156,7 @@ test('filters the Acervo by sector origin and shows the optional Display column 
   const table = page.getByRole('table');
   await expect(table.getByRole('button', { name: cnj, exact: true })).toBeVisible();
   await expect(table.getByRole('columnheader', { name: 'Origem do setor' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Display' }).click();
+  await page.getByRole('button', { name: 'Exibir' }).click();
   await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Origem do setor').check();
   await expect(table.getByRole('columnheader', { name: 'Origem do setor' })).toBeVisible();
   await expect(table.getByRole('row').nth(1)).toContainText('Manual');

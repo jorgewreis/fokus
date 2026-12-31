@@ -339,6 +339,7 @@ export class WorkListingService {
       }),
       groups: [...groupRows].map(([key, row]) => {
         const summary = groups.get(key);
+        const step = row.expeditionId ? steps.get(stepKey(row.spaceId, row.expeditionId)) ?? null : null;
         return {
           spaceId: row.spaceId,
           expeditionId: row.expeditionId,
@@ -348,9 +349,10 @@ export class WorkListingService {
           total: Number(row.groupTotal),
           overdue: Number(row.groupOverdue ?? 0),
           dueToday: Number(row.groupDueToday ?? 0),
-          progress: progressOf(Number(summary?.completed ?? 0), Number(summary?.countable ?? 0)),
+          // As etapas que ainda não foram liberadas também contam: na 2 de 4, uma está feita.
+          progress: step ? progressOf(step.position - 1, step.total) : progressOf(Number(summary?.completed ?? 0), Number(summary?.countable ?? 0)),
           document: (row.expeditionId && documents.get(itemKey(row.spaceId, row.expeditionId))) || null,
-          step: row.expeditionId ? steps.get(stepKey(row.spaceId, row.expeditionId)) ?? null : null,
+          step,
         };
       }),
       total: Number(filtered[0]?.total ?? 0),

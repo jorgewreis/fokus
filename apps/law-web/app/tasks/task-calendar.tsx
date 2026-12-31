@@ -5,10 +5,10 @@ import type { LawTaskList, LawTaskListRow } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState, type KeyboardEvent } from 'react';
 import { lawGet } from '../../lib/law-api';
-import { useRefetchWhenChanged } from '../../lib/law-query';
+import { lawQuery, useRefetchWhenChanged } from '../../lib/law-query';
 import { addDays, courtDay, formatCivilDay, monthStart, todayInCourt } from '../../lib/dates';
 import { calendarDays } from './calendar-days';
-import { plural } from './format';
+import { plural, shortPersonName } from './format';
 import {
   CALENDAR_DISCLAIMER,
   CALENDAR_NATURE,
@@ -16,13 +16,15 @@ import {
   calendarDayLabel,
   calendarListSections,
   calendarMarking,
+  calendarOffDays,
+  calendarSummary,
   calendarTaskLabel,
   isCalendarFocusKey,
   moveCalendarFocus,
   syncSelectionToPeriod,
   type CalendarLayout,
+  type CalendarOffEvent,
 } from './task-calendar-model';
-import { ToolMenu } from './tool-menu';
 import { useNow } from './use-now';
 import { Icon, LoadingState } from '@fokus/ui';
 import { type DeadlineState } from './deadline-state';
@@ -104,6 +106,8 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
   useRefetchWhenChanged(stamp, period.refetch);
   const current: Read | null = period.isSuccess ? { key: path, ...period.data, failed: false }
     : period.isError ? { key: path, rows: [], total: 0, failed: true } : null;
+  // Recesso e feriados vêm da Agenda da unidade; sem ela, o calendário segue sem as marcas.
+  const offDays = calendarOffDays(useQuery(lawQuery<CalendarOffEvent[]>(`/agenda/events?from=${days[0]}&to=${days[days.length - 1]}`)).data ?? [], days);
   const byDay = new Map<string, LawTaskListRow[]>();
   for (const row of current?.rows ?? []) {
     if (!row.dueAt) continue;
@@ -132,8 +136,23 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
     selectDay(day, row.id);
     onOpen(row);
   };
-  const buckets = calendarBucketCounts(current?.rows ?? []);
-  const listSections = calendarListSections(days, byDay, today, visibleSelection.day, anchor.slice(0, 7), mode);
+  const summary = calendarSummary(calendarBucketCounts(current?.rows ?? []));
+  const chosenRows = visibleSelection.day ? byDay.get(visibleSelection.day) ?? [] : [];
+  const listSections = calendarListSections(days, byDay, today, anchor.slice(0, 7), mode);
+
+  /** A tarefa na lista do dia: o que é, de qual processo e com quem está. O estado só é escrito quando pede atenção. */
+  const item = (day: string, dayLabel: string, row: LawTaskListRow) => {
+    const marking = calendarMarking(row, NEAR_DAYS);
+    const chosen = visibleSelection.taskId === row.id;
+    return (
+      <button type="button" className={`task-calendar__task task-calendar__task--full task-due--${marking.tone}${chosen ? ' is-selected' : ''}`}
+        aria-label={calendarTaskLabel(row.title, marking, dayLabel)} aria-current={chosen ? 'true' : undefined} onClick={() => openTask(day, row)}>
+        <span className="task-calendar__name"><TaskTitle title={row.title} /></span>
+        {marking.tone !== 'upcoming' && <span className="task-calendar__status">{marking.text}</span>}
+        <span className="task-calendar__meta"><span className="task-cnj">{row.cnj}</span> <span>{row.assignee ? shortPersonName(row.assignee) : 'Sem responsável'}</span></span>
+      </button>
+    );
+  };
 
   const onGridKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (!isCalendarFocusKey(event.key)) return;
@@ -157,23 +176,15 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
         <h3 aria-live="polite">{title}</h3>
         <button type="button" className="task-calendar-bar__step" aria-label="Próximo" onClick={() => step(1)}><Icon name="arrow-right" className="chevron" /></button>
         <span className="task-calendar-bar__spacer" />
+        <button type="button" className="task-calendar-bar__today" onClick={() => { setAnchor(today); selectDay(today); }}>Hoje</button>
         <div className="task-calendar-bar__layouts" role="group" aria-label="Apresentação do calendário">
-          <button type="button" aria-pressed={layout === 'grid'} onClick={() => chooseLayout('grid')}>Grade</button>
-          <button type="button" aria-pressed={layout === 'list'} onClick={() => chooseLayout('list')}>Lista</button>
-        </div>
-        <ToolMenu label="Visualização">
-          <span className="tool-menu__label">Modo</span>
-          {([['month', 'Mensal'], ['week', 'Semanal']] as const).map(([code, text]) => (
-            <button type="button" key={code} aria-pressed={mode === code} data-close-menu onClick={() => setMode(code)}>{text}</button>
+          {([['Mês', 'grid', 'month'], ['Semana', 'grid', 'week'], ['Lista', 'list', 'month']] as const).map(([text, wantedLayout, wantedMode]) => (
+            <button type="button" key={text} aria-pressed={layout === wantedLayout && (layout === 'list' || mode === wantedMode)}
+              onClick={() => { chooseLayout(wantedLayout); setMode(wantedMode); }}>{text}</button>
           ))}
-          <hr className="tool-menu__sep" />
-          <button className="fs-btn act-step act-sm" type="button" data-close-menu onClick={() => { setAnchor(today); selectDay(today); }}>Ir para hoje</button>
-        </ToolMenu>
+        </div>
       </div>
-      <p className="task-calendar-note">{CALENDAR_NATURE} {CALENDAR_DISCLAIMER}</p>
-      {current && !current.failed && (
-        <p className="task-calendar-legend task-muted">{buckets.overdue} vencida(s), {buckets.today} hoje, {buckets.future} futuro(s)</p>
-      )}
+      {current && !current.failed && summary && <p className="task-calendar-legend task-muted">{summary}</p>}
       {!current && <LoadingState variant="lines" label="Carregando o período…" count={4} />}
       {current?.failed && <p className="panel-error" role="alert">Não foi possível carregar o período.</p>}
       {current && !current.failed && current.total > current.rows.length && (
@@ -196,10 +207,11 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
             </div>
             {chunkWeeks(days).map((week) => (
               <div key={week[0]} className="task-calendar__week" role="row">
-                {week.map((day) => {
+                {week.map((day, column) => {
                   const rows = byDay.get(day) ?? [];
                   const outside = mode === 'month' && day.slice(0, 7) !== anchor.slice(0, 7);
-                  const label = calendarDayLabel(day, today, rows.length, { outside });
+                  const label = calendarDayLabel(day, today, rows.length, { outside, off: offDays.get(day) });
+                  const urgent = rows.some((row) => row.dueStatus === 'overdue') ? 'overdue' : rows.some((row) => row.dueStatus === 'today') ? 'today' : 'upcoming';
                   const selected = visibleSelection.day === day;
                   return (
                     <div
@@ -209,6 +221,7 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
                         'task-calendar__day',
                         day === today ? 'is-today' : '',
                         outside ? 'is-outside' : '',
+                        offDays.has(day) ? 'is-off' : '',
                         selected ? 'is-selected' : '',
                       ].filter(Boolean).join(' ')}
                       aria-selected={selected}
@@ -230,7 +243,10 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
                         <time dateTime={day} aria-hidden="true">{label.number}</time>
                         {day === today && <span className="task-calendar__today-tag" aria-hidden="true">hoje</span>}
                         <span className="visually-hidden">{label.long}</span>
+                        {rows.length > 0 && <span className="task-calendar__count" data-due={urgent} aria-hidden="true">{rows.length}</span>}
                       </button>
+                      {/* O nome aparece no primeiro dia e a cada semana, para o recesso não o repetir em toda célula. */}
+                      {offDays.has(day) && (column === 0 || offDays.get(day) !== offDays.get(week[column - 1]!)) && <span className="task-calendar__off" aria-hidden="true">{offDays.get(day)}</span>}
                       {rows.map((row) => {
                         const marking = calendarMarking(row, NEAR_DAYS);
                         const taskSelected = visibleSelection.taskId === row.id;
@@ -257,6 +273,14 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
               </div>
             ))}
           </div>
+          {/* No celular a grade mostra só quantas tarefas vencem; as do dia tocado aparecem aqui. */}
+          {visibleSelection.day && (
+            <section className="task-calendar-chosen" aria-label="Tarefas do dia escolhido">
+              <h4>{formatCivilDay(visibleSelection.day, { weekday: 'long', day: 'numeric', month: 'long' })}{offDays.has(visibleSelection.day) && <small> · {offDays.get(visibleSelection.day)}</small>}</h4>
+              {chosenRows.length === 0 ? <p className="task-muted">Nenhuma tarefa vence neste dia.</p>
+                : <ul className="task-calendar-list__tasks">{chosenRows.map((row) => <li key={row.id}>{item(visibleSelection.day!, formatCivilDay(visibleSelection.day!), row)}</li>)}</ul>}
+            </section>
+          )}
         </div>
       ) : (
         <div className="task-calendar-list" role="list" aria-label={`Lista de prazos: ${title}`}>
@@ -285,38 +309,15 @@ export function TaskCalendar({ spaceId, filters, stamp, onOpen }: TaskCalendarPr
                   </button>
                   <span className="task-muted">{plural(section.rows.length, 'tarefa', 'tarefas')}</span>
                 </header>
-                {section.rows.length === 0 ? (
-                  <p className="task-muted">Nenhuma tarefa neste dia.</p>
-                ) : (
-                  <ul className="task-calendar-list__tasks">
-                    {section.rows.map((row) => {
-                      const marking = calendarMarking(row, NEAR_DAYS);
-                      const taskSelected = visibleSelection.taskId === row.id;
-                      return (
-                        <li key={row.id}>
-                          <button
-                            type="button"
-                            className={`task-calendar__task task-due--${marking.tone}${taskSelected ? ' is-selected' : ''}`}
-                            aria-label={calendarTaskLabel(row.title, marking, section.label.long)}
-                            aria-current={taskSelected ? 'true' : undefined}
-                            {...tipProps(`${row.cnj} · ${row.title} · ${marking.text}`)}
-                            onClick={() => openTask(section.day, row)}
-                          >
-                            {marking.mark && <span aria-hidden="true"><MarkIcon mark={marking.mark} /> </span>}
-                            <span className="task-calendar__status" aria-hidden="true">{marking.text}</span>
-                            {' '}
-                            <TaskTitle title={row.title} />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
+                <ul className="task-calendar-list__tasks">
+                  {section.rows.map((row) => <li key={row.id}>{item(section.day, section.label.long, row)}</li>)}
+                </ul>
               </section>
             );
           })}
         </div>
       )}
+      <p className="task-calendar-note">{offDays.size > 0 && 'Os dias pintados são recesso, feriado ou ponto facultativo da Agenda. '}{CALENDAR_NATURE} {CALENDAR_DISCLAIMER}</p>
     </div>
   );
 }

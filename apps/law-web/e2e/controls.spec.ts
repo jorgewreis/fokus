@@ -31,7 +31,7 @@ test('leaves no button or field with the colour of the browser', async ({ page }
 for (const theme of ['light', 'dark']) {
   test(`lights a ticked checkbox with the neon of the model, ${theme} theme`, async ({ page }) => {
     await open(page, theme, '/processos/acervo');
-    await page.getByRole('button', { name: 'Display' }).click();
+    await page.getByRole('button', { name: 'Exibir' }).click();
     const box = page.locator('label:has(input[type="checkbox"]) input').first();
     const mark = theme === 'light' ? 'rgb(124, 77, 219)' : 'rgb(189, 157, 255)';
     await box.setChecked(false);

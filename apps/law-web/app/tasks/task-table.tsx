@@ -81,6 +81,24 @@ const columns = helper.columns([
   }),
 ]);
 
+/** Do que trata a expedição, sem precisar abri-la: o processo sempre; fechada, também o vencimento e o responsável da vez. */
+function GroupSummary({ rows, open }: { rows: readonly LawTaskListRow[]; open: boolean }) {
+  // A tarefa da vez: a aberta que vence antes. Só com concluídas na página, vale a primeira.
+  const current = [...rows].sort((a, b) => Number(a.dueStatus === 'closed') - Number(b.dueStatus === 'closed') || (a.dueAt ?? '9').localeCompare(b.dueAt ?? '9'))[0];
+  if (!current) return null;
+  return (
+    <span className="task-group__summary">
+      <span className="task-cnj">{current.cnj}{current.confidentialityLevel > 0 && <ConfidentialityBadge level={current.confidentialityLevel} compact />}</span>
+      {!open && current.dueStatus !== 'closed' && (
+        <>
+          <span className={`task-due task-due--${current.dueStatus}`}><DueMark dueStatus={current.dueStatus} daysUntilDue={current.daysUntilDue} stageCategory={current.stage.category} />{dueLabel(current)}</span>
+          <AssigneeName assignee={current.assignee} />
+        </>
+      )}
+    </span>
+  );
+}
+
 function Ranking({ row }: { row: LawTaskListRow }) {
   return (
     <>
@@ -150,8 +168,9 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
         </thead>
         {groups.map((group) => {
           const open = isOpen(group);
+          const mine = tableRows.filter((row) => row.original.expeditionId === group.expeditionId && (!aggregate || row.original.spaceId === group.spaceId));
           return (
-            <tbody key={groupKey(group.expeditionId, aggregate ? group.spaceId : null)}>
+            <tbody data-expedition={group.expeditionId ? true : undefined} data-open={open || undefined} key={groupKey(group.expeditionId, aggregate ? group.spaceId : null)}>
               <tr className="task-group">
                 <th colSpan={visible.length} scope="colgroup">
                   <div className="task-group__line">
@@ -161,6 +180,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                     </button>
                     {aggregate && <span className="task-muted task-space">Espaço: {spaceName?.(group.spaceId) ?? group.spaceId}</span>}
                     {group.expeditionId && <ExpeditionStep step={group.step} />}
+                    {group.expeditionId && <GroupSummary rows={mine.map((row) => row.original)} open={open} />}
                     <DocumentNumber document={group.document} />
                     {group.overdue > 0 && <span className="task-due--overdue">{plural(group.overdue, 'vencida', 'vencidas')}</span>}
                     {group.dueToday > 0 && <span className="task-due--today">{group.dueToday} a vencer</span>}
@@ -176,8 +196,7 @@ export function TaskTable({ rows, groups, preferences, selection, onSelectionCha
                   </div>
                 </th>
               </tr>
-              {open && tableRows.filter((row) => row.original.expeditionId === group.expeditionId
-                && (!aggregate || row.original.spaceId === group.spaceId)).map((row) => (
+              {open && mine.map((row) => (
                 <Fragment key={row.id}>
                   <tr className={[row.getIsSelected() ? 'is-selected' : '', changed.has(row.id) ? 'is-changed' : ''].join(' ').trim() || undefined}>
                     {row.getVisibleCells().map((cell) => (
