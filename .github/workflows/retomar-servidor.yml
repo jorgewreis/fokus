@@ -16,6 +16,7 @@ on:
       - 'Cloud · Encrypted production backup and isolated restore'
       - 'Cloud · Read-only production server diagnostics'
       - 'Fokus Law — diagnóstico de produção (só leitura)'
+      - 'Fokus Law — ligar ou desligar os avisos por e-mail'
   workflow_dispatch:
     inputs:
       run_id:
