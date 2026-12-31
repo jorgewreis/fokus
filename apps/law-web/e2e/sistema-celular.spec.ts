@@ -39,7 +39,7 @@ test('Integrações só oferece nova tentativa quando há falha, e escreve datas
 
 test('Distribuição diz como o sorteio funciona hoje, sem rota de API nem botão que não responde', async ({ page }) => {
   await page.goto('/sistema/distribuicao');
-  await expect(page.getByText('O sorteio por produção ainda não está em uso')).toBeVisible();
+  await expect(page.getByText('menos pontos nos últimos 30 dias')).toBeVisible();
   await expect(page.getByText('8 tarefas abertas')).toBeVisible();
   await expect(page.getByText('Ana Lima')).toBeVisible();
   await expect(page.locator('main')).not.toContainText(/POST|décimos|API/);

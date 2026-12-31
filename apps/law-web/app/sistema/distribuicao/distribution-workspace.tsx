@@ -107,8 +107,8 @@ function Board() {
     <PageShell className="tasks sistema-distribuicao">
       <PageHeading title="Distribuição" description={status.active ? 'Defina quem pode receber tarefas e simule a próxima indicação.' : 'Quantas tarefas cada pessoa tem hoje.'} />
       {!status.active ? (
-        <StateCard title="O sorteio por produção ainda não está em uso">
-          <p>Hoje, o sorteio de uma tarefa considera quantas tarefas abertas cada pessoa tem e deixa de fora quem está afastado na Agenda. A escolha pela produção de cada um está em preparação.</p>
+        <StateCard title="Como as tarefas são distribuídas">
+          <p>A tarefa que o modelo entrega a um setor vai para quem teve menos pontos nos últimos 30 dias. No sorteio, vai para quem tem menos tarefas abertas. Quem está afastado na Agenda fica de fora dos dois.</p>
         </StateCard>
       ) : (
         <p className="distribution-note" role="note">
