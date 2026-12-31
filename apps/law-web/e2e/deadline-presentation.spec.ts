@@ -161,8 +161,8 @@ test('shows managerial explanation with dates or sem prazo in the task detail', 
   await page.getByRole('button', { name: 'Detalhes de Enviar intimação' }).click();
   let panel = page.getByRole('dialog', { name: 'Detalhes da tarefa' });
   await expect(panel.getByLabel('Prazo gerencial de cumprimento')).toBeVisible();
-  await expect(panel.getByText('Prazo gerencial em dias corridos.')).toBeVisible();
-  await expect(panel.getByText(/data inicial da expedição conjunta/)).toBeVisible();
+  await expect(panel.getByText('Prazo gerencial, contado pela regra do modelo da tarefa e pela Agenda da unidade.')).toBeVisible();
+  await expect(panel.getByText(/quando a tarefa é liberada/)).toBeVisible();
   await expect(panel.getByText(/Data-limite gerencial: 20\/11\/2026/)).toBeVisible();
   await expect(panel.getByText('Este prazo é gerencial e não substitui prazo processual.')).toBeVisible();
   await panel.getByRole('button', { name: 'Fechar' }).click();

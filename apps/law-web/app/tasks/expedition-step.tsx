@@ -13,7 +13,7 @@ export function ExpeditionStep({ step }: { step: LawExpeditionStep | null }) {
         {marks ? marks.map((mark, index) => <i key={index} className={`is-${mark}`} />)
           : <i className="is-share" style={{ '--share': `${((step.position - 1) / step.total) * 100}%` } as CSSProperties} />}
       </span>
-      <span className="expedition-step__text"><b>{stepLabel(step)}</b> {stepTasks(step)}</span>
+      <span className="expedition-step__text"><b>{stepLabel(step)}</b> <span className="expedition-step__task">{stepTasks(step)}</span></span>
     </span>
   );
 }

@@ -41,13 +41,13 @@ test('summarises the expedition list with indicators, insight and charts', async
   await expect(summary.locator('.ov-kpi').filter({ hasText: 'Vencendo hoje' })).toContainText('0');
 
   await expect(summary.getByRole('note')).toContainText(
-    '1 de 2 expedições têm tarefa vencida. 1 tarefa está vencida e 0 vencem hoje.',
+    '1 tarefa vencida, em 1 expedição. Nenhuma vence hoje.',
   );
-  await expect(summary.getByRole('heading', { name: 'Andamento por expedição' })).toBeVisible();
+  await expect(summary.getByRole('heading', { name: 'Andamento por tipo de expedição' })).toBeVisible();
   await expect(summary.getByText('Ofício sintético')).toBeVisible();
   await expect(summary.getByText('Carta sintética')).toBeVisible();
   await expect(summary.getByRole('heading', { name: 'Situação dos prazos' })).toBeVisible();
-  await expect(summary.getByRole('img', { name: '33% das tarefas vencidas' })).toBeVisible();
+  await expect(summary.getByRole('img', { name: '67% das tarefas no prazo' })).toBeVisible();
 });
 
 test('the task legend reflows at 320px and the list needs no sideways scroll (REI-825)', async ({ page }) => {
@@ -56,7 +56,7 @@ test('the task legend reflows at 320px and the list needs no sideways scroll (RE
   await page.goto('/tasks');
 
   const chart = page.getByRole('article', { name: 'Situação dos prazos' });
-  await expect(chart.getByRole('img', { name: '33% das tarefas vencidas' })).toBeVisible();
+  await expect(chart.getByRole('img', { name: '67% das tarefas no prazo' })).toBeVisible();
   await expect(chart.getByRole('listitem')).toHaveText(['Vencidas1', 'Vencem hoje0', 'No prazo2']);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   const legend = await chart.getByRole('list').boundingBox();
@@ -214,7 +214,7 @@ test('hides and reorders columns by keyboard, keeps the essential ones and saves
   const headers = () => page.getByRole('table').locator('thead th').allInnerTexts();
   const saved = () => calls.filter((call) => call.key === 'PUT /me/view-preferences/tasks').at(-1)?.body as typeof preferences | undefined;
 
-  await page.getByRole('button', { name: 'Display', exact: true }).click();
+  await page.getByRole('button', { name: 'Exibir', exact: true }).click();
   const menu = page.getByRole('button', { name: 'Colunas' });
   await expect(menu).toBeEnabled();
   await menu.focus();
@@ -239,7 +239,7 @@ test('applies the light theme over a saved dark one and lets the user switch the
   await page.goto('/tasks');
   await expect(page.locator('html')).toHaveAttribute('data-law-theme', 'light');
 
-  await page.getByRole('button', { name: 'Display', exact: true }).click();
+  await page.getByRole('button', { name: 'Exibir', exact: true }).click();
   await page.getByRole('button', { name: 'Densidade: compacta' }).click();
   await expect(page.getByRole('table')).toHaveClass(/task-table--comfortable/);
   await expect.poll(() => calls.filter((call) => call.key === 'PUT /me/view-preferences/tasks').at(-1)?.body).toMatchObject({ theme: 'light', density: 'comfortable' });
@@ -248,7 +248,7 @@ test('applies the light theme over a saved dark one and lets the user switch the
 test('keeps the task list width locally without saving filters', async ({ page }) => {
   const calls = await mockApi(page, signedIn);
   await page.goto('/tasks');
-  await page.getByRole('button', { name: 'Display', exact: true }).click();
+  await page.getByRole('button', { name: 'Exibir', exact: true }).click();
   const width = page.getByRole('button', { name: 'Largura: padrão' });
   await width.focus();
   await page.keyboard.press('Enter');
@@ -353,4 +353,22 @@ test('draws a pending or vacant task and lets the user take a vacant one', async
   await expect(page.getByText('1 de 2 tarefas atualizadas.')).toBeVisible();
   await expect(page.getByText(/não há quem possa ser indicado/)).toBeVisible();
   expect(calls.find((call) => call.key === 'POST /workspaces/space/work-items/late/allocation')?.body).toEqual({ mode: 'lottery' });
+});
+
+test('no celular, o cartão fechado da expedição diz processo, prazo e responsável, e aberto não os repete', async ({ page }) => {
+  await page.setViewportSize({ width: 402, height: 844 });
+  await mockApi(page, signedIn);
+  await page.goto('/tasks');
+  const card = page.locator('tbody[data-expedition]').filter({ hasText: 'Ofício sintético' });
+  const summary = card.locator('.task-group__summary');
+  await expect(card).toHaveAttribute('data-open', /.*/);
+  await expect(summary.locator('.task-cnj')).toBeVisible();
+  await expect(summary.locator('.task-due')).toHaveCount(0);
+  await expect(card.locator('td.task-col--cnj')).toBeHidden();
+  await card.getByRole('button', { name: /Ofício sintético/ }).first().click();
+  await expect(card).not.toHaveAttribute('data-open', /.*/);
+  await expect(summary.locator('.task-due')).toBeVisible();
+  await expect(card.locator('.task-group__details')).toBeHidden();
+  // Colunas e densidade são da tabela.
+  await expect(page.getByRole('button', { name: 'Exibir', exact: true })).toBeHidden();
 });

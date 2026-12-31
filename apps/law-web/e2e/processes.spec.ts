@@ -63,7 +63,7 @@ test('lists the processes with news, secrecy and the display menu', async ({ pag
   await expect(table).toContainText('Público');
   await shot(page, 'lista');
 
-  await page.getByRole('button', { name: 'Display' }).click();
+  await page.getByRole('button', { name: 'Exibir' }).click();
   await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Assuntos').uncheck();
   await expect(table.getByRole('columnheader', { name: 'Assuntos' })).toHaveCount(0);
   await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Última consulta').check();
@@ -1156,7 +1156,7 @@ test('filters the Acervo by sector origin and shows the optional Display column 
   const table = page.getByRole('table');
   await expect(table.getByRole('button', { name: cnj, exact: true })).toBeVisible();
   await expect(table.getByRole('columnheader', { name: 'Origem do setor' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Display' }).click();
+  await page.getByRole('button', { name: 'Exibir' }).click();
   await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Origem do setor').check();
   await expect(table.getByRole('columnheader', { name: 'Origem do setor' })).toBeVisible();
   await expect(table.getByRole('row').nth(1)).toContainText('Manual');
@@ -1248,9 +1248,12 @@ test('the non-modal process card and its modal keep separate keyboard behavior (
   await expect.poll(() => detail.evaluate((element) => element.contains(document.activeElement))).toBe(true);
   // O Fechar fica no alto: a saída pelo teclado é depois do último campo da ficha.
   await expect(detail.getByRole('button', { name: 'Fechar', exact: true })).toBeVisible();
-  await detail.locator('a[href], button, input, select').filter({ visible: true }).last().focus();
-  await page.keyboard.press('Tab');
-  await expect.poll(() => detail.evaluate((element) => element.contains(document.activeElement))).toBe(false);
+  // A ficha ainda pode estar recebendo blocos: o último campo é procurado de novo até o Tab sair dela.
+  await expect(async () => {
+    await detail.locator('a[href], button, input, select').filter({ visible: true }).last().focus();
+    await page.keyboard.press('Tab');
+    expect(await detail.evaluate((element) => element.contains(document.activeElement))).toBe(false);
+  }).toPass({ timeout: 10_000 });
   await anotherRow.focus();
   await anotherRow.press('Enter');
   await expect(detail).toHaveAccessibleDescription(cnj2);

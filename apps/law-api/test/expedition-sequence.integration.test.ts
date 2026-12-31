@@ -69,6 +69,9 @@ integration('expedition tasks run in sequence', { timeout: 30_000 }, () => {
     const before = Date.now();
     await finish(id, 'Minutar');
     expect(await shape(id)).toEqual({ tasks: ['Minutar', 'Assinar ofício'], upcoming: ['Enviar', 'Comunicar a defesa'], stage: 'in_progress' });
+    // Na lista de tarefas, as etapas que ainda não nasceram também contam. As duas últimas começam juntas: são três etapas, e uma está feita.
+    const grouped = (await new WorkListingService(pool).listTasks(lead, 'lead', space, {} as never)).groups.find((group) => group.expeditionId === id);
+    expect(grouped).toMatchObject({ step: { position: 2, total: 3 }, progress: 33 });
     const signing = await taskRow((await read(id)).tasks[1]!.id);
     expect(signing).toMatchObject({ rule: 'CPC_219', days: 3, modelId: model.id, points: 3 });
     expect(new Date(signing.startedAt).getTime()).toBeGreaterThanOrEqual(before - 1000);

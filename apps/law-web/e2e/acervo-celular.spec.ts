@@ -40,7 +40,7 @@ for (const width of [320, 440, 767]) {
       expect(box.height).toBeLessThan(width === 320 ? 165 : 150);
     }
     await expect(page.getByRole('combobox')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Display' })).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Exibir' })).toBeHidden();
   });
 }
 

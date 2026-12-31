@@ -38,7 +38,7 @@ const columnNames: Record<Column, string> = {
   sector: 'Setor', sectorOrigin: 'Origem do setor', subjects: 'Assuntos', situation: 'Situação', prescription: 'Prescrição', idle: 'Último ato do juiz',
   lastConsulted: 'Última consulta', secrecy: 'Sigilo',
 };
-/** Colunas ligadas por padrão; origem do setor fica no Display (REI-860). */
+/** Colunas ligadas por padrão; origem do setor fica no Exibir (REI-860). */
 const defaultColumns: Column[] = ['sector', 'subjects', 'situation', 'prescription', 'idle', 'secrecy'];
 const allColumns = Object.keys(columnNames) as Column[];
 
@@ -357,7 +357,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         )}
         <div className="processes-actions-group">
         <div className="processes-display">
-          <Button action="step" onClick={() => setMenuOpen((current) => !current)} aria-expanded={menuOpen}>Display</Button>
+          <Button action="step" onClick={() => setMenuOpen((current) => !current)} aria-expanded={menuOpen}>Exibir</Button>
           {menuOpen && (
             <div className="processes-menu" role="group" aria-label="Colunas exibidas">
               {allColumns.map((column) => (

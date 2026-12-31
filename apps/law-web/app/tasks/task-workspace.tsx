@@ -450,7 +450,7 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
   return (
     <div className={`tasks-panel tasks-list-display tasks-list-display--${localDisplay.width}`}>
       {views}
-      {list && <ExpeditionsOverview groups={list.groups} total={list.total} shown={list.items.length} />}
+      {list && <ExpeditionsOverview groups={list.groups} rows={list.items} total={list.total} shown={list.items.length} />}
       <fieldset className="tasks-lock" disabled={running}>
       <div className="tasks-toolbar">
         <input type="search" aria-label="Buscar por número CNJ, título ou responsável" placeholder="Buscar por CNJ, título ou responsável"
@@ -470,17 +470,20 @@ function TaskList({ spaceId, spaces, allowed, running, onRunningChange }: TaskLi
           <button type="button" aria-expanded={filtersOpen} aria-controls="task-filters" onClick={() => setFiltersOpen((value) => !value)}>Mais filtros</button>
           {filtering && <button className="fs-btn act-clear" type="button" onClick={clearFilters}>Limpar filtros</button>}
         </ToolMenu>
-        <ToolMenu label="Display">
-          <ColumnMenu columns={preferences.columns} disabled={!loaded} onChange={(columns) => update({ ...preferences, columns })} />
-          <button type="button" disabled={!loaded} aria-pressed={preferences.density === 'comfortable'}
-            onClick={() => update({ ...preferences, density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}>
-            Densidade: {preferences.density === 'compact' ? 'compacta' : 'confortável'}
-          </button>
-          <button type="button" aria-pressed={localDisplay.width === 'wide'}
-            onClick={() => setWidth(localDisplay.width === 'standard' ? 'wide' : 'standard')}>
-            Largura: {localDisplay.width === 'standard' ? 'padrão' : 'ampla'}
-          </button>
-        </ToolMenu>
+        {/* O calendário não tem colunas nem densidade. */}
+        {view !== 'calendar' && (
+          <ToolMenu label="Exibir" className="tool-menu--columns">
+            <ColumnMenu columns={preferences.columns} disabled={!loaded} onChange={(columns) => update({ ...preferences, columns })} />
+            <button type="button" disabled={!loaded} aria-pressed={preferences.density === 'comfortable'}
+              onClick={() => update({ ...preferences, density: preferences.density === 'compact' ? 'comfortable' : 'compact' })}>
+              Densidade: {preferences.density === 'compact' ? 'compacta' : 'confortável'}
+            </button>
+            <button type="button" aria-pressed={localDisplay.width === 'wide'}
+              onClick={() => setWidth(localDisplay.width === 'standard' ? 'wide' : 'standard')}>
+              Largura: {localDisplay.width === 'standard' ? 'padrão' : 'ampla'}
+            </button>
+          </ToolMenu>
+        )}
       </div>
 
       {aggregate && (

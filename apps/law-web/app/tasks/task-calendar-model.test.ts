@@ -4,6 +4,8 @@ import {
   calendarDayLabel,
   calendarListSections,
   calendarMarking,
+  calendarOffDays,
+  calendarSummary,
   calendarTaskLabel,
   moveCalendarFocus,
   syncSelectionToPeriod,
@@ -21,10 +23,10 @@ describe('calendarMarking', () => {
       tone: 'today', mark: 'near', text: 'vence hoje', near: false,
     });
     expect(calendarMarking({ dueStatus: 'upcoming', daysUntilDue: 2 }, 3)).toEqual({
-      tone: 'upcoming', mark: 'near', text: 'futuro', near: true,
+      tone: 'upcoming', mark: 'near', text: 'a vencer', near: true,
     });
     expect(calendarMarking({ dueStatus: 'upcoming', daysUntilDue: 10 }, 3)).toEqual({
-      tone: 'upcoming', mark: 'ok', text: 'futuro', near: false,
+      tone: 'upcoming', mark: 'ok', text: 'a vencer', near: false,
     });
     expect(calendarMarking({ dueStatus: 'overdue', daysUntilDue: -3 }, 3).mark).toBe('overdue');
     expect(calendarMarking({ dueStatus: 'overdue', daysUntilDue: -4 }, 3).mark).toBe('severe');
@@ -61,9 +63,21 @@ describe('calendarListSections', () => {
       ['2026-12-09', [{ id: 'soon' } as never]],
     ]);
     const days = ['2026-11-29', '2026-12-02', '2026-12-04', '2026-12-09'];
-    const sections = calendarListSections(days, byDay, '2026-12-04', '2026-12-04', '2026-12', 'month');
-    expect(sections.map((section) => section.day)).toEqual(['2026-12-02', '2026-12-04', '2026-12-09']);
-    expect(sections[1]?.rows).toEqual([]);
+    const sections = calendarListSections(days, byDay, '2026-12-04', '2026-12', 'month');
+    expect(sections.map((section) => section.day)).toEqual(['2026-12-02', '2026-12-09']);
+  });
+});
+
+describe('Agenda e resumo do período', () => {
+  it('marca os dias de recesso e feriado, e deixa de fora o meio expediente com prazo correndo', () => {
+    const days = ['2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26'];
+    expect([...calendarOffDays([{ startsOn: '2026-12-25', endsOn: '2027-01-06', description: 'Recesso', coverage: 'full' }, { startsOn: '2026-12-24', endsOn: '2026-12-24', description: 'Véspera', coverage: 'half' },
+      { startsOn: '2026-12-26', endsOn: '2026-12-26', description: 'Prazos suspensos', coverage: 'half', suspendsDeadlines: true }], days)]).toEqual([['2026-12-25', 'Recesso'], ['2026-12-26', 'Recesso']]);
+  });
+  it('resume sem zeros', () => {
+    expect(calendarSummary({ overdue: 0, today: 0, future: 6 })).toBe('6 a vencer');
+    expect(calendarSummary({ overdue: 1, today: 2, future: 0 })).toBe('1 vencida · 2 vencem hoje');
+    expect(calendarSummary({ overdue: 0, today: 0, future: 0 })).toBe('');
   });
 });
 

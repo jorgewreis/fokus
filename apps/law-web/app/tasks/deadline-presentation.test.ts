@@ -15,14 +15,14 @@ import {
 describe('deadline origin and nature', () => {
   it('distinguishes standalone creation from joint expedition initial date', () => {
     expect(deadlineOriginLine('standalone')).toMatch(/criação da tarefa avulsa/);
-    expect(deadlineOriginLine('expedition')).toMatch(/data inicial da expedição conjunta/);
-    expect(deadlineOriginLine('expedition')).toMatch(/criação do conjunto/);
+    expect(deadlineOriginLine('expedition')).toMatch(/quando a tarefa é liberada/);
+    expect(deadlineOriginLine('expedition')).toMatch(/nasce com a expedição/);
     expect(deadlineKindFromExpedition(null)).toBe('standalone');
     expect(deadlineKindFromExpedition('exp-1')).toBe('expedition');
   });
 
   it('labels the deadline as managerial calendar days without processual effect', () => {
-    expect(DEADLINE_NATURE).toBe('Prazo gerencial em dias corridos.');
+    expect(DEADLINE_NATURE).toBe('Prazo gerencial, contado pela regra do modelo da tarefa e pela Agenda da unidade.');
     expect(DEADLINE_DISCLAIMER).toMatch(/não substitui prazo processual/);
     expect(deadlineCreationHint('standalone')).toMatch(/criação desta tarefa/);
     expect(deadlineCreationHint('expedition')).toMatch(/data inicial da expedição/);
@@ -64,7 +64,7 @@ describe('detail and list presentation', () => {
     });
     expect(model.fieldLabel).toBe('Prazo gerencial de cumprimento');
     expect(model.nature).toBe(DEADLINE_NATURE);
-    expect(model.origin).toMatch(/data inicial/);
+    expect(model.origin).toMatch(/quando a tarefa é liberada/);
     expect(model.status).toMatch(/20\/11\/2026/);
     expect(model.status).toMatch(/Vencida há 3 dias/);
     expect(model.disclaimer).toBe(DEADLINE_DISCLAIMER);

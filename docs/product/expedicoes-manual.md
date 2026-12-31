@@ -6,7 +6,7 @@ Este manual descreve, em linguagem de cartório, o que cada tela do módulo Gest
 Visão geral do trabalho da unidade, com as tarefas abertas, vencidas, com prazo próximo e concluídas. Quem lê o trabalho (`work.read`) vê o Painel.
 
 ## Tarefas e expedições
-A tela alterna entre **Tarefas** e **Expedições** e tem três visões da mesma lista: **Lista**, **Quadro** (colunas por etapa) e **Calendário** (pelo prazo).
+A tela alterna entre **Tarefas** e **Expedições** e tem três visões da mesma lista: **Lista**, **Quadro** (colunas por etapa) e **Calendário** (pelo prazo). O painel do alto resume os prazos e o andamento médio por tipo de expedição, contado pelas etapas já concluídas. O calendário tem mês, semana e lista, e pinta os dias de recesso, feriado e ponto facultativo cadastrados na Agenda; no celular, o mês mostra quantas tarefas vencem em cada dia, e o toque no dia abre a lista delas.
 
 - **Expedições:** uma linha por expedição visível, com processo, determinação, documento com o número gerado, origem, prioridade, etapa em que está (número, total e a tarefa da vez), situação, andamento, tarefas vencidas, vencendo hoje, responsáveis a confirmar e próximo prazo. No celular, cada expedição e cada tarefa é um cartão, sem rolagem para o lado. Filtros por busca, "minhas", prazo, pendência, etapa e prioridade; ordenação por atenção (padrão), prazo ou criação.
 - **Tarefas:** agrupadas pela expedição, ordenadas pela pontuação de prioridade da unidade ou pelo prazo.
