@@ -74,7 +74,8 @@ export function githubApi({ repo, token, fetcher = fetch }) {
       return Promise.all(jobs.filter((job) => job.conclusion === 'failure').map(async (job) => ({
         name: job.name,
         steps: job.steps.filter((step) => step.conclusion === 'failure').map((step) => step.name),
-        log: await (await call(`actions/jobs/${job.id}/logs`)).text(),
+        // Trabalho recusado antes de começar (ramificação fora do environment) não tem etapa nem registro.
+        log: job.steps.length ? await (await call(`actions/jobs/${job.id}/logs`)).text() : '',
       })));
     },
   };
