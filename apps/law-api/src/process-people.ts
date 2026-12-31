@@ -349,8 +349,8 @@ export function registerProcessPeopleRoutes(app: FastifyInstance, pool: Pool, fi
     if (!process) return reply.code(404).send({ error: 'process_not_found' });
     const [listed, matter] = [await service.list(session, process.id), await processMatter(pool, session.tenant, process.id)];
     const result: LawProcessPeople = { ...listed, roles: LAW_MATTER_ROLES[matter],
-      // Situação prisional e adicional Réus são do processo criminal. A prisão já registrada aqui continua à vista, para poder ser encerrada.
-      ...(matter === 'civil' ? { people: listed.people.map((person) => ({ ...person, custodySituation: person.custodySituation === 'detained' ? 'detained' as const : null })), defendantsEnabled: true } : { defendantsEnabled: await defendantsEnabled(session) }),
+      // Situação prisional e adicional Réus são do processo criminal, e não do cível nem da apuração de ato infracional. A prisão já registrada aqui continua à vista, para poder ser encerrada.
+      ...(matter !== 'criminal' ? { people: listed.people.map((person) => ({ ...person, custodySituation: person.custodySituation === 'detained' ? 'detained' as const : null })), defendantsEnabled: true } : { defendantsEnabled: await defendantsEnabled(session) }),
       roleLabels: (await roleLabelsOf(pool, session.tenant, [process.id])).get(process.id) };
     return result;
   });

@@ -810,6 +810,7 @@ export const LAW_PROCESS_PERSON_ROLE_LABELS = Object.freeze({
 const CIVIL_ROLE_LABELS = Object.freeze({ claimant: 'Autor', defendant: 'Réu', defense_lawyer: 'Advogado', prosecution_witness: 'Testemunha do autor', defense_witness: 'Testemunha do réu' });
 const ENFORCEMENT_ROLE_LABELS = Object.freeze({ claimant: 'Exequente', defendant: 'Executado', defense_lawyer: 'Advogado', prosecution_witness: 'Testemunha do exequente', defense_witness: 'Testemunha do executado' });
 const OPPOSITION_ROLE_LABELS = Object.freeze({ claimant: 'Embargante', defendant: 'Embargado', defense_lawyer: 'Advogado', prosecution_witness: 'Testemunha do embargante', defense_witness: 'Testemunha do embargado' });
+const REQUEST_ROLE_LABELS = Object.freeze({ claimant: 'Requerente', defendant: 'Requerido', defense_lawyer: 'Advogado', prosecution_witness: 'Testemunha do requerente', defense_witness: 'Testemunha do requerido' });
 export const LAW_CLASS_ROLE_LABELS = Object.freeze({
   277: Object.freeze({ defendant: 'Investigado' }), // Procedimentos investigatórios
   279: Object.freeze({ defendant: 'Investigado', indicted: 'Indiciado' }), // Inquérito policial: indiciado só depois do ato do delegado (Lei 12.830/2013, art. 2º, § 6º)
@@ -832,27 +833,42 @@ export const LAW_CLASS_ROLE_LABELS = Object.freeze({
   1118: OPPOSITION_ROLE_LABELS, // Embargos à execução fiscal
   37: OPPOSITION_ROLE_LABELS, // Embargos de terceiro
   58: Object.freeze({ claimant: 'Requerente', defendant: 'Interditando' }), // Interdição (CPC, arts. 747 a 755)
+  39: Object.freeze({ claimant: 'Inventariante', defendant: 'Inventariado' }), // Inventário; os herdeiros entram como terceiros interessados
+  30: Object.freeze({ claimant: 'Inventariante', defendant: 'Inventariado' }), // Arrolamento comum
+  31: Object.freeze({ claimant: 'Inventariante', defendant: 'Inventariado' }), // Arrolamento sumário
+  120: Object.freeze({ claimant: 'Impetrante', defendant: 'Impetrado' }), // Mandado de segurança cível
+  119: Object.freeze({ claimant: 'Impetrante', defendant: 'Impetrado' }), // Mandado de segurança coletivo
+  547: Object.freeze({ defendant: 'Adolescente' }), // Infância e Juventude: na seção infracional não há réu (ECA, art. 110)
+  1385: REQUEST_ROLE_LABELS, // Seção cível da Infância e Juventude
+  15195: REQUEST_ROLE_LABELS, // Seção administrativa da Infância e Juventude (ECA, arts. 194 a 197)
   288: Object.freeze({ defendant: 'Querelado', victim: 'Querelante' }), // Calúnia, injúria e difamação (CPP, arts. 519 a 523)
 });
 
 /**
  * Matéria do processo: diz quais papéis ele oferece e se cabem nele a situação prisional e o adicional Réus. Vale a raiz da classe na tabela do
- * CNJ (2, cível; 268, criminal); sem ela, a competência do processo; sem as duas, criminal, como sempre foi.
+ * CNJ (2, cível; 268, criminal); sem ela, a competência do processo; sem as duas, criminal, como sempre foi. Na Infância e Juventude (547),
+ * as seções cível e administrativa são cíveis, e o resto é infracional: os papéis são os do crime, mas quem responde é adolescente, então não
+ * há idade mínima, prisão nem adicional Réus.
  */
 const CIVIL_COMPETENCES = Object.freeze(['juizado_civel', 'civel', 'familia', 'fazenda_publica', 'juizado_fazenda']);
 export function lawProcessMatter(chain, competence) {
   if (chain.includes(268)) return 'criminal';
-  return chain.includes(2) || CIVIL_COMPETENCES.includes(competence) ? 'civil' : 'criminal';
+  if ([2, 1385, 15195].some((code) => chain.includes(code))) return 'civil';
+  if (chain.includes(547) || competence === 'infancia') return 'youth';
+  return CIVIL_COMPETENCES.includes(competence) ? 'civil' : 'criminal';
 }
 /** Papéis para vínculo novo, na ordem da tela. O vínculo que já existe com outro papel continua como está. */
 export const LAW_MATTER_ROLES = Object.freeze({
   criminal: Object.freeze(LAW_PROCESS_PERSON_ROLES.filter((role) => role !== 'claimant')),
+  youth: Object.freeze(LAW_PROCESS_PERSON_ROLES.filter((role) => role !== 'claimant' && role !== 'private_prosecutor')),
   civil: Object.freeze(['claimant', 'defendant', 'defense_lawyer', 'public_defender', 'prosecution_witness', 'defense_witness', 'prosecutor', 'interested_third_party']),
 });
 
+/** Sem classe, o nome vem da competência em que ele não é o comum. */
+const COMPETENCE_CLASS = Object.freeze({ execucao_penal: 385, infancia: 547 });
 /** Os nomes de todos os papéis no processo. `chain` é a classe seguida das superiores; vazia, valem os nomes comuns. */
 export function lawRoleLabelsForClass(chain, competence = null) {
-  const code = chain.find((entry) => entry in LAW_CLASS_ROLE_LABELS) ?? (chain.length === 0 && competence === 'execucao_penal' ? 385 : undefined);
+  const code = chain.find((entry) => entry in LAW_CLASS_ROLE_LABELS) ?? (chain.length === 0 ? COMPETENCE_CLASS[competence] : undefined);
   const common = lawProcessMatter(chain, competence) === 'civil' ? CIVIL_ROLE_LABELS : {};
   return { ...LAW_PROCESS_PERSON_ROLE_LABELS, ...common, ...(code === undefined ? {} : LAW_CLASS_ROLE_LABELS[code]) };
 }
@@ -2490,10 +2506,16 @@ export const LAW_COMPETENCES = Object.freeze([
   }),
   competence('juizado_civel', 'Juizado Especial Cível', 'CPC_219', 'Lei 9.099/1995, art. 12-A', { stage: 'available', controlLists: Object.freeze(['agreements']) }),
   competence('civel', 'Vara Cível', 'CPC_219', 'CPC, art. 219', { stage: 'available', controlLists: Object.freeze(['stayed', 'unsecured']) }),
-  competence('familia', 'Família', 'CPC_219', 'CPC, art. 219'),
-  competence('fazenda_publica', 'Fazenda Pública', 'CPC_219', 'CPC, arts. 183 e 219', { doubleTermForPublicEntity: true }),
-  competence('juizado_fazenda', 'Juizado Especial da Fazenda Pública', 'CPC_219', 'Lei 12.153/2009, arts. 7º e 27, e Lei 9.099/1995, art. 12-A'),
-  competence('infancia', 'Infância e Juventude', 'CPP_798', 'ECA, art. 152, § 2º'),
+  competence('familia', 'Família e Sucessões', 'CPC_219', 'CPC, art. 219', { stage: 'available', controlLists: Object.freeze(['stayed', 'unsecured', 'alimony_arrest', 'guardianship', 'estate']) }),
+  competence('fazenda_publica', 'Fazenda Pública', 'CPC_219', 'CPC, arts. 183 e 219', {
+    stage: 'available', doubleTermForPublicEntity: true, controlLists: Object.freeze(['stayed', 'tax_stayed', 'payment_orders']),
+  }),
+  competence('juizado_fazenda', 'Juizado Especial da Fazenda Pública', 'CPC_219', 'Lei 12.153/2009, arts. 7º e 27, e Lei 9.099/1995, art. 12-A', {
+    stage: 'available', controlLists: Object.freeze(['agreements', 'payment_orders']),
+  }),
+  competence('infancia', 'Infância e Juventude', 'CPP_798', 'ECA, art. 152, § 2º', {
+    stage: 'available', controlLists: Object.freeze(['sheltered', 'provisional_internment', 'youth_measures', 'adoption_stage']),
+  }),
 ]);
 
 /**
@@ -2536,16 +2558,25 @@ export const LAW_CLASS_COMPETENCES = Object.freeze({
   69: Object.freeze(['familia', 'civel']), // Alimentos, Lei 5.478/1968
   1112: Object.freeze(['familia', 'civel']), // Execução de alimentos
   123: Object.freeze(['familia', 'civel']), // Averiguação de paternidade
+  39: Object.freeze(['familia', 'civel']), // Inventário
+  30: Object.freeze(['familia', 'civel']), // Arrolamento comum
+  31: Object.freeze(['familia', 'civel']), // Arrolamento sumário
+  51: Object.freeze(['familia', 'civel']), // Abertura, registro e cumprimento de testamento
+  120: Object.freeze(['fazenda_publica', 'civel']), // Mandado de segurança cível
+  119: Object.freeze(['fazenda_publica', 'civel']), // Mandado de segurança coletivo
 });
 
 /**
  * `chain` é a classe seguida das superiores. Com uma só competência em uso, é ela, qualquer que seja a classe. Com mais de uma, a
- * preferida da classe entre as que a unidade usa; nula quando a classe não diz.
+ * preferida da classe entre as que a unidade usa; nula quando a classe não diz. A classe cível comum serve a várias varas: numa unidade de
+ * Família e Infância, o procedimento comum é da Família, por ser a única cível em uso.
  */
 export function lawCompetenceForClass(chain, active) {
   if (active.length <= 1) return active[0] ?? null;
   const code = chain.find((entry) => entry in LAW_CLASS_COMPETENCES);
-  return (code === undefined ? undefined : LAW_CLASS_COMPETENCES[code].find((entry) => active.includes(entry))) ?? null;
+  const preferred = code === undefined ? undefined : LAW_CLASS_COMPETENCES[code].find((entry) => active.includes(entry));
+  const civil = code === 2 ? active.filter((entry) => CIVIL_COMPETENCES.includes(entry)) : [];
+  return preferred ?? (civil.length === 1 ? civil[0] : null);
 }
 
 /** O mesmo que `lawCompetenceOffers`, para um processo: vale a competência dele; sem ela, as da unidade. */
@@ -3304,6 +3335,51 @@ export const LAW_CONTROL_LIST_TEMPLATES = Object.freeze([
     key: 'serving', name: 'Penas em meio aberto', description: 'Regime aberto, livramento, suspensão da pena e penas restritivas em fiscalização, com relatório mensal na prestação de serviços (Lei 7.210/1984, art. 150).', source: 'manual', reviewDays: 30, alertDays: 5,
     fields: Object.freeze([Object.freeze({ label: 'Modalidade', type: 'option', options: Object.freeze(['Regime aberto', 'Livramento condicional', 'Suspensão condicional da pena', 'Prestação de serviços à comunidade', 'Outra pena restritiva']) }), Object.freeze({ label: 'Término previsto', type: 'date', options: Object.freeze([]) })]),
     closeReasons: Object.freeze(['Cumprimento', 'Revogação ou conversão']),
+  }),
+  Object.freeze({
+    key: 'alimony_arrest', name: 'Prisões civis por alimentos', description: 'Prisão de 1 a 3 meses, suspensa com o pagamento (CPC, art. 528, §§ 3º a 6º).', source: 'manual', reviewDays: 15, alertDays: 5,
+    fields: Object.freeze([Object.freeze({ label: 'Fim do prazo da prisão', type: 'date', options: Object.freeze([]) }), Object.freeze({ label: 'Débito atualizado', type: 'text', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Pagamento', 'Cumprimento do prazo', 'Revogação da ordem']),
+  }),
+  Object.freeze({
+    key: 'guardianship', name: 'Curatelas em curso', description: 'Curadores nomeados, com prestação de contas anual (Lei 13.146/2015, art. 84, § 4º).', source: 'manual', reviewDays: 365, alertDays: 30,
+    fields: Object.freeze([Object.freeze({ label: 'Curador', type: 'text', options: Object.freeze([]) }), Object.freeze({ label: 'Última prestação de contas', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Levantamento da curatela', 'Substituição do curador', 'Morte do curatelado']),
+  }),
+  Object.freeze({
+    key: 'estate', name: 'Inventários em curso', description: 'O inventário deve terminar em 12 meses da abertura, prazo que o juiz pode prorrogar (CPC, art. 611).', source: 'manual', reviewDays: 90, alertDays: 15,
+    fields: Object.freeze([Object.freeze({ label: 'Fase', type: 'option', options: Object.freeze(['Primeiras declarações', 'Citações e impugnações', 'Avaliação e imposto', 'Partilha']) }), Object.freeze({ label: 'Fim do prazo de 12 meses', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Partilha homologada', 'Extinção do processo']),
+  }),
+  Object.freeze({
+    key: 'tax_stayed', name: 'Execuções fiscais suspensas', description: 'Suspensas por 1 ano sem devedor ou bens; depois, arquivadas (Lei 6.830/1980, art. 40).', source: 'manual', reviewDays: 180, alertDays: 15,
+    fields: Object.freeze([Object.freeze({ label: 'Ciência da Fazenda', type: 'date', options: Object.freeze([]) }), Object.freeze({ label: 'Fim da suspensão de 1 ano', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Devedor ou bens encontrados', 'Pagamento', 'Prescrição intercorrente']),
+  }),
+  Object.freeze({
+    key: 'payment_orders', name: 'Requisições de pagamento', description: 'Pequeno valor: 2 meses pelo CPC (art. 535, § 3º) e 60 dias no Juizado da Fazenda (Lei 12.153/2009, art. 13).', source: 'manual', reviewDays: 30, alertDays: 5,
+    fields: Object.freeze([Object.freeze({ label: 'Tipo', type: 'option', options: Object.freeze(['Pequeno valor', 'Precatório']) }), Object.freeze({ label: 'Entrega ao ente público', type: 'date', options: Object.freeze([]) }), Object.freeze({ label: 'Pagar até', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Pagamento', 'Sequestro do valor', 'Cancelamento da requisição']),
+  }),
+  Object.freeze({
+    key: 'sheltered', name: 'Crianças e adolescentes acolhidos', description: 'Reavaliação no máximo a cada 3 meses e limite de 18 meses, salvo necessidade fundamentada (ECA, art. 19, §§ 1º e 2º).', source: 'manual', reviewDays: 90, alertDays: 15,
+    fields: Object.freeze([Object.freeze({ label: 'Entidade ou família acolhedora', type: 'text', options: Object.freeze([]) }), Object.freeze({ label: 'Limite de 18 meses', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Volta à família', 'Colocação em família substituta', 'Adoção', 'Maioridade']),
+  }),
+  Object.freeze({
+    key: 'provisional_internment', name: 'Internações provisórias', description: 'No máximo 45 dias, contados da apreensão (ECA, arts. 108 e 183).', source: 'manual', reviewDays: 45, alertDays: 15,
+    fields: Object.freeze([Object.freeze({ label: 'Unidade', type: 'text', options: Object.freeze([]) }), Object.freeze({ label: 'Fim dos 45 dias', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Sentença', 'Liberação', 'Fim do prazo']),
+  }),
+  Object.freeze({
+    key: 'youth_measures', name: 'Medidas socioeducativas em execução', description: 'Reavaliação no máximo a cada 6 meses (Lei 12.594/2012, art. 42) e internação de até 3 anos (ECA, art. 121, § 3º).', source: 'manual', reviewDays: 180, alertDays: 30,
+    fields: Object.freeze([Object.freeze({ label: 'Medida', type: 'option', options: Object.freeze(['Internação', 'Semiliberdade', 'Liberdade assistida', 'Prestação de serviços à comunidade']) }), Object.freeze({ label: 'Término previsto', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Cumprimento', 'Substituição da medida', 'Extinção da medida']),
+  }),
+  Object.freeze({
+    key: 'adoption_stage', name: 'Estágios de convivência', description: 'Até 90 dias, prorrogáveis por igual período (ECA, art. 46).', source: 'manual', reviewDays: 90, alertDays: 15,
+    fields: Object.freeze([Object.freeze({ label: 'Pretendentes', type: 'text', options: Object.freeze([]) }), Object.freeze({ label: 'Fim do estágio', type: 'date', options: Object.freeze([]) })]),
+    closeReasons: Object.freeze(['Adoção', 'Interrupção do estágio']),
   }),
 ]);
 /** Colunas fixas que a relação em PDF pode trazer. As próprias da lista entram pelo id. */

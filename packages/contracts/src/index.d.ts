@@ -859,7 +859,7 @@ export declare function lawRoleLabelsForClass(chain: readonly number[], competen
 export declare function lawRoleLabel(labels: Readonly<LawRoleLabels>, role: LawProcessPersonRole, indicted: boolean): string;
 export type LawProcessPersonRole = 'defendant' | 'victim' | 'defense_witness' | 'prosecution_witness' | 'public_defender'
   | 'defense_lawyer' | 'prosecutor' | 'private_prosecutor' | 'interested_third_party' | 'claimant';
-export type LawProcessMatter = 'criminal' | 'civil';
+export type LawProcessMatter = 'criminal' | 'civil' | 'youth';
 export declare function lawProcessMatter(chain: readonly number[], competence: LawCompetenceCode | null): LawProcessMatter;
 export declare const LAW_MATTER_ROLES: Readonly<Record<LawProcessMatter, readonly LawProcessPersonRole[]>>;
 export interface LawProcessPersonLink { personId: string; role: LawProcessPersonRole; provisionalId?: string | null }

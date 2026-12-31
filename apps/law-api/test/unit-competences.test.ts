@@ -64,6 +64,10 @@ describe('catálogo de competências', () => {
     expect(lists('civel')).toEqual(['stayed', 'unsecured']);
     expect(lists('juri')).toEqual(['custody', 'monitoring', 'attendance', 'absent', 'jury']);
     expect(lists('execucao_penal')).toEqual(['monitoring', 'benefits', 'serving']);
+    expect(lists('familia')).toEqual(['stayed', 'unsecured', 'alimony_arrest', 'guardianship', 'estate']);
+    expect(lists('fazenda_publica')).toEqual(['stayed', 'tax_stayed', 'payment_orders']);
+    expect(lists('juizado_fazenda')).toEqual(['agreements', 'payment_orders']);
+    expect(lists('infancia')).toEqual(['sheltered', 'provisional_internment', 'youth_measures', 'adoption_stage']);
     expect(lists('juri', 'execucao_penal')).toEqual(['custody', 'monitoring', 'attendance', 'absent', 'jury', 'benefits', 'serving']);
     // A unidade criminal de hoje continua com tudo o que tem.
     expect(lists('criminal')).toEqual(['custody', 'monitoring', 'protective', 'settlement', 'suspension', 'attendance', 'absent']);
@@ -96,6 +100,12 @@ describe('nome do papel pela classe', () => {
     expect(civil([12154, 2])).toEqual(['Exequente', 'Executado', 'Advogado']);
     expect(civil([172, 169, 2])).toEqual(['Embargante', 'Embargado', 'Advogado']);
     expect(civil([58, 2])).toEqual(['Requerente', 'Interditando', 'Advogado']);
+    expect(civil([39, 27, 2])).toEqual(['Inventariante', 'Inventariado', 'Advogado']);
+    expect(civil([120, 2])).toEqual(['Impetrante', 'Impetrado', 'Advogado']);
+    // Infância e Juventude: na apuração de ato infracional responde o adolescente; nas seções cível e administrativa, o requerido.
+    expect(names([1464, 1459, 547])).toEqual(['Adolescente', 'Vítima']);
+    expect(lawRoleLabelsForClass([], 'infancia').defendant).toBe('Adolescente');
+    expect([civil([1386, 1385, 547]), civil([15195, 547])]).toEqual([['Requerente', 'Requerido', 'Advogado'], ['Requerente', 'Requerido', 'Advogado']]);
     expect(names([288, 268])).toEqual(['Querelado', 'Querelante']);
     expect(Object.keys(lawRoleLabelsForClass([280])).sort()).toEqual([...LAW_PROCESS_PERSON_ROLES].sort());
   });
@@ -104,10 +114,12 @@ describe('nome do papel pela classe', () => {
 describe('matéria do processo', () => {
   it('a classe decide; sem ela, a competência; sem as duas, criminal', () => {
     expect([lawProcessMatter([283, 281, 268], 'juizado_civel'), lawProcessMatter([7, 2], 'criminal'), lawProcessMatter([], 'juizado_civel'), lawProcessMatter([], 'infancia'), lawProcessMatter([], null)])
-      .toEqual(['criminal', 'civil', 'civil', 'criminal', 'criminal']);
+      .toEqual(['criminal', 'civil', 'civil', 'youth', 'criminal']);
+    expect([[1464, 1459, 547], [1386, 1385, 547], [15195, 547], [268]].map((chain) => lawProcessMatter(chain, 'infancia'))).toEqual(['youth', 'civil', 'civil', 'criminal']);
   });
   it('não há vítima no cível nem autor no criminal', () => {
     expect(LAW_MATTER_ROLES.criminal).toEqual(LAW_PROCESS_PERSON_ROLES.filter((role) => role !== 'claimant'));
+    expect(LAW_PROCESS_PERSON_ROLES.filter((role) => !LAW_MATTER_ROLES.youth.includes(role))).toEqual(['private_prosecutor', 'claimant']);
     expect(LAW_PROCESS_PERSON_ROLES.filter((role) => !LAW_MATTER_ROLES.civil.includes(role))).toEqual(['victim', 'private_prosecutor']);
   });
   it('a relação troca o nome da coluna só na unidade toda cível', () => {
@@ -129,6 +141,12 @@ describe('competência sugerida pela classe', () => {
     expect(lawCompetenceForClass([99, 62, 2], ['civel', 'familia'])).toBe('familia');
     expect(lawCompetenceForClass([99, 62, 2], ['civel', 'criminal'])).toBe('civel');
     expect(lawCompetenceForClass([5], ['civel', 'criminal'])).toBeNull();
+    // A classe cível comum vai à única vara cível em uso; com duas que não são a cível, a unidade escolhe. A classe do Juizado não vai a outra vara.
+    expect(lawCompetenceForClass([7, 1107, 2], ['familia', 'infancia'])).toBe('familia');
+    expect(lawCompetenceForClass([7, 1107, 2], ['familia', 'fazenda_publica'])).toBeNull();
+    expect(lawCompetenceForClass([436, 1107, 2], ['familia', 'infancia'])).toBeNull();
+    expect(lawCompetenceForClass([1464, 1459, 547], ['familia', 'infancia'])).toBe('infancia');
+    expect([[39, 27, 2], [120, 2]].map((chain) => lawCompetenceForClass(chain, ['civel', 'familia', 'fazenda_publica']))).toEqual(['familia', 'fazenda_publica']);
     expect(lawCompetenceForClass([268], [])).toBeNull();
     const varas: LawCompetenceCode[] = ['criminal', 'juri', 'execucao_penal'];
     expect([[282, 281, 268], [283, 281, 268], [386, 385, 268]].map((chain) => lawCompetenceForClass(chain, varas))).toEqual(['juri', 'criminal', 'execucao_penal']);
@@ -196,13 +214,12 @@ describe('competências da unidade', () => {
     expect(writes()).toHaveLength(2);
   });
 
-  it('não importa competência em preparação, mas deixa remover a que a unidade já tem', async () => {
+  it('importa qualquer competência do catálogo e recusa código que não existe', async () => {
     const { app, writes } = await build(['process.read', 'unit.competences.manage'], { stored: [{ code: 'civel', status: 'active', since }] });
-    const refused = await app.inject({ method: 'POST', url: '/unit/competences/familia/import' });
-    expect([refused.statusCode, refused.json().error]).toEqual([409, 'competence_unavailable']);
-    expect(writes()).toEqual([]);
+    for (const code of ['familia', 'fazenda_publica', 'juizado_fazenda', 'infancia']) expect((await app.inject({ method: 'POST', url: `/unit/competences/${code}/import` })).statusCode, code).toBe(200);
+    expect(writes()).toHaveLength(8);
     expect((await app.inject({ method: 'POST', url: '/unit/competences/civel/remove' })).statusCode).toBe(200);
-    expect(writes()).toHaveLength(2);
+    expect(writes()).toHaveLength(10);
     expect((await app.inject({ method: 'POST', url: '/unit/competences/inexistente/import' })).statusCode).toBe(400);
   });
 
