@@ -39,6 +39,8 @@ const columnNames: Record<Column, string> = {
   lastConsulted: 'Última consulta', secrecy: 'Sigilo',
 };
 /** Colunas ligadas por padrão; origem do setor fica no Display (REI-860). */
+/** A situação de quase todo processo. */
+const USUAL_SITUATION: (typeof LAW_PROCESS_UNIT_SITUATIONS)[number] = 'Em andamento';
 const defaultColumns: Column[] = ['sector', 'subjects', 'situation', 'prescription', 'idle', 'secrecy'];
 const allColumns = Object.keys(columnNames) as Column[];
 
@@ -438,7 +440,8 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             { id: 'sectorOrigin', header: 'Origem do setor', className: 'processes-cell-extra', cell: (item) => sectorOriginColumnLabel(item.sector?.origin) },
             { id: 'subjects', header: 'Assuntos', className: 'processes-cell-subjects', cell: (item) => (item.subjects.length > 0 ? item.subjects.join(' · ') : <span className="off-phone">—</span>) },
             { id: 'situation', header: 'Situação', className: 'processes-cell-situation', cell: (item) => (item.situation
-              ? <span className="processes-situation" data-paused={item.situation.text === 'Suspenso' || undefined}>{item.situation.text}</span>
+              // No cartão do celular, a situação comum não aparece: só a exceção informa (Jorge, 31/12/2026).
+              ? <span className={`processes-situation${item.situation.text === USUAL_SITUATION ? ' off-phone' : ''}`} data-paused={item.situation.text === 'Suspenso' || undefined}>{item.situation.text}</span>
               : <><span className="off-phone">—</span><span className="processes-situation on-phone" data-none>Sem situação</span></>) },
             { id: 'prescription', header: 'Prescrição', className: 'processes-cell-prescription', cell: (item) => {
               const tag = prescriptionTag(item.prescription);

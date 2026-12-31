@@ -67,6 +67,22 @@ for (const width of [360, 768]) {
   });
 }
 
+test('no celular, o cartão só diz a situação que foge do comum, e o menu fica na linha do número', async ({ page }) => {
+  await open(page, '/processos/acervo', 390, { ...replies(),
+    'GET /processes': { status: 200, body: { processes: [items[0], { ...items[2]!, situation: { text: 'Suspenso', movement: null, date: null, origin: 'manual' } }], total: 2, page: 1, pageSize: 50 } },
+    'GET /process-sectors': { status: 200, body: { sectors: [{ id: 's1', name: 'Cartório' }, { id: 's2', name: 'Gabinete' }] } } });
+  const cards = page.locator('.processes-table tbody tr');
+  await expect(cards.nth(0).getByText('Em andamento')).toBeHidden();
+  await expect(cards.nth(1).getByText('Suspenso')).toBeVisible();
+  const [number, menu, sector, idleTag] = await Promise.all([cards.nth(0).locator('.processes-row'), cards.nth(0).getByRole('button', { name: /^Ações do processo/ }),
+    cards.nth(0).getByText('Cartório'), cards.nth(0).locator('.double-tag')].map((part) => part.boundingBox()));
+  const middle = (box: typeof number) => box!.y + box!.height / 2;
+  expect(Math.abs(middle(number) - middle(menu))).toBeLessThanOrEqual(6);
+  expect(number!.x + number!.width).toBeLessThanOrEqual(menu!.x);
+  expect(Math.abs(middle(sector) - middle(idleTag))).toBeLessThanOrEqual(2);
+  await page.locator('.processes-table').screenshot({ path: '/tmp/cards-final.png' });
+});
+
 test('o painel conta por faixa e abre a mesma lista no Acervo', async ({ page }) => {
   await open(page, '/processos');
   const card = page.getByRole('region', { name: 'Processos parados' });
