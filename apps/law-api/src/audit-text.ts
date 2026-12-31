@@ -241,6 +241,10 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
       return { topic: 'processes', text: `${who} registrou a prisão de um réu em um processo.`, changes: [] };
     case 'process.custody.updated':
       return { topic: 'processes', text: `${who} alterou os dados da prisão de um réu.`, changes: [] };
+    case 'process.custody.decision_added':
+      return { topic: 'processes', text: `${who} registrou uma decisão na prisão de um réu.`, changes: [] };
+    case 'process.custody.decision_removed':
+      return { topic: 'processes', text: `${who} excluiu uma decisão do histórico da prisão de um réu.`, changes: [] };
     case 'process.custody.ended':
       return { topic: 'processes', text: `${who} registrou o fim da prisão de um réu.`, changes: [] };
     case 'authorization.member.registered':

@@ -12,6 +12,7 @@ import { readAlertLimits } from './alert-limits.js';
 import { processVisibilitySql, type LawRole } from './authorization.js';
 import { chargesByDefendant } from './charge-records.js';
 import { lockPerson } from './custodies.js';
+import { completeEvents, loadCustodyEvents } from './custody-events.js';
 import { retryingDeadlock } from './deadlock-retry.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
@@ -48,7 +49,7 @@ type RecordRow = RowDataPacket & { id: string; listId: string; cnjDigits: string
   fieldValues: unknown; closedOn: string | null; closeReason: string | null };
 type Queryable = Pool | PoolConnection;
 /** O processo vai com o id, para achar as imputações; ele não sai na resposta. */
-type DetaineeRow = Omit<LawControlListDetainee, 'processes'> & { processes: (Omit<LawControlListDetainee['processes'][number], 'charges'> & { processId: string })[] };
+type DetaineeRow = Omit<LawControlListDetainee, 'processes'> & { processes: (Omit<LawControlListDetainee['processes'][number], 'charges' | 'startType' | 'lastDecision'> & { processId: string; custodyId: string | null; reviewBaseOn: string | null })[] };
 const detaineeCharge = ({ title, reference, receivedOn, stage, expectedSentenceOn, sentenceKind, sentenceOn, appliedDays, fineOnly, regime, prescription }: LawCharge): LawDetaineeCharge =>
   ({ title, reference, receivedOn, stage, expectedSentenceOn, sentenceKind, sentenceOn, appliedDays, fineOnly, regime, prescriptionOn: prescription.limitOn });
 type NewRecord = Pick<LawControlListRecordInput, 'personId' | 'baseOn' | 'reason' | 'values'> & { processId: string; origin?: { spaceId: string; taskId: string } };
@@ -248,8 +249,15 @@ export class ControlListService {
     const shown = items.slice((page - 1) * LAW_CONTROL_LIST_PAGE_SIZE, page * LAW_CONTROL_LIST_PAGE_SIZE);
     // Crime e pena só dos que aparecem, e só dos processos que o perfil abre: os demais não chegam a `processes`.
     const charges = shown.length ? await chargesByDefendant(this.pool, session.tenant, { today, limits: await readAlertLimits(this.pool, session.tenant) }) : new Map<string, LawCharge[]>();
-    return { list, total: items.length, page, pageSize: LAW_CONTROL_LIST_PAGE_SIZE, today, items: shown.map((item) => ({ ...item, processes: item.processes.map(({ processId, ...process }) => ({
-      ...process, charges: (charges.get(`${processId}:${item.personId}`) ?? []).map(detaineeCharge) })) })) };
+    const events = await loadCustodyEvents(this.pool, session.tenant, shown.flatMap((item) => item.processes.flatMap((process) => process.custodyId ?? [])));
+    const pathOf = (process: { type: LawCustodyType | null; startedOn: string | null; facility: string | null }, custodyId: string | null, reviewBaseOn: string | null) => {
+      if (!custodyId) return { startType: null, lastDecision: null };
+      const [start, ...later] = completeEvents({ type: process.type!, startedOn: process.startedOn!, reviewBaseOn: reviewBaseOn!, facility: process.facility }, events.get(custodyId) ?? []);
+      const last = later.filter((event) => event.kind !== 'transfer').at(-1);
+      return { startType: start!.type, lastDecision: last ? { kind: last.kind, on: last.on } : null };
+    };
+    return { list, total: items.length, page, pageSize: LAW_CONTROL_LIST_PAGE_SIZE, today, items: shown.map((item) => ({ ...item, processes: item.processes.map(({ processId, custodyId, reviewBaseOn, ...process }) => ({
+      ...process, ...pathOf(process, custodyId, reviewBaseOn), charges: (charges.get(`${processId}:${item.personId}`) ?? []).map(detaineeCharge) })) })) };
   }
 
   async include(session: LawSession, role: LawRole, listId: string, input: LawControlListRecordInput): Promise<LawControlListRecord> {
@@ -480,7 +488,7 @@ export class ControlListService {
       const person = people.get(row.personId) ?? { personId: row.personId, personName: row.personName, birthDate: row.birthDate, detainedSince: null, processes: [], external: [], restrictedActive: false, nextReviewOn: null };
       const nextReviewOn = reviewOf(row);
       since(person, row.startedOn);
-      person.processes.push({ processId: row.processId, cnj: formatCnjNumber(row.cnjDigits), situation: row.type ? 'detained' : 'released', type: row.type, startedOn: row.startedOn, facility: row.facility, nextReviewOn,
+      person.processes.push({ processId: row.processId, custodyId: row.custodyId, reviewBaseOn: row.reviewBaseOn, cnj: formatCnjNumber(row.cnjDigits), situation: row.type ? 'detained' : 'released', type: row.type, startedOn: row.startedOn, facility: row.facility, nextReviewOn,
         reviewTaskId: (row.custodyId && reviews.get(row.custodyId)) || null, reviewBy: reviewBy(nextReviewOn) });
       if (nextReviewOn && (!person.nextReviewOn || nextReviewOn < person.nextReviewOn)) person.nextReviewOn = nextReviewOn;
       people.set(row.personId, person);

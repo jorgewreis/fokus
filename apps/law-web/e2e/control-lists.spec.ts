@@ -12,13 +12,13 @@ const monitoring = {
 };
 const record = { id: 'r1', cnj, personId: 'pe1', personName: 'Fulano Fictício', baseOn: '2026-09-01', nextReviewOn: '2026-11-30', reason: 'Decisão fictícia', values: { f1: 'Cautelar', f2: null }, closedOn: null, closeReason: null, reviewTaskId: 'draft', reviewBy: '2026-11-27' };
 const pageOf = (list: object, items: unknown[]) => ({ list, total: items.length, page: 1, pageSize: 50, today: '2026-12-26', items });
-const none = { nextReviewOn: null, reviewTaskId: null, reviewBy: null, charges: [] };
+const none = { nextReviewOn: null, reviewTaskId: null, reviewBy: null, charges: [], startType: null, lastDecision: null };
 const free = (number: string) => ({ cnj: number, situation: 'released', type: null, startedOn: null, facility: null, ...none });
 const theft = { title: 'Furto qualificado', reference: 'Código Penal, art. 155, § 4º', receivedOn: '2026-10-02', stage: null, expectedSentenceOn: '2027-03-15', sentenceKind: null, sentenceOn: null, appliedDays: null, fineOnly: false, regime: null, prescriptionOn: '2038-10-01' };
 const convicted = { ...theft, title: 'Tráfico de drogas', reference: 'Lei 11.343/2006, art. 33', receivedOn: null, expectedSentenceOn: null, sentenceKind: 'conviction', sentenceOn: '2026-10-20', appliedDays: 2400, regime: 'closed', prescriptionOn: null };
 const detainees = [
   { personId: 'pe1', personName: 'Fulano Fictício', birthDate: '1988-05-10', detainedSince: '2026-09-21', nextReviewOn: '2026-12-20', restrictedActive: false, external: [], processes: [
-    { cnj, situation: 'detained', type: 'preventive', startedOn: '2026-09-21', facility: 'Unidade Fictícia', nextReviewOn: '2026-12-20', reviewTaskId: 'task-custody', reviewBy: '2026-12-18', charges: [theft] }, free(other)] },
+    { cnj, situation: 'detained', type: 'preventive', startedOn: '2026-09-21', facility: 'Unidade Fictícia', nextReviewOn: '2026-12-20', reviewTaskId: 'task-custody', reviewBy: '2026-12-18', charges: [theft], startType: 'flagrante', lastDecision: { kind: 'conversion', on: '2026-09-22' } }, free(other)] },
   { personId: 'pe3', personName: 'Sicrano Fictício', birthDate: null, detainedSince: '2026-10-20', nextReviewOn: null, restrictedActive: false, external: [], processes: [
     { cnj: other, situation: 'detained', type: 'sentence', startedOn: '2026-10-20', facility: null, ...none, charges: [convicted] }] },
   { personId: 'pe2', personName: 'Beltrano Fictício', birthDate: null, detainedSince: '2026-12-01', nextReviewOn: null, restrictedActive: true, external: [{ process: null, court: 'Vara Fictícia', type: 'preventive', startedOn: '2026-12-01', facility: null, checkedOn: '2026-12-10' }], processes: [free(other)] },
@@ -45,7 +45,8 @@ test('mostra o réu preso com prisão, crime, pena e revisão, abre a ficha pelo
   const first = card('Fulano Fictício');
   await expect(first).toContainText('38 anos · preso há 96 dias');
   await expect(first).toContainText('Preventiva');
-  await expect(first).toContainText('desde 21/09/2026, Unidade Fictícia');
+  await expect(first).toContainText('Flagrante, desde 21/09/2026, Unidade Fictícia');
+  await expect(first).toContainText('Conversão em preventiva, em 22/09/2026');
   await expect(first).toContainText('Furto qualificado');
   await expect(first).toContainText('Sentença prevista para 15/03/2027');
   await expect(first).toContainText('Sem sentença');
