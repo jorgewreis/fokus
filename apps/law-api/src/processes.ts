@@ -4,6 +4,7 @@ import { SectorMoveService } from './sector-moves.js';
 import { readAlertLimits } from './alert-limits.js';
 import { unitPrescriptions } from './charge-records.js';
 import { comparePrescriptions, countPrescriptions, prescriptionGroup } from './prescription.js';
+import { waitingExpeditions } from './idle-expeditions.js';
 import { countIdle, countPauses, idleOf, loadMovementTree, matchesIdle, type IdleContext, type IdleEntry } from './idle-processes.js';
 import {
   isValidCnjNumber,
@@ -12,7 +13,7 @@ import {
   LAW_AUTOMATIC_LEGAL_PRIORITY_CODES,
   LAW_LEGAL_PRIORITY_CODES,
   LAW_PROCESS_UNIT_SITUATIONS,
-  type LawIdleFilter,
+  type LawIdleListFilter,
   type LawProcessIdle,
   type LawProcessPrescription,
   type LawPrescriptionFilter,
@@ -579,11 +580,12 @@ function ranked(counts: Map<string | null, number>): LawProcessSummaryCount[] {
 export type ProcessSummaryFilter = { situation?: string; class?: string };
 
 export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filter: ProcessSummaryFilter = {}, idle?: IdleContext,
-  prescriptions?: ReadonlyMap<string, LawProcessPrescription>): LawProcessSummary {
+  prescriptions?: ReadonlyMap<string, LawProcessPrescription>, waiting?: { has(processId: string): boolean }): LawProcessSummary {
   const situations = new Map<string | null, number>();
   const classes = new Map<string | null, number>();
   const idles: ReturnType<typeof processIdle>[] = [];
   const tracked: Array<LawProcessPrescription | null> = [];
+  let waitingIdle = 0;
   let total = 0;
   let withNews = 0;
   let restricted = 0;
@@ -596,7 +598,11 @@ export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filte
     if (filter.situation !== undefined && situation !== filter.situation) continue;
     if (filter.class !== undefined && className !== filter.class) continue;
     total += 1;
-    if (idle) idles.push(processIdle(row, idle));
+    if (idle) {
+      const item = processIdle(row, idle);
+      idles.push(item);
+      if (item.level !== null && row.processId && waiting?.has(row.processId)) waitingIdle += 1;
+    }
     if (prescriptions && row.processId) tracked.push(prescriptions.get(row.processId) ?? null);
     situations.set(situation, (situations.get(situation) ?? 0) + 1);
     classes.set(className, (classes.get(className) ?? 0) + 1);
@@ -612,7 +618,7 @@ export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filte
     recent,
     situations: ranked(situations),
     classes: ranked(classes),
-    ...(idle ? { idle: countIdle(idles), idlePauses: countPauses(idles) } : {}),
+    ...(idle ? { idle: countIdle(idles), idlePauses: countPauses(idles), ...(waiting ? { idleExpeditions: waitingIdle } : {}) } : {}),
     ...(prescriptions ? { prescription: countPrescriptions(tracked) } : {}),
     generatedAt: now.toISOString(),
   };
@@ -646,7 +652,7 @@ export class ProcessListService {
   constructor(private readonly pool: Pool) {}
 
   /** Contagens de todos os processos que o perfil pode ver, sem o limite da lista (REI-700). */
-  async summary(session: LawSession, role: LawRole, now = new Date(), filter: ProcessSummaryFilter = {}): Promise<LawProcessSummary> {
+  async summary(session: LawSession, role: LawRole, now = new Date(), filter: ProcessSummaryFilter = {}, readsExpeditions = false): Promise<LawProcessSummary> {
     const visibility = processVisibilitySql('p', session, role);
     const [rows] = await this.pool.execute<Array<RowDataPacket & SummaryRow>>(`
       SELECT p.process_id AS processId, p.class_name AS className, p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt,
@@ -663,7 +669,8 @@ export class ProcessListService {
     `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values]);
     const context = await idleContext(this.pool, session.tenant, now);
     const idles = new Map(rows.map((row) => [row.processId!, processIdle(row, context)]));
-    return summarizeProcesses(rows, now, filter, context, await unitPrescriptions(this.pool, session.tenant, context, idles));
+    const [prescriptions, waiting] = await Promise.all([unitPrescriptions(this.pool, session.tenant, context, idles), readsExpeditions ? waitingExpeditions(this.pool, session.tenant, context.zone, now) : undefined]);
+    return summarizeProcesses(rows, now, filter, context, prescriptions, waiting);
   }
 
   async list(session: LawSession, role: LawRole, options: {
@@ -675,7 +682,9 @@ export class ProcessListService {
     /** Origem da movimentação de setor atual (REI-860): manual, modelo, DataJud ou sem movimento. */
     sectorOrigin?: 'manual' | 'model' | 'datajud' | 'none';
     /** Processos parados: o mesmo critério das contagens do painel. */
-    idle?: LawIdleFilter;
+    idle?: LawIdleListFilter;
+    /** O perfil lê expedições: cada processo parado diz se tem uma em espera. */
+    readsExpeditions?: boolean;
     /** Prescrição da imputação em pior situação, também como no painel. */
     prescription?: LawPrescriptionFilter;
   }): Promise<LawProcessList> {
@@ -774,6 +783,10 @@ export class ProcessListService {
     `, values);
     const context = await idleContext(this.pool, session.tenant);
     const idles = new Map(rows.map((row) => [row.processId, processIdle(row, context)]));
+    if (options.readsExpeditions && [...idles.values()].some((idle) => idle.level !== null)) {
+      const waiting = await waitingExpeditions(this.pool, session.tenant, context.zone, new Date());
+      for (const [processId, idle] of idles) if (idle.level !== null) idle.expedition = waiting.get(processId) ?? null;
+    }
     const prescriptions = await unitPrescriptions(this.pool, session.tenant, context, idles);
     let picked: ListRow[] = rows;
     // Com o filtro de parados, a lista vira fila: o que espera há mais tempo vem primeiro. Com o de prescrição, o prazo mais próximo.

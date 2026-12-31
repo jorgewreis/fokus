@@ -6,7 +6,7 @@ import { registerJudicialActRoute } from './idle-processes.js';
 import { registerIdleReportRoute } from './idle-report.js';
 import { registerSectorMoveRoutes } from './sector-moves.js';
 import { registerProcessPeopleRoutes } from './process-people.js';
-import { isValidCnjNumber, isLawProcessRegistration, isLawProcessUpdate, LAW_IDLE_FILTERS, LAW_PRESCRIPTION_FILTERS, LAW_LEGAL_PRIORITY_CODES, lawConsultationHealthSchema, lawProcessDailySeriesSchema, lawProcessDefendantRegistrationSchema, lawProcessDefendantSchema, lawProcessHistorySchema, lawProcessListSchema, lawProcessSummarySchema, LAW_PROCESS_UNIT_SITUATIONS, lawProcessSituationInputSchema, lawProcessRegistrationSchema, lawProcessUpdateSchema, lawProcessSchema, type LawIdleFilter, type LawPrescriptionFilter, type LawLegalPriorityCode, type LawProcessDefendantRegistration, type LawProcessRegistration, type LawProcessUpdate } from '@fokus/contracts';
+import { isValidCnjNumber, isLawProcessRegistration, isLawProcessUpdate, LAW_IDLE_LIST_FILTERS, LAW_PRESCRIPTION_FILTERS, LAW_LEGAL_PRIORITY_CODES, lawConsultationHealthSchema, lawProcessDailySeriesSchema, lawProcessDefendantRegistrationSchema, lawProcessDefendantSchema, lawProcessHistorySchema, lawProcessListSchema, lawProcessSummarySchema, LAW_PROCESS_UNIT_SITUATIONS, lawProcessSituationInputSchema, lawProcessRegistrationSchema, lawProcessUpdateSchema, lawProcessSchema, type LawIdleListFilter, type LawPrescriptionFilter, type LawLegalPriorityCode, type LawProcessDefendantRegistration, type LawProcessRegistration, type LawProcessUpdate } from '@fokus/contracts';
 import type { CnjTableService } from './cnj-tables.js';
 import type { CourtConsultationService, CourtQueueStatus } from './court-consultations.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
@@ -116,7 +116,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
   app.get<{ Querystring: {
     q?: string; limit?: number; page?: number; sector?: string; class?: string; priority?: LawLegalPriorityCode;
     hasNews?: boolean; restricted?: boolean; situation?: string;
-    sectorOrigin?: 'manual' | 'model' | 'datajud' | 'none'; idle?: LawIdleFilter; prescription?: LawPrescriptionFilter;
+    sectorOrigin?: 'manual' | 'model' | 'datajud' | 'none'; idle?: LawIdleListFilter; prescription?: LawPrescriptionFilter;
   } }>('/processes', {
     schema: {
       querystring: { type: 'object', additionalProperties: false, properties: {
@@ -129,7 +129,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
         // Origem da movimentação de setor atual (REI-860).
         sectorOrigin: { type: 'string', enum: ['manual', 'model', 'datajud', 'none'] },
         // Processos parados (28/12/2026): faixa do alerta, pausados ou sem informação.
-        idle: { type: 'string', enum: [...LAW_IDLE_FILTERS] },
+        idle: { type: 'string', enum: [...LAW_IDLE_LIST_FILTERS] },
         // Prescrição (28/12/2026): situação ou risco da imputação em pior situação.
         prescription: { type: 'string', enum: [...LAW_PRESCRIPTION_FILTERS] },
         limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
@@ -142,6 +142,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
   }, async (request) => {
     const { session, authorization } = lawContext(request);
     return lists.list(session, authorization.role, {
+      readsExpeditions: hasLawPermission(authorization, 'work.read'),
       query: request.query.q, limit: request.query.limit ?? 50, page: request.query.page ?? 1, sector: request.query.sector,
       className: request.query.class, priority: request.query.priority,
       ...(request.query.hasNews === true ? { hasNews: true } : {}),
@@ -164,7 +165,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
     const { situation, class: className } = request.query;
     return lists.summary(session, authorization.role, new Date(), {
       ...(situation !== undefined && { situation }), ...(className !== undefined && { class: className }),
-    });
+    }, hasLawPermission(authorization, 'work.read'));
   });
 
   // Série por dia do painel do Início (REI-895): processos ativos, prazos em 5 dias e andamentos do DataJud.

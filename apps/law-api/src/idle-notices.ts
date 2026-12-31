@@ -3,6 +3,7 @@ import type { LawAlertLimits, LawIdleFilter } from '@fokus/contracts';
 import type { AuthorizationService } from './authorization.js';
 import { hasLawPermission } from './authorization.js';
 import { emit } from './domain-events.js';
+import { waitingExpeditions } from './idle-expeditions.js';
 import { countIdle } from './idle-processes.js';
 import { unitIdles } from './processes.js';
 import { membersAbleTo } from './system-notices.js';
@@ -18,17 +19,18 @@ export function weekOf(day: string): string {
 }
 
 /** Uma frase com as contagens. "Mais de" soma as faixas seguintes, como no painel. */
-export function idleSummaryTitle(counts: Record<LawIdleFilter, number>, limits: LawAlertLimits): string {
+export function idleSummaryTitle(counts: Record<LawIdleFilter, number>, limits: LawAlertLimits, waiting: number): string {
   const parts = [`${counts.attention} há mais de ${limits.idle_attention} dias`, counts.near > 0 ? `${counts.near} perto de ${limits.idle_over}` : null,
     counts.over > 0 ? `${counts.over} há mais de ${limits.idle_over}` : null, counts.official > 0 ? `${counts.official} há mais de ${limits.idle_official}` : null].filter((part): part is string => part !== null);
   const list = parts.length === 1 ? parts[0]! : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)!}`;
-  return `Processos sem ato do juiz: ${list}. Veja a relação.`;
+  const expeditions = waiting === 0 ? 'Nenhum tem expedição em espera.' : waiting === 1 ? '1 deles tem expedição em espera.' : `${waiting} deles têm expedição em espera.`;
+  return `Processos sem ato do juiz: ${list}. ${expeditions}`;
 }
 
 /**
  * Avisos de processos parados (Jorge, 28/12/2026), a quem define os prazos dos alertas: chefia e magistrada. Uma vez por dia, no fuso da unidade.
  * Sai um aviso por processo quando ele passa do limite e do prazo de referência, e um resumo por semana com as contagens. Os canais, como o
- * e-mail, seguem a preferência de cada pessoa. O título não leva nome nem número, e o aviso de processo só chega a quem o lê.
+ * e-mail, seguem a preferência de cada pessoa. Os dois dizem se há expedição em espera, sem o nome dela. O título não leva nome nem número, e o aviso de processo só chega a quem o lê.
  */
 export class IdleNotifier {
   constructor(private readonly pool: Pool, private readonly authorization: AuthorizationService) {}
@@ -50,16 +52,18 @@ export class IdleNotifier {
     const recipients = await membersAbleTo(this.pool, this.authorization, unit, (snapshot) => hasLawPermission(snapshot, 'process.alerts.manage') && hasLawPermission(snapshot, 'process.read'));
     if (recipients.length === 0) return 0;
     const base = { ...unit, type: 'idle_process' as const, recipients };
+    const waiting = await waitingExpeditions(this.pool, unit, context.zone, now);
     let created = 0;
     for (const { processId, cnj, idle } of items) {
       if (idle.state !== 'counted' || idle.days === null || idle.mark === null || (idle.level !== 'over' && idle.level !== 'official')) continue;
       const past = idle.days - idle.mark;
       if (past < 1 || past > CROSSING_WINDOW) continue;
       created += await emit(this.pool, { ...base, processId, link: `/processos/${cnj}`, dedupeKey: `idle:${processId}:${idle.level}:${idle.since}`,
-        title: `Um processo passou de ${idle.mark} dias sem despacho, decisão ou sentença.` });
+        title: `Um processo passou de ${idle.mark} dias sem despacho, decisão ou sentença. ${waiting.has(processId) ? 'Há' : 'Não há'} expedição em espera.` });
     }
     // O resumo vale para a semana: se a rotina falhar na segunda, sai no primeiro dia em que rodar.
-    created += await emit(this.pool, { ...base, link: '/processos/acervo?parado=attention', dedupeKey: `idle-summary:${weekOf(context.today)}`, title: idleSummaryTitle(counts, context.limits) });
+    created += await emit(this.pool, { ...base, link: '/processos/acervo?parado=attention', dedupeKey: `idle-summary:${weekOf(context.today)}`, 
+      title: idleSummaryTitle(counts, context.limits, items.filter((item) => item.idle.level !== null && waiting.has(item.processId)).length) });
     return created;
   }
 }

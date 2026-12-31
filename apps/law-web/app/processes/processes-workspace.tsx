@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Checkbox, DataTable, Icon, LoadingState, PageShell, StateCard } from '@fokus/ui';
-import { LAW_IDLE_FILTERS, LAW_LEGAL_PRIORITY_CODES, LAW_PRESCRIPTION_FILTERS, LAW_PROCESS_UNIT_SITUATIONS, type LawAlertLimitsView, type LawIdleFilter, type LawLegalPriorityCode, type LawPrescriptionFilter, type LawProcess, type LawProcessList, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
+import { LAW_IDLE_LIST_FILTERS, LAW_LEGAL_PRIORITY_CODES, LAW_PRESCRIPTION_FILTERS, LAW_PROCESS_UNIT_SITUATIONS, type LawAlertLimitsView, type LawIdleListFilter, type LawLegalPriorityCode, type LawPrescriptionFilter, type LawProcess, type LawProcessList, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSoughtText } from '../sought-text';
@@ -12,6 +12,7 @@ import { AnimatePresence } from 'motion/react';
 import dynamic from 'next/dynamic';
 import { lawSend } from '../../lib/law-api';
 import { invalidateLaw, lawQuery } from '../../lib/law-query';
+import { tipProps } from '../hint-layer';
 import { ActionMenu } from '../tasks/action-menu';
 import { useLawSession } from '../session-context';
 import { legalPriorityLabels } from '../tasks/format';
@@ -26,7 +27,7 @@ import {
   sectorOriginNoteLabels,
 } from './sector-origin';
 import { DoubleTag } from './double-tag';
-import { idleFilterLabels, idleOrigin, idleTag, idleText } from './idle-model';
+import { idleFilterLabels, idleOrigin, idleTag, idleText, waitingText } from './idle-model';
 import { PRESCRIPTION_FILTER_LABELS, prescriptionTag, prescriptionTip } from './prescription-model';
 import { FilterSelect, type AcervoFilter } from './filter-select';
 import './processes-workspace.css';
@@ -103,6 +104,7 @@ function NewMark() {
 function ProcessList({ canCreate }: { canCreate: boolean }) {
   const { authorization } = useLawSession();
   const canManageInclusions = Boolean(authorization?.permissions.includes('process.inclusions.manage'));
+  const readsExpeditions = Boolean(authorization?.permissions.includes('work.read'));
   const params = useSearchParams();
   const router = useRouter();
   const registeredCnj = params.get('cadastrado');
@@ -131,7 +133,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const prescriptionParam = params.get('prescricao');
   const prescriptionFilter = (LAW_PRESCRIPTION_FILTERS as readonly string[]).includes(prescriptionParam ?? '') ? prescriptionParam as LawPrescriptionFilter : null;
   const idleParam = params.get('parado');
-  const idleFilter = (LAW_IDLE_FILTERS as readonly string[]).includes(idleParam ?? '') ? idleParam as LawIdleFilter : null;
+  const idleFilter = (LAW_IDLE_LIST_FILTERS as readonly string[]).includes(idleParam ?? '') ? idleParam as LawIdleListFilter : null;
   // Origem da movimentação de setor (REI-860).
   const sectorOriginParam = params.get('origemSetor');
   const sectorOriginFilter = isSectorOriginFilter(sectorOriginParam) ? sectorOriginParam : null;
@@ -283,7 +285,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     { param: 'situacao', label: 'Situação', by: 'situação', all: 'Todas as situações', value: situationOk ? situationFilter : null,
       options: [{ value: 'none', label: 'Sem situação' }, ...named(LAW_PROCESS_UNIT_SITUATIONS)] },
     { param: 'parado', label: 'Parado', by: 'tempo sem ato do juiz', all: 'Com ou sem ato recente', value: idleFilter,
-      options: LAW_IDLE_FILTERS.map((level) => ({ value: level, label: idleLabels[level] })) },
+      options: LAW_IDLE_LIST_FILTERS.filter((level) => level !== 'forgotten' || readsExpeditions || idleFilter === 'forgotten').map((level) => ({ value: level, label: idleLabels[level] })) },
     { param: 'prescricao', label: 'Prescrição', by: 'prescrição', all: 'Com ou sem risco de prescrição', value: prescriptionFilter,
       options: LAW_PRESCRIPTION_FILTERS.map((level) => ({ value: level, label: PRESCRIPTION_FILTER_LABELS[level] })) },
     { param: 'setor', label: 'Setor', by: 'setor', all: 'Todos os setores', value: sectorFilter, options: targets.map(({ id, name }) => ({ value: id, label: name })) },
@@ -449,7 +451,11 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             { id: 'idle', header: 'Último ato do juiz', className: 'processes-cell-idle', cell: (item) => {
               const tag = idleTag(item.idle);
               // No computador, o título da coluna já diz do que se trata; no celular não há título.
-              if (tag) return <DoubleTag tone={tag.tone} fact={<><span className="on-phone">Parado há </span>{tag.count}</>} mark={tag.mark} tip={idleOrigin(item.idle!)} />;
+              const waiting = waitingText(item.idle);
+              if (tag) return <>
+                <DoubleTag tone={tag.tone} fact={<><span className="on-phone">Parado há </span>{tag.count}</>} mark={tag.mark} tip={idleOrigin(item.idle!)} />
+                {waiting && !waiting.none && <span className="processes-waiting" {...tipProps(waiting.full)}>{waiting.short}</span>}
+              </>;
               return <span className="off-phone processes-idle">{item.idle ? idleText(item.idle) : '—'}</span>;
             } },
             { id: 'lastConsulted', header: 'Última consulta', className: 'processes-date processes-cell-extra', cell: (item) => (item.lastConsultedAt && item.lastConsultedSource ? shortDate(item.lastConsultedAt) : '—') },

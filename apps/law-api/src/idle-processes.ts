@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { LawSession } from '@fokus/auth';
-import { LAW_IDLE_FILTERS, LAW_IDLE_PAUSES, LAW_JUDICIAL_ACT_LABELS, lawJudicialActInputSchema, type LawAlertLimits, type LawIdleFilter, type LawIdlePause, type LawJudicialActInput, type LawJudicialActKind,
+import { LAW_IDLE_FILTERS, LAW_IDLE_PAUSES, LAW_JUDICIAL_ACT_LABELS, lawJudicialActInputSchema, type LawAlertLimits, type LawIdleFilter, type LawIdleListFilter, type LawIdlePause, type LawJudicialActInput, type LawJudicialActKind,
   type LawProcessIdle } from '@fokus/contracts';
 import { recordAudit } from './audit-log.js';
 import type { LawRole } from './authorization.js';
@@ -120,7 +120,9 @@ const CUMULATIVE: Readonly<Record<'attention' | 'over' | 'official', readonly st
   attention: ['attention', 'near', 'over', 'official'], over: ['over', 'official'], official: ['official'],
 };
 /** O mesmo critério no filtro do Acervo e nas contagens do painel. */
-export function matchesIdle(idle: LawProcessIdle, filter: LawIdleFilter): boolean {
+export function matchesIdle(idle: LawProcessIdle, filter: LawIdleListFilter): boolean {
+  // Sem saber das expedições (perfil que não as lê), vale a lista inteira dos parados: esconder um deles seria pior.
+  if (filter === 'forgotten') return idle.level !== null && !idle.expedition;
   if (filter === 'paused' || filter === 'unknown') return idle.state === filter;
   if (idle.level === null) return false;
   return filter === 'near' ? idle.level === 'near' : CUMULATIVE[filter].includes(idle.level);

@@ -11,7 +11,8 @@ const item = (n: number, idleOf: object) => ({
 });
 const items = [
   item(1, { days: 72, since: '2026-10-17', level: 'attention', mark: 60, next: 100 }), item(2, { days: 94, since: '2026-09-25', level: 'near', mark: 100, next: 100 }),
-  item(3, { days: 108, since: '2026-09-11', level: 'over', mark: 100, next: 120, movementOn: '2026-12-25', movementDays: 3 }), item(4, { days: 131, since: '2026-08-19', level: 'official', mark: 120, basis: 'first_movement', act: null }),
+  item(3, { days: 108, since: '2026-09-11', level: 'over', mark: 100, next: 120, movementOn: '2026-12-25', movementDays: 3,
+    expedition: { title: 'Carta precatória', since: '2026-11-12', days: 46, overdue: true, others: 1 } }), item(4, { expedition: null,  days: 131, since: '2026-08-19', level: 'official', mark: 120, basis: 'first_movement', act: null }),
   item(5, {}), item(6, { state: 'paused', pause: 'suspended' }), item(7, { state: 'unknown', days: null, since: null, act: null, basis: null }),
 ];
 const last = items[6]!.cnj;
@@ -83,6 +84,26 @@ test('no celular, o cartão só diz a situação que foge do comum, e o menu fic
   await page.locator('.processes-table').screenshot({ path: '/tmp/cards-final.png' });
 });
 
+test('a lista diz só quando há expedição em espera, e o filtro mostra os esquecidos', async ({ page }) => {
+  const reader = { ...replies(), 'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'work.read'] } } };
+  const calls = await open(page, '/processos/acervo', 390, reader);
+  await expect(page.locator('.processes-waiting')).toHaveText(['Expedição em espera há 46 dias']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.locator('.processes-table').screenshot({ path: test.info().outputPath('parado-celular.png') });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole('combobox', { name: 'Filtrar por tempo sem ato do juiz' }).selectOption({ label: 'Sem expedição em espera' });
+  await expect(page).toHaveURL(/parado=forgotten/);
+  await expect.poll(() => calls.some((call) => call.query.includes('idle=forgotten'))).toBe(true);
+});
+
+test('o painel separa os parados com expedição em espera dos esquecidos', async ({ page }) => {
+  const answers = replies(); const summary = answers['GET /processes/summary'] as { status: number; body: object };
+  await open(page, '/processos', 1280, { ...answers, 'GET /processes/summary': { status: 200, body: { ...summary.body, idleExpeditions: 1 } } });
+  const card = page.getByRole('region', { name: 'Processos parados' });
+  await expect(card).toContainText('Dos 4 acima do primeiro alerta, 1 com expedição em espera e 3 sem nenhuma.');
+  await expect(card.getByRole('link', { name: '3 sem nenhuma' })).toHaveAttribute('href', '/processos/acervo?parado=forgotten');
+});
+
 test('o painel conta por faixa e abre a mesma lista no Acervo', async ({ page }) => {
   await open(page, '/processos');
   const card = page.getByRole('region', { name: 'Processos parados' });
@@ -101,7 +122,16 @@ test('a ficha do processo parado mostra o último andamento e abre a expedição
     [`GET /processes/${third}`]: { status: 200, body: { id: 'p3', cnj: third, className: null, confidentialityLevel: 0, legalPriorities: [], lockedLegalPriorities: [], subjects: [], subjectCodes: [] } } });
   const sheet = page.getByRole('region', { name: 'Cadastro' });
   await expect(sheet).toContainText('Último andamento em 25/12/2026, há 3 dias.');
-  await expect(sheet.getByRole('link', { name: 'Abrir expedição para este processo' })).toHaveAttribute('href', `/expedicoes/tarefas?nova=expedicao&processo=${third}`);
+  await expect(sheet).toContainText('Expedição em espera: Carta precatória, aberta em 12/11/2026, com prazo vencido, e mais 1.');
+  await expect(sheet.getByRole('link', { name: 'Ver as expedições do processo' })).toHaveAttribute('href', `/expedicoes/tarefas?espaco=todos&visao=expedicoes&q=${third}`);
+  await expect(sheet.getByRole('link', { name: 'Abrir expedição para este processo' })).toHaveCount(0);
+  const fourth = items[3]!.cnj;
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await open(page, `/processos/acervo?cnj=${fourth}`, 1280, { ...replies(),
+    'GET /auth/authorization': { status: 200, body: { ...authorization, permissions: [...authorization.permissions, 'process.read', 'process.create', 'work.read', 'work.create'] } },
+    [`GET /processes/${fourth}`]: { status: 200, body: { id: 'p4', cnj: fourth, className: null, confidentialityLevel: 0, legalPriorities: [], lockedLegalPriorities: [], subjects: [], subjectCodes: [] } } });
+  await expect(sheet).toContainText('Nenhuma expedição em espera neste processo.');
+  await expect(sheet.getByRole('link', { name: 'Abrir expedição para este processo' })).toHaveAttribute('href', `/expedicoes/tarefas?nova=expedicao&processo=${fourth}`);
 });
 
 test('a ficha explica a contagem e registra o ato que o DataJud não informou', async ({ page }) => {

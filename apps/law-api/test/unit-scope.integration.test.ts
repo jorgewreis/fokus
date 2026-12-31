@@ -171,11 +171,15 @@ integration('unit-wide scope and unit time zone in isolated MySQL', { timeout: 6
 
   it('keeps one theme per person across the units of the organization, with the latest choice winning (REI-888)', async () => {
     const listing = new WorkListingService(pool, () => NOW);
+    // A última escolha é a de `updated_at` maior, com precisão de milissegundo: sem a pausa, duas gravações seguidas podem empatar.
+    const nextMoment = () => new Promise((resolve) => { setTimeout(resolve, 5); });
     expect(await listing.readTheme(serverA)).toEqual({ choice: null });
     await listing.saveTheme(serverA, 'dark');
     expect(await listing.readTheme(serverB)).toEqual({ choice: 'dark' });
+    await nextMoment();
     await listing.saveTheme(serverB, 'light');
     expect(await listing.readTheme(serverA)).toEqual({ choice: 'light' });
+    await nextMoment();
     await listing.saveTheme(serverA, 'dark');
     expect(await listing.readTheme(serverB)).toEqual({ choice: 'dark' });
     expect(await listing.readTheme(leadA)).toEqual({ choice: null });

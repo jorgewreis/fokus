@@ -345,6 +345,8 @@ export const lawJudicialActInputSchema = {
 export const LAW_IDLE_LEVELS = Object.freeze(['attention', 'near', 'over', 'official']);
 /** Filtro do Acervo. `attention`, `over` e `official` somam as faixas mais graves; `near` é só a faixa perto do limite. */
 export const LAW_IDLE_FILTERS = Object.freeze([...LAW_IDLE_LEVELS, 'paused', 'unknown']);
+/** Os filtros da lista: além das faixas, o que passou do primeiro alerta e não tem expedição em espera (Jorge, 31/12/2026). */
+export const LAW_IDLE_LIST_FILTERS = Object.freeze([...LAW_IDLE_FILTERS, 'forgotten']);
 export const lawProcessIdleSchema = {
   type: 'object', additionalProperties: false, required: ['state', 'days', 'since', 'act', 'basis', 'level', 'mark', 'pause', 'movementOn', 'movementDays'],
   properties: {
@@ -364,6 +366,17 @@ export const lawProcessIdleSchema = {
     /** Último andamento de qualquer tipo no DataJud, e há quantos dias: mostra se o processo anda mesmo sem ato do juiz. */
     movementOn: { type: ['string', 'null'], format: 'date' },
     movementDays: { type: ['integer', 'null'], minimum: 0 },
+    /** Expedição em espera: a que está aberta há mais tempo. Nulo quando não há; ausente para quem não lê expedições. */
+    expedition: { anyOf: [{ type: 'null' }, {
+      type: 'object', additionalProperties: false, required: ['title', 'since', 'days', 'overdue', 'others'],
+      properties: {
+        title: { type: 'string', maxLength: 500 }, since: { type: 'string', format: 'date' }, days: { type: 'integer', minimum: 0 },
+        /** Alguma tarefa aberta dela já passou do prazo. */
+        overdue: { type: 'boolean' },
+        /** Quantas outras o processo tem abertas. */
+        others: { type: 'integer', minimum: 0 },
+      },
+    }] },
   },
 };
 /** Motivos da pausa, na ordem em que aparecem. */
@@ -649,6 +662,8 @@ export const lawProcessSummarySchema = {
     /** Os pausados, pelo motivo. */
     idlePauses: { type: 'object', additionalProperties: false, required: LAW_IDLE_PAUSES,
       properties: Object.fromEntries(LAW_IDLE_PAUSES.map((pause) => [pause, { type: 'integer', minimum: 0 }])) },
+    /** Dos contados em `idle.attention`, quantos têm expedição em espera. Ausente para quem não lê expedições. */
+    idleExpeditions: { type: 'integer', minimum: 0 },
     /** Prescrição: cada processo conta uma vez, pela imputação em pior situação. */
     prescription: { type: 'object', additionalProperties: false, required: LAW_PRESCRIPTION_FILTERS,
       properties: Object.fromEntries(LAW_PRESCRIPTION_FILTERS.map((level) => [level, { type: 'integer', minimum: 0 }])) },
