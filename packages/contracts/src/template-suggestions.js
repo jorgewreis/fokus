@@ -218,7 +218,7 @@ const smallClaims = [
     [['Certificar diligências', 2], ['Fazer conclusão', 2], ['Intimar da sentença', 5], ['Devolver documentos ao autor', 5], ['Expedir certidão de crédito', 5, OPTIONAL], ['Arquivar', 2]]),
 ];
 
-/** Prazos em dias úteis (CPC, art. 219). A Fazenda, o Ministério Público e a Defensoria têm o dobro (arts. 180, 183 e 186), que o sistema ainda não conta sozinho. */
+/** Prazos em dias úteis (CPC, art. 219). A Defensoria tem o dobro (art. 186), contado no prazo marcado como da defesa. O da Fazenda e o do Ministério Público (arts. 180 e 183) ainda não são dobrados sozinhos. */
 const civil = [
   suggested('urgent', CIVIL, 'civel_tutela', 'Cumprimento de tutela de urgência',
     'O autor fornece os meios para a citação em 5 dias (CPC, art. 302, II). Na tutela antecipada antecedente, ele adita a inicial em 15 dias (art. 303, § 1º, I); na cautelar antecedente, o réu contesta em 5 dias, e o pedido principal vem em 30 dias da efetivação (arts. 306 e 308).',

@@ -107,6 +107,8 @@ export interface LawTaskModelInput {
   name: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
   /** Como o prazo máximo é contado (REI-841). Padrão CPP_798. */
   deadlineRule?: LawTaskDeadlineRule;
+  /** Prazo da defesa: conta em dobro no processo com Defensor público (CPC, art. 186; LC 80/1994, art. 128, I). */
+  defenseTerm?: boolean;
   overdueDaysPerLevel?: number; rules: readonly LawTaskModelRule[]; stages?: readonly LawTaskModelStage[];
 }
 export type LawTaskModelStageNotify = 'assignee' | 'lead' | 'both' | 'nobody';
@@ -118,7 +120,7 @@ export interface LawTaskModelStage {
 }
 export interface LawTaskModelVersion {
   number: number; publishedAt: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
-  deadlineRule: LawTaskDeadlineRule; numberTypeId?: string | null; sectorId?: string | null; isSignature?: boolean; controlListId?: string | null;
+  deadlineRule: LawTaskDeadlineRule; defenseTerm?: boolean; numberTypeId?: string | null; sectorId?: string | null; isSignature?: boolean; controlListId?: string | null;
   overdueDaysPerLevel: number; rules: readonly (LawTaskModelRule & { position: number })[];
   stages: readonly (LawTaskModelStage & { position: number; nature: LawTaskModelStageNature; transitions: readonly number[] })[];
 }
@@ -191,7 +193,7 @@ export interface LawExpeditionTemplate {
     number: number;
     publishedAt: string;
     /** Na versão atual, nome, prazo e contagem são os que o modelo de tarefa tem agora. */
-    tasks: readonly (Omit<LawExpeditionTemplateTaskInput, 'conditions'> & { position: number; deadlineRule?: LawTaskDeadlineRule; conditions?: readonly LawExpeditionCondition[] })[];
+    tasks: readonly (Omit<LawExpeditionTemplateTaskInput, 'conditions'> & { position: number; deadlineRule?: LawTaskDeadlineRule; defenseTerm?: boolean; conditions?: readonly LawExpeditionCondition[] })[];
     questions?: readonly LawTemplateQuestion[];
     minimumPriority?: LawTaskPriority;
     overdueDaysPerLevel?: number;
@@ -1007,6 +1009,8 @@ export interface LawTaskListRow {
   dueStatus: LawTaskDueStatus;
   /** Calendar days in the unit's time zone until the due date; negative when past. */
   daysUntilDue: number | null;
+  /** Prazo da defesa contado em dobro, porque a Defensoria Pública atua no processo. */
+  doubledTerm?: true;
   priority: ExpeditionPriority;
   legalPriorities: readonly LawLegalPriorityCode[];
   confidentialityLevel: WorkItemConfidentialityLevel;

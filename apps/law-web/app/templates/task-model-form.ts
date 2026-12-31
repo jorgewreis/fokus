@@ -14,6 +14,8 @@ export interface ModelDraft {
   performer: Performer; isSignature: boolean;
   /** Como o prazo máximo é contado (REI-841). Ausente vale dias corridos (CPP_798); o modelo novo nasce com a contagem da competência do processo. */
   deadlineRule?: LawTaskDeadlineRule;
+  /** Prazo da defesa: em dobro no processo com Defensor público. */
+  defenseTerm?: boolean;
   /** Tipo de documento que a tarefa numera ao ser concluída. */
   numberTypeId?: string;
   /** Lista de controle que a conclusão alimenta. */
@@ -33,6 +35,7 @@ export const draftFromVersion = (name: string, version: LawTaskModelVersion): Mo
   name, points: String(version.points), minimumPriority: version.minimumPriority, maximumDays: String(version.maximumDays),
   overdueDaysPerLevel: String(version.overdueDaysPerLevel), performer: performerOf(version) ?? noPerformer, isSignature: Boolean(version.isSignature),
   ...(version.deadlineRule && version.deadlineRule !== 'CPP_798' ? { deadlineRule: version.deadlineRule } : {}),
+  ...(version.defenseTerm ? { defenseTerm: true } : {}),
   ...(version.numberTypeId ? { numberTypeId: version.numberTypeId } : {}),
   ...(version.controlListId ? { controlListId: version.controlListId } : {}),
 });
@@ -62,6 +65,7 @@ export function inputFromDraft(draft: ModelDraft): LawTaskModelInput {
     name: draft.name.trim(), points: Number(draft.points), minimumPriority: draft.minimumPriority,
     maximumDays: Number(draft.maximumDays), overdueDaysPerLevel: Number(draft.overdueDaysPerLevel), isSignature: draft.isSignature,
     ...(draft.deadlineRule ? { deadlineRule: draft.deadlineRule } : {}),
+    ...(draft.defenseTerm ? { defenseTerm: true } : {}),
     ...(draft.numberTypeId ? { numberTypeId: draft.numberTypeId } : {}),
     ...(draft.controlListId ? { controlListId: draft.controlListId } : {}),
     ...performerInput(draft.performer),
@@ -77,3 +81,7 @@ export function describeRule(rule: LawTaskModelRule, memberName: (subject: strin
     maxOpenTasks === undefined ? '' : `até ${maxOpenTasks} tarefas abertas`].filter(Boolean);
   return when.length ? `${who} (${when.join(', ')})` : who;
 }
+
+/** Nomes comuns de tarefa em que se espera a defesa: a marca já vem ligada no cadastro, e quem cadastra pode tirá-la. */
+export const looksLikeDefenseTerm = (name: string): boolean =>
+  /^aguardar (a |o )?(resposta|contesta|defesa|alega|contrarraz|embargos|rol de testemunhas|manifesta[çc][ãa]o d[ao] (defesa|r[ée]u)|prazo d[eo] (recurso|apela|agravo|embargos))/i.test(name.trim());
