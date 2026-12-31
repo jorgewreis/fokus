@@ -1,0 +1,48 @@
+/* Processos ligados: a linha na aba Dados e as janelas de trazer dados e de desmembrar. Carrega com o bloco, fora do CSS inicial da ficha. */
+.pl-block { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid var(--pd-line); }
+.pl-block h3 { margin: 0; font-size: 14px; }
+.pl-label { margin: 0; color: var(--law-ink-soft); font-size: 12px; font-weight: 600; }
+.pl-cnj { font-family: var(--law-font-mono); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.pl-line, .pl-support { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.pl-line li, .pl-support li { display: grid; justify-items: start; gap: 2px; min-width: 0; font-size: 13px; }
+.pl-line li { position: relative; padding-left: 24px; }
+.pl-line li::before { position: absolute; top: 4px; left: 2px; box-sizing: border-box; width: 12px; height: 12px; border: 2.5px solid var(--law-primary); border-radius: 50%; background: var(--law-surface); content: ''; }
+.pl-line li[data-current]::before { background: var(--law-primary); }
+.pl-line li:not(:last-child)::after { position: absolute; top: 18px; bottom: -16px; left: 7px; width: 2px; background: var(--law-border); content: ''; }
+.pl-line small, .pl-support small, .pl-check small, .pl-defendant > small, .pl-picker small { color: var(--law-ink-soft); font-size: 12.5px; line-height: 18px; }
+.pl-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; width: 100%; }
+.pl-top strong { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.process-scope .pl-top .pd-chip { flex: none; }
+.pl-foot { display: flex; flex-wrap: wrap; gap: 2px 10px; }
+.pl-foot button { padding: 0; border: 0; background: none; color: var(--law-primary); font: inherit; text-decoration: underline; cursor: pointer; }
+.pl-suggestion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0; padding: 10px 12px; border-radius: var(--law-radius-md); background: var(--law-primary-pale); font-size: 13px; }
+.pl-suggestion > span { flex: 1 1 200px; min-width: 0; }
+.pl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.pl-form fieldset { display: grid; gap: 2px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.pl-form legend { margin-bottom: 4px; padding: 0; font-size: 13px; font-weight: 600; }
+.pl-form input[type='date'], .pl-form select { width: 100%; }
+.process-scope .pd-modal-form .pl-check { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 10px; align-items: start; padding: 8px 0; border-top: 1px solid var(--pd-line); color: var(--law-ink); font-size: 13px; font-weight: 400; cursor: pointer; }
+.pl-check input { width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--law-primary); }
+.pl-check > span { display: grid; min-width: 0; }
+.pl-check strong, .pl-defendant > strong { font-weight: 600; overflow-wrap: anywhere; }
+.pl-check b { color: var(--law-ink); font-weight: 600; }
+.pl-check:has(input:disabled) { cursor: default; }
+.pl-defendant { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--pd-line); font-size: 13px; }
+.pl-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 4px; }
+.process-scope .pd-modal-form .pl-side label { position: relative; display: block; cursor: pointer; }
+.pl-side input[type='radio']:not(#_) { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.pl-side span { display: grid; place-items: center; min-height: 40px; padding: 4px 8px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); color: var(--law-ink-soft); text-align: center; }
+.pl-side input:checked + span { border: 2px solid var(--law-primary); background: var(--law-primary-pale); color: var(--law-ink); }
+.pl-side input:disabled + span { opacity: .55; }
+.pl-side input:focus-visible + span { outline: 2px solid var(--law-primary); outline-offset: 2px; }
+/* Formulário longo: os botões ficam à vista enquanto ele rola. */
+.process-scope .pl-form > .pd-modal-actions { position: sticky; bottom: -18px; margin: 0 -20px -18px; padding: 10px 20px 14px; border-top: 1px solid var(--pd-line, var(--law-border)); background: var(--law-surface); }
+
+.pl-picker { display: grid; gap: 8px; }
+.pl-picker label { display: grid; gap: 4px; }
+.pl-picker ul { margin: 0; padding: 0; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); overflow: hidden; list-style: none; }
+.pl-picker li + li { border-top: 1px solid var(--law-border); }
+.pl-picker li button { display: grid; gap: 2px; width: 100%; padding: 10px 12px; border: 0; background: none; color: var(--law-ink); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
+.pl-picker li button:hover, .pl-picker li button:focus-visible { background: var(--law-primary-pale); }
+.process-scope .pd-modal--wide { width: min(680px, calc(100% - 32px)); }

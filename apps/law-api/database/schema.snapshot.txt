@@ -1236,6 +1236,25 @@ TABLE law_process_legal_priorities ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_process_legal_priorities_process_fk (organization_id, unit_id, process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_process_legal_priorities_code_ck (`priority_code` in (_utf8mb4\'child_or_adolescent\',_utf8mb4\'person_with_disability\',_utf8mb4\'elderly\',_utf8mb4\'detained_defendant\',_utf8mb4\'domestic_violence\',_utf8mb4\'detained_elsewhere\'))
 
+TABLE law_process_links ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN link_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN source_process_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN target_process_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN kind varchar(16) COLLATE ascii_bin NOT NULL
+  COLUMN reason varchar(24) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN created_by_issuer varchar(255) COLLATE ascii_bin NOT NULL
+  COLUMN created_by_subject varchar(255) COLLATE utf8mb4_bin NOT NULL
+  COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, link_id)
+  UNIQUE law_process_links_pair (organization_id, unit_id, source_process_id, target_process_id)
+  INDEX law_process_links_target (organization_id, unit_id, target_process_id)
+  FOREIGN KEY law_process_links_source_fk (organization_id, unit_id, source_process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  FOREIGN KEY law_process_links_target_fk (organization_id, unit_id, target_process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  CHECK law_process_links_kind_ck (`kind` in (_utf8mb4\'succession\',_utf8mb4\'severance\',_utf8mb4\'support\'))
+  CHECK law_process_links_pair_ck (`source_process_id` <> `target_process_id`)
+
 TABLE law_process_people ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL

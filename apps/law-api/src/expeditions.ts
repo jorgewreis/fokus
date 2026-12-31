@@ -1065,8 +1065,8 @@ export class ExpeditionService {
       if (target.category === 'completed') {
         await issueNumber(connection, this.pool, session, role, spaceId, workItemId, numberSectorId);
         await enterControlList(connection, this.pool, session, spaceId, workItemId, processes[0].processId, control);
-        await decideControlReview(connection, this.pool, session, role, spaceId, workItemId, review);
-        if (review?.decision?.outcome === 'closed') released = processes[0].processId;
+        const reviewed = await decideControlReview(connection, this.pool, session, role, spaceId, workItemId, review);
+        if (review?.decision?.outcome === 'closed') released = reviewed ?? processes[0].processId;
       }
       if (leavingSignature) await withdrawSignature(connection, session, spaceId, workItemId);
       await connection.execute(`UPDATE law_work_items SET state_id = ? WHERE organization_id = ? AND unit_id = ? AND space_id = ? AND work_item_id = ?`,

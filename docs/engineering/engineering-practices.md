@@ -116,6 +116,14 @@ Manuais de aceitação descrevem pré-condições, perfil e permissões, massa s
 - **Recálculo.** Quando a Agenda muda (criar, alterar ou excluir evento) e todo dia às 00:05 do fuso da unidade, o `DeadlineAdjuster` reconta pela regra as tarefas abertas com origem e leva ao próximo dia em que o prazo corre as demais. Cada mudança é auditada como `work.task.updated`, com `reason: unit_calendar`, e avisa o responsável (`deadline_adjusted`). A mudança da Agenda também avisa os administradores (`calendar_changed`).
 - **Feriados nacionais.** O catálogo (`lawNationalHolidays`, fixos e móveis pela Páscoa) mora no contrato. A API o serve em `GET /agenda/holiday-catalog?year=AAAA` e a tela da Agenda usa o mesmo código. A importação para a unidade continua com revisão humana: o recesso e os pontos facultativos dependem do regimento do tribunal.
 
+## Processos ligados
+
+- **Copiar ou mover** (`process-links.ts`, `process-family.ts`, tabela `law_process_links`; Jorge, 31/12/2026). O que é retrato de uma fase é copiado: vínculo da pessoa e crime. O que é um fato em curso muda de `process_id`: prisão (`law_person_custodies`, com os eventos e as revisões, que apontam para ela) e registro ativo de lista (`ControlListService.follow`, com linha no histórico). Copiar esses dois contaria a mesma prisão duas vezes. A prioridade de réu preso não é copiada: `reconcileCustodyPriorities` a refaz.
+- **Prescrição num processo só.** Ao copiar a imputação, a de origem é encerrada com `other_process`. No desmembramento ela é movida inteira, com os marcos.
+- **Tipo da ligação.** `linkKindsFor` lê a classe dos dois processos: protetiva em qualquer ponta é `support`; da fase posterior, nada (422 `process_link_order`); na mesma fase ou sem classe, o pedido escolhe, e o servidor confere. `severance` nasce só do desmembramento, que pode repetir o par para levar outro réu; trazer dados entre os dois é recusado (`process_link_severed`), assim como o que fecharia um círculo.
+- **Uma transação.** O cadastro do processo novo, a subida do sigilo (`createOrReuseIn`, `updateIn`) e a ligação gravam juntos. Travas: pessoas em ordem, depois os dois processos em ordem; a conferência se repete com eles travados.
+- **Sigilo.** `familyOf` para no processo que o perfil não abre, e ele vai à tela sem número, classe, situação nem pessoas. Origem e destino precisam ser legíveis para trazer dados, e o sigilo do destino sobe antes de os dados chegarem. O histórico do registro de lista que mudou de processo não cita números. A revisão aberta confere o processo atual da prisão ou do registro (`opens`, em `control-reviews.ts`), que pode não ser o da tarefa.
+
 ## Competências da unidade
 
 - **Um módulo, vários complementos.** `LAW_COMPETENCES`, no contrato, diz o que cada competência traz (recursos, listas, papéis, prioridades e contagem de prazo). O que nenhuma cita é do modelo genérico. `lawCompetenceOffers` responde se um item está à disposição da unidade.
