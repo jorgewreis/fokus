@@ -11,6 +11,7 @@ const failures: Record<string, string> = {
   process_link_changed: 'Os dados mudaram enquanto você conferia. Confira de novo e confirme.',
   process_already_linked: 'Este número já está ligado a este processo de outra forma. Desfaça a ligação e tente de novo.',
   process_link_order: 'O processo escolhido é de fase posterior à deste. Abra-o e traga os dados por lá.',
+  process_link_matter: 'Este número é de um processo de outra matéria, que não recebe réu, prisão nem crime. Confira-o.',
   process_link_severed: 'Este processo saiu do outro por desmembramento, e os dois seguem. Para levar mais alguém, abra o de origem e use Desmembrar com este mesmo número.',
   process_link_other_role: 'Um dos réus já está no processo de destino com outro papel. Corrija o papel dele lá e tente de novo.',
   severance_needs_both_sides: 'Deixe ao menos um réu em cada processo.',
@@ -53,8 +54,11 @@ export type ImportDraft = Omit<LawProcessImportInput, 'people' | 'charges'> & { 
 export const importDraft = (preview: LawProcessImportPreview): ImportDraft => {
   const able = preview.people.filter((person) => person.refusal === null);
   return { cnj: preview.cnj, kind: preview.kind === 'support' ? 'support' : 'succession', people: new Set(able.map((person) => person.personId)), charges: new Set(able.flatMap((person) => person.charges.map((charge) => charge.id))),
-    archive: preview.kind === 'succession' && preview.kinds.length === 1, subjects: preview.subjects.length > 0, priorities: preview.priorities.length > 0, secrecy: preview.secrecy !== null };
+    archive: preview.kind === 'succession' && preview.kinds.length === 1, subjects: preview.subjects.length > 0, priorities: preview.priorities.length > 0, secrecy: preview.secrecy !== null, shownSecrecy: preview.secrecy };
 };
+/** Relida a origem: se o sigilo dela mudou, a opção de subir o deste volta marcada. */
+export const importCurrent = (draft: ImportDraft, preview: LawProcessImportPreview): ImportDraft => (
+  draft.shownSecrecy === preview.secrecy ? draft : { ...draft, secrecy: preview.secrecy !== null, shownSecrecy: preview.secrecy });
 /** O crime acompanha o réu: de quem não vem, ele não vem. Relida a origem, só segue o que ainda está nela. */
 export const importInput = (draft: ImportDraft, preview: LawProcessImportPreview): LawProcessImportInput => ({
   ...draft, people: preview.people.filter((person) => person.refusal === null && draft.people.has(person.personId)).map((person) => person.personId),
@@ -77,7 +81,7 @@ export function severanceCurrent(draft: SeveranceDraft, view: LawProcessSeveranc
 export function severanceProblem(draft: SeveranceDraft, view: LawProcessSeveranceView): string | null {
   if (draft.leaving.size === 0) return 'Escolha quem vai para o novo processo.';
   if (draft.leaving.size === view.defendants.length) return 'Deixe ao menos um réu neste processo.';
-  if (Object.values(draft.suspended).some((item) => !item.startedOn)) return 'Informe a data da suspensão de cada réu marcado.';
+  if (draft.reason === 'absent' && Object.values(draft.suspended).some((item) => !item.startedOn)) return 'Informe a data da suspensão de cada réu marcado.';
   return null;
 }
 export const severanceInput = (draft: SeveranceDraft, listId: string | null): LawProcessSeveranceInput => ({

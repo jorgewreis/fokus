@@ -3325,7 +3325,8 @@ export const lawProcessImportPreviewSchema = {
   },
 };
 export const lawProcessImportInputSchema = {
-  type: 'object', additionalProperties: false, required: ['cnj', 'kind', 'people', 'charges', 'archive', 'subjects', 'priorities', 'secrecy'], properties: {
+  type: 'object', additionalProperties: false, required: ['cnj', 'kind', 'people', 'charges', 'archive', 'subjects', 'priorities', 'secrecy', 'shownSecrecy'], properties: {
+    shownSecrecy: nullableOf({ type: 'integer', minimum: 1, maximum: 5 }),
     cnj: linkText(25), kind: { type: 'string', enum: ['succession', 'support'] }, people: linkIds(200), charges: linkIds(500), archive: { type: 'boolean' }, subjects: { type: 'boolean' }, priorities: { type: 'boolean' }, secrecy: { type: 'boolean' },
   },
 };

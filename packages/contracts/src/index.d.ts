@@ -2317,6 +2317,7 @@ export interface LawProcessImportPreview {
 }
 export interface LawProcessImportInput {
   cnj: string; kind: 'succession' | 'support'; people: readonly string[]; charges: readonly string[]; archive: boolean; subjects: boolean; priorities: boolean; secrecy: boolean;
+  /** O grau que a conferência mostrou: se mudou, o servidor pede para conferir de novo. */ shownSecrecy: number | null;
 }
 export interface LawProcessSeveranceView {
   defendants: readonly { personId: string; fullName: string; custody: LawLinkedCustody | null; lists: readonly string[]; charges: number; refusal: LawProcessImportPerson['refusal'] }[];

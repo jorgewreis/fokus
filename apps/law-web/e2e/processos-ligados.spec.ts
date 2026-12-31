@@ -61,7 +61,7 @@ test('a sugestão abre a conferência, com tudo marcado, e o crime de quem fica 
   await dialog.getByRole('checkbox', { name: /Copiar as prioridades/ }).uncheck();
   await dialog.getByRole('button', { name: 'Trazer os dados' }).click();
   await expect(dialog).toHaveCount(0);
-  expect(sent(calls, `POST ${base}/links`)).toEqual({ cnj: inquiry, kind: 'succession', people: ['ana', 'vera'], charges: ['c1'], archive: true, subjects: true, priorities: false, secrecy: true });
+  expect(sent(calls, `POST ${base}/links`)).toEqual({ cnj: inquiry, kind: 'succession', people: ['ana', 'vera'], charges: ['c1'], archive: true, subjects: true, priorities: false, secrecy: true, shownSecrecy: 1 });
 });
 
 test('a recusa do servidor aparece na janela, sem perder a escolha', async ({ page }) => {

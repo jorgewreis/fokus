@@ -40,6 +40,8 @@ export class ProcessLinkNotFoundError extends Error {}
 export class ProcessLinkOrderError extends Error {}
 /** Um saiu do outro por desmembramento, e os dois seguem: quem falta levar vai por um novo desmembramento. */
 export class ProcessLinkSeveredError extends Error {}
+/** O número do desmembrado é de um processo de outra matéria. */
+export class ProcessLinkMatterError extends Error {}
 /** O réu já está no processo de destino com outro papel. */
 export class ProcessLinkOtherRoleError extends Error {}
 /** O que se pediu para trazer não está mais no outro processo. */
@@ -65,11 +67,26 @@ const DEFENDERS: readonly LawProcessPersonRole[] = ['defense_lawyer', 'public_de
 const CRIME_FIELDS: ReadonlySet<string> = new Set(['provisionCode', 'crime', 'device', 'manualMaxDays', 'factOn', 'termOn', 'termReason', 'attempted', 'increase', 'decrease', 'heinous', 'sexualViolenceAgainstWoman', 'imprescriptible']);
 const CRIME_COLUMNS = CHARGE_COLUMNS.filter(([field]) => CRIME_FIELDS.has(field)).map(([, column]) => column).join(', ');
 const marks = (items: readonly unknown[]) => items.map(() => '?').join(', ');
-/** O mesmo réu, o mesmo dispositivo e a mesma data do fato, ou sem data em um dos dois. */
-const sameCrime = (one: ChargeRecord, other: ChargeRecord): boolean => {
-  const key = ({ charge }: ChargeRecord) => charge.provisionCode ?? `${charge.crime} ${charge.device}`.toLocaleLowerCase('pt-BR');
-  return one.personId === other.personId && other.charge.closeReason !== 'mistake' && key(one) === key(other) && (one.charge.factOn === null || other.charge.factOn === null || one.charge.factOn === other.charge.factOn);
-};
+/**
+ * Os crimes da origem que o destino já tem: mesmo réu, mesmo dispositivo e mesma data do fato, um a um. Sem data não há certeza, e o crime vem:
+ * registro repetido a unidade vê e apaga, prescrição sem acompanhamento não aparece. Os que já vieram antes contam primeiro, para não esconder outro igual.
+ */
+function alreadyThere(source: readonly ChargeRecord[], target: readonly ChargeRecord[]): ReadonlySet<string> {
+  const key = ({ personId, charge }: ChargeRecord) => [personId, charge.factOn, charge.provisionCode ?? `${charge.crime} ${charge.device}`.toLocaleLowerCase('pt-BR')].join('|');
+  const free = new Map<string, number>();
+  for (const record of target) if (record.charge.closeReason !== 'mistake' && record.charge.factOn) free.set(key(record), (free.get(key(record)) ?? 0) + 1);
+  const found = new Set<string>();
+  for (const came of [true, false]) {
+    for (const record of source) {
+      const left = free.get(key(record)) ?? 0;
+      if (left === 0 || (came ? record.charge.closeReason !== 'other_process' : record.charge.closeReason !== null)) continue;
+      free.set(key(record), left - 1); found.add(record.id);
+    }
+  }
+  return found;
+}
+/** O grau da origem, quando é maior que o do processo que recebe. */
+const secrecyToRaise = (source: LawProcess, target: LawProcess): number | null => (source.confidentialityLevel > target.confidentialityLevel ? source.confidentialityLevel : null);
 const duplicated = (error: unknown) => (error as { code?: string }).code === 'ER_DUP_ENTRY';
 
 export class ProcessLinkService {
@@ -202,6 +219,7 @@ export class ProcessLinkService {
     const takesCharges = kind === 'succession' && matter === 'criminal' && lawProcessOffers('features', 'processos.prescricao', knownCompetence(target.competence), active);
     const own = takesCharges ? (await loadCharges(this.pool, session.tenant, target.id)).charges : [];
     const [{ charges, suspensions }, { find }] = takesCharges ? await Promise.all([loadCharges(this.pool, session.tenant, source.id), unitCatalog(this.pool, session.tenant)]) : [{ charges: [], suspensions: [] }, { find: undefined }];
+    const there = alreadyThere(charges, own);
     return {
       cnj: source.cnj, className: source.className ?? null, situation: nodes[0][0]?.situation ?? null, kind, kinds: [...kinds],
       people: people.map((person): LawProcessImportPerson => {
@@ -214,12 +232,12 @@ export class ProcessLinkService {
           custody: moves && matter === 'criminal' ? inCourse.custodies.get(person.personId) ?? null : null, lists: kind === 'succession' ? inCourse.lists.get(person.personId) ?? [] : [],
           charges: moves ? charges.filter((record) => record.personId === person.personId && record.charge.closeReason === null).map((record) => {
             const { view } = chargeView(record, suspensions, { today, limits: DEFAULT_ALERT_LIMITS, ...(find ? { find } : {}) });
-            return { id: record.id, title: view.title, reference: view.reference, factOn: record.charge.factOn, exists: own.some((other) => sameCrime(record, other)) };
+            return { id: record.id, title: view.title, reference: view.reference, factOn: record.charge.factOn, exists: there.has(record.id) };
           }) : [],
         };
       }),
       subjects: (target.subjects ?? []).length > 0 ? [] : [...(source.subjects ?? [])], priorities: this.newPriorities(source, target, active),
-      secrecy: source.confidentialityLevel > target.confidentialityLevel ? source.confidentialityLevel : null,
+      secrecy: secrecyToRaise(source, target),
     };
   }
 
@@ -238,8 +256,12 @@ export class ProcessLinkService {
   }
 
   /** Trava os dois processos, sempre na mesma ordem e depois das pessoas, como a prisão e a unificação fazem. */
-  private async lockProcesses(connection: PoolConnection, session: LawSession, processIds: readonly string[]): Promise<void> {
-    for (const id of [...processIds].sort()) await connection.execute('SELECT process_id FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? FOR UPDATE', [...this.scope(session), id]);
+  private async lockProcesses(connection: PoolConnection, session: LawSession, processes: readonly LawProcess[]): Promise<void> {
+    for (const { id, confidentialityLevel } of [...processes].sort((one, other) => (one.id < other.id ? -1 : 1))) {
+      const [rows] = await connection.execute<Array<RowDataPacket & { level: number }>>('SELECT confidentiality_level AS level FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? FOR UPDATE', [...this.scope(session), id]);
+      // O sigilo mudou depois da leitura: quem confirma precisa ver o novo.
+      if (Number(rows[0]?.level) !== confidentialityLevel) throw new ProcessLinkChangedError();
+    }
   }
 
   private async transaction<T>(work: (connection: PoolConnection) => Promise<T>): Promise<T> {
@@ -285,14 +307,14 @@ export class ProcessLinkService {
     }
   }
 
-  private async setSituation(connection: PoolConnection, session: LawSession, processId: string, next: string): Promise<void> {
+  private async setSituation(connection: PoolConnection, session: LawSession, processId: string, next: string | null, only?: string): Promise<void> {
     const key = [...this.scope(session), processId];
     const [rows] = await connection.execute<Array<RowDataPacket & { situation: string | null }>>('SELECT manual_situation AS situation FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ? FOR UPDATE', key);
     const previous = rows[0]?.situation ?? null;
-    if (previous === next) return;
+    if (previous === next || (only !== undefined && previous !== only)) return;
     await connection.execute('UPDATE law_processes SET manual_situation = ? WHERE organization_id = ? AND unit_id = ? AND process_id = ?', [next, ...key]);
     await recordAudit(connection, session, { action: 'process.situation.changed', resourceType: 'process', resourceId: processId, before: { situation: previous, origin: previous ? 'manual' : null },
-      after: { situation: next, origin: 'manual' }, data: { origin: 'manual' } });
+      after: { situation: next, origin: next ? 'manual' : null }, data: { origin: 'manual' } });
   }
 
   private async insertLink(connection: PoolConnection, session: LawSession, source: string, target: string, kind: ProcessLink['kind'], reason: LawSeveranceReason | null): Promise<boolean> {
@@ -303,15 +325,18 @@ export class ProcessLinkService {
 
   /** Traz os dados escolhidos. Pode ser repetido: a ligação continua a mesma, e só entra o que ainda não veio. */
   async import(session: LawSession, role: LawRole, target: LawProcess, source: LawProcess, input: LawProcessImportInput): Promise<void> {
+    if (input.shownSecrecy !== secrecyToRaise(source, target)) throw new ProcessLinkChangedError();
     const today = await unitToday(this.pool, session.tenant);
     const active = await unitActiveCompetences(this.pool, session.tenant);
     await this.transaction(async (connection) => {
       const chosen = [...new Set(input.people)].sort();
       for (const personId of chosen) await lockPerson(connection, session.tenant, personId);
-      await this.lockProcesses(connection, session, [source.id, target.id]);
+      await this.lockProcesses(connection, session, [source, target]);
       // Com os dois travados: outra ligação feita ao mesmo tempo já aparece aqui.
       const kind = this.kindOf(await this.kindsOf(connection, session, target, source), input.kind);
       const created = await this.insertLink(connection, session, source.id, target.id, kind, null);
+      // Ligado antes como apoio e agora trazido como fase anterior: a ligação acompanha.
+      if (!created && kind === 'succession') await connection.execute("UPDATE law_process_links SET kind = 'succession' WHERE organization_id = ? AND unit_id = ? AND source_process_id = ? AND target_process_id = ? AND kind = 'support'", [...this.scope(session), source.id, target.id]);
       // O sigilo sobe antes de os dados chegarem.
       if (input.secrecy && source.confidentialityLevel > target.confidentialityLevel) await this.processes.updateIn(connection, session, role, target.cnj, { confidentialityLevel: source.confidentialityLevel });
       const matter = await processMatter(connection, session.tenant, target.id);
@@ -350,11 +375,10 @@ export class ProcessLinkService {
     const [rows] = await connection.execute<Array<RowDataPacket & { id: string; personId: string }>>(`SELECT charge_id AS id, person_id AS personId FROM law_process_charges
       WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND close_reason IS NULL AND charge_id IN (${marks(chosen)}) ORDER BY charge_id FOR UPDATE`, [...this.scope(session), source, ...chosen]);
     if (rows.length !== chosen.length || rows.some((row) => !allowed(row.personId))) throw new ProcessLinkChangedError();
-    const [there, own] = [(await loadCharges(connection, session.tenant, source)).charges, (await loadCharges(connection, session.tenant, target)).charges];
+    const there = alreadyThere((await loadCharges(connection, session.tenant, source)).charges, (await loadCharges(connection, session.tenant, target)).charges);
     for (const { id } of rows) {
       // O mesmo crime que a unidade já cadastrou aqui não entra de novo: só deixa de ser acompanhado na origem.
-      const record = there.find((item) => item.id === id);
-      if (!record || !own.some((other) => sameCrime(record, other))) await connection.execute(`INSERT INTO law_process_charges (organization_id, unit_id, charge_id, process_id, person_id, created_by_issuer, created_by_subject, ${CRIME_COLUMNS})
+      if (!there.has(id)) await connection.execute(`INSERT INTO law_process_charges (organization_id, unit_id, charge_id, process_id, person_id, created_by_issuer, created_by_subject, ${CRIME_COLUMNS})
         SELECT organization_id, unit_id, ?, ?, person_id, ?, ?, ${CRIME_COLUMNS} FROM law_process_charges WHERE organization_id = ? AND unit_id = ? AND charge_id = ?`,
       [randomUUID(), target, session.issuer, session.subject, ...this.scope(session), id]);
       await connection.execute("UPDATE law_process_charges SET close_reason = 'other_process' WHERE organization_id = ? AND unit_id = ? AND charge_id = ?", [...this.scope(session), id]);
@@ -406,7 +430,7 @@ export class ProcessLinkService {
         ...(source.competence && active.includes(source.competence) ? { competence: source.competence } : {}),
       });
       if (target.id === source.id) throw new ProcessLinkSameError();
-      await this.lockProcesses(connection, session, [source.id, target.id]);
+      await this.lockProcesses(connection, session, [source, target]);
       const links = await this.linksAround(connection, session, target.id);
       if (descendantsOf(target.id, links).has(source.id)) throw new ProcessLinkCycleError();
       // Outro réu pode ir depois para o mesmo desmembrado: a ligação já existe.
@@ -419,6 +443,8 @@ export class ProcessLinkService {
       const here = new Map((await this.peopleOf(connection, session, target.id, today)).map((person) => [person.personId, person.role]));
       if (leaving.some((personId) => (here.get(personId) ?? 'defendant') !== 'defendant')) throw new ProcessLinkOtherRoleError();
       const matter = await processMatter(connection, session.tenant, target.id);
+      // O número pode ser de um processo que já existe: a prisão e os crimes não vão para o cível nem para o ato infracional.
+      if (matter !== await processMatter(connection, session.tenant, source.id)) throw new ProcessLinkMatterError();
       const affected = new Set([source.id, target.id]);
       for (const personId of leaving) {
         const key = [target.id, ...this.scope(session), source.id, personId];
@@ -463,13 +489,15 @@ export class ProcessLinkService {
       }
       if (listId) await this.lists.enter(connection, session, listId, { processId, personIds: [personId], baseOn: startedOn, reason: 'Citado por edital, não compareceu (CPP, art. 366)', values: {} });
     }
-    if (suspended.size === 0) return;
     // Conta todos os réus de cada lado, inclusive os que já estavam no número novo ou suspensos antes.
     for (const processId of [target.id, source.id]) {
       const [rows] = await connection.execute<Array<RowDataPacket & { personId: string; stopped: number }>>(`SELECT l.person_id AS personId, EXISTS (SELECT 1 FROM law_process_charge_suspensions AS s
           WHERE s.organization_id = l.organization_id AND s.unit_id = l.unit_id AND s.process_id = l.process_id AND s.person_id = l.person_id AND s.reason = 'absent_defendant' AND s.ended_on IS NULL) AS stopped
         FROM law_process_people AS l WHERE l.organization_id = ? AND l.unit_id = ? AND l.process_id = ? AND l.role_code = 'defendant'`, [...this.scope(session), processId]);
-      if (rows.length > 0 && rows.every((row) => suspended.has(row.personId) || Number(row.stopped) === 1)) await this.setSituation(connection, session, processId, SUSPENDED);
+      const stopped = (row: { personId: string; stopped: number }) => suspended.has(row.personId) || Number(row.stopped) === 1;
+      if (rows.length > 0 && rows.every(stopped)) await this.setSituation(connection, session, processId, SUSPENDED);
+      // Chegou réu que responde ao processo: ele volta a andar, e aos alertas de parado.
+      else if (processId === target.id && rows.some((row) => leaving.includes(row.personId) && !stopped(row))) await this.setSituation(connection, session, processId, null, SUSPENDED);
     }
   }
 
@@ -490,6 +518,7 @@ export const processLinkErrors: readonly DomainErrorMapping[] = [
   [ProcessLinkSameError, 422, 'process_link_same'],
   [ProcessLinkCycleError, 409, 'process_link_cycle'],
   [ProcessLinkOrderError, 422, 'process_link_order'],
+  [ProcessLinkMatterError, 409, 'process_link_matter'],
   [ProcessLinkSeveredError, 409, 'process_link_severed'],
   [ProcessLinkOtherRoleError, 409, 'process_link_other_role'],
   [ProcessLinkNotFoundError, 404, 'process_link_not_found'],

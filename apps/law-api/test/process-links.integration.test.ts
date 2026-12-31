@@ -7,7 +7,7 @@ import { ControlListService } from '../src/control-lists.js';
 import { CustodyService } from '../src/custodies.js';
 import { createLawDatabase } from '../src/database.js';
 import { PeopleService } from '../src/people.js';
-import { ProcessAlreadyLinkedError, ProcessLinkChangedError, ProcessLinkCycleError, ProcessLinkNotFoundError, ProcessLinkOrderError, ProcessLinkOtherRoleError, ProcessLinkSameError, ProcessLinkService, ProcessLinkSeveredError, ProcessSeveranceSplitError, ProcessSuspensionDateError } from '../src/process-links.js';
+import { ProcessAlreadyLinkedError, ProcessLinkChangedError, ProcessLinkCycleError, ProcessLinkMatterError, ProcessLinkNotFoundError, ProcessLinkOrderError, ProcessLinkOtherRoleError, ProcessLinkSameError, ProcessLinkService, ProcessLinkSeveredError, ProcessSeveranceSplitError, ProcessSuspensionDateError } from '../src/process-links.js';
 import { ProcessPeopleService } from '../src/process-people.js';
 import { ProcessListService, ProcessService } from '../src/processes.js';
 import { unitToday } from '../src/unit-calendar.js';
@@ -40,8 +40,11 @@ integration('processos ligados', { timeout: 60_000 }, () => {
     (await processes.createOrReuse(lead, 'lead', { cnj: cnjOf(sequence), confidentialityLevel: 0, classCode, className: `Classe ${classCode}`, ...more })).process;
   const fresh = async (process: LawProcess) => (await processes.findByCnj(lead, 'lead', process.cnj))!;
   const names = async (process: LawProcess) => (await people.list(lead, process.id)).people.map((person) => `${person.fullName.split(' ')[0]} ${person.role}`).sort();
-  const all: LawProcessImportInput = { cnj: '', kind: 'succession', people: [], charges: [], archive: true, subjects: true, priorities: true, secrecy: true };
-  const bring = async (target: LawProcess, source: LawProcess, input: Partial<LawProcessImportInput>) => links.import(lead, 'lead', await fresh(target), await fresh(source), { ...all, cnj: source.cnj, ...input });
+  const all: LawProcessImportInput = { cnj: '', kind: 'succession', people: [], charges: [], archive: true, subjects: true, priorities: true, secrecy: true, shownSecrecy: null };
+  const bring = async (target: LawProcess, source: LawProcess, input: Partial<LawProcessImportInput>) => {
+    const [to, from] = [await fresh(target), await fresh(source)];
+    return links.import(lead, 'lead', to, from, { ...all, cnj: source.cnj, shownSecrecy: from.confidentialityLevel > to.confidentialityLevel ? from.confidentialityLevel : null, ...input });
+  };
   const sever = async (source: LawProcess, input: Partial<LawProcessSeveranceInput>) => links.sever(lead, 'lead', await fresh(source), { cnj: cnjOf('9910009'), reason: 'absent', defendants: [], others: [], suspended: [], ...input });
   const custodyOf = async (process: LawProcess, person: string) => (await custodies.read(lead, 'lead', process.id, id[person]!)).custodies.find((item) => item.origin === 'process');
   const one = async <T>(sql: string, values: string[]) => (await pool.execute<RowDataPacket[]>(sql, values))[0][0] as T | undefined;
@@ -50,7 +53,7 @@ integration('processos ligados', { timeout: 60_000 }, () => {
     pool = createLawDatabase({ host: process.env.LAW_DATABASE_HOST!, port: Number(process.env.LAW_DATABASE_PORT), database: process.env.LAW_DATABASE_NAME!, user: process.env.LAW_DATABASE_USER!, password: process.env.LAW_DATABASE_PASSWORD! });
     processes = new ProcessService(pool); links = new ProcessLinkService(pool, processes); people = new ProcessPeopleService(pool); charges = new ChargeService(pool); custodies = new CustodyService(pool); lists = new ControlListService(pool);
     today = await unitToday(pool, tenant);
-    for (const [code, parent] of [[268, null], [277, 268], [279, 277], [280, 277], [281, 268], [283, 281], [308, 268], [1268, 308]] as const) {
+    for (const [code, parent] of [[2, null], [7, 2], [268, null], [277, 268], [279, 277], [280, 277], [281, 268], [283, 281], [308, 268], [1268, 308]] as const) {
       await pool.execute("INSERT INTO law_cnj_table_items (kind, code, parent_code, name) VALUES ('class', ?, ?, ?) ON DUPLICATE KEY UPDATE parent_code = VALUES(parent_code)", [code, parent, `Classe ${code}`]);
     }
     const register = new PeopleService(pool, 's'.repeat(64));
@@ -128,6 +131,8 @@ integration('processos ligados', { timeout: 60_000 }, () => {
     expect(preview).toMatchObject({ kind: 'support', secrecy: 1, priorities: ['domestic_violence'] });
     expect(preview.people.map((person) => [person.from, person.to])).toEqual([['Requerido', 'Investigado'], ['Requerente', 'Vítima']]);
     await expect(bring(inquiry, protective, { people: [id.Caio!, id.Vera!] })).rejects.toBeInstanceOf(ProcessLinkOrderError);
+    // O sigilo subiu depois da conferência: nada vem sem que a unidade o veja.
+    await expect(bring(inquiry, protective, { kind: 'support', people: [id.Caio!], secrecy: false, shownSecrecy: null })).rejects.toBeInstanceOf(ProcessLinkChangedError);
     await bring(inquiry, protective, { kind: 'support', people: [id.Caio!, id.Vera!] });
     const now = await fresh(inquiry);
     expect([now.confidentialityLevel, now.legalPriorities.map((item) => item.code)]).toEqual([1, ['domestic_violence']]);
@@ -197,6 +202,11 @@ integration('processos ligados', { timeout: 60_000 }, () => {
     expect(await links.preview(lead, twin, inquiry)).toMatchObject({ kind: 'support', kinds: ['support', 'succession'] });
     expect(await links.preview(lead, twin, inquiry, 'succession')).toMatchObject({ kind: 'succession' });
     expect((await links.read(lead, 'lead', inquiry.id, true)).items).toHaveLength(1);
+    // Ligado como apoio e depois trazido como fase anterior: a ligação acompanha.
+    await bring(twin, inquiry, { kind: 'support', archive: false });
+    expect((await links.read(lead, 'lead', twin.id, true)).items.map((item) => item.relation)).toEqual(['current', 'support']);
+    await bring(twin, inquiry, { archive: false });
+    expect((await links.read(lead, 'lead', twin.id, true)).items.map((item) => item.relation)).toEqual(['origin', 'current']);
   });
 
   it('outro réu segue depois para o mesmo desmembrado, e o papel que ele já tem lá não é trocado', async () => {
@@ -221,17 +231,36 @@ integration('processos ligados', { timeout: 60_000 }, () => {
     await expect(sever(await fresh(target), { cnj: cnjOf('9910015'), defendants: [id.Ana!] })).rejects.toBeInstanceOf(ProcessLinkCycleError);
   });
 
+  it('o desmembrado volta a andar quando recebe réu que responde, e o de outra matéria é recusado', async () => {
+    const [action, civil] = [await create('9910020', CLASSES.acao), await create('9910021', 7)];
+    for (const name of ['Ana', 'Bruno', 'Caio']) await link(action, name, 'defendant');
+    const situation = async (process: LawProcess) => (await one<{ s: string | null }>('SELECT manual_situation AS s FROM law_processes WHERE organization_id = ? AND unit_id = ? AND process_id = ?', [...scope, process.id]))!.s;
+    await expect(sever(action, { cnj: civil.cnj, defendants: [id.Caio!] })).rejects.toBeInstanceOf(ProcessLinkMatterError);
+    const severed = await sever(action, { cnj: cnjOf('9910022'), defendants: [id.Caio!], suspended: [{ personId: id.Caio!, startedOn: addCivilDays(today, -5), listId: null }] });
+    expect(await situation(severed)).toBe('Suspenso');
+    await sever(action, { cnj: severed.cnj, defendants: [id.Bruno!] });
+    expect([await situation(severed), await names(severed)]).toEqual([null, ['Bruno defendant', 'Caio defendant']]);
+  });
+
   it('o crime que o processo novo já tem não entra de novo', async () => {
     const [inquiry, action] = [await create('9910018', CLASSES.inquerito), await create('9910019', CLASSES.acao)];
     for (const process of [inquiry, action]) {
       await link(process, 'Caio', 'defendant');
       await charges.create(lead, process.id, { personId: id.Caio!, charge: { ...crime, factOn: addCivilDays(today, -50) } });
     }
-    const [found] = (await links.preview(lead, action, inquiry)).people[0]!.charges;
-    expect(found).toMatchObject({ exists: true });
+    // Outro fato igual no mesmo dia, e um sem data, não se confundem com o que já está lá.
+    for (const factOn of [addCivilDays(today, -50), null]) await charges.create(lead, inquiry.id, { personId: id.Caio!, charge: { ...crime, factOn } });
+    const seen = (await links.preview(lead, action, inquiry)).people[0]!.charges;
+    expect(seen.map((item) => item.exists).sort()).toEqual([false, false, true]);
+    const found = seen.find((item) => item.exists);
     await bring(action, inquiry, { people: [id.Caio!], charges: [found!.id] });
     expect((await charges.read(lead, action.id)).defendants[0]!.charges).toHaveLength(1);
-    expect((await charges.read(lead, inquiry.id)).defendants[0]!.charges[0]).toMatchObject({ closeReason: 'other_process' });
+    expect((await charges.read(lead, inquiry.id)).defendants[0]!.charges.filter((item) => item.closeReason === 'other_process')).toHaveLength(1);
+    // O que já veio não faz o outro igual parecer repetido.
+    const rest = (await links.preview(lead, action, inquiry)).people[0]!.charges;
+    expect(rest.map((item) => item.exists)).toEqual([false, false]);
+    await bring(action, inquiry, { people: [id.Caio!], charges: rest.map((item) => item.id) });
+    expect((await charges.read(lead, action.id)).defendants[0]!.charges).toHaveLength(3);
   });
 
   it('nenhum processo arquivado pela ligação volta ao alerta de parado', async () => {

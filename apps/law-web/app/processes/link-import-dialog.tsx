@@ -9,7 +9,7 @@ import { legalPriorityLabels } from './legal-priorities';
 import { plainDate, secrecyLabel } from './labels';
 import { Modal } from './process-people-block';
 import { ProcessPicker } from './process-picker';
-import { custodyLine, importDraft, importInput, linkFailure, refusalText, toggled, type ImportDraft } from './process-links-model';
+import { custodyLine, importCurrent, importDraft, importInput, linkFailure, refusalText, toggled, type ImportDraft } from './process-links-model';
 
 /** Trazer dados: primeiro o processo de origem, depois a conferência do que vem. Nada é gravado antes de confirmar. */
 export function LinkImportDialog({ cnj, initial, suggestions, onClose, onDone }: { cnj: string; initial: string | null; suggestions: readonly LawProcessLinkSuggestion[]; onClose: () => void; onDone: () => void }) {
@@ -47,10 +47,11 @@ export function LinkImportDialog({ cnj, initial, suggestions, onClose, onDone }:
 const kindLabels: Readonly<Record<LawProcessLinkKind, string>> = { support: 'Processo de apoio: os dois seguem', succession: 'Fase anterior: a prisão e os crimes passam para cá', severance: '' };
 
 function Review({ preview, reading, path, onBack, onDone, onChanged }: { preview: LawProcessImportPreview; reading: boolean; path: string; onBack: () => void; onDone: () => void; onChanged: () => void }) {
-  const [draft, setDraft] = useState<ImportDraft>(() => importDraft(preview));
+  const [kept, setDraft] = useState<ImportDraft>(() => importDraft(preview));
+  const draft = importCurrent(kept, preview);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const change = (patch: Partial<ImportDraft>) => setDraft((current) => ({ ...current, ...patch }));
+  const change = (patch: Partial<ImportDraft>) => setDraft((current) => ({ ...importCurrent(current, preview), ...patch }));
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (saving || reading) return;

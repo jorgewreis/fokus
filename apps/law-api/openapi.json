@@ -48987,9 +48987,22 @@
                   "archive",
                   "subjects",
                   "priorities",
-                  "secrecy"
+                  "secrecy",
+                  "shownSecrecy"
                 ],
                 "properties": {
+                  "shownSecrecy": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 5
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "cnj": {
                     "type": "string",
                     "minLength": 1,
