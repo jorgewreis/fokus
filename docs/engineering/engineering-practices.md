@@ -102,6 +102,7 @@ Manuais de aceitação descrevem pré-condições, perfil e permissões, massa s
 - **Sigilo.** O aviso guarda só um título genérico, sem nome de parte nem conteúdo de processo. Aviso ligado a processo traz o `process_id` e só aparece no sino, ou sai num canal, para quem lê aquele processo no momento da leitura ou do envio (`readableNotices`, com `canReadProcessInScope`).
 - **Preferências.** `GET|PUT /me/notice-preferences`: tipo × canal × frequência (`immediate`, `digest`, `off`). Sem linha gravada vale o padrão do contrato: e-mail em resumo, Telegram e WhatsApp na hora. Avisos de tarefas não têm `immediate`.
 - **Envio.** O job `notice-immediate` roda a cada 5 minutos (`LAW_NOTICE_INTERVAL_MS`). O job `notice-digest` roda às 07:00 do fuso de cada unidade e manda o resumo dos avisos do sistema e os avisos de tarefas de cada espaço (o que antes só saía por `POST .../notifications/dispatch`, que continua existindo). Os dois usam a fila idempotente de `law_message_deliveries` e só enviam a contatos verificados. Sem canal configurado, nada sai.
+- **Contato de e-mail.** `/me/notice-contact` (`src/notice-contact.ts`): cada pessoa cadastra o próprio endereço, que só vale depois do código enviado a ele. O pedido em andamento vem do servidor, para a tela continuar de onde parou quando a página recarrega. Regras em `apps/law-api/MENSAGERIA.md`.
 - **Teste.** `POST /notices/test` grava um aviso de teste para a própria pessoa, para conferir o sino e os canais.
 
 ## Motor de prazos (REI-841)
