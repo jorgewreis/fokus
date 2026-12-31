@@ -1,3 +1,4 @@
+import { publicDefenderSql } from './unit-calendar.js';
 import { pendingControlReviews } from './control-reviews.js';
 import { pendingControlLists } from './control-entries.js';
 import { expeditionDocuments, issuedNumbers, itemKey, pendingNumbers } from './document-numbers.js';
@@ -113,7 +114,7 @@ type TaskRow = RowDataPacket & RankingColumns & {
   workflowId: string; stageId: string; stageCode: string; stageName: string; stageCategory: WorkflowStageCategory;
   assigneeSubject: string | null; assigneeName: string | null; dueAt: Date | null; priority: ExpeditionPriority;
   processId: string; confidentialityLevel: number; updatedAt: Date; spaceId: string; assignmentPending: number;
-  allowSelfClaimWhenAllocated: number; createdAt: Date;
+  allowSelfClaimWhenAllocated: number; createdAt: Date; doubled: number;
   groupTotal: number | string; groupOverdue: number | string; groupDueToday: number | string;
 };
 /** Grupo da página: no escopo agregado, a mesma expedição só se repete dentro do próprio espaço. */
@@ -262,6 +263,7 @@ export class WorkListingService {
         p.cnj_digits AS cnjDigits, wi.title, t.code AS typeCode, t.name AS typeName, wi.workflow_id AS workflowId,
         s.state_id AS stageId, s.code AS stageCode, s.name AS stageName, s.category AS stageCategory,
         wi.assignee_subject AS assigneeSubject, a.display_name AS assigneeName, wi.due_at AS dueAt,
+        (wi.deadline_rule IS NOT NULL AND wi.deadline_defense AND ${publicDefenderSql('p')}) AS doubled,
         s.is_terminal = FALSE AND wi.assignment_pending AS assignmentPending,
         wi.allow_self_claim_when_allocated AS allowSelfClaimWhenAllocated,
         COALESCE(parent.priority, wi.priority) AS priority, p.process_id AS processId,
@@ -323,6 +325,7 @@ export class WorkListingService {
           assignee: row.assigneeSubject ? { subject: row.assigneeSubject, displayName: row.assigneeName } : null,
           dueAt: row.dueAt ? row.dueAt.toISOString() : null,
           ...due,
+          ...(Number(row.doubled) ? { doubledTerm: true as const } : {}),
           priority: row.priority,
           legalPriorities: priorities.get(row.processId) ?? [],
           confidentialityLevel: row.confidentialityLevel as WorkItemConfidentialityLevel,
@@ -336,6 +339,7 @@ export class WorkListingService {
       }),
       groups: [...groupRows].map(([key, row]) => {
         const summary = groups.get(key);
+        const step = row.expeditionId ? steps.get(stepKey(row.spaceId, row.expeditionId)) ?? null : null;
         return {
           spaceId: row.spaceId,
           expeditionId: row.expeditionId,
@@ -345,9 +349,10 @@ export class WorkListingService {
           total: Number(row.groupTotal),
           overdue: Number(row.groupOverdue ?? 0),
           dueToday: Number(row.groupDueToday ?? 0),
-          progress: progressOf(Number(summary?.completed ?? 0), Number(summary?.countable ?? 0)),
+          // As etapas que ainda não foram liberadas também contam: na 2 de 4, uma está feita.
+          progress: step ? progressOf(step.position - 1, step.total) : progressOf(Number(summary?.completed ?? 0), Number(summary?.countable ?? 0)),
           document: (row.expeditionId && documents.get(itemKey(row.spaceId, row.expeditionId))) || null,
-          step: row.expeditionId ? steps.get(stepKey(row.spaceId, row.expeditionId)) ?? null : null,
+          step,
         };
       }),
       total: Number(filtered[0]?.total ?? 0),

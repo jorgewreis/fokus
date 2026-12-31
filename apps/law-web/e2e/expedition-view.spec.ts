@@ -35,8 +35,8 @@ test('switches to expeditions and shows delays and indications waiting', async (
 
   const table = page.getByRole('table', { name: 'Expedições' });
   await expect(table.getByText('2 vencidas')).toBeVisible();
-  await page.getByRole('button', { name: 'Display', exact: true }).click();
-  await page.getByRole('group', { name: 'Display' }).getByText('A confirmar').click();
+  await page.getByRole('button', { name: 'Exibir', exact: true }).click();
+  await page.getByRole('group', { name: 'Exibir' }).getByText('A confirmar').click();
   await page.keyboard.press('Escape');
   await expect(table.getByText('1 aguardando')).toBeVisible();
   // A etapa substitui a porcentagem: diz onde a expedição está e o que se faz agora.
@@ -45,7 +45,7 @@ test('switches to expeditions and shows delays and indications waiting', async (
 
   await page.getByRole('button', { name: 'Filtros', exact: true }).click();
   await page.getByRole('button', { name: /Com atraso 1/ }).click();
-  await page.getByRole('button', { name: 'Display', exact: true }).click();
+  await page.getByRole('button', { name: 'Exibir', exact: true }).click();
   await page.getByLabel('Ordenar por').selectOption('created');
   await expect.poll(() => calls.some((call) => call.key === 'GET /workspaces/space/expedition-list'
     && call.query.includes('due=overdue') && call.query.includes('sort=created'))).toBe(true);
@@ -67,8 +67,8 @@ test('keeps the chosen expedition columns', async ({ page }) => {
   await selectExpeditionView(page);
   // Depois da troca de visão: durante o cross-fade, o "Display" da lista de tarefas ainda está na tela e pode levar o clique.
   await expect(page.getByRole('table', { name: 'Expedições' })).toBeVisible();
-  await page.getByRole('button', { name: 'Display', exact: true }).click();
-  await page.getByRole('group', { name: 'Display' }).getByText('Atrasos').click();
+  await page.getByRole('button', { name: 'Exibir', exact: true }).click();
+  await page.getByRole('group', { name: 'Exibir' }).getByText('Atrasos').click();
   await expect(page.getByRole('columnheader', { name: 'Atrasos' })).toHaveCount(0);
 
   await page.reload();
@@ -84,8 +84,8 @@ test('keeps expedition density and width in the browser and leaves task density 
   const table = page.getByRole('table', { name: 'Expedições' });
   await expect(table).toHaveClass(/task-table--compact/);
 
-  await page.getByRole('button', { name: 'Display', exact: true }).click();
-  const menu = page.getByRole('group', { name: 'Display' });
+  await page.getByRole('button', { name: 'Exibir', exact: true }).click();
+  const menu = page.getByRole('group', { name: 'Exibir' });
   await menu.getByRole('button', { name: 'Densidade: compacta' }).focus();
   await page.keyboard.press('Enter');
   await expect(table).toHaveClass(/task-table--comfortable/);

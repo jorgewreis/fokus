@@ -148,11 +148,13 @@ export type ExpeditionListProps = {
   canChange: boolean;
   canCancel: boolean;
   adding?: { members: readonly AssignmentCandidate[] | null };
+  /** Busca que já vem no endereço (`q`): quem chega por ela procura algo certo, que pode estar concluído. */
+  initialSearch?: string;
 };
 
-export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }: ExpeditionListProps) {
-  const [filters, setFilters] = useState<Filters>(empty);
-  const [search, setSearch] = useState('');
+export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding, initialSearch = '' }: ExpeditionListProps) {
+  const [filters, setFilters] = useState<Filters>({ ...empty, q: initialSearch, finished: Boolean(initialSearch) });
+  const [search, setSearch] = useState(initialSearch);
   const [page, setPage] = useState(1);
   const [display, setDisplay] = useState<ExpeditionDisplayPreferences>(() => loadDisplay());
   const shown = (id: string) => display.columns[id] ?? !startsHidden.includes(id);
@@ -207,7 +209,7 @@ export function ExpeditionList({ spaceId, stages, canChange, canCancel, adding }
             </select>
           </label>
         </ToolMenu>
-        <ToolMenu label="Display">
+        <ToolMenu label="Exibir" className="tool-menu--columns">
           <label className="tool-menu__field">Ordenar por
             <select value={filters.sort} onChange={(event) => change({ sort: event.target.value })}>
               <option value="">O que pede atenção</option>

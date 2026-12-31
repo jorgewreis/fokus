@@ -1,7 +1,6 @@
 'use client';
 
 import type { LawControlList, LawControlListDetainee, LawControlListPage, LawControlListRecord } from '@fokus/contracts';
-import { LAW_CUSTODY_TYPE_LABELS } from '@fokus/contracts';
 import { Button, EmptyState, LoadingState, PageShell, StateCard, buttonClassName } from '@fokus/ui';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AnimatePresence } from 'motion/react';
@@ -14,6 +13,7 @@ import { invalidateLaw, lawQuery } from '../../../lib/law-query';
 import { useDebouncedValue } from '../../../lib/use-debounced-value';
 import { useLawSession } from '../../session-context';
 import { fieldText, recordsAreClosed, reviewStatus, reviewTaskHref } from './control-lists-model';
+import { DetaineeCards } from './detainee-cards';
 import { RecordDialog, type RecordDialogTarget } from './record-dialog';
 import '../../tasks/tasks.css';
 import './control-lists.css';
@@ -108,7 +108,7 @@ function ListContent({ list, canEdit }: { list: LawControlList; canEdit: boolean
   return (
     <section className="tasks-panel cl-panel law-glass" aria-label={list.name}>
       <div className="cl-summary">
-        <p>{list.description ?? (custody ? 'Uma linha por pessoa, com a situação em cada processo.' : 'Um registro por pessoa e processo.')}</p>
+        <p>{list.description ?? (custody ? 'Um cartão por pessoa. Quem está preso há mais tempo vem primeiro.' : 'Um registro por pessoa e processo.')}</p>
         {list.reviewDays !== null && <p>Revisão a cada {list.reviewDays} dias{custody ? ', na prisão preventiva' : ''}. {list.reviewSector ? `O setor ${list.reviewSector.name} recebe a tarefa de revisão.` : 'Nenhum setor recebe a revisão: a lista só destaca o que vence.'}</p>}
       </div>
       <div className="cl-toolbar">
@@ -130,7 +130,7 @@ function ListContent({ list, canEdit }: { list: LawControlList; canEdit: boolean
         <EmptyState illustration={filtering ? 'search' : 'cards'} title={filtering ? 'Nada com este filtro' : custody ? 'Nenhum réu preso' : 'Nenhum registro ativo'}>
           <p>{filtering ? 'Mude o filtro ou a busca.' : custody ? 'O réu entra aqui quando a prisão é registrada na ficha do processo, na aba Pessoas.' : 'Inclua a primeira pessoa pelo número do processo.'}</p>
         </EmptyState>
-      ) : custody ? <Detainees items={data.items as LawControlListDetainee[]} today={data.today} alertDays={list.alertDays} />
+      ) : custody ? <DetaineeCards items={data.items as LawControlListDetainee[]} today={data.today} alertDays={list.alertDays} periodic={list.reviewDays !== null} />
         : <Records list={data.list} items={data.items as LawControlListRecord[]} today={data.today} closed={recordsAreClosed(data.items as LawControlListRecord[])} onOpen={(record) => { setNotice(''); setTarget({ mode: 'open', record }); }} />}
       {data && data.total > 0 && (
         <footer className="tasks-footer">
@@ -155,37 +155,6 @@ const ReviewDate = ({ next, by, today, alertDays }: { next: string | null; by?: 
 };
 const ReviewTask = ({ cnj, taskId }: { cnj: string; taskId?: string | null }) => (taskId ? <Link className="cl-task" href={reviewTaskHref(cnj, taskId)}>Abrir tarefa de revisão</Link> : null);
 const ProcessLink = ({ cnj }: { cnj: string }) => <Link className="cl-cnj" href={`/processos/${encodeURIComponent(cnj)}`}>{cnj}</Link>;
-
-function Detainees({ items, today, alertDays }: { items: LawControlListDetainee[]; today: string; alertDays: number | null }) {
-  return (
-    <table className="cl-table">
-      <thead><tr><th scope="col">Réu</th><th scope="col">Situação em cada processo</th><th scope="col">Próxima revisão</th></tr></thead>
-      <tbody>
-        {items.map((item) => (
-          <tr key={item.personId}>
-            <th scope="row">{item.personName}</th>
-            <td>
-              <ul className="cl-custodies">
-                {item.processes.map((process) => (
-                  <li key={process.cnj}>
-                    <ProcessLink cnj={process.cnj} /> <span className="cl-tag" data-detained={process.situation === 'detained' || undefined}>{process.situation === 'detained' ? 'Preso' : 'Solto'}</span>
-                    {process.type && <span className="cl-detail">{LAW_CUSTODY_TYPE_LABELS[process.type]} desde {formatCivilDay(process.startedOn!)}{process.facility ? `, ${process.facility}` : ''}</span>}
-                    <ReviewTask cnj={process.cnj} taskId={process.reviewTaskId} />
-                  </li>
-                ))}
-                {item.external.map((other, index) => (
-                  <li key={`externa-${index}`}><span className="cl-tag" data-detained>Preso por outra Vara</span> <span className="cl-detail">{other.court}{other.process ? `, processo ${other.process}` : ''}. Conferida em {formatCivilDay(other.checkedOn)}</span></li>
-                ))}
-                {item.restrictedActive && <li><span className="cl-tag" data-detained>Preso por processo restrito</span></li>}
-              </ul>
-            </td>
-            <td data-label="Próxima revisão"><ReviewDate next={item.nextReviewOn} by={item.processes.find((process) => process.nextReviewOn === item.nextReviewOn)?.reviewBy} today={today} alertDays={alertDays} /></td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
 
 function Records({ list, items, today, closed, onOpen }: { list: LawControlList; items: LawControlListRecord[]; today: string; closed: boolean; onOpen: (record: LawControlListRecord) => void }) {
   const review = list.reviewDays !== null || items.some((item) => item.nextReviewOn);

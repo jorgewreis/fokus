@@ -102,6 +102,11 @@ integration('isolated MySQL security regression checks', { timeout: SCENARIO_TIM
         role: 'server', profileCode, permissions: ['work.read'],
       });
 
+      // Últimas alterações: a frase vem pronta, com o nome da pessoa e do perfil, nunca com o código.
+      const changes = (await authorization.listProfileAudit(admin)).slice(0, 3).map((entry) => entry.text);
+      expect(changes[0]).toMatch(/alterou as permissões de Perfil sintético \d+, que passou a ter 1 permissão\.$/);
+      expect(changes.join(' ')).not.toMatch(/custom-|server-synthetic|authorization/);
+
       await authorization.setMemberStatus(admin, 'server-synthetic', 'suspended');
       await expect(authorization.resolve(sessionFor('server-synthetic'))).resolves.toBeNull();
       await expect(authorization.setMemberStatus(admin, admin.subject, 'suspended')).rejects.toThrow();

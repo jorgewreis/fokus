@@ -43,6 +43,7 @@
 .ov-bars { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .ov-bars li { display: grid; grid-template-columns: 180px minmax(0, 1fr) 40px; align-items: center; gap: 10px; font-size: 13px; color: light-dark(#1E1A26, oklch(0.913 0.024 299.8)); }
 .ov-bars__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ov-bars__label small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--law-ink-soft); font-size: 12px; }
 .ov-bars__track { height: 10px; border-radius: var(--law-radius-xs); background: var(--law-chart-track); overflow: hidden; }
 .ov-bars__fill { display: block; height: 100%; border-radius: var(--law-radius-xs); background: var(--law-chart-status-good); transition: width var(--law-motion-duration-slow) ease; animation: ov-grow var(--law-motion-duration-slow) ease both; transform-origin: left; }
 .ov-bars__fill.is-late { background: var(--law-chart-status-critical); }
@@ -52,6 +53,7 @@
 .ov-donut { display: grid; grid-template-columns: 132px minmax(0, 1fr); align-items: center; gap: 20px; }
 .ov-donut__chart { position: relative; width: min(100%, 132px); }
 .ov-donut__value { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); color: var(--law-text-main); font-family: var(--law-font-display, 'Bebas Neue', sans-serif); font-size: 28px; font-weight: 400; line-height: 1; }
+.ov-donut__value small { display: block; margin-top: 2px; font-family: var(--law-font-text, inherit); font-size: 11px; text-align: center; white-space: nowrap; color: var(--law-ink-soft); }
 .ov-donut svg { display: block; width: 100%; height: auto; }
 .ov-donut__track { fill: none; stroke: var(--law-chart-track); stroke-width: 4; }
 /* O desenho de entrada é do GSAP (DrawSVG); aqui só a transição quando o dado muda. */
@@ -72,6 +74,13 @@
 @media (max-width: 1100px) {
   .ov-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ov-charts { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Celular: o nome e o resumo usam a largura toda, e a barra vem embaixo. */
+@media (max-width: 767px) {
+  .ov-bars { gap: 14px; }
+  .ov-bars li { grid-template-columns: minmax(0, 1fr) 40px; gap: 6px 10px; }
+  .ov-bars__label { grid-column: 1 / -1; }
 }
 
 @media (prefers-reduced-motion: reduce) {

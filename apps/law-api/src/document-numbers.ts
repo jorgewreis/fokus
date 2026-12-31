@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { LawSession } from '@fokus/auth';
-import type { LawDocumentNumberList, LawDocumentNumberPreview, LawTaskDocument } from '@fokus/contracts';
+import { lawShortName, type LawDocumentNumberList, type LawDocumentNumberPreview, type LawTaskDocument } from '@fokus/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { recordAudit } from './audit-log.js';
@@ -177,7 +177,7 @@ export class DocumentNumberService {
     return {
       types, typeId: type.id, year, years: [...new Set([currentYear, ...years.map((row) => Number(row.year))])].sort((one, other) => other - one),
       counters: counters.map((row) => ({ sectorId: row.id, sector: row.name, last: row.last === null ? 0 : Number(row.last), editable: !row.issued && row.status === 'active' && year === currentYear })),
-      numbers: numbers.map((row) => ({ number: Number(row.number), sector: row.sector, cnj: row.cnj ? formatCnjNumber(row.cnj) : null, expeditionId: row.cnj ? row.expeditionId : null, issuedBy: row.issuedBy,
+      numbers: numbers.map((row) => ({ number: Number(row.number), sector: row.sector, cnj: row.cnj ? formatCnjNumber(row.cnj) : null, expeditionId: row.cnj ? row.expeditionId : null, issuedBy: row.issuedBy && lawShortName(row.issuedBy),
         issuedAt: new Date(row.issuedAt).toISOString(), status: row.status })),
     };
   }

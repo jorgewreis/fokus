@@ -17,7 +17,7 @@ import { useLawSession } from '../session-context';
 import { legalPriorityLabels } from '../tasks/format';
 import { applyPanelPatch, type PanelPatch } from './panel-patch';
 import { PROCESS_SWAP } from './process-swap';
-import { parseSecrecyLevel, secrecyLabel, shortDate } from './labels';
+import { parseSecrecyLevel, secrecyLabel, shortDate, USUAL_SITUATION } from './labels';
 import {
   isSectorOriginFilter,
   SECTOR_MOVE_ORIGINS,
@@ -38,7 +38,7 @@ const columnNames: Record<Column, string> = {
   sector: 'Setor', sectorOrigin: 'Origem do setor', subjects: 'Assuntos', situation: 'Situação', prescription: 'Prescrição', idle: 'Último ato do juiz',
   lastConsulted: 'Última consulta', secrecy: 'Sigilo',
 };
-/** Colunas ligadas por padrão; origem do setor fica no Display (REI-860). */
+/** Colunas ligadas por padrão; origem do setor fica no Exibir (REI-860). */
 const defaultColumns: Column[] = ['sector', 'subjects', 'situation', 'prescription', 'idle', 'secrecy'];
 const allColumns = Object.keys(columnNames) as Column[];
 
@@ -357,7 +357,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
         )}
         <div className="processes-actions-group">
         <div className="processes-display">
-          <Button action="step" onClick={() => setMenuOpen((current) => !current)} aria-expanded={menuOpen}>Display</Button>
+          <Button action="step" onClick={() => setMenuOpen((current) => !current)} aria-expanded={menuOpen}>Exibir</Button>
           {menuOpen && (
             <div className="processes-menu" role="group" aria-label="Colunas exibidas">
               {allColumns.map((column) => (
@@ -438,7 +438,8 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
             { id: 'sectorOrigin', header: 'Origem do setor', className: 'processes-cell-extra', cell: (item) => sectorOriginColumnLabel(item.sector?.origin) },
             { id: 'subjects', header: 'Assuntos', className: 'processes-cell-subjects', cell: (item) => (item.subjects.length > 0 ? item.subjects.join(' · ') : <span className="off-phone">—</span>) },
             { id: 'situation', header: 'Situação', className: 'processes-cell-situation', cell: (item) => (item.situation
-              ? <span className="processes-situation" data-paused={item.situation.text === 'Suspenso' || undefined}>{item.situation.text}</span>
+              // No cartão do celular, a situação comum não aparece: só a exceção informa (Jorge, 31/12/2026).
+              ? <span className={`processes-situation${item.situation.text === USUAL_SITUATION ? ' off-phone' : ''}`} data-paused={item.situation.text === 'Suspenso' || undefined}>{item.situation.text}</span>
               : <><span className="off-phone">—</span><span className="processes-situation on-phone" data-none>Sem situação</span></>) },
             { id: 'prescription', header: 'Prescrição', className: 'processes-cell-prescription', cell: (item) => {
               const tag = prescriptionTag(item.prescription);

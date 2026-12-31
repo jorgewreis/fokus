@@ -63,7 +63,7 @@ test('lists the processes with news, secrecy and the display menu', async ({ pag
   await expect(table).toContainText('Público');
   await shot(page, 'lista');
 
-  await page.getByRole('button', { name: 'Display' }).click();
+  await page.getByRole('button', { name: 'Exibir' }).click();
   await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Assuntos').uncheck();
   await expect(table.getByRole('columnheader', { name: 'Assuntos' })).toHaveCount(0);
   await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Última consulta').check();
@@ -145,7 +145,7 @@ test('shows DataJud/DJEN queue health on the panel with a link for unit admins (
   await page.goto('/processos');
   await expect(page.getByRole('heading', { name: 'Consultas externas' })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'consultas na fila' })).toContainText('2 consultas na fila');
-  await expect(page.getByRole('status').filter({ hasText: 'consultas esgotadas' })).toContainText('3 consultas esgotadas');
+  await expect(page.getByRole('status').filter({ hasText: 'consultas com falha' })).toContainText('3 consultas com falha');
   await expect(page.getByRole('link', { name: 'Abrir Integrações' })).toHaveAttribute('href', '/sistema/integracoes');
 });
 
@@ -239,6 +239,7 @@ test('opens the detail with consultations and the people of the process, and lin
   await expect(detail.getByRole('heading', { name: cnj })).toBeVisible();
   await expect(detail.getByRole('tab', { name: /Pessoas\s*1/ })).toBeVisible();
   await expect(detail.getByRole('region', { name: 'Cadastro' })).toContainText('Idoso');
+  await detail.getByRole('tab', { name: 'Andamentos' }).click();
   const consultations = detail.getByRole('region', { name: 'Consultas externas' });
   await expect(consultations).toContainText('DataJud');
   await expect(consultations.getByText('Novidade')).toBeVisible();
@@ -373,8 +374,10 @@ test('changes the role of a linked person and removes a person from the row menu
 
 test('registra a prisão pela ficha do processo e a soltura depois', async ({ page }) => {
   const custody = { id: 'c1', origin: 'process', cnj, type: 'preventive', startedOn: '2026-12-01', reviewBaseOn: '2026-12-01', facility: null, externalProcess: null, externalCourt: null, checkedOn: null, endedOn: null, endReason: null };
+  const event = { id: 'e0', kind: 'start', on: '2026-12-01', type: 'preventive', facility: null, restartsReview: false, act: null, note: null, by: null, removable: false };
+  let events: unknown[] = [event];
   let detained = false;
-  const state = () => ({ personId: 'pe1', fullName: 'Fulano Fictício', detained, situation: detained ? 'detained' : 'released', custodies: detained ? [custody] : [], restrictedActive: false });
+  const state = () => ({ personId: 'pe1', fullName: 'Fulano Fictício', detained, situation: detained ? 'detained' : 'released', custodies: detained ? [{ ...custody, reviewBaseOn: events.length > 1 ? '2026-12-02' : '2026-12-01', events }] : [], restrictedActive: false, reviewDays: 90 });
   const base = `/processes/${cnj}/people/pe1/custodies`;
   const calls = await mockApi(page, {
     ...both,
@@ -384,6 +387,9 @@ test('registra a prisão pela ficha do processo e a soltura depois', async ({ pa
     [`GET /processes/${cnj}/people`]: () => ({ status: 200, body: { formerDefendants: [], defendantsEnabled: true, people: [{ personId: 'pe1', fullName: 'Fulano Fictício', nature: 'natural', role: 'defendant', hasTaxId: false, provisionalId: null, createdAt: '2026-12-03T12:00:00.000Z', detained, custodySituation: detained ? 'detained' : 'released' }] } }),
     [`GET ${base}`]: () => ({ status: 200, body: state() }),
     [`POST ${base}`]: () => { detained = true; return { status: 201, body: state() }; },
+    [`GET /processes/${cnj}/acts`]: { status: 200, body: { consultedAt: '2026-12-05T12:00:00.000Z', acts: [{ key: 'k1', at: '2026-12-02T12:00:00.000Z', title: 'Decisão', act: null }, { key: 'k0', at: '2026-11-01T12:00:00.000Z', title: 'Despacho', act: null }] } },
+    [`POST ${base}/c1/decisions`]: () => { events = [{ ...event, type: 'flagrante' }, { ...event, id: 'e1', kind: 'conversion', on: '2026-12-02', restartsReview: true, act: 'Decisão', note: 'Audiência de custódia', by: 'Ana Lima', removable: true }]; return { status: 200, body: state() }; },
+    [`DELETE ${base}/c1/decisions/e1`]: () => { events = [event]; return { status: 200, body: state() }; },
     [`POST ${base}/c1/end`]: () => { detained = false; return { status: 200, body: state() }; },
   });
   await page.goto('/processes');
@@ -396,7 +402,26 @@ test('registra a prisão pela ficha do processo e a soltura depois', async ({ pa
   await dialog.getByLabel('Data da prisão').fill('2026-12-01');
   await dialog.getByRole('button', { name: 'Salvar' }).click();
   await expect(dialog).toContainText('Preso neste processo');
-  expect(calls.find((call) => call.key === `POST ${base}`)?.body).toEqual({ origin: 'process', type: 'preventive', startedOn: '2026-12-01', reviewBaseOn: null, facility: null });
+  expect(calls.find((call) => call.key === `POST ${base}`)?.body).toEqual({ origin: 'process', type: 'preventive', startedOn: '2026-12-01', facility: null });
+  // A conversão entra como decisão ligada ao ato do processo, que preenche a data, e diz o que a prisão era antes.
+  await dialog.getByRole('button', { name: 'Registrar decisão' }).click();
+  await dialog.getByLabel('O que foi decidido').selectOption({ label: 'Conversão em preventiva' });
+  await expect(dialog.getByLabel('Antes, a prisão era')).toHaveValue('flagrante');
+  // O ato anterior à prisão não é oferecido.
+  await expect(dialog.getByLabel('Ato do processo (opcional)').getByRole('option')).toHaveText(['Sem ligar a um ato', 'Decisão, de 02/12/2026']);
+  await dialog.getByLabel('Ato do processo (opcional)').selectOption({ label: 'Decisão, de 02/12/2026' });
+  await expect(dialog.getByLabel('Data da decisão')).toHaveValue('2026-12-02');
+  await expect(dialog).toContainText('Próxima revisão: 02/03/2027');
+  await shot(page, 'decisao-da-prisao');
+  await dialog.getByRole('button', { name: 'Salvar' }).click();
+  const line = dialog.getByRole('list', { name: 'Histórico da prisão' });
+  await expect(line).toContainText('Conversão em preventiva');
+  await expect(line).toContainText('Registrada por Ana Lima');
+  await expect(line.getByRole('listitem').last()).toContainText('02/03/2027');
+  expect(calls.find((call) => call.key === `POST ${base}/c1/decisions`)?.body).toEqual({ kind: 'conversion', on: '2026-12-02', actKey: 'k1', fromType: 'flagrante' });
+  await dialog.getByRole('button', { name: 'Excluir Conversão em preventiva de 02/12/2026' }).click();
+  await dialog.getByRole('button', { name: 'Excluir decisão' }).click();
+  await expect(line).not.toContainText('Conversão em preventiva');
   await shot(page, 'situacao-prisional');
   await expect(page.locator('.pd-custody__open')).toHaveText('Preso');
   await dialog.getByRole('button', { name: 'Registrar fim da prisão' }).click();
@@ -551,6 +576,7 @@ test('explains DataJud/DJEN restriction for secrecy grade 1 in the process detai
   await page.getByRole('button', { name: secret }).click();
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
   await expect(detail).toContainText('sigilo grau 1 ou superior');
+  await detail.getByRole('tab', { name: 'Andamentos' }).click();
   const consultations = detail.getByRole('region', { name: 'Consultas externas' });
   await expect(consultations).toContainText('DataJud');
   await expect(consultations).toContainText('DJEN');
@@ -944,7 +970,7 @@ test('shows the expeditions linked to the process in the detail (REI-857)', asyn
   await expect(linked).toContainText('Ofício sintético');
   await expect(linked.getByText('Ofício 48/2026', { exact: true })).toBeVisible();
   await expect(linked).not.toContainText('Outra expedição');
-  await expect(linked.getByRole('link', { name: 'Abrir em Expedições' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
+  await expect(linked.getByRole('link', { name: 'Abrir em Expedições' })).toHaveAttribute('href', `/expedicoes/tarefas?visao=expedicoes&q=${encodeURIComponent(cnj)}`);
   const records = detail.getByRole('region', { name: 'Listas de controle do processo' });
   await expect(records).toContainText('revisão vencida em 30/11/2026');
   await expect(records.getByRole('link', { name: 'Monitoramento eletrônico' })).toHaveAttribute('href', '/expedicoes/listas?lista=l1');
@@ -974,13 +1000,13 @@ test('shows open managerial deadlines for the process (REI-862)', async ({ page 
   await page.goto('/processes');
   await page.getByRole('button', { name: cnj }).click();
   const detail = page.getByRole('dialog', { name: 'Detalhe do processo' });
-  await expect(detail.getByRole('tab', { name: /Prazos\s*1/ })).toBeVisible();
-  await detail.getByRole('tab', { name: /Prazos/ }).click();
-  const deadlines = detail.getByRole('region', { name: 'Prazos do processo' });
-  await expect(deadlines).toContainText('1 prazo');
-  await expect(deadlines).toContainText('Intimar a defesa');
-  await expect(deadlines).toContainText('Atrasado');
-  await expect(deadlines).not.toContainText('Sem prazo');
+  // Prazos e Tarefas são uma aba só (31/12/2026): cada tarefa diz quando vence, a mais urgente primeiro.
+  await expect(detail.getByRole('tab', { name: /Prazos/ })).toHaveCount(0);
+  await detail.getByRole('tab', { name: /Tarefas\s*2/ }).click();
+  const deadlines = detail.getByRole('region', { name: 'Tarefas vinculadas' });
+  await expect(deadlines.getByRole('listitem').first()).toContainText('Intimar a defesa');
+  await expect(deadlines.getByRole('listitem').first()).toContainText('venceu em 10/12/2026, há 2 dias');
+  await expect(deadlines.getByRole('listitem').nth(1)).toContainText('sem prazo');
   await expect(deadlines).not.toContainText('Outro processo');
   await expect(deadlines.getByRole('link', { name: 'Abrir em Tarefas' })).toHaveAttribute('href', `/expedicoes/tarefas?q=${encodeURIComponent(cnj)}`);
   await expect(deadlines.getByRole('link', { name: 'Agenda da unidade' })).toHaveAttribute('href', '/sistema/agenda');
@@ -1018,6 +1044,9 @@ test('shows process history of secrecy, situation, class and inclusions (REI-858
   await expect(history).toContainText('Ana alterou o cadastro do processo.');
   await expect(history).toContainText('Grau de sigilo: Público → Sigilo médio');
   await expect(history).toContainText('Ana alterou a situação do processo.');
+  // O nome já está na frase, e o campo que estava vazio mostra só o valor novo.
+  await expect(history).toContainText('Situação: Suspenso');
+  await expect(history).not.toContainText('· Ana');
 });
 
 test('opens the process detail from ?cnj= and keeps the URL in sync', async ({ page }) => {
@@ -1151,7 +1180,7 @@ test('filters the Acervo by sector origin and shows the optional Display column 
   const table = page.getByRole('table');
   await expect(table.getByRole('button', { name: cnj, exact: true })).toBeVisible();
   await expect(table.getByRole('columnheader', { name: 'Origem do setor' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Display' }).click();
+  await page.getByRole('button', { name: 'Exibir' }).click();
   await page.getByRole('group', { name: 'Colunas exibidas' }).getByLabel('Origem do setor').check();
   await expect(table.getByRole('columnheader', { name: 'Origem do setor' })).toBeVisible();
   await expect(table.getByRole('row').nth(1)).toContainText('Manual');
@@ -1241,10 +1270,14 @@ test('the non-modal process card and its modal keep separate keyboard behavior (
   await expect(detail).toHaveAccessibleDescription(cnj);
   await expect(row).toHaveAttribute('aria-expanded', 'true');
   await expect.poll(() => detail.evaluate((element) => element.contains(document.activeElement))).toBe(true);
-  const close = detail.getByRole('button', { name: 'Fechar', exact: true });
-  await close.focus();
-  await page.keyboard.press('Tab');
-  await expect.poll(() => detail.evaluate((element) => element.contains(document.activeElement))).toBe(false);
+  // O Fechar fica no alto: a saída pelo teclado é depois do último campo da ficha.
+  await expect(detail.getByRole('button', { name: 'Fechar', exact: true })).toBeVisible();
+  // A ficha ainda pode estar recebendo blocos: o último campo é procurado de novo até o Tab sair dela.
+  await expect(async () => {
+    await detail.locator('a[href], button, input, select').filter({ visible: true }).last().focus();
+    await page.keyboard.press('Tab');
+    expect(await detail.evaluate((element) => element.contains(document.activeElement))).toBe(false);
+  }).toPass({ timeout: 10_000 });
   await anotherRow.focus();
   await anotherRow.press('Enter');
   await expect(detail).toHaveAccessibleDescription(cnj2);

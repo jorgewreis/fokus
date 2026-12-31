@@ -67,7 +67,7 @@ export function IdleRow({ item, canEdit, pencil }: { item: LawProcessListItem; c
         ) : (
           <>
             <span className="pd-value">
-              {tag ? <DoubleTag tone={tag.tone} fact={tag.fact} mark={tag.mark} /> : idle.state === 'unknown' ? <span className="pd-empty">{idleText(idle)}</span> : idleText(idle)}
+              {tag ? <DoubleTag tone={tag.tone} fact={`Há ${tag.count}`} mark={tag.mark} /> : idle.state === 'unknown' ? <span className="pd-empty">{idleText(idle)}</span> : idleText(idle)}
               <span className="pd-help" style={{ display: 'block' }}>{idleOrigin(idle)}{movement && ` ${movement}`}</span>
               {tag && canExpedite && <Link className="pd-link" href={`/expedicoes/tarefas?nova=expedicao&processo=${encodeURIComponent(item.cnj)}`}>Abrir expedição para este processo</Link>}
             </span>

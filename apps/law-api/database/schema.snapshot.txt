@@ -913,6 +913,27 @@ TABLE law_person_custodies ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   CHECK law_person_custodies_reason_ck ((`end_reason` is null) or (`end_reason` in (_utf8mb4\'release\',_utf8mb4\'revocation\',_utf8mb4\'relaxation\',_utf8mb4\'substitution\',_utf8mb4\'sentence_served\',_utf8mb4\'transfer\',_utf8mb4\'mistake\',_utf8mb4\'other\')))
   CHECK law_person_custodies_type_ck (`custody_type` in (_utf8mb4\'flagrante\',_utf8mb4\'temporary\',_utf8mb4\'preventive\',_utf8mb4\'sentence\',_utf8mb4\'other\'))
 
+TABLE law_person_custody_events ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN event_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN custody_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN kind varchar(24) COLLATE ascii_bin NOT NULL
+  COLUMN occurred_on date NOT NULL
+  COLUMN custody_type varchar(16) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN facility varchar(160) COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
+  COLUMN restarts_review tinyint(1) NOT NULL DEFAULT 0
+  COLUMN movement_key varchar(255) COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
+  COLUMN movement_title varchar(200) COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
+  COLUMN note varchar(200) COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL
+  COLUMN from_review tinyint(1) NOT NULL DEFAULT 0
+  COLUMN created_by_issuer varchar(255) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN created_by_subject varchar(255) COLLATE utf8mb4_bin NULL DEFAULT NULL
+  COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, event_id)
+  UNIQUE law_person_custody_events_once (organization_id, unit_id, custody_id, kind, occurred_on)
+  FOREIGN KEY law_person_custody_events_custody_fk (organization_id, unit_id, custody_id) REFERENCES law_person_custodies (organization_id, unit_id, custody_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+
 TABLE law_person_documents ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
@@ -1719,12 +1740,13 @@ TABLE law_task_model_versions ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN performer_sector_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
   COLUMN is_signature tinyint(1) NOT NULL DEFAULT 0
   COLUMN control_list_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
+  COLUMN defense_term tinyint(1) NOT NULL DEFAULT 0
   PRIMARY KEY (organization_id, unit_id, space_id, model_id, version_number)
   INDEX law_task_model_versions_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id)
   FOREIGN KEY law_task_model_versions_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id) REFERENCES law_user_unit_assignments (issuer, subject, organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   FOREIGN KEY law_task_model_versions_model_fk (organization_id, unit_id, space_id, model_id) REFERENCES law_task_models (organization_id, unit_id, space_id, model_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_task_model_versions_days_ck (`maximum_days` between 1 and 3650)
-  CHECK law_task_model_versions_deadline_rule_ck (`deadline_rule` in (_utf8mb4\'CPP_798\',_utf8mb4\'CPC_219\',_utf8mb4\'COMPETENCE\'))
+  CHECK law_task_model_versions_deadline_rule_ck (`deadline_rule` in (_ascii\'CPP_798\',_ascii\'CPC_219\',_ascii\'COMPETENCE\'))
   CHECK law_task_model_versions_escalation_ck (`overdue_days_per_level` between 1 and 90)
   CHECK law_task_model_versions_points_ck (`points` between 1 and 5)
 
@@ -2271,6 +2293,7 @@ TABLE law_work_items ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN deadline_rule varchar(16) COLLATE ascii_bin NULL DEFAULT NULL
   COLUMN deadline_started_at timestamp(3) NULL DEFAULT NULL
   COLUMN deadline_days smallint unsigned NULL DEFAULT NULL
+  COLUMN deadline_defense tinyint(1) NOT NULL DEFAULT 0
   PRIMARY KEY (organization_id, unit_id, space_id, work_item_id)
   INDEX law_work_items_assignee_due (organization_id, unit_id, assignee_issuer, assignee_subject, due_at)
   INDEX law_work_items_assignee_fk (assignee_issuer, assignee_subject, organization_id, unit_id)
@@ -2296,7 +2319,7 @@ TABLE law_work_items ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   CHECK law_work_items_assignee_shape_ck (((`assignee_issuer` is null) and (`assignee_subject` is null)) or ((`assignee_issuer` is not null) and (`assignee_subject` is not null)))
   CHECK law_work_items_assignment_origin_ck ((`assignment_origin` is null) or (`assignment_origin` in (_ascii\'manual\',_ascii\'rule\',_ascii\'lottery\',_ascii\'self_claim\')))
   CHECK law_work_items_confidentiality_ck (`confidentiality_level` between 0 and 5)
-  CHECK law_work_items_deadline_rule_ck ((`deadline_rule` is null) or (`deadline_rule` in (_utf8mb4\'CPP_798\',_utf8mb4\'CPC_219\')))
+  CHECK law_work_items_deadline_rule_ck ((`deadline_rule` is null) or (`deadline_rule` in (_ascii\'CPP_798\',_ascii\'CPC_219\')))
   CHECK law_work_items_origin_ck (char_length(`origin`) <= 120)
   CHECK law_work_items_parent_shape_ck (((`parent_item_id` is null) and (`parent_item_type_id` is null) and (`hierarchy_rule_id` is null)) or ((`parent_item_id` is not null) and (`parent_item_type_id` is not null) and (`hierarchy_rule_id` is not null)))
   CHECK law_work_items_template_source_shape_ck (((`source_template_id` is null) and (`source_template_version` is null)) or ((`source_template_id` is not null) and (`source_template_version` is not null)))

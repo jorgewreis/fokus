@@ -1,7 +1,8 @@
-/* Etiqueta dupla dos alertas do processo: o fato à esquerda, o prazo a que ele se refere à direita. A cor nunca informa sozinha. */
+/* Etiqueta dos alertas do processo: o fato e, à direita, quando houver, o que ele significa ou quanto falta. A cor nunca informa sozinha. */
 .double-tag { display: inline-flex; align-items: stretch; max-width: 100%; overflow: hidden; border: 1px solid var(--dt-line); border-radius: var(--law-radius-xs); color: var(--dt-ink); font-size: 12px; line-height: 20px; white-space: nowrap; }
 .double-tag > span { padding: 0 7px; }
 .double-tag > span:first-child { font-weight: 600; }
+.double-tag > span:only-child { background: var(--dt-bg); }
 .double-tag > span + span { border-left: 1px solid var(--dt-line); background: var(--dt-bg); }
 .double-tag[data-tone='calm'] { --dt-ink: var(--law-ink-soft); --dt-bg: transparent; --dt-line: var(--law-border); }
 .double-tag[data-tone='warn'] { --dt-ink: var(--law-warn-ink); --dt-bg: var(--law-warn-bg); --dt-line: var(--law-warn-line); }

@@ -1,12 +1,13 @@
 'use client';
 
 import { Button, LoadingState } from '@fokus/ui';
-import { LAW_TASK_DEADLINE_RULE_LABELS, LAW_TASK_DEADLINE_RULES, type LawTaskDeadlineRule, type LawTaskModel, type LawUnitMember, type LawWorkSpaceSummary } from '@fokus/contracts';
+import { lawShortName, LAW_TASK_DEADLINE_RULE_LABELS, LAW_TASK_DEADLINE_RULES, type LawTaskDeadlineRule, type LawTaskModel, type LawUnitMember, type LawWorkSpaceSummary } from '@fokus/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { lawQuery, spaceMembersQuery, useWorkspaces } from '../../lib/law-query';
 import { PRIORITIES, PRIORITY_NAMES, describeRule, draftFromVersion, emptyDraft, inputFromDraft, performerOf, validateModelDraft, type ModelDraft } from './task-model-form';
+import { DefenseTermField } from './defense-term-field';
 import { PerformerField } from './performer-field';
 import { ControlListField } from './control-list-field';
 import { NumberTypeField } from './number-type-field';
@@ -95,7 +96,7 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
   const [draft, setDraft] = useState<ModelDraft>(() => (model && version ? draftFromVersion(model.name, version) : emptyDraft()));
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const memberName = (subject: string) => members.find((member) => member.subject === subject)?.displayName ?? subject;
+  const memberName = (subject: string) => lawShortName(members.find((member) => member.subject === subject)?.displayName) || subject;
   const set = (patch: Partial<ModelDraft>) => setDraft((current) => ({ ...current, ...patch }));
   const oldRules = version && !performerOf(version) ? version.rules : [];
   const base = `/workspaces/${encodeURIComponent(spaceId)}/task-models`;
@@ -142,6 +143,7 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
           </select>
         </label>
       </div>
+      <DefenseTermField value={Boolean(draft.defenseTerm)} onChange={(defenseTerm) => set({ defenseTerm })} />
       {model && !performerOf(version ?? { rules: [] }) && <p className="task-models__notice">
         {oldRules.length ? `Este modelo ainda distribui pelas regras antigas: ${oldRules.map((rule) => describeRule(rule, memberName)).join('; ')}.` : 'Este modelo ainda não diz quem faz a tarefa.'} Escolha o setor ou a pessoa e publique.</p>}
       <PerformerField spaceId={spaceId} name="task-model" value={draft.performer} isSignature={draft.isSignature} onChange={(performer) => set({ performer })} onSignature={(isSignature) => set({ isSignature })} />

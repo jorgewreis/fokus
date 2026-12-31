@@ -50,6 +50,17 @@ test('publishes a version done by a sector, then by the person who signs', async
   await expect.poll(() => calls.findLast((call) => call.key.startsWith('PUT'))?.body).toMatchObject({ isSignature: true, rules: [{ criterion: 'user', assigneeSubject: 'server-synthetic' }] });
 });
 
+test('marks the task as a defense term, which counts twice for the public defender', async ({ page }) => {
+  const calls = await mockApi(page, { ...lead, 'PUT /workspaces/space/task-models/model-1': { status: 200, body: { ...model, currentVersion: 4 } } });
+  const form = await openForm(page);
+  await form.getByRole('combobox', { name: 'Setor' }).selectOption({ label: 'Gabinete' });
+  await expect(form.getByLabel('É prazo da defesa')).not.toBeChecked();
+  await form.getByLabel('É prazo da defesa').check();
+  await expect(form).toContainText('Quando houver Defensor público entre as pessoas do processo, os dias contam em dobro.');
+  await form.getByRole('button', { name: 'Publicar versão 4' }).click();
+  await expect.poll(() => calls.findLast((call) => call.key.startsWith('PUT'))?.body).toMatchObject({ maximumDays: 10, defenseTerm: true });
+});
+
 test('blocks publishing a model with an invalid deadline', async ({ page }) => {
   const calls = await mockApi(page, lead);
   await page.goto('/templates');

@@ -45,7 +45,8 @@ export function topicsOf(action: string): AuditTopic[] {
 
 export type AuditChange = { label: string; before: string; after: string };
 export type AuditText = { topic: AuditTopic; text: string; changes: AuditChange[] };
-export type AuditNames = { actor: string; affected: string | null };
+/** `profiles` traz o nome dos perfis criados na unidade, pelo código. */
+export type AuditNames = { actor: string; affected: string | null; profiles?: ReadonlyMap<string, string> };
 
 const builtInProfiles: Record<string, string> = { administrator: 'Administrador', judge: 'Magistrada', lead: 'Chefia', server: 'Servidor' };
 const eventKinds: Record<string, string> = {
@@ -53,7 +54,7 @@ const eventKinds: Record<string, string> = {
   optional_point: 'ponto facultativo', recess: 'recesso', no_office_day: 'dia sem expediente',
 };
 
-const profileName = (code: unknown): string => (typeof code === 'string' && builtInProfiles[code] ? builtInProfiles[code] : 'perfil personalizado');
+const profileName = (code: unknown, custom?: ReadonlyMap<string, string>): string => (typeof code === 'string' ? builtInProfiles[code] ?? custom?.get(code) : undefined) ?? 'perfil personalizado';
 const day = (value: unknown): string => (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? `${value.slice(8, 10)}/${value.slice(5, 7)}/${value.slice(0, 4)}` : 'data não informada');
 const period = (from: unknown, to: unknown): string => (from === to ? day(from) : `${day(from)} a ${day(to)}`);
 const count = (value: unknown): string => { const n = Number(value ?? 0); return `${n} ${n === 1 ? 'permissão' : 'permissões'}`; };
@@ -240,6 +241,10 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
       return { topic: 'processes', text: `${who} registrou a prisão de um réu em um processo.`, changes: [] };
     case 'process.custody.updated':
       return { topic: 'processes', text: `${who} alterou os dados da prisão de um réu.`, changes: [] };
+    case 'process.custody.decision_added':
+      return { topic: 'processes', text: `${who} registrou uma decisão na prisão de um réu.`, changes: [] };
+    case 'process.custody.decision_removed':
+      return { topic: 'processes', text: `${who} excluiu uma decisão do histórico da prisão de um réu.`, changes: [] };
     case 'process.custody.ended':
       return { topic: 'processes', text: `${who} registrou o fim da prisão de um réu.`, changes: [] };
     case 'authorization.member.registered':
@@ -251,7 +256,7 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
       return { topic: 'access', text: `${who} vinculou o CPF de ${target}.`, changes: [] };
     case 'authorization.member.profile.changed': {
       const codes = Array.isArray(data.profileCodes) ? data.profileCodes : [];
-      return { topic: 'access', text: `${who} definiu os perfis de ${target}: ${codes.map(profileName).join(', ') || 'nenhum'}.`, changes: [] };
+      return { topic: 'access', text: `${who} definiu os perfis de ${target}: ${codes.map((code) => profileName(code, names.profiles)).join(', ') || 'nenhum'}.`, changes: [] };
     }
     case 'authorization.member.sector_permissions.changed': {
       const overrides = Array.isArray(data.overrides) ? data.overrides.length : 0;
@@ -266,9 +271,9 @@ export function describeAudit(action: string, resourceId: string, data: Record<s
     case 'authorization.active_profile.changed':
       return { topic: 'access', text: `${who} trocou o perfil em uso.`, changes: [{ label: 'Perfil em uso', before: data.from ? profileName(data.from) : 'todos os perfis', after: data.to ? profileName(data.to) : 'todos os perfis' }] };
     case 'authorization.profile.created':
-      return { topic: 'profiles', text: `${who} criou um perfil com base em ${profileName(data.baseRole)} e ${count(data.permissionCount)}.`, changes: [] };
+      return { topic: 'profiles', text: `${who} criou ${names.profiles?.has(resourceId) ? `o perfil ${names.profiles.get(resourceId)}` : 'um perfil'} com base em ${profileName(data.baseRole)} e ${count(data.permissionCount)}.`, changes: [] };
     case 'authorization.profile.permissions.updated':
-      return { topic: 'profiles', text: `${who} alterou as permissões de ${profileName(resourceId)}, que passou a ter ${count(data.permissionCount)}.`, changes: [] };
+      return { topic: 'profiles', text: `${who} alterou as permissões de ${profileName(resourceId, names.profiles)}, que passou a ter ${count(data.permissionCount)}.`, changes: [] };
     case 'authorization.substitute.assigned':
       return { topic: 'substitutes', text: `${who} designou um substituto para ${target}, de ${period(data.validFrom, data.validUntil ?? data.validFrom)}.`, changes: [] };
     case 'authorization.substitute.revoked':

@@ -7,6 +7,16 @@
 .task-group__line > button:not(.task-menu-trigger) { flex: 0 1 auto; font-size: 13.5px; }
 .task-group__line .expedition-step { flex: 0 1 300px; }
 .task-group__details { font-size: 12px; }
+.task-group__summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; color: var(--law-ink-soft); font-size: 12.5px; font-weight: 400; }
+.task-group__summary .task-due { white-space: nowrap; }
+/* No computador, nome, etapa e resumo ocupam a mesma largura em toda linha; aberto, processo, prazo e pessoa já estão na linha da tarefa. */
+@media (min-width: 768px) {
+  .task-table tbody[data-expedition] .task-group__line > button:not(.task-menu-trigger) { flex: 0 0 168px; }
+  .task-table tbody[data-expedition] .task-group__line .expedition-step { flex: 0 0 280px; }
+  .task-group__summary { flex: 0 0 280px; }
+  .task-table tbody[data-open] .task-group__summary { display: none; }
+}
+.task-group__summary .task-due:not(.task-due--overdue, .task-due--today) { color: inherit; }
 .task-group__line > :is(.task-due--overdue, .task-due--today) { white-space: nowrap; }
 .task-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .task-due--today { color: var(--task-today); font-weight: 500; }
@@ -44,7 +54,13 @@
   .task-group__line .expedition-step { flex: 1 0 100%; order: 2; font-size: 13.5px; }
   .task-group__line .expedition-step__track { max-width: none; }
   .task-group__line > :is(.task-due--overdue, .task-due--today, .task-space, .task-tag) { order: 3; font-size: 13px; }
+  .task-group__summary { flex: 1 0 100%; order: 3; justify-content: space-between; font-size: 13.5px; }
+  .task-group__summary .task-cnj { flex: 1 0 100%; }
   .task-group__details { order: 4; }
+  /* Fechado, o cartão mostra o essencial; aberto, não repete a tarefa que vem logo abaixo nem o número do processo. */
+  .task-table tbody[data-expedition]:not([data-open]) .task-group__details, .task-table tbody[data-open] .expedition-step__task, .task-table tbody[data-expedition] td.task-col--cnj { display: none; }
+  /* A seleção em massa aparece depois da primeira tarefa marcada. */
+  .task-table:not(:has(tr.is-selected)) thead:has(.task-select-all) { display: none; }
 
   .task-table tbody tr:has(> .task-col--select) { grid-template-columns: 28px minmax(0, 1fr) auto; }
   .task-table tbody tr > td.task-col--select { grid-row: 1; grid-column: 1; width: auto; padding-top: 9px; }

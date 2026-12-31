@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { installRgb, worstContrast } from './contrast';
 import { authorization, mockApi, signedIn, type Replies } from './support';
 
-// Processos parados (28/12/2026): etiqueta dupla, filtro, painel, registro do ato e prazos da unidade.
+// Processos parados (28/12/2026): etiqueta, filtro, painel, registro do ato e prazos da unidade.
 const idle = (more: object) => ({ state: 'counted', days: 20, since: '2026-12-08', act: 'Mero expediente', basis: 'datajud', level: null, mark: null, pause: null, movementOn: null, movementDays: null, ...more });
 const item = (n: number, idleOf: object) => ({
   id: `p${n}`, cnj: `000000${n}-00.2026.8.05.0001`, className: 'Ação Penal - Procedimento Ordinário', confidentialityLevel: 0, lastConsultedAt: null, lastConsultedSource: null,
@@ -10,8 +10,8 @@ const item = (n: number, idleOf: object) => ({
   createdAt: '2026-12-01T12:00:00.000Z', sector: { id: 's1', name: 'Cartório', since: null, origin: null, act: null }, idle: idle(idleOf),
 });
 const items = [
-  item(1, { days: 72, since: '2026-10-17', level: 'attention', mark: 60 }), item(2, { days: 94, since: '2026-09-25', level: 'near', mark: 100 }),
-  item(3, { days: 108, since: '2026-09-11', level: 'over', mark: 100, movementOn: '2026-12-25', movementDays: 3 }), item(4, { days: 131, since: '2026-08-19', level: 'official', mark: 120, basis: 'first_movement', act: null }),
+  item(1, { days: 72, since: '2026-10-17', level: 'attention', mark: 60, next: 100 }), item(2, { days: 94, since: '2026-09-25', level: 'near', mark: 100, next: 100 }),
+  item(3, { days: 108, since: '2026-09-11', level: 'over', mark: 100, next: 120, movementOn: '2026-12-25', movementDays: 3 }), item(4, { days: 131, since: '2026-08-19', level: 'official', mark: 120, basis: 'first_movement', act: null }),
   item(5, {}), item(6, { state: 'paused', pause: 'suspended' }), item(7, { state: 'unknown', days: null, since: null, act: null, basis: null }),
 ];
 const last = items[6]!.cnj;
@@ -40,12 +40,12 @@ async function open(page: Page, path: string, width = 1280, answers: Replies = r
 }
 const tag = (page: Page, text: string) => page.locator('.double-tag', { hasText: text });
 
-test('a lista mostra a etiqueta dupla de cada faixa e diz quando não há informação', async ({ page }) => {
+test('a lista mostra a etiqueta de cada faixa, com o que falta só perto do próximo limite, e diz quando não há informação', async ({ page }) => {
   await open(page, '/processos/acervo');
-  await expect(tag(page, 'Parado há 72 dias')).toContainText('passou de 60');
-  await expect(tag(page, 'Parado há 94 dias')).toContainText('perto de 100');
-  await expect(tag(page, 'Parado há 108 dias')).toContainText('passou de 100');
-  await expect(tag(page, 'Parado há 131 dias')).toContainText('passou de 120');
+  await expect(tag(page, 'Parado há 72 dias')).toHaveText('Parado há 72 dias');
+  await expect(tag(page, 'Parado há 94 dias')).toHaveText('Parado há 94 dias faltam 6 para 100');
+  await expect(tag(page, 'Parado há 108 dias')).toHaveText('Parado há 108 dias');
+  await expect(tag(page, 'Parado há 131 dias')).toHaveText('Parado há 131 dias');
   await expect(page.locator('.double-tag')).toHaveCount(4);
   await expect(page.getByText('Há 20 dias')).toBeVisible();
   await expect(page.getByText('Pausado: suspenso')).toBeVisible();
@@ -66,6 +66,22 @@ for (const width of [360, 768]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
+
+test('no celular, o cartão só diz a situação que foge do comum, e o menu fica na linha do número', async ({ page }) => {
+  await open(page, '/processos/acervo', 390, { ...replies(),
+    'GET /processes': { status: 200, body: { processes: [items[0], { ...items[2]!, situation: { text: 'Suspenso', movement: null, date: null, origin: 'manual' } }], total: 2, page: 1, pageSize: 50 } },
+    'GET /process-sectors': { status: 200, body: { sectors: [{ id: 's1', name: 'Cartório' }, { id: 's2', name: 'Gabinete' }] } } });
+  const cards = page.locator('.processes-table tbody tr');
+  await expect(cards.nth(0).getByText('Em andamento')).toBeHidden();
+  await expect(cards.nth(1).getByText('Suspenso')).toBeVisible();
+  const [number, menu, sector, idleTag] = await Promise.all([cards.nth(0).locator('.processes-row'), cards.nth(0).getByRole('button', { name: /^Ações do processo/ }),
+    cards.nth(0).getByText('Cartório'), cards.nth(0).locator('.double-tag')].map((part) => part.boundingBox()));
+  const middle = (box: typeof number) => box!.y + box!.height / 2;
+  expect(Math.abs(middle(number) - middle(menu))).toBeLessThanOrEqual(6);
+  expect(number!.x + number!.width).toBeLessThanOrEqual(menu!.x);
+  expect(Math.abs(middle(sector) - middle(idleTag))).toBeLessThanOrEqual(2);
+  await page.locator('.processes-table').screenshot({ path: '/tmp/cards-final.png' });
+});
 
 test('o painel conta por faixa e abre a mesma lista no Acervo', async ({ page }) => {
   await open(page, '/processos');

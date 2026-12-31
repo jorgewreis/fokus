@@ -13,8 +13,9 @@ describe('tipografia do painel de Início (REI-889)', () => {
   it('carrega as fontes do próprio pacote, sem servidor externo de fontes', () => {
     const external = files(APP).filter((file) => /fonts\.(googleapis|gstatic)\.com|@import\s+url\(\s*['"]?https?:/i.test(readFileSync(file, 'utf8')));
     expect(external.map((file) => file.slice(APP.length))).toEqual([]);
-    const layout = readFileSync(join(APP, 'layout.tsx'), 'utf8');
-    for (const font of ['bebas-neue', 'google-sans', 'jetbrains-mono']) expect(layout).toContain(`@fontsource/${font}/`);
+    expect(readFileSync(join(APP, 'layout.tsx'), 'utf8')).toContain("import './fonts.css'");
+    const fonts = readFileSync(join(APP, 'fonts.css'), 'utf8');
+    for (const font of ['bebas-neue', 'google-sans', 'jetbrains-mono']) expect(fonts).toContain(`@fontsource/${font}/files/`);
   });
 
   it('usa só as três famílias aprovadas', () => {

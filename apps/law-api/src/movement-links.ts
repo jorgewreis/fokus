@@ -1,3 +1,4 @@
+import { lawShortName } from '@fokus/contracts';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import { isValidCnjNumber, type LawCourtEntry, type LawMovementLink, type LawMovementLinks, type LawMovementSuggestion,
@@ -96,7 +97,7 @@ export class MovementLinkService {
     const [people] = await this.pool.execute<Array<RowDataPacket & { issuer: string; subject: string; name: string | null }>>(
       'SELECT issuer, subject, display_name AS name FROM law_user_unit_assignments WHERE organization_id = ? AND unit_id = ?',
       [session.tenant.organizationId, session.tenant.unitId]);
-    return new Map(people.filter((p) => p.name).map((p) => [`${p.issuer}\0${p.subject}`, p.name!]));
+    return new Map(people.filter((p) => p.name).map((p) => [`${p.issuer}\0${p.subject}`, lawShortName(p.name)]));
   }
 
   async forProcess(session: LawSession, role: LawRole, cnj: string): Promise<LawMovementLinks> {

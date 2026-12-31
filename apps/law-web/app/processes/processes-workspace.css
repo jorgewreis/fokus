@@ -40,8 +40,10 @@
   .processes-toolbar .processes-filters { flex: 1; min-width: 0; }
   .processes-table td:has(.processes-number) { order: 1; width: 100%; }
   .processes-table td.processes-cell-subjects { order: 2; width: 100%; color: var(--law-ink-soft); font-size: 13.5px; }
-  .processes-table td:has(:is(input, .task-menu-trigger)) { z-index: 1; order: 5; margin-left: auto; }
-  .processes-table td:has(input) { order: 4; }
+  .processes-table td:has(input) { z-index: 1; order: 4; margin-left: auto; }
+  /* O menu fica no alto, à direita, na linha do número. */
+  .processes-table tr:has(.task-menu-trigger) td:has(.processes-number) { padding-right: 40px; }
+  .processes-table td:has(.task-menu-trigger) { position: absolute; z-index: 1; top: 14px; right: 8px; }
   /* As etiquetas ficam juntas numa linha; a origem do setor vai sozinha para a última. */
   .processes-table td.processes-cell-sector, .processes-table .processes-sector { display: contents; }
   .processes-table .processes-sector > .processes-tag { order: 3; }
@@ -49,7 +51,6 @@
   .processes-table td:is(.processes-cell-idle, .processes-cell-prescription) { order: 3; }
   .processes-table td:is(.processes-cell-idle, .processes-cell-prescription):not(:has(.double-tag)) { display: none; }
   .processes-table .double-tag { line-height: 22px; border-radius: var(--law-radius-sm); }
-  .processes-table tr:has(input) td:has(.task-menu-trigger) { margin-left: 0; }
   .processes-table .processes-number { display: flex; align-items: center; justify-content: space-between; line-height: 20px; }
   .processes-table button.processes-row { font-size: clamp(13px, 4vw, 15px); }
   .processes-news { padding: 0 8px; border-radius: var(--law-radius-sm); color: var(--law-surface); background: var(--law-green); font-size: 12px; font-weight: 600; }

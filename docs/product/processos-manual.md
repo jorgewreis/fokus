@@ -17,21 +17,30 @@ O quadro **Processos parados** conta os processos sem despacho, decisão ou sent
 Lista os processos da unidade que o perfil pode ver. Processos com sigilo que o perfil não alcança não aparecem na lista, na busca nem nos totais.
 
 - **Busca por número CNJ ou nome da parte** (réu, vítima e demais pessoas vinculadas) e **filtros** (classe, situação, tempo sem ato do juiz, prescrição, setor, origem do setor e prioridade). A origem do setor separa movimento manual, por modelo, pelo DataJud ou processos ainda sem movimento. Os filtros são aplicados no servidor, sobre todos os processos, e não só sobre a página aberta; o botão de limpar volta à lista inteira.
-- **Display** escolhe as colunas exibidas: Setor, Origem do setor, Assuntos, Situação, Prescrição, Último ato do juiz, Última consulta e Sigilo. Por padrão a origem do setor e a última consulta ficam desligadas; a escolha vale só enquanto a tela está aberta e volta ao padrão ao recarregar.
-- **Último ato do juiz:** acima do primeiro prazo, uma etiqueta dupla diz há quantos dias o processo está parado e qual prazo passou ou está perto. Dentro do prazo, mostra só os dias.
+- **Exibir** escolhe as colunas exibidas: Setor, Origem do setor, Assuntos, Situação, Prescrição, Último ato do juiz, Última consulta e Sigilo. Por padrão a origem do setor e a última consulta ficam desligadas; a escolha vale só enquanto a tela está aberta e volta ao padrão ao recarregar.
+- **Último ato do juiz:** acima do primeiro prazo, uma etiqueta diz há quantos dias o processo está parado, e a cor acompanha a gravidade. Nos dez dias antes do próximo limite, ela diz também quanto falta ("faltam 8 para 120"). Dentro do prazo, mostra só os dias.
 - **Prescrição:** etiqueta dupla com o último dia do prazo e o risco. "Venceu em" com "conferir" quer dizer que a conta terminou, e não que o crime prescreveu: quem declara é a magistrada.
+- **No celular**, cada processo é um cartão com o menu no alto, à direita. A situação só aparece quando foge do comum (suspenso, em recurso); "Em andamento" fica na ficha.
 - **Menu da linha:** "Mover para <setor>", um item por setor da unidade, muda o processo de setor, e o card abre ao clicar na linha.
 - **Cadastrar processo** leva à tela Novo processo e só aparece para quem pode criar (`process.create`).
 
 Abrir um processo mostra o **card** em painel lateral, com o endereço do processo na barra (`?cnj=`), de modo que o link pode ser copiado e reaberto. O endereço antigo de página própria do processo abre o mesmo card. Escape fecha o card e devolve o foco à linha de origem.
 
 ## Card do processo
-O card tem as abas **Dados**, **Pessoas** e **Tarefas**, que carregam ao abrir (os contadores aparecem antes do clique), e **Imputações**, que carrega quando é aberta.
+No alto do card ficam o número, a classe e os assuntos, com dois botões à direita: abrir a página do processo e fechar. A situação só aparece ali quando foge do comum.
+
+As abas são **Dados**, **Andamentos**, **Pessoas**, **Imputações**, **Tarefas**, **Expedições** e **Histórico**. Os contadores aparecem antes do clique; o de Pessoas fica em destaque quando não há ninguém cadastrado.
+
+- **Andamentos** traz o que o DataJud e o DJEN informam, com data e hora na mesma linha. Só a publicação do DJEN leva a origem.
+- **Tarefas** reúne as tarefas e os prazos do processo, que antes eram duas abas: as abertas primeiro, da mais urgente à mais distante, e as concluídas depois. Cada linha diz o que a data significa ("vence em", "venceu em" ou "prazo era"). O vencimento segue a Agenda da unidade e não substitui o prazo processual.
+- **Histórico** mostra quem mudou o quê. Nas telas de trabalho, o servidor aparece pelo nome e último sobrenome; o nome inteiro fica na gestão de usuários, na auditoria e nos documentos.
 
 ### Dados
 - **Cadastro:** segmento, tribunal e comarca de origem, lidos do próprio número do processo (o nome da comarca aparece para a Bahia; nos demais tribunais, só o código); classe, assuntos, nível de sigilo, prioridades legais, setor ativo e situação. A edição é por campo, em classe, assuntos, sigilo, prioridades e situação, para quem pode corrigir o processo. Sem a resposta do DataJud, classe e assuntos são informados pelo número da tabela do CNJ e passam a ser exibidos como texto.
 - **Último ato do juiz:** o ato e a data de onde a contagem parte. O ato vem dos andamentos do DataJud, reconhecido pelo código da tabela do CNJ (Decisão, Despacho e Julgamento). Conclusão, juntada e certidão não contam. O Law guarda os 200 andamentos mais recentes de cada processo e, além deles, o último ato do juiz e o último andamento de suspensão, arquivamento ou recurso, para que a contagem não parta de uma data errada em processo com muito andamento de cartório. A linha mostra também o **último andamento** de qualquer tipo, para distinguir o processo que anda no cartório do que está parado por inteiro, e, quando há alerta, o atalho **Abrir expedição para este processo**, que leva ao cadastro de expedição já com o número. Quem corrige o processo pode **registrar o ato à mão** (despacho, decisão ou sentença, com a data): é o caminho do processo sigiloso, que não vai à consulta externa, e do ato que o DataJud ainda não publicou. Vale o mais recente dos dois.
 - **Inclusões de sigilo:** em processo restrito, quem gerencia concede e revoga o acesso de pessoas específicas. Sem a permissão, o bloco não é nem solicitado ao servidor.
+
+### Andamentos
 - **Consultas externas:** mostram a fonte (por exemplo, DataJud), a data da consulta, o selo **Novidade** quando há movimentação nova, e a **política de reconsulta** (próxima janela, fila aguardando o worker, ou desligada por sigilo ≥ 1 / situação arquivada), alinhada a Sistema › Integrações. A hora dos andamentos do DataJud é a do tribunal, lida no fuso da unidade; o andamento que a fonte envia sem hora mostra só o dia.
 
 ### Nome das partes
@@ -73,17 +82,15 @@ Lista as pessoas do cadastro ligadas ao processo, cada uma com **um papel por pr
 - **CPF obrigatório para vincular**, com uma exceção: quem não tem CPF nem CNPJ no cadastro pode ser vinculado com a opção **Sem documento** marcada, sem justificativa. A linha da pessoa mostra então "Sem documento".
 - **Réu**, no processo criminal, só aparece como papel quando a unidade tem o adicional Réus (módulo de Pessoas para varas criminais). Sem o adicional, o papel fica oculto. O processo cível sempre o oferece, aceita réu menor de idade e não registra prisão nova. Réus de antes do adicional ficam numa lista própria, **Réus do cadastro anterior**, sem unificação automática com o cadastro de pessoas.
 - **Alterar papel** e **desvincular** ficam no menu de cada linha. Ambos vão para a Auditoria, sem dados pessoais.
-- **Situação** aparece na linha do réu e abre a **Situação prisional**. São dois níveis: o status **Réu preso** é da pessoa e existe enquanto houver ao menos uma prisão ativa; em cada processo ela está **presa** ou **solta**. Ali se registra a prisão por este processo (tipo, data, última decisão e unidade prisional), a prisão por outra Vara e o fim de cada uma, com data e motivo. A de outra Vara guarda a data da última conferência, porque o Law não recebe notícia da soltura. A prisão por outro processo da unidade só se altera por ele; se o perfil não pode abrir esse processo, a tela diz apenas que há prisão ativa.
+- **Situação** aparece na linha do réu e abre a **Situação prisional**. São dois níveis: o status **Réu preso** é da pessoa e existe enquanto houver ao menos uma prisão ativa; em cada processo ela está **presa** ou **solta**. Ali se registra a prisão por este processo (como começou, data e unidade prisional), a prisão por outra Vara e o fim de cada uma, com data e motivo. A de outra Vara guarda a data da última conferência, porque o Law não recebe notícia da soltura. A prisão por outro processo da unidade só se altera por ele; se o perfil não pode abrir esse processo, a tela diz apenas que há prisão ativa.
 - **Prazos no recesso**, na aba Dados do processo criminal: diz se os prazos ficam suspensos ou correm no recesso registrado na Agenda, e por quê. Réu preso e Lei Maria da Penha aparecem sozinhos; a decisão do juiz que declara a urgência (CPP, art. 798-A, III) é marcada ali.
+- **Histórico da prisão:** mostra, em ordem, o início, a conversão em preventiva, a prorrogação, a manutenção, a transferência de unidade e as demais decisões, com a data da próxima revisão no fim. **Registrar decisão** pode ligar a linha a um ato do processo no DataJud, que preenche a data. O tipo atual da prisão, o local e a revisão saem do histórico. Decretação, conversão e manutenção na revisão sempre reiniciam o prazo de 90 dias (CPP, art. 316, parágrafo único); no pedido de liberdade negado, na pronúncia, na sentença e em outra decisão, quem registra confere a marca. A tarefa de revisão concluída com a prisão mantida registra a linha sozinha. A decisão lançada por engano pode ser excluída, com registro na Auditoria, exceto o início e a que veio da tarefa de revisão. A prisão registrada antes desta mudança aparece com o início e a última decisão; ao lançar a conversão, a tela pergunta se antes era flagrante ou temporária.
 - **Prioridades automáticas:** réu preso por este processo marca **Réu preso**; réu solto nele e preso por outro marca **Preso em outro processo**. O sistema põe, bloqueia e retira as duas. A marca de réu preso feita à mão antes desta regra permanece, com o aviso de identificar quem está preso, e passa a ser do sistema quando a prisão é registrada.
 - Enquanto o réu estiver preso por este processo, não é possível mudar o papel dele nem removê-lo.
 - Quem não pode cadastrar pessoas vê a mensagem "Ninguém com esse nome" sem o atalho para cadastrar.
 
 ### Tarefas
 Mostra as tarefas ligadas **àquele número de processo**, e só elas, respeitando o sigilo.
-
-### Prazos
-Aba com os **prazos gerenciais abertos** das tarefas daquele CNJ (`work.read`), ordenados pela Agenda da unidade (atrasados, vencendo hoje e a vencer). O vencimento já considera dias sem expediente. Não substituem prazo processual. Quem não lê Expedições/Tarefas não vê a aba.
 
 ### Expedições
 Aba do módulo de Expedições (`work.read`): lista as expedições daquele CNJ em todos os espaços, com a mesma regra de visibilidade e sigilo. Quem não lê Expedições não vê a aba. Abaixo delas aparecem os registros do processo nas **listas de controle**, ativos e encerrados, para quem também consulta pessoas.

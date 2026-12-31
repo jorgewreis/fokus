@@ -41,7 +41,6 @@ test('shows source, date and news, and marks them as seen without touching the t
   await expect(block).toContainText('Conclusão sintética');
   await expect(block).toContainText('DataJud 2 movimentos');
   await expect(block).not.toContainText('Resultado da fonte na data indicada');
-  await expect(block).toHaveClass(/panel-consultations--ok/);
 
   await block.getByRole('button', { name: 'Ações das consultas externas' }).click();
   await page.getByRole('menu').getByRole('button', { name: 'Marcar como visto' }).click();
@@ -62,7 +61,8 @@ test('merges the entries of both sources in one list with the origin as a tag', 
   await expect(block.getByRole('heading', { name: '05/12/2026' })).toBeVisible();
   await expect(items.nth(0)).toContainText('Publicação sintética');
   await expect(items.nth(0).locator('.panel-source-tag')).toHaveText('DJEN');
-  await expect(items.nth(1).locator('.panel-source-tag')).toHaveText('DataJud');
+  // Só a publicação do DJEN leva a origem: o restante é do DataJud.
+  await expect(items.nth(1).locator('.panel-source-tag')).toHaveCount(0);
   // The origin filter keeps only the chosen source.
   await block.getByRole('button', { name: 'DJEN · 1' }).click();
   await expect(items).toHaveCount(1);
@@ -80,8 +80,8 @@ test('lists each movement with date, time, code, description and origin, and exp
   const items = block.locator('.consult__rows li');
   await expect(items).toHaveCount(5);
   await expect(block.getByRole('heading', { name: '01/12/2026' })).toBeVisible();
-  await expect(items.nth(0)).toContainText(/\d{2}:00\s*Movimento 6código 106/);
-  await expect(items.nth(0).locator('.panel-source-tag')).toHaveText('DataJud');
+  await expect(items.nth(0)).toContainText(/\d{2}:00\s*Movimento 6$/);
+  await expect(items.nth(0).locator('.consult__title')).toHaveAttribute('data-tip', 'DataJud, código 106');
   await block.getByRole('button', { name: 'Ver todos os 7 registros' }).click();
   await expect(items).toHaveCount(7);
 });
@@ -125,7 +125,7 @@ test('shows the periodic refresh policy on the consultations block (REI-861)', a
     }],
   }));
   const block = await openTask(page);
-  await expect(block.getByTestId('consultation-refresh-policy')).toContainText(/Reconsulta periódica devida|Próxima reconsulta periódica|mais de 24 horas/);
+  await expect(block.getByTestId('consultation-refresh-policy')).toContainText(/Consulta automática devida|Próxima consulta automática|mais de 24 horas/);
 });
 
 test('suggests the link between a movement and a finished task, and confirms it', async ({ page }) => {

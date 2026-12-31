@@ -323,6 +323,14 @@ export const lawAlertLimitsSchema = {
 };
 
 /** Ato do juiz registrado à mão: serve ao processo que não vai à fonte externa e ao que ela ainda não publicou. */
+export const lawProcessActsSchema = Object.freeze({
+  type: 'object', additionalProperties: false, required: ['consultedAt', 'acts'],
+  properties: {
+    consultedAt: { type: ['string', 'null'] },
+    acts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['key', 'at', 'title', 'act'],
+      properties: { key: { type: 'string' }, at: { type: ['string', 'null'] }, title: { type: 'string' }, act: { type: ['string', 'null'] } } } },
+  },
+});
 export const LAW_JUDICIAL_ACT_KINDS = Object.freeze(['order', 'decision', 'judgment']);
 export const LAW_JUDICIAL_ACT_LABELS = Object.freeze({ order: 'Despacho', decision: 'Decisão', judgment: 'Sentença' });
 export const lawJudicialActInputSchema = {
@@ -350,6 +358,8 @@ export const lawProcessIdleSchema = {
     level: { type: ['string', 'null'], enum: [...LAW_IDLE_LEVELS, null] },
     /** Prazo, em dias, a que o alerta se refere. */
     mark: { type: ['integer', 'null'], minimum: 1 },
+    /** O próximo limite, para a tela dizer quanto falta; nulo depois do último. */
+    next: { type: ['integer', 'null'], minimum: 1 },
     pause: { type: ['string', 'null'], enum: ['suspended', 'archived', 'appeal', null] },
     /** Último andamento de qualquer tipo no DataJud, e há quantos dias: mostra se o processo anda mesmo sem ato do juiz. */
     movementOn: { type: ['string', 'null'], format: 'date' },
@@ -3118,6 +3128,21 @@ export const LAW_CUSTODY_END_REASON_LABELS = Object.freeze({
   release: 'Soltura', revocation: 'Revogação da prisão', relaxation: 'Relaxamento da prisão', substitution: 'Substituição por medida cautelar',
   sentence_served: 'Cumprimento da pena', transfer: 'Prisão passou a outro juízo', mistake: 'Registro feito por engano', other: 'Outro motivo',
 });
+/**
+ * Histórico da prisão (Jorge, 31/12/2026). `start` é o início, com o tipo; `earlier`, a última decisão de quando só a data era registrada.
+ * Os demais são as decisões que a tela oferece.
+ */
+export const LAW_CUSTODY_DECISION_KINDS = Object.freeze(['decree', 'conversion', 'temporary_extension', 'sentence', 'review_kept', 'release_denied', 'kept_judgment', 'flagrante_approved', 'transfer', 'other']);
+export const LAW_CUSTODY_EVENT_KINDS = Object.freeze(['start', 'earlier', ...LAW_CUSTODY_DECISION_KINDS]);
+export const LAW_CUSTODY_EVENT_LABELS = Object.freeze({
+  start: 'Início da prisão', earlier: 'Decisão registrada só com a data', decree: 'Decretação da preventiva', conversion: 'Conversão em preventiva', temporary_extension: 'Prorrogação da temporária',
+  sentence: 'Início da prisão por condenação', review_kept: 'Mantida na revisão de 90 dias', release_denied: 'Pedido de liberdade negado', kept_judgment: 'Mantida na pronúncia ou na sentença',
+  flagrante_approved: 'Homologação do flagrante', transfer: 'Transferência de unidade', other: 'Outra decisão',
+});
+/** Tipo de prisão que a decisão faz valer. */
+export const LAW_CUSTODY_EVENT_TYPES = Object.freeze({ decree: 'preventive', conversion: 'preventive', sentence: 'sentence' });
+/** Se a decisão reinicia a revisão periódica (CPP, art. 316, parágrafo único): sempre, ou conforme a escolha, já marcada (`yes`) ou não (`no`). */
+export const LAW_CUSTODY_REVIEW_RESTART = Object.freeze({ decree: 'always', conversion: 'always', review_kept: 'always', release_denied: 'yes', kept_judgment: 'yes', other: 'no' });
 const civilDateSchema = { type: 'string', format: 'date' };
 const nullableOf = (schema) => ({ anyOf: [schema, { type: 'null' }] });
 const customText = (max) => ({ type: 'string', minLength: 1, maxLength: max, pattern: '\\S' });
@@ -3139,6 +3164,8 @@ export const lawCustodyUpdateSchema = {
   type: 'object', additionalProperties: false, minProperties: 1,
   properties: {
     type: { type: 'string', enum: LAW_CUSTODY_TYPES }, startedOn: civilDateSchema, reviewBaseOn: civilDateSchema, facility: nullableOf(customText(160)),
+    /** Tipo no início da prisão. `type`, sem ele, só vale enquanto nenhuma decisão mudou o tipo. */
+    initialType: { type: 'string', enum: LAW_CUSTODY_TYPES },
     externalProcess: nullableOf(customText(40)), externalCourt: customText(160),
     /** Prisão de outro juízo: dia em que alguém conferiu que ela continua. */
     checkedOn: civilDateSchema,
@@ -3148,9 +3175,29 @@ export const lawCustodyEndSchema = {
   type: 'object', additionalProperties: false, required: ['endedOn', 'reason'],
   properties: { endedOn: civilDateSchema, reason: { type: 'string', enum: LAW_CUSTODY_END_REASONS } },
 };
+export const lawCustodyDecisionInputSchema = {
+  type: 'object', additionalProperties: false, required: ['kind', 'on'],
+  properties: {
+    kind: { type: 'string', enum: LAW_CUSTODY_DECISION_KINDS }, on: civilDateSchema,
+    /** Só na transferência. */
+    facility: nullableOf(customText(160)),
+    restartsReview: { type: 'boolean' },
+    fromType: { type: 'string', enum: ['flagrante', 'temporary'] },
+    /** Ato do processo no DataJud (`GET /processes/:cnj/acts`). */
+    actKey: nullableOf({ type: 'string', minLength: 1, maxLength: 255 }),
+    note: nullableOf(customText(200)),
+  },
+};
+const lawCustodyEventSchema = {
+  type: 'object', additionalProperties: false, required: ['id', 'kind', 'on', 'type', 'facility', 'restartsReview', 'act', 'note', 'by', 'removable'],
+  properties: {
+    id: nullableOf({ type: 'string' }), kind: { type: 'string', enum: LAW_CUSTODY_EVENT_KINDS }, on: civilDateSchema, type: nullableOf({ type: 'string', enum: LAW_CUSTODY_TYPES }), facility: nullableOf({ type: 'string' }),
+    restartsReview: { type: 'boolean' }, act: nullableOf({ type: 'string' }), note: nullableOf({ type: 'string' }), by: nullableOf({ type: 'string' }), removable: { type: 'boolean' },
+  },
+};
 export const lawCustodySchema = {
   type: 'object', additionalProperties: false,
-  required: ['id', 'origin', 'cnj', 'type', 'startedOn', 'reviewBaseOn', 'facility', 'externalProcess', 'externalCourt', 'checkedOn', 'endedOn', 'endReason'],
+  required: ['id', 'origin', 'cnj', 'type', 'startedOn', 'reviewBaseOn', 'facility', 'externalProcess', 'externalCourt', 'checkedOn', 'endedOn', 'endReason', 'events'],
   properties: {
     id: { type: 'string' },
     /** Por este processo, por outro da unidade ou por outro juízo. */
@@ -3159,16 +3206,20 @@ export const lawCustodySchema = {
     type: { type: 'string', enum: LAW_CUSTODY_TYPES }, startedOn: civilDateSchema, reviewBaseOn: civilDateSchema, facility: nullableOf({ type: 'string' }),
     externalProcess: nullableOf({ type: 'string' }), externalCourt: nullableOf({ type: 'string' }), checkedOn: nullableOf(civilDateSchema),
     endedOn: nullableOf(civilDateSchema), endReason: nullableOf({ type: 'string', enum: LAW_CUSTODY_END_REASONS }),
+    /** Vazio na prisão de outro juízo. */
+    events: { type: 'array', items: lawCustodyEventSchema },
   },
 };
 export const lawPersonCustodiesSchema = {
-  type: 'object', additionalProperties: false, required: ['personId', 'fullName', 'detained', 'situation', 'custodies', 'restrictedActive'],
+  type: 'object', additionalProperties: false, required: ['personId', 'fullName', 'detained', 'situation', 'custodies', 'restrictedActive', 'reviewDays'],
   properties: {
     personId: { type: 'string' }, fullName: { type: 'string' }, detained: { type: 'boolean' },
     situation: { type: 'string', enum: ['detained', 'released'] },
     custodies: { type: 'array', items: lawCustodySchema },
     /** Há prisão ativa por processo que o perfil não pode abrir: aparece só a existência dela. */
     restrictedActive: { type: 'boolean' },
+    /** Prazo da revisão periódica, da lista de réus presos. Nulo: a unidade não tem a lista, ou ela não tem prazo. */
+    reviewDays: nullableOf({ type: 'integer' }),
   },
 };
 
@@ -3353,13 +3404,18 @@ export const lawControlListRecordSchema = {
   },
 };
 export const lawControlListDetaineeSchema = {
-  type: 'object', additionalProperties: false, required: ['personId', 'personName', 'processes', 'external', 'restrictedActive', 'nextReviewOn'],
+  type: 'object', additionalProperties: false, required: ['personId', 'personName', 'birthDate', 'detainedSince', 'processes', 'external', 'restrictedActive', 'nextReviewOn'],
   properties: {
-    personId: { type: 'string' }, personName: { type: 'string' },
-    processes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['cnj', 'situation', 'type', 'startedOn', 'facility', 'nextReviewOn', 'reviewTaskId', 'reviewBy'], properties: {
+    personId: { type: 'string' }, personName: { type: 'string' }, birthDate: nullableOf(civilDateSchema), detainedSince: nullableOf(civilDateSchema),
+    processes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['cnj', 'situation', 'type', 'startedOn', 'facility', 'nextReviewOn', 'reviewTaskId', 'reviewBy', 'charges', 'startType', 'lastDecision'], properties: {
       cnj: { type: 'string' }, situation: { type: 'string', enum: ['detained', 'released'] }, type: nullableOf({ type: 'string', enum: LAW_CUSTODY_TYPES }),
-      startedOn: nullableOf(civilDateSchema), facility: nullableOf({ type: 'string' }), nextReviewOn: nullableOf(civilDateSchema), reviewTaskId: nullableOf({ type: 'string' }), reviewBy: nullableOf(civilDateSchema) } } },
-    external: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['process', 'court', 'type', 'checkedOn'], properties: {
+      startedOn: nullableOf(civilDateSchema), facility: nullableOf({ type: 'string' }), nextReviewOn: nullableOf(civilDateSchema), reviewTaskId: nullableOf({ type: 'string' }), reviewBy: nullableOf(civilDateSchema),
+      startType: nullableOf({ type: 'string', enum: LAW_CUSTODY_TYPES }), lastDecision: nullableOf({ type: 'object', additionalProperties: false, required: ['kind', 'on'], properties: { kind: { type: 'string', enum: LAW_CUSTODY_EVENT_KINDS }, on: civilDateSchema } }),
+      charges: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['title', 'reference', 'receivedOn', 'stage', 'expectedSentenceOn', 'sentenceKind', 'sentenceOn', 'appliedDays', 'fineOnly', 'regime', 'prescriptionOn'], properties: {
+        title: { type: 'string' }, reference: { type: 'string' }, receivedOn: nullableOf(civilDateSchema), stage: nullableOf({ type: 'string' }), expectedSentenceOn: nullableOf(civilDateSchema), sentenceKind: nullableOf({ type: 'string' }),
+        sentenceOn: nullableOf(civilDateSchema), appliedDays: nullableOf({ type: 'integer' }), fineOnly: { type: 'boolean' }, regime: nullableOf({ type: 'string' }), prescriptionOn: nullableOf(civilDateSchema) } } } } } },
+    external: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['process', 'court', 'type', 'startedOn', 'facility', 'checkedOn'], properties: {
+      startedOn: civilDateSchema, facility: nullableOf({ type: 'string' }),
       process: nullableOf({ type: 'string' }), court: { type: 'string' }, type: { type: 'string', enum: LAW_CUSTODY_TYPES }, checkedOn: civilDateSchema } } },
     restrictedActive: { type: 'boolean' }, nextReviewOn: nullableOf(civilDateSchema),
   },
@@ -3394,3 +3450,9 @@ export const lawControlListHistorySchema = { type: 'object', additionalPropertie
     id: { type: 'string' }, action: { type: 'string', enum: ['included', 'updated', 'renewed', 'closed'] }, actor: { type: 'string' }, at: { type: 'string', format: 'date-time' },
     changes: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['label', 'before', 'after'], properties: {
       label: { type: 'string' }, before: nullableOf({ type: 'string' }), after: nullableOf({ type: 'string' }) } } } } } } } };
+
+/** Servidor na tela: nome e último sobrenome, em duas palavras (Jorge, 24 e 31/12/2026). Assinatura e documento seguem com o nome inteiro. */
+export function lawShortName(name) {
+  const words = String(name ?? '').trim().split(/\s+/).filter(Boolean);
+  return words.length > 2 ? `${words[0]} ${words[words.length - 1]}` : words.join(' ');
+}

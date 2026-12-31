@@ -3,12 +3,14 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import { ControlReviewChangedError } from './control-lists.js';
-import { lawCustodyEndSchema, lawCustodyInputSchema, lawCustodyUpdateSchema, lawPersonCustodiesSchema, type LawCustody, type LawCustodyEnd, type LawCustodyEndReason,
+import { LAW_CUSTODY_EVENT_TYPES, LAW_CUSTODY_REVIEW_RESTART, lawCustodyDecisionInputSchema, lawCustodyEndSchema, lawCustodyInputSchema, lawCustodyUpdateSchema, lawPersonCustodiesSchema, type LawCustody, type LawCustodyDecisionInput, type LawCustodyEnd, type LawCustodyEndReason,
   type LawCustodyInput, type LawCustodyType, type LawCustodyUpdate, type LawLegalPriorityCode, type LawPersonCustodies } from '@fokus/contracts';
 import type { LawSession } from '@fokus/auth';
 import { recordAudit } from './audit-log.js';
 import { processVisibilitySql, type LawRole } from './authorization.js';
+import { completeEvents, currentCustody, loadCustodyEvents, newEvent, shownEvent, storeCustodyEvents, type CustodyEvent, type HeldCustody } from './custody-events.js';
 import { retryingDeadlock } from './deadlock-retry.js';
+import { processActByKey } from './expedition-movements.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
 import { lawContext } from './permission-gate.js';
 import { formatCnjNumber } from './processes.js';
@@ -26,6 +28,12 @@ export class CustodyCivilProcessError extends Error {}
 export class CustodyAlreadyActiveError extends Error {}
 export class CustodyDateError extends Error {}
 export class CustodyExternalDataError extends Error {}
+/** Decisão sem o dado que ela exige, ou que não se exclui por aqui. */
+export class CustodyDecisionInvalidError extends Error {}
+/** A mesma decisão já está registrada nesse dia. */
+export class CustodyDecisionRepeatedError extends Error {}
+/** O ato escolhido não consta mais da consulta ao DataJud. */
+export class CustodyActUnavailableError extends Error {}
 /** Só pessoa física pode estar presa. */
 export class CustodyPersonNatureError extends Error {}
 
@@ -128,6 +136,10 @@ export class CustodyService {
       WHERE c.organization_id = ? AND c.unit_id = ? AND c.person_id = ? ORDER BY c.ended_on IS NOT NULL, c.started_on DESC, c.custody_id`,
     [...visibility.values, ...scope, personId]);
     const shown = rows.filter((row) => row.processId === null || row.processId === processId || Number(row.readable) === 1);
+    const [events, [lists]] = await Promise.all([
+      loadCustodyEvents(this.pool, session.tenant, shown.filter((row) => row.processId !== null).map((row) => row.id)),
+      this.pool.execute<Array<RowDataPacket & { reviewDays: number | null }>>("SELECT review_days AS reviewDays FROM law_control_lists WHERE organization_id = ? AND unit_id = ? AND source = 'custody' AND archived_at IS NULL LIMIT 1", scope),
+    ]);
     return {
       personId, fullName: links[0].fullName, detained: rows.some((row) => !row.endedOn),
       situation: rows.some((row) => !row.endedOn && row.processId === processId) ? 'detained' : 'released',
@@ -135,8 +147,10 @@ export class CustodyService {
         id: row.id, origin: row.processId === null ? 'external' : row.processId === processId ? 'process' : 'other_process',
         cnj: row.cnjDigits ? formatCnjNumber(row.cnjDigits) : null, type: row.type, startedOn: row.startedOn, reviewBaseOn: row.reviewBaseOn, facility: row.facility,
         externalProcess: row.externalProcess, externalCourt: row.externalCourt, checkedOn: row.checkedOn, endedOn: row.endedOn, endReason: row.endReason,
+        events: row.processId === null ? [] : completeEvents(row, events.get(row.id) ?? []).map(shownEvent),
       })),
       restrictedActive: rows.some((row) => !row.endedOn && !shown.includes(row)),
+      reviewDays: lists[0]?.reviewDays ?? null,
     };
   }
 
@@ -169,6 +183,7 @@ export class CustodyService {
       const row = await this.active(connection, session, processId, personId, custodyId);
       const external = row.processId === null;
       if (!external && (input.externalCourt !== undefined || input.externalProcess !== undefined || input.checkedOn !== undefined)) throw new CustodyExternalDataError();
+      if (!external) return { action: 'process.custody.updated', data: { custodyId, personId, changed: await this.correct(connection, session, row, input, today) } };
       const startedOn = input.startedOn ?? row.startedOn;
       const reviewBaseOn = input.reviewBaseOn ?? (row.reviewBaseOn < startedOn || row.reviewBaseOn === row.startedOn ? startedOn : row.reviewBaseOn);
       this.assertDates(today, startedOn, reviewBaseOn);
@@ -184,6 +199,75 @@ export class CustodyService {
       const changed = (Object.keys(next) as Array<keyof typeof next>).filter((field) => next[field] !== row[field]);
       return { action: 'process.custody.updated', data: { custodyId, personId, changed } };
     });
+  }
+
+  /**
+   * Corrige o início, o local e, em quem ainda a manda por data, a última decisão. O início não passa à frente das decisões registradas, e o
+   * tipo e a base da revisão atuais saem do histórico.
+   */
+  private async correct(connection: PoolConnection, session: LawSession, row: CustodyRow, input: LawCustodyUpdate, today: string): Promise<string[]> {
+    const stored = await this.eventsOf(connection, session, row);
+    const startedOn = input.startedOn ?? row.startedOn;
+    this.assertDates(today, startedOn, input.reviewBaseOn ?? startedOn);
+    const events = stored.filter((event) => event.kind !== 'earlier' || (input.reviewBaseOn === undefined && event.on > startedOn)).map((event) => ({ ...event }));
+    const start = events.find((event) => event.kind === 'start')!;
+    const later = events.filter((event) => event !== start);
+    if (later.some((event) => event.on < startedOn)) throw new CustodyDateError();
+    start.on = startedOn;
+    if (input.initialType) start.type = input.initialType;
+    else if (input.type && !later.some((event) => event.type)) start.type = input.type;
+    if (input.facility !== undefined) (later.filter((event) => event.kind === 'transfer').at(-1) ?? start).facility = clean(input.facility);
+    if (input.reviewBaseOn && input.reviewBaseOn > startedOn && !events.some((event) => event.restartsReview && event.on >= input.reviewBaseOn!)) events.push(newEvent({ kind: 'earlier', on: input.reviewBaseOn, restartsReview: true }));
+    return this.keep(connection, session, row, stored, events);
+  }
+
+  /** Registra uma decisão entre o início da prisão e hoje. O título e a chave do andamento são os da consulta, nunca os do pedido. */
+  async addDecision(session: LawSession, processId: string, personId: string, custodyId: string, input: LawCustodyDecisionInput): Promise<void> {
+    const facility = clean(input.facility);
+    if ((input.kind === 'transfer') !== Boolean(facility)) throw new CustodyDecisionInvalidError();
+    const act = input.actKey ? await processActByKey(this.pool, session.tenant, processId, input.actKey) : null;
+    if (input.actKey && !act) throw new CustodyActUnavailableError();
+    const restart = LAW_CUSTODY_REVIEW_RESTART[input.kind];
+    const restartsReview = restart === 'always' || (restart !== undefined && (input.restartsReview ?? restart === 'yes'));
+    await this.change(session, processId, personId, async (connection, today) => {
+      const row = await this.active(connection, session, processId, personId, custodyId);
+      if (row.processId === null) throw new CustodyDecisionInvalidError();
+      if (input.on < row.startedOn || input.on > today) throw new CustodyDateError();
+      const stored = await this.eventsOf(connection, session, row);
+      if (stored.some((event) => event.kind === input.kind && event.on === input.on)) throw new CustodyDecisionRepeatedError();
+      const events = stored.map((event) => (event.kind === 'start' && input.kind === 'conversion' && input.fromType && event.type === 'preventive' ? { ...event, type: input.fromType } : event))
+        // A última decisão, que antes era só uma data, ganha nome quando a registrada é do mesmo dia.
+        .filter((event) => event.kind !== 'earlier' || event.on !== input.on || !restartsReview);
+      events.push({ ...newEvent({ kind: input.kind, on: input.on, type: LAW_CUSTODY_EVENT_TYPES[input.kind] ?? null, facility, note: clean(input.note), act: act?.title.slice(0, 200) ?? null,
+        actKey: act && act.key.length <= 255 ? act.key : null, restartsReview }), author: session });
+      await this.keep(connection, session, row, stored, events);
+      return { action: 'process.custody.decision_added', data: { custodyId, personId, kind: input.kind, on: input.on } };
+    });
+  }
+
+  async removeDecision(session: LawSession, processId: string, personId: string, custodyId: string, eventId: string): Promise<void> {
+    await this.change(session, processId, personId, async (connection) => {
+      const row = await this.active(connection, session, processId, personId, custodyId);
+      const stored = await this.eventsOf(connection, session, row);
+      const event = stored.find((item) => item.id === eventId);
+      if (!event) throw new CustodyNotFoundError();
+      if (!shownEvent(event).removable) throw new CustodyDecisionInvalidError();
+      await this.keep(connection, session, row, stored, stored.filter((item) => item !== event));
+      return { action: 'process.custody.decision_removed', data: { custodyId, personId, kind: event.kind, on: event.on } };
+    });
+  }
+
+  private async eventsOf(connection: PoolConnection, session: LawSession, row: CustodyRow): Promise<CustodyEvent[]> {
+    return completeEvents(row, (await loadCustodyEvents(connection, session.tenant, [row.id], true)).get(row.id) ?? []);
+  }
+
+  /** Grava o histórico e o que passa a valer na prisão. Devolve os campos que mudaram, para a auditoria. */
+  private async keep(connection: PoolConnection, session: LawSession, row: CustodyRow, before: readonly CustodyEvent[], after: readonly CustodyEvent[]): Promise<string[]> {
+    await storeCustodyEvents(connection, session.tenant, row.id, before, after);
+    const next = currentCustody(after);
+    await connection.execute('UPDATE law_person_custodies SET custody_type = ?, started_on = ?, review_base_on = ?, facility = ? WHERE organization_id = ? AND unit_id = ? AND custody_id = ?',
+      [next.type, next.startedOn, next.reviewBaseOn, next.facility, session.tenant.organizationId, session.tenant.unitId, row.id]);
+    return (Object.keys(next) as Array<keyof HeldCustody>).filter((field) => next[field] !== row[field]);
   }
 
   async end(session: LawSession, processId: string, personId: string, custodyId: string, input: LawCustodyEnd): Promise<void> {
@@ -221,7 +305,9 @@ export class CustodyService {
         return { action: 'process.custody.ended', data: { custodyId, personId, reason: decision.reason } };
       }
       if (decision.reviewBaseOn <= row.reviewBaseOn || decision.reviewBaseOn > today) throw new CustodyDateError();
-      await connection.execute('UPDATE law_person_custodies SET review_base_on = ? WHERE organization_id = ? AND unit_id = ? AND custody_id = ?', [decision.reviewBaseOn, ...scope]);
+      // A revisão que mantém a prisão vira uma linha do histórico, e a anterior continua lá.
+      const stored = await this.eventsOf(connection, session, row);
+      await this.keep(connection, session, row, stored, [...stored, { ...newEvent({ kind: 'review_kept', on: decision.reviewBaseOn, restartsReview: true, fromReview: true }), author: session }]);
       return { action: 'process.custody.updated', data: { custodyId, personId, changed: ['reviewBaseOn'] } };
     });
   }
@@ -267,6 +353,9 @@ export const custodyErrors: readonly DomainErrorMapping[] = [
   [CustodyAlreadyActiveError, 409, 'custody_already_active'],
   [CustodyDateError, 422, 'invalid_custody_date'],
   [CustodyExternalDataError, 422, 'invalid_custody_origin'],
+  [CustodyDecisionInvalidError, 422, 'invalid_custody_decision'],
+  [CustodyDecisionRepeatedError, 409, 'custody_decision_repeated'],
+  [CustodyActUnavailableError, 422, 'custody_act_unavailable'],
   [CustodyPersonNatureError, 422, 'custody_requires_natural_person'],
 ];
 
@@ -304,6 +393,17 @@ export function registerCustodyRoutes(app: FastifyInstance, pool: Pool, find: Fi
   });
   app.post<{ Params: Params & { custodyId: string }; Body: LawCustodyEnd }>(`${base}/:custodyId/end`, { schema: { params: custodyParams, body: lawCustodyEndSchema, response }, config: write }, async (request, reply) => {
     const { status, body } = await run(request, request.params, (session, id) => service.end(session, id, request.params.personId, request.params.custodyId, request.body));
+    return reply.code(status).send(body);
+  });
+  const decisions = `${base}/:custodyId/decisions`;
+  app.post<{ Params: Params & { custodyId: string }; Body: LawCustodyDecisionInput }>(decisions, { schema: { params: custodyParams, body: lawCustodyDecisionInputSchema, response }, config: write }, async (request, reply) => {
+    const { status, body } = await run(request, request.params, (session, id) => service.addDecision(session, id, request.params.personId, request.params.custodyId, request.body));
+    return reply.code(status).send(body);
+  });
+  app.delete<{ Params: Params & { custodyId: string; eventId: string } }>(`${decisions}/:eventId`, {
+    schema: { params: { ...custodyParams, required: [...custodyParams.required, 'eventId'], properties: { ...custodyParams.properties, eventId: text(64) } }, response }, config: write,
+  }, async (request, reply) => {
+    const { status, body } = await run(request, request.params, (session, id) => service.removeDecision(session, id, request.params.personId, request.params.custodyId, request.params.eventId));
     return reply.code(status).send(body);
   });
 }

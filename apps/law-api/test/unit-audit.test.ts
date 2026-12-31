@@ -13,6 +13,14 @@ const session = { issuer: 'https://dev.fokuscloud.com.br', subject: 'chefe', ten
 const names = { actor: 'Chefe Sintético', affected: 'Maria Sintética' };
 
 describe('textos da auditoria', () => {
+  it('chama o perfil criado na unidade pelo nome, e pelo termo geral quando ele já não existe', () => {
+    const text = (profiles?: Map<string, string>) => describeAudit('authorization.profile.permissions.updated', 'custom-1', { permissionCount: 23 }, { ...names, profiles })!.text;
+    expect(text(new Map([['custom-1', 'Estagiário']]))).toBe('Chefe Sintético alterou as permissões de Estagiário, que passou a ter 23 permissões.');
+    expect(text()).toContain('perfil personalizado');
+    expect(describeAudit('authorization.profile.created', 'custom-1', { baseRole: 'server', permissionCount: 1 }, { ...names, profiles: new Map([['custom-1', 'Estagiário']]) })!.text)
+      .toBe('Chefe Sintético criou o perfil Estagiário com base em Servidor e 1 permissão.');
+  });
+
   it('descreve afastamento só com pessoa e período, nunca com o motivo', () => {
     const data = { subject: 'maria', startsOn: '2026-12-10', endsOn: '2026-12-20', reason: 'Motivo sigiloso', note: 'Observação sigilosa', kind: 'medical_leave' };
     const described = describeAudit('agenda.absence.created', 'a1', data, names)!;

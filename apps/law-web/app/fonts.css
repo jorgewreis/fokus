@@ -1,0 +1,9 @@
+/* As três famílias do Law, em latim e só em woff2. As folhas prontas do pacote repetem, em cada peso, a lista de caracteres
+   (unicode-range), que não muda nada aqui, porque só o latim é carregado, e pesa em todas as rotas. */
+@font-face { font-family: 'Bebas Neue'; font-style: normal; font-display: swap; font-weight: 400; src: url('@fontsource/bebas-neue/files/bebas-neue-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Google Sans'; font-style: normal; font-display: swap; font-weight: 400; src: url('@fontsource/google-sans/files/google-sans-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Google Sans'; font-style: normal; font-display: swap; font-weight: 500; src: url('@fontsource/google-sans/files/google-sans-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Google Sans'; font-style: normal; font-display: swap; font-weight: 600; src: url('@fontsource/google-sans/files/google-sans-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Google Sans'; font-style: normal; font-display: swap; font-weight: 700; src: url('@fontsource/google-sans/files/google-sans-latin-700-normal.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-display: swap; font-weight: 400; src: url('@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-style: normal; font-display: swap; font-weight: 600; src: url('@fontsource/jetbrains-mono/files/jetbrains-mono-latin-600-normal.woff2') format('woff2'); }

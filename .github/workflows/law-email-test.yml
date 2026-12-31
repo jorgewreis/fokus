@@ -1,0 +1,85 @@
+name: Fokus Law — e-mail de teste
+
+# Manual (Jorge, 31/12/2026). Manda UMA mensagem de teste, com o nome Fokus Law no remetente, pela conta de e-mail que o Fokus Cloud já usa e
+# que o Law vai usar. O destinatário é só o superadministrador da plataforma, lido no próprio servidor: ninguém escolhe o endereço aqui.
+# O texto é fixo e não leva nome, processo nem dado da unidade. Não liga o envio do Law, não grava em banco e não altera configuração:
+# isso continua em deploy/law-dev/email-producao.sh, que pede a declaração de autorização do tribunal.
+# O registro do GitHub é público: endereço, conta, senha e mensagem de erro do servidor de e-mail nunca aparecem.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: law-email-test
+  cancel-in-progress: false
+
+jobs:
+  send:
+    name: Enviar uma mensagem de teste
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: production
+    env:
+      SSH_OPTS: -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ConnectionAttempts=1
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_PORT: ${{ secrets.DEPLOY_PORT }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+      DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+    steps:
+      - name: Preparar SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main || { echo "Acione este workflow pela main." >&2; exit 1; }
+          for value in "$DEPLOY_HOST" "$DEPLOY_PORT" "$DEPLOY_USER" "$DEPLOY_PATH" "$DEPLOY_SSH_KEY" "$DEPLOY_KNOWN_HOSTS"; do test -n "$value"; done
+          [[ "$DEPLOY_PATH" =~ ^/[A-Za-z0-9_./-]+$ ]]
+          [[ "$DEPLOY_PATH" != *..* ]]
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$(printf '%s' "$DEPLOY_SSH_KEY" | tr -d '\r')" > ~/.ssh/id_ed25519; printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts)
+
+      - name: Enviar
+        run: |
+          set -euo pipefail
+          ssh $SSH_OPTS -p "$DEPLOY_PORT" "$DEPLOY_USER@$DEPLOY_HOST" "cd '$DEPLOY_PATH/current' && LOG_CHANNEL=null php -d display_errors=0 -- '$DEPLOY_PATH/current'" <<'PHP' | tee -a "$GITHUB_STEP_SUMMARY"
+          <?php
+
+          use App\Models\PlatformAdmin;
+          use Illuminate\Contracts\Console\Kernel;
+          use Illuminate\Support\Facades\Mail;
+
+          $root = realpath($argv[1] ?? '.');
+          require $root.'/vendor/autoload.php';
+          $app = require $root.'/bootstrap/app.php';
+          $app->make(Kernel::class)->bootstrap();
+
+          $stop = function (string $message): never {
+              echo "RESULTADO: nada foi enviado. {$message}\n";
+              exit(1);
+          };
+          if (config('mail.default') !== 'smtp') {
+              $stop('O Fokus Cloud não está com a conta de e-mail por SMTP.');
+          }
+          $people = PlatformAdmin::query()->where('status', 'ativo')->whereNull('deactivated_at')->whereNull('manual_blocked_at')
+              ->whereHas('role', fn ($query) => $query->where('code', 'superadministrador'))->limit(2)->pluck('email')->filter()->unique()->values();
+          if ($people->count() !== 1) {
+              $stop('Era esperado exatamente um superadministrador ativo.');
+          }
+          $text = implode("\n", ['Esta é uma mensagem de teste do Fokus Law.', '', 'Se ela chegou, a conta de e-mail funciona e os avisos do Law podem sair por ela. Confira também se não caiu no spam.', '',
+              'O envio de avisos do Law continua desligado. Nenhum dado de processo foi usado nesta mensagem.']);
+          try {
+              Mail::raw($text, fn ($message) => $message->to($people->first())->from((string) config('mail.from.address'), 'Fokus Law')->subject('Fokus Law: mensagem de teste'));
+          } catch (Throwable $error) {
+              // Só o tipo do erro: a mensagem do servidor de e-mail traz endereço e conta.
+              $stop('O servidor de e-mail recusou: '.class_basename($error).'.');
+          }
+          echo "RESULTADO: mensagem de teste entregue ao servidor de e-mail, para o superadministrador.\n";
+          PHP
+
+      - name: Limpar chave
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519

@@ -170,7 +170,9 @@ integration('revisão periódica das listas de controle', { timeout: 60_000 }, (
     await conclude(first!.taskId, { outcome: 'renewed', decidedOn: today });
     await expect(conclude(second!.taskId, { outcome: 'closed', decidedOn: today, reason: 'inexistente' })).rejects.toBeInstanceOf(ControlRecordInvalidError);
     await conclude(second!.taskId, { outcome: 'closed', decidedOn: today, reason: 'revocation' });
-    expect((await custodies.read(lead, 'lead', ids[cnj]!, ids['Davi Fictício']!)).custodies.find((item) => item.id === kept)).toMatchObject({ endedOn: null, reviewBaseOn: today });
+    expect((await custodies.read(lead, 'lead', ids[cnj]!, ids['Davi Fictício']!)).custodies.find((item) => item.id === kept)).toMatchObject({ endedOn: null, reviewBaseOn: today,
+      // A tarefa de revisão registra a linha, e ela não se exclui pela ficha.
+      events: expect.arrayContaining([expect.objectContaining({ kind: 'review_kept', on: today, removable: false })]) as unknown });
     expect((await custodies.read(lead, 'lead', ids[cnj]!, ids['Gil Fictício']!)).custodies.find((item) => item.id === freed)).toMatchObject({ endedOn: today, endReason: 'revocation' });
   });
 

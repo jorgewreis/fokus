@@ -23430,6 +23430,9 @@
                             "CPC_219"
                           ]
                         },
+                        "defenseTerm": {
+                          "type": "boolean"
+                        },
                         "startsWithPrevious": {
                           "type": "boolean"
                         }
@@ -23487,6 +23490,14 @@
             },
             "in": "query",
             "name": "rule",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "defense",
             "required": false
           },
           {
@@ -28199,6 +28210,8 @@
                         "required": [
                           "personId",
                           "personName",
+                          "birthDate",
+                          "detainedSince",
                           "processes",
                           "external",
                           "restrictedActive",
@@ -28210,6 +28223,28 @@
                           },
                           "personName": {
                             "type": "string"
+                          },
+                          "birthDate": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "detainedSince": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "processes": {
                             "type": "array",
@@ -28224,7 +28259,10 @@
                                 "facility",
                                 "nextReviewOn",
                                 "reviewTaskId",
-                                "reviewBy"
+                                "reviewBy",
+                                "charges",
+                                "startType",
+                                "lastDecision"
                               ],
                               "properties": {
                                 "cnj": {
@@ -28306,6 +28344,176 @@
                                       "type": "null"
                                     }
                                   ]
+                                },
+                                "startType": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "flagrante",
+                                        "temporary",
+                                        "preventive",
+                                        "sentence",
+                                        "other"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "lastDecision": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "additionalProperties": false,
+                                      "required": [
+                                        "kind",
+                                        "on"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "start",
+                                            "earlier",
+                                            "decree",
+                                            "conversion",
+                                            "temporary_extension",
+                                            "sentence",
+                                            "review_kept",
+                                            "release_denied",
+                                            "kept_judgment",
+                                            "flagrante_approved",
+                                            "transfer",
+                                            "other"
+                                          ]
+                                        },
+                                        "on": {
+                                          "type": "string",
+                                          "format": "date"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "charges": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "title",
+                                      "reference",
+                                      "receivedOn",
+                                      "stage",
+                                      "expectedSentenceOn",
+                                      "sentenceKind",
+                                      "sentenceOn",
+                                      "appliedDays",
+                                      "fineOnly",
+                                      "regime",
+                                      "prescriptionOn"
+                                    ],
+                                    "properties": {
+                                      "title": {
+                                        "type": "string"
+                                      },
+                                      "reference": {
+                                        "type": "string"
+                                      },
+                                      "receivedOn": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "stage": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "expectedSentenceOn": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "sentenceKind": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "sentenceOn": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "appliedDays": {
+                                        "anyOf": [
+                                          {
+                                            "type": "integer"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "fineOnly": {
+                                        "type": "boolean"
+                                      },
+                                      "regime": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "prescriptionOn": {
+                                        "anyOf": [
+                                          {
+                                            "type": "string",
+                                            "format": "date"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
                                 }
                               }
                             }
@@ -28319,9 +28527,25 @@
                                 "process",
                                 "court",
                                 "type",
+                                "startedOn",
+                                "facility",
                                 "checkedOn"
                               ],
                               "properties": {
+                                "startedOn": {
+                                  "type": "string",
+                                  "format": "date"
+                                },
+                                "facility": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "process": {
                                   "anyOf": [
                                     {
@@ -30902,6 +31126,9 @@
                       "CPC_219"
                     ]
                   },
+                  "defenseTerm": {
+                    "type": "boolean"
+                  },
                   "overdueDaysPerLevel": {
                     "type": "integer",
                     "minimum": 1,
@@ -31138,6 +31365,9 @@
                       "CPP_798",
                       "CPC_219"
                     ]
+                  },
+                  "defenseTerm": {
+                    "type": "boolean"
                   },
                   "overdueDaysPerLevel": {
                     "type": "integer",
@@ -35725,6 +35955,83 @@
         }
       }
     },
+    "/processes/{cnj}/acts": {
+      "get": {
+        "tags": [
+          "Processos"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "consultedAt",
+                    "acts"
+                  ],
+                  "properties": {
+                    "consultedAt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "acts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "key",
+                          "at",
+                          "title",
+                          "act"
+                        ],
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "act": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/processes": {
       "post": {
         "tags": [
@@ -36621,6 +36928,13 @@
                                 ]
                               },
                               "mark": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ],
+                                "minimum": 1
+                              },
+                              "next": {
                                 "type": [
                                   "integer",
                                   "null"
@@ -38676,7 +38990,8 @@
                     "detained",
                     "situation",
                     "custodies",
-                    "restrictedActive"
+                    "restrictedActive",
+                    "reviewDays"
                   ],
                   "properties": {
                     "personId": {
@@ -38712,7 +39027,8 @@
                           "externalCourt",
                           "checkedOn",
                           "endedOn",
-                          "endReason"
+                          "endReason",
+                          "events"
                         ],
                         "properties": {
                           "id": {
@@ -38825,12 +39141,137 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "events": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "kind",
+                                "on",
+                                "type",
+                                "facility",
+                                "restartsReview",
+                                "act",
+                                "note",
+                                "by",
+                                "removable"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "start",
+                                    "earlier",
+                                    "decree",
+                                    "conversion",
+                                    "temporary_extension",
+                                    "sentence",
+                                    "review_kept",
+                                    "release_denied",
+                                    "kept_judgment",
+                                    "flagrante_approved",
+                                    "transfer",
+                                    "other"
+                                  ]
+                                },
+                                "on": {
+                                  "type": "string",
+                                  "format": "date"
+                                },
+                                "type": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "flagrante",
+                                        "temporary",
+                                        "preventive",
+                                        "sentence",
+                                        "other"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "facility": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "restartsReview": {
+                                  "type": "boolean"
+                                },
+                                "act": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "removable": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
                           }
                         }
                       }
                     },
                     "restrictedActive": {
                       "type": "boolean"
+                    },
+                    "reviewDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -38968,7 +39409,8 @@
                     "detained",
                     "situation",
                     "custodies",
-                    "restrictedActive"
+                    "restrictedActive",
+                    "reviewDays"
                   ],
                   "properties": {
                     "personId": {
@@ -39004,7 +39446,8 @@
                           "externalCourt",
                           "checkedOn",
                           "endedOn",
-                          "endReason"
+                          "endReason",
+                          "events"
                         ],
                         "properties": {
                           "id": {
@@ -39117,12 +39560,137 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "events": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "kind",
+                                "on",
+                                "type",
+                                "facility",
+                                "restartsReview",
+                                "act",
+                                "note",
+                                "by",
+                                "removable"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "start",
+                                    "earlier",
+                                    "decree",
+                                    "conversion",
+                                    "temporary_extension",
+                                    "sentence",
+                                    "review_kept",
+                                    "release_denied",
+                                    "kept_judgment",
+                                    "flagrante_approved",
+                                    "transfer",
+                                    "other"
+                                  ]
+                                },
+                                "on": {
+                                  "type": "string",
+                                  "format": "date"
+                                },
+                                "type": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "flagrante",
+                                        "temporary",
+                                        "preventive",
+                                        "sentence",
+                                        "other"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "facility": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "restartsReview": {
+                                  "type": "boolean"
+                                },
+                                "act": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "removable": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
                           }
                         }
                       }
                     },
                     "restrictedActive": {
                       "type": "boolean"
+                    },
+                    "reviewDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -39175,6 +39743,16 @@
                       {
                         "type": "null"
                       }
+                    ]
+                  },
+                  "initialType": {
+                    "type": "string",
+                    "enum": [
+                      "flagrante",
+                      "temporary",
+                      "preventive",
+                      "sentence",
+                      "other"
                     ]
                   },
                   "externalProcess": {
@@ -39251,7 +39829,8 @@
                     "detained",
                     "situation",
                     "custodies",
-                    "restrictedActive"
+                    "restrictedActive",
+                    "reviewDays"
                   ],
                   "properties": {
                     "personId": {
@@ -39287,7 +39866,8 @@
                           "externalCourt",
                           "checkedOn",
                           "endedOn",
-                          "endReason"
+                          "endReason",
+                          "events"
                         ],
                         "properties": {
                           "id": {
@@ -39400,12 +39980,137 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "events": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "kind",
+                                "on",
+                                "type",
+                                "facility",
+                                "restartsReview",
+                                "act",
+                                "note",
+                                "by",
+                                "removable"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "start",
+                                    "earlier",
+                                    "decree",
+                                    "conversion",
+                                    "temporary_extension",
+                                    "sentence",
+                                    "review_kept",
+                                    "release_denied",
+                                    "kept_judgment",
+                                    "flagrante_approved",
+                                    "transfer",
+                                    "other"
+                                  ]
+                                },
+                                "on": {
+                                  "type": "string",
+                                  "format": "date"
+                                },
+                                "type": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "flagrante",
+                                        "temporary",
+                                        "preventive",
+                                        "sentence",
+                                        "other"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "facility": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "restartsReview": {
+                                  "type": "boolean"
+                                },
+                                "act": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "removable": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
                           }
                         }
                       }
                     },
                     "restrictedActive": {
                       "type": "boolean"
+                    },
+                    "reviewDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }
@@ -39500,7 +40205,8 @@
                     "detained",
                     "situation",
                     "custodies",
-                    "restrictedActive"
+                    "restrictedActive",
+                    "reviewDays"
                   ],
                   "properties": {
                     "personId": {
@@ -39536,7 +40242,8 @@
                           "externalCourt",
                           "checkedOn",
                           "endedOn",
-                          "endReason"
+                          "endReason",
+                          "events"
                         ],
                         "properties": {
                           "id": {
@@ -39649,12 +40356,915 @@
                                 "type": "null"
                               }
                             ]
+                          },
+                          "events": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "kind",
+                                "on",
+                                "type",
+                                "facility",
+                                "restartsReview",
+                                "act",
+                                "note",
+                                "by",
+                                "removable"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "start",
+                                    "earlier",
+                                    "decree",
+                                    "conversion",
+                                    "temporary_extension",
+                                    "sentence",
+                                    "review_kept",
+                                    "release_denied",
+                                    "kept_judgment",
+                                    "flagrante_approved",
+                                    "transfer",
+                                    "other"
+                                  ]
+                                },
+                                "on": {
+                                  "type": "string",
+                                  "format": "date"
+                                },
+                                "type": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "flagrante",
+                                        "temporary",
+                                        "preventive",
+                                        "sentence",
+                                        "other"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "facility": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "restartsReview": {
+                                  "type": "boolean"
+                                },
+                                "act": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "removable": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
                           }
                         }
                       }
                     },
                     "restrictedActive": {
                       "type": "boolean"
+                    },
+                    "reviewDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/people/{personId}/custodies/{custodyId}/decisions": {
+      "post": {
+        "tags": [
+          "Pessoas"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "on"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "decree",
+                      "conversion",
+                      "temporary_extension",
+                      "sentence",
+                      "review_kept",
+                      "release_denied",
+                      "kept_judgment",
+                      "flagrante_approved",
+                      "transfer",
+                      "other"
+                    ]
+                  },
+                  "on": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "facility": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 160,
+                        "pattern": "\\S"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "restartsReview": {
+                    "type": "boolean"
+                  },
+                  "fromType": {
+                    "type": "string",
+                    "enum": [
+                      "flagrante",
+                      "temporary"
+                    ]
+                  },
+                  "actKey": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 255
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "note": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200,
+                        "pattern": "\\S"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "personId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "custodyId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "personId",
+                    "fullName",
+                    "detained",
+                    "situation",
+                    "custodies",
+                    "restrictedActive",
+                    "reviewDays"
+                  ],
+                  "properties": {
+                    "personId": {
+                      "type": "string"
+                    },
+                    "fullName": {
+                      "type": "string"
+                    },
+                    "detained": {
+                      "type": "boolean"
+                    },
+                    "situation": {
+                      "type": "string",
+                      "enum": [
+                        "detained",
+                        "released"
+                      ]
+                    },
+                    "custodies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "origin",
+                          "cnj",
+                          "type",
+                          "startedOn",
+                          "reviewBaseOn",
+                          "facility",
+                          "externalProcess",
+                          "externalCourt",
+                          "checkedOn",
+                          "endedOn",
+                          "endReason",
+                          "events"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "origin": {
+                            "type": "string",
+                            "enum": [
+                              "process",
+                              "other_process",
+                              "external"
+                            ]
+                          },
+                          "cnj": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "flagrante",
+                              "temporary",
+                              "preventive",
+                              "sentence",
+                              "other"
+                            ]
+                          },
+                          "startedOn": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "reviewBaseOn": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "facility": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "externalProcess": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "externalCourt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "checkedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endReason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "release",
+                                  "revocation",
+                                  "relaxation",
+                                  "substitution",
+                                  "sentence_served",
+                                  "transfer",
+                                  "mistake",
+                                  "other"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "events": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "kind",
+                                "on",
+                                "type",
+                                "facility",
+                                "restartsReview",
+                                "act",
+                                "note",
+                                "by",
+                                "removable"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "start",
+                                    "earlier",
+                                    "decree",
+                                    "conversion",
+                                    "temporary_extension",
+                                    "sentence",
+                                    "review_kept",
+                                    "release_denied",
+                                    "kept_judgment",
+                                    "flagrante_approved",
+                                    "transfer",
+                                    "other"
+                                  ]
+                                },
+                                "on": {
+                                  "type": "string",
+                                  "format": "date"
+                                },
+                                "type": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "flagrante",
+                                        "temporary",
+                                        "preventive",
+                                        "sentence",
+                                        "other"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "facility": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "restartsReview": {
+                                  "type": "boolean"
+                                },
+                                "act": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "removable": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "restrictedActive": {
+                      "type": "boolean"
+                    },
+                    "reviewDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/people/{personId}/custodies/{custodyId}/decisions/{eventId}": {
+      "delete": {
+        "tags": [
+          "Pessoas"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "personId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "custodyId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "eventId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "personId",
+                    "fullName",
+                    "detained",
+                    "situation",
+                    "custodies",
+                    "restrictedActive",
+                    "reviewDays"
+                  ],
+                  "properties": {
+                    "personId": {
+                      "type": "string"
+                    },
+                    "fullName": {
+                      "type": "string"
+                    },
+                    "detained": {
+                      "type": "boolean"
+                    },
+                    "situation": {
+                      "type": "string",
+                      "enum": [
+                        "detained",
+                        "released"
+                      ]
+                    },
+                    "custodies": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "origin",
+                          "cnj",
+                          "type",
+                          "startedOn",
+                          "reviewBaseOn",
+                          "facility",
+                          "externalProcess",
+                          "externalCourt",
+                          "checkedOn",
+                          "endedOn",
+                          "endReason",
+                          "events"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "origin": {
+                            "type": "string",
+                            "enum": [
+                              "process",
+                              "other_process",
+                              "external"
+                            ]
+                          },
+                          "cnj": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": {
+                            "type": "string",
+                            "enum": [
+                              "flagrante",
+                              "temporary",
+                              "preventive",
+                              "sentence",
+                              "other"
+                            ]
+                          },
+                          "startedOn": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "reviewBaseOn": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "facility": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "externalProcess": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "externalCourt": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "checkedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endedOn": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "format": "date"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "endReason": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "release",
+                                  "revocation",
+                                  "relaxation",
+                                  "substitution",
+                                  "sentence_served",
+                                  "transfer",
+                                  "mistake",
+                                  "other"
+                                ]
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "events": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "id",
+                                "kind",
+                                "on",
+                                "type",
+                                "facility",
+                                "restartsReview",
+                                "act",
+                                "note",
+                                "by",
+                                "removable"
+                              ],
+                              "properties": {
+                                "id": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "start",
+                                    "earlier",
+                                    "decree",
+                                    "conversion",
+                                    "temporary_extension",
+                                    "sentence",
+                                    "review_kept",
+                                    "release_denied",
+                                    "kept_judgment",
+                                    "flagrante_approved",
+                                    "transfer",
+                                    "other"
+                                  ]
+                                },
+                                "on": {
+                                  "type": "string",
+                                  "format": "date"
+                                },
+                                "type": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "flagrante",
+                                        "temporary",
+                                        "preventive",
+                                        "sentence",
+                                        "other"
+                                      ]
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "facility": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "restartsReview": {
+                                  "type": "boolean"
+                                },
+                                "act": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "note": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "by": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "removable": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "restrictedActive": {
+                      "type": "boolean"
+                    },
+                    "reviewDays": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   }
                 }

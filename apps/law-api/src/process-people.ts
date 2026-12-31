@@ -24,7 +24,10 @@ import { hasOpenCharge } from './charge-records.js';
 import { registerChargeRoutes } from './charges.js';
 import { processMatter, roleLabelsOf } from './process-class.js';
 import { retryingDeadlock } from './deadlock-retry.js';
-import { unitToday } from './unit-calendar.js';
+import { recountProcessDeadlines, unitToday } from './unit-calendar.js';
+
+/** A entrada, a troca de papel e a saída do Defensor público recontam os prazos da defesa, que são em dobro para a Defensoria. */
+const PUBLIC_DEFENDER: LawProcessPersonRole = 'public_defender';
 
 /**
  * Pessoas do processo (REI-707): vínculo de uma pessoa do cadastro com o processo, com papel. Uma pessoa tem um só papel
@@ -155,6 +158,7 @@ export class ProcessPeopleService {
     }
     await this.audit(session, 'process.person.linked', processId, { personId: input.personId, role: input.role, provisional,
       ...(minorVictim ? { priorityApplied: 'child_or_adolescent' } : {}) });
+    if (input.role === PUBLIC_DEFENDER) await recountProcessDeadlines(this.pool, session.tenant, [processId], 'public_defender');
     const found = (await this.list(session, processId)).people.find((person) => person.personId === input.personId);
     if (!found) throw new ProcessPersonLinkNotFoundError();
     return found;
@@ -213,6 +217,7 @@ export class ProcessPeopleService {
     if (previous !== role) {
       await this.audit(session, 'process.person.role_changed', processId, { personId, from: previous, to: role,
         ...(minorVictim ? { priorityApplied: 'child_or_adolescent' } : {}) });
+      if (previous === PUBLIC_DEFENDER || role === PUBLIC_DEFENDER) await recountProcessDeadlines(this.pool, session.tenant, [processId], 'public_defender');
     }
     const found = (await this.list(session, processId)).people.find((person) => person.personId === personId);
     if (!found) throw new ProcessPersonLinkNotFoundError();
@@ -256,12 +261,16 @@ export class ProcessPeopleService {
   }
 
   private async unlinkOnce(session: LawSession, processId: string, personId: string): Promise<void> {
+    let defender = false;
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
       await lockPerson(connection, session.tenant, personId);
       if (await detainedByProcess(connection, session.tenant, processId, personId)) throw new ProcessPersonInCustodyError();
       if (await hasOpenCharge(connection, session.tenant, processId, personId)) throw new ProcessPersonChargedError();
+      const [links] = await connection.execute<Array<RowDataPacket & { role: LawProcessPersonRole }>>(`SELECT role_code AS role FROM law_process_people
+        WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?`, [session.tenant.organizationId, session.tenant.unitId, processId, personId]);
+      defender = links[0]?.role === PUBLIC_DEFENDER;
       const [result] = await connection.execute<ResultSetHeader>(
         'DELETE FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND person_id = ?',
         [session.tenant.organizationId, session.tenant.unitId, processId, personId]);
@@ -275,6 +284,7 @@ export class ProcessPeopleService {
     } finally {
       connection.release();
     }
+    if (defender) await recountProcessDeadlines(this.pool, session.tenant, [processId], 'public_defender');
   }
 
   private async audit(session: LawSession, action: string, processId: string, data: Record<string, unknown>, database: Pool | PoolConnection = this.pool): Promise<void> {

@@ -69,6 +69,8 @@ export type LawProfileAuditView = {
   action: string;
   resourceId: string;
   actorSubject: string;
+  /** A frase em português: quem fez e o que mudou. */
+  text: string;
   eventData: Record<string, unknown>;
 };
 

@@ -69,6 +69,9 @@ export interface LawExpeditionMovementInput { key: string; courtId?: string }
 export interface LawActMovement { key: string; code: number; at: string | null; title: string; act: string; expeditions: number }
 /** `consultedAt` nulo: o DataJud ainda não respondeu para este processo. */
 export interface LawActMovements { consultedAt: string | null; movements: LawActMovement[] }
+/** Despachos, decisões e sentenças do processo no DataJud, e as movimentações que citam um ato da unidade (`act`). */
+export interface LawProcessActs { consultedAt: string | null; acts: Array<{ key: string; at: string | null; title: string; act: string | null }> }
+export declare const lawProcessActsSchema: Record<string, unknown>;
 
 /** Expedição aberta em versão anterior do modelo, com as tarefas que tem hoje (REI-677). */
 export interface LawOpenTemplateExpedition {
@@ -107,6 +110,8 @@ export interface LawTaskModelInput {
   name: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
   /** Como o prazo máximo é contado (REI-841). Padrão CPP_798. */
   deadlineRule?: LawTaskDeadlineRule;
+  /** Prazo da defesa: conta em dobro no processo com Defensor público (CPC, art. 186; LC 80/1994, art. 128, I). */
+  defenseTerm?: boolean;
   overdueDaysPerLevel?: number; rules: readonly LawTaskModelRule[]; stages?: readonly LawTaskModelStage[];
 }
 export type LawTaskModelStageNotify = 'assignee' | 'lead' | 'both' | 'nobody';
@@ -118,7 +123,7 @@ export interface LawTaskModelStage {
 }
 export interface LawTaskModelVersion {
   number: number; publishedAt: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
-  deadlineRule: LawTaskDeadlineRule; numberTypeId?: string | null; sectorId?: string | null; isSignature?: boolean; controlListId?: string | null;
+  deadlineRule: LawTaskDeadlineRule; defenseTerm?: boolean; numberTypeId?: string | null; sectorId?: string | null; isSignature?: boolean; controlListId?: string | null;
   overdueDaysPerLevel: number; rules: readonly (LawTaskModelRule & { position: number })[];
   stages: readonly (LawTaskModelStage & { position: number; nature: LawTaskModelStageNature; transitions: readonly number[] })[];
 }
@@ -191,7 +196,7 @@ export interface LawExpeditionTemplate {
     number: number;
     publishedAt: string;
     /** Na versão atual, nome, prazo e contagem são os que o modelo de tarefa tem agora. */
-    tasks: readonly (Omit<LawExpeditionTemplateTaskInput, 'conditions'> & { position: number; deadlineRule?: LawTaskDeadlineRule; conditions?: readonly LawExpeditionCondition[] })[];
+    tasks: readonly (Omit<LawExpeditionTemplateTaskInput, 'conditions'> & { position: number; deadlineRule?: LawTaskDeadlineRule; defenseTerm?: boolean; conditions?: readonly LawExpeditionCondition[] })[];
     questions?: readonly LawTemplateQuestion[];
     minimumPriority?: LawTaskPriority;
     overdueDaysPerLevel?: number;
@@ -328,6 +333,8 @@ export interface LawProcessIdle {
   basis: 'datajud' | 'manual' | 'first_movement' | null;
   level: LawIdleLevel | null;
   mark: number | null;
+  /** O próximo limite de dias, para dizer quanto falta; nulo depois do último. */
+  next?: number | null;
   pause: 'suspended' | 'archived' | 'appeal' | null;
   /** Último andamento de qualquer tipo no DataJud, e há quantos dias. */
   movementOn: string | null;
@@ -1005,6 +1012,8 @@ export interface LawTaskListRow {
   dueStatus: LawTaskDueStatus;
   /** Calendar days in the unit's time zone until the due date; negative when past. */
   daysUntilDue: number | null;
+  /** Prazo da defesa contado em dobro, porque a Defensoria Pública atua no processo. */
+  doubledTerm?: true;
   priority: ExpeditionPriority;
   legalPriorities: readonly LawLegalPriorityCode[];
   confidentialityLevel: WorkItemConfidentialityLevel;
@@ -2249,17 +2258,33 @@ export interface LawCustodyInput {
   externalProcess?: string | null; externalCourt?: string | null;
 }
 export interface LawCustodyUpdate {
-  type?: LawCustodyType; startedOn?: string; reviewBaseOn?: string; facility?: string | null; externalProcess?: string | null; externalCourt?: string; checkedOn?: string;
+  type?: LawCustodyType; initialType?: LawCustodyType; startedOn?: string; reviewBaseOn?: string; facility?: string | null; externalProcess?: string | null; externalCourt?: string; checkedOn?: string;
 }
 export interface LawCustodyEnd { endedOn: string; reason: LawCustodyEndReason }
 export interface LawCustody {
   id: string; origin: 'process' | 'other_process' | 'external'; cnj: string | null; type: LawCustodyType; startedOn: string; reviewBaseOn: string;
   facility: string | null; externalProcess: string | null; externalCourt: string | null; checkedOn: string | null; endedOn: string | null; endReason: LawCustodyEndReason | null;
+  events: LawCustodyEvent[];
 }
+export type LawCustodyDecisionKind = 'decree' | 'conversion' | 'temporary_extension' | 'sentence' | 'review_kept' | 'release_denied' | 'kept_judgment' | 'flagrante_approved' | 'transfer' | 'other';
+export type LawCustodyEventKind = 'start' | 'earlier' | LawCustodyDecisionKind;
+/** `id` nulo: linha montada de um registro anterior ao histórico. `act`: título do andamento do DataJud. */
+export interface LawCustodyEvent { id: string | null; kind: LawCustodyEventKind; on: string; type: LawCustodyType | null; facility: string | null; restartsReview: boolean; act: string | null; note: string | null; by: string | null; removable: boolean }
+export interface LawCustodyDecisionInput { kind: LawCustodyDecisionKind; on: string; facility?: string | null; restartsReview?: boolean; actKey?: string | null; note?: string | null;
+  /** Na conversão: o que a prisão era, quando o início ficou registrado já como preventiva. */
+  fromType?: 'flagrante' | 'temporary' }
+export declare const LAW_CUSTODY_DECISION_KINDS: readonly LawCustodyDecisionKind[];
+export declare const LAW_CUSTODY_EVENT_KINDS: readonly LawCustodyEventKind[];
+export declare const LAW_CUSTODY_EVENT_LABELS: Readonly<Record<LawCustodyEventKind, string>>;
+export declare const LAW_CUSTODY_EVENT_TYPES: Readonly<Partial<Record<LawCustodyDecisionKind, LawCustodyType>>>;
+export declare const LAW_CUSTODY_REVIEW_RESTART: Readonly<Partial<Record<LawCustodyDecisionKind, 'always' | 'yes' | 'no'>>>;
+export declare const lawCustodyDecisionInputSchema: Record<string, unknown>;
 export interface LawPersonCustodies {
   personId: string; fullName: string; detained: boolean; situation: LawCustodySituation; custodies: LawCustody[];
   /** Há prisão ativa por processo que o perfil não pode abrir. */
   restrictedActive: boolean;
+  /** Prazo da revisão periódica, da lista de réus presos. */
+  reviewDays: number | null;
 }
 export declare const lawCustodyInputSchema: Record<string, unknown>;
 export declare const lawCustodyUpdateSchema: Record<string, unknown>;
@@ -2329,10 +2354,16 @@ export interface LawControlListRecord {
   /** Só na listagem: tarefa de revisão em andamento, e o dia de decidir quando a data cai em dia sem expediente. */
   reviewTaskId?: string | null; reviewBy?: string | null;
 }
+/** O que o cartão do réu preso mostra de cada crime em aberto. `prescriptionOn` é o limite calculado, que pede conferência. */
+export type LawDetaineeCharge = Pick<LawCharge, 'title' | 'reference' | 'receivedOn' | 'stage' | 'expectedSentenceOn' | 'sentenceKind' | 'sentenceOn' | 'appliedDays' | 'fineOnly' | 'regime'> & { prescriptionOn: string | null };
 export interface LawControlListDetainee {
-  personId: string; personName: string;
-  processes: { cnj: string; situation: LawCustodySituation; type: LawCustodyType | null; startedOn: string | null; facility: string | null; nextReviewOn: string | null; reviewTaskId: string | null; reviewBy: string | null }[];
-  external: { process: string | null; court: string; type: LawCustodyType; checkedOn: string }[];
+  personId: string; personName: string; birthDate: string | null;
+  /** Início da prisão ativa mais antiga entre as que o perfil conhece; ordena a lista. Nulo: só há prisão por processo restrito. */
+  detainedSince: string | null;
+  processes: { cnj: string; situation: LawCustodySituation; type: LawCustodyType | null; startedOn: string | null; facility: string | null; nextReviewOn: string | null; reviewTaskId: string | null; reviewBy: string | null; charges: LawDetaineeCharge[];
+    /** Tipo no início da prisão e a última decisão depois dele. */
+    startType: LawCustodyType | null; lastDecision: { kind: LawCustodyEventKind; on: string } | null }[];
+  external: { process: string | null; court: string; type: LawCustodyType; startedOn: string; facility: string | null; checkedOn: string }[];
   restrictedActive: boolean; nextReviewOn: string | null;
 }
 export interface LawControlListPage<T> { list: LawControlList; total: number; page: number; pageSize: number; today: string; items: T[] }
@@ -2380,3 +2411,6 @@ export declare const lawControlListDetaineeSchema: Record<string, unknown>;
 export declare const lawControlListRecordsSchema: Record<string, unknown>;
 export declare const lawControlListDetaineesSchema: Record<string, unknown>;
 export declare const lawControlListHistorySchema: Record<string, unknown>;
+
+/** Nome e último sobrenome do servidor, para as telas. */
+export declare function lawShortName(name: string | null | undefined): string;

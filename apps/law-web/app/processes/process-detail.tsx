@@ -2,14 +2,18 @@
 
 import type { LawProcess, LawProcessListItem } from '@fokus/contracts';
 import { useSearchParams } from 'next/navigation';
-import { useCallback, useId, useMemo, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, type KeyboardEvent } from 'react';
 import { useLawSession } from '../session-context';
 import { processPrescription, useUnitCompetences } from '../../lib/unit-competences';
 import { processPanelsFor, type ProcessPanel } from './process-panel-registry';
 // Os painéis do núcleo se registram ao importar; os de outros módulos, nos próprios arquivos.
 import './process-panels';
 import '../expedicoes/process-expeditions-panel';
+import { tipProps } from '../hint-layer';
 import './process-card.css';
+
+/** Endereço antigo da aba Prazos, que se juntou à de Tarefas em 31/12/2026. */
+const MOVED_TABS: Readonly<Record<string, string>> = { prazos: 'tarefas' };
 
 /**
  * Corpo da ficha do processo, em abas vindas do registro de painéis (REI-843): Dados, Pessoas, Tarefas e o que outro
@@ -31,12 +35,15 @@ export function ProcessDetailBody({
   const permissions = authorization?.permissions;
   const prescription = processPrescription(useUnitCompetences(permissions?.includes('process.read')), item);
   const panels = useMemo(() => processPanelsFor(item, permissions ?? [], prescription), [item, permissions, prescription]);
-  const [chosen, setChosen] = useState<string | null>(useSearchParams().get('aba'));
+  const asked = useSearchParams().get('aba');
+  const [chosen, setChosen] = useState<string | null>(asked && (MOVED_TABS[asked] ?? asked));
   const tab = panels.some((panel) => panel.id === chosen) ? chosen! : panels[0]?.id ?? null;
   const [visited, setVisited] = useState<ReadonlySet<string>>(new Set());
   const [counts, setCounts] = useState<Record<string, number>>({});
   const countFor = useCallback((id: string) => (count: number) => setCounts((current) => (current[id] === count ? current : { ...current, [id]: count })), []);
   const handlers = useMemo(() => Object.fromEntries(panels.map((panel) => [panel.id, countFor(panel.id)])), [panels, countFor]);
+  // No celular as abas não cabem na largura: a escolhida entra inteira na tela.
+  useEffect(() => { if (tab) document.getElementById(`${base}-tab-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [base, tab]);
   const show = (panel: ProcessPanel) => { setChosen(panel.id); setVisited((current) => new Set(current).add(panel.id)); };
 
   const move = (event: KeyboardEvent, index: number) => {
@@ -56,7 +63,8 @@ export function ProcessDetailBody({
             aria-controls={`${base}-panel-${panel.id}`} tabIndex={tab === panel.id ? 0 : -1}
             onClick={() => show(panel)} onKeyDown={(event) => move(event, index)}>
             {panel.label}
-            {counts[panel.id] !== undefined && <span className="pd-counter">{counts[panel.id]}</span>}
+            {counts[panel.id] !== undefined && <span className="pd-counter"
+              {...(counts[panel.id] === 0 && panel.emptyNote ? { 'data-missing': true, ...tipProps(panel.emptyNote) } : {})}>{counts[panel.id]}</span>}
           </button>
         ))}
       </div>

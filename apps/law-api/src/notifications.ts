@@ -1,3 +1,4 @@
+import { lawShortName } from '@fokus/contracts';
 import { createHash } from 'node:crypto';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -169,7 +170,7 @@ export class NotificationService {
     const [people] = await this.pool.execute<Array<RowDataPacket & { issuer: string; subject: string; name: string | null }>>(
       `SELECT issuer, subject, display_name AS name FROM law_user_unit_assignments WHERE organization_id = ? AND unit_id = ?`,
       [scope[0], scope[1]]);
-    return new Map(people.filter((person) => person.name).map((person) => [personKey(person.issuer, person.subject), person.name!]));
+    return new Map(people.filter((person) => person.name).map((person) => [personKey(person.issuer, person.subject), lawShortName(person.name)]));
   }
 
   /** The person each task is assigned to, by task, for the notices that do not come with it. */

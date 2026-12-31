@@ -7,7 +7,7 @@ import { Count, stagger } from '../../analytics/chart-basics';
 import { lawSend, roleNames, type LawAuthorizationView, type LawRoleProfileView } from '../../../lib/law-api';
 import '../sistema.css';
 import './profiles-workspace.css';
-import { dateLabel, identifier, useUnitAccess } from '../unit-access';
+import { dateLabel, useUnitAccess } from '../unit-access';
 import { LAW_PERMISSION_CATALOG, LAW_PERMISSION_GROUPS, LAW_PERMISSION_LOCKS, lawProfileMayHold, type LawPermissionId, type LawRoleCode } from '@fokus/contracts';
 
 /** Matriz de perfis: grupos e rótulos do catálogo único de permissões (REI-837). Sem grupo, vem do perfil base. */
@@ -172,7 +172,7 @@ export function ProfilesWorkspace() {
 
       <section className="perm-card perm-matrix" style={stagger(5)} aria-labelledby="matrix-title">
         <header className="perm-card__head">
-          <div><h2 id="matrix-title">Matriz de permissões</h2><p>Perfis nas colunas, permissões nas linhas; clique em um ponto para alterar.</p></div>
+          <div><h2 id="matrix-title">Matriz de permissões</h2><p>{canManage ? 'Toque em um ponto para dar ou tirar a permissão do perfil.' : 'O que cada perfil pode fazer na unidade.'}</p></div>
           {canManage && <span className={`permissions-draft-label${isDirty ? ' is-dirty' : ''}`}>{isDirty ? 'Alterações não salvas' : 'Salvo'}</span>}
         </header>
         <div className="perm-matrix__scroll">
@@ -201,7 +201,7 @@ export function ProfilesWorkspace() {
                         const on = draftOf(profile).includes(permission.id);
                         const locked = !canManage || permissionLocked(profile, permission.id);
                         return (
-                          <td key={profile.profileCode}>
+                          <td key={profile.profileCode} className={profile.profileCode === currentCode ? 'is-active' : undefined}>
                             <button type="button" className={`perm-dot${on ? ' is-on' : ''}`} aria-pressed={on} disabled={locked}
                               aria-label={`${permission.label} para ${profile.displayName}`}
                               {...tipProps(locked && canManage ? 'Permissão restrita pelo perfil-base' : undefined)}
@@ -217,21 +217,20 @@ export function ProfilesWorkspace() {
           </table>
         </div>
         {canManage && <div className="perm-card__footer">
-          <p className="task-muted">Permissões de {activeProfile?.displayName ?? 'nenhum perfil'} são salvas uma de cada vez.</p>
+          <p className="task-muted">Salva as mudanças do perfil {activeProfile?.displayName ?? 'escolhido'}.</p>
           <button type="button" className="fs-btn act-confirm" disabled={!isDirty || saving} onClick={() => void savePermissions()}>{saving ? 'Salvando…' : 'Salvar permissões'}</button>
         </div>}
       </section>
 
       <section className="perm-card perm-events" style={stagger(6)} aria-labelledby="permissions-audit-title">
         <header className="perm-card__head">
-          <div><h2 id="permissions-audit-title">Últimas alterações</h2><p>Eventos reais da unidade, sem CPF ou credenciais. O histórico completo fica em Auditoria.</p></div>
+          <div><h2 id="permissions-audit-title">Últimas alterações</h2><p>Acessos e perfis. O histórico completo fica em Auditoria.</p></div>
         </header>
         {audit.length === 0
           ? <p className="task-muted">Nenhuma alteração registrada.</p>
           : <ol className="perm-events__list">{audit.map((entry, index) => <li key={`${entry.occurredAt}-${entry.action}-${index}`}>
               <time dateTime={entry.occurredAt}>{dateLabel(entry.occurredAt)}</time>
-              <strong>{entry.action.replaceAll('.', ' ')}</strong>
-              <span>{entry.resourceId} · por {identifier(entry.actorSubject)}</span>
+              <span>{entry.text}</span>
             </li>)}</ol>}
       </section>
 

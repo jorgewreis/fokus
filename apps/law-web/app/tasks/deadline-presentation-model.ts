@@ -6,7 +6,7 @@ import { addCalendarDays, formatCourtDate } from '../../lib/dates';
 /** Kind of managerial deadline origin in the pilot. */
 export type DeadlineKind = 'standalone' | 'expedition';
 
-export const DEADLINE_NATURE = 'Prazo gerencial em dias corridos.';
+export const DEADLINE_NATURE = 'Prazo gerencial, contado pela regra do modelo da tarefa e pela Agenda da unidade.';
 
 export const DEADLINE_DISCLAIMER =
   'Este prazo é gerencial e não substitui prazo processual.';
@@ -16,7 +16,7 @@ export function deadlineOriginLine(kind: DeadlineKind): string {
   if (kind === 'standalone') {
     return 'Origem: a contagem começa na criação da tarefa avulsa.';
   }
-  return 'Origem: a contagem começa na data inicial da expedição conjunta, definida na criação do conjunto.';
+  return 'Origem: a contagem começa quando a tarefa é liberada. A primeira nasce com a expedição; as demais, quando a anterior termina.';
 }
 
 /** Short creation-form hint without internal decision dates. */
@@ -81,7 +81,7 @@ export function deadlineDetailModel(
     disclaimer: DEADLINE_DISCLAIMER,
     adjustmentNote: input.daysUntilDue === null || !input.dueAt
       ? 'Sem data-limite: o campo vazio significa ausência de prazo gerencial, não efeito processual.'
-      : 'Ajuste manual da data altera só o controle gerencial; a contagem original segue dias corridos.',
+      : 'Ajuste manual da data altera só o controle gerencial, e ela deixa de ser recalculada.',
   };
 }
 

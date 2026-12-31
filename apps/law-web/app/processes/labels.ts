@@ -66,3 +66,6 @@ export function searchResultLine(entry: LawPersonListItem): string {
   if (entry.birthDate && entry.nature !== 'legal') parts.push(`nascida em ${entry.birthDate.split('-').reverse().join('/')}`);
   return parts.join(' · ');
 }
+
+/** A situação de quase todo processo: onde o espaço é curto, só a que foge dela aparece (Jorge, 31/12/2026). */
+export const USUAL_SITUATION = 'Em andamento';

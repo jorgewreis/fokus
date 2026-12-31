@@ -2,6 +2,22 @@
 .pd-custody-list { display: grid; gap: 10px; margin: 0 0 12px; padding: 0; list-style: none; }
 .pd-custody-list li { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--law-border); border-radius: var(--law-radius-card); font-size: 13px; }
 .pd-custody-list strong { font-weight: 600; }
+.pd-custody-numbers { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 4px; }
+.pd-custody-numbers div { display: flex; flex-direction: column-reverse; padding: 8px 10px; border-radius: var(--law-radius-md); background: var(--law-canvas-deep); }
+.pd-custody-numbers dt { color: var(--law-ink-soft); font-size: 12.5px; }
+.pd-custody-numbers dd { margin: 0; font-size: 15px; font-weight: 600; }
+.pd-custody-line { display: grid; margin: 8px 0 4px; padding: 0; list-style: none; }
+.pd-custody-list .pd-custody-line li, .pd-custody-past .pd-custody-line li { position: relative; display: grid; gap: 0; padding: 0 0 14px 24px; border: 0; border-radius: 0; line-height: 19px; }
+.pd-custody-line li::before { position: absolute; top: 14px; bottom: -4px; left: 5px; width: 2px; background: var(--law-border); content: ''; }
+.pd-custody-line li:last-child::before { display: none; }
+.pd-custody-line li::after { position: absolute; top: 4px; left: 0; box-sizing: border-box; width: 12px; height: 12px; border: 2.5px solid var(--neon); border-radius: 50%; background: var(--law-surface); content: ''; }
+.pd-custody-line li[data-next]::after { border-color: var(--law-warning); }
+.pd-custody-line li[data-next] strong { color: var(--law-warning); }
+.pd-custody-line :is(time, span) { color: var(--law-ink-soft); font-size: 12.5px; overflow-wrap: anywhere; }
+.pd-custody-line strong { font-size: 14px; }
+.pd-custody-remove { justify-self: start; min-height: 28px; padding: 0; border: 0; color: var(--law-ink-soft); background: none; font: inherit; font-size: 12.5px; text-decoration: underline; cursor: pointer; }
+.pd-modal-form .pd-custody-check { display: flex; flex-direction: row; align-items: center; gap: 10px; min-height: 40px; }
+.pd-modal-form .pd-custody-check input { flex: none; width: 20px; height: 20px; }
 .pd-custody-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .pd-custody-past { margin-bottom: 12px; font-size: 13px; }
 .pd-custody-past summary { cursor: pointer; }
