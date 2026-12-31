@@ -23433,6 +23433,9 @@
                         "defenseTerm": {
                           "type": "boolean"
                         },
+                        "publicTerm": {
+                          "type": "boolean"
+                        },
                         "startsWithPrevious": {
                           "type": "boolean"
                         }
@@ -23498,6 +23501,14 @@
             },
             "in": "query",
             "name": "defense",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "boolean"
+            },
+            "in": "query",
+            "name": "public",
             "required": false
           },
           {
@@ -31129,6 +31140,9 @@
                   "defenseTerm": {
                     "type": "boolean"
                   },
+                  "publicTerm": {
+                    "type": "boolean"
+                  },
                   "overdueDaysPerLevel": {
                     "type": "integer",
                     "minimum": 1,
@@ -31367,6 +31381,9 @@
                     ]
                   },
                   "defenseTerm": {
+                    "type": "boolean"
+                  },
+                  "publicTerm": {
                     "type": "boolean"
                   },
                   "overdueDaysPerLevel": {

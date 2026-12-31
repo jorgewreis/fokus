@@ -9,13 +9,14 @@ export const PRIORITIES = Object.keys(PRIORITY_NAMES) as LawTaskPriority[];
 export type Performer = { kind: 'sector' | 'person'; id: string };
 export const noPerformer: Performer = { kind: 'sector', id: '' };
 
-export interface ModelDraft {
+/** De quem é o prazo: da defesa ou do ente público e do Ministério Público, que podem contar em dobro. Sem marca, é das partes em geral. */
+export interface TermOwnerMarks { defenseTerm?: boolean; publicTerm?: boolean }
+
+export interface ModelDraft extends TermOwnerMarks {
   name: string; points: string; minimumPriority: LawTaskPriority; maximumDays: string; overdueDaysPerLevel: string;
   performer: Performer; isSignature: boolean;
   /** Como o prazo máximo é contado (REI-841). Ausente vale dias corridos (CPP_798); o modelo novo nasce com a contagem da competência do processo. */
   deadlineRule?: LawTaskDeadlineRule;
-  /** Prazo da defesa: em dobro no processo com Defensor público. */
-  defenseTerm?: boolean;
   /** Tipo de documento que a tarefa numera ao ser concluída. */
   numberTypeId?: string;
   /** Lista de controle que a conclusão alimenta. */
@@ -36,6 +37,7 @@ export const draftFromVersion = (name: string, version: LawTaskModelVersion): Mo
   overdueDaysPerLevel: String(version.overdueDaysPerLevel), performer: performerOf(version) ?? noPerformer, isSignature: Boolean(version.isSignature),
   ...(version.deadlineRule && version.deadlineRule !== 'CPP_798' ? { deadlineRule: version.deadlineRule } : {}),
   ...(version.defenseTerm ? { defenseTerm: true } : {}),
+  ...(version.publicTerm ? { publicTerm: true } : {}),
   ...(version.numberTypeId ? { numberTypeId: version.numberTypeId } : {}),
   ...(version.controlListId ? { controlListId: version.controlListId } : {}),
 });
@@ -66,6 +68,7 @@ export function inputFromDraft(draft: ModelDraft): LawTaskModelInput {
     maximumDays: Number(draft.maximumDays), overdueDaysPerLevel: Number(draft.overdueDaysPerLevel), isSignature: draft.isSignature,
     ...(draft.deadlineRule ? { deadlineRule: draft.deadlineRule } : {}),
     ...(draft.defenseTerm ? { defenseTerm: true } : {}),
+    ...(draft.publicTerm ? { publicTerm: true } : {}),
     ...(draft.numberTypeId ? { numberTypeId: draft.numberTypeId } : {}),
     ...(draft.controlListId ? { controlListId: draft.controlListId } : {}),
     ...performerInput(draft.performer),
@@ -82,6 +85,13 @@ export function describeRule(rule: LawTaskModelRule, memberName: (subject: strin
   return when.length ? `${who} (${when.join(', ')})` : who;
 }
 
-/** Nomes comuns de tarefa em que se espera a defesa: a marca já vem ligada no cadastro, e quem cadastra pode tirá-la. */
-export const looksLikeDefenseTerm = (name: string): boolean =>
-  /^aguardar (a |o )?(resposta|contesta|defesa|alega|contrarraz|embargos|rol de testemunhas|manifesta[çc][ãa]o d[ao] (defesa|r[ée]u)|prazo d[eo] (recurso|apela|agravo|embargos))/i.test(name.trim());
+/**
+ * De quem o nome da tarefa diz que é o prazo: a marca já vem escolhida no cadastro, e quem cadastra pode trocá-la. O ente público vem antes, porque
+ * "contestação do ente público" também é contestação. A espera pelo Ministério Público não marca nada: os 30 dias do art. 178 do CPC são próprios.
+ */
+export function termOwnerOf(name: string): Required<TermOwnerMarks> {
+  const publicTerm = /^aguardar .+ d[eo] ente p[úu]blico$/i.test(name.trim());
+  const defenseTerm = !publicTerm
+    && /^aguardar (a |o )?(resposta|contesta|defesa|alega|contrarraz|embargos|rol de testemunhas|manifesta[çc][ãa]o d[ao] (defesa|r[ée]u)|prazo d[eo] (recurso|apela|agravo|embargos))/i.test(name.trim());
+  return { defenseTerm, publicTerm };
+}

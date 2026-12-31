@@ -62,7 +62,7 @@ Os módulos são os mesmos para todas as varas; cada competência acrescenta o q
 
 Cada uma sugere também **modelos de expedição**, na tela Modelos, agrupados pela etapa do rito: prisão e urgência, citação, audiência, Júri, sentença e recursos, cumprimento, incidentes e cartas. A nota de cada sugestão diz os prazos da lei; os dias das tarefas internas são proposta, que a unidade ajusta. Se a unidade já tem um modelo com o mesmo nome, a sugestão não aparece.
 
-O sistema **não calcula benefício da execução nem a prescrição da pena aplicada**: as datas vêm do cálculo da pena, feito no sistema oficial, e a revisão mensal da lista lembra a unidade de conferi-las. Também não dobra sozinho o prazo da Fazenda, do Ministério Público e da Defensoria no processo cível. Nas requisições de pagamento, o modelo conta dias úteis; confira no calendário os 2 meses ou os 60 dias que a lei fixa.
+O sistema **não calcula benefício da execução nem a prescrição da pena aplicada**: as datas vêm do cálculo da pena, feito no sistema oficial, e a revisão mensal da lista lembra a unidade de conferi-las. O prazo em dobro da Defensoria, do ente público e do Ministério Público é contado na tarefa marcada como deles (manual de Expedições). Nas requisições de pagamento, o modelo conta dias úteis; confira no calendário os 2 meses ou os 60 dias que a lei fixa.
 
 A administração, a chefia e a magistrada (permissão **Importar e remover competências**, que não pode ser dada a outro perfil) importam e removem quando quiserem. Antes de confirmar, a tela mostra o que muda e o que fica. A quantidade de processos aparece só para quem lê todos os graus de sigilo. Cada mudança vai para a Auditoria.
 

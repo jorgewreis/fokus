@@ -1741,6 +1741,7 @@ TABLE law_task_model_versions ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN is_signature tinyint(1) NOT NULL DEFAULT 0
   COLUMN control_list_id char(36) COLLATE ascii_bin NULL DEFAULT NULL
   COLUMN defense_term tinyint(1) NOT NULL DEFAULT 0
+  COLUMN public_term tinyint(1) NOT NULL DEFAULT 0
   PRIMARY KEY (organization_id, unit_id, space_id, model_id, version_number)
   INDEX law_task_model_versions_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id)
   FOREIGN KEY law_task_model_versions_creator_fk (created_by_issuer, created_by_subject, organization_id, unit_id) REFERENCES law_user_unit_assignments (issuer, subject, organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
@@ -2294,6 +2295,7 @@ TABLE law_work_items ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN deadline_started_at timestamp(3) NULL DEFAULT NULL
   COLUMN deadline_days smallint unsigned NULL DEFAULT NULL
   COLUMN deadline_defense tinyint(1) NOT NULL DEFAULT 0
+  COLUMN deadline_public tinyint(1) NOT NULL DEFAULT 0
   PRIMARY KEY (organization_id, unit_id, space_id, work_item_id)
   INDEX law_work_items_assignee_due (organization_id, unit_id, assignee_issuer, assignee_subject, due_at)
   INDEX law_work_items_assignee_fk (assignee_issuer, assignee_subject, organization_id, unit_id)

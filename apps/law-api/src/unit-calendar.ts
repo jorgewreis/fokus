@@ -3,7 +3,7 @@ import { UnitCalendar, addDays, type CalendarEvent } from './agenda.js';
 import { DEFAULT_UNIT_TIME_ZONE, activeUnitsIn, addCivilDays, safeTimeZone, zonedDay, zonedDayStart } from './unit-time-zone.js';
 import { recordAudit, type AuditActor } from './audit-log.js';
 import { emit } from './domain-events.js';
-import { LAW_COMPETENCES, LAW_RECESS_CLASS_CODE, LAW_RECESS_PRIORITY_CODES, lawRecessHasExceptions, type LawDeadlineRule } from '@fokus/contracts';
+import { LAW_COMPETENCES, LAW_RECESS_CLASS_CODE, LAW_RECESS_PRIORITY_CODES, lawRecessHasExceptions, type LawDeadlineRule, type LawDoubledTerm } from '@fokus/contracts';
 
 /**
  * Prazos e Agenda (REI-717). Os prazos continuam em dias corridos; o vencimento que cai em dia sem expediente da unidade
@@ -145,7 +145,7 @@ type OpenTaskRow = RowDataPacket & {
   review?: number;
   /** Processo em que o prazo corre no recesso. */
   runsInRecess?: number;
-  /** Prazo da defesa em processo com Defensor público: conta em dobro. */
+  /** Prazo da defesa com Defensor público, ou do ente público e do Ministério Público no cível: conta em dobro. */
   doubled?: number;
 };
 
@@ -209,15 +209,32 @@ export async function processRunsInRecess(db: Queryable, scope: UnitScope, proce
 export const publicDefenderSql = (p: string): string => `EXISTS (SELECT 1 FROM law_process_people AS pd WHERE pd.organization_id = ${p}.organization_id
           AND pd.unit_id = ${p}.unit_id AND pd.process_id = ${p}.process_id AND pd.role_code = 'public_defender')`;
 
-export async function processHasPublicDefender(db: Queryable, scope: UnitScope, processId: string | null): Promise<boolean> {
-  if (!processId) return false;
-  const [rows] = await db.execute<RowDataPacket[]>(`SELECT 1 FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND process_id = ?
-    AND role_code = 'public_defender' LIMIT 1`, [scope.organizationId, scope.unitId, processId]);
-  return rows.length > 0;
+/**
+ * Processo em que o ente público e o Ministério Público têm o prazo em dobro (CPC, arts. 180 e 183): o das competências que seguem o CPC. Não há
+ * dobra no crime, no Juizado da Fazenda (Lei 12.153/2009, art. 7º) nem na Infância e Juventude (ECA, art. 152, § 2º). Sem competência definida, vale
+ * o prazo simples, que vence antes. O prazo que a lei fixa só para um deles não dobra (arts. 180, § 2º, e 183, § 2º): o modelo não o marca.
+ */
+const doublingCompetences = LAW_COMPETENCES.filter((entry) => entry.doubleTermForPublicEntity).map((entry) => `'${entry.code}'`).join(', ');
+export const publicTermSql = (p: string): string => `COALESCE(${p}.competence_code, '') IN (${doublingCompetences})`;
+
+/** De quem é o prazo, conforme o modelo de tarefa. Sem marca, é das partes em geral e não dobra. */
+export type TermOwner = { defense?: boolean; publicTerm?: boolean };
+/** Quais prazos o processo dobra. */
+export type TermDoubling = { defense: boolean; publicTerm: boolean };
+
+export async function processTermDoubling(db: Queryable, scope: UnitScope, processId: string | null): Promise<TermDoubling> {
+  if (!processId) return { defense: false, publicTerm: false };
+  const [rows] = await db.execute<Array<RowDataPacket & { defense: number; publicTerm: number }>>(`SELECT ${publicDefenderSql('p')} AS defense, ${publicTermSql('p')} AS publicTerm
+    FROM law_processes AS p WHERE p.organization_id = ? AND p.unit_id = ? AND p.process_id = ? LIMIT 1`, [scope.organizationId, scope.unitId, processId]);
+  return { defense: Boolean(Number(rows[0]?.defense ?? 0)), publicTerm: Boolean(Number(rows[0]?.publicTerm ?? 0)) };
 }
 
-/** Os dias que o motor conta: o dobro, quando o prazo é da Defensoria. O início da contagem não muda. */
-export const termDays = (days: number, doubled: boolean): number => (doubled ? days * 2 : days);
+/** Por que o prazo conta em dobro, ou nulo. */
+export const doubledBy = (owner: TermOwner | undefined, doubling: TermDoubling): LawDoubledTerm | null =>
+  (owner?.defense && doubling.defense ? 'public_defender' : owner?.publicTerm && doubling.publicTerm ? 'public_entity' : null);
+
+/** Os dias que o motor conta: o dobro, quando a lei dobra o prazo. O início da contagem não muda. */
+export const termDays = (days: number, doubled: LawDoubledTerm | boolean | null): number => (doubled ? days * 2 : days);
 
 /** O que muda a conta de um processo: o recesso (prisão, prioridade, classe, decisão do juiz) ou a entrada e a saída da Defensoria. */
 export type RecountReason = 'process_recess' | 'public_defender';
@@ -253,7 +270,7 @@ export class DeadlineAdjuster {
         wi.assignee_issuer AS assigneeIssuer, wi.assignee_subject AS assigneeSubject, COALESCE(parent.process_id, wi.process_id) AS processId,
         wi.deadline_rule AS deadlineRule, wi.deadline_started_at AS deadlineStartedAt, wi.deadline_days AS deadlineDays,
         EXISTS (SELECT 1 FROM law_control_list_reviews AS rv WHERE rv.organization_id = wi.organization_id AND rv.unit_id = wi.unit_id AND rv.space_id = wi.space_id AND rv.task_id = wi.work_item_id) AS review,
-        (${runsInRecessSql('p')}) AS runsInRecess, (wi.deadline_defense AND ${publicDefenderSql('p')}) AS doubled
+        (${runsInRecessSql('p')}) AS runsInRecess, ((wi.deadline_defense AND ${publicDefenderSql('p')}) OR (wi.deadline_public AND ${publicTermSql('p')})) AS doubled
       FROM law_work_items AS wi
       LEFT JOIN law_work_items AS parent ON parent.organization_id = wi.organization_id AND parent.unit_id = wi.unit_id
         AND parent.space_id = wi.space_id AND parent.work_item_id = wi.parent_item_id
