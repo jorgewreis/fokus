@@ -751,6 +751,35 @@ TABLE law_message_contacts ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   FOREIGN KEY law_message_contacts_unit_fk (organization_id, unit_id) REFERENCES law_units (organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_message_contacts_channel_chk (`channel` in (_ascii\'email\',_ascii\'telegram\',_ascii\'whatsapp\'))
 
+TABLE law_message_credit_grants ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN grant_id char(30) COLLATE ascii_bin NOT NULL
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN origin varchar(16) COLLATE ascii_bin NOT NULL
+  COLUMN granted int unsigned NOT NULL
+  COLUMN remaining int unsigned NOT NULL
+  COLUMN granted_at timestamp(3) NOT NULL
+  COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (grant_id)
+  INDEX law_message_credit_grants_unit (organization_id, unit_id, granted_at, grant_id)
+  FOREIGN KEY law_message_credit_grants_unit_fk (organization_id, unit_id) REFERENCES law_units (organization_id, unit_id) ON UPDATE NO ACTION ON DELETE NO ACTION
+  CHECK law_message_credit_grants_remaining_chk ((`granted` > 0) and (`remaining` <= `granted`))
+
+TABLE law_message_credit_uses ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN use_id bigint unsigned NOT NULL auto_increment
+  COLUMN grant_id char(30) COLLATE ascii_bin NOT NULL
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN channel varchar(16) COLLATE ascii_bin NOT NULL
+  COLUMN delivery_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN used_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  COLUMN refunded_at timestamp(3) NULL DEFAULT NULL
+  PRIMARY KEY (use_id)
+  INDEX law_message_credit_uses_delivery (delivery_id)
+  INDEX law_message_credit_uses_grant_fk (grant_id)
+  INDEX law_message_credit_uses_unit (organization_id, unit_id, used_at)
+  FOREIGN KEY law_message_credit_uses_grant_fk (grant_id) REFERENCES law_message_credit_grants (grant_id) ON UPDATE NO ACTION ON DELETE NO ACTION
+
 TABLE law_message_deliveries ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN delivery_id char(36) COLLATE ascii_bin NOT NULL
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL

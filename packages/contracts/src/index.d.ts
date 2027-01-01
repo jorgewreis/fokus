@@ -2179,6 +2179,19 @@ export declare const lawNoticeContactInputSchema: Record<string, unknown>;
 export declare const lawNoticeContactCodeSchema: Record<string, unknown>;
 export declare const lawNoticeContactSchema: Record<string, unknown>;
 
+/** Saldo e extrato dos créditos pré-pagos do WhatsApp na unidade. Um crédito vale uma mensagem. */
+export interface LawMessageCredits {
+  /** O servidor já envia pelo WhatsApp. */
+  sending: boolean;
+  balance: number;
+  /** Tudo o que a unidade já recebeu; zero quando nunca teve crédito. */
+  granted: number;
+  usedLast30Days: number;
+  /** Últimos 90 dias, do mais recente ao mais antigo: cada concessão e o total de mensagens de cada dia. */
+  entries: Array<{ day: string; kind: 'courtesy' | 'use'; amount: number }>;
+}
+export declare const lawMessageCreditsSchema: Record<string, unknown>;
+
 /** Motor de prazos (REI-841). */
 export type LawDeadlineRule = 'CPP_798' | 'CPC_219';
 export declare const LAW_DEADLINE_RULES: readonly LawDeadlineRule[];

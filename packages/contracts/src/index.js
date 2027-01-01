@@ -2896,6 +2896,16 @@ export const lawNoticeContactSchema = {
   },
 };
 
+/** Saldo e extrato dos créditos pré-pagos do WhatsApp na unidade (Jorge, 01/01/2027). Um crédito vale uma mensagem. */
+export const lawMessageCreditsSchema = {
+  type: 'object', additionalProperties: false, required: ['sending', 'balance', 'granted', 'usedLast30Days', 'entries'],
+  properties: {
+    sending: { type: 'boolean' }, balance: { type: 'integer', minimum: 0 }, granted: { type: 'integer', minimum: 0 }, usedLast30Days: { type: 'integer', minimum: 0 },
+    entries: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['day', 'kind', 'amount'], properties: {
+      day: { type: 'string', format: 'date' }, kind: { type: 'string', enum: ['courtesy', 'use'] }, amount: { type: 'integer', minimum: 1 } } } },
+  },
+};
+
 /**
  * Sugestões, problemas e pedidos enviados pelo Law e respondidos no backoffice do Fokus Cloud (Jorge, 29/12/2026). Os códigos são os do
  * Cloud (LawSuggestions.php). O que o autor escreveu só ele e a equipe leem; os demais veem o texto público.

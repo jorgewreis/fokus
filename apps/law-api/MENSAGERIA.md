@@ -42,6 +42,16 @@ A relação aprovada também sai por este e-mail, com o PDF anexado, quando a li
 - Telegram: `TELEGRAM_BOT_TOKEN`. O destino é o chat registrado para a pessoa.
 - WhatsApp Cloud API: `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN` e, se houver, `WHATSAPP_TEMPLATE_NAME` (modelo aprovado pela Meta).
 
+## Créditos pré-pagos do WhatsApp (Jorge, 01/01/2027)
+
+Um crédito vale uma mensagem. O Fokus Cloud concede (hoje, só cortesia da equipe, pela ficha da empresa) e o Law guarda o saldo de cada unidade (`message-credits.ts`, migração 126). Não há venda nem preço nesta etapa.
+
+- **Concessão:** `POST /internal/message-credits`, com a assinatura das demais rotas internas. O identificador vem do Cloud: repetir o envio não soma de novo. Lista vazia só consulta o saldo.
+- **Débito:** `sendWithCredit` debita um crédito da concessão mais antiga antes de enviar e o devolve se o envio falhar. A nova tentativa de uma entrega já debitada usa o mesmo crédito. Sem saldo, o canal sai da lista antes de a entrega ser reservada: nada falha, e o sino e o e-mail continuam. E-mail, Telegram e o modo simulado não gastam crédito.
+- **Consulta:** `GET /unit/message-credits` (`subscription.read`) traz o saldo e o extrato de 90 dias, por dia e nunca por pessoa. O cartão aparece em Sistema, Assinatura, só para a unidade que já recebeu crédito.
+
+O envio pelo WhatsApp continua desligado: faltam a conta na Meta, o modelo aprovado e o cadastro do celular por cada pessoa.
+
 ## Ativação
 
 1. Definir as variáveis acima no ambiente do servidor, com `LAW_MESSAGING_MODE=live` e `LAW_MESSAGING_COURT_AUTHORIZATION=confirmed`. Na produção, `deploy/law-dev/email-producao.sh ligar`, no servidor, ou o workflow `law-email-envio.yml`, no GitHub, faz isso com a conta de e-mail do Fokus Cloud.

@@ -51225,6 +51225,18 @@
         }
       }
     },
+    "/internal/message-credits": {
+      "post": {
+        "tags": [
+          "Ingestões do Cloud"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/internal/platform-notices": {
       "post": {
         "tags": [
@@ -51245,6 +51257,79 @@
         "responses": {
           "200": {
             "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/unit/message-credits": {
+      "get": {
+        "tags": [
+          "Unidade"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "sending",
+                    "balance",
+                    "granted",
+                    "usedLast30Days",
+                    "entries"
+                  ],
+                  "properties": {
+                    "sending": {
+                      "type": "boolean"
+                    },
+                    "balance": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "granted": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "usedLast30Days": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "day",
+                          "kind",
+                          "amount"
+                        ],
+                        "properties": {
+                          "day": {
+                            "type": "string",
+                            "format": "date"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "courtesy",
+                              "use"
+                            ]
+                          },
+                          "amount": {
+                            "type": "integer",
+                            "minimum": 1
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

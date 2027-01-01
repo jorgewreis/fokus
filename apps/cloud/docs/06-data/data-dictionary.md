@@ -45,6 +45,8 @@ Este arquivo deve descrever tabelas, colunas, tipos, obrigatoriedade e significa
 | law_notices | company_id | char(30) | Não | Empresa que vê o aviso; nulo vale para todas. |
 | law_notices | ends_at | datetime | Sim | Até quando o Law mostra o aviso. Encerrar antes grava aqui a hora do encerramento e preenche `ended_at`. |
 | law_notices | delivered_hash | char(64) | Não | Conteúdo que o Law confirmou por último. Diferente do atual, o envio é repetido. |
+| law_message_credit_grants | amount | int | Sim | Créditos concedidos; um crédito vale uma mensagem de WhatsApp. |
+| law_message_credit_grants | delivered_at | datetime | Não | Quando o Law confirmou a concessão; nulo enquanto o envio se repete. |
 | law_suggestions | request_id | char(36) | Sim | Identificador gerado pelo Law em cada envio; repetir o pedido não duplica a sugestão. |
 | law_suggestions | original_text | varchar(2000) | Sim | O que o autor escreveu. Só ele e a equipe leem. |
 | law_suggestions | public_text | varchar(1000) | Não | Texto da equipe, mostrado a todas as unidades quando `published_at` está preenchido. |

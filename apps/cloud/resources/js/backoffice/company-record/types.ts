@@ -33,6 +33,15 @@ export interface LawUnit {
 export interface LawUnitOption { id: string; name: string; organization: string; people: number }
 export interface LawUnitOptions { state: 'normal' | 'sem_configuracao' | 'sem_resposta' | 'recusado'; linked: number; units: LawUnitOption[] }
 
+/** Créditos do WhatsApp da unidade. O saldo é nulo quando o Law não pôde ser consultado. */
+export interface MessageCredits {
+    state: 'normal' | 'sem_configuracao' | 'sem_resposta' | 'recusado';
+    balance: number | null;
+    granted: number | null;
+    max_courtesy: number;
+    grants: { id: string; amount: number; reason: string; created_by: string | null; created_at: string; delivered: boolean }[];
+}
+
 export interface Subscription {
     id: string;
     product_name: string;

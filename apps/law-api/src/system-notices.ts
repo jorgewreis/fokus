@@ -8,6 +8,7 @@ import {
 } from '@fokus/contracts';
 import { AuthorizationDeniedError, canReadProcessInScope, hasLawPermission, type AuthorizationService, type AuthorizationSnapshot } from './authorization.js';
 import { ChannelError, deliversNotices, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
+import { affordableChannels, sendWithCredit } from './message-credits.js';
 import { channelStates, claimDelivery, dispatchForUser, recordDelivery, type DeliveryScope } from './messages.js';
 import { NotificationService } from './notifications.js';
 import { lawSessionOf } from './permission-gate.js';
@@ -170,7 +171,7 @@ export class NoticeDispatcher {
     private readonly adapters: Partial<Record<MessageChannel, ChannelAdapter>>) {}
 
   private async contacts(member: Member): Promise<Array<{ channel: MessageChannel; address: string }>> {
-    const channels = Object.keys(this.adapters) as MessageChannel[];
+    const channels = await affordableChannels(this.pool, member, this.adapters);
     if (!channels.length) return [];
     const [rows] = await this.pool.execute<Array<RowDataPacket & { channel: MessageChannel; address: string }>>(`SELECT channel, address FROM law_message_contacts
       WHERE organization_id = ? AND unit_id = ? AND issuer = ? AND subject = ? AND enabled = TRUE AND verified_at IS NOT NULL
@@ -187,7 +188,7 @@ export class NoticeDispatcher {
     const deliveryId = await claimDelivery(this.pool, scope, contact.channel, key);
     if (!deliveryId) { summary.skipped += 1; return; }
     try {
-      const sent = await adapter.send({ to: contact.address, subject: message.subject, text: message.text });
+      const sent = await sendWithCredit(this.pool, member, contact.channel, deliveryId, () => adapter.send({ to: contact.address, subject: message.subject, text: message.text }));
       await recordDelivery(this.pool, scope, deliveryId, 'sent', sent.providerMessageId, null);
       summary.sent += 1;
     } catch (error) {

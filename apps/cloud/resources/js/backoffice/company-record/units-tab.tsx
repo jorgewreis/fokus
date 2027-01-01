@@ -3,6 +3,7 @@ import { count, moment } from '../shared/format';
 import { deliveryLabel, moduleContract, moduleState, unitState } from './format';
 import { Empty, PageLink, Panel, Status } from '../shared/parts';
 import { LinkUnit } from './link-unit';
+import { MessageCredits } from './message-credits';
 import type { CompanyRecord, LawUnit, LawUnitOption } from './types';
 
 interface Props {
@@ -116,6 +117,7 @@ export function UnitsTab({ context, record, selected, sending, onSelect, onResen
                     </Panel>
                 </div>
             )}
+            {selected.state !== 'sem_vinculo' && <MessageCredits key={selected.id} context={context} companyId={record.company.id} unit={selected} canGrant={canResend} />}
         </>
     );
 }

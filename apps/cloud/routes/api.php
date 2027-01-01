@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\LawAccessController;
 use App\Http\Controllers\Api\LawAccessReviewController;
 use App\Http\Controllers\Api\LawAdministrativeProcessController;
 use App\Http\Controllers\Api\LawBetaApplicationController;
+use App\Http\Controllers\Api\LawMessageCreditController;
 use App\Http\Controllers\Api\LawCaseController;
 use App\Http\Controllers\Api\LawCompanyProfileController;
 use App\Http\Controllers\Api\LawContactController;
@@ -320,6 +321,8 @@ Route::middleware(EnsurePlatformAdmin::class)->prefix('backoffice')->group(funct
     Route::get('/companies/{company}/law-units/{unit}/link', [LawUnitLinkController::class, 'show'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:30,1,law-unit-directory']);
     Route::post('/companies/{company}/law-units/{unit}/link', [LawUnitLinkController::class, 'store'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:10,1,law-unit-link']);
     Route::post('/companies', [BackofficeController::class, 'createCompany'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', RejectUnimplementedCompanyIdempotency::class]);
+    Route::get('/companies/{company}/law-units/{unit}/message-credits', [LawMessageCreditController::class, 'show'])->middleware([EnsurePlatformPermission::class.':platform.companies.view', 'throttle:60,1,law-message-credits-view']);
+    Route::post('/companies/{company}/law-units/{unit}/message-credits', [LawMessageCreditController::class, 'store'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', 'throttle:10,1,law-message-credits']);
     Route::patch('/companies/{company}', [BackofficeController::class, 'updateCompany'])->middleware([EnsurePlatformPermission::class.':platform.companies.manage', RejectUnimplementedCompanyIdempotency::class]);
     Route::post('/companies/{company}/deactivate', [BackofficeController::class, 'deactivateCompany'])->middleware(EnsurePlatformPermission::class.':platform.companies.manage');
     Route::post('/companies/{company}/activate', [BackofficeController::class, 'activateCompany'])->middleware(EnsurePlatformPermission::class.':platform.companies.manage');

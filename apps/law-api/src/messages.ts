@@ -9,6 +9,7 @@ import { notificationErrors, NotificationService, NotificationWorkspaceNotFoundE
 import { isAllSpaces } from './space-scope.js';
 import { lawContext } from './permission-gate.js';
 import { SignatureService } from './signatures.js';
+import { affordableChannels, sendWithCredit } from './message-credits.js';
 import { ChannelError, deliversNotices, MESSAGE_CHANNELS, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
 import { recordAudit } from './audit-log.js';
 
@@ -180,9 +181,9 @@ export async function recordDelivery(pool: Pool, scope: Scope, deliveryId: strin
  */
 export async function dispatchForUser(pool: Pool, input: DispatchInput): Promise<DispatchSummary> {
   const summary: DispatchSummary = { sent: 0, simulated: 0, failed: 0, skipped: 0 };
-  const channels = (Object.keys(input.adapters) as MessageChannel[]);
-  if (!channels.length) return summary;
   const { session } = input;
+  const channels = await affordableChannels(pool, session.tenant, input.adapters);
+  if (!channels.length) return summary;
   const scope: Scope = { organizationId: session.tenant.organizationId, unitId: session.tenant.unitId,
     issuer: session.issuer, subject: session.subject, spaceId: input.spaceId };
   const preview = await new MessagePreviewService(pool, true).preview(session, input.role, input.spaceId, input.canConfirm);
@@ -201,7 +202,8 @@ export async function dispatchForUser(pool: Pool, input: DispatchInput): Promise
       if (!deliveryId) { summary.skipped += 1; continue; }
       let providerMessageId: string | null;
       try {
-        providerMessageId = (await adapter.send({ to: contact.address, subject: planned.subject, text: planned.text })).providerMessageId;
+        providerMessageId = (await sendWithCredit(pool, scope, contact.channel, deliveryId,
+          () => adapter.send({ to: contact.address, subject: planned.subject, text: planned.text }))).providerMessageId;
       } catch (error) {
         // Only a failed send is recorded as failed. A failure to record a successful send leaves the claim to expire.
         const code = error instanceof ChannelError ? error.code : 'unexpected';

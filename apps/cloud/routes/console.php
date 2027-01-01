@@ -9,6 +9,7 @@ Schedule::command('fokus:prune-expired-data')->daily();
 Schedule::command('law:prune-expired-contact-imports')->everyFifteenMinutes()->withoutOverlapping(15);
 Schedule::command('law:project-unit-summaries')->everyFifteenMinutes()->withoutOverlapping(15);
 Schedule::command('law:send-notices')->everyFiveMinutes()->withoutOverlapping(10);
+Schedule::command('law:send-message-credits')->everyFiveMinutes()->withoutOverlapping(10);
 // REI-845: validade do acesso ao Law; de hora em hora para suspender pouco depois do fim do último dia.
 Schedule::command('law:expire-memberships')->hourlyAt(5)->withoutOverlapping(30);
 Schedule::command('law:access-reviews')->dailyAt('09:20')->withoutOverlapping(60);
