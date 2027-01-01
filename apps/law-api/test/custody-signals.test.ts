@@ -6,7 +6,7 @@ import { movementTreeOf } from '../src/idle-processes.js';
 
 const today = '2026-12-20';
 const entry = (code: number, date: string, at: string | null = null) => ({ code, date, at, title: `Andamento ${code}` });
-const of = (entries: ReturnType<typeof entry>[], more: Partial<CustodyKnowledge> = {}, now = today) => custodySignalOf(entries, { custodies: [], defendants: 1, reviewed: new Map(), ...more }, now, 'America/Bahia');
+const of = (entries: ReturnType<typeof entry>[], more: Partial<CustodyKnowledge> = {}, now = today) => custodySignalOf(entries, { own: [], defendants: 1, reviewed: new Map(), ...more }, now, 'America/Bahia');
 const custody = (startedOn: string, endedOn: string | null = null, baseOn = startedOn) => ({ startedOn, baseOn, endedOn });
 
 describe('prisão no andamento e não na ficha', () => {
@@ -22,16 +22,26 @@ describe('prisão no andamento e não na ficha', () => {
   });
 
   it('não aponta quando a ficha tem prisão ativa ou uma encerrada do andamento em diante', () => {
-    expect(of([entry(353, '2026-11-02')], { custodies: [custody('2026-11-10')] })).toBeNull();
-    expect(of([entry(353, '2026-11-02')], { custodies: [custody('2026-11-02', '2026-11-02')] })).toBeNull();
+    expect(of([entry(353, '2026-11-02')], { own: [custody('2026-11-10')] })).toBeNull();
+    expect(of([entry(353, '2026-11-02')], { own: [custody('2026-11-02', '2026-11-02')] })).toBeNull();
     // A encerrada antes é de outra prisão.
-    expect(of([entry(353, '2026-11-02')], { custodies: [custody('2026-05-01', '2026-06-01')] })?.kind).toBe('arrest');
+    expect(of([entry(353, '2026-11-02')], { own: [custody('2026-05-01', '2026-06-01')] })?.kind).toBe('arrest');
+  });
+
+  it('a prisão que passou ao processo ligado responde ao andamento de prisão, mas não é daqui a soltura dela', () => {
+    expect(of([entry(353, '2026-11-02')], { related: [custody('2026-11-02')] })).toBeNull();
+    expect(of([entry(353, '2026-11-02'), entry(128, '2026-11-20')], { related: [custody('2026-11-02')] })).toBeNull();
+  });
+
+  it('no empate de data, a chave não depende da ordem da fonte', () => {
+    const [one, other] = [entry(353, '2026-11-02'), entry(12140, '2026-11-02')];
+    expect(of([one, other])?.key).toBe(of([other, one])?.key);
   });
 
   it('a soltura posterior responde à prisão do único réu, mas não à de vários', () => {
     const entries = [entry(353, '2026-11-02'), entry(128, '2026-11-20')];
     expect(of(entries)).toBeNull();
-    expect(of(entries, { defendants: 2 })?.kind).toBe('arrest');
+    expect(of(entries, { defendants: 2 })).toMatchObject({ kind: 'arrest', releasedOn: '2026-11-20' });
   });
 
   it('no mesmo dia vale a prisão: flagrante relaxado com preventiva decretada', () => {
@@ -51,13 +61,13 @@ describe('prisão no andamento e não na ficha', () => {
 describe('soltura no andamento e réu ainda preso na ficha', () => {
   const release = [entry(353, '2026-10-01'), entry(818, '2026-11-20')];
   it('aponta, com quantos seguem presos', () => {
-    expect(of(release, { custodies: [custody('2026-10-01'), custody('2026-10-02')] })).toMatchObject({ kind: 'release', on: '2026-11-20', act: 'liberdade provisória concedida', detained: 2 });
+    expect(of(release, { own: [custody('2026-10-01'), custody('2026-10-02')] })).toMatchObject({ kind: 'release', on: '2026-11-20', act: 'liberdade provisória concedida', detained: 2 });
   });
   it('não aponta quando a ficha já tem fato posterior: nova prisão, decisão ou a soltura de outro réu', () => {
-    expect(of(release, { custodies: [custody('2026-11-25')] })).toBeNull();
-    expect(of(release, { custodies: [custody('2026-10-01', null, '2026-12-01')] })).toBeNull();
-    expect(of(release, { custodies: [custody('2026-10-01'), custody('2026-10-01', '2026-11-20')] })).toBeNull();
-    expect(of([...release, entry(353, '2026-12-01')], { custodies: [custody('2026-10-01')] })).toBeNull();
+    expect(of(release, { own: [custody('2026-11-25')] })).toBeNull();
+    expect(of(release, { own: [custody('2026-10-01', null, '2026-12-01')] })).toBeNull();
+    expect(of(release, { own: [custody('2026-10-01'), custody('2026-10-01', '2026-11-20')] })).toBeNull();
+    expect(of([...release, entry(353, '2026-12-01')], { own: [custody('2026-10-01')] })).toBeNull();
   });
 });
 

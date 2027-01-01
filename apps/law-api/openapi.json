@@ -37134,7 +37134,9 @@
                                   "on",
                                   "act",
                                   "key",
-                                  "detained"
+                                  "detained",
+                                  "inherited",
+                                  "releasedOn"
                                 ],
                                 "properties": {
                                   "kind": {
@@ -37157,6 +37159,16 @@
                                   "detained": {
                                     "type": "integer",
                                     "minimum": 0
+                                  },
+                                  "inherited": {
+                                    "type": "boolean"
+                                  },
+                                  "releasedOn": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
                                   }
                                 }
                               }

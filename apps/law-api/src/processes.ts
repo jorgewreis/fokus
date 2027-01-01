@@ -467,7 +467,7 @@ const JUDICIAL_ACT_JOIN = `LEFT JOIN law_process_judicial_acts ja ON ja.organiza
 type ListRow = RowDataPacket & {
   processId: string; cnjDigits: string; className: string | null; confidentialityLevel: number; createdAt: Date | string;
   lastConsultedAt: Date | string | null; lastConsultedSource: 'datajud' | 'djen' | null; hasNews: number;
-  competence: string | null; manualSituation: string | null; datajudEntries: unknown; subjectNames: unknown;
+  competence: string | null; manualSituation: string | null; datajudEntries: unknown; lastEntries?: unknown; consulted?: number | null; subjectNames: unknown;
 } & JudicialActColumns;
 
 function parseSubjects(raw: unknown): string[] {
@@ -487,8 +487,10 @@ type UnitSituation = (typeof LAW_PROCESS_UNIT_SITUATIONS)[number];
  */
 export function situationLabel(title: string): UnitSituation {
   const text = plain(title);
+  // Desarquivar é voltar a andar, e a baixa de mandado ou de outra peça não encerra o processo.
+  if (/desarquiv/.test(text)) return 'Em andamento';
   if (/arquiv.*provis|provisori.*arquiv/.test(text)) return 'Arquivado Provisoriamente';
-  if (/arquiv|baixa/.test(text)) return 'Arquivado Definitivamente';
+  if (/arquiv|baixa(?! d[eo]s? (?:mandado|carta|oficio|alvara|precatoria))/.test(text)) return 'Arquivado Definitivamente';
   if (/recurso|apelac|embargos|agravo|remessa|remetid/.test(text)) return 'Em Grau de Recurso';
   if (/suspen|sobrest/.test(text)) return 'Suspenso';
   if (/inquerit/.test(text)) return 'Em fase de Inquérito';
@@ -539,15 +541,27 @@ export async function idleContext(pool: Pool, tenant: { organizationId: string; 
   return { limits, tree, zone, today: zonedDay(now, zone) };
 }
 
-type SignalRow = { processId: string; manualSituation: string | null; datajudEntries: unknown };
-/** Prisão ou soltura do andamento que a ficha não registra. Processo arquivado não gera aviso. */
+/**
+ * O resultado guardado vale para a prisão em qualquer estado da consulta: com o DataJud fora do ar ou a reconsulta na fila, o réu continua preso.
+ * As demais contas só usam a consulta concluída (`datajudEntries`).
+ */
+const LAST_ENTRIES_SQL = `(SELECT c.result_entries FROM law_court_consultations c WHERE c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud') AS lastEntries,
+  (SELECT c.status = 'done' FROM law_court_consultations c WHERE c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud') AS consulted`;
+type ConsultedRow = { lastEntries?: unknown; consulted?: number | null; datajudEntries: unknown };
+const withConsulted = <T extends ConsultedRow>(rows: T[]): T[] => { for (const row of rows) if (row.lastEntries !== undefined) row.datajudEntries = Number(row.consulted) ? row.lastEntries : null; return rows; };
+
+type SignalRow = { processId: string; manualSituation: string | null; entries: unknown };
+const readSignalSources = (rows: readonly SignalRow[]) => rows.map((row) => ({
+  processId: row.processId, entries: movementEntries(row.entries), active: isActiveSituation(processSituation({ manualSituation: row.manualSituation, datajudEntries: row.entries })),
+}));
+/** Prisão ou soltura do andamento que a ficha não registra. */
 const signalsOf = (pool: Pool, tenant: { organizationId: string; unitId: string }, rows: readonly SignalRow[], { today, zone }: Pick<IdleContext, 'today' | 'zone'>) =>
-  custodySignals(pool, tenant, rows.map((row) => ({ processId: row.processId, entries: movementEntries(row.datajudEntries), active: isActiveSituation(processSituation(row)) })), today, zone);
+  custodySignals(pool, tenant, readSignalSources(rows), today, zone, { read: readSignalSources });
 
 /** O mesmo, lido do banco: de um processo, para conferir, ou dos que a rotina de avisos pode contar, sem os sigilosos (grau 2 em diante). */
 export async function readCustodySignals(pool: Pool, tenant: { organizationId: string; unitId: string }, processId: string | null, now = new Date()): Promise<Map<string, LawCustodySignal>> {
-  const [[rows], zone] = await Promise.all([pool.execute<Array<RowDataPacket & SignalRow>>(`SELECT p.process_id AS processId, p.manual_situation AS manualSituation, c.result_entries AS datajudEntries
-    FROM law_processes AS p JOIN law_court_consultations AS c ON c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud' AND c.status = 'done'
+  const [[rows], zone] = await Promise.all([pool.execute<Array<RowDataPacket & SignalRow>>(`SELECT p.process_id AS processId, p.manual_situation AS manualSituation, c.result_entries AS entries
+    FROM law_processes AS p LEFT JOIN law_court_consultations AS c ON c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud'
     WHERE p.organization_id = ? AND p.unit_id = ? AND ${processId ? 'p.process_id = ?' : 'p.confidentiality_level < 2'}`, [tenant.organizationId, tenant.unitId, ...(processId ? [processId] : [])]), unitTimeZones(pool).zoneOf(tenant)]);
   return signalsOf(pool, tenant, rows, { today: zonedDay(now, zone), zone });
 }
@@ -579,6 +593,8 @@ export type SummaryRow = {
   createdAt: Date | string;
   manualSituation: string | null;
   datajudEntries: unknown;
+  lastEntries?: unknown;
+  consulted?: number | null;
   hasNews: number | boolean;
 } & JudicialActColumns;
 
@@ -681,9 +697,7 @@ export class ProcessListService {
     const [rows] = await this.pool.execute<Array<RowDataPacket & SummaryRow>>(`
       SELECT p.process_id AS processId, p.class_name AS className, p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt,
         p.manual_situation AS manualSituation,
-        (SELECT c.result_entries FROM law_court_consultations c
-          WHERE c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id
-          AND c.source = 'datajud' AND c.status = 'done') AS datajudEntries,
+        ${LAST_ENTRIES_SQL},
         EXISTS (SELECT 1 FROM law_court_consultations c WHERE c.organization_id = p.organization_id
           AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.has_news = TRUE) AS hasNews,
         ${JUDICIAL_ACT_SQL}
@@ -691,10 +705,11 @@ export class ProcessListService {
       ${JUDICIAL_ACT_JOIN}
       WHERE p.organization_id = ? AND p.unit_id = ? AND ${visibility.sql}
     `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values]);
+    withConsulted(rows);
     const context = await idleContext(this.pool, session.tenant, now);
     const idles = new Map(rows.map((row) => [row.processId!, processIdle(row, context)]));
     const [prescriptions, waiting, signals] = await Promise.all([unitPrescriptions(this.pool, session.tenant, context, idles), readsExpeditions ? waitingExpeditions(this.pool, session.tenant, context.zone, now) : undefined,
-      signalsOf(this.pool, session.tenant, rows.map((row) => ({ ...row, processId: row.processId! })), context)]);
+      signalsOf(this.pool, session.tenant, rows.map((row) => ({ processId: row.processId!, manualSituation: row.manualSituation, entries: row.lastEntries })), context)]);
     return summarizeProcesses(rows, now, filter, context, prescriptions, waiting, signals);
   }
 
@@ -791,8 +806,7 @@ export class ProcessListService {
         p.confidentiality_level AS confidentialityLevel, p.competence_code AS competence, p.created_at AS createdAt, p.manual_situation AS manualSituation,
         (SELECT JSON_ARRAYAGG(s.subject_name) FROM law_process_subjects s WHERE s.organization_id = p.organization_id
           AND s.unit_id = p.unit_id AND s.process_id = p.process_id) AS subjectNames,
-        (SELECT c.result_entries FROM law_court_consultations c WHERE c.organization_id = p.organization_id
-          AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud' AND c.status = 'done') AS datajudEntries,
+        ${LAST_ENTRIES_SQL},
         (SELECT c.consulted_at FROM law_court_consultations c WHERE c.organization_id = p.organization_id
           AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.consulted_at IS NOT NULL
           ORDER BY c.consulted_at DESC LIMIT 1) AS lastConsultedAt,
@@ -808,6 +822,7 @@ export class ProcessListService {
       ORDER BY p.created_at DESC, p.process_id
       ${limitSql}
     `, values);
+    withConsulted(rows);
     const context = await idleContext(this.pool, session.tenant);
     const idles = new Map(rows.map((row) => [row.processId, processIdle(row, context)]));
     if (options.readsExpeditions && [...idles.values()].some((idle) => idle.level !== null)) {
@@ -815,7 +830,7 @@ export class ProcessListService {
       for (const [processId, idle] of idles) if (idle.level !== null) idle.expedition = waiting.get(processId) ?? null;
     }
     const prescriptions = await unitPrescriptions(this.pool, session.tenant, context, idles);
-    const signals = await signalsOf(this.pool, session.tenant, rows, context);
+    const signals = await signalsOf(this.pool, session.tenant, rows.map((row) => ({ processId: row.processId, manualSituation: row.manualSituation, entries: row.lastEntries })), context);
     let picked: ListRow[] = rows;
     // Com o filtro de parados, a lista vira fila: o que espera há mais tempo vem primeiro. Com o de prescrição, o prazo mais próximo.
     if (options.idle !== undefined) picked = picked.filter((row) => matchesIdle(idles.get(row.processId)!, options.idle!)).sort((a, b) => (idles.get(b.processId)!.days ?? -1) - (idles.get(a.processId)!.days ?? -1));

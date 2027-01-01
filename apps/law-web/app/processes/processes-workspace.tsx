@@ -144,6 +144,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   // Deep-link REI-673: URL `cnj` é a fonte; selectedCnj cobre o clique antes do router atualizar.
   const [selectedCnj, setSelectedCnj] = useState<string | null>(() => deepCnj);
   const [urlCnj, setUrlCnj] = useState(deepCnj);
+  const [lastOpen, setLastOpen] = useState<LawProcessListItem | null>(null);
   const [panelPatch, setPanelPatch] = useState<PanelPatch | null>(null);
   // Seleção em lote (REI-852): só processos com novidade; um POST /consultations/seen por CNJ.
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
@@ -241,20 +242,26 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     setPanelPatch(null);
   }
 
+  const listedOpen = view.status === 'ready' && selectedCnj
+    ? view.items.find((item) => item.cnj === selectedCnj) ?? null
+    : null;
+  // O processo aberto que sai da lista (a prisão foi registrada e o filtro é "sem registro") continua aberto, relido à parte.
+  if (listedOpen && listedOpen !== lastOpen) setLastOpen(listedOpen);
+  const keptOpen = !listedOpen && lastOpen?.cnj === selectedCnj ? lastOpen : null;
+  const alone = useQuery({ ...lawQuery<LawProcessList>(`/processes?${new URLSearchParams({ q: keptOpen?.cnj ?? '', limit: '1' })}`), enabled: keptOpen !== null && view.status === 'ready' });
   // Se o CNJ da URL/seleção não está na página atual, busca por ele (ajuste de estado no render).
   if (
     selectedCnj
     && view.status === 'ready'
-    && !view.items.some((item) => item.cnj === selectedCnj)
+    && !listedOpen
+    && !keptOpen
     && query.trim() !== selectedCnj
   ) {
     setQuery(selectedCnj);
   }
 
-  const listedOpen = view.status === 'ready' && selectedCnj
-    ? view.items.find((item) => item.cnj === selectedCnj) ?? null
-    : null;
-  const open = listedOpen ? applyPanelPatch(listedOpen, panelPatch) : null;
+  const shownOpen = listedOpen ?? alone.data?.processes.find((item) => item.cnj === keptOpen?.cnj) ?? keptOpen;
+  const open = shownOpen ? applyPanelPatch(shownOpen, panelPatch) : null;
 
   function writeParams(changes: Record<string, string | null>) {
     const next = new URLSearchParams(params.toString());

@@ -3,8 +3,8 @@ import { installRgb, worstContrast } from './contrast';
 import { authorization, mockApi, signedIn, type Replies } from './support';
 
 // Prisão sem registro (01/01/2027): o DataJud informa a prisão ou a soltura, e a ficha não. Dados fictícios.
-const arrest = { kind: 'arrest', on: '2026-11-02', act: 'prisão preventiva decretada', key: '353:2026-11-02', detained: 0 };
-const release = { kind: 'release', on: '2026-11-20', act: 'prisão revogada', key: '128:2026-11-20', detained: 2 };
+const arrest = { kind: 'arrest', on: '2026-11-02', act: 'prisão preventiva decretada', key: '353:2026-11-02', detained: 0, inherited: false, releasedOn: null };
+const release = { kind: 'release', on: '2026-11-20', act: 'prisão revogada', key: '128:2026-11-20', detained: 2, inherited: false, releasedOn: null };
 const item = (n: number, custodySignal: object | null) => ({
   id: `p${n}`, cnj: `000000${n}-00.2026.8.05.0001`, className: 'Ação Penal - Procedimento Ordinário', confidentialityLevel: 0, lastConsultedAt: null, lastConsultedSource: null,
   hasNews: false, situationEditable: true, situation: { text: 'Em andamento', movement: null, date: null, origin: 'manual' }, subjects: ['Assunto sintético'],
@@ -79,7 +79,38 @@ test('se o andamento mudou, a ficha explica e relê', async ({ page }) => {
   await open(page, `/processos/acervo?cnj=${first}`, 1280, { ...replies(), [`PUT /processes/${first}/custody-signal/review`]: { status: 409, body: { error: 'custody_signal_changed' } } });
   await row(page).getByRole('button', { name: 'Não há prisão a registrar' }).click();
   await row(page).getByRole('button', { name: 'Confirmar' }).click();
-  await expect(row(page).getByRole('alert')).toHaveText('O andamento mudou desde que a ficha foi aberta. Confira o novo.');
+  await expect(row(page).getByRole('status')).toHaveText('O andamento mudou desde que a ficha foi aberta.');
+  await expect(row(page).getByRole('status')).toBeFocused();
+});
+
+test('com o teclado, o foco acompanha cada passo da conferência', async ({ page }) => {
+  await open(page, `/processos/acervo?cnj=${first}`);
+  const ask = row(page).getByRole('button', { name: 'Não há prisão a registrar' });
+  await ask.focus(); await page.keyboard.press('Enter');
+  await expect(row(page).getByRole('group', { name: 'Não há prisão a registrar' })).toBeFocused();
+  await page.keyboard.press('Tab'); await page.keyboard.press('Tab'); await page.keyboard.press('Enter');
+  await expect(ask).toBeFocused();
+});
+
+test('conferido na lista filtrada, o processo sai da lista, e a ficha segue aberta com o resultado', async ({ page }) => {
+  let reviewed = false;
+  const answers = replies();
+  const listing = answers['GET /processes'] as (url: URL) => { status: number; body: { processes: typeof items } };
+  await open(page, '/processos/acervo?prisao=arrest', 1280, { ...answers,
+    'GET /processes': (url) => {
+      const all = listing(url).body.processes;
+      const found = reviewed ? (url.searchParams.get('custody') ? [] : all.map((entry) => ({ ...entry, custodySignal: entry.cnj === first ? null : entry.custodySignal }))) : all;
+      return { status: 200, body: { processes: found, total: found.length, page: 1, pageSize: 50 } };
+    },
+    [`PUT /processes/${first}/custody-signal/review`]: () => { reviewed = true; return { status: 204 }; } });
+  await page.locator('.processes-table tbody tr').getByText(first).click();
+  await row(page).getByRole('button', { name: 'Não há prisão a registrar' }).click();
+  await row(page).getByRole('button', { name: 'Confirmar' }).click();
+  await expect(row(page).getByRole('status')).toContainText('Conferência registrada.');
+  await expect(page.locator('.processes-table tbody tr')).toHaveCount(0);
+  await expect(page.getByRole('searchbox', { name: /Buscar por/ }).first()).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/cnj=/);
 });
 
 test('quem não lê Pessoas vê o aviso sem as ações', async ({ page }) => {

@@ -424,7 +424,7 @@ export function ProcessSheet({
         {showsRecess && row('recess')}
         {readOnly('Setor ativo', item.sector?.name ?? <span className="pd-empty">Não informado</span>)}
         {row('situation')}
-        {item.custodySignal && <CustodySignalRow item={item} canEdit={canCreate} onOpenPeople={onOpenPeople} />}
+        <CustodySignalRow item={item} canEdit={canCreate} onOpenPeople={onOpenPeople} />
         <PrescriptionRow item={item} />
         <IdleRow item={item} canEdit={editable && editing === null} pencil={<PencilIcon />} />
       </dl>

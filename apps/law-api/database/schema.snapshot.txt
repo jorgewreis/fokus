@@ -365,6 +365,17 @@ TABLE law_court_time_correction_runs ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   PRIMARY KEY (run_id)
   CHECK law_court_time_correction_runs_single_ck (`run_id` = 1)
 
+TABLE law_custody_signal_notices ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN process_id char(36) COLLATE ascii_bin NOT NULL
+  COLUMN signal_kind varchar(16) COLLATE ascii_bin NOT NULL
+  COLUMN movement_key varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN noticed_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id, process_id, signal_kind)
+  FOREIGN KEY law_custody_signal_notices_process_fk (organization_id, unit_id, process_id) REFERENCES law_processes (organization_id, unit_id, process_id) ON UPDATE NO ACTION ON DELETE RESTRICT
+  CHECK law_custody_signal_notices_kind_ck (`signal_kind` in (_utf8mb4\'arrest\',_utf8mb4\'release\'))
+
 TABLE law_custody_signal_reviews ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
   COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL

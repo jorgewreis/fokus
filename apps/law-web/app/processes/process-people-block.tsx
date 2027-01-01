@@ -86,7 +86,7 @@ export function ProcessPeopleBlock({ cnj, canLink, canRegister, onCount }: {
   const view: View = query.data ? { status: 'ready', data: query.data } : query.isError ? { status: 'failed' } : { status: 'loading' };
   // Vínculo e prisão mudam as prioridades do processo: a ficha também é relida.
   const load = async () => {
-    await Promise.all([invalidateLaw(path), getLawQueryClient().invalidateQueries({ queryKey: lawQueryKey(`/processes/${encodeURIComponent(cnj)}`), exact: true })]);
+    await Promise.all([invalidateLaw(path), invalidateLaw('/processes?'), getLawQueryClient().invalidateQueries({ queryKey: lawQueryKey(`/processes/${encodeURIComponent(cnj)}`), exact: true })]);
   };
   // O card do processo mostra a contagem na aba: avisa a cada resposta nova.
   const count = query.data?.people.length;

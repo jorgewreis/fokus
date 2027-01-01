@@ -323,7 +323,13 @@ export type LawCustodySignalKind = 'arrest' | 'release';
 export declare const LAW_CUSTODY_SIGNALS: readonly LawCustodySignalKind[];
 export declare const LAW_CUSTODY_SIGNAL_LABELS: Readonly<Record<LawCustodySignalKind, string>>;
 /** O andamento do DataJud indica prisão ou soltura que a ficha não registra. `key` identifica o andamento conferido. */
-export interface LawCustodySignal { kind: LawCustodySignalKind; on: string; act: string; key: string; /** Réus que seguem como presos na ficha. */ detained: number }
+export interface LawCustodySignal { kind: LawCustodySignalKind; on: string; act: string; key: string;
+  /** Réus que seguem como presos neste processo. */
+  detained: number;
+  /** O andamento é do processo de origem. */
+  inherited: boolean;
+  /** Soltura posterior à prisão, que pode ser de outro réu. */
+  releasedOn: string | null }
 export type LawCustodySignalReview = Pick<LawCustodySignal, 'kind' | 'key'>;
 export declare const lawCustodySignalReviewSchema: Record<string, unknown>;
 export interface LawJudicialActInput { act: { on: string; kind: LawJudicialActKind } | null }

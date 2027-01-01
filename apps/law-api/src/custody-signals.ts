@@ -31,68 +31,118 @@ const TEMPORARY_DAYS = 60;
 
 export const isCustodyEntry = (entry: Pick<IdleEntry, 'code'>, kind: LawCustodySignalKind): boolean => Boolean(entry.code && (kind === 'arrest' ? ARRESTS : RELEASES).has(entry.code));
 
-/** O que a ficha já sabe das prisões do processo, inclusive das que passaram para um processo ligado. */
+/**
+ * O que a unidade já registrou. `own` são as prisões deste processo; `related`, as que passaram para um processo ligado ou ficaram no de origem:
+ * elas respondem ao andamento de prisão, mas a soltura só se confere onde a prisão está. Registro feito por engano não conta.
+ */
 export type CustodyRecord = { startedOn: string; baseOn: string; endedOn: string | null };
-export type CustodyKnowledge = { custodies: readonly CustodyRecord[]; defendants: number; reviewed: ReadonlyMap<LawCustodySignalKind, string> };
+export type CustodyKnowledge = { own: readonly CustodyRecord[]; related?: readonly CustodyRecord[]; defendants: number; reviewed: ReadonlyMap<LawCustodySignalKind, string> };
 type Dated = { on: string; key: string; code: number };
+/** `inherited`: o andamento é do processo de origem. */
+export type SignalEntry = IdleEntry & { inherited?: boolean };
 
 const keyOf = (entry: IdleEntry): string => `${entry.code}:${entry.at ?? entry.date ?? ''}`.slice(0, 64);
 
-function latest(entries: readonly IdleEntry[], kind: LawCustodySignalKind, today: string, zone: string): Dated | null {
-  return entries.flatMap((entry): Array<Dated & { at: string }> => {
+function latest(entries: readonly SignalEntry[], kind: LawCustodySignalKind, today: string, zone: string): (Dated & { inherited: boolean }) | null {
+  return entries.flatMap((entry) => {
     if (!isCustodyEntry(entry, kind)) return [];
     const instant = entry.at ? new Date(entry.at) : null;
     const on = instant && !Number.isNaN(instant.getTime()) ? zonedDay(instant, zone) : entry.date?.slice(0, 10);
     if (!on || !/^\d{4}-\d{2}-\d{2}$/.test(on) || on > today) return [];
     if (entry.code === TEMPORARY && on < addCivilDays(today, -TEMPORARY_DAYS)) return [];
-    return [{ on, key: keyOf(entry), code: entry.code!, at: entry.at ?? '' }];
-  }).sort((a, b) => b.on.localeCompare(a.on) || b.at.localeCompare(a.at))[0] ?? null;
+    return [{ on, key: keyOf(entry), code: entry.code!, at: entry.at ?? '', inherited: entry.inherited ?? false }];
+    // No empate de data e hora, o código decide: a chave não pode depender da ordem em que a fonte devolve.
+  }).sort((a, b) => b.on.localeCompare(a.on) || b.at.localeCompare(a.at) || b.code - a.code)[0] ?? null;
 }
 
 /**
  * Um aviso por processo, no máximo. Com mais de um réu, a soltura posterior pode ser de outro, e o aviso de prisão continua até alguém conferir.
  * Com um réu já registrado como preso, não há como saber de quem é o andamento, e nada se aponta.
  */
-export function custodySignalOf(entries: readonly IdleEntry[], { custodies, defendants, reviewed }: CustodyKnowledge, today: string, zone: string): LawCustodySignal | null {
+export function custodySignalOf(entries: readonly SignalEntry[], { own, related = [], defendants, reviewed }: CustodyKnowledge, today: string, zone: string): LawCustodySignal | null {
   const [arrest, release] = [latest(entries, 'arrest', today, zone), latest(entries, 'release', today, zone)];
-  const active = custodies.filter((custody) => custody.endedOn === null);
+  const active = own.filter((custody) => custody.endedOn === null);
   if (active.length > 0) {
     // A prisão ou a última decisão registrada depois da soltura já responde a ela; outra soltura registrada e prisão nova no andamento, também.
     const known = active.reduce((max, custody) => [max, custody.startedOn, custody.baseOn].sort().at(-1)!, '');
-    if (!release || release.on <= known || custodies.some((custody) => custody.endedOn !== null && custody.endedOn >= release.on) || (arrest && arrest.on >= release.on) || reviewed.get('release') === release.key) return null;
-    return { kind: 'release', on: release.on, act: RELEASES.get(release.code)!, key: release.key, detained: active.length };
+    if (!release || release.on <= known || own.some((custody) => custody.endedOn !== null && custody.endedOn >= release.on) || (arrest && arrest.on >= release.on) || reviewed.get('release') === release.key) return null;
+    return { kind: 'release', on: release.on, act: RELEASES.get(release.code)!, key: release.key, detained: active.length, inherited: release.inherited, releasedOn: null };
   }
   if (!arrest || reviewed.get('arrest') === arrest.key) return null;
-  if (custodies.some((custody) => custody.endedOn! >= arrest.on)) return null;
+  if ([...own, ...related].some((custody) => custody.endedOn === null || custody.endedOn >= arrest.on)) return null;
   // No mesmo dia vale a prisão: o flagrante relaxado com a preventiva decretada em seguida é comum.
-  if (release && release.on > arrest.on && defendants <= 1) return null;
-  return { kind: 'arrest', on: arrest.on, act: ARRESTS.get(arrest.code)!, key: arrest.key, detained: 0 };
+  const releasedOn = release && release.on > arrest.on ? release.on : null;
+  if (releasedOn && defendants <= 1) return null;
+  return { kind: 'arrest', on: arrest.on, act: ARRESTS.get(arrest.code)!, key: arrest.key, detained: 0, inherited: arrest.inherited, releasedOn };
 }
 
 type Tenant = { organizationId: string; unitId: string };
 type Queryable = Pick<Pool, 'execute'>;
 export type SignalSource = { processId: string; entries: readonly IdleEntry[]; active: boolean };
+type Link = Pick<ProcessLink, 'source' | 'target' | 'kind'>;
+type OriginRow = { processId: string; manualSituation: string | null; entries: unknown };
 
-/** Os avisos dos processos dados. Sem andamento de prisão nem de soltura em nenhum, não consulta nada. */
-export async function custodySignals(db: Queryable, tenant: Tenant, sources: readonly SignalSource[], today: string, zone: string): Promise<Map<string, LawCustodySignal>> {
+/** O que o fecho das ligações precisa do módulo de processos, que é quem sabe ler andamentos e situação. */
+export type SignalReader = { read(rows: readonly OriginRow[]): SignalSource[] };
+
+const grouped = <T>(rows: readonly T[], key: (row: T) => string): Map<string, T[]> => {
+  const map = new Map<string, T[]>();
+  for (const row of rows) { const id = key(row); const list = map.get(id); if (list) list.push(row); else map.set(id, [row]); }
+  return map;
+};
+
+/**
+ * Os avisos dos processos dados. Com a fase seguinte em andamento, é nela que a prisão se registra: o andamento da origem passa a ser dela, e a
+ * origem só continua a apontar a soltura das prisões que ficaram lá. Origem sigilosa (grau 2 em diante) não leva nada adiante.
+ */
+export async function custodySignals(db: Queryable, tenant: Tenant, sources: readonly SignalSource[], today: string, zone: string, reader: SignalReader): Promise<Map<string, LawCustodySignal>> {
   const found = new Map<string, LawCustodySignal>();
-  const candidates = sources.filter((source) => source.active && source.entries.some((entry) => LAW_CUSTODY_SIGNALS.some((kind) => isCustodyEntry(entry, kind))));
-  if (candidates.length === 0) return found;
+  if (sources.length === 0) return found;
   const scope = [tenant.organizationId, tenant.unitId];
-  const [[custodies], [links], [defendants], [reviews]] = await Promise.all([
+  const [links] = await db.execute<Array<RowDataPacket & Link>>("SELECT source_process_id AS source, target_process_id AS target, kind FROM law_process_links WHERE organization_id = ? AND unit_id = ? AND kind <> 'support'", scope);
+  const successions = links.filter((link) => link.kind === 'succession');
+  const linked = new Map<string, SignalSource>();
+  if (successions.length > 0) {
+    const [rows] = await db.execute<Array<RowDataPacket & OriginRow & { level: number }>>(`SELECT p.process_id AS processId, p.confidentiality_level AS level, p.manual_situation AS manualSituation, c.result_entries AS entries
+      FROM law_processes AS p LEFT JOIN law_court_consultations AS c ON c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud'
+      WHERE p.organization_id = ? AND p.unit_id = ? AND EXISTS (SELECT 1 FROM law_process_links AS l WHERE l.organization_id = p.organization_id AND l.unit_id = p.unit_id AND l.kind = 'succession' AND (l.source_process_id = p.process_id OR l.target_process_id = p.process_id))`, scope);
+    const open = new Set(rows.filter((row) => Number(row.level) < 2).map((row) => row.processId));
+    for (const source of reader.read(rows)) linked.set(source.processId, open.has(source.processId) ? source : { ...source, entries: [] });
+  }
+  const heirs = grouped(successions, (link) => link.source);
+  const origins = grouped(successions, (link) => link.target);
+  /** Os processos de origem, por toda a cadeia: flagrante, inquérito, ação penal. */
+  const ancestorsOf = (processId: string): Set<string> => {
+    const ancestors = new Set<string>(); const queue = [processId];
+    for (let current = queue.shift(); current !== undefined; current = queue.shift()) for (const { source } of origins.get(current) ?? []) if (!ancestors.has(source)) { ancestors.add(source); queue.push(source); }
+    return ancestors;
+  };
+  const candidates = sources.flatMap((source) => {
+    const ancestors = ancestorsOf(source.processId);
+    const entries: SignalEntry[] = [...source.entries, ...[...ancestors].flatMap((id) => (linked.get(id)?.entries ?? []).map((entry) => ({ ...entry, inherited: true })))];
+    return entries.some((entry) => LAW_CUSTODY_SIGNALS.some((kind) => isCustodyEntry(entry, kind))) ? [{ ...source, entries, ancestors }] : [];
+  });
+  if (candidates.length === 0) return found;
+  const [[custodyRows], [defendants], [reviews]] = await Promise.all([
     db.execute<Array<RowDataPacket & CustodyRecord & { processId: string }>>(`SELECT process_id AS processId, DATE_FORMAT(started_on, '%Y-%m-%d') AS startedOn, DATE_FORMAT(review_base_on, '%Y-%m-%d') AS baseOn,
-      DATE_FORMAT(ended_on, '%Y-%m-%d') AS endedOn FROM law_person_custodies WHERE organization_id = ? AND unit_id = ? AND process_id IS NOT NULL`, scope),
-    db.execute<Array<RowDataPacket & Pick<ProcessLink, 'source' | 'target'>>>("SELECT source_process_id AS source, target_process_id AS target FROM law_process_links WHERE organization_id = ? AND unit_id = ? AND kind <> 'support'", scope),
-    db.execute<Array<RowDataPacket & { processId: string; total: number }>>("SELECT process_id AS processId, COUNT(*) AS total FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND role_code = 'defendant' GROUP BY process_id", scope),
+      DATE_FORMAT(ended_on, '%Y-%m-%d') AS endedOn FROM law_person_custodies WHERE organization_id = ? AND unit_id = ? AND process_id IS NOT NULL AND (end_reason IS NULL OR end_reason <> 'mistake')`, scope),
+    db.execute<Array<RowDataPacket & { processId: string; personId: string }>>("SELECT process_id AS processId, person_id AS personId FROM law_process_people WHERE organization_id = ? AND unit_id = ? AND role_code = 'defendant'", scope),
     db.execute<Array<RowDataPacket & { processId: string; kind: LawCustodySignalKind; key: string }>>('SELECT process_id AS processId, signal_kind AS kind, movement_key AS `key` FROM law_custody_signal_reviews WHERE organization_id = ? AND unit_id = ?', scope),
   ]);
-  const totals = new Map(defendants.map((row) => [row.processId, Number(row.total)]));
-  for (const { processId, entries } of candidates) {
-    const family = descendantsOf(processId, links);
-    const signal = custodySignalOf(entries, {
-      custodies: custodies.filter((custody) => custody.processId === processId || family.has(custody.processId)),
-      defendants: totals.get(processId) ?? 0, reviewed: new Map(reviews.filter((review) => review.processId === processId).map((review) => [review.kind, review.key])),
-    }, today, zone);
+  const custodies = grouped(custodyRows, (row) => row.processId);
+  const people = grouped(defendants, (row) => row.processId);
+  const reviewed = grouped(reviews, (row) => row.processId);
+  const severed = grouped(links.filter((link) => link.kind === 'severance'), (link) => link.source);
+  for (const { processId, entries, active, ancestors } of candidates) {
+    const own = custodies.get(processId) ?? [];
+    const holds = own.some((custody) => custody.endedOn === null);
+    // Sem prisão própria, quem responde é a fase seguinte; o arquivado sem ela não tem a quem cobrar.
+    if (!holds && (!active || (heirs.get(processId) ?? []).some((link) => linked.get(link.target)?.active && (linked.get(processId)?.entries.length ?? 0) > 0))) continue;
+    const family = links.length > 0 ? [...descendantsOf(processId, links), ...ancestors] : [];
+    // Quem saiu no desmembramento também é réu destes andamentos.
+    const defendantsHere = new Set([processId, ...(severed.get(processId) ?? []).map((link) => link.target)].flatMap((id) => (people.get(id) ?? []).map((row) => row.personId)));
+    const signal = custodySignalOf(entries, { own, related: family.flatMap((id) => custodies.get(id) ?? []), defendants: defendantsHere.size,
+      reviewed: new Map((reviewed.get(processId) ?? []).map((review) => [review.kind, review.key])) }, today, zone);
     if (signal) found.set(processId, signal);
   }
   return found.size === 0 || !await unitRegistersCustody(db, tenant) ? new Map() : criminalOnly(db, tenant, found);

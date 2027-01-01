@@ -349,8 +349,9 @@ export const lawCustodySignalReviewSchema = {
   properties: { kind: { type: 'string', enum: LAW_CUSTODY_SIGNALS }, key: { type: 'string', minLength: 1, maxLength: 64 } },
 };
 const lawCustodySignalSchema = {
-  type: 'object', additionalProperties: false, required: ['kind', 'on', 'act', 'key', 'detained'],
-  properties: { kind: { type: 'string', enum: LAW_CUSTODY_SIGNALS }, on: { type: 'string', format: 'date' }, act: { type: 'string' }, key: { type: 'string' }, detained: { type: 'integer', minimum: 0 } },
+  type: 'object', additionalProperties: false, required: ['kind', 'on', 'act', 'key', 'detained', 'inherited', 'releasedOn'],
+  properties: { kind: { type: 'string', enum: LAW_CUSTODY_SIGNALS }, on: { type: 'string', format: 'date' }, act: { type: 'string' }, key: { type: 'string' }, detained: { type: 'integer', minimum: 0 },
+    inherited: { type: 'boolean' }, releasedOn: { type: ['string', 'null'], format: 'date' } },
 };
 
 /** Processos parados: faixa do alerta, da mais branda à mais grave. */

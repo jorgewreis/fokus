@@ -33,15 +33,16 @@ integration('prisão sem registro', { timeout: 60_000 }, () => {
   let pool: Pool; let lists: ProcessListService; let today: string;
   const arrested = syntheticCnj('9810101'); const released = syntheticCnj('9810102'); const inquiry = syntheticCnj('9810103'); const action = syntheticCnj('9810104');
   const secret = syntheticCnj('9810105'); const civil = syntheticCnj('9810106'); const archived = syntheticCnj('9810107');
+  const origin = syntheticCnj('9810108'); const successor = syntheticCnj('9810109');
   const ids: Record<string, string> = {};
   const day = (count: number) => addCivilDays(today, -count);
   const consulted = (cnj: string, entries: Array<[number, number]>) => pool.execute(`INSERT INTO law_court_consultations (organization_id, unit_id, process_id, source, status, requested_by_issuer, requested_by_subject, result_entries, consulted_at)
     VALUES (?, ?, ?, 'datajud', 'done', ?, ?, ?, CURRENT_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE result_entries = VALUES(result_entries)`, [...scope, ids[cnj]!, lead.issuer, lead.subject, JSON.stringify(entries.map(([code, back]) => ({ code, date: day(back), title: `Andamento ${code}` })))]);
-  const jail = async (cnj: string, startedBack: number) => {
+  const jail = async (cnj: string, startedBack: number, mistake = false) => {
     const person = randomUUID();
     await pool.execute("INSERT INTO law_people (organization_id, unit_id, person_id, person_nature, full_name, created_by_issuer, created_by_subject) VALUES (?, ?, ?, 'natural', 'Pessoa Sintética', ?, ?)", [...scope, person, lead.issuer, lead.subject]);
-    await pool.execute(`INSERT INTO law_person_custodies (organization_id, unit_id, custody_id, person_id, process_id, custody_type, started_on, review_base_on, created_by_issuer, created_by_subject)
-      VALUES (?, ?, ?, ?, ?, 'preventive', ?, ?, ?, ?)`, [...scope, randomUUID(), person, ids[cnj]!, day(startedBack), day(startedBack), lead.issuer, lead.subject]);
+    await pool.execute(`INSERT INTO law_person_custodies (organization_id, unit_id, custody_id, person_id, process_id, custody_type, started_on, review_base_on, ended_on, end_reason, created_by_issuer, created_by_subject)
+      VALUES (?, ?, ?, ?, ?, 'preventive', ?, ?, ?, ?, ?, ?)`, [...scope, randomUUID(), person, ids[cnj]!, day(startedBack), day(startedBack), mistake ? today : null, mistake ? 'mistake' : null, lead.issuer, lead.subject]);
   };
   const listed = async (custody: 'arrest' | 'release', session = lead, role: 'lead' | 'server' = 'lead') =>
     (await lists.list(session, role, { limit: 50, custody })).processes.map((item) => item.cnj).filter((cnj) => cnj in ids);
@@ -53,7 +54,7 @@ integration('prisão sem registro', { timeout: 60_000 }, () => {
     today = await unitToday(pool, tenant);
     const processes = new ProcessService(pool);
     await pool.execute("INSERT INTO law_cnj_table_items (kind, code, name, parent_code, active) VALUES ('class', 2, 'PROCESSO CÍVEL E DO TRABALHO', NULL, TRUE), ('class', 7, 'Procedimento Comum Cível', 2, TRUE) ON DUPLICATE KEY UPDATE parent_code = VALUES(parent_code)");
-    for (const [cnj, level] of [[arrested, 0], [released, 0], [inquiry, 0], [action, 0], [secret, 2], [civil, 0], [archived, 0]] as const) ids[cnj] = (await processes.createOrReuse(lead, 'lead', { cnj, confidentialityLevel: level })).process.id;
+    for (const [cnj, level] of [[arrested, 0], [released, 0], [inquiry, 0], [action, 0], [secret, 2], [civil, 0], [archived, 0], [origin, 0], [successor, 0]] as const) ids[cnj] = (await processes.createOrReuse(lead, 'lead', { cnj, confidentialityLevel: level })).process.id;
     await pool.execute('UPDATE law_processes SET class_code = 7 WHERE process_id = ?', [ids[civil]!]);
     await pool.execute("UPDATE law_processes SET manual_situation = 'Arquivado Definitivamente' WHERE process_id = ?", [ids[archived]!]);
     for (const cnj of [arrested, inquiry, civil, archived]) await consulted(cnj, [[353, 40]]);
@@ -63,6 +64,8 @@ integration('prisão sem registro', { timeout: 60_000 }, () => {
     // A prisão do inquérito foi levada à ação penal: o inquérito não a cobra de volta.
     await pool.execute("INSERT INTO law_process_links (organization_id, unit_id, link_id, source_process_id, target_process_id, kind, created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, ?, 'succession', ?, ?)", [...scope, randomUUID(), ids[inquiry]!, ids[action]!, lead.issuer, lead.subject]);
     await jail(action, 40);
+    // O registro feito por engano não responde ao andamento.
+    await jail(arrested, 40, true);
   });
   afterAll(async () => pool?.end());
 
@@ -78,20 +81,71 @@ integration('prisão sem registro', { timeout: 60_000 }, () => {
     expect((await lists.list(lead, 'lead', { limit: 50, query: civil })).processes[0]!.custodySignal).toBeNull();
   });
 
-  it('avisa uma vez, sem contar o sigiloso, e de novo só com andamento mais novo', async () => {
+  it('o resultado guardado vale com a consulta na fila ou com falha', async () => {
+    for (const status of ['pending', 'failed']) {
+      await pool.execute("UPDATE law_court_consultations SET status = ? WHERE process_id = ?", [status, ids[arrested]!]);
+      expect(await listed('arrest')).toEqual([secret, arrested]);
+      expect((await lists.summary(lead, 'lead')).custodySignals).toEqual({ arrest: 2, release: 1 });
+      expect((await readCustodySignals(pool, tenant, ids[arrested]!)).size).toBe(1);
+    }
+    await pool.execute("UPDATE law_court_consultations SET status = 'done' WHERE process_id = ?", [ids[arrested]!]);
+  });
+
+  it('avisa uma vez, sem contar o sigiloso, e de novo com todo caso novo, mesmo de andamento mais antigo', async () => {
     const notifier = new CustodySignalNotifier(pool, new AuthorizationService(pool, 'synthetic-cpf-secret-with-32-characters'));
     const zone = await unitTimeZones(pool).zoneOf(tenant);
+    const at = (count: number) => new Date(Date.now() + count * 86_400_000);
     const titles = async () => (await pool.execute<Array<RowDataPacket & { title: string; link: string }>>("SELECT title, link FROM law_system_notices WHERE notice_type = 'custody_signal' AND organization_id = ? AND unit_id = ? AND recipient_subject = ? ORDER BY created_at, title", [...scope, lead.subject]))[0];
-    await notifier.runInZone(zone);
-    await notifier.runInZone(zone);
-    expect((await titles()).map((row) => [row.title, row.link])).toEqual(expect.arrayContaining([
+    await notifier.runInZone(zone, at(0));
+    await notifier.runInZone(zone, at(1));
+    expect((await titles()).map((row) => [row.title, row.link])).toEqual([
       ['O DataJud indica prisão em 1 processo sem réu preso na ficha. Confira.', '/processos/acervo?prisao=arrest'],
       ['O DataJud indica soltura em 1 processo com réu ainda preso na ficha. Confira.', '/processos/acervo?prisao=release'],
-    ]));
-    expect(await titles()).toHaveLength(2);
+    ]);
+    // Inquérito com prisão mais antiga que as já avisadas: é caso novo.
+    await consulted(origin, [[353, 300]]);
+    await notifier.runInZone(zone, at(2));
+    expect((await titles()).map((row) => row.title)).toContain('O DataJud indica prisão em 2 processos sem réu preso na ficha. Confira.');
+    // No mesmo dia não sai outro; no seguinte, sai.
     await consulted(arrested, [[353, 40], [15032, 5]]);
-    await notifier.runInZone(zone);
+    await notifier.runInZone(zone, at(2));
     expect(await titles()).toHaveLength(3);
+    await notifier.runInZone(zone, at(3));
+    await notifier.runInZone(zone, at(4));
+    expect(await titles()).toHaveLength(4);
+  });
+
+  it('a prisão do inquérito arquivado é cobrada na ação penal, e a registrada na origem não é cobrada de novo', async () => {
+    await pool.execute("INSERT INTO law_process_links (organization_id, unit_id, link_id, source_process_id, target_process_id, kind, created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, ?, 'succession', ?, ?)", [...scope, randomUUID(), ids[origin]!, ids[successor]!, lead.issuer, lead.subject]);
+    expect(await listed('arrest')).toEqual([successor, secret, arrested]);
+    await pool.execute("UPDATE law_processes SET manual_situation = 'Arquivado Definitivamente' WHERE process_id = ?", [ids[origin]!]);
+    expect(await listed('arrest')).toEqual([successor, secret, arrested]);
+    expect((await readCustodySignals(pool, tenant, ids[successor]!)).get(ids[successor]!)).toMatchObject({ kind: 'arrest', inherited: true });
+    // Origem sigilosa não leva nada adiante.
+    await pool.execute('UPDATE law_processes SET confidentiality_level = 3 WHERE process_id = ?', [ids[origin]!]);
+    expect(await listed('arrest')).toEqual([secret, arrested]);
+    await pool.execute('UPDATE law_processes SET confidentiality_level = 0 WHERE process_id = ?', [ids[origin]!]);
+    await jail(origin, 300);
+    expect(await listed('arrest')).toEqual([secret, arrested]);
+    // A soltura se confere onde a prisão está, ainda que arquivado.
+    await consulted(origin, [[353, 300], [128, 3]]);
+    expect(await listed('release')).toEqual([released, origin]);
+  });
+
+  it('quem saiu no desmembramento conta como réu: a soltura pode ser dele', async () => {
+    const [main, split] = [syntheticCnj('9810110'), syntheticCnj('9810111')];
+    const processes = new ProcessService(pool);
+    for (const cnj of [main, split]) ids[cnj] = (await processes.createOrReuse(lead, 'lead', { cnj, confidentialityLevel: 0 })).process.id;
+    for (const cnj of [main, split]) {
+      const person = randomUUID();
+      await pool.execute("INSERT INTO law_people (organization_id, unit_id, person_id, person_nature, full_name, created_by_issuer, created_by_subject) VALUES (?, ?, ?, 'natural', 'Pessoa Sintética', ?, ?)", [...scope, person, lead.issuer, lead.subject]);
+      await pool.execute("INSERT INTO law_process_people (organization_id, unit_id, process_id, person_id, role_code, created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, 'defendant', ?, ?)", [...scope, ids[cnj]!, person, lead.issuer, lead.subject]);
+    }
+    await consulted(main, [[353, 20], [128, 10]]);
+    expect(await listed('arrest')).not.toContain(main);
+    await pool.execute("INSERT INTO law_process_links (organization_id, unit_id, link_id, source_process_id, target_process_id, kind, reason, created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, ?, 'severance', 'fugitive', ?, ?)", [...scope, randomUUID(), ids[main]!, ids[split]!, lead.issuer, lead.subject]);
+    expect(await listed('arrest')).toContain(main);
+    await consulted(main, []);
   });
 
   it('a conferência grava quem conferiu, cala o aviso e recusa andamento que já mudou', async () => {
