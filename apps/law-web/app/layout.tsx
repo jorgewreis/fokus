@@ -42,7 +42,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     // O script marca o <html> com o tema antes da primeira pintura; os atributos que ele grava não vêm do servidor.
     <html lang="pt-BR" data-fs-brand="law" suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{ __html: themeBootScript(initialTheme?.choice) + ';' + navEntryScript }} /></head>
+      <head><script nonce={incoming.get('x-nonce') ?? undefined} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: themeBootScript(initialTheme?.choice) + ';' + navEntryScript }} /></head>
       <body><AppShell initialSession={initialSession} initialTheme={initialTheme} initialRail={railFromCookie(request.cookie)}>{children}</AppShell></body>
     </html>
   );
