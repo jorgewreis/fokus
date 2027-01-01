@@ -1568,6 +1568,34 @@ export declare const LAW_ANALYTICS_DEFAULT_LAYOUT: LawAnalyticsLayout;
 export declare function isLawAnalyticsLayout(value: unknown): value is LawAnalyticsLayout;
 export declare const analyticsReportQuerySchema: Readonly<Record<string, unknown>>;
 
+/** Da decisão ao cumprimento: medianas em dias corridos, nulas quando há poucos casos para medir. */
+export interface LawFulfilmentTimes {
+  /** Expedições cumpridas no período. */
+  completed: number;
+  /** Das cumpridas, as ligadas à movimentação do DataJud, de onde vem a data da decisão. */
+  measured: number;
+  /** Da decisão ao cumprimento. */
+  total: number | null;
+  /** Da decisão à abertura da expedição. */
+  opening: number | null;
+  /** Da abertura ao cumprimento, com todas as cumpridas. */
+  execution: number | null;
+}
+export interface LawFulfilmentReport {
+  from: string; to: string; generatedAt: string; minimumGroupSize: number;
+  overall: LawFulfilmentTimes;
+  /** Por modelo de expedição, da mais demorada à mais rápida. */
+  groups: Array<LawFulfilmentTimes & { id: string | null; name: string }>;
+  /** Com data da decisão e ainda em andamento: quantas e há quantos dias. */
+  waiting: { count: number; median: number | null };
+  /** Concluídas no período em que nenhum destinatário cumpriu: fora das contas. */
+  unfulfilled: number;
+}
+export type LawFulfilmentPeriod = 30 | 90 | 365;
+export declare const LAW_FULFILMENT_PERIODS: readonly LawFulfilmentPeriod[];
+export declare const lawFulfilmentQuerySchema: Readonly<Record<string, unknown>>;
+export declare const lawFulfilmentReportSchema: Readonly<Record<string, unknown>>;
+
 /** Um dia do retrato da Central. Dias sem gravação (falha do job) vêm com `unit` e `person` nulos. */
 export interface LawCentralHistoryDay {
   day: string;

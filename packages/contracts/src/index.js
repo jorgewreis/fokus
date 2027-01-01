@@ -1809,6 +1809,27 @@ export function isLawAnalyticsLayout(value) {
   return ids.size === LAW_ANALYTICS_WIDGETS.length;
 }
 
+/** Da decisão ao cumprimento (01/01/2027): períodos, em dias até hoje, pela data do cumprimento. */
+export const LAW_FULFILMENT_PERIODS = Object.freeze([30, 90, 365]);
+export const lawFulfilmentQuerySchema = {
+  type: 'object', additionalProperties: false,
+  properties: { days: { type: 'integer', enum: LAW_FULFILMENT_PERIODS, default: 90 } },
+};
+const fulfilmentMedian = { type: ['number', 'null'], minimum: 0 };
+const fulfilmentTimes = { completed: { type: 'integer', minimum: 0 }, measured: { type: 'integer', minimum: 0 }, total: fulfilmentMedian, opening: fulfilmentMedian, execution: fulfilmentMedian };
+export const lawFulfilmentReportSchema = {
+  type: 'object', additionalProperties: false, required: ['from', 'to', 'generatedAt', 'minimumGroupSize', 'overall', 'groups', 'waiting', 'unfulfilled'],
+  properties: {
+    from: { type: 'string', format: 'date' }, to: { type: 'string', format: 'date' }, generatedAt: { type: 'string', format: 'date-time' },
+    minimumGroupSize: { type: 'integer', minimum: 1 },
+    overall: { type: 'object', additionalProperties: false, required: Object.keys(fulfilmentTimes), properties: fulfilmentTimes },
+    groups: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'name', ...Object.keys(fulfilmentTimes)],
+      properties: { id: { type: ['string', 'null'] }, name: { type: 'string' }, ...fulfilmentTimes } } },
+    waiting: { type: 'object', additionalProperties: false, required: ['count', 'median'], properties: { count: { type: 'integer', minimum: 0 }, median: fulfilmentMedian } },
+    unfulfilled: { type: 'integer', minimum: 0 },
+  },
+};
+
 const analyticsDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', maxLength: 10 };
 export const analyticsReportQuerySchema = {
   type: 'object', additionalProperties: false,
