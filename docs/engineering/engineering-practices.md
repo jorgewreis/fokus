@@ -31,6 +31,16 @@ O Law trabalha no fuso da unidade (padrão `America/Bahia`, UTC-3; a sessão tra
 
 O teste `lib/dates-usage.test.ts` recusa fora desse arquivo as fórmulas que erravam o dia: milissegundos de um dia, `toISOString().slice(0, 10)` (o dia em UTC vira às 21h na Bahia), meia-noite com deslocamento escrito à mão e formatadores sem fuso. Não usar o `TZDate` do `@date-fns/tz`: ele estende `Date`, e o relógio falso do Playwright (que troca o `Date` global) o devolve como um `Date` comum, no fuso do navegador. O Temporal ficou para depois: o Safari ainda não o traz e o polyfill pesaria em toda tela; quando chegar, a troca fica toda em `lib/dates.ts`.
 
+## Política de conteúdo do Law Web
+
+Toda página do Law sai com `Content-Security-Policy` aplicada (`lib/content-policy.ts`, montada no build e completada em `proxy.ts`). Só roda script com o número sorteado para aquela resposta (`nonce`) ou carregado por um deles (`strict-dynamic`).
+
+- Script em linha novo precisa do número: `nonce={incoming.get('x-nonce') ?? undefined}`, como no `layout.tsx`. Sem ele, o navegador o bloqueia. Evento em atributo (`onclick="..."`) e `eval` nunca rodam.
+- Origem nova (API, imagem, quadro) entra pela variável de build do ambiente, e não no código. Serviço de fora exige decisão antes.
+- O número pede página dinâmica; o `headers()` do layout raiz garante isso. Página estática nova (`○` no build) sairia sem script.
+- O `matcher` do `proxy.ts` só deixa de fora os arquivos do build. Não excluir por extensão: `/processos/qualquer.js` é página.
+- Estilo em linha continua permitido, porque as telas gravam medidas e cores em `style`.
+
 ## Leituras da API no Law Web
 
 Toda leitura da API no `law-web` passa pelo TanStack Query (REI-777, etapa 3b), com as fábricas de `apps/law-web/lib/law-query.ts`:
