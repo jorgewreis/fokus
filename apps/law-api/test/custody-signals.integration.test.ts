@@ -121,15 +121,28 @@ integration('prisão sem registro', { timeout: 60_000 }, () => {
     await pool.execute("UPDATE law_processes SET manual_situation = 'Arquivado Definitivamente' WHERE process_id = ?", [ids[origin]!]);
     expect(await listed('arrest')).toEqual([successor, secret, arrested]);
     expect((await readCustodySignals(pool, tenant, ids[successor]!)).get(ids[successor]!)).toMatchObject({ kind: 'arrest', inherited: true });
-    // Origem sigilosa não leva nada adiante.
-    await pool.execute('UPDATE law_processes SET confidentiality_level = 3 WHERE process_id = ?', [ids[origin]!]);
-    expect(await listed('arrest')).toEqual([secret, arrested]);
-    await pool.execute('UPDATE law_processes SET confidentiality_level = 0 WHERE process_id = ?', [ids[origin]!]);
+    const secrecy = (cnj: string, level: number) => pool.execute('UPDATE law_processes SET confidentiality_level = ? WHERE process_id = ?', [level, ids[cnj]!]);
+    // O andamento não desce para processo que mais gente lê: a origem, mesmo arquivada, responde por ele.
+    for (const level of [1, 3]) { await secrecy(origin, level); expect(await listed('arrest')).toEqual([origin, secret, arrested]); }
+    await secrecy(origin, 0);
+    // Fase seguinte sigilosa fica fora do aviso diário: a origem ativa continua a responder.
+    await pool.execute('UPDATE law_processes SET manual_situation = NULL WHERE process_id = ?', [ids[origin]!]);
+    await secrecy(successor, 3);
+    expect(await listed('arrest')).toEqual([origin, secret, arrested]);
+    expect([...(await readCustodySignals(pool, tenant, null)).keys()]).toContain(ids[origin]!);
+    await secrecy(successor, 0);
+    await pool.execute("UPDATE law_processes SET manual_situation = 'Arquivado Definitivamente' WHERE process_id = ?", [ids[origin]!]);
     await jail(origin, 300);
     expect(await listed('arrest')).toEqual([secret, arrested]);
     // A soltura se confere onde a prisão está, ainda que arquivado.
     await consulted(origin, [[353, 300], [128, 3]]);
     expect(await listed('release')).toEqual([released, origin]);
+    // E também quando ela foi lançada na fase seguinte.
+    await consulted(origin, [[353, 300]]);
+    expect(await listed('release')).toEqual([released]);
+    await consulted(successor, [[128, 3]]);
+    expect(await listed('release')).toEqual([released, origin]);
+    await consulted(origin, []); await consulted(successor, []);
   });
 
   it('quem saiu no desmembramento conta como réu: a soltura pode ser dele', async () => {
@@ -145,6 +158,11 @@ integration('prisão sem registro', { timeout: 60_000 }, () => {
     expect(await listed('arrest')).not.toContain(main);
     await pool.execute("INSERT INTO law_process_links (organization_id, unit_id, link_id, source_process_id, target_process_id, kind, reason, created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, ?, 'severance', 'fugitive', ?, ?)", [...scope, randomUUID(), ids[main]!, ids[split]!, lead.issuer, lead.subject]);
     expect(await listed('arrest')).toContain(main);
+    // Na fase seguinte, com um só réu, os da origem também contam.
+    const next = syntheticCnj('9810112');
+    ids[next] = (await processes.createOrReuse(lead, 'lead', { cnj: next, confidentialityLevel: 0 })).process.id;
+    await pool.execute("INSERT INTO law_process_links (organization_id, unit_id, link_id, source_process_id, target_process_id, kind, created_by_issuer, created_by_subject) VALUES (?, ?, ?, ?, ?, 'succession', ?, ?)", [...scope, randomUUID(), ids[main]!, ids[next]!, lead.issuer, lead.subject]);
+    expect(await listed('arrest')).toContain(next);
     await consulted(main, []);
   });
 

@@ -490,7 +490,7 @@ export function situationLabel(title: string): UnitSituation {
   // Desarquivar é voltar a andar, e a baixa de mandado ou de outra peça não encerra o processo.
   if (/desarquiv/.test(text)) return 'Em andamento';
   if (/arquiv.*provis|provisori.*arquiv/.test(text)) return 'Arquivado Provisoriamente';
-  if (/arquiv|baixa(?! d[eo]s? (?:mandado|carta|oficio|alvara|precatoria))/.test(text)) return 'Arquivado Definitivamente';
+  if (/arquiv|baixa(?! d(?:e|[oa]s?) (?:mandado|carta|oficio|alvara|precatoria))/.test(text)) return 'Arquivado Definitivamente';
   if (/recurso|apelac|embargos|agravo|remessa|remetid/.test(text)) return 'Em Grau de Recurso';
   if (/suspen|sobrest/.test(text)) return 'Suspenso';
   if (/inquerit/.test(text)) return 'Em fase de Inquérito';

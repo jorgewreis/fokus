@@ -260,7 +260,8 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     setQuery(selectedCnj);
   }
 
-  const shownOpen = listedOpen ?? alone.data?.processes.find((item) => item.cnj === keptOpen?.cnj) ?? keptOpen;
+  // A releitura sem o processo quer dizer que o perfil não o alcança mais: a ficha fecha.
+  const shownOpen = listedOpen ?? (alone.data && keptOpen ? alone.data.processes.find((item) => item.cnj === keptOpen.cnj) ?? null : keptOpen);
   const open = shownOpen ? applyPanelPatch(shownOpen, panelPatch) : null;
 
   function writeParams(changes: Record<string, string | null>) {

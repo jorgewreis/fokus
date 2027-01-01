@@ -326,7 +326,7 @@ export declare const LAW_CUSTODY_SIGNAL_LABELS: Readonly<Record<LawCustodySignal
 export interface LawCustodySignal { kind: LawCustodySignalKind; on: string; act: string; key: string;
   /** Réus que seguem como presos neste processo. */
   detained: number;
-  /** O andamento é do processo de origem. */
+  /** O andamento é de um processo ligado. */
   inherited: boolean;
   /** Soltura posterior à prisão, que pode ser de outro réu. */
   releasedOn: string | null }

@@ -65,6 +65,8 @@ describe('soltura no andamento e réu ainda preso na ficha', () => {
   });
   it('não aponta quando a ficha já tem fato posterior: nova prisão, decisão ou a soltura de outro réu', () => {
     expect(of(release, { own: [custody('2026-11-25')] })).toBeNull();
+    // A prisão nova de um réu não responde à soltura do outro.
+    expect(of(release, { own: [custody('2026-10-01'), custody('2026-11-25')] })?.kind).toBe('release');
     expect(of(release, { own: [custody('2026-10-01', null, '2026-12-01')] })).toBeNull();
     expect(of(release, { own: [custody('2026-10-01'), custody('2026-10-01', '2026-11-20')] })).toBeNull();
     expect(of([...release, entry(353, '2026-12-01')], { own: [custody('2026-10-01')] })).toBeNull();

@@ -113,6 +113,26 @@ test('conferido na lista filtrada, o processo sai da lista, e a ficha segue aber
   await expect(page).not.toHaveURL(/cnj=/);
 });
 
+test('registrada a prisão no Acervo sem filtro, a lista e a ficha deixam de apontá-la', async ({ page }) => {
+  let registered = false;
+  const person = { personId: 'pessoa', fullName: 'Pessoa Sintética', nature: 'natural', role: 'defendant', hasTaxId: true, detained: false, custodySituation: 'released', indictedOn: null, linkedAt: '2026-12-01T12:00:00.000Z' };
+  const custodies = { personId: 'pessoa', fullName: 'Pessoa Sintética', detained: false, situation: 'released', custodies: [] };
+  const path = `/processes/${first}/people/pessoa/custodies`;
+  await open(page, '/processos/acervo', 1280, { ...replies(),
+    'GET /processes': () => ({ status: 200, body: { processes: items.map((entry) => (registered && entry.cnj === first ? { ...entry, custodySignal: null } : entry)), total: 3, page: 1, pageSize: 50 } }),
+    [`GET /processes/${first}/people`]: { status: 200, body: { people: [person], formerDefendants: [], defendantsEnabled: true } },
+    [`GET ${path}`]: { status: 200, body: custodies },
+    [`POST ${path}`]: () => { registered = true; return { status: 200, body: custodies }; } });
+  await page.locator('.processes-table tbody tr').getByText(first).click();
+  await row(page).getByRole('button', { name: 'Registrar na aba Pessoas' }).click();
+  await page.getByRole('button', { name: /^Situação prisional de Pessoa Sintética/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Situação prisional' });
+  await dialog.getByRole('button', { name: /Registrar prisão/ }).first().click();
+  await dialog.getByLabel(/Data da prisão/).fill('2026-11-02');
+  await dialog.getByRole('button', { name: /^(Salvar|Registrar)/ }).last().click();
+  await expect(page.locator('.processes-table tbody tr', { hasText: first }).locator('.double-tag')).toHaveCount(0);
+});
+
 test('quem não lê Pessoas vê o aviso sem as ações', async ({ page }) => {
   await open(page, `/processos/acervo?cnj=${first}`, 1280, replies([]));
   await expect(row(page)).toContainText('Prisão sem registro');
