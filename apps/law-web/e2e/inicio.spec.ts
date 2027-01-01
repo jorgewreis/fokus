@@ -64,6 +64,27 @@ test('adiciona um cartão do catálogo e restaura o padrão', async ({ page }) =
   expect(saved(calls)[1]!.cards).toHaveLength(17);
 });
 
+// 01/01/2027: no iPhone, o botão quebrava para a esquerda da barra e o menu abria para fora da tela.
+for (const width of [320, 393, 600, 800, 1024, 1280]) {
+  test(`o menu de adicionar cartão cabe inteiro em ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 852 });
+    const calls = await mockApi(page, { ...withReplies(stored), 'GET /home/settings': { status: 200, body: { locked: [], canManage: true } } });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Adicionar cartão' }).click();
+    const panel = page.locator('#home-add-panel');
+    await expect(panel).toBeVisible();
+    const box = (await panel.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    const trigger = (await page.getByRole('button', { name: 'Adicionar cartão' }).boundingBox())!;
+    expect(box.y - (trigger.y + trigger.height)).toBeGreaterThanOrEqual(0);
+    expect(box.y - (trigger.y + trigger.height)).toBeLessThanOrEqual(24);
+    await panel.getByRole('button', { name: '+ Pessoas jurídicas' }).click();
+    await expect.poll(() => saved(calls).length).toBe(1);
+  });
+}
+
 test('painel vazio explica como voltar a ter cartões', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockApi(page, withReplies({ version: 1, cards: [] }));
