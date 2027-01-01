@@ -159,7 +159,7 @@ class OidcProtocolTest extends TestCase
         $claims = json_decode(base64_decode(strtr(explode('.', $response->json('id_token'))[1], '-_', '+/')), true);
         $this->assertSame('Synthetic OIDC User', $claims['name']);
         $this->assertSame('52998224725', $claims['cpf']);
-        $this->assertArrayNotHasKey('email', $claims);
+        $this->assertSame('oidc@example.test', $claims['email']);
         $this->postJson('/api/oauth/token', $payload)->assertBadRequest();
     }
 
@@ -193,7 +193,10 @@ class OidcProtocolTest extends TestCase
         // REI-791, I5: com a autoridade restaurada, outro cliente OIDC do mesmo emissor não recebe a marca.
         DB::table('platform_role_permissions')->insert(['platform_role_id' => $roleId, 'platform_permission_id' => $permissionId]);
         config(['services.fokus_oidc.extra_clients' => ['vara-legado' => 'https://vara.example.test/callback']]);
-        $this->assertArrayNotHasKey('fokus_platform_support', $this->tokenClaimsFor($userId, 'd', 'vara-legado', 'https://vara.example.test/callback'));
+        $otherClient = $this->tokenClaimsFor($userId, 'd', 'vara-legado', 'https://vara.example.test/callback');
+        $this->assertArrayNotHasKey('fokus_platform_support', $otherClient);
+        // O e-mail da conta também é só do Law.
+        $this->assertArrayNotHasKey('email', $otherClient);
         $this->assertTrue($this->tokenClaimsFor($userId, 'e')['fokus_platform_support'] ?? false);
     }
 

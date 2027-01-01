@@ -3,6 +3,7 @@ import type { ExecuteValues } from 'mysql2';
 import { createCpfIdentityHash, isLawSession, type LawSession, type TenantContext } from '@fokus/auth';
 import { safeTimeZone } from './unit-time-zone.js';
 import { recordAudit } from './audit-log.js';
+import { rememberAccountEmail } from './notice-contact.js';
 
 /** Unidade ativa a que a identidade está lotada, com os nomes para a tela de escolha. */
 export type LawUnitOption = TenantContext & { unitName: string; organizationName: string; roleCode: string };
@@ -121,6 +122,8 @@ export type LawUserProfile = {
 
 export interface LawProfileStore {
   saveDisplayName(issuer: string, subject: string, tenant: TenantContext, displayName: string): Promise<void>;
+  /** E-mail do cadastro, para os avisos. */
+  saveAccountEmail?(issuer: string, subject: string, tenant: TenantContext, email: string): Promise<void>;
   read(session: LawSession): Promise<LawUserProfile>;
 }
 
@@ -132,6 +135,10 @@ export class MysqlLawProfileStore implements LawProfileStore {
     await this.pool.execute(`UPDATE law_user_unit_assignments SET display_name = ?
       WHERE issuer = ? AND subject = ? AND organization_id = ? AND unit_id = ?`,
     [displayName, issuer, subject, tenant.organizationId, tenant.unitId]);
+  }
+
+  async saveAccountEmail(issuer: string, subject: string, tenant: TenantContext, email: string): Promise<void> {
+    await rememberAccountEmail(this.pool, { issuer, subject, tenant }, email);
   }
 
   async read(session: LawSession): Promise<LawUserProfile> {

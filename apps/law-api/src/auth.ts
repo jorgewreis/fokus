@@ -369,6 +369,11 @@ export function registerLawAuthentication(app: FastifyInstance, options: AuthOpt
       if (identity.displayName) {
         await options.profileStore.saveDisplayName(identity.issuer, identity.subject, tenant, identity.displayName);
       }
+      if (identity.email && options.profileStore.saveAccountEmail) {
+        // Sem ele, a pessoa só deixa de receber os avisos por e-mail: a entrada não para por isso.
+        await options.profileStore.saveAccountEmail(identity.issuer, identity.subject, tenant, identity.email)
+          .catch((error: unknown) => request.log.error({ err: error }, 'account e-mail was not saved'));
+      }
       await authority.issue(identity, tenant, reply);
       // O IP completo vai só para este evento (REI-845, Decisão 7), com a retenção da auditoria (REI-839).
       if (options.auditDatabase) {

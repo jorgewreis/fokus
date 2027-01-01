@@ -71,7 +71,8 @@ test('marks as read only what stayed on screen for two seconds, and removes a no
   await remove.click();
   await expect(panel.locator('[data-notice-id]')).toHaveCount(13);
   await expect(panel.getByRole('button', { name: 'Remover aviso: Aviso sintético 13' })).toBeFocused();
-  expect(calls.find((call) => call.key === 'POST /notices/dismiss')?.body).toEqual({ ids: ['n12'] });
+  // A tela remove o aviso antes de o pedido sair.
+  await expect.poll(() => calls.find((call) => call.key === 'POST /notices/dismiss')?.body).toEqual({ ids: ['n12'] });
   refused = true;
   await panel.getByRole('button', { name: 'Remover aviso: Aviso sintético 11' }).click();
   await expect(panel.getByText('Não foi possível remover o aviso. Tente de novo.')).toBeVisible();
@@ -172,6 +173,31 @@ test('registers the notice e-mail with the code sent to it, even after the page 
   await card.getByRole('button', { name: 'Retirar' }).click();
   await expect(card.getByRole('textbox', { name: 'E-mail' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Convites para a unidade por E-mail: Sem contato' })).toBeDisabled();
+});
+
+// Jorge, 01/01/2027: o endereço dos avisos é o do cadastro; só digita quem quer outro.
+test('uses the account e-mail without asking for it, and lets the person leave and come back', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const using = { available: true, email: 'a***@example.test', source: 'account', account: 'a***@example.test', pending: null };
+  let contact: object = using;
+  const calls = await mockApi(page, { ...replies,
+    'GET /me/notice-contact': () => ({ status: 200, body: contact }),
+    'DELETE /me/notice-contact': () => { contact = { ...using, email: null, source: null }; return { status: 200, body: contact }; },
+    'POST /me/notice-contact/account': () => { contact = using; return { status: 200, body: contact }; } });
+  await page.goto('/sistema/notificacoes');
+  const card = page.getByRole('region', { name: 'Seu e-mail para os avisos' });
+  await expect(card).toContainText('Os avisos por e-mail vão para a***@example.test, o e-mail do seu cadastro.');
+  await expect(card.getByRole('textbox')).toHaveCount(0);
+  await card.getByRole('button', { name: 'Retirar' }).click();
+  await expect(card).toContainText('Você retirou o e-mail: os avisos chegam só no sino.');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await card.getByRole('button', { name: 'Usar o do cadastro (a***@example.test)' }).click();
+  await expect(card).toContainText('o e-mail do seu cadastro.');
+  expect(calls.some((call) => call.key === 'POST /me/notice-contact/account')).toBe(true);
+  await card.getByRole('button', { name: 'Usar outro' }).click();
+  await expect(card.getByRole('textbox', { name: 'E-mail' })).toBeVisible();
+  await card.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(card).toContainText('o e-mail do seu cadastro.');
 });
 
 test('offers a new code when the previous one expired, with the address kept', async ({ page }) => {

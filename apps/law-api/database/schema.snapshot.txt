@@ -745,9 +745,11 @@ TABLE law_message_contacts ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN enabled tinyint(1) NOT NULL DEFAULT 1
   COLUMN verified_at timestamp(3) NULL DEFAULT NULL
   COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
+  COLUMN account_address varchar(255) COLLATE utf8mb4_bin NULL DEFAULT NULL
+  COLUMN source varchar(16) COLLATE ascii_bin NOT NULL DEFAULT typed
   PRIMARY KEY (organization_id, unit_id, issuer, subject, channel)
   FOREIGN KEY law_message_contacts_unit_fk (organization_id, unit_id) REFERENCES law_units (organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
-  CHECK law_message_contacts_channel_chk (`channel` in (_utf8mb4\'email\',_utf8mb4\'telegram\',_utf8mb4\'whatsapp\'))
+  CHECK law_message_contacts_channel_chk (`channel` in (_ascii\'email\',_ascii\'telegram\',_ascii\'whatsapp\'))
 
 TABLE law_message_deliveries ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN delivery_id char(36) COLLATE ascii_bin NOT NULL

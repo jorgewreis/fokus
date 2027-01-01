@@ -10,8 +10,8 @@ Fastify uma sessão própria, opaca e armazenada no servidor.
 O ID token contém identificadores, evidências de autenticação e o nome cadastrado (`name`,
 até 160 caracteres), usado apenas para exibição (REI-551). O Law grava o nome no vínculo da
 unidade resolvida a cada entrada; sem nome utilizável, a entrada prossegue e o valor anterior é
-mantido. `GET /auth/session` devolve `displayName` e `unitName`. CPF, e-mail e telefone não são
-enviados. O token não carrega
+mantido. `GET /auth/session` devolve `displayName` e `unitName`. Ao cliente do Law vai também o e-mail da
+conta, só para os avisos; o telefone não é enviado. O token não carrega
 organizações, permissões ou vínculos de acesso. Essas decisões pertencem às issues REI-506
 e REI-507. A API valida a sessão em cada requisição; o estado React nunca concede acesso.
 
@@ -21,7 +21,8 @@ e REI-507. A API valida a sessão em cada requisição; o estado React nunca con
 - Somente `response_type=code`, `scope=openid` e `code_challenge_method=S256`.
 - Código de autorização curto, de uso único, vinculado ao redirect URI e ao PKCE verifier.
 - ID token RS256 com `iss`, `sub`, `aud`, `iat`, `exp`, `auth_time`, `nonce`, `jti`,
-  `email_verified=true`, `acr=urn:fokus:loa:2`, `amr` e método MFA explícito; `name` opcional.
+  `email_verified=true`, `acr=urn:fokus:loa:2`, `amr` e método MFA explícito; `name` e `email` opcionais. O `email` vai só ao cliente do Law e só serve aos avisos
+  (Jorge, 01/01/2027): não entra na sessão nem decide acesso.
 - `auth_time` pode ser até 30 minutos anterior a `iat`: o Cloud reaproveita por esse tempo o autenticador confirmado na
   mesma sessão (decisão de 14/12/2026). Os dois limites mudam juntos (`MFA_REUSE_SECONDS` no Cloud, `MAX_AUTHENTICATION_AGE_SECONDS` em `packages/auth`).
 - TOTP ou código de recuperação de uso único deve ser verificado pelo Cloud. `amr`/`acr`

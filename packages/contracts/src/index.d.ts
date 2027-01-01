@@ -2166,8 +2166,12 @@ export declare const LAW_NOTICE_CONTACT_CODE_MINUTES: number;
 export interface LawNoticeContact {
   /** O servidor envia e-mail. */
   available: boolean;
-  /** Endereço confirmado, mascarado. */
+  /** Endereço em uso, mascarado. */
   email: string | null;
+  /** De onde veio o endereço em uso: o cadastro no Fokus Cloud ou digitado e confirmado por código. */
+  source?: 'account' | 'typed' | null;
+  /** E-mail do cadastro, mascarado; nulo até a primeira entrada no Law depois de 01/01/2027. */
+  account?: string | null;
   /** Endereço à espera do código, inteiro, para quem o digitou conferir. */
   pending: { address: string; expiresAt: string; resendAt: string } | null;
 }
