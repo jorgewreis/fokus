@@ -8,7 +8,7 @@ import { invalidateLaw } from '../../lib/law-query';
 import { DoubleTag } from './double-tag';
 import Link from 'next/link';
 import { useLawSession } from '../session-context';
-import { idleOrigin, idleTag, idleText, movementText } from './idle-model';
+import { idleOrigin, idleTag, idleText, movementText, waitingText } from './idle-model';
 
 const failures: Record<string, string> = {
   invalid_judicial_act_date: 'A data do ato não pode ser futura.',
@@ -30,6 +30,7 @@ export function IdleRow({ item, canEdit, pencil }: { item: LawProcessListItem; c
   if (!idle) return null;
   const tag = idleTag(idle);
   const movement = movementText(idle);
+  const waiting = waitingText(idle);
 
   async function send(act: { on: string; kind: LawJudicialActKind } | null) {
     if (saving) return;
@@ -69,7 +70,9 @@ export function IdleRow({ item, canEdit, pencil }: { item: LawProcessListItem; c
             <span className="pd-value">
               {tag ? <DoubleTag tone={tag.tone} fact={`Há ${tag.count}`} mark={tag.mark} /> : idle.state === 'unknown' ? <span className="pd-empty">{idleText(idle)}</span> : idleText(idle)}
               <span className="pd-help" style={{ display: 'block' }}>{idleOrigin(idle)}{movement && ` ${movement}`}</span>
-              {tag && canExpedite && <Link className="pd-link" href={`/expedicoes/tarefas?nova=expedicao&processo=${encodeURIComponent(item.cnj)}`}>Abrir expedição para este processo</Link>}
+              {waiting && <span className="pd-help" style={{ display: 'block' }}>{waiting.full}</span>}
+              {waiting && !waiting.none && <Link className="pd-link" href={`/expedicoes/tarefas?espaco=todos&visao=expedicoes&q=${encodeURIComponent(item.cnj)}`}>Ver as expedições do processo</Link>}
+              {tag && canExpedite && (waiting === null || waiting.none) && <Link className="pd-link" href={`/expedicoes/tarefas?nova=expedicao&processo=${encodeURIComponent(item.cnj)}`}>Abrir expedição para este processo</Link>}
             </span>
             {canEdit && (
               <button type="button" className="pd-pencil" aria-label="Registrar o último ato do juiz" onClick={() => {

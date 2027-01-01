@@ -54,11 +54,19 @@ test('marks the task as a defense term, which counts twice for the public defend
   const calls = await mockApi(page, { ...lead, 'PUT /workspaces/space/task-models/model-1': { status: 200, body: { ...model, currentVersion: 4 } } });
   const form = await openForm(page);
   await form.getByRole('combobox', { name: 'Setor' }).selectOption({ label: 'Gabinete' });
-  await expect(form.getByLabel('É prazo da defesa')).not.toBeChecked();
-  await form.getByLabel('É prazo da defesa').check();
+  const owner = form.getByRole('combobox', { name: 'De quem é o prazo' });
+  await expect(owner).toHaveValue('parties');
+  await owner.selectOption({ label: 'Do ente público ou do Ministério Público' });
+  await expect(form).toContainText('Os dias contam em dobro nos processos da Vara Cível, de Família e da Fazenda Pública.');
+  await form.getByRole('button', { name: 'Publicar versão 4' }).click();
+  const sent = () => calls.findLast((call) => call.key.startsWith('PUT'))?.body as Record<string, unknown> | undefined;
+  await expect.poll(sent).toMatchObject({ maximumDays: 10, publicTerm: true });
+  expect(sent()).not.toHaveProperty('defenseTerm');
+  await owner.selectOption({ label: 'Da defesa' });
   await expect(form).toContainText('Quando houver Defensor público entre as pessoas do processo, os dias contam em dobro.');
   await form.getByRole('button', { name: 'Publicar versão 4' }).click();
   await expect.poll(() => calls.findLast((call) => call.key.startsWith('PUT'))?.body).toMatchObject({ maximumDays: 10, defenseTerm: true });
+  expect(sent()).not.toHaveProperty('publicTerm');
 });
 
 test('blocks publishing a model with an invalid deadline', async ({ page }) => {

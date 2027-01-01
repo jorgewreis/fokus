@@ -7,7 +7,7 @@ import { DEFAULT_ALERT_LIMITS, registerAlertLimitRoutes } from '../src/alert-lim
 import type { AuthorizationSnapshot } from '../src/authorization.js';
 import { weekOf, idleSummaryTitle } from '../src/idle-notices.js';
 import { countIdle, countPauses, idleLevel, idleOf, matchesIdle, movementTreeOf, registerJudicialActRoute, type IdleEntry, type IdleSource } from '../src/idle-processes.js';
-import { idleLevelText, idleReportSummary, registerIdleReportRoute, renderIdleReport } from '../src/idle-report.js';
+import { idleExpeditionText, idleLevelText, idleReportSummary, registerIdleReportRoute, renderIdleReport } from '../src/idle-report.js';
 import { ProcessListService, summarizeProcesses } from '../src/processes.js';
 import { buildRouteTestApp, syntheticAuthorization } from './helpers/route-app.js';
 
@@ -84,6 +84,12 @@ describe('processos parados: faixas', () => {
     expect(countIdle(items)).toEqual({ attention: 4, near: 1, over: 2, official: 1, paused: 1, unknown: 1 });
     expect(matchesIdle(items[2]!, 'near')).toBe(false);
   });
+  it('o esquecido é o parado em alerta sem expedição em espera', () => {
+    const waited = { title: 'Carta precatória', since: '2026-11-12', days: 46, overdue: false, others: 0 };
+    const parked = idle([entry(95, 'Decisão', 3)]);
+    expect([null, waited, undefined].map((expedition) => matchesIdle({ ...parked, expedition }, 'forgotten'))).toEqual([true, false, true]);
+    expect(matchesIdle({ ...idle([entry(10, 'Decisão', 3)]), expedition: null }, 'forgotten')).toBe(false);
+  });
   it('os pausados são contados pelo motivo, e o último andamento vale mesmo sem ato do juiz', () => {
     const items = [idle([entry(1, 'Arquivamento')]), idle([entry(5, 'Remetidos os autos em grau de recurso ao Tribunal')]), idle([entry(95, 'Decisão', 3)], { manualSituation: 'Suspenso' }), idle([entry(95, 'Decisão', 3)])];
     expect(countPauses(items)).toEqual({ suspended: 1, appeal: 1, archived: 1 });
@@ -95,8 +101,9 @@ describe('processos parados: faixas', () => {
 describe('processos parados: avisos e relatório', () => {
   const counts = { attention: 12, near: 3, over: 2, official: 1, paused: 4, unknown: 5 };
   it('o resumo da semana diz as contagens e omite a faixa vazia', () => {
-    expect(idleSummaryTitle(counts, DEFAULT_ALERT_LIMITS)).toBe('Processos sem ato do juiz: 12 há mais de 60 dias, 3 perto de 100, 2 há mais de 100 e 1 há mais de 120. Veja a relação.');
-    expect(idleSummaryTitle({ ...counts, attention: 1, near: 0, over: 0, official: 0 }, DEFAULT_ALERT_LIMITS)).toBe('Processos sem ato do juiz: 1 há mais de 60 dias. Veja a relação.');
+    expect(idleSummaryTitle(counts, DEFAULT_ALERT_LIMITS, 4)).toBe('Processos sem ato do juiz: 12 há mais de 60 dias, 3 perto de 100, 2 há mais de 100 e 1 há mais de 120. 4 deles têm expedição em espera.');
+    expect(idleSummaryTitle(counts, DEFAULT_ALERT_LIMITS, 1)).toContain('1 deles tem expedição em espera.');
+    expect(idleSummaryTitle({ ...counts, attention: 1, near: 0, over: 0, official: 0 }, DEFAULT_ALERT_LIMITS, 0)).toBe('Processos sem ato do juiz: 1 há mais de 60 dias. Nenhum tem expedição em espera.');
   });
   it('a semana começa na segunda-feira', () => {
     expect(['2026-12-28', '2026-12-30', '2027-01-03', '2027-01-04'].map(weekOf)).toEqual(['2026-12-28', '2026-12-28', '2026-12-28', '2027-01-04']);
@@ -107,6 +114,11 @@ describe('processos parados: avisos e relatório', () => {
       'Mais de 60 dias: 12. Perto de 100 dias: 3. Mais de 100 dias: 2. Mais de 120 dias: 1.',
       'Cada contagem de "mais de" inclui as faixas seguintes. Fora da contagem, por estarem pausados, suspensos: 2; em grau de recurso: 1; arquivados: 1. Sem informação de andamento: 5.',
     ]);
+    expect(idleReportSummary({ counts, limits: DEFAULT_ALERT_LIMITS, pauses, waiting: 5 })[2]).toBe('Dos 12 acima de 60 dias, 5 com expedição em espera e 7 sem nenhuma.');
+    // O relatório não leva nome de parte, e o título da expedição pode trazer um: só a data aparece.
+    const waited = { title: 'Mandado de Fulana Sintética', since: '2026-11-12', days: 46, overdue: true, others: 1 };
+    const parked = idle([entry(95, 'Decisão', 3)]);
+    expect([undefined, null, { ...waited, overdue: false }, waited].map((expedition) => idleExpeditionText({ ...parked, expedition }))).toEqual(['—', 'Não há', 'Desde 12/11/2026', 'Desde 12/11/2026, com prazo vencido']);
     expect([95, 105, 130, 10].map((days) => idleLevelText(idle([entry(days, 'Decisão', 3)])))).toEqual(['Perto de 100 dias', 'Mais de 100 dias', 'Mais de 120 dias', '—']);
     const rows = Array.from({ length: 80 }, (_, index) => ({ cnj: `000${String(index).padStart(4, '0')}-00.2026.8.05.0001`, className: 'Ação Penal - Procedimento Ordinário', sector: { id: 's', name: 'Gabinete' }, idle: idle([entry(70 + index, 'Decisão', 3)]) }));
     const pdf = await renderIdleReport({ unitName: 'Unidade Sintética', letterhead: ['Tribunal Fictício', 'Vara Sintética'], today, limits: DEFAULT_ALERT_LIMITS, counts, pauses, rows: rows as never, truncated: false, preparedAt: new Date('2026-12-28T15:00:00Z'), timeZone: 'America/Bahia' });
@@ -218,7 +230,7 @@ describe('rotas', () => {
     expect(response.headers['content-type']).toBe('application/pdf'); expect(response.headers['cache-control']).toBe('no-store');
     expect(response.headers['content-disposition']).toMatch(/^inline; filename="processos-parados-\d{4}-\d{2}-\d{2}\.pdf"$/);
     expect(response.rawPayload.subarray(0, 5).toString()).toBe('%PDF-');
-    expect(asked).toEqual([{ role: 'lead', idle: 'attention', limit: 2000 }]);
+    expect(asked).toEqual([{ role: 'lead', idle: 'attention', limit: 2000, readsExpeditions: false }]);
     const audit = db.calls.find((call) => call.sql.includes('INTO law_audit_events'))!;
     expect(audit.values[5]).toBe('process.idle_report.exported'); expect(String(audit.values[8])).not.toContain('0000001');
   });

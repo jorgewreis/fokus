@@ -1,6 +1,6 @@
 import type { LawProcessIdle } from '@fokus/contracts';
 import { describe, expect, it } from 'vitest';
-import { idleFilterLabels, idleOrigin, idleTag, idleText, movementText, pauseBreakdown } from './idle-model';
+import { idleFilterLabels, idleOrigin, idleTag, idleText, movementText, pauseBreakdown, waitingText } from './idle-model';
 
 const idle = (more: Partial<LawProcessIdle> = {}): LawProcessIdle => ({
   state: 'counted', days: 72, since: '2026-10-17', act: 'Mero expediente', basis: 'datajud', level: 'attention', mark: 60, pause: null, movementOn: null, movementDays: null, ...more,
@@ -26,6 +26,13 @@ describe('etiqueta do processo parado', () => {
     expect(idleText(idle({ state: 'unknown', days: null, since: null, act: null, basis: null, level: null }))).toBe('Sem informação');
     expect(idleText(idle({ state: 'paused', pause: 'archived' }))).toBe('Pausado: arquivado');
     expect([0, 1, 20].map((count) => idleText(idle({ days: count, level: null })))).toEqual(['Hoje', 'Há 1 dia', 'Há 20 dias']);
+  });
+  it('diz se há expedição em espera, só para o processo em alerta e para quem lê expedições', () => {
+    const expedition = { title: 'Carta precatória', since: '2026-11-12', days: 46, overdue: false, others: 0 };
+    expect(waitingText(idle({ expedition }))).toEqual({ short: 'Expedição em espera há 46 dias', full: 'Expedição em espera: Carta precatória, aberta em 12/11/2026.', none: false });
+    expect(waitingText(idle({ expedition: { ...expedition, days: 0, overdue: true, others: 2 } }))).toMatchObject({ short: 'Expedição em espera desde hoje', full: 'Expedição em espera: Carta precatória, aberta em 12/11/2026, com prazo vencido, e mais 2.' });
+    expect(waitingText(idle({ expedition: null }))).toMatchObject({ short: 'Sem expedição em espera', none: true });
+    for (const none of [idle(), idle({ level: null, expedition }), null, undefined]) expect(waitingText(none)).toBeNull();
   });
   it('explica de onde saiu a data', () => {
     expect(idleOrigin(idle())).toBe('Mero expediente em 17/10/2026, pelo DataJud.');

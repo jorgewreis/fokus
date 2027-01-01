@@ -91,11 +91,11 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     } } },
     config: { permission: 'work.catalog.manage', errors: invalid('invalid_expedition_template') },
   }, async (request) => service.publishTemplateVersion(lawContext(request).session, request.params.spaceId, request.params.templateId, request.body.tasks, request.body.questions ?? [], request.body));
-  app.post<{ Params: { spaceId: string }; Body: { start?: string; tasks: { dueInDays: number; deadlineRule?: LawTaskDeadlineRule; defenseTerm?: boolean; startsWithPrevious?: boolean }[] } }>('/workspaces/:spaceId/expedition-templates/forecast', {
+  app.post<{ Params: { spaceId: string }; Body: { start?: string; tasks: { dueInDays: number; deadlineRule?: LawTaskDeadlineRule; defenseTerm?: boolean; publicTerm?: boolean; startsWithPrevious?: boolean }[] } }>('/workspaces/:spaceId/expedition-templates/forecast', {
     schema: { params, body: { type: 'object', additionalProperties: false, required: ['tasks'], properties: {
       start: { type: 'string', format: 'date-time' },
       tasks: { type: 'array', maxItems: 100, items: { type: 'object', additionalProperties: false, required: ['dueInDays'], properties: {
-        dueInDays: { type: 'integer', minimum: 1, maximum: 3650 }, deadlineRule: { type: 'string', enum: [...LAW_TASK_DEADLINE_RULES] }, defenseTerm: { type: 'boolean' }, startsWithPrevious: { type: 'boolean' } } } },
+        dueInDays: { type: 'integer', minimum: 1, maximum: 3650 }, deadlineRule: { type: 'string', enum: [...LAW_TASK_DEADLINE_RULES] }, defenseTerm: { type: 'boolean' }, publicTerm: { type: 'boolean' }, startsWithPrevious: { type: 'boolean' } } } },
     } } },
     config: { permission: 'work.catalog.manage' },
   }, async (request) => {
@@ -105,16 +105,16 @@ export function registerExpeditionRoutes(app: FastifyInstance, pool: Pool): void
     return { start: start.toISOString(), dues: dues.map((due) => due.toISOString()), rules };
   });
   // Previsão para quem cria: a mesma conta da criação, com a Agenda da unidade, sem gravar nada.
-  app.get<{ Params: { spaceId: string }; Querystring: { days: number; rule?: LawTaskDeadlineRule; defense?: boolean; cnj?: string } }>('/workspaces/:spaceId/deadline-forecast', {
+  app.get<{ Params: { spaceId: string }; Querystring: { days: number; rule?: LawTaskDeadlineRule; defense?: boolean; public?: boolean; cnj?: string } }>('/workspaces/:spaceId/deadline-forecast', {
     schema: { params, querystring: { type: 'object', additionalProperties: false, required: ['days'], properties: {
-      days: { type: 'integer', minimum: 1, maximum: 3650 }, rule: { type: 'string', enum: [...LAW_TASK_DEADLINE_RULES] }, defense: { type: 'boolean' },
+      days: { type: 'integer', minimum: 1, maximum: 3650 }, rule: { type: 'string', enum: [...LAW_TASK_DEADLINE_RULES] }, defense: { type: 'boolean' }, public: { type: 'boolean' },
       cnj: { type: 'string', minLength: 20, maxLength: 25 } } } },
     config: { permission: 'work.create' },
   }, async (request) => {
     const { session, authorization } = lawContext(request);
     const { dues, rules, doubled } = await service.forecast(session, authorization.role, new Date(),
-      [{ dueInDays: request.query.days, deadlineRule: request.query.rule, defenseTerm: request.query.defense }], request.query.cnj);
-    return { dueAt: dues[0]!.toISOString(), rule: rules[0]!, ...(doubled[0] ? { doubled: true } : {}) };
+      [{ dueInDays: request.query.days, deadlineRule: request.query.rule, defenseTerm: request.query.defense, publicTerm: request.query.public }], request.query.cnj);
+    return { dueAt: dues[0]!.toISOString(), rule: rules[0]!, ...(doubled[0] ? { doubled: doubled[0] } : {}) };
   });
   app.delete<{ Params: TemplateParams; Body: { permanent: boolean } }>('/workspaces/:spaceId/expedition-templates/:templateId', {
     schema: { params: templateParams, body: { type: 'object', additionalProperties: false, required: ['permanent'], properties: { permanent: { type: 'boolean' } } } },

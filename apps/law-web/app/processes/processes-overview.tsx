@@ -43,7 +43,7 @@ export function ProcessesOverview({ summary }: { summary: LawProcessSummary }) {
       </div>
       <p className="analytics__insight processes-insight" role="status">{insightOf(overview)}</p>
       {summary.prescription && prescription !== 'none' && <PrescriptionCard counts={summary.prescription} index={4} />}
-      {summary.idle && <IdleCard counts={summary.idle} pauses={summary.idlePauses} total={overview.total} index={4} />}
+      {summary.idle && <IdleCard counts={summary.idle} pauses={summary.idlePauses} idleExpeditions={summary.idleExpeditions} total={overview.total} index={4} />}
       <div className="processes-charts">
         <SituationBars slices={overview.situations} total={overview.total} index={4} />
         <ClassDonut slices={overview.classes} total={overview.total} index={5} />
@@ -88,7 +88,7 @@ function PrescriptionCard({ counts, index }: { counts: NonNullable<LawProcessSum
 }
 
 /** Processos parados (28/12/2026): cada linha abre no Acervo a lista contada, do que espera há mais tempo. */
-function IdleCard({ counts, pauses, total, index }: { counts: NonNullable<LawProcessSummary['idle']>; pauses: LawProcessSummary['idlePauses']; total: number; index: number }) {
+function IdleCard({ counts, pauses, idleExpeditions, total, index }: { counts: NonNullable<LawProcessSummary['idle']>; pauses: LawProcessSummary['idlePauses']; idleExpeditions: number | undefined; total: number; index: number }) {
   const view = useQuery(lawQuery<LawAlertLimitsView>('/unit/alert-limits')).data;
   const labels = idleFilterLabels(view?.limits);
   return (
@@ -106,6 +106,8 @@ function IdleCard({ counts, pauses, total, index }: { counts: NonNullable<LawPro
       <p className="processes-idle-card__note">
         <Link href={acervoHrefForIdle('unknown')}>{plural(counts.unknown, 'processo sem informação', 'processos sem informação')}</Link>
         {' e '}<Link href={acervoHrefForIdle('paused')}>{plural(counts.paused, 'pausado', 'pausados')}</Link> ({pauseBreakdown(pauses)}) ficam fora da contagem.
+        {idleExpeditions !== undefined && counts.attention > 0 && <>{' '}Dos {counts.attention} acima do primeiro alerta, {idleExpeditions} com expedição em espera e{' '}
+          <Link href={acervoHrefForIdle('forgotten')}>{counts.attention - idleExpeditions} sem nenhuma</Link>.</>}
         {view?.canManage && <>{' '}<Link href="/sistema/unidade#un-alerts-title">Ajustar os prazos</Link></>}
       </p>
       <p className="processes-idle-card__actions">

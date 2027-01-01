@@ -4,6 +4,7 @@ import { SectorMoveService } from './sector-moves.js';
 import { readAlertLimits } from './alert-limits.js';
 import { unitPrescriptions } from './charge-records.js';
 import { comparePrescriptions, countPrescriptions, prescriptionGroup } from './prescription.js';
+import { waitingExpeditions } from './idle-expeditions.js';
 import { countIdle, countPauses, idleOf, loadMovementTree, matchesIdle, type IdleContext, type IdleEntry } from './idle-processes.js';
 import {
   isValidCnjNumber,
@@ -12,7 +13,7 @@ import {
   LAW_AUTOMATIC_LEGAL_PRIORITY_CODES,
   LAW_LEGAL_PRIORITY_CODES,
   LAW_PROCESS_UNIT_SITUATIONS,
-  type LawIdleFilter,
+  type LawIdleListFilter,
   type LawProcessIdle,
   type LawProcessPrescription,
   type LawPrescriptionFilter,
@@ -190,81 +191,91 @@ const ADMINISTRATOR_CREATOR_INCLUSION_MS = 24 * 60 * 60 * 1000;
 export class ProcessService {
   constructor(private readonly pool: Pool) {}
 
-  async createOrReuse(session: LawSession, role: LawRole, input: LawProcessRegistration): Promise<{ process: LawProcess; reused: boolean }> {
-    const cnjDigits = canonicalCnjDigits(input.cnj);
-    if (!isLawProcessRegistration(input)) {
-      throw new TypeError('Process registration is invalid.');
-    }
-    if (input.legalPriorities?.some(automatic)) throw new ProcessPriorityAutomaticError();
+  createOrReuse(session: LawSession, role: LawRole, input: LawProcessRegistration): Promise<{ process: LawProcess; reused: boolean }> {
+    return this.transaction((connection) => this.createOrReuseIn(connection, session, role, input));
+  }
 
+  private async transaction<T>(work: (connection: PoolConnection) => Promise<T>): Promise<T> {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
-      const processId = randomUUID();
-      const active = await unitActiveCompetences(connection, session.tenant);
-      if (input.competence && !active.includes(input.competence)) throw new ProcessCompetenceError();
-      const competence = input.competence ?? await competenceForClass(connection, active, input.classCode);
-      await connection.execute(`
-        INSERT INTO law_processes
-          (organization_id, unit_id, process_id, cnj_digits, defendant_name, confidentiality_level, class_name, class_code, competence_code,
-           created_by_issuer, created_by_subject)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE process_id = law_processes.process_id
-      `, [
-        session.tenant.organizationId, session.tenant.unitId, processId, cnjDigits, input.defendantName ?? null,
-        input.confidentialityLevel, input.className ?? null, input.classCode ?? null, competence, session.issuer, session.subject,
-      ]);
-      const [rows] = await connection.execute<ProcessRow[]>(`
-        SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
-          confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, competence_code AS competence, runs_in_recess AS runsInRecess, created_at AS createdAt,
-          created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject,
-          EXISTS (SELECT 1 FROM law_process_inclusions i WHERE i.organization_id = law_processes.organization_id
-            AND i.unit_id = law_processes.unit_id AND i.process_id = law_processes.process_id
-            AND i.included_issuer = ? AND i.included_subject = ? AND i.revoked_at IS NULL
-            AND i.valid_from <= CURRENT_TIMESTAMP(3) AND (i.valid_until IS NULL OR i.valid_until > CURRENT_TIMESTAMP(3))) AS hasActiveInclusion
-        FROM law_processes
-        WHERE organization_id = ? AND unit_id = ? AND cnj_digits = ?
-        LIMIT 1
-      `, [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, cnjDigits]);
-      const row = rows[0];
-      if (!row) throw new Error('Process insert did not return a tenant-scoped record.');
-      const created = row.processId === processId;
-      if (created && row.confidentialityLevel >= 2) {
-        // Administrador só vê grau 2–5 com inclusão com prazo; demais perfis ficam com inclusão aberta de criador.
-        const validUntil = role === 'administrator'
-          ? new Date(Date.now() + ADMINISTRATOR_CREATOR_INCLUSION_MS).toISOString()
-          : null;
-        // O MySQL recusa o texto ISO com "Z" numa coluna TIMESTAMP; o Date vai convertido em UTC pelo driver (REI-693).
-        await connection.execute(`INSERT INTO law_process_inclusions
-          (inclusion_id, organization_id, unit_id, process_id, included_issuer, included_subject,
-           granted_by_issuer, granted_by_subject, valid_until)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
-          row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil && new Date(validUntil)]);
-        row.hasActiveInclusion = 1;
-        const inclusionAudit = await recordAudit(connection, session, { action: 'process.inclusion.autogranted', resourceType: 'process', resourceId: row.processId, data: {
-            includedIssuer: session.issuer, includedSubject: session.subject, reason: 'creator',
-            validUntil,
-          } });
-        if (inclusionAudit.affectedRows !== 1) throw new Error('Process inclusion audit event was not recorded.');
-      }
-      // No cadastro novo, devolve o processo mesmo se o perfil não listar o grau depois (ex.: admin no grau 1).
-      // Na reutilização, esconde existência de processo fora do alcance do perfil.
-      if (!created && !await canReadProcessInScope(connection, row, session, role)) throw new ProcessNotFoundError();
-      if (!created && row.confidentialityLevel >= 2) await recordAudit(connection, session, { action: 'process.content.accessed', resourceType: 'process', resourceId: row.processId, data: { source: 'process.registry_reuse' } });
-      if (created) assertOfferedPriorities(input.legalPriorities ?? [], competence, active);
-      if (created) await insertDetails(connection, session, row.processId, input);
-      const details = await readDetails(connection, session, row.processId);
-
-      const audit = await recordAudit(connection, session, { action: created ? 'process.created' : 'process.reused', resourceType: 'process', resourceId: row.processId, data: { confidentialityLevel: row.confidentialityLevel } });
-      if (audit.affectedRows !== 1) throw new Error('Process audit event was not recorded.');
+      const result = await work(connection);
       await connection.commit();
-      return { process: mapProcess(session, row, details), reused: !created };
+      return result;
     } catch (error) {
       await connection.rollback();
       throw error;
     } finally {
       connection.release();
     }
+  }
+
+  /** O mesmo cadastro, na transação de quem chama. */
+  async createOrReuseIn(connection: PoolConnection, session: LawSession, role: LawRole, input: LawProcessRegistration): Promise<{ process: LawProcess; reused: boolean }> {
+    const cnjDigits = canonicalCnjDigits(input.cnj);
+    if (!isLawProcessRegistration(input)) {
+      throw new TypeError('Process registration is invalid.');
+    }
+    if (input.legalPriorities?.some(automatic)) throw new ProcessPriorityAutomaticError();
+
+    const processId = randomUUID();
+    const active = await unitActiveCompetences(connection, session.tenant);
+    if (input.competence && !active.includes(input.competence)) throw new ProcessCompetenceError();
+    const competence = input.competence ?? await competenceForClass(connection, active, input.classCode);
+    await connection.execute(`
+      INSERT INTO law_processes
+        (organization_id, unit_id, process_id, cnj_digits, defendant_name, confidentiality_level, class_name, class_code, competence_code,
+         created_by_issuer, created_by_subject)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON DUPLICATE KEY UPDATE process_id = law_processes.process_id
+    `, [
+      session.tenant.organizationId, session.tenant.unitId, processId, cnjDigits, input.defendantName ?? null,
+      input.confidentialityLevel, input.className ?? null, input.classCode ?? null, competence, session.issuer, session.subject,
+    ]);
+    const [rows] = await connection.execute<ProcessRow[]>(`
+      SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
+        confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, competence_code AS competence, runs_in_recess AS runsInRecess, created_at AS createdAt,
+        created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject,
+        EXISTS (SELECT 1 FROM law_process_inclusions i WHERE i.organization_id = law_processes.organization_id
+          AND i.unit_id = law_processes.unit_id AND i.process_id = law_processes.process_id
+          AND i.included_issuer = ? AND i.included_subject = ? AND i.revoked_at IS NULL
+          AND i.valid_from <= CURRENT_TIMESTAMP(3) AND (i.valid_until IS NULL OR i.valid_until > CURRENT_TIMESTAMP(3))) AS hasActiveInclusion
+      FROM law_processes
+      WHERE organization_id = ? AND unit_id = ? AND cnj_digits = ?
+      LIMIT 1
+    `, [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, cnjDigits]);
+    const row = rows[0];
+    if (!row) throw new Error('Process insert did not return a tenant-scoped record.');
+    const created = row.processId === processId;
+    if (created && row.confidentialityLevel >= 2) {
+      // Administrador só vê grau 2–5 com inclusão com prazo; demais perfis ficam com inclusão aberta de criador.
+      const validUntil = role === 'administrator'
+        ? new Date(Date.now() + ADMINISTRATOR_CREATOR_INCLUSION_MS).toISOString()
+        : null;
+      // O MySQL recusa o texto ISO com "Z" numa coluna TIMESTAMP; o Date vai convertido em UTC pelo driver (REI-693).
+      await connection.execute(`INSERT INTO law_process_inclusions
+        (inclusion_id, organization_id, unit_id, process_id, included_issuer, included_subject,
+         granted_by_issuer, granted_by_subject, valid_until)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
+        row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil && new Date(validUntil)]);
+      row.hasActiveInclusion = 1;
+      const inclusionAudit = await recordAudit(connection, session, { action: 'process.inclusion.autogranted', resourceType: 'process', resourceId: row.processId, data: {
+          includedIssuer: session.issuer, includedSubject: session.subject, reason: 'creator',
+          validUntil,
+        } });
+      if (inclusionAudit.affectedRows !== 1) throw new Error('Process inclusion audit event was not recorded.');
+    }
+    // No cadastro novo, devolve o processo mesmo se o perfil não listar o grau depois (ex.: admin no grau 1).
+    // Na reutilização, esconde existência de processo fora do alcance do perfil.
+    if (!created && !await canReadProcessInScope(connection, row, session, role)) throw new ProcessNotFoundError();
+    if (!created && row.confidentialityLevel >= 2) await recordAudit(connection, session, { action: 'process.content.accessed', resourceType: 'process', resourceId: row.processId, data: { source: 'process.registry_reuse' } });
+    if (created) assertOfferedPriorities(input.legalPriorities ?? [], competence, active);
+    if (created) await insertDetails(connection, session, row.processId, input);
+    const details = await readDetails(connection, session, row.processId);
+
+    const audit = await recordAudit(connection, session, { action: created ? 'process.created' : 'process.reused', resourceType: 'process', resourceId: row.processId, data: { confidentialityLevel: row.confidentialityLevel } });
+    if (audit.affectedRows !== 1) throw new Error('Process audit event was not recorded.');
+    return { process: mapProcess(session, row, details), reused: !created };
   }
 
   async findByCnj(session: LawSession, role: LawRole, value: string): Promise<LawProcess | null> {
@@ -298,155 +309,149 @@ export class ProcessService {
     return process;
   }
 
-  private async updateOnce(session: LawSession, role: LawRole, value: string, input: LawProcessUpdate): Promise<LawProcess> {
+  private updateOnce(session: LawSession, role: LawRole, value: string, input: LawProcessUpdate): Promise<LawProcess> {
+    return this.transaction((connection) => this.updateIn(connection, session, role, value, input));
+  }
+
+  /** A mesma correção, na transação de quem chama, que reconta os prazos depois. */
+  async updateIn(connection: PoolConnection, session: LawSession, role: LawRole, value: string, input: LawProcessUpdate): Promise<LawProcess> {
     if (!isLawProcessUpdate(input)) throw new TypeError('Process update is invalid.');
     const cnjDigits = canonicalCnjDigits(value);
-    const connection = await this.pool.getConnection();
-    try {
-      await connection.beginTransaction();
-      const [rows] = await connection.execute<ProcessRow[]>(`
-        SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
-          confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, competence_code AS competence, runs_in_recess AS runsInRecess, created_at AS createdAt,
-          created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject,
-          EXISTS (SELECT 1 FROM law_process_inclusions i WHERE i.organization_id = law_processes.organization_id
-            AND i.unit_id = law_processes.unit_id AND i.process_id = law_processes.process_id
-            AND i.included_issuer = ? AND i.included_subject = ? AND i.revoked_at IS NULL
-            AND i.valid_from <= CURRENT_TIMESTAMP(3) AND (i.valid_until IS NULL OR i.valid_until > CURRENT_TIMESTAMP(3))) AS hasActiveInclusion
-        FROM law_processes
-        WHERE organization_id = ? AND unit_id = ? AND cnj_digits = ?
-        LIMIT 1
-        FOR UPDATE
-      `, [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, cnjDigits]);
-      const row = rows[0];
-      if (!row || !await canReadProcessInScope(connection, row, session, role)) throw new ProcessNotFoundError();
+    const [rows] = await connection.execute<ProcessRow[]>(`
+      SELECT process_id AS processId, cnj_digits AS cnjDigits, defendant_name AS defendantName,
+        confidentiality_level AS confidentialityLevel, class_name AS className, class_code AS classCode, competence_code AS competence, runs_in_recess AS runsInRecess, created_at AS createdAt,
+        created_by_issuer AS createdByIssuer, created_by_subject AS createdBySubject,
+        EXISTS (SELECT 1 FROM law_process_inclusions i WHERE i.organization_id = law_processes.organization_id
+          AND i.unit_id = law_processes.unit_id AND i.process_id = law_processes.process_id
+          AND i.included_issuer = ? AND i.included_subject = ? AND i.revoked_at IS NULL
+          AND i.valid_from <= CURRENT_TIMESTAMP(3) AND (i.valid_until IS NULL OR i.valid_until > CURRENT_TIMESTAMP(3))) AS hasActiveInclusion
+      FROM law_processes
+      WHERE organization_id = ? AND unit_id = ? AND cnj_digits = ?
+      LIMIT 1
+      FOR UPDATE
+    `, [session.issuer, session.subject, session.tenant.organizationId, session.tenant.unitId, cnjDigits]);
+    const row = rows[0];
+    if (!row || !await canReadProcessInScope(connection, row, session, role)) throw new ProcessNotFoundError();
 
-      if (input.legalPriorities !== undefined) {
-        const locked = await lockedPriorities(connection, session, row.processId, true);
-        if (input.legalPriorities.some((code) => automatic(code) && !locked.includes(code))) throw new ProcessPriorityAutomaticError();
-        if (locked.some((code) => !input.legalPriorities!.includes(code))) throw new ProcessPriorityLockedError();
-      }
-      const previousLevel = Number(row.confidentialityLevel);
-      const previousClassName = row.className;
-      const nextLevel = input.confidentialityLevel ?? previousLevel;
-      const nextClass = input.className !== undefined ? input.className : row.className;
-      // Nome digitado sem código apaga o código antigo, para que nome e código nunca divirjam.
-      const currentClassCode = row.classCode === null || row.classCode === undefined ? null : Number(row.classCode);
-      const nextClassCode = input.classCode !== undefined ? input.classCode
-        : input.className !== undefined && input.className !== row.className ? null : currentClassCode;
-      const active = await unitActiveCompetences(connection, session.tenant);
-      const currentCompetence = knownCompetence(row.competence);
-      if (input.competence && input.competence !== currentCompetence && !active.includes(input.competence)) throw new ProcessCompetenceError();
-      // A competência já definida não muda com a classe: só a que falta é sugerida.
-      const nextCompetence = input.competence ?? currentCompetence ?? await competenceForClass(connection, active, nextClassCode);
-      if (input.legalPriorities !== undefined) {
-        const stored = (await readDetails(connection, session, row.processId)).legalPriorities.map((priority) => priority.code);
-        assertOfferedPriorities(input.legalPriorities.filter((code) => !stored.includes(code) && !automatic(code)), nextCompetence, active);
-      }
-      const changed: string[] = [];
-      const currentRuns = Boolean(Number(row.runsInRecess ?? 0));
-      const nextRuns = input.deadlinesRunInRecess ?? currentRuns;
-      if (nextCompetence !== currentCompetence) changed.push('competence');
-      if (nextRuns !== currentRuns) changed.push('deadlinesRunInRecess');
-      if (input.confidentialityLevel !== undefined && input.confidentialityLevel !== previousLevel) {
-        changed.push('confidentialityLevel');
-      }
-      if (input.className !== undefined && input.className !== row.className || nextClassCode !== currentClassCode) changed.push('className');
-      if (input.subjects !== undefined) changed.push('subjects');
-      if (input.legalPriorities !== undefined) changed.push('legalPriorities');
-      if (changed.length === 0) {
-        const details = await readDetails(connection, session, row.processId);
-        await connection.commit();
-        return mapProcess(session, row, details);
-      }
-
-      if (input.confidentialityLevel !== undefined || input.className !== undefined || nextClassCode !== currentClassCode || nextCompetence !== currentCompetence || nextRuns !== currentRuns) {
-        await connection.execute(`
-          UPDATE law_processes SET confidentiality_level = ?, class_name = ?, class_code = ?, competence_code = ?, runs_in_recess = ?
-          WHERE organization_id = ? AND unit_id = ? AND process_id = ?
-        `, [nextLevel, nextClass, nextClassCode, nextCompetence, nextRuns, session.tenant.organizationId, session.tenant.unitId, row.processId]);
-        row.confidentialityLevel = nextLevel;
-        row.className = nextClass;
-        row.classCode = nextClassCode;
-        row.competence = nextCompetence;
-        row.runsInRecess = nextRuns;
-      }
-      if (input.subjects !== undefined) await replaceSubjects(connection, session, row.processId, input.subjects, input.subjectCodes);
-      if (input.legalPriorities !== undefined) {
-        await replacePriorities(connection, session, row.processId, input.legalPriorities);
-        await reconcileCustodyPriorities(connection, session, [row.processId]);
-      }
-
-      if (nextLevel >= 2) {
-        const [activeInclusions] = await connection.execute<RowDataPacket[]>(`
-          SELECT 1 FROM law_process_inclusions
-          WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND included_issuer = ? AND included_subject = ?
-            AND revoked_at IS NULL AND valid_from <= CURRENT_TIMESTAMP(3)
-            AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP(3))
-          LIMIT 1
-        `, [session.tenant.organizationId, session.tenant.unitId, row.processId, session.issuer, session.subject]);
-        if (activeInclusions.length === 0) {
-          const validUntil = role === 'administrator'
-            ? new Date(Date.now() + ADMINISTRATOR_CREATOR_INCLUSION_MS).toISOString()
-            : null;
-          await connection.execute(`INSERT INTO law_process_inclusions
-            (inclusion_id, organization_id, unit_id, process_id, included_issuer, included_subject,
-             granted_by_issuer, granted_by_subject, valid_until)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
-            row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil && new Date(validUntil)]);
-          row.hasActiveInclusion = 1;
-          const inclusionAudit = await recordAudit(connection, session, { action: 'process.inclusion.autogranted', resourceType: 'process', resourceId: row.processId, data: {
-              includedIssuer: session.issuer, includedSubject: session.subject, reason: 'update',
-              validUntil,
-            } });
-          if (inclusionAudit.affectedRows !== 1) throw new Error('Process inclusion audit event was not recorded.');
-        }
-      }
-
-      if (nextLevel !== previousLevel) {
-        await connection.execute(`
-          UPDATE law_work_items SET confidentiality_level = ?
-          WHERE organization_id = ? AND unit_id = ? AND process_id = ?
-        `, [nextLevel, session.tenant.organizationId, session.tenant.unitId, row.processId]);
-      }
-
-      const details = await readDetails(connection, session, row.processId);
-      const eventData: Record<string, unknown> = { changed };
-      if (changed.includes('confidentialityLevel')) {
-        eventData.previousConfidentialityLevel = previousLevel;
-        eventData.confidentialityLevel = nextLevel;
-      }
-      // before/after alimenta `changes` legível no histórico da ficha (REI-858): só sigilo e classe.
-      const before: Record<string, unknown> = {};
-      const after: Record<string, unknown> = {};
-      if (changed.includes('confidentialityLevel')) {
-        before.confidentialityLevel = previousLevel;
-        after.confidentialityLevel = nextLevel;
-      }
-      if (changed.includes('className')) {
-        before.className = previousClassName;
-        after.className = nextClass;
-      }
-      if (changed.includes('competence')) {
-        before.competence = currentCompetence;
-        after.competence = nextCompetence;
-      }
-      if (changed.includes('deadlinesRunInRecess')) {
-        before.deadlinesRunInRecess = currentRuns;
-        after.deadlinesRunInRecess = nextRuns;
-      }
-      const audit = await recordAudit(connection, session, {
-        action: 'process.updated', resourceType: 'process', resourceId: row.processId,
-        data: eventData, before: Object.keys(before).length ? before : undefined, after: Object.keys(after).length ? after : undefined,
-      });
-      if (audit.affectedRows !== 1) throw new Error('Process update audit event was not recorded.');
-      await connection.commit();
-      return mapProcess(session, row, details);
-    } catch (error) {
-      await connection.rollback();
-      throw error;
-    } finally {
-      connection.release();
+    if (input.legalPriorities !== undefined) {
+      const locked = await lockedPriorities(connection, session, row.processId, true);
+      if (input.legalPriorities.some((code) => automatic(code) && !locked.includes(code))) throw new ProcessPriorityAutomaticError();
+      if (locked.some((code) => !input.legalPriorities!.includes(code))) throw new ProcessPriorityLockedError();
     }
+    const previousLevel = Number(row.confidentialityLevel);
+    const previousClassName = row.className;
+    const nextLevel = input.confidentialityLevel ?? previousLevel;
+    const nextClass = input.className !== undefined ? input.className : row.className;
+    // Nome digitado sem código apaga o código antigo, para que nome e código nunca divirjam.
+    const currentClassCode = row.classCode === null || row.classCode === undefined ? null : Number(row.classCode);
+    const nextClassCode = input.classCode !== undefined ? input.classCode
+      : input.className !== undefined && input.className !== row.className ? null : currentClassCode;
+    const active = await unitActiveCompetences(connection, session.tenant);
+    const currentCompetence = knownCompetence(row.competence);
+    if (input.competence && input.competence !== currentCompetence && !active.includes(input.competence)) throw new ProcessCompetenceError();
+    // A competência já definida não muda com a classe: só a que falta é sugerida.
+    const nextCompetence = input.competence ?? currentCompetence ?? await competenceForClass(connection, active, nextClassCode);
+    if (input.legalPriorities !== undefined) {
+      const stored = (await readDetails(connection, session, row.processId)).legalPriorities.map((priority) => priority.code);
+      assertOfferedPriorities(input.legalPriorities.filter((code) => !stored.includes(code) && !automatic(code)), nextCompetence, active);
+    }
+    const changed: string[] = [];
+    const currentRuns = Boolean(Number(row.runsInRecess ?? 0));
+    const nextRuns = input.deadlinesRunInRecess ?? currentRuns;
+    if (nextCompetence !== currentCompetence) changed.push('competence');
+    if (nextRuns !== currentRuns) changed.push('deadlinesRunInRecess');
+    if (input.confidentialityLevel !== undefined && input.confidentialityLevel !== previousLevel) {
+      changed.push('confidentialityLevel');
+    }
+    if (input.className !== undefined && input.className !== row.className || nextClassCode !== currentClassCode) changed.push('className');
+    if (input.subjects !== undefined) changed.push('subjects');
+    if (input.legalPriorities !== undefined) changed.push('legalPriorities');
+    if (changed.length === 0) {
+      const details = await readDetails(connection, session, row.processId);
+      return mapProcess(session, row, details);
+    }
+
+    if (input.confidentialityLevel !== undefined || input.className !== undefined || nextClassCode !== currentClassCode || nextCompetence !== currentCompetence || nextRuns !== currentRuns) {
+      await connection.execute(`
+        UPDATE law_processes SET confidentiality_level = ?, class_name = ?, class_code = ?, competence_code = ?, runs_in_recess = ?
+        WHERE organization_id = ? AND unit_id = ? AND process_id = ?
+      `, [nextLevel, nextClass, nextClassCode, nextCompetence, nextRuns, session.tenant.organizationId, session.tenant.unitId, row.processId]);
+      row.confidentialityLevel = nextLevel;
+      row.className = nextClass;
+      row.classCode = nextClassCode;
+      row.competence = nextCompetence;
+      row.runsInRecess = nextRuns;
+    }
+    if (input.subjects !== undefined) await replaceSubjects(connection, session, row.processId, input.subjects, input.subjectCodes);
+    if (input.legalPriorities !== undefined) {
+      await replacePriorities(connection, session, row.processId, input.legalPriorities);
+      await reconcileCustodyPriorities(connection, session, [row.processId]);
+    }
+
+    if (nextLevel >= 2) {
+      const [activeInclusions] = await connection.execute<RowDataPacket[]>(`
+        SELECT 1 FROM law_process_inclusions
+        WHERE organization_id = ? AND unit_id = ? AND process_id = ? AND included_issuer = ? AND included_subject = ?
+          AND revoked_at IS NULL AND valid_from <= CURRENT_TIMESTAMP(3)
+          AND (valid_until IS NULL OR valid_until > CURRENT_TIMESTAMP(3))
+        LIMIT 1
+      `, [session.tenant.organizationId, session.tenant.unitId, row.processId, session.issuer, session.subject]);
+      if (activeInclusions.length === 0) {
+        const validUntil = role === 'administrator'
+          ? new Date(Date.now() + ADMINISTRATOR_CREATOR_INCLUSION_MS).toISOString()
+          : null;
+        await connection.execute(`INSERT INTO law_process_inclusions
+          (inclusion_id, organization_id, unit_id, process_id, included_issuer, included_subject,
+           granted_by_issuer, granted_by_subject, valid_until)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [randomUUID(), session.tenant.organizationId, session.tenant.unitId,
+          row.processId, session.issuer, session.subject, session.issuer, session.subject, validUntil && new Date(validUntil)]);
+        row.hasActiveInclusion = 1;
+        const inclusionAudit = await recordAudit(connection, session, { action: 'process.inclusion.autogranted', resourceType: 'process', resourceId: row.processId, data: {
+            includedIssuer: session.issuer, includedSubject: session.subject, reason: 'update',
+            validUntil,
+          } });
+        if (inclusionAudit.affectedRows !== 1) throw new Error('Process inclusion audit event was not recorded.');
+      }
+    }
+
+    if (nextLevel !== previousLevel) {
+      await connection.execute(`
+        UPDATE law_work_items SET confidentiality_level = ?
+        WHERE organization_id = ? AND unit_id = ? AND process_id = ?
+      `, [nextLevel, session.tenant.organizationId, session.tenant.unitId, row.processId]);
+    }
+
+    const details = await readDetails(connection, session, row.processId);
+    const eventData: Record<string, unknown> = { changed };
+    if (changed.includes('confidentialityLevel')) {
+      eventData.previousConfidentialityLevel = previousLevel;
+      eventData.confidentialityLevel = nextLevel;
+    }
+    // before/after alimenta `changes` legível no histórico da ficha (REI-858): só sigilo e classe.
+    const before: Record<string, unknown> = {};
+    const after: Record<string, unknown> = {};
+    if (changed.includes('confidentialityLevel')) {
+      before.confidentialityLevel = previousLevel;
+      after.confidentialityLevel = nextLevel;
+    }
+    if (changed.includes('className')) {
+      before.className = previousClassName;
+      after.className = nextClass;
+    }
+    if (changed.includes('competence')) {
+      before.competence = currentCompetence;
+      after.competence = nextCompetence;
+    }
+    if (changed.includes('deadlinesRunInRecess')) {
+      before.deadlinesRunInRecess = currentRuns;
+      after.deadlinesRunInRecess = nextRuns;
+    }
+    const audit = await recordAudit(connection, session, {
+      action: 'process.updated', resourceType: 'process', resourceId: row.processId,
+      data: eventData, before: Object.keys(before).length ? before : undefined, after: Object.keys(after).length ? after : undefined,
+    });
+    if (audit.affectedRows !== 1) throw new Error('Process update audit event was not recorded.');
+    return mapProcess(session, row, details);
   }
 }
 
@@ -579,11 +584,12 @@ function ranked(counts: Map<string | null, number>): LawProcessSummaryCount[] {
 export type ProcessSummaryFilter = { situation?: string; class?: string };
 
 export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filter: ProcessSummaryFilter = {}, idle?: IdleContext,
-  prescriptions?: ReadonlyMap<string, LawProcessPrescription>): LawProcessSummary {
+  prescriptions?: ReadonlyMap<string, LawProcessPrescription>, waiting?: { has(processId: string): boolean }): LawProcessSummary {
   const situations = new Map<string | null, number>();
   const classes = new Map<string | null, number>();
   const idles: ReturnType<typeof processIdle>[] = [];
   const tracked: Array<LawProcessPrescription | null> = [];
+  let waitingIdle = 0;
   let total = 0;
   let withNews = 0;
   let restricted = 0;
@@ -596,7 +602,11 @@ export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filte
     if (filter.situation !== undefined && situation !== filter.situation) continue;
     if (filter.class !== undefined && className !== filter.class) continue;
     total += 1;
-    if (idle) idles.push(processIdle(row, idle));
+    if (idle) {
+      const item = processIdle(row, idle);
+      idles.push(item);
+      if (item.level !== null && row.processId && waiting?.has(row.processId)) waitingIdle += 1;
+    }
     if (prescriptions && row.processId) tracked.push(prescriptions.get(row.processId) ?? null);
     situations.set(situation, (situations.get(situation) ?? 0) + 1);
     classes.set(className, (classes.get(className) ?? 0) + 1);
@@ -612,7 +622,7 @@ export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filte
     recent,
     situations: ranked(situations),
     classes: ranked(classes),
-    ...(idle ? { idle: countIdle(idles), idlePauses: countPauses(idles) } : {}),
+    ...(idle ? { idle: countIdle(idles), idlePauses: countPauses(idles), ...(waiting ? { idleExpeditions: waitingIdle } : {}) } : {}),
     ...(prescriptions ? { prescription: countPrescriptions(tracked) } : {}),
     generatedAt: now.toISOString(),
   };
@@ -646,7 +656,7 @@ export class ProcessListService {
   constructor(private readonly pool: Pool) {}
 
   /** Contagens de todos os processos que o perfil pode ver, sem o limite da lista (REI-700). */
-  async summary(session: LawSession, role: LawRole, now = new Date(), filter: ProcessSummaryFilter = {}): Promise<LawProcessSummary> {
+  async summary(session: LawSession, role: LawRole, now = new Date(), filter: ProcessSummaryFilter = {}, readsExpeditions = false): Promise<LawProcessSummary> {
     const visibility = processVisibilitySql('p', session, role);
     const [rows] = await this.pool.execute<Array<RowDataPacket & SummaryRow>>(`
       SELECT p.process_id AS processId, p.class_name AS className, p.confidentiality_level AS confidentialityLevel, p.created_at AS createdAt,
@@ -663,7 +673,8 @@ export class ProcessListService {
     `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values]);
     const context = await idleContext(this.pool, session.tenant, now);
     const idles = new Map(rows.map((row) => [row.processId!, processIdle(row, context)]));
-    return summarizeProcesses(rows, now, filter, context, await unitPrescriptions(this.pool, session.tenant, context, idles));
+    const [prescriptions, waiting] = await Promise.all([unitPrescriptions(this.pool, session.tenant, context, idles), readsExpeditions ? waitingExpeditions(this.pool, session.tenant, context.zone, now) : undefined]);
+    return summarizeProcesses(rows, now, filter, context, prescriptions, waiting);
   }
 
   async list(session: LawSession, role: LawRole, options: {
@@ -675,7 +686,9 @@ export class ProcessListService {
     /** Origem da movimentação de setor atual (REI-860): manual, modelo, DataJud ou sem movimento. */
     sectorOrigin?: 'manual' | 'model' | 'datajud' | 'none';
     /** Processos parados: o mesmo critério das contagens do painel. */
-    idle?: LawIdleFilter;
+    idle?: LawIdleListFilter;
+    /** O perfil lê expedições: cada processo parado diz se tem uma em espera. */
+    readsExpeditions?: boolean;
     /** Prescrição da imputação em pior situação, também como no painel. */
     prescription?: LawPrescriptionFilter;
   }): Promise<LawProcessList> {
@@ -774,6 +787,10 @@ export class ProcessListService {
     `, values);
     const context = await idleContext(this.pool, session.tenant);
     const idles = new Map(rows.map((row) => [row.processId, processIdle(row, context)]));
+    if (options.readsExpeditions && [...idles.values()].some((idle) => idle.level !== null)) {
+      const waiting = await waitingExpeditions(this.pool, session.tenant, context.zone, new Date());
+      for (const [processId, idle] of idles) if (idle.level !== null) idle.expedition = waiting.get(processId) ?? null;
+    }
     const prescriptions = await unitPrescriptions(this.pool, session.tenant, context, idles);
     let picked: ListRow[] = rows;
     // Com o filtro de parados, a lista vira fila: o que espera há mais tempo vem primeiro. Com o de prescrição, o prazo mais próximo.

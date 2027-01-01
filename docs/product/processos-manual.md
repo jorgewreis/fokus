@@ -46,11 +46,30 @@ As abas são **Dados**, **Andamentos**, **Pessoas**, **Imputações**, **Tarefas
 ### Nome das partes
 O papel no processo diz a posição da pessoa, e a **classe** diz como ela é chamada. Quem está na posição de réu aparece como **Investigado** no inquérito policial, **Flagranteado** no auto de prisão em flagrante, **Autor do fato** no termo circunstanciado, **Investigado** também nos demais procedimentos investigatórios, **Representado** no pedido de prisão, **Requerente** na liberdade provisória e no relaxamento, **Paciente** no habeas corpus e **Apenado** na execução. Na medida protetiva, as partes são **Requerido** e **Requerente**; no processo por calúnia, injúria ou difamação, **Querelado** e **Querelante**.
 
-No **processo cível**, quem pede é o **Autor** e quem responde é o **Réu**; no cumprimento de sentença e na execução, **Exequente** e **Executado**; nos embargos, **Embargante** e **Embargado**; na interdição, **Requerente** e **Interditando**. O defensor particular aparece como **Advogado**, e as testemunhas, como do autor ou do réu. O processo é cível pela classe; sem ela, pela competência.
+No **processo cível**, quem pede é o **Autor** e quem responde é o **Réu**; no cumprimento de sentença e na execução, **Exequente** e **Executado**; nos embargos, **Embargante** e **Embargado**; na interdição, **Requerente** e **Interditando**; no inventário e no arrolamento, **Inventariante** e **Inventariado**, com os herdeiros como terceiros interessados; no mandado de segurança, **Impetrante** e **Impetrado**. O defensor particular aparece como **Advogado**, e as testemunhas, como do autor ou do réu. O processo é cível pela classe; sem ela, pela competência.
+
+Na **Infância e Juventude**, quem responde pelo ato infracional é o **Adolescente**: ali o cadastro aceita pessoa menor de 18 anos nessa posição e não mostra situação prisional. A internação provisória é acompanhada pela lista de controle própria. Nas classes cíveis e administrativas da infância, as partes são **Requerente** e **Requerido**.
 
 No inquérito, a pessoa passa a **Indiciado** quando a unidade registra o indiciamento: no menu da linha, em Pessoas, **Registrar indiciamento**, com a data do ato do delegado. O registro pode ser corrigido ou retirado e fica na Auditoria.
 
 Quando a classe muda, por exemplo de inquérito para ação penal, o nome muda sozinho, sem refazer o vínculo. Processo sem o número da classe usa Réu e Vítima. Os totais do painel de Contatos, que misturam processos, também.
+
+### Processos ligados
+O flagrante, o inquérito e a ação penal têm números diferentes. Na aba **Dados**, o quadro **Processos ligados** mostra a linha entre eles, o que foi desmembrado e o que serve de apoio, e cada número abre o processo. Quem não pode abrir um deles vê apenas que existe um processo ligado, sem número nem nomes.
+
+**Trazer dados** busca o que já está cadastrado em outro processo da unidade. O sistema sugere os de fase anterior com réu ou vítima em comum; também dá para procurar por número ou nome da parte. No cadastro de um processo novo, o campo **Processo de origem** leva direto à conferência. Tudo vem marcado, e a unidade desmarca o que não serve:
+
+- **Copiados:** pessoas, com o nome do papel conforme a classe nova; crimes, com a data do fato e sem os marcos do processo (denúncia, pronúncia, sentença); assuntos, se o processo ainda não tiver; e prioridades.
+- **Passam para o processo novo:** a prisão ativa, com as decisões e a mesma contagem da revisão, e os registros ativos das listas de controle. Eles mudam de processo, e não são copiados, para a mesma prisão não aparecer nem ser contada duas vezes. A tarefa de revisão já aberta continua valendo onde está.
+- **Ficam na origem:** tarefas, expedições, documentos e andamentos.
+
+A prescrição do crime trazido passa a ser acompanhada só no processo novo. Na origem, a imputação fica encerrada como **Segue acompanhada em outro processo**, e a capitulação antiga permanece como histórico. A opção de **arquivar a origem** vem marcada para flagrante e inquérito e tira a origem dos alertas de processo parado. A **medida protetiva** é de apoio: empresta pessoas e prioridades e continua ativa, com as listas dela. De um processo de fase posterior nada é trazido: a prisão iria para o processo errado. Quando os dois são da mesma fase, ou falta a classe de um deles, a unidade diz se o outro é de apoio ou a fase anterior, e o arquivamento começa desmarcado. Crime que o processo novo já tem (mesmo réu, mesmo dispositivo e mesma data do fato) não é copiado; só o registro da origem se encerra. Sem a data do fato, ele vem, e a unidade apaga se for repetido. Se a origem for mais sigilosa, a conferência propõe subir o sigilo do processo que recebe.
+
+**Desmembrar** (CPP, art. 80) separa os réus em dois processos, que seguem ativos. A unidade informa o número novo e o motivo e escolhe, réu por réu, quem fica e quem vai. Prisões, crimes, suspensões e listas acompanham cada réu; vítimas e testemunhas vão para os dois; advogados e defensores, só os que a unidade marcar, porque o Defensor público dobra prazo. O réu citado por edital que não compareceu (CPP, art. 366) pode ser marcado como suspenso, com a data: a prescrição para só para ele, e ele entra na lista escolhida. O processo que ficar só com suspensos passa à situação **Suspenso**. O novo processo nasce com o mesmo sigilo, mas as inclusões de acesso de um processo sigiloso não são copiadas. Para levar outro réu ao mesmo desmembrado depois, usa-se de novo **Desmembrar** com o mesmo número; se o desmembrado estava **Suspenso** e recebe réu que responde ao processo, a situação é retirada.
+
+Se a tarefa de revisão aberta trata de algo que passou para um processo que o servidor não pode abrir, ela avisa isso, sem número nem nome, e a chefia registra a decisão.
+
+**Desfazer ligação** retira só a ligação: o que já foi trazido continua onde está.
 
 ### Competência
 Com uma só competência em uso, todo processo a recebe e nada aparece na ficha. Com mais de uma, a linha **Competência** mostra a do processo. O sistema a sugere pela classe do CNJ; quando a classe não diz, aparece **A definir**, e a unidade escolhe. Mudar a classe depois não troca a competência já definida. Quem edita o cadastro pode corrigi-la, e a mudança fica no histórico.

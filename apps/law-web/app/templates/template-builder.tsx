@@ -13,9 +13,9 @@ import { saveActs, useActs, withSuggestion } from '../tasks/act-catalog';
 import { plural } from '../tasks/format';
 import { ControlListField } from './control-list-field';
 import { NumberTypeField } from './number-type-field';
-import { DefenseTermField } from './defense-term-field';
+import { TermOwnerField } from './term-owner-field';
 import { PerformerField, usePerformers } from './performer-field';
-import { looksLikeDefenseTerm, noPerformer, performerInput, performerOf, performerProblem, PRIORITIES, PRIORITY_NAMES } from './task-model-form';
+import { noPerformer, performerInput, performerOf, performerProblem, PRIORITIES, PRIORITY_NAMES, termOwnerOf } from './task-model-form';
 import { draftsPath, messageFor, templatesPath } from './template-messages';
 import { daysLabel, draftFromVersion, ENTRY_NAMES, entryText, firstUnjoined, MAX_CONDITIONS, MAX_OPTIONS, MAX_QUESTIONS, MAX_TEMPLATE_TASKS, movedTask, stepsOf, tasksPayload, validateDraft,
   withFirstAlone, withoutOption, withoutQuestion, type DraftCondition, type DraftTask, type TaskEntry } from './template-versions';
@@ -253,6 +253,7 @@ function TaskCard({ index, task, total, models, known, version, questions, withN
           {version && <span><Icon name="trending-up" /> {plural(version.points, 'ponto', 'pontos')}</span>}
           {performer && <span><Icon name="users" /> {nameOf(performer)}</span>}
           {version?.defenseTerm && <span className="template-tag template-tag--draft">Prazo da defesa</span>}
+          {version?.publicTerm && <span className="template-tag template-tag--draft">Prazo do ente público ou do MP</span>}
           {version?.isSignature && <span className="template-tag template-tag--draft">É assinatura</span>}
           {version?.numberTypeId && <span className="template-tag template-tag--draft">Gera número</span>}
           {version?.controlListId && <span className="template-tag template-tag--draft">Inclui em lista</span>}
@@ -319,7 +320,7 @@ function Conditions({ conditions, questions, onChange }: { conditions: readonly 
 
 /** `from` é a tarefa que o modelo já traz e a unidade ainda não cadastrou: o nome e o prazo dela são o ponto de partida. */
 function NewTask({ spaceId, from, onCancel, onCreated }: { spaceId: string; from: DraftTask | null; onCancel: () => void; onCreated: (model: LawTaskModel) => void }) {
-  const [fields, setFields] = useState({ name: from?.title ?? '', days: from?.title ? String(from.dueInDays) : '5', rule: 'COMPETENCE' as LawTaskDeadlineRule, points: 1, numberTypeId: undefined as string | undefined, controlListId: undefined as string | undefined, performer: noPerformer, isSignature: false, defenseTerm: looksLikeDefenseTerm(from?.title ?? '') });
+  const [fields, setFields] = useState({ name: from?.title ?? '', days: from?.title ? String(from.dueInDays) : '5', rule: 'COMPETENCE' as LawTaskDeadlineRule, points: 1, numberTypeId: undefined as string | undefined, controlListId: undefined as string | undefined, performer: noPerformer, isSignature: false, ...termOwnerOf(from?.title ?? '') });
   const [problem, setProblem] = useState('');
   const [saving, setSaving] = useState(false);
   const path = `/workspaces/${encodeURIComponent(spaceId)}/task-models`;
@@ -330,7 +331,7 @@ function NewTask({ spaceId, from, onCancel, onCreated }: { spaceId: string; from
     if (missing) { setProblem(missing); return; }
     setSaving(true); setProblem('');
     try {
-      const response = await lawSend('POST', path, { name: fields.name.trim(), points: fields.points, minimumPriority: 'low', maximumDays, deadlineRule: fields.rule, isSignature: fields.isSignature, defenseTerm: fields.defenseTerm, ...performerInput(fields.performer), ...(fields.numberTypeId ? { numberTypeId: fields.numberTypeId } : {}), ...(fields.controlListId ? { controlListId: fields.controlListId } : {}) });
+      const response = await lawSend('POST', path, { name: fields.name.trim(), points: fields.points, minimumPriority: 'low', maximumDays, deadlineRule: fields.rule, isSignature: fields.isSignature, defenseTerm: fields.defenseTerm, publicTerm: fields.publicTerm, ...performerInput(fields.performer), ...(fields.numberTypeId ? { numberTypeId: fields.numberTypeId } : {}), ...(fields.controlListId ? { controlListId: fields.controlListId } : {}) });
       const model = await response.json() as LawTaskModel;
       await invalidateLaw(path);
       onCreated(model);
@@ -344,7 +345,7 @@ function NewTask({ spaceId, from, onCancel, onCreated }: { spaceId: string; from
         <label>Contagem<select value={fields.rule} onChange={(event) => setFields({ ...fields, rule: event.target.value as LawTaskDeadlineRule })}>
           {LAW_TASK_DEADLINE_RULES.map((rule) => <option key={rule} value={rule}>{LAW_TASK_DEADLINE_RULE_LABELS[rule]}</option>)}</select></label>
       </div>
-      <DefenseTermField value={fields.defenseTerm} onChange={(defenseTerm) => setFields({ ...fields, defenseTerm })} />
+      <TermOwnerField value={fields} onChange={(owner) => setFields({ ...fields, ...owner })} />
       <fieldset className="builder-choice"><legend>Pontos</legend>
         {[1, 2, 3, 4, 5].map((points) => <label key={points}><input type="radio" name="new-task-points" checked={fields.points === points} onChange={() => setFields({ ...fields, points })} /><span>{points}</span></label>)}
       </fieldset>

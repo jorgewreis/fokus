@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeRule, draftFromVersion, emptyDraft, inputFromDraft, performerOf, validateModelDraft, looksLikeDefenseTerm } from './task-model-form';
+import { describeRule, draftFromVersion, emptyDraft, inputFromDraft, performerOf, termOwnerOf, validateModelDraft } from './task-model-form';
 
 const valid = () => ({ ...emptyDraft(), name: 'Minutar o documento', points: '3', minimumPriority: 'medium' as const, performer: { kind: 'sector' as const, id: 's-cartorio' } });
 const version = { number: 1, publishedAt: '2026-12-16T00:00:00.000Z', points: 1, minimumPriority: 'low' as const, maximumDays: 15,
@@ -46,8 +46,13 @@ describe('regra de contagem do prazo no modelo (REI-841)', () => {
     expect(draftFromVersion('Contestar', version).deadlineRule).toBe('CPC_219');
     expect(inputFromDraft(draftFromVersion('Contestar', { ...version, defenseTerm: true }))).toMatchObject({ defenseTerm: true });
     expect(inputFromDraft(draftFromVersion('Contestar', version))).not.toHaveProperty('defenseTerm');
-    expect(['Aguardar resposta à acusação', 'Aguardar contestação', 'Aguardar prazo de apelação'].every(looksLikeDefenseTerm)).toBe(true);
-    expect(['Expedir mandado de citação', 'Aguardar cumprimento pelo juízo deprecado', 'Intimar a defesa'].some(looksLikeDefenseTerm)).toBe(false);
+    const owners = (...names: string[]) => names.map((name) => { const { defenseTerm, publicTerm } = termOwnerOf(name); return publicTerm ? 'public' : defenseTerm ? 'defense' : 'parties'; });
+    expect(owners('Aguardar resposta à acusação', 'Aguardar contestação', 'Aguardar prazo de apelação')).toEqual(['defense', 'defense', 'defense']);
+    expect(owners('Aguardar contestação do ente público', 'Aguardar prazo de recurso do ente público')).toEqual(['public', 'public']);
+    // Os 30 dias do Ministério Público (CPC, art. 178) e os da Fazenda (art. 535) são prazos próprios, sem dobra.
+    expect(owners('Expedir mandado de citação', 'Aguardar cumprimento pelo juízo deprecado', 'Intimar a defesa', 'Aguardar manifestação do Ministério Público', 'Aguardar impugnação à execução'))
+      .toEqual(['parties', 'parties', 'parties', 'parties', 'parties']);
+    expect(inputFromDraft(draftFromVersion('Contestar', { ...version, publicTerm: true }))).toMatchObject({ publicTerm: true });
     expect(draftFromVersion('Contestar', { ...version, deadlineRule: 'CPP_798' }).deadlineRule).toBeUndefined();
   });
 });

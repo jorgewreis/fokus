@@ -179,6 +179,10 @@ integration('people rules in isolated MySQL (REI-705, REI-742, REI-746)', { time
     await links.changeRole(lead, third.process.id, minor.id, 'victim');
     expect((await processes.findByCnj(lead, 'lead', third.process.cnj))!.lockedLegalPriorities).toEqual(['child_or_adolescent']);
     await expect(links.changeRole(lead, third.process.id, adult.id, 'defense_witness')).rejects.toBeInstanceOf(ProcessPersonLinkNotFoundError);
+    // Infância e Juventude (31/12/2026): na apuração de ato infracional quem responde é o adolescente, e a idade não impede o vínculo.
+    const youth = await processes.createOrReuse(lead, 'lead', { cnj: cnjOf('9000710'), defendantName: 'Parte 710', confidentialityLevel: 0, legalPriorities: [] });
+    await pool.execute("UPDATE law_processes SET competence_code = 'infancia' WHERE organization_id = ? AND unit_id = ? AND process_id = ?", [lead.tenant.organizationId, lead.tenant.unitId, youth.process.id]);
+    expect((await links.link(lead, youth.process.id, { personId: minor.id, role: 'defendant' })).role).toBe('defendant');
   });
 
   it('unifica duas pessoas preservando todos os vínculos, audita e desfaz pela foto (REI-842)', async () => {

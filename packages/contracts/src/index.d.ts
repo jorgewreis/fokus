@@ -112,8 +112,12 @@ export interface LawTaskModelInput {
   deadlineRule?: LawTaskDeadlineRule;
   /** Prazo da defesa: conta em dobro no processo com Defensor público (CPC, art. 186; LC 80/1994, art. 128, I). */
   defenseTerm?: boolean;
+  /** Prazo do ente público ou do Ministério Público: conta em dobro nas competências que seguem o CPC (arts. 180 e 183). Não se soma ao da defesa. */
+  publicTerm?: boolean;
   overdueDaysPerLevel?: number; rules: readonly LawTaskModelRule[]; stages?: readonly LawTaskModelStage[];
 }
+/** Por que um prazo conta em dobro: a Defensoria Pública atua no processo, ou o prazo é do ente público ou do Ministério Público no cível. */
+export type LawDoubledTerm = 'public_defender' | 'public_entity';
 export type LawTaskModelStageNotify = 'assignee' | 'lead' | 'both' | 'nobody';
 export type LawTaskModelStageNature = 'common' | 'signature' | 'dispatch';
 /** `transitions` are 1-based target positions; 0 is Concluída. Omitted keeps the linear flow. */
@@ -123,7 +127,7 @@ export interface LawTaskModelStage {
 }
 export interface LawTaskModelVersion {
   number: number; publishedAt: string; points: number; minimumPriority: LawTaskPriority; maximumDays: number;
-  deadlineRule: LawTaskDeadlineRule; defenseTerm?: boolean; numberTypeId?: string | null; sectorId?: string | null; isSignature?: boolean; controlListId?: string | null;
+  deadlineRule: LawTaskDeadlineRule; defenseTerm?: boolean; publicTerm?: boolean; numberTypeId?: string | null; sectorId?: string | null; isSignature?: boolean; controlListId?: string | null;
   overdueDaysPerLevel: number; rules: readonly (LawTaskModelRule & { position: number })[];
   stages: readonly (LawTaskModelStage & { position: number; nature: LawTaskModelStageNature; transitions: readonly number[] })[];
 }
@@ -196,7 +200,7 @@ export interface LawExpeditionTemplate {
     number: number;
     publishedAt: string;
     /** Na versão atual, nome, prazo e contagem são os que o modelo de tarefa tem agora. */
-    tasks: readonly (Omit<LawExpeditionTemplateTaskInput, 'conditions'> & { position: number; deadlineRule?: LawTaskDeadlineRule; defenseTerm?: boolean; conditions?: readonly LawExpeditionCondition[] })[];
+    tasks: readonly (Omit<LawExpeditionTemplateTaskInput, 'conditions'> & { position: number; deadlineRule?: LawTaskDeadlineRule; defenseTerm?: boolean; publicTerm?: boolean; conditions?: readonly LawExpeditionCondition[] })[];
     questions?: readonly LawTemplateQuestion[];
     minimumPriority?: LawTaskPriority;
     overdueDaysPerLevel?: number;
@@ -325,6 +329,10 @@ export type LawIdleLevel = 'attention' | 'near' | 'over' | 'official';
 export type LawIdleFilter = LawIdleLevel | 'paused' | 'unknown';
 export declare const LAW_IDLE_LEVELS: readonly LawIdleLevel[];
 export declare const LAW_IDLE_FILTERS: readonly LawIdleFilter[];
+export type LawIdleListFilter = LawIdleFilter | 'forgotten';
+export declare const LAW_IDLE_LIST_FILTERS: readonly LawIdleListFilter[];
+/** A expedição aberta há mais tempo no processo parado. */
+export interface LawIdleExpedition { title: string; since: string; days: number; overdue: boolean; others: number }
 export interface LawProcessIdle {
   state: 'counted' | 'paused' | 'unknown';
   days: number | null;
@@ -339,6 +347,8 @@ export interface LawProcessIdle {
   /** Último andamento de qualquer tipo no DataJud, e há quantos dias. */
   movementOn: string | null;
   movementDays: number | null;
+  /** Nulo quando não há; ausente para quem não lê expedições. */
+  expedition?: LawIdleExpedition | null;
 }
 export type LawIdlePause = 'suspended' | 'appeal' | 'archived';
 export declare const LAW_IDLE_PAUSES: readonly LawIdlePause[];
@@ -354,7 +364,7 @@ export type LawChargeIncrease = '1/6' | '1/3' | '1/2' | '2/3' | '1/1' | '2/1';
 export type LawChargeDecrease = '1/6' | '1/3' | '1/2' | '2/3';
 export type LawSentenceKind = 'conviction' | 'acquittal' | 'other';
 export type LawSentenceRegime = 'closed' | 'semi_open' | 'open';
-export type LawChargeCloseReason = 'acquitted' | 'extinguished' | 'dismissed' | 'mistake';
+export type LawChargeCloseReason = 'acquitted' | 'extinguished' | 'dismissed' | 'other_process' | 'mistake';
 export type LawChargeSuspensionReason = 'absent_defendant' | 'conditional_suspension' | 'non_prosecution' | 'prejudicial' | 'abroad' | 'appeals' | 'other';
 export type LawPrescriptionState = 'running' | 'suspended' | 'expired' | 'incomplete' | 'imprescriptible' | 'closed';
 export type LawPrescriptionRisk = 'low' | 'medium' | 'high';
@@ -512,6 +522,8 @@ export interface LawProcessSummary {
   idle?: Record<LawIdleFilter, number>;
   /** Os pausados, pelo motivo. */
   idlePauses?: Record<LawIdlePause, number>;
+  /** Dos parados acima do primeiro alerta, quantos têm expedição em espera. */
+  idleExpeditions?: number;
   prescription?: Record<LawPrescriptionFilter, number>;
   generatedAt: string;
 }
@@ -851,7 +863,7 @@ export declare function lawRoleLabelsForClass(chain: readonly number[], competen
 export declare function lawRoleLabel(labels: Readonly<LawRoleLabels>, role: LawProcessPersonRole, indicted: boolean): string;
 export type LawProcessPersonRole = 'defendant' | 'victim' | 'defense_witness' | 'prosecution_witness' | 'public_defender'
   | 'defense_lawyer' | 'prosecutor' | 'private_prosecutor' | 'interested_third_party' | 'claimant';
-export type LawProcessMatter = 'criminal' | 'civil';
+export type LawProcessMatter = 'criminal' | 'civil' | 'youth';
 export declare function lawProcessMatter(chain: readonly number[], competence: LawCompetenceCode | null): LawProcessMatter;
 export declare const LAW_MATTER_ROLES: Readonly<Record<LawProcessMatter, readonly LawProcessPersonRole[]>>;
 export interface LawProcessPersonLink { personId: string; role: LawProcessPersonRole; provisionalId?: string | null }
@@ -1012,8 +1024,8 @@ export interface LawTaskListRow {
   dueStatus: LawTaskDueStatus;
   /** Calendar days in the unit's time zone until the due date; negative when past. */
   daysUntilDue: number | null;
-  /** Prazo da defesa contado em dobro, porque a Defensoria Pública atua no processo. */
-  doubledTerm?: true;
+  /** Prazo contado em dobro, e por quê. */
+  doubledTerm?: LawDoubledTerm;
   priority: ExpeditionPriority;
   legalPriorities: readonly LawLegalPriorityCode[];
   confidentialityLevel: WorkItemConfidentialityLevel;
@@ -2279,6 +2291,49 @@ export declare const LAW_CUSTODY_EVENT_LABELS: Readonly<Record<LawCustodyEventKi
 export declare const LAW_CUSTODY_EVENT_TYPES: Readonly<Partial<Record<LawCustodyDecisionKind, LawCustodyType>>>;
 export declare const LAW_CUSTODY_REVIEW_RESTART: Readonly<Partial<Record<LawCustodyDecisionKind, 'always' | 'yes' | 'no'>>>;
 export declare const lawCustodyDecisionInputSchema: Record<string, unknown>;
+export type LawProcessLinkKind = 'succession' | 'severance' | 'support';
+export type LawProcessLinkRelation = 'origin' | 'severed_from' | 'current' | 'result' | 'severed' | 'sibling' | 'support' | 'supported';
+export type LawSeveranceReason = 'absent' | 'detained' | 'circumstances' | 'other';
+export declare const LAW_PROCESS_LINK_KINDS: readonly LawProcessLinkKind[];
+export declare const LAW_PROCESS_LINK_RELATIONS: readonly LawProcessLinkRelation[];
+export declare const LAW_SEVERANCE_REASONS: readonly LawSeveranceReason[];
+export declare const LAW_SEVERANCE_REASON_LABELS: Readonly<Record<LawSeveranceReason, string>>;
+/** Um processo da família. O que o perfil não pode abrir vem sem número, classe, situação nem pessoas. */
+export interface LawProcessLinkItem {
+  linkId: string | null; relation: LawProcessLinkRelation; cnj: string | null; className: string | null; situation: string | null;
+  people: readonly string[]; reason: LawSeveranceReason | null; since: string | null;
+}
+export interface LawProcessLinkSuggestion { cnj: string; className: string | null; kind: LawProcessLinkKind; common: number }
+export interface LawProcessLinks { items: readonly LawProcessLinkItem[]; suggestions: readonly LawProcessLinkSuggestion[] }
+export interface LawLinkedCustody { type: LawCustodyType; startedOn: string }
+export interface LawProcessImportPerson {
+  personId: string; fullName: string; from: string; to: string; linked: boolean; refusal: 'role' | 'underage' | null;
+  custody: LawLinkedCustody | null; lists: readonly string[]; charges: readonly { id: string; title: string; reference: string; factOn: string | null;
+    /** Já cadastrado no processo que recebe: confirmar só encerra o da origem. */ exists: boolean }[];
+}
+export interface LawProcessImportPreview {
+  cnj: string; className: string | null; situation: string | null; kind: LawProcessLinkKind; kinds: readonly LawProcessLinkKind[]; people: readonly LawProcessImportPerson[];
+  subjects: readonly string[]; priorities: readonly LawLegalPriorityCode[]; secrecy: number | null;
+}
+export interface LawProcessImportInput {
+  cnj: string; kind: 'succession' | 'support'; people: readonly string[]; charges: readonly string[]; archive: boolean; subjects: boolean; priorities: boolean; secrecy: boolean;
+  /** O grau que a conferência mostrou: se mudou, o servidor pede para conferir de novo. */ shownSecrecy: number | null;
+}
+export interface LawProcessSeveranceView {
+  defendants: readonly { personId: string; fullName: string; custody: LawLinkedCustody | null; lists: readonly string[]; charges: number; refusal: LawProcessImportPerson['refusal'] }[];
+  others: readonly { personId: string; fullName: string; role: string; suggested: boolean; refusal: LawProcessImportPerson['refusal'] }[];
+  lists: readonly { id: string; name: string; suggested: boolean }[];
+  today: string;
+}
+export interface LawProcessSeveranceInput {
+  cnj: string; reason: LawSeveranceReason; defendants: readonly string[]; others: readonly string[];
+  suspended: readonly { personId: string; startedOn: string; listId: string | null }[];
+}
+export declare const lawProcessLinksSchema: Record<string, unknown>;
+export declare const lawProcessImportPreviewSchema: Record<string, unknown>;
+export declare const lawProcessImportInputSchema: Record<string, unknown>;
+export declare const lawProcessSeveranceViewSchema: Record<string, unknown>;
+export declare const lawProcessSeveranceInputSchema: Record<string, unknown>;
 export interface LawPersonCustodies {
   personId: string; fullName: string; detained: boolean; situation: LawCustodySituation; custodies: LawCustody[];
   /** Há prisão ativa por processo que o perfil não pode abrir. */
@@ -2388,6 +2443,8 @@ export type LawControlReviewDecision = { outcome: 'renewed'; decidedOn: string }
 export interface LawControlReviewPreview {
   list: { name: string; reviewDays: number | null }; kind: 'record' | 'custody'; cnj: string; personName: string | null;
   baseOn: string; nextReviewOn: string | null; today: string; reasons: { code: string; label: string }[]; allowed: boolean;
+  /** O que a tarefa revisa passou para um processo ligado que o perfil não abre. */
+  restricted?: boolean;
 }
 export declare const lawControlReviewDecisionSchema: Record<string, unknown>;
 export declare const lawControlReviewPreviewSchema: Record<string, unknown>;

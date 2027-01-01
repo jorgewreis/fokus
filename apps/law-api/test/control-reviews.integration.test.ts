@@ -137,6 +137,19 @@ integration('revisão periódica das listas de controle', { timeout: 60_000 }, (
     await lists.close(lead, 'lead', listId, gil.id, { closedOn: today, reason: 'Revogação' });
   });
 
+  it('a revisão que passou para um processo sigiloso não o revela a quem conclui a tarefa', async () => {
+    const record = await include('Gil Fictício', addCivilDays(today, -88));
+    await opener.run();
+    const [review] = await reviewsOf(record.id);
+    const move = (processId: string) => pool.execute('UPDATE law_control_list_records SET process_id = ? WHERE organization_id = ? AND unit_id = ? AND record_id = ?', [processId, tenant.organizationId, tenant.unitId, record.id]);
+    await move(ids[secretProcess]!);
+    expect(await reviews.preview(server, 'server', space, review!.taskId, all)).toMatchObject({ restricted: true, allowed: false, cnj: '', personName: null, nextReviewOn: null });
+    await expect(conclude(review!.taskId, { outcome: 'closed', decidedOn: today, reason: 'Revogação' })).rejects.toBeInstanceOf(ControlReviewForbiddenError);
+    expect(await reviews.preview(lead, 'lead', space, review!.taskId, all)).toMatchObject({ cnj: secretProcess, allowed: true });
+    await move(ids[cnj]!);
+    await conclude(review!.taskId, { outcome: 'closed', decidedOn: today, reason: 'Revogação' });
+  });
+
   it('processo em sigilo: a tarefa fica livre, sem nome, e quem não o abre nada vê', async () => {
     const record = await include('Elisa Fictícia', addCivilDays(today, -120), secretProcess);
     await opener.run();

@@ -7,7 +7,7 @@ import { useCallback, useState } from 'react';
 import { LawApiError, lawSend } from '../../lib/law-api';
 import { lawQuery, spaceMembersQuery, useWorkspaces } from '../../lib/law-query';
 import { PRIORITIES, PRIORITY_NAMES, describeRule, draftFromVersion, emptyDraft, inputFromDraft, performerOf, validateModelDraft, type ModelDraft } from './task-model-form';
-import { DefenseTermField } from './defense-term-field';
+import { TermOwnerField } from './term-owner-field';
 import { PerformerField } from './performer-field';
 import { ControlListField } from './control-list-field';
 import { NumberTypeField } from './number-type-field';
@@ -143,7 +143,7 @@ function ModelForm({ spaceId, model, members, onSaved, onGone }: {
           </select>
         </label>
       </div>
-      <DefenseTermField value={Boolean(draft.defenseTerm)} onChange={(defenseTerm) => set({ defenseTerm })} />
+      <TermOwnerField value={draft} onChange={set} />
       {model && !performerOf(version ?? { rules: [] }) && <p className="task-models__notice">
         {oldRules.length ? `Este modelo ainda distribui pelas regras antigas: ${oldRules.map((rule) => describeRule(rule, memberName)).join('; ')}.` : 'Este modelo ainda não diz quem faz a tarefa.'} Escolha o setor ou a pessoa e publique.</p>}
       <PerformerField spaceId={spaceId} name="task-model" value={draft.performer} isSignature={draft.isSignature} onChange={(performer) => set({ performer })} onSignature={(isSignature) => set({ isSignature })} />

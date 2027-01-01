@@ -55,10 +55,14 @@ Os módulos são os mesmos para todas as varas; cada competência acrescenta o q
 | **Juizado Especial Criminal** | Dias corridos | Imputações, prescrição e leis penais | Transações penais, Suspensões condicionais |
 | **Juizado Especial Cível** | Dias úteis | Autor e Réu, sem situação prisional | Acordos em cumprimento |
 | **Vara Cível** | Dias úteis | Autor e Réu, sem situação prisional | Processos suspensos, Execuções sem devedor ou bens |
+| **Família e Sucessões** | Dias úteis | Nomes próprios do inventário e da interdição | Processos suspensos, Execuções sem devedor ou bens, Prisões civis por alimentos, Curatelas em curso, Inventários em curso |
+| **Fazenda Pública** | Dias úteis | Impetrante e Impetrado no mandado de segurança | Processos suspensos, Execuções fiscais suspensas, Requisições de pagamento |
+| **Juizado Especial da Fazenda Pública** | Dias úteis | Autor e Réu, sem situação prisional | Acordos em cumprimento, Requisições de pagamento |
+| **Infância e Juventude** | Dias corridos | Adolescente, no ato infracional; Requerente e Requerido, no cível | Crianças e adolescentes acolhidos, Internações provisórias, Medidas socioeducativas em execução, Estágios de convivência |
 
 Cada uma sugere também **modelos de expedição**, na tela Modelos, agrupados pela etapa do rito: prisão e urgência, citação, audiência, Júri, sentença e recursos, cumprimento, incidentes e cartas. A nota de cada sugestão diz os prazos da lei; os dias das tarefas internas são proposta, que a unidade ajusta. Se a unidade já tem um modelo com o mesmo nome, a sugestão não aparece.
 
-O sistema **não calcula benefício da execução nem a prescrição da pena aplicada**: as datas vêm do cálculo da pena, feito no sistema oficial, e a revisão mensal da lista lembra a unidade de conferi-las. Também não dobra sozinho o prazo da Fazenda, do Ministério Público e da Defensoria no processo cível. As demais competências aparecem como **Em preparação**.
+O sistema **não calcula benefício da execução nem a prescrição da pena aplicada**: as datas vêm do cálculo da pena, feito no sistema oficial, e a revisão mensal da lista lembra a unidade de conferi-las. O prazo em dobro da Defensoria, do ente público e do Ministério Público é contado na tarefa marcada como deles (manual de Expedições). Nas requisições de pagamento, o modelo conta dias úteis; confira no calendário os 2 meses ou os 60 dias que a lei fixa.
 
 A administração, a chefia e a magistrada (permissão **Importar e remover competências**, que não pode ser dada a outro perfil) importam e removem quando quiserem. Antes de confirmar, a tela mostra o que muda e o que fica. A quantidade de processos aparece só para quem lê todos os graus de sigilo. Cada mudança vai para a Auditoria.
 

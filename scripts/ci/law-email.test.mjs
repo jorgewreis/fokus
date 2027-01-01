@@ -108,7 +108,9 @@ esac`);
   const cloudSends = (folder, key) => {
     at('home', 'cloud', 'app', 'releases', 'r1', 'vendor'); at('home', 'cloud', 'app', 'releases', 'r1', 'bootstrap');
     const settings = { 'mail.default': account.default, 'mail.from.address': account.from, 'mail.mailers.smtp': { url: account.url, host: account.host, port: account.port, username: account.user, password: account.password } };
-    writeFileSync(join(release, 'vendor', 'autoload.php'), `<?php function config($name) { return json_decode(base64_decode('${Buffer.from(JSON.stringify(settings)).toString('base64')}'), true)[$name] ?? null; }
+    // Os valores ficam em um arquivo de dados: o PHP do teste é sempre o mesmo texto.
+    writeFileSync(join(release, 'vendor', 'settings.json'), JSON.stringify(settings));
+    writeFileSync(join(release, 'vendor', 'autoload.php'), `<?php function config($name) { return json_decode(file_get_contents(__DIR__.'/settings.json'), true)[$name] ?? null; }
       function class_basename($thing) { return is_object($thing) ? get_class($thing) : $thing; }`);
     writeFileSync(join(release, 'bootstrap', 'app.php'), '<?php return new class { public function make($name) { return new class { public function bootstrap() {} }; } };');
     const out = spawnSync('php', ['-d', 'display_errors=0', '--', join(cloud, 'current'), folder, key], { input: readFileSync(cloudScript), encoding: 'utf8' });
