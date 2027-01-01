@@ -31,6 +31,16 @@ O Law trabalha no fuso da unidade (padrão `America/Bahia`, UTC-3; a sessão tra
 
 O teste `lib/dates-usage.test.ts` recusa fora desse arquivo as fórmulas que erravam o dia: milissegundos de um dia, `toISOString().slice(0, 10)` (o dia em UTC vira às 21h na Bahia), meia-noite com deslocamento escrito à mão e formatadores sem fuso. Não usar o `TZDate` do `@date-fns/tz`: ele estende `Date`, e o relógio falso do Playwright (que troca o `Date` global) o devolve como um `Date` comum, no fuso do navegador. O Temporal ficou para depois: o Safari ainda não o traz e o polyfill pesaria em toda tela; quando chegar, a troca fica toda em `lib/dates.ts`.
 
+## Política de conteúdo do Law Web
+
+Toda página do Law sai com `Content-Security-Policy` aplicada (`lib/content-policy.ts`, montada no build e completada em `proxy.ts`). Só roda script com o número sorteado para aquela resposta (`nonce`) ou carregado por um deles (`strict-dynamic`).
+
+- Script em linha novo precisa do número: `nonce={incoming.get('x-nonce') ?? undefined}`, como no `layout.tsx`. Sem ele, o navegador o bloqueia. Evento em atributo (`onclick="..."`) e `eval` nunca rodam.
+- Origem nova (API, imagem, quadro) entra pela variável de build do ambiente, e não no código. Serviço de fora exige decisão antes.
+- O número pede página dinâmica; o `headers()` do layout raiz garante isso. Página estática nova (`○` no build) sairia sem script.
+- O `matcher` do `proxy.ts` só deixa de fora os arquivos do build. Não excluir por extensão: `/processos/qualquer.js` é página.
+- Estilo em linha continua permitido, porque as telas gravam medidas e cores em `style`.
+
 ## Leituras da API no Law Web
 
 Toda leitura da API no `law-web` passa pelo TanStack Query (REI-777, etapa 3b), com as fábricas de `apps/law-web/lib/law-query.ts`:
@@ -150,6 +160,8 @@ Manuais de aceitação descrevem pré-condições, perfil e permissões, massa s
 - **Salário mínimo** (`minimum-wage.ts`): valor novo entra no fim da lista, todo ano, para o dia-multa.
 - O filtro `idle` do Acervo e as contagens do resumo usam a mesma função (`matchesIdle`), sobre processos já filtrados por `processVisibilitySql`.
 - **Avisos de processos parados** (`idle-notices.ts`, rotina diária às 6h45 no fuso da unidade): um aviso por processo só nos três dias seguintes à passagem do limite ou do prazo de referência (`dedupeKey` com processo, faixa e data do ato), e um resumo por semana. Faixa nova de aviso por processo precisa da mesma janela, para a primeira execução não inundar o sino.
+- **Prisão sem registro** (`custody-signals.ts`, tabela `law_custody_signal_reviews`; 01/01/2027): compara na leitura os códigos de prisão e de soltura do DataJud com `law_person_custodies`, inclusive as dos processos ligados adiante (`descendantsOf`) e as da origem. Com fase seguinte ativa, o andamento da origem é cobrado nela (`inherited`); o andamento nunca passa a processo de grau menor nem a um de grau 2 em diante (fora do aviso diário), e então cada um responde pelo seu. Só processo criminal; o arquivado só aponta soltura de prisão que ficou nele. Usa o resultado guardado em qualquer estado da consulta (`lastEntries`): reconsulta na fila ou com falha não pode calar o aviso. Registro encerrado por engano não conta. Nada é registrado sozinho: o andamento não diz qual réu. A conferência guarda a chave do andamento (código e data), e o seguinte volta a avisar. `entriesToKeep` preserva a prisão e a soltura mais recentes além dos 200 andamentos. Os avisos (`custody-signal-notices.ts`, 6h48) saem por unidade e por tipo, no máximo um por dia, quando há andamento que não está em `law_custody_signal_notices`.
+- **Da decisão ao cumprimento** (`fulfilment-times.ts`; 01/01/2027): calculado na leitura, sem tabela nova, de `law_expedition_movements` (decisão), `law_work_items.created_at` (abertura) e, no fim, o último `complied` vigente (vale o último evento de cada destinatário) ou a entrada na etapa concluída. Dias no fuso da unidade, mediana por modelo e nada com menos de `ANALYTICS_MINIMUM_GROUP_SIZE` casos.
 - **Relatório de processos parados** (`idle-report.ts`): `GET /processes/idle-report` monta o PDF com `ProcessListService`, logo com o sigilo de quem pede; não leva nome de parte e registra `process.idle_report.exported` sem dado de processo. As peças comuns de PDF (`drawTable`, `drawFooters`, `printable`) ficam em `control-report-pdf.ts`.
 
 ## Pessoa mestre (REI-842)

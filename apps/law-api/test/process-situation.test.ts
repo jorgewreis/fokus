@@ -28,6 +28,9 @@ describe('situação do processo (REI-658)', () => {
     expect(situationLabel('Arquivamento definitivo')).toBe('Arquivado Definitivamente');
     expect(situationLabel('Arquivamento provisório')).toBe('Arquivado Provisoriamente');
     expect(situationLabel('Baixa definitiva')).toBe('Arquivado Definitivamente');
+    expect(situationLabel('Desarquivamento')).toBe('Em andamento');
+    expect(situationLabel('Baixa de mandado')).toBe('Em andamento');
+    expect(situationLabel('Baixa da carta precatória')).toBe('Em andamento');
     expect(situationLabel('Suspensão ou Sobrestamento')).toBe('Suspenso');
     expect(situationLabel('Autos do inquérito policial')).toBe('Em fase de Inquérito');
     expect(situationLabel('Juntada de petição')).toBe('Em andamento');

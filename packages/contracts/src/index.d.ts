@@ -319,6 +319,19 @@ export declare const lawAlertLimitsSchema: Record<string, unknown>;
 
 /** Ato do juiz registrado à mão, para o processo que a fonte externa não informa. */
 export type LawJudicialActKind = 'order' | 'decision' | 'judgment';
+export type LawCustodySignalKind = 'arrest' | 'release';
+export declare const LAW_CUSTODY_SIGNALS: readonly LawCustodySignalKind[];
+export declare const LAW_CUSTODY_SIGNAL_LABELS: Readonly<Record<LawCustodySignalKind, string>>;
+/** O andamento do DataJud indica prisão ou soltura que a ficha não registra. `key` identifica o andamento conferido. */
+export interface LawCustodySignal { kind: LawCustodySignalKind; on: string; act: string; key: string;
+  /** Réus que seguem como presos neste processo. */
+  detained: number;
+  /** O andamento é de um processo ligado. */
+  inherited: boolean;
+  /** Soltura posterior à prisão, que pode ser de outro réu. */
+  releasedOn: string | null }
+export type LawCustodySignalReview = Pick<LawCustodySignal, 'kind' | 'key'>;
+export declare const lawCustodySignalReviewSchema: Record<string, unknown>;
 export interface LawJudicialActInput { act: { on: string; kind: LawJudicialActKind } | null }
 export declare const LAW_JUDICIAL_ACT_KINDS: readonly LawJudicialActKind[];
 export declare const LAW_JUDICIAL_ACT_LABELS: Readonly<Record<LawJudicialActKind, string>>;
@@ -483,6 +496,8 @@ export interface LawProcessListItem {
   idle?: LawProcessIdle;
   /** Prescrição da imputação em pior situação; nula quando nada é acompanhado. */
   prescription?: LawProcessPrescription | null;
+  /** Prisão ou soltura do andamento que a ficha não registra; nula quando não há nada a conferir. */
+  custodySignal?: LawCustodySignal | null;
   /** Competência do processo; nula enquanto não definida, ausente em resposta de versão anterior. */
   competence?: LawCompetenceCode | null;
   subjects: string[];
@@ -525,6 +540,7 @@ export interface LawProcessSummary {
   /** Dos parados acima do primeiro alerta, quantos têm expedição em espera. */
   idleExpeditions?: number;
   prescription?: Record<LawPrescriptionFilter, number>;
+  custodySignals?: Record<LawCustodySignalKind, number>;
   generatedAt: string;
 }
 
@@ -1552,6 +1568,34 @@ export declare const LAW_ANALYTICS_DEFAULT_LAYOUT: LawAnalyticsLayout;
 export declare function isLawAnalyticsLayout(value: unknown): value is LawAnalyticsLayout;
 export declare const analyticsReportQuerySchema: Readonly<Record<string, unknown>>;
 
+/** Da decisão ao cumprimento: medianas em dias corridos, nulas quando há poucos casos para medir. */
+export interface LawFulfilmentTimes {
+  /** Expedições cumpridas no período. */
+  completed: number;
+  /** Das cumpridas, as ligadas à movimentação do DataJud, de onde vem a data da decisão. */
+  measured: number;
+  /** Da decisão ao cumprimento. */
+  total: number | null;
+  /** Da decisão à abertura da expedição. */
+  opening: number | null;
+  /** Da abertura ao cumprimento, com todas as cumpridas. */
+  execution: number | null;
+}
+export interface LawFulfilmentReport {
+  from: string; to: string; generatedAt: string; minimumGroupSize: number;
+  overall: LawFulfilmentTimes;
+  /** Por modelo de expedição, da mais demorada à mais rápida. */
+  groups: Array<LawFulfilmentTimes & { id: string | null; name: string }>;
+  /** Com data da decisão e ainda em andamento: quantas e há quantos dias. */
+  waiting: { count: number; median: number | null };
+  /** Concluídas no período em que nenhum destinatário cumpriu: fora das contas. */
+  unfulfilled: number;
+}
+export type LawFulfilmentPeriod = 30 | 90 | 365;
+export declare const LAW_FULFILMENT_PERIODS: readonly LawFulfilmentPeriod[];
+export declare const lawFulfilmentQuerySchema: Readonly<Record<string, unknown>>;
+export declare const lawFulfilmentReportSchema: Readonly<Record<string, unknown>>;
+
 /** Um dia do retrato da Central. Dias sem gravação (falha do job) vêm com `unit` e `person` nulos. */
 export interface LawCentralHistoryDay {
   day: string;
@@ -2034,7 +2078,7 @@ export type LawBondType = 'effective' | 'commissioned' | 'intern' | 'resident' |
 export declare const LAW_BOND_TYPES: readonly LawBondType[];
 export declare const LAW_TEMPORARY_BOND_TYPES: readonly LawBondType[];
 export declare const LAW_BOND_TYPE_LABELS: Readonly<Record<LawBondType, string>>;
-export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'control_report' | 'access_lifecycle' | 'test' | 'prescription' | 'idle_process' | 'suggestion' | 'beta_reminder';
+export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'control_report' | 'access_lifecycle' | 'test' | 'prescription' | 'idle_process' | 'custody_signal' | 'suggestion' | 'beta_reminder';
 export type LawNoticePreferenceType = LawSystemNoticeType | 'tasks';
 export type LawNoticeChannel = 'email' | 'telegram' | 'whatsapp';
 export type LawNoticeFrequency = 'immediate' | 'digest' | 'off';

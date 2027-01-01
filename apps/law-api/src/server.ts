@@ -29,6 +29,7 @@ import { AccessExpiryNotifier } from './access-expiry.js';
 import { PenalWatcher } from './penal-watch.js';
 import { PrescriptionNotifier } from './prescription-notices.js';
 import { IdleNotifier } from './idle-notices.js';
+import { CustodySignalNotifier } from './custody-signal-notices.js';
 import { correctClockOnce } from './clock-correction.js';
 import { correctCourtTimesOnce } from './court-time-correction.js';
 import { createLawDatabase, readLawDatabaseConfig } from './database.js';
@@ -243,6 +244,9 @@ jobs.dailyInZones('prescription-notices', 6, 40, unitZones, (zone) => prescripti
 // Antes do resumo das 7h, para o aviso do dia seguir no e-mail da manhã.
 const idleNotices = new IdleNotifier(database, new AuthorizationService(database, cpfIdentitySecret));
 jobs.dailyInZones('idle-notices', 6, 45, unitZones, (zone) => idleNotices.runInZone(zone));
+// Prisão ou soltura que o DataJud indica e a ficha não registra (01/01/2027).
+const custodySignalNotices = new CustodySignalNotifier(database, new AuthorizationService(database, cpfIdentitySecret));
+jobs.dailyInZones('custody-signal-notices', 6, 48, unitZones, (zone) => custodySignalNotices.runInZone(zone));
 // Lembrete quinzenal do período beta, antes do resumo do dia.
 const betaReminder = new BetaReminder(database);
 jobs.dailyInZones('beta-reminders', 6, 50, unitZones, (zone) => betaReminder.runInZone(zone));

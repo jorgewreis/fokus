@@ -41,6 +41,7 @@ import { registerIntegrationRoutes, type IntegrationRefreshPolicy } from './inte
 import { registerSessionDeviceRoutes, SessionDeviceService } from './session-devices.js';
 import { registerAuditTrailRoutes } from './audit-trail.js';
 import { registerAnalyticsRoutes } from './analytics.js';
+import { registerFulfilmentRoutes } from './fulfilment-times.js';
 import { registerCentralHistoryRoutes } from './central-history.js';
 import { registerCentralDeadlinesRoutes } from './central-deadlines.js';
 import { registerSpaceConfigurationRoutes } from './space-configuration.js';
@@ -130,6 +131,7 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   registerProductionRoutes(app, database, app.authorizationService);
   registerAuditTrailRoutes(app, database);
   registerAnalyticsRoutes(app, database);
+  registerFulfilmentRoutes(app, database);
   registerCentralHistoryRoutes(app, database);
   registerCentralDeadlinesRoutes(app, database);
   if (deps.unitProjection) {

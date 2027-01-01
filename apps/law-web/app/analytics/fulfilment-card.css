@@ -1,0 +1,25 @@
+/* Da decisão ao cumprimento: o total e as duas partes do caminho; abaixo, a tabela por modelo. */
+/* O brilho do vidro clareia o fundo: o texto secundário fica um tom mais forte. */
+.analytics__card--fulfilment { --law-ink-soft: color-mix(in oklab, var(--law-ink) 35%, light-dark(#565163, oklch(0.835 0.022 255))); --law-text-support: var(--law-ink-soft); }
+.fulfilment__steps { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 12px; margin: 0 0 14px; }
+.fulfilment__steps > div { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: 12px 14px; border: 1px solid var(--law-border); border-radius: var(--law-radius-md); }
+.fulfilment__steps dt { font-size: 12.5px; color: var(--law-ink-soft); }
+.fulfilment__steps dd { margin: 0; font-size: 18px; font-weight: 600; }
+.fulfilment__steps > [data-main] dd { font-size: 24px; color: var(--law-primary); }
+.fulfilment__notes { display: grid; gap: 4px; margin: 12px 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--law-ink-soft); }
+.analytics .fulfilment__table th[scope='row'] { white-space: normal; }
+.analytics .fulfilment__table td { font-family: var(--law-font-text); }
+@media (max-width: 900px) {
+  .fulfilment__steps { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .fulfilment__steps > div { flex-direction: row; align-items: baseline; }
+  .fulfilment__steps dd { white-space: nowrap; }
+  /* No celular, cada modelo vira um bloco: cinco colunas não cabem. */
+  .analytics .fulfilment__table, .analytics .fulfilment__table tbody { display: block; }
+  .analytics .fulfilment__table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .analytics .fulfilment__table tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--law-border); }
+  .analytics .fulfilment__table th[scope='row'] { display: block; padding: 0 0 2px; border: 0; text-align: left; }
+  .analytics .fulfilment__table td { display: flex; justify-content: space-between; gap: 12px; padding: 1px 0; border: 0; }
+  .analytics .fulfilment__table td::before { content: attr(data-label); color: var(--law-ink-soft); }
+  .analytics__card--fulfilment .analytics__head { flex-wrap: wrap; }
+  .analytics__card--fulfilment .analytics__head > div { flex: 1 1 100%; }
+}

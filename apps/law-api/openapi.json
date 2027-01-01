@@ -34573,7 +34573,7 @@
                 "properties": {
                   "preferences": {
                     "type": "array",
-                    "maxItems": 39,
+                    "maxItems": 42,
                     "items": {
                       "type": "object",
                       "additionalProperties": false,
@@ -34596,6 +34596,7 @@
                             "test",
                             "prescription",
                             "idle_process",
+                            "custody_signal",
                             "suggestion",
                             "beta_reminder",
                             "tasks"
@@ -36686,6 +36687,18 @@
           },
           {
             "schema": {
+              "type": "string",
+              "enum": [
+                "arrest",
+                "release"
+              ]
+            },
+            "in": "query",
+            "name": "custody",
+            "required": false
+          },
+          {
+            "schema": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
@@ -37103,6 +37116,59 @@
                                   "charges": {
                                     "type": "integer",
                                     "minimum": 1
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "custodySignal": {
+                            "anyOf": [
+                              {
+                                "type": "null"
+                              },
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "kind",
+                                  "on",
+                                  "act",
+                                  "key",
+                                  "detained",
+                                  "inherited",
+                                  "releasedOn"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "arrest",
+                                      "release"
+                                    ]
+                                  },
+                                  "on": {
+                                    "type": "string",
+                                    "format": "date"
+                                  },
+                                  "act": {
+                                    "type": "string"
+                                  },
+                                  "key": {
+                                    "type": "string"
+                                  },
+                                  "detained": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  },
+                                  "inherited": {
+                                    "type": "boolean"
+                                  },
+                                  "releasedOn": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ],
+                                    "format": "date"
                                   }
                                 }
                               }
@@ -37606,6 +37672,24 @@
                           "minimum": 0
                         },
                         "incomplete": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "custodySignals": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "arrest",
+                        "release"
+                      ],
+                      "properties": {
+                        "arrest": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "release": {
                           "type": "integer",
                           "minimum": 0
                         }
@@ -38685,6 +38769,59 @@
                         }
                       }
                     ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 25
+            },
+            "in": "path",
+            "name": "cnj",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/processes/{cnj}/custody-signal/review": {
+      "put": {
+        "tags": [
+          "Processos"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "key"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "arrest",
+                      "release"
+                    ]
+                  },
+                  "key": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
                   }
                 }
               }
@@ -50533,6 +50670,241 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/workspaces/{spaceId}/analytics/fulfilment": {
+      "get": {
+        "tags": [
+          "Painéis"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "enum": [
+                30,
+                90,
+                365
+              ],
+              "default": 90
+            },
+            "in": "query",
+            "name": "days",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "spaceId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "from",
+                    "to",
+                    "generatedAt",
+                    "minimumGroupSize",
+                    "overall",
+                    "groups",
+                    "waiting",
+                    "unfulfilled"
+                  ],
+                  "properties": {
+                    "from": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "to": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "generatedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "minimumGroupSize": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "overall": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "completed",
+                        "measured",
+                        "total",
+                        "opening",
+                        "execution"
+                      ],
+                      "properties": {
+                        "completed": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "measured": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "total": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "opening": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "execution": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "groups": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "name",
+                          "completed",
+                          "measured",
+                          "total",
+                          "opening",
+                          "execution"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "completed": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "measured": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "total": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "minimum": 0
+                          },
+                          "opening": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "minimum": 0
+                          },
+                          "execution": {
+                            "type": [
+                              "number",
+                              "null"
+                            ],
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    },
+                    "waiting": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "count",
+                        "median"
+                      ],
+                      "properties": {
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "median": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "unfulfilled": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/workspaces/{spaceId}/analytics/fulfilment.csv": {
+      "get": {
+        "tags": [
+          "Painéis"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "enum": [
+                30,
+                90,
+                365
+              ],
+              "default": 90
+            },
+            "in": "query",
+            "name": "days",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "in": "path",
+            "name": "spaceId",
+            "required": true
+          }
+        ],
         "responses": {
           "200": {
             "description": "Default Response"

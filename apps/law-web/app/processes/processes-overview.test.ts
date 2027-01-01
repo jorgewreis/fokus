@@ -19,6 +19,7 @@ describe('frase do painel com processos parados', () => {
   const idle = { attention: 4, near: 1, over: 2, official: 1, paused: 0, unknown: 0 };
   it('não diz que está tudo em ordem quando há processo além do limite', () => {
     expect(insightOf(overviewOf(summary({ idle })))).toBe('2 processos passaram do limite de dias sem ato do juiz. Comece pelos parados há mais tempo.');
+    expect(insightOf(overviewOf(summary({ idle, custodySignals: { arrest: 1, release: 0 } })))).toBe('1 processo tem prisão ou soltura sem registro na ficha; 2 processos passaram do limite de dias sem ato do juiz. Comece pelos de prisão ou soltura a conferir.');
     expect(insightOf(overviewOf(summary({})))).toContain('Nenhum processo pede atenção agora');
     expect(insightOf(overviewOf(summary({ withNews: 1 })))).toContain('Comece pelos que têm novidade.');
   });

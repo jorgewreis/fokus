@@ -17,10 +17,10 @@ import { registerProcessPanel, type ProcessPanelProps } from './process-panel-re
 // Com os próprios estilos, fora do CSS inicial da ficha.
 const ProcessLinksBlock = dynamic(() => import('./process-links-block').then((block) => block.ProcessLinksBlock), { ssr: false });
 
-function DataPanel({ item, canCreate, canManageInclusions, onMetadataSaved, onSituationSaved }: ProcessPanelProps) {
+function DataPanel({ item, canCreate, canManageInclusions, onMetadataSaved, onSituationSaved, onOpenPanel }: ProcessPanelProps) {
   return (
     <>
-      <ProcessSheet key={`m-${item.cnj}`} item={item} canCreate={canCreate} onMetadataSaved={onMetadataSaved} onSituationSaved={onSituationSaved} />
+      <ProcessSheet key={`m-${item.cnj}`} item={item} canCreate={canCreate} onMetadataSaved={onMetadataSaved} onSituationSaved={onSituationSaved} onOpenPeople={() => onOpenPanel('pessoas')} />
       <ProcessLinksBlock key={`l-${item.cnj}`} cnj={item.cnj} canCreate={canCreate} />
       {item.confidentialityLevel >= 2 && <InclusionsBlock key={`i-${item.id}`} processId={item.id} canManage={canManageInclusions} />}
     </>

@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { NextConfig } from 'next';
+import { policyTemplate } from './lib/content-policy';
 
 // Origens autorizadas a embutir o módulo num iframe (ex.: o shell do site da Vara). Lido no build.
 // Vazio mantém o módulo inemoldurável: frame-ancestors 'none' e X-Frame-Options DENY.
@@ -16,6 +17,7 @@ const frameAncestors = (process.env.LAW_WEB_FRAME_ANCESTORS ?? '')
     return url.origin;
   });
 
+// Vale para o que não é página (arquivos estáticos). Nas páginas, a política completa do proxy.ts traz a mesma lista.
 const frameHeaders = frameAncestors.length > 0
   ? [{ key: 'Content-Security-Policy', value: `frame-ancestors 'self' ${frameAncestors.join(' ')}` }]
   : [
@@ -33,22 +35,8 @@ const brandImageOrigins = (process.env.LAW_WEB_BRAND_IMAGE_ORIGINS ?? '').split(
   .filter((origin): origin is string => Boolean(origin?.startsWith('https://')));
 const legacyOrigin = originOf(process.env.NEXT_PUBLIC_LAW_LEGACY_SITE_ORIGIN);
 
-// REI-773: Content-Security-Policy em modo somente relatório. Não bloqueia nada: mostra no console do navegador o que
-// uma política aplicada barraria, para ajustá-la antes de torná-la obrigatória. O Next injeta scripts e estilos em
-// linha, por isso 'unsafe-inline' (uma política com nonce exige renderização dinâmica de todas as páginas). O
-// `frame-ancestors` continua no cabeçalho obrigatório acima, que esta política não substitui.
-const contentSecurityPolicyReportOnly = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",
-  "style-src 'self' 'unsafe-inline'",
-  `img-src 'self' data: blob:${brandImageOrigins.map((origin) => ` ${origin}`).join('')}`,
-  "font-src 'self' data:",
-  `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ''}`,
-  `frame-src ${legacyOrigin ?? "'none'"}`,
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join('; ');
+// A política aplicada a cada página sai do proxy.ts, com um número sorteado por resposta; aqui ficam só as origens, conhecidas no build.
+const contentPolicyTemplate = policyTemplate({ connect: apiOrigin, images: brandImageOrigins, frame: legacyOrigin, ancestors: frameAncestors }, process.env.NODE_ENV === 'development');
 
 const legacyRoutes: ReadonlyArray<readonly [string, string]> = [
   ['/central', '/expedicoes'],
@@ -73,7 +61,7 @@ const fokusStylesRoot = dirname(createRequire(import.meta.url).resolve('fokus-st
 
 const nextConfig: NextConfig = {
   // A versão em uso acompanha o problema informado em Sugestões. Fora da publicação, fica vazia.
-  env: { NEXT_PUBLIC_LAW_RELEASE: (process.env.LAW_RELEASE_SHA ?? '').slice(0, 12) },
+  env: { NEXT_PUBLIC_LAW_RELEASE: (process.env.LAW_RELEASE_SHA ?? '').slice(0, 12), LAW_WEB_CONTENT_POLICY: contentPolicyTemplate },
   transpilePackages: ['@fokus/ui'],
   sassOptions: { loadPaths: [fokusStylesRoot] },
   // Build autocontido para publicar só o artefato no servidor, sem npm install lá.
@@ -101,7 +89,6 @@ const nextConfig: NextConfig = {
         { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
         // HSTS (REI-688): um ano e subdomínios, igual ao vhost. Só no build de produção; em http o navegador o ignora.
         ...(process.env.NODE_ENV === 'production' ? [{ key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' }] : []),
-        { key: 'Content-Security-Policy-Report-Only', value: contentSecurityPolicyReportOnly },
         ...frameHeaders,
       ],
     }];

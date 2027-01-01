@@ -46,7 +46,7 @@ export function CustodyDialog({ path, canEdit, onClose, onChanged }: { path: str
       const saved = await (await lawSend(method, target, body)).json() as LawPersonCustodies;
       getLawQueryClient().setQueryData(lawQueryKey(path), saved);
       setEditing(null);
-      await Promise.all([onChanged(), invalidateLaw('/control-lists'), invalidateLaw('/people')]);
+      await Promise.all([onChanged(), invalidateLaw('/processes'), invalidateLaw('/control-lists'), invalidateLaw('/people')]);
     } catch (failure) { setError(failureText(failure)); } finally { setSaving(false); }
   }
   const start = (next: Editing | null) => { setError(null); setEditing(next); };

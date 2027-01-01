@@ -10,7 +10,7 @@ export const FREQUENCY_LABELS: Record<LawNoticeFrequency, string> = { immediate:
 
 /** Tipos de aviso na ordem da tela de Notificações. O aviso de teste não tem preferência. */
 export const NOTICE_GROUPS: readonly { title: string; types: readonly LawNoticePreferenceType[] }[] = [
-  { title: 'Tarefas e prazos', types: ['tasks', 'deadline_adjusted', 'control_report', 'prescription', 'idle_process'] },
+  { title: 'Tarefas e prazos', types: ['tasks', 'deadline_adjusted', 'control_report', 'prescription', 'idle_process', 'custody_signal'] },
   { title: 'Unidade', types: ['calendar_changed', 'consultation_failed'] },
   { title: 'Seu acesso', types: ['invite', 'permission_changed', 'access_lifecycle'] },
   { title: 'Fokus Law', types: ['suggestion', 'beta_reminder'] },

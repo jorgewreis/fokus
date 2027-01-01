@@ -15,10 +15,12 @@ export async function classChain(db: Queryable, classCode: number | null | undef
   return rows.length ? rows.map((row) => Number(row.code)) : [classCode];
 }
 
-/** Nome dos papéis por processo, pela classe de cada um. Cada classe é lida uma vez, ainda que se repita na lista. */
-export async function roleLabelsOf(db: Queryable, tenant: { organizationId: string; unitId: string }, processIds: readonly string[]): Promise<Map<string, LawRoleLabels>> {
-  const byClass = new Map<string, LawRoleLabels>();
-  const labels = new Map<string, LawRoleLabels>();
+type Tenant = { organizationId: string; unitId: string };
+
+/** O que a classe e a competência de cada processo dizem. Cada classe é lida uma vez, ainda que se repita na lista. */
+async function byClassOf<T>(db: Queryable, tenant: Tenant, processIds: readonly string[], read: (chain: number[], competence: LawCompetenceCode | null) => T): Promise<Map<string, T>> {
+  const byClass = new Map<string, T>();
+  const found = new Map<string, T>();
   const ids = [...new Set(processIds)];
   for (let start = 0; start < ids.length; start += 1000) {
     const batch = ids.slice(start, start + 1000);
@@ -27,12 +29,18 @@ export async function roleLabelsOf(db: Queryable, tenant: { organizationId: stri
     for (const { processId, classCode, competence } of rows) {
       const code = classCode === null ? null : Number(classCode);
       const key = `${code} ${competence}`;
-      if (!byClass.has(key)) byClass.set(key, lawRoleLabelsForClass(await classChain(db, code), known(competence)));
-      labels.set(processId, byClass.get(key)!);
+      if (!byClass.has(key)) byClass.set(key, read(await classChain(db, code), known(competence)));
+      found.set(processId, byClass.get(key)!);
     }
   }
-  return labels;
+  return found;
 }
+
+/** Nome dos papéis por processo, pela classe de cada um. */
+export const roleLabelsOf = (db: Queryable, tenant: Tenant, processIds: readonly string[]): Promise<Map<string, LawRoleLabels>> => byClassOf(db, tenant, processIds, lawRoleLabelsForClass);
+
+/** A matéria de vários processos de uma vez. */
+export const mattersOf = (db: Queryable, tenant: Tenant, processIds: readonly string[]): Promise<Map<string, LawProcessMatter>> => byClassOf(db, tenant, processIds, lawProcessMatter);
 
 /** Matéria do processo, pela classe e, sem ela, pela competência. */
 export async function processMatter(db: Queryable, tenant: { organizationId: string; unitId: string }, processId: string): Promise<LawProcessMatter> {

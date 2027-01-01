@@ -40,7 +40,7 @@ export function suggestsLink(sourceChain: readonly number[], targetChain: readon
 }
 
 /** Os processos que vêm depois deste, por qualquer caminho: ligá-los como origem fecharia um círculo. */
-export function descendantsOf(processId: string, links: readonly ProcessLink[]): Set<string> {
+export function descendantsOf(processId: string, links: readonly Pick<ProcessLink, 'source' | 'target'>[]): Set<string> {
   const found = new Set<string>();
   const queue = [processId];
   for (let current = queue.shift(); current !== undefined; current = queue.shift()) {
