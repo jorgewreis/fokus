@@ -9,6 +9,8 @@ export interface VerifiedCloudIdentity {
   /** Name registered in Fokus Cloud, for presentation only. Never used for authorization. */
   displayName?: string;
   emailVerified: true;
+  /** E-mail da conta, confirmado no Fokus Cloud. Só para os avisos do Law; nunca decide acesso. */
+  email?: string;
   authenticatedAt: number;
   mfaVerifiedAt: number;
   mfaMethods: readonly MfaMethod[];

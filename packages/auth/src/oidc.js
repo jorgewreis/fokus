@@ -82,6 +82,13 @@ function displayNameFromClaims(payload) {
   return name && [...name].length <= 160 ? name : undefined;
 }
 
+// O e-mail só serve aos avisos: um valor inutilizável é descartado e não impede a entrada. O Cloud só emite o token com ele confirmado.
+function emailFromClaims(payload) {
+  if (typeof payload.email !== 'string') return undefined;
+  const email = payload.email.trim().toLowerCase();
+  return email.length <= 254 && /^[^\s@<>,;:"()[\]\\]+@[^\s@<>,;:"()[\]\\]+\.[^\s@<>,;:"()[\]\\]+$/u.test(email) ? email : undefined;
+}
+
 /** Unidade do Law escolhida no Fokus Cloud. Só seleciona entre as lotações ativas; nunca concede acesso por si. */
 function selectedUnitFromClaims(payload) {
   const claim = payload.fokus_law_unit;
@@ -168,12 +175,14 @@ export function createCloudOidcVerifier({ issuer, audience, fetcher = fetch, all
       if (mfaMethods.length !== 1) throw new Error('oidc_mfa_required');
       const displayName = displayNameFromClaims(payload);
       const selectedUnit = selectedUnitFromClaims(payload);
+      const email = emailFromClaims(payload);
       const identity = {
         issuer,
         subject: payload.sub,
         cpf: payload.cpf,
         ...(displayName ? { displayName } : {}),
         emailVerified: true,
+        ...(email ? { email } : {}),
         // The issuer and relying party can have small clock differences. The signed
         // timestamp was already bounded by CLOCK_SKEW_SECONDS above; clamp it to
         // this host's clock so persisted sessions remain valid on subsequent checks.

@@ -16,6 +16,7 @@ const FAILURES: Readonly<Record<string, string>> = {
   contact_code_too_soon: 'Espere um minuto antes de pedir outro código.',
   contact_code_limit: 'O limite de códigos de hoje, seu ou deste endereço, acabou. Tente de novo amanhã.',
   contact_code_not_sent: 'O e-mail com o código não saiu. Confira o endereço e tente de novo.',
+  account_email_unknown: 'O e-mail do seu cadastro ainda não chegou ao Law. Saia e entre de novo.',
   channel_unavailable: 'O envio de e-mail do Law está desligado no momento.',
   permission_denied: 'O acesso de suporte não muda o e-mail de ninguém.',
   request_validation_failed: 'Confira o que você digitou.',
@@ -23,7 +24,8 @@ const FAILURES: Readonly<Record<string, string>> = {
 const failureText = (failure: unknown) => (failure instanceof LawApiError ? FAILURES[failure.code] : undefined) ?? 'Não foi possível concluir. Tente de novo.';
 
 /**
- * E-mail em que a pessoa recebe os avisos (Jorge, 30/12/2026). O endereço só vale depois do código enviado a ele. O pedido em andamento vem
+ * E-mail em que a pessoa recebe os avisos. É o do cadastro (Jorge, 01/01/2027), sem nada a digitar; quem prefere outro o informa e confirma com
+ * o código enviado a ele (30/12/2026). O pedido em andamento vem
  * do servidor: quem sai para ler o e-mail no celular volta e encontra o campo do código, mesmo que a página tenha recarregado.
  */
 export function EmailContactCard() {
@@ -38,7 +40,9 @@ export function EmailContactCard() {
   const view = query.data;
   // Sem envio de e-mail, a grade já diz que o canal está indisponível.
   if (!view?.available) return null;
-  const { email, pending } = view;
+  const { email, pending, account = null, source = null } = view;
+  const useAccount = () => void send('POST', `${PATH}/account`, undefined, 'Os avisos vão para o e-mail do seu cadastro.');
+  const edit = () => { setEditing(true); setError(''); setNotice(''); };
 
   async function send(method: 'POST' | 'DELETE', path: string, body: unknown, done: string) {
     if (busy) return;
@@ -79,14 +83,25 @@ export function EmailContactCard() {
         </form>
       ) : email && !editing ? (
         <div className="notice-contact__current">
-          <p>Os avisos por e-mail vão para <strong>{email}</strong>.</p>
+          <p>Os avisos por e-mail vão para <strong>{email}</strong>{source === 'account' ? ', o e-mail do seu cadastro' : ''}.</p>
           {error && <p className="panel-error" role="alert">{error}</p>}
           <div className="permissions-form-actions">
             <Button action="delete" isDisabled={busy} onClick={() => void send('DELETE', PATH, undefined, 'E-mail retirado. Os avisos continuam no sino.')}>Retirar</Button>
-            <Button action="edit" isDisabled={busy} onClick={() => { setEditing(true); setError(''); setNotice(''); }}>Trocar</Button>
+            {source === 'typed' && account && <Button action="retry" isDisabled={busy} onClick={useAccount}>Usar o do cadastro</Button>}
+            <Button action="edit" isDisabled={busy} onClick={edit}>{source === 'account' ? 'Usar outro' : 'Trocar'}</Button>
           </div>
         </div>
-      ) : (
+      ) : account && !editing ? (
+        <div className="notice-contact__current">
+          <p>Você retirou o e-mail: os avisos chegam só no sino.</p>
+          {error && <p className="panel-error" role="alert">{error}</p>}
+          <div className="permissions-form-actions">
+            <Button action="edit" isDisabled={busy} onClick={edit}>Usar outro</Button>
+            <Button action="confirm" isDisabled={busy} onClick={useAccount}>Usar o do cadastro ({account})</Button>
+          </div>
+        </div>
+      ) : (<>
+        {!account && !editing && <p>Para usar o e-mail do seu cadastro, saia do Law e entre de novo: ele vem sozinho, sem código.</p>}
         <form onSubmit={submitAddress} aria-label="Informar o e-mail">
           <Field className="permissions-field" label="E-mail" error={error} announceError
             hint={email ? `Até você confirmar o novo, os avisos continuam indo para ${email}.` : 'Você recebe um código neste endereço para confirmar que ele é seu.'}>{(control) => (
@@ -97,7 +112,7 @@ export function EmailContactCard() {
             <Button action="advance" type="submit" isDisabled={busy || !address.trim()}>Enviar código</Button>
           </div>
         </form>
-      )}
+      </>)}
       <p className="notice-contact__status" role="status">{notice}</p>
     </section>
   );

@@ -2887,9 +2887,10 @@ export const LAW_NOTICE_CONTACT_CODE_MINUTES = 15;
 export const lawNoticeContactInputSchema = { type: 'object', additionalProperties: false, required: ['address'], properties: { address: { type: 'string', maxLength: 254, pattern: '^[A-Za-z0-9._%+-]{1,64}@([A-Za-z0-9-]{1,63}\\.)+[A-Za-z]{2,24}$' } } };
 export const lawNoticeContactCodeSchema = { type: 'object', additionalProperties: false, required: ['code'], properties: { code: { type: 'string', pattern: '^\\d{6}$' } } };
 export const lawNoticeContactSchema = {
-  type: 'object', additionalProperties: false, required: ['available', 'email', 'pending'],
+  type: 'object', additionalProperties: false, required: ['available', 'email', 'source', 'account', 'pending'],
   properties: {
     available: { type: 'boolean' }, email: { type: ['string', 'null'] },
+    source: { anyOf: [{ type: 'null' }, { type: 'string', enum: ['account', 'typed'] }] }, account: { type: ['string', 'null'] },
     pending: { type: ['object', 'null'], additionalProperties: false, required: ['address', 'expiresAt', 'resendAt'], properties: {
       address: { type: 'string' }, expiresAt: { type: 'string', format: 'date-time' }, resendAt: { type: 'string', format: 'date-time' } } },
   },
