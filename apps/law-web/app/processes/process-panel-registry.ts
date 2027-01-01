@@ -15,6 +15,8 @@ export type ProcessPanelProps = {
   onMetadataSaved: (process: LawProcess) => void;
   onSituationSaved: (situation: LawProcessListItem['situation']) => void;
   onCount: (count: number) => void;
+  /** Abre outra aba da ficha, pelo identificador. */
+  onOpenPanel: (id: string) => void;
 };
 
 export type ProcessPanel = {

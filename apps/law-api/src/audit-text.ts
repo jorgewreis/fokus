@@ -156,6 +156,7 @@ const PHRASES: Record<string, string> = {
   'process.charge_suspension.created': 'registrou a suspensão do prazo de prescrição de um réu',
   'process.charge_suspension.updated': 'alterou a suspensão do prazo de prescrição de um réu',
   'process.charge_suspension.deleted': 'apagou a suspensão do prazo de prescrição de um réu',
+  'process.custody_signal.reviewed': 'conferiu um andamento de prisão ou soltura sem nada a registrar',
   'process.judicial_act.changed': 'alterou o último ato do juiz registrado em um processo',
   'process.idle_report.exported': 'gerou o relatório de processos parados em PDF',
   'unit.policy.penal_change_decided': 'decidiu sobre uma mudança em lei penal',

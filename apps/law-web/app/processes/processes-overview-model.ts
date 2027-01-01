@@ -24,17 +24,18 @@ export function overviewOf(summary: LawProcessSummary) {
     ...slice, color: slice.label === NO_SITUATION || slice.label === 'Outras' ? 'var(--law-chart-neutral)' : SITUATION_SHADES[Math.min(index, SITUATION_SHADES.length - 1)]!,
   }));
   const classes = topWithRest(summary.classes, summary.total, 3, NO_CLASS).map((slice, index): Slice => ({ ...slice, color: slice.label === NO_CLASS || slice.label === 'Outras' ? 'var(--law-chart-neutral)' : CLASS_COLORS[index] ?? 'var(--law-chart-neutral)' }));
-  return { total: summary.total, withNews: summary.withNews, noSituation: summary.noSituation, restricted: summary.restricted, recent: summary.recent, overLimit: summary.idle?.over ?? 0, expiring: (summary.prescription?.expired ?? 0) + (summary.prescription?.high ?? 0), situations, classes };
+  return { total: summary.total, withNews: summary.withNews, noSituation: summary.noSituation, restricted: summary.restricted, recent: summary.recent, overLimit: summary.idle?.over ?? 0, custody: (summary.custodySignals?.arrest ?? 0) + (summary.custodySignals?.release ?? 0), expiring: (summary.prescription?.expired ?? 0) + (summary.prescription?.high ?? 0), situations, classes };
 }
 
 /** Frase de leitura calculada do resumo: o que merece atenção primeiro. */
 export function insightOf(overview: ReturnType<typeof overviewOf>): string {
   const parts: string[] = [];
+  if (overview.custody > 0) parts.push(`${plural(overview.custody, 'processo tem', 'processos têm')} prisão ou soltura sem registro na ficha`);
   if (overview.expiring > 0) parts.push(`${plural(overview.expiring, 'processo tem', 'processos têm')} risco alto de prescrição ou prazo vencido`);
   if (overview.overLimit > 0) parts.push(`${plural(overview.overLimit, 'processo passou', 'processos passaram')} do limite de dias sem ato do juiz`);
   if (overview.withNews > 0) parts.push(`${plural(overview.withNews, 'processo tem', 'processos têm')} movimentação nova desde a última visita`);
   if (overview.noSituation > 0) parts.push(`${plural(overview.noSituation, 'processo está', 'processos estão')} sem situação`);
   if (overview.restricted > 0) parts.push(`${plural(overview.restricted, 'é restrito', 'são restritos')} e ${overview.restricted === 1 ? 'não recebe' : 'não recebem'} consulta externa`);
   if (parts.length === 0) return 'Nenhum processo pede atenção agora: todos têm situação e nenhum traz novidade não vista.';
-  return `${parts.join('; ')}. Comece pelos ${overview.expiring > 0 ? 'de prazo mais próximo' : overview.overLimit > 0 ? 'parados há mais tempo' : 'que têm novidade'}.`;
+  return `${parts.join('; ')}. Comece pelos ${overview.custody > 0 ? 'de prisão ou soltura a conferir' : overview.expiring > 0 ? 'de prazo mais próximo' : overview.overLimit > 0 ? 'parados há mais tempo' : 'que têm novidade'}.`;
 }

@@ -3,6 +3,7 @@ import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql
 import { SectorMoveService } from './sector-moves.js';
 import { readAlertLimits } from './alert-limits.js';
 import { unitPrescriptions } from './charge-records.js';
+import { countCustodySignals, custodySignals } from './custody-signals.js';
 import { comparePrescriptions, countPrescriptions, prescriptionGroup } from './prescription.js';
 import { waitingExpeditions } from './idle-expeditions.js';
 import { countIdle, countPauses, idleOf, loadMovementTree, matchesIdle, type IdleContext, type IdleEntry } from './idle-processes.js';
@@ -13,6 +14,8 @@ import {
   LAW_AUTOMATIC_LEGAL_PRIORITY_CODES,
   LAW_LEGAL_PRIORITY_CODES,
   LAW_PROCESS_UNIT_SITUATIONS,
+  type LawCustodySignal,
+  type LawCustodySignalKind,
   type LawIdleListFilter,
   type LawProcessIdle,
   type LawProcessPrescription,
@@ -536,6 +539,19 @@ export async function idleContext(pool: Pool, tenant: { organizationId: string; 
   return { limits, tree, zone, today: zonedDay(now, zone) };
 }
 
+type SignalRow = { processId: string; manualSituation: string | null; datajudEntries: unknown };
+/** Prisão ou soltura do andamento que a ficha não registra. Processo arquivado não gera aviso. */
+const signalsOf = (pool: Pool, tenant: { organizationId: string; unitId: string }, rows: readonly SignalRow[], { today, zone }: Pick<IdleContext, 'today' | 'zone'>) =>
+  custodySignals(pool, tenant, rows.map((row) => ({ processId: row.processId, entries: movementEntries(row.datajudEntries), active: isActiveSituation(processSituation(row)) })), today, zone);
+
+/** O mesmo, lido do banco: de um processo, para conferir, ou dos que a rotina de avisos pode contar, sem os sigilosos (grau 2 em diante). */
+export async function readCustodySignals(pool: Pool, tenant: { organizationId: string; unitId: string }, processId: string | null, now = new Date()): Promise<Map<string, LawCustodySignal>> {
+  const [[rows], zone] = await Promise.all([pool.execute<Array<RowDataPacket & SignalRow>>(`SELECT p.process_id AS processId, p.manual_situation AS manualSituation, c.result_entries AS datajudEntries
+    FROM law_processes AS p JOIN law_court_consultations AS c ON c.organization_id = p.organization_id AND c.unit_id = p.unit_id AND c.process_id = p.process_id AND c.source = 'datajud' AND c.status = 'done'
+    WHERE p.organization_id = ? AND p.unit_id = ? AND ${processId ? 'p.process_id = ?' : 'p.confidentiality_level < 2'}`, [tenant.organizationId, tenant.unitId, ...(processId ? [processId] : [])]), unitTimeZones(pool).zoneOf(tenant)]);
+  return signalsOf(pool, tenant, rows, { today: zonedDay(now, zone), zone });
+}
+
 /** O tempo parado de cada processo dado, para o risco de prescrição na ficha e nos avisos. */
 export async function idlesOf(pool: Pool, tenant: { organizationId: string; unitId: string }, processIds: readonly string[]): Promise<Map<string, LawProcessIdle>> {
   if (processIds.length === 0) return new Map();
@@ -584,11 +600,12 @@ function ranked(counts: Map<string | null, number>): LawProcessSummaryCount[] {
 export type ProcessSummaryFilter = { situation?: string; class?: string };
 
 export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filter: ProcessSummaryFilter = {}, idle?: IdleContext,
-  prescriptions?: ReadonlyMap<string, LawProcessPrescription>, waiting?: { has(processId: string): boolean }): LawProcessSummary {
+  prescriptions?: ReadonlyMap<string, LawProcessPrescription>, waiting?: { has(processId: string): boolean }, signals?: ReadonlyMap<string, LawCustodySignal>): LawProcessSummary {
   const situations = new Map<string | null, number>();
   const classes = new Map<string | null, number>();
   const idles: ReturnType<typeof processIdle>[] = [];
   const tracked: Array<LawProcessPrescription | null> = [];
+  const toCheck: LawCustodySignal[] = [];
   let waitingIdle = 0;
   let total = 0;
   let withNews = 0;
@@ -608,6 +625,8 @@ export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filte
       if (item.level !== null && row.processId && waiting?.has(row.processId)) waitingIdle += 1;
     }
     if (prescriptions && row.processId) tracked.push(prescriptions.get(row.processId) ?? null);
+    const signal = row.processId ? signals?.get(row.processId) : undefined;
+    if (signal) toCheck.push(signal);
     situations.set(situation, (situations.get(situation) ?? 0) + 1);
     classes.set(className, (classes.get(className) ?? 0) + 1);
     if (Boolean(Number(row.hasNews))) withNews += 1;
@@ -624,6 +643,7 @@ export function summarizeProcesses(rows: readonly SummaryRow[], now: Date, filte
     classes: ranked(classes),
     ...(idle ? { idle: countIdle(idles), idlePauses: countPauses(idles), ...(waiting ? { idleExpeditions: waitingIdle } : {}) } : {}),
     ...(prescriptions ? { prescription: countPrescriptions(tracked) } : {}),
+    ...(signals ? { custodySignals: countCustodySignals(toCheck) } : {}),
     generatedAt: now.toISOString(),
   };
 }
@@ -673,8 +693,9 @@ export class ProcessListService {
     `, [session.tenant.organizationId, session.tenant.unitId, ...visibility.values]);
     const context = await idleContext(this.pool, session.tenant, now);
     const idles = new Map(rows.map((row) => [row.processId!, processIdle(row, context)]));
-    const [prescriptions, waiting] = await Promise.all([unitPrescriptions(this.pool, session.tenant, context, idles), readsExpeditions ? waitingExpeditions(this.pool, session.tenant, context.zone, now) : undefined]);
-    return summarizeProcesses(rows, now, filter, context, prescriptions, waiting);
+    const [prescriptions, waiting, signals] = await Promise.all([unitPrescriptions(this.pool, session.tenant, context, idles), readsExpeditions ? waitingExpeditions(this.pool, session.tenant, context.zone, now) : undefined,
+      signalsOf(this.pool, session.tenant, rows.map((row) => ({ ...row, processId: row.processId! })), context)]);
+    return summarizeProcesses(rows, now, filter, context, prescriptions, waiting, signals);
   }
 
   async list(session: LawSession, role: LawRole, options: {
@@ -691,6 +712,8 @@ export class ProcessListService {
     readsExpeditions?: boolean;
     /** Prescrição da imputação em pior situação, também como no painel. */
     prescription?: LawPrescriptionFilter;
+    /** Prisão ou soltura do andamento que a ficha não registra. */
+    custody?: LawCustodySignalKind;
   }): Promise<LawProcessList> {
     const moves = new SectorMoveService(this.pool);
     const resolved = await moves.resolve(session.tenant);
@@ -748,7 +771,7 @@ export class ProcessListService {
       : { sql: '', values: [] as string[] };
     // Situação nomeada e tempo parado só existem depois do map, que lê os andamentos: com esses filtros, sem LIMIT no SQL.
     const namedSituation = options.situation !== undefined && options.situation !== 'none';
-    const inMemory = namedSituation || options.idle !== undefined || options.prescription !== undefined;
+    const inMemory = namedSituation || options.idle !== undefined || options.prescription !== undefined || options.custody !== undefined;
     const pageSize = Math.trunc(options.limit);
     // A lista pode encolher entre uma página e outra: além da última, responde a última, e não uma página vazia.
     const pageWithin = (total: number) => Math.min(Math.max(Math.trunc(options.page ?? 1), 1), Math.max(Math.ceil(total / pageSize), 1));
@@ -792,6 +815,7 @@ export class ProcessListService {
       for (const [processId, idle] of idles) if (idle.level !== null) idle.expedition = waiting.get(processId) ?? null;
     }
     const prescriptions = await unitPrescriptions(this.pool, session.tenant, context, idles);
+    const signals = await signalsOf(this.pool, session.tenant, rows, context);
     let picked: ListRow[] = rows;
     // Com o filtro de parados, a lista vira fila: o que espera há mais tempo vem primeiro. Com o de prescrição, o prazo mais próximo.
     if (options.idle !== undefined) picked = picked.filter((row) => matchesIdle(idles.get(row.processId)!, options.idle!)).sort((a, b) => (idles.get(b.processId)!.days ?? -1) - (idles.get(a.processId)!.days ?? -1));
@@ -799,6 +823,8 @@ export class ProcessListService {
       const of = (row: ListRow) => prescriptions.get(row.processId) ?? null;
       picked = picked.filter((row) => { const item = of(row); return item !== null && prescriptionGroup(item) === options.prescription; }).sort((a, b) => comparePrescriptions(of(a), of(b)));
     }
+    // O andamento mais antigo à espera vem primeiro.
+    if (options.custody !== undefined) picked = picked.filter((row) => signals.get(row.processId)?.kind === options.custody).sort((a, b) => signals.get(a.processId)!.on.localeCompare(signals.get(b.processId)!.on));
     const sectors = await moves.currentFor(session.tenant, picked.map((row) => row.processId));
     const items = picked.map((row) => {
       const movement = latestMovement(row.datajudEntries);
@@ -814,6 +840,7 @@ export class ProcessListService {
       sector: sectors.get(row.processId) ?? null,
       idle: idles.get(row.processId)!,
       prescription: prescriptions.get(row.processId) ?? null,
+      custodySignal: signals.get(row.processId) ?? null,
       competence: knownCompetence(row.competence),
       subjects: parseSubjects(row.subjectNames),
       id: row.processId,

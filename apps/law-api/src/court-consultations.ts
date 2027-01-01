@@ -6,6 +6,7 @@ import { isValidCnjNumber, LAW_RECESS_CLASS_CODE, type LawCourtConsultation, typ
 import type { LawSession } from '@fokus/auth';
 import type { LawRole } from './authorization.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
+import { isCustodyEntry } from './custody-signals.js';
 import { isJudgeAct, loadMovementTree, pauseOf, type MovementTree } from './idle-processes.js';
 import { lawContext } from './permission-gate.js';
 import { competenceForClass, knownCompetence, unitActiveCompetences } from './process-competence.js';
@@ -125,14 +126,16 @@ export function newestEntries(entries: readonly LawCourtEntry[], max: number): L
 /**
  * O que fica guardado: os `max` mais recentes e, quando nenhum deles é ato do juiz ou andamento de pausa (suspensão, arquivamento, recurso
  * ou a volta deles), o mais recente de cada um que ficaria de fora. Sem isso, o processo com muitos andamentos de cartório pareceria
- * parado há menos tempo, e o suspenso voltaria a contar (revisão do PR 869, 28/12/2026). São no máximo dois andamentos além do limite.
+ * parado há menos tempo, e o suspenso voltaria a contar (revisão do PR 869, 28/12/2026). São no máximo quatro andamentos além do limite.
  */
 export function entriesToKeep(entries: readonly LawCourtEntry[], max: number, tree: MovementTree): LawCourtEntry[] {
   if (entries.length <= max) return [...entries];
   const order = entries.map((_, index) => index).sort((a, b) => moment(entries[b]!).localeCompare(moment(entries[a]!)) || a - b);
   const newest = order.slice(0, max);
   const kept = new Set(newest);
-  const kinds: Array<(entry: LawCourtEntry) => boolean> = [(entry) => isJudgeAct(entry, tree), (entry) => pauseOf(entry, tree) !== undefined];
+  const kinds: Array<(entry: LawCourtEntry) => boolean> = [(entry) => isJudgeAct(entry, tree), (entry) => pauseOf(entry, tree) !== undefined,
+    // A prisão e a soltura mais recentes, para o aviso de prisão sem registro (01/01/2027).
+    (entry) => isCustodyEntry(entry, 'arrest'), (entry) => isCustodyEntry(entry, 'release')];
   // Cada âncora é escolhida olhando só os mais recentes: a suspensão guardada como ato do juiz não dispensa o levantamento posterior a ela.
   for (const matches of kinds) {
     if (newest.some((index) => matches(entries[index]!))) continue;

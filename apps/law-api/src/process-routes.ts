@@ -3,12 +3,13 @@ import type { Pool } from 'mysql2/promise';
 import type { FastifyInstance } from 'fastify';
 import { registerControlEntryRoutes } from './control-entries.js';
 import { registerJudicialActRoute } from './idle-processes.js';
+import { registerCustodySignalRoute } from './custody-signals.js';
 import { registerIdleReportRoute } from './idle-report.js';
 import { registerSectorMoveRoutes } from './sector-moves.js';
 import { ModuleAccessService } from './module-access.js';
 import { registerProcessLinkRoutes } from './process-links.js';
 import { defendantsAddon, registerProcessPeopleRoutes } from './process-people.js';
-import { isValidCnjNumber, isLawProcessRegistration, isLawProcessUpdate, LAW_IDLE_LIST_FILTERS, LAW_PRESCRIPTION_FILTERS, LAW_LEGAL_PRIORITY_CODES, lawConsultationHealthSchema, lawProcessDailySeriesSchema, lawProcessDefendantRegistrationSchema, lawProcessDefendantSchema, lawProcessHistorySchema, lawProcessListSchema, lawProcessSummarySchema, LAW_PROCESS_UNIT_SITUATIONS, lawProcessSituationInputSchema, lawProcessRegistrationSchema, lawProcessUpdateSchema, lawProcessSchema, type LawIdleListFilter, type LawPrescriptionFilter, type LawLegalPriorityCode, type LawProcessDefendantRegistration, type LawProcessRegistration, type LawProcessUpdate } from '@fokus/contracts';
+import { isValidCnjNumber, isLawProcessRegistration, isLawProcessUpdate, LAW_CUSTODY_SIGNALS, LAW_IDLE_LIST_FILTERS, LAW_PRESCRIPTION_FILTERS, LAW_LEGAL_PRIORITY_CODES, lawConsultationHealthSchema, lawProcessDailySeriesSchema, lawProcessDefendantRegistrationSchema, lawProcessDefendantSchema, lawProcessHistorySchema, lawProcessListSchema, lawProcessSummarySchema, LAW_PROCESS_UNIT_SITUATIONS, lawProcessSituationInputSchema, lawProcessRegistrationSchema, lawProcessUpdateSchema, lawProcessSchema, type LawCustodySignalKind, type LawIdleListFilter, type LawPrescriptionFilter, type LawLegalPriorityCode, type LawProcessDefendantRegistration, type LawProcessRegistration, type LawProcessUpdate } from '@fokus/contracts';
 import type { CnjTableService } from './cnj-tables.js';
 import type { CourtConsultationService, CourtQueueStatus } from './court-consultations.js';
 import { registerDomainErrors, type DomainErrorMapping } from './http-errors.js';
@@ -17,7 +18,7 @@ import { hasLawPermission } from './authorization.js';
 import { DAILY_SERIES_MAX_DAYS, InvalidDailySeriesError, ProcessDailySeriesService } from './process-daily-series.js';
 import { ProcessHistoryService } from './process-history.js';
 import { ProcessCompetenceError, ProcessPriorityCompetenceError } from './process-competence.js';
-import { InvalidCnjError, ProcessNotFoundError, ProcessPriorityAutomaticError, ProcessPriorityLockedError, ProcessService, ProcessSummaryFilter, InvalidCpfError, InvalidDefendantIdentityError, DuplicateDefendantError, ProcessListService, DefendantService } from './processes.js';
+import { InvalidCnjError, ProcessNotFoundError, ProcessPriorityAutomaticError, ProcessPriorityLockedError, ProcessService, ProcessSummaryFilter, InvalidCpfError, InvalidDefendantIdentityError, DuplicateDefendantError, ProcessListService, DefendantService, readCustodySignals } from './processes.js';
 
 type CodeResolvers = {
   tables: Pick<CnjTableService, 'resolve'>;
@@ -118,7 +119,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
   app.get<{ Querystring: {
     q?: string; limit?: number; page?: number; sector?: string; class?: string; priority?: LawLegalPriorityCode;
     hasNews?: boolean; restricted?: boolean; situation?: string;
-    sectorOrigin?: 'manual' | 'model' | 'datajud' | 'none'; idle?: LawIdleListFilter; prescription?: LawPrescriptionFilter;
+    sectorOrigin?: 'manual' | 'model' | 'datajud' | 'none'; idle?: LawIdleListFilter; prescription?: LawPrescriptionFilter; custody?: LawCustodySignalKind;
   } }>('/processes', {
     schema: {
       querystring: { type: 'object', additionalProperties: false, properties: {
@@ -134,6 +135,8 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
         idle: { type: 'string', enum: [...LAW_IDLE_LIST_FILTERS] },
         // Prescrição (28/12/2026): situação ou risco da imputação em pior situação.
         prescription: { type: 'string', enum: [...LAW_PRESCRIPTION_FILTERS] },
+        // Prisão sem registro (01/01/2027): o que o andamento indica e a ficha não tem.
+        custody: { type: 'string', enum: [...LAW_CUSTODY_SIGNALS] },
         limit: { type: 'integer', minimum: 1, maximum: 100, default: 50 },
         // Página numerada (REI-924): a resposta traz o total com os mesmos filtros e a página de fato devolvida.
         page: { type: 'integer', minimum: 1, maximum: 100_000, default: 1 },
@@ -153,6 +156,7 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
       ...(request.query.sectorOrigin !== undefined ? { sectorOrigin: request.query.sectorOrigin } : {}),
       ...(request.query.idle !== undefined ? { idle: request.query.idle } : {}),
       ...(request.query.prescription !== undefined ? { prescription: request.query.prescription } : {}),
+      ...(request.query.custody !== undefined ? { custody: request.query.custody } : {}),
     });
   });
 
@@ -271,6 +275,8 @@ export function registerProcessRoutes(app: FastifyInstance, pool: Pool, cpfSecre
   });
 
   registerJudicialActRoute(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
+  registerCustodySignalRoute(app, pool, { find: (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnj: isValidCnjNumber,
+    signal: async (session, processId) => (await readCustodySignals(pool, session.tenant, processId)).get(processId) ?? null });
   registerIdleReportRoute(app, pool, lists);
   registerControlEntryRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
   registerProcessPeopleRoutes(app, pool, (session, role, cnj) => processes.findByCnj(session, role, cnj), isValidCnjNumber);
