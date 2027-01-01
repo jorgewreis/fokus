@@ -12,7 +12,8 @@ import { lawSessionOf } from './permission-gate.js';
 import { MysqlFixedWindowLimiter, type RateLimiter } from './rate-limit.js';
 
 /**
- * E-mail em que a própria pessoa recebe os avisos (Jorge, 30/12/2026). O endereço só vale depois do código enviado a ele: até lá, o contato
+ * E-mail em que a própria pessoa recebe os avisos. Sem nada a fazer, é o do cadastro no Fokus Cloud, já confirmado lá e trazido a cada entrada
+ * (Jorge, 01/01/2027). Quem prefere outro o digita, e o endereço só vale depois do código enviado a ele (30/12/2026): até lá, o contato
  * anterior continua, e nenhum aviso vai ao endereço novo. O código fica no banco só como resumo, preso à pessoa e ao endereço.
  */
 const CHANNEL = 'email';
@@ -24,6 +25,20 @@ export const CONTACT_CODE_LIMIT = { max: 5, windowMs: 24 * 60 * 60_000 };
 
 const where = 'organization_id = ? AND unit_id = ? AND issuer = ? AND subject = ? AND channel = ?';
 const scopeOf = (session: LawSession) => [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject, CHANNEL];
+type ContactRow = RowDataPacket & { address: string; accountAddress: string | null; source: 'account' | 'typed'; enabled: number };
+
+/**
+ * O e-mail do cadastro, a cada entrada. Acompanha a troca feita no Cloud, mas não desfaz a escolha de quem usa outro endereço ou retirou o seu.
+ * O endereço só é trocado se ainda for o do cadastro: uma versão anterior da API, em caso de retorno, grava o digitado sem mudar `source`.
+ */
+export async function rememberAccountEmail(db: Pick<Pool, 'execute'>, who: Pick<LawSession, 'issuer' | 'subject' | 'tenant'>, email: string): Promise<void> {
+  await db.execute(`INSERT INTO law_message_contacts (organization_id, unit_id, issuer, subject, channel, address, account_address, source, enabled, verified_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'account', TRUE, CURRENT_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE
+      source = IF(source = 'account' AND address = COALESCE(account_address, ''), 'account', 'typed'),
+      address = IF(source = 'account', VALUES(address), address), account_address = VALUES(account_address)`,
+  [who.tenant.organizationId, who.tenant.unitId, who.issuer, who.subject, CHANNEL, email, email]);
+}
+
 type CodeRow = RowDataPacket & { address: string; codeHash: string; attempts: number; sentAt: number; expiresAt: number };
 
 export function contactCodeMessage(code: string): { subject: string; text: string } {
@@ -51,12 +66,16 @@ export class NoticeContactService {
   }
 
   async view(session: LawSession): Promise<LawNoticeContact> {
-    const [contacts] = await this.pool.execute<Array<RowDataPacket & { address: string }>>(`SELECT address FROM law_message_contacts
-      WHERE ${where} AND enabled = TRUE AND verified_at IS NOT NULL`, scopeOf(session));
+    const [contacts] = await this.pool.execute<ContactRow[]>(`SELECT address, account_address AS accountAddress, source, enabled FROM law_message_contacts
+      WHERE ${where} AND verified_at IS NOT NULL`, scopeOf(session));
+    const contact = contacts[0];
+    const active = contact && Number(contact.enabled) ? contact : null;
     const pending = await this.pending(this.pool, session);
     return {
       available: Boolean(this.options.email),
-      email: contacts[0] ? maskAddress(contacts[0].address) : null,
+      email: active ? maskAddress(active.address) : null,
+      source: active?.source ?? null,
+      account: contact?.accountAddress ? maskAddress(contact.accountAddress) : null,
       // Quem acabou de digitar precisa conferir o endereço inteiro; o já confirmado sai mascarado, como nos canais.
       pending: pending && pending.expiresAt > this.now()
         ? { address: pending.address, expiresAt: new Date(pending.expiresAt).toISOString(), resendAt: new Date(pending.sentAt + RESEND_MS).toISOString() } : null,
@@ -103,14 +122,30 @@ export class NoticeContactService {
         await connection.execute(`UPDATE law_message_contact_codes SET attempts = attempts + 1 WHERE ${where}`, scope);
         return pending.attempts + 1 >= MAX_ATTEMPTS ? 'expired' : 'invalid';
       }
-      await connection.execute(`INSERT INTO law_message_contacts (organization_id, unit_id, issuer, subject, channel, address, enabled, verified_at)
-        VALUES (?, ?, ?, ?, ?, ?, TRUE, CURRENT_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE address = VALUES(address), enabled = TRUE, verified_at = VALUES(verified_at)`, [...scope, pending.address]);
+      await connection.execute(`INSERT INTO law_message_contacts (organization_id, unit_id, issuer, subject, channel, address, source, enabled, verified_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'typed', TRUE, CURRENT_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE address = VALUES(address), source = 'typed', enabled = TRUE, verified_at = VALUES(verified_at)`, [...scope, pending.address]);
       await connection.execute(`DELETE FROM law_message_contact_codes WHERE ${where}`, scope);
       await this.audit(connection, session, 'message.contact.verified');
       return 'verified';
     });
     if (outcome === 'expired') throw new LawHttpError(409, 'contact_code_expired');
     if (outcome === 'invalid') throw new LawHttpError(422, 'contact_code_invalid');
+    return this.view(session);
+  }
+
+  /** Passa a usar o e-mail do cadastro. Ele já foi confirmado no Fokus Cloud: não há código. */
+  async useAccount(session: LawSession): Promise<LawNoticeContact> {
+    this.own(session);
+    const scope = scopeOf(session);
+    const found = await this.transaction(async (connection) => {
+      const [changed] = await connection.execute<ResultSetHeader>(`UPDATE law_message_contacts SET address = account_address, source = 'account', enabled = TRUE, verified_at = CURRENT_TIMESTAMP(3)
+        WHERE ${where} AND account_address IS NOT NULL`, scope);
+      if (changed.affectedRows === 0) return false;
+      await connection.execute(`DELETE FROM law_message_contact_codes WHERE ${where}`, scope);
+      await this.audit(connection, session, 'message.contact.account');
+      return true;
+    });
+    if (!found) throw new LawHttpError(409, 'account_email_unknown');
     return this.view(session);
   }
 
@@ -121,7 +156,9 @@ export class NoticeContactService {
     await this.transaction(async (connection) => {
       await connection.execute(`DELETE FROM law_message_contact_codes WHERE ${where}`, scope);
       if (!contact) return;
-      const [removed] = await connection.execute<ResultSetHeader>(`DELETE FROM law_message_contacts WHERE ${where}`, scope);
+      // A linha fica, desligada e sem o endereço digitado: apagada, a entrada seguinte a criaria ligada, contra a vontade da pessoa.
+      const [removed] = await connection.execute<ResultSetHeader>(`UPDATE law_message_contacts SET address = COALESCE(account_address, ''), source = 'account', enabled = FALSE
+        WHERE ${where} AND enabled = TRUE`, scope);
       if (removed.affectedRows > 0) await this.audit(connection, session, 'message.contact.removed');
     });
     return this.view(session);
@@ -142,7 +179,7 @@ export class NoticeContactService {
     return row ? { ...row, sentAt: Number(row.sentAt), expiresAt: Number(row.expiresAt) } : null;
   }
 
-  private audit(connection: PoolConnection, session: LawSession, action: 'message.contact.verified' | 'message.contact.removed') {
+  private audit(connection: PoolConnection, session: LawSession, action: 'message.contact.verified' | 'message.contact.account' | 'message.contact.removed') {
     // Sem o endereço, nem mascarado: a auditoria diz que mudou e quem mudou.
     return recordAudit(connection, session, { action, resourceType: 'message_contact', resourceId: CHANNEL, data: { channel: CHANNEL } });
   }
@@ -174,6 +211,7 @@ export function registerNoticeContactRoutes(app: FastifyInstance, pool: Pool, se
     async (request) => service.request(lawSessionOf(request), request.body.address));
   app.post<{ Body: { code: string } }>('/me/notice-contact/verify', { schema: { body: lawNoticeContactCodeSchema, response }, config: { permission: 'session' } },
     async (request) => service.verify(lawSessionOf(request), request.body.code));
+  app.post('/me/notice-contact/account', { schema: { response }, config: { permission: 'session' } }, async (request) => service.useAccount(lawSessionOf(request)));
   app.delete('/me/notice-contact', { schema: { response }, config: { permission: 'session' } }, async (request) => service.remove(lawSessionOf(request), true));
   app.delete('/me/notice-contact/pending', { schema: { response }, config: { permission: 'session' } }, async (request) => service.remove(lawSessionOf(request), false));
 }

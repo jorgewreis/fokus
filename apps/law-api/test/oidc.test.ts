@@ -51,6 +51,13 @@ describe('Fokus Cloud OIDC token verifier', () => {
     }
   });
 
+  it('exposes the account e-mail for the notices and drops an unusable one without blocking sign-in', async () => {
+    assert.equal((await createVerifier().verify(signedIdToken({ email: ' Ana@Example.test ' }), nonce)).email, 'ana@example.test');
+    for (const email of [undefined, 42, '', 'sem-arroba', 'a@b', 'a@example.test\r\nBcc: b@example.test', 'a@example.test, b@example.test', `${'a'.repeat(250)}@example.test`]) {
+      assert.equal((await createVerifier().verify(signedIdToken({ email }), nonce)).email, undefined);
+    }
+  });
+
   it('exposes the Law unit chosen in Fokus Cloud and ignores a malformed one', async () => {
     const chosen = await createVerifier().verify(signedIdToken({ fokus_law_unit: { organization_id: 'org-a', unit_id: 'unit-b' } }), nonce);
     assert.deepEqual(chosen.selectedUnit, { organizationId: 'org-a', unitId: 'unit-b' });

@@ -21,7 +21,7 @@ function setup(options: { channel?: boolean; fails?: boolean; max?: number; sess
     const text = sql.replace(/\s+/g, ' ');
     const key = (params as string[]).slice(0, 5).join('|');
     const code = codes.get(key);
-    if (text.startsWith('SELECT address FROM law_message_contacts')) return [contacts.has(key) ? [{ address: contacts.get(key) }] : [], undefined];
+    if (text.startsWith('SELECT address, account_address')) return [contacts.has(key) ? [{ address: contacts.get(key), accountAddress: null, source: 'typed', enabled: 1 }] : [], undefined];
     if (text.startsWith('SELECT address, code_hash')) return [code ? [{ ...code }] : [], undefined];
     if (text.startsWith('INSERT INTO law_message_contact_codes')) {
       const [address, codeHash, sentAt, expiresAt] = params.slice(5) as [string, string, number, number];
@@ -29,7 +29,8 @@ function setup(options: { channel?: boolean; fails?: boolean; max?: number; sess
     } else if (text.startsWith('UPDATE law_message_contact_codes')) code!.attempts += 1;
     else if (text.startsWith('DELETE FROM law_message_contact_codes')) codes.delete(key);
     else if (text.startsWith('INSERT INTO law_message_contacts')) contacts.set(key, params[5] as string);
-    else if (text.startsWith('DELETE FROM law_message_contacts')) return [{ affectedRows: Number(contacts.delete(key)) }, undefined];
+    else if (text.startsWith('UPDATE law_message_contacts SET address = account_address')) return [{ affectedRows: 0 }, undefined];
+    else if (text.startsWith('UPDATE law_message_contacts SET address = COALESCE')) return [{ affectedRows: Number(contacts.delete(key)) }, undefined];
     else if (text.startsWith('INSERT INTO law_audit_events')) audits.push(JSON.stringify(params));
     else throw new Error(`Consulta inesperada: ${text}`);
     return [{ affectedRows: 1 }, undefined];
@@ -61,16 +62,16 @@ const wrong = (code: string) => (code === '000000' ? '000001' : '000000');
 describe('e-mail dos avisos, confirmado por código', () => {
   it('só grava o contato depois do código certo, e a auditoria não leva o endereço', async () => {
     const box = setup();
-    expect((await box.call('GET', '/me/notice-contact')).body).toEqual({ available: true, email: null, pending: null });
+    expect((await box.call('GET', '/me/notice-contact')).body).toEqual({ available: true, email: null, source: null, account: null, pending: null });
     const asked = await ask(box, 'Ana@Example.test');
-    expect(asked).toEqual({ status: 200, body: { available: true, email: null,
+    expect(asked).toEqual({ status: 200, body: { available: true, email: null, source: null, account: null,
       pending: { address: 'ana@example.test', expiresAt: '2026-12-31T12:15:00.000Z', resendAt: '2026-12-31T12:01:00.000Z' } } });
     expect(box.sent).toEqual([{ to: 'ana@example.test', ...contactCodeMessage(box.lastCode()) }]);
     expect(box.contacts.size).toBe(0);
     expect(JSON.stringify([...box.codes.values()])).not.toContain(box.lastCode());
 
     expect(await answer(box, wrong(box.lastCode()))).toEqual({ status: 422, body: { error: 'contact_code_invalid' } });
-    expect(await answer(box, box.lastCode())).toEqual({ status: 200, body: { available: true, email: 'a***@example.test', pending: null } });
+    expect(await answer(box, box.lastCode())).toEqual({ status: 200, body: { available: true, email: 'a***@example.test', source: 'typed', account: null, pending: null } });
     expect([...box.contacts.values()]).toEqual(['ana@example.test']);
     expect(await answer(box, box.lastCode())).toEqual({ status: 409, body: { error: 'contact_code_expired' } });
     expect(box.audits).toHaveLength(1);
@@ -83,9 +84,9 @@ describe('e-mail dos avisos, confirmado por código', () => {
     await ask(box);
     await answer(box, box.lastCode());
     box.clock.now += 61_000;
-    expect((await ask(box, 'nova@example.test')).body).toMatchObject({ email: 'a***@example.test', pending: { address: 'nova@example.test' } });
-    expect((await box.call('DELETE', '/me/notice-contact/pending')).body).toEqual({ available: true, email: 'a***@example.test', pending: null });
-    expect((await box.call('DELETE', '/me/notice-contact')).body).toEqual({ available: true, email: null, pending: null });
+    expect((await ask(box, 'nova@example.test')).body).toMatchObject({ email: 'a***@example.test', source: 'typed', account: null, pending: { address: 'nova@example.test' } });
+    expect((await box.call('DELETE', '/me/notice-contact/pending')).body).toEqual({ available: true, email: 'a***@example.test', source: 'typed', account: null, pending: null });
+    expect((await box.call('DELETE', '/me/notice-contact')).body).toEqual({ available: true, email: null, source: null, account: null, pending: null });
     expect(box.audits.at(-1)).toContain('message.contact.removed');
     await box.call('DELETE', '/me/notice-contact');
     expect(box.audits).toHaveLength(2);

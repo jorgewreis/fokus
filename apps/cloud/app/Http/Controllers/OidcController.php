@@ -511,8 +511,12 @@ class OidcController extends Controller
         ];
         // ADR-0003: marca de suporte só para administrador da plataforma ativo, vinculado a esta conta, com permissão,
         // e só no token do próprio Law: os demais clientes OIDC não precisam saber quem é da plataforma (REI-791, I5).
-        if ($input['client_id'] === config('services.fokus_oidc.client_id') && $this->hasLawSupportAuthority($user)) {
-            $claims['fokus_platform_support'] = true;
+        if ($input['client_id'] === config('services.fokus_oidc.client_id')) {
+            // Jorge, 01/01/2027: os avisos do Law vão ao e-mail do cadastro, já confirmado aqui. Os demais clientes não o recebem.
+            $claims['email'] = mb_strtolower(trim((string) $user->email));
+            if ($this->hasLawSupportAuthority($user)) {
+                $claims['fokus_platform_support'] = true;
+            }
         }
         if ($token->law_organization_id && $token->law_unit_id) {
             $claims['fokus_law_unit'] = ['organization_id' => $token->law_organization_id, 'unit_id' => $token->law_unit_id];

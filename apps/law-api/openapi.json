@@ -34661,6 +34661,8 @@
                   "required": [
                     "available",
                     "email",
+                    "source",
+                    "account",
                     "pending"
                   ],
                   "properties": {
@@ -34668,6 +34670,26 @@
                       "type": "boolean"
                     },
                     "email": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "account",
+                            "typed"
+                          ]
+                        }
+                      ]
+                    },
+                    "account": {
                       "type": [
                         "string",
                         "null"
@@ -34741,6 +34763,8 @@
                   "required": [
                     "available",
                     "email",
+                    "source",
+                    "account",
                     "pending"
                   ],
                   "properties": {
@@ -34748,6 +34772,26 @@
                       "type": "boolean"
                     },
                     "email": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "account",
+                            "typed"
+                          ]
+                        }
+                      ]
+                    },
+                    "account": {
                       "type": [
                         "string",
                         "null"
@@ -34800,6 +34844,8 @@
                   "required": [
                     "available",
                     "email",
+                    "source",
+                    "account",
                     "pending"
                   ],
                   "properties": {
@@ -34807,6 +34853,26 @@
                       "type": "boolean"
                     },
                     "email": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "account",
+                            "typed"
+                          ]
+                        }
+                      ]
+                    },
+                    "account": {
                       "type": [
                         "string",
                         "null"
@@ -34881,6 +34947,8 @@
                   "required": [
                     "available",
                     "email",
+                    "source",
+                    "account",
                     "pending"
                   ],
                   "properties": {
@@ -34888,6 +34956,109 @@
                       "type": "boolean"
                     },
                     "email": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "account",
+                            "typed"
+                          ]
+                        }
+                      ]
+                    },
+                    "account": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pending": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "address",
+                        "expiresAt",
+                        "resendAt"
+                      ],
+                      "properties": {
+                        "address": {
+                          "type": "string"
+                        },
+                        "expiresAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "resendAt": {
+                          "type": "string",
+                          "format": "date-time"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/notice-contact/account": {
+      "post": {
+        "tags": [
+          "Preferências"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "available",
+                    "email",
+                    "source",
+                    "account",
+                    "pending"
+                  ],
+                  "properties": {
+                    "available": {
+                      "type": "boolean"
+                    },
+                    "email": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "account",
+                            "typed"
+                          ]
+                        }
+                      ]
+                    },
+                    "account": {
                       "type": [
                         "string",
                         "null"
@@ -34942,6 +35113,8 @@
                   "required": [
                     "available",
                     "email",
+                    "source",
+                    "account",
                     "pending"
                   ],
                   "properties": {
@@ -34949,6 +35122,26 @@
                       "type": "boolean"
                     },
                     "email": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "anyOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "account",
+                            "typed"
+                          ]
+                        }
+                      ]
+                    },
+                    "account": {
                       "type": [
                         "string",
                         "null"

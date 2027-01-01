@@ -24,6 +24,9 @@ describe('Law API session boundary', () => {
   let tenantContext: TenantContext | null;
   let resolvedIdentity: { issuer: string; subject: string } | null;
   let claimedName: string | undefined;
+  let claimedEmail: string | undefined;
+  let savedEmails: string[];
+  let emailFails: boolean;
   let savedNames: { subject: string; tenant: TenantContext; displayName: string }[];
   let store: InMemoryLawSessionStore;
 
@@ -31,6 +34,9 @@ describe('Law API session boundary', () => {
     tenantContext = tenant;
     resolvedIdentity = null;
     claimedName = undefined;
+    claimedEmail = undefined;
+    savedEmails = [];
+    emailFails = false;
     savedNames = [];
     store = new InMemoryLawSessionStore();
     app = Fastify();
@@ -55,10 +61,11 @@ describe('Law API session boundary', () => {
       },
       profileStore: {
         saveDisplayName: async (_issuer, subject, scope, displayName) => { savedNames.push({ subject, tenant: scope, displayName }); },
+        saveAccountEmail: async (_issuer, _subject, _scope, email) => { if (emailFails) throw new Error('banco fora'); savedEmails.push(email); },
         read: async () => ({ displayName: savedNames.at(-1)?.displayName ?? null, unitName: 'Unidade sintética', unitTimeZone: 'America/Manaus', userIdentifier: 'CPF •••• 4725' }),
       },
       oidcVerifier: {
-        verify: async () => ({ ...identity, ...(claimedName ? { displayName: claimedName } : {}),
+        verify: async () => ({ ...identity, ...(claimedName ? { displayName: claimedName } : {}), ...(claimedEmail ? { email: claimedEmail } : {}),
           tokenId: 'synthetic-token-id-1234567890', tokenExpiresAt: Date.now() + 30_000 }),
       },
     });
@@ -188,6 +195,21 @@ describe('Law API session boundary', () => {
     assert.equal(session.json().unitName, 'Unidade sintética');
     // REI-830: o fuso da unidade segue para a web cortar os dias nele.
     assert.equal(session.json().unitTimeZone, 'America/Manaus');
+  });
+
+  it('hands over the account e-mail for the notices, and a failure to save it never blocks sign-in', async () => {
+    const enter = (nonce: string) => app.inject({ method: 'POST', url: '/auth/exchange', payload: { idToken: 'synthetic-signed-id-token', nonce: nonce.repeat(32) } });
+    claimedEmail = 'ana@example.test';
+    emailFails = true;
+    assert.equal((await enter('n')).statusCode, 204);
+    assert.deepEqual(savedEmails, []);
+  });
+
+  it('saves the account e-mail at sign-in', async () => {
+    claimedEmail = 'ana@example.test';
+    const exchange = await app.inject({ method: 'POST', url: '/auth/exchange', payload: { idToken: 'synthetic-signed-id-token', nonce: 'n'.repeat(32) } });
+    assert.equal(exchange.statusCode, 204);
+    assert.deepEqual(savedEmails, ['ana@example.test']);
   });
 
   it('signs in without a Cloud name and keeps any stored name untouched', async () => {
