@@ -7,7 +7,14 @@
 .home-card__btn:hover { background: light-dark(#efe9f7, oklch(0.307 0.028 250)); color: var(--law-text-main); }
 .home-card__lock { font-size: 13px; line-height: 24px; }
 .home-card__rename { font: inherit; font-size: var(--law-fs-section); font-weight: 600; width: 100%; box-sizing: border-box; padding: 0 4px; margin: 0 -4px; border: 1px solid var(--law-border); border-radius: var(--law-radius-sm); background: light-dark(#fff, oklch(0.262 0.028 250)); color: var(--law-text-main); }
-.home-add { min-width: 280px; max-height: 70vh; overflow: auto; }
+/* O menu se ancora na barra, e não no botão: no celular o botão quebra para a esquerda, e o menu saía da tela. */
+.central-toolbar:has(> .central-display) { position: relative; }
+.central-toolbar > .central-display { position: static; }
+.home-add { box-sizing: border-box; width: max-content; min-width: min(280px, 100%); max-width: min(420px, 100%); max-height: 70vh; overflow: auto; }
+@media (max-width: 767px) {
+  .home-add { left: 0; right: 0; width: auto; max-width: none; }
+  .home-add__option { min-height: 40px; }
+}
 .home-add__group { gap: 2px; }
 .home-add__module { margin: 4px 4px 2px; font-size: var(--law-fs-label); letter-spacing: .08em; text-transform: uppercase; color: var(--law-text-support); }
 .home-add__option { font: inherit; font-size: 13px; text-align: left; padding: 6px 8px; border: 0; border-radius: var(--law-radius-sm); background: transparent; color: inherit; cursor: pointer; }
