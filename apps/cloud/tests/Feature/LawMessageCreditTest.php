@@ -9,6 +9,7 @@ use App\Services\PrefixedUlid;
 use App\Support\LawInternalSignature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -52,6 +53,9 @@ class LawMessageCreditTest extends TestCase
         // A repetição do mesmo pedido e a consulta seguinte não enviam nem concedem de novo.
         $this->grant(['request_id' => $request])->assertOk()->assertJsonCount(1, 'grants');
 
+        // Mudado depois de uma resposta perdida, o pedido não passa por confirmado.
+        $this->grant(['request_id' => $request, 'amount' => 100])->assertStatus(409)->assertJsonPath('message', 'A concessão anterior já tinha sido registrada. Confira a lista antes de conceder outra.');
+
         $row = DB::table('law_message_credit_grants')->sole();
         $this->assertSame(['courtesy', 50, $this->companyId], [$row->origin, (int) $row->amount, $row->company_id]);
         $sent = Http::recorded()->map(fn (array $pair): Request => $pair[0]);
@@ -84,6 +88,8 @@ class LawMessageCreditTest extends TestCase
 
     public function test_wrong_amounts_reasons_and_units_are_refused(): void
     {
+        // São mais pedidos do que o limite por minuto deixa passar.
+        $this->withoutMiddleware(ThrottleRequests::class);
         foreach ([['amount' => 0], ['amount' => -10], ['amount' => 1001], ['amount' => 1.5], ['amount' => null], ['reason' => 'oi'], ['reason' => '     '], ['request_id' => 'repetido']] as $change) {
             $this->grant($change)->assertStatus(422);
         }

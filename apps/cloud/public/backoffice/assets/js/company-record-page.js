@@ -656,10 +656,10 @@ function ne({ context: e, companyId: t, unit: n, canGrant: c }) {
 				});
 			} catch (t) {
 				if (e.signal.aborted) return;
-				let n = t.status;
-				n && n < 500 && n !== 408 && (D.current = null), E({
+				let n = t.status, r = n !== void 0 && n < 500 && n !== 408;
+				r && (D.current = null), n === 409 && (_(null), h()), E({
 					tone: "danger",
-					text: p(t, "Não houve confirmação. Tente de novo: o pedido não se repete.")
+					text: r ? p(t, "O servidor recusou a concessão.") : "Não houve confirmação. Tente de novo sem mudar os campos: o pedido não se repete."
 				});
 			} finally {
 				e.signal.aborted || w(!1);

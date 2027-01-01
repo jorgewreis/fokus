@@ -55,7 +55,7 @@ if ($mode === 'fresh-noop') {
     originRequire(DB::table('migrations')->orderBy('migration')->get()->toJson() === $ledger, 'direct fresh no-op leaves ledger unchanged');
     if ($driver === 'mysql') {
         $columns = array_map(fn ($r) => array_slice($r, 0, 4), $before['columns']);
-        originRequire(count($columns) === 1111 && hash('sha256', json_encode($columns, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)) === '727f8a8170274fd3dab6e73c26be83b2fe3e03f45996624511b4564cdc16b591', 'fresh baseline exact reviewed schema');
+        originRequire(count($columns) === 1121 && hash('sha256', json_encode($columns, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)) === '727f8a8170274fd3dab6e73c26be83b2fe3e03f45996624511b4564cdc16b591', 'fresh baseline exact reviewed schema');
         $report['historical_fresh_column_count'] = count($columns);
     }
     $report['migration_sha256'] = hash_file('sha256', $migrationPath);
@@ -75,7 +75,7 @@ if ($mode === 'fresh-noop') {
         $metadata = originMetadata();
         $columns = array_map(fn ($r) => array_slice($r, 0, 4), $metadata['columns']);
         $digest = hash('sha256', json_encode($columns, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
-        originRequire(count($columns) === 1110 && $digest === '323ce5b8442395943f1cfdff9e49f9cfd7710eac6643a42653f279e172798d7f', 'exact origin column count and global metadata digest');
+        originRequire(count($columns) === 1120 && $digest === '323ce5b8442395943f1cfdff9e49f9cfd7710eac6643a42653f279e172798d7f', 'exact origin column count and global metadata digest');
         $report['schema_column_count'] = count($columns);
         $report['schema_metadata_sha256'] = $digest;
         Carbon::setTestNow('2026-11-07 12:34:56 UTC');
@@ -242,11 +242,12 @@ if ($mode === 'fresh-noop') {
         '2026_12_26_000001_add_contact_data_to_law_units',
         '2026_12_29_000001_create_law_suggestions',
         '2026_12_29_000002_add_audience_to_plans',
+        '2027_01_01_000001_create_law_message_credit_grants',
     ];
     $expectedLedgerNames = array_merge(array_column($oldLedger, 'migration'), $expectedNewMigrations);
     sort($expectedLedgerNames, SORT_STRING);
     $actualLedgerNames = DB::table('migrations')->orderBy('migration')->pluck('migration')->all();
-    originRequire(count($oldLedger) === 79 && count($expectedLedgerNames) === 111 && $actualLedgerNames === $expectedLedgerNames, 'exact 79 original plus thirty-two named candidate migrations');
+    originRequire(count($oldLedger) === 79 && count($expectedLedgerNames) === 112 && $actualLedgerNames === $expectedLedgerNames, 'exact 79 original plus thirty-three named candidate migrations');
     $snapshot = ['metadata' => originMetadata(), 'ledger' => DB::table('migrations')->orderBy('id')->get()->toJson(), 'payments' => DB::table('payments')->orderBy('id')->get()->toJson(), 'changes' => DB::table('subscription_changes')->orderBy('id')->get()->toJson()];
     if ($mode === 'verify-up') {
         $save('origin-upgraded', $snapshot);

@@ -23,6 +23,7 @@ import { ProcessDailyRecorder } from './process-daily-series.js';
 import { activeUnitZones } from './unit-time-zone.js';
 import { TaskEscalationService } from './task-escalation.js';
 import { lawFastifyOptions, parseTrustProxy, registerErrorBoundary, registerSecurityHeaders } from './observability.js';
+import { refundUnsent } from './message-credits.js';
 import { deleteExpiredContactCodes } from './notice-contact.js';
 import { MysqlFixedWindowLimiter, mysqlRateLimitStore, pruneRateLimitBuckets, readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
 import { AccessExpiryNotifier } from './access-expiry.js';
@@ -259,6 +260,8 @@ jobs.dailyInZones('notice-digest', 7, 0, unitZones, (zone) => noticeDispatcher.r
 jobs.every('rate-limit-prune', 10 * 60 * 1000, () => pruneRateLimitBuckets(database));
 // Códigos vencidos do e-mail dos avisos.
 jobs.every('notice-contact-codes', 60 * 60 * 1000, () => deleteExpiredContactCodes(database, Date.now()));
+// Créditos do WhatsApp debitados por mensagem que não saiu.
+jobs.every('message-credit-refunds', 60 * 60 * 1000, () => refundUnsent(database));
 // Pessoa mestre (REI-842): sinal de documento parcial das linhas antigas, em lotes de 500 a cada 6 horas; sem linhas, não faz nada.
 const documentHints = new PersonDocumentHintBackfill(database, cpfIdentitySecret);
 jobs.every('person-document-hints', Number(process.env.LAW_PERSON_HINT_INTERVAL_MS ?? 6 * 60 * 60 * 1000), () => documentHints.run());

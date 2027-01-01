@@ -9,7 +9,7 @@ import { notificationErrors, NotificationService, NotificationWorkspaceNotFoundE
 import { isAllSpaces } from './space-scope.js';
 import { lawContext } from './permission-gate.js';
 import { SignatureService } from './signatures.js';
-import { affordableChannels, sendWithCredit } from './message-credits.js';
+import { canSendNow, sendWithCredit } from './message-credits.js';
 import { ChannelError, deliversNotices, MESSAGE_CHANNELS, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
 import { recordAudit } from './audit-log.js';
 
@@ -181,9 +181,9 @@ export async function recordDelivery(pool: Pool, scope: Scope, deliveryId: strin
  */
 export async function dispatchForUser(pool: Pool, input: DispatchInput): Promise<DispatchSummary> {
   const summary: DispatchSummary = { sent: 0, simulated: 0, failed: 0, skipped: 0 };
-  const { session } = input;
-  const channels = await affordableChannels(pool, session.tenant, input.adapters);
+  const channels = (Object.keys(input.adapters) as MessageChannel[]);
   if (!channels.length) return summary;
+  const { session } = input;
   const scope: Scope = { organizationId: session.tenant.organizationId, unitId: session.tenant.unitId,
     issuer: session.issuer, subject: session.subject, spaceId: input.spaceId };
   const preview = await new MessagePreviewService(pool, true).preview(session, input.role, input.spaceId, input.canConfirm);
@@ -198,6 +198,7 @@ export async function dispatchForUser(pool: Pool, input: DispatchInput): Promise
     for (const planned of planMessages([contact.channel], preview, day)) {
       // Simulated runs write nothing to the queue, so a later live run still delivers the same notice.
       if (adapter.simulated) { summary.simulated += 1; continue; }
+      if (!await canSendNow(pool, scope, adapter)) { summary.skipped += 1; continue; }
       const deliveryId = await claimDelivery(pool, scope, contact.channel, planned.key);
       if (!deliveryId) { summary.skipped += 1; continue; }
       let providerMessageId: string | null;

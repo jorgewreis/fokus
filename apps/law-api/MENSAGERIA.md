@@ -47,8 +47,10 @@ A relação aprovada também sai por este e-mail, com o PDF anexado, quando a li
 Um crédito vale uma mensagem. O Fokus Cloud concede (hoje, só cortesia da equipe, pela ficha da empresa) e o Law guarda o saldo de cada unidade (`message-credits.ts`, migração 126). Não há venda nem preço nesta etapa.
 
 - **Concessão:** `POST /internal/message-credits`, com a assinatura das demais rotas internas. O identificador vem do Cloud: repetir o envio não soma de novo. Lista vazia só consulta o saldo.
-- **Débito:** `sendWithCredit` debita um crédito da concessão mais antiga antes de enviar e o devolve se o envio falhar. A nova tentativa de uma entrega já debitada usa o mesmo crédito. Sem saldo, o canal sai da lista antes de a entrega ser reservada: nada falha, e o sino e o e-mail continuam. E-mail, Telegram e o modo simulado não gastam crédito.
+- **Débito:** `sendWithCredit` debita um crédito da concessão mais antiga antes de enviar e o devolve se o envio falhar. A nova tentativa de uma entrega já debitada usa o mesmo crédito. O saldo é conferido antes de cada entrega ser reservada: sem ele, o aviso é pulado, sem falha nem tentativa gasta, e o sino e o e-mail continuam. De hora em hora, `message-credit-refunds` devolve o crédito de entrega que falhou sem devolução ou ficou pelo meio. E-mail, Telegram e o modo simulado não gastam crédito.
 - **Consulta:** `GET /unit/message-credits` (`subscription.read`) traz o saldo e o extrato de 90 dias, por dia e nunca por pessoa. O cartão aparece em Sistema, Assinatura, só para a unidade que já recebeu crédito.
+
+A devolução só cobre a recusa na hora do envio. A falha que a Meta informa depois, por webhook, fica para a etapa do envio.
 
 O envio pelo WhatsApp continua desligado: faltam a conta na Meta, o modelo aprovado e o cadastro do celular por cada pessoa.
 

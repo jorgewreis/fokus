@@ -8,7 +8,7 @@ import { retryingDeadlock } from './deadlock-retry.js';
 import { INTERNAL_NONCE_PATTERN, mysqlInternalNonceRegistry, type InternalNonceRegistry } from './internal-request-nonce.js';
 import { lawContext } from './permission-gate.js';
 import { PROJECTION_MAX_SKEW_MS } from './unit-projection.js';
-import { addCivilDays, unitTimeZones, zonedDay } from './unit-time-zone.js';
+import { addCivilDays, unitTimeZones, zonedDay, zonedDayStart } from './unit-time-zone.js';
 
 /**
  * Créditos pré-pagos dos canais pagos (Jorge, 01/01/2027). O Fokus Cloud vende ou concede; o Law guarda o saldo da unidade, debita um
@@ -17,7 +17,6 @@ import { addCivilDays, unitTimeZones, zonedDay } from './unit-time-zone.js';
 const PAID_CHANNELS: ReadonlySet<MessageChannel> = new Set(['whatsapp']);
 
 type Unit = Pick<TenantContext, 'organizationId' | 'unitId'>;
-type Adapters = Partial<Record<MessageChannel, ChannelAdapter>>;
 
 async function inTransaction<T>(pool: Pool, work: (connection: PoolConnection) => Promise<T>): Promise<T> {
   return retryingDeadlock(async () => {
@@ -31,14 +30,16 @@ async function inTransaction<T>(pool: Pool, work: (connection: PoolConnection) =
   });
 }
 
-/** Canais que a unidade pode usar agora: os gratuitos e, com saldo, os pagos. A simulação não gasta crédito. */
-export async function affordableChannels(pool: Pick<Pool, 'execute'>, unit: Unit, adapters: Adapters): Promise<MessageChannel[]> {
-  const channels = Object.keys(adapters) as MessageChannel[];
-  const charged = channels.filter((channel) => PAID_CHANNELS.has(channel) && !adapters[channel]?.simulated);
-  if (!charged.length) return channels;
+/**
+ * O canal pode mandar um aviso agora: aceita aviso iniciado pelo sistema e, se for pago, a unidade tem saldo. Perguntado antes de reservar cada
+ * entrega, para a falta de saldo não virar falha nem gastar tentativa. A simulação não gasta crédito.
+ */
+export async function canSendNow(pool: Pick<Pool, 'execute'>, unit: Unit, adapter: ChannelAdapter): Promise<boolean> {
+  if (adapter.noticeReady === false) return false;
+  if (adapter.simulated || !PAID_CHANNELS.has(adapter.channel)) return true;
   const [rows] = await pool.execute<RowDataPacket[]>('SELECT 1 FROM law_message_credit_grants WHERE organization_id = ? AND unit_id = ? AND remaining > 0 LIMIT 1',
     [unit.organizationId, unit.unitId]);
-  return rows.length ? channels : channels.filter((channel) => !charged.includes(channel));
+  return rows.length > 0;
 }
 
 /** Debita um crédito, da concessão mais antiga. A nova tentativa de uma entrega já debitada usa o mesmo crédito. */
@@ -81,10 +82,23 @@ export async function sendWithCredit<T>(pool: Pool, unit: Unit, channel: Message
   try {
     return await send();
   } catch (error) {
-    // Se a devolução falhar, vale o motivo do envio: a próxima tentativa da mesma entrega usa o crédito já debitado.
+    // Se a devolução falhar, vale o motivo do envio: refundUnsent a refaz depois.
     await refund(pool, unit, deliveryId).catch(() => undefined);
     throw error;
   }
+}
+
+/** Depois disto, a entrega reservada que não terminou não será mais tentada. */
+const ABANDONED_HOURS = 24;
+
+/** Devolve, de hora em hora, o crédito de entrega que falhou sem devolução ou que ficou pelo meio, como numa queda do servidor. */
+export async function refundUnsent(pool: Pool): Promise<number> {
+  const [rows] = await pool.execute<Array<RowDataPacket & { organizationId: string; unitId: string; deliveryId: string }>>(`SELECT spent.organization_id AS organizationId, spent.unit_id AS unitId, spent.delivery_id AS deliveryId
+    FROM law_message_credit_uses AS spent JOIN law_message_deliveries AS delivery ON delivery.delivery_id = spent.delivery_id
+    WHERE spent.refunded_at IS NULL AND (delivery.status = 'failed' OR (delivery.status = 'queued' AND delivery.claimed_at < CURRENT_TIMESTAMP(3) - INTERVAL ${ABANDONED_HOURS} HOUR))
+    ORDER BY spent.use_id LIMIT 500`);
+  for (const row of rows) await refund(pool, row, row.deliveryId);
+  return rows.length;
 }
 
 const STATEMENT_DAYS = 90;
@@ -99,7 +113,8 @@ async function totals(pool: Pick<Pool, 'execute'>, unit: Unit): Promise<Totals> 
 
 /** Saldo e extrato dos últimos 90 dias: cada concessão e, por dia da unidade, quantas mensagens saíram. Nunca por pessoa. */
 export async function readMessageCredits(pool: Pool, unit: Unit, zone: string, now = new Date()): Promise<Omit<LawMessageCredits, 'sending'>> {
-  const since = new Date(now.getTime() - STATEMENT_DAYS * 24 * HOUR_MS);
+  const today = zonedDay(now, zone);
+  const since = zonedDayStart(addCivilDays(today, 1 - STATEMENT_DAYS), zone);
   const [sums, [grants], [hours]] = await Promise.all([
     totals(pool, unit),
     pool.execute<Array<RowDataPacket & { amount: number; origin: 'courtesy'; grantedAt: Date }>>(`SELECT granted AS amount, origin, granted_at AS grantedAt FROM law_message_credit_grants
@@ -112,7 +127,7 @@ export async function readMessageCredits(pool: Pool, unit: Unit, zone: string, n
     const day = zonedDay(new Date(Number(row.hour) * HOUR_MS), zone);
     used.set(day, (used.get(day) ?? 0) + Number(row.amount));
   }
-  const last30 = addCivilDays(zonedDay(now, zone), -29);
+  const last30 = addCivilDays(today, -29);
   const entries = [
     ...grants.map((row) => ({ day: zonedDay(row.grantedAt, zone), kind: row.origin, amount: Number(row.amount) })),
     ...[...used].map(([day, amount]) => ({ day, kind: 'use' as const, amount })),

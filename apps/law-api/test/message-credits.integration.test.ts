@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AuthorizationService } from '../src/authorization.js';
 import { ChannelError, type ChannelAdapter } from '../src/channels.js';
 import { createLawDatabase } from '../src/database.js';
-import { affordableChannels, readMessageCredits, sendWithCredit } from '../src/message-credits.js';
+import { canSendNow, readMessageCredits, refundUnsent, sendWithCredit } from '../src/message-credits.js';
 import { NoticeDispatcher, NoticeService } from '../src/system-notices.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
@@ -83,9 +83,8 @@ integration('créditos do WhatsApp no MySQL isolado (Jorge, 01/01/2027)', { time
   it('o saldo é de cada unidade, e só o canal pago depende dele', async () => {
     const email: ChannelAdapter = { ...whatsapp, channel: 'email' };
     await give(3, new Date(), other);
-    expect(await affordableChannels(pool, unit, { email, whatsapp })).toEqual(['email']);
-    expect(await affordableChannels(pool, other, { email, whatsapp })).toEqual(['email', 'whatsapp']);
-    expect(await affordableChannels(pool, unit, { whatsapp: { ...whatsapp, simulated: true } })).toEqual(['whatsapp']);
+    expect(await Promise.all([email, whatsapp, { ...whatsapp, simulated: true }].map((adapter) => canSendNow(pool, unit, adapter)))).toEqual([true, false, true]);
+    expect(await Promise.all([whatsapp, { ...whatsapp, noticeReady: false }].map((adapter) => canSendNow(pool, other, adapter)))).toEqual([true, false]);
     await expect(send(randomUUID())).rejects.toMatchObject({ code: 'no_credit' });
     await sendWithCredit(pool, unit, 'email', randomUUID(), () => email.send({ to: 'x', text: 'y' }));
     expect(await balance(other)).toBe(3);
@@ -103,10 +102,24 @@ integration('créditos do WhatsApp no MySQL isolado (Jorge, 01/01/2027)', { time
     const [[row]] = await pool.execute<Array<RowDataPacket & { zone: string }>>(`SELECT time_zone AS zone FROM law_units WHERE organization_id = 'synthetic-org' AND unit_id = 'synthetic-unit'`);
     const run = () => new NoticeDispatcher(pool, authorization, { whatsapp }).runDigest(row!.zone);
     const deliveries = async () => (await pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_message_deliveries WHERE channel = 'whatsapp' AND subject = 'server-synthetic'`))[0].length;
-    expect(await run()).toEqual({ sent: 0, simulated: 0, failed: 0, skipped: 0 });
+    expect(await run()).toEqual({ sent: 0, simulated: 0, failed: 0, skipped: 1 });
     expect(await deliveries()).toBe(0);
     await give(1);
     expect(await run()).toMatchObject({ sent: 1, failed: 0 });
     expect([sent, await balance()]).toEqual([['5573900000000'], 0]);
+  });
+
+  it('devolve o crédito da entrega que falhou sem devolução ou ficou pelo meio, e só dela', async () => {
+    await give(4);
+    const states: Array<[string, string]> = [['failed', 'CURRENT_TIMESTAMP(3)'], ['queued', 'CURRENT_TIMESTAMP(3) - INTERVAL 25 HOUR'], ['queued', 'CURRENT_TIMESTAMP(3)'], ['sent', 'CURRENT_TIMESTAMP(3) - INTERVAL 25 HOUR']];
+    for (const [index, [status, claimed]] of states.entries()) {
+      const delivery = randomUUID();
+      await pool.execute(`INSERT INTO law_message_deliveries (delivery_id, organization_id, unit_id, space_id, issuer, subject, channel, notification_key, status, claimed_at)
+        VALUES (?, 'synthetic-org', 'synthetic-unit', '', 'https://cloud.synthetic.test', 'server-synthetic', 'whatsapp', ?, ?, ${claimed})`, [delivery, `credito-${index}`, status]);
+      await send(delivery);
+    }
+    expect(await balance()).toBe(0);
+    expect(await refundUnsent(pool)).toBe(2);
+    expect([await balance(), await refundUnsent(pool)]).toEqual([2, 0]);
   });
 });

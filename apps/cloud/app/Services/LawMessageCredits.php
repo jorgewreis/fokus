@@ -43,7 +43,13 @@ final class LawMessageCredits
             if ($created === 1) {
                 $this->audit->record($actor->id, 'backoffice.law_message_credits_granted', 'law_unit', $unit->id, $unit->company_id,
                     after: ['grant' => $id, 'amount' => $data['amount'], 'reason' => $data['reason']], request: $request);
+
+                return;
             }
+            // Mesmo pedido: só é repetição se pedir o mesmo. Mudado depois de uma resposta perdida, ele não vale como outra concessão.
+            $previous = DB::table('law_message_credit_grants')->where('request_id', $data['request_id'])->first();
+            abort_unless($previous !== null && $previous->law_unit_id === $unit->id && (int) $previous->amount === $data['amount'] && $previous->reason === $data['reason'], 409,
+                'A concessão anterior já tinha sido registrada. Confira a lista antes de conceder outra.');
         });
 
         return $this->forUnit($unit);

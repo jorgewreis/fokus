@@ -49,8 +49,13 @@ export function MessageCredits({ context, companyId, unit, canGrant }: { context
             if (context.signal.aborted) return;
             const status = (failure as { status?: number }).status;
             // Recusado pelo servidor: nada foi gravado, e o próximo pedido é outro.
-            if (status && status < 500 && status !== 408) requestId.current = null;
-            setNotice({ tone: 'danger', text: errorText(failure, 'Não houve confirmação. Tente de novo: o pedido não se repete.') });
+            const refused = status !== undefined && status < 500 && status !== 408;
+            if (refused) requestId.current = null;
+            if (status === 409) {
+                setUpdated(null);
+                retry();
+            }
+            setNotice({ tone: 'danger', text: refused ? errorText(failure, 'O servidor recusou a concessão.') : 'Não houve confirmação. Tente de novo sem mudar os campos: o pedido não se repete.' });
         } finally {
             if (!context.signal.aborted) setSaving(false);
         }
