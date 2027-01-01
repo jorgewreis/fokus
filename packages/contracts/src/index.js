@@ -341,6 +341,19 @@ export const lawJudicialActInputSchema = {
   }] } },
 };
 
+/** O andamento indica prisão (`arrest`) ou soltura (`release`) que a ficha não registra (01/01/2027). */
+export const LAW_CUSTODY_SIGNALS = Object.freeze(['arrest', 'release']);
+export const LAW_CUSTODY_SIGNAL_LABELS = Object.freeze({ arrest: 'Prisão sem registro', release: 'Soltura sem registro' });
+export const lawCustodySignalReviewSchema = {
+  type: 'object', additionalProperties: false, required: ['kind', 'key'],
+  properties: { kind: { type: 'string', enum: LAW_CUSTODY_SIGNALS }, key: { type: 'string', minLength: 1, maxLength: 64 } },
+};
+const lawCustodySignalSchema = {
+  type: 'object', additionalProperties: false, required: ['kind', 'on', 'act', 'key', 'detained', 'inherited', 'releasedOn'],
+  properties: { kind: { type: 'string', enum: LAW_CUSTODY_SIGNALS }, on: { type: 'string', format: 'date' }, act: { type: 'string' }, key: { type: 'string' }, detained: { type: 'integer', minimum: 0 },
+    inherited: { type: 'boolean' }, releasedOn: { type: ['string', 'null'], format: 'date' } },
+};
+
 /** Processos parados: faixa do alerta, da mais branda à mais grave. */
 export const LAW_IDLE_LEVELS = Object.freeze(['attention', 'near', 'over', 'official']);
 /** Filtro do Acervo. `attention`, `over` e `official` somam as faixas mais graves; `near` é só a faixa perto do limite. */
@@ -621,6 +634,7 @@ export const lawProcessListItemSchema = {
     }] },
     idle: lawProcessIdleSchema,
     prescription: { anyOf: [{ type: 'null' }, lawProcessPrescriptionSchema] },
+    custodySignal: { anyOf: [{ type: 'null' }, lawCustodySignalSchema] },
     subjects: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 1, maxLength: 255 } },
     className: { type: ['string', 'null'], minLength: 1, maxLength: 255 },
     confidentialityLevel: { type: 'integer', enum: LAW_PROCESS_CONFIDENTIALITY_LEVELS },
@@ -667,6 +681,9 @@ export const lawProcessSummarySchema = {
     /** Prescrição: cada processo conta uma vez, pela imputação em pior situação. */
     prescription: { type: 'object', additionalProperties: false, required: LAW_PRESCRIPTION_FILTERS,
       properties: Object.fromEntries(LAW_PRESCRIPTION_FILTERS.map((level) => [level, { type: 'integer', minimum: 0 }])) },
+    /** Andamentos de prisão e de soltura que a ficha não registra. */
+    custodySignals: { type: 'object', additionalProperties: false, required: LAW_CUSTODY_SIGNALS,
+      properties: Object.fromEntries(LAW_CUSTODY_SIGNALS.map((kind) => [kind, { type: 'integer', minimum: 0 }])) },
     generatedAt: { type: 'string', format: 'date-time' },
   },
 };
@@ -2824,14 +2841,14 @@ export function lawProfileMayHold(baseRole, permission) {
  * Central de avisos (REI-840). Avisos do sistema vêm de eventos de domínio (`emit` na API); `tasks` reúne os avisos de
  * tarefas, que já existiam e são calculados a partir do trabalho. O sino do shell lê os dois.
  */
-export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'control_report', 'access_lifecycle', 'test', 'prescription', 'idle_process', 'suggestion', 'beta_reminder']);
+export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'control_report', 'access_lifecycle', 'test', 'prescription', 'idle_process', 'custody_signal', 'suggestion', 'beta_reminder']);
 export const LAW_NOTICE_PREFERENCE_TYPES = Object.freeze([...LAW_SYSTEM_NOTICE_TYPES, 'tasks']);
 export const LAW_PLATFORM_NOTICE_KINDS = Object.freeze(['manutencao', 'instabilidade', 'comunicado']);
 export const LAW_NOTICE_CHANNELS = Object.freeze(['email', 'telegram', 'whatsapp']);
 export const LAW_NOTICE_FREQUENCIES = Object.freeze(['immediate', 'digest', 'off']);
 export const LAW_NOTICE_TYPE_LABELS = Object.freeze({
   invite: 'Convites para a unidade', permission_changed: 'Mudanças nos seus perfis e permissões', deadline_adjusted: 'Prazos ajustados pelo calendário',
-  calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal', control_report: 'Relações à espera de conferência', prescription: 'Risco de prescrição e mudanças na lei penal', idle_process: 'Processos parados',
+  calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal', control_report: 'Relações à espera de conferência', prescription: 'Risco de prescrição e mudanças na lei penal', idle_process: 'Processos parados', custody_signal: 'Prisão ou soltura sem registro',
   access_lifecycle: 'Validade do acesso e sessões', test: 'Aviso de teste', tasks: 'Avisos de tarefas',
   suggestion: 'Andamento das suas sugestões', beta_reminder: 'Lembretes do período beta',
 });

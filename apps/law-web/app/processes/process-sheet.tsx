@@ -26,6 +26,7 @@ import { codeLabel, type NamedCode } from './metadata-model';
 
 // Chega depois da ficha, com os próprios estilos: não pesa no CSS inicial da página do processo.
 const PrescriptionRow = dynamic(() => import('./prescription-row').then((row) => row.PrescriptionRow), { ssr: false });
+const CustodySignalRow = dynamic(() => import('./custody-signal-row').then((row) => row.CustodySignalRow), { ssr: false });
 const IdleRow = dynamic(() => import('./idle-row').then((row) => row.IdleRow), { ssr: false });
 
 type Field = 'level' | 'situation' | 'class' | 'subjects' | 'priorities' | 'competence' | 'recess';
@@ -85,12 +86,13 @@ function Chip({ children, onRemove, removeLabel, note }: { children: ReactNode; 
  * O lápis aparece ao passar o mouse pela linha; os textos de ajuda só aparecem durante a edição.
  */
 export function ProcessSheet({
-  item, canCreate, onMetadataSaved, onSituationSaved,
+  item, canCreate, onMetadataSaved, onSituationSaved, onOpenPeople,
 }: {
   item: LawProcessListItem;
   canCreate: boolean;
   onMetadataSaved: (process: LawProcess) => void;
   onSituationSaved: (situation: ManualSituation | null) => void;
+  onOpenPeople: () => void;
 }) {
   const [editing, setEditing] = useState<Field | null>(null);
   const [saving, setSaving] = useState(false);
@@ -422,6 +424,7 @@ export function ProcessSheet({
         {showsRecess && row('recess')}
         {readOnly('Setor ativo', item.sector?.name ?? <span className="pd-empty">Não informado</span>)}
         {row('situation')}
+        <CustodySignalRow item={item} canEdit={canCreate} onOpenPeople={onOpenPeople} />
         <PrescriptionRow item={item} />
         <IdleRow item={item} canEdit={editable && editing === null} pencil={<PencilIcon />} />
       </dl>

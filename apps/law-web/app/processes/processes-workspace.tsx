@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Checkbox, DataTable, Icon, LoadingState, PageShell, StateCard } from '@fokus/ui';
-import { LAW_IDLE_LIST_FILTERS, LAW_LEGAL_PRIORITY_CODES, LAW_PRESCRIPTION_FILTERS, LAW_PROCESS_UNIT_SITUATIONS, type LawAlertLimitsView, type LawIdleListFilter, type LawLegalPriorityCode, type LawPrescriptionFilter, type LawProcess, type LawProcessList, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
+import { LAW_CUSTODY_SIGNAL_LABELS, LAW_CUSTODY_SIGNALS, LAW_IDLE_LIST_FILTERS, LAW_LEGAL_PRIORITY_CODES, LAW_PRESCRIPTION_FILTERS, LAW_PROCESS_UNIT_SITUATIONS, type LawAlertLimitsView, type LawCustodySignalKind, type LawIdleListFilter, type LawLegalPriorityCode, type LawPrescriptionFilter, type LawProcess, type LawProcessList, type LawProcessListItem, type LawProcessSummary } from '@fokus/contracts';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useSoughtText } from '../sought-text';
@@ -28,6 +28,7 @@ import {
 } from './sector-origin';
 import { DoubleTag } from './double-tag';
 import { idleFilterLabels, idleOrigin, idleTag, idleText, waitingText } from './idle-model';
+import { custodySignalText } from './custody-signal-model';
 import { PRESCRIPTION_FILTER_LABELS, prescriptionTag, prescriptionTip } from './prescription-model';
 import { FilterSelect, type AcervoFilter } from './filter-select';
 import './processes-workspace.css';
@@ -134,6 +135,8 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   const prescriptionFilter = (LAW_PRESCRIPTION_FILTERS as readonly string[]).includes(prescriptionParam ?? '') ? prescriptionParam as LawPrescriptionFilter : null;
   const idleParam = params.get('parado');
   const idleFilter = (LAW_IDLE_LIST_FILTERS as readonly string[]).includes(idleParam ?? '') ? idleParam as LawIdleListFilter : null;
+  const custodyParam = params.get('prisao');
+  const custodyFilter = (LAW_CUSTODY_SIGNALS as readonly string[]).includes(custodyParam ?? '') ? custodyParam as LawCustodySignalKind : null;
   // Origem da movimentação de setor (REI-860).
   const sectorOriginParam = params.get('origemSetor');
   const sectorOriginFilter = isSectorOriginFilter(sectorOriginParam) ? sectorOriginParam : null;
@@ -141,6 +144,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   // Deep-link REI-673: URL `cnj` é a fonte; selectedCnj cobre o clique antes do router atualizar.
   const [selectedCnj, setSelectedCnj] = useState<string | null>(() => deepCnj);
   const [urlCnj, setUrlCnj] = useState(deepCnj);
+  const [lastOpen, setLastOpen] = useState<LawProcessListItem | null>(null);
   const [panelPatch, setPanelPatch] = useState<PanelPatch | null>(null);
   // Seleção em lote (REI-852): só processos com novidade; um POST /consultations/seen por CNJ.
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
@@ -161,6 +165,7 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
   if (sectorOriginFilter) search.set('sectorOrigin', sectorOriginFilter);
   if (idleFilter) search.set('idle', idleFilter);
   if (prescriptionFilter) search.set('prescription', prescriptionFilter);
+  if (custodyFilter) search.set('custody', custodyFilter);
   // A página vale para o texto com que foi pedida: outra busca começa na primeira.
   const askedPage = query.trim() === soughtText.trim() ? pageParam ?? 1 : 1;
   if (askedPage > 1) search.set('page', String(askedPage));
@@ -237,20 +242,27 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     setPanelPatch(null);
   }
 
+  const listedOpen = view.status === 'ready' && selectedCnj
+    ? view.items.find((item) => item.cnj === selectedCnj) ?? null
+    : null;
+  // O processo aberto que sai da lista (a prisão foi registrada e o filtro é "sem registro") continua aberto, relido à parte.
+  if (listedOpen && listedOpen !== lastOpen) setLastOpen(listedOpen);
+  const keptOpen = !listedOpen && lastOpen?.cnj === selectedCnj ? lastOpen : null;
+  const alone = useQuery({ ...lawQuery<LawProcessList>(`/processes?${new URLSearchParams({ q: keptOpen?.cnj ?? '', limit: '1' })}`), enabled: keptOpen !== null && view.status === 'ready' });
   // Se o CNJ da URL/seleção não está na página atual, busca por ele (ajuste de estado no render).
   if (
     selectedCnj
     && view.status === 'ready'
-    && !view.items.some((item) => item.cnj === selectedCnj)
+    && !listedOpen
+    && !keptOpen
     && query.trim() !== selectedCnj
   ) {
     setQuery(selectedCnj);
   }
 
-  const listedOpen = view.status === 'ready' && selectedCnj
-    ? view.items.find((item) => item.cnj === selectedCnj) ?? null
-    : null;
-  const open = listedOpen ? applyPanelPatch(listedOpen, panelPatch) : null;
+  // A releitura sem o processo quer dizer que o perfil não o alcança mais: a ficha fecha.
+  const shownOpen = listedOpen ?? (alone.data && keptOpen ? alone.data.processes.find((item) => item.cnj === keptOpen.cnj) ?? null : keptOpen);
+  const open = shownOpen ? applyPanelPatch(shownOpen, panelPatch) : null;
 
   function writeParams(changes: Record<string, string | null>) {
     const next = new URLSearchParams(params.toString());
@@ -272,10 +284,10 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
     panel.current?.focus({ preventScroll: true });
     panel.current?.scrollIntoView({ block: 'start' });
   }
-  const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter || newsFilter || restrictedFilter || situationOk || sectorOriginFilter || idleFilter || prescriptionFilter);
+  const filtering = Boolean(query.trim() || sectorFilter || classFilter || priorityFilter || newsFilter || restrictedFilter || situationOk || sectorOriginFilter || idleFilter || prescriptionFilter || custodyFilter);
   function clearFilters() {
     setQuery('');
-    writeParams({ q: null, setor: null, classe: null, prioridade: null, cnj: null, novidade: null, restritos: null, situacao: null, origemSetor: null, parado: null, prescricao: null });
+    writeParams({ q: null, setor: null, classe: null, prioridade: null, cnj: null, novidade: null, restritos: null, situacao: null, origemSetor: null, parado: null, prescricao: null, prisao: null });
   }
 
   const named = (names: readonly string[]) => names.map((name) => ({ value: name, label: name }));
@@ -288,6 +300,8 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
       options: LAW_IDLE_LIST_FILTERS.filter((level) => level !== 'forgotten' || readsExpeditions || idleFilter === 'forgotten').map((level) => ({ value: level, label: idleLabels[level] })) },
     { param: 'prescricao', label: 'Prescrição', by: 'prescrição', all: 'Com ou sem risco de prescrição', value: prescriptionFilter,
       options: LAW_PRESCRIPTION_FILTERS.map((level) => ({ value: level, label: PRESCRIPTION_FILTER_LABELS[level] })) },
+    { param: 'prisao', label: 'Prisão', by: 'prisão sem registro', all: 'Com ou sem prisão a conferir', value: custodyFilter,
+      options: LAW_CUSTODY_SIGNALS.map((kind) => ({ value: kind, label: LAW_CUSTODY_SIGNAL_LABELS[kind] })) },
     { param: 'setor', label: 'Setor', by: 'setor', all: 'Todos os setores', value: sectorFilter, options: targets.map(({ id, name }) => ({ value: id, label: name })) },
     { param: 'origemSetor', label: 'Origem do setor', by: 'origem do setor', all: 'Todas as origens do setor', value: sectorOriginFilter,
       options: SECTOR_MOVE_ORIGINS.map((origin) => ({ value: origin, label: sectorOriginLabels[origin] })) },
@@ -439,10 +453,11 @@ function ProcessList({ canCreate }: { canCreate: boolean }) {
               ) : <span className="off-phone">—</span>) },
             { id: 'sectorOrigin', header: 'Origem do setor', className: 'processes-cell-extra', cell: (item) => sectorOriginColumnLabel(item.sector?.origin) },
             { id: 'subjects', header: 'Assuntos', className: 'processes-cell-subjects', cell: (item) => (item.subjects.length > 0 ? item.subjects.join(' · ') : <span className="off-phone">—</span>) },
-            { id: 'situation', header: 'Situação', className: 'processes-cell-situation', cell: (item) => (item.situation
+            { id: 'situation', header: 'Situação', className: 'processes-cell-situation', cell: (item) => <>{item.situation
               // No cartão do celular, a situação comum não aparece: só a exceção informa (Jorge, 31/12/2026).
               ? <span className={`processes-situation${item.situation.text === USUAL_SITUATION ? ' off-phone' : ''}`} data-paused={item.situation.text === 'Suspenso' || undefined}>{item.situation.text}</span>
-              : <><span className="off-phone">—</span><span className="processes-situation on-phone" data-none>Sem situação</span></>) },
+              : <><span className="off-phone">—</span><span className="processes-situation on-phone" data-none>Sem situação</span></>}
+              {item.custodySignal && <>{' '}<DoubleTag tone="late" fact={LAW_CUSTODY_SIGNAL_LABELS[item.custodySignal.kind]} mark={null} tip={custodySignalText(item.custodySignal)} /></>}</> },
             { id: 'prescription', header: 'Prescrição', className: 'processes-cell-prescription', cell: (item) => {
               const tag = prescriptionTag(item.prescription);
               if (!tag) return <span className="off-phone processes-idle">—</span>;

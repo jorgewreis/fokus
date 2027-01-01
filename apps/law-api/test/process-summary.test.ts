@@ -83,7 +83,8 @@ describe('painel de Gestão de Processos (REI-700)', () => {
     // Além dos processos, só os prazos dos alertas, a tabela de movimentos do CNJ, o fuso da unidade e as imputações.
     const listed = calls.filter((call) => call.sql.includes('FROM law_processes'));
     expect(listed).toHaveLength(1);
-    expect(calls.length).toBeLessThanOrEqual(5);
+    // Número fixo de consultas, e não uma por processo. A sexta lê as ligações, para o andamento do inquérito valer na ação penal.
+    expect(calls.length).toBeLessThanOrEqual(6);
     expect(listed[0]!.sql).not.toMatch(/LIMIT/);
     expect(listed[0]!.sql).toMatch(/law_process_inclusions/);
     expect(listed[0]!.values.slice(0, 4)).toEqual(['synthetic-org', 'synthetic-unit', 'server', 'server']);

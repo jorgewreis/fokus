@@ -46,6 +46,14 @@ export function ProcessDetailBody({
   useEffect(() => { if (tab) document.getElementById(`${base}-tab-${tab}`)?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [base, tab]);
   const show = (panel: ProcessPanel) => { setChosen(panel.id); setVisited((current) => new Set(current).add(panel.id)); };
 
+  // Quem abre a aba por dentro da ficha também leva o foco para ela.
+  const openPanel = (id: string) => {
+    const panel = panels.find((item) => item.id === id);
+    if (!panel) return;
+    show(panel);
+    document.getElementById(`${base}-tab-${id}`)?.focus();
+  };
+
   const move = (event: KeyboardEvent, index: number) => {
     const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (!step) return;
@@ -76,7 +84,7 @@ export function ProcessDetailBody({
               hidden={tab !== panel.id} className="pd-panel">
               {mounted && <panel.Component item={item} canCreate={canCreate} canRegisterPeople={canRegisterPeople}
                 canManageInclusions={canManageInclusions} onMetadataSaved={onMetadataSaved} onSituationSaved={onSituationSaved}
-                onCount={handlers[panel.id]!} />}
+                onCount={handlers[panel.id]!} onOpenPanel={openPanel} />}
             </div>
           );
         })}

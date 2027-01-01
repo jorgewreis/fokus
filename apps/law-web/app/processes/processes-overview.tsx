@@ -15,7 +15,7 @@ import { plural } from '../tasks/format';
 import { idleFilterLabels, pauseBreakdown } from './idle-model';
 import { PRESCRIPTION_FILTER_LABELS } from './prescription-model';
 import { insightOf, overviewOf, type Slice } from './processes-overview-model';
-import { acervoHrefForIdle, acervoHrefForKpi, acervoHrefForPrescription, type ProcessKpiKind } from './processes-kpi-links';
+import { acervoHrefForCustody, acervoHrefForIdle, acervoHrefForKpi, acervoHrefForPrescription, type ProcessKpiKind } from './processes-kpi-links';
 import './processes-overview.css';
 
 export function ProcessesOverview({ summary }: { summary: LawProcessSummary }) {
@@ -42,6 +42,7 @@ export function ProcessesOverview({ summary }: { summary: LawProcessSummary }) {
         ))}
       </div>
       <p className="analytics__insight processes-insight" role="status">{insightOf(overview)}</p>
+      {summary.custodySignals && <CustodyNote counts={summary.custodySignals} />}
       {summary.prescription && prescription !== 'none' && <PrescriptionCard counts={summary.prescription} index={4} />}
       {summary.idle && <IdleCard counts={summary.idle} pauses={summary.idlePauses} idleExpeditions={summary.idleExpeditions} total={overview.total} index={4} />}
       <div className="processes-charts">
@@ -83,6 +84,21 @@ function PrescriptionCard({ counts, index }: { counts: NonNullable<LawProcessSum
           {' e '}<Link href={acervoHrefForPrescription('suspended')}>{plural(counts.suspended, 'com prazo suspenso', 'com prazo suspenso')}</Link>. Processo sem imputação cadastrada não entra na conta.
         </p>
       </>}
+    </section>
+  );
+}
+
+/** Prisão ou soltura sem registro (01/01/2027): só aparece quando há o que conferir. */
+function CustodyNote({ counts }: { counts: NonNullable<LawProcessSummary['custodySignals']> }) {
+  const links = [
+    counts.arrest > 0 && { kind: 'arrest' as const, text: plural(counts.arrest, 'processo com prisão sem registro', 'processos com prisão sem registro') },
+    counts.release > 0 && { kind: 'release' as const, text: plural(counts.release, 'processo com soltura sem registro', 'processos com soltura sem registro') },
+  ].filter((link) => link !== false);
+  if (links.length === 0) return null;
+  return (
+    <section className="processes-card processes-idle-card law-glass" aria-labelledby="processes-custody-title">
+      <CardTitle id="processes-custody-title" title="Prisões a conferir" subtitle="O DataJud informa e a ficha não registra" />
+      <p className="processes-idle-card__note">{links.map(({ kind, text }, index) => <span key={kind}>{index > 0 && ' e '}<Link href={acervoHrefForCustody(kind)}>{text}</Link></span>)}. Processo sigiloso não é consultado no DataJud e não entra na conta.</p>
     </section>
   );
 }
