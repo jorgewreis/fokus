@@ -21,7 +21,7 @@ const RETURNS: Readonly<Record<string, string>> = {
 const money = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const credits = (value: number) => (value === 1 ? '1 crédito' : `${value.toLocaleString('pt-BR')} créditos`);
 const day = (instant: string) => formatInCourt(instant, { dateStyle: 'short' });
-const failureText = (failure: unknown) => (failure instanceof LawApiError && failure.code === 'cloud_refused' && failure.detail ? failure.detail
+const failureText = (failure: unknown) => (failure instanceof LawApiError && failure.status === 429 ? 'Muitos pedidos em pouco tempo. Espere um minuto e tente de novo.' : failure instanceof LawApiError && failure.code === 'cloud_refused' && failure.detail ? failure.detail
   : 'O Mercado Pago ou o Fokus Cloud não respondeu. Atualize a página e confira as compras antes de repetir.');
 
 /** Recarga avulsa, pacote mensal e devolução de créditos do WhatsApp (Jorge, 02/01/2027). Só o administrador da unidade vê e compra. */

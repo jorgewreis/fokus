@@ -30,7 +30,7 @@ describe('rotas do WhatsApp na unidade', () => {
         if (text.startsWith('DELETE FROM law_whatsapp_members')) chosen = chosen.filter((subject) => !args.slice(3).includes(subject));
         return [{ affectedRows: 1 }];
       }
-      if (text.includes('FROM law_user_unit_assignments AS a WHERE')) return [['USR1', 'USR2', 'USR3'].map((subject) => ({ subject, name: `Pessoa ${subject}`, connected: subject === 'USR2' ? 1 : 0, chosen: chosen.includes(subject) ? 1 : 0 }))];
+      if (text.includes('FROM law_user_unit_assignments AS a JOIN')) return [['USR1', 'USR2', 'USR3'].map((subject) => ({ subject, name: `Pessoa ${subject}`, connected: subject === 'USR2' ? 1 : 0, chosen: chosen.includes(subject) ? 1 : 0 }))];
       if (text.includes('FOR UPDATE')) return [[settings]];
       return [[{ address: '5573900002222', expiresAt: null, ...settings, allowed: options.allowed === false ? null : 1, balance: '12', ready: 1 }]];
     };

@@ -325,8 +325,10 @@ class LawCreditSaleTest extends TestCase
 
         $this->pack(200)->assertOk();
         DB::table('law_units')->where('id', $this->unitId)->update(['status' => 'inativo']);
-        // Fora do ar para o cliente, o pacote não continua sendo cobrado.
-        $this->law('sales')->assertNotFound();
+        // Inativada, a unidade não compra, mas ainda devolve e encerra; e o pacote termina sozinho.
+        $this->law('sales')->assertOk()->assertJsonPath('open', false)->assertJsonPath('pack.credits', 200);
+        $this->buy(200)->assertNotFound();
+        $this->pack(500)->assertNotFound();
         $this->artisan('law:send-message-credits')->assertSuccessful();
         $this->assertSame([64.70, 0], [$this->invoiceAmount, DB::table('law_message_credit_packs')->whereNull('ended_at')->count()]);
     }
@@ -435,6 +437,13 @@ class LawCreditSaleTest extends TestCase
         // A compra é de outra unidade da mesma empresa: não se devolve por aqui.
         $this->unit($this->companyId, '2ª Vara Sintética', 'vara-3');
         $this->law('refunds', ['unit_id' => 'vara-3', 'order_id' => $order])->assertNotFound();
+        // Ligação repetida no Cloud: não se sabe de quem é o dinheiro.
+        $twin = $this->unit($this->companyId, 'Cópia da 1ª Vara', 'vara-1');
+        $this->law('sales')->assertNotFound();
+        DB::table('law_units')->where('id', $twin)->delete();
+        config(['services.fokus_oidc.redirect_uri' => '']);
+        $this->buy(200)->assertStatus(422)->assertJsonPath('message', 'A compra de créditos ainda não está configurada neste ambiente.');
+        config(['services.fokus_oidc.redirect_uri' => 'https://law.test/auth/callback']);
         // Sem a assinatura do Law, nada responde.
         $this->postJson('/api/internal/law/message-credits/sales', $this->who())->assertUnauthorized();
         config(['services.law_api.credit_sales' => 'false']);

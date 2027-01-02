@@ -84,6 +84,7 @@ const RESOURCES: Record<string, string> = {
   law_user_unit_role: 'um acesso', law_user_identity_link: 'uma identidade', unit_policy: 'uma política da unidade', message_credits: 'os créditos do WhatsApp',
 };
 const FIELDS: Record<string, string> = {
+  enabled: 'Ligado', dailyLimit: 'Mensagens por pessoa em 24 horas', audience: 'Quem recebe', members: 'Pessoas escolhidas', credits: 'Créditos', refundResult: 'Resultado',
   publicName: 'Nome público', court: 'Tribunal', comarca: 'Comarca', division: 'Vara ou serventia', cnjOrganCode: 'Código do órgão no CNJ', address: 'Endereço', city: 'Cidade',
   contact: 'Contato institucional', email: 'E-mail institucional',
   dueAt: 'Prazo', title: 'Título', name: 'Nome', status: 'Situação', situation: 'Situação', description: 'Descrição', assigneeSubject: 'Responsável',
@@ -111,6 +112,8 @@ function readable(value: unknown): string {
   return text.length > 120 ? `${text.slice(0, 117)}...` : text;
 }
 
+const REFUND_RESULTS: Record<string, string> = { refunded: 'Valor devolvido', in_progress: 'Em andamento', nothing_left: 'Nada a devolver', unconfirmed: 'Sem confirmação' };
+
 function fieldValue(field: string, value: unknown): string {
   if (field === 'confidentialityLevel') {
     const level = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
@@ -121,6 +124,8 @@ function fieldValue(field: string, value: unknown): string {
   if (field === 'origin' && typeof value === 'string' && ORIGIN_LABELS[value]) return ORIGIN_LABELS[value]!;
   if (field === 'kind' && typeof value === 'string' && value in LAW_JUDICIAL_ACT_LABELS) return LAW_JUDICIAL_ACT_LABELS[value as keyof typeof LAW_JUDICIAL_ACT_LABELS];
   if (field === 'competence') return LAW_COMPETENCES.find((entry) => entry.code === value)?.label ?? readable(value);
+  if (field === 'audience') return value === 'chosen' ? 'Só as pessoas escolhidas' : 'Toda a equipe';
+  if (field === 'refundResult') return REFUND_RESULTS[String(value)] ?? readable(value);
   return readable(value);
 }
 

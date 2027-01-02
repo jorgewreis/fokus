@@ -1,6 +1,6 @@
 import { createHash, randomInt } from 'node:crypto';
 import type { LawSession } from '@fokus/auth';
-import { LAW_WHATSAPP_LINK_MINUTES, lawWhatsAppMembersSchema, lawWhatsAppSchema, lawWhatsAppSettingsInputSchema, type LawWhatsApp, type LawWhatsAppAudience, type LawWhatsAppMember, type LawWhatsAppSettings } from '@fokus/contracts';
+import { LAW_WHATSAPP_LINK_MINUTES, lawShortName, lawWhatsAppMembersSchema, lawWhatsAppSchema, lawWhatsAppSettingsInputSchema, type LawWhatsApp, type LawWhatsAppAudience, type LawWhatsAppMember, type LawWhatsAppSettings } from '@fokus/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { recordAudit } from './audit-log.js';
@@ -116,7 +116,13 @@ export async function receiveWhatsAppMessage(pool: Pool, sender: WhatsAppSender,
     await connection.beginTransaction();
     const [rows] = await connection.execute<Array<RowDataPacket & { organizationId: string; unitId: string; issuer: string; subject: string }>>(`SELECT organization_id AS organizationId, unit_id AS unitId, issuer, subject
       FROM law_whatsapp_links WHERE code_hash = ? AND expires_at_ms > ? FOR UPDATE`, [hashOf(code), now]);
-    const link = rows[0];
+    let link: (typeof rows)[number] | undefined = rows[0];
+    if (link) {
+      const scope = [link.organizationId, link.unitId, link.issuer, link.subject];
+      // A unidade pode ter mudado quem recebe depois do pedido: o número de quem ficou de fora não é guardado.
+      const [allowed] = await connection.execute<RowDataPacket[]>(`SELECT 1 FROM law_whatsapp_settings AS st WHERE st.organization_id = ? AND st.unit_id = ? AND st.enabled = TRUE AND ${WHATSAPP_ALLOWED_SQL}`, scope);
+      if (!allowed.length) { await connection.execute(`DELETE FROM law_whatsapp_links WHERE ${where}`, scope); link = undefined; }
+    }
     if (link) {
       const scope = [link.organizationId, link.unitId, link.issuer, link.subject];
       await connection.execute(`INSERT INTO law_message_contacts (organization_id, unit_id, issuer, subject, channel, address, provider_user_id, enabled, verified_at)
@@ -250,7 +256,8 @@ export class WhatsAppService {
         EXISTS (SELECT 1 FROM law_message_contacts AS c WHERE c.organization_id = a.organization_id AND c.unit_id = a.unit_id AND c.issuer = a.issuer AND c.subject = a.subject
           AND c.channel = '${CHANNEL}' AND c.enabled = TRUE AND c.verified_at IS NOT NULL) AS connected,
         EXISTS (SELECT 1 FROM law_whatsapp_members AS m WHERE m.organization_id = a.organization_id AND m.unit_id = a.unit_id AND m.issuer = a.issuer AND m.subject = a.subject) AS chosen
-      FROM law_user_unit_assignments AS a WHERE a.organization_id = ? AND a.unit_id = ? AND a.issuer = ? AND a.status = 'active' AND (a.access_ends_at_ms IS NULL OR a.access_ends_at_ms > ?)
+      FROM law_user_unit_assignments AS a JOIN law_user_unit_roles AS r ON r.organization_id = a.organization_id AND r.unit_id = a.unit_id AND r.issuer = a.issuer AND r.subject = a.subject AND r.status = 'active'
+      WHERE a.organization_id = ? AND a.unit_id = ? AND a.issuer = ? AND a.status = 'active' AND (a.access_ends_at_ms IS NULL OR a.access_ends_at_ms > ?)
       ORDER BY a.display_name IS NULL, a.display_name, a.subject`, [organizationId, unitId, session.issuer, this.now()]);
     return rows;
   }
@@ -272,6 +279,7 @@ export class WhatsAppService {
       // Conta de outra unidade ou que já saiu: a lista da tela está velha.
       if (wanted.some((subject) => !people.some((person) => person.subject === subject))) throw new LawHttpError(422, 'whatsapp_member_unknown');
       if (next.enabled && audience === 'chosen' && !wanted.length) throw new LawHttpError(422, 'whatsapp_members_required');
+      const namesOf = (subjects: string[]) => people.filter((person) => subjects.includes(person.subject)).map((person) => lawShortName(person.name) || 'Pessoa sem nome');
       const added = wanted.filter((subject) => !chosen.includes(subject));
       const removed = chosen.filter((subject) => !wanted.includes(subject));
       if (before.enabled !== next.enabled || before.dailyLimit !== next.dailyLimit || before.audience !== audience || added.length || removed.length) {
@@ -282,7 +290,7 @@ export class WhatsAppService {
         if (removed.length) await connection.execute(`DELETE FROM law_whatsapp_members WHERE organization_id = ? AND unit_id = ? AND issuer = ? AND subject IN (${removed.map(() => '?').join(', ')})`,
           [organizationId, unitId, session.issuer, ...removed]);
         await recordAudit(connection, session, { action: 'unit.policy.whatsapp_changed', resourceType: 'unit_policy', resourceId: CHANNEL, data: { added, removed },
-          before, after: { enabled: next.enabled, dailyLimit: next.dailyLimit, audience } });
+          before: { ...before, members: namesOf(chosen) }, after: { enabled: next.enabled, dailyLimit: next.dailyLimit, audience, members: namesOf(wanted) } });
       }
       await connection.commit();
     } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }

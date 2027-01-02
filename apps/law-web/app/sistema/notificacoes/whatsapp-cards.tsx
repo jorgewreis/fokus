@@ -94,7 +94,7 @@ export function WhatsAppCards() {
   );
 }
 
-type Settings = { enabled: boolean; dailyLimit: number; audience: LawWhatsAppAudience; members?: string[] };
+type Settings = { enabled: boolean; dailyLimit: number; audience?: LawWhatsAppAudience; members?: string[] };
 
 /** Quem gerencia liga o canal na unidade, define quantas mensagens cada pessoa pode receber por dia e quem recebe (Jorge, 02/01/2027). */
 function UnitCard({ unit, busy, onSave }: { unit: LawWhatsApp['unit']; busy: boolean; onSave: (settings: Settings) => void }) {
@@ -110,7 +110,7 @@ function UnitCard({ unit, busy, onSave }: { unit: LawWhatsApp['unit']; busy: boo
   const toggle = (subject: string) => { const next = new Set(chosen); if (!next.delete(subject)) next.add(subject); setPicked(next); };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    onSave({ enabled: true, dailyLimit: Number(limit), audience, ...(audience === 'chosen' && people.data ? { members: [...chosen] } : {}) });
+    onSave({ enabled: true, dailyLimit: Number(limit), audience, ...(audience === 'chosen' && picked ? { members: [...picked] } : {}) });
   };
   return (
     <section className="perm-card notice-contact" aria-labelledby="whatsapp-unit-title">
@@ -137,7 +137,7 @@ function UnitCard({ unit, busy, onSave }: { unit: LawWhatsApp['unit']; busy: boo
         ))}
         {audience === 'chosen' && <p>Quem ficar de fora continua com o sino e o e-mail. Quem entrar na equipe depois só recebe se você o incluir.</p>}
         <div className="permissions-form-actions">
-          {unit.enabled && <Button action="delete" isDisabled={busy} onClick={() => onSave({ enabled: false, dailyLimit: unit.dailyLimit, audience: saved })}>Desligar</Button>}
+          {unit.enabled && <Button action="delete" isDisabled={busy} onClick={() => onSave({ enabled: false, dailyLimit: unit.dailyLimit })}>Desligar</Button>}
           <Button action="confirm" type="submit" isDisabled={busy || empty || (unit.enabled && !changed)}>{unit.enabled ? 'Salvar' : 'Ligar o WhatsApp'}</Button>
         </div>
       </form>

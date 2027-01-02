@@ -92,7 +92,7 @@ final class LawCreditSales
         $pack = DB::table('law_message_credit_packs')->where('law_unit_id', $unit->id)->whereNull('ended_at')->first();
 
         return [
-            'open' => $this->open() && $subscription?->status === 'ativa', 'refund_days' => self::REFUND_DAYS, 'top_up_months' => self::TOP_UP_MONTHS, 'monthly_months' => self::MONTHLY_MONTHS,
+            'open' => $this->open() && $subscription?->status === 'ativa' && $unit->status === 'ativo', 'refund_days' => self::REFUND_DAYS, 'top_up_months' => self::TOP_UP_MONTHS, 'monthly_months' => self::MONTHLY_MONTHS,
             'sizes' => array_map(fn (int $credits): array => ['credits' => $credits, 'amount' => self::price($credits)], self::SIZES),
             'monthly_refusal' => $this->packRefusal($subscription),
             'pack' => $pack ? ['credits' => (int) $pack->credits, 'amount' => (float) $pack->amount] : null,
@@ -144,6 +144,8 @@ final class LawCreditSales
     {
         $this->assertOpen();
         abort_unless(in_array($credits, self::SIZES, true), 422, 'Escolha uma das quantidades oferecidas.');
+        // Sem o endereço do Law, quem paga voltaria a uma página que não existe.
+        abort_if(LawOrigin::url() === null, 422, 'A compra de créditos ainda não está configurada neste ambiente.');
         $companyId = $unit->company_id;
         $subscription = $this->subscription($companyId);
         abort_unless($subscription?->status === 'ativa', 422, 'A compra de créditos exige uma assinatura ativa do Fokus Law.');
@@ -163,7 +165,7 @@ final class LawCreditSales
             return $order->checkout_url;
         }
         $base = rtrim((string) config('app.url'), '/');
-        $return = (LawOrigin::url() ?? $base).'/sistema/assinatura';
+        $return = LawOrigin::url().'/sistema/assinatura';
         $payment = [
             'expires' => true, 'expiration_date_to' => Carbon::parse($order->created_at, 'UTC')->addDays(self::LINK_DAYS)->format('Y-m-d\TH:i:s.vP'),
             'external_reference' => $order->id,

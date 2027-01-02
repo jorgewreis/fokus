@@ -84,7 +84,7 @@ Route::post('/internal/law/datajud/search', [LawServiceDatajudController::class,
 // Compra de créditos do WhatsApp pelo Law. Os pedidos de todas as unidades chegam do mesmo servidor.
 Route::prefix('internal/law/message-credits')
     ->withoutMiddleware(RequireApiCsrfToken::class)
-    ->middleware([VerifyLawServiceSignature::class, 'throttle:120,1,law-service-credits'])
+    ->middleware([VerifyLawServiceSignature::class, 'throttle:law-service-credits'])
     ->group(function () {
         Route::post('/sales', [LawServiceCreditController::class, 'show']);
         Route::post('/orders', [LawServiceCreditController::class, 'buy']);

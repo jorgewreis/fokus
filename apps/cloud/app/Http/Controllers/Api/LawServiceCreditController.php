@@ -23,7 +23,7 @@ class LawServiceCreditController extends Controller
 
     public function show(Request $request, LawCreditSales $sales): JsonResponse
     {
-        [$unit] = $this->authorized($request->validate(self::PERSON_AND_UNIT));
+        [$unit] = $this->authorized($request->validate(self::PERSON_AND_UNIT), closing: true);
 
         return response()->json($sales->forUnit($unit));
     }
@@ -39,7 +39,7 @@ class LawServiceCreditController extends Controller
     public function pack(Request $request, LawCreditSales $sales): JsonResponse
     {
         $data = $request->validate([...self::PERSON_AND_UNIT, 'credits' => ['present', 'nullable', 'integer']]);
-        [$unit, $user] = $this->authorized($data);
+        [$unit, $user] = $this->authorized($data, closing: $data['credits'] === null);
         $confirmed = $sales->choosePack($unit, $data['credits'] === null ? null : (int) $data['credits'], $user, $request);
 
         return response()->json(['confirmed' => $confirmed, 'sales' => $sales->forUnit($unit)]);
@@ -48,7 +48,7 @@ class LawServiceCreditController extends Controller
     public function refund(Request $request, LawCreditSales $sales): JsonResponse
     {
         $data = $request->validate([...self::PERSON_AND_UNIT, 'order_id' => ['required', 'string', 'regex:/^LCO-[0-9A-HJKMNP-TV-Z]{26}$/']]);
-        [$unit, $user] = $this->authorized($data);
+        [$unit, $user] = $this->authorized($data, closing: true);
         $order = $sales->refund($unit, $data['order_id'], $user, $request);
 
         return response()->json([
@@ -60,10 +60,18 @@ class LawServiceCreditController extends Controller
         ]);
     }
 
-    /** @return array{0: object, 1: object} A unidade e a pessoa. */
-    private function authorized(array $data): array
+    /**
+     * Quem devolve uma compra ou encerra o pacote também pode fazê-lo com a unidade já inativada.
+     *
+     * @return array{0: object, 1: object} A unidade e a pessoa.
+     */
+    private function authorized(array $data, bool $closing = false): array
     {
-        $unit = DB::table('law_units')->where('law_organization_id', $data['organization_id'])->where('law_unit_id', $data['unit_id'])->where('status', 'ativo')->first();
+        $units = DB::table('law_units')->where('law_organization_id', $data['organization_id'])->where('law_unit_id', $data['unit_id'])->get();
+        $active = $units->where('status', 'ativo');
+        $known = $active->isEmpty() && $closing ? $units : $active;
+        // Duas unidades do Cloud com a mesma ligação: não dá para saber de quem é o dinheiro.
+        $unit = $known->count() === 1 ? $known->first() : null;
         abort_unless($unit, 404, 'Unidade não encontrada no Fokus Cloud.');
         $user = DB::table('company_memberships as membership')->join('users', 'users.id', '=', 'membership.user_id')->join('roles', 'roles.id', '=', 'membership.role_id')
             ->join('companies as company', 'company.id', '=', 'membership.company_id')
