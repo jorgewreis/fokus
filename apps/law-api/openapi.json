@@ -51695,6 +51695,7 @@
                     "sending",
                     "balance",
                     "granted",
+                    "nextExpiry",
                     "usedLast30Days",
                     "entries"
                   ],
@@ -51713,6 +51714,27 @@
                     "usedLast30Days": {
                       "type": "integer",
                       "minimum": 0
+                    },
+                    "nextExpiry": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "day",
+                        "amount"
+                      ],
+                      "properties": {
+                        "day": {
+                          "type": "string",
+                          "format": "date"
+                        },
+                        "amount": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
                     },
                     "entries": {
                       "type": "array",
@@ -51733,7 +51755,11 @@
                             "type": "string",
                             "enum": [
                               "courtesy",
-                              "use"
+                              "top_up",
+                              "monthly",
+                              "use",
+                              "expired",
+                              "refund"
                             ]
                           },
                           "amount": {

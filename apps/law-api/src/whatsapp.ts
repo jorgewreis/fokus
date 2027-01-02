@@ -8,7 +8,7 @@ import { AuthorizationDeniedError, hasLawPermission, type AuthorizationService, 
 import { deliversNotices, readMessagingConfig, WHATSAPP_API, type MessagingConfig } from './channels.js';
 import { emit } from './domain-events.js';
 import { LawHttpError } from './http-errors.js';
-import { WHATSAPP_READY_SQL } from './message-credits.js';
+import { LIVE_CREDIT_SQL, WHATSAPP_READY_SQL } from './message-credits.js';
 import { maskAddress } from './messages.js';
 import { lawContext } from './permission-gate.js';
 import { MysqlFixedWindowLimiter, type RateLimiter } from './rate-limit.js';
@@ -191,7 +191,7 @@ export class WhatsAppService {
         (SELECT expires_at_ms FROM law_whatsapp_links WHERE ${where} AND expires_at_ms > ?) AS expiresAt,
         (SELECT enabled FROM law_whatsapp_settings WHERE organization_id = ? AND unit_id = ?) AS enabled,
         (SELECT daily_limit FROM law_whatsapp_settings WHERE organization_id = ? AND unit_id = ?) AS dailyLimit,
-        (SELECT SUM(remaining) FROM law_message_credit_grants WHERE organization_id = ? AND unit_id = ?) AS balance,
+        (SELECT SUM(remaining) FROM law_message_credit_grants WHERE organization_id = ? AND unit_id = ? AND ${LIVE_CREDIT_SQL}) AS balance,
         ${WHATSAPP_READY_SQL} AS ready`, [...scope, ...scope, this.now(), ...unit, ...unit, ...unit]);
     const row = rows[0]!;
     return {
@@ -288,9 +288,9 @@ export function registerWhatsAppRoutes(app: FastifyInstance, pool: Pool, messagi
 /** Avisa quem gerencia o canal quando resta um quinto da última concessão e quando o saldo acaba. Uma vez por concessão e situação. */
 export async function noticeLowCredits(pool: Pool, authorization: Pick<AuthorizationService, 'resolve'>): Promise<number> {
   const [units] = await pool.execute<Array<RowDataPacket & Unit & { balance: string; lastGrant: string; lastAmount: number }>>(`SELECT st.organization_id AS organizationId, st.unit_id AS unitId,
-      (SELECT SUM(remaining) FROM law_message_credit_grants AS g WHERE g.organization_id = st.organization_id AND g.unit_id = st.unit_id) AS balance, latest.grant_id AS lastGrant, latest.granted AS lastAmount
+      (SELECT SUM(remaining) FROM law_message_credit_grants AS g WHERE g.organization_id = st.organization_id AND g.unit_id = st.unit_id AND ${LIVE_CREDIT_SQL}) AS balance, latest.grant_id AS lastGrant, latest.granted AS lastAmount
     FROM law_whatsapp_settings AS st JOIN law_message_credit_grants AS latest ON latest.organization_id = st.organization_id AND latest.unit_id = st.unit_id
-      AND latest.grant_id = (SELECT newest.grant_id FROM law_message_credit_grants AS newest WHERE newest.organization_id = st.organization_id AND newest.unit_id = st.unit_id ORDER BY newest.granted_at DESC, newest.grant_id DESC LIMIT 1)
+      AND latest.grant_id = (SELECT newest.grant_id FROM law_message_credit_grants AS newest WHERE newest.organization_id = st.organization_id AND newest.unit_id = st.unit_id AND newest.revoked_at IS NULL ORDER BY newest.granted_at DESC, newest.grant_id DESC LIMIT 1)
     WHERE st.enabled = TRUE`);
   let created = 0;
   for (const unit of units) {

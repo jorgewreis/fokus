@@ -2,15 +2,17 @@
 
 namespace App\Console\Commands;
 
+use App\Services\LawCreditSales;
+use App\Services\MercadoPagoClient;
 use App\Services\PlatformAudit;
 use App\Services\SubscriptionChangeManager;
-use App\Services\MercadoPagoClient;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
 class ApplyScheduledSubscriptionChanges extends Command
 {
     protected $signature = 'fokus:apply-subscription-changes';
+
     protected $description = 'Aplica cancelamentos e downgrades cuja vigência chegou ao fim.';
 
     public function handle(SubscriptionChangeManager $manager, PlatformAudit $audit, MercadoPagoClient $mercadoPago): int
@@ -25,6 +27,7 @@ class ApplyScheduledSubscriptionChanges extends Command
                 } catch (\Throwable $exception) {
                     report($exception);
                     $this->error('Não foi possível interromper a cobrança da assinatura '.$change->subscription_id.'. Nova tentativa no próximo ciclo.');
+
                     continue;
                 }
             }
@@ -36,13 +39,14 @@ class ApplyScheduledSubscriptionChanges extends Command
                         'auto_recurring' => [
                             'frequency' => $cycle === 'annual' ? 12 : 1,
                             'frequency_type' => 'months',
-                            'transaction_amount' => (float) ($target['amount'] ?? 0),
+                            'transaction_amount' => (float) ($target['amount'] ?? 0) + LawCreditSales::invoiceAddition($subscription->id, $cycle),
                             'currency_id' => 'BRL',
                         ],
                     ], 'law-scheduled-change-'.$change->id);
                 } catch (\Throwable $exception) {
                     report($exception);
                     $this->error('Não foi possível atualizar a recorrência no Mercado Pago para '.$change->id.'. A alteração será tentada novamente.');
+
                     continue;
                 }
             }
@@ -54,6 +58,7 @@ class ApplyScheduledSubscriptionChanges extends Command
             }
         }
         $this->info("Alterações aplicadas: {$applied}");
+
         return self::SUCCESS;
     }
 }

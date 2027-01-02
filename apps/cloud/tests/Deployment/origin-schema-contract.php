@@ -148,6 +148,12 @@ function originAllowedColumns(): array
         'law_message_credit_grants' => [
             'id' => ['char(30)', 'NO'], 'request_id' => ['char(36)', 'NO'], 'company_id' => ['char(30)', 'NO'], 'law_unit_id' => ['char(30)', 'NO'], 'origin' => ['varchar(16)', 'NO'], 'amount' => ['int unsigned', 'NO'], 'reason' => ['varchar(300)', 'NO'], 'created_by_platform_admin_id' => ['char(30)', 'NO'], 'created_at' => ['datetime', 'NO'], 'delivered_at' => ['datetime', 'YES'],
         ],
+        'law_message_credit_orders' => [
+            'id' => ['char(30)', 'NO'], 'company_id' => ['char(30)', 'NO'], 'law_unit_id' => ['char(30)', 'NO'], 'kind' => ['varchar(16)', 'NO'], 'credits' => ['int unsigned', 'NO'], 'amount' => ['decimal(10,2)', 'NO'], 'status' => ['varchar(24)', 'NO'], 'request_id' => ['char(36)', 'YES'], 'invoice_key' => ['varchar(180)', 'YES'], 'provider_preference_id' => ['varchar(128)', 'YES'], 'checkout_url' => ['varchar(1000)', 'YES'], 'provider_payment_id' => ['varchar(128)', 'YES'], 'created_by_user_id' => ['char(30)', 'YES'], 'created_at' => ['datetime', 'NO'], 'checked_at' => ['datetime', 'YES'], 'paid_at' => ['datetime', 'YES'], 'grant_id' => ['char(30)', 'YES'], 'expires_at' => ['datetime', 'YES'], 'delivered_at' => ['datetime', 'YES'], 'revoke_requested_at' => ['datetime', 'YES'], 'revoked_credits' => ['int unsigned', 'YES'], 'refund_amount' => ['decimal(10,2)', 'YES'], 'refund_attempted_at' => ['datetime', 'YES'], 'provider_refund_id' => ['varchar(128)', 'YES'], 'refunded_at' => ['datetime', 'YES'],
+        ],
+        'law_message_credit_packs' => [
+            'id' => ['char(30)', 'NO'], 'company_id' => ['char(30)', 'NO'], 'law_unit_id' => ['char(30)', 'NO'], 'subscription_id' => ['char(30)', 'NO'], 'credits' => ['int unsigned', 'NO'], 'amount' => ['decimal(10,2)', 'NO'], 'created_by_user_id' => ['char(30)', 'YES'], 'created_at' => ['datetime', 'NO'], 'billed_at' => ['datetime', 'YES'], 'ended_at' => ['datetime', 'YES'], 'unbilled_at' => ['datetime', 'YES'],
+        ],
         'platform_health_signals' => [
             'code' => ['varchar(80)', 'NO'], 'last_run_at' => ['timestamp', 'YES'], 'last_success_at' => ['timestamp', 'YES'],
             'last_failure_at' => ['timestamp', 'YES'], 'expected_by' => ['timestamp', 'YES'],
@@ -314,7 +320,7 @@ function originAssertSchemaDelta(array $before, array $after, bool $reversed = f
         return ['scope' => 'Exact origin metadata contract requires MySQL; SQLite exercises functional compatibility only'];
     }
     $rei60 = originRei60Schema();
-    $newTables = $reversed ? [] : ['company_idempotency_requests', 'interest_product_index', 'interest_product_index_state', 'law_access_review_items', 'law_access_reviews', 'law_beta_applications', 'law_beta_checkins', 'law_beta_participants', 'law_case_publication_reviews', 'law_contact_import_batches', 'law_message_credit_grants', 'law_notices', 'law_suggestion_votes', 'law_suggestions', 'law_task_events', 'law_tasks', 'law_unit_bond_policies', 'law_unit_deliveries', 'oidc_authorization_codes', 'oidc_mfa_recovery_requests', 'oidc_recovery_codes', 'platform_admin_sessions', 'platform_health_failures', 'platform_health_signals', 'platform_mfa_reset_tokens', 'platform_session_authorities', 'support_tickets', 'usage_ingestion_credentials', 'voucher_code_batches', 'voucher_codes'];
+    $newTables = $reversed ? [] : ['company_idempotency_requests', 'interest_product_index', 'interest_product_index_state', 'law_access_review_items', 'law_access_reviews', 'law_beta_applications', 'law_beta_checkins', 'law_beta_participants', 'law_case_publication_reviews', 'law_contact_import_batches', 'law_message_credit_grants', 'law_message_credit_orders', 'law_message_credit_packs', 'law_notices', 'law_suggestion_votes', 'law_suggestions', 'law_task_events', 'law_tasks', 'law_unit_bond_policies', 'law_unit_deliveries', 'oidc_authorization_codes', 'oidc_mfa_recovery_requests', 'oidc_recovery_codes', 'platform_admin_sessions', 'platform_health_failures', 'platform_health_signals', 'platform_mfa_reset_tokens', 'platform_session_authorities', 'support_tickets', 'usage_ingestion_credentials', 'voucher_code_batches', 'voucher_codes'];
     $added = [];
     foreach ($after['columns'] as $row) {
         if (! in_array($row, $before['columns'], true)) {

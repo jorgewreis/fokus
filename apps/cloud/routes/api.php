@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\LawBetaApplicationController;
 use App\Http\Controllers\Api\LawCaseController;
 use App\Http\Controllers\Api\LawCompanyProfileController;
 use App\Http\Controllers\Api\LawContactController;
+use App\Http\Controllers\Api\LawCreditSalesController;
 use App\Http\Controllers\Api\LawHearingController;
 use App\Http\Controllers\Api\LawMessageCreditController;
 use App\Http\Controllers\Api\LawNoticeController;
@@ -191,6 +192,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/law/subscription/change', [LawSubscriptionController::class, 'change']);
         Route::patch('/law/subscription/change', [LawSubscriptionController::class, 'updatePending']);
         Route::delete('/law/subscription/change', [LawSubscriptionController::class, 'cancelPending']);
+        Route::get('/law/message-credits', [LawCreditSalesController::class, 'show'])->middleware('throttle:30,1,law-credit-sales-view');
+        Route::post('/law/message-credits/orders', [LawCreditSalesController::class, 'buy'])->middleware('throttle:10,1,law-credit-sales');
+        Route::post('/law/message-credits/orders/{order}/refund', [LawCreditSalesController::class, 'refund'])->middleware('throttle:10,1,law-credit-sales');
+        Route::put('/law/message-credits/pack', [LawCreditSalesController::class, 'pack'])->middleware('throttle:10,1,law-credit-sales');
         Route::get('/law/access/permissions', [LawAccessController::class, 'permissions']);
         Route::get('/law/access/roles', [LawAccessController::class, 'roles']);
         Route::post('/law/access/roles', [LawAccessController::class, 'store']);

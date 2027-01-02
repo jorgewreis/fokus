@@ -44,7 +44,7 @@ class SubscriptionBillingManager
                 $target = $result['after'];
                 $client->updatePreapproval((string) $subscription->provider_subscription_id, ['auto_recurring' => [
                     'frequency' => ($target['billing_cycle'] ?? $subscription->billing_cycle) === 'annual' ? 12 : 1,
-                    'frequency_type' => 'months', 'transaction_amount' => (float) $target['amount'], 'currency_id' => 'BRL',
+                    'frequency_type' => 'months', 'transaction_amount' => (float) $target['amount'] + LawCreditSales::invoiceAddition($subscriptionId, $target['billing_cycle'] ?? $subscription->billing_cycle), 'currency_id' => 'BRL',
                 ]], 'law-change-'.$result['id']);
             }
             $applied = app(SubscriptionChangeManager::class)->applyApprovedChange($result['id'], $adminId);
@@ -147,7 +147,7 @@ class SubscriptionBillingManager
                                 'provider_subscription_id' => (string) $subscription->provider_subscription_id, 'auto_recurring' => [
                                     'frequency' => $cycle === 'annual' ? 12 : 1,
                                     'frequency_type' => 'months',
-                                    'transaction_amount' => (float) ($after['amount'] ?? 0),
+                                    'transaction_amount' => (float) ($after['amount'] ?? 0) + LawCreditSales::invoiceAddition($subscription->id, $cycle),
                                     'currency_id' => 'BRL',
                                 ]]];
                         }

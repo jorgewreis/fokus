@@ -148,6 +148,7 @@ class SubscriptionChangeManager
             } elseif ($action === 'override') {
                 abort_unless($admin->hasPermission('platform.commercial.override'), 403, 'Somente o superadministrador pode executar override comercial.');
                 $after = $this->overrideSnapshot($before, $data['override'] ?? []);
+                $this->assertCreditPackFits($subscriptionId, $after['billing_cycle'] ?? null);
                 $benefit = $this->changeVoucher($subscription, $after, []);
                 abort_if($benefit['blocked'], 422, $benefit['message']);
                 if ($benefit['free']) {
@@ -173,7 +174,7 @@ class SubscriptionChangeManager
                     'suspensao' => ['status' => 'paused'], 'reativacao' => ['status' => 'authorized'],
                     'cancelamento_imediato' => ['status' => 'cancelled'],
                     default => ['auto_recurring' => ['frequency' => $after['billing_cycle'] === 'annual' ? 12 : 1,
-                        'frequency_type' => 'months', 'transaction_amount' => (float) $after['amount'], 'currency_id' => 'BRL']],
+                        'frequency_type' => 'months', 'transaction_amount' => (float) $after['amount'] + LawCreditSales::invoiceAddition($subscriptionId, $after['billing_cycle']), 'currency_id' => 'BRL']],
                 };
                 $providerSubscriptionId = (string) $subscription->provider_subscription_id;
                 $this->providerWrite('action-'.$subscriptionId.'-'.$subscription->version.'-'.$action, fn () => app(MercadoPagoClient::class)
@@ -265,6 +266,7 @@ class SubscriptionChangeManager
 
         $before = $this->snapshot($subscription);
         $target = $this->targetPlanSnapshot($subscription, $data)['snapshot'];
+        $this->assertCreditPackFits($subscriptionId, $target['billing_cycle'] ?? null);
         $currentBase = (float) ($before['base_amount'] ?? $before['amount'] ?? 0);
         $currentMonthlyBase = (float) ($before['base_monthly_amount'] ?? $before['monthly_amount'] ?? 0);
         $added = array_diff(array_column($target['items'], 'module_id'), array_column($before['items'] ?? [], 'module_id'));
@@ -292,6 +294,12 @@ class SubscriptionChangeManager
             'voucher_message' => $benefit['message'], 'voucher_discount' => $discount,
             'version' => (int) $subscription->version,
         ];
+    }
+
+    /** O pacote mensal de créditos do WhatsApp não cabe na fatura anual. */
+    private function assertCreditPackFits(string $subscriptionId, ?string $billingCycle): void
+    {
+        abort_if($billingCycle === 'annual' && LawCreditSales::invoiceAddition($subscriptionId, 'monthly') > 0, 422, 'Encerre o pacote mensal de créditos do WhatsApp antes de mudar para a cobrança anual.');
     }
 
     private function changeVoucher(object $subscription, array $target, array $data): array

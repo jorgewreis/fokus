@@ -762,6 +762,9 @@ TABLE law_message_credit_grants ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN granted int unsigned NOT NULL
   COLUMN remaining int unsigned NOT NULL
   COLUMN granted_at timestamp(3) NOT NULL
+  COLUMN expires_at timestamp(3) NULL DEFAULT NULL
+  COLUMN revoked int unsigned NULL DEFAULT NULL
+  COLUMN revoked_at timestamp(3) NULL DEFAULT NULL
   COLUMN created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
   PRIMARY KEY (grant_id)
   INDEX law_message_credit_grants_unit (organization_id, unit_id, granted_at, grant_id)

@@ -1,0 +1,457 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Services\LawCreditSales;
+use App\Services\PrefixedUlid;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
+use Tests\TestCase;
+
+/** Venda de créditos do WhatsApp no portal: recarga, pacote mensal na fatura e devolução (Jorge, 02/01/2027). */
+class LawCreditSaleTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private string $companyId;
+
+    private string $unitId;
+
+    private string $subscriptionId;
+
+    /** @var array<string, array{credits: int, left: int, revoked: ?int}> O saldo do Law, por concessão. */
+    private array $law = [];
+
+    private bool $lawOnline = true;
+
+    private bool $gatewayOnline = true;
+
+    private float $invoiceAmount = 64.70;
+
+    /** @var array<string, array<string, mixed>> */
+    private array $payments = [];
+
+    /** @var array<string, array<string, mixed>> */
+    private array $invoices = [];
+
+    /** @var list<array<string, mixed>> */
+    private array $refunds = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed();
+        $this->withoutMiddleware(ThrottleRequests::class);
+        config([
+            'services.law_api' => ['url' => 'http://law.test', 'issuer' => 'https://cloud.test', 'projection_secret' => str_repeat('s', 40), 'credit_sales' => true],
+            'services.mercado_pago.access_token' => 'sandbox-token', 'services.mercado_pago.webhook_secret' => 'test-secret',
+        ]);
+        $this->owner = $this->user('11144477735', 'responsavel@example.test');
+        $this->companyId = $this->company('Comarca Sintética');
+        $this->member($this->owner, 'admin');
+        $this->unitId = $this->unit($this->companyId, '1ª Vara Sintética', 'vara-1');
+        $this->subscriptionId = PrefixedUlid::make('ASS');
+        $product = DB::table('products')->where('code', 'law')->value('id');
+        DB::table('subscriptions')->insert(['id' => $this->subscriptionId, 'company_id' => $this->companyId, 'product_id' => $product, 'status' => 'ativa', 'open_company_product' => $this->companyId.'-'.$product, 'version' => 1,
+            'billing_cycle' => 'monthly', 'current_period_starts_at' => now(), 'current_period_ends_at' => now()->addMonth(), 'provider_subscription_id' => 'pre-law', 'commercial_snapshot' => json_encode(['amount' => 64.70, 'monthly_amount' => 64.70, 'billing_cycle' => 'monthly', 'items' => []]),
+            'created_by' => $this->owner->id, 'updated_by' => $this->owner->id, 'created_at' => now(), 'updated_at' => now()]);
+        $this->actingAs($this->owner)->withSession(['active_company_id' => $this->companyId]);
+        Http::fake(fn (Request $request) => str_starts_with($request->url(), 'http://law.test') ? $this->lawApi($request) : $this->gateway($request));
+    }
+
+    public function test_a_top_up_is_paid_once_and_reaches_the_law_with_its_expiry(): void
+    {
+        $this->getJson('/api/law/message-credits')->assertOk()->assertJsonPath('open', true)->assertJsonPath('sizes.1', ['credits' => 500, 'amount' => 50])->assertJsonPath('units.0.balance', 0);
+        $request = (string) Str::uuid();
+        $url = $this->buy(500, $request)->assertCreated()->json('checkout_url');
+        $this->assertSame('https://pay.test/1', $url);
+        // O mesmo pedido, repetido depois de uma falha de rede, abre o mesmo pagamento.
+        $this->assertSame($url, $this->buy(500, $request)->assertCreated()->json('checkout_url'));
+        $this->buy(200, $request)->assertStatus(409);
+        $order = DB::table('law_message_credit_orders')->sole();
+        $sent = $this->sent('/checkout/preferences')->sole()->data();
+        $this->assertSame([$order->id, 50.0], [$sent['external_reference'], (float) $sent['items'][0]['unit_price']]);
+
+        $this->pay('pay-1', $order->id, 50);
+        $this->pay('pay-1', $order->id, 50, 'outro-aviso');
+        $paid = DB::table('law_message_credit_orders')->sole();
+        $this->assertSame([LawCreditSales::PAID, 'pay-1'], [$paid->status, $paid->provider_payment_id]);
+        $this->assertSame([$paid->grant_id => ['credits' => 500, 'left' => 500, 'revoked' => null]], $this->law);
+        $this->assertTrue(Carbon::parse($paid->expires_at)->between(now()->addMonths(12)->subDays(2), now()->addMonths(12)->addDay()));
+        $this->getJson('/api/law/message-credits')->assertJsonPath('units.0.balance', 500)->assertJsonPath('units.0.orders.0.refundable', true)->assertJsonPath('units.0.orders.0.checkout_url', null);
+        // A recarga não entra nos pagamentos da assinatura nem muda a situação dela.
+        $this->assertDatabaseCount('payments', 0);
+        $this->assertDatabaseHas('subscriptions', ['id' => $this->subscriptionId, 'status' => 'ativa', 'version' => 1]);
+        $this->buy(500, $request)->assertStatus(409);
+    }
+
+    public function test_a_refused_short_or_repeated_payment_never_adds_credits(): void
+    {
+        $this->buy(200)->assertCreated();
+        $order = DB::table('law_message_credit_orders')->value('id');
+        $this->pay('pay-no', $order, 20, status: 'rejected');
+        $this->pay('pay-short', $order, 2);
+        $this->assertSame([LawCreditSales::WAITING, []], [DB::table('law_message_credit_orders')->value('status'), $this->law]);
+        $this->assertDatabaseHas('subscriptions', ['id' => $this->subscriptionId, 'status' => 'ativa']);
+
+        $this->pay('pay-1', $order, 20);
+        // O mesmo pedido pago de novo: o segundo pagamento volta inteiro.
+        $this->pay('pay-2', $order, 20);
+        $this->assertSame('pay-1', DB::table('law_message_credit_orders')->value('provider_payment_id'));
+        $this->assertCount(1, $this->law);
+        $this->assertSame([['payment' => 'pay-2', 'amount' => null]], array_map(fn (array $refund): array => ['payment' => $refund['payment'], 'amount' => $refund['asked']], $this->refunds));
+    }
+
+    public function test_a_lost_notice_and_an_offline_law_are_solved_by_the_routine(): void
+    {
+        $this->buy(200)->assertCreated();
+        $order = DB::table('law_message_credit_orders')->value('id');
+        $this->lawOnline = false;
+        $this->payments['pay-1'] = $this->payment('pay-1', $order, 20, 'approved');
+        $this->artisan('law:send-message-credits')->assertSuccessful();
+        $this->assertDatabaseHas('law_message_credit_orders', ['id' => $order, 'status' => LawCreditSales::PAID, 'delivered_at' => null]);
+        $this->artisan('law:send-message-credits')->assertFailed();
+        $this->lawOnline = true;
+        $this->artisan('law:send-message-credits')->assertSuccessful();
+        $this->assertNotNull(DB::table('law_message_credit_orders')->value('delivered_at'));
+        $this->assertSame(200, array_sum(array_column($this->law, 'left')));
+    }
+
+    public function test_only_unused_credits_are_refunded_within_seven_days(): void
+    {
+        $order = $this->paidOrder(500, 50);
+        $this->use($order, 120);
+        $this->refund($order)->assertOk()->assertJsonPath('message', 'Devolvemos R$ 38,00, o valor de 380 créditos não usados.');
+        $row = DB::table('law_message_credit_orders')->where('id', $order)->first();
+        $this->assertSame([LawCreditSales::REFUNDED, 380, 38.0], [$row->status, (int) $row->revoked_credits, (float) $row->refund_amount]);
+        $this->assertSame(0, array_sum(array_column($this->law, 'left')));
+        $this->refund($order)->assertStatus(422);
+        $this->assertCount(1, $this->refunds);
+
+        $used = $this->paidOrder(200, 20);
+        $this->use($used, 200);
+        $this->refund($used)->assertOk()->assertJsonPath('message', 'Todos os créditos desta compra já foram usados. Não há valor a devolver.');
+        $this->refund($used)->assertStatus(422)->assertJsonPath('message', 'Todos os créditos desta compra já foram usados.');
+
+        $late = $this->paidOrder(200, 20);
+        $this->travel(8)->days();
+        $this->refund($late)->assertStatus(422)->assertJsonPath('message', 'O prazo de 7 dias para devolver esta compra terminou.');
+        $this->assertCount(1, $this->refunds);
+    }
+
+    public function test_an_unanswered_refund_is_looked_up_before_being_sent_again(): void
+    {
+        $order = $this->paidOrder(200, 20);
+        $this->lawOnline = false;
+        $this->refund($order)->assertOk()->assertJsonPath('message', fn (string $text): bool => str_starts_with($text, 'Devolução registrada.'));
+        $this->assertSame([], $this->refunds);
+        $this->lawOnline = true;
+        $this->gatewayOnline = false;
+        $this->artisan('law:send-message-credits')->assertFailed();
+        $this->assertDatabaseHas('law_message_credit_orders', ['id' => $order, 'status' => LawCreditSales::REFUNDING, 'revoked_credits' => 200]);
+        // O Mercado Pago tinha feito a devolução, e só a resposta se perdeu.
+        $this->gatewayOnline = true;
+        $this->refunds[] = ['id' => 'ref-perdida', 'payment' => 'pay-'.$order, 'asked' => 20.0, 'amount' => 20.0, 'status' => 'approved'];
+        $this->artisan('law:send-message-credits')->assertSuccessful();
+        $this->assertDatabaseHas('law_message_credit_orders', ['id' => $order, 'status' => LawCreditSales::REFUNDING]);
+        $this->travel(3)->minutes();
+        $this->artisan('law:send-message-credits')->assertSuccessful();
+        $this->assertDatabaseHas('law_message_credit_orders', ['id' => $order, 'status' => LawCreditSales::REFUNDED, 'provider_refund_id' => 'ref-perdida']);
+        $this->assertCount(1, $this->refunds);
+    }
+
+    public function test_a_purchase_reversed_at_the_gateway_leaves_the_balance(): void
+    {
+        $order = $this->paidOrder(500, 50);
+        $this->use($order, 100);
+        $this->pay('pay-'.$order, $order, 50, 'contestacao', 'charged_back');
+        $this->assertDatabaseHas('law_message_credit_orders', ['id' => $order, 'status' => LawCreditSales::REVERSED, 'revoked_credits' => 400]);
+        $this->assertSame(0, array_sum(array_column($this->law, 'left')));
+        $this->assertSame([], $this->refunds);
+
+        // Desfeita antes de o Law receber: entra e sai na mesma chamada.
+        $this->lawOnline = false;
+        $early = $this->paidOrder(200, 20);
+        $this->pay('pay-'.$early, $early, 20, 'contestacao', 'charged_back');
+        $this->lawOnline = true;
+        $this->artisan('law:send-message-credits')->assertSuccessful();
+        $this->assertDatabaseHas('law_message_credit_orders', ['id' => $early, 'status' => LawCreditSales::REVERSED, 'revoked_credits' => 200]);
+        $this->assertSame(0, array_sum(array_column($this->law, 'left')));
+    }
+
+    public function test_the_monthly_pack_joins_the_invoice_and_credits_each_paid_one(): void
+    {
+        $this->pack(500)->assertOk();
+        $this->assertSame(114.70, $this->invoiceAmount);
+        $this->getJson('/api/law/message-credits')->assertJsonPath('units.0.pack', ['credits' => 500, 'amount' => 50]);
+        $this->pack(500)->assertStatus(422);
+
+        // A fatura emitida antes da contratação não cobrou o pacote.
+        $this->invoice('fat-0', 64.70, now()->subDay());
+        $this->assertSame([], $this->law);
+        $this->travel(1)->days();
+        $this->invoice('fat-1', 114.70, now());
+        $this->invoice('fat-1', 114.70, now(), 'repetido');
+        $this->travel(30)->days();
+        $this->invoice('fat-2', 114.70, now());
+        $orders = DB::table('law_message_credit_orders')->orderBy('id')->get();
+        $this->assertSame([LawCreditSales::MONTHLY, LawCreditSales::MONTHLY], $orders->pluck('kind')->all());
+        $this->assertTrue(Carbon::parse($orders[1]->expires_at)->between(now()->addMonths(3)->subDay(), now()->addMonths(3)->addDay()));
+        $this->assertSame(1000, array_sum(array_column($this->law, 'left')));
+
+        $this->pack(200)->assertOk();
+        $this->assertSame(84.70, $this->invoiceAmount);
+        $this->pack(null)->assertOk();
+        $this->assertSame(64.70, $this->invoiceAmount);
+        $this->travel(1)->days();
+        $this->invoice('fat-3', 64.70, now());
+        $this->assertDatabaseCount('law_message_credit_orders', 2);
+        $this->pack(null)->assertStatus(422);
+    }
+
+    public function test_a_pack_is_not_sold_without_the_gateway_and_its_end_is_sent_later(): void
+    {
+        $this->gatewayOnline = false;
+        $this->pack(500)->assertStatus(502);
+        $this->assertSame(0, DB::table('law_message_credit_packs')->whereNull('ended_at')->count());
+        $this->gatewayOnline = true;
+        $this->artisan('law:send-message-credits')->assertSuccessful();
+        $this->assertSame(64.70, $this->invoiceAmount);
+
+        $this->pack(200)->assertOk();
+        $this->gatewayOnline = false;
+        $this->pack(1000)->assertStatus(502);
+        $this->assertSame([200], DB::table('law_message_credit_packs')->whereNull('ended_at')->pluck('credits')->map(fn ($value): int => (int) $value)->all());
+        $this->pack(null)->assertOk()->assertJsonPath('message', fn (string $text): bool => str_contains($text, 'em alguns minutos'));
+        $this->gatewayOnline = true;
+        $this->artisan('law:send-message-credits')->assertSuccessful();
+        $this->assertSame(64.70, $this->invoiceAmount);
+        $this->assertSame(0, DB::table('law_message_credit_packs')->whereNull('unbilled_at')->count());
+    }
+
+    public function test_a_lost_invoice_notice_is_found_by_the_daily_review(): void
+    {
+        $this->pack(200)->assertOk();
+        $this->travel(1)->days();
+        $this->invoices['fat-1'] = $this->invoiceData('fat-1', 84.70, now());
+        $this->artisan('fokus:reconcile-mercado-pago')->assertSuccessful();
+        $this->artisan('fokus:reconcile-mercado-pago')->assertSuccessful();
+        $this->assertSame(200, array_sum(array_column($this->law, 'left')));
+    }
+
+    public function test_plan_changes_keep_the_pack_in_the_invoice_and_annual_billing_refuses_it(): void
+    {
+        $this->assertSame(0.0, LawCreditSales::invoiceAddition($this->subscriptionId, 'monthly'));
+        $this->pack(500)->assertOk();
+        $this->assertSame([50.0, 0.0], [LawCreditSales::invoiceAddition($this->subscriptionId, 'monthly'), LawCreditSales::invoiceAddition($this->subscriptionId, 'annual')]);
+        DB::table('subscriptions')->where('id', $this->subscriptionId)->update(['billing_cycle' => 'annual']);
+        $this->pack(200)->assertStatus(422)->assertJsonPath('message', 'A assinatura anual não recebe pacote mensal. Use a recarga avulsa.');
+        // Assinatura encerrada leva junto o pacote.
+        DB::table('subscriptions')->where('id', $this->subscriptionId)->update(['status' => 'encerrada']);
+        $this->artisan('law:send-message-credits')->assertSuccessful();
+        $this->assertSame(0, DB::table('law_message_credit_packs')->whereNull('ended_at')->count());
+        $this->buy(200)->assertStatus(422);
+    }
+
+    public function test_only_the_company_administrator_buys_and_only_while_sales_are_open(): void
+    {
+        $foreign = $this->unit($this->company('Outra Empresa'), 'Vara de outra empresa', 'vara-2');
+        $this->postJson('/api/law/message-credits/orders', ['unit_id' => $foreign, 'credits' => 200, 'request_id' => (string) Str::uuid()])->assertNotFound();
+        foreach ([0, 100, 250, 100000, null] as $credits) {
+            $this->buy($credits)->assertStatus(422);
+        }
+        $order = $this->paidOrder(200, 20);
+        $server = $this->user('52998224725', 'servidor@example.test');
+        $this->member($server, 'usuario');
+        $this->actingAs($server);
+        $this->getJson('/api/law/message-credits')->assertForbidden();
+        $this->buy(200)->assertForbidden();
+        $this->pack(200)->assertForbidden();
+        $this->refund($order)->assertForbidden();
+
+        $this->actingAs($this->owner);
+        config(['services.law_api.credit_sales' => 'false']);
+        $this->buy(200)->assertForbidden()->assertJsonPath('message', 'A venda de créditos ainda não está aberta.');
+        $this->pack(200)->assertForbidden();
+        // Fechada a venda, quem comprou ainda devolve.
+        $this->refund($order)->assertOk();
+        config(['services.law_api.credit_sales' => null]);
+        $this->assertTrue(app(LawCreditSales::class)->open());
+        $this->app->detectEnvironment(fn (): string => 'production');
+        $this->assertFalse(app(LawCreditSales::class)->open());
+    }
+
+    // ---- Apoio ----
+
+    private function buy(?int $credits, ?string $request = null): TestResponse
+    {
+        return $this->postJson('/api/law/message-credits/orders', ['unit_id' => $this->unitId, 'credits' => $credits, 'request_id' => $request ?? (string) Str::uuid()]);
+    }
+
+    private function pack(?int $credits): TestResponse
+    {
+        return $this->putJson('/api/law/message-credits/pack', ['unit_id' => $this->unitId, 'credits' => $credits]);
+    }
+
+    private function refund(string $order): TestResponse
+    {
+        return $this->postJson("/api/law/message-credits/orders/{$order}/refund");
+    }
+
+    private function paidOrder(int $credits, float $amount): string
+    {
+        $this->buy($credits)->assertCreated();
+        $order = DB::table('law_message_credit_orders')->where('status', LawCreditSales::WAITING)->value('id');
+        $this->pay('pay-'.$order, $order, $amount);
+
+        return $order;
+    }
+
+    private function use(string $order, int $credits): void
+    {
+        $this->law[DB::table('law_message_credit_orders')->where('id', $order)->value('grant_id')]['left'] -= $credits;
+    }
+
+    private function payment(string $id, string $order, float $amount, string $status): array
+    {
+        return ['id' => $id, 'status' => $status, 'external_reference' => $order, 'transaction_amount' => $amount, 'currency_id' => 'BRL', 'date_approved' => now()->toISOString()];
+    }
+
+    private function pay(string $id, string $order, float $amount, string $notice = 'aviso', string $status = 'approved'): void
+    {
+        $this->payments[$id] = $this->payment($id, $order, $amount, $status);
+        $this->webhook('payment', $id, $notice.$status);
+    }
+
+    private function invoiceData(string $id, float $amount, Carbon $issued): array
+    {
+        return ['id' => $id, 'preapproval_id' => 'pre-law', 'date_created' => $issued->toISOString(), 'payment' => ['id' => 'pay-'.$id, 'status' => 'approved', 'transaction_amount' => $amount, 'date_approved' => $issued->toISOString()]];
+    }
+
+    private function invoice(string $id, float $amount, Carbon $issued, string $notice = 'aviso'): void
+    {
+        $this->invoices[$id] = $this->invoiceData($id, $amount, $issued);
+        $this->webhook('subscription_authorized_payment', $id, $notice);
+    }
+
+    private function webhook(string $type, string $resource, string $notice): void
+    {
+        $timestamp = (string) now()->timestamp;
+        $this->withHeaders(['x-request-id' => 'req-'.$resource, 'x-signature' => 'ts='.$timestamp.',v1='.hash_hmac('sha256', "id:{$resource};request-id:req-{$resource};ts:{$timestamp};", 'test-secret')])
+            ->postJson('/api/webhooks/mercado-pago?data.id='.$resource, ['id' => $notice.'-'.$resource, 'type' => $type])->assertOk();
+    }
+
+    private function lawApi(Request $request)
+    {
+        if (! $this->lawOnline) {
+            return Http::failedConnection('sem rede');
+        }
+        $payload = json_decode(base64_decode($request->data()['payload']), true);
+        foreach ($payload['grants'] as $grant) {
+            $this->assertContains($grant['origin'], ['top_up', 'monthly']);
+            $this->assertGreaterThan($grant['granted_at'], $grant['expires_at']);
+            $this->law[$grant['id']] ??= ['credits' => $grant['amount'], 'left' => $grant['amount'], 'revoked' => null];
+        }
+        $revoked = [];
+        foreach ($payload['revocations'] ?? [] as $id) {
+            $this->law[$id]['revoked'] ??= $this->law[$id]['left'];
+            $this->law[$id]['left'] = 0;
+            $revoked[$id] = $this->law[$id]['revoked'];
+        }
+
+        return Http::response(['balance' => array_sum(array_column($this->law, 'left')), 'granted' => array_sum(array_column($this->law, 'credits')), 'revoked' => (object) $revoked]);
+    }
+
+    private function gateway(Request $request)
+    {
+        $path = (string) parse_url($request->url(), PHP_URL_PATH);
+        if (! $this->gatewayOnline && $request->method() !== 'GET') {
+            return Http::failedConnection('sem rede');
+        }
+        if ($path === '/checkout/preferences') {
+            return Http::response(['id' => 'pref-1', 'init_point' => 'https://pay.test/'.DB::table('law_message_credit_orders')->count()]);
+        }
+        if ($path === '/v1/payments/search') {
+            return Http::response(['results' => array_values(array_filter($this->payments, fn (array $payment): bool => $payment['external_reference'] === $request->data()['external_reference']))]);
+        }
+        if (preg_match('#^/v1/payments/([^/]+)/refunds$#', $path, $match)) {
+            if ($request->method() === 'GET') {
+                return Http::response(array_values(array_filter($this->refunds, fn (array $refund): bool => $refund['payment'] === $match[1])));
+            }
+            $asked = $request->data()['amount'] ?? null;
+            $this->refunds[] = ['id' => 'ref-'.count($this->refunds), 'payment' => $match[1], 'asked' => $asked, 'amount' => $asked, 'status' => 'approved'];
+
+            return Http::response(end($this->refunds));
+        }
+        if (preg_match('#^/v1/payments/([^/]+)$#', $path, $match)) {
+            return Http::response($this->payments[$match[1]]);
+        }
+        if ($path === '/authorized_payments/search') {
+            return Http::response(['results' => array_values($this->invoices)]);
+        }
+        if (preg_match('#^/authorized_payments/([^/]+)$#', $path, $match)) {
+            return Http::response($this->invoices[$match[1]]);
+        }
+        if ($path === '/preapproval/pre-law') {
+            if ($request->method() === 'PUT') {
+                $this->invoiceAmount = (float) $request->data()['auto_recurring']['transaction_amount'];
+            }
+
+            return Http::response(['id' => 'pre-law', 'status' => 'authorized']);
+        }
+        $this->fail('Chamada inesperada: '.$request->method().' '.$path);
+    }
+
+    private function sent(string $path)
+    {
+        return Http::recorded()->map(fn (array $pair): Request => $pair[0])->filter(fn (Request $request): bool => str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), $path))->values();
+    }
+
+    private function user(string $cpf, string $email): User
+    {
+        return User::create([
+            'id' => PrefixedUlid::make('USR'), 'name' => 'Pessoa Sintética', 'cpf' => $cpf, 'email' => $email,
+            'password' => Hash::make('SenhaSegura!2026'), 'status' => 'ativa', 'email_verified_at' => now(),
+        ]);
+    }
+
+    private function member(User $user, string $role): void
+    {
+        DB::table('company_memberships')->insert([
+            'id' => PrefixedUlid::make('MBS'), 'company_id' => $this->companyId, 'user_id' => $user->id, 'role_id' => DB::table('roles')->where('code', $role)->value('id'), 'status' => 'ativo',
+            'active_admin_company_id' => $role === 'admin' ? $this->companyId : null, 'created_by' => $user->id, 'updated_by' => $user->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    private function company(string $name): string
+    {
+        $id = PrefixedUlid::make('COM');
+        DB::table('companies')->insert([
+            'id' => $id, 'document_type' => 'cnpj', 'document_number' => (string) random_int(10 ** 13, 10 ** 14 - 1), 'legal_name' => $name, 'status' => 'ativa', 'version' => 1,
+            'created_by' => $this->owner->id, 'updated_by' => $this->owner->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return $id;
+    }
+
+    private function unit(string $companyId, string $name, ?string $lawUnit = null): string
+    {
+        $id = PrefixedUlid::make('LUN');
+        DB::table('law_units')->insert([
+            'id' => $id, 'company_id' => $companyId, 'name' => $name, 'status' => 'ativo', 'law_organization_id' => $lawUnit ? 'comarca-modelo' : null, 'law_unit_id' => $lawUnit,
+            'created_by' => $this->owner->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        return $id;
+    }
+}

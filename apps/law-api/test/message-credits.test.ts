@@ -40,10 +40,10 @@ describe('créditos do WhatsApp recebidos do Cloud', () => {
     await build();
     const call = signed({ grants: [grant] });
     const response = await post(call);
-    expect([response.statusCode, response.headers['cache-control'], response.json()]).toEqual([200, 'no-store', { balance: 100, granted: 100 }]);
-    expect(writes).toEqual([[grant.id, 'comarca-modelo', 'vara-1', 'courtesy', 100, 100, new Date(sentAt)]]);
+    expect([response.statusCode, response.headers['cache-control'], response.json()]).toEqual([200, 'no-store', { balance: 100, granted: 100, revoked: {} }]);
+    expect(writes).toEqual([[grant.id, 'comarca-modelo', 'vara-1', 'courtesy', 100, 100, new Date(sentAt), null]]);
     expect((await post(call)).statusCode).toBe(409);
-    expect((await post(signed({ grants: [] }))).json()).toEqual({ balance: 100, granted: 100 });
+    expect((await post(signed({ grants: [] }))).json()).toEqual({ balance: 100, granted: 100, revoked: {} });
     expect(writes).toHaveLength(1);
   });
 
@@ -58,6 +58,21 @@ describe('créditos do WhatsApp recebidos do Cloud', () => {
     await build({ now: sentAt + PROJECTION_MAX_SKEW_MS + 1 });
     expect((await post(call)).statusCode).toBe(401);
     expect(writes).toEqual([]);
+  });
+
+  it('recebe a recarga e o pacote mensal com o vencimento, e a compra devolvida', async () => {
+    await build();
+    const expires = sentAt + 86_400_000;
+    const bought = ['top_up', 'monthly'].map((origin, index) => ({ ...grant, id: grant.id.slice(0, -1) + index, origin, expires_at: expires }));
+    // Concessão que a unidade não tem: fica fora da resposta, e o Cloud tenta de novo.
+    expect((await post(signed({ grants: bought, revocations: [] }))).json()).toEqual({ balance: 100, granted: 100, revoked: {} });
+    expect(writes.map((row) => [row[3], row[7]])).toEqual([['top_up', new Date(expires)], ['monthly', new Date(expires)]]);
+    for (const change of [{ expires_at: undefined }, { expires_at: sentAt }, { expires_at: 'amanhã' }, { expires_at: 2_147_483_648_000 }, { origin: 'courtesy' }]) {
+      expect((await post(signed({ grants: [{ ...bought[0], ...change }] }))).statusCode).toBe(422);
+    }
+    for (const revocations of ['LMC-1', ['LMC-1'], [null], Array.from({ length: MAX_GRANTS_PER_REQUEST + 1 }, () => grant.id)]) {
+      expect((await post(signed({ grants: [], revocations }))).statusCode).toBe(422);
+    }
   });
 
   it('recusa a lista inteira quando uma concessão foge do contrato', async () => {

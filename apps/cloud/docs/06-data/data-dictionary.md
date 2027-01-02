@@ -47,6 +47,14 @@ Este arquivo deve descrever tabelas, colunas, tipos, obrigatoriedade e significa
 | law_notices | delivered_hash | char(64) | Não | Conteúdo que o Law confirmou por último. Diferente do atual, o envio é repetido. |
 | law_message_credit_grants | amount | int | Sim | Créditos concedidos; um crédito vale uma mensagem de WhatsApp. |
 | law_message_credit_grants | delivered_at | datetime | Não | Quando o Law confirmou a concessão; nulo enquanto o envio se repete. |
+| law_message_credit_orders | kind | varchar(16) | Sim | `top_up` (recarga avulsa) ou `monthly` (pacote mensal pago na fatura). |
+| law_message_credit_orders | status | varchar(24) | Sim | `aguardando_pagamento`, `pago`, `devolvendo`, `devolvido` ou `estornado` (desfeito no Mercado Pago). |
+| law_message_credit_orders | request_id | char(36) | Não | Gerado pela tela da recarga; repetir o pedido abre o mesmo pagamento. |
+| law_message_credit_orders | invoice_key | varchar(180) | Não | Fatura e pacote de origem; impede creditar duas vezes a mesma fatura. |
+| law_message_credit_orders | grant_id | char(30) | Não | Identificador da concessão no Law, criado quando a compra é paga. |
+| law_message_credit_orders | expires_at | datetime | Não | 12 meses depois do pagamento da recarga; 3 meses depois do pagamento da fatura. |
+| law_message_credit_orders | revoked_credits | int | Não | Quantos créditos o Law retirou na devolução. Só depois disso o valor volta. |
+| law_message_credit_packs | billed_at / unbilled_at | datetime | Não | Quando o Mercado Pago confirmou a fatura com o pacote e sem ele; nulo enquanto a rotina repete o envio. |
 | law_suggestions | request_id | char(36) | Sim | Identificador gerado pelo Law em cada envio; repetir o pedido não duplica a sugestão. |
 | law_suggestions | original_text | varchar(2000) | Sim | O que o autor escreveu. Só ele e a equipe leem. |
 | law_suggestions | public_text | varchar(1000) | Não | Texto da equipe, mostrado a todas as unidades quando `published_at` está preenchido. |

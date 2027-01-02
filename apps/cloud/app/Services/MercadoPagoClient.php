@@ -68,6 +68,12 @@ class MercadoPagoClient
         return $this->send('get', '/v1/payments/'.rawurlencode($providerId));
     }
 
+    /** Pagamentos de uma referência nossa, para quando o aviso do provedor se perde. */
+    public function searchPayments(string $externalReference): array
+    {
+        return $this->send('get', '/v1/payments/search', query: ['external_reference' => $externalReference, 'sort' => 'date_created', 'criteria' => 'desc']);
+    }
+
     public function getAuthorizedPayment(string $providerId): array
     {
         return $this->send('get', '/authorized_payments/'.rawurlencode($providerId));
@@ -123,9 +129,12 @@ class MercadoPagoClient
             if ($response->failed()) {
                 throw new RuntimeException('Mercado Pago respondeu com status HTTP '.$response->status().'.');
             }
+
             return $response->json() ?? [];
         } catch (RuntimeException $exception) {
-            if (str_starts_with($exception->getMessage(), 'Mercado Pago respondeu com status HTTP')) throw $exception;
+            if (str_starts_with($exception->getMessage(), 'Mercado Pago respondeu com status HTTP')) {
+                throw $exception;
+            }
             throw new RuntimeException('Falha na comunicação com Mercado Pago.');
         } catch (\Throwable) {
             throw new RuntimeException('Falha na comunicação com Mercado Pago.');
