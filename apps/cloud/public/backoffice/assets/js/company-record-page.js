@@ -80,7 +80,7 @@ var y = t(), b = g(), x = {
 		subject: i,
 		result: n === "sem_resposta" ? "O Law não respondeu" : `O Law recusou o envio${r ? ` (${r})` : ""}`
 	};
-}, F = {
+}, ee = {
 	"backoffice.company_created": "Empresa cadastrada",
 	"backoffice.company_updated": "Cadastro da empresa alterado",
 	"backoffice.company_status_changed": "Situação da empresa alterada",
@@ -113,39 +113,39 @@ var y = t(), b = g(), x = {
 	"billing.subscription_suspended_for_delinquency": "Assinatura suspensa por inadimplência",
 	"billing.subscription_trial_expired": "Período de teste encerrado",
 	subscription_change_applied: "Mudança de contrato aplicada"
-}, ee = (t) => F[t] ?? e(t.replace(/^[a-z]+\./, "")), I = {
+}, te = (t) => ee[t] ?? e(t.replace(/^[a-z]+\./, "")), F = {
 	gateway: "Mercado Pago",
 	system: "Rotina do sistema",
 	customer: "Pessoa da empresa"
-}, L = ({ actor_name: e, actor_type: t }) => e ?? I[t] ?? "Não identificado", R = u();
-function z({ context: e, id: t, title: i, subtitle: s, action: c, query: l, columns: u, row: f, empty: p, noun: m }) {
+}, I = ({ actor_name: e, actor_type: t }) => e ?? F[t] ?? "Não identificado", L = u();
+function R({ context: e, id: t, title: i, subtitle: s, action: c, query: l, columns: u, row: f, empty: p, noun: m }) {
 	let [h, g] = (0, y.useState)({
 		query: l,
 		page: 1
 	}), _ = h.query === l ? h.page : 1, { data: b, error: x, loading: S, retry: C } = d(e, `${l}&page=${_}`, "Não foi possível carregar esta lista.");
-	return /* @__PURE__ */ (0, R.jsx)(o, {
+	return /* @__PURE__ */ (0, L.jsx)(o, {
 		id: t,
 		title: i,
 		subtitle: s,
 		action: c,
-		children: x ? /* @__PURE__ */ (0, R.jsx)(a, {
+		children: x ? /* @__PURE__ */ (0, L.jsx)(a, {
 			message: x,
 			onRetry: C
-		}) : b ? b.data.length === 0 ? /* @__PURE__ */ (0, R.jsx)(r, { children: p }) : /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [/* @__PURE__ */ (0, R.jsx)("div", {
+		}) : b ? b.data.length === 0 ? /* @__PURE__ */ (0, L.jsx)(r, { children: p }) : /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [/* @__PURE__ */ (0, L.jsx)("div", {
 			className: "fs-table-responsive backoffice-data-table",
 			"aria-busy": S,
-			children: /* @__PURE__ */ (0, R.jsxs)("table", {
+			children: /* @__PURE__ */ (0, L.jsxs)("table", {
 				className: "fs-table fs-table-records fs-table-hover",
 				"aria-labelledby": t,
-				children: [/* @__PURE__ */ (0, R.jsx)("thead", { children: /* @__PURE__ */ (0, R.jsx)("tr", { children: u.map(({ label: e, className: t }) => /* @__PURE__ */ (0, R.jsx)("th", {
+				children: [/* @__PURE__ */ (0, L.jsx)("thead", { children: /* @__PURE__ */ (0, L.jsx)("tr", { children: u.map(({ label: e, className: t }) => /* @__PURE__ */ (0, L.jsx)("th", {
 					className: t,
 					scope: "col",
 					children: e
-				}, e)) }) }), /* @__PURE__ */ (0, R.jsx)("tbody", { children: b.data.map((e) => /* @__PURE__ */ (0, R.jsx)("tr", { children: f(e) }, e.id)) })]
+				}, e)) }) }), /* @__PURE__ */ (0, L.jsx)("tbody", { children: b.data.map((e) => /* @__PURE__ */ (0, L.jsx)("tr", { children: f(e) }, e.id)) })]
 			})
-		}), /* @__PURE__ */ (0, R.jsxs)("div", {
+		}), /* @__PURE__ */ (0, L.jsxs)("div", {
 			className: "backoffice-list-panel__footer",
-			children: [/* @__PURE__ */ (0, R.jsx)("span", { children: n(b.meta.total, ...m) }), /* @__PURE__ */ (0, R.jsx)(v, {
+			children: [/* @__PURE__ */ (0, L.jsx)("span", { children: n(b.meta.total, ...m) }), /* @__PURE__ */ (0, L.jsx)(v, {
 				label: `Paginação: ${i}`,
 				meta: b.meta,
 				loading: S,
@@ -154,7 +154,7 @@ function z({ context: e, id: t, title: i, subtitle: s, action: c, query: l, colu
 					page: e
 				})
 			})]
-		})] }) : /* @__PURE__ */ (0, R.jsx)("p", {
+		})] }) : /* @__PURE__ */ (0, L.jsx)("p", {
 			className: "backoffice-list-note",
 			role: "status",
 			children: "Carregando…"
@@ -162,7 +162,7 @@ function z({ context: e, id: t, title: i, subtitle: s, action: c, query: l, colu
 	});
 }
 // resources/js/backoffice/company-record/audit-tab.tsx
-var B = [
+var z = [
 	{
 		label: "O que foi feito",
 		className: "backoffice-col--primary"
@@ -170,43 +170,43 @@ var B = [
 	{ label: "Quem fez" },
 	{ label: "Quando" }
 ];
-function V({ context: e, companyId: t }) {
+function B({ context: e, companyId: t }) {
 	let [n, r] = (0, y.useState)(!1);
-	return /* @__PURE__ */ (0, R.jsx)(z, {
+	return /* @__PURE__ */ (0, L.jsx)(R, {
 		context: e,
 		id: "company-record-audit",
 		title: "Auditoria da empresa",
 		subtitle: "Mudanças feitas pela equipe, pelo sistema e pelo meio de pagamento.",
-		action: /* @__PURE__ */ (0, R.jsxs)("label", {
+		action: /* @__PURE__ */ (0, L.jsxs)("label", {
 			className: "fs-check",
-			children: [/* @__PURE__ */ (0, R.jsx)("input", {
+			children: [/* @__PURE__ */ (0, L.jsx)("input", {
 				className: "fs-check-input",
 				type: "checkbox",
 				checked: n,
 				onChange: (e) => r(e.target.checked)
-			}), /* @__PURE__ */ (0, R.jsx)("span", {
+			}), /* @__PURE__ */ (0, L.jsx)("span", {
 				className: "fs-check-label",
 				children: "Mostrar consultas"
 			})]
 		}),
 		query: `/backoffice/companies/${encodeURIComponent(t)}/audit?views=${+!!n}`,
-		columns: B,
+		columns: z,
 		empty: "Nenhuma mudança registrada para esta empresa.",
 		noun: ["registro", "registros"],
-		row: (e) => /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [
-			/* @__PURE__ */ (0, R.jsx)("th", {
+		row: (e) => /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [
+			/* @__PURE__ */ (0, L.jsx)("th", {
 				className: "backoffice-col--primary",
 				scope: "row",
 				"data-label": "O que foi feito",
-				children: ee(e.action)
+				children: te(e.action)
 			}),
-			/* @__PURE__ */ (0, R.jsx)("td", {
+			/* @__PURE__ */ (0, L.jsx)("td", {
 				"data-label": "Quem fez",
-				children: L(e)
+				children: I(e)
 			}),
-			/* @__PURE__ */ (0, R.jsx)("td", {
+			/* @__PURE__ */ (0, L.jsx)("td", {
 				"data-label": "Quando",
-				children: /* @__PURE__ */ (0, R.jsx)("time", {
+				children: /* @__PURE__ */ (0, L.jsx)("time", {
 					dateTime: e.created_at,
 					children: i(e.created_at)
 				})
@@ -215,13 +215,13 @@ function V({ context: e, companyId: t }) {
 	});
 }
 // resources/js/backoffice/company-record/contract-tab.tsx
-function H({ context: e, subscription: t }) {
+function V({ context: e, subscription: t }) {
 	let { data: n, error: o, retry: c } = d(e, `/backoffice/subscriptions/${encodeURIComponent(t.id)}`, "Não foi possível carregar este contrato.");
-	if (o) return /* @__PURE__ */ (0, R.jsx)(a, {
+	if (o) return /* @__PURE__ */ (0, L.jsx)(a, {
 		message: o,
 		onRetry: c
 	});
-	if (!n) return /* @__PURE__ */ (0, R.jsx)("p", {
+	if (!n) return /* @__PURE__ */ (0, L.jsx)("p", {
 		className: "backoffice-list-note",
 		role: "status",
 		children: "Carregando…"
@@ -234,24 +234,24 @@ function H({ context: e, subscription: t }) {
 		["Período atual", n.current_period_starts_at && n.current_period_ends_at ? `${h(n.current_period_starts_at)} a ${h(n.current_period_ends_at)}` : "Não informado"],
 		...n.cancel_at ? [["Encerra em", h(n.cancel_at)]] : []
 	];
-	return /* @__PURE__ */ (0, R.jsxs)("div", {
+	return /* @__PURE__ */ (0, L.jsxs)("div", {
 		className: "company-record-contract",
 		children: [
-			/* @__PURE__ */ (0, R.jsx)("dl", {
+			/* @__PURE__ */ (0, L.jsx)("dl", {
 				className: "backoffice-facts",
-				children: u.map(([e, t]) => /* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("dt", { children: e }), /* @__PURE__ */ (0, R.jsx)("dd", { children: t })] }, e))
+				children: u.map(([e, t]) => /* @__PURE__ */ (0, L.jsxs)("div", { children: [/* @__PURE__ */ (0, L.jsx)("dt", { children: e }), /* @__PURE__ */ (0, L.jsx)("dd", { children: t })] }, e))
 			}),
-			/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("h3", { children: "Itens contratados" }), n.items.length === 0 ? /* @__PURE__ */ (0, R.jsx)(r, { children: "Nenhum item informado." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
+			/* @__PURE__ */ (0, L.jsxs)("div", { children: [/* @__PURE__ */ (0, L.jsx)("h3", { children: "Itens contratados" }), n.items.length === 0 ? /* @__PURE__ */ (0, L.jsx)(r, { children: "Nenhum item informado." }) : /* @__PURE__ */ (0, L.jsx)("ul", {
 				className: "backoffice-entries",
-				children: n.items.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsx)("div", { children: /* @__PURE__ */ (0, R.jsx)("strong", { children: e.name }) }), /* @__PURE__ */ (0, R.jsxs)("span", { children: [
+				children: n.items.map((e) => /* @__PURE__ */ (0, L.jsxs)("li", { children: [/* @__PURE__ */ (0, L.jsx)("div", { children: /* @__PURE__ */ (0, L.jsx)("strong", { children: e.name }) }), /* @__PURE__ */ (0, L.jsxs)("span", { children: [
 					e.quantity,
 					" × ",
 					_(e.unit_price)
 				] })] }, e.id))
 			})] }),
-			/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("h3", { children: "Mudanças do contrato" }), n.history.length === 0 ? /* @__PURE__ */ (0, R.jsx)(r, { children: "Nenhuma mudança registrada." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
+			/* @__PURE__ */ (0, L.jsxs)("div", { children: [/* @__PURE__ */ (0, L.jsx)("h3", { children: "Mudanças do contrato" }), n.history.length === 0 ? /* @__PURE__ */ (0, L.jsx)(r, { children: "Nenhuma mudança registrada." }) : /* @__PURE__ */ (0, L.jsx)("ul", {
 				className: "backoffice-entries",
-				children: n.history.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: j(e.type) }), /* @__PURE__ */ (0, R.jsxs)("span", { children: [i(e.created_at), e.reason && `, ${e.reason}`] })] }), /* @__PURE__ */ (0, R.jsx)(s, {
+				children: n.history.map((e) => /* @__PURE__ */ (0, L.jsxs)("li", { children: [/* @__PURE__ */ (0, L.jsxs)("div", { children: [/* @__PURE__ */ (0, L.jsx)("strong", { children: j(e.type) }), /* @__PURE__ */ (0, L.jsxs)("span", { children: [i(e.created_at), e.reason && `, ${e.reason}`] })] }), /* @__PURE__ */ (0, L.jsx)(s, {
 					value: e.status,
 					labels: w
 				})] }, e.id))
@@ -259,26 +259,26 @@ function H({ context: e, subscription: t }) {
 		]
 	});
 }
-function U({ context: e, record: t }) {
+function H({ context: e, record: t }) {
 	let { subscriptions: n, company: i } = t;
-	if (n.length === 0) return /* @__PURE__ */ (0, R.jsx)(o, {
+	if (n.length === 0) return /* @__PURE__ */ (0, L.jsx)(o, {
 		id: "backoffice-entries",
 		title: "Contratos",
-		children: /* @__PURE__ */ (0, R.jsx)(r, { children: "Esta empresa ainda não tem assinatura." })
+		children: /* @__PURE__ */ (0, L.jsx)(r, { children: "Esta empresa ainda não tem assinatura." })
 	});
 	let a = `?${new URLSearchParams({ q: i.legal_name })}`;
-	return /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [n.map((t) => /* @__PURE__ */ (0, R.jsx)(o, {
+	return /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [n.map((t) => /* @__PURE__ */ (0, L.jsx)(o, {
 		id: `company-record-contract-${t.id}`,
 		title: t.product_name,
-		action: /* @__PURE__ */ (0, R.jsx)(s, {
+		action: /* @__PURE__ */ (0, L.jsx)(s, {
 			value: t.status,
 			labels: S
 		}),
-		children: /* @__PURE__ */ (0, R.jsx)(H, {
+		children: /* @__PURE__ */ (0, L.jsx)(V, {
 			context: e,
 			subscription: t
 		})
-	}, t.id)), /* @__PURE__ */ (0, R.jsx)(m, {
+	}, t.id)), /* @__PURE__ */ (0, L.jsx)(m, {
 		context: e,
 		page: "subscriptions",
 		href: "/backoffice/assinaturas",
@@ -288,7 +288,7 @@ function U({ context: e, record: t }) {
 	})] });
 }
 // resources/js/backoffice/company-record/payments-tab.tsx
-var W = [
+var U = [
 	{
 		label: "Cobrança",
 		className: "backoffice-col--primary"
@@ -304,41 +304,41 @@ var W = [
 	{ label: "Período" },
 	{ label: "Pago em" }
 ];
-function G({ context: e, companyId: t }) {
-	return /* @__PURE__ */ (0, R.jsx)(z, {
+function W({ context: e, companyId: t }) {
+	return /* @__PURE__ */ (0, L.jsx)(R, {
 		context: e,
 		id: "company-record-payments",
 		title: "Pagamentos",
 		subtitle: "Todas as cobranças da empresa, da mais recente à mais antiga.",
 		query: `/backoffice/payments?company_id=${encodeURIComponent(t)}&per_page=20`,
-		columns: W,
+		columns: U,
 		empty: "Nenhuma cobrança registrada para esta empresa.",
 		noun: ["cobrança", "cobranças"],
-		row: (e) => /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [
-			/* @__PURE__ */ (0, R.jsx)("th", {
+		row: (e) => /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [
+			/* @__PURE__ */ (0, L.jsx)("th", {
 				className: "backoffice-col--primary",
 				scope: "row",
 				"data-label": "Cobrança",
 				children: i(e.created_at)
 			}),
-			/* @__PURE__ */ (0, R.jsx)("td", {
+			/* @__PURE__ */ (0, L.jsx)("td", {
 				className: "backoffice-col--status",
 				"data-label": "Status",
-				children: /* @__PURE__ */ (0, R.jsx)(s, {
+				children: /* @__PURE__ */ (0, L.jsx)(s, {
 					value: e.status,
 					labels: C
 				})
 			}),
-			/* @__PURE__ */ (0, R.jsx)("td", {
+			/* @__PURE__ */ (0, L.jsx)("td", {
 				className: "backoffice-col--number",
 				"data-label": "Valor",
 				children: _(e.amount)
 			}),
-			/* @__PURE__ */ (0, R.jsx)("td", {
+			/* @__PURE__ */ (0, L.jsx)("td", {
 				"data-label": "Período",
 				children: e.billing_period_starts_at && e.billing_period_ends_at ? `${h(e.billing_period_starts_at)} a ${h(e.billing_period_ends_at)}` : "Não informado"
 			}),
-			/* @__PURE__ */ (0, R.jsx)("td", {
+			/* @__PURE__ */ (0, L.jsx)("td", {
 				"data-label": "Pago em",
 				children: e.paid_at ? i(e.paid_at) : "Ainda não pago"
 			})
@@ -346,7 +346,7 @@ function G({ context: e, companyId: t }) {
 	});
 }
 // resources/js/backoffice/company-record/people-tab.tsx
-var K = [
+var G = [
 	{
 		label: "Pessoa",
 		className: "backoffice-col--primary"
@@ -357,138 +357,138 @@ var K = [
 	},
 	{ label: "Perfil na empresa" },
 	{ label: "Unidades no Law" }
-], q = {
+], K = {
 	aceito: "O Law recebeu este acesso",
 	falhou: "O Law não recebeu este acesso"
 };
-function J({ unit: t }) {
-	return /* @__PURE__ */ (0, R.jsxs)("li", {
+function q({ unit: t }) {
+	return /* @__PURE__ */ (0, L.jsxs)("li", {
 		"data-status": t.delivery ?? void 0,
 		children: [
-			/* @__PURE__ */ (0, R.jsx)("strong", { children: t.name }),
-			/* @__PURE__ */ (0, R.jsxs)("span", { children: [
+			/* @__PURE__ */ (0, L.jsx)("strong", { children: t.name }),
+			/* @__PURE__ */ (0, L.jsxs)("span", { children: [
 				t.role,
 				t.valid_until && `, até ${c(t.valid_until.slice(0, 10))}`,
 				t.status !== "ativo" && `, ${e(t.status).toLowerCase()}`
 			] }),
-			/* @__PURE__ */ (0, R.jsx)("span", {
+			/* @__PURE__ */ (0, L.jsx)("span", {
 				className: "company-record-delivery",
-				children: t.delivery ? q[t.delivery] : "Sem envio registrado"
+				children: t.delivery ? K[t.delivery] : "Sem envio registrado"
 			})
 		]
 	});
 }
-function Y({ context: e, companyId: t }) {
-	return /* @__PURE__ */ (0, R.jsx)(z, {
+function J({ context: e, companyId: t }) {
+	return /* @__PURE__ */ (0, L.jsx)(R, {
 		context: e,
 		id: "company-record-people",
 		title: "Pessoas da empresa",
 		subtitle: "Quem tem vínculo, em quais unidades atua e se o Law já recebeu cada acesso. Os perfis internos do Law são editados pela própria unidade.",
 		query: `/backoffice/companies/${encodeURIComponent(t)}/people?per_page=20`,
-		columns: K,
+		columns: G,
 		empty: "Nenhuma pessoa vinculada a esta empresa.",
 		noun: ["pessoa", "pessoas"],
-		row: (e) => /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [
-			/* @__PURE__ */ (0, R.jsxs)("th", {
+		row: (e) => /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [
+			/* @__PURE__ */ (0, L.jsxs)("th", {
 				className: "backoffice-col--primary",
 				scope: "row",
 				"data-label": "Pessoa",
-				children: [e.name, /* @__PURE__ */ (0, R.jsx)("small", { children: e.email })]
+				children: [e.name, /* @__PURE__ */ (0, L.jsx)("small", { children: e.email })]
 			}),
-			/* @__PURE__ */ (0, R.jsxs)("td", {
+			/* @__PURE__ */ (0, L.jsxs)("td", {
 				className: "backoffice-col--status",
 				"data-label": "Situação",
-				children: [/* @__PURE__ */ (0, R.jsx)(s, {
+				children: [/* @__PURE__ */ (0, L.jsx)(s, {
 					value: e.status,
 					labels: T
-				}), e.invitation_expires_at && /* @__PURE__ */ (0, R.jsxs)("small", { children: [
+				}), e.invitation_expires_at && /* @__PURE__ */ (0, L.jsxs)("small", { children: [
 					new Date(e.invitation_expires_at) < /* @__PURE__ */ new Date() ? "Venceu em" : "Vence em",
 					" ",
 					i(e.invitation_expires_at)
 				] })]
 			}),
-			/* @__PURE__ */ (0, R.jsx)("td", {
+			/* @__PURE__ */ (0, L.jsx)("td", {
 				"data-label": "Perfil na empresa",
 				children: e.role
 			}),
-			/* @__PURE__ */ (0, R.jsx)("td", {
+			/* @__PURE__ */ (0, L.jsx)("td", {
 				"data-label": "Unidades no Law",
-				children: e.units.length === 0 ? "Sem unidade" : /* @__PURE__ */ (0, R.jsx)("ul", {
+				children: e.units.length === 0 ? "Sem unidade" : /* @__PURE__ */ (0, L.jsx)("ul", {
 					className: "company-record-units",
-					children: e.units.map((e) => /* @__PURE__ */ (0, R.jsx)(J, { unit: e }, e.id))
+					children: e.units.map((e) => /* @__PURE__ */ (0, L.jsx)(q, { unit: e }, e.id))
 				})
 			})
 		] })
 	});
 }
 // resources/js/backoffice/company-record/summary-tab.tsx
-function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
+function Y({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
 	let { company: d, law: f, subscriptions: p, activity: g, support: v } = t, y = p.filter((e) => e.status !== "encerrada"), b = y.reduce((e, t) => e + (t.monthly_amount ?? 0), 0), x = f.units.filter((e) => e.state === "desatualizada"), C = f.units.filter((e) => e.state !== "sem_vinculo"), w = x[0], T = y.filter((e) => e.status === "inadimplente");
-	return /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [
-		T.length > 0 && /* @__PURE__ */ (0, R.jsxs)("div", {
+	return /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [
+		T.length > 0 && /* @__PURE__ */ (0, L.jsxs)("div", {
 			className: "company-record-notice",
-			children: [/* @__PURE__ */ (0, R.jsx)("p", { children: /* @__PURE__ */ (0, R.jsx)("strong", { children: T.length === 1 ? `A assinatura do ${T[0]?.product_name} está inadimplente.` : `${T.length} assinaturas estão inadimplentes.` }) }), u && /* @__PURE__ */ (0, R.jsx)("button", {
+			children: [/* @__PURE__ */ (0, L.jsx)("p", { children: /* @__PURE__ */ (0, L.jsx)("strong", { children: T.length === 1 ? `A assinatura do ${T[0]?.product_name} está inadimplente.` : `${T.length} assinaturas estão inadimplentes.` }) }), u && /* @__PURE__ */ (0, L.jsx)("button", {
 				className: "fs-btn fs-btn-outline-primary",
 				type: "button",
 				onClick: u,
 				children: "Ver pagamentos"
 			})]
 		}),
-		w && /* @__PURE__ */ (0, R.jsxs)("div", {
+		w && /* @__PURE__ */ (0, L.jsxs)("div", {
 			className: "company-record-notice",
-			children: [/* @__PURE__ */ (0, R.jsxs)("p", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: x.length === 1 ? `A ${w.name} está desatualizada no Law.` : `${x.length} unidades estão desatualizadas no Law.` }), x.length === 1 && w.last_accepted_at && ` O último envio aceito foi em ${i(w.last_accepted_at, w.time_zone)}.`] }), /* @__PURE__ */ (0, R.jsx)("button", {
+			children: [/* @__PURE__ */ (0, L.jsxs)("p", { children: [/* @__PURE__ */ (0, L.jsx)("strong", { children: x.length === 1 ? `A ${w.name} está desatualizada no Law.` : `${x.length} unidades estão desatualizadas no Law.` }), x.length === 1 && w.last_accepted_at && ` O último envio aceito foi em ${i(w.last_accepted_at, w.time_zone)}.`] }), /* @__PURE__ */ (0, L.jsx)("button", {
 				className: "fs-btn fs-btn-outline-primary",
 				type: "button",
 				onClick: () => a(w),
 				children: "Ver unidade"
 			})]
 		}),
-		/* @__PURE__ */ (0, R.jsxs)("dl", {
+		/* @__PURE__ */ (0, L.jsxs)("dl", {
 			className: "backoffice-metrics",
 			children: [
-				/* @__PURE__ */ (0, R.jsx)(l, {
+				/* @__PURE__ */ (0, L.jsx)(l, {
 					label: "Mensalidade",
 					value: _(b),
 					note: n(y.length, "assinatura em vigor", "assinaturas em vigor")
 				}),
-				/* @__PURE__ */ (0, R.jsx)(l, {
+				/* @__PURE__ */ (0, L.jsx)(l, {
 					label: "Pessoas ativas",
 					value: t.people.toLocaleString("pt-BR"),
 					note: "Com acesso à empresa"
 				}),
-				/* @__PURE__ */ (0, R.jsx)(l, {
+				/* @__PURE__ */ (0, L.jsx)(l, {
 					label: "Módulos do Law",
 					value: String(f.contract?.modules.length ?? 0),
 					note: f.contract?.plan_name ?? "Sem plano do Law"
 				}),
-				/* @__PURE__ */ (0, R.jsx)(l, {
+				/* @__PURE__ */ (0, L.jsx)(l, {
 					label: "Unidades ligadas",
 					value: String(C.length),
 					note: `de ${n(f.units.length, "unidade cadastrada", "unidades cadastradas")}`
 				})
 			]
 		}),
-		/* @__PURE__ */ (0, R.jsxs)("div", {
+		/* @__PURE__ */ (0, L.jsxs)("div", {
 			className: "backoffice-columns",
-			children: [/* @__PURE__ */ (0, R.jsx)(o, {
+			children: [/* @__PURE__ */ (0, L.jsx)(o, {
 				id: "company-record-activity",
 				title: "O que aconteceu",
 				subtitle: "Cadastro, convites, cobranças e mudanças de contrato mais recentes.",
-				children: g.length === 0 ? /* @__PURE__ */ (0, R.jsx)(r, { children: "Nada registrado ainda." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
+				children: g.length === 0 ? /* @__PURE__ */ (0, L.jsx)(r, { children: "Nada registrado ainda." }) : /* @__PURE__ */ (0, L.jsx)("ul", {
 					className: "backoffice-timeline",
-					children: g.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsx)("time", {
+					children: g.map((e) => /* @__PURE__ */ (0, L.jsxs)("li", { children: [/* @__PURE__ */ (0, L.jsx)("time", {
 						dateTime: e.at,
 						children: i(e.at)
-					}), /* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: j(e.type) }), /* @__PURE__ */ (0, R.jsx)("span", { children: N(e) })] })] }, e.id))
+					}), /* @__PURE__ */ (0, L.jsxs)("div", { children: [/* @__PURE__ */ (0, L.jsx)("strong", { children: j(e.type) }), /* @__PURE__ */ (0, L.jsx)("span", { children: N(e) })] })] }, e.id))
 				})
-			}), /* @__PURE__ */ (0, R.jsxs)("div", {
+			}), /* @__PURE__ */ (0, L.jsxs)("div", {
 				className: "company-record-stack",
 				children: [
-					v && /* @__PURE__ */ (0, R.jsx)(o, {
+					v && /* @__PURE__ */ (0, L.jsx)(o, {
 						id: "company-record-support",
 						title: "Chamados",
 						subtitle: v.open === 0 ? "Nenhum aberto" : n(v.open, "aberto", "abertos"),
-						action: /* @__PURE__ */ (0, R.jsx)(m, {
+						action: /* @__PURE__ */ (0, L.jsx)(m, {
 							context: e,
 							page: "team-support",
 							href: "/backoffice/suporte",
@@ -496,10 +496,10 @@ function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
 							className: "backoffice-link",
 							children: "Abrir chamado"
 						}),
-						children: v.tickets.length > 0 && /* @__PURE__ */ (0, R.jsx)("ul", {
+						children: v.tickets.length > 0 && /* @__PURE__ */ (0, L.jsx)("ul", {
 							className: "backoffice-entries",
-							children: v.tickets.map((t) => /* @__PURE__ */ (0, R.jsx)("li", { children: /* @__PURE__ */ (0, R.jsxs)("div", { children: [
-								/* @__PURE__ */ (0, R.jsx)(m, {
+							children: v.tickets.map((t) => /* @__PURE__ */ (0, L.jsx)("li", { children: /* @__PURE__ */ (0, L.jsxs)("div", { children: [
+								/* @__PURE__ */ (0, L.jsx)(m, {
 									context: e,
 									page: "team-support",
 									href: "/backoffice/suporte",
@@ -507,8 +507,8 @@ function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
 									className: "backoffice-link",
 									children: t.code
 								}),
-								/* @__PURE__ */ (0, R.jsx)("span", { children: t.subject }),
-								/* @__PURE__ */ (0, R.jsxs)("span", { children: [
+								/* @__PURE__ */ (0, L.jsx)("span", { children: t.subject }),
+								/* @__PURE__ */ (0, L.jsxs)("span", { children: [
 									t.unit ?? "Nenhuma unidade específica",
 									", aberto em ",
 									h(t.opened_at)
@@ -516,16 +516,16 @@ function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
 							] }) }, t.id))
 						})
 					}),
-					/* @__PURE__ */ (0, R.jsxs)(o, {
+					/* @__PURE__ */ (0, L.jsxs)(o, {
 						id: "company-record-contract",
 						title: "Contratos",
-						children: [p.length === 0 ? /* @__PURE__ */ (0, R.jsx)(r, { children: "Esta empresa ainda não tem assinatura." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
+						children: [p.length === 0 ? /* @__PURE__ */ (0, L.jsx)(r, { children: "Esta empresa ainda não tem assinatura." }) : /* @__PURE__ */ (0, L.jsx)("ul", {
 							className: "backoffice-entries",
-							children: p.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: e.plan_name ?? "Plano sem nome" }), /* @__PURE__ */ (0, R.jsxs)("span", { children: [e.product_name, e.monthly_amount !== null && `, ${_(e.monthly_amount)} por mês`] })] }), /* @__PURE__ */ (0, R.jsx)(s, {
+							children: p.map((e) => /* @__PURE__ */ (0, L.jsxs)("li", { children: [/* @__PURE__ */ (0, L.jsxs)("div", { children: [/* @__PURE__ */ (0, L.jsx)("strong", { children: e.plan_name ?? "Plano sem nome" }), /* @__PURE__ */ (0, L.jsxs)("span", { children: [e.product_name, e.monthly_amount !== null && `, ${_(e.monthly_amount)} por mês`] })] }), /* @__PURE__ */ (0, L.jsx)(s, {
 								value: e.status,
 								labels: S
 							})] }, e.id))
-						}), f.contract?.valid_until && /* @__PURE__ */ (0, R.jsxs)("p", {
+						}), f.contract?.valid_until && /* @__PURE__ */ (0, L.jsxs)("p", {
 							className: "company-record-footnote",
 							children: [
 								"Vigência do Law até ",
@@ -534,15 +534,15 @@ function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
 							]
 						})]
 					}),
-					/* @__PURE__ */ (0, R.jsx)(o, {
+					/* @__PURE__ */ (0, L.jsx)(o, {
 						id: "company-record-details",
 						title: "Cadastro",
-						children: /* @__PURE__ */ (0, R.jsxs)("dl", {
+						children: /* @__PURE__ */ (0, L.jsxs)("dl", {
 							className: "backoffice-facts",
 							children: [
-								/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("dt", { children: d.document_type === "cpf" ? "CPF" : "CNPJ" }), /* @__PURE__ */ (0, R.jsx)("dd", { children: d.document_masked })] }),
-								/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("dt", { children: "Administração" }), /* @__PURE__ */ (0, R.jsx)("dd", { children: d.admin ? /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [d.admin.name, /* @__PURE__ */ (0, R.jsx)("span", { children: d.admin.email_masked })] }) : "Sem administrador ativo" })] }),
-								/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("dt", { children: "Cliente desde" }), /* @__PURE__ */ (0, R.jsx)("dd", { children: d.created_at ? h(d.created_at) : "Não informado" })] })
+								/* @__PURE__ */ (0, L.jsxs)("div", { children: [/* @__PURE__ */ (0, L.jsx)("dt", { children: d.document_type === "cpf" ? "CPF" : "CNPJ" }), /* @__PURE__ */ (0, L.jsx)("dd", { children: d.document_masked })] }),
+								/* @__PURE__ */ (0, L.jsxs)("div", { children: [/* @__PURE__ */ (0, L.jsx)("dt", { children: "Administração" }), /* @__PURE__ */ (0, L.jsx)("dd", { children: d.admin ? /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [d.admin.name, /* @__PURE__ */ (0, L.jsx)("span", { children: d.admin.email_masked })] }) : "Sem administrador ativo" })] }),
+								/* @__PURE__ */ (0, L.jsxs)("div", { children: [/* @__PURE__ */ (0, L.jsx)("dt", { children: "Cliente desde" }), /* @__PURE__ */ (0, L.jsx)("dd", { children: d.created_at ? h(d.created_at) : "Não informado" })] })
 							]
 						})
 					})
@@ -552,12 +552,12 @@ function X({ context: e, record: t, onOpenUnit: a, onOpenPayments: u }) {
 	] });
 }
 // resources/js/backoffice/company-record/link-unit.tsx
-var Z = {
+var X = {
 	sem_configuracao: "O envio ao Fokus Law não está configurado neste ambiente.",
 	sem_resposta: "O Law não respondeu. Tente de novo em alguns minutos.",
 	recusado: "O Law recusou a consulta das unidades. Confira a Saúde da plataforma."
 };
-function Q({ context: e, companyId: t, unit: i, busy: s, onLink: c }) {
+function Z({ context: e, companyId: t, unit: i, busy: s, onLink: c }) {
 	let { data: l, error: u, retry: f } = d(e, `/backoffice/companies/${encodeURIComponent(t)}/law-units/${encodeURIComponent(i.id)}/link`, "Não foi possível carregar as unidades do Law."), [p, m] = (0, y.useState)(""), h = l?.units ?? [], g = h.find(({ id: e }) => e === p), _ = [...new Set(h.map(({ organization: e }) => e))], v = async (t) => {
 		if (t.preventDefault(), !g || s) return;
 		let r = i.people === 0 ? "" : ` ${n(i.people, "pessoa desta unidade recebe", "pessoas desta unidade recebem")} acesso a ela.`, a = g.people === 0 ? "" : ` No Law, ${n(g.people, "pessoa já usa", "pessoas já usam")} esta unidade: confirme que é a mesma.`;
@@ -568,68 +568,121 @@ function Q({ context: e, companyId: t, unit: i, busy: s, onLink: c }) {
 			variant: "primary"
 		}) && !await c(i, g) && !e.signal.aborted && f();
 	};
-	return /* @__PURE__ */ (0, R.jsx)(o, {
+	return /* @__PURE__ */ (0, L.jsx)(o, {
 		id: "company-record-modules",
 		title: `Ligar ${i.name} ao Law`,
 		subtitle: "Escolha a unidade que já existe no Fokus Law. Sem a ligação, nada é enviado.",
-		children: u ? /* @__PURE__ */ (0, R.jsx)(a, {
+		children: u ? /* @__PURE__ */ (0, L.jsx)(a, {
 			message: u,
 			onRetry: f
-		}) : l ? l.state === "normal" ? h.length === 0 ? /* @__PURE__ */ (0, R.jsxs)(r, { children: [l.linked > 0 ? "Todas as unidades do Law já estão ligadas a uma unidade do Cloud." : "O Law ainda não tem unidades ativas.", " Crie a unidade no Law e volte aqui para ligá-la."] }) : /* @__PURE__ */ (0, R.jsxs)("form", {
+		}) : l ? l.state === "normal" ? h.length === 0 ? /* @__PURE__ */ (0, L.jsxs)(r, { children: [l.linked > 0 ? "Todas as unidades do Law já estão ligadas a uma unidade do Cloud." : "O Law ainda não tem unidades ativas.", " Crie a unidade no Law e volte aqui para ligá-la."] }) : /* @__PURE__ */ (0, L.jsxs)("form", {
 			className: "company-record-link",
 			"aria-labelledby": "company-record-modules",
 			onSubmit: (e) => void v(e),
 			children: [
-				/* @__PURE__ */ (0, R.jsxs)("label", {
+				/* @__PURE__ */ (0, L.jsxs)("label", {
 					className: "backoffice-field",
 					htmlFor: "company-record-law-unit",
-					children: [/* @__PURE__ */ (0, R.jsx)("span", { children: "Unidade no Fokus Law" }), /* @__PURE__ */ (0, R.jsxs)("select", {
+					children: [/* @__PURE__ */ (0, L.jsx)("span", { children: "Unidade no Fokus Law" }), /* @__PURE__ */ (0, L.jsxs)("select", {
 						className: "fs-form-select",
 						id: "company-record-law-unit",
 						value: g?.id ?? "",
 						onChange: (e) => m(e.target.value),
 						"aria-describedby": "company-record-law-unit-note",
 						required: !0,
-						children: [/* @__PURE__ */ (0, R.jsx)("option", {
+						children: [/* @__PURE__ */ (0, L.jsx)("option", {
 							value: "",
 							children: "Escolha a unidade"
-						}), _.map((e) => /* @__PURE__ */ (0, R.jsx)("optgroup", {
+						}), _.map((e) => /* @__PURE__ */ (0, L.jsx)("optgroup", {
 							label: e,
-							children: h.filter((t) => t.organization === e).map(({ id: e, name: t }) => /* @__PURE__ */ (0, R.jsx)("option", {
+							children: h.filter((t) => t.organization === e).map(({ id: e, name: t }) => /* @__PURE__ */ (0, L.jsx)("option", {
 								value: e,
 								children: t
 							}, e))
 						}, e))]
 					})]
 				}),
-				/* @__PURE__ */ (0, R.jsx)("p", {
+				/* @__PURE__ */ (0, L.jsx)("p", {
 					id: "company-record-law-unit-note",
 					children: g ? g.people === 0 ? `Organização: ${g.organization}. Ninguém tem acesso a esta unidade no Law ainda.` : `Organização: ${g.organization}. ${n(g.people, "pessoa já tem", "pessoas já têm")} acesso a esta unidade no Law.` : "Só aparecem as unidades que ainda não estão ligadas."
 				}),
-				/* @__PURE__ */ (0, R.jsx)("button", {
+				/* @__PURE__ */ (0, L.jsx)("button", {
 					className: "fs-btn fs-btn-primary",
 					type: "submit",
 					"aria-disabled": s || void 0,
 					children: s ? "Ligando…" : "Ligar ao Law"
 				})
 			]
-		}) : /* @__PURE__ */ (0, R.jsx)(a, {
-			message: Z[l.state],
+		}) : /* @__PURE__ */ (0, L.jsx)(a, {
+			message: X[l.state],
 			onRetry: f
-		}) : /* @__PURE__ */ (0, R.jsx)("p", {
+		}) : /* @__PURE__ */ (0, L.jsx)("p", {
 			className: "backoffice-list-note",
 			role: "status",
 			children: "Carregando…"
 		})
 	});
 }
+// resources/js/backoffice/company-record/credit-sales.tsx
+var ne = {
+	aguardando_pagamento: ["Aguardando pagamento", "warning"],
+	pago: ["Paga", "success"],
+	devolvendo: ["Devolução em andamento", "warning"],
+	devolvido: ["Devolvida", "secondary"],
+	estornado: ["Desfeita no Mercado Pago", "danger"]
+}, Q = (e) => n(e, "crédito", "créditos");
+function re({ sales: e, timeZone: t }) {
+	let a = (e) => e.status === "devolvido" ? `${_(e.refund_amount ?? 0)} devolvidos, por ${Q(e.revoked_credits ?? 0)} sem uso.` : e.status === "devolvendo" ? e.refund_refused ? "O Mercado Pago recusou a devolução. Há nova tentativa a cada 6 horas." : "O valor volta pelo Mercado Pago." : e.status === "estornado" ? e.revoked_credits === null ? "Aguardando o Law retirar os créditos." : `${n(e.revoked_credits, "crédito retirado", "créditos retirados")} do saldo.` : e.status === "pago" ? `${e.expires_at ? `Vale até ${h(e.expires_at)}.` : ""}${e.delivered ? "" : " Aguardando o Law receber os créditos."}`.trim() : null;
+	return /* @__PURE__ */ (0, L.jsxs)(o, {
+		id: "company-record-credit-sales",
+		title: "Compras de créditos",
+		subtitle: "Feitas pelo cliente no portal. Não entram nos relatórios financeiros.",
+		children: [/* @__PURE__ */ (0, L.jsx)(r, { children: e.pack ? /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [
+			"Pacote mensal: ",
+			/* @__PURE__ */ (0, L.jsx)("strong", { children: Q(e.pack.credits) }),
+			" por ",
+			_(e.pack.amount),
+			", desde ",
+			h(e.pack.created_at),
+			".",
+			!e.pack.confirmed && " O Mercado Pago ainda não confirmou o valor novo da fatura."
+		] }) : "Sem pacote mensal." }), e.orders.length === 0 ? /* @__PURE__ */ (0, L.jsx)(r, { children: "Nenhuma compra registrada." }) : /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [/* @__PURE__ */ (0, L.jsxs)(r, { children: [
+			"Recebido: ",
+			/* @__PURE__ */ (0, L.jsx)("strong", { children: _(e.received) }),
+			". Devolvido: ",
+			_(e.refunded),
+			"."
+		] }), /* @__PURE__ */ (0, L.jsx)("ul", {
+			className: "backoffice-entries",
+			children: e.orders.map((e) => {
+				let n = a(e);
+				return /* @__PURE__ */ (0, L.jsxs)("li", { children: [/* @__PURE__ */ (0, L.jsxs)("div", { children: [
+					/* @__PURE__ */ (0, L.jsxs)("strong", { children: [
+						Q(e.credits),
+						", ",
+						_(e.amount)
+					] }),
+					/* @__PURE__ */ (0, L.jsxs)("span", { children: [
+						e.kind === "monthly" ? "Pacote mensal" : "Recarga avulsa",
+						", ",
+						i(e.paid_at ?? e.created_at, t)
+					] }),
+					n && /* @__PURE__ */ (0, L.jsx)("span", { children: n })
+				] }), /* @__PURE__ */ (0, L.jsx)(s, {
+					value: e.status,
+					labels: ne
+				})] }, e.id);
+			})
+		})] })]
+	});
+}
 // resources/js/backoffice/company-record/message-credits.tsx
-var te = {
+var ie = {
 	sem_configuracao: "O envio ao Fokus Law não está configurado neste ambiente.",
 	sem_resposta: "O Law não respondeu: o saldo não pôde ser consultado agora.",
 	recusado: "O Law recusou a consulta do saldo. Confira a Saúde da plataforma."
 }, $ = (e) => n(e, "crédito", "créditos");
-function ne({ context: e, companyId: t, unit: n, canGrant: c }) {
+function ae({ context: e, companyId: t, unit: n, canGrant: c }) {
 	let l = `/backoffice/companies/${encodeURIComponent(t)}/law-units/${encodeURIComponent(n.id)}/message-credits`, { data: u, error: m, retry: h } = d(e, l, "Não foi possível carregar os créditos."), [g, _] = (0, y.useState)(null), [v, b] = (0, y.useState)(""), [x, S] = (0, y.useState)(""), [C, w] = (0, y.useState)(!1), [T, E] = (0, y.useState)(null), D = (0, y.useRef)(null), O = g ?? u, k = async (t) => {
 		if (t.preventDefault(), C) return;
 		let r = Number(v);
@@ -666,28 +719,28 @@ function ne({ context: e, companyId: t, unit: n, canGrant: c }) {
 			}
 		}
 	};
-	return /* @__PURE__ */ (0, R.jsx)(o, {
+	return /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [/* @__PURE__ */ (0, L.jsx)(o, {
 		id: "company-record-credits",
 		title: "Créditos do WhatsApp",
 		subtitle: "Cada crédito vale uma mensagem. O saldo é lido no Law na hora.",
-		children: m && !O ? /* @__PURE__ */ (0, R.jsx)(a, {
+		children: m && !O ? /* @__PURE__ */ (0, L.jsx)(a, {
 			message: m,
 			onRetry: h
-		}) : O ? /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [
-			O.state === "normal" ? /* @__PURE__ */ (0, R.jsxs)(r, { children: [
+		}) : O ? /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [
+			O.state === "normal" ? /* @__PURE__ */ (0, L.jsxs)(r, { children: [
 				"Saldo: ",
-				/* @__PURE__ */ (0, R.jsx)("strong", { children: $(O.balance ?? 0) }),
+				/* @__PURE__ */ (0, L.jsx)("strong", { children: $(O.balance ?? 0) }),
 				", de ",
 				(O.granted ?? 0).toLocaleString("pt-BR"),
 				" recebidos."
-			] }) : /* @__PURE__ */ (0, R.jsx)(r, { children: te[O.state] }),
-			O.grants.length > 0 && /* @__PURE__ */ (0, R.jsx)("ul", {
+			] }) : /* @__PURE__ */ (0, L.jsx)(r, { children: ie[O.state] }),
+			O.grants.length > 0 && /* @__PURE__ */ (0, L.jsx)("ul", {
 				className: "backoffice-entries",
-				children: O.grants.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsxs)("div", { children: [
-					/* @__PURE__ */ (0, R.jsxs)("strong", { children: [$(e.amount), " de cortesia"] }),
-					/* @__PURE__ */ (0, R.jsx)("span", { children: e.reason }),
-					/* @__PURE__ */ (0, R.jsxs)("span", { children: [i(e.created_at, n.time_zone), e.created_by && `, por ${e.created_by}`] })
-				] }), /* @__PURE__ */ (0, R.jsx)(s, {
+				children: O.grants.map((e) => /* @__PURE__ */ (0, L.jsxs)("li", { children: [/* @__PURE__ */ (0, L.jsxs)("div", { children: [
+					/* @__PURE__ */ (0, L.jsxs)("strong", { children: [$(e.amount), " de cortesia"] }),
+					/* @__PURE__ */ (0, L.jsx)("span", { children: e.reason }),
+					/* @__PURE__ */ (0, L.jsxs)("span", { children: [i(e.created_at, n.time_zone), e.created_by && `, por ${e.created_by}`] })
+				] }), /* @__PURE__ */ (0, L.jsx)(s, {
 					value: e.delivered ? "sim" : "nao",
 					labels: {
 						sim: ["No Law", "success"],
@@ -695,15 +748,15 @@ function ne({ context: e, companyId: t, unit: n, canGrant: c }) {
 					}
 				})] }, e.id))
 			}),
-			c && n.status === "ativo" && /* @__PURE__ */ (0, R.jsxs)("form", {
+			c && n.status === "ativo" && /* @__PURE__ */ (0, L.jsxs)("form", {
 				className: "company-record-link",
 				"aria-label": "Conceder cortesia",
 				onSubmit: (e) => void k(e),
 				children: [
-					/* @__PURE__ */ (0, R.jsxs)("label", {
+					/* @__PURE__ */ (0, L.jsxs)("label", {
 						className: "backoffice-field",
 						htmlFor: "company-record-credit-amount",
-						children: [/* @__PURE__ */ (0, R.jsx)("span", { children: "Quantidade de créditos" }), /* @__PURE__ */ (0, R.jsx)("input", {
+						children: [/* @__PURE__ */ (0, L.jsx)("span", { children: "Quantidade de créditos" }), /* @__PURE__ */ (0, L.jsx)("input", {
 							className: "fs-form-control",
 							id: "company-record-credit-amount",
 							type: "number",
@@ -716,10 +769,10 @@ function ne({ context: e, companyId: t, unit: n, canGrant: c }) {
 							onChange: (e) => b(e.target.value)
 						})]
 					}),
-					/* @__PURE__ */ (0, R.jsxs)("label", {
+					/* @__PURE__ */ (0, L.jsxs)("label", {
 						className: "backoffice-field",
 						htmlFor: "company-record-credit-reason",
-						children: [/* @__PURE__ */ (0, R.jsx)("span", { children: "Motivo (só a equipe vê)" }), /* @__PURE__ */ (0, R.jsx)("input", {
+						children: [/* @__PURE__ */ (0, L.jsx)("span", { children: "Motivo (só a equipe vê)" }), /* @__PURE__ */ (0, L.jsx)("input", {
 							className: "fs-form-control",
 							id: "company-record-credit-reason",
 							type: "text",
@@ -730,12 +783,12 @@ function ne({ context: e, companyId: t, unit: n, canGrant: c }) {
 							onChange: (e) => S(e.target.value)
 						})]
 					}),
-					/* @__PURE__ */ (0, R.jsxs)("p", { children: [
+					/* @__PURE__ */ (0, L.jsxs)("p", { children: [
 						"Até ",
 						O.max_courtesy.toLocaleString("pt-BR"),
 						" por vez."
 					] }),
-					/* @__PURE__ */ (0, R.jsx)("button", {
+					/* @__PURE__ */ (0, L.jsx)("button", {
 						className: "fs-btn fs-btn-primary",
 						type: "submit",
 						"aria-disabled": C || void 0,
@@ -743,106 +796,109 @@ function ne({ context: e, companyId: t, unit: n, canGrant: c }) {
 					})
 				]
 			}),
-			T && /* @__PURE__ */ (0, R.jsx)(f, { ...T })
-		] }) : /* @__PURE__ */ (0, R.jsx)("p", {
+			T && /* @__PURE__ */ (0, L.jsx)(f, { ...T })
+		] }) : /* @__PURE__ */ (0, L.jsx)("p", {
 			className: "backoffice-list-note",
 			role: "status",
 			children: "Carregando…"
 		})
-	});
+	}), O?.sales && /* @__PURE__ */ (0, L.jsx)(re, {
+		sales: O.sales,
+		timeZone: n.time_zone
+	})] });
 }
 // resources/js/backoffice/company-record/units-tab.tsx
-function re({ company: e, support: t }, n) {
+function oe({ company: e, support: t }, n) {
 	if (!t?.law_account) return null;
 	let r = t.by_unit[n.id];
 	return r ? `?chamado=${r}&entrar=1` : e.status === "ativa" && n.status === "ativo" ? `?empresa=${encodeURIComponent(e.id)}&unidade=${encodeURIComponent(n.id)}&entrar=1` : null;
 }
-function ie({ context: e, record: t, selected: a, sending: c, onSelect: l, onResend: u, onLink: d }) {
+function se({ context: e, record: t, selected: a, sending: c, onSelect: l, onResend: u, onLink: d }) {
 	let { units: f, enabled: p } = t.law;
-	if (!a) return /* @__PURE__ */ (0, R.jsx)(o, {
+	if (!a) return /* @__PURE__ */ (0, L.jsx)(o, {
 		id: "company-record-units",
 		title: "Unidades no Fokus Law",
-		children: /* @__PURE__ */ (0, R.jsx)(r, { children: "Esta empresa ainda não tem unidades do Fokus Law." })
+		children: /* @__PURE__ */ (0, L.jsx)(r, { children: "Esta empresa ainda não tem unidades do Fokus Law." })
 	});
-	let h = t.can_resend && p, g = re(t, a);
-	return /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [
-		!p && /* @__PURE__ */ (0, R.jsx)("div", {
+	let h = t.can_resend && p, g = oe(t, a);
+	return /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [
+		!p && /* @__PURE__ */ (0, L.jsx)("div", {
 			className: "company-record-notice",
-			children: /* @__PURE__ */ (0, R.jsx)("p", { children: "O envio ao Fokus Law não está configurado neste ambiente. Os dados abaixo mostram só o que já foi enviado." })
+			children: /* @__PURE__ */ (0, L.jsx)("p", { children: "O envio ao Fokus Law não está configurado neste ambiente. Os dados abaixo mostram só o que já foi enviado." })
 		}),
-		/* @__PURE__ */ (0, R.jsx)(o, {
+		/* @__PURE__ */ (0, L.jsx)(o, {
 			id: "company-record-units",
 			title: "Unidades no Fokus Law",
 			subtitle: "Plano e módulos seguem para o Law a cada 15 minutos; os acessos, quando mudam.",
-			children: /* @__PURE__ */ (0, R.jsx)("div", {
+			children: /* @__PURE__ */ (0, L.jsx)("div", {
 				className: "fs-table-responsive backoffice-data-table",
-				children: /* @__PURE__ */ (0, R.jsxs)("table", {
+				children: /* @__PURE__ */ (0, L.jsxs)("table", {
 					className: "fs-table fs-table-records fs-table-hover",
 					"aria-labelledby": "company-record-units",
-					children: [/* @__PURE__ */ (0, R.jsx)("thead", { children: /* @__PURE__ */ (0, R.jsxs)("tr", { children: [
-						/* @__PURE__ */ (0, R.jsx)("th", {
+					children: [/* @__PURE__ */ (0, L.jsx)("thead", { children: /* @__PURE__ */ (0, L.jsxs)("tr", { children: [
+						/* @__PURE__ */ (0, L.jsx)("th", {
 							className: "backoffice-col--primary",
 							scope: "col",
 							children: "Unidade"
 						}),
-						/* @__PURE__ */ (0, R.jsx)("th", {
+						/* @__PURE__ */ (0, L.jsx)("th", {
 							className: "backoffice-col--status",
 							scope: "col",
 							children: "Situação no Law"
 						}),
-						/* @__PURE__ */ (0, R.jsx)("th", {
+						/* @__PURE__ */ (0, L.jsx)("th", {
 							scope: "col",
 							children: "Último envio aceito"
 						}),
-						/* @__PURE__ */ (0, R.jsx)("th", {
+						/* @__PURE__ */ (0, L.jsx)("th", {
 							className: "backoffice-col--number",
 							scope: "col",
 							children: "Pessoas"
 						}),
-						h && /* @__PURE__ */ (0, R.jsx)("th", {
+						h && /* @__PURE__ */ (0, L.jsx)("th", {
 							className: "backoffice-col--actions",
 							scope: "col",
-							children: /* @__PURE__ */ (0, R.jsx)("span", {
+							children: /* @__PURE__ */ (0, L.jsx)("span", {
 								className: "fs-u-visually-hidden",
 								children: "Ações"
 							})
 						})
-					] }) }), /* @__PURE__ */ (0, R.jsx)("tbody", { children: f.map((e) => /* @__PURE__ */ (0, R.jsxs)("tr", {
+					] }) }), /* @__PURE__ */ (0, L.jsx)("tbody", { children: f.map((e) => /* @__PURE__ */ (0, L.jsxs)("tr", {
 						"data-selected": e.id === a.id || void 0,
 						children: [
-							/* @__PURE__ */ (0, R.jsxs)("th", {
+							/* @__PURE__ */ (0, L.jsxs)("th", {
 								className: "backoffice-col--primary",
 								scope: "row",
 								"data-label": "Unidade",
-								children: [/* @__PURE__ */ (0, R.jsx)("button", {
+								children: [/* @__PURE__ */ (0, L.jsx)("button", {
 									className: "company-record-unit",
 									type: "button",
 									"aria-pressed": e.id === a.id,
 									onClick: () => l(e),
 									children: e.name
-								}), e.status !== "ativo" && /* @__PURE__ */ (0, R.jsx)("small", { children: "Unidade inativa" })]
+								}), e.status !== "ativo" && /* @__PURE__ */ (0, L.jsx)("small", { children: "Unidade inativa" })]
 							}),
-							/* @__PURE__ */ (0, R.jsx)("td", {
+							/* @__PURE__ */ (0, L.jsx)("td", {
 								className: "backoffice-col--status",
 								"data-label": "Situação no Law",
-								children: /* @__PURE__ */ (0, R.jsx)(s, {
+								children: /* @__PURE__ */ (0, L.jsx)(s, {
 									value: e.state,
 									labels: D
 								})
 							}),
-							/* @__PURE__ */ (0, R.jsx)("td", {
+							/* @__PURE__ */ (0, L.jsx)("td", {
 								"data-label": "Último envio aceito",
 								children: e.last_accepted_at ? i(e.last_accepted_at, e.time_zone) : "Nenhum"
 							}),
-							/* @__PURE__ */ (0, R.jsxs)("td", {
+							/* @__PURE__ */ (0, L.jsxs)("td", {
 								className: "backoffice-col--number",
 								"data-label": "Pessoas",
-								children: [e.people.toLocaleString("pt-BR"), e.pending_people > 0 && /* @__PURE__ */ (0, R.jsx)("small", { children: n(e.pending_people, "acesso não recebido", "acessos não recebidos") })]
+								children: [e.people.toLocaleString("pt-BR"), e.pending_people > 0 && /* @__PURE__ */ (0, L.jsx)("small", { children: n(e.pending_people, "acesso não recebido", "acessos não recebidos") })]
 							}),
-							h && /* @__PURE__ */ (0, R.jsx)("td", {
+							h && /* @__PURE__ */ (0, L.jsx)("td", {
 								className: "backoffice-col--actions",
 								"data-label": "Ações",
-								children: e.state !== "sem_vinculo" && /* @__PURE__ */ (0, R.jsx)("button", {
+								children: e.state !== "sem_vinculo" && /* @__PURE__ */ (0, L.jsx)("button", {
 									className: "fs-btn fs-btn-outline-primary",
 									type: "button",
 									"aria-label": `Reenviar ${e.name}`,
@@ -856,23 +912,23 @@ function ie({ context: e, record: t, selected: a, sending: c, onSelect: l, onRes
 				})
 			})
 		}),
-		a.state === "sem_vinculo" && h && a.status === "ativo" ? /* @__PURE__ */ (0, R.jsx)(Q, {
+		a.state === "sem_vinculo" && h && a.status === "ativo" ? /* @__PURE__ */ (0, L.jsx)(Z, {
 			context: e,
 			companyId: t.company.id,
 			unit: a,
 			busy: c !== null,
 			onLink: d
-		}, a.id) : a.state === "sem_vinculo" ? /* @__PURE__ */ (0, R.jsx)(o, {
+		}, a.id) : a.state === "sem_vinculo" ? /* @__PURE__ */ (0, L.jsx)(o, {
 			id: "company-record-modules",
 			title: a.name,
-			children: /* @__PURE__ */ (0, R.jsxs)(r, { children: ["Esta unidade existe no Cloud, mas ainda não foi ligada a uma unidade do Law. Sem a ligação, nada é enviado.", a.status !== "ativo" && " Reative a unidade para ligá-la."] })
-		}) : /* @__PURE__ */ (0, R.jsxs)("div", {
+			children: /* @__PURE__ */ (0, L.jsxs)(r, { children: ["Esta unidade existe no Cloud, mas ainda não foi ligada a uma unidade do Law. Sem a ligação, nada é enviado.", a.status !== "ativo" && " Reative a unidade para ligá-la."] })
+		}) : /* @__PURE__ */ (0, L.jsxs)("div", {
 			className: "backoffice-columns",
-			children: [/* @__PURE__ */ (0, R.jsxs)(o, {
+			children: [/* @__PURE__ */ (0, L.jsxs)(o, {
 				id: "company-record-modules",
 				title: `Módulos da ${a.name}`,
 				subtitle: "A situação no contrato e, ao lado, o que o Law já recebeu.",
-				action: g && /* @__PURE__ */ (0, R.jsx)(m, {
+				action: g && /* @__PURE__ */ (0, L.jsx)(m, {
 					context: e,
 					page: "team-support",
 					href: "/backoffice/suporte",
@@ -880,35 +936,35 @@ function ie({ context: e, record: t, selected: a, sending: c, onSelect: l, onRes
 					className: "fs-btn fs-btn-primary",
 					children: "Abrir no Law"
 				}),
-				children: [a.modules.length === 0 ? /* @__PURE__ */ (0, R.jsx)(r, { children: "Nenhum módulo contratado." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
+				children: [a.modules.length === 0 ? /* @__PURE__ */ (0, L.jsx)(r, { children: "Nenhum módulo contratado." }) : /* @__PURE__ */ (0, L.jsx)("ul", {
 					className: "backoffice-entries",
-					children: a.modules.map((e) => /* @__PURE__ */ (0, R.jsxs)("li", { children: [/* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: e.name }), /* @__PURE__ */ (0, R.jsx)("span", { children: e.state === "a_retirar" ? "Fora do contrato" : k[e.status] ?? e.status })] }), /* @__PURE__ */ (0, R.jsx)(s, {
+					children: a.modules.map((e) => /* @__PURE__ */ (0, L.jsxs)("li", { children: [/* @__PURE__ */ (0, L.jsxs)("div", { children: [/* @__PURE__ */ (0, L.jsx)("strong", { children: e.name }), /* @__PURE__ */ (0, L.jsx)("span", { children: e.state === "a_retirar" ? "Fora do contrato" : k[e.status] ?? e.status })] }), /* @__PURE__ */ (0, L.jsx)(s, {
 						value: e.state,
 						labels: O
 					})] }, e.code))
-				}), /* @__PURE__ */ (0, R.jsxs)("p", {
+				}), /* @__PURE__ */ (0, L.jsxs)("p", {
 					className: "company-record-footnote",
 					children: ["Processos, partes e documentos da unidade ficam apenas no Fokus Law.", t.support?.law_account === !1 && " Para abrir a unidade no Law, vincule a sua conta de suporte em Administradores."]
 				})]
-			}), /* @__PURE__ */ (0, R.jsx)(o, {
+			}), /* @__PURE__ */ (0, L.jsx)(o, {
 				id: "company-record-deliveries",
 				title: "Últimos envios",
-				children: a.deliveries.length === 0 ? /* @__PURE__ */ (0, R.jsx)(r, { children: "Nenhum envio registrado ainda." }) : /* @__PURE__ */ (0, R.jsx)("ul", {
+				children: a.deliveries.length === 0 ? /* @__PURE__ */ (0, L.jsx)(r, { children: "Nenhum envio registrado ainda." }) : /* @__PURE__ */ (0, L.jsx)("ul", {
 					className: "backoffice-timeline",
 					children: a.deliveries.map((e) => {
 						let { subject: t, result: n } = P(e);
-						return /* @__PURE__ */ (0, R.jsxs)("li", {
+						return /* @__PURE__ */ (0, L.jsxs)("li", {
 							"data-status": e.status,
-							children: [/* @__PURE__ */ (0, R.jsx)("time", {
+							children: [/* @__PURE__ */ (0, L.jsx)("time", {
 								dateTime: e.attempted_at,
 								children: i(e.attempted_at, a.time_zone)
-							}), /* @__PURE__ */ (0, R.jsxs)("div", { children: [/* @__PURE__ */ (0, R.jsx)("strong", { children: n }), /* @__PURE__ */ (0, R.jsx)("span", { children: t })] })]
+							}), /* @__PURE__ */ (0, L.jsxs)("div", { children: [/* @__PURE__ */ (0, L.jsx)("strong", { children: n }), /* @__PURE__ */ (0, L.jsx)("span", { children: t })] })]
 						}, e.id);
 					})
 				})
 			})]
 		}),
-		a.state !== "sem_vinculo" && /* @__PURE__ */ (0, R.jsx)(ne, {
+		a.state !== "sem_vinculo" && /* @__PURE__ */ (0, L.jsx)(ae, {
 			context: e,
 			companyId: t.company.id,
 			unit: a,
@@ -917,7 +973,7 @@ function ie({ context: e, record: t, selected: a, sending: c, onSelect: l, onRes
 	] });
 }
 // resources/js/backoffice/company-record/company-record.tsx
-var ae = [
+var ce = [
 	{
 		id: "resumo",
 		label: "Resumo",
@@ -949,8 +1005,8 @@ var ae = [
 		permission: "platform.audit.view_commercial"
 	}
 ];
-function oe({ context: e, companyId: t }) {
-	let [n, r] = (0, y.useState)({ state: "loading" }), i = ae.filter(({ permission: t }) => t === null || e.permissions.has(t)), [o, c] = (0, y.useState)(() => i.find(({ id: e }) => e === new URLSearchParams(location.search).get("aba"))?.id ?? "resumo"), [l, u] = (0, y.useState)(() => new URLSearchParams(location.search).get("unidade")), [d, f] = (0, y.useState)(null), [g, _] = (0, y.useState)(null), v = (0, y.useRef)(/* @__PURE__ */ new Map()), b = (0, y.useCallback)(async () => {
+function le({ context: e, companyId: t }) {
+	let [n, r] = (0, y.useState)({ state: "loading" }), i = ce.filter(({ permission: t }) => t === null || e.permissions.has(t)), [o, c] = (0, y.useState)(() => i.find(({ id: e }) => e === new URLSearchParams(location.search).get("aba"))?.id ?? "resumo"), [l, u] = (0, y.useState)(() => new URLSearchParams(location.search).get("unidade")), [d, f] = (0, y.useState)(null), [g, _] = (0, y.useState)(null), v = (0, y.useRef)(/* @__PURE__ */ new Map()), b = (0, y.useCallback)(async () => {
 		r({ state: "loading" });
 		try {
 			let n = await e.api.request(`/backoffice/companies/${encodeURIComponent(t)}/record`, { signal: e.signal });
@@ -1046,59 +1102,59 @@ function oe({ context: e, companyId: t }) {
 		} finally {
 			e.signal.aborted || f(null);
 		}
-	}, k = /* @__PURE__ */ (0, R.jsx)(m, {
+	}, k = /* @__PURE__ */ (0, L.jsx)(m, {
 		context: e,
 		page: "companies",
 		href: "/backoffice/empresas",
 		className: "company-record-back",
 		children: "Voltar para Empresas"
 	});
-	if (n.state === "loading") return /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [
+	if (n.state === "loading") return /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [
 		k,
-		/* @__PURE__ */ (0, R.jsx)("h1", {
+		/* @__PURE__ */ (0, L.jsx)("h1", {
 			className: "fs-u-visually-hidden",
 			children: "Ficha da empresa"
 		}),
-		/* @__PURE__ */ (0, R.jsx)("p", {
+		/* @__PURE__ */ (0, L.jsx)("p", {
 			className: "fs-alert fs-alert-info",
 			role: "status",
 			children: "Carregando a ficha da empresa…"
 		})
 	] });
-	if (n.state === "error") return /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [
+	if (n.state === "error") return /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [
 		k,
-		/* @__PURE__ */ (0, R.jsx)("h1", {
+		/* @__PURE__ */ (0, L.jsx)("h1", {
 			className: "fs-u-visually-hidden",
 			children: "Ficha da empresa"
 		}),
-		/* @__PURE__ */ (0, R.jsx)(a, {
+		/* @__PURE__ */ (0, L.jsx)(a, {
 			message: n.message,
 			onRetry: () => void b()
 		})
 	] });
 	let { record: A } = n, j = A.law.units, M = j.find((e) => e.id === l) ?? j.find((e) => e.state === "desatualizada") ?? j[0];
-	return /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [
+	return /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [
 		k,
-		/* @__PURE__ */ (0, R.jsxs)("header", {
+		/* @__PURE__ */ (0, L.jsxs)("header", {
 			className: "fs-page-layout backoffice-list-header",
-			children: [/* @__PURE__ */ (0, R.jsxs)("div", {
+			children: [/* @__PURE__ */ (0, L.jsxs)("div", {
 				className: "fs-page-header-display",
 				children: [
-					/* @__PURE__ */ (0, R.jsx)("span", { children: "Ficha da empresa" }),
-					/* @__PURE__ */ (0, R.jsx)("h1", { children: A.company.legal_name }),
-					/* @__PURE__ */ (0, R.jsxs)("p", { children: [A.law.contract?.plan_name ?? "Sem plano do Fokus Law", A.company.created_at && `, cliente desde ${h(A.company.created_at)}`] })
+					/* @__PURE__ */ (0, L.jsx)("span", { children: "Ficha da empresa" }),
+					/* @__PURE__ */ (0, L.jsx)("h1", { children: A.company.legal_name }),
+					/* @__PURE__ */ (0, L.jsxs)("p", { children: [A.law.contract?.plan_name ?? "Sem plano do Fokus Law", A.company.created_at && `, cliente desde ${h(A.company.created_at)}`] })
 				]
-			}), /* @__PURE__ */ (0, R.jsx)(s, {
+			}), /* @__PURE__ */ (0, L.jsx)(s, {
 				value: A.company.status,
 				labels: x
 			})]
 		}),
-		/* @__PURE__ */ (0, R.jsx)("div", {
+		/* @__PURE__ */ (0, L.jsx)("div", {
 			className: "fs-tabs backoffice-list-tabs",
 			role: "tablist",
 			"aria-label": "Seções da ficha",
 			onKeyDown: T,
-			children: i.map(({ id: e, label: t }) => /* @__PURE__ */ (0, R.jsx)("button", {
+			children: i.map(({ id: e, label: t }) => /* @__PURE__ */ (0, L.jsx)("button", {
 				ref: (t) => {
 					t && v.current.set(e, t);
 				},
@@ -1113,23 +1169,23 @@ function oe({ context: e, companyId: t }) {
 				children: t
 			}, e))
 		}),
-		/* @__PURE__ */ (0, R.jsx)("div", {
+		/* @__PURE__ */ (0, L.jsx)("div", {
 			className: g?.ok ? "fs-alert fs-alert-success" : "company-record-silent",
 			role: "status",
 			children: g?.ok && g.text
 		}),
-		g && !g.ok && /* @__PURE__ */ (0, R.jsx)("div", {
+		g && !g.ok && /* @__PURE__ */ (0, L.jsx)("div", {
 			className: "fs-alert fs-alert-danger",
 			role: "alert",
 			children: g.text
 		}),
-		/* @__PURE__ */ (0, R.jsxs)("div", {
+		/* @__PURE__ */ (0, L.jsxs)("div", {
 			className: "company-record-panel",
 			id: "company-record-panel",
 			role: "tabpanel",
 			"aria-labelledby": `company-record-tab-${o}`,
 			children: [
-				o === "resumo" && /* @__PURE__ */ (0, R.jsx)(X, {
+				o === "resumo" && /* @__PURE__ */ (0, L.jsx)(Y, {
 					context: e,
 					record: A,
 					onOpenUnit: (e) => {
@@ -1137,7 +1193,7 @@ function oe({ context: e, companyId: t }) {
 					},
 					onOpenPayments: i.some(({ id: e }) => e === "pagamentos") ? () => C("pagamentos", !0) : null
 				}),
-				o === "unidades" && /* @__PURE__ */ (0, R.jsx)(ie, {
+				o === "unidades" && /* @__PURE__ */ (0, L.jsx)(se, {
 					context: e,
 					record: A,
 					selected: M,
@@ -1146,19 +1202,19 @@ function oe({ context: e, companyId: t }) {
 					onResend: (e) => void D(e),
 					onLink: O
 				}),
-				o === "contrato" && /* @__PURE__ */ (0, R.jsx)(U, {
+				o === "contrato" && /* @__PURE__ */ (0, L.jsx)(H, {
 					context: e,
 					record: A
 				}),
-				o === "pagamentos" && /* @__PURE__ */ (0, R.jsx)(G, {
+				o === "pagamentos" && /* @__PURE__ */ (0, L.jsx)(W, {
 					context: e,
 					companyId: t
 				}),
-				o === "pessoas" && /* @__PURE__ */ (0, R.jsx)(Y, {
+				o === "pessoas" && /* @__PURE__ */ (0, L.jsx)(J, {
 					context: e,
 					companyId: t
 				}),
-				o === "auditoria" && /* @__PURE__ */ (0, R.jsx)(V, {
+				o === "auditoria" && /* @__PURE__ */ (0, L.jsx)(B, {
 					context: e,
 					companyId: t
 				})
@@ -1167,20 +1223,20 @@ function oe({ context: e, companyId: t }) {
 	] });
 }
 // resources/js/backoffice/company-record/index.tsx
-function se(e, t) {
+function ue(e, t) {
 	let n = e.querySelector("[data-company-record]");
 	if (!n) throw Error("A ficha da empresa não encontrou o seu contêiner.");
 	let r = new URLSearchParams(location.search).get("id"), i = (0, b.createRoot)(n);
-	return i.render(r ? /* @__PURE__ */ (0, R.jsx)(oe, {
+	return i.render(r ? /* @__PURE__ */ (0, L.jsx)(le, {
 		context: t,
 		companyId: r
-	}) : /* @__PURE__ */ (0, R.jsxs)(R.Fragment, { children: [/* @__PURE__ */ (0, R.jsx)("h1", {
+	}) : /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [/* @__PURE__ */ (0, L.jsx)("h1", {
 		className: "fs-u-visually-hidden",
 		children: "Ficha da empresa"
-	}), /* @__PURE__ */ (0, R.jsx)("div", {
+	}), /* @__PURE__ */ (0, L.jsx)("div", {
 		className: "fs-alert fs-alert-danger",
 		role: "alert",
 		children: "Abra a ficha pela lista de empresas. Este endereço não informa qual empresa mostrar."
 	})] })), () => i.unmount();
 }
-export { se as mount };
+export { ue as mount };

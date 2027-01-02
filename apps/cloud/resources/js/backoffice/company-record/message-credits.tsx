@@ -3,6 +3,7 @@ import type { PageContext } from '../page-context';
 import { count, moment } from '../shared/format';
 import { Alert, Empty, LoadError, type Notice, Panel, Status } from '../shared/parts';
 import { errorText, useRequest } from '../shared/use-request';
+import { CreditSales } from './credit-sales';
 import type { LawUnit, MessageCredits as Credits } from './types';
 
 const unavailable = {
@@ -12,7 +13,7 @@ const unavailable = {
 };
 const credits = (value: number) => count(value, 'crédito', 'créditos');
 
-/** Créditos pré-pagos do WhatsApp da unidade: saldo lido no Law e cortesias da equipe. */
+/** Créditos pré-pagos do WhatsApp da unidade: saldo lido no Law, cortesias da equipe e, para quem vê pagamentos, as compras do cliente. */
 export function MessageCredits({ context, companyId, unit, canGrant }: { context: PageContext; companyId: string; unit: LawUnit; canGrant: boolean }) {
     const path = `/backoffice/companies/${encodeURIComponent(companyId)}/law-units/${encodeURIComponent(unit.id)}/message-credits`;
     const { data, error, retry } = useRequest<Credits>(context, path, 'Não foi possível carregar os créditos.');
@@ -62,38 +63,41 @@ export function MessageCredits({ context, companyId, unit, canGrant }: { context
     };
 
     return (
-        <Panel id="company-record-credits" title="Créditos do WhatsApp" subtitle="Cada crédito vale uma mensagem. O saldo é lido no Law na hora.">
-            {error && !current ? <LoadError message={error} onRetry={retry} /> : !current ? <p className="backoffice-list-note" role="status">Carregando…</p> : (
-                <>
-                    {current.state !== 'normal' ? <Empty>{unavailable[current.state]}</Empty>
-                        : <Empty>Saldo: <strong>{credits(current.balance ?? 0)}</strong>, de {(current.granted ?? 0).toLocaleString('pt-BR')} recebidos.</Empty>}
-                    {current.grants.length > 0 && (
-                        <ul className="backoffice-entries">
-                            {current.grants.map((grant) => (
-                                <li key={grant.id}>
-                                    <div><strong>{credits(grant.amount)} de cortesia</strong><span>{grant.reason}</span><span>{moment(grant.created_at, unit.time_zone)}{grant.created_by && `, por ${grant.created_by}`}</span></div>
-                                    <Status value={grant.delivered ? 'sim' : 'nao'} labels={{ sim: ['No Law', 'success'], nao: ['Aguardando o Law', 'warning'] }} />
-                                </li>
-                            ))}
-                        </ul>
-                    )}
-                    {canGrant && unit.status === 'ativo' && (
-                        <form className="company-record-link" aria-label="Conceder cortesia" onSubmit={(event) => void submit(event)}>
-                            <label className="backoffice-field" htmlFor="company-record-credit-amount">
-                                <span>Quantidade de créditos</span>
-                                <input className="fs-form-control" id="company-record-credit-amount" type="number" inputMode="numeric" min={1} max={current.max_courtesy} step={1} required value={amount} onChange={(event) => setAmount(event.target.value)} />
-                            </label>
-                            <label className="backoffice-field" htmlFor="company-record-credit-reason">
-                                <span>Motivo (só a equipe vê)</span>
-                                <input className="fs-form-control" id="company-record-credit-reason" type="text" minLength={5} maxLength={300} required value={reason} onChange={(event) => setReason(event.target.value)} />
-                            </label>
-                            <p>Até {current.max_courtesy.toLocaleString('pt-BR')} por vez.</p>
-                            <button className="fs-btn fs-btn-primary" type="submit" aria-disabled={saving || undefined}>{saving ? 'Concedendo…' : 'Conceder cortesia'}</button>
-                        </form>
-                    )}
-                    {notice && <Alert {...notice} />}
-                </>
-            )}
-        </Panel>
+        <>
+            <Panel id="company-record-credits" title="Créditos do WhatsApp" subtitle="Cada crédito vale uma mensagem. O saldo é lido no Law na hora.">
+                {error && !current ? <LoadError message={error} onRetry={retry} /> : !current ? <p className="backoffice-list-note" role="status">Carregando…</p> : (
+                    <>
+                        {current.state !== 'normal' ? <Empty>{unavailable[current.state]}</Empty>
+                            : <Empty>Saldo: <strong>{credits(current.balance ?? 0)}</strong>, de {(current.granted ?? 0).toLocaleString('pt-BR')} recebidos.</Empty>}
+                        {current.grants.length > 0 && (
+                            <ul className="backoffice-entries">
+                                {current.grants.map((grant) => (
+                                    <li key={grant.id}>
+                                        <div><strong>{credits(grant.amount)} de cortesia</strong><span>{grant.reason}</span><span>{moment(grant.created_at, unit.time_zone)}{grant.created_by && `, por ${grant.created_by}`}</span></div>
+                                        <Status value={grant.delivered ? 'sim' : 'nao'} labels={{ sim: ['No Law', 'success'], nao: ['Aguardando o Law', 'warning'] }} />
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        {canGrant && unit.status === 'ativo' && (
+                            <form className="company-record-link" aria-label="Conceder cortesia" onSubmit={(event) => void submit(event)}>
+                                <label className="backoffice-field" htmlFor="company-record-credit-amount">
+                                    <span>Quantidade de créditos</span>
+                                    <input className="fs-form-control" id="company-record-credit-amount" type="number" inputMode="numeric" min={1} max={current.max_courtesy} step={1} required value={amount} onChange={(event) => setAmount(event.target.value)} />
+                                </label>
+                                <label className="backoffice-field" htmlFor="company-record-credit-reason">
+                                    <span>Motivo (só a equipe vê)</span>
+                                    <input className="fs-form-control" id="company-record-credit-reason" type="text" minLength={5} maxLength={300} required value={reason} onChange={(event) => setReason(event.target.value)} />
+                                </label>
+                                <p>Até {current.max_courtesy.toLocaleString('pt-BR')} por vez.</p>
+                                <button className="fs-btn fs-btn-primary" type="submit" aria-disabled={saving || undefined}>{saving ? 'Concedendo…' : 'Conceder cortesia'}</button>
+                            </form>
+                        )}
+                        {notice && <Alert {...notice} />}
+                    </>
+                )}
+            </Panel>
+            {current?.sales && <CreditSales sales={current.sales} timeZone={unit.time_zone} />}
+        </>
     );
 }

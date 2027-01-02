@@ -43,7 +43,7 @@ const auditEvents = [
     { id: 'EVT-2', action: 'billing.payment_status_updated', actor_type: 'gateway', actor_name: null, created_at: at(60) },
 ];
 
-const credits = { state: 'normal', balance: 88, granted: 100, max_courtesy: 1000, grants: [{ id: 'LMC-1', amount: 100, reason: 'Período beta', created_by: 'Equipe Modelo', created_at: at(60), delivered: true }] };
+const credits = { state: 'normal', balance: 88, granted: 100, max_courtesy: 1000, grants: [{ id: 'LMC-1', amount: 100, reason: 'Período beta', created_by: 'Equipe Modelo', created_at: at(60), delivered: true }], sales: null };
 
 const open = async (page, { payload = record(), path = '/backoffice/empresa?id=COM-1', width = 1440, permissions = admin.permissions } = {}) => {
     await page.setViewportSize({ width, height: 900 });
@@ -428,9 +428,32 @@ test('conceder créditos do WhatsApp pede confirmação e não se repete depois 
     expect((await new AxeBuilder({ page }).include('#company-record-credits').analyze()).violations).toEqual([]);
 });
 
+test('a ficha mostra o pacote mensal, as compras e as devoluções de créditos', async ({ page }) => {
+    const order = { kind: 'top_up', credits: 500, amount: 50, created_at: at(60), paid_at: at(50), expires_at: '2027-12-30T12:00:00Z', refund_amount: null, revoked_credits: null, refund_refused: false, delivered: true };
+    const sales = { pack: { credits: 200, amount: 20, created_at: at(60), confirmed: false }, received: 120, refunded: 38, orders: [
+        { ...order, id: 'LCO-5', status: 'aguardando_pagamento', paid_at: null, expires_at: null, delivered: false },
+        { ...order, id: 'LCO-4', kind: 'monthly', credits: 200, amount: 20, status: 'pago', delivered: false },
+        { ...order, id: 'LCO-3', status: 'devolvido', refund_amount: 38, revoked_credits: 380 },
+        { ...order, id: 'LCO-2', status: 'devolvendo', refund_refused: true },
+        { ...order, id: 'LCO-1', status: 'estornado', revoked_credits: 1 },
+    ] };
+    await open(page, { path: '/backoffice/empresa?id=COM-1&aba=unidades', width: 360 });
+    await page.route('**/message-credits', (route) => route.fulfill({ json: { ...credits, sales } }));
+    await page.reload();
+    const panel = page.getByRole('region', { name: 'Compras de créditos' });
+    await expect(panel).toContainText(/Pacote mensal: 200 créditos por R\$\s20,00/);
+    await expect(panel).toContainText('O Mercado Pago ainda não confirmou o valor novo da fatura.');
+    await expect(panel).toContainText(/Recebido: R\$\s120,00\. Devolvido: R\$\s38,00\./);
+    await expect(panel.getByRole('listitem')).toHaveText([/Aguardando pagamento/, /Pacote mensal.*Aguardando o Law receber.*Paga/, /R\$\s38,00 devolvidos, por 380 créditos sem uso.*Devolvida/, /recusou a devolução.*Devolução em andamento/, /1 crédito retirado do saldo.*Desfeita no Mercado Pago/]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect((await new AxeBuilder({ page }).include('#company-record-credit-sales').analyze()).violations).toEqual([]);
+});
+
 test('quem só consulta empresas vê o saldo, sem conceder', async ({ page }) => {
     await open(page, { path: '/backoffice/empresa?id=COM-1&aba=unidades', payload: { ...record(), can_resend: false } });
     const panel = page.getByRole('region', { name: 'Créditos do WhatsApp' });
     await expect(panel).toContainText('Saldo: 88 créditos');
     await expect(panel.getByRole('button')).toHaveCount(0);
+    // Sem a permissão de pagamentos, o servidor não manda as compras.
+    await expect(page.getByRole('region', { name: 'Compras de créditos' })).toHaveCount(0);
 });

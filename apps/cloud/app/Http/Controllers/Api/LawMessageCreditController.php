@@ -3,16 +3,19 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Services\LawCreditSales;
 use App\Services\LawMessageCredits;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** Aba Unidades da empresa: saldo de créditos do WhatsApp no Law e cortesias da equipe. */
+/** Aba Unidades da empresa: saldo de créditos do WhatsApp no Law, cortesias da equipe e compras do cliente. */
 class LawMessageCreditController extends Controller
 {
-    public function show(string $company, string $unit, LawMessageCredits $credits)
+    public function show(Request $request, string $company, string $unit, LawMessageCredits $credits)
     {
-        return response()->json($credits->forUnit($this->unit($company, $unit)));
+        $entity = $this->unit($company, $unit);
+
+        return response()->json([...$credits->forUnit($entity), 'sales' => $this->sales($request, $entity)]);
     }
 
     public function store(Request $request, string $company, string $unit, LawMessageCredits $credits)
@@ -28,7 +31,15 @@ class LawMessageCreditController extends Controller
         ]);
         abort_if($entity->status !== 'ativo', 422, 'Reative a unidade antes de conceder créditos.');
 
-        return response()->json($credits->grant($entity, ['request_id' => $data['request_id'], 'amount' => (int) $data['amount'], 'reason' => trim($data['reason'])], $request->user(), $request));
+        $granted = $credits->grant($entity, ['request_id' => $data['request_id'], 'amount' => (int) $data['amount'], 'reason' => trim($data['reason'])], $request->user(), $request);
+
+        return response()->json([...$granted, 'sales' => $this->sales($request, $entity)]);
+    }
+
+    /** Valores pagos pelo cliente: só para quem vê pagamentos. Nulo para os demais. */
+    private function sales(Request $request, object $unit): ?array
+    {
+        return $request->user()->hasPermission('platform.payments.view') ? app(LawCreditSales::class)->forBackoffice($unit->id) : null;
     }
 
     private function unit(string $company, string $unit): object

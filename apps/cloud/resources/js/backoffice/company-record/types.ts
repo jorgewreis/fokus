@@ -40,6 +40,20 @@ export interface MessageCredits {
     granted: number | null;
     max_courtesy: number;
     grants: { id: string; amount: number; reason: string; created_by: string | null; created_at: string; delivered: boolean }[];
+    /** Nulo para quem não vê pagamentos. */
+    sales: CreditSales | null;
+}
+
+export type CreditOrderStatus = 'aguardando_pagamento' | 'pago' | 'devolvendo' | 'devolvido' | 'estornado';
+export interface CreditSales {
+    /** Pacote mensal em vigor. Sem confirmação, o Mercado Pago ainda não recebeu o valor novo da fatura. */
+    pack: { credits: number; amount: number; created_at: string; confirmed: boolean } | null;
+    received: number;
+    refunded: number;
+    orders: {
+        id: string; kind: 'top_up' | 'monthly'; credits: number; amount: number; status: CreditOrderStatus; created_at: string; paid_at: string | null; expires_at: string | null;
+        refund_amount: number | null; revoked_credits: number | null; refund_refused: boolean; delivered: boolean;
+    }[];
 }
 
 export interface Subscription {

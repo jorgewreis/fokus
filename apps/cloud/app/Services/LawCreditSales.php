@@ -111,6 +111,26 @@ final class LawCreditSales
         ];
     }
 
+    /** Ficha da empresa no Backoffice: pacote em vigor, totais e últimas compras da unidade. Só consulta. */
+    public function forBackoffice(string $unitId): array
+    {
+        $pack = DB::table('law_message_credit_packs')->where('law_unit_id', $unitId)->whereNull('ended_at')->first();
+        $orders = DB::table('law_message_credit_orders')->where('law_unit_id', $unitId);
+        $paid = (clone $orders)->whereNotIn('status', [self::WAITING, self::REVERSED]);
+
+        return [
+            'pack' => $pack ? ['credits' => (int) $pack->credits, 'amount' => (float) $pack->amount, 'created_at' => Carbon::parse($pack->created_at, 'UTC')->toIso8601String(), 'confirmed' => $pack->billed_at !== null] : null,
+            'received' => round((float) (clone $paid)->sum('amount'), 2),
+            'refunded' => round((float) (clone $paid)->where('status', self::REFUNDED)->sum('refund_amount'), 2),
+            'orders' => $orders->where(fn ($query) => $query->where('status', '<>', self::WAITING)->orWhere('created_at', '>', now()->subDays(self::LINK_DAYS)))->orderByDesc('id')->limit(self::SHOWN)->get()
+                ->map(fn (object $order): array => [
+                    ...array_diff_key($this->orderView($order), ['checkout_url' => true, 'refundable' => true]),
+                    'revoked_credits' => $order->revoked_credits === null ? null : (int) $order->revoked_credits, 'refund_refused' => $order->status === self::REFUNDING && (int) $order->refund_refusals > 0,
+                    'delivered' => $order->delivered_at !== null,
+                ])->all(),
+        ];
+    }
+
     private function orderView(object $order): array
     {
         $instant = fn (?string $value): ?string => $value === null ? null : Carbon::parse($value, 'UTC')->toIso8601String();
