@@ -35199,6 +35199,7 @@
                     "connected",
                     "pending",
                     "link",
+                    "allowed",
                     "unit"
                   ],
                   "properties": {
@@ -35223,12 +35224,16 @@
                         "null"
                       ]
                     },
+                    "allowed": {
+                      "type": "boolean"
+                    },
                     "unit": {
                       "type": "object",
                       "additionalProperties": false,
                       "required": [
                         "enabled",
                         "dailyLimit",
+                        "audience",
                         "balance",
                         "ready",
                         "canManage"
@@ -35239,6 +35244,13 @@
                         },
                         "dailyLimit": {
                           "type": "integer"
+                        },
+                        "audience": {
+                          "type": "string",
+                          "enum": [
+                            "all",
+                            "chosen"
+                          ]
                         },
                         "balance": {
                           "type": "integer",
@@ -35276,6 +35288,7 @@
                     "connected",
                     "pending",
                     "link",
+                    "allowed",
                     "unit"
                   ],
                   "properties": {
@@ -35300,12 +35313,16 @@
                         "null"
                       ]
                     },
+                    "allowed": {
+                      "type": "boolean"
+                    },
                     "unit": {
                       "type": "object",
                       "additionalProperties": false,
                       "required": [
                         "enabled",
                         "dailyLimit",
+                        "audience",
                         "balance",
                         "ready",
                         "canManage"
@@ -35316,6 +35333,13 @@
                         },
                         "dailyLimit": {
                           "type": "integer"
+                        },
+                        "audience": {
+                          "type": "string",
+                          "enum": [
+                            "all",
+                            "chosen"
+                          ]
                         },
                         "balance": {
                           "type": "integer",
@@ -35353,6 +35377,7 @@
                     "connected",
                     "pending",
                     "link",
+                    "allowed",
                     "unit"
                   ],
                   "properties": {
@@ -35377,12 +35402,16 @@
                         "null"
                       ]
                     },
+                    "allowed": {
+                      "type": "boolean"
+                    },
                     "unit": {
                       "type": "object",
                       "additionalProperties": false,
                       "required": [
                         "enabled",
                         "dailyLimit",
+                        "audience",
                         "balance",
                         "ready",
                         "canManage"
@@ -35393,6 +35422,13 @@
                         },
                         "dailyLimit": {
                           "type": "integer"
+                        },
+                        "audience": {
+                          "type": "string",
+                          "enum": [
+                            "all",
+                            "chosen"
+                          ]
                         },
                         "balance": {
                           "type": "integer",
@@ -35432,6 +35468,7 @@
                     "connected",
                     "pending",
                     "link",
+                    "allowed",
                     "unit"
                   ],
                   "properties": {
@@ -35456,12 +35493,16 @@
                         "null"
                       ]
                     },
+                    "allowed": {
+                      "type": "boolean"
+                    },
                     "unit": {
                       "type": "object",
                       "additionalProperties": false,
                       "required": [
                         "enabled",
                         "dailyLimit",
+                        "audience",
                         "balance",
                         "ready",
                         "canManage"
@@ -35473,6 +35514,13 @@
                         "dailyLimit": {
                           "type": "integer"
                         },
+                        "audience": {
+                          "type": "string",
+                          "enum": [
+                            "all",
+                            "chosen"
+                          ]
+                        },
                         "balance": {
                           "type": "integer",
                           "minimum": 0
@@ -35483,6 +35531,52 @@
                         "canManage": {
                           "type": "boolean"
                         }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unit/whatsapp/members": {
+      "get": {
+        "tags": [
+          "Unidade"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "subject",
+                      "name",
+                      "connected",
+                      "chosen"
+                    ],
+                    "properties": {
+                      "subject": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "connected": {
+                        "type": "boolean"
+                      },
+                      "chosen": {
+                        "type": "boolean"
                       }
                     }
                   }
@@ -35517,6 +35611,23 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 20
+                  },
+                  "audience": {
+                    "type": "string",
+                    "enum": [
+                      "all",
+                      "chosen"
+                    ]
+                  },
+                  "members": {
+                    "type": "array",
+                    "maxItems": 500,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    }
                   }
                 }
               }
@@ -35536,6 +35647,7 @@
                     "connected",
                     "pending",
                     "link",
+                    "allowed",
                     "unit"
                   ],
                   "properties": {
@@ -35560,12 +35672,16 @@
                         "null"
                       ]
                     },
+                    "allowed": {
+                      "type": "boolean"
+                    },
                     "unit": {
                       "type": "object",
                       "additionalProperties": false,
                       "required": [
                         "enabled",
                         "dailyLimit",
+                        "audience",
                         "balance",
                         "ready",
                         "canManage"
@@ -35576,6 +35692,13 @@
                         },
                         "dailyLimit": {
                           "type": "integer"
+                        },
+                        "audience": {
+                          "type": "string",
+                          "enum": [
+                            "all",
+                            "chosen"
+                          ]
                         },
                         "balance": {
                           "type": "integer",

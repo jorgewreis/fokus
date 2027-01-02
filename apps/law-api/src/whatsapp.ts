@@ -1,6 +1,6 @@
 import { createHash, randomInt } from 'node:crypto';
 import type { LawSession } from '@fokus/auth';
-import { LAW_WHATSAPP_LINK_MINUTES, lawWhatsAppSchema, lawWhatsAppSettingsInputSchema, type LawWhatsApp, type LawWhatsAppSettings } from '@fokus/contracts';
+import { LAW_WHATSAPP_LINK_MINUTES, lawWhatsAppMembersSchema, lawWhatsAppSchema, lawWhatsAppSettingsInputSchema, type LawWhatsApp, type LawWhatsAppAudience, type LawWhatsAppMember, type LawWhatsAppSettings } from '@fokus/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 import { recordAudit } from './audit-log.js';
@@ -8,7 +8,7 @@ import { AuthorizationDeniedError, hasLawPermission, type AuthorizationService, 
 import { deliversNotices, readMessagingConfig, WHATSAPP_API, type MessagingConfig } from './channels.js';
 import { emit } from './domain-events.js';
 import { LawHttpError } from './http-errors.js';
-import { LIVE_CREDIT_SQL, WHATSAPP_READY_SQL } from './message-credits.js';
+import { LIVE_CREDIT_SQL, WHATSAPP_ALLOWED_SQL, WHATSAPP_READY_SQL } from './message-credits.js';
 import { maskAddress } from './messages.js';
 import { lawContext } from './permission-gate.js';
 import { MysqlFixedWindowLimiter, type RateLimiter } from './rate-limit.js';
@@ -170,6 +170,9 @@ export async function deleteFormerMemberNumbers(db: Queryable, now: number): Pro
   const [result] = await db.execute<ResultSetHeader>(`DELETE c FROM law_message_contacts AS c LEFT JOIN law_user_unit_assignments AS a ON a.organization_id = c.organization_id AND a.unit_id = c.unit_id
       AND a.issuer = c.issuer AND a.subject = c.subject AND a.status = 'active' AND (a.access_ends_at_ms IS NULL OR a.access_ends_at_ms > ?)
     WHERE c.channel = '${CHANNEL}' AND a.subject IS NULL`, [now]);
+  await db.execute(`DELETE m FROM law_whatsapp_members AS m LEFT JOIN law_user_unit_assignments AS a ON a.organization_id = m.organization_id AND a.unit_id = m.unit_id
+      AND a.issuer = m.issuer AND a.subject = m.subject AND a.status = 'active' AND (a.access_ends_at_ms IS NULL OR a.access_ends_at_ms > ?)
+    WHERE a.subject IS NULL`, [now]);
   return result.affectedRows;
 }
 
@@ -186,25 +189,31 @@ export class WhatsAppService {
   async view(session: LawSession, authorization: AuthorizationSnapshot, link: string | null = null): Promise<LawWhatsApp> {
     const scope = scopeOf(session);
     const unit = scope.slice(0, 2);
-    const [rows] = await this.pool.execute<Array<RowDataPacket & { address: string | null; expiresAt: number | null; enabled: number | null; dailyLimit: number | null; balance: string | null; ready: number }>>(`SELECT
+    const [rows] = await this.pool.execute<Array<RowDataPacket & { address: string | null; expiresAt: number | null; enabled: number | null; dailyLimit: number | null; audience: LawWhatsAppAudience | null; allowed: number | null; balance: string | null; ready: number }>>(`SELECT
         (SELECT address FROM law_message_contacts WHERE ${where} AND channel = '${CHANNEL}' AND enabled = TRUE AND verified_at IS NOT NULL) AS address,
         (SELECT expires_at_ms FROM law_whatsapp_links WHERE ${where} AND expires_at_ms > ?) AS expiresAt,
         (SELECT enabled FROM law_whatsapp_settings WHERE organization_id = ? AND unit_id = ?) AS enabled,
         (SELECT daily_limit FROM law_whatsapp_settings WHERE organization_id = ? AND unit_id = ?) AS dailyLimit,
+        (SELECT audience FROM law_whatsapp_settings WHERE organization_id = ? AND unit_id = ?) AS audience,
+        (SELECT 1 FROM law_whatsapp_settings AS st WHERE st.organization_id = ? AND st.unit_id = ? AND ${WHATSAPP_ALLOWED_SQL}) AS allowed,
         (SELECT SUM(remaining) FROM law_message_credit_grants WHERE organization_id = ? AND unit_id = ? AND ${LIVE_CREDIT_SQL}) AS balance,
-        ${WHATSAPP_READY_SQL} AS ready`, [...scope, ...scope, this.now(), ...unit, ...unit, ...unit]);
+        ${WHATSAPP_READY_SQL} AS ready`, [...scope, ...scope, this.now(), ...unit, ...unit, ...unit, ...unit, session.issuer, session.subject, ...unit]);
     const row = rows[0]!;
     return {
       available: this.options.config !== null, connected: row.address === null ? null : maskAddress(row.address),
       pending: row.expiresAt === null ? null : new Date(Number(row.expiresAt)).toISOString(), link,
-      unit: { enabled: Boolean(Number(row.enabled ?? 0)), dailyLimit: Number(row.dailyLimit ?? 5), balance: canManage(authorization) ? Number(row.balance ?? 0) : 0, ready: Boolean(Number(row.ready)), canManage: canManage(authorization) },
+      // Sem ajuste gravado, a unidade ainda não restringiu ninguém.
+      allowed: row.audience === null || Boolean(Number(row.allowed ?? 0)),
+      unit: { enabled: Boolean(Number(row.enabled ?? 0)), dailyLimit: Number(row.dailyLimit ?? 5), audience: row.audience ?? 'all', balance: canManage(authorization) ? Number(row.balance ?? 0) : 0, ready: Boolean(Number(row.ready)), canManage: canManage(authorization) },
     };
   }
 
   /** Devolve o endereço que abre o WhatsApp com a mensagem pronta. Um pedido novo invalida o anterior. */
   async connect(session: LawSession, authorization: AuthorizationSnapshot): Promise<LawWhatsApp> {
     const config = this.own(session);
-    if (!(await this.view(session, authorization)).unit.enabled) throw new LawHttpError(409, 'whatsapp_disabled');
+    const current = await this.view(session, authorization);
+    if (!current.unit.enabled) throw new LawHttpError(409, 'whatsapp_disabled');
+    if (!current.allowed) throw new LawHttpError(409, 'whatsapp_not_chosen');
     const decision = await this.options.perMember.hit(scopeOf(session).join('\n'));
     if (!decision.allowed) throw new LawHttpError(429, 'whatsapp_link_limit', { retryAfterSeconds: decision.retryAfterSeconds });
     const code = (this.options.newCode ?? newLinkCode)();
@@ -228,7 +237,25 @@ export class WhatsAppService {
     return this.view(session, authorization);
   }
 
-  /** Liga ou desliga o canal na unidade e define o limite por pessoa. Só a chefia, a magistrada ou a administração. */
+  /** As pessoas com acesso à unidade, para quem escolhe quem recebe. */
+  async members(session: LawSession, authorization: AuthorizationSnapshot): Promise<LawWhatsAppMember[]> {
+    this.own(session);
+    if (!canManage(authorization)) throw new AuthorizationDeniedError();
+    return (await this.people(this.pool, session)).map(({ subject, name, connected, chosen }) => ({ subject, name, connected: Boolean(Number(connected)), chosen: Boolean(Number(chosen)) }));
+  }
+
+  private async people(db: Queryable, session: LawSession) {
+    const { organizationId, unitId } = session.tenant;
+    const [rows] = await db.execute<Array<RowDataPacket & { subject: string; name: string | null; connected: number; chosen: number }>>(`SELECT a.subject, a.display_name AS name,
+        EXISTS (SELECT 1 FROM law_message_contacts AS c WHERE c.organization_id = a.organization_id AND c.unit_id = a.unit_id AND c.issuer = a.issuer AND c.subject = a.subject
+          AND c.channel = '${CHANNEL}' AND c.enabled = TRUE AND c.verified_at IS NOT NULL) AS connected,
+        EXISTS (SELECT 1 FROM law_whatsapp_members AS m WHERE m.organization_id = a.organization_id AND m.unit_id = a.unit_id AND m.issuer = a.issuer AND m.subject = a.subject) AS chosen
+      FROM law_user_unit_assignments AS a WHERE a.organization_id = ? AND a.unit_id = ? AND a.issuer = ? AND a.status = 'active' AND (a.access_ends_at_ms IS NULL OR a.access_ends_at_ms > ?)
+      ORDER BY a.display_name IS NULL, a.display_name, a.subject`, [organizationId, unitId, session.issuer, this.now()]);
+    return rows;
+  }
+
+  /** Liga ou desliga o canal na unidade, define o limite por pessoa e quem recebe. Só a chefia, a magistrada ou a administração. */
   async configure(session: LawSession, authorization: AuthorizationSnapshot, next: LawWhatsAppSettings): Promise<LawWhatsApp> {
     this.own(session);
     if (!canManage(authorization)) throw new AuthorizationDeniedError();
@@ -236,12 +263,26 @@ export class WhatsAppService {
     const connection = await this.pool.getConnection();
     try {
       await connection.beginTransaction();
-      const [rows] = await connection.execute<Array<RowDataPacket & { enabled: number; dailyLimit: number }>>(`SELECT enabled, daily_limit AS dailyLimit FROM law_whatsapp_settings WHERE organization_id = ? AND unit_id = ? FOR UPDATE`, [organizationId, unitId]);
-      const before = { enabled: Boolean(Number(rows[0]?.enabled ?? 0)), dailyLimit: Number(rows[0]?.dailyLimit ?? 5) };
-      if (before.enabled !== next.enabled || before.dailyLimit !== next.dailyLimit) {
-        await connection.execute(`INSERT INTO law_whatsapp_settings (organization_id, unit_id, enabled, daily_limit) VALUES (?, ?, ?, ?)
-          ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), daily_limit = VALUES(daily_limit)`, [organizationId, unitId, next.enabled, next.dailyLimit]);
-        await recordAudit(connection, session, { action: 'unit.policy.whatsapp_changed', resourceType: 'unit_policy', resourceId: CHANNEL, before, after: { enabled: next.enabled, dailyLimit: next.dailyLimit } });
+      const [rows] = await connection.execute<Array<RowDataPacket & { enabled: number; dailyLimit: number; audience: LawWhatsAppAudience }>>(`SELECT enabled, daily_limit AS dailyLimit, audience FROM law_whatsapp_settings WHERE organization_id = ? AND unit_id = ? FOR UPDATE`, [organizationId, unitId]);
+      const before = { enabled: Boolean(Number(rows[0]?.enabled ?? 0)), dailyLimit: Number(rows[0]?.dailyLimit ?? 5), audience: rows[0]?.audience ?? 'all' as LawWhatsAppAudience };
+      const audience = next.audience ?? before.audience;
+      const people = await this.people(connection, session);
+      const chosen = people.filter((person) => Number(person.chosen)).map((person) => person.subject);
+      const wanted = next.members ?? chosen;
+      // Conta de outra unidade ou que já saiu: a lista da tela está velha.
+      if (wanted.some((subject) => !people.some((person) => person.subject === subject))) throw new LawHttpError(422, 'whatsapp_member_unknown');
+      if (next.enabled && audience === 'chosen' && !wanted.length) throw new LawHttpError(422, 'whatsapp_members_required');
+      const added = wanted.filter((subject) => !chosen.includes(subject));
+      const removed = chosen.filter((subject) => !wanted.includes(subject));
+      if (before.enabled !== next.enabled || before.dailyLimit !== next.dailyLimit || before.audience !== audience || added.length || removed.length) {
+        await connection.execute(`INSERT INTO law_whatsapp_settings (organization_id, unit_id, enabled, daily_limit, audience) VALUES (?, ?, ?, ?, ?)
+          ON DUPLICATE KEY UPDATE enabled = VALUES(enabled), daily_limit = VALUES(daily_limit), audience = VALUES(audience)`, [organizationId, unitId, next.enabled, next.dailyLimit, audience]);
+        if (added.length) await connection.execute(`INSERT INTO law_whatsapp_members (organization_id, unit_id, issuer, subject) VALUES ${added.map(() => '(?, ?, ?, ?)').join(', ')}`,
+          added.flatMap((subject) => [organizationId, unitId, session.issuer, subject]));
+        if (removed.length) await connection.execute(`DELETE FROM law_whatsapp_members WHERE organization_id = ? AND unit_id = ? AND issuer = ? AND subject IN (${removed.map(() => '?').join(', ')})`,
+          [organizationId, unitId, session.issuer, ...removed]);
+        await recordAudit(connection, session, { action: 'unit.policy.whatsapp_changed', resourceType: 'unit_policy', resourceId: CHANNEL, data: { added, removed },
+          before, after: { enabled: next.enabled, dailyLimit: next.dailyLimit, audience } });
       }
       await connection.commit();
     } catch (error) { await connection.rollback(); throw error; } finally { connection.release(); }
@@ -275,6 +316,10 @@ export function registerWhatsAppRoutes(app: FastifyInstance, pool: Pool, messagi
   app.delete('/me/whatsapp/pending', { schema: { response }, config: { permission: 'authorized' } }, async (request) => {
     const { session, authorization } = lawContext(request);
     return service.cancel(session, authorization);
+  });
+  app.get('/unit/whatsapp/members', { schema: { response: { 200: lawWhatsAppMembersSchema } }, config: { permission: 'authorized' } }, async (request) => {
+    const { session, authorization } = lawContext(request);
+    return service.members(session, authorization);
   });
   // A conferência de quem gerencia fica no serviço: vale qualquer uma de duas permissões.
   app.put<{ Body: LawWhatsAppSettings }>('/unit/whatsapp', { schema: { body: lawWhatsAppSettingsInputSchema, response }, config: { permission: 'authorized' } }, async (request) => {
