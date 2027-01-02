@@ -2927,6 +2927,25 @@ export const lawMessageCreditsSchema = {
   },
 };
 
+/** Compra de créditos do WhatsApp pelo administrador da unidade (Jorge, 02/01/2027). Preços, pagamentos e regras são do Fokus Cloud. */
+export const LAW_MESSAGE_CREDIT_ORDER_STATUSES = Object.freeze(['aguardando_pagamento', 'pago', 'devolvendo', 'devolvido', 'estornado']);
+const creditAmount = { type: 'object', additionalProperties: false, required: ['credits', 'amount'], properties: { credits: { type: 'integer', minimum: 1 }, amount: { type: 'number', minimum: 0 } } };
+export const lawMessageCreditSalesSchema = {
+  type: 'object', additionalProperties: false, required: ['open', 'refundDays', 'topUpMonths', 'monthlyMonths', 'sizes', 'monthlyRefusal', 'pack', 'orders'],
+  properties: {
+    open: { type: 'boolean' }, refundDays: { type: 'integer' }, topUpMonths: { type: 'integer' }, monthlyMonths: { type: 'integer' }, sizes: { type: 'array', items: creditAmount },
+    monthlyRefusal: { type: ['string', 'null'] }, pack: { ...creditAmount, type: ['object', 'null'] },
+    orders: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id', 'kind', 'credits', 'amount', 'status', 'createdAt', 'paidAt', 'expiresAt', 'checkoutUrl', 'refundable', 'refundAmount'], properties: {
+      id: { type: 'string' }, kind: { type: 'string', enum: ['top_up', 'monthly'] }, credits: { type: 'integer' }, amount: { type: 'number' }, status: { type: 'string', enum: LAW_MESSAGE_CREDIT_ORDER_STATUSES },
+      createdAt: { type: 'string' }, paidAt: { type: ['string', 'null'] }, expiresAt: { type: ['string', 'null'] }, checkoutUrl: { type: ['string', 'null'] }, refundable: { type: 'boolean' }, refundAmount: { type: ['number', 'null'] } } } },
+  },
+};
+export const lawMessageCreditOrderInputSchema = { type: 'object', additionalProperties: false, required: ['credits', 'requestId'], properties: { credits: { type: 'integer', minimum: 1, maximum: 100000 }, requestId: { type: 'string', format: 'uuid' } } };
+export const lawMessageCreditPackInputSchema = { type: 'object', additionalProperties: false, required: ['credits'], properties: { credits: { anyOf: [{ type: 'integer', minimum: 1, maximum: 100000 }, { type: 'null' }] } } };
+export const lawMessageCreditPackResultSchema = { type: 'object', additionalProperties: false, required: ['confirmed', 'sales'], properties: { confirmed: { type: 'boolean' }, sales: lawMessageCreditSalesSchema } };
+export const lawMessageCreditRefundSchema = { type: 'object', additionalProperties: false, required: ['result', 'amount', 'credits', 'sales'], properties: {
+  result: { type: 'string', enum: ['refunded', 'in_progress', 'nothing_left'] }, amount: { type: ['number', 'null'] }, credits: { type: ['integer', 'null'] }, sales: lawMessageCreditSalesSchema } };
+
 /**
  * Sugestões, problemas e pedidos enviados pelo Law e respondidos no backoffice do Fokus Cloud (Jorge, 29/12/2026). Os códigos são os do
  * Cloud (LawSuggestions.php). O que o autor escreveu só ele e a equipe leem; os demais veem o texto público.

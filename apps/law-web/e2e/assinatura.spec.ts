@@ -59,7 +59,7 @@ test('shows the WhatsApp credits only to a unit that already received some', asy
   await expect(card).toHaveCount(0);
 });
 
-test('shows what was bought, returned and expired, and sends the purchase to the portal', async ({ page }) => {
+test('shows what was bought, returned and expired in the statement', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const summary = { synced: false, syncedAt: null, portalUrl };
   const credits = { sending: true, balance: 0, granted: 0, nextExpiry: null, usedLast30Days: 0, entries: [] };
@@ -70,12 +70,74 @@ test('shows what was bought, returned and expired, and sends the purchase to the
   const card = page.getByRole('region', { name: 'Créditos do WhatsApp' });
   await expect(card).toContainText('200 créditos em 02/04/2027');
   await expect(card.getByRole('listitem')).toHaveText([/Compra devolvida.*−380/, /Créditos vencidos.*−80/, /Pacote mensal.*\+200/, /Recarga avulsa.*\+500/]);
-  await expect(card.getByRole('link', { name: 'Comprar no portal' })).toHaveAttribute('href', `${portalUrl}/assinatura#creditos`);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
-  // Com o envio ligado, a unidade sem crédito também vê onde comprar.
+  // Com o envio ligado, a unidade sem crédito também vê o saldo.
   await mock(credits);
   await page.reload();
-  await expect(card.getByRole('link', { name: 'Comprar no portal' })).toBeVisible();
   await expect(card).toContainText('Sem saldo, os avisos continuam no sino e no e-mail.');
+});
+
+// Jorge, 02/01/2027: a compra é dentro do Law, e só o pagamento sai para o Mercado Pago.
+const at = '2027-01-02T12:00:00.000Z';
+const order = { id: 'LCO-01ARZ3NDEKTSV4RRFFQ69G5FAV', kind: 'top_up', credits: 500, amount: 50, status: 'pago', createdAt: at, paidAt: at, expiresAt: '2028-01-02T12:00:00.000Z', checkoutUrl: null, refundable: true, refundAmount: null };
+const closedSales = { open: false, refundDays: 7, topUpMonths: 12, monthlyMonths: 3, sizes: [{ credits: 200, amount: 20 }, { credits: 500, amount: 50 }, { credits: 1000, amount: 100 }], monthlyRefusal: null, pack: null as null | { credits: number; amount: number }, orders: [] as object[] };
+
+test('buys credits, changes the monthly pack and returns a purchase without leaving the Law', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  let sales = { ...closedSales, open: true, orders: [{ ...order, id: 'LCO-01ARZ3NDEKTSV4RRFFQ69G5FAW', credits: 1000, amount: 100, status: 'aguardando_pagamento', paidAt: null, expiresAt: null, refundable: false, checkoutUrl: 'https://pagamento.test/aberto' }, order] as object[] };
+  let failing = true;
+  const calls = await mockApi(page, { ...replies({ synced: false, syncedAt: null, portalUrl }),
+    'GET /unit/message-credits': { status: 200, body: { sending: false, balance: 380, granted: 500, nextExpiry: null, usedLast30Days: 120, entries: [] } },
+    'GET /unit/message-credits/sales': () => ({ status: 200, body: sales }),
+    'POST /unit/message-credits/orders': () => {
+      if (failing) { failing = false; return { status: 409, body: { error: 'cloud_refused', reason: 'A venda de créditos ainda não está aberta.' } }; }
+      return { status: 200, body: { checkoutUrl: 'https://pagamento.test/novo' } };
+    },
+    'PUT /unit/message-credits/pack': (_url, body) => { const { credits } = body as { credits: number | null }; sales = { ...sales, pack: credits ? { credits, amount: credits / 10 } : null }; return { status: 200, body: { confirmed: true, sales } }; },
+    [`POST /unit/message-credits/orders/${order.id}/refund`]: () => { sales = { ...sales, orders: [{ ...order, status: 'devolvido', refundable: false, refundAmount: 38 }] }; return { status: 200, body: { result: 'refunded', amount: 38, credits: 380, sales } }; } });
+  await page.route('https://pagamento.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Mercado Pago</h1>' }));
+  await page.goto('/sistema/assinatura?creditos=pago');
+  const card = page.getByRole('region', { name: 'Compra de créditos' });
+  await expect(card.getByRole('status')).toContainText('Pagamento recebido.');
+  await expect(card.getByRole('status')).toBeFocused();
+  expect(new URL(page.url()).search).toBe('');
+  await expect(card.getByRole('link', { name: 'Continuar pagamento' })).toHaveAttribute('href', 'https://pagamento.test/aberto');
+  await expect(card.getByRole('listitem').last()).toContainText('vale até 02/01/2028');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if (process.env.SALES_SHOTS) await card.screenshot({ path: `${process.env.SALES_SHOTS}/compra.png` });
+
+  await card.getByLabel('Pacote mensal').selectOption('200');
+  await card.getByRole('button', { name: 'Salvar pacote' }).click();
+  await page.getByRole('button', { name: 'Contratar', exact: true }).click();
+  await expect(card.getByRole('status')).toContainText('Pacote mensal contratado.');
+  expect(calls.find((call) => call.key === 'PUT /unit/message-credits/pack')?.body).toEqual({ credits: 200 });
+  await expect(card.getByRole('button', { name: 'Salvar pacote' })).toBeDisabled();
+  await card.getByLabel('Pacote mensal').selectOption('');
+  await card.getByRole('button', { name: 'Salvar pacote' }).click();
+  await page.getByRole('button', { name: 'Encerrar', exact: true }).click();
+  await expect(card.getByRole('status')).toContainText('A próxima fatura já vem sem ele.');
+
+  await card.getByRole('button', { name: /^Devolver a compra de 500 créditos/ }).click();
+  await page.getByRole('button', { name: 'Devolver créditos' }).click();
+  await expect(card.getByRole('status')).toContainText('o valor de 380 créditos sem uso.');
+
+  await card.getByLabel('Recarga avulsa').selectOption('500');
+  await card.getByRole('button', { name: 'Comprar créditos' }).click();
+  await expect(card.getByRole('alert')).toHaveText('A venda de créditos ainda não está aberta.');
+  await card.getByRole('button', { name: 'Comprar créditos' }).click();
+  await expect(page.getByRole('heading', { name: 'Mercado Pago' })).toBeVisible();
+  const asked = calls.filter((call) => call.key === 'POST /unit/message-credits/orders').map((call) => call.body as { credits: number; requestId: string });
+  expect(asked.map((body) => body.credits)).toEqual([500, 500]);
+  // Repetir depois da falha é o mesmo pedido: nunca dois pagamentos.
+  expect(asked[0]!.requestId).toBe(asked[1]!.requestId);
+});
+
+test('hides the purchase while it is closed, and keeps the plan when it cannot load', async ({ page }) => {
+  for (const reply of [{ status: 200, body: closedSales }, { status: 502, body: { error: 'cloud_unavailable' } }]) {
+    await mockApi(page, { ...replies({ synced: false, syncedAt: null, portalUrl }), 'GET /unit/message-credits/sales': reply });
+    await page.goto('/sistema/assinatura');
+    await expect(page.getByText('O portal ainda não enviou')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Compra de créditos' })).toHaveCount(0);
+  }
 });

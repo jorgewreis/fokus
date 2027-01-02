@@ -2220,6 +2220,26 @@ export interface LawMessageCredits {
 }
 export declare const lawMessageCreditsSchema: Record<string, unknown>;
 
+/** Compra de créditos do WhatsApp pelo administrador da unidade. Preços, pagamentos e regras são do Fokus Cloud. */
+export type LawMessageCreditOrderStatus = 'aguardando_pagamento' | 'pago' | 'devolvendo' | 'devolvido' | 'estornado';
+export declare const LAW_MESSAGE_CREDIT_ORDER_STATUSES: readonly LawMessageCreditOrderStatus[];
+export interface LawMessageCreditOrder {
+  id: string; kind: 'top_up' | 'monthly'; credits: number; /** Em reais. */ amount: number; status: LawMessageCreditOrderStatus;
+  createdAt: string; paidAt: string | null; expiresAt: string | null; /** Pagamento em aberto. */ checkoutUrl: string | null; refundable: boolean; refundAmount: number | null;
+}
+export interface LawMessageCreditSales {
+  open: boolean; refundDays: number; topUpMonths: number; monthlyMonths: number; sizes: Array<{ credits: number; amount: number }>;
+  /** Por que o pacote mensal não pode ser contratado, ou nulo. */
+  monthlyRefusal: string | null; pack: { credits: number; amount: number } | null; orders: LawMessageCreditOrder[];
+}
+export interface LawMessageCreditPackResult { /** Falso enquanto o Mercado Pago não confirma a fatura sem o pacote. */ confirmed: boolean; sales: LawMessageCreditSales }
+export interface LawMessageCreditRefund { result: 'refunded' | 'in_progress' | 'nothing_left'; amount: number | null; credits: number | null; sales: LawMessageCreditSales }
+export declare const lawMessageCreditSalesSchema: Record<string, unknown>;
+export declare const lawMessageCreditOrderInputSchema: Record<string, unknown>;
+export declare const lawMessageCreditPackInputSchema: Record<string, unknown>;
+export declare const lawMessageCreditPackResultSchema: Record<string, unknown>;
+export declare const lawMessageCreditRefundSchema: Record<string, unknown>;
+
 /** Motor de prazos (REI-841). */
 export type LawDeadlineRule = 'CPP_798' | 'CPC_219';
 export declare const LAW_DEADLINE_RULES: readonly LawDeadlineRule[];

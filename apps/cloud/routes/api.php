@@ -13,11 +13,11 @@ use App\Http\Controllers\Api\LawBetaApplicationController;
 use App\Http\Controllers\Api\LawCaseController;
 use App\Http\Controllers\Api\LawCompanyProfileController;
 use App\Http\Controllers\Api\LawContactController;
-use App\Http\Controllers\Api\LawCreditSalesController;
 use App\Http\Controllers\Api\LawHearingController;
 use App\Http\Controllers\Api\LawMessageCreditController;
 use App\Http\Controllers\Api\LawNoticeController;
 use App\Http\Controllers\Api\LawNotificationController;
+use App\Http\Controllers\Api\LawServiceCreditController;
 use App\Http\Controllers\Api\LawServiceDatajudController;
 use App\Http\Controllers\Api\LawServicePeopleController;
 use App\Http\Controllers\Api\LawServiceSuggestionController;
@@ -80,6 +80,17 @@ Route::post('/internal/law/units/profile', [LawServiceUnitController::class, 'up
 Route::post('/internal/law/datajud/search', [LawServiceDatajudController::class, 'search'])
     ->withoutMiddleware(RequireApiCsrfToken::class)
     ->middleware([VerifyLawServiceSignature::class, 'throttle:60,1,law-service-datajud']);
+
+// Compra de créditos do WhatsApp pelo Law. Os pedidos de todas as unidades chegam do mesmo servidor.
+Route::prefix('internal/law/message-credits')
+    ->withoutMiddleware(RequireApiCsrfToken::class)
+    ->middleware([VerifyLawServiceSignature::class, 'throttle:120,1,law-service-credits'])
+    ->group(function () {
+        Route::post('/sales', [LawServiceCreditController::class, 'show']);
+        Route::post('/orders', [LawServiceCreditController::class, 'buy']);
+        Route::post('/refunds', [LawServiceCreditController::class, 'refund']);
+        Route::post('/pack', [LawServiceCreditController::class, 'pack']);
+    });
 
 // Sugestões de quem usa o Law. As consultas de todas as pessoas chegam do mesmo servidor, daí o limite maior.
 Route::prefix('internal/law/suggestions')
@@ -192,10 +203,6 @@ Route::middleware('auth')->group(function () {
         Route::post('/law/subscription/change', [LawSubscriptionController::class, 'change']);
         Route::patch('/law/subscription/change', [LawSubscriptionController::class, 'updatePending']);
         Route::delete('/law/subscription/change', [LawSubscriptionController::class, 'cancelPending']);
-        Route::get('/law/message-credits', [LawCreditSalesController::class, 'show'])->middleware('throttle:30,1,law-credit-sales-view');
-        Route::post('/law/message-credits/orders', [LawCreditSalesController::class, 'buy'])->middleware('throttle:10,1,law-credit-sales');
-        Route::post('/law/message-credits/orders/{order}/refund', [LawCreditSalesController::class, 'refund'])->middleware('throttle:10,1,law-credit-sales');
-        Route::put('/law/message-credits/pack', [LawCreditSalesController::class, 'pack'])->middleware('throttle:10,1,law-credit-sales');
         Route::get('/law/access/permissions', [LawAccessController::class, 'permissions']);
         Route::get('/law/access/roles', [LawAccessController::class, 'roles']);
         Route::post('/law/access/roles', [LawAccessController::class, 'store']);

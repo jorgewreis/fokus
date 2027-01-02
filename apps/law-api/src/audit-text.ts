@@ -24,7 +24,7 @@ export const AUDIT_TOPIC_PATTERNS: Record<AuditTopic, readonly string[]> = {
   substitutes: ['authorization.substitute.%'],
   agenda: ['agenda.event.%'],
   absences: ['agenda.absence.%'],
-  policies: ['unit.policy.%', 'unit.profile.%'],
+  policies: ['unit.policy.%', 'unit.profile.%', 'unit.message_credits.%'],
   processes: ['process.%'],
   people: ['person.%'],
   expeditions: ['work.expedition%', 'work.signature.%', 'work.control_list%', 'work.control_report.%'],
@@ -81,7 +81,7 @@ const RESOURCES: Record<string, string> = {
   hierarchy_rule: 'uma regra de hierarquia', production_policy: 'uma política de produção', unit: 'a unidade', message_delivery: 'uma mensagem',
   analytics_report: 'um relatório', sector_move_acts: 'os atos de movimentação de setor', unit_invitation: 'um convite',
   control_list: 'uma lista de controle', control_list_record: 'um registro de lista de controle', control_report: 'uma relação de lista de controle',
-  law_user_unit_role: 'um acesso', law_user_identity_link: 'uma identidade', unit_policy: 'uma política da unidade',
+  law_user_unit_role: 'um acesso', law_user_identity_link: 'uma identidade', unit_policy: 'uma política da unidade', message_credits: 'os créditos do WhatsApp',
 };
 const FIELDS: Record<string, string> = {
   publicName: 'Nome público', court: 'Tribunal', comarca: 'Comarca', division: 'Vara ou serventia', cnjOrganCode: 'Código do órgão no CNJ', address: 'Endereço', city: 'Cidade',
@@ -162,6 +162,9 @@ const PHRASES: Record<string, string> = {
   'unit.policy.penal_change_decided': 'decidiu sobre uma mudança em lei penal',
   'unit.policy.penal_watch_requested': 'pediu a leitura das leis penais no Planalto',
   'unit.policy.alert_limits_changed': 'alterou os prazos dos alertas de processos',
+  'unit.message_credits.order_started': 'abriu o pagamento de uma recarga de créditos do WhatsApp',
+  'unit.message_credits.pack_changed': 'alterou o pacote mensal de créditos do WhatsApp',
+  'unit.message_credits.refund_requested': 'pediu a devolução de uma compra de créditos do WhatsApp',
   'unit.policy.whatsapp_changed': 'alterou o envio de avisos pelo WhatsApp na unidade',
   'unit.policy.competence_imported': 'importou uma competência para a unidade',
   'unit.policy.competence_removed': 'removeu uma competência da unidade',

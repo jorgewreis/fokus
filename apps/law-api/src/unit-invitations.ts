@@ -91,7 +91,7 @@ export function parseCloudServiceConfig(env: NodeJS.ProcessEnv, allowLoopbackHtt
 }
 
 /** Envio assinado ao Cloud. Devolve a resposta como veio, e falha de rede sobe para quem chama. */
-export function fetchCloud(cloud: CloudServiceConfig, path: string, payload: Readonly<Record<string, string | null>>, signal: AbortSignal,
+export function fetchCloud(cloud: CloudServiceConfig, path: string, payload: Readonly<Record<string, string | number | null>>, signal: AbortSignal,
   dependencies: { fetch?: typeof fetch; now?: () => Date } = {}): Promise<Response> {
   const body = JSON.stringify(payload);
   const timestamp = String((dependencies.now ?? (() => new Date()))().getTime());
@@ -108,11 +108,11 @@ export function fetchCloud(cloud: CloudServiceConfig, path: string, payload: Rea
 }
 
 /** Pedido assinado ao Cloud. A recusa com motivo vira `CloudRefusalError`; quem chama confere o status de sucesso. */
-export async function postToCloud(cloud: CloudServiceConfig, path: string, payload: Readonly<Record<string, string | null>>,
-  dependencies: { fetch?: typeof fetch; now?: () => Date } = {}): Promise<Response> {
+export async function postToCloud(cloud: CloudServiceConfig, path: string, payload: Readonly<Record<string, string | number | null>>,
+  dependencies: { fetch?: typeof fetch; now?: () => Date; timeoutMs?: number } = {}): Promise<Response> {
   let response: Response;
   try {
-    response = await fetchCloud(cloud, path, payload, AbortSignal.timeout(CLOUD_TIMEOUT_MS), dependencies);
+    response = await fetchCloud(cloud, path, payload, AbortSignal.timeout(dependencies.timeoutMs ?? CLOUD_TIMEOUT_MS), dependencies);
   } catch {
     // Sem nova tentativa: repetir poderia duplicar o pedido. A pessoa vê o erro e decide.
     throw new CloudUnavailableError();

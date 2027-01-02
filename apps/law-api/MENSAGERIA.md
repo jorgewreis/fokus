@@ -44,13 +44,15 @@ A relação aprovada também sai por este e-mail, com o PDF anexado, quando a li
 
 ## Créditos pré-pagos do WhatsApp (Jorge, 01/01/2027)
 
-Um crédito vale uma mensagem. O Fokus Cloud concede a cortesia da equipe, pela ficha da empresa, e vende ao responsável pela assinatura, no portal. O Law guarda o saldo de cada unidade (`message-credits.ts`, migrações 126 e 128).
+Um crédito vale uma mensagem. O Fokus Cloud concede a cortesia da equipe, pela ficha da empresa, e vende ao administrador, dentro do Law, em Sistema, Assinatura. O Law guarda o saldo de cada unidade (`message-credits.ts`, migrações 126 e 128).
 
 - **Concessão:** `POST /internal/message-credits`, com a assinatura das demais rotas internas. O identificador vem do Cloud: repetir o envio não soma de novo. Lista vazia só consulta o saldo.
 - **Débito:** `sendWithCredit` debita, antes de enviar, um crédito do que vence primeiro (a cortesia não vence e fica por último) e o devolve se o envio falhar. A nova tentativa de uma entrega já debitada usa o mesmo crédito. O saldo é conferido antes de cada entrega ser reservada: sem ele, o aviso é pulado, sem falha nem tentativa gasta, e o sino e o e-mail continuam. De hora em hora, `message-credit-refunds` devolve o crédito de entrega que falhou sem devolução ou ficou pelo meio. E-mail, Telegram e o modo simulado não gastam crédito.
-- **Consulta:** `GET /unit/message-credits` (`subscription.read`) traz o saldo e o extrato de 90 dias, por dia e nunca por pessoa. O cartão aparece em Sistema, Assinatura, para a unidade que já recebeu crédito ou, com o envio ligado, para todas, com o atalho de compra.
+- **Consulta:** `GET /unit/message-credits` (`subscription.read`) traz o saldo e o extrato de 90 dias, por dia e nunca por pessoa. O cartão aparece em Sistema, Assinatura, para a unidade que já recebeu crédito ou, com o envio ligado, para todas.
 
-### Venda no portal (Jorge, 02/01/2027)
+### Venda em Sistema, Assinatura (Jorge, 02/01/2027)
+
+A tela é do Law, e o dinheiro é todo do Cloud (`LawCreditSales.php`). O Law pede em nome da pessoa, pela credencial de serviço (`message-credit-sales.ts`, `LAW_SERVICE_SECRET`), com `subscription.read`, e o Cloud confere de novo que ela administra a empresa dona da unidade. O suporte não compra nem vê as compras. Só o pagamento sai para o Mercado Pago, que devolve a pessoa a `/sistema/assinatura?creditos=pago`, `pendente` ou `recusado`; o endereço de volta vem de `FOKUS_OIDC_REDIRECT_URI`, no Cloud. Cada compra, mudança de pacote e devolução fica na auditoria do Law e na do Cloud.
 
 | Regra | Valor |
 | --- | --- |

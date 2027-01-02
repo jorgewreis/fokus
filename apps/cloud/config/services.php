@@ -102,7 +102,7 @@ return [
         // Segredo de serviço do Law para convidar e cadastrar pessoas (REI-728). Distinto do segredo
         // de projeção: cada direção e cada capacidade tem a própria credencial.
         'service_secret' => env('LAW_SERVICE_SECRET'),
-        // Venda de créditos do WhatsApp no portal. Sem valor, fica aberta só fora da produção.
+        // Venda de créditos do WhatsApp, feita no Law. Sem valor, fica aberta só fora da produção.
         'credit_sales' => env('LAW_CREDIT_SALES'),
     ],
 ];

@@ -51,6 +51,7 @@ import { registerSupportRevocationRoute } from './support-revocation.js';
 import { registerSupportTicketAccessesRoute } from './support-ticket-accesses.js';
 import { registerUnitAuditRoutes } from './unit-audit.js';
 import { registerUnitConsultationStatusRoute } from './unit-consultation-status.js';
+import { registerMessageCreditSalesRoutes } from './message-credit-sales.js';
 import { registerMessageCreditIngestRoute, registerMessageCreditRoutes } from './message-credits.js';
 import { registerUnitDirectoryRoute } from './unit-directory.js';
 import { registerPlatformNoticeRoute } from './platform-notices.js';
@@ -154,6 +155,7 @@ export function registerLawRoutes(app: FastifyInstance, deps: LawRouteDependenci
   registerUnitSummaryRoutes(app, database, deps.portalUrl, deps.cloudService !== null);
   registerMessageCreditRoutes(app, database);
   registerUnitProfileRoutes(app, database, deps.portalUrl, deps.cloudService);
+  registerMessageCreditSalesRoutes(app, database, deps.cloudService);
   registerUnitPolicyRoutes(app, database);
   registerSuggestionRoutes(app, database, deps.cloudService);
   registerAlertLimitRoutes(app, database);

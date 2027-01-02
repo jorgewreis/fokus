@@ -636,7 +636,7 @@ function re({ sales: e, timeZone: t }) {
 	return /* @__PURE__ */ (0, L.jsxs)(o, {
 		id: "company-record-credit-sales",
 		title: "Compras de créditos",
-		subtitle: "Feitas pelo cliente no portal. Não entram nos relatórios financeiros.",
+		subtitle: "Feitas pelo administrador da unidade, no Law. Não entram nos relatórios financeiros.",
 		children: [/* @__PURE__ */ (0, L.jsx)(r, { children: e.pack ? /* @__PURE__ */ (0, L.jsxs)(L.Fragment, { children: [
 			"Pacote mensal: ",
 			/* @__PURE__ */ (0, L.jsx)("strong", { children: Q(e.pack.credits) }),

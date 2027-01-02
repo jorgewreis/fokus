@@ -8,7 +8,7 @@ const STATUS: Record<CreditOrderStatus, Label> = {
 };
 const credits = (value: number) => count(value, 'crédito', 'créditos');
 
-/** O que o cliente comprou no portal para esta unidade. Só consulta: a compra e a devolução são dele. */
+/** O que o cliente comprou para esta unidade, no Law. Só consulta: a compra e a devolução são dele. */
 export function CreditSales({ sales, timeZone }: { sales: Sales; timeZone: string }) {
     const detail = (order: Sales['orders'][number]) => {
         if (order.status === 'devolvido') return `${money(order.refund_amount ?? 0)} devolvidos, por ${credits(order.revoked_credits ?? 0)} sem uso.`;
@@ -18,7 +18,7 @@ export function CreditSales({ sales, timeZone }: { sales: Sales; timeZone: strin
         return null;
     };
     return (
-        <Panel id="company-record-credit-sales" title="Compras de créditos" subtitle="Feitas pelo cliente no portal. Não entram nos relatórios financeiros.">
+        <Panel id="company-record-credit-sales" title="Compras de créditos" subtitle="Feitas pelo administrador da unidade, no Law. Não entram nos relatórios financeiros.">
             <Empty>{sales.pack ? <>Pacote mensal: <strong>{credits(sales.pack.credits)}</strong> por {money(sales.pack.amount)}, desde {day(sales.pack.created_at)}.{!sales.pack.confirmed && ' O Mercado Pago ainda não confirmou o valor novo da fatura.'}</> : 'Sem pacote mensal.'}</Empty>
             {sales.orders.length === 0 ? <Empty>Nenhuma compra registrada.</Empty> : (
                 <>
