@@ -191,7 +191,10 @@ export class NoticeDispatcher {
     return rows.map((row) => ({ channel: row.channel, address: row.address }));
   }
 
-  /** A entrega desta chave já saiu ou não pode mais ser tentada. */
+  /** Resumos do WhatsApp que não tinham nada a dizer hoje: a nova tentativa não lê as tarefas de novo, leitura que vai para a auditoria do sigilo. */
+  private readonly nothingToSay = new Set<string>();
+
+  /** A entrega desta chave já saiu, não pode mais ser tentada ou ficou pelo meio numa queda do servidor, caso em que mandar de novo poderia repetir a mensagem. */
   private async settled(member: Member, channel: MessageChannel, key: string): Promise<boolean> {
     const [rows] = await this.pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_message_deliveries WHERE organization_id = ? AND unit_id = ? AND space_id = '' AND issuer = ? AND subject = ?
       AND channel = ? AND notification_key = ? AND NOT (status = 'failed' AND attempts < ? AND COALESCE(failure_code, '') <> '${UNCERTAIN}')`,
@@ -236,25 +239,32 @@ export class NoticeDispatcher {
     [now.getTime(), new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000)]);
     const byMember = new Map<string, DueNoticeRow[]>();
     for (const row of rows) byMember.set(`${row.organizationId}\n${row.unitId}\n${row.issuer}\n${row.subject}`, [...(byMember.get(`${row.organizationId}\n${row.unitId}\n${row.issuer}\n${row.subject}`) ?? []), row]);
+    let failure: unknown;
     for (const notices of byMember.values()) {
-      const member: Member = { organizationId: notices[0]!.organizationId, unitId: notices[0]!.unitId, issuer: notices[0]!.issuer, subject: notices[0]!.subject };
-      const session = backgroundSession(member);
-      const authorization = await this.authorization.resolve(session);
-      if (!authorization) continue;
-      const visible = await readableNotices(this.pool, session, authorization, notices);
-      if (!visible.length) continue;
-      const preferences = await loadPreferences(this.pool, member);
-      for (const contact of await this.contacts(member)) {
-        // Quem também recebe o resumo diário tem o lugar dele guardado no limite do dia.
-        const reserved = contact.channel === 'whatsapp' && LAW_NOTICE_PREFERENCE_TYPES.some((type) => frequencyOf(preferences, type, 'whatsapp') === 'digest') ? 1 : 0;
-        for (const notice of visible) {
-          if (frequencyOf(preferences, notice.type, contact.channel) !== 'immediate') continue;
-          // No WhatsApp, a abertura e o convite a entrar no sistema já estão no modelo aprovado pela Meta.
-          await this.deliver(member, contact, `notice:${notice.id}`, { subject: 'Fokus Law · aviso', text: contact.channel === 'whatsapp' ? notice.title : noticeMessage(notice.title) }, summary, reserved);
-        }
+      // A falha de uma pessoa não atrasa os avisos das outras.
+      try { await this.immediateFor(notices, summary); } catch (error) { failure ??= error; summary.failed += 1; }
+    }
+    if (failure) throw failure;
+    return summary;
+  }
+
+  private async immediateFor(notices: DueNoticeRow[], summary: NoticeDispatchSummary): Promise<void> {
+    const member: Member = { organizationId: notices[0]!.organizationId, unitId: notices[0]!.unitId, issuer: notices[0]!.issuer, subject: notices[0]!.subject };
+    const session = backgroundSession(member);
+    const authorization = await this.authorization.resolve(session);
+    if (!authorization) return;
+    const visible = await readableNotices(this.pool, session, authorization, notices);
+    if (!visible.length) return;
+    const preferences = await loadPreferences(this.pool, member);
+    for (const contact of await this.contacts(member)) {
+      // Quem também recebe o resumo diário tem o lugar dele guardado no limite do dia.
+      const reserved = contact.channel === 'whatsapp' && LAW_NOTICE_PREFERENCE_TYPES.some((type) => frequencyOf(preferences, type, 'whatsapp') === 'digest') ? 1 : 0;
+      for (const notice of visible) {
+        if (frequencyOf(preferences, notice.type, contact.channel) !== 'immediate') continue;
+        // No WhatsApp, a abertura e o convite a entrar no sistema já estão no modelo aprovado pela Meta.
+        await this.deliver(member, contact, `notice:${notice.id}`, { subject: 'Fokus Law · aviso', text: contact.channel === 'whatsapp' ? notice.title : noticeMessage(notice.title) }, summary, reserved);
       }
     }
-    return summary;
   }
 
   /**
@@ -279,6 +289,7 @@ export class NoticeDispatcher {
     if (!Object.keys(adapters).length) return summary;
     let failure: unknown;
     const day = zonedDay(now, zone);
+    for (const key of this.nothingToSay) if (key.slice(0, 10) < zonedDay(new Date(now.getTime() - 24 * 60 * 60 * 1000), zone)) this.nothingToSay.delete(key);
     for (const unit of await activeUnitsIn(this.pool, zone)) {
       const [members] = await this.pool.execute<Array<RowDataPacket & NoticeRecipient>>(`SELECT issuer, subject FROM law_user_unit_assignments
         WHERE organization_id = ? AND unit_id = ? AND status = 'active'
@@ -313,10 +324,12 @@ export class NoticeDispatcher {
       if (contact.channel === 'whatsapp') {
         // Uma mensagem só por dia, com os avisos e as tarefas de todos os espaços: cada mensagem gasta um crédito. Sem poder enviar, as
         // tarefas nem são lidas: a leitura de processo sigiloso vai para a auditoria.
-        if (await this.settled(member, 'whatsapp', `notice-digest:${day}`) || !await canSendNow(this.pool, member, adapters.whatsapp!)) { summary.skipped += 1; continue; }
+        const key = [day, member.organizationId, member.unitId, member.issuer, member.subject].join('\n');
+        if (this.nothingToSay.has(key) || await this.settled(member, 'whatsapp', `notice-digest:${day}`) || !await canSendNow(this.pool, member, adapters.whatsapp!)) { summary.skipped += 1; continue; }
         const tasks = frequencyOf(preferences, 'tasks', 'whatsapp') === 'digest' && hasLawPermission(authorization, 'work.read')
           ? await taskSummary(this.pool, session, authorization.role, spaces.map((space) => space.spaceId), hasLawPermission(authorization, 'work.confirm_assignment')) : [];
         if (titles.length + tasks.length) await this.deliver(member, contact, `notice-digest:${day}`, { text: whatsAppDigest(titles, tasks) }, summary);
+        else this.nothingToSay.add(key);
         continue;
       }
       if (titles.length) await this.deliver(member, contact, `notice-digest:${day}`, noticeDigest(titles), summary);

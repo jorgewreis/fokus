@@ -57,6 +57,7 @@ describe('messaging adapters', () => {
     const error = await adapter.send({ to: '5573900000000', text: 'x' }).catch((caught: unknown) => caught) as ChannelError;
     expect(error.code).toBe('wa_131026');
     expect(error.message).not.toContain('5573900000000');
+    await expect(createWhatsAppAdapter({ phoneNumberId: '1', accessToken: 't', templateName: 'aviso' }, async () => reply(502, {})).send({ to: '1', text: 'x' })).rejects.toMatchObject({ code: 'uncertain' });
     // Sem resposta, não se sabe se saiu; sem conexão, com certeza não.
     for (const [cause, code] of [[new DOMException('tempo', 'TimeoutError'), 'uncertain'], [new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }), 'uncertain'], [new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }), 'connection']] as const) {
       await expect(createWhatsAppAdapter({ phoneNumberId: '1', accessToken: 't', templateName: 'aviso' }, async () => { throw cause; }).send({ to: '1', text: 'x' })).rejects.toMatchObject({ code });
@@ -126,8 +127,9 @@ describe('messaging configuration', () => {
       TELEGRAM_BOT_TOKEN: 'TOKEN-FICTICIO' });
     expect(Object.keys(live.adapters)).toEqual(['telegram']);
     // O WhatsApp pede declaração própria: passa por outra empresa.
-    const account = { LAW_MESSAGING_MODE: 'live', LAW_MESSAGING_COURT_AUTHORIZATION: 'confirmed', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_ACCESS_TOKEN: 'TOKEN-FICTICIO' };
+    const account = { LAW_MESSAGING_MODE: 'live', LAW_MESSAGING_COURT_AUTHORIZATION: 'confirmed', LAW_WHATSAPP_PHONE_NUMBER_ID: '1', LAW_WHATSAPP_ACCESS_TOKEN: 'TOKEN-FICTICIO' };
     expect(Object.keys(readMessagingConfig(account).adapters)).toEqual([]);
+    expect(Object.keys(readMessagingConfig({ ...account, LAW_WHATSAPP_COURT_AUTHORIZATION: 'confirmed', LAW_WHATSAPP_ACCESS_TOKEN: '', WHATSAPP_ACCESS_TOKEN: 'TOKEN-FICTICIO' }).adapters)).toEqual([]);
     expect(Object.keys(readMessagingConfig({ ...account, LAW_WHATSAPP_COURT_AUTHORIZATION: 'confirmed' }).adapters)).toEqual(['whatsapp']);
   });
 

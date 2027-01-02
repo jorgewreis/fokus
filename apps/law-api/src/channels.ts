@@ -91,7 +91,8 @@ export function createWhatsAppAdapter(options: { phoneNumberId: string; accessTo
       if (!response.ok) {
         // Só o número do erro da Meta; a mensagem dela pode trazer o telefone.
         const failure = await response.json().catch(() => null) as { error?: { code?: unknown } } | null;
-        throw new ChannelError('whatsapp', Number.isSafeInteger(failure?.error?.code) ? `wa_${String(failure!.error!.code)}` : `http_${response.status}`);
+        // Erro de servidor sem código da Meta pode vir depois do aceite.
+        throw new ChannelError('whatsapp', Number.isSafeInteger(failure?.error?.code) ? `wa_${String(failure!.error!.code)}` : response.status >= 500 ? UNCERTAIN : `http_${response.status}`);
       }
       // Aceita: sem o identificador, a situação ainda é reconhecida pela referência.
       const body = await response.json().catch(() => null) as { messages?: { id?: string }[] } | null;
@@ -183,11 +184,12 @@ export function readMessagingConfig(env: NodeJS.ProcessEnv, fetchImpl?: Fetch): 
     adapters.email = createEmailAdapter((message) => send({ ...message, from, replyTo }));
   }
   if (env.TELEGRAM_BOT_TOKEN) adapters.telegram = createTelegramAdapter(env.TELEGRAM_BOT_TOKEN, fetchImpl);
-  // Declaração própria: a autorização dada para o e-mail não alcança a Meta.
-  if (env.LAW_WHATSAPP_COURT_AUTHORIZATION === 'confirmed' && env.WHATSAPP_PHONE_NUMBER_ID && env.WHATSAPP_ACCESS_TOKEN) {
+  // Declaração própria: a autorização dada para o e-mail não alcança a Meta. O prefixo LAW_ também protege o retorno de versão: o código anterior a
+  // 01/01/2027 lia os nomes sem ele e mandava réu e número de processo.
+  if (env.LAW_WHATSAPP_COURT_AUTHORIZATION === 'confirmed' && env.LAW_WHATSAPP_PHONE_NUMBER_ID && env.LAW_WHATSAPP_ACCESS_TOKEN) {
     adapters.whatsapp = createWhatsAppAdapter({
-      phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID, accessToken: env.WHATSAPP_ACCESS_TOKEN,
-      templateName: env.WHATSAPP_TEMPLATE_NAME || undefined,
+      phoneNumberId: env.LAW_WHATSAPP_PHONE_NUMBER_ID, accessToken: env.LAW_WHATSAPP_ACCESS_TOKEN,
+      templateName: env.LAW_WHATSAPP_TEMPLATE_NAME || undefined,
     }, fetchImpl);
   }
   return { mode, adapters, blockedReason: null };

@@ -199,6 +199,13 @@ integration('avisos pelo WhatsApp no MySQL isolado (Jorge, 01/01/2027)', { timeo
     const [arrived, refused, silent] = [await lost('chegou'), await lost('recusada'), await lost('sem-noticia')];
     await refundUnsent(pool);
     expect(await balance()).toBe(0);
+    // A confirmação pode chegar antes de o envio terminar por falta de resposta: vale ela.
+    await give(1);
+    const early = (await claimDelivery(pool, { ...member, spaceId: '' }, 'whatsapp', 'confirmada-antes'))!;
+    await expect(sendWithCredit(pool, unit, 'whatsapp', early, async () => { await post(event({ statuses: [{ status: 'sent', biz_opaque_callback_data: early }] })); throw new ChannelError('whatsapp', 'uncertain'); })).rejects.toThrow();
+    await recordDelivery(pool, { ...member, spaceId: '' }, early, 'failed', null, 'uncertain');
+    const [first] = await pool.execute<Array<RowDataPacket & { status: string }>>('SELECT status FROM law_message_deliveries WHERE delivery_id = ?', [early]);
+    expect(first[0]!.status).toBe('sent');
     await post(event({ statuses: [{ status: 'delivered', biz_opaque_callback_data: arrived }, { status: 'failed', biz_opaque_callback_data: refused, errors: [{ code: 131049 }] }] }));
     expect(await balance()).toBe(1);
     await pool.execute('UPDATE law_message_deliveries SET finished_at = CURRENT_TIMESTAMP(3) - INTERVAL 25 HOUR WHERE delivery_id IN (?, ?)', [arrived, silent]);
@@ -271,6 +278,14 @@ integration('avisos pelo WhatsApp no MySQL isolado (Jorge, 01/01/2027)', { timeo
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ to: PHONE });
     expect(sent[0]!.reference).toMatch(/^[0-9a-f-]{36}$/);
+
+    // Sem nada a dizer, a pessoa não é lida de novo nas tentativas seguintes.
+    await pool.query("UPDATE law_system_notices SET read_at = CURRENT_TIMESTAMP(3) WHERE recipient_subject = 'server-synthetic'");
+    await pool.query("DELETE FROM law_message_deliveries WHERE channel = 'whatsapp'");
+    await dispatcher.retryWhatsAppDigest(zone!.zone, at(8));
+    await pool.query("UPDATE law_system_notices SET read_at = NULL WHERE recipient_subject = 'server-synthetic' AND notice_type = 'test'");
+    await dispatcher.retryWhatsAppDigest(zone!.zone, at(9));
+    expect(sent).toHaveLength(1);
 
     expect(await noticeLowCredits(pool, authorization)).toBe(0);
     await pool.query('UPDATE law_message_credit_grants SET remaining = 2');
