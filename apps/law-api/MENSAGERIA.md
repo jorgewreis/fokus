@@ -62,7 +62,9 @@ Um crédito vale uma mensagem. O Fokus Cloud concede a cortesia da equipe, pela 
 
 - **Abertura:** `LAW_CREDIT_SALES`, no servidor do Cloud. Sem valor, a venda fica aberta fora da produção e fechada nela. Antes de abrir na produção: o Law com a migração 128 publicado, o envio pelo WhatsApp funcionando e as regras de validade e de devolução nos Termos de Uso, com conferência jurídica.
 - **Pagamento:** os pedidos ficam em tabela própria (`law_message_credit_orders`), e o pagamento de uma recarga nunca muda a assinatura. O valor pago é conferido com o do pedido. O segundo pagamento do mesmo pedido é devolvido inteiro. Aviso perdido do Mercado Pago é recuperado por consulta: a recarga, pela rotina `law:send-message-credits`; a fatura, uma vez por dia, por `fokus:reconcile-mercado-pago`.
-- **Devolução:** o Law retira os créditos que restam e informa quantos eram. Só então o valor volta. A compra contestada ou devolvida direto no Mercado Pago também tira do saldo o que restava.
+- **Devolução:** o Law retira os créditos que restam e informa quantos eram. Só então o valor volta. A compra contestada ou devolvida direto no Mercado Pago também tira do saldo o que restava. A reclamação em aberto não tira nada. Se uma compra desfeita voltar a constar como paga, o registro crítico avisa, e a equipe repõe os créditos por cortesia.
+- **Valor da fatura:** plano e pacotes vão sempre juntos. A mudança de plano refaz o valor depois de aplicada, e a revisão diária corrige o que estiver diferente no Mercado Pago. Fatura paga que não cobre o plano e os pacotes não traz créditos e abre uma divergência na conciliação. Unidade inativada e mudança para a cobrança anual encerram o pacote.
+- **Retorno de versão:** a versão anterior do Cloud não conhece os pacotes, e o Mercado Pago continuaria a cobrá-los. Antes de voltar, feche a venda e encerre os pacotes em vigor. Nunca desfaça a migração com compras registradas.
 - **Limite conhecido:** os relatórios financeiros do Backoffice ainda não somam a venda de créditos.
 
 A falha que a Meta informa depois do envio também devolve o crédito (seção seguinte).

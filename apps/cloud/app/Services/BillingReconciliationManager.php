@@ -13,8 +13,16 @@ class BillingReconciliationManager
             $query->where('id', $subscriptionId);
         }
         $created = 0;
+        $failure = null;
         foreach ($query->get() as $subscription) {
-            $remote = app(MercadoPagoClient::class)->getPreapproval($subscription->provider_subscription_id);
+            try {
+                $remote = app(MercadoPagoClient::class)->getPreapproval($subscription->provider_subscription_id);
+            } catch (\Throwable $exception) {
+                // Uma assinatura sem resposta não impede a conferência das outras; a falha aparece no fim.
+                $failure = $exception;
+
+                continue;
+            }
             $remoteStatus = (string) ($remote['status'] ?? '');
             $localStatus = $subscription->status;
             $expected = match ($remoteStatus) {
@@ -23,6 +31,10 @@ class BillingReconciliationManager
             if ($expected !== $localStatus) {
                 $created += $this->open($subscription, 'subscription_status', $localStatus, $remoteStatus, $expected === 'ativa' ? 'alto' : 'medio', $dryRun);
             }
+        }
+
+        if ($failure !== null) {
+            throw $failure;
         }
 
         return $created;
@@ -162,7 +174,7 @@ class BillingReconciliationManager
         return $providerId ? ['provider_id' => (string) $providerId, 'status' => app(MercadoPagoClient::class)->getPreapproval((string) $providerId)['status'] ?? null] : null;
     }
 
-    private function open(object $subscription, string $type, string $internal, string $remote, string $impact, bool $dryRun): int
+    public function open(object $subscription, string $type, string $internal, string $remote, string $impact, bool $dryRun = false): int
     {
         $fingerprint = hash('sha256', implode('|', [$subscription->id, $type, $internal, $remote]));
         if ($dryRun || DB::table('payment_reconciliation_alerts')->where('fingerprint', $fingerprint)->whereIn('status', ['aberta', 'em_revisao'])->exists()) {

@@ -56,6 +56,8 @@ return new class extends Migration
             $table->unsignedInteger('revoked_credits')->nullable();
             $table->decimal('refund_amount', 10, 2)->nullable();
             $table->dateTime('refund_attempted_at')->nullable();
+            // Cada recusa do Mercado Pago pede outra chave na tentativa seguinte.
+            $table->unsignedInteger('refund_refusals')->default(0);
             $table->string('provider_refund_id', 128)->nullable();
             $table->dateTime('refunded_at')->nullable();
             $table->foreign(['company_id', 'law_unit_id'], 'law_credit_order_unit_fk')->references(['company_id', 'id'])->on('law_units')->restrictOnDelete();

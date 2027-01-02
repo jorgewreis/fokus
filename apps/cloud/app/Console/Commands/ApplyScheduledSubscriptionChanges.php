@@ -39,7 +39,7 @@ class ApplyScheduledSubscriptionChanges extends Command
                         'auto_recurring' => [
                             'frequency' => $cycle === 'annual' ? 12 : 1,
                             'frequency_type' => 'months',
-                            'transaction_amount' => (float) ($target['amount'] ?? 0) + LawCreditSales::invoiceAddition($subscription->id, $cycle),
+                            'transaction_amount' => LawCreditSales::invoiceAmount($subscription->id, $cycle, (float) ($target['amount'] ?? $manager->snapshot($subscription)['amount'] ?? 0)),
                             'currency_id' => 'BRL',
                         ],
                     ], 'law-scheduled-change-'.$change->id);

@@ -174,7 +174,7 @@ class SubscriptionChangeManager
                     'suspensao' => ['status' => 'paused'], 'reativacao' => ['status' => 'authorized'],
                     'cancelamento_imediato' => ['status' => 'cancelled'],
                     default => ['auto_recurring' => ['frequency' => $after['billing_cycle'] === 'annual' ? 12 : 1,
-                        'frequency_type' => 'months', 'transaction_amount' => (float) $after['amount'] + LawCreditSales::invoiceAddition($subscriptionId, $after['billing_cycle']), 'currency_id' => 'BRL']],
+                        'frequency_type' => 'months', 'transaction_amount' => LawCreditSales::invoiceAmount($subscriptionId, $after['billing_cycle'], (float) $after['amount']), 'currency_id' => 'BRL']],
                 };
                 $providerSubscriptionId = (string) $subscription->provider_subscription_id;
                 $this->providerWrite('action-'.$subscriptionId.'-'.$subscription->version.'-'.$action, fn () => app(MercadoPagoClient::class)
@@ -188,6 +188,7 @@ class SubscriptionChangeManager
                 $after['status'] = $updates['status'] ?? $subscription->status;
                 $updates['commercial_snapshot'] = json_encode($after);
                 DB::table('subscriptions')->where('id', $subscriptionId)->update($updates);
+                DB::afterCommit(fn () => app(LawCreditSales::class)->settleInvoice($subscriptionId));
             }
 
             $isPlatformAdmin = DB::table('platform_admins')->where('id', $admin->id)->exists();
@@ -383,6 +384,7 @@ class SubscriptionChangeManager
             }
             $this->replaceItems($subscription, $items, $adminId);
 
+            DB::afterCommit(fn () => app(LawCreditSales::class)->settleInvoice($subscription->id));
             $after['status'] = 'ativa';
             DB::table('subscriptions')->where('id', $subscription->id)->update([
                 'status' => 'ativa',
@@ -428,6 +430,7 @@ class SubscriptionChangeManager
             if ($change->type !== 'cancelamento') {
                 $this->replaceItems($subscription, $after['items'] ?? [], $adminId);
             }
+            DB::afterCommit(fn () => app(LawCreditSales::class)->settleInvoice($subscription->id));
             $after['status'] = $change->type === 'cancelamento' ? 'encerrada' : (! empty($after['free_benefit']) && ! empty($after['free_benefit_ends_at']) && now()->gte($after['free_benefit_ends_at']) ? 'suspensa' : 'ativa');
 
             DB::table('subscriptions')->where('id', $subscription->id)->update([

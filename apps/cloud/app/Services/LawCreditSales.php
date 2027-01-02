@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Venda de créditos do WhatsApp do Fokus Law (Jorge, 02/01/2027): recarga avulsa e pacote mensal somado à fatura da assinatura.
@@ -46,21 +47,35 @@ final class LawCreditSales
 
     private const SHOWN = 12;
 
-    /** Depois disto, o pedido sem pagamento deixa de ser consultado no Mercado Pago. */
-    private const CHECK_DAYS = 5;
+    /** O link de pagamento vence, e o pedido não pago sai da tela. */
+    private const LINK_DAYS = 5;
+
+    /** Até quando a recarga é consultada no Mercado Pago: cobre o boleto pago no último dia e o pagamento repetido. */
+    private const CHECK_DAYS = 12;
+
+    /** Espera depois de uma devolução recusada pelo Mercado Pago. */
+    private const REFUSED_REFUND_HOURS = 6;
 
     public function __construct(private readonly MercadoPagoClient $client, private readonly LawMessageCredits $credits, private readonly AuditRecorder $audit) {}
 
     /** A venda abre por configuração. Sem ela, só fora da produção. */
     public function open(): bool
     {
-        return filter_var(config('services.law_api.credit_sales') ?? ! app()->environment('production'), FILTER_VALIDATE_BOOL);
+        $setting = config('services.law_api.credit_sales');
+
+        return $setting === null || $setting === '' ? ! app()->environment('production') : filter_var($setting, FILTER_VALIDATE_BOOL);
     }
 
     /** O que os pacotes em vigor somam à fatura. A fatura anual não recebe pacote. */
     public static function invoiceAddition(string $subscriptionId, ?string $billingCycle): float
     {
         return $billingCycle === 'annual' ? 0.0 : (float) DB::table('law_message_credit_packs')->where('subscription_id', $subscriptionId)->whereNull('ended_at')->sum('amount');
+    }
+
+    /** O valor da fatura: o plano e os pacotes em vigor. */
+    public static function invoiceAmount(string $subscriptionId, ?string $billingCycle, float $plan): float
+    {
+        return round($plan + self::invoiceAddition($subscriptionId, $billingCycle), 2);
     }
 
     public static function price(int $credits): float
@@ -77,20 +92,20 @@ final class LawCreditSales
         $reachable = true;
 
         return [
-            'open' => $this->open(), 'refund_days' => self::REFUND_DAYS, 'top_up_months' => self::TOP_UP_MONTHS, 'monthly_months' => self::MONTHLY_MONTHS,
+            'open' => $this->open() && $subscription?->status === 'ativa', 'refund_days' => self::REFUND_DAYS, 'top_up_months' => self::TOP_UP_MONTHS, 'monthly_months' => self::MONTHLY_MONTHS,
             'sizes' => array_map(fn (int $credits): array => ['credits' => $credits, 'amount' => self::price($credits)], self::SIZES),
             'monthly_refusal' => $refusal,
-            'units' => $this->units($companyId)->map(function (object $unit) use (&$reachable): array {
+            'units' => $this->units($companyId, all: true)->map(function (object $unit) use (&$reachable): array {
                 // Law fora do ar: uma espera basta, e as demais unidades saem sem saldo.
                 $law = $reachable ? $this->credits->sync($unit) : ['state' => 'sem_resposta', 'balance' => null];
                 $reachable = $law['state'] !== 'sem_resposta';
                 $pack = DB::table('law_message_credit_packs')->where('law_unit_id', $unit->id)->whereNull('ended_at')->first();
 
                 return [
-                    'id' => $unit->id, 'name' => $unit->name, 'balance' => $law['balance'],
+                    'id' => $unit->id, 'name' => $unit->name, 'active' => $unit->status === 'ativo', 'balance' => $law['balance'],
                     'pack' => $pack ? ['credits' => (int) $pack->credits, 'amount' => (float) $pack->amount] : null,
                     'orders' => DB::table('law_message_credit_orders')->where('law_unit_id', $unit->id)
-                        ->where(fn ($query) => $query->where('status', '<>', self::WAITING)->orWhere('created_at', '>', now()->subDays(self::CHECK_DAYS)))->orderByDesc('id')->limit(self::SHOWN)->get()->map(fn (object $order): array => $this->orderView($order))->all(),
+                        ->where(fn ($query) => $query->where('status', '<>', self::WAITING)->orWhere('created_at', '>', now()->subDays(self::LINK_DAYS)))->orderByDesc('id')->limit(self::SHOWN)->get()->map(fn (object $order): array => $this->orderView($order))->all(),
                 ];
             })->all(),
         ];
@@ -133,14 +148,21 @@ final class LawCreditSales
         }
         $base = rtrim((string) config('app.url'), '/');
         $return = $base.'/portal/fokus-law/assinatura';
-        $preference = $this->client->createPreference([
+        $payment = [
+            'expires' => true, 'expiration_date_to' => Carbon::parse($order->created_at, 'UTC')->addDays(self::LINK_DAYS)->format('Y-m-d\TH:i:s.vP'),
             'external_reference' => $order->id,
             'items' => [['id' => $order->id, 'title' => number_format($credits, 0, ',', '.').' créditos do WhatsApp — Fokus Law', 'quantity' => 1, 'currency_id' => 'BRL', 'unit_price' => (float) $order->amount]],
             'payer' => ['email' => $this->client->payerEmail((string) $user->email)],
             'notification_url' => $base.'/api/webhooks/mercado-pago',
             'back_urls' => ['success' => $return.'?creditos=pago', 'pending' => $return.'?creditos=pendente', 'failure' => $return.'?creditos=recusado'],
             'auto_return' => 'approved',
-        ], $order->id);
+        ];
+        try {
+            $preference = $this->client->createPreference($payment, $order->id);
+        } catch (\Throwable $exception) {
+            Log::warning('Pagamento da recarga de créditos não aberto.', ['order' => $order->id, 'error' => $exception->getMessage()]);
+            abort(502, 'O Mercado Pago não respondeu. Nada foi cobrado. Tente de novo em alguns minutos.');
+        }
         $url = $preference['init_point'] ?? $preference['sandbox_init_point'] ?? null;
         abort_unless(is_string($url) && str_starts_with($url, 'https://') && ! empty($preference['id']), 502, 'Não foi possível abrir o pagamento. Tente de novo.');
         DB::table('law_message_credit_orders')->where('id', $order->id)->update(['provider_preference_id' => (string) $preference['id'], 'checkout_url' => $url]);
@@ -155,7 +177,7 @@ final class LawCreditSales
             $this->assertOpen();
             abort_unless(in_array($credits, self::SIZES, true), 422, 'Escolha uma das quantidades oferecidas.');
         }
-        $unit = $this->unit($companyId, $unitId);
+        $unit = $this->unit($companyId, $unitId, all: $credits === null);
         [$subscription, $previous, $pack] = DB::transaction(function () use ($companyId, $unit, $credits, $user, $request): array {
             $subscription = $this->subscription($companyId, lock: true);
             if ($credits !== null) {
@@ -187,16 +209,24 @@ final class LawCreditSales
             return false;
         }
         // Sem confirmação do valor novo, a contratação não vale: a rotina manda de novo o valor sem ela.
-        DB::transaction(function () use ($pack, $previous, $unit): void {
+        $undone = DB::transaction(function () use ($pack, $previous, $unit): bool {
             $current = DB::table('law_message_credit_packs')->where('id', $pack)->lockForUpdate()->first();
-            if ($current->ended_at !== null || $current->billed_at !== null) {
-                return;
+            if ($current->billed_at !== null && $current->ended_at === null) {
+                return false; // A rotina confirmou nesse meio-tempo.
+            }
+            if ($current->ended_at !== null) {
+                return true;
             }
             DB::table('law_message_credit_packs')->where('id', $pack)->update(['ended_at' => now()]);
             if ($previous && ! DB::table('law_message_credit_packs')->where('law_unit_id', $unit->id)->whereNull('ended_at')->exists()) {
                 DB::table('law_message_credit_packs')->where('id', $previous->id)->whereNull('unbilled_at')->update(['ended_at' => null]);
             }
+
+            return true;
         });
+        if (! $undone) {
+            return true;
+        }
         abort(502, 'O Mercado Pago não confirmou o novo valor da fatura. Nada foi contratado. Tente de novo em alguns minutos.');
     }
 
@@ -215,7 +245,8 @@ final class LawCreditSales
             return $order;
         });
         $this->credits->sync(DB::table('law_units')->where('id', $order->law_unit_id)->first());
-        $this->advanceRefund($order->id);
+        // Mercado Pago fora do ar: a devolução está registrada, e a rotina a conclui.
+        $this->attempt(fn () => $this->advanceRefund($order->id));
 
         return DB::table('law_message_credit_orders')->where('id', $order->id)->first();
     }
@@ -255,6 +286,9 @@ final class LawCreditSales
                     // O mesmo pedido pago duas vezes: o segundo pagamento volta inteiro.
                     return ['duplicate' => $providerId];
                 }
+                if ($order->status === self::REVERSED) {
+                    $this->warnRestored($order);
+                }
                 if ($order->status !== self::WAITING) {
                     return null;
                 }
@@ -271,7 +305,7 @@ final class LawCreditSales
 
                 return ['unit' => $order->law_unit_id];
             }
-            if (in_array($status, ['estornado', 'em_disputa'], true) && $order->provider_payment_id === $providerId) {
+            if (self::undone($remote) && $order->provider_payment_id === $providerId) {
                 return $this->reverse($order, $correlationId) ? ['unit' => $order->law_unit_id] : null;
             }
 
@@ -280,16 +314,37 @@ final class LawCreditSales
         $this->finish($outcome);
     }
 
+    /** O dinheiro já voltou ao comprador. A reclamação em aberto ainda não desfaz nada, e a contestação perdida por ele também não. */
+    private static function undone(array $payment): bool
+    {
+        return ($payment['status'] ?? null) === 'refunded' || (($payment['status'] ?? null) === 'charged_back' && ($payment['status_detail'] ?? null) !== 'reimbursed');
+    }
+
+    /** O Mercado Pago voltou atrás depois da retirada. É raro, e a equipe repõe os créditos por cortesia, na ficha da empresa. */
+    private function warnRestored(object $order): void
+    {
+        Log::critical('Compra de créditos desfeita voltou a constar como paga: repor os créditos por cortesia.', ['order' => $order->id, 'credits' => (int) $order->revoked_credits]);
+    }
+
+    /** O pagamento de uma fatura foi devolvido ou contestado: os créditos que ela trouxe saem do saldo. */
+    public function reverseInvoice(array $payment, ?string $correlationId = null): void
+    {
+        if (! isset($payment['id']) || ! self::undone($payment)) {
+            return;
+        }
+        $units = DB::transaction(fn (): array => DB::table('law_message_credit_orders')->where('kind', self::MONTHLY)->where('provider_payment_id', (string) $payment['id'])->lockForUpdate()->get()
+            ->filter(fn (object $order): bool => $this->reverse($order, $correlationId))->pluck('law_unit_id')->all());
+        foreach ($units as $unit) {
+            $this->finish(['unit' => $unit]);
+        }
+    }
+
     /** Fatura da assinatura: paga, credita cada pacote que ela cobrou, uma vez só. */
     public function applyInvoice(string $invoiceId, array $invoice, string $status, ?string $correlationId = null): void
     {
         $payment = is_array($invoice['payment'] ?? null) ? $invoice['payment'] : $invoice;
         if (in_array($status, ['estornado', 'em_disputa'], true)) {
-            $units = DB::transaction(fn (): array => DB::table('law_message_credit_orders')->where('invoice_key', 'like', $invoiceId.'|%')->lockForUpdate()->get()
-                ->filter(fn (object $order): bool => $this->reverse($order, $correlationId))->pluck('law_unit_id')->all());
-            foreach ($units as $unit) {
-                $this->finish(['unit' => $unit]);
-            }
+            $this->reverseInvoice($payment, $correlationId);
 
             return;
         }
@@ -306,9 +361,15 @@ final class LawCreditSales
         if ($packs->isEmpty()) {
             return;
         }
-        $amount = (float) ($payment['transaction_amount'] ?? $invoice['transaction_amount'] ?? 0);
-        if ($amount < (float) $packs->sum('amount')) {
-            Log::critical('Fatura paga não cobre os pacotes de créditos.', ['invoice' => $invoiceId]);
+        // O plano pode ter mudado depois da emissão: vale o preço de agora ou o de antes de cada mudança.
+        $subscription = DB::table('subscriptions')->where('provider_subscription_id', $subscriptionId)->first();
+        $plans = DB::table('subscription_changes')->where('subscription_id', $subscription->id)->where('status', 'aplicada')->where('updated_at', '>=', $issuedAt)->pluck('before_snapshot')
+            ->map(fn (?string $before): float => (float) (json_decode((string) $before, true)['amount'] ?? 0))->push($this->planAmount($subscription));
+        $amount = round((float) ($payment['transaction_amount'] ?? $invoice['transaction_amount'] ?? 0), 2);
+        $expected = round($plans->min() + (float) $packs->sum('amount'), 2);
+        if ($amount < $expected) {
+            app(BillingReconciliationManager::class)->open($subscription, 'credit_invoice_amount', number_format($expected, 2, '.', ''), number_format($amount, 2, '.', ''), 'alto');
+            Log::critical('Fatura paga não cobre o plano e os pacotes de créditos.', ['invoice' => $invoiceId]);
 
             return;
         }
@@ -321,6 +382,9 @@ final class LawCreditSales
                     'invoice_key' => $invoiceId.'|'.$pack->id, 'provider_payment_id' => isset($payment['id']) ? (string) $payment['id'] : null, 'created_at' => now(), 'paid_at' => $paidAt,
                     'expires_at' => $paidAt->copy()->addMonthsNoOverflow(self::MONTHLY_MONTHS), 'grant_id' => PrefixedUlid::make('LMC'),
                 ]) === 1;
+                if (! $created && ($known = DB::table('law_message_credit_orders')->where('invoice_key', $invoiceId.'|'.$pack->id)->where('status', self::REVERSED)->first())) {
+                    $this->warnRestored($known);
+                }
                 if ($created) {
                     $this->auditGateway(DB::table('law_message_credit_orders')->where('id', $id)->first(), self::PAID, 'Pacote mensal de créditos do WhatsApp pago na fatura.', $correlationId);
                 }
@@ -376,6 +440,10 @@ final class LawCreditSales
         // Assinatura encerrada ou que deixou de ter cobrança leva junto o pacote.
         DB::table('law_message_credit_packs')->whereNull('ended_at')->whereIn('subscription_id', DB::table('subscriptions')
             ->where(fn ($query) => $query->whereIn('status', ['encerrada', 'cancelada'])->orWhereNull('provider_subscription_id'))->select('id'))->update(['ended_at' => now(), 'unbilled_at' => now()]);
+        // Unidade inativada ou assinatura que passou a anual: o pacote termina, e a fatura é corrigida logo abaixo.
+        DB::table('law_message_credit_packs')->whereNull('ended_at')->where(fn ($query) => $query
+            ->whereIn('law_unit_id', DB::table('law_units')->where('status', '<>', 'ativo')->select('id'))
+            ->orWhereIn('subscription_id', DB::table('subscriptions')->where('billing_cycle', 'annual')->select('id')))->update(['ended_at' => now()]);
         $unconfirmed = DB::table('law_message_credit_packs')->where(fn ($query) => $query->whereNull('ended_at')->whereNull('billed_at'))
             ->orWhere(fn ($query) => $query->whereNotNull('ended_at')->whereNull('unbilled_at'))->distinct()->pluck('subscription_id');
         foreach ($unconfirmed as $subscriptionId) {
@@ -388,13 +456,18 @@ final class LawCreditSales
         return $done;
     }
 
-    /** Uma vez por dia: faturas pagas cujo aviso se perdeu. */
+    /** Uma vez por dia: faturas pagas cujo aviso se perdeu e valor de fatura que ficou diferente no Mercado Pago. */
     public function reviewInvoices(callable $mapStatus): void
     {
         $subscriptions = DB::table('law_message_credit_packs as pack')->join('subscriptions as subscription', 'subscription.id', '=', 'pack.subscription_id')->whereNotNull('subscription.provider_subscription_id')
-            ->where(fn ($query) => $query->whereNull('pack.ended_at')->orWhere('pack.ended_at', '>', now()->subDays(45)))->distinct()->pluck('subscription.provider_subscription_id');
-        foreach ($subscriptions as $providerId) {
-            $this->attempt(function () use ($providerId, $mapStatus): void {
+            ->where(fn ($query) => $query->whereNull('pack.ended_at')->orWhere('pack.ended_at', '>', now()->subDays(45)))->distinct()->pluck('subscription.provider_subscription_id', 'subscription.id');
+        foreach ($subscriptions as $subscriptionId => $providerId) {
+            $this->attempt(function () use ($subscriptionId, $providerId, $mapStatus): void {
+                $subscription = DB::table('subscriptions')->where('id', $subscriptionId)->first();
+                if (! in_array($subscription->status, ['encerrada', 'cancelada'], true)
+                    && $this->remoteAmount((string) $providerId) !== self::invoiceAmount($subscriptionId, $subscription->billing_cycle, $this->planAmount($subscription))) {
+                    $this->updateInvoice($subscriptionId);
+                }
                 foreach ($this->client->searchAuthorizedPayments((string) $providerId)['results'] ?? [] as $invoice) {
                     if (is_array($invoice) && isset($invoice['id'])) {
                         $this->applyInvoice((string) $invoice['id'], $invoice, $mapStatus($invoice['payment']['status'] ?? $invoice['status'] ?? null));
@@ -407,7 +480,9 @@ final class LawCreditSales
     /** @return Collection<int, object> */
     private function waitingOrders(): Collection
     {
-        return DB::table('law_message_credit_orders')->where('status', self::WAITING)->whereNotNull('checkout_url')->where('created_at', '>', now()->subDays(self::CHECK_DAYS))
+        // O pedido já pago continua na lista, uma vez por dia, para achar um segundo pagamento que o aviso não trouxe.
+        return DB::table('law_message_credit_orders')->where('kind', self::TOP_UP)->whereNotNull('checkout_url')->where('created_at', '>', now()->subDays(self::CHECK_DAYS))
+            ->where(fn ($query) => $query->where('status', self::WAITING)->orWhere('checked_at', '<', now()->subDay())->orWhere(fn ($paid) => $paid->whereNull('checked_at')->where('created_at', '<', now()->subDay())))
             ->where(fn ($query) => $query->whereNull('checked_at')->orWhere('checked_at', '<', now()->subHour())
                 ->orWhere(fn ($recent) => $recent->where('created_at', '>', now()->subHour())->where('checked_at', '<', now()->subMinutes(4))))
             ->orderBy('checked_at')->limit(20)->get();
@@ -438,24 +513,62 @@ final class LawCreditSales
     {
         $subscription = DB::table('subscriptions')->where('id', $subscriptionId)->first();
         $packs = DB::table('law_message_credit_packs')->where('subscription_id', $subscriptionId)->orderBy('id')->get();
-        $active = $packs->whereNull('ended_at');
         if ($subscription->provider_subscription_id && ! in_array($subscription->status, ['encerrada', 'cancelada'], true)) {
-            $amount = round((float) app(SubscriptionChangeManager::class)->snapshot($subscription)['amount'] + self::invoiceAddition($subscriptionId, $subscription->billing_cycle), 2);
-            $key = hash('sha256', json_encode([$subscriptionId, $amount, $packs->map(fn (object $pack): array => [$pack->id, $pack->ended_at])->all()]));
+            $amount = self::invoiceAmount($subscriptionId, $subscription->billing_cycle, $this->planAmount($subscription));
             try {
                 $this->client->updatePreapproval((string) $subscription->provider_subscription_id, ['auto_recurring' => [
                     'frequency' => $subscription->billing_cycle === 'annual' ? 12 : 1, 'frequency_type' => 'months', 'transaction_amount' => $amount, 'currency_id' => 'BRL',
-                ]], 'law-credits-'.$key);
+                ]], 'law-credits-'.Str::uuid());
             } catch (\Throwable $exception) {
+                if ($this->confirmedRemotely((string) $subscription->provider_subscription_id, $amount)) {
+                    return $this->markInvoice($packs);
+                }
                 Log::warning('Valor da fatura com créditos do WhatsApp não confirmado pelo Mercado Pago.', ['subscription' => $subscriptionId, 'error' => $exception->getMessage()]);
 
                 return false;
             }
         }
-        DB::table('law_message_credit_packs')->whereIn('id', $active->whereNull('billed_at')->pluck('id'))->update(['billed_at' => now()]);
+
+        return $this->markInvoice($packs);
+    }
+
+    /** @param  Collection<int, object>  $packs  Os pacotes como estavam quando o valor foi calculado. */
+    private function markInvoice(Collection $packs): bool
+    {
+        DB::table('law_message_credit_packs')->whereIn('id', $packs->whereNull('ended_at')->whereNull('billed_at')->pluck('id'))->update(['billed_at' => now()]);
         DB::table('law_message_credit_packs')->whereIn('id', $packs->whereNotNull('ended_at')->whereNull('unbilled_at')->pluck('id'))->whereNotNull('ended_at')->update(['unbilled_at' => now()]);
 
         return true;
+    }
+
+    /** A mudança de plano grava a fatura por conta própria. Com pacote na assinatura, o valor é refeito aqui, já com as duas coisas. */
+    public function settleInvoice(string $subscriptionId): void
+    {
+        if (DB::table('law_message_credit_packs')->where('subscription_id', $subscriptionId)->where(fn ($query) => $query->whereNull('ended_at')->orWhereNull('unbilled_at'))->exists()) {
+            $this->attempt(fn () => $this->updateInvoice($subscriptionId));
+        }
+    }
+
+    private function planAmount(object $subscription): float
+    {
+        return (float) (app(SubscriptionChangeManager::class)->snapshot($subscription)['amount'] ?? 0);
+    }
+
+    private function remoteAmount(string $providerId): ?float
+    {
+        $amount = $this->client->getPreapproval($providerId)['auto_recurring']['transaction_amount'] ?? null;
+
+        return is_numeric($amount) ? round((float) $amount, 2) : null;
+    }
+
+    /** O pedido pode ter sido aceito e só a resposta se perdido. */
+    private function confirmedRemotely(string $providerId, float $amount): bool
+    {
+        try {
+            return $this->remoteAmount($providerId) === $amount;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /** Devolve o dinheiro depois que o Law disse quantos créditos retirou. */
@@ -465,7 +578,7 @@ final class LawCreditSales
             $order = DB::table('law_message_credit_orders')->where('id', $orderId)->lockForUpdate()->first();
             // Outra execução pode estar falando com o Mercado Pago agora.
             if (! $order || $order->status !== self::REFUNDING || $order->revoked_credits === null
-                || ($order->refund_attempted_at !== null && Carbon::parse($order->refund_attempted_at, 'UTC')->gt(now()->subMinutes(2)))) {
+                || ($order->refund_attempted_at !== null && Carbon::parse($order->refund_attempted_at, 'UTC')->gt($order->refund_refusals > 0 && $order->provider_refund_id === null ? now()->subHours(self::REFUSED_REFUND_HOURS) : now()->subMinutes(2)))) {
                 return null;
             }
             if ((int) $order->revoked_credits === 0) {
@@ -490,9 +603,16 @@ final class LawCreditSales
             // A tentativa anterior ficou sem resposta: pode ter sido feita.
             $remote = $this->knownRefund($order);
         }
-        $remote ??= $this->client->createRefund($payment, (float) $order->refund_amount, 'law-credits-refund-'.$order->id);
+        $remote ??= $this->client->createRefund($payment, (float) $order->refund_amount, 'law-credits-refund-'.$order->id.($order->refund_refusals > 0 ? '-'.$order->refund_refusals : ''));
         if (empty($remote['id'])) {
             throw new \RuntimeException('O Mercado Pago não identificou a devolução.');
+        }
+        if (in_array($remote['status'] ?? null, ['rejected', 'cancelled'], true)) {
+            // Recusada: outra tentativa, com outra chave, daqui a algumas horas.
+            DB::table('law_message_credit_orders')->where('id', $order->id)->where('status', self::REFUNDING)->update(['provider_refund_id' => null, 'refund_refusals' => (int) $order->refund_refusals + 1]);
+            Log::critical('Devolução de créditos recusada pelo Mercado Pago.', ['order' => $order->id, 'refusals' => (int) $order->refund_refusals + 1]);
+
+            return;
         }
         $approved = ($remote['status'] ?? null) === 'approved';
         DB::table('law_message_credit_orders')->where('id', $order->id)->where('status', self::REFUNDING)->update([
@@ -510,7 +630,7 @@ final class LawCreditSales
         $used = DB::table('law_message_credit_orders')->whereNotNull('provider_refund_id')->pluck('provider_refund_id')
             ->merge(DB::table('refund_requests')->whereNotNull('provider_refund_id')->pluck('provider_refund_id'))->all();
 
-        return collect($refunds)->first(fn (mixed $refund): bool => is_array($refund) && isset($refund['id']) && ! in_array((string) $refund['id'], $used, true)
+        return collect($refunds)->first(fn (mixed $refund): bool => is_array($refund) && isset($refund['id']) && ! in_array($refund['status'] ?? null, ['rejected', 'cancelled'], true) && ! in_array((string) $refund['id'], $used, true)
             && round((float) ($refund['amount'] ?? 0), 2) === round((float) $order->refund_amount, 2));
     }
 
@@ -540,8 +660,15 @@ final class LawCreditSales
             $subscription?->status !== 'ativa' => 'O pacote mensal exige uma assinatura ativa do Fokus Law.',
             ! $subscription->provider_subscription_id => 'O pacote mensal é cobrado na fatura, e esta assinatura não tem cobrança mensal. Use a recarga avulsa.',
             $subscription->billing_cycle === 'annual' => 'A assinatura anual não recebe pacote mensal. Use a recarga avulsa.',
+            $this->turningAnnual($subscription->id) => 'Há uma mudança para a cobrança anual em andamento. Use a recarga avulsa.',
             default => null,
         };
+    }
+
+    private function turningAnnual(string $subscriptionId): bool
+    {
+        return DB::table('subscription_changes')->where('subscription_id', $subscriptionId)->whereIn('status', ['agendada', 'aguardando_pagamento'])->pluck('after_snapshot')
+            ->contains(fn (?string $after): bool => (json_decode((string) $after, true)['billing_cycle'] ?? null) === 'annual');
     }
 
     private function subscription(string $companyId, bool $lock = false): ?object
@@ -550,14 +677,17 @@ final class LawCreditSales
             ->whereNotIn('status', ['encerrada', 'cancelada'])->orderByDesc('created_at')->when($lock, fn ($query) => $query->lockForUpdate())->first();
     }
 
-    private function units(string $companyId): Collection
+    /** As unidades que podem comprar. Com `all`, também a inativa que ainda tem pacote ou compra a resolver. */
+    private function units(string $companyId, bool $all = false): Collection
     {
-        return DB::table('law_units')->where('company_id', $companyId)->where('status', 'ativo')->whereNotNull('law_organization_id')->whereNotNull('law_unit_id')->orderBy('name')->get();
+        return DB::table('law_units')->where('company_id', $companyId)->where(fn ($query) => $query->where('status', 'ativo')->when($all, fn ($known) => $known
+            ->orWhereIn('id', DB::table('law_message_credit_packs')->whereNull('ended_at')->select('law_unit_id'))
+            ->orWhereIn('id', DB::table('law_message_credit_orders')->where('status', '<>', self::WAITING)->select('law_unit_id'))))->whereNotNull('law_organization_id')->whereNotNull('law_unit_id')->orderBy('name')->get();
     }
 
-    private function unit(string $companyId, string $unitId): object
+    private function unit(string $companyId, string $unitId, bool $all = false): object
     {
-        $unit = $this->units($companyId)->firstWhere('id', $unitId);
+        $unit = $this->units($companyId, $all)->firstWhere('id', $unitId);
         abort_unless($unit, 404, 'Unidade não encontrada nesta empresa.');
 
         return $unit;

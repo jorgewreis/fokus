@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Services\LawCreditSales;
 use App\Services\PrefixedUlid;
+use App\Services\SubscriptionChangeManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -35,6 +36,11 @@ class LawCreditSaleTest extends TestCase
     private bool $lawOnline = true;
 
     private bool $gatewayOnline = true;
+
+    private string $refundStatus = 'approved';
+
+    /** O Mercado Pago aceita o valor, mas a resposta se perde. */
+    private bool $answerLost = false;
 
     private float $invoiceAmount = 64.70;
 
@@ -263,6 +269,125 @@ class LawCreditSaleTest extends TestCase
         $this->buy(200)->assertStatus(422);
     }
 
+    public function test_plan_changes_send_the_plan_and_the_pack_together(): void
+    {
+        $this->pack(500)->assertOk();
+        // Redução agendada: o valor novo do plano, mais o pacote.
+        $this->planChange('downgrade', 'agendada', ['amount' => 40.0, 'billing_cycle' => 'monthly', 'items' => []]);
+        $this->artisan('fokus:apply-subscription-changes')->assertSuccessful();
+        $this->assertSame(90.0, $this->invoiceAmount);
+        // Redução antiga, sem a composição de destino: o plano continua com o preço dele.
+        $this->planChange('downgrade', 'agendada', null);
+        $this->artisan('fokus:apply-subscription-changes')->assertSuccessful();
+        $this->assertSame(90.0, $this->invoiceAmount);
+
+        // Ampliação calculada antes de o pacote terminar: o valor é refeito depois de aplicada.
+        $change = $this->planChange('upgrade', 'aguardando_pagamento', ['amount' => 100.0, 'billing_cycle' => 'monthly', 'items' => []]);
+        $this->invoiceAmount = 150.0;
+        DB::table('law_message_credit_packs')->update(['ended_at' => now()]);
+        app(SubscriptionChangeManager::class)->applyApprovedChange($change);
+        $this->assertSame(100.0, $this->invoiceAmount);
+        $this->assertSame(0, DB::table('law_message_credit_packs')->whereNull('unbilled_at')->count());
+    }
+
+    public function test_an_invoice_that_does_not_cover_plan_and_pack_opens_an_alert(): void
+    {
+        $this->pack(500)->assertOk();
+        $this->travel(1)->days();
+        $this->invoice('fat-1', 64.70, now());
+        $this->assertSame([], $this->law);
+        $this->assertDatabaseHas('payment_reconciliation_alerts', ['subscription_id' => $this->subscriptionId, 'type' => 'credit_invoice_amount', 'internal_status' => '114.70', 'mercado_pago_status' => '64.70']);
+        // O plano subiu depois da emissão: vale o preço de quando a fatura saiu.
+        $this->invoices['fat-2'] = $this->invoiceData('fat-2', 114.70, now());
+        $this->travel(1)->hours();
+        app(SubscriptionChangeManager::class)->applyApprovedChange($this->planChange('upgrade', 'aguardando_pagamento', ['amount' => 100.0, 'billing_cycle' => 'monthly', 'items' => []]));
+        $this->webhook('subscription_authorized_payment', 'fat-2', 'aviso');
+        $this->assertSame(500, array_sum(array_column($this->law, 'left')));
+        // O valor trocado por fora volta ao certo na revisão diária, mesmo com a conciliação de outra assinatura falhando.
+        $this->invoiceAmount = 100.0;
+        $this->artisan('fokus:reconcile-mercado-pago')->assertSuccessful();
+        $this->assertSame(150.0, $this->invoiceAmount);
+    }
+
+    public function test_the_pack_ends_with_the_unit_and_with_annual_billing(): void
+    {
+        $change = $this->planChange('upgrade', 'aguardando_pagamento', ['amount' => 600.0, 'billing_cycle' => 'annual', 'items' => []]);
+        $this->pack(200)->assertStatus(422)->assertJsonPath('message', 'Há uma mudança para a cobrança anual em andamento. Use a recarga avulsa.');
+        DB::table('subscription_changes')->where('id', $change)->update(['status' => 'cancelada']);
+
+        $this->pack(200)->assertOk();
+        DB::table('law_units')->where('id', $this->unitId)->update(['status' => 'inativo']);
+        $this->getJson('/api/law/message-credits')->assertJsonPath('units.0.active', false)->assertJsonPath('units.0.pack.credits', 200);
+        $this->buy(200)->assertNotFound();
+        $this->artisan('law:send-message-credits')->assertSuccessful();
+        $this->assertSame([64.70, 0], [$this->invoiceAmount, DB::table('law_message_credit_packs')->whereNull('ended_at')->count()]);
+
+        DB::table('law_units')->where('id', $this->unitId)->update(['status' => 'ativo']);
+        $this->pack(200)->assertOk();
+        DB::table('law_units')->where('id', $this->unitId)->update(['status' => 'inativo']);
+        $this->pack(null)->assertOk();
+        $this->assertSame(64.70, $this->invoiceAmount);
+    }
+
+    public function test_a_lost_answer_about_the_invoice_is_checked_before_undoing_the_pack(): void
+    {
+        $this->answerLost = true;
+        $this->pack(500)->assertOk();
+        $this->assertSame(114.70, $this->invoiceAmount);
+        $this->assertSame(1, DB::table('law_message_credit_packs')->whereNotNull('billed_at')->whereNull('ended_at')->count());
+    }
+
+    public function test_an_open_dispute_keeps_the_credits_and_a_refunded_invoice_takes_them(): void
+    {
+        $order = $this->paidOrder(200, 20);
+        $this->pay('pay-'.$order, $order, 20, 'reclamacao', 'in_mediation');
+        $this->assertDatabaseHas('law_message_credit_orders', ['id' => $order, 'status' => LawCreditSales::PAID]);
+
+        $this->pack(500)->assertOk();
+        $this->travel(1)->days();
+        $this->invoice('fat-1', 114.70, now());
+        $this->assertSame(700, array_sum(array_column($this->law, 'left')));
+        // O estorno da fatura chega como aviso de pagamento comum.
+        $this->payments['pay-fat-1'] = ['id' => 'pay-fat-1', 'status' => 'refunded', 'transaction_amount' => 114.70];
+        $this->webhook('payment', 'pay-fat-1', 'estorno');
+        $this->assertSame(200, array_sum(array_column($this->law, 'left')));
+        $this->assertDatabaseHas('law_message_credit_orders', ['kind' => LawCreditSales::MONTHLY, 'status' => LawCreditSales::REVERSED, 'revoked_credits' => 500]);
+    }
+
+    public function test_a_refused_refund_is_tried_again_with_another_key(): void
+    {
+        $order = $this->paidOrder(200, 20);
+        $this->refundStatus = 'rejected';
+        $this->refund($order)->assertOk()->assertJsonPath('message', fn (string $text): bool => str_starts_with($text, 'Devolução registrada.'));
+        $this->travel(1)->hours();
+        $this->artisan('law:send-message-credits')->assertSuccessful();
+        $this->assertCount(1, $this->refunds);
+        $this->refundStatus = 'approved';
+        $this->travel(6)->hours();
+        $this->artisan('law:send-message-credits')->assertSuccessful();
+        $this->assertDatabaseHas('law_message_credit_orders', ['id' => $order, 'status' => LawCreditSales::REFUNDED, 'refund_refusals' => 1]);
+        $this->assertSame(['law-credits-refund-'.$order, 'law-credits-refund-'.$order.'-1'], array_column($this->refunds, 'key'));
+    }
+
+    public function test_the_gateway_offline_answers_clearly_and_a_second_payment_is_found_later(): void
+    {
+        $this->gatewayOnline = false;
+        $this->buy(200)->assertStatus(502)->assertJsonPath('message', 'O Mercado Pago não respondeu. Nada foi cobrado. Tente de novo em alguns minutos.');
+        $this->gatewayOnline = true;
+        DB::table('law_message_credit_orders')->delete();
+        $order = $this->paidOrder(200, 20);
+        $this->gatewayOnline = false;
+        $this->refund($order)->assertOk()->assertJsonPath('message', fn (string $text): bool => str_starts_with($text, 'Devolução registrada.'));
+        $this->gatewayOnline = true;
+
+        // O aviso do segundo pagamento se perdeu.
+        $other = $this->paidOrder(500, 50);
+        $this->payments['pay-dobro'] = $this->payment('pay-dobro', $other, 50, 'approved');
+        $this->travel(25)->hours();
+        $this->artisan('law:send-message-credits')->assertSuccessful();
+        $this->assertContains('pay-dobro', array_column($this->refunds, 'payment'));
+    }
+
     public function test_only_the_company_administrator_buys_and_only_while_sales_are_open(): void
     {
         $foreign = $this->unit($this->company('Outra Empresa'), 'Vara de outra empresa', 'vara-2');
@@ -292,6 +417,15 @@ class LawCreditSaleTest extends TestCase
     }
 
     // ---- Apoio ----
+
+    private function planChange(string $type, string $status, ?array $after): string
+    {
+        $id = PrefixedUlid::make('SCH');
+        DB::table('subscription_changes')->insert(['id' => $id, 'company_id' => $this->companyId, 'subscription_id' => $this->subscriptionId, 'type' => $type, 'status' => $status, 'effective_at' => now(),
+            'items_snapshot' => '[]', 'before_snapshot' => '{}', 'after_snapshot' => $after === null ? null : json_encode($after), 'reason' => 'Teste', 'requested_by_user_id' => $this->owner->id, 'created_at' => now(), 'updated_at' => now()]);
+
+        return $id;
+    }
 
     private function buy(?int $credits, ?string $request = null): TestResponse
     {
@@ -384,12 +518,15 @@ class LawCreditSaleTest extends TestCase
         if ($path === '/v1/payments/search') {
             return Http::response(['results' => array_values(array_filter($this->payments, fn (array $payment): bool => $payment['external_reference'] === $request->data()['external_reference']))]);
         }
+        if (preg_match('#^/v1/payments/([^/]+)/refunds/([^/]+)$#', $path, $match)) {
+            return Http::response(collect($this->refunds)->firstWhere('id', $match[2]));
+        }
         if (preg_match('#^/v1/payments/([^/]+)/refunds$#', $path, $match)) {
             if ($request->method() === 'GET') {
                 return Http::response(array_values(array_filter($this->refunds, fn (array $refund): bool => $refund['payment'] === $match[1])));
             }
             $asked = $request->data()['amount'] ?? null;
-            $this->refunds[] = ['id' => 'ref-'.count($this->refunds), 'payment' => $match[1], 'asked' => $asked, 'amount' => $asked, 'status' => 'approved'];
+            $this->refunds[] = ['id' => 'ref-'.count($this->refunds), 'payment' => $match[1], 'asked' => $asked, 'amount' => $asked, 'status' => $this->refundStatus, 'key' => $request->header('X-Idempotency-Key')[0] ?? null];
 
             return Http::response(end($this->refunds));
         }
@@ -405,9 +542,12 @@ class LawCreditSaleTest extends TestCase
         if ($path === '/preapproval/pre-law') {
             if ($request->method() === 'PUT') {
                 $this->invoiceAmount = (float) $request->data()['auto_recurring']['transaction_amount'];
+                if ($this->answerLost) {
+                    return Http::failedConnection('resposta perdida');
+                }
             }
 
-            return Http::response(['id' => 'pre-law', 'status' => 'authorized']);
+            return Http::response(['id' => 'pre-law', 'status' => 'authorized', 'auto_recurring' => ['transaction_amount' => $this->invoiceAmount]]);
         }
         $this->fail('Chamada inesperada: '.$request->method().' '.$path);
     }

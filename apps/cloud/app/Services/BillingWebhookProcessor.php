@@ -196,6 +196,7 @@ class BillingWebhookProcessor
 
             return;
         }
+        $this->creditSales->reverseInvoice($remote, $requestId);
         $payment = DB::table('payments')->where('provider_payment_id', (string) $providerId)->first();
         if (! $payment && ! empty($remote['external_reference'])) {
             $payment = DB::table('payments')->where('id', $remote['external_reference'])->first();

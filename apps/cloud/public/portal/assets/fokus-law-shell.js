@@ -1207,7 +1207,9 @@
       empty.append(element('strong', '', 'Nenhuma assinatura aberta do Fokus Law.'));
       empty.append(element('p', '', 'A contratação inicial pode ser feita pelo portal de assinaturas.'));
       const link = element('a', 'fs-btn fs-btn-primary', 'Ver opções de assinatura'); link.href = '/produtos/fokus-law'; empty.append(link);
-      contentRegion.append(empty); return;
+      // Quem encerrou a assinatura ainda pode devolver uma compra de créditos no prazo.
+      const creditsOnly = element('div');
+      contentRegion.append(empty, creditsOnly); loadLawCredits(creditsOnly); return;
     }
 
     const currentItems = new Map((current.items || []).map((item) => [item.module_code || item.conditions?.catalog_module_code || item.conditions?.module_code || item.family, item]));
@@ -1395,6 +1397,9 @@
     recusado: 'O pagamento não foi aprovado, e nada foi cobrado. Você pode tentar de novo.',
   };
 
+  // Quem volta do pagamento pelo botão do navegador encontra a página guardada, com o pedido antigo.
+  window.addEventListener('pageshow', (event) => { const region = document.querySelector('#creditos')?.parentElement; if (event.persisted && region) loadLawCredits(region); });
+
   /** Créditos do WhatsApp: recarga avulsa, pacote mensal e devolução. Com a venda fechada e sem compras, a seção não aparece. */
   async function loadLawCredits(region, message = '') {
     const params = new URLSearchParams(window.location.search);
@@ -1406,20 +1411,24 @@
     try {
       const credits = await FokusApi.request('/law/message-credits');
       if (!region.isConnected) return;
-      const units = credits.open ? credits.units : credits.units.filter((unit) => unit.orders.length || unit.pack);
-      if (!units.length) { region.replaceChildren(); return; }
+      const units = credits.units.filter((unit) => (credits.open && unit.active) || unit.orders.length || unit.pack);
+      const asked = window.location.hash === '#creditos';
+      if (!units.length && !asked) { region.replaceChildren(); return; }
       const section = element('section', 'law-credits'); section.id = 'creditos';
       section.append(element('p', 'law-card-eyebrow', 'AVISOS PELO WHATSAPP'), element('h3', '', 'Créditos do WhatsApp'));
       section.append(element('p', 'law-page-lede', 'Cada crédito envia uma mensagem aos servidores que escolheram receber avisos pelo WhatsApp.'));
-      const status = element('p', 'law-subscription-feedback', notice); status.setAttribute('role', 'status'); section.append(status);
+      const status = element('p', 'law-subscription-feedback', units.length ? notice : 'A compra de créditos ainda não está disponível para a sua empresa.');
+      status.setAttribute('role', 'status'); status.tabIndex = -1; section.append(status);
       units.forEach((unit) => section.append(lawCreditUnit(credits, unit, region, status)));
       const rules = element('ul', 'law-credits-rules');
       [`A recarga avulsa vale ${credits.top_up_months} meses. Os créditos do pacote mensal valem ${credits.monthly_months} meses, contados de cada fatura paga.`,
         'O sistema usa primeiro os créditos que vencem antes.',
         `Em até ${credits.refund_days} dias da compra, você pode devolver os créditos que não usou e receber de volta o valor deles.`].forEach((rule) => rules.append(element('li', '', rule)));
-      section.append(rules); region.replaceChildren(section);
-      if (message) status.scrollIntoView({ block: 'center' });
-      else if (window.location.hash === '#creditos') section.scrollIntoView();
+      if (units.length) section.append(rules);
+      region.replaceChildren(section);
+      // A troca da seção tira o foco do botão usado: ele vai para o aviso, que também é lido.
+      if (notice) { status.scrollIntoView({ block: 'center' }); status.focus({ preventScroll: true }); }
+      else if (asked) section.scrollIntoView();
     } catch (error) {
       if (!region.isConnected) return;
       if (error.status === 403) { region.replaceChildren(); return; }
@@ -1446,7 +1455,8 @@
     };
 
     const options = element('div', 'law-credits-options');
-    if (credits.open) {
+    const selling = credits.open && unit.active;
+    if (selling) {
       const form = element('form', 'law-credits-option');
       const field = lawSubscriptionField('Recarga avulsa');
       const select = element('select', 'fs-form-select'); credits.sizes.forEach((size) => select.append(sizeOption(size))); field.append(select);
@@ -1460,11 +1470,11 @@
       });
       options.append(form);
     }
-    if (unit.pack || credits.open) {
+    if (unit.pack || selling) {
       const form = element('form', 'law-credits-option');
       const field = lawSubscriptionField('Pacote mensal');
       const select = element('select', 'fs-form-select'); select.append(new Option('Sem pacote mensal', ''));
-      if (credits.open && !credits.monthly_refusal) credits.sizes.forEach((size) => select.append(sizeOption(size, ' por mês')));
+      if (selling && !credits.monthly_refusal) credits.sizes.forEach((size) => select.append(sizeOption(size, ' por mês')));
       else if (unit.pack) select.append(sizeOption(unit.pack, ' por mês'));
       const current = unit.pack ? String(unit.pack.credits) : ''; select.value = current; field.append(select);
       const hint = element('p', 'law-credits-hint');

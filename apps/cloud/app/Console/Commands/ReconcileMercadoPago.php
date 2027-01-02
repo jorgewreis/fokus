@@ -15,11 +15,12 @@ class ReconcileMercadoPago extends Command
 
     public function handle(BillingReconciliationManager $manager, LawCreditSales $sales): int
     {
-        $count = $manager->reconcile($this->option('subscription'), (bool) $this->option('dry-run'));
-        $this->info("Divergências abertas: {$count}");
+        // Antes da conciliação, que pode falhar: fatura paga não fica sem os créditos por causa de outra assinatura.
         if (! $this->option('dry-run')) {
             $sales->reviewInvoices(BillingWebhookProcessor::mapPaymentStatus(...));
         }
+        $count = $manager->reconcile($this->option('subscription'), (bool) $this->option('dry-run'));
+        $this->info("Divergências abertas: {$count}");
 
         return self::SUCCESS;
     }
