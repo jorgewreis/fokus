@@ -52,6 +52,10 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(ScheduledTaskFailed::class, static fn (ScheduledTaskFailed $event) => $event->task->exitCode !== null ?: $record($event, false));
 
         // Keep provider retries possible while bounding work from one source.
+        // Todos os pedidos de compra chegam do servidor do Law: o limite é de cada pessoa na unidade dela, e não do servidor.
+        RateLimiter::for('law-service-credits', static fn (Request $request): Limit => Limit::perMinute(40)->by(hash('sha256', json_encode([
+            $request->input('actor_subject'), $request->input('organization_id'), $request->input('unit_id'),
+        ]) ?: '')));
         RateLimiter::for('mercado-pago-webhook', static fn (Request $request): Limit => Limit::perMinute((int) config('services.mercado_pago.webhook_rate_limit', 300))
             ->by('mercado-pago-webhook:'.$request->ip())
         );

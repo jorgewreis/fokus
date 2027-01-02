@@ -21,3 +21,11 @@
 .un-switch:disabled { opacity: 0.6; cursor: not-allowed; }
 .un-badge { min-width: 72px; padding: 4px 10px; border-radius: var(--law-radius-lg); background: light-dark(#ECE7F3, oklch(0.312 0.028 250)); color: light-dark(#3B1F5C, oklch(0.863 0.081 301.7)); font-size: 12px; text-align: center; }
 .un-badge[data-status='suspended'], .un-badge[data-status='expired'] { background: var(--law-err-bg); color: var(--law-err-ink); }
+.as-offers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 18px 24px; margin: 12px 0; }
+.as-offers form { display: grid; align-content: start; justify-items: start; gap: 10px; min-width: 0; }
+.as-offers .permissions-field { width: 100%; }
+.as-orders li { flex-wrap: wrap; }
+.as-orders li > div { flex: 1 1 200px; min-width: 0; }
+/* Recebe o foco só por programa, para ser lido: sem a moldura de quem navega. */
+.as-status:focus { outline: none; }
+.as-status:empty { margin: 0; }

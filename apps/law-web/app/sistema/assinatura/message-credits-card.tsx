@@ -15,8 +15,8 @@ const labels: Record<Exclude<LawMessageCredits['entries'][number]['kind'], 'use'
 };
 const outgoing = (kind: LawMessageCredits['entries'][number]['kind']) => kind === 'use' || kind === 'expired' || kind === 'refund';
 
-/** Créditos pré-pagos do WhatsApp (Jorge, 01/01/2027). Aparece para a unidade que já recebeu algum ou quando o envio está ligado. A compra é no portal. */
-export function MessageCreditsCard({ portalUrl }: { portalUrl: string | null }) {
+/** Créditos pré-pagos do WhatsApp (Jorge, 01/01/2027). Aparece para a unidade que já recebeu algum ou quando o envio está ligado. */
+export function MessageCreditsCard() {
   const [all, setAll] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const { data } = useQuery({ ...lawQuery<LawMessageCredits>('/unit/message-credits'), staleTime: 0 });
@@ -24,10 +24,7 @@ export function MessageCreditsCard({ portalUrl }: { portalUrl: string | null }) 
   if (!data || (data.granted === 0 && !data.sending)) return null;
   return (
     <section className="perm-card un-card" aria-labelledby="as-credits-title">
-      <div className="un-head">
-        <h2 id="as-credits-title">Créditos do WhatsApp</h2>
-        {data.sending && portalUrl && <a className="fs-btn act-open" href={`${portalUrl}/assinatura#creditos`} target="_blank" rel="noreferrer">Comprar no portal</a>}
-      </div>
+      <h2 id="as-credits-title">Créditos do WhatsApp</h2>
       <dl className="un-list">
         <div><dt>Saldo</dt><dd>{data.balance === 1 ? '1 crédito' : `${amount(data.balance)} créditos`}</dd></div>
         {data.nextExpiry && <div><dt>Próximo vencimento</dt><dd>{data.nextExpiry.amount === 1 ? '1 crédito' : `${amount(data.nextExpiry.amount)} créditos`} em {format(data.nextExpiry.day)}</dd></div>}

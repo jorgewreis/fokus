@@ -135,6 +135,7 @@ Rotas isentas, cada uma autenticada por outro meio:
 | `POST /api/oauth/token` | Troca servidor a servidor com PKCE e codigo de uso unico. |
 | `POST /api/internal/law/people/registrations` e `/invitations` | Assinatura HMAC do law-api (`VerifyLawServiceSignature`), sem sessao. |
 | `POST /api/internal/law/units/profile` | A mesma assinatura HMAC do law-api, sem sessao. |
+| `POST /api/internal/law/message-credits/sales`, `/orders`, `/refunds` e `/pack` | A mesma assinatura HMAC do law-api, sem sessao; o Cloud confere que a conta informada administra a empresa dona da unidade. |
 | `POST /api/internal/law/datajud/search` | A mesma assinatura HMAC do law-api, sem sessao; devolve so o registro publico do CNJ. |
 | `POST /api/internal/law/suggestions/list`, `/create`, `/vote` e `/checkin` | A mesma assinatura HMAC do law-api, sem sessao; a conta da pessoa e a unidade sao conferidas no Cloud. |
 | `POST /api/internal/law/suggestions/sync` | A mesma assinatura HMAC do law-api, sem sessao e sem pessoa: devolve as mudancas de todas as unidades, sem o texto das sugestoes. |

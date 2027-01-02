@@ -4,6 +4,7 @@ import { fetchLaw } from '../../../lib/law-query';
 import { useCallback, useEffect, useState } from 'react';
 import { LoadingState, PageHeading, PageShell } from '@fokus/ui';
 import { expiryNotice, format, moduleStatusLabels, subscriptionStatusLabels, type ModuleStatus, type SubscriptionStatus } from './subscription-view';
+import { CreditSalesCard } from './credit-sales-card';
 import { MessageCreditsCard } from './message-credits-card';
 import '../sistema.css';
 import '../unidade/unidade.css';
@@ -83,7 +84,8 @@ export function AssinaturaWorkspace() {
           )}
         </section>
       )}
-      <MessageCreditsCard portalUrl={summary?.portalUrl ?? null} />
+      <MessageCreditsCard />
+      <CreditSalesCard />
     </PageShell>
   );
 }

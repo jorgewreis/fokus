@@ -24,7 +24,7 @@ export const AUDIT_TOPIC_PATTERNS: Record<AuditTopic, readonly string[]> = {
   substitutes: ['authorization.substitute.%'],
   agenda: ['agenda.event.%'],
   absences: ['agenda.absence.%'],
-  policies: ['unit.policy.%', 'unit.profile.%'],
+  policies: ['unit.policy.%', 'unit.profile.%', 'unit.message_credits.%'],
   processes: ['process.%'],
   people: ['person.%'],
   expeditions: ['work.expedition%', 'work.signature.%', 'work.control_list%', 'work.control_report.%'],
@@ -81,9 +81,10 @@ const RESOURCES: Record<string, string> = {
   hierarchy_rule: 'uma regra de hierarquia', production_policy: 'uma política de produção', unit: 'a unidade', message_delivery: 'uma mensagem',
   analytics_report: 'um relatório', sector_move_acts: 'os atos de movimentação de setor', unit_invitation: 'um convite',
   control_list: 'uma lista de controle', control_list_record: 'um registro de lista de controle', control_report: 'uma relação de lista de controle',
-  law_user_unit_role: 'um acesso', law_user_identity_link: 'uma identidade', unit_policy: 'uma política da unidade',
+  law_user_unit_role: 'um acesso', law_user_identity_link: 'uma identidade', unit_policy: 'uma política da unidade', message_credits: 'os créditos do WhatsApp',
 };
 const FIELDS: Record<string, string> = {
+  enabled: 'Ligado', dailyLimit: 'Mensagens por pessoa em 24 horas', audience: 'Quem recebe', members: 'Pessoas escolhidas', credits: 'Créditos', refundResult: 'Resultado',
   publicName: 'Nome público', court: 'Tribunal', comarca: 'Comarca', division: 'Vara ou serventia', cnjOrganCode: 'Código do órgão no CNJ', address: 'Endereço', city: 'Cidade',
   contact: 'Contato institucional', email: 'E-mail institucional',
   dueAt: 'Prazo', title: 'Título', name: 'Nome', status: 'Situação', situation: 'Situação', description: 'Descrição', assigneeSubject: 'Responsável',
@@ -111,6 +112,8 @@ function readable(value: unknown): string {
   return text.length > 120 ? `${text.slice(0, 117)}...` : text;
 }
 
+const REFUND_RESULTS: Record<string, string> = { refunded: 'Valor devolvido', in_progress: 'Em andamento', nothing_left: 'Nada a devolver', unconfirmed: 'Sem confirmação' };
+
 function fieldValue(field: string, value: unknown): string {
   if (field === 'confidentialityLevel') {
     const level = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
@@ -121,6 +124,8 @@ function fieldValue(field: string, value: unknown): string {
   if (field === 'origin' && typeof value === 'string' && ORIGIN_LABELS[value]) return ORIGIN_LABELS[value]!;
   if (field === 'kind' && typeof value === 'string' && value in LAW_JUDICIAL_ACT_LABELS) return LAW_JUDICIAL_ACT_LABELS[value as keyof typeof LAW_JUDICIAL_ACT_LABELS];
   if (field === 'competence') return LAW_COMPETENCES.find((entry) => entry.code === value)?.label ?? readable(value);
+  if (field === 'audience') return value === 'chosen' ? 'Só as pessoas escolhidas' : 'Toda a equipe';
+  if (field === 'refundResult') return REFUND_RESULTS[String(value)] ?? readable(value);
   return readable(value);
 }
 
@@ -162,6 +167,9 @@ const PHRASES: Record<string, string> = {
   'unit.policy.penal_change_decided': 'decidiu sobre uma mudança em lei penal',
   'unit.policy.penal_watch_requested': 'pediu a leitura das leis penais no Planalto',
   'unit.policy.alert_limits_changed': 'alterou os prazos dos alertas de processos',
+  'unit.message_credits.order_started': 'abriu o pagamento de uma recarga de créditos do WhatsApp',
+  'unit.message_credits.pack_changed': 'alterou o pacote mensal de créditos do WhatsApp',
+  'unit.message_credits.refund_requested': 'pediu a devolução de uma compra de créditos do WhatsApp',
   'unit.policy.whatsapp_changed': 'alterou o envio de avisos pelo WhatsApp na unidade',
   'unit.policy.competence_imported': 'importou uma competência para a unidade',
   'unit.policy.competence_removed': 'removeu uma competência da unidade',

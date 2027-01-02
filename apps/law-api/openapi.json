@@ -52025,6 +52025,654 @@
         }
       }
     },
+    "/unit/message-credits/sales": {
+      "get": {
+        "tags": [
+          "Unidade"
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "open",
+                    "refundDays",
+                    "topUpMonths",
+                    "monthlyMonths",
+                    "sizes",
+                    "monthlyRefusal",
+                    "pack",
+                    "orders"
+                  ],
+                  "properties": {
+                    "open": {
+                      "type": "boolean"
+                    },
+                    "refundDays": {
+                      "type": "integer"
+                    },
+                    "topUpMonths": {
+                      "type": "integer"
+                    },
+                    "monthlyMonths": {
+                      "type": "integer"
+                    },
+                    "sizes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "credits",
+                          "amount"
+                        ],
+                        "properties": {
+                          "credits": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "amount": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    },
+                    "monthlyRefusal": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pack": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "additionalProperties": false,
+                      "required": [
+                        "credits",
+                        "amount"
+                      ],
+                      "properties": {
+                        "credits": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "amount": {
+                          "type": "number",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "orders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "id",
+                          "kind",
+                          "credits",
+                          "amount",
+                          "status",
+                          "createdAt",
+                          "paidAt",
+                          "expiresAt",
+                          "checkoutUrl",
+                          "refundable",
+                          "refundAmount"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "top_up",
+                              "monthly"
+                            ]
+                          },
+                          "credits": {
+                            "type": "integer"
+                          },
+                          "amount": {
+                            "type": "number"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "aguardando_pagamento",
+                              "pago",
+                              "devolvendo",
+                              "devolvido",
+                              "estornado"
+                            ]
+                          },
+                          "createdAt": {
+                            "type": "string"
+                          },
+                          "paidAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "expiresAt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "checkoutUrl": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "refundable": {
+                            "type": "boolean"
+                          },
+                          "refundAmount": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unit/message-credits/orders": {
+      "post": {
+        "tags": [
+          "Unidade"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "credits",
+                  "requestId"
+                ],
+                "properties": {
+                  "credits": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "checkoutUrl"
+                  ],
+                  "properties": {
+                    "checkoutUrl": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unit/message-credits/pack": {
+      "put": {
+        "tags": [
+          "Unidade"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "credits"
+                ],
+                "properties": {
+                  "credits": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 100000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "confirmed",
+                    "sales"
+                  ],
+                  "properties": {
+                    "confirmed": {
+                      "type": "boolean"
+                    },
+                    "sales": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "open",
+                        "refundDays",
+                        "topUpMonths",
+                        "monthlyMonths",
+                        "sizes",
+                        "monthlyRefusal",
+                        "pack",
+                        "orders"
+                      ],
+                      "properties": {
+                        "open": {
+                          "type": "boolean"
+                        },
+                        "refundDays": {
+                          "type": "integer"
+                        },
+                        "topUpMonths": {
+                          "type": "integer"
+                        },
+                        "monthlyMonths": {
+                          "type": "integer"
+                        },
+                        "sizes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "credits",
+                              "amount"
+                            ],
+                            "properties": {
+                              "credits": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "amount": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            }
+                          }
+                        },
+                        "monthlyRefusal": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "pack": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "additionalProperties": false,
+                          "required": [
+                            "credits",
+                            "amount"
+                          ],
+                          "properties": {
+                            "credits": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "amount": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "orders": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "id",
+                              "kind",
+                              "credits",
+                              "amount",
+                              "status",
+                              "createdAt",
+                              "paidAt",
+                              "expiresAt",
+                              "checkoutUrl",
+                              "refundable",
+                              "refundAmount"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "top_up",
+                                  "monthly"
+                                ]
+                              },
+                              "credits": {
+                                "type": "integer"
+                              },
+                              "amount": {
+                                "type": "number"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "aguardando_pagamento",
+                                  "pago",
+                                  "devolvendo",
+                                  "devolvido",
+                                  "estornado"
+                                ]
+                              },
+                              "createdAt": {
+                                "type": "string"
+                              },
+                              "paidAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "expiresAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "checkoutUrl": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "refundable": {
+                                "type": "boolean"
+                              },
+                              "refundAmount": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/unit/message-credits/orders/{orderId}/refund": {
+      "post": {
+        "tags": [
+          "Unidade"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "pattern": "^LCO-[0-9A-HJKMNP-TV-Z]{26}$"
+            },
+            "in": "path",
+            "name": "orderId",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "result",
+                    "amount",
+                    "credits",
+                    "sales"
+                  ],
+                  "properties": {
+                    "result": {
+                      "type": "string",
+                      "enum": [
+                        "refunded",
+                        "in_progress",
+                        "nothing_left"
+                      ]
+                    },
+                    "amount": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "credits": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    },
+                    "sales": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "open",
+                        "refundDays",
+                        "topUpMonths",
+                        "monthlyMonths",
+                        "sizes",
+                        "monthlyRefusal",
+                        "pack",
+                        "orders"
+                      ],
+                      "properties": {
+                        "open": {
+                          "type": "boolean"
+                        },
+                        "refundDays": {
+                          "type": "integer"
+                        },
+                        "topUpMonths": {
+                          "type": "integer"
+                        },
+                        "monthlyMonths": {
+                          "type": "integer"
+                        },
+                        "sizes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "credits",
+                              "amount"
+                            ],
+                            "properties": {
+                              "credits": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "amount": {
+                                "type": "number",
+                                "minimum": 0
+                              }
+                            }
+                          }
+                        },
+                        "monthlyRefusal": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "pack": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "additionalProperties": false,
+                          "required": [
+                            "credits",
+                            "amount"
+                          ],
+                          "properties": {
+                            "credits": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "amount": {
+                              "type": "number",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "orders": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "id",
+                              "kind",
+                              "credits",
+                              "amount",
+                              "status",
+                              "createdAt",
+                              "paidAt",
+                              "expiresAt",
+                              "checkoutUrl",
+                              "refundable",
+                              "refundAmount"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "top_up",
+                                  "monthly"
+                                ]
+                              },
+                              "credits": {
+                                "type": "integer"
+                              },
+                              "amount": {
+                                "type": "number"
+                              },
+                              "status": {
+                                "type": "string",
+                                "enum": [
+                                  "aguardando_pagamento",
+                                  "pago",
+                                  "devolvendo",
+                                  "devolvido",
+                                  "estornado"
+                                ]
+                              },
+                              "createdAt": {
+                                "type": "string"
+                              },
+                              "paidAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "expiresAt": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "checkoutUrl": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "refundable": {
+                                "type": "boolean"
+                              },
+                              "refundAmount": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/unit/policies": {
       "get": {
         "tags": [

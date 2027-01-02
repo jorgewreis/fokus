@@ -80,6 +80,10 @@ class ProductionSecurityHardeningTest extends TestCase
         $this->assertSame([
             'api/integrations/usage',
             'api/internal/law/datajud/search',
+            'api/internal/law/message-credits/orders',
+            'api/internal/law/message-credits/pack',
+            'api/internal/law/message-credits/refunds',
+            'api/internal/law/message-credits/sales',
             'api/internal/law/people/invitations',
             'api/internal/law/people/registrations',
             'api/internal/law/suggestions/checkin',

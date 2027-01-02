@@ -16,6 +16,7 @@ use App\Services\PrefixedUlid;
 use App\Services\SubscriptionAccess;
 use App\Services\SupportSessionSecurity;
 use App\Support\BrazilianDocuments;
+use App\Support\LawOrigin;
 use App\Support\LegalDocuments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -225,9 +226,7 @@ class AuthController extends Controller
         $codes = $subscribed->pluck('code')->unique()->all();
 
         $systems = [];
-        $lawCallback = (string) config('services.fokus_oidc.redirect_uri');
-        $lawOrigin = $lawCallback !== '' ? parse_url($lawCallback, PHP_URL_SCHEME).'://'.parse_url($lawCallback, PHP_URL_HOST)
-            .(parse_url($lawCallback, PHP_URL_PORT) ? ':'.parse_url($lawCallback, PHP_URL_PORT) : '') : null;
+        $lawOrigin = LawOrigin::url();
         // Sem o endereço do módulo novo configurado, o Law é o do próprio Cloud. Deixar o sistema de fora da lista
         // fazia quem assina Law e Lead cair no Lead mesmo tendo escolhido o Law (24/12/2026).
         if (array_intersect($codes, ['law', 'fokus-law'])) {

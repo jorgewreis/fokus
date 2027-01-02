@@ -161,6 +161,16 @@ integration('avisos pelo WhatsApp no MySQL isolado (Jorge, 01/01/2027)', { timeo
     expect([await can(person), await can(lead)]).toEqual([true, false]);
     const [audits] = await pool.query<Array<RowDataPacket & { data: { added?: string[]; removed?: string[] } }>>("SELECT event_data AS data FROM law_audit_events WHERE action_code = 'unit.policy.whatsapp_changed' ORDER BY occurred_at DESC LIMIT 1");
     expect(audits[0]!.data).toMatchObject({ added: [person.subject], removed: [lead.subject] });
+    // Pediu o código antes de ficar de fora: a mensagem chega e o número não é guardado.
+    const asked = await service().connect(person, server);
+    await manage({ audience: 'chosen', members: [lead.subject] });
+    await post(says(textOf(asked.link)));
+    expect((await service().view(person, server)).connected).toBeNull();
+    await manage({ audience: 'chosen', members: [person.subject] });
+    // Acesso suspenso: some da lista de quem pode ser escolhido.
+    await pool.execute("UPDATE law_user_unit_roles SET status = 'suspended' WHERE organization_id = ? AND unit_id = ? AND subject = ?", [unit.organizationId, unit.unitId, person.subject]);
+    expect((await service().members(lead, chief)).some((row) => row.subject === person.subject)).toBe(false);
+    await pool.execute("UPDATE law_user_unit_roles SET status = 'active' WHERE organization_id = ? AND unit_id = ? AND subject = ?", [unit.organizationId, unit.unitId, person.subject]);
     // Quem perde o acesso à unidade sai da lista.
     await pool.execute("UPDATE law_user_unit_assignments SET access_ends_at_ms = 1 WHERE organization_id = ? AND unit_id = ? AND subject = ?", [unit.organizationId, unit.unitId, person.subject]);
     await deleteFormerMemberNumbers(pool, Date.now());
