@@ -2899,14 +2899,20 @@ export const lawNoticeContactSchema = {
 /** Avisos pelo WhatsApp (Jorge, 01/01/2027): o número da pessoa, mascarado, e a situação do canal na unidade. */
 export const LAW_WHATSAPP_LINK_MINUTES = 15;
 export const LAW_WHATSAPP_DAILY_LIMIT_MAX = 20;
+export const LAW_WHATSAPP_AUDIENCES = Object.freeze(['all', 'chosen']);
+/** Sem `audience` nem `members`, quem recebe continua como está. */
 export const lawWhatsAppSettingsInputSchema = { type: 'object', additionalProperties: false, required: ['enabled', 'dailyLimit'], properties: {
-  enabled: { type: 'boolean' }, dailyLimit: { type: 'integer', minimum: 1, maximum: LAW_WHATSAPP_DAILY_LIMIT_MAX } } };
+  enabled: { type: 'boolean' }, dailyLimit: { type: 'integer', minimum: 1, maximum: LAW_WHATSAPP_DAILY_LIMIT_MAX },
+  audience: { type: 'string', enum: LAW_WHATSAPP_AUDIENCES }, members: { type: 'array', maxItems: 500, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 255 } } } };
+/** As pessoas da unidade, para quem escolhe. Diz se há número conectado, nunca qual. */
+export const lawWhatsAppMembersSchema = { type: 'array', items: { type: 'object', additionalProperties: false, required: ['subject', 'name', 'connected', 'chosen'], properties: {
+  subject: { type: 'string' }, name: { type: ['string', 'null'] }, connected: { type: 'boolean' }, chosen: { type: 'boolean' } } } };
 export const lawWhatsAppSchema = {
-  type: 'object', additionalProperties: false, required: ['available', 'connected', 'pending', 'link', 'unit'],
+  type: 'object', additionalProperties: false, required: ['available', 'connected', 'pending', 'link', 'allowed', 'unit'],
   properties: {
-    available: { type: 'boolean' }, connected: { type: ['string', 'null'] }, pending: { type: ['string', 'null'] }, link: { type: ['string', 'null'] },
-    unit: { type: 'object', additionalProperties: false, required: ['enabled', 'dailyLimit', 'balance', 'ready', 'canManage'], properties: {
-      enabled: { type: 'boolean' }, dailyLimit: { type: 'integer' }, balance: { type: 'integer', minimum: 0 }, ready: { type: 'boolean' }, canManage: { type: 'boolean' } } },
+    available: { type: 'boolean' }, connected: { type: ['string', 'null'] }, pending: { type: ['string', 'null'] }, link: { type: ['string', 'null'] }, allowed: { type: 'boolean' },
+    unit: { type: 'object', additionalProperties: false, required: ['enabled', 'dailyLimit', 'audience', 'balance', 'ready', 'canManage'], properties: {
+      enabled: { type: 'boolean' }, dailyLimit: { type: 'integer' }, audience: { type: 'string', enum: LAW_WHATSAPP_AUDIENCES }, balance: { type: 'integer', minimum: 0 }, ready: { type: 'boolean' }, canManage: { type: 'boolean' } } },
   },
 };
 

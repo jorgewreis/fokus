@@ -38,8 +38,11 @@ const APPROVAL_HOURS = 24;
 /** O modelo está aprovado na Meta e o envio não está suspenso (whatsapp.ts). */
 export const WHATSAPP_READY_SQL = `EXISTS (SELECT 1 FROM law_whatsapp_state WHERE state_id = 1 AND paused_at IS NULL AND approved_at > CURRENT_TIMESTAMP(3) - INTERVAL ${APPROVAL_HOURS} HOUR)`;
 
+/** A pessoa recebe pelo WhatsApp nesta unidade: a equipe toda, ou ela foi escolhida. Lê `st`, de law_whatsapp_settings; os parâmetros são emissor e conta. */
+export const WHATSAPP_ALLOWED_SQL = `(st.audience = 'all' OR EXISTS (SELECT 1 FROM law_whatsapp_members AS chosen WHERE chosen.organization_id = st.organization_id AND chosen.unit_id = st.unit_id AND chosen.issuer = ? AND chosen.subject = ?))`;
+
 /**
- * O canal pode mandar um aviso a esta pessoa agora. O pago exige o canal ligado na unidade, saldo, modelo aprovado e menos mensagens nas últimas
+ * O canal pode mandar um aviso a esta pessoa agora. O pago exige o canal ligado na unidade, a pessoa entre quem recebe, saldo, modelo aprovado e menos mensagens nas últimas
  * 24 horas do que o limite por pessoa. O resumo diário não conta no limite nem o dispensa: `reserved` guarda o lugar dele. Perguntado antes de reservar cada entrega, para a recusa não virar falha nem gastar
  * tentativa. A simulação não gasta crédito.
  */
@@ -48,10 +51,10 @@ export async function canSendNow(pool: Pick<Pool, 'execute'>, member: Unit & { i
   if (adapter.simulated || !PAID_CHANNELS.has(adapter.channel)) return true;
   const unit = [member.organizationId, member.unitId];
   const [rows] = await pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_whatsapp_settings AS st
-    WHERE st.organization_id = ? AND st.unit_id = ? AND st.enabled = TRUE AND ${WHATSAPP_READY_SQL}
+    WHERE st.organization_id = ? AND st.unit_id = ? AND st.enabled = TRUE AND ${WHATSAPP_ALLOWED_SQL} AND ${WHATSAPP_READY_SQL}
       AND EXISTS (SELECT 1 FROM law_message_credit_grants AS g WHERE g.organization_id = st.organization_id AND g.unit_id = st.unit_id AND g.remaining > 0 AND ${LIVE_CREDIT_SQL})
       AND st.daily_limit > ? + (SELECT COUNT(*) FROM law_message_deliveries AS d WHERE d.organization_id = ? AND d.unit_id = ? AND d.issuer = ? AND d.subject = ? AND d.channel = ?
-        AND d.notification_key NOT LIKE 'notice-digest:%' AND (d.status IN ('queued', 'sent') OR d.failure_code = '${UNCERTAIN}') AND d.created_at > CURRENT_TIMESTAMP(3) - INTERVAL 24 HOUR)`, [...unit, reserved, ...unit, member.issuer, member.subject, adapter.channel]);
+        AND d.notification_key NOT LIKE 'notice-digest:%' AND (d.status IN ('queued', 'sent') OR d.failure_code = '${UNCERTAIN}') AND d.created_at > CURRENT_TIMESTAMP(3) - INTERVAL 24 HOUR)`, [...unit, member.issuer, member.subject, reserved, ...unit, member.issuer, member.subject, adapter.channel]);
   return rows.length > 0;
 }
 

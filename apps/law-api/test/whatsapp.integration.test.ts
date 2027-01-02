@@ -7,7 +7,7 @@ import type { AuthorizationService, AuthorizationSnapshot } from '../src/authori
 import { ChannelError, type ChannelAdapter, type OutgoingMessage } from '../src/channels.js';
 import { createLawDatabase } from '../src/database.js';
 import { canSendNow, readMessageCredits, refundUnsent, sendWithCredit } from '../src/message-credits.js';
-import { claimDelivery, recordDelivery } from '../src/messages.js';
+import { claimDelivery, channelStates, recordDelivery } from '../src/messages.js';
 import { registerErrorBoundary } from '../src/observability.js';
 import { FixedWindowLimiter } from '../src/rate-limit.js';
 import { NoticeDispatcher, NoticeService } from '../src/system-notices.js';
@@ -65,7 +65,7 @@ integration('avisos pelo WhatsApp no MySQL isolado (Jorge, 01/01/2027)', { timeo
   }, 60_000);
   beforeEach(async () => {
     now = Date.now();
-    for (const table of ['law_message_credit_uses', 'law_message_credit_grants', 'law_whatsapp_links', 'law_whatsapp_settings', 'law_whatsapp_state']) await pool.query(`DELETE FROM ${table}`);
+    for (const table of ['law_message_credit_uses', 'law_message_credit_grants', 'law_whatsapp_links', 'law_whatsapp_members', 'law_whatsapp_settings', 'law_whatsapp_state']) await pool.query(`DELETE FROM ${table}`);
     await pool.query("DELETE FROM law_message_contacts WHERE channel = 'whatsapp'");
     await pool.query("DELETE FROM law_message_deliveries WHERE channel = 'whatsapp'");
   });
@@ -130,6 +130,42 @@ integration('avisos pelo WhatsApp no MySQL isolado (Jorge, 01/01/2027)', { timeo
     expect(await service(null).view(lead, chief)).toMatchObject({ available: false, unit: { enabled: false } });
     await give(7);
     expect([(await service().view(lead, chief)).unit.balance, (await service().view(person, server)).unit.balance]).toEqual([7, 0]);
+  });
+
+  it('quem gerencia escolhe quem recebe, e quem fica de fora não conecta nem gasta crédito', async () => {
+    const manage = (next: object) => service().configure(lead, chief, { enabled: true, dailyLimit: 5, ...next });
+    await pool.query('REPLACE INTO law_whatsapp_state (state_id, approved_at) VALUES (1, CURRENT_TIMESTAMP(3))');
+    await give(10);
+    expect((await manage({})).unit.audience).toBe('all');
+    const adapter = { channel: 'whatsapp', simulated: false, send: async () => ({ providerMessageId: 'm' }) } as never;
+    const can = (session: LawSession) => canSendNow(pool, { ...unit, issuer: session.issuer, subject: session.subject }, adapter);
+    expect([await can(person), await can(lead)]).toEqual([true, true]);
+
+    await expect(manage({ audience: 'chosen' })).rejects.toMatchObject({ code: 'whatsapp_members_required' });
+    await expect(manage({ audience: 'chosen', members: ['conta-de-outra-unidade'] })).rejects.toMatchObject({ code: 'whatsapp_member_unknown' });
+    expect(await manage({ audience: 'chosen', members: [lead.subject] })).toMatchObject({ allowed: true, unit: { audience: 'chosen' } });
+    expect([await can(person), await can(lead)]).toEqual([false, true]);
+    expect((await service().view(person, server)).allowed).toBe(false);
+    await expect(service().connect(person, server)).rejects.toMatchObject({ code: 'whatsapp_not_chosen' });
+    expect((await channelStates(pool, person, { whatsapp: adapter })).find((state) => state.channel === 'whatsapp')?.state).toBe('not_configured');
+    const people = await service().members(lead, chief);
+    expect(people.filter((row) => row.chosen).map((row) => row.subject)).toEqual([lead.subject]);
+    await expect(service().members(person, server)).rejects.toThrow();
+
+    // Mudar só o limite não mexe na escolha; a volta para a equipe toda guarda a lista.
+    expect((await manage({ dailyLimit: 2 })).unit).toMatchObject({ audience: 'chosen', dailyLimit: 2 });
+    expect((await service().members(lead, chief)).filter((row) => row.chosen)).toHaveLength(1);
+    await manage({ audience: 'all' });
+    expect(await can(person)).toBe(true);
+    await manage({ audience: 'chosen', members: [person.subject] });
+    expect([await can(person), await can(lead)]).toEqual([true, false]);
+    const [audits] = await pool.query<Array<RowDataPacket & { data: { added?: string[]; removed?: string[] } }>>("SELECT event_data AS data FROM law_audit_events WHERE action_code = 'unit.policy.whatsapp_changed' ORDER BY occurred_at DESC LIMIT 1");
+    expect(audits[0]!.data).toMatchObject({ added: [person.subject], removed: [lead.subject] });
+    // Quem perde o acesso à unidade sai da lista.
+    await pool.execute("UPDATE law_user_unit_assignments SET access_ends_at_ms = 1 WHERE organization_id = ? AND unit_id = ? AND subject = ?", [unit.organizationId, unit.unitId, person.subject]);
+    await deleteFormerMemberNumbers(pool, Date.now());
+    await pool.execute("UPDATE law_user_unit_assignments SET access_ends_at_ms = NULL WHERE organization_id = ? AND unit_id = ? AND subject = ?", [unit.organizationId, unit.unitId, person.subject]);
+    expect((await service().members(lead, chief)).some((row) => row.chosen)).toBe(false);
   });
 
   it('a entrada da Meta exige a assinatura sobre os bytes recebidos e o número desta conta', async () => {

@@ -2182,7 +2182,12 @@ export declare const lawNoticeContactSchema: Record<string, unknown>;
 /** Avisos pelo WhatsApp: a conexão da pessoa e a situação do canal na unidade. */
 export declare const LAW_WHATSAPP_LINK_MINUTES: number;
 export declare const LAW_WHATSAPP_DAILY_LIMIT_MAX: number;
-export interface LawWhatsAppSettings { enabled: boolean; /** Mensagens por pessoa em 24 horas. */ dailyLimit: number }
+/** Quem recebe na unidade: a equipe toda ou só as pessoas escolhidas pela administração ou chefia. */
+export type LawWhatsAppAudience = 'all' | 'chosen';
+export declare const LAW_WHATSAPP_AUDIENCES: readonly LawWhatsAppAudience[];
+export interface LawWhatsAppSettings { enabled: boolean; /** Mensagens por pessoa em 24 horas. */ dailyLimit: number; audience?: LawWhatsAppAudience; /** Escolhidos, pela conta. */ members?: string[] }
+export interface LawWhatsAppMember { subject: string; name: string | null; /** Há número conectado. */ connected: boolean; chosen: boolean }
+export declare const lawWhatsAppMembersSchema: Record<string, unknown>;
 export interface LawWhatsApp {
   /** O Law tem a conta do WhatsApp configurada. */
   available: boolean;
@@ -2193,7 +2198,9 @@ export interface LawWhatsApp {
   /** Abre o WhatsApp com a mensagem pronta. Só na resposta ao pedido: o código não fica guardado. */
   link: string | null;
   /** `ready`: o modelo de mensagem está aprovado na Meta e o envio não está suspenso. */
-  unit: LawWhatsAppSettings & { balance: number; ready: boolean; canManage: boolean };
+  /** A pessoa está entre quem recebe na unidade. */
+  allowed: boolean;
+  unit: { enabled: boolean; dailyLimit: number; audience: LawWhatsAppAudience; balance: number; ready: boolean; canManage: boolean };
 }
 export declare const lawWhatsAppSettingsInputSchema: Record<string, unknown>;
 export declare const lawWhatsAppSchema: Record<string, unknown>;

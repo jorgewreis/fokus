@@ -257,8 +257,8 @@ test('leaves no gap at the top without a notice', async ({ page }) => {
 // Jorge, 01/01/2027: a chefia liga o canal com saldo, e cada pessoa conecta o próprio número com uma mensagem pronta.
 test('turns WhatsApp on for the unit, connects a number with a ready message and removes it', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  let view = { available: true, connected: null as string | null, pending: null as string | null, link: null as string | null,
-    unit: { enabled: false, dailyLimit: 5, balance: 120, ready: true, canManage: true } };
+  let view = { available: true, connected: null as string | null, pending: null as string | null, link: null as string | null, allowed: true,
+    unit: { enabled: false, dailyLimit: 5, audience: 'all', balance: 120, ready: true, canManage: true } };
   const calls = await mockApi(page, { ...replies,
     'GET /me/whatsapp': () => ({ status: 200, body: { ...view, link: null } }),
     'PUT /unit/whatsapp': (_url, body) => { view = { ...view, unit: { ...view.unit, ...(body as { enabled: boolean; dailyLimit: number }) } }; return { status: 200, body: view }; },
@@ -275,7 +275,7 @@ test('turns WhatsApp on for the unit, connects a number with a ready message and
   await unit.getByLabel('Máximo de mensagens por pessoa em 24 horas').fill('3');
   await unit.getByRole('button', { name: 'Ligar o WhatsApp' }).click();
   await expect(page.getByText('WhatsApp ligado na unidade.')).toBeVisible();
-  expect(calls.find((call) => call.key === 'PUT /unit/whatsapp')?.body).toEqual({ enabled: true, dailyLimit: 3 });
+  expect(calls.find((call) => call.key === 'PUT /unit/whatsapp')?.body).toEqual({ enabled: true, dailyLimit: 3, audience: 'all' });
 
   await own.getByRole('button', { name: 'Conectar meu WhatsApp' }).click();
   await own.getByRole('button', { name: 'Cancelar' }).click();
@@ -293,4 +293,40 @@ test('turns WhatsApp on for the unit, connects a number with a ready message and
   if (process.env.WHATSAPP_SHOTS) await page.screenshot({ path: `${process.env.WHATSAPP_SHOTS}/computador.png`, fullPage: true });
   await own.getByRole('button', { name: 'Retirar' }).click();
   await expect(own.getByRole('button', { name: 'Conectar meu WhatsApp' })).toBeVisible();
+});
+
+// Jorge, 02/01/2027: nem sempre vale gastar crédito com todos. A administração ou a chefia escolhe quem recebe.
+test('limits WhatsApp to the chosen people and tells who was left out', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const names = ['Ana Beatriz Souza Lima', 'Bruno Carvalho', 'Carla Dias Moreira', null];
+  let people = names.map((name, index) => ({ subject: `p${index}`, name, connected: index === 1, chosen: false }));
+  let view = { available: true, connected: null as string | null, pending: null, link: null, allowed: true,
+    unit: { enabled: true, dailyLimit: 5, audience: 'all', balance: 40, ready: true, canManage: true } };
+  const calls = await mockApi(page, { ...replies,
+    'GET /me/whatsapp': () => ({ status: 200, body: view }),
+    'GET /unit/whatsapp/members': () => ({ status: 200, body: people }),
+    'PUT /unit/whatsapp': (_url, body) => {
+      const { members, ...unit } = body as { members?: string[]; enabled: boolean; dailyLimit: number; audience: string };
+      if (members) people = people.map((person) => ({ ...person, chosen: members.includes(person.subject) }));
+      view = { ...view, allowed: false, connected: '***2222', unit: { ...view.unit, ...unit } };
+      return { status: 200, body: view };
+    } });
+  await page.goto('/sistema/notificacoes');
+  const unit = page.getByRole('region', { name: 'WhatsApp na unidade' });
+  await expect(unit.getByRole('button', { name: 'Salvar' })).toBeDisabled();
+  await unit.getByLabel('Só quem eu escolher').check();
+  await expect(unit.getByRole('group', { name: '0 pessoas escolhidas, de 4' })).toBeVisible();
+  await expect(unit.getByRole('button', { name: 'Salvar' })).toBeDisabled();
+  await unit.getByLabel(/Ana Lima/).check();
+  await unit.getByLabel(/Bruno Carvalho.*Número conectado/).check();
+  await unit.getByLabel(/Ana Lima/).uncheck();
+  await expect(unit.getByRole('group', { name: '1 pessoa escolhida, de 4' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  if (process.env.WHATSAPP_SHOTS) await unit.screenshot({ path: `${process.env.WHATSAPP_SHOTS}/escolha.png` });
+  await unit.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByText('Ajustes do WhatsApp salvos.')).toBeVisible();
+  expect(calls.find((call) => call.key === 'PUT /unit/whatsapp')?.body).toEqual({ enabled: true, dailyLimit: 5, audience: 'chosen', members: ['p1'] });
+  await expect(unit.getByLabel(/Bruno Carvalho/)).toBeChecked();
+  await expect(page.getByRole('region', { name: 'Seu WhatsApp para os avisos' })).toContainText('você não está na lista');
+  await expect(unit.getByRole('button', { name: 'Salvar' })).toBeDisabled();
 });

@@ -9,7 +9,7 @@ import { notificationErrors, NotificationService, NotificationWorkspaceNotFoundE
 import { isAllSpaces } from './space-scope.js';
 import { lawContext } from './permission-gate.js';
 import { SignatureService } from './signatures.js';
-import { canSendNow, sendWithCredit } from './message-credits.js';
+import { canSendNow, sendWithCredit, WHATSAPP_ALLOWED_SQL } from './message-credits.js';
 import { ChannelError, UNCERTAIN, deliversNotices, MESSAGE_CHANNELS, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
 import { recordAudit } from './audit-log.js';
 
@@ -262,8 +262,9 @@ export function describeChannels(adapters: Partial<Record<MessageChannel, Channe
 export async function channelStates(pool: Pool, session: LawSession, configured: Partial<Record<MessageChannel, ChannelAdapter>>): Promise<LawMessageChannelState[]> {
   const adapters = { ...configured };
   if (adapters.whatsapp && !adapters.whatsapp.simulated) {
-    const [enabled] = await pool.execute<RowDataPacket[]>('SELECT 1 FROM law_whatsapp_settings WHERE organization_id = ? AND unit_id = ? AND enabled = TRUE', [session.tenant.organizationId, session.tenant.unitId]);
-    // Desligado na unidade, o canal não existe para ninguém dela.
+    const [enabled] = await pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_whatsapp_settings AS st WHERE st.organization_id = ? AND st.unit_id = ? AND st.enabled = TRUE AND ${WHATSAPP_ALLOWED_SQL}`,
+      [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject]);
+    // Desligado na unidade, o canal não existe para ninguém dela; nem para quem ficou fora da escolha.
     if (!enabled.length) delete adapters.whatsapp;
   }
   const tenant = [session.tenant.organizationId, session.tenant.unitId, session.issuer, session.subject];
