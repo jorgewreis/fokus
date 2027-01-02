@@ -32,7 +32,8 @@ mysql_id=$(docker run -d --network none --tmpfs "/var/lib/mysql:rw,size=1g,uid=$
 [[ "$mysql_id" =~ ^[0-9a-f]{64}$ ]]
 test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$mysql_id")" = none
 for attempt in $(seq 1 90); do
-  if docker exec -e MYSQL_PWD="$password" "$mysql_id" mysqladmin ping -uroot --silent >/dev/null 2>&1; then break; fi
+  # The image first starts a temporary, socket-only server and then restarts it: an authenticated query over TCP answers only on the final one.
+  if docker exec -e MYSQL_PWD="$password" "$mysql_id" mysql -h127.0.0.1 -P3306 -uroot -Nse 'SELECT @@server_uuid' >/dev/null 2>&1; then break; fi
   if [ "$(docker inspect --format '{{.State.Running}}' "$mysql_id")" != true ] || [ "$attempt" = 90 ]; then
     echo 'Disposable MySQL did not become ready' >&2
     docker logs --tail 40 "$mysql_id" 2>&1 | sed -e "s/$password/[redacted]/g" -e "s/$marker/[redacted]/g" >&2
