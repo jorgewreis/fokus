@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto';
+import Fastify from 'fastify';
 import type { Pool, RowDataPacket } from 'mysql2/promise';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { AuthorizationService } from '../src/authorization.js';
 import { ChannelError, type ChannelAdapter } from '../src/channels.js';
 import { createLawDatabase } from '../src/database.js';
-import { canSendNow, readMessageCredits, refundUnsent, sendWithCredit } from '../src/message-credits.js';
+import { memoryInternalNonceRegistry } from '../src/internal-request-nonce.js';
+import { canSendNow, MESSAGE_CREDITS_PATH, messageCreditsSignature, readMessageCredits, refundCredit, refundUnsent, registerMessageCreditIngestRoute, sendWithCredit } from '../src/message-credits.js';
 import { NoticeDispatcher, NoticeService } from '../src/system-notices.js';
 
 const enabled = process.env.LAW_MYSQL_INTEGRATION === '1';
@@ -16,6 +18,7 @@ if (enabled && (process.env.LAW_DATABASE_HOST !== '127.0.0.1'
 const integration = enabled ? describe : describe.skip;
 const unit = { organizationId: 'synthetic-org', unitId: 'synthetic-unit' };
 const other = { organizationId: 'synthetic-org', unitId: 'other-unit' };
+const DAY = 86_400_000;
 const member = { issuer: 'https://cloud.synthetic.test', subject: 'lead-synthetic' };
 const zone = 'America/Bahia';
 
@@ -92,6 +95,55 @@ integration('créditos do WhatsApp no MySQL isolado (Jorge, 01/01/2027)', { time
     await expect(send(randomUUID())).rejects.toMatchObject({ code: 'no_credit' });
     await sendWithCredit(pool, unit, 'email', randomUUID(), () => email.send({ to: 'x', text: 'y' }));
     expect(await balance(other)).toBe(3);
+  });
+
+  it('gasta primeiro o que vence antes, e o vencido não vale mais', async () => {
+    const courtesy = await give(3, new Date(Date.now() - 9 * DAY));
+    const late = await give(2);
+    const soon = await give(1);
+    const gone = await give(7);
+    const expire = (id: string, days: number) => pool.execute('UPDATE law_message_credit_grants SET expires_at = ? WHERE grant_id = ?', [new Date(Date.now() + days * DAY), id]);
+    await Promise.all([expire(late, 60), expire(soon, 5), expire(gone, -1)]);
+    const before = await readMessageCredits(pool, unit, zone);
+    expect([before.balance, before.nextExpiry?.amount]).toEqual([6, 1]);
+    expect(before.entries.find((entry) => entry.kind === 'expired')?.amount).toBe(7);
+    for (let index = 0; index < 4; index += 1) await send(randomUUID());
+    expect(await Promise.all([soon, late, courtesy, gone].map(remaining))).toEqual([0, 0, 2, 7]);
+    expect((await readMessageCredits(pool, unit, zone)).nextExpiry).toBeNull();
+    await send(randomUUID());
+    await send(randomUUID());
+    await expect(send(randomUUID())).rejects.toMatchObject({ code: 'no_credit' });
+    expect(await canSendNow(pool, { ...unit, ...member }, whatsapp)).toBe(false);
+  });
+
+  it('a compra devolvida perde só o que restava, uma vez, e só na unidade dela', async () => {
+    const secret = 'segredo-de-teste-com-mais-de-trinta-e-dois-bytes';
+    const issuer = 'https://cloud.synthetic.test';
+    const app = Fastify();
+    registerMessageCreditIngestRoute(app, pool, { secret, issuer, nonces: memoryInternalNonceRegistry() });
+    const call = async (content: object, to = unit) => {
+      const payload = Buffer.from(JSON.stringify(content)).toString('base64');
+      const body = { issuer, unit: `${to.organizationId}/${to.unitId}`, payload };
+      const [timestamp, nonce] = [String(Date.now()), randomUUID()];
+      const response = await app.inject({ method: 'POST', url: MESSAGE_CREDITS_PATH, payload: body, headers: { 'x-fokus-timestamp': timestamp, 'x-fokus-nonce': nonce, 'x-fokus-signature': messageCreditsSignature(secret, timestamp, nonce, body) } });
+      return response.json() as { balance: number; granted: number; revoked: Record<string, number> };
+    };
+    const id = 'LMC-01ARZ3NDEKTSV4RRFFQ69G5FAV';
+    const grants = [{ id, amount: 5, origin: 'top_up', granted_at: Date.now(), expires_at: Date.now() + 365 * DAY }];
+    expect(await call({ grants })).toEqual({ balance: 5, granted: 5, revoked: {} });
+    const delivery = randomUUID();
+    await send(delivery);
+    await send(randomUUID());
+    expect((await call({ grants: [], revocations: [id] }, other)).revoked).toEqual({});
+    // Dois pedidos ao mesmo tempo e um envio no meio: a soma do que saiu com o que voltou é sempre o comprado.
+    const [first, second, sending] = await Promise.all([call({ grants: [], revocations: [id] }), call({ grants, revocations: [id] }), send(randomUUID()).then(() => 1, () => 0)]);
+    expect(first.revoked).toEqual(second.revoked);
+    expect(first.revoked[id]! + 2 + sending).toBe(5);
+    expect([await balance(), (await readMessageCredits(pool, unit, zone)).entries.find((entry) => entry.kind === 'refund')?.amount]).toEqual([0, first.revoked[id]]);
+    // A mensagem que falha depois devolve o crédito dela, que não foi devolvido em dinheiro; a resposta ao Cloud não muda.
+    await refundCredit(pool, unit, delivery);
+    expect(await call({ grants: [], revocations: [id] })).toMatchObject({ balance: 1, revoked: first.revoked });
+    await app.close();
   });
 
   it('o resumo do dia só sai pelo WhatsApp com saldo, e sem saldo não gasta tentativa', async () => {

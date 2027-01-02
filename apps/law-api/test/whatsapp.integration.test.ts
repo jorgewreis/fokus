@@ -292,7 +292,15 @@ integration('avisos pelo WhatsApp no MySQL isolado (Jorge, 01/01/2027)', { timeo
     expect([await noticeLowCredits(pool, authorization), await noticeLowCredits(pool, authorization)]).toEqual([1, 0]);
     await pool.query('UPDATE law_message_credit_grants SET remaining = 0');
     expect(await noticeLowCredits(pool, authorization)).toBe(1);
+    const [empty] = await pool.query<Array<RowDataPacket & { title: string }>>("SELECT title FROM law_system_notices WHERE dedupe_key LIKE 'credits:empty:%'");
+    expect(empty.map((row) => row.title)).toEqual(['Os créditos do WhatsApp da unidade acabaram. Os avisos continuam no sino e no e-mail.']);
+    // Só crédito vencido é saldo zero; a compra devolvida não serve de medida para o aviso.
+    await pool.query('UPDATE law_message_credit_grants SET remaining = granted, expires_at = CURRENT_TIMESTAMP(3) - INTERVAL 1 DAY');
+    expect([await noticeLowCredits(pool, authorization), (await service().view(lead, chief)).unit.balance]).toEqual([0, 0]);
+    await pool.query('UPDATE law_message_credit_grants SET revoked = 0, revoked_at = CURRENT_TIMESTAMP(3)');
+    await pool.query("DELETE FROM law_system_notices WHERE notice_type = 'message_credits' AND dedupe_key LIKE 'credits:empty:%'");
+    expect(await noticeLowCredits(pool, authorization)).toBe(0);
     const [titles] = await pool.query<Array<RowDataPacket & { title: string; who: string }>>("SELECT title, recipient_subject AS who FROM law_system_notices WHERE notice_type = 'message_credits' ORDER BY title");
-    expect(titles.map((row) => [row.who, row.title])).toEqual([['lead-synthetic', 'Os créditos do WhatsApp da unidade acabaram. Os avisos continuam no sino e no e-mail.'], ['lead-synthetic', 'Restam 2 créditos do WhatsApp da unidade.']]);
+    expect(titles.map((row) => [row.who, row.title])).toEqual([['lead-synthetic', 'Restam 2 créditos do WhatsApp da unidade.']]);
   });
 });

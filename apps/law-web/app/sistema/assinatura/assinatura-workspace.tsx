@@ -83,7 +83,7 @@ export function AssinaturaWorkspace() {
           )}
         </section>
       )}
-      <MessageCreditsCard />
+      <MessageCreditsCard portalUrl={summary?.portalUrl ?? null} />
     </PageShell>
   );
 }

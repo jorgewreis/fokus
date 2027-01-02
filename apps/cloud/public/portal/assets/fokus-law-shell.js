@@ -1207,7 +1207,9 @@
       empty.append(element('strong', '', 'Nenhuma assinatura aberta do Fokus Law.'));
       empty.append(element('p', '', 'A contratação inicial pode ser feita pelo portal de assinaturas.'));
       const link = element('a', 'fs-btn fs-btn-primary', 'Ver opções de assinatura'); link.href = '/produtos/fokus-law'; empty.append(link);
-      contentRegion.append(empty); return;
+      // Quem encerrou a assinatura ainda pode devolver uma compra de créditos no prazo.
+      const creditsOnly = element('div');
+      contentRegion.append(empty, creditsOnly); loadLawCredits(creditsOnly); return;
     }
 
     const currentItems = new Map((current.items || []).map((item) => [item.module_code || item.conditions?.catalog_module_code || item.conditions?.module_code || item.family, item]));
@@ -1260,6 +1262,10 @@
       benefitCard.append(benefitCopy, benefitMeta);
       contentRegion.append(benefitCard);
     }
+
+    const creditsRegion = element('div');
+    contentRegion.append(creditsRegion);
+    loadLawCredits(creditsRegion);
 
     const form = element('form', 'law-subscription-builder');
     form.append(element('p', 'law-card-eyebrow', 'GERENCIAR ASSINATURA'));
@@ -1380,6 +1386,144 @@
     if (!entries.length) history.append(element('p', '', 'Ainda não há alterações ou pagamentos registrados.'));
     else { const list = element('ul', 'law-subscription-history-list'); entries.forEach((entry) => { const row = element('li'); row.append(element('span', '', entry.label), element('time', '', formatLawDate(entry.date))); list.append(row); }); history.append(list); }
     contentRegion.append(history);
+  }
+
+  const LAW_CREDIT_STATUS = {
+    aguardando_pagamento: 'Aguardando pagamento', pago: 'Paga', devolvendo: 'Devolução em andamento', devolvido: 'Devolvida', estornado: 'Desfeita no Mercado Pago',
+  };
+  const LAW_CREDIT_RETURN = {
+    pago: 'Pagamento recebido. Os créditos entram no saldo assim que o Mercado Pago confirmar, em geral em poucos minutos.',
+    pendente: 'O pagamento ainda não foi concluído. Os créditos entram no saldo depois da confirmação.',
+    recusado: 'O pagamento não foi aprovado, e nada foi cobrado. Você pode tentar de novo.',
+  };
+
+  // Quem volta do pagamento pelo botão do navegador encontra a página guardada, com o pedido antigo.
+  window.addEventListener('pageshow', (event) => { const region = document.querySelector('#creditos')?.parentElement; if (event.persisted && region) loadLawCredits(region); });
+
+  /** Créditos do WhatsApp: recarga avulsa, pacote mensal e devolução. Com a venda fechada e sem compras, a seção não aparece. */
+  async function loadLawCredits(region, message = '') {
+    const params = new URLSearchParams(window.location.search);
+    const notice = message || LAW_CREDIT_RETURN[params.get('creditos')] || '';
+    if (params.has('creditos')) {
+      params.delete('creditos');
+      window.history.replaceState(window.history.state, '', `${window.location.pathname}${params.size ? `?${params}` : ''}`);
+    }
+    try {
+      const credits = await FokusApi.request('/law/message-credits');
+      if (!region.isConnected) return;
+      const units = credits.units.filter((unit) => (credits.open && unit.active) || unit.orders.length || unit.pack);
+      const asked = window.location.hash === '#creditos';
+      if (!units.length && !asked) { region.replaceChildren(); return; }
+      const section = element('section', 'law-credits'); section.id = 'creditos';
+      section.append(element('p', 'law-card-eyebrow', 'AVISOS PELO WHATSAPP'), element('h3', '', 'Créditos do WhatsApp'));
+      section.append(element('p', 'law-page-lede', 'Cada crédito envia uma mensagem aos servidores que escolheram receber avisos pelo WhatsApp.'));
+      const status = element('p', 'law-subscription-feedback', units.length ? notice : 'A compra de créditos ainda não está disponível para a sua empresa.');
+      status.setAttribute('role', 'status'); status.tabIndex = -1; section.append(status);
+      units.forEach((unit) => section.append(lawCreditUnit(credits, unit, region, status)));
+      const rules = element('ul', 'law-credits-rules');
+      [`A recarga avulsa vale ${credits.top_up_months} meses. Os créditos do pacote mensal valem ${credits.monthly_months} meses, contados de cada fatura paga.`,
+        'O sistema usa primeiro os créditos que vencem antes.',
+        `Em até ${credits.refund_days} dias da compra, você pode devolver os créditos que não usou e receber de volta o valor deles.`].forEach((rule) => rules.append(element('li', '', rule)));
+      if (units.length) section.append(rules);
+      region.replaceChildren(section);
+      // A troca da seção tira o foco do botão usado: ele vai para o aviso, que também é lido.
+      if (notice) { status.scrollIntoView({ block: 'center' }); status.focus({ preventScroll: true }); }
+      else if (asked) section.scrollIntoView();
+    } catch (error) {
+      if (!region.isConnected) return;
+      if (error.status === 403) { region.replaceChildren(); return; }
+      const failure = element('section', 'law-credits');
+      const text = element('p', 'law-subscription-feedback', 'Não foi possível carregar os créditos do WhatsApp.'); text.dataset.state = 'error'; text.setAttribute('role', 'alert');
+      const retry = element('button', 'fs-btn fs-btn-outline-primary', 'Tentar de novo'); retry.type = 'button'; retry.addEventListener('click', () => loadLawCredits(region, notice));
+      failure.append(element('h3', '', 'Créditos do WhatsApp'), text, retry); region.replaceChildren(failure);
+    }
+  }
+
+  function lawCreditUnit(credits, unit, region, status) {
+    const card = element('article', 'law-credits-unit');
+    const top = element('div', 'law-credits-unit-top');
+    const balance = element('p', 'law-credits-balance');
+    balance.append(element('strong', '', unit.balance === null ? '—' : Number(unit.balance).toLocaleString('pt-BR')), element('span', '', unit.balance === null ? 'Saldo indisponível agora' : 'créditos disponíveis'));
+    top.append(element('h4', '', unit.name), balance); card.append(top);
+    const sizeOption = (size, suffix = '') => new Option(`${size.credits.toLocaleString('pt-BR')} créditos · ${formatLawMoney(size.amount)}${suffix}`, String(size.credits));
+    const run = async (buttons, action) => {
+      buttons.forEach((button) => { button.disabled = true; }); delete status.dataset.state; status.textContent = '';
+      try { await action(); } catch (error) {
+        status.dataset.state = 'error'; status.textContent = error.message || 'Não foi possível concluir. Tente de novo.'; status.scrollIntoView({ block: 'center' });
+        buttons.forEach((button) => { button.disabled = false; });
+      }
+    };
+
+    const options = element('div', 'law-credits-options');
+    const selling = credits.open && unit.active;
+    if (selling) {
+      const form = element('form', 'law-credits-option');
+      const field = lawSubscriptionField('Recarga avulsa');
+      const select = element('select', 'fs-form-select'); credits.sizes.forEach((size) => select.append(sizeOption(size))); field.append(select);
+      const buy = element('button', 'fs-btn fs-btn-primary', 'Comprar créditos'); buy.type = 'submit';
+      // O mesmo pedido enquanto a quantidade não muda: um clique repetido abre o mesmo pagamento.
+      let requestId = crypto.randomUUID(); select.addEventListener('change', () => { requestId = crypto.randomUUID(); });
+      form.append(field, element('p', 'law-credits-hint', 'Pagamento único pelo Mercado Pago.'), buy);
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        run([buy], async () => { const result = await FokusApi.request('/law/message-credits/orders', { method: 'POST', body: { unit_id: unit.id, credits: Number(select.value), request_id: requestId } }); window.location.assign(result.checkout_url); });
+      });
+      options.append(form);
+    }
+    if (unit.pack || selling) {
+      const form = element('form', 'law-credits-option');
+      const field = lawSubscriptionField('Pacote mensal');
+      const select = element('select', 'fs-form-select'); select.append(new Option('Sem pacote mensal', ''));
+      if (selling && !credits.monthly_refusal) credits.sizes.forEach((size) => select.append(sizeOption(size, ' por mês')));
+      else if (unit.pack) select.append(sizeOption(unit.pack, ' por mês'));
+      const current = unit.pack ? String(unit.pack.credits) : ''; select.value = current; field.append(select);
+      const hint = element('p', 'law-credits-hint');
+      const save = element('button', 'fs-btn fs-btn-outline-primary', 'Salvar pacote'); save.type = 'submit';
+      const refresh = () => {
+        save.disabled = select.value === current;
+        const size = credits.sizes.find((item) => String(item.credits) === select.value);
+        hint.textContent = select.value === current
+          ? (unit.pack ? 'Somado à fatura da assinatura. Os créditos chegam a cada fatura paga.' : credits.monthly_refusal || 'Some créditos à fatura da assinatura, todos os meses.')
+          : size ? `A próxima fatura terá ${formatLawMoney(size.amount)} a mais que o plano. Os créditos chegam quando ela for paga.` : 'A próxima fatura vem sem o pacote. Os créditos recebidos continuam valendo.';
+      };
+      if (select.options.length === 1) select.disabled = true;
+      select.addEventListener('change', refresh); refresh(); form.append(field, hint, save);
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        run([save], async () => { const result = await FokusApi.request('/law/message-credits/pack', { method: 'PUT', body: { unit_id: unit.id, credits: select.value ? Number(select.value) : null } }); await loadLawCredits(region, result.message); });
+      });
+      options.append(form);
+    }
+    card.append(options);
+
+    if (unit.orders.length) {
+      card.append(element('h5', '', 'Compras'));
+      const list = element('ul', 'law-credits-orders');
+      unit.orders.forEach((order) => {
+        const row = element('li'); const copy = element('div');
+        copy.append(element('strong', '', `${order.credits.toLocaleString('pt-BR')} créditos · ${formatLawMoney(order.amount)}`));
+        const details = [order.kind === 'monthly' ? 'Pacote mensal' : 'Recarga avulsa', formatLawDate(order.paid_at || order.created_at), LAW_CREDIT_STATUS[order.status] || order.status];
+        if (order.status === 'pago') details.push(`vale até ${formatLawDate(order.expires_at)}`);
+        if (order.status === 'devolvido') details.push(`${formatLawMoney(order.refund_amount)} de volta`);
+        copy.append(element('span', '', details.join(' · '))); row.append(copy);
+        if (order.checkout_url) { const resume = element('a', 'fs-btn fs-btn-outline-primary', 'Continuar pagamento'); resume.href = order.checkout_url; row.append(resume); }
+        if (order.refundable) {
+          const open = element('button', 'fs-btn fs-btn-outline-primary', 'Devolver'); open.type = 'button'; open.setAttribute('aria-label', `Devolver a compra de ${order.credits.toLocaleString('pt-BR')} créditos de ${formatLawDate(order.paid_at)}`);
+          const confirm = element('div', 'law-credits-confirm'); confirm.hidden = true;
+          confirm.append(element('p', '', 'Os créditos desta compra que ainda não foram usados saem do saldo, e o valor deles volta pelo Mercado Pago. Não dá para desfazer.'));
+          const yes = element('button', 'fs-btn fs-btn-primary', 'Devolver créditos'); yes.type = 'button';
+          const no = element('button', 'fs-btn fs-btn-outline-primary', 'Manter compra'); no.type = 'button';
+          const actions = element('div', 'law-credits-confirm-actions'); actions.append(yes, no); confirm.append(actions);
+          open.addEventListener('click', () => { confirm.hidden = false; open.hidden = true; no.focus(); });
+          no.addEventListener('click', () => { confirm.hidden = true; open.hidden = false; open.focus(); });
+          yes.addEventListener('click', () => run([yes, no], async () => { const result = await FokusApi.request(`/law/message-credits/orders/${encodeURIComponent(order.id)}/refund`, { method: 'POST' }); await loadLawCredits(region, result.message); }));
+          row.append(open, confirm);
+        }
+        list.append(row);
+      });
+      card.append(list);
+    }
+    return card;
   }
 
   function lawSubscriptionPersonalizations(value) { return Array.isArray(value) ? value : value && typeof value === 'object' ? Object.entries(value).map(([type_code, choice]) => ({ type_code, ...(choice && typeof choice === 'object' ? choice : { value: choice }) })) : []; }

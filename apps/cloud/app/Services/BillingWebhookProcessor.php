@@ -20,6 +20,7 @@ class BillingWebhookProcessor
         private readonly MercadoPagoClient $client,
         private readonly SubscriptionBillingManager $billing,
         private readonly VoucherManager $vouchers,
+        private readonly LawCreditSales $creditSales,
     ) {}
 
     public function process(Request $request): string
@@ -160,7 +161,9 @@ class BillingWebhookProcessor
     {
         $remote = $this->client->getAuthorizedPayment($authorizedId);
         $paymentRemote = is_array($remote['payment'] ?? null) ? $remote['payment'] : $remote;
-        $status = $this->mapPaymentStatus($paymentRemote['status'] ?? $remote['status'] ?? null);
+        $status = self::mapPaymentStatus($paymentRemote['status'] ?? $remote['status'] ?? null);
+        // Créditos do WhatsApp cobrados nesta fatura, inclusive nas que não têm pagamento local à espera.
+        $this->creditSales->applyInvoice($authorizedId, $remote, $status, $requestId);
         $providerPaymentId = isset($paymentRemote['id']) ? (string) $paymentRemote['id'] : null;
         $payment = DB::table('payments')->when($providerPaymentId, fn ($q) => $q->where('provider_payment_id', $providerPaymentId))->when(! $providerPaymentId, fn ($q) => $q->where('provider_authorized_payment_id', $authorizedId))->first();
         if (! $payment) {
@@ -186,7 +189,14 @@ class BillingWebhookProcessor
     private function processPayment(string $providerId, ?string $requestId = null): void
     {
         $remote = $this->client->getPayment($providerId);
-        $status = $this->mapPaymentStatus($remote['status'] ?? null);
+        $status = self::mapPaymentStatus($remote['status'] ?? null);
+        if (LawCreditSales::isOrder($remote['external_reference'] ?? null)) {
+            // Recarga de créditos: não mexe na assinatura nem nos pagamentos dela.
+            $this->creditSales->applyPayment($remote['external_reference'], $remote, $status, $requestId);
+
+            return;
+        }
+        $this->creditSales->reverseInvoice($remote, $requestId);
         $payment = DB::table('payments')->where('provider_payment_id', (string) $providerId)->first();
         if (! $payment && ! empty($remote['external_reference'])) {
             $payment = DB::table('payments')->where('id', $remote['external_reference'])->first();
@@ -207,7 +217,7 @@ class BillingWebhookProcessor
         }
     }
 
-    private function mapPaymentStatus(?string $status): string
+    public static function mapPaymentStatus(?string $status): string
     {
         return match ($status) {
             'approved' => 'aprovado',

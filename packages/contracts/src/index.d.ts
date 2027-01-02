@@ -2205,9 +2205,11 @@ export interface LawMessageCredits {
   balance: number;
   /** Tudo o que a unidade já recebeu; zero quando nunca teve crédito. */
   granted: number;
+  /** O primeiro dia em que algum crédito vence, e quantos vencem nele. */
+  nextExpiry: { day: string; amount: number } | null;
   usedLast30Days: number;
-  /** Últimos 90 dias, do mais recente ao mais antigo: cada concessão e o total de mensagens de cada dia. */
-  entries: Array<{ day: string; kind: 'courtesy' | 'use'; amount: number }>;
+  /** Últimos 90 dias, do mais recente ao mais antigo: o que entrou, venceu ou foi devolvido e o total de mensagens de cada dia. */
+  entries: Array<{ day: string; kind: 'courtesy' | 'top_up' | 'monthly' | 'use' | 'expired' | 'refund'; amount: number }>;
 }
 export declare const lawMessageCreditsSchema: Record<string, unknown>;
 

@@ -30,6 +30,9 @@ async function inTransaction<T>(pool: Pool, work: (connection: PoolConnection) =
   });
 }
 
+/** O crédito vencido continua registrado, mas não vale mais. */
+export const LIVE_CREDIT_SQL = '(expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP(3))';
+
 /** Sem conferência positiva do modelo de mensagem neste prazo, o envio para: uma falha de consulta não pode virar cobrança de outra categoria. */
 const APPROVAL_HOURS = 24;
 /** O modelo está aprovado na Meta e o envio não está suspenso (whatsapp.ts). */
@@ -46,13 +49,13 @@ export async function canSendNow(pool: Pick<Pool, 'execute'>, member: Unit & { i
   const unit = [member.organizationId, member.unitId];
   const [rows] = await pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_whatsapp_settings AS st
     WHERE st.organization_id = ? AND st.unit_id = ? AND st.enabled = TRUE AND ${WHATSAPP_READY_SQL}
-      AND EXISTS (SELECT 1 FROM law_message_credit_grants AS g WHERE g.organization_id = st.organization_id AND g.unit_id = st.unit_id AND g.remaining > 0)
+      AND EXISTS (SELECT 1 FROM law_message_credit_grants AS g WHERE g.organization_id = st.organization_id AND g.unit_id = st.unit_id AND g.remaining > 0 AND ${LIVE_CREDIT_SQL})
       AND st.daily_limit > ? + (SELECT COUNT(*) FROM law_message_deliveries AS d WHERE d.organization_id = ? AND d.unit_id = ? AND d.issuer = ? AND d.subject = ? AND d.channel = ?
         AND d.notification_key NOT LIKE 'notice-digest:%' AND (d.status IN ('queued', 'sent') OR d.failure_code = '${UNCERTAIN}') AND d.created_at > CURRENT_TIMESTAMP(3) - INTERVAL 24 HOUR)`, [...unit, reserved, ...unit, member.issuer, member.subject, adapter.channel]);
   return rows.length > 0;
 }
 
-/** Debita um crédito, da concessão mais antiga. A nova tentativa de uma entrega já debitada usa o mesmo crédito. */
+/** Debita um crédito, do que vence primeiro; os que não vencem ficam por último. A nova tentativa de uma entrega já debitada usa o mesmo crédito. */
 async function spend(pool: Pool, unit: Unit, channel: MessageChannel, deliveryId: string): Promise<boolean> {
   const scope = [unit.organizationId, unit.unitId];
   return inTransaction(pool, async (connection) => {
@@ -60,7 +63,7 @@ async function spend(pool: Pool, unit: Unit, channel: MessageChannel, deliveryId
       WHERE organization_id = ? AND unit_id = ? AND delivery_id = ? AND refunded_at IS NULL LIMIT 1`, [...scope, deliveryId]);
     if (open.length) return true;
     const [grants] = await connection.execute<Array<RowDataPacket & { grantId: string }>>(`SELECT grant_id AS grantId FROM law_message_credit_grants
-      WHERE organization_id = ? AND unit_id = ? AND remaining > 0 ORDER BY granted_at, grant_id LIMIT 1 FOR UPDATE`, scope);
+      WHERE organization_id = ? AND unit_id = ? AND remaining > 0 AND ${LIVE_CREDIT_SQL} ORDER BY expires_at IS NULL, expires_at, granted_at, grant_id LIMIT 1 FOR UPDATE`, scope);
     const grant = grants[0];
     if (!grant) return false;
     await connection.execute('UPDATE law_message_credit_grants SET remaining = remaining - 1 WHERE organization_id = ? AND unit_id = ? AND grant_id = ?', [...scope, grant.grantId]);
@@ -120,20 +123,25 @@ const HOUR_MS = 3_600_000;
 type Totals = { balance: number; granted: number };
 async function totals(pool: Pick<Pool, 'execute'>, unit: Unit): Promise<Totals> {
   const [rows] = await pool.execute<Array<RowDataPacket & { balance: string | null; granted: string | null }>>(
-    'SELECT SUM(remaining) AS balance, SUM(granted) AS granted FROM law_message_credit_grants WHERE organization_id = ? AND unit_id = ?', [unit.organizationId, unit.unitId]);
+    `SELECT SUM(IF(${LIVE_CREDIT_SQL}, remaining, 0)) AS balance, SUM(granted) AS granted FROM law_message_credit_grants WHERE organization_id = ? AND unit_id = ?`, [unit.organizationId, unit.unitId]);
   return { balance: Number(rows[0]?.balance ?? 0), granted: Number(rows[0]?.granted ?? 0) };
 }
 
-/** Saldo e extrato dos últimos 90 dias: cada concessão e, por dia da unidade, quantas mensagens saíram. Nunca por pessoa. */
+/** Saldo, próximo vencimento e extrato dos últimos 90 dias: o que entrou, venceu ou foi devolvido e, por dia da unidade, quantas mensagens saíram. Nunca por pessoa. */
 export async function readMessageCredits(pool: Pool, unit: Unit, zone: string, now = new Date()): Promise<Omit<LawMessageCredits, 'sending'>> {
   const today = zonedDay(now, zone);
   const since = zonedDayStart(addCivilDays(today, 1 - STATEMENT_DAYS), zone);
-  const [sums, [grants], [hours]] = await Promise.all([
+  const scope = [unit.organizationId, unit.unitId];
+  const [sums, [grants], [hours], [expiring]] = await Promise.all([
     totals(pool, unit),
-    pool.execute<Array<RowDataPacket & { amount: number; origin: 'courtesy'; grantedAt: Date }>>(`SELECT granted AS amount, origin, granted_at AS grantedAt FROM law_message_credit_grants
-      WHERE organization_id = ? AND unit_id = ? AND granted_at >= ?`, [unit.organizationId, unit.unitId, since]),
+    pool.execute<Array<RowDataPacket & { amount: number; kind: LawMessageCredits['entries'][number]['kind']; at: Date }>>(`SELECT granted AS amount, origin AS kind, granted_at AS at FROM law_message_credit_grants
+      WHERE organization_id = ? AND unit_id = ? AND granted_at >= ?
+      UNION ALL SELECT remaining, 'expired', expires_at FROM law_message_credit_grants WHERE organization_id = ? AND unit_id = ? AND remaining > 0 AND expires_at >= ? AND expires_at <= CURRENT_TIMESTAMP(3)
+      UNION ALL SELECT revoked, 'refund', revoked_at FROM law_message_credit_grants WHERE organization_id = ? AND unit_id = ? AND revoked > 0 AND revoked_at >= ?`, [...scope, since, ...scope, since, ...scope, since]),
     pool.execute<Array<RowDataPacket & { hour: string; amount: number }>>(`SELECT FLOOR(UNIX_TIMESTAMP(used_at) / 3600) AS hour, COUNT(*) AS amount FROM law_message_credit_uses
-      WHERE organization_id = ? AND unit_id = ? AND used_at >= ? AND refunded_at IS NULL GROUP BY hour`, [unit.organizationId, unit.unitId, since]),
+      WHERE organization_id = ? AND unit_id = ? AND used_at >= ? AND refunded_at IS NULL GROUP BY hour`, [...scope, since]),
+    pool.execute<Array<RowDataPacket & { amount: number; at: Date }>>(`SELECT remaining AS amount, expires_at AS at FROM law_message_credit_grants
+      WHERE organization_id = ? AND unit_id = ? AND remaining > 0 AND expires_at > CURRENT_TIMESTAMP(3) ORDER BY expires_at`, scope),
   ]);
   const used = new Map<string, number>();
   for (const row of hours) {
@@ -142,23 +150,27 @@ export async function readMessageCredits(pool: Pool, unit: Unit, zone: string, n
   }
   const last30 = addCivilDays(today, -29);
   const entries = [
-    ...grants.map((row) => ({ day: zonedDay(row.grantedAt, zone), kind: row.origin, amount: Number(row.amount) })),
+    ...grants.map((row) => ({ day: zonedDay(row.at, zone), kind: row.kind, amount: Number(row.amount) })),
     ...[...used].map(([day, amount]) => ({ day, kind: 'use' as const, amount })),
   ].sort((a, b) => b.day.localeCompare(a.day) || a.kind.localeCompare(b.kind));
-  return { ...sums, usedLast30Days: [...used].reduce((total, [day, amount]) => total + (day >= last30 ? amount : 0), 0), entries };
+  const next = expiring[0] ? zonedDay(expiring[0].at, zone) : null;
+  const nextExpiry = next === null ? null : { day: next, amount: expiring.reduce((total, row) => total + (zonedDay(row.at, zone) === next ? Number(row.amount) : 0), 0) };
+  return { ...sums, nextExpiry, usedLast30Days: [...used].reduce((total, [day, amount]) => total + (day >= last30 ? amount : 0), 0), entries };
 }
 
 /** Caminho lógico assinado, igual nos dois lados mesmo quando um proxy acrescenta prefixo à URL. */
 export const MESSAGE_CREDITS_PATH = '/internal/message-credits';
 /** O conteúdo viaja em base64 e é assinado como veio, como o do resumo da unidade. */
 export type MessageCreditsEnvelope = { issuer: string; unit: string; payload: string };
-type Grant = { id: string; amount: number; origin: 'courtesy'; grantedAt: Date };
+type Grant = { id: string; amount: number; origin: 'courtesy' | 'top_up' | 'monthly'; grantedAt: Date; expiresAt: Date | null };
 
 const UNIT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}\/[a-z0-9][a-z0-9-]{0,63}$/;
 const GRANT_ID_PATTERN = /^LMC-[0-9A-HJKMNP-TV-Z]{26}$/;
 export const MAX_GRANTS_PER_REQUEST = 50;
 /** Trava contra erro de digitação ou defeito no Cloud; o limite de cada cortesia é bem menor e fica lá. */
 const MAX_GRANT = 100_000;
+/** O último instante que uma coluna TIMESTAMP guarda. */
+const MAX_TIMESTAMP = 2_147_483_647_000;
 
 export function messageCreditsSignature(secret: string, timestamp: string, nonce: string, envelope: MessageCreditsEnvelope): string {
   return createHmac('sha256', secret).update([timestamp, nonce, 'POST', MESSAGE_CREDITS_PATH, envelope.issuer, envelope.unit, envelope.payload].join('\n')).digest('hex');
@@ -179,24 +191,39 @@ function parseEnvelope(body: unknown, expectedIssuer: string): MessageCreditsEnv
   return { issuer: expectedIssuer, unit, payload };
 }
 
-function parseGrants(payload: string): Grant[] | null {
+/** Concessões novas e, por identificador, compras devolvidas. A comprada sempre tem vencimento; a cortesia, nunca. */
+function parsePayload(payload: string): { grants: Grant[]; revocations: string[] } | null {
   let raw: unknown;
   try { raw = JSON.parse(Buffer.from(payload, 'base64').toString('utf8')); } catch { return null; }
-  const list = (raw as { grants?: unknown } | null)?.grants;
-  if (!Array.isArray(list) || list.length > MAX_GRANTS_PER_REQUEST) return null;
+  const { grants: list, revocations = [] } = (raw ?? {}) as { grants?: unknown; revocations?: unknown };
+  if (!Array.isArray(list) || list.length > MAX_GRANTS_PER_REQUEST || !Array.isArray(revocations) || revocations.length > MAX_GRANTS_PER_REQUEST
+    || !revocations.every((id) => typeof id === 'string' && GRANT_ID_PATTERN.test(id))) return null;
   const grants: Grant[] = [];
   for (const item of list as unknown[]) {
-    const { id, amount, origin, granted_at: grantedAt } = (item ?? {}) as Record<string, unknown>;
+    const { id, amount, origin, granted_at: grantedAt, expires_at: expiresAt } = (item ?? {}) as Record<string, unknown>;
     if (typeof id !== 'string' || !GRANT_ID_PATTERN.test(id) || !Number.isSafeInteger(amount) || (amount as number) < 1 || (amount as number) > MAX_GRANT
-      || origin !== 'courtesy' || !Number.isSafeInteger(grantedAt) || (grantedAt as number) <= 0) return null;
-    grants.push({ id, amount: amount as number, origin, grantedAt: new Date(grantedAt as number) });
+      || (origin !== 'courtesy' && origin !== 'top_up' && origin !== 'monthly') || !Number.isSafeInteger(grantedAt) || (grantedAt as number) <= 0
+      || (origin === 'courtesy' ? expiresAt !== undefined : !Number.isSafeInteger(expiresAt) || (expiresAt as number) <= (grantedAt as number) || (expiresAt as number) > MAX_TIMESTAMP)) return null;
+    grants.push({ id, amount: amount as number, origin, grantedAt: new Date(grantedAt as number), expiresAt: expiresAt === undefined ? null : new Date(expiresAt as number) });
   }
-  return grants;
+  return { grants, revocations: revocations as string[] };
+}
+
+/** Retira o que restou de uma compra devolvida e diz quanto era. Repetida, devolve a mesma resposta. Nulo: a unidade não tem essa concessão. */
+async function revoke(pool: Pool, unit: Unit, grantId: string): Promise<number | null> {
+  const scope = [unit.organizationId, unit.unitId, grantId];
+  return inTransaction(pool, async (connection) => {
+    const [rows] = await connection.execute<Array<RowDataPacket & { remaining: number; revoked: number | null }>>('SELECT remaining, revoked FROM law_message_credit_grants WHERE organization_id = ? AND unit_id = ? AND grant_id = ? FOR UPDATE', scope);
+    if (!rows[0]) return null;
+    if (rows[0].revoked !== null) return Number(rows[0].revoked);
+    await connection.execute('UPDATE law_message_credit_grants SET revoked = remaining, remaining = 0, revoked_at = CURRENT_TIMESTAMP(3) WHERE organization_id = ? AND unit_id = ? AND grant_id = ?', scope);
+    return Number(rows[0].remaining);
+  });
 }
 
 /**
- * Endpoint interno chamado pelo Fokus Cloud: recebe as concessões que o Law ainda não confirmou e devolve o saldo. O identificador vem do Cloud:
- * repetir o envio não soma de novo. Lista vazia só consulta. Nenhum dado de processo ou de pessoa passa por aqui.
+ * Endpoint interno chamado pelo Fokus Cloud: recebe as concessões e as devoluções que o Law ainda não confirmou e devolve o saldo. O identificador
+ * vem do Cloud: repetir o envio não soma nem retira de novo. Listas vazias só consultam. Nenhum dado de processo ou de pessoa passa por aqui.
  */
 export function registerMessageCreditIngestRoute(app: FastifyInstance, pool: Pool, options: { secret: string; issuer: string; now?: () => number; nonces?: InternalNonceRegistry }): void {
   const now = options.now ?? Date.now;
@@ -210,16 +237,21 @@ export function registerMessageCreditIngestRoute(app: FastifyInstance, pool: Poo
       return reply.code(401).send({ error: 'invalid_message_credits' });
     }
     if (!await nonces.claim(nonce, Number(timestamp) + PROJECTION_MAX_SKEW_MS)) return reply.code(409).send({ error: 'replayed_message_credits' });
-    const grants = parseGrants(envelope.payload);
-    if (!grants) return reply.code(422).send({ error: 'invalid_message_credits_payload' });
+    const parsed = parsePayload(envelope.payload);
+    if (!parsed) return reply.code(422).send({ error: 'invalid_message_credits_payload' });
     const [organizationId, unitId] = envelope.unit.split('/') as [string, string];
     const [units] = await pool.execute<RowDataPacket[]>('SELECT 1 FROM law_units WHERE organization_id = ? AND unit_id = ?', [organizationId, unitId]);
     if (!units.length) return reply.code(422).send({ error: 'unit_not_found' });
-    for (const grant of grants) {
-      await pool.execute(`INSERT INTO law_message_credit_grants (grant_id, organization_id, unit_id, origin, granted, remaining, granted_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE grant_id = law_message_credit_grants.grant_id`, [grant.id, organizationId, unitId, grant.origin, grant.amount, grant.amount, grant.grantedAt]);
+    for (const grant of parsed.grants) {
+      await pool.execute(`INSERT INTO law_message_credit_grants (grant_id, organization_id, unit_id, origin, granted, remaining, granted_at, expires_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE grant_id = law_message_credit_grants.grant_id`, [grant.id, organizationId, unitId, grant.origin, grant.amount, grant.amount, grant.grantedAt, grant.expiresAt]);
     }
-    return reply.header('Cache-Control', 'no-store').code(200).send(await totals(pool, { organizationId, unitId }));
+    const revoked: Record<string, number> = {};
+    for (const id of parsed.revocations) {
+      const credits = await revoke(pool, { organizationId, unitId }, id);
+      if (credits !== null) revoked[id] = credits;
+    }
+    return reply.header('Cache-Control', 'no-store').code(200).send({ ...await totals(pool, { organizationId, unitId }), revoked });
   });
 }
 

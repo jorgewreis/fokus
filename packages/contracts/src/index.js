@@ -2912,11 +2912,12 @@ export const lawWhatsAppSchema = {
 
 /** Saldo e extrato dos créditos pré-pagos do WhatsApp na unidade (Jorge, 01/01/2027). Um crédito vale uma mensagem. */
 export const lawMessageCreditsSchema = {
-  type: 'object', additionalProperties: false, required: ['sending', 'balance', 'granted', 'usedLast30Days', 'entries'],
+  type: 'object', additionalProperties: false, required: ['sending', 'balance', 'granted', 'nextExpiry', 'usedLast30Days', 'entries'],
   properties: {
     sending: { type: 'boolean' }, balance: { type: 'integer', minimum: 0 }, granted: { type: 'integer', minimum: 0 }, usedLast30Days: { type: 'integer', minimum: 0 },
+    nextExpiry: { type: ['object', 'null'], additionalProperties: false, required: ['day', 'amount'], properties: { day: { type: 'string', format: 'date' }, amount: { type: 'integer', minimum: 1 } } },
     entries: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['day', 'kind', 'amount'], properties: {
-      day: { type: 'string', format: 'date' }, kind: { type: 'string', enum: ['courtesy', 'use'] }, amount: { type: 'integer', minimum: 1 } } } },
+      day: { type: 'string', format: 'date' }, kind: { type: 'string', enum: ['courtesy', 'top_up', 'monthly', 'use', 'expired', 'refund'] }, amount: { type: 'integer', minimum: 1 } } } },
   },
 };
 

@@ -394,6 +394,30 @@
 .law-subscription-history-list li::before { position: absolute; top: 7px; left: -27px; width: 9px; height: 9px; border: 2px solid #fff; border-radius: 50%; background: var(--law-shell-purple); box-shadow: 0 0 0 1px #bda9d0; content: ""; }
 .law-subscription-history-list time { color: var(--law-shell-muted); white-space: nowrap; }
 .law-contact-form { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; margin: 18px 0; padding: 18px; border: 1px solid var(--fs-color-border, #e5dfeb); border-radius: 10px; background: #fff; }
+.law-credits { margin-top: 20px; padding: 28px; border: 1px solid var(--law-shell-line); border-radius: 18px; background: #fff; box-shadow: 0 10px 35px rgba(43, 23, 61, .045); scroll-margin-top: 90px; }
+.law-credits > h3 { margin: 0 0 6px; color: var(--law-shell-panel); font-size: 22px; font-weight: 600; letter-spacing: -.025em; }
+.law-credits > .law-page-lede { margin: 0; }
+.law-credits .law-subscription-feedback:empty { min-height: 0; margin: 0; }
+.law-credits-unit { margin-top: 20px; padding: 21px; border: 1px solid #e7e0eb; border-radius: 13px; }
+.law-credits-unit-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; }
+.law-credits-unit h4 { margin: 0; color: var(--law-shell-panel); font-size: 16px; font-weight: 600; }
+.law-credits-unit h5 { margin: 24px 0 4px; color: #554a5c; font-size: 12px; font-weight: 700; }
+.law-credits-balance { display: flex; align-items: baseline; gap: 7px; margin: 0; color: var(--law-shell-muted); font-size: 12px; }
+.law-credits-balance strong { color: var(--law-shell-panel); font-size: 24px; font-weight: 600; }
+.law-credits-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 14px; margin-top: 16px; }
+.law-credits-option { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 16px; border-radius: 11px; background: #faf8fb; }
+.law-credits-option .fs-btn { align-self: flex-start; margin-top: auto; }
+.law-credits-hint { margin: 0; color: var(--law-shell-muted); font-size: 12px; line-height: 1.45; }
+.law-credits-orders { margin: 0; padding: 0; list-style: none; }
+.law-credits-orders li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 13px 0; border-top: 1px solid #eee9f1; }
+.law-credits-orders li:first-child { border-top: 0; }
+.law-credits-orders li > div:first-child { display: grid; flex: 1 1 220px; gap: 3px; min-width: 0; font-size: 13px; }
+.law-credits-orders li > div:first-child span { color: var(--law-shell-muted); font-size: 12px; }
+.law-credits-confirm { flex: 1 1 100%; padding: 14px 16px; border: 1px solid #e7d5bc; border-radius: 11px; background: #fffaf3; }
+.law-credits-confirm[hidden] { display: none; }
+.law-credits-confirm p { margin: 0 0 12px; color: #5f4d3b; font-size: 13px; line-height: 1.45; }
+.law-credits-confirm-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.law-credits-rules { display: grid; gap: 5px; margin: 20px 0 0; padding-left: 18px; color: var(--law-shell-muted); font-size: 12px; line-height: 1.5; }
 .law-contact-form .law-subscription-field { width: min(100%, 260px); }
 .law-contact-form .fs-btn { min-height: 40px; }
 .law-contact-list { display: grid; gap: 9px; }
@@ -718,7 +742,7 @@ button.law-record-detail-case-link:not(.fs-form-select):not(.fs-dropdown-item):n
   .law-company-card-address .law-company-detail-address_street, .law-company-card-address .law-company-detail-address_complement { grid-column: auto; }
   .law-company-detail-legal_name, .law-company-detail-display_name, .law-company-detail-contact_email, .law-company-detail-website { grid-column: auto; }
   .law-company-card-symbol { width: 36px; height: 36px; flex-basis: 36px; }
-  .law-subscription-overview, .law-subscription-builder, .law-subscription-history, .law-subscription-pending { padding: 20px 17px; }
+  .law-subscription-overview, .law-subscription-builder, .law-subscription-history, .law-subscription-pending, .law-credits { padding: 20px 17px; }
   .law-voucher-card { align-items: stretch; flex-direction: column; gap: 15px; padding: 20px 17px; }
   .law-voucher-meta { min-width: 0; padding: 12px 0 0; border-top: 1px solid #cfddcf; border-left: 0; }
   .law-subscription-facts { grid-template-columns: minmax(0, 1fr); }

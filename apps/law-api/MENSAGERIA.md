@@ -44,11 +44,28 @@ A relação aprovada também sai por este e-mail, com o PDF anexado, quando a li
 
 ## Créditos pré-pagos do WhatsApp (Jorge, 01/01/2027)
 
-Um crédito vale uma mensagem. O Fokus Cloud concede (hoje, só cortesia da equipe, pela ficha da empresa) e o Law guarda o saldo de cada unidade (`message-credits.ts`, migração 126). Não há venda nem preço nesta etapa.
+Um crédito vale uma mensagem. O Fokus Cloud concede a cortesia da equipe, pela ficha da empresa, e vende ao responsável pela assinatura, no portal. O Law guarda o saldo de cada unidade (`message-credits.ts`, migrações 126 e 128).
 
 - **Concessão:** `POST /internal/message-credits`, com a assinatura das demais rotas internas. O identificador vem do Cloud: repetir o envio não soma de novo. Lista vazia só consulta o saldo.
-- **Débito:** `sendWithCredit` debita um crédito da concessão mais antiga antes de enviar e o devolve se o envio falhar. A nova tentativa de uma entrega já debitada usa o mesmo crédito. O saldo é conferido antes de cada entrega ser reservada: sem ele, o aviso é pulado, sem falha nem tentativa gasta, e o sino e o e-mail continuam. De hora em hora, `message-credit-refunds` devolve o crédito de entrega que falhou sem devolução ou ficou pelo meio. E-mail, Telegram e o modo simulado não gastam crédito.
-- **Consulta:** `GET /unit/message-credits` (`subscription.read`) traz o saldo e o extrato de 90 dias, por dia e nunca por pessoa. O cartão aparece em Sistema, Assinatura, só para a unidade que já recebeu crédito.
+- **Débito:** `sendWithCredit` debita, antes de enviar, um crédito do que vence primeiro (a cortesia não vence e fica por último) e o devolve se o envio falhar. A nova tentativa de uma entrega já debitada usa o mesmo crédito. O saldo é conferido antes de cada entrega ser reservada: sem ele, o aviso é pulado, sem falha nem tentativa gasta, e o sino e o e-mail continuam. De hora em hora, `message-credit-refunds` devolve o crédito de entrega que falhou sem devolução ou ficou pelo meio. E-mail, Telegram e o modo simulado não gastam crédito.
+- **Consulta:** `GET /unit/message-credits` (`subscription.read`) traz o saldo e o extrato de 90 dias, por dia e nunca por pessoa. O cartão aparece em Sistema, Assinatura, para a unidade que já recebeu crédito ou, com o envio ligado, para todas, com o atalho de compra.
+
+### Venda no portal (Jorge, 02/01/2027)
+
+| Regra | Valor |
+| --- | --- |
+| Preço | R$ 0,10 por crédito, em 200, 500 ou 1.000 |
+| Recarga avulsa | pagamento único no Mercado Pago; vale 12 meses |
+| Pacote mensal | somado à fatura da assinatura mensal; os créditos chegam a cada fatura paga e valem 3 meses. Indisponível na assinatura anual ou sem cobrança |
+| Devolução | até 7 dias da compra, só dos créditos não usados |
+| Quem compra | o administrador da empresa |
+
+- **Abertura:** `LAW_CREDIT_SALES`, no servidor do Cloud. Sem valor, a venda fica aberta fora da produção e fechada nela. Antes de abrir na produção: o Law com a migração 128 publicado, o envio pelo WhatsApp funcionando e as regras de validade e de devolução nos Termos de Uso, com conferência jurídica.
+- **Pagamento:** os pedidos ficam em tabela própria (`law_message_credit_orders`), e o pagamento de uma recarga nunca muda a assinatura. O valor pago é conferido com o do pedido. O segundo pagamento do mesmo pedido é devolvido inteiro. Aviso perdido do Mercado Pago é recuperado por consulta: a recarga, pela rotina `law:send-message-credits`; a fatura, uma vez por dia, por `fokus:reconcile-mercado-pago`.
+- **Devolução:** o Law retira os créditos que restam e informa quantos eram. Só então o valor volta. A compra contestada ou devolvida direto no Mercado Pago também tira do saldo o que restava. A reclamação em aberto não tira nada. Se uma compra desfeita voltar a constar como paga, o registro crítico avisa, e a equipe repõe os créditos por cortesia.
+- **Valor da fatura:** plano e pacotes vão sempre juntos. A mudança de plano refaz o valor depois de aplicada, e a revisão diária corrige o que estiver diferente no Mercado Pago. Fatura paga que não cobre o plano e os pacotes não traz créditos e abre uma divergência na conciliação. Unidade inativada e mudança para a cobrança anual encerram o pacote.
+- **Retorno de versão:** a versão anterior do Cloud não conhece os pacotes, e o Mercado Pago continuaria a cobrá-los. Antes de voltar, feche a venda e encerre os pacotes em vigor. Nunca desfaça a migração com compras registradas.
+- **Limite conhecido:** os relatórios financeiros do Backoffice ainda não somam a venda de créditos.
 
 A falha que a Meta informa depois do envio também devolve o crédito (seção seguinte).
 
