@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\PlatformAdmin;
+use App\Models\PlatformRole;
 use App\Models\User;
 use App\Services\LawCreditSales;
 use App\Services\PrefixedUlid;
@@ -388,6 +390,29 @@ class LawCreditSaleTest extends TestCase
         $this->assertContains('pay-dobro', array_column($this->refunds, 'payment'));
     }
 
+    public function test_the_backoffice_sees_the_purchases_only_with_the_payments_permission(): void
+    {
+        $order = $this->paidOrder(500, 50);
+        $this->use($order, 120);
+        $this->refund($order)->assertOk();
+        $this->paidOrder(200, 20);
+        $this->pack(1000)->assertOk();
+        $this->buy(200)->assertCreated();
+        $url = "/api/backoffice/companies/{$this->companyId}/law-units/{$this->unitId}/message-credits";
+
+        $this->actingAs($this->platformAdmin('superadministrador'), 'platform');
+        $response = $this->getJson($url)->assertOk()->assertJsonPath('balance', 200)->assertJsonPath('sales.pack.credits', 1000)->assertJsonPath('sales.pack.confirmed', true)
+            ->assertJsonPath('sales.received', 70)->assertJsonPath('sales.refunded', 38)->assertJsonPath('sales.orders.*.status', [LawCreditSales::WAITING, LawCreditSales::PAID, LawCreditSales::REFUNDED])
+            ->assertJsonPath('sales.orders.2.revoked_credits', 380);
+        // O link de pagamento é do cliente.
+        $this->assertStringNotContainsString('pay.test', $response->getContent());
+
+        $viewer = $this->platformAdmin('administrador_comercial');
+        $viewer->role->permissions()->detach(DB::table('platform_permissions')->where('code', 'platform.payments.view')->value('id'));
+        $this->actingAs($viewer, 'platform');
+        $this->getJson($url)->assertOk()->assertJsonPath('sales', null)->assertJsonPath('balance', 200);
+    }
+
     public function test_only_the_company_administrator_buys_and_only_while_sales_are_open(): void
     {
         $foreign = $this->unit($this->company('Outra Empresa'), 'Vara de outra empresa', 'vara-2');
@@ -555,6 +580,14 @@ class LawCreditSaleTest extends TestCase
     private function sent(string $path)
     {
         return Http::recorded()->map(fn (array $pair): Request => $pair[0])->filter(fn (Request $request): bool => str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), $path))->values();
+    }
+
+    private function platformAdmin(string $role): PlatformAdmin
+    {
+        return PlatformAdmin::create([
+            'id' => PrefixedUlid::make('PAD'), 'name' => 'Equipe Sintética', 'email' => strtolower(PrefixedUlid::make('PAD')).'@example.test',
+            'password' => Hash::make('senha-interna-123'), 'status' => 'ativo', 'platform_role_id' => PlatformRole::where('code', $role)->value('id'), 'email_verified_at' => now(),
+        ]);
     }
 
     private function user(string $cpf, string $email): User
