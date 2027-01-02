@@ -9,13 +9,15 @@ import { lawQuery, lawQueryKey } from '../../../lib/law-query';
 import { BELL_PATH, CHANNEL_LABELS, FREQUENCY_LABELS, nextFrequency, NOTICE_GROUPS } from '../../notice-bell-model';
 import { EmailContactCard } from './email-contact-card';
 import { CHANNELS_PATH } from './paths';
+import { WhatsAppCards } from './whatsapp-cards';
+import '../sistema.css';
 import './notificacoes.css';
 
 const PREFERENCES_PATH = '/me/notice-preferences';
 
 /** Por que um canal ainda não recebe avisos. Os estados `ready` e `failed` não bloqueiam. */
 const BLOCKED: Readonly<Partial<Record<LawMessageChannelState['state'], { cell: string; why: string }>>> = {
-  not_configured: { cell: 'Indisponível', why: 'o envio por este canal ainda não existe no Law' },
+  not_configured: { cell: 'Indisponível', why: 'o envio por este canal ainda não está ligado' },
   no_contact: { cell: 'Sem contato', why: 'não há contato seu cadastrado' },
   unverified: { cell: 'Sem contato', why: 'seu contato ainda não foi verificado' },
   disabled: { cell: 'Sem contato', why: 'seu contato está desligado' },
@@ -76,6 +78,7 @@ export function NotificacoesWorkspace() {
       {preferences.data && channels.data && (
         <>
           <EmailContactCard />
+          <WhatsAppCards />
           <table className="notice-grid law-glass">
             <caption className="visually-hidden">Como receber cada tipo de aviso fora do sistema</caption>
             <thead><tr><th scope="col">Aviso</th>{LAW_NOTICE_CHANNELS.map((channel) => <th key={channel} scope="col">{blockOf(channel) && <Icon name="lock" size={13} />} {CHANNEL_LABELS[channel]}</th>)}</tr></thead>

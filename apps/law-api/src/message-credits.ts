@@ -3,7 +3,7 @@ import type { TenantContext } from '@fokus/auth';
 import { lawMessageCreditsSchema, type LawMessageCredits } from '@fokus/contracts';
 import type { FastifyInstance } from 'fastify';
 import type { Pool, PoolConnection, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
-import { ChannelError, deliversNotices, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
+import { ChannelError, UNCERTAIN, deliversNotices, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
 import { retryingDeadlock } from './deadlock-retry.js';
 import { INTERNAL_NONCE_PATTERN, mysqlInternalNonceRegistry, type InternalNonceRegistry } from './internal-request-nonce.js';
 import { lawContext } from './permission-gate.js';
@@ -30,15 +30,25 @@ async function inTransaction<T>(pool: Pool, work: (connection: PoolConnection) =
   });
 }
 
+/** Sem conferência positiva do modelo de mensagem neste prazo, o envio para: uma falha de consulta não pode virar cobrança de outra categoria. */
+const APPROVAL_HOURS = 24;
+/** O modelo está aprovado na Meta e o envio não está suspenso (whatsapp.ts). */
+export const WHATSAPP_READY_SQL = `EXISTS (SELECT 1 FROM law_whatsapp_state WHERE state_id = 1 AND paused_at IS NULL AND approved_at > CURRENT_TIMESTAMP(3) - INTERVAL ${APPROVAL_HOURS} HOUR)`;
+
 /**
- * O canal pode mandar um aviso agora: aceita aviso iniciado pelo sistema e, se for pago, a unidade tem saldo. Perguntado antes de reservar cada
- * entrega, para a falta de saldo não virar falha nem gastar tentativa. A simulação não gasta crédito.
+ * O canal pode mandar um aviso a esta pessoa agora. O pago exige o canal ligado na unidade, saldo, modelo aprovado e menos mensagens nas últimas
+ * 24 horas do que o limite por pessoa. O resumo diário não conta no limite nem o dispensa: `reserved` guarda o lugar dele. Perguntado antes de reservar cada entrega, para a recusa não virar falha nem gastar
+ * tentativa. A simulação não gasta crédito.
  */
-export async function canSendNow(pool: Pick<Pool, 'execute'>, unit: Unit, adapter: ChannelAdapter): Promise<boolean> {
+export async function canSendNow(pool: Pick<Pool, 'execute'>, member: Unit & { issuer: string; subject: string }, adapter: ChannelAdapter, reserved = 0): Promise<boolean> {
   if (adapter.noticeReady === false) return false;
   if (adapter.simulated || !PAID_CHANNELS.has(adapter.channel)) return true;
-  const [rows] = await pool.execute<RowDataPacket[]>('SELECT 1 FROM law_message_credit_grants WHERE organization_id = ? AND unit_id = ? AND remaining > 0 LIMIT 1',
-    [unit.organizationId, unit.unitId]);
+  const unit = [member.organizationId, member.unitId];
+  const [rows] = await pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_whatsapp_settings AS st
+    WHERE st.organization_id = ? AND st.unit_id = ? AND st.enabled = TRUE AND ${WHATSAPP_READY_SQL}
+      AND EXISTS (SELECT 1 FROM law_message_credit_grants AS g WHERE g.organization_id = st.organization_id AND g.unit_id = st.unit_id AND g.remaining > 0)
+      AND st.daily_limit > ? + (SELECT COUNT(*) FROM law_message_deliveries AS d WHERE d.organization_id = ? AND d.unit_id = ? AND d.issuer = ? AND d.subject = ? AND d.channel = ?
+        AND d.notification_key NOT LIKE 'notice-digest:%' AND (d.status IN ('queued', 'sent') OR d.failure_code = '${UNCERTAIN}') AND d.created_at > CURRENT_TIMESTAMP(3) - INTERVAL 24 HOUR)`, [...unit, reserved, ...unit, member.issuer, member.subject, adapter.channel]);
   return rows.length > 0;
 }
 
@@ -60,7 +70,8 @@ async function spend(pool: Pool, unit: Unit, channel: MessageChannel, deliveryId
   });
 }
 
-async function refund(pool: Pool, unit: Unit, deliveryId: string): Promise<void> {
+/** Devolve o crédito da entrega. Chamada de novo, não devolve outra vez. */
+export async function refundCredit(pool: Pool, unit: Unit, deliveryId: string): Promise<void> {
   const scope = [unit.organizationId, unit.unitId];
   await inTransaction(pool, async (connection) => {
     const [open] = await connection.execute<Array<RowDataPacket & { useId: number; grantId: string }>>(`SELECT use_id AS useId, grant_id AS grantId FROM law_message_credit_uses
@@ -82,8 +93,10 @@ export async function sendWithCredit<T>(pool: Pool, unit: Unit, channel: Message
   try {
     return await send();
   } catch (error) {
+    // Resultado incerto: o crédito só volta quando a Meta informar a falha, ou em 24 horas sem notícia (refundUnsent).
+    if (error instanceof ChannelError && error.code === UNCERTAIN) throw error;
     // Se a devolução falhar, vale o motivo do envio: refundUnsent a refaz depois.
-    await refund(pool, unit, deliveryId).catch(() => undefined);
+    await refundCredit(pool, unit, deliveryId).catch(() => undefined);
     throw error;
   }
 }
@@ -95,9 +108,9 @@ const ABANDONED_HOURS = 24;
 export async function refundUnsent(pool: Pool): Promise<number> {
   const [rows] = await pool.execute<Array<RowDataPacket & { organizationId: string; unitId: string; deliveryId: string }>>(`SELECT spent.organization_id AS organizationId, spent.unit_id AS unitId, spent.delivery_id AS deliveryId
     FROM law_message_credit_uses AS spent JOIN law_message_deliveries AS delivery ON delivery.delivery_id = spent.delivery_id
-    WHERE spent.refunded_at IS NULL AND (delivery.status = 'failed' OR (delivery.status = 'queued' AND delivery.claimed_at < CURRENT_TIMESTAMP(3) - INTERVAL ${ABANDONED_HOURS} HOUR))
+    WHERE spent.refunded_at IS NULL AND ((delivery.status = 'failed' AND (COALESCE(delivery.failure_code, '') <> '${UNCERTAIN}' OR delivery.finished_at < CURRENT_TIMESTAMP(3) - INTERVAL ${ABANDONED_HOURS} HOUR)) OR (delivery.status = 'queued' AND delivery.claimed_at < CURRENT_TIMESTAMP(3) - INTERVAL ${ABANDONED_HOURS} HOUR))
     ORDER BY spent.use_id LIMIT 500`);
-  for (const row of rows) await refund(pool, row, row.deliveryId);
+  for (const row of rows) await refundCredit(pool, row, row.deliveryId);
   return rows.length;
 }
 

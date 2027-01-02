@@ -34,6 +34,12 @@ describe('planned deliveries', () => {
     expect(second).not.toBe(first);
   });
 
+  it('sends one WhatsApp summary with the counts only, never a name or a process number', () => {
+    const planned = planMessages(['whatsapp'], { email: { subject: 'x', body: '1 tarefa vencida\n2 prazos próximos\n\nAbra o sistema para ver os itens.' },
+      messages: [{ key: 'k', text: 'Processo: 0000001-00.2026.8.05.0001\nRéu: Pessoa Sintética' }] }, '2027-01-02');
+    expect(planned.map((message) => message.text)).toEqual(['1 tarefa vencida\n2 prazos próximos']);
+  });
+
   it('plans nothing without unread notices', () => {
     expect(planMessages(['email', 'whatsapp'], { email: null, messages: [] }, '2026-12-06')).toEqual([]);
   });

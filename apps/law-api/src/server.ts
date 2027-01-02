@@ -24,6 +24,7 @@ import { activeUnitZones } from './unit-time-zone.js';
 import { TaskEscalationService } from './task-escalation.js';
 import { lawFastifyOptions, parseTrustProxy, registerErrorBoundary, registerSecurityHeaders } from './observability.js';
 import { refundUnsent } from './message-credits.js';
+import { checkWhatsAppTemplate, deleteExpiredWhatsAppLinks, deleteFormerMemberNumbers, noticeLowCredits, readWhatsAppConfig } from './whatsapp.js';
 import { deleteExpiredContactCodes } from './notice-contact.js';
 import { MysqlFixedWindowLimiter, mysqlRateLimitStore, pruneRateLimitBuckets, readRateLimit, registerGlobalRateLimit } from './rate-limit.js';
 import { AccessExpiryNotifier } from './access-expiry.js';
@@ -147,6 +148,7 @@ registerLawAuthentication(app, {
 const deadlineAdjuster = new DeadlineAdjuster(database);
 const controlReviews = new ControlReviewOpener(database);
 const cloudService = parseCloudServiceConfig(process.env, nodeEnv !== 'production');
+const whatsApp = readWhatsAppConfig(process.env);
 // Sources exist only when configured in the environment; without them consultations answer as unavailable.
 const courtService = new CourtConsultationService(database, courtSourcesFromEnv(process.env, cloudService));
 // Tabelas unificadas de classes e assuntos do CNJ: cópia local, carregada na primeira vez e renovada quando antiga.
@@ -166,6 +168,7 @@ courtService.setRefreshPolicy(courtPolicy);
 
 registerLawRoutes(app, {
   database,
+  whatsApp,
   integrations: { tpuConfigured: Boolean(tpuUrl), refresh: courtPolicy },
   cpfIdentitySecret,
   courtService,
@@ -257,9 +260,17 @@ if (cloudService && oidcIssuer) {
   jobs.every('suggestion-sync', 5 * 60 * 1000, () => suggestionSync.run(), 10_000);
 }
 jobs.dailyInZones('notice-digest', 7, 0, unitZones, (zone) => noticeDispatcher.runDigest(zone));
+jobs.every('notice-digest-whatsapp', 30 * 60 * 1000, async () => { for (const zone of new Set(await unitZones())) await noticeDispatcher.retryWhatsAppDigest(zone); });
 jobs.every('rate-limit-prune', 10 * 60 * 1000, () => pruneRateLimitBuckets(database));
 // Códigos vencidos do e-mail dos avisos.
 jobs.every('notice-contact-codes', 60 * 60 * 1000, () => deleteExpiredContactCodes(database, Date.now()));
+jobs.every('whatsapp-links', 60 * 60 * 1000, async () => { await deleteExpiredWhatsAppLinks(database, Date.now()); await deleteFormerMemberNumbers(database, Date.now()); });
+jobs.every('whatsapp-low-credits', 30 * 60 * 1000, () => noticeLowCredits(database, new AuthorizationService(database, cpfIdentitySecret)));
+// Modelo de mensagem ainda aprovado e cobrado como aviso de serviço: fora disso, o envio para.
+if (whatsApp) jobs.every('whatsapp-template', 15 * 60 * 1000, async () => {
+  const result = await checkWhatsAppTemplate(database, whatsApp);
+  if (result !== 'ready') app.log.error({ result }, 'whatsapp template is not ready');
+}, 15_000);
 // Créditos do WhatsApp debitados por mensagem que não saiu.
 jobs.every('message-credit-refunds', 60 * 60 * 1000, () => refundUnsent(database));
 // Pessoa mestre (REI-842): sinal de documento parcial das linhas antigas, em lotes de 500 a cada 6 horas; sem linhas, não faz nada.

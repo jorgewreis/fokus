@@ -50,6 +50,9 @@ const intentionallyUnguarded = new Set([
   'POST /internal/platform-notices',
   // Créditos dos canais pagos, concedidos pelo Fokus Cloud, com a mesma assinatura.
   'POST /internal/message-credits',
+  // Entrada da Meta (WhatsApp): conferência do endereço com o código combinado e eventos com a assinatura dela sobre os bytes recebidos.
+  'GET /webhooks/whatsapp',
+  'POST /webhooks/whatsapp',
 ]);
 
 function routeBlocks(source: string): Array<{ key: string; block: string; source: string }> {

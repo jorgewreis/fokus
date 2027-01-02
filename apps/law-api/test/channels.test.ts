@@ -40,6 +40,29 @@ describe('messaging adapters', () => {
       components: [{ type: 'body', parameters: [{ type: 'text', text: 'linha 1 · linha 2' }] }] } });
   });
 
+  it('sends to the WhatsApp user id when the phone is hidden, with the delivery reference, and tells only the number of a refusal', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    let status = 200;
+    const adapter = createWhatsAppAdapter({ phoneNumberId: '1', accessToken: 'TOKEN-FICTICIO', templateName: 'aviso' }, async (_url, init) => {
+      bodies.push(JSON.parse(init.body));
+      return reply(status, status === 200 ? { messages: [{ id: 'wamid.1' }] } : { error: { code: 131026, message: 'Falha para 5573900000000' } });
+    });
+    await adapter.send({ to: 'BR.1349120865530274', text: `A\n\tB     C${'x'.repeat(700)}`, reference: 'entrega-1' });
+    expect(bodies[0]).toMatchObject({ recipient: 'BR.1349120865530274', biz_opaque_callback_data: 'entrega-1' });
+    expect(bodies[0]).not.toHaveProperty('to');
+    const text = (bodies[0]!.template as { components: Array<{ parameters: Array<{ text: string }> }> }).components[0]!.parameters[0]!.text;
+    expect(text).toMatch(/^A · B C/);
+    expect(text).toHaveLength(600);
+    status = 400;
+    const error = await adapter.send({ to: '5573900000000', text: 'x' }).catch((caught: unknown) => caught) as ChannelError;
+    expect(error.code).toBe('wa_131026');
+    expect(error.message).not.toContain('5573900000000');
+    // Sem resposta, não se sabe se saiu; sem conexão, com certeza não.
+    for (const [cause, code] of [[new DOMException('tempo', 'TimeoutError'), 'uncertain'], [new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }), 'uncertain'], [new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }), 'connection']] as const) {
+      await expect(createWhatsAppAdapter({ phoneNumberId: '1', accessToken: 't', templateName: 'aviso' }, async () => { throw cause; }).send({ to: '1', text: 'x' })).rejects.toMatchObject({ code });
+    }
+  });
+
   it('reports e-mail transport failures as a stable code only', async () => {
     const adapter = createEmailAdapter(async () => { throw new Error('535 credenciais FICTÍCIAS'); });
     const error = await adapter.send({ to: 'a@example.test', text: 'x' }).catch((caught: unknown) => caught);
@@ -102,6 +125,10 @@ describe('messaging configuration', () => {
     const live = readMessagingConfig({ LAW_MESSAGING_MODE: 'live', LAW_MESSAGING_COURT_AUTHORIZATION: 'confirmed',
       TELEGRAM_BOT_TOKEN: 'TOKEN-FICTICIO' });
     expect(Object.keys(live.adapters)).toEqual(['telegram']);
+    // O WhatsApp pede declaração própria: passa por outra empresa.
+    const account = { LAW_MESSAGING_MODE: 'live', LAW_MESSAGING_COURT_AUTHORIZATION: 'confirmed', WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_ACCESS_TOKEN: 'TOKEN-FICTICIO' };
+    expect(Object.keys(readMessagingConfig(account).adapters)).toEqual([]);
+    expect(Object.keys(readMessagingConfig({ ...account, LAW_WHATSAPP_COURT_AUTHORIZATION: 'confirmed' }).adapters)).toEqual(['whatsapp']);
   });
 
   it('refuses unknown modes', () => {
