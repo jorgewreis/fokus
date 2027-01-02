@@ -260,7 +260,8 @@ if (cloudService && oidcIssuer) {
   jobs.every('suggestion-sync', 5 * 60 * 1000, () => suggestionSync.run(), 10_000);
 }
 jobs.dailyInZones('notice-digest', 7, 0, unitZones, (zone) => noticeDispatcher.runDigest(zone));
-jobs.every('notice-digest-whatsapp', 30 * 60 * 1000, async () => { for (const zone of new Set(await unitZones())) await noticeDispatcher.retryWhatsAppDigest(zone); });
+// De hora em hora: as cinco tentativas de uma entrega cobrem a manhã.
+jobs.every('notice-digest-whatsapp', 60 * 60 * 1000, async () => { for (const zone of new Set(await unitZones())) await noticeDispatcher.retryWhatsAppDigest(zone); });
 jobs.every('rate-limit-prune', 10 * 60 * 1000, () => pruneRateLimitBuckets(database));
 // Códigos vencidos do e-mail dos avisos.
 jobs.every('notice-contact-codes', 60 * 60 * 1000, () => deleteExpiredContactCodes(database, Date.now()));

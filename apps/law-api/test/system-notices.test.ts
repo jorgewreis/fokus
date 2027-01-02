@@ -147,6 +147,16 @@ describe('central de avisos (REI-840)', () => {
     expect(await dispatcher.runImmediate()).toMatchObject({ sent: 0, skipped: 1 });
   });
 
+  it('a falha de uma pessoa não atrasa os avisos das outras, e vai para o registro da rotina', async () => {
+    const db = fakeDatabase({ contacts: [{ ...ana, channel: 'telegram', address: '@ana' }, { ...bia, channel: 'telegram', address: '@bia' }] });
+    const people = authorizationFor({ ana: snapshot('server', ['process.read']), bia: snapshot('server', ['process.read']) });
+    for (const person of [ana, bia]) await new NoticeService(db.pool, people).sendTest(sessionOf(person));
+    const telegram = recordingAdapter('telegram');
+    const failing = { resolve: async (session: LawSession) => { if (session.subject === 'ana') throw new Error('banco fora'); return people.resolve(session); } };
+    await expect(new NoticeDispatcher(db.pool, failing, { telegram: telegram.adapter }).runImmediate()).rejects.toThrow('banco fora');
+    expect(telegram.sent.map((message) => message.to)).toEqual(['@bia']);
+  });
+
   it('o resumo do dia respeita a preferência de cada canal e roda no fuso da unidade', async () => {
     const db = fakeDatabase({ contacts: [{ ...ana, channel: 'email', address: 'ana@exemplo.invalid' }, { ...bia, channel: 'email', address: 'bia@exemplo.invalid' }],
       zone: 'America/Manaus' });

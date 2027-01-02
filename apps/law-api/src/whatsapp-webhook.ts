@@ -40,11 +40,15 @@ const STALE_MS = 24 * 60 * 60 * 1000;
 const SIGNATURE = /^sha256=[0-9a-f]{64}$/;
 const DELIVERY = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
-/** A Meta avisou que a mensagem não chegou: a entrega vira falha, sem nova tentativa, e o crédito volta. */
-async function fail(pool: Pool, deliveryId: string, code: unknown): Promise<void> {
+async function memberOf(pool: Pool, deliveryId: string): Promise<{ organizationId: string; unitId: string; issuer: string; subject: string } | undefined> {
   const [rows] = await pool.execute<Array<RowDataPacket & { organizationId: string; unitId: string; issuer: string; subject: string }>>(`SELECT organization_id AS organizationId, unit_id AS unitId, issuer, subject FROM law_message_deliveries
     WHERE delivery_id = ? AND channel = 'whatsapp'`, [deliveryId]);
-  const unit = rows[0];
+  return rows[0];
+}
+
+/** A Meta avisou que a mensagem não chegou: a entrega vira falha, sem nova tentativa, e o crédito volta. */
+async function fail(pool: Pool, deliveryId: string, code: unknown): Promise<void> {
+  const unit = await memberOf(pool, deliveryId);
   if (!unit) return;
   const failureCode = Number.isSafeInteger(code) ? `wa_${String(code)}` : 'wa_failed';
   const [changed] = await pool.execute<ResultSetHeader>(`UPDATE law_message_deliveries SET status = 'failed', failure_code = ?, attempts = ?, finished_at = CURRENT_TIMESTAMP(3)
@@ -53,9 +57,13 @@ async function fail(pool: Pool, deliveryId: string, code: unknown): Promise<void
   await refundCredit(pool, unit, deliveryId);
 }
 
-/** A Meta confirmou a mensagem cuja resposta tinha se perdido: a entrega deixa de ser incerta, e o crédito fica gasto. */
+/** A Meta confirmou a mensagem. Importa quando a resposta do envio se perdeu ou ainda não voltou: a entrega não fica incerta, e o crédito fica gasto. */
 async function confirm(pool: Pool, deliveryId: string): Promise<void> {
-  await pool.execute(`UPDATE law_message_deliveries SET status = 'sent', failure_code = NULL WHERE delivery_id = ? AND channel = 'whatsapp' AND status = 'failed' AND failure_code = '${UNCERTAIN}'`, [deliveryId]);
+  const [changed] = await pool.execute<ResultSetHeader>(`UPDATE law_message_deliveries SET status = 'sent', failure_code = NULL, finished_at = CURRENT_TIMESTAMP(3) WHERE delivery_id = ? AND channel = 'whatsapp'
+    AND (status = 'queued' OR (status = 'failed' AND failure_code = '${UNCERTAIN}'))`, [deliveryId]);
+  if (changed.affectedRows !== 1) return;
+  const delivery = await memberOf(pool, deliveryId);
+  if (delivery) await recordAudit(pool, delivery, { action: 'message.sent', resourceType: 'message_delivery', resourceId: deliveryId, data: { status: 'sent', failureCode: null } });
 }
 
 export function registerWhatsAppWebhook(app: FastifyInstance, pool: Pool, config: Pick<WhatsAppConfig, 'appSecret' | 'verifyToken' | 'phoneNumberId'>, now: () => number = Date.now): void {

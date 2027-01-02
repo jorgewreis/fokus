@@ -33,8 +33,8 @@ export type WhatsAppConfig = {
 /** Nulo enquanto faltar qualquer item: a conexão sem o webhook, ou o envio sem o modelo, não teria como funcionar. */
 export function readWhatsAppConfig(env: NodeJS.ProcessEnv): WhatsAppConfig | null {
   const config = {
-    number: (env.WHATSAPP_NUMBER ?? '').replace(/\D/g, ''), phoneNumberId: env.WHATSAPP_PHONE_NUMBER_ID ?? '', accountId: env.WHATSAPP_ACCOUNT_ID ?? '',
-    accessToken: env.WHATSAPP_ACCESS_TOKEN ?? '', templateName: env.WHATSAPP_TEMPLATE_NAME ?? '', appSecret: env.WHATSAPP_APP_SECRET ?? '', verifyToken: env.WHATSAPP_VERIFY_TOKEN ?? '',
+    number: (env.LAW_WHATSAPP_NUMBER ?? '').replace(/\D/g, ''), phoneNumberId: env.LAW_WHATSAPP_PHONE_NUMBER_ID ?? '', accountId: env.LAW_WHATSAPP_ACCOUNT_ID ?? '',
+    accessToken: env.LAW_WHATSAPP_ACCESS_TOKEN ?? '', templateName: env.LAW_WHATSAPP_TEMPLATE_NAME ?? '', appSecret: env.LAW_WHATSAPP_APP_SECRET ?? '', verifyToken: env.LAW_WHATSAPP_VERIFY_TOKEN ?? '',
   };
   return Object.values(config).every(Boolean) ? config : null;
 }
@@ -296,9 +296,12 @@ export async function noticeLowCredits(pool: Pool, authorization: Pick<Authoriza
   for (const unit of units) {
     const balance = Number(unit.balance);
     if (balance * 5 > Number(unit.lastAmount)) continue;
+    const dedupeKey = `credits:${balance === 0 ? 'empty' : 'low'}:${unit.lastGrant}`;
+    const [told] = await pool.execute<RowDataPacket[]>('SELECT 1 FROM law_system_notices WHERE organization_id = ? AND unit_id = ? AND notice_type = ? AND dedupe_key = ? LIMIT 1', [unit.organizationId, unit.unitId, 'message_credits', dedupeKey]);
+    if (told.length) continue;
     const recipients = await membersAbleTo(pool, authorization, unit, canManage);
     created += await emit(pool, { organizationId: unit.organizationId, unitId: unit.unitId, type: 'message_credits', recipients, link: '/sistema/notificacoes',
-      dedupeKey: `credits:${balance === 0 ? 'empty' : 'low'}:${unit.lastGrant}`,
+      dedupeKey,
       title: balance === 0 ? 'Os créditos do WhatsApp da unidade acabaram. Os avisos continuam no sino e no e-mail.' : `${balance === 1 ? 'Resta 1 crédito' : `Restam ${balance} créditos`} do WhatsApp da unidade.` });
   }
   return created;

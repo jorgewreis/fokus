@@ -38,7 +38,7 @@ const CROSS_UNIT: Array<{ file: string; pattern: RegExp; reason: string }> = [
   { file: 'messages.ts', pattern: /^\s*UPDATE\s+law_message_deliveries\s+SET\s+status/, reason: 'worker das entregas, pelo delivery_id reservado' },
   { file: 'notice-contact.ts', pattern: /^DELETE FROM law_message_contact_codes WHERE expires_at_ms <= \?/, reason: 'limpeza dos códigos vencidos do e-mail dos avisos' },
   { file: 'control-report-delivery.ts', pattern: /^SELECT \$\{queuedColumns\} FROM law_control_list_reports AS rp WHERE/, reason: 'envio interrompido e fim da guarda das relações; cada uma é atualizada com a unidade dela' },
-  { file: 'whatsapp-webhook.ts', pattern: /^UPDATE law_message_deliveries SET status = 'sent', failure_code = NULL WHERE delivery_id = \?/, reason: 'confirmação da Meta, pelo delivery_id' },
+  { file: 'whatsapp-webhook.ts', pattern: /^UPDATE law_message_deliveries SET status = 'sent', failure_code = NULL, finished_at = CURRENT_TIMESTAMP\(3\) WHERE delivery_id = \?/, reason: 'confirmação da Meta, pelo delivery_id' },
   { file: 'whatsapp.ts', pattern: /^DELETE FROM law_whatsapp_links WHERE expires_at_ms <= \?/, reason: 'limpeza dos pedidos de conexão vencidos' },
   { file: 'law-beta.ts', pattern: /^DELETE FROM law_beta_units$/, reason: 'cópia da lista do Cloud, regravada inteira a cada busca' },
 ];
