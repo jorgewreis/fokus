@@ -13,9 +13,9 @@
 .notice-grid__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; color: var(--law-ink-soft); font-size: 13px; }
 .notice-grid__foot p { margin: 0; }
 .notice-grid__status { min-height: 20px; margin: 10px 0 0; font-size: 13px; }
-/* E-mail dos avisos: o endereço, o código e o resultado no mesmo cartão. */
+/* E-mail e WhatsApp dos avisos: o contato, o passo atual e o resultado no mesmo cartão. */
 .notice-contact { margin-bottom: 14px; }
-.notice-contact h2 { margin: 0 0 8px; }
+.notice-contact h2 { margin: 0 0 8px; font-size: 15px; letter-spacing: -.01em; }
 .notice-contact p { margin: 0 0 10px; overflow-wrap: anywhere; }
 .notice-contact .permissions-field { max-width: 420px; }
 .notice-contact .notice-contact__code { max-width: 160px; font-variant-numeric: tabular-nums; letter-spacing: .2em; }

@@ -7,13 +7,13 @@ import {
   type LawNoticePreferenceType, type LawSystemNotice, type LawSystemNoticeType,
 } from '@fokus/contracts';
 import { AuthorizationDeniedError, canReadProcessInScope, hasLawPermission, type AuthorizationService, type AuthorizationSnapshot } from './authorization.js';
-import { ChannelError, deliversNotices, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
+import { ChannelError, UNCERTAIN, deliversNotices, readMessagingConfig, type ChannelAdapter, type MessageChannel, type MessagingConfig } from './channels.js';
 import { canSendNow, sendWithCredit } from './message-credits.js';
-import { channelStates, claimDelivery, dispatchForUser, recordDelivery, type DeliveryScope } from './messages.js';
+import { taskSummary, channelStates, claimDelivery, MAX_DELIVERY_ATTEMPTS, dispatchForUser, recordDelivery, type DeliveryScope } from './messages.js';
 import { NotificationService } from './notifications.js';
 import { lawSessionOf } from './permission-gate.js';
 import { emit, type DomainEvent, type NoticeRecipient } from './domain-events.js';
-import { activeUnitsIn, DEFAULT_UNIT_TIME_ZONE, zonedDay } from './unit-time-zone.js';
+import { activeUnitsIn, DEFAULT_UNIT_TIME_ZONE, zonedDay, zonedWallInstant } from './unit-time-zone.js';
 import { activePlatformNotices } from './platform-notices.js';
 import { betaPeriod } from './law-beta.js';
 
@@ -165,6 +165,18 @@ export function noticeDigest(titles: readonly string[]): { subject: string; text
   return { subject: 'Fokus Law · avisos do dia', text: `${titles.map((title) => `• ${title}`).join('\n')}\n\nAbra o sistema para ver os avisos.` };
 }
 
+/** Resumo do WhatsApp numa linha de até 600 caracteres (limite do modelo): primeiro as contagens, depois os títulos que couberem. */
+export function whatsAppDigest(titles: readonly string[], tasks: readonly string[]): string {
+  const lines = [...tasks];
+  for (const [index, title] of titles.entries()) {
+    const rest = titles.length - index;
+    // 24: espaço para "mais 999 avisos" e o separador.
+    if ([...lines, title].join(' · ').length > 600 - 24 && rest > 0) { lines.push(`mais ${rest} ${rest === 1 ? 'aviso' : 'avisos'}`); break; }
+    lines.push(title);
+  }
+  return lines.join('\n');
+}
+
 /** Entrega dos avisos: imediata a cada poucos minutos e resumo diário no fuso da unidade. Idempotente pela fila de entregas. */
 export class NoticeDispatcher {
   constructor(private readonly pool: Pool, private readonly authorization: Pick<AuthorizationService, 'resolve'>,
@@ -179,18 +191,26 @@ export class NoticeDispatcher {
     return rows.map((row) => ({ channel: row.channel, address: row.address }));
   }
 
+  /** A entrega desta chave já saiu ou não pode mais ser tentada. */
+  private async settled(member: Member, channel: MessageChannel, key: string): Promise<boolean> {
+    const [rows] = await this.pool.execute<RowDataPacket[]>(`SELECT 1 FROM law_message_deliveries WHERE organization_id = ? AND unit_id = ? AND space_id = '' AND issuer = ? AND subject = ?
+      AND channel = ? AND notification_key = ? AND NOT (status = 'failed' AND attempts < ? AND COALESCE(failure_code, '') <> '${UNCERTAIN}')`,
+    [member.organizationId, member.unitId, member.issuer, member.subject, channel, key, MAX_DELIVERY_ATTEMPTS]);
+    return rows.length > 0;
+  }
+
   private async deliver(member: Member, contact: { channel: MessageChannel; address: string }, key: string, message: { subject?: string; text: string },
-    summary: NoticeDispatchSummary): Promise<void> {
+    summary: NoticeDispatchSummary, reserved = 0): Promise<void> {
     const adapter = this.adapters[contact.channel];
     if (!adapter) return;
     if (adapter.simulated) { summary.simulated += 1; return; }
     const scope: DeliveryScope = { ...member, spaceId: '' };
-    if (!await canSendNow(this.pool, member, adapter)) { summary.skipped += 1; return; }
+    if (!await canSendNow(this.pool, member, adapter, reserved)) { summary.skipped += 1; return; }
     const deliveryId = await claimDelivery(this.pool, scope, contact.channel, key);
     if (!deliveryId) { summary.skipped += 1; return; }
     let providerMessageId: string | null;
     try {
-      providerMessageId = (await sendWithCredit(this.pool, member, contact.channel, deliveryId, () => adapter.send({ to: contact.address, subject: message.subject, text: message.text }))).providerMessageId;
+      providerMessageId = (await sendWithCredit(this.pool, member, contact.channel, deliveryId, () => adapter.send({ to: contact.address, subject: message.subject, text: message.text, reference: deliveryId }))).providerMessageId;
     } catch (error) {
       await recordDelivery(this.pool, scope, deliveryId, 'failed', null, error instanceof ChannelError ? error.code : 'unexpected');
       summary.failed += 1;
@@ -225,9 +245,12 @@ export class NoticeDispatcher {
       if (!visible.length) continue;
       const preferences = await loadPreferences(this.pool, member);
       for (const contact of await this.contacts(member)) {
+        // Quem também recebe o resumo diário tem o lugar dele guardado no limite do dia.
+        const reserved = contact.channel === 'whatsapp' && LAW_NOTICE_PREFERENCE_TYPES.some((type) => frequencyOf(preferences, type, 'whatsapp') === 'digest') ? 1 : 0;
         for (const notice of visible) {
           if (frequencyOf(preferences, notice.type, contact.channel) !== 'immediate') continue;
-          await this.deliver(member, contact, `notice:${notice.id}`, { subject: 'Fokus Law · aviso', text: noticeMessage(notice.title) }, summary);
+          // No WhatsApp, a abertura e o convite a entrar no sistema já estão no modelo aprovado pela Meta.
+          await this.deliver(member, contact, `notice:${notice.id}`, { subject: 'Fokus Law · aviso', text: contact.channel === 'whatsapp' ? notice.title : noticeMessage(notice.title) }, summary, reserved);
         }
       }
     }
@@ -238,9 +261,23 @@ export class NoticeDispatcher {
    * Resumo do dia, às 07:00 do fuso de cada unidade: os avisos do sistema das últimas 24 horas que a pessoa quer em resumo e,
    * nos canais em que não desligou, os avisos de tarefas de cada espaço (o envio que antes só existia pelo botão).
    */
-  async runDigest(zone: string, now = new Date()): Promise<NoticeDispatchSummary> {
+  async runDigest(zone: string, now = new Date()): Promise<NoticeDispatchSummary> { return this.digest(zone, now, this.adapters); }
+
+  /**
+   * O WhatsApp depende de conta, modelo e saldo, que podem faltar às 07:00. Até o meio-dia, o resumo que não saiu é tentado de novo, com os
+   * avisos que já existiam às 07:00. A chave da entrega impede o segundo envio.
+   */
+  async retryWhatsAppDigest(zone: string, now = new Date()): Promise<NoticeDispatchSummary> {
+    const day = zonedDay(now, zone);
+    const due = zonedWallInstant(day, 7, 0, zone);
+    if (!this.adapters.whatsapp || now.getTime() < due + 10 * 60_000 || now.getTime() > zonedWallInstant(day, 12, 0, zone)) return emptySummary();
+    return this.digest(zone, new Date(due), { whatsapp: this.adapters.whatsapp });
+  }
+
+  private async digest(zone: string, now: Date, adapters: Partial<Record<MessageChannel, ChannelAdapter>>): Promise<NoticeDispatchSummary> {
     const summary = emptySummary();
-    if (!Object.keys(this.adapters).length) return summary;
+    if (!Object.keys(adapters).length) return summary;
+    let failure: unknown;
     const day = zonedDay(now, zone);
     for (const unit of await activeUnitsIn(this.pool, zone)) {
       const [members] = await this.pool.execute<Array<RowDataPacket & NoticeRecipient>>(`SELECT issuer, subject FROM law_user_unit_assignments
@@ -250,33 +287,49 @@ export class NoticeDispatcher {
         WHERE organization_id = ? AND unit_id = ? AND status = 'active'`, [unit.organizationId, unit.unitId]);
       for (const row of members) {
         const member: Member = { ...unit, issuer: row.issuer, subject: row.subject };
-        const session = backgroundSession(member);
-        const authorization = await this.authorization.resolve(session);
-        if (!authorization) continue;
-        const contacts = await this.contacts(member);
-        if (!contacts.length) continue;
-        const preferences = await loadPreferences(this.pool, member);
-        const [rows] = await this.pool.execute<NoticeRow[]>(`SELECT notice_id AS id, notice_type AS type, title, link, process_id AS processId,
-            created_at AS createdAt, read_at AS readAt FROM law_system_notices
-          WHERE organization_id = ? AND unit_id = ? AND recipient_issuer = ? AND recipient_subject = ? AND read_at IS NULL AND created_at >= ?
-          ORDER BY created_at`, [member.organizationId, member.unitId, member.issuer, member.subject, new Date(now.getTime() - 24 * 60 * 60 * 1000)]);
-        const visible = await readableNotices(this.pool, session, authorization, rows);
-        for (const contact of contacts) {
-          const titles = visible.filter((notice) => frequencyOf(preferences, notice.type, contact.channel) === 'digest').map((notice) => notice.title);
-          if (titles.length) await this.deliver(member, contact, `notice-digest:${day}`, noticeDigest(titles), summary);
-        }
-        if (!hasLawPermission(authorization, 'work.read')) continue;
-        const taskAdapters = Object.fromEntries(Object.entries(this.adapters)
-          .filter(([channel]) => frequencyOf(preferences, 'tasks', channel as LawNoticeChannel) === 'digest')) as Partial<Record<MessageChannel, ChannelAdapter>>;
-        if (!Object.keys(taskAdapters).length) continue;
-        for (const space of spaces) {
-          const result = await dispatchForUser(this.pool, { session, role: authorization.role, spaceId: space.spaceId,
-            canConfirm: hasLawPermission(authorization, 'work.confirm_assignment'), adapters: taskAdapters, now });
-          summary.sent += result.sent; summary.simulated += result.simulated; summary.failed += result.failed; summary.skipped += result.skipped;
-        }
+        // A falha de uma pessoa não tira o resumo das outras; a primeira vai para o registro da rotina, no fim.
+        try { await this.digestFor(member, spaces, day, now, adapters, summary); } catch (error) { failure ??= error; summary.failed += 1; }
       }
     }
+    if (failure) throw failure;
     return summary;
+  }
+
+  private async digestFor(member: Member, spaces: ReadonlyArray<{ spaceId: string }>, day: string, now: Date, adapters: Partial<Record<MessageChannel, ChannelAdapter>>,
+    summary: NoticeDispatchSummary): Promise<void> {
+    const session = backgroundSession(member);
+    const authorization = await this.authorization.resolve(session);
+    if (!authorization) return;
+    const contacts = (await this.contacts(member)).filter((contact) => adapters[contact.channel]);
+    if (!contacts.length) return;
+    const preferences = await loadPreferences(this.pool, member);
+    const [rows] = await this.pool.execute<NoticeRow[]>(`SELECT notice_id AS id, notice_type AS type, title, link, process_id AS processId,
+        created_at AS createdAt, read_at AS readAt FROM law_system_notices
+      WHERE organization_id = ? AND unit_id = ? AND recipient_issuer = ? AND recipient_subject = ? AND read_at IS NULL AND created_at >= ? AND created_at <= ?
+      ORDER BY created_at`, [member.organizationId, member.unitId, member.issuer, member.subject, new Date(now.getTime() - 24 * 60 * 60 * 1000), now]);
+    const visible = await readableNotices(this.pool, session, authorization, rows);
+    for (const contact of contacts) {
+      const titles = visible.filter((notice) => frequencyOf(preferences, notice.type, contact.channel) === 'digest').map((notice) => notice.title);
+      if (contact.channel === 'whatsapp') {
+        // Uma mensagem só por dia, com os avisos e as tarefas de todos os espaços: cada mensagem gasta um crédito. Sem poder enviar, as
+        // tarefas nem são lidas: a leitura de processo sigiloso vai para a auditoria.
+        if (await this.settled(member, 'whatsapp', `notice-digest:${day}`) || !await canSendNow(this.pool, member, adapters.whatsapp!)) { summary.skipped += 1; continue; }
+        const tasks = frequencyOf(preferences, 'tasks', 'whatsapp') === 'digest' && hasLawPermission(authorization, 'work.read')
+          ? await taskSummary(this.pool, session, authorization.role, spaces.map((space) => space.spaceId), hasLawPermission(authorization, 'work.confirm_assignment')) : [];
+        if (titles.length + tasks.length) await this.deliver(member, contact, `notice-digest:${day}`, { text: whatsAppDigest(titles, tasks) }, summary);
+        continue;
+      }
+      if (titles.length) await this.deliver(member, contact, `notice-digest:${day}`, noticeDigest(titles), summary);
+    }
+    if (!hasLawPermission(authorization, 'work.read')) return;
+    const taskAdapters = Object.fromEntries(Object.entries(adapters)
+      .filter(([channel]) => channel !== 'whatsapp' && frequencyOf(preferences, 'tasks', channel as LawNoticeChannel) === 'digest')) as Partial<Record<MessageChannel, ChannelAdapter>>;
+    if (!Object.keys(taskAdapters).length) return;
+    for (const space of spaces) {
+      const result = await dispatchForUser(this.pool, { session, role: authorization.role, spaceId: space.spaceId,
+        canConfirm: hasLawPermission(authorization, 'work.confirm_assignment'), adapters: taskAdapters, now });
+      summary.sent += result.sent; summary.simulated += result.simulated; summary.failed += result.failed; summary.skipped += result.skipped;
+    }
   }
 }
 

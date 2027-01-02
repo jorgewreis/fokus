@@ -16,6 +16,7 @@ if (enabled && (process.env.LAW_DATABASE_HOST !== '127.0.0.1'
 const integration = enabled ? describe : describe.skip;
 const unit = { organizationId: 'synthetic-org', unitId: 'synthetic-unit' };
 const other = { organizationId: 'synthetic-org', unitId: 'other-unit' };
+const member = { issuer: 'https://cloud.synthetic.test', subject: 'lead-synthetic' };
 const zone = 'America/Bahia';
 
 integration('créditos do WhatsApp no MySQL isolado (Jorge, 01/01/2027)', { timeout: 30_000 }, () => {
@@ -47,6 +48,9 @@ integration('créditos do WhatsApp no MySQL isolado (Jorge, 01/01/2027)', { time
     sent.length = 0;
     await pool.query('DELETE FROM law_message_credit_uses');
     await pool.query('DELETE FROM law_message_credit_grants');
+    // Canal ligado nas duas unidades e modelo aprovado: aqui só o saldo varia.
+    await pool.query("REPLACE INTO law_whatsapp_settings (organization_id, unit_id, enabled, daily_limit) VALUES ('synthetic-org', 'synthetic-unit', TRUE, 20), ('synthetic-org', 'other-unit', TRUE, 20)");
+    await pool.query('REPLACE INTO law_whatsapp_state (state_id, approved_at) VALUES (1, CURRENT_TIMESTAMP(3))');
   });
   afterAll(async () => pool?.end());
 
@@ -83,8 +87,8 @@ integration('créditos do WhatsApp no MySQL isolado (Jorge, 01/01/2027)', { time
   it('o saldo é de cada unidade, e só o canal pago depende dele', async () => {
     const email: ChannelAdapter = { ...whatsapp, channel: 'email' };
     await give(3, new Date(), other);
-    expect(await Promise.all([email, whatsapp, { ...whatsapp, simulated: true }].map((adapter) => canSendNow(pool, unit, adapter)))).toEqual([true, false, true]);
-    expect(await Promise.all([whatsapp, { ...whatsapp, noticeReady: false }].map((adapter) => canSendNow(pool, other, adapter)))).toEqual([true, false]);
+    expect(await Promise.all([email, whatsapp, { ...whatsapp, simulated: true }].map((adapter) => canSendNow(pool, { ...unit, ...member }, adapter)))).toEqual([true, false, true]);
+    expect(await Promise.all([whatsapp, { ...whatsapp, noticeReady: false }].map((adapter) => canSendNow(pool, { ...other, ...member }, adapter)))).toEqual([true, false]);
     await expect(send(randomUUID())).rejects.toMatchObject({ code: 'no_credit' });
     await sendWithCredit(pool, unit, 'email', randomUUID(), () => email.send({ to: 'x', text: 'y' }));
     expect(await balance(other)).toBe(3);

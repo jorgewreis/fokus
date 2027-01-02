@@ -23,7 +23,9 @@ const GLOBAL_TABLES = ['law_sessions', 'law_support_sessions', 'law_consumed_oid
   // Avisos do Cloud para a faixa do topo: da plataforma, com as unidades que os veem na própria linha.
   'law_platform_notices',
   // Leitura das leis penais no Planalto: o texto da lei é o mesmo para todas as unidades. A decisão de cada uma tem a sua tabela.
-  'law_penal_sources', 'law_penal_changes'];
+  'law_penal_sources', 'law_penal_changes',
+  // Situação do modelo do WhatsApp na Meta: uma linha para toda a plataforma.
+  'law_whatsapp_state'];
 /** Fragmentos interpolados que carregam o escopo (WHERE organization_id = ? AND unit_id = ? ...). */
 const SCOPE_FRAGMENTS = ['${byPerson}', '${where}', '${where.sql}'];
 /** Rotinas que percorrem todas as unidades de propósito; cada uma localiza a linha pelo identificador próprio já reservado. */
@@ -36,6 +38,8 @@ const CROSS_UNIT: Array<{ file: string; pattern: RegExp; reason: string }> = [
   { file: 'messages.ts', pattern: /^\s*UPDATE\s+law_message_deliveries\s+SET\s+status/, reason: 'worker das entregas, pelo delivery_id reservado' },
   { file: 'notice-contact.ts', pattern: /^DELETE FROM law_message_contact_codes WHERE expires_at_ms <= \?/, reason: 'limpeza dos códigos vencidos do e-mail dos avisos' },
   { file: 'control-report-delivery.ts', pattern: /^SELECT \$\{queuedColumns\} FROM law_control_list_reports AS rp WHERE/, reason: 'envio interrompido e fim da guarda das relações; cada uma é atualizada com a unidade dela' },
+  { file: 'whatsapp-webhook.ts', pattern: /^UPDATE law_message_deliveries SET status = 'sent', failure_code = NULL WHERE delivery_id = \?/, reason: 'confirmação da Meta, pelo delivery_id' },
+  { file: 'whatsapp.ts', pattern: /^DELETE FROM law_whatsapp_links WHERE expires_at_ms <= \?/, reason: 'limpeza dos pedidos de conexão vencidos' },
   { file: 'law-beta.ts', pattern: /^DELETE FROM law_beta_units$/, reason: 'cópia da lista do Cloud, regravada inteira a cada busca' },
 ];
 

@@ -747,7 +747,10 @@ TABLE law_message_contacts ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
   COLUMN account_address varchar(255) COLLATE utf8mb4_bin NULL DEFAULT NULL
   COLUMN source varchar(16) COLLATE ascii_bin NOT NULL DEFAULT typed
+  COLUMN provider_user_id varchar(150) COLLATE ascii_bin NULL DEFAULT NULL
   PRIMARY KEY (organization_id, unit_id, issuer, subject, channel)
+  INDEX law_message_contacts_address (channel, address)
+  INDEX law_message_contacts_user (channel, provider_user_id)
   FOREIGN KEY law_message_contacts_unit_fk (organization_id, unit_id) REFERENCES law_units (organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_message_contacts_channel_chk (`channel` in (_ascii\'email\',_ascii\'telegram\',_ascii\'whatsapp\'))
 
@@ -798,6 +801,7 @@ TABLE law_message_deliveries ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN finished_at timestamp(3) NULL DEFAULT NULL
   PRIMARY KEY (delivery_id)
   UNIQUE law_message_deliveries_once (organization_id, unit_id, space_id, issuer, subject, channel, notification_key)
+  INDEX law_message_deliveries_person (organization_id, unit_id, issuer, subject, channel, created_at)
   FOREIGN KEY law_message_deliveries_unit_fk (organization_id, unit_id) REFERENCES law_units (organization_id, unit_id) ON UPDATE NO ACTION ON DELETE RESTRICT
   CHECK law_message_deliveries_channel_chk (`channel` in (_ascii\'email\',_ascii\'telegram\',_ascii\'whatsapp\'))
   CHECK law_message_deliveries_status_chk (`status` in (_ascii\'queued\',_ascii\'sent\',_ascii\'simulated\',_ascii\'failed\'))
@@ -2186,6 +2190,36 @@ TABLE law_user_view_preferences ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
   PRIMARY KEY (issuer, subject, organization_id, unit_id, view_code)
   FOREIGN KEY law_user_view_preferences_assignment_fk (issuer, subject, organization_id, unit_id) REFERENCES law_user_unit_assignments (issuer, subject, organization_id, unit_id) ON UPDATE NO ACTION ON DELETE CASCADE
+
+TABLE law_whatsapp_links ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN issuer varchar(255) COLLATE ascii_bin NOT NULL
+  COLUMN subject varchar(255) COLLATE utf8mb4_bin NOT NULL
+  COLUMN code_hash char(64) COLLATE ascii_bin NOT NULL
+  COLUMN expires_at_ms bigint unsigned NOT NULL
+  PRIMARY KEY (organization_id, unit_id, issuer, subject)
+  UNIQUE law_whatsapp_links_code (code_hash)
+  INDEX law_whatsapp_links_expiry (expires_at_ms)
+  FOREIGN KEY law_whatsapp_links_unit_fk (organization_id, unit_id) REFERENCES law_units (organization_id, unit_id) ON UPDATE NO ACTION ON DELETE NO ACTION
+
+TABLE law_whatsapp_settings ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN unit_id varchar(64) COLLATE ascii_bin NOT NULL
+  COLUMN enabled tinyint(1) NOT NULL DEFAULT 0
+  COLUMN daily_limit tinyint unsigned NOT NULL DEFAULT 5
+  COLUMN updated_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) on update CURRENT_TIMESTAMP(3)
+  PRIMARY KEY (organization_id, unit_id)
+  FOREIGN KEY law_whatsapp_settings_unit_fk (organization_id, unit_id) REFERENCES law_units (organization_id, unit_id) ON UPDATE NO ACTION ON DELETE NO ACTION
+  CHECK law_whatsapp_settings_limit_ck (`daily_limit` between 1 and 20)
+
+TABLE law_whatsapp_state ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
+  COLUMN state_id tinyint unsigned NOT NULL
+  COLUMN approved_at timestamp(3) NULL DEFAULT NULL
+  COLUMN paused_at timestamp(3) NULL DEFAULT NULL
+  COLUMN pause_reason varchar(40) COLLATE ascii_bin NULL DEFAULT NULL
+  PRIMARY KEY (state_id)
+  CHECK law_whatsapp_state_single_ck (`state_id` = 1)
 
 TABLE law_work_board_columns ENGINE=InnoDB COLLATE=utf8mb4_0900_ai_ci
   COLUMN organization_id varchar(64) COLLATE ascii_bin NOT NULL

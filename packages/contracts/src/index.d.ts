@@ -2078,7 +2078,7 @@ export type LawBondType = 'effective' | 'commissioned' | 'intern' | 'resident' |
 export declare const LAW_BOND_TYPES: readonly LawBondType[];
 export declare const LAW_TEMPORARY_BOND_TYPES: readonly LawBondType[];
 export declare const LAW_BOND_TYPE_LABELS: Readonly<Record<LawBondType, string>>;
-export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'control_report' | 'access_lifecycle' | 'test' | 'prescription' | 'idle_process' | 'custody_signal' | 'suggestion' | 'beta_reminder';
+export type LawSystemNoticeType = 'invite' | 'permission_changed' | 'deadline_adjusted' | 'calendar_changed' | 'consultation_failed' | 'control_report' | 'access_lifecycle' | 'test' | 'prescription' | 'idle_process' | 'custody_signal' | 'message_credits' | 'suggestion' | 'beta_reminder';
 export type LawNoticePreferenceType = LawSystemNoticeType | 'tasks';
 export type LawNoticeChannel = 'email' | 'telegram' | 'whatsapp';
 export type LawNoticeFrequency = 'immediate' | 'digest' | 'off';
@@ -2178,6 +2178,25 @@ export interface LawNoticeContact {
 export declare const lawNoticeContactInputSchema: Record<string, unknown>;
 export declare const lawNoticeContactCodeSchema: Record<string, unknown>;
 export declare const lawNoticeContactSchema: Record<string, unknown>;
+
+/** Avisos pelo WhatsApp: a conexão da pessoa e a situação do canal na unidade. */
+export declare const LAW_WHATSAPP_LINK_MINUTES: number;
+export declare const LAW_WHATSAPP_DAILY_LIMIT_MAX: number;
+export interface LawWhatsAppSettings { enabled: boolean; /** Mensagens por pessoa em 24 horas. */ dailyLimit: number }
+export interface LawWhatsApp {
+  /** O Law tem a conta do WhatsApp configurada. */
+  available: boolean;
+  /** Número conectado, mascarado. */
+  connected: string | null;
+  /** Até quando vale o pedido de conexão em andamento. */
+  pending: string | null;
+  /** Abre o WhatsApp com a mensagem pronta. Só na resposta ao pedido: o código não fica guardado. */
+  link: string | null;
+  /** `ready`: o modelo de mensagem está aprovado na Meta e o envio não está suspenso. */
+  unit: LawWhatsAppSettings & { balance: number; ready: boolean; canManage: boolean };
+}
+export declare const lawWhatsAppSettingsInputSchema: Record<string, unknown>;
+export declare const lawWhatsAppSchema: Record<string, unknown>;
 
 /** Saldo e extrato dos créditos pré-pagos do WhatsApp na unidade. Um crédito vale uma mensagem. */
 export interface LawMessageCredits {

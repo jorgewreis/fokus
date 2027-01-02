@@ -2691,7 +2691,7 @@ export const LAW_CORE_MODULE = Object.freeze({
 
 /** Primeiro segmento das rotas da API do núcleo (sessão, saúde, integração interna, unidade, perfis, agenda, Início e espaços). */
 export const LAW_CORE_API_PREFIXES = Object.freeze([
-  'agenda', 'auth', 'authorization', 'cnj-tables', 'health', 'home', 'internal', 'me', 'notices', 'suggestions', 'unit', 'workspaces',
+  'agenda', 'auth', 'authorization', 'cnj-tables', 'health', 'home', 'internal', 'me', 'notices', 'suggestions', 'unit', 'webhooks', 'workspaces',
 ]);
 /** Subrecursos do espaço que são da unidade (membros do espaço seguem a unidade, não um módulo). */
 export const LAW_CORE_API_NESTED = Object.freeze([{ under: 'workspaces', segment: 'members' }]);
@@ -2862,21 +2862,21 @@ export function lawProfileMayHold(baseRole, permission) {
  * Central de avisos (REI-840). Avisos do sistema vêm de eventos de domínio (`emit` na API); `tasks` reúne os avisos de
  * tarefas, que já existiam e são calculados a partir do trabalho. O sino do shell lê os dois.
  */
-export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'control_report', 'access_lifecycle', 'test', 'prescription', 'idle_process', 'custody_signal', 'suggestion', 'beta_reminder']);
+export const LAW_SYSTEM_NOTICE_TYPES = Object.freeze(['invite', 'permission_changed', 'deadline_adjusted', 'calendar_changed', 'consultation_failed', 'control_report', 'access_lifecycle', 'test', 'prescription', 'idle_process', 'custody_signal', 'message_credits', 'suggestion', 'beta_reminder']);
 export const LAW_NOTICE_PREFERENCE_TYPES = Object.freeze([...LAW_SYSTEM_NOTICE_TYPES, 'tasks']);
 export const LAW_PLATFORM_NOTICE_KINDS = Object.freeze(['manutencao', 'instabilidade', 'comunicado']);
 export const LAW_NOTICE_CHANNELS = Object.freeze(['email', 'telegram', 'whatsapp']);
 export const LAW_NOTICE_FREQUENCIES = Object.freeze(['immediate', 'digest', 'off']);
 export const LAW_NOTICE_TYPE_LABELS = Object.freeze({
   invite: 'Convites para a unidade', permission_changed: 'Mudanças nos seus perfis e permissões', deadline_adjusted: 'Prazos ajustados pelo calendário',
-  calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal', control_report: 'Relações à espera de conferência', prescription: 'Risco de prescrição e mudanças na lei penal', idle_process: 'Processos parados', custody_signal: 'Prisão ou soltura sem registro',
+  calendar_changed: 'Mudanças na agenda da unidade', consultation_failed: 'Falhas de consulta ao tribunal', control_report: 'Relações à espera de conferência', prescription: 'Risco de prescrição e mudanças na lei penal', idle_process: 'Processos parados', custody_signal: 'Prisão ou soltura sem registro', message_credits: 'Saldo de créditos do WhatsApp',
   access_lifecycle: 'Validade do acesso e sessões', test: 'Aviso de teste', tasks: 'Avisos de tarefas',
   suggestion: 'Andamento das suas sugestões', beta_reminder: 'Lembretes do período beta',
 });
-/** Padrão sem preferência gravada: e-mail em resumo, mensageiros na hora. Tarefas só vão no envio diário (sem `immediate`). */
+/** Padrão sem preferência gravada: e-mail e WhatsApp em resumo (cada mensagem do WhatsApp gasta um crédito), Telegram na hora. Tarefas só vão no envio diário (sem `immediate`). */
 export function lawDefaultNoticeFrequency(type, channel) {
   if (type === 'tasks') return 'digest';
-  return channel === 'email' ? 'digest' : 'immediate';
+  return channel === 'telegram' ? 'immediate' : 'digest';
 }
 export function lawNoticeFrequencyAllowed(type, frequency) {
   return LAW_NOTICE_FREQUENCIES.includes(frequency) && !(type === 'tasks' && frequency === 'immediate');
@@ -2893,6 +2893,20 @@ export const lawNoticeContactSchema = {
     source: { anyOf: [{ type: 'null' }, { type: 'string', enum: ['account', 'typed'] }] }, account: { type: ['string', 'null'] },
     pending: { type: ['object', 'null'], additionalProperties: false, required: ['address', 'expiresAt', 'resendAt'], properties: {
       address: { type: 'string' }, expiresAt: { type: 'string', format: 'date-time' }, resendAt: { type: 'string', format: 'date-time' } } },
+  },
+};
+
+/** Avisos pelo WhatsApp (Jorge, 01/01/2027): o número da pessoa, mascarado, e a situação do canal na unidade. */
+export const LAW_WHATSAPP_LINK_MINUTES = 15;
+export const LAW_WHATSAPP_DAILY_LIMIT_MAX = 20;
+export const lawWhatsAppSettingsInputSchema = { type: 'object', additionalProperties: false, required: ['enabled', 'dailyLimit'], properties: {
+  enabled: { type: 'boolean' }, dailyLimit: { type: 'integer', minimum: 1, maximum: LAW_WHATSAPP_DAILY_LIMIT_MAX } } };
+export const lawWhatsAppSchema = {
+  type: 'object', additionalProperties: false, required: ['available', 'connected', 'pending', 'link', 'unit'],
+  properties: {
+    available: { type: 'boolean' }, connected: { type: ['string', 'null'] }, pending: { type: ['string', 'null'] }, link: { type: ['string', 'null'] },
+    unit: { type: 'object', additionalProperties: false, required: ['enabled', 'dailyLimit', 'balance', 'ready', 'canManage'], properties: {
+      enabled: { type: 'boolean' }, dailyLimit: { type: 'integer' }, balance: { type: 'integer', minimum: 0 }, ready: { type: 'boolean' }, canManage: { type: 'boolean' } } },
   },
 };
 
